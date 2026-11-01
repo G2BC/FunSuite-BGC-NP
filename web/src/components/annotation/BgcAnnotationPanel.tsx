@@ -20,7 +20,7 @@ import { useFinalOutputFiles } from '../../utils/useFinalOutputFiles';
 import { BgcAnnotationCard } from './BgcAnnotationCard';
 import { GeneRoleTable } from './GeneRoleTable';
 import { BgcEvidenceRows } from './BgcEvidenceRows';
-import { AnnotatorStatesPanel } from './AnnotatorStates';
+import { AnnotatorFailures, AnnotatorStatesPanel } from './AnnotatorStates';
 
 /**
  * The BGC Annotate tab of the BGC page (T281): BGC Annotate's summary of the cluster, every gene with its role and the evidence
@@ -31,8 +31,8 @@ import { AnnotatorStatesPanel } from './AnnotatorStates';
  */
 
 /**
- * The not-computed state of the tab, in both themes. With `states` (the dataset's record of how the run ended, T432) it also names the
- * annotators that failed or were not requested, with the reason the report records, once, under the note.
+ * The not-computed state of the step's page and of the dashboard's card, in both themes. With `states` (the dataset's record of how the run ended, T432) it also names the
+ * annotators that failed or were not requested, with the reason the report records, once, under the note. (The BGC page's tab draws `ClusterNotComputed`: T629.)
  */
 export const AnnotationNotComputed: React.FC<{ note: string; command?: boolean; states?: AnnotateStatesView }> = ({
   note,
@@ -63,6 +63,22 @@ export const AnnotationNotComputed: React.FC<{ note: string; command?: boolean; 
   </div>
 );
 
+/**
+ * The BGC page's tab, for a cluster with no BGC Annotate summary: one short line (T629: no command, no list of annotators; a failure is `AnnotatorFailures`' line). */
+export const ClusterNotComputed: React.FC<{ note: string }> = ({ note }) => (
+  <div
+    role="note"
+    data-testid="annotation-not-computed"
+    className="flex items-start gap-2 rounded-2xl border border-dashed border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-dark-950/40 p-4"
+  >
+    <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+    <p className="min-w-0 text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+      <span className="font-semibold text-slate-900 dark:text-slate-100">Not computed: </span>
+      {note}
+    </p>
+  </div>
+);
+
 /** An annotated cluster: its summary, its genes and the rows the server gives for it (the hook runs only for such a cluster). */
 const AnnotatedPanel: React.FC<{
   bgc: ConsolidatedBGC;
@@ -78,9 +94,10 @@ const AnnotatedPanel: React.FC<{
   const finalOutput = useFinalOutputFiles(servedSampleId);
   return (
     <div data-testid="bgc-annotation-panel" className="space-y-6">
+      <AnnotatorFailures states={states} />
       <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />
       <FinalBgcGenbankLink sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={finalOutput.files} />
-      <BgcAnnotationCard summary={summary} states={states} />
+      <BgcAnnotationCard summary={summary} />
       <GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
       <BgcEvidenceRows rows={rows} states={states} onRetry={retry} />
     </div>
@@ -94,11 +111,16 @@ export const BgcAnnotationPanel: React.FC<{
 }> = ({ bgc, selectedGene, onSelectGene }) => {
   const { report, servedSampleId } = useBgcData();
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
+  const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
   const view = bgcAnnotation(bgc);
   if (view.state !== 'annotated') {
+    // No summary of the cluster: the one line that says why, a failure's line, and the genes with the BGC Mining tools' role (the gene table of the old
+    // "Gene & Domain Features" tab lives here now, so a cluster BGC Annotate gave no summary still lists its genes).
     return (
       <div data-testid="bgc-annotation-panel" className="space-y-6">
-        <AnnotationNotComputed note={annotationAbsenceNote(states, view.state, view.note)} command states={states} />
+        <ClusterNotComputed note={annotationAbsenceNote(states, view.state, view.note)} />
+        <AnnotatorFailures states={states} reconciliation={false} />
+        <GeneRoleTable bgc={bgc} states={states} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} />
       </div>
     );
   }

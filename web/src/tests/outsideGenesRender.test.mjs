@@ -110,7 +110,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     for (const gene of REAL.genes_outside_bgcs) assert.ok(outside.includes(gene.locus_tag), `${gene.locus_tag} is listed`);
     assert.match(t, /CoreFinder: other/);
     assert.match(t, /CoreFinder read the whole sequence \(every CDS\) and labelled 17 genes \(5 in BGCs, 12 outside every BGC\); its product class of the sequence, Alkaloid, is the CoreFinder prediction of each BGC a detector called on it and evidence only for a BGC none called\./);
-    assert.match(t, /Each gene outside every BGC: role, class, level and integrity/);
+    assert.match(t, /Gene table/);
     assert.match(html, /Evidence of SSB000082\.1_g00060/, 'a gene with a summary has its Evidence button');
     assert.deepStrictEqual(emptyComponents(html), []);
   });

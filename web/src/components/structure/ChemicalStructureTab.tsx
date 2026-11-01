@@ -16,13 +16,11 @@ import { RippPrecursorViewer } from './RippPrecursorViewer';
 import { StructureOfRecordNote } from './StructureOfRecordNote';
 
 /**
- * The Chemical Structure tab of one cluster (T430, decision 52: "when a tool is not able to run, this information must be shown in the web
- * interface; do not show empty frontend components"). A card is drawn for a result and for nothing else: no gauge with "N/A" in it for a
- * BGC-MAP that did not score, no ribbon or table with a sentence in it for a record that has no module or domain, no RiPP card for a hunter
- * that found no candidate, no block for evidence the record holds none of. Every tool that gave the cluster nothing is listed ONCE, in one
- * box, with its name, a state word (Failed, Skipped, Not asked, ...) and the reason the Chemical Structure step recorded; tools that share a
- * state and a reason are one row ("RAIChU, BGC-MAP: Not asked. The Class only route runs no structure engine."). The opt-in PARAS is one plain
- * line when the run did not ask for it. A cluster with no Chemical Structure record is that list alone, every tool "Not run".
+ * The Chemical Structure tab of one cluster (T430, decision 52, "do not show empty frontend components"; T629, decision 73: data first). A card is drawn for
+ * a result and for nothing else: no gauge with "N/A" in it for a BGC-MAP that did not score, no ribbon or table with a sentence in it for a record that has no
+ * module or domain, no RiPP card for a hunter that found no candidate, no block for evidence the record holds none of. A tool that FAILED keeps one short line
+ * (`ToolStatesList`: tools that share a failure and a reason are one row); tools that were skipped, not asked for or given no input are not listed, and the opt-in
+ * PARAS says nothing when the run did not ask for it. A cluster with no Chemical Structure record says one line.
  *
  * The selected domain is the page's (T175): the ribbon and the table share it through the two props, which are required.
  */
@@ -40,6 +38,11 @@ export const ChemicalStructureTab: React.FC<ChemicalStructureTabProps> = ({ bgc,
     return (
       <div className="space-y-6" data-testid="chemical-structure-tab">
         {list}
+        {states.every((s) => s.kind !== 'failed') && (
+          <p data-testid="chemical-structure-nothing" className="text-xs text-slate-700 dark:text-slate-300">
+            No Chemical Structure result for this cluster.
+          </p>
+        )}
       </div>
     );
   }

@@ -90,59 +90,43 @@ export const NotRequestedLine: React.FC<{ tools: readonly { tool: ToolState['too
 };
 
 /**
- * What one cluster's tab lists for the tools that gave it nothing (the tab draws a card only for a tool that has a result): one box,
- * one row per tool with its name, the state word and the recorded reason, then the plain line of the opt-in tools not requested.
- * `null` when every tool answered or was an opt-in left out.
+ * What one cluster's tab lists for the tools that gave it nothing (T629, board decision 73: a tool that FAILED keeps one short line, and nothing else is said):
+ * one row for each failed tool (or, with `groupSame`, tools that share a failure and a reason), with its name, the word "Failed" and the reason the step
+ * recorded. A tool that was skipped, not asked for, given no input or that gave no answer is not listed, and neither are the opt-in tools the run did not ask
+ * for. `null` when no tool failed.
  */
 export const ToolStatesList: React.FC<{ states: readonly ToolState[]; heading: string; groupSame?: boolean }> = ({ states, heading, groupSame = false }) => {
   const headingId = useId();
-  // T430: with `groupSame`, tools that share a state word and a reason are ONE row naming them together ("RAIChU, BGC-MAP: Not asked. The
-  // Class only route runs no structure engine."), so a reason a route gives to three tools is not said three times.
-  const unanswered = unansweredStates(states);
+  // With `groupSame`, tools that share a state word and a reason are ONE row naming them together, so a reason is not said three times.
+  const unanswered = unansweredStates(states).filter((row) => row.kind === 'failed');
   const rows = groupSame
     ? groupSameStates(unanswered)
     : unanswered.map((row) => ({ tools: [row.tool], label: row.label, kind: row.kind, word: row.word, reason: row.reason, httpStatus: row.httpStatus }));
-  const optIns = notRequestedOptIns(states);
-  if (rows.length === 0 && optIns.length === 0) return null;
+  if (rows.length === 0) return null;
   return (
     <section aria-labelledby={headingId} data-testid="tool-states-list" className={NEUTRAL_BOX}>
-      {rows.length > 0 && (
-        <>
-          <h4 id={headingId} className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-            {heading}
-          </h4>
-          <ul className="mt-1.5 space-y-2">
-            {rows.map((row) => {
-              const text = stateText(row);
-              return (
-                <li
-                  key={row.tools.join(' ')}
-                  data-tool={row.tools.join(' ')}
-                  data-state={row.kind}
-                  className={row.kind === 'failed' ? FAILED_ROW : undefined}
-                >
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-semibold text-slate-900 dark:text-slate-100">{row.label}</span>
-                    <ToolStateChip kind={row.kind} word={row.word} />
-                  </p>
-                  {text && (
-                    <p className="mt-0.5" data-testid="tool-state-reason">
-                      {text}
-                      {statusSuffix(row.httpStatus)}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-      {rows.length === 0 && (
-        <h4 id={headingId} className="sr-only">
-          {heading}
-        </h4>
-      )}
-      <NotRequestedLine tools={optIns} className={rows.length > 0 ? 'mt-2 pt-2 border-t border-slate-200 dark:border-slate-700' : ''} />
+      <h4 id={headingId} className="sr-only">
+        {heading}
+      </h4>
+      <ul className="space-y-1.5">
+        {rows.map((row) => {
+          const text = stateText(row);
+          return (
+            <li key={row.tools.join(' ')} data-tool={row.tools.join(' ')} data-state={row.kind} className={FAILED_ROW}>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">{row.label}</span>
+                <ToolStateChip kind={row.kind} word={row.word} />
+                {text && (
+                  <span data-testid="tool-state-reason">
+                    {text}
+                    {statusSuffix(row.httpStatus)}
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 };
@@ -356,18 +340,3 @@ export const StageToolState: React.FC<{ summary: ToolSummary }> = ({ summary }) 
     ))}
   </div>
 );
-
-/**
- * The evidence a record holds none of (the closest characterised cluster, antiSMASH's core structure hint, FunBGCeX's RiPP call) as ONE plain
- * line, never a frame with a sentence in it (T430). The producer records the same empty list whether the search found nothing or could not
- * run (T434 asks for a record field that tells them apart), so the line says exactly that: nothing is recorded, and the record does not say why.
- */
-export const NothingRecordedLine: React.FC<{ what: readonly string[]; className?: string }> = ({ what, className = '' }) => {
-  if (what.length === 0) return null;
-  return (
-    <p data-testid="nothing-recorded-line" className={`text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere] ${className}`}>
-      <span className="font-semibold text-slate-900 dark:text-slate-100">Nothing recorded: </span>
-      {what.join(', ')}. The record holds none and does not say whether the search found none or could not run.
-    </p>
-  );
-};

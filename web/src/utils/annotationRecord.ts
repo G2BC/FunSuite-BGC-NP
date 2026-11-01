@@ -2812,12 +2812,12 @@ export interface GeneColumnsView {
   localization: GeneColumnState;
   /** The classical-secretion class (T505): drawn when some gene of the cluster has one. */
   secretion: GeneColumnState;
-  flags: GeneColumnState;
 }
 
 /**
  * Which of the optional columns of the BGC tab's gene table have a value for some gene of the cluster. A column in which no gene has one is not
- * drawn (a column of "Not run" or of dashes is an empty component): a line above the table says why, in the annotator's recorded state. The
+ * drawn (a column of "Not run" or of dashes is an empty component); the `why` is the annotator's recorded state, kept for a view that wants it (T629: the table
+ * draws no note, a failed annotator is the tab's one line; the table has no Flags column, the flags are in the gene's drawer). The
  * genes counted are those the summary lists; a gene it does not list has no value in any column. `states` (the dataset's record of the run) tells a
  * report written before the secretion class from a run SignalP did not take part in.
  */
@@ -2842,13 +2842,16 @@ export function geneColumns(bgc: GeneScope, states: AnnotateStatesView = ANNOTAT
   } else secretion = { shown: false, why: 'no_value' };
   return {
     proteinClass: column((gene) => gene.classWord !== null),
-    integrity: column((gene) => gene.integrity.state === 'value', { annotator: 'catalytic_integrity', every: (gene) => gene.integrity.state === 'not_run' }),
+    // T629: integrity is shown whenever a residue check assessed it (competent, degraded, truncated model); not assessed and not applicable are not a value to show
+    integrity: column((gene) => gene.integrity.state === 'value' && gene.integrity.value.assessed === true, {
+      annotator: 'catalytic_integrity',
+      every: (gene) => gene.integrity.state === 'not_run',
+    }),
     localization: column((gene) => gene.localization.state === 'value' || gene.tmCount.state === 'value', {
       annotator: 'localization',
       every: (gene) => gene.localization.state === 'not_run' && gene.tmCount.state === 'not_run',
     }),
     secretion,
-    flags: column((gene) => gene.flags.length > 0 || gene.conflicts.length > 0),
   };
 }
 

@@ -2,8 +2,8 @@ import React from 'react';
 import { Dna, Info } from 'lucide-react';
 import { ChemicalClassification } from '../../types/bgc';
 import {
-  CHAMOIS_CITATION,
   CHAMOIS_LOCAL_STATEMENT,
+  CHAMOIS_CITATION,
   chamoisClassesByProbability,
   chamoisState,
 } from '../../utils/chamois';
@@ -31,7 +31,7 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
     <div className="flex flex-wrap items-center gap-2">
       <Dna className="w-4 h-4 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
       <h4 id="chamois-heading" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-        CHAMOIS: ChemOnt classes from the BGC genes (local, optional)
+        CHAMOIS: ChemOnt classes from the BGC genes
       </h4>
     </div>
   );
@@ -41,14 +41,12 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
   return (
     <section aria-labelledby="chamois-heading" className={CARD}>
       {title}
-      <p className="text-caption leading-relaxed text-slate-700 dark:text-slate-300">
-        Predicted from the genes of this BGC&apos;s region, not from its structure, so it is independent of ClassyFire&apos;s
-        labels above (which classify the predicted SMILES). Listed: every class whose probability is above{' '}
-        {prediction.probability_threshold}, CHAMOIS&apos;s own call. {CHAMOIS_LOCAL_STATEMENT}
-      </p>
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-caption">
         <div className="flex gap-2">
-          <dt className="font-semibold text-slate-700 dark:text-slate-300">Provenance</dt>
+          {/* T629 (decision 73): the paragraph that said what CHAMOIS read and that nothing leaves the host is a tooltip of this label */}
+          <dt className="font-semibold text-slate-700 dark:text-slate-300" title={CHAMOIS_LOCAL_STATEMENT}>
+            Provenance
+          </dt>
           <dd className="font-mono text-slate-800 dark:text-slate-200 break-all">{prediction.method}</dd>
         </div>
         <div className="flex gap-2">

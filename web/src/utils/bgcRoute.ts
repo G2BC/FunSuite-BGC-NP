@@ -6,8 +6,9 @@
  * its BGC Annotate tab, so a tab now has an address: the same route with a query part, `#/bgcs/<id>?tab=<tab>`.
  *
  * - `<tab>` is one of `BGC_TAB_IDS`, the ids of the BGC page's tabs, in their order on the page (`VisualizerPage` builds its tabs
- *   in this order, and `bgcRoute.test.mjs` compares the two). A tab that names no tab of the page is ignored: the page opens on
- *   the tab it opens on without one.
+ *   in this order, and `bgcRoute.test.mjs` compares the two), or one of `BGC_TAB_ALIASES`, an id of a tab the page no longer has
+ *   (T629: `genes`, "Gene & Domain Features", merged into BGC Annotate's tab) that opens the tab its content moved to. A tab that
+ *   names no tab of the page is ignored: the page opens on the tab it opens on without one.
  * - The query part is read only when the route ENDS with `?tab=<letters>`: any other route is an id as a whole, exactly as before
  *   (an id that happens to hold a `?` keeps working; only one that ends with a `?tab=<letters>` of its own could be misread).
  * - A tab in the route is where the page OPENS: clicking another tab, or Prev / Next BGC, changes the page's state and not the
@@ -16,19 +17,16 @@
  * Pure: nothing is imported, so `bgcRoute.test.mjs` runs it without a browser.
  */
 
-/** The ids of the BGC page's tabs, in the order the page lists them (BGC Annotate first, T281). */
-export const BGC_TAB_IDS = [
-  'annotate',
-  'structure',
-  'classification',
-  'bioactivity',
-  'genes',
-  'mobilome',
-  'consensus',
-  'synteny',
-] as const;
+/**
+ * The ids of the BGC page's tabs, in the order the page lists them: the five steps in their order (`consensus` is the BGC Mining tab, its tool
+ * consensus), then Starship Machinery (`mobilome`) and the MIBiG & FunBGCs synteny (T629, board decision 73).
+ */
+export const BGC_TAB_IDS = ['consensus', 'annotate', 'structure', 'classification', 'bioactivity', 'mobilome', 'synteny'] as const;
 
 export type BgcTabId = (typeof BGC_TAB_IDS)[number];
+
+/** The ids of tabs the page no longer has, and the tab each one's address opens: a link made before T629 still lands on the content it named. */
+export const BGC_TAB_ALIASES: Readonly<Record<string, BgcTabId>> = { genes: 'annotate' };
 
 /** The start of every BGC page's route. */
 export const BGC_ROUTE_PREFIX = '#/bgcs/';
@@ -36,6 +34,12 @@ export const BGC_ROUTE_PREFIX = '#/bgcs/';
 /** Is `value` the id of one of the BGC page's tabs? */
 export function isBgcTabId(value: unknown): value is BgcTabId {
   return typeof value === 'string' && (BGC_TAB_IDS as readonly string[]).includes(value);
+}
+
+/** The tab an address names: an id of the page, or the tab an old id's content moved to; null for any other word. */
+export function tabOfRoute(value: string): BgcTabId | null {
+  if (isBgcTabId(value)) return value;
+  return Object.prototype.hasOwnProperty.call(BGC_TAB_ALIASES, value) ? BGC_TAB_ALIASES[value] : null;
 }
 
 /** The route of a BGC's page, opening on `tab` when one is given: `#/bgcs/<id>` or `#/bgcs/<id>?tab=<tab>`. */
@@ -55,5 +59,5 @@ export function parseBgcRoute(route: string): BgcRoute | null {
   const rest = route.slice(BGC_ROUTE_PREFIX.length);
   const query = /^(.*)\?tab=([a-z]+)$/.exec(rest);
   if (!query) return { bgcId: rest.trim(), tab: null };
-  return { bgcId: query[1].trim(), tab: isBgcTabId(query[2]) ? query[2] : null };
+  return { bgcId: query[1].trim(), tab: tabOfRoute(query[2]) };
 }

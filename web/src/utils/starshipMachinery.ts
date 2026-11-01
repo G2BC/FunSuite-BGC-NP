@@ -1,0 +1,160 @@
+/**
+ * The Starship Machinery tab of the BGC page, as data (T629, board decision 73: "Focus on data"): the ONE reader that joins what the dataset holds of the
+ * Starship machinery of a cluster's sequence into the rows the tab prints. Nothing is computed here and nothing is explained: a value the record does not hold
+ * is an empty cell, a section with no row is not drawn, and the tab says one line when the cluster has no captain data at all (a failed starfish keeps its line).
+ *
+ * - **Captains** (`starfish_captains`, on the cluster's contig): every candidate captain starfish called, none chosen as "the" captain (decision 72), with its
+ *   family, bit score, E-value, span and strand, and, for a Gene Prediction sequence, the state and the family-profile coverage of the YR component on the same
+ *   gene (`starship_components`, joined by locus tag). The distance, side and orientation to this BGC are the producer's `nearest_captain` record (T77, T192,
+ *   `utils/captainOrientation.ts`): the report records them for the nearest captain only, so another captain's cell is empty.
+ * - **Components** (`starship_components`, T628): one row for each locus of starfish's six gene families with its family, gene, locus, state, coverage and the
+ *   lesions called, read by `utils/starshipComponents.ts`.
+ * - **Captain-family genes** (`starship_captain_candidates`, T621): the genes a Pfam captain-family entry hits, each with its entry, domain coverage and source.
+ * - **The element** is the curated Starbase record, read from the final output by `utils/starshipElement.ts`; this view carries the sequence length that the Gene
+ *   Prediction summary records.
+ *
+ * Pure: types and the readers above, so `starshipMachinery.test.mjs` runs it without a browser.
+ */
+import type { CaptainProximity, ConsolidatedBGC, ConsolidatedSampleReport, StarfishCaptain } from '../types/bgc';
+import { captainBadge, captainOrientation, CAPTAIN_SIDE_SHORT, formatBpCount, type CaptainOrientation } from './captainOrientation.ts';
+import { genePredictionSummary, readsStepZeroOutput, starshipComponentsOfDataset } from './genePrediction.ts';
+import { strandMark } from './geneStrand.ts';
+import { evalueWords, spanWords, type ComponentRow } from './starshipComponents.ts';
+import { starfishRunState, type StarfishRunState } from './toolStates.ts';
+
+/** The words of a captain with no profile hit (`StarfishCaptain.captain_family` null). */
+export const NO_FAMILY_HIT = 'no family hit';
+
+/** Candidate captains on one contig, in coordinate order. */
+export function captainsOnContig(report: Pick<ConsolidatedSampleReport, 'starfish_captains'>, contig: string): StarfishCaptain[] {
+  return (report.starfish_captains ?? [])
+    .filter((captain) => captain.contig === contig)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+}
+
+/** The BGC's distance, side and orientation to its nearest captain, as the record gives them. */
+export interface CaptainProximityView {
+  orientation: CaptainOrientation;
+  distance: string;
+  side: string;
+  /** The heuristic badge of the record (`captainBadge`): distance and orientation, or distance only for a report that records no orientation (T193). */
+  badge: string;
+  proximity: CaptainProximity;
+}
+
+export interface CaptainRowView {
+  geneId: string;
+  /** `622–3,185 (+)` */
+  span: string;
+  /** `starfish gene` for a gene starfish predicted, `input gene model` for one the input already had. */
+  origin: string;
+  /** The best `YRsuperfams` profile, or `no family hit`. */
+  family: string;
+  bitscore: string | null;
+  evalue: string | null;
+  /** The share of the family profile the gene's protein covers (the YR component's), when the sequence has components. */
+  coverage: string | null;
+  /** The YR component's state on the same gene, when the sequence has components. */
+  state: { key: string; word: string } | null;
+  /** Set for the BGC's nearest captain only. */
+  nearest: CaptainProximityView | null;
+}
+
+export interface FamilyGeneRowView {
+  geneId: string;
+  span: string;
+  /** The Pfam entry: `DUF3435 (PF11917.14)`. */
+  entry: string;
+  coverage: string | null;
+  source: string;
+}
+
+const SOURCE_WORDS: Readonly<Record<string, string>> = { family_domain: 'Pfam entry', starfish: 'starfish', both: 'Pfam entry and starfish' };
+
+export interface StarshipMachineryView {
+  /** The dataset's BGC Mining read Gene Prediction's output: the tab holds the sequence's element, components and captain-family genes. */
+  sequence: boolean;
+  /** The sequence's length as Gene Prediction recorded it (`62,273 bp`), for a Gene Prediction sequence. */
+  length: string | null;
+  captains: CaptainRowView[];
+  components: ComponentRow[];
+  familyGenes: FamilyGeneRowView[];
+  /** The starfish run state of the report, for the one line a tab with no captain says. */
+  starfish: StarfishRunState;
+  /** The cluster's contig, and how many candidate captains lie on it and in the whole report. */
+  scaffold: string;
+  contigCount: number;
+  reportCount: number;
+}
+
+const percentOf = (fraction: number | null | undefined): string | null =>
+  typeof fraction === 'number' && Number.isFinite(fraction) ? `${Math.round(fraction * 100)} %` : null;
+
+function nearestView(bgc: Pick<ConsolidatedBGC, 'mobilome'>): CaptainProximityView | null {
+  const proximity = bgc.mobilome?.nearest_captain ?? null;
+  if (!proximity) return null;
+  return {
+    orientation: captainOrientation(proximity),
+    distance: formatBpCount(proximity.distance_bp),
+    side: CAPTAIN_SIDE_SHORT[proximity.bgc_side],
+    badge: captainBadge(proximity),
+    proximity,
+  };
+}
+
+export function starshipMachineryView(report: ConsolidatedSampleReport, bgc: ConsolidatedBGC): StarshipMachineryView {
+  const sequence = readsStepZeroOutput(report);
+  const summary = genePredictionSummary(report);
+  const componentsView = starshipComponentsOfDataset(report);
+  const components = componentsView.state === 'rows' ? componentsView.rows : [];
+  const contig = captainsOnContig(report, bgc.scaffold);
+  const nearest = nearestView(bgc);
+  const captains: CaptainRowView[] = contig.map((captain) => {
+    const component = components.find((row) => row.family === 'tyr' && row.gene === captain.gene_id) ?? null;
+    return {
+      geneId: captain.gene_id,
+      span: `${spanWords(captain.start, captain.end)} (${strandMark(captain.strand)})`,
+      origin: captain.gene_origin === 'predicted' ? 'starfish gene' : 'input gene model',
+      family: captain.captain_family ?? NO_FAMILY_HIT,
+      bitscore: typeof captain.family_bitscore === 'number' ? String(captain.family_bitscore) : null,
+      evalue: typeof captain.family_evalue === 'number' ? evalueWords(captain.family_evalue) : null,
+      coverage: component !== null && component.coverage.state === 'value' ? component.coverage.percent : null,
+      state: component !== null ? { key: component.state, word: component.stateWord } : null,
+      nearest: nearest !== null && nearest.proximity.gene_id === captain.gene_id ? nearest : null,
+    };
+  });
+  const familyGenes: FamilyGeneRowView[] = (report.starship_captain_candidates ?? []).map((candidate) => {
+    const accession = typeof candidate.pfam_hits?.[0]?.accession === 'string' ? (candidate.pfam_hits[0].accession as string) : null;
+    const profile = candidate.profile ?? null;
+    return {
+      geneId: candidate.locus_tag,
+      span: `${spanWords(candidate.start, candidate.end)} (${strandMark(candidate.strand)})`,
+      entry: profile === null ? (accession ?? '') : accession === null ? profile : `${profile} (${accession})`,
+      coverage: percentOf(candidate.domain_coverage),
+      source: SOURCE_WORDS[candidate.source] ?? candidate.source,
+    };
+  });
+  return {
+    sequence,
+    length: sequence && summary !== null ? `${summary.input_length_bp.toLocaleString('en-US')} bp` : null,
+    captains,
+    components,
+    familyGenes,
+    starfish: starfishRunState(report),
+    scaffold: bgc.scaffold,
+    contigCount: contig.length,
+    reportCount: report.starfish_captains?.length ?? 0,
+  };
+}
+
+/**
+ * The one line a tab with nothing to list says (T629): starfish ran and found no captain, or asked for it and left no output (a failed tool keeps its line), else
+ * that the cluster has no captain data. `null` when the tab has rows to draw.
+ */
+export function starshipMachineryLine(view: StarshipMachineryView): string | null {
+  if (view.captains.length > 0 || view.components.length > 0 || view.familyGenes.length > 0) return null;
+  if (view.starfish === 'no_captains') return 'starfish found no candidate captain.';
+  if (view.starfish === 'not_found') return 'starfish was asked for, and the report holds no output of it.';
+  if (view.starfish === 'captains') return `No candidate captain on ${view.scaffold}.`;
+  return 'No Starship machinery recorded for this cluster.';
+}

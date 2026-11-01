@@ -143,15 +143,19 @@ describe('the curated-chemistry panel on the Chemical Structure tab (T606)', () 
     assert.doesNotMatch(text, /Kendall tau\| 1\.00/);
   });
 
-  it('S3 and a lookup with no record say what they are, draw no switch and keep the predicted chemistry on the page', async () => {
-    for (const [name, words] of [[TERPENE_S3, /Related cluster, partial \(name and class only, as an analog\)/], [NO_MATCH, /No qualifying curated match \(absence is not evidence of novelty\)/]]) {
-      const html = await tab(bgc(name));
-      assert.match(textOf(html), words);
-      assert.doesNotMatch(html, /curated-chemistry-switch/);
-      assert.doesNotMatch(html, /data-testid="curated-compound-card"/);
-      assert.match(html, /data-testid="predicted-chemistry"/);
-      clean(html);
-    }
+  it('S3 says what it is, a lookup with no record says nothing (T629: no "no qualifying curated match" line), no switch, and the predicted chemistry stays on the page', async () => {
+    const s3 = await tab(bgc(TERPENE_S3));
+    assert.match(textOf(s3), /Related cluster, partial \(name and class only, as an analog\)/);
+    assert.doesNotMatch(s3, /curated-chemistry-switch/);
+    assert.doesNotMatch(s3, /data-testid="curated-compound-card"/);
+    assert.match(s3, /data-testid="predicted-chemistry"/);
+    clean(s3);
+    const none = await tab(bgc(NO_MATCH));
+    assert.doesNotMatch(textOf(none), /No qualifying curated match|absence is not evidence of novelty/);
+    assert.doesNotMatch(none, /data-testid="curated-chemistry-panel"|curated-chemistry-switch|curated-compound-card/);
+    assert.doesNotMatch(none, /data-testid="predicted-chemistry"/, 'with no curated chemistry the predicted chemistry is the tab itself, not a pane');
+    assert.match(textOf(none), /Predicted 2D Chemical Structure/);
+    clean(none);
   });
 
   it('draws nothing of it for a report written before the cards, exactly as before', async () => {
@@ -184,17 +188,16 @@ describe('each curated class and property is drawn in one place (T627)', () => {
     for (const repeated of [/Classified:/, /Predicted properties:/, /MIBiG class:/, /Class set:/, /Dipeptides/, /Amino acids and Peptides/, /Molecular weight/, /logP/, /contradicts a curated observation|Compared \d+ pair|Not compared/]) {
       assert.doesNotMatch(text, repeated, `the panel does not repeat ${repeated}`);
     }
-    assert.match(html, new RegExp(`data-testid="curated-elsewhere"[^>]*>The classes of these compounds are on the <a href="#/bgcs/${GLIOTOXIN.replace('.', '\\.')}\\?tab=classification"`));
-    assert.match(html, new RegExp(`and their predicted properties on the <a href="#/bgcs/${GLIOTOXIN.replace('.', '\\.')}\\?tab=bioactivity"`));
+    // T629 (board decision 73): the pointers to the other tabs were help text and are gone; each block is still on its own tab
+    assert.doesNotMatch(html, /curated-elsewhere|tab=classification|tab=bioactivity/);
     clean(html);
   });
 
-  it('no link is drawn to a tab that holds no block: a record whose steps recorded no curated compound says nothing of them', async () => {
+  it('no link is drawn to another tab, whatever the steps recorded', async () => {
     const b = bgc(GLIOTOXIN);
     delete b.chemical_classification.curated_compounds;
     let html = await tab(b);
-    assert.doesNotMatch(html, /tab=classification/);
-    assert.match(textOf(html), /The predicted properties of these compounds are on the /);
+    assert.doesNotMatch(html, /tab=classification|tab=bioactivity|curated-elsewhere/);
     delete b.bioactivity_properties.curated_compounds;
     html = await tab(b);
     assert.doesNotMatch(html, /data-testid="curated-elsewhere"/);

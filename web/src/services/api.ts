@@ -439,6 +439,20 @@ export async function fetchFinalOutputFiles(sampleId: string, signal?: AbortSign
   return res.json();
 }
 
+/**
+ * One TSV of the final output read as text (T629: the Starship summary the Starship Machinery tab words; `GET /api/results/final-output?file=`, a file of the
+ * manifest the server checks by its bytes). The server sends an attachment, which `fetch` reads as it would any body. An error carries the server's own reason;
+ * a cancelled request throws an AbortError.
+ */
+export async function fetchFinalOutputText(sampleId: string, name: string, signal?: AbortSignal): Promise<string> {
+  const res = await fetch(getFinalOutputFileUrl(sampleId, name), { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `HTTP ${res.status} from the server for ${name} of sample ${sampleId}.`);
+  }
+  return res.text();
+}
+
 /** The address that downloads one file of the final output by its name in the listing. A plain link: the server answers with an attachment. */
 export function getFinalOutputFileUrl(sampleId: string, name: string): string {
   return `${BASE_URL}/api/results/final-output?${new URLSearchParams({ sample: sampleId, file: name })}`;

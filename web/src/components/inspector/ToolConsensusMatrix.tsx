@@ -18,7 +18,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
     return (
       <div className="space-y-4">
         <p data-testid="no-tool-predictions" className="text-xs text-slate-700 dark:text-slate-300">
-          No tool prediction is recorded for {bgc.consolidated_id}. The record gives no reason.
+          No tool prediction is recorded for {bgc.consolidated_id}.
         </p>
         <MiningCallsNote report={report} bgc={bgc} />
       </div>
@@ -33,11 +33,11 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
             <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           </div>
           <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Ensemble Tool Consensus Breakdown
+            Tool predictions
           </h4>
         </div>
-        <span className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-          {preds.length} raw prediction interval{preds.length > 1 ? 's' : ''} contributed to consensus
+        <span className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+          {preds.length} prediction{preds.length > 1 ? 's' : ''}
         </span>
       </div>
 
@@ -101,17 +101,9 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                   </td>
                   <td className="py-3 pr-3 text-xs align-top">
                     {boundary.kind === 'not_computed' ? (
-                      <div className="space-y-1 min-w-[12rem] max-w-[18rem]">
-                        <span className="inline-block px-2 py-0.5 rounded-md border font-semibold bg-amber-50 text-amber-900 border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-500">
-                          Not computed
-                        </span>
-                        <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
-                          Span is the anchor gene alone, not a delimited cluster.
-                        </p>
-                        {boundary.note && (
-                          <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{boundary.note}</p>
-                        )}
-                      </div>
+                      <span className="inline-block px-2 py-0.5 rounded-md border font-semibold bg-amber-50 text-amber-900 border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-500">
+                        Anchor gene only
+                      </span>
                     ) : boundary.kind === 'delimited' ? (
                       <div className="space-y-1 min-w-[12rem]">
                         <span className="inline-block px-2 py-0.5 rounded-md border font-semibold bg-emerald-50 text-emerald-800 border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-500">
@@ -124,11 +116,6 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                         <span className="text-slate-700 dark:text-slate-300">
                           {boundary.scope !== undefined ? 'Whole sequence' : "Tool's own span"}
                         </span>
-                        {boundary.scope !== undefined && (
-                          <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
-                            The tool read the whole sequence: its answer is not a call about this BGC alone.
-                          </p>
-                        )}
                         <p className="font-mono text-caption text-slate-600 dark:text-slate-400 break-words">
                           {boundary.method ?? 'method not recorded'}
                         </p>
@@ -170,14 +157,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
         </table>
       </div>
 
-      <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
-        A tool score is the number that tool itself recorded, and tools record different things: f-BGM a mean
-        confidence between 0 and 1, icsBGC the HMM bit score of its PF05141 anchor gene (unbounded, not a
-        probability). A tool that recorded none shows &ldquo;none recorded&rdquo;. Scores of different tools are
-        not comparable and are neither sorted nor coloured on one scale.
-      </p>
-
-      {/* The tools that ran on this sample and gave this cluster no prediction, and the ones the dataset holds nothing of (T431) */}
+      {/* a mining tool that failed (T629: the tools that were not requested or gave this cluster no prediction are not listed) */}
       <MiningCallsNote report={report} bgc={bgc} />
     </div>
   );

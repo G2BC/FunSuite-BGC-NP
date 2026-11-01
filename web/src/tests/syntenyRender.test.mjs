@@ -175,7 +175,8 @@ describe('the Synteny tab with a MIBiG hit and a FunBGCs entry (T599)', () => {
     assert.strictEqual(byTestId(root, 'synteny-source-switch').length, 0, 'no switch with one reference');
     assert.match(html, /FunBGCs Synteny: /);
     assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 12);
-    assert.match(fullText(byTestId(root, 'synteny-no-hit-note')[0]), /No MIBiG hit is recorded for this locus, so the figure is a curated entry's alone\./);
+    // T629 (board decision 73): the sentence that explained the figure is gone; the FunBGCs figure and the source line say what is drawn
+    assert.strictEqual(byTestId(root, 'synteny-no-hit-note').length, 0, 'no explanatory paragraph under the figure');
   });
 
   it('says the other entries of the BGC are a choice, the best first (BGC_007a matches 22 entries: three are kept in the record)', async () => {

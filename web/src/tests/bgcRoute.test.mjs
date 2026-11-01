@@ -51,7 +51,14 @@ function findings(mod) {
   check('another query key', P('#/bgcs/BGC_001?view=annotate'), { bgcId: 'BGC_001?view=annotate', tab: null });
   check('the tab is not the end of the route', P('#/bgcs/BGC_001?tab=annotate&x=1'), { bgcId: 'BGC_001?tab=annotate&x=1', tab: null });
   check('an id with a ? of its own, as before', P('#/bgcs/BGC_001_a?b'), { bgcId: 'BGC_001_a?b', tab: null });
-  check('an id with a ? of its own and a tab', P('#/bgcs/BGC_001_a?b?tab=genes'), { bgcId: 'BGC_001_a?b', tab: 'genes' });
+  check('an id with a ? of its own and a tab', P('#/bgcs/BGC_001_a?b?tab=annotate'), { bgcId: 'BGC_001_a?b', tab: 'annotate' });
+  // T629: the tabs of the page are the five steps in order, then Starship Machinery and the synteny; the id of the tab that was merged into Step 2 still opens it
+  check('the tabs, in the page\'s order', [...mod.BGC_TAB_IDS], ['consensus', 'annotate', 'structure', 'classification', 'bioactivity', 'mobilome', 'synteny']);
+  check('the old genes address opens BGC Annotate\'s tab', P('#/bgcs/BGC_001?tab=genes'), { bgcId: 'BGC_001', tab: 'annotate' });
+  check('the old genes address of an id with a ? of its own', P('#/bgcs/BGC_001_a?b?tab=genes'), { bgcId: 'BGC_001_a?b', tab: 'annotate' });
+  check('the old mobilome and consensus addresses are tabs still', [P('#/bgcs/x?tab=mobilome').tab, P('#/bgcs/x?tab=consensus').tab], ['mobilome', 'consensus']);
+  check('the aliases', { ...mod.BGC_TAB_ALIASES }, { genes: 'annotate' });
+  check('tabOfRoute reads an id, an alias and nothing else', ['consensus', 'genes', 'Genes', 'settings', '', 'toString', '__proto__'].map((v) => mod.tabOfRoute(v)), ['consensus', 'annotate', null, null, null, null, null]);
   check('an id with a space, trimmed as before', P('#/bgcs/ BGC_001 '), { bgcId: 'BGC_001', tab: null });
   check('an id with a space and a tab', P('#/bgcs/ BGC_001 ?tab=annotate'), { bgcId: 'BGC_001', tab: 'annotate' });
   check('no id at all', P('#/bgcs/'), { bgcId: '', tab: null });
@@ -65,7 +72,7 @@ function findings(mod) {
     for (const tab of mod.BGC_TAB_IDS) check(`${id} on ${tab}`, P(mod.bgcRoute(id, tab)), { bgcId: id, tab });
   }
   // 5. the guard
-  check('isBgcTabId', ['annotate', 'synteny', 'Annotate', '', 'bgc-annotate', null, undefined, 3].map((v) => mod.isBgcTabId(v)), [true, true, false, false, false, false, false, false]);
+  check('isBgcTabId', ['annotate', 'synteny', 'Annotate', '', 'bgc-annotate', null, undefined, 3, 'genes'].map((v) => mod.isBgcTabId(v)), [true, true, false, false, false, false, false, false, false]);
   return found;
 }
 
@@ -91,7 +98,7 @@ describe('A BGC page and its tab have an address: #/bgcs/<id>?tab=<tab> (T351)',
     assert.match(page, /const \[activeTab, setActiveTab\] = useState<TabId \| null>\(routeTab\);\s*useEffect\(\(\) => \{\s*if \(routeTab\) setActiveTab\(routeTab\);\s*\}, \[routeTab\]\);/);
     // a route with no tab leaves the state alone: Prev / Next BGC keep the tab the person is on
     assert.doesNotMatch(page, /setActiveTab\(routeTab \?\?|setActiveTab\(routeTab \|\|/);
-    assert.match(page, /const shownTab: TabId = activeTab \?\? \(hasChemicalData \? 'structure' : 'genes'\);/, 'the tab shown without a route tab is unchanged');
+    assert.match(page, /const shownTab: TabId = activeTab \?\? 'consensus';/, 'the page opens on Step 1, the first of the five steps in their order (T629)');
     // every hook above the early returns (T83): the state and its effect come before `if (bgcs.length === 0 ...)`
     assert.ok(page.indexOf('useState<TabId | null>(routeTab)') < page.indexOf('if (bgcs.length === 0 && report.sample_id)'), 'the tab state is declared before the early returns');
   });
@@ -109,15 +116,18 @@ describe('The battery can fail: mutated copies of utils/bgcRoute.ts disagree wit
     return import(pathToFileURL(file).href);
   };
   const MUTANTS = [
-    ['two tabs swap places', "  'annotate',\n  'structure',", "  'structure',\n  'annotate',"],
-    ['a tab is left out', "  'synteny',\n", ''],
-    ['a tab the page has not is accepted', "  'synteny',\n] as const;", "  'synteny',\n  'settings',\n] as const;"],
+    ['two tabs swap places', "['consensus', 'annotate',", "['annotate', 'consensus',"],
+    ['a tab is left out', "'mobilome', 'synteny'] as const", "'mobilome'] as const"],
+    ['a tab the page has not is accepted', "'mobilome', 'synteny'] as const", "'mobilome', 'synteny', 'settings'] as const"],
+    ['the merged tab\'s address opens another tab', "{ genes: 'annotate' }", "{ genes: 'consensus' }"],
+    ['the merged tab\'s address is lost', "{ genes: 'annotate' }", '{}'],
+    ['an alias is read from the prototype', 'Object.prototype.hasOwnProperty.call(BGC_TAB_ALIASES, value) ? BGC_TAB_ALIASES[value] : null', 'BGC_TAB_ALIASES[value] ?? null'],
     ['the prefix changes', "export const BGC_ROUTE_PREFIX = '#/bgcs/';", "export const BGC_ROUTE_PREFIX = '#/bgc/';"],
     ['the tab key changes', '`${BGC_ROUTE_PREFIX}${bgcId}?tab=${tab}`', '`${BGC_ROUTE_PREFIX}${bgcId}?view=${tab}`'],
     ['a route with a tab loses its tab', 'tab === undefined ? `${BGC_ROUTE_PREFIX}${bgcId}` : `${BGC_ROUTE_PREFIX}${bgcId}?tab=${tab}`', '`${BGC_ROUTE_PREFIX}${bgcId}`'],
     ['the id is no longer trimmed', "return { bgcId: rest.trim(), tab: null };", "return { bgcId: rest, tab: null };"],
-    ['the id of a tab route is no longer trimmed', "return { bgcId: query[1].trim(), tab: isBgcTabId(query[2]) ? query[2] : null };", "return { bgcId: query[1], tab: isBgcTabId(query[2]) ? query[2] : null };"],
-    ['an unknown tab is kept', 'tab: isBgcTabId(query[2]) ? query[2] : null', 'tab: query[2] as BgcTabId'],
+    ['the id of a tab route is no longer trimmed', "return { bgcId: query[1].trim(), tab: tabOfRoute(query[2]) };", "return { bgcId: query[1], tab: tabOfRoute(query[2]) };"],
+    ['an unknown tab is kept', 'tab: tabOfRoute(query[2])', 'tab: query[2] as BgcTabId'],
     ['the query is read anywhere in the route', '/^(.*)\\?tab=([a-z]+)$/', '/^(.*?)\\?tab=([a-z]+)/'],
     ['a tab in capitals is read', '/^(.*)\\?tab=([a-z]+)$/', '/^(.*)\\?tab=([a-zA-Z]+)$/i'],
     ['the first ? starts the query', '/^(.*)\\?tab=([a-z]+)$/', '/^([^?]*)\\?tab=([a-z]+)$/'],

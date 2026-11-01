@@ -1,0 +1,159 @@
+{
+ "_source": "Real records of the 62 kb Starship SSB000756.1 as `funsuite` wrote them (fungi_bgc_merged.json of the tree of 2026-10-31): the two starfish captains, the two Pfam captain-family genes, the Gene Prediction summary's scalar fields (predictors left out) and the one BGC with its `mobilome` (no captain within the threshold: nearest_captain null). The three Starship components are those of starshipComponents.records.json.",
+ "sample_id": "SSB000756.1",
+ "organism": "Aspergillus fumigatus",
+ "starfish_captains": [
+  {
+   "tool_name": "starfish",
+   "gene_id": "SSB000756.1_g00010",
+   "contig": "SSB000756.1",
+   "start": 622,
+   "end": 3185,
+   "strand": 1,
+   "neighbourhood_id": "s00001",
+   "neighbourhood_start": 622,
+   "neighbourhood_end": 3185,
+   "gene_origin": "existing",
+   "captain_family": "prometheusFam",
+   "family_evalue": 3.9e-174,
+   "family_bitscore": 566.2,
+   "method": "upstream:starfish@1.1.0",
+   "boundaries": null,
+   "boundary_method": "not_computed",
+   "scope": "single-genome"
+  },
+  {
+   "tool_name": "starfish",
+   "gene_id": "SSB000756.1_g00210",
+   "contig": "SSB000756.1",
+   "start": 35581,
+   "end": 36430,
+   "strand": 1,
+   "neighbourhood_id": "s00002",
+   "neighbourhood_start": 35581,
+   "neighbourhood_end": 36499,
+   "gene_origin": "existing",
+   "captain_family": "prometheusFam",
+   "family_evalue": 2.6e-87,
+   "family_bitscore": 280.3,
+   "method": "upstream:starfish@1.1.0",
+   "boundaries": null,
+   "boundary_method": "not_computed",
+   "scope": "single-genome"
+  }
+ ],
+ "starship_captain_candidates": [
+  {
+   "locus_tag": "SSB000756.1_g00010",
+   "start": 502,
+   "end": 3197,
+   "strand": 1,
+   "source": "family_domain",
+   "label": "captain-family domain (Pfam DUF3435), not a captain call",
+   "profile": "DUF3435",
+   "domain_coverage": 1.0,
+   "split_across_frames": true,
+   "pfam_release": "38.2",
+   "method": "upstream:pyhmmer@0.12.3",
+   "pfam_hits": [
+    {
+     "accession": "PF11917.14",
+     "name": "DUF3435",
+     "frame": "3",
+     "start": 1236,
+     "end": 1493,
+     "bit_score": 113.5,
+     "i_evalue": "8.74e-34",
+     "c_evalue": "3.8e-36"
+    },
+    {
+     "accession": "PF11917.14",
+     "name": "DUF3435",
+     "frame": "2",
+     "start": 1568,
+     "end": 1984,
+     "bit_score": 178.7,
+     "i_evalue": "1.4e-53",
+     "c_evalue": "6.08e-56"
+    },
+    {
+     "accession": "PF11917.14",
+     "name": "DUF3435",
+     "frame": "3",
+     "start": 2031,
+     "end": 2756,
+     "bit_score": 186.5,
+     "i_evalue": "5.68e-56",
+     "c_evalue": "2.47e-58"
+    }
+   ]
+  },
+  {
+   "locus_tag": "SSB000756.1_g00210",
+   "start": 35536,
+   "end": 36466,
+   "strand": 1,
+   "source": "family_domain",
+   "label": "captain-family domain (Pfam DUF3435), not a captain call",
+   "profile": "DUF3435",
+   "domain_coverage": 0.5048,
+   "split_across_frames": true,
+   "pfam_release": "38.2",
+   "method": "upstream:pyhmmer@0.12.3",
+   "pfam_hits": [
+    {
+     "accession": "PF11917.14",
+     "name": "DUF3435",
+     "frame": "1",
+     "start": 35575,
+     "end": 35718,
+     "bit_score": 31.3,
+     "i_evalue": "7.39e-09",
+     "c_evalue": "3.22e-11"
+    },
+    {
+     "accession": "PF11917.14",
+     "name": "DUF3435",
+     "frame": "2",
+     "start": 35744,
+     "end": 36085,
+     "bit_score": 123.1,
+     "i_evalue": "1.05e-36",
+     "c_evalue": "4.57e-39"
+    },
+    {
+     "accession": "PF11917.14",
+     "name": "DUF3435",
+     "frame": "2",
+     "start": 36176,
+     "end": 36439,
+     "bit_score": 99.8,
+     "i_evalue": "1.26e-29",
+     "c_evalue": "5.48e-32"
+    }
+   ]
+  }
+ ],
+ "gene_prediction": {
+  "strategy": "combined",
+  "policy_version": "1.17.0",
+  "max_sequence_bp_used": 1192580,
+  "input_record_id": "SSB000756.1",
+  "input_length_bp": 62273,
+  "gene_count": 35,
+  "status_level": "degraded",
+  "input_format": "genbank",
+  "input_organism": "Aspergillus fumigatus",
+  "input_strain": "A-fum-AFUG-100413-0667",
+  "read_by_bgc_mining": true,
+  "predictors": []
+ },
+ "bgc": {
+  "consolidated_id": "BGC_001_SSB000756.1",
+  "scaffold": "SSB000756.1",
+  "mobilome": {
+   "nearest_captain": null
+  },
+  "genes": []
+ }
+}

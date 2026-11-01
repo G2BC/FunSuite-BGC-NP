@@ -65,8 +65,7 @@ const HintDrawing: React.FC<{ group: HintGroupView; drawing: Extract<HintDrawing
  */
 export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
   const view = hintSmiles(prediction);
-  // No hint, no block (T430, decision 52): a card with "No antiSMASH core structure is recorded" in it is not drawn. The tab says once that the
-  // record holds none of the evidence (`NothingRecordedLine`).
+  // No hint, no block (T430, decision 52): a card with "No antiSMASH core structure is recorded" in it is not drawn, and the tab says nothing instead (T629).
   if (!view || view.state !== 'hints') return null;
   return (
     <section

@@ -170,6 +170,16 @@ export function genePredictionSummary(report: Pick<ConsolidatedSampleReport, 'me
   return raw as unknown as GenePredictionSummary;
 }
 
+/**
+ * The Starship components of the dataset as the BGC page's Starship Machinery tab reads them (T629): the sample report's own list (`ConsolidatedSampleReport.starship_components`,
+ * written for a Gene Prediction input) else the Gene Prediction summary's, with the summary's reason where the components could not be built, through the one reader
+ * (`utils/starshipComponents.ts`). This file is where the two fields are handed over.
+ */
+export function starshipComponentsOfDataset(report: Pick<ConsolidatedSampleReport, 'metadata' | 'starship_components'> | null | undefined): StarshipComponentsView {
+  const summary = genePredictionSummary(report);
+  return starshipComponentsView(report?.starship_components ?? summary?.starship_components ?? null, summary?.starship_components_error ?? null);
+}
+
 /** Does the dataset hold a Gene Prediction record? The navigation shows the Gene Prediction tab only then. */
 export const hasGenePrediction = (report: Pick<ConsolidatedSampleReport, 'metadata'> | null | undefined): boolean => genePredictionSummary(report) !== null;
 

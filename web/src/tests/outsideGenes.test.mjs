@@ -83,7 +83,9 @@ describe('The genes no BGC lists are read in one place (T614)', () => {
     assert.strictEqual(first.gene.locusTag, genes[0].locus_tag);
     assert.strictEqual(record.geneAnnotation(view.scope.genes[2], view.scope).state, 'not_in_summary');
     const columns = record.geneColumns(view.scope);
-    assert.ok(['proteinClass', 'integrity', 'localization', 'secretion', 'flags'].every((name) => name in columns));
+    // T629: the table has no Flags column (the flags are in the gene's drawer)
+    assert.ok(['proteinClass', 'integrity', 'localization', 'secretion'].every((name) => name in columns));
+    assert.ok(!('flags' in columns), 'no Flags column');
   });
 
   it('a scope no annotator searched is the "no annotator" state of a BGC, not a finding', () => {
@@ -146,7 +148,8 @@ describe("CoreFinder's answer for a whole sequence says so wherever a BGC's tool
   it('draws it in the consensus matrix as a whole-sequence span with its own sentence', () => {
     const matrix = fs.readFileSync(path.join(webDir, 'src', 'components', 'inspector', 'ToolConsensusMatrix.tsx'), 'utf-8');
     assert.match(matrix, /boundary\.scope !== undefined \? 'Whole sequence' : "Tool's own span"/);
-    assert.match(matrix, /The tool read the whole sequence: its answer is not a call about this BGC alone\./);
+    // T629 (board decision 73): the paragraph under the badge is gone; the words "Whole sequence" and the tool's method are the cell
+    assert.doesNotMatch(matrix, /The tool read the whole sequence: its answer is not a call about this BGC alone\./);
   });
 });
 

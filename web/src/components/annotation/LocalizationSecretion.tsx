@@ -31,6 +31,7 @@ import { AnnotatorNotRun } from './AnnotatorStates';
 const MUTED = 'text-slate-600 dark:text-slate-400';
 const BODY = 'text-slate-700 dark:text-slate-300';
 const WARN = 'font-semibold text-amber-900 dark:text-amber-200';
+// T629: the gene table's cell is `LocalizationCell` plus the class chip (`GeneRoleTable`); the secretion class's reasons, the proxy's reading and the gene panel's two blocks are the drawer's
 
 /** The localization cell of the gene table: the top label, the label set behind it and, for a call from under half of the protein, the share in words. */
 export const LocalizationCell: React.FC<{ gene: GeneSummaryView; states: AnnotateStatesView }> = ({ gene, states }) => {
@@ -53,31 +54,6 @@ export const LocalizationCell: React.FC<{ gene: GeneSummaryView; states: Annotat
         <span data-testid="localization-partial" className={`block text-caption ${WARN}`}>
           {detail.partialWords}
         </span>
-      )}
-    </>
-  );
-};
-
-/**
- * The secretion cell of the gene table: the class as a chip and its reasons under it; a gene SignalP did not run on says the state the run recorded
- * for SignalP (T432), a gene the localization annotator did not search the annotator's.
- */
-export const SecretionCell: React.FC<{ gene: GeneSummaryView; states: AnnotateStatesView; record: SecretionRecordView }> = ({ gene, states, record }) => {
-  const view = geneSecretion(gene, states, record);
-  if (view.state === 'not_recorded') return <span className={BODY}>Not recorded</span>;
-  if (view.state === 'not_run') return <SecretionNotRun view={view} states={states} />;
-  const { secretion } = view;
-  return (
-    <>
-      <SecretionChip klass={secretion.klass} word={secretion.word} meaning={secretion.meaning} />
-      {secretion.reasons.length > 0 && (
-        <ul aria-label={`Why ${secretion.word}`} className={`mt-1 space-y-0.5 list-none text-caption ${BODY}`}>
-          {secretion.reasons.map((reason) => (
-            <li key={reason.reason} data-reason={reason.reason} className="[overflow-wrap:anywhere]">
-              {reason.words}
-            </li>
-          ))}
-        </ul>
       )}
     </>
   );
@@ -267,30 +243,3 @@ const GpiProxyRecord: React.FC<{ record: SecretionRecordView }> = ({ record }) =
     </span>
   );
 };
-
-/**
- * The two blocks side by side for the gene panel of the Genes tab (T505): where the protein goes, and its classical-secretion class. The localization
- * block names the state the run recorded for a gene the annotator did not search (T432) and says "None recorded" for one it searched and got no call for.
- */
-export const GeneLocalizationSecretion: React.FC<{ gene: GeneSummaryView; states: AnnotateStatesView; record: SecretionRecordView }> = ({ gene, states, record }) => (
-  <dl data-testid="gene-panel-localization" className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-    <div className="space-y-1">
-      <dt className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Localization</dt>
-      <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-        {gene.localization.state === 'value' ? (
-          <LocalizationDetail gene={gene} states={states} record={record} />
-        ) : gene.localization.state === 'none' ? (
-          <span className={BODY}>None recorded</span>
-        ) : (
-          <AnnotatorNotRun states={states} annotator={gene.localization.annotator} unit="gene" detail fallback={<span className={BODY}>Not run</span>} />
-        )}
-      </dd>
-    </div>
-    <div className="space-y-1">
-      <dt className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Classical secretion</dt>
-      <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-        <SecretionDetail gene={gene} states={states} record={record} />
-      </dd>
-    </div>
-  </dl>
-);

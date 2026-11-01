@@ -9,7 +9,8 @@ import { SUPERSEDED_WORDS, type StructureOfRecordView } from '../../utils/struct
  * a record that carries a structure of record; a tree with no join renders as it did before.
  */
 export const StructureOfRecordNote: React.FC<{ view: StructureOfRecordView | null }> = ({ view }) => {
-  if (!view) return null;
+  // T629 (decision 73): only a curated structure of record is said; "predicted" and "none" are what the rest of the tab shows
+  if (!view || (view.basis !== 'curated' && view.basis !== 'curated_analogue')) return null;
   const tone = view.superseded
     ? 'border-cyan-700 dark:border-cyan-500 bg-cyan-50 dark:bg-cyan-950/30 text-cyan-950 dark:text-cyan-100'
     : 'border-slate-500 dark:border-slate-400 bg-slate-50 dark:bg-dark-800 text-slate-800 dark:text-slate-200';

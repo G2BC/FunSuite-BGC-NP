@@ -65,7 +65,7 @@ export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties |
     <div className="flex flex-wrap items-center gap-2">
       <ExternalLink className="w-4 h-4 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
       <h4 id="deeppk-heading" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-        Deep-PK: pharmacokinetics &amp; toxicity (external server, optional)
+        Deep-PK: pharmacokinetics &amp; toxicity
       </h4>
     </div>
   );
@@ -75,10 +75,6 @@ export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties |
   return (
     <section aria-labelledby="deeppk-heading" className={CARD}>
       {title}
-      <p className="text-caption leading-relaxed text-slate-700 dark:text-slate-300">
-        Deep-PK&apos;s own predictions ({profile.endpoints.length} endpoints), kept apart from the ADMET-AI values above:
-        where both cover a property (BBB, hERG, solubility, logP) each keeps its own label. {DEEPPK_PRIVACY_STATEMENT}
-      </p>
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-caption">
         <div className="flex gap-2">
           <dt className="font-semibold text-slate-700 dark:text-slate-300">Provenance</dt>
@@ -95,7 +91,10 @@ export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties |
           <dd className="font-mono text-slate-800 dark:text-slate-200">{profile.retrieved_at.slice(0, 10)}</dd>
         </div>
         <div className="flex gap-2 sm:col-span-2">
-          <dt className="font-semibold text-slate-700 dark:text-slate-300">Structure sent</dt>
+          {/* T629 (decision 73): the paragraph that said where the structure goes is a tooltip of this label; the value beside it is the SMILES that was sent */}
+          <dt className="font-semibold text-slate-700 dark:text-slate-300" title={DEEPPK_PRIVACY_STATEMENT}>
+            Structure sent
+          </dt>
           <dd className="font-mono text-slate-800 dark:text-slate-200 break-all">{profile.submitted_smiles}</dd>
         </div>
       </dl>

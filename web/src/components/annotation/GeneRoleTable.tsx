@@ -1,39 +1,41 @@
-import React, { useEffect, useRef } from 'react';
-import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, ListTree, Search } from 'lucide-react';
 import type { GeneFeature } from '../../types/bgc';
 import {
-  annotatorState,
-  geneAbsenceNote,
   geneAnnotation,
   geneColumns,
   geneCorefinderLabel,
   geneProduct,
+  geneProductMatches,
+  geneSecretion,
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
-  type GeneColumnState,
   type GeneScope,
   type GeneSummaryView,
   type SecretionRecordView,
 } from '../../utils/annotationRecord';
+import { geneRole } from '../../utils/geneColour';
+import { strandMark } from '../../utils/geneStrand';
 import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
-import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
+import { AnnotationRoleChip, EvidenceLevelBadge, SecretionChip } from './AnnotationBadges';
 import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
-import { AnnotatorNotRun } from './AnnotatorStates';
-import { LocalizationCell, SecretionCell } from './LocalizationSecretion';
+import { LocalizationCell } from './LocalizationSecretion';
 
 /**
- * Every gene of a BGC with BGC Annotate's summary of it (T281, spec §2.2): its role, protein class, evidence level, catalytic
- * integrity, localization and flags, one row per gene in the cluster's order. A gene's "Evidence" button opens the drawer of
- * what that summary rests on, below the table (a row spanning a table that scrolls sideways would run past a phone's screen,
- * T236). The open gene is the page's one gene selection (T193): the track outlines it and the gene table marks it too, and a
- * gene picked on the track or in the gene table is the open one when this tab is shown again. Every value is the summary's
- * (`utils/annotationRecord.ts`). The rows behind a gene's evidence ids are not in the dataset: opening the first gene asks the server for
- * the rows of the whole cluster (`utils/useBgcGeneEvidenceRows.ts`, T352), and the drawer says loading, the server's refusal, "opened
- * from a file" or shows the gene's rows.
+ * Every gene of a BGC with BGC Annotate's summary of it (T281, spec §2.2; T629, board decision 73: the old "Gene & Domain Features" tab is merged into this table).
+ * One row per gene in the cluster's order, five columns of data and no explanation: the gene (locus tag, name, coordinates and strand), its product (BGC Annotate's, with
+ * its source under it, else the input file's label), role and evidence level in one cell, protein class and catalytic integrity in one cell (integrity whenever a residue check
+ * assessed it), and localization and classical secretion in one cell. A column no gene has a value for is not drawn, and a value a gene has none of is not written: there is
+ * no "None recorded", no "Not run" and no legend (a failed annotator is the one line the tab draws above the card). Flags and conflicts are in the gene's evidence drawer.
+ * A gene's "Evidence" button opens the drawer of what that summary rests on, below the table (a row spanning a table that scrolls sideways would run past a phone's screen,
+ * T236). The open gene is the page's one gene selection (T193): the track outlines it and the table marks it too, and a gene picked on the track is the open one when this tab
+ * is shown. A gene BGC Annotate has no summary of keeps the BGC Mining tools' role (its source under it) and the input file's product label. Every value is the summary's
+ * (`utils/annotationRecord.ts`). The rows behind a gene's evidence ids are not in the dataset: opening the first gene asks the server for the rows of the whole cluster
+ * (`utils/useBgcGeneEvidenceRows.ts`, T352), and the drawer says loading, the server's refusal, "opened from a file" or shows the gene's rows.
  */
 
 /**
- * What the table is the genes of, in words: a BGC (the BGC page's tab, the default) or, with Gene Prediction, the genes no BGC lists (T614, BGC Annotate's step page). The
+ * What the table is the genes of: a BGC (the BGC page's tab, the default) or, with Gene Prediction, the genes no BGC lists (T614, BGC Annotate's step page). The
  * rows, the columns, the evidence drawer and the hook are the same for both; only the nouns differ, and the second also shows CoreFinder's label under a gene (CoreFinder
  * read the whole sequence, so those genes carry a label of its own).
  */
@@ -42,92 +44,28 @@ export interface GeneTableSubject {
   heading: string;
   /** "Genes of this cluster", the region's and the caption's noun phrase. */
   genes: string;
-  /** "No gene of this cluster", the lead of a column note. */
-  noGene: string;
-  /** "any gene of this cluster", the end of the note under the flags column. */
-  anyGene: string;
   corefinderLabel: boolean;
 }
 
 export const CLUSTER_GENES_SUBJECT: GeneTableSubject = {
   testId: 'gene-role-table',
-  heading: 'Each gene: role, class, level and integrity',
+  heading: 'Gene table',
   genes: 'Genes of this cluster',
-  noGene: 'No gene of this cluster',
-  anyGene: 'any gene of this cluster',
   corefinderLabel: false,
 };
 
 export const OUTSIDE_GENES_SUBJECT: GeneTableSubject = {
   testId: 'outside-genes-table',
-  heading: 'Each gene outside every BGC: role, class, level and integrity',
+  heading: 'Gene table',
   genes: 'Genes outside every BGC',
-  noGene: 'No gene outside every BGC',
-  anyGene: 'any gene outside every BGC',
   corefinderLabel: true,
 };
 
 /** A table of genes: a BGC, or the genes no BGC lists (`outsideBgcGenes`). */
 export type GeneTableScope = Omit<GeneScope, 'genes'> & { consolidated_id: string; genes: readonly GeneFeature[] };
 
-/**
- * A value only one annotator sets, in a column that some gene has a value for: the value; a visible "None recorded" where the annotator searched
- * the gene and recorded none (never a bare dash); and, where the annotator did not search the gene, its recorded state (T432: Failed, Not
- * requested, Not searched), or "Not run" when the dataset records none.
- */
-const OneValue: React.FC<{
-  view: GeneSummaryView['integrity'] | GeneSummaryView['localization'];
-  states: AnnotateStatesView;
-  children?: React.ReactNode;
-}> = ({ view, states, children }) =>
-  view.state === 'not_run' ? (
-    <AnnotatorNotRun states={states} annotator={view.annotator} unit="gene" fallback={<span className="text-slate-600 dark:text-slate-400">Not run</span>} />
-  ) : view.state === 'none' ? (
-    <span className="text-slate-700 dark:text-slate-300">None recorded</span>
-  ) : (
-    <>{children}</>
-  );
-
-/**
- * One line for a column that is not drawn because no gene has a value for it (T432): an empty column is an empty component. It says why in the
- * annotator's recorded state; the reasons are in the annotators' list of the cluster's card.
- */
-function columnNote(label: string, column: GeneColumnState, states: AnnotateStatesView, none: string, subject: GeneTableSubject): React.ReactNode {
-  if (column.shown) return null;
-  if (column.why === 'no_value') return <li key={label}>{none}</li>;
-  if (column.why === 'not_recorded') return <li key={label}>{label}: {column.note}</li>;
-  const entry = annotatorState(states, column.annotator);
-  if (column.tool !== undefined) {
-    // an annotator that ran without the tool that fills the column (SignalP of `localization`): the tool's own recorded state
-    const tool = entry?.tools.find((candidate) => candidate.tool === column.tool);
-    return (
-      <li key={label}>
-        {label}: {subject.noGene.toLowerCase()} has a class, because <span className="font-mono">{column.tool}</span> did not run
-        {tool && tool.status !== 'done' ? (
-          <>
-            {' '}
-            (<span className="font-semibold">{tool.word}</span>).
-          </>
-        ) : (
-          '.'
-        )}
-      </li>
-    );
-  }
-  return (
-    <li key={label}>
-      {label}: {subject.noGene.toLowerCase()} was searched by <span className="font-mono">{column.annotator}</span>
-      {entry && entry.kind !== 'ran' && entry.kind !== 'partial' ? (
-        <>
-          {' '}
-          (<span className="font-semibold">{entry.word}</span>).
-        </>
-      ) : (
-        '.'
-      )}
-    </li>
-  );
-}
+/** The part of a gene's summary the merged class cell shows: the class, its subclass and, where a residue check assessed it, the catalytic integrity. */
+const integrityShown = (gene: GeneSummaryView): boolean => gene.integrity.state === 'value' && gene.integrity.value.assessed === true;
 
 export const GeneRoleTable: React.FC<{
   bgc: GeneTableScope;
@@ -140,16 +78,11 @@ export const GeneRoleTable: React.FC<{
   onSelectGene: (gene: GeneFeature | null) => void;
 }> = ({ bgc, subject = CLUSTER_GENES_SUBJECT, states, secretion, servedSampleId, selectedGene, onSelectGene }) => {
   const genes = bgc.genes || [];
+  const [searchTerm, setSearchTerm] = useState('');
   const columns = geneColumns(bgc, states);
-  // a column no gene has a value for is not drawn: the table keeps the gene, role and level, whose cells always have a word
-  const shownColumns = 3 + [columns.proteinClass, columns.integrity, columns.localization, columns.secretion, columns.flags].filter((c) => c.shown).length;
-  const hiddenNotes = [
-    columnNote('Protein class', columns.proteinClass, states, `${subject.noGene} has a protein class in the summary.`, subject),
-    columnNote('Integrity', columns.integrity, states, `${subject.noGene} has a catalytic-integrity value: the annotator searched them and recorded none.`, subject),
-    columnNote('Localization', columns.localization, states, `${subject.noGene} has a localization or a transmembrane count: the annotator searched them and recorded none.`, subject),
-    columnNote('Secretion', columns.secretion, states, `${subject.noGene} has a secretion class.`, subject),
-    columnNote('Flags', columns.flags, states, `Reconciliation set no flag and met no conflict for ${subject.anyGene}.`, subject),
-  ].filter((note) => note !== null);
+  // the merged cells: a column is drawn when some gene has a value in either half of it
+  const showClass = columns.proteinClass.shown || columns.integrity.shown;
+  const showWhere = columns.localization.shown || columns.secretion.shown;
   const openTag = selectedGene && genes.some((g) => g.locus_tag === selectedGene.locus_tag) ? selectedGene.locus_tag : null;
   const openGene = openTag ? genes.find((g) => g.locus_tag === openTag) ?? null : null;
   const openView = openGene ? geneAnnotation(openGene, bgc) : null;
@@ -186,57 +119,78 @@ export const GeneRoleTable: React.FC<{
     if (tag) buttons.current.get(tag)?.focus();
   };
 
+  // A cluster with no gene record has no table: one line (a plain sentence, not a card with only a title).
+  if (genes.length === 0) {
+    return (
+      <p data-testid="no-genes" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+        No gene records for {bgc.consolidated_id}.
+      </p>
+    );
+  }
+
+  const term = searchTerm.trim().toLowerCase();
+  const shownGenes = term === '' ? genes : genes.filter((g) => g.locus_tag.toLowerCase().includes(term) || (g.gene_name && g.gene_name.toLowerCase().includes(term)) || geneProductMatches(g, term));
+  const columnCount = 3 + (showClass ? 1 : 0) + (showWhere ? 1 : 0);
+
   return (
     <section
       aria-labelledby={`${subject.testId}-heading`}
       data-testid={subject.testId}
       className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm p-4 sm:p-6 space-y-4"
     >
-      <div className="space-y-1">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <ListTree className="w-4 h-4 shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
           <h4 id={`${subject.testId}-heading`} className="text-sm font-bold text-slate-800 dark:text-slate-100">
             {subject.heading}
           </h4>
+          <span className="px-2 py-0.5 rounded-full text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600">
+            {shownGenes.length} {shownGenes.length === 1 ? 'gene' : 'genes'}
+          </span>
         </div>
-        <p className="text-xs text-slate-600 dark:text-slate-400">
-          Open a gene&apos;s evidence to see the summary reconciliation wrote, its flags and conflicts, and the annotators that searched it.
-        </p>
+        <div className="relative w-full sm:w-72 sm:shrink-0">
+          <Search className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <input
+            type="text"
+            placeholder="Search locus tag, gene name, product..."
+            aria-label="Search locus tag, gene name, product"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-600 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 placeholder-slate-600 dark:placeholder-slate-400"
+          />
+        </div>
       </div>
-
-      {hiddenNotes.length > 0 && (
-        <ul data-testid="gene-role-hidden-columns" className="space-y-0.5 list-disc pl-5 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-          {hiddenNotes}
-        </ul>
-      )}
 
       <div
         role="region"
-        aria-label={`${subject.genes} with their role, protein class, evidence level, integrity, localization, secretion and flags (scrolls on a narrow screen)`}
+        aria-label={`${subject.genes} with their product, role, evidence level, protein class, catalytic integrity, localization and secretion (scrolls on a narrow screen)`}
         tabIndex={0}
         className="overflow-auto max-h-[32rem] rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
-        <table className="w-full min-w-[54rem] text-left text-xs border-collapse">
-          <caption className="sr-only">
-            {subject.genes} with the role, protein class, evidence level, catalytic integrity, localization, transmembrane
-            segments, classical-secretion class and flags BGC Annotate decided for each
-          </caption>
+        <table className={`w-full text-left text-xs border-collapse ${columnCount > 3 ? 'min-w-[44rem]' : 'min-w-[30rem]'}`}>
+          <caption className="sr-only">{subject.genes} with the product, role, evidence level, protein class, catalytic integrity, localization and classical-secretion class BGC Annotate decided for each</caption>
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
               <th scope="col" className="py-2 pr-3">Gene</th>
-              <th scope="col" className="py-2 pr-3">Role</th>
-              {columns.proteinClass.shown && <th scope="col" className="py-2 pr-3">Protein class</th>}
-              <th scope="col" className="py-2 pr-3">Level</th>
-              {columns.integrity.shown && <th scope="col" className="py-2 pr-3">Integrity</th>}
-              {columns.localization.shown && <th scope="col" className="py-2 pr-3">Localization</th>}
-              {columns.secretion.shown && <th scope="col" className="py-2 pr-3">Secretion</th>}
-              {columns.flags.shown && <th scope="col" className="py-2">Flags</th>}
+              <th scope="col" className="py-2 pr-3">Product</th>
+              <th scope="col" className="py-2 pr-3">Role and level</th>
+              {showClass && <th scope="col" className="py-2 pr-3">Protein class and integrity</th>}
+              {showWhere && <th scope="col" className="py-2">Localization and secretion</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 align-top">
-            {genes.map((gene) => {
+            {shownGenes.length === 0 && (
+              <tr>
+                <td colSpan={columnCount} className="py-4 text-slate-700 dark:text-slate-300">
+                  No gene matches &ldquo;{searchTerm}&rdquo;.
+                </td>
+              </tr>
+            )}
+            {shownGenes.map((gene) => {
               const view = geneAnnotation(gene, bgc);
               const isOpen = openTag === gene.locus_tag;
+              const product = geneProduct(gene);
+              const mining = view.state === 'annotated' ? null : geneRole(gene, bgc);
               return (
                 <tr key={gene.locus_tag} data-testid="gene-role-row">
                   <th
@@ -247,6 +201,9 @@ export const GeneRoleTable: React.FC<{
                   >
                     <div className="font-mono font-bold text-cyan-800 dark:text-cyan-300 break-all">{gene.locus_tag}</div>
                     {gene.gene_name && <div className="text-caption text-slate-600 dark:text-slate-400 break-all">{gene.gene_name}</div>}
+                    <div data-testid="gene-coordinates" className="font-mono text-caption text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                      {gene.start.toLocaleString()}–{gene.end.toLocaleString()} ({strandMark(gene.strand)})
+                    </div>
                     {subject.corefinderLabel && geneCorefinderLabel(gene) !== null && (
                       <div className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">CoreFinder: {geneCorefinderLabel(gene)}</div>
                     )}
@@ -270,76 +227,56 @@ export const GeneRoleTable: React.FC<{
                       </div>
                     )}
                   </th>
-                  {view.state !== 'annotated' ? (
-                    <td colSpan={shownColumns - 1} className="py-2.5 text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="gene-role-row-note">
-                      {geneAbsenceNote(states, view)}
-                    </td>
-                  ) : (
-                    <>
-                      <td className="py-2.5 pr-3 min-w-[9rem]">
+                  <td className="py-2.5 pr-3 min-w-[12rem] max-w-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                    <div data-testid="gene-product-name">{product.name}</div>
+                    {product.state === 'recorded' && (
+                      <div data-testid="gene-product-source" className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">
+                        {product.sourceShort}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-2.5 pr-3 min-w-[9rem]">
+                    {view.state === 'annotated' ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <AnnotationRoleChip role={view.gene.role} />
-                      </td>
-                      {columns.proteinClass.shown && (
-                        <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                          {view.gene.classWord ?? <span className="text-slate-700 dark:text-slate-300">No class recorded</span>}
-                          {view.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{view.gene.subclass}</div>}
-                        </td>
-                      )}
-                      <td className="py-2.5 pr-3 min-w-[7rem]">
                         <EvidenceLevelBadge level={view.gene.level} />
-                        {view.gene.levelName && <div className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">{view.gene.levelName}</div>}
-                        {view.gene.levelIndependent?.lowered && (
-                          <div className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">{view.gene.levelIndependent.words}</div>
-                        )}
-                      </td>
-                      {columns.integrity.shown && (
-                        <td className="py-2.5 pr-3 text-slate-800 dark:text-slate-200">
-                          <OneValue view={view.gene.integrity} states={states}>
-                            {view.gene.integrity.state === 'value' ? view.gene.integrity.value.word : null}
-                          </OneValue>
-                        </td>
-                      )}
-                      {columns.localization.shown && (
-                        <td className="py-2.5 pr-3 min-w-[10rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                          <OneValue view={view.gene.localization} states={states}>
-                            <LocalizationCell gene={view.gene} states={states} />
-                          </OneValue>
-                          {view.gene.tmCount.state === 'value' && (
-                            <div className="text-caption text-slate-600 dark:text-slate-400">
-                              {view.gene.tmCount.value} TM {view.gene.tmCount.value === 1 ? 'segment' : 'segments'}
+                      </div>
+                    ) : (
+                      mining && (
+                        <>
+                          <span
+                            data-testid="gene-role-chip"
+                            className="inline-block max-w-full px-2 py-0.5 rounded-md text-caption font-semibold shadow-sm [overflow-wrap:anywhere]"
+                            style={{ backgroundColor: mining.bg, color: mining.text }}
+                          >
+                            {mining.label}
+                          </span>
+                          <div data-testid="gene-role-source" className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">
+                            {mining.sourceWords}
+                          </div>
+                        </>
+                      )
+                    )}
+                  </td>
+                  {showClass && (
+                    <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                      {view.state === 'annotated' && (
+                        <>
+                          {view.gene.classWord !== null && <div>{view.gene.classWord}</div>}
+                          {view.gene.subclass && <div className="font-mono text-caption text-slate-600 dark:text-slate-400 break-all">{view.gene.subclass}</div>}
+                          {integrityShown(view.gene) && view.gene.integrity.state === 'value' && (
+                            <div data-testid="gene-integrity" className={view.gene.integrity.value.degraded ? 'text-caption font-semibold text-amber-900 dark:text-amber-200' : 'text-caption text-slate-700 dark:text-slate-300'}>
+                              Integrity: {view.gene.integrity.value.word}
                             </div>
                           )}
-                          {view.gene.tmCount.state === 'not_assessed' && view.gene.tmCount.flagged && (
-                            <div className="text-caption text-slate-600 dark:text-slate-400">{TM_NOT_ASSESSED_CAPTION}</div>
-                          )}
-                        </td>
+                        </>
                       )}
-                      {columns.secretion.shown && (
-                        <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                          <SecretionCell gene={view.gene} states={states} record={secretion} />
-                        </td>
-                      )}
-                      {columns.flags.shown && (
-                        <td className="py-2.5 min-w-[13rem]">
-                          {view.gene.flags.length === 0 && view.gene.conflicts.length === 0 ? (
-                            <span className="text-slate-700 dark:text-slate-300">No flag</span>
-                          ) : (
-                            <ul className="space-y-0.5 list-none">
-                              {view.gene.flags.map((flag) => (
-                                <li key={flag.flag} className="font-mono text-caption text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]">
-                                  {flag.flag}
-                                </li>
-                              ))}
-                              {view.gene.conflicts.map((conflict, index) => (
-                                <li key={`c${index}`} className="text-caption text-rose-800 dark:text-rose-300">
-                                  {conflict.policy} conflict
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </td>
-                      )}
-                    </>
+                    </td>
+                  )}
+                  {showWhere && (
+                    <td className="py-2.5 min-w-[10rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                      {view.state === 'annotated' && <WhereCell gene={view.gene} states={states} record={secretion} />}
+                    </td>
                   )}
                 </tr>
               );
@@ -354,6 +291,7 @@ export const GeneRoleTable: React.FC<{
           id={drawerId}
           gene={openView.gene}
           name={openGene.gene_name ?? null}
+          place={`${openGene.start.toLocaleString()}–${openGene.end.toLocaleString()} (${strandMark(openGene.strand)}, ${(openGene.end - openGene.start + 1).toLocaleString()} bp)`}
           productView={geneProduct(openGene)}
           evidence={evidence}
           states={states}
@@ -363,5 +301,26 @@ export const GeneRoleTable: React.FC<{
         />
       )}
     </section>
+  );
+};
+
+/** Where the protein goes: the localization call, the transmembrane count and the classical-secretion class, each only where the summary has a value for it. */
+const WhereCell: React.FC<{ gene: GeneSummaryView; states: AnnotateStatesView; record: SecretionRecordView }> = ({ gene, states, record }) => {
+  const secretion = geneSecretion(gene, states, record);
+  return (
+    <>
+      {gene.localization.state === 'value' && <LocalizationCell gene={gene} states={states} />}
+      {gene.tmCount.state === 'value' && (
+        <div className="text-caption text-slate-600 dark:text-slate-400">
+          {gene.tmCount.value} TM {gene.tmCount.value === 1 ? 'segment' : 'segments'}
+        </div>
+      )}
+      {gene.tmCount.state === 'not_assessed' && gene.tmCount.flagged && <div className="text-caption text-slate-600 dark:text-slate-400">{TM_NOT_ASSESSED_CAPTION}</div>}
+      {secretion.state === 'value' && (
+        <div className="mt-1">
+          <SecretionChip klass={secretion.secretion.klass} word={secretion.secretion.word} meaning={secretion.secretion.meaning} />
+        </div>
+      )}
+    </>
   );
 };
