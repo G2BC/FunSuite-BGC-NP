@@ -1510,9 +1510,10 @@ def reading_parameters() -> dict[str, Any]:
 
 def _smips_commit() -> str:
     """The SMIPS clone's commit, as SMIPS's record names it (``upstream:smips@<7 digits>``; ``unknown`` without one)."""
-    from ..cassis import _commit_record, upstream_smips_dir
+    from ..cassis import upstream_smips_dir
+    from ..provenance import commit_record  # the one git reader of the clones (T645 moved it out of cassis.py)
 
-    commit = _commit_record(upstream_smips_dir(), "smips_commit").get("smips_commit")
+    commit = commit_record(upstream_smips_dir(), "smips_commit").get("smips_commit")
     return str(commit)[:7] if commit else "unknown"
 
 
