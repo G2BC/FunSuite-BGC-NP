@@ -793,6 +793,12 @@ class TestCoreFinderNamesTheClassOnlyWithABiosyntheticGene:
     """T642 (the user's decision of 2026-11-01, D1 = B "Only with a biosynthetic gene"): CoreFinder's input is the whole sequence, larger than the BGC, so its class
     names a BGC's class only when it labelled at least one gene of that BGC exactly ``biosynthetic``; otherwise the answer is evidence and the BGC keeps its detectors' class."""
 
+    @pytest.fixture(autouse=True)
+    def _fbgm_call_stays_a_bgc(self, monkeypatch):
+        """The detector BGC of these tests is a lone f-BGM call with no core enzyme, which T641 keeps as evidence on a Step 0 input; its rule is switched off so the
+        call stays the detector BGC whose class T642's rule decides."""
+        monkeypatch.setitem(TOOL_DEFAULTS["fbgm_step0_evidence_only"], "enabled", False)
+
     @staticmethod
     def one_gene_bgc(tmp_path, corefinder_stand_in, label: str, product: str = "Terpene"):
         """The BGC f-BGM calls over the first gene of the Step 0 sample, its detectors saying ``Other``; CoreFinder labels that gene ``label``."""
