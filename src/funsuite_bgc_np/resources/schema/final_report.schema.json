@@ -116,6 +116,9 @@
               }
             }
           }
+        },
+        "gene_coverage": {
+          "$ref": "#/$defs/geneCoverage"
         }
       }
     },
@@ -394,6 +397,134 @@
             "degraded",
             "failed"
           ]
+        }
+      }
+    },
+    "geneCoverage": {
+      "type": "object",
+      "required": [
+        "method",
+        "rule_version",
+        "step0_kept",
+        "step2_annotated",
+        "corefinder_labelled",
+        "genes_tsv",
+        "gbk_annotated",
+        "gff3_annotated",
+        "missing",
+        "corefinder_reasons",
+        "complete",
+        "status",
+        "summary"
+      ],
+      "properties": {
+        "method": {
+          "type": "string",
+          "pattern": "^funsuite-heuristic:"
+        },
+        "rule_version": {
+          "type": "string"
+        },
+        "step0_kept": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "step2_annotated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "corefinder_labelled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "genes_tsv": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gbk_annotated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gff3_annotated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missing": {
+          "type": "object",
+          "required": [
+            "step2_annotated",
+            "corefinder_labelled",
+            "genes_tsv",
+            "gbk_annotated",
+            "gff3_annotated"
+          ],
+          "properties": {
+            "step2_annotated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "corefinder_labelled": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "genes_tsv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "gbk_annotated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "gff3_annotated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "corefinder_reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "reason",
+              "genes"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "genes": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "degraded",
+            "failed"
+          ]
+        },
+        "summary": {
+          "type": "string"
         }
       }
     }

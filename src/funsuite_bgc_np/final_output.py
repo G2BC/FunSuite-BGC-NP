@@ -36,7 +36,17 @@ from . import __version__
 from .consolidation.corefinder_evidence import COREFINDER_EVIDENCE_KEY, COREFINDER_NAME
 from .consolidation.etl import BGC_GFF3_TYPE, LEGACY_BGC_GFF3_TYPES
 from .consolidation.models import annotator_tool_names, detector_tool_names, tool_key
-from .final_genes import COREFINDER_QUALIFIER, corefinder_facts, readme_lines
+from .final_genes import (
+    COREFINDER_QUALIFIER,
+    GENE_COVERAGE_COLUMNS,
+    corefinder_facts,
+    coverage_cells,
+    coverage_readme_lines,
+    gene_coverage,
+    is_step0_input,
+    readme_lines,
+    step0_kept_genes,
+)
 from .final_gff3 import gene_lines, read_antismash_domains, read_interproscan_matches
 from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
 from .starship import COMPONENT_COLUMNS as STARSHIP_COMPONENT_COLUMNS
@@ -69,6 +79,9 @@ GENOME_COLUMNS = (
     "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_high", "tier_medium", "tier_low", "classes", "genes_in_bgcs",
     "known_cluster_counts", "structure_of_record_counts", "starfish_captains", "step_status", "funsuite_version", "layout_version",
 )
+
+#: The coverage columns ``starship_summary.tsv`` gains (T638); its ``genes_kept`` is Step 0's own count, already a column.
+STARSHIP_COVERAGE_COLUMNS = tuple(c for c in GENE_COVERAGE_COLUMNS if c not in STARSHIP_SUMMARY_COLUMNS)
 
 ROLES = {
     "json": "the merged report of every step that ran, with final_report",
@@ -371,10 +384,10 @@ def _readme(sample: str, present: set[str], notes: list[str] | None = None) -> s
     }
     lines += [f"{name}: {role}" for name, role in files.items() if name in present or name == "manifest.tsv" or name.endswith(".json")]
     lines += ["", "Every value is read from the report (docs/data_dictionary.md defines the fields); an empty cell is 'not recorded' or 'none'.", ""]
-    for title, columns in (("bgc_summary", BGC_SUMMARY_COLUMNS), ("compounds", COMPOUND_COLUMNS), ("genes", GENE_COLUMNS), ("genome_summary", GENOME_COLUMNS)):
+    for title, columns in (("bgc_summary", BGC_SUMMARY_COLUMNS), ("compounds", COMPOUND_COLUMNS), ("genes", GENE_COLUMNS), ("genome_summary", GENOME_COLUMNS + GENE_COVERAGE_COLUMNS)):
         lines.append(f"{title} columns: " + ", ".join(columns))
     if f"{sample}.starship_summary.tsv" in present:
-        lines.append("starship_summary columns: " + ", ".join(STARSHIP_SUMMARY_COLUMNS))
+        lines.append("starship_summary columns: " + ", ".join(STARSHIP_SUMMARY_COLUMNS + STARSHIP_COVERAGE_COLUMNS))
         lines.append(
             "starship_summary: starfish_captains lists every starfish YR call (none is 'the' captain) and starfish_captain_details gives each with its family, score, E-value, domain coverage, state and span; "
             "components counts the Starship components by family and state (tyr:intact=1,disrupted=1;myb:intact=1)."
@@ -412,11 +425,11 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
     out.mkdir(parents=True, exist_ok=True)
     block = starship_block(sample_dir, data, starbase_comment_of(sample_dir))
 
+    genes = gene_rows(data)
     tables = {
         "bgc_summary": (f"{sample}.bgc_summary.tsv", BGC_SUMMARY_COLUMNS, bgc_summary_rows(data, curated)),
         "compounds": (f"{sample}.compounds.tsv", COMPOUND_COLUMNS, compound_rows(data, curated)),
-        "genes": (f"{sample}.genes.tsv", GENE_COLUMNS, gene_rows(data)),
-        "genome_summary": (f"{sample}.genome_summary.tsv", GENOME_COLUMNS, [genome_row(data, curated, layout.version, block)]),
+        "genes": (f"{sample}.genes.tsv", GENE_COLUMNS, genes),
     }
     written = []
     for role, (name, columns, rows) in tables.items():
@@ -427,16 +440,26 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         versions[f"Status-{step.replace('_', '-')}"] = value.get("level") if isinstance(value, dict) else value
     for path in write_final_genbank_and_gff3(sample_dir, data, curated, out, sample, versions, block):
         written.append({"name": path.name, "role": path.suffix[1:], "bytes": path.stat().st_size, "sha256": _sha256(path)})
+    # T638: a Step 0 input's kept genes counted against what the two written files and genes.tsv hold (the files are read back), so the summaries below carry the result
+    coverage = gene_coverage(
+        data, step0_kept_genes(sample_dir) if is_step0_input(data) else None, genes, out / f"{sample}.gbk", out / f"{sample}.gff3"
+    )
+    name = f"{sample}.genome_summary.tsv"
+    _write_tsv(out / name, GENOME_COLUMNS + GENE_COVERAGE_COLUMNS, [{**genome_row(data, curated, layout.version, block), **coverage_cells(coverage)}])
+    written.append({"name": name, "role": "genome_summary", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": 1})
     if block is not None:
         name = f"{sample}.starship_summary.tsv"
-        _write_tsv(out / name, STARSHIP_SUMMARY_COLUMNS, [summary_row(sample, block, versions.get("Status-bgc-mining", ""))])
+        _write_tsv(
+            out / name, STARSHIP_SUMMARY_COLUMNS + STARSHIP_COVERAGE_COLUMNS,
+            [{**summary_row(sample, block, versions.get("Status-bgc-mining", "")), **{k: v for k, v in coverage_cells(coverage).items() if k in STARSHIP_COVERAGE_COLUMNS}}],
+        )
         written.append({"name": name, "role": "starship_summary", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": 1})
         if block.get("components"):  # one row per component, in the manifest, the README and the allow-list of GET /api/results/final-output (T628)
             name = f"{sample}.starship_components.tsv"
             rows = starship_component_rows(sample, block)
             _write_tsv(out / name, STARSHIP_COMPONENT_COLUMNS, rows)
             written.append({"name": name, "role": "starship_components", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": len(rows)})
-    (out / "README.txt").write_text(_readme(sample, {entry["name"] for entry in written}, readme_lines(data)), encoding="utf-8")
+    (out / "README.txt").write_text(_readme(sample, {entry["name"] for entry in written}, [*readme_lines(data), *coverage_readme_lines(coverage)]), encoding="utf-8")
     written.append({"name": "README.txt", "role": "readme", "bytes": (out / "README.txt").stat().st_size, "sha256": _sha256(out / "README.txt")})
 
     final_report = {
@@ -444,6 +467,8 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "method": METHOD, "sample": sample,
         "step_status": (data.get("metadata") or {}).get("step_status") or data.get("step_status") or {}, "files": written,
     }
+    if coverage is not None:  # a Step 0 input only (T638); the key is absent for any other input and in a report written before it
+        final_report["gene_coverage"] = coverage
     report = dict(data)
     if block is not None:
         report["starship"] = block

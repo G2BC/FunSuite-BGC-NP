@@ -19,6 +19,7 @@ from funsuite_bgc_np.consolidation.models import (
     GeneFeature,
     MobilomeContext,
     OutsideBgcGene,
+    ToolEvidence,
 )
 
 TAGS = ("S_g1", "S_g2", "S_g3")
@@ -33,8 +34,12 @@ def annotation(tag: str, bgc_ids: list[str]) -> GeneAnnotation:
     )
 
 
-def report(*, outside: bool = True, drop_annotation: str | None = None, drop_label: str | None = None, corefinder: dict[str, Any] | None = None, step0: bool = True) -> dict[str, Any]:
-    """The merged report (as a dict) of the tiny sample: ``S_g1`` in ``BGC_001``, the others in ``genes_outside_bgcs``; ``drop_*`` leave one gene's summary or CoreFinder label out."""
+def report(
+    *, outside: bool = True, drop_annotation: str | None = None, drop_label: str | None = None, corefinder: dict[str, Any] | None = None, step0: bool = True,
+    detectors: tuple[str, ...] = (), evidence: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """The merged report (as a dict) of the tiny sample: ``S_g1`` in ``BGC_001``, the others in ``genes_outside_bgcs``; ``drop_*`` leave one gene's summary or CoreFinder label out;
+    ``detectors`` / ``evidence`` name the tools whose prediction ``BGC_001`` carries (T644: a detector, or an annotator such as CoreFinder)."""
 
     def labels(tag: str) -> dict[str, Any]:
         return {} if tag == drop_label else {"corefinder_function": LABELS[tag]}
@@ -46,12 +51,13 @@ def report(*, outside: bool = True, drop_annotation: str | None = None, drop_lab
     bgc = ConsolidatedBGC(
         consolidated_id="BGC_001", scaffold="S", consensus_class="Terpene", consensus_tier="Low", max_start=1, max_end=30, mobilome=MobilomeContext(),
         genes=[GeneFeature.model_validate(feature("S_g1"))],
+        tool_predictions=[ToolEvidence(tool_name=name, original_id=f"{name}_1", raw_class="Terpene", start=1, end=30) for name in (*detectors, *evidence)],
     )
     model = ConsolidatedSampleReport(
         sample_id="S", created_at="2026-11-01T00:00:00Z", bgcs=[bgc],
         genes_outside_bgcs=[OutsideBgcGene.model_validate({**feature(tag), "scaffold": "S"}) for tag in TAGS[1:]] if outside else None,
     )
-    data = model.model_dump(mode="json")
+    data = {key: value for key, value in model.model_dump(mode="json").items() if key != "step_status"}  # a report with no step status of its own: the key is absent, as the web's merge leaves it
     sequence_run = {"sequence_id": "S", "cds_count": 3, "cap": 127, "status": "ran", "raw_class": "Terpene", "mapped_class": "Terpene", "genes_labelled": 3}
     data["metadata"] = {
         "input_from_step": "gene_prediction" if step0 else None,
@@ -62,14 +68,16 @@ def report(*, outside: bool = True, drop_annotation: str | None = None, drop_lab
     return data
 
 
-def tree(tmp_path: Path, data: dict[str, Any] | None = None, *, step0_genes: tuple[str, ...] | None = TAGS) -> Path:
-    """A layout-1 sample tree: the merged report, BGC Mining's GenBank (every gene, no annotation) and, with ``step0_genes``, Step 0's report listing those kept genes."""
+def tree(tmp_path: Path, data: dict[str, Any] | None = None, *, step0_genes: tuple[str, ...] | None = TAGS, starbase: bool = False) -> Path:
+    """A layout-1 sample tree: the merged report, BGC Mining's GenBank (every gene, no annotation; with ``starbase`` carrying a curated ``Starbase-Data`` comment) and, with ``step0_genes``, Step 0's report listing those kept genes."""
     root = tmp_path / "S"
     (root / "merged").mkdir(parents=True)
     (root / "merged" / "fungi_bgc_merged.json").write_text(json.dumps(data if data is not None else report()), encoding="utf-8")
     (root / "consolidated").mkdir()
     record = SeqRecord(Seq("ATG" + "GCT" * 8 + "TAA" + "A" * 10 + (("ATG" + "GCT" * 8 + "TAA") + "A" * 10) * 2 + "A" * 40), id="S", name="S", description="tiny Step 0 sequence")
     record.annotations["molecule_type"] = "DNA"
+    if starbase:  # the input's curated Starbase record: the sample then has a Starship block and a starship_summary.tsv
+        record.annotations["structured_comment"] = {"Starbase-Data": {"Accession": "S", "StarshipID": "S_s1", "Captain-ID": "S_g1"}}
     for tag in TAGS:
         start, end = SPANS[tag]
         location = FeatureLocation(start - 1, end, strand=1)

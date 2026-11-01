@@ -129,3 +129,10 @@ def test_a_whole_sequence_bgc_lists_every_gene_once_and_nothing_is_outside(tmp_p
     assert [(r["locus_tag"], r["bgc_id"], r["in_bgc"], r["corefinder_label"]) for r in rows] == [(t, "BGC_001", "yes", LABELS[t]) for t in TAGS]
     assert "This report records no genes outside the BGCs" not in (out / "README.txt").read_text(encoding="utf-8")  # recorded, and none
     assert sorted(_gbk_cds(out / "S.gbk")) == list(TAGS) and all("fs_role" in q for q in _gbk_cds(out / "S.gbk").values())
+
+
+def test_the_scope_is_the_recorded_word_as_written():
+    """``corefinder_scope`` prints ``metadata.corefinder.scope`` as it is (T637 will record ``window``); a run that records none is the per-BGC run."""
+    window = report(corefinder={"status": "completed", "scope": "window", "sequences": []})
+    assert {fact["scope"] for fact in corefinder_facts(window).values()} == {"window"}
+    assert {fact["scope"] for fact in corefinder_facts(report(corefinder={"status": "completed"})).values()} == {"bgc"}

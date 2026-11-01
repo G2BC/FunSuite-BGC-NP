@@ -5786,6 +5786,13 @@ def _main(argv: list[str] | None = None) -> int:
             from .results_layout import clean_work
 
             print(f"{tree.name}: removed {clean_work(tree)} file(s) from z_work/")
+        coverage = final.get("gene_coverage")  # T638: a Step 0 input whose genes are not all annotated and exported; every file is written, the level says what is missing
+        if coverage is not None and coverage["status"] != "complete":
+            from .final_genes import coverage_line
+
+            print(coverage_line(coverage))
+            if coverage["status"] == "failed":
+                return 1
 
     elif args.command == "merge-reports":
         from .server.pipeline_runner import (
