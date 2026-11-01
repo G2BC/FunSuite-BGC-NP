@@ -147,7 +147,7 @@ def _table(path: Path) -> dict[str, dict[str, str]]:
 
 def test_a_failed_starship_is_recorded_and_the_batch_goes_on(run):
     go, state, batch_dir = run
-    assert go() == 0
+    assert go("--cpus", "8") == 0  # 8 asked, the server offers 4: the job gets 4 on any machine (a CI runner has 2 cores)
     summary = _table(batch_dir / "summary.tsv")
     assert {s: r["status"] for s, r in summary.items()} == {"S1": "completed", "S2": "failed", "S3": "failed", "S4": "failed", "S5": "completed"}
     failed = _table(batch_dir / "failed.tsv")
