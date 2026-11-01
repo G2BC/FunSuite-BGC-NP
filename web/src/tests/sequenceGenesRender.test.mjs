@@ -43,11 +43,19 @@ const scenarios = {
     delete r.genes_outside_bgcs[3].annotation;
     delete r.genes_outside_bgcs[4].annotations.corefinder_function;
   }),
-  // DERIVED: a sequence of more than 127 CDS read by CoreFinder in windows (T637: the record's scope is `window` and the run lists its windows; the shape is the one the reader accepts)
+  // DERIVED: a sequence of more than 127 CDS read by CoreFinder in windows (T637: the run-level scope stays `sequence`, the run lists its `windows`, has no class of its own and each gene
+  // a window labelled has `annotations.corefinder_window`; the field names are the producer's, `models.py` `CorefinderWindow`)
   windowed: edit((r) => {
-    r.metadata.corefinder.scope = 'window';
-    r.metadata.corefinder.sequences[0].scope = 'window';
-    r.metadata.corefinder.sequences[0].windows = [{ index: 1 }, { index: 2 }, { index: 3 }];
+    const run = r.metadata.corefinder.sequences[0];
+    run.raw_class = null;
+    run.mapped_class = null;
+    run.window_cds_max = 127;
+    run.window_rule = 'funsuite-heuristic:corefinder-windows';
+    run.window_rule_version = '1';
+    run.windows = [1, 2, 3].map((index) => ({ index, input: `SSB000756.1.window${index}.gbk`, first_locus_tag: 'a', last_locus_tag: 'b', start: 1, end: 100, cds_count: 12, raw_class: 'Other', mapped_class: 'Other' }));
+    [...r.bgcs[0].genes, ...r.genes_outside_bgcs].forEach((g, i) => {
+      g.annotations.corefinder_window = 1 + (i % 3);
+    });
   }),
   no_bgc: edit((r) => {
     r.genes_outside_bgcs.push(...r.bgcs[0].genes.map((g) => ({ ...g, scaffold: 'SSB000756.1' })));
@@ -200,6 +208,25 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(html, /gene-count|all-genes-table|step-zero-genes|outside-genes/);
   });
 
+  it('Step 1, the BGC page\'s tool predictions: a CoreFinder answer for a window is the window\'s, not the BGC\'s own span, and the recorded reason its class did not name the BGC\'s class is one line (T637, T642; DERIVED)', async () => {
+    const reason = 'CoreFinder labelled no gene of this BGC biosynthetic';
+    const bgc = clone(scenarios.real.bgcs[0]);
+    bgc.tool_predictions = [
+      ...bgc.tool_predictions,
+      { tool_name: 'CoreFinder', original_id: 'SSB000756.1', raw_class: 'Terpene, Other', start: 1, end: 40_000, score: null, method: 'upstream:bgc-finder@873bd128', metadata: { scope: 'window', sequence_id: 'SSB000756.1', sequence_length: 62_273, class_replaced: false, windows: [1, 2], window_count: 2, class_kept_as_evidence: reason } },
+      { tool_name: 'CoreFinder', original_id: 'SSB000756.1', raw_class: 'Terpene', start: 1, end: 62_273, score: null, method: 'upstream:bgc-finder@873bd128', metadata: { scope: 'whole_sequence', sequence_id: 'SSB000756.1', class_replaced: true } },
+    ];
+    const context = { ...contextOf('real'), report: { ...scenarios.real, taxonomy: [], bgcs: [bgc] } };
+    const html = await render('components/inspector/ToolConsensusMatrix.tsx', 'ToolConsensusMatrix', { bgc }, context);
+    const t = text(html);
+    assert.strictEqual(count(html, 'class-kept-as-evidence'), 1, 'only the entry that records a reason says one');
+    assert.ok(t.includes(`Class kept as evidence: ${reason}`));
+    assert.ok(t.includes('Window of the sequence'), 'the window is not "Tool\'s own span"');
+    assert.ok(t.includes('Whole sequence'));
+    assert.strictEqual((t.match(/Tool's own span/g) ?? []).length, 1, 'the f-BGM call keeps its own span');
+    assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
   it('Step 1: a 400-gene sequence draws all 400 genes on the track and pages the table by 50 (SYNTHETIC)', async () => {
     const html = await section('long');
     const t = text(html);
@@ -235,10 +262,11 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('Step 2: says CoreFinder ran in windows, with their number, and prints the scope word as recorded under every gene (DERIVED)', async () => {
+  it('Step 2: says CoreFinder ran in windows, with their number, and words every gene a window labelled with the scope "window" (DERIVED)', async () => {
     const html = await page('windowed');
     const t = text(html);
     assert.match(t, /CoreFinder ran in 3 windows over the sequence \(every CDS\) and labelled 35 genes/);
+    assert.doesNotMatch(t, /read the whole sequence/);
     assert.strictEqual((html.match(/CoreFinder: (other|biosynthetic-additional) \(window scope\)/g) ?? []).length, 35);
     const step1 = text(await section('windowed'));
     assert.ok(step1.includes('window scope'));

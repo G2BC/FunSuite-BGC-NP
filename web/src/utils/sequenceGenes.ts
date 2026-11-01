@@ -17,6 +17,7 @@ import { formatToolDisplayName } from './colorScales.ts';
 import { isAnnotatorTool } from './detectorTools.ts';
 import {
   geneCorefinderLabel,
+  geneCorefinderScope,
   stepZeroGenes,
   type CorefinderLabels,
   type CorefinderSequenceView,
@@ -174,7 +175,7 @@ function rowOf(entry: StepZeroGene, wholeIds: ReadonlySet<string>, labels: Coref
     bgcIds: [...bgcIds],
     wholeSequenceOnly: bgcIds.length > 0 && detected.length === 0,
     detectors: detected.length > 0 ? detectorsOf(gene) : [],
-    corefinder: label === null ? null : { label, scope: labels.scope },
+    corefinder: label === null ? null : { label, scope: geneCorefinderScope(gene, labels) },
     marks: marks.get(gene.locus_tag) ?? [],
   };
 }
