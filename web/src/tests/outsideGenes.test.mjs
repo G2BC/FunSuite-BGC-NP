@@ -102,7 +102,7 @@ describe('The genes no BGC lists are read in one place (T614)', () => {
     assert.strictEqual(done.state, 'ran');
     assert.deepStrictEqual([done.labelled, done.inBgcs, done.outside], [69, 1, 68]);
     assert.match(done.words, /labelled 69 genes \(1 in BGCs, 68 outside every BGC\)/);
-    assert.match(done.words, /Alkaloid, is the CoreFinder prediction of each BGC a detector called on it and evidence only for a BGC none called/);
+    assert.match(done.words, /its product class of the sequence: Alkaloid$/, 'the class is the record\'s word: whether it names a BGC\'s class is each BGC\'s own record (T642)');
     const reason = 'CoreFinder was not run on sequence S: it has 130 CDS, above the 127-CDS cap';
     assert.deepStrictEqual(one({ status: 'skipped', scope: 'sequence', reason, sequences: [] }), { state: 'skipped', reason });
     assert.deepStrictEqual(one({ status: 'failed', scope: 'sequence', error: 'exit 1' }), { state: 'failed', reason: 'exit 1' });
