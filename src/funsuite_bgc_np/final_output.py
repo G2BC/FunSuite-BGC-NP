@@ -33,7 +33,9 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .consolidation.corefinder_evidence import COREFINDER_EVIDENCE_KEY, COREFINDER_NAME
 from .consolidation.etl import BGC_GFF3_TYPE, LEGACY_BGC_GFF3_TYPES
+from .consolidation.models import annotator_tool_names, detector_tool_names, tool_key
 from .final_gff3 import gene_lines, read_antismash_domains, read_interproscan_matches
 from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
 from .starship import COMPONENT_COLUMNS as STARSHIP_COMPONENT_COLUMNS
@@ -51,7 +53,7 @@ FINAL_DIR = FOLDERS["final"]
 
 BGC_SUMMARY_COLUMNS = (
     "sample", "bgc_id", "scaffold", "start", "end", "genes", "consensus_class", "tier", "core_start", "core_end", "core_status", "tools",
-    "split_from", "whole_sequence", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
+    "evidence_tools", "split_from", "whole_sequence", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
     "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "annotation_role_counts", "annotation_level_counts",
     "structure_route", "structure_source", "structure_of_record", "structure_of_record_reason", "smiles", "structure_completeness",
     "classyfire_class", "npclassifier_pathway", "mibig_chemical_class", "funsuite_rule_based_class", "molecular_weight", "logp", "qed",
@@ -234,6 +236,15 @@ def _curated_entries(sample_dir: Path) -> dict[str, dict[str, Any]]:
     return {entry.get("bgc_id"): entry for entry in report.get("entries", []) if isinstance(entry, dict)}
 
 
+def _evidence_tools(bgc: dict[str, Any], predicted: list[str]) -> list[str]:
+    """The annotators of the BGC (CoreFinder, BiG-SCAPE, the MIBiG search: T447), apart from its detectors: the names of ``bgc_annotator_names`` of the consolidation, read from the dict.
+    CoreFinder is listed when its answer is kept as evidence only (T611: no ``tool_predictions`` entry) as well as when it is a prediction."""
+    names = set(annotator_tool_names(predicted))
+    if (bgc.get("metadata") or {}).get(COREFINDER_EVIDENCE_KEY) and not any(tool_key(name) == tool_key(COREFINDER_NAME) for name in names):
+        names.add(COREFINDER_NAME)
+    return sorted(names)
+
+
 def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     sample = data.get("sample_id", "")
     rows = []
@@ -249,11 +260,12 @@ def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -
         bioactivity = bgc.get("bioactivity_properties") or {}
         hit = bgc.get("mibig_top_hit") or {}
         core = bgc.get("core") or {}
+        predicted = [p["tool_name"] for p in bgc.get("tool_predictions") or [] if isinstance(p, dict) and p.get("tool_name")]
         row = {
             "sample": sample, "bgc_id": bid, "scaffold": bgc.get("scaffold"), "start": bgc.get("max_start"), "end": bgc.get("max_end"),
             "genes": len(bgc.get("genes") or []), "consensus_class": bgc.get("consensus_class"), "tier": bgc.get("consensus_tier"),
             "core_start": core.get("start"), "core_end": core.get("end"), "core_status": core.get("status"),
-            "tools": _join(sorted({p.get("tool") for p in bgc.get("tool_predictions") or [] if p.get("tool")})),
+            "tools": _join(detector_tool_names(predicted)), "evidence_tools": _join(_evidence_tools(bgc, predicted)),
             "split_from": bgc.get("split_from"), "whole_sequence": bool(bgc.get("whole_sequence")),
             "mibig_accession": hit.get("accession") or hit.get("mibig_accession"), "mibig_similarity": hit.get("similarity"),
             "mibig_analogue_status": analogue.get("status"), "known_cluster": match.get("known_cluster") or analogue.get("known_cluster"),
@@ -360,6 +372,10 @@ def _readme(sample: str, present: set[str]) -> str:
             "in one of its introns or at its terminal stop codon), truncated (its protein covers too little of the family profile) or remnant (domain hits and no gene); profiles are source:accession:bitscore:evalue "
             "joined by '|', lesions are call:signal:start-end:where joined by '|'."
         )
+    lines.append(
+        "bgc_summary: tools lists the BGC's detectors (the set of the BGC's metadata.tools and tool_count: antiSMASH, f-BGM, FunBGCeX, CASSIS, icsBGC ...); evidence_tools lists the annotators that "
+        "gave it evidence only (CoreFinder, including its answer for a whole Step 0 sequence, BiG-SCAPE, the MIBiG search): they never count as detecting the BGC."
+    )
     lines += ["", "GFF3 domain lines (protein_match) are InterProScan's matches on the BGC proteins, placed through the CDS segments. Lists inside a cell are separated by ';'."]
     return "\n".join(lines) + "\n"
 

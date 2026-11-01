@@ -22,7 +22,7 @@ def _report() -> dict:
     gene = {"locus_tag": "S_g1", "start": 1, "end": 90, "strand": 1, "annotation": {"role": "tailoring", "level": "E3", "ec": ["EC:1.1.1.1"], "flags": [{"flag": "x"}], "product": "p"}}
     bgc = {
         "consolidated_id": "BGC_001", "scaffold": "S", "consensus_class": "NRPS", "consensus_tier": "High", "max_start": 1, "max_end": 90,
-        "genes": [gene], "tool_predictions": [{"tool": "antismash"}], "core": {"start": 1, "end": 90, "status": "ok"},
+        "genes": [gene], "tool_predictions": [{"tool_name": "antiSMASH"}], "core": {"start": 1, "end": 90, "status": "ok"},
         "annotation": {"bgc_id": "B1", "tools_run": ["antismash_harvest"], "method": "funsuite-heuristic:annotation-reconcile", "role_counts": {"tailoring": 1, "other": 0}, "level_counts": {"E3": 1},
                        "curated_match": {"label": "S1", "label_name": "same_cluster", "known_cluster": "curated_match", "best": {"record_id": "R1"}}},
         "structure_prediction": {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "predicted_structure_smiles": "CC"},
@@ -57,6 +57,7 @@ def test_round_trip_numbers_equal_the_report(tmp_path):
     row = _rows(out / "S.bgc_summary.tsv")[0]
     assert tuple(row) == BGC_SUMMARY_COLUMNS
     assert (row["genes"], row["curated_label"], row["curated_compounds"], row["structure_of_record"]) == (str(len(bgc["genes"])), "S1", "gliotoxin", "curated")
+    assert (row["tools"], row["evidence_tools"]) == ("antiSMASH", "")
     assert float(row["molecular_weight"]) == bgc["bioactivity_properties"]["molecular_weight"]
     assert row["annotation_role_counts"] == "tailoring=1"
     assert [r["basis"] for r in _rows(out / "S.compounds.tsv")] == ["curated", "predicted"]
@@ -160,3 +161,20 @@ def test_the_final_json_is_valid_against_the_whole_schema_and_the_validator_catc
     assert any("consensus_tier" in p for p in problems) and any("schema_version" in p for p in problems) and any("level" in p for p in problems), problems
     with pytest.raises(ValueError, match="does not implement"):
         validate({}, {"type": "object", "oneOf": []})
+
+
+def test_tools_are_the_detectors_and_evidence_tools_the_annotators():
+    """T643: ``tools`` read the key ``tool`` (the record says ``tool_name``) and was empty for every BGC; it is the set of ``metadata.tools``, annotators apart."""
+    from funsuite_bgc_np.consolidation.models import detector_tool_names
+    from funsuite_bgc_np.final_output import bgc_summary_rows
+
+    corefinder = {"tool_name": "CoreFinder", "metadata": {"scope": "whole_sequence"}}
+    bgc = {"consolidated_id": "B1", "tool_predictions": [{"tool_name": "f-BGM"}, {"tool_name": "antiSMASH"}, {"tool_name": "f-BGM"}, corefinder, {"tool_name": "BiG-SCAPE"}],
+           "metadata": {"tools": ["antiSMASH", "f-BGM"], "tool_count": 2}}
+    evidence_only = {"consolidated_id": "B2", "tool_predictions": [], "metadata": {"corefinder_evidence": {"raw_class": "Terpene"}}}
+    nothing = {"consolidated_id": "B3"}
+    rows = {r["bgc_id"]: r for r in bgc_summary_rows({"sample_id": "S", "bgcs": [bgc, evidence_only, nothing]}, {})}
+    assert rows["B1"]["tools"] == "antiSMASH;f-BGM" == ";".join(bgc["metadata"]["tools"]) == ";".join(detector_tool_names(p["tool_name"] for p in bgc["tool_predictions"]))
+    assert rows["B1"]["evidence_tools"] == "BiG-SCAPE;CoreFinder"
+    assert (rows["B2"]["tools"], rows["B2"]["evidence_tools"]) == ("", "CoreFinder")  # CoreFinder kept as evidence only (T611): no prediction, still an annotator
+    assert (rows["B3"]["tools"], rows["B3"]["evidence_tools"]) == ("", "")
