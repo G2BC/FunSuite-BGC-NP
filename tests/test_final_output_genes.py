@@ -132,7 +132,17 @@ def test_a_whole_sequence_bgc_lists_every_gene_once_and_nothing_is_outside(tmp_p
 
 
 def test_the_scope_is_the_recorded_word_as_written():
-    """``corefinder_scope`` prints ``metadata.corefinder.scope`` as it is (T637 will record ``window``); a run that records none is the per-BGC run."""
-    window = report(corefinder={"status": "completed", "scope": "window", "sequences": []})
-    assert {fact["scope"] for fact in corefinder_facts(window).values()} == {"window"}
+    """``corefinder_scope`` prints ``metadata.corefinder.scope`` as it is; a run that records none is the per-BGC run."""
+    recorded = report(corefinder={"status": "completed", "scope": "sequence", "sequences": []})
+    assert {fact["scope"] for fact in corefinder_facts(recorded).values()} == {"sequence"}
     assert {fact["scope"] for fact in corefinder_facts(report(corefinder={"status": "completed"})).values()} == {"bgc"}
+
+
+def test_a_gene_a_window_labelled_has_the_window_scope():
+    """T637: the run's scope stays ``sequence``; a gene a window of a longer sequence labelled records ``annotations.corefinder_window`` and is ``window``."""
+    data = report(corefinder={"status": "completed", "scope": "sequence", "sequences": []})
+    windowed = data["genes_outside_bgcs"][0]
+    windowed.setdefault("annotations", {})["corefinder_window"] = 2
+    facts = corefinder_facts(data)
+    assert facts[windowed["locus_tag"]]["scope"] == "window"
+    assert {fact["scope"] for tag, fact in facts.items() if tag != windowed["locus_tag"]} == {"sequence"}

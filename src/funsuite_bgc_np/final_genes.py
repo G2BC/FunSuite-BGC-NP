@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .results_layout import ResultsLayout
+from .consolidation.models import COREFINDER_WINDOW_SCOPE
 from .step_reports import GENE_PREDICTION_REPORT
 
 #: The gene label CoreFinder recorded (``etl.apply_corefinder_labels``).
@@ -19,7 +20,8 @@ COREFINDER_LABEL_KEY = "corefinder_function"
 #: The GenBank qualifier and GFF3 attribute of the label, beside the ``fs_*`` values of BGC Annotate (``GENE_ANNOTATION_EXPORT_FIELDS``).
 COREFINDER_QUALIFIER = "fs_corefinder_label"
 #: ``corefinder_scope`` of the label of a gene is the scope the report records for CoreFinder's run (``metadata.corefinder.scope``), printed as written: ``sequence`` (the whole Gene Prediction
-#: (Step 0) sequence, T614), later ``window`` (T637); a run that records none is the per-BGC run (a genome input, or a report written before T614): ``bgc``.
+#: (Step 0) sequence, T614); a run that records none is the per-BGC run (a genome input, or a report written before T614): ``bgc``. A gene a window of a longer sequence labelled
+#: (T637: ``annotations.corefinder_window``, the window's index) is ``window`` (``COREFINDER_WINDOW_SCOPE``), whatever the run's scope.
 SCOPE_BGC = "bgc"
 STATUS_LABELLED = "labelled"
 
@@ -51,7 +53,8 @@ def corefinder_facts(data: dict[str, Any]) -> dict[str, dict[str, str]]:
         tag = gene.get("locus_tag")
         label = (gene.get("annotations") or {}).get(COREFINDER_LABEL_KEY)
         if label:
-            facts[tag] = {"label": str(label), "status": STATUS_LABELLED, "scope": run_scope}
+            window = (gene.get("annotations") or {}).get("corefinder_window")
+            facts[tag] = {"label": str(label), "status": STATUS_LABELLED, "scope": COREFINDER_WINDOW_SCOPE if window else run_scope}
         elif tag not in facts:
             facts[tag] = {"label": "", "status": _why_not_labelled(corefinder, sequences.get(scaffold), step0), "scope": ""}
 
@@ -69,8 +72,8 @@ def readme_lines(data: dict[str, Any]) -> list[str]:
     lines = [
         "genes: one row per gene of a BGC (a gene two BGCs list has a row in each) and, for a Step 0 sequence, one row per gene no BGC lists (bgc_id empty, in_bgc no). "
         "corefinder_label is BGC-Finder's label of the gene (biosynthetic, biosynthetic-additional, other, regulatory or transport), empty when CoreFinder gave the gene none; "
-        "corefinder_status is 'labelled' or '<state>: <reason>' (not_run, failed, skipped, not_labelled); corefinder_scope is what CoreFinder's input was: 'sequence' (the whole Step 0 sequence) or "
-        "'bgc' (one input per BGC), empty without a label.",
+        "corefinder_status is 'labelled' or '<state>: <reason>' (not_run, failed, skipped, not_labelled); corefinder_scope is what CoreFinder's input was: 'sequence' (the whole Step 0 sequence), "
+        "'window' (one of the non-overlapping windows of a Step 0 sequence of more than 127 CDS) or 'bgc' (one input per BGC), empty without a label.",
         f"GenBank and GFF3: every annotated gene, in a BGC or not, carries BGC Annotate's fs_* qualifiers and attributes (fs_role, fs_class, fs_level, fs_integrity, fs_method ...), its product and, "
         f"when CoreFinder labelled it, {COREFINDER_QUALIFIER}; bgc=<ids> only on a gene of a BGC.",
     ]
