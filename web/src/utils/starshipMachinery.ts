@@ -17,9 +17,9 @@
  */
 import type { CaptainProximity, ConsolidatedBGC, ConsolidatedSampleReport, StarfishCaptain } from '../types/bgc';
 import { captainBadge, captainOrientation, CAPTAIN_SIDE_SHORT, formatBpCount, type CaptainOrientation } from './captainOrientation.ts';
-import { genePredictionSummary, readsStepZeroOutput } from './genePrediction.ts';
+import { genePredictionSummary, readsStepZeroOutput, starshipComponentsOfDataset } from './genePrediction.ts';
 import { strandMark } from './geneStrand.ts';
-import { evalueWords, spanWords, starshipComponentsView, type ComponentRow } from './starshipComponents.ts';
+import { evalueWords, spanWords, type ComponentRow } from './starshipComponents.ts';
 import { starfishRunState, type StarfishRunState } from './toolStates.ts';
 
 /** The words of a captain with no profile hit (`StarfishCaptain.captain_family` null). */
@@ -105,8 +105,7 @@ function nearestView(bgc: Pick<ConsolidatedBGC, 'mobilome'>): CaptainProximityVi
 export function starshipMachineryView(report: ConsolidatedSampleReport, bgc: ConsolidatedBGC): StarshipMachineryView {
   const sequence = readsStepZeroOutput(report);
   const summary = genePredictionSummary(report);
-  const rawComponents = report.starship_components ?? summary?.starship_components ?? null;
-  const componentsView = starshipComponentsView(rawComponents, summary?.starship_components_error ?? null);
+  const componentsView = starshipComponentsOfDataset(report);
   const components = componentsView.state === 'rows' ? componentsView.rows : [];
   const contig = captainsOnContig(report, bgc.scaffold);
   const nearest = nearestView(bgc);

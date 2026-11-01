@@ -11,7 +11,7 @@ import { CuratedDrawing } from './CuratedDrawing';
  * missing genes), the compound set (one card per compound: structure as text with its source, formula, conflicts, the evidence for the structure and MIBiG's curated bioactivities
  * as observations) and, when the structure of record is curated, the switch between the curated compounds (shown first) and the predicted chemistry, which stays visible for
  * review under "Predicted (superseded)". **Each curated value is drawn in one place (T627):** the compounds' classes are the Chemical Classification tab's and their predicted
- * properties the Bioactivity & Properties tab's, so the cards do not repeat them; `CurationElsewhere` says where they are and links to the tab. Every fact is read by
+ * properties the Bioactivity & Properties tab's, so the cards do not repeat them (T629: and no pointer to those tabs is drawn). Every fact is read by
  * `utils/curatedChemistry.ts` (T125); a curated structure is shown as its SMILES text with its origin and PIKAChU's drawing (T618, `CuratedDrawing`: an image element, never
  * injected markup) and the evidence methods that establish it. Drawn only for a cluster whose dataset records a curated match or a structure of record.
  */

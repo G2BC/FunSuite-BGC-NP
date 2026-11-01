@@ -206,16 +206,18 @@ describe('a BGC antiSMASH did not predict is Skipped for CHAMOIS, never Failed (
     return bgcs;
   };
 
-  it('says Skipped with the recorded reason on the tab of a cluster, and draws no CHAMOIS card or failure', async () => {
-    const [b] = skippedScenario().filter((x) => x.consolidated_id === CLASS_ONLY);
-    const html = await render('components/classification/ClassificationTab.tsx', 'ClassificationTab', { bgc: b }, null);
-    const text = fullText(parseHtml(html));
-    assert.match(html, /data-tool="chamois" data-state="skipped"/);
-    assert.match(text, /CHAMOIS\s+Skipped/);
-    assert.ok(text.includes(reason), 'the producer\'s own words, verbatim');
-    assert.doesNotMatch(html, /data-tool="chamois" data-state="failed"/);
-    assert.doesNotMatch(text, /CHAMOIS: ChemOnt classes from the BGC genes/, 'no card for a tool that gave nothing');
-    assert.deepStrictEqual(emptyComponents(html), []);
+  it('says nothing of a CHAMOIS that was skipped on the tab of a cluster (T629: a skip is no failure, so it has no line), and draws no CHAMOIS card or failure', async () => {
+    for (const id of [CLASS_ONLY, GLIOTOXIN_LIKE]) {
+      const [b] = skippedScenario().filter((x) => x.consolidated_id === id);
+      const html = await render('components/classification/ClassificationTab.tsx', 'ClassificationTab', { bgc: b }, null);
+      const text = fullText(parseHtml(html));
+      assert.doesNotMatch(html, /data-tool="chamois"/, id);
+      assert.doesNotMatch(text, /CHAMOIS|Skipped/, id);
+      assert.ok(!text.includes(reason), `${id}: the skip's reason is not said on the tab`);
+      assert.deepStrictEqual(emptyComponents(html), [], id);
+    }
+    const [answered] = skippedScenario().filter((x) => x.consolidated_id === GLIOTOXIN_LIKE);
+    assert.match(fullText(parseHtml(await render('components/classification/ClassificationTab.tsx', 'ClassificationTab', { bgc: answered }, null))), /ClassyFire Taxonomy/, 'what answered is still drawn');
   });
 
   it('says it once on the page, as Skipped, with every cluster, and not as a failure', async () => {

@@ -445,7 +445,7 @@ export async function fetchFinalOutputFiles(sampleId: string, signal?: AbortSign
  * a cancelled request throws an AbortError.
  */
 export async function fetchFinalOutputText(sampleId: string, name: string, signal?: AbortSignal): Promise<string> {
-  const res = await fetch(`${BASE_URL}/api/results/final-output?${new URLSearchParams({ sample: sampleId, file: name })}`, { signal });
+  const res = await fetch(getFinalOutputFileUrl(sampleId, name), { signal });
   if (!res.ok) {
     const reason = await responseErrorMessage(res);
     throw new Error(reason ?? `HTTP ${res.status} from the server for ${name} of sample ${sampleId}.`);

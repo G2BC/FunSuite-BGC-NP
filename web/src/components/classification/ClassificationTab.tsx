@@ -23,7 +23,7 @@ export const ClassificationTab: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) =
   return (
     <div className="space-y-6" data-testid="classification-tab">
       {/* the curated compounds of a cluster whose structure of record is curated (T603): one row each, the class set, the benchmark */}
-      <CuratedCompoundClasses view={curated} />
+      <CuratedCompoundClasses view={curatedClassificationView(cc)} />
       {showTree && <ChemotaxonomyTree classification={cc} consensusClass={bgc.consensus_class} />}
       {/* CHAMOIS (T101, local, opt-in): ChemOnt classes from the genes, apart from ClassyFire's labels; only when it answered */}
       <ChamoisClassesCard classification={cc} />
