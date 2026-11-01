@@ -358,6 +358,12 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **A degraded captain keeps the same name**; its state goes in a note and in the components table.
     - **The other five families' genes are named too**, `Starship <FAMILY> (<function>)`: `Starship DUF3723 (DUF3723 domain protein)`, `Starship FRE (ferric reductase)`, `Starship MYB (Myb DNA-binding protein)`, `Starship NLR (NACHT/HET domain protein)`, `Starship PLP (patatin-like phospholipase)`.
     - **All six families' genes get the role `starship_machinery`** (changes decision 36, which gave it to the captain alone).
+73. **The web shows data first (T629-T631).** **Decided by the user on 2026-11-01**, after a review of the pages on `results/SSB000756.1`.
+    - **Text:** "There's to much informative text polluting the pages. Focus on data." A tool that failed keeps one short line; not-requested lines, method sentences, explanations and help paragraphs leave the data pages (narrows decision 52 to failures).
+    - **BGC page tabs:** Step 1: BGC Mining (was Tool Consensus Matrix), Step 2: BGC Annotate, Step 3, Step 4, Step 5, Starship Machinery (was starfish Mobilome Deep-Dive, all Starship data), MIBiG & FunBGCs Synteny; Gene & Domain Features merges into Step 2.
+    - **Step 2 gene table:** Product added; Role + Level, Protein class + Integrity (integrity whenever assessed), Localization + Secretion in one cell each; no Flags column; the curated no-match sentences, the annotators-not-run box and the evidence help sentence removed.
+    - **Home page:** fits 1440 x 900 with no vertical scroll, equal step cards with short texts, the completed-runs list fills its box (no half-cut row).
+    - **CHAMOIS** is skipped for a BGC antiSMASH did not predict ("When no antismash BGC is predicted, CHAMOIS must be skipped").
 
 ## Recommended order
 
