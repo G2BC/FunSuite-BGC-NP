@@ -987,7 +987,7 @@ class TestSequencesAndTheCache:
         # was in the set (its JSON holding TMbed's matches) is never read by a run without it: InterProScan runs again.
         sample = _tree(tmp_path)
         with_tmbed = [*interproscan.DEFAULT_APPLICATIONS, "TMbed"]
-        monkeypatch.setattr(interproscan_ingest, "expected_applications", lambda licensed=None: [*with_tmbed, *sorted(licensed or {})])
+        monkeypatch.setattr(interproscan_ingest, "expected_applications", lambda licensed=None, **_options: [*with_tmbed, *sorted(licensed or {})])
         old = FakeInterProScan(serve_unasked=True)
         first = _run(sample, old)
         old_key = first.metadata["cache"][ANNOTATOR]["cache_key"]

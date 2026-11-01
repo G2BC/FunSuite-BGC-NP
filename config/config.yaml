@@ -509,6 +509,14 @@ bgc_annotate:
   # from non-fungal orthologs is not found in either mode. Both are in the cache key.
   eggnog_mapper:
     sensitive: false
+  # DeepTMHMM2 in the InterProScan run of `interproscan_ingest` (T655, the user's decision of 2026-11-01): on by default. `false` leaves that one member out
+  # (`funsuite bgc-annotate --no-deeptmhmm2`) and runs every other installed member: measured on Apple silicon (six Starships, 2026-11-01) it is the run's
+  # critical path (an amd64-only image under emulation, one CPU a protein, about 20 s a protein, while every other member finished within about 9 minutes).
+  # Without it no DeepTMHMM2 topology is made: a gene's transmembrane count is not assessed (null) unless Phobius ran, a TCDB family of a membrane class
+  # stays capped and flagged `tm_unchecked`, the secretion class is `topology_not_assessed`, and the engine's 8 GB memory floor and DeepTMHMM2's
+  # data and image are not required. Both runs are in the cache key; it needs `interproscan_ingest` in `tools.bgc_annotate` (a default annotator).
+  deeptmhmm2:
+    enabled: true
   mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
   time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)
 

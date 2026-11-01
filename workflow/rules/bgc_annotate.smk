@@ -49,5 +49,8 @@ rule bgc_annotate:
         # `bgc_annotate.eggnog_mapper.sensitive` (T594): passed as `funsuite bgc-annotate --eggnog-sensitive`, eggNOG-mapper's opt-in sensitive
         # search; it is always of the Fungi-only database.
         eggnog_sensitive=lambda wildcards: _eggnog_sensitive(),
+        # `bgc_annotate.deeptmhmm2.enabled: false` (T655): passed as `funsuite bgc-annotate --no-deeptmhmm2`, DeepTMHMM2 left out of the InterProScan run
+        # (it is the run's critical path on an engine that emulates its image); the onstart gate then verifies InterProScan without it.
+        deeptmhmm2=lambda wildcards: not _deeptmhmm2_switched_off(),
     script:
         "../scripts/run_bgc_annotate.py"

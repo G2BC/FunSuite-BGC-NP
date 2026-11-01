@@ -112,6 +112,7 @@ from ..interproscan import (
     interproscan_pipeline_version,
     interproscan_run_manifest_path,
     interproscan_run_problems,
+    left_out_members,
     licensed_member_settings,
     load_interproscan_run,
     panther_ran,
@@ -1542,6 +1543,7 @@ class InterProScanIngest(Annotator):
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._applications: list[str] = []
+        self._left_out: dict[str, str] = {}
         self._interproscan_seconds = 0.0
         self._smips_seconds = 0.0
         self._chunks_run = 0
@@ -1554,13 +1556,20 @@ class InterProScanIngest(Annotator):
             )
         installed = interproscan_install_record(install) or {}
         licensed = licensed_member_settings()
-        applications = expected_applications(licensed)
+        # T655 (the user's decision of 2026-11-01): `funsuite bgc-annotate --no-deeptmhmm2`, `bgc_annotate.deeptmhmm2.enabled: false` and a web job's
+        # `deeptmhmm2: false` ask this annotator (`AnnotatorContext.options["deeptmhmm2"]`, true when absent) for the run without DeepTMHMM2, the
+        # critical path of a run on an engine that emulates its image. The application list is in the cache key below, so the chunks of the other run
+        # are never served and neither run reads the other's.
+        deeptmhmm2 = bool(context.options.get("deeptmhmm2", True))
+        left_out = left_out_members(deeptmhmm2)
+        applications = expected_applications(licensed, deeptmhmm2=deeptmhmm2)
         version = interproscan_pipeline_version(install) or "unknown"
         member_data = {str(k): str(v) for k, v in sorted((installed.get("member_data") or {}).items()) if v}
         treegrafter_sha256 = treegrafter_script_sha256(install)
         smips_version = _smips_commit()
         with self._lock:
             self._applications = applications
+            self._left_out = left_out
             self._interproscan_seconds = self._smips_seconds = 0.0
             self._chunks_run = 0
         databases = (
@@ -1601,6 +1610,7 @@ class InterProScanIngest(Annotator):
             f"{ANNOTATOR}: InterProScan {version} (InterPro {INTERPRO_DATA_VERSION}) with {len(applications)} member(s) "
             f"({', '.join(applications)}), GO terms and pathways, then SMIPS ({smips_version}), on the proteins of the "
             "consolidated BGCs the cache does not hold"
+            + "".join(f"; {name} {why.split(' (', 1)[0]}" for name, why in left_out.items())
         )
         return AnnotatorDescription(
             tool_version=version,
@@ -1668,6 +1678,7 @@ class InterProScanIngest(Annotator):
 
         with self._lock:
             applications = list(self._applications)
+            left_out = dict(self._left_out)
         # The members of describe()'s cache key, the container engine (it must answer) and Nextflow; nothing downloads.
         prepare_interproscan(None, applications)
         sent = [SmipsProtein(tag, protein.translation) for protein in proteins for tag in protein.locus_tags]
@@ -1676,7 +1687,7 @@ class InterProScanIngest(Annotator):
             sent,
             workdir,
             sample=context.sample_id,
-            parameters=run_parameters(applications, cpus=context.cpus),
+            parameters=run_parameters(applications, cpus=context.cpus, left_out=left_out),
             limit=context.limit,
             input_label=f"{len(proteins)} protein(s) of the consolidated BGCs of {context.sample_id}",
             identifiers=RUN_IDENTIFIERS,

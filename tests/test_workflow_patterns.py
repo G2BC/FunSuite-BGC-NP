@@ -2198,6 +2198,8 @@ def _run_onstart(config: dict) -> None:
     (no image, no apptainer; the annotators as the package chooses them, which
     test_annotation_antismash_harvest.py keeps equal to common.smk's).
     """
+    from funsuite_bgc_np.setup_tools import _setting_is_false
+
     text = (REPO_ROOT / "workflow" / "Snakefile").read_text(encoding="utf-8")
     steps = text[text.index("ENABLED_TOOLS = ") : text.index("# Build pipeline target list")]
     onstart = textwrap.dedent(text[text.index("onstart:\n") + len("onstart:\n") :])
@@ -2209,6 +2211,8 @@ def _run_onstart(config: dict) -> None:
         "logger": mock.Mock(),
         "gate_container_images": lambda use_apptainer: {},
         "_bgc_annotate_annotators": lambda: _bgc_annotate_annotators_of(config),
+        # common.smk's `_deeptmhmm2_switched_off` (T655): `bgc_annotate.deeptmhmm2.enabled: false`, read as the rule reads a default-on switch
+        "_deeptmhmm2_switched_off": lambda: _setting_is_false(((config.get("bgc_annotate") or {}).get("deeptmhmm2") or {}).get("enabled")),
         # common.smk's switch of Step 0 (T552): the gate of a config without `gene_prediction.enabled` is what it was
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
         # and its starfish switch (T569; implied by Step 0 since T628): the gate leaves starfish to Step 0
@@ -2250,6 +2254,15 @@ class TestOnstartChemicalStructureGate(unittest.TestCase):
         self.assertEqual(gated["chemical_classification"], ["npclassifier", "classyfire"])  # T118: expanded, not "chemical_classification"; BGC-MAC is opt-in (T455)
         self.assertEqual(preflight.call_args.kwargs["container_images"], {})
         self.assertIs(preflight.call_args.kwargs["auto_download"], False)
+
+    def test_the_gate_verifies_interproscan_for_the_run_the_rule_makes(self):
+        """T655: with `bgc_annotate.deeptmhmm2.enabled: false` the gate verifies InterProScan without DeepTMHMM2 (its data, image and memory floor)."""
+        base = {"tools": {"bgc_mining": [], "chemical_classification": [], "bioactivity_properties": [], "chemical_structure": []}}
+        preflight, _ = self._gate(base)
+        self.assertIs(preflight.call_args.kwargs["deeptmhmm2"], True)
+        preflight, _ = self._gate({**base, "bgc_annotate": {"deeptmhmm2": {"enabled": False}}})
+        self.assertIs(preflight.call_args.kwargs["deeptmhmm2"], False)
+        self.assertIn("interproscan", preflight.call_args.kwargs["tools"]["bgc_annotate"])
 
     def test_maspr_engine_gates_maspr_alone_with_the_same_interpreter(self):
         _, with_python = self._gate(

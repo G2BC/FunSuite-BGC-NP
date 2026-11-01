@@ -19,7 +19,8 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
     ``annotators`` is the ``tools.bgc_annotate`` list, passed as ``--annotators`` even when empty, so the command runs
     exactly the configured annotators and never its own default list; with none the report says no annotator ran.
     ``config["eggnog_sensitive"]`` (T594, ``bgc_annotate.eggnog_mapper.sensitive``) adds ``--eggnog-sensitive``: eggNOG-mapper's opt-in
-    sensitive search (still on the Fungi-only database).
+    sensitive search (still on the Fungi-only database). ``config["deeptmhmm2"]`` false (T655, ``bgc_annotate.deeptmhmm2.enabled: false``) adds
+    ``--no-deeptmhmm2``: DeepTMHMM2 is left out of the InterProScan run (it is on when the key is absent).
     """
 
     name: str = "ensemble"
@@ -42,6 +43,7 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
             str(output_json),
             f"--annotators={','.join(str(name) for name in annotators)}",
             *(["--eggnog-sensitive"] if (config or {}).get("eggnog_sensitive") else []),
+            *(["--no-deeptmhmm2"] if not (config or {}).get("deeptmhmm2", True) else []),
         ]
         run_step_command(
             cmd,

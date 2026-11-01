@@ -64,6 +64,9 @@ export interface PipelineStartOptions {
   // ConTP (T540, the user's answers of 2026-10-29): BGC Annotate's `contp` annotator (ConTP 1.0.0, a non-commercial licence, run locally:
   // nothing is sent anywhere). ON when absent; a JSON boolean only, never a model, environment or path. The launcher has no box for it yet.
   contp?: boolean;
+  // DeepTMHMM2 in BGC Annotate's InterProScan run (T655, the user's decision of 2026-11-01): `false` leaves it out of the run (it is the run's critical path on an engine that
+  // emulates its image). ON when absent, so the launcher sends `false` when its box is unticked; a JSON boolean only, never a member list, image or path.
+  deeptmhmm2?: boolean;
   // Opt-in Gene Prediction (T553, board decision 65, T542 D2): true runs `funsuite gene-prediction` before BGC Mining on the staged genome (one
   // small sequence). Off unless the user ticks the box; a JSON boolean only. The two fields below belong to it and the server refuses them without it.
   gene_prediction?: boolean;
@@ -86,6 +89,11 @@ export interface LauncherToolAvailability {
    * the install with every member, its images in a container engine that answers, Nextflow, and smips.pl.
    */
   bgc_annotate: { ready: boolean; errors: string[] };
+  /**
+   * The same checks for the InterProScan run that leaves DeepTMHMM2 out (T655: the launcher's DeepTMHMM2 box unticked): its data, image and the 8 GB
+   * the container engine needs for it are not demanded of such a job.
+   */
+  bgc_annotate_without_deeptmhmm2: { ready: boolean; errors: string[] };
   /** icsBGC's two modes: every anchor delimited by cassis.pl, or the PF05141 anchor scan alone. */
   icsbgc: {
     delimit_ready: boolean;

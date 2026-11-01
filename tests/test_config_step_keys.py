@@ -531,6 +531,7 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
         self.assertEqual(keys["bgc_annotate.hitec"], namespace["BGC_ANNOTATE_HITEC_KEYS"])
         self.assertEqual(keys["bgc_annotate.contp"], namespace["BGC_ANNOTATE_CONTP_KEYS"])
         self.assertEqual(keys["bgc_annotate.eggnog_mapper"], namespace["BGC_ANNOTATE_EGGNOG_MAPPER_KEYS"])
+        self.assertEqual(keys["bgc_annotate.deeptmhmm2"], namespace["BGC_ANNOTATE_DEEPTMHMM2_KEYS"])
         rule_keys = set(namespace["RULE_CONFIG_KEYS"])
         self.assertEqual(rule_keys, {"threads", "mem_mb", "time_min"})
         for path in ("antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "starfish", "corefinder", "mibig_blast",
@@ -772,11 +773,12 @@ class TestAnUnknownSectionKeyStopsTheParse(unittest.TestCase):
             ({"antismash": "full"}, "'antismash' must be a mapping of annotation_profile, extra_args, threads, mem_mb, time_min; got 'full'"),
             ({"tools": ["antismash"]}, "'tools' must be a mapping of bgc_mining, bgc_annotate"),
             ({"chemical_structure": {"paras": True}}, "'chemical_structure.paras' must be a mapping of enabled, model; got True"),
-            ({"bgc_annotate": "ensemble"}, "'bgc_annotate' must be a mapping of strategy, cupp, hitec, contp, eggnog_mapper, threads, mem_mb, time_min; got 'ensemble'"),
+            ({"bgc_annotate": "ensemble"}, "'bgc_annotate' must be a mapping of strategy, cupp, hitec, contp, eggnog_mapper, deeptmhmm2, threads, mem_mb, time_min; got 'ensemble'"),
             ({"bgc_annotate": {"cupp": True}}, "'bgc_annotate.cupp' must be a mapping of enabled; got True"),
             ({"bgc_annotate": {"hitec": False}}, "'bgc_annotate.hitec' must be a mapping of enabled; got False"),
             ({"bgc_annotate": {"contp": False}}, "'bgc_annotate.contp' must be a mapping of enabled; got False"),
             ({"bgc_annotate": {"eggnog_mapper": True}}, "'bgc_annotate.eggnog_mapper' must be a mapping of sensitive; got True"),
+            ({"bgc_annotate": {"deeptmhmm2": False}}, "'bgc_annotate.deeptmhmm2' must be a mapping of enabled; got False"),
         ):
             with self.subTest(config=config):
                 self.assertIn(line, _refusal(config))

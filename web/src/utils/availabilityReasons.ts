@@ -24,6 +24,10 @@ export function briefAvailability(
   return {
     cassis: { ...availability.cassis, errors: brief(availability.cassis.errors) },
     bgc_annotate: { ...availability.bgc_annotate, errors: brief(availability.bgc_annotate.errors) },
+    bgc_annotate_without_deeptmhmm2: {
+      ...availability.bgc_annotate_without_deeptmhmm2,
+      errors: brief(availability.bgc_annotate_without_deeptmhmm2.errors),
+    },
     icsbgc: {
       ...availability.icsbgc,
       delimit_errors: brief(availability.icsbgc.delimit_errors),

@@ -38,6 +38,7 @@ from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.cupp_groups import run_cupp_groups
 from .bgc_annotate.hitec import EcPredictorHitec, run_hitec
 from .bgc_annotate.contp import Contp, run_contp
+from .bgc_annotate.interproscan_ingest import InterProScanIngest
 from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
@@ -72,7 +73,7 @@ from .consolidation import consolidate_sample
 from .consolidation.core_extent import DEFAULT_GENE_SCOPE
 from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from .consolidation.models import GENE_SCOPES, GenePredictionMember
-from .interproscan import prepare_interproscan, run_interproscan
+from .interproscan import INTERPROSCAN_TOOL, prepare_interproscan, run_interproscan
 from .corefinder import (
     MAX_CDS_PER_INPUT,
     annotate_with_corefinder,
@@ -2116,6 +2117,16 @@ def build_parser() -> argparse.ArgumentParser:
         f"{CONTP_VERSION}, under a non-commercial licence ({CONTP_LICENCE_NOTICE[:150]}...), its transporter vote for the role transport, and its "
         "files, ESM-2 650M and helper environment (`funsuite setup --tools contp`) are then not required. Removed from the default annotators; "
         "naming contp in --annotators together with it is an error.",
+    )
+    annotate_parser.add_argument(
+        "--no-deeptmhmm2",
+        action="store_true",
+        help="Leave DeepTMHMM2 out of the InterProScan run of the interproscan_ingest annotator (T655; default on, as "
+        "bgc_annotate.deeptmhmm2.enabled: true in config/config.yaml; the launcher's box). Measured on a laptop (six Starships, 2026-11-01) it is "
+        "the critical path of the run: its image is amd64-only and runs under emulation, one CPU a protein at about 20 s a protein, while every "
+        "other member took under 10 minutes. Without it no DeepTMHMM2 topology is made: a gene's transmembrane count is not assessed (null) unless "
+        "Phobius ran, a TCDB family of a membrane class is capped and flagged tm_unchecked, and its engine-memory floor (8 GB) is not demanded. The "
+        "member list is in the cache key, so a tree annotated with it is annotated again. An error when interproscan_ingest is not in --annotators.",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -5065,6 +5076,11 @@ def _main(argv: list[str] | None = None) -> int:
             if "eggnog_mapper" not in {annotator.name for annotator in annotators}:
                 parser.error("--eggnog-sensitive: the eggnog_mapper annotator is not in this run (--annotators)")
             annotator_options["eggnog_mapper"] = {"sensitive": True}
+        # DeepTMHMM2 left out of the InterProScan run (T655) is an option of that annotator too: asked for with it left out is an error
+        if args.no_deeptmhmm2:
+            if InterProScanIngest.name not in {annotator.name for annotator in annotators}:
+                parser.error(f"--no-deeptmhmm2: the {InterProScanIngest.name} annotator is not in this run (--annotators)")
+            annotator_options[InterProScanIngest.name] = {"deeptmhmm2": False}
         # A missing or unreadable BGC Mining report or GenBank is a usage error (exit 2), raised before the reporter,
         # the pre-flight or any work, as for the other steps (T136).
         try:
@@ -5077,7 +5093,8 @@ def _main(argv: list[str] | None = None) -> int:
         # one that is not installed is said so, and the run goes on without it (decision 39).
         annotator_names = [annotator.name for annotator in annotators]
         for tool in required_tools_for_step(BGC_ANNOTATE, annotators=annotator_names):
-            ensure_tool_ready(tool, reporter=reporter, auto_download=False)
+            # InterProScan is verified for the run that is made: without DeepTMHMM2 its data, image and engine-memory floor are not demanded (T655)
+            ensure_tool_ready(tool, reporter=reporter, auto_download=False, **({"deeptmhmm2": False} if args.no_deeptmhmm2 and tool == INTERPROSCAN_TOOL else {}))
         for tool in absent_optional_tools(annotator_names):
             reporter.initialization(f"{tool}: {not_installed_note(tool)}")
         reporter.complete_initialization()

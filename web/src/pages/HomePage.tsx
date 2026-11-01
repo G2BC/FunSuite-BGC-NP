@@ -258,6 +258,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // needs a third independent method family): the box starts ticked for every job and the Defaults button and a replaced genome tick it
   // again; unticked, the job is sent `hitec: false` (the server's default is on), as PARAS's box is.
   const [hitec, setHitec] = useState<boolean>(true);
+  // DeepTMHMM2 in BGC Annotate's InterProScan run (T655, the user's decision of 2026-11-01): the transmembrane-topology member, local (nothing is sent anywhere), and the
+  // run's critical path on an engine that emulates its image. ON BY DEFAULT: the box starts ticked for every job and the Defaults button and a replaced genome tick it
+  // again; unticked, the job is sent `deeptmhmm2: false` (the server's default is on), as HIT-EC's box is.
+  const [deeptmhmm2, setDeeptmhmm2] = useState<boolean>(true);
   // Opt-in Gene Prediction (T553, board decision 65, T542 D2): the box starts UNTICKED for every job (the CHAMOIS pattern, decision 15), so a
   // job that does not tick it runs exactly as before. Everything it shows about the step comes from the server (the size limit, the strategies that can
   // run, the ways to have the host genome's models, the note on NCBI): the page keeps no number and no predictor of its own. Ticked, the person
@@ -367,12 +371,15 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     return sampleNameProblem(gpSampleName) ?? launcherBlocker(gpOptions, availability, gpChoice);
   })();
 
+  // The InterProScan run this job will make (T655): the server checks it with DeepTMHMM2 and without, so an unticked box is not blocked by what only DeepTMHMM2 needs.
+  const interproscanAvailability = availability ? (deeptmhmm2 ? availability.bgc_annotate : availability.bgc_annotate_without_deeptmhmm2) : null;
+
   const anchorToolsBlocker = ((): string | null => {
     // Opt-in Gene Prediction runs first: what blocks it is said first.
     if (genePredictionBlocker) return genePredictionBlocker;
     // BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every job (decision 41): the job would stop at its pre-flight.
-    if (availability && !availability.bgc_annotate.ready) {
-      return `${stepTitle(BGC_ANNOTATE)}: InterProScan and SMIPS cannot run on this server: ${availability.bgc_annotate.errors[0] ?? 'their pre-flight failed.'} Every job runs them on the BGC proteins; run 'funsuite setup --tools interproscan,smips' on the server, or start its container engine.`;
+    if (interproscanAvailability && !interproscanAvailability.ready) {
+      return `${stepTitle(BGC_ANNOTATE)}: InterProScan and SMIPS cannot run on this server: ${interproscanAvailability.errors[0] ?? 'their pre-flight failed.'} Every job runs them on the BGC proteins; run 'funsuite setup --tools interproscan,smips' on the server, or start its container engine.`;
     }
     // icsBGC: the mode asked for must pass the server's pre-flight (the job would fail there).
     if (isSelected('icsbgc') && availability) {
@@ -504,6 +511,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (eggnogSensitive) options.eggnog_sensitive = true;
       // HIT-EC is on by default on the server too (T497): only an unticked box is sent.
       if (!hitec) options.hitec = false;
+      // DeepTMHMM2 is on by default on the server too (T655): only an unticked box is sent.
+      if (!deeptmhmm2) options.deeptmhmm2 = false;
       // Opt-in Gene Prediction (T553): sent only when ticked, with the strategy the person chose (or the default the server said can run) and how the host
       // genome's models are had. The server refuses a strategy that cannot run, with the reason; the page names no path.
       if (genePrediction && gpEffectiveStrategy !== null) {
@@ -750,6 +759,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setCupp(false);
                     setHitec(true);
                     setEggnogSensitive(false);
+                    setDeeptmhmm2(true);
                     resetGenePrediction();
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
@@ -972,6 +982,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setCupp(false);
                         setHitec(true);
                         setEggnogSensitive(false);
+                        setDeeptmhmm2(true);
                         resetGenePrediction();
                       }}
                       className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
@@ -1157,7 +1168,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     {stepLabel(BGC_ANNOTATE)} &mdash; InterProScan and SMIPS on the BGC proteins
                   </h4>
                   <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
-                    Every job runs InterProScan 6 with every member installed on this server (the deep-learning ones included), GO terms and
+                    Every job runs InterProScan 6 with every member installed on this server (the deep-learning ones included; DeepTMHMM2 only while its box below is ticked), GO terms and
                     pathways, and then SMIPS, on the proteins of the consolidated BGCs only, inside {stepTitle(BGC_ANNOTATE)}: measured at
                     about 80 minutes for 177 proteins on a laptop, half of it in the deep-learning members, and more for more proteins. A re-run
                     searches only proteins it has not seen. Their calls are evidence of the BGC genes; SMIPS adds no BGC.
@@ -1169,14 +1180,51 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       </span>
                     ) : !availability ? (
                       <span className="text-slate-600 dark:text-slate-400">Checking whether InterProScan can run on this server…</span>
-                    ) : availability.bgc_annotate.ready ? (
+                    ) : interproscanAvailability?.ready ? (
                       <span className="text-emerald-800 dark:text-emerald-300">InterProScan and SMIPS are ready on this server.</span>
                     ) : (
                       <span className="text-rose-700 dark:text-rose-300">
-                        Not ready on this server: {availability.bgc_annotate.errors[0] ?? 'their pre-flight failed.'}
+                        Not ready on this server: {interproscanAvailability?.errors[0] ?? 'their pre-flight failed.'}
                       </span>
                     )}
                   </p>
+                </section>
+
+                {/* BGC Annotate option (T655): DeepTMHMM2 is the InterProScan member that sets the run's time; on by default, so the box is ticked */}
+                <section
+                  aria-labelledby="deeptmhmm2-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="deeptmhmm2-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    {stepLabel(BGC_ANNOTATE)} &mdash; DeepTMHMM2 in the InterProScan run
+                  </h4>
+                  <label htmlFor="deeptmhmm2-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <input
+                      id="deeptmhmm2-opt-in"
+                      type="checkbox"
+                      checked={deeptmhmm2}
+                      onChange={(e) => setDeeptmhmm2(e.target.checked)}
+                      aria-describedby="deeptmhmm2-status"
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                    />
+                    <span>Run DeepTMHMM2 (on by default; transmembrane topology; runs locally, sends nothing anywhere; the slowest InterProScan member by far)</span>
+                  </label>
+                  <div id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                    {deeptmhmm2 ? (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        InterProScan runs DeepTMHMM2 with its other members. Measured on an Apple-silicon laptop, where its amd64 image runs under
+                        emulation, one CPU a protein: about 20 s a protein, while every other member finished within about 9 minutes. It needs a
+                        container engine with 8 GB of memory.
+                      </p>
+                    ) : (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        Unticked: the job runs every other InterProScan member installed on this server and leaves DeepTMHMM2 out (the job is sent with
+                        DeepTMHMM2 turned off, and its 8 GB engine memory is not required). No DeepTMHMM2 topology is made: a gene&apos;s transmembrane
+                        count is not assessed unless Phobius ran, a transporter family of a membrane class stays capped and flagged, and the job&apos;s
+                        parameters record it.
+                      </p>
+                    )}
+                  </div>
                 </section>
 
                 {/* BGC Annotate option (T497, decision 58): HIT-EC predicts EC numbers from the sequence, locally; on by default, so the box is ticked */}

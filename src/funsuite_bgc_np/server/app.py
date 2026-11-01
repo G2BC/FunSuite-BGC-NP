@@ -1168,6 +1168,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"eggnog_sensitive must be true or false, not {eggnog_sensitive!r}", status=400)
             return
 
+        # DeepTMHMM2 in BGC Annotate's InterProScan run (T655, the user's decision of 2026-11-01): an explicit JSON boolean, ON unless sent as false.
+        # False passes --no-deeptmhmm2: DeepTMHMM2, the run's critical path on an engine that emulates its image, is left out and its engine-memory
+        # floor is not demanded; anything but true or false is refused, never coerced. The web job always runs BGC Annotate, so it always applies.
+        deeptmhmm2 = data.get("deeptmhmm2", True)
+        if not isinstance(deeptmhmm2, bool):
+            self.send_error_json(f"deeptmhmm2 must be true or false, not {deeptmhmm2!r}", status=400)
+            return
+
         # Opt-in Step 0 (T553, board decision 65, T542 D2): the launcher's box, an explicit JSON boolean, off unless sent. Ticked, the job runs
         # `funsuite gene-prediction` before BGC Mining on this staged genome (one small sequence; its guard fails the job with its messages). The
         # strategy must be one that can run (none sent is the decided default `combined`, T559; one that cannot run is refused with the reason, never replaced by a
@@ -1201,6 +1209,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             contp=contp,
             eggnog_sensitive=eggnog_sensitive,
             gene_prediction=gene_prediction,
+            deeptmhmm2=deeptmhmm2,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:

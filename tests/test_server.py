@@ -1277,6 +1277,27 @@ class TestAnchorToolsLauncher:
             assert status == 400 and "contp must be true or false" in data["error"], value
         assert len(launched) == count
 
+    def test_pipeline_start_forwards_the_deeptmhmm2_option_only_as_a_json_boolean(self, server, launched):
+        """T655: DeepTMHMM2 in BGC Annotate's InterProScan run stays on unless the request sends false (a batch script sends
+        ``{"deeptmhmm2": false}``); nothing else is coerced, and no member list, image or path is taken from the client."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["deeptmhmm2"] is True
+        assert _request(start, payload={**base, "deeptmhmm2": True})[0] == 200 and launched[-1]["deeptmhmm2"] is True
+        assert _request(start, payload={**base, "deeptmhmm2": False, "deeptmhmm2_applications": "Pfam"})[0] == 200
+        assert launched[-1]["deeptmhmm2"] is False and "deeptmhmm2_applications" not in launched[-1]
+        assert launched[-1]["hitec"] is True and launched[-1]["contp"] is True  # the other switches are as they were
+
+        count = len(launched)
+        for value in ("false", 1, 0, None, "no", [False], {}):
+            status, data = _request(start, payload={**base, "deeptmhmm2": value})
+            assert status == 400 and "deeptmhmm2 must be true or false" in data["error"], value
+        assert len(launched) == count
+
     def test_pipeline_start_refuses_smips_interproscan_and_cassis_without_anchors(self, server, launched):
         base_url, upload_dir, _, _ = server
         (upload_dir / "S1").mkdir()
@@ -1351,7 +1372,13 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         health.setdefault(tool, {"ready": True, "errors": []})
     asked: list[str] = []
     scan_only: list[bool] = []
-    monkeypatch.setattr(pipeline_runner, "check_tool_health", lambda tool: asked.append(tool) or health[tool])
+    # T655: InterProScan is also checked for the run that leaves DeepTMHMM2 out (`deeptmhmm2=False`), which here is ready (its member's image is what is missing)
+    without_deeptmhmm2 = {**health, "interproscan": {"ready": True, "errors": []}}
+    monkeypatch.setattr(
+        pipeline_runner,
+        "check_tool_health",
+        lambda tool, **options: asked.append(tool) or (without_deeptmhmm2 if options.get("deeptmhmm2") is False else health)[tool],
+    )
     monkeypatch.setattr(
         pipeline_runner, "verify_icsbgc_dependencies", lambda skip_cassis: scan_only.append(skip_cassis) or []
     )
@@ -1359,6 +1386,8 @@ def test_launcher_availability_comes_from_the_preflight_checks(monkeypatch) -> N
         "cassis": {"ready": False, "errors": ["perl modules missing"]},
         # BGC Annotate's InterProScan and SMIPS on the BGC proteins (decision 41, T316): both checks, each error once
         "bgc_annotate": {"ready": False, "errors": ["InterProScan not installed", "smips.pl does not compile"]},
+        # the same run without DeepTMHMM2 (T655: the launcher's box unticked): InterProScan ready, SMIPS's own errors (it reads InterProScan's five members) as they are
+        "bgc_annotate_without_deeptmhmm2": {"ready": False, "errors": ["smips.pl does not compile", "InterProScan not installed"]},
         # icsbgc's two modes: its full gate (with the CASSIS stack) and the anchor scan alone (T71).
         "icsbgc": {
             "delimit_ready": False,

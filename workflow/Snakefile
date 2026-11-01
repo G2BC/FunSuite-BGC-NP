@@ -42,7 +42,8 @@ _check_results_layout()  # the rules write layout 2: a sample with a layout-1 tr
 # tools.bgc_mining makes (`_bgc_annotate_annotators` of common.smk, the web job's rule:
 # antismash_harvest needs antismash). ec_predictor_hitec (T471, HIT-EC 2.0.0, the ML voter of the EC consensus) is in the
 # default list unless `bgc_annotate.hitec.enabled` is false, and so is contp (T540, ConTP 1.0.0, a non-commercial licence)
-# unless `bgc_annotate.contp.enabled` is false. The opt-in cupp (T339, CUPP 4.0.0) joins the list when
+# unless `bgc_annotate.contp.enabled` is false; `bgc_annotate.deeptmhmm2.enabled: false` (T655) leaves DeepTMHMM2 out of interproscan_ingest's
+# InterProScan run and the gate then verifies InterProScan without it. The opt-in cupp (T339, CUPP 4.0.0) joins the list when
 # `bgc_annotate.cupp.enabled` is true, and the onstart gate then verifies its installation.
 ENABLED_TOOLS = config.get("tools", {})
 BGC_MINING_TOOLS = ENABLED_TOOLS.get("bgc_mining", ["antismash", "consolidate"])
@@ -404,6 +405,8 @@ onstart:
         antismash_annotation_profile=(config.get("antismash") or {}).get(
             "annotation_profile"
         ),
+        # `bgc_annotate.deeptmhmm2.enabled: false` (T655): InterProScan is verified for the run that leaves DeepTMHMM2 out
+        deeptmhmm2=not _deeptmhmm2_switched_off(),
         auto_download=False,
         container_images=container_images,
         apptainer_args=workflow.deployment_settings.apptainer_args,
