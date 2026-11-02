@@ -152,8 +152,8 @@ The workers share one IP address. Each server asks NCBI for host-genome annotati
 
 Before the first run:
 
-1. `funsuite setup` has finished on the host, and `funsuite setup --check-only` ends with every tool ready (repository `README.md`).
-2. The host profile is sourced, so that `TMPDIR` and the caches are off the full system disk: `source scripts/linux_host/funsuite-host.sh`. The batch refuses to start with under 5 GB free in `TMPDIR` (or `/tmp` when it is unset) and says so.
+1. `funsuite setup` has finished on the host, and `funsuite setup --check-only` ends with every tool ready (`docs/linux_host.md`).
+2. The host profile is sourced with the work root, so that `HOME`, `TMPDIR` and the caches are off the full system disk: `source scripts/linux_host/funsuite-host.sh /mnt/sda/vogan_lab/alexander`. The batch refuses to start with under 5 GB free in `TMPDIR` (or `/tmp` when it is unset) and says so.
 3. The Starbase export is on the work disk, and the results go there too, with 40 GB or more free.
 
 Run from the repository root. Check one Starship first, with the workers' thread count:
