@@ -526,6 +526,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "mmseqs2.yaml": set(),  # helper env of MMseqs2 18.8cc5c, which the p450 annotator runs as its own process (T278)
     "hitec.yaml": set(),  # helper env of HIT-EC 2.0.0, run by the batch driver of the ec_predictor_hitec annotator (T471)
     "hitec_macos.yaml": set(),  # the same helper env on macOS, with Accelerate as the BLAS (T497)
+    "helixer_linux.yaml": set(),  # the same helper env on Linux, with the rust that can share an environment with HDF5 1.12.1 there (T658)
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
     "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
@@ -537,6 +538,8 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "tsebra.yaml": set(),  # helper env of TSEBRA 1.1.2.5, run as its own process by Step 0's strategy `combined` (T559)
     "evm.yaml": set(),  # helper env of EVidenceModeler 2.1.0, run as its own programs by Step 0's strategy `combined_evm` (T559)
     "minimap2.yaml": set(),  # helper env of minimap2 2.31 and GenomeTools 1.6.6, run as their own processes by Step 0's host-model step (T564)
+    "interproscan_native.yaml": set(),  # helper env of the member tools of InterProScan 6.0.3.0 run WITHOUT containers, Linux x86_64 (T656)
+    "interproscan_signalp.yaml": set(),  # helper env of SignalP 6's runtime for that native install (T656)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -610,6 +613,7 @@ HELPER_ENVS = {
     "mmseqs2.yaml",
     "hitec.yaml",
     "hitec_macos.yaml",
+    "helixer_linux.yaml",
     "contp.yaml",
     "geneml.yaml",
     "tiberius.yaml",
@@ -621,6 +625,8 @@ HELPER_ENVS = {
     "miniprot.yaml",
     "tsebra.yaml",
     "evm.yaml",
+    "interproscan_native.yaml",
+    "interproscan_signalp.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",

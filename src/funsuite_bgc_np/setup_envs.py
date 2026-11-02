@@ -32,6 +32,10 @@ environment uses the same field for a different reason (T497): on macOS it is cr
 ``hitec_macos.yaml``, the same pins with Apple's Accelerate as the BLAS, which scores a window several
 times faster than conda-forge's default OpenBLAS torch with the same probabilities.
 
+Linux (T658, checked in a linux/amd64 container, ``docs/linux_host.md``): every environment solves for linux-64. Two differences from macOS:
+``CondaEnvSpec.linux_file`` makes ``funsuite-helixer`` come from ``helixer_linux.yaml`` (rust 1.99.1 and HDF5 1.12.1 cannot share an environment there, and HelixerPost needs a
+private HDF5 root: ``helixer_linux.post-deploy.sh``), and :func:`perl_xs_build_environment` lets the post-deploy scripts of ``funsuite-cassis`` and ``funsuite-icsbgc`` compile perl modules.
+
 Python packages still come only from those specs: nothing here pip-installs a package itself.
 """
 
@@ -45,7 +49,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -71,9 +76,17 @@ from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
+from .interproscan_native import (
+    NATIVE_ENV_FILE,
+    NATIVE_ENV_NAME,
+    NATIVE_ENV_VAR,
+    SIGNALP_ENV_FILE,
+    SIGNALP_ENV_NAME,
+    SIGNALP_ENV_VAR,
+)
 from .gene_prediction.annevo import ANNEVO_ENV_FILE, ANNEVO_ENV_NAME, ANNEVO_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
-from .gene_prediction.helixer import HELIXER_ENV_FILE, HELIXER_ENV_NAME, HELIXER_ENV_VAR
+from .gene_prediction.helixer import HELIXER_ENV_FILE, HELIXER_ENV_NAME, HELIXER_ENV_VAR, HELIXER_LINUX_ENV_FILE
 from .gene_prediction.metaeuk import METAEUK_ENV_FILE, METAEUK_ENV_NAME, METAEUK_ENV_VAR
 from .gene_prediction.minimap2 import MINIMAP2_ENV_FILE, MINIMAP2_ENV_NAME, MINIMAP2_ENV_VAR
 from .gene_prediction.combine_evm import EVM_ENV_FILE, EVM_ENV_NAME, EVM_ENV_VAR
@@ -134,9 +147,15 @@ class CondaEnvSpec:
     #: The spec used instead of ``file`` on macOS: for a tool whose package has no macOS build (starfish) or whose macOS build needs
     #: another pin to run well (HIT-EC's torch, T497: Accelerate as the BLAS).
     macos_file: str | None = None
+    #: The spec used instead of ``file`` on Linux, for a tool whose pins cannot all be met on linux-64 (T658): Helixer's ``rust=1.99.1``
+    #: and ``hdf5=1.12.1`` exclude each other there (every rust build since 1.78 wants libzlib >= 1.3, hdf5 1.12.1 wants zlib < 1.3).
+    linux_file: str | None = None
     #: The runtime of a licensed tool installed from the user's own copy (decision 40): created only when
     #: that copy is installed, so its variable is not missing where the tool is not installed.
     licensed: bool = False
+    #: The member tools of InterProScan 6 run WITHOUT containers (card T656; Linux x86_64 only): created only when the install is native (``funsuite setup
+    #: --interproscan-engine``), so its variable is not missing where the install runs in containers.
+    native_only: bool = False
 
     @property
     def path(self) -> Path:
@@ -153,9 +172,11 @@ class CondaEnvSpec:
 
 
 def for_host(spec: CondaEnvSpec, system: str = sys.platform) -> CondaEnvSpec:
-    """``spec`` with the spec file this host creates it from (``macos_file`` on macOS)."""
+    """``spec`` with the spec file this host creates it from (``macos_file`` on macOS, ``linux_file`` on Linux)."""
     if system == "darwin" and spec.macos_file:
         return replace(spec, file=spec.macos_file)
+    if system.startswith("linux") and spec.linux_file:
+        return replace(spec, file=spec.linux_file)
     return spec
 
 
@@ -319,6 +340,7 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         HELIXER_ENV_NAME,
         carries_funsuite=False,
         variable=HELIXER_ENV_VAR,
+        linux_file=HELIXER_LINUX_ENV_FILE,
     ),
     # The runtime of the ANNEVO wrapper (T557, Step 0 · Gene Prediction): ANNEVO v2.3.2 (ANNEVO Non-Commercial License v1.0, installed by default after a printed notice; opt out with
     # `funsuite setup --skip annevo`) on conda-forge's CPU pytorch 2.1.0, python 3.10; no post-deploy script (ANNEVO is not a package: its pinned files are fetched into
@@ -375,6 +397,29 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         EVM_ENV_NAME,
         carries_funsuite=False,
         variable=EVM_ENV_VAR,
+    ),
+    # The member tools of InterProScan 6.0.3.0 without containers (T656, the user's decision of 2026-11-02 for the EBC workstation): HMMER 3.3, HMMER 2.3.2,
+    # EPA-ng, BLAST+ rpsblast 2.15.0, pftools 3.2.12, Python 3.12, OpenJDK 17 ... from conda, and the files upstream's Dockerfiles download (cath-resolve-hits,
+    # RpsbProc, fingerPRINTScan, sfld_postprocess, ncoils, idrpred, Apache Groovy 4.0.27), pinned by interproscan_native.post-deploy.sh. Created only for a native
+    # install, on Linux x86_64 (several of those files are Linux x86-64 executables).
+    CondaEnvSpec(
+        "interproscan_native",
+        NATIVE_ENV_FILE,
+        NATIVE_ENV_NAME,
+        carries_funsuite=False,
+        variable=NATIVE_ENV_VAR,
+        native_only=True,
+    ),
+    # The runtime of SignalP 6 (fast) for the native install: the pip lines of the SignalP image (torch 1.13.1, numpy 1.21.6, matplotlib 3.5.3, tqdm 4.67.1) on
+    # Python 3.8, from conda-forge. The SignalP program itself is the user's own licensed copy (decision 40) and is never in it. Created only for a native
+    # install whose SignalP copy is installed.
+    CondaEnvSpec(
+        "interproscan_signalp",
+        SIGNALP_ENV_FILE,
+        SIGNALP_ENV_NAME,
+        carries_funsuite=False,
+        variable=SIGNALP_ENV_VAR,
+        native_only=True,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.
@@ -462,11 +507,12 @@ def missing_env_variables(environ: Mapping[str, str] | None = None) -> dict[str,
     ``not_stored``: nothing stored them here, so setup has not run in this environment. Every
     tool that needs one fails its pre-flight (nothing is looked up elsewhere). The variable of a licensed
     tool's environment (``CondaEnvSpec.licensed``, decision 40) is listed only when it was stored: setup
-    creates that environment only for a user who installed their own copy of the tool.
+    creates that environment only for a user who installed their own copy of the tool; so are the variables of the
+    environments of a native InterProScan install (``CondaEnvSpec.native_only``, T656), created only for that install.
     """
     env = os.environ if environ is None else environ
     stored = conda_stored_variables()
-    licensed = {spec.variable for spec in TOOL_ENV_SPECS if spec.licensed}
+    licensed = {spec.variable for spec in TOOL_ENV_SPECS if spec.licensed or spec.native_only}
     missing: dict[str, list[str]] = {"stored_not_set": [], "not_stored": []}
     for name in managed_variables():
         if not env.get(name):
@@ -804,19 +850,48 @@ def run_logged(
 # ---------------------------------------------------------------------------
 
 
+@contextmanager
+def perl_xs_build_environment(prefix: Path, system: str = sys.platform) -> Iterator[dict[str, str]]:
+    """The two variables that let ``cpanm`` compile perl XS modules in the environment ``prefix`` on Linux; ``{}`` elsewhere (T658).
+
+    The perl 5.32.1 of ``cassis.yaml`` and ``icsbgc.yaml`` (the bioperl packages pin it) fails to compile ``List::Util`` and ``Sys::CpuAffinity`` there,
+    twice over (found building the environments in a linux/amd64 container):
+
+    * its ``Config.pm`` finds conda's compiler root in ``$CC``, else ``$PREFIX``, else the directory of ``$_`` (the path of the last command, which bash
+      exports and dash, the ``/bin/sh`` of Debian and Ubuntu that runs the ``#!/bin/sh`` post-deploy scripts, does not); with none of the three it
+      passes ``--sysroot=/x86_64-conda-linux-gnu/sysroot`` (``fatal error: sys/types.h: No such file or directory``): ``PREFIX`` names the environment;
+    * its ``perl.h`` includes ``<xlocale.h>``, which glibc dropped in 2.26 and conda-forge's sysroot (2.34) no longer has
+      (``fatal error: xlocale.h: No such file or directory``): a header that includes ``<locale.h>``, in a directory on ``CPATH`` (which gcc reads), is the usual fix.
+
+    The directory lives only while the script runs and nothing it compiled refers to it. macOS has the header and runs the scripts with a ``sh`` that
+    exports ``$_``, so nothing is set there and the macOS environments are built exactly as before.
+    """
+    if not system.startswith("linux"):
+        yield {}
+        return
+    with tempfile.TemporaryDirectory(prefix="funsuite-headers-") as shim:
+        (Path(shim) / "xlocale.h").write_text("#include <locale.h>\n", encoding="utf-8")
+        existing = os.environ.get("CPATH")
+        yield {"PREFIX": str(prefix), "CPATH": f"{shim}{os.pathsep}{existing}" if existing else shim}
+
+
 def run_post_deploy(spec: CondaEnvSpec, prefix: Path, log_file: Path | None) -> None:
     """Run ``spec``'s post-deploy script inside ``prefix``, as Snakemake does after creating it
     (the shebang's interpreter, else ``sh``). The scripts are pinned and idempotent."""
     script = spec.post_deploy
     if script is None:
         return
-    first = script.read_text(encoding="utf-8").splitlines()[:1]
+    text = script.read_text(encoding="utf-8")
+    first = text.splitlines()[:1]
     interpreter = first[0][2:].strip() if first and first[0].startswith("#!") else "sh"
-    run_logged(
-        _activated(prefix, [*interpreter.split(), str(script)]),
-        log_file=log_file,
-        cwd=script.parent,
-    )
+    # Only a script that compiles perl modules (cpanm) gets the variables above: the others (pip, cargo, make) must run exactly as they did.
+    with perl_xs_build_environment(prefix) if "cpanm" in text else nullcontext({}) as extra:
+        run_logged(
+            _activated(prefix, [*interpreter.split(), str(script)]),
+            log_file=log_file,
+            cwd=script.parent,
+            env={**os.environ, **extra} if extra else None,
+        )
 
 
 def _record_subdir(prefix: Path, target: str) -> None:

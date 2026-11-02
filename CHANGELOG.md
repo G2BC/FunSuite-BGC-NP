@@ -1,8 +1,38 @@
 # Changelog
 
-All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is the git tag `vX.Y.Z` and the GitHub release "FunSuite-BGC-NP vX.Y.Z", with the source archive `FunSuite-BGC-NP-vX.Y.Z.zip` and its SHA-256.
+All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is the git tag `vX.Y.Z` and the GitHub release "FunSuite-BGC-NP vX.Y.Z (<platform>)", with the source archive `FunSuite-BGC-NP-vX.Y.Z-<os>-<arch>.zip` and its SHA-256. The platform is the one machine the release was set up and tested on, recorded in `scripts/starbase_batch/ENVIRONMENT-<os>-<arch>.md`.
 
-## [0.1.0] - 2026-11-01
+## [Unreleased]
+
+### Setup
+
+- **InterProScan 6 runs without containers on Linux x86_64 (T656).** `funsuite setup` installs the member tools of InterProScan 6.0.3.0 natively by default on Linux x86_64, with no Docker, Podman or Apptainer, at the versions of upstream's own Dockerfiles:
+  - They live in the conda environments `funsuite-interproscan-native` (HMMER 3.3, HMMER 2.3.2, EPA-ng, BLAST+ `rpsblast`, pftools, Python 3.12, OpenJDK 17 and the files the images download, pinned by size and sha256) and `funsuite-interproscan-signalp` (the runtime of your SignalP 6 copy).
+  - The same pipeline clone runs with no `-profile`; the run's Nextflow home and temporary directory stay inside the run, never in `HOME` or `/tmp`.
+  - `funsuite setup --interproscan-engine {auto,native,docker,podman,apptainer,singularity}` chooses; macOS keeps the container route and refuses `native`.
+  - A native install does not include DeepTMHMM2 (T657): run BGC Annotate with `--no-deeptmhmm2`.
+  - The install record and every run record say `execution: native`.
+
+### Changed
+
+- The Starbase batch (`scripts/starbase_batch/`) runs on Linux and can run several Starships at a time (T659):
+  - `run_batch.sh` is a bash script (macOS `/bin/bash` 3.2 and Linux bash 5) and finds conda through `$CONDA_EXE`, `PATH` or `$HOME/miniforge3`.
+  - `--workers N` starts N FunSuite servers on consecutive ports and runs one Starship on each at the same time, from one queue, with `--cpus` threads each. The default, 1, is the v0.1.0 behaviour.
+  - The container engine is waited for only where InterProScan's install record names docker or podman; on Linux, where InterProScan runs natively, none is checked.
+  - The pre-flight also refuses a `TMPDIR` (or `/tmp`) with under 5 GB free, and on Linux raises the soft open files limit.
+  - The environment record describes a Linux host (operating system, glibc, CPU, memory, disks, limits) without calling docker, `sw_vers` or `sysctl`. `ENVIRONMENT.md` is now `ENVIRONMENT-macos-arm64.md`, and the Linux record is `ENVIRONMENT-linux-x86_64.md`.
+
+### Added
+
+- A Linux workstation without root, whose home and `/tmp` are small (T658; `docs/linux_host.md`): `scripts/linux_host/check_host.sh` (platform, free space, limits, every server `funsuite setup` talks to), `install_miniforge.sh` (a pinned Miniforge3 under a work root, no root, no shell-profile edits, refuses a disk with under 500 GB free) and `funsuite-host.sh` (a profile to source: every cache, temporary directory and `HOME` itself under the work root, the open-files limit raised, and `private.env`, your NCBI API key and e-mail, sourced only at mode 600 and never printed).
+
+### Fixed
+
+- Linux: `funsuite setup` builds `funsuite-cassis` and `funsuite-icsbgc` (conda-forge's perl 5.32 could not compile `List::Util` and `Sys::CpuAffinity` under the `/bin/sh` of Debian and Ubuntu: no compiler root, no `xlocale.h`; the post-deploy runner now sets `PREFIX` and `CPATH` for the scripts that run `cpanm`) and `funsuite-helixer` (rust 1.99.1 and HDF5 1.12.1 cannot share an environment on linux-64, and HelixerPost's `hdf5` crate cannot compile against conda-forge's Linux HDF5: `workflow/envs/helixer_linux.yaml` and `helixer_linux.post-deploy.sh`). ANNEVO's pre-flight no longer calls conda-forge's linux-64 `pytorch` 2.1.0 (which reports `2.1.0.post3`) a wrong version. macOS builds the environments from the same files as before.
+
+## [0.1.0] - 2026-11-01 (macOS arm64)
+
+Set up and tested on macOS 27.2, Apple M5, 32 GiB, with InterProScan in Docker (OrbStack); the asset was renamed `FunSuite-BGC-NP-v0.1.0-macos-arm64.zip` on 2026-11-02 (same bytes, SHA-256 `19d05821b518c0eb0153e594316f957a073e42b4df87d347b10c1ba3f13990a1`).
 
 This is the first formal release. It is the version run on the 368 curated Starbase Starships for the Mycology Nordics 2026 poster (`scripts/starbase_batch/`).
 

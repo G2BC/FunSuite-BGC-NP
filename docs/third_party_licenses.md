@@ -320,6 +320,41 @@ not published). TMbed's licence, recorded for that decision: TMbed 1.0.2 is **Ap
 Face model card states no licence); its image `interpro/tmbed:1.0.2` is no longer pinned or pulled, and one a host pulled
 before T329 is left where it is.
 
+### 3.4.2 InterProScan's member tools without containers (T656, Linux x86_64)
+
+`funsuite setup --tools interproscan` on Linux x86_64 (the default there, `--interproscan-engine native`) installs the tools of
+the member images in two conda environments instead of pulling the images. Same tools at the versions of upstream's Dockerfiles
+(`pipeline/modules/<member>/Dockerfile`, `docker/groovy.Dockerfile` at tag 6.0.3.0, read 2026-11-02), so the licences of the
+table above apply unchanged; the rows below say where each tool now comes from and add the ones the images did not state.
+FunSuite ships, commits and repackages none of it: conda installs the packages, and `interproscan_native.post-deploy.sh`
+downloads the other files for the user, each checked against a pinned size and sha256 (the three EBI and NCBI files that upstream
+serves with no version, and the cath-resolve-hits release asset, were compared byte for byte with the files inside the pinned
+images on 2026-11-02). Everything below is **flagged for decision 13's AGPL review** like the container route; none is linked into
+FunSuite, each runs as its own process.
+
+| Tool (version) | Member | Source in the native route | Licence (source) |
+| --- | --- | --- | --- |
+| HMMER 3.3 | AntiFam, CATH, NCBIFAM, PANTHER, Pfam, PIRSF, PIRSR, SFLD, SUPERFAMILY | bioconda `hmmer==3.3` | BSD-3-Clause (as in the image) |
+| HMMER 2.3.2 (`hmmpfam`) | SMART | bioconda `hmmer2` (installed as `hmmpfam2`; a symlink `hmmpfam` names it as the image does) | GPL-2.0 (HMMER 2's own `COPYING`; the banner says "Freely distributed under the GNU General Public License") |
+| EPA-ng 0.3.8 | PANTHER | bioconda `epa-ng` | **AGPL-3.0** (GitHub API `pierrebarbera/epa-ng`) |
+| Biopython 1.83 | PANTHER (`treegrafter.py`) | conda-forge | Biopython License Agreement / BSD-3-Clause |
+| cath-resolve-hits v0.16.10 | CATH-Gene3D, CATH-FunFam | the release asset `cath-resolve-hits.ubuntu-20.04` of `UCLOrengoGroup/cath-tools` (bioconda has only 0.16.5), size and sha256 pinned | GPL-3.0 (GitHub API) |
+| BLAST+ `rpsblast` 2.15.0 | CDD | bioconda `blast=2.15.0` (the image takes NCBI's own build of the same version) | public domain (U.S. Government work; NCBI's disclaimer page: not re-read for this card) |
+| RpsbProc (0.5.0, file of 2019-09-27) | CDD | `RpsbProc-x64-linux.tar.gz` of the NCBI FTP, size and sha256 pinned; behind a FunSuite launcher that gives it this environment's `libdw` and `libgomp` | NCBI software; no licence text in its README (not checked) |
+| pftools 3.2.12 (`pfsearchV3`, `pfscanV3`) | HAMAP, PROSITE | bioconda `pftools=3.2.12` (the image copies the two programs out of `sibswiss/pftools`; the bioconda package also pulls R) | GPL-2.0 (conda metadata) |
+| perl 5.32 | PROSITE-patterns (`ps_scan.pl`), SUPERFAMILY | conda-forge (the version bioconda's pftools requires) | Artistic-1.0 or GPL-1.0-or-later |
+| fingerPRINTScan 3.597 | PRINTS | the file of the EBI FTP, size and sha256 pinned | GPL-2.0-or-later (its own banner) |
+| sfld_postprocess | SFLD | the file of the EBI FTP, size and sha256 pinned | the executable's strings name HHMI's "Janelia Farm Software License" (HMMER-derived code); the EBI page states none (not checked) |
+| ncoils 2.2.1 | COILS | `ebi-pf-team/ncoils` tag 2.2.1, built with its own Makefile by the post-deploy script (conda's gcc 13, the compiler series of the image's Ubuntu 24.04) | GPL-2.0 (the `LICENSE` file; GitHub API says `NOASSERTION`) |
+| idrpred 1.0.3 | MobiDB-lite | `matthiasblum/idrpred` tag 1.0.3, `pip install --no-deps`, sha256 pinned | GPL-2.0 (GitHub API); it bundles DisEMBL (GPL-2.0), ESpritz, IUPred (**academic licence: academic users at academic institutions only**, `bin/IUPred/LICENSE`), SEG and TISEAN (GPL), as its image does |
+| Apache Groovy 4.0.27 | ADD_XREFS, REPRESENTATIVE_LOCATIONS | `apache-groovy-binary-4.0.27.zip` of archive.apache.org, size and sha256 pinned (its `groovy-4.0.27.jar` equals the image's); a FunSuite launcher `bin/groovy` maps the container classpath `/opt/interproscan6/lib` to the clone's `lib/` | Apache-2.0 |
+| OpenJDK 17, zip, unzip, procps-ng, elfutils, libgomp, make, gcc 13 (build only) | every run (JDK) and the downloaded executables | conda-forge | GPL-2.0 with Classpath exception; Info-ZIP; GPL/LGPL; GPL-3.0 with runtime exception |
+
+`funsuite-interproscan-signalp` (created only when the user's SignalP 6 copy is installed) holds the runtime of the SignalP image:
+Python 3.8, PyTorch 1.13.1 (BSD-3-Clause), NumPy 1.21.6 (BSD-3-Clause), Matplotlib 3.5.3 (PSF-based) and tqdm 4.67.1 (MPL-2.0 and MIT),
+from conda-forge; the program stays the user's own copy (section 3.8). Python 3.8 replaces the image's 3.7 because conda-forge builds
+no PyTorch 1.13.1 for 3.7. DeepTMHMM2 is not installed natively (card T657).
+
 ### 3.5 Web services
 
 | Service | Terms (source, 2026-09-29) |

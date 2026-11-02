@@ -219,6 +219,7 @@ from .interproscan import (
     normalise_applications,
     proteome_sha256,
 )
+from .interproscan_native import ENGINE_NATIVE, install_execution, remove_native_scratch, run_engine
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env, unset_variable_note
@@ -2479,6 +2480,7 @@ def _smips_tool_versions(
         versions["interpro"] = INTERPRO_DATA_VERSION
         versions["member_databases"] = members
         versions["container_engine"] = record.get("container_engine")
+        versions["interproscan_execution"] = install_execution(record)
         versions["nextflow"] = nextflow_version()
         versions["interproscan_citation"] = INTERPROSCAN_CITATION
     return versions
@@ -2745,7 +2747,7 @@ def run_smips(
         )
     else:
         assert interproscan_exe is not None  # guaranteed by prepare_smips
-        engine = (interproscan_install_record(interproscan_exe) or {})["container_engine"]
+        engine = run_engine(interproscan_install_record(interproscan_exe))
         work_dir = out_dir / SMIPS_WORK_DIR
         nextflow = find_nextflow()
         assert nextflow is not None  # guaranteed by prepare_smips
@@ -2763,16 +2765,17 @@ def run_smips(
         )
         ipr_log = out_dir / SMIPS_INTERPROSCAN_LOG
         _progress(
-            f"InterProScan {INTERPROSCAN_VERSION} ({engine}) on {len(inputs.proteins)} proteins "
+            f"InterProScan {INTERPROSCAN_VERSION} ({'native, no containers' if engine == ENGINE_NATIVE else engine}) on {len(inputs.proteins)} proteins "
             f"({','.join(apps)}; log: {ipr_log})"
         )
         returncode, started, finished = _run_logged(
             cmd,
             ipr_log,
             out_dir,
-            env=interproscan_run_environment(interproscan_exe, engine, run_env),
+            env=interproscan_run_environment(interproscan_exe, engine, run_env, scratch=out_dir),
             limit=limit,
         )
+        remove_native_scratch(out_dir)
         manifest["runs"].append(
             {
                 "step": "interproscan",

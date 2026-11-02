@@ -13,6 +13,7 @@ names a directory, ``funsuite setup`` with and without ``--licensed-package``, a
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -146,6 +147,20 @@ def test_a_different_package_replaces_the_copy_whole(install_dir: Path, tmp_path
     assert not (install_dir / "signalp-6-package" / "stale.txt").exists()
     model = install_dir / "signalp-6-package" / "models" / "distilled_model_signalp6.pt"
     assert model.read_bytes() == b"another distilled model\n"
+
+
+def test_a_copy_installed_on_another_machine_installs_like_the_package(install_dir: Path, tmp_path: Path) -> None:
+    # Moving to a Linux host, the user rsyncs the copy setup installed (manifest included) and names it
+    # with --licensed-package: the manifest's name holds "licen" and once made the licence lookup raise a
+    # bare StopIteration.
+    original = licensed_tools.install_package("signalp6", make_signalp(tmp_path / "downloads"), say=lambda _m: None)
+    copied = tmp_path / "rsynced" / "signalp6"
+    shutil.copytree(install_dir, copied)
+    manifest = licensed_tools.install_package("signalp6", copied, root=tmp_path / "other_host" / "signalp6", say=lambda _m: None)
+    assert manifest["files"] == original["files"] and manifest["licence_files"] == original["licence_files"]
+    assert manifest["source"] == str(copied.resolve())
+    assert MANIFEST_NAME not in [record["path"] for record in manifest["files"]]
+    assert licensed_tools.installed_problems("signalp6", tmp_path / "other_host" / "signalp6", deep=True) == []
 
 
 def test_the_inner_directory_is_read_from_the_directory_that_holds_it(install_dir: Path, tmp_path: Path) -> None:
@@ -314,7 +329,8 @@ def test_the_setup_steps_are_licensed_and_need_no_rule_env() -> None:
     signalp = SETUP_STEP_BY_TOOL["signalp6"]
     deeploc = SETUP_STEP_BY_TOOL["deeploc2"]
     assert signalp.licensed and deeploc.licensed
-    assert signalp.env is None and signalp.helpers == () and signalp.rule_envs == ()
+    # its only helper is the runtime InterProScan's SignalP processes use WITHOUT containers (T656; created only for a native install)
+    assert signalp.env is None and signalp.helpers == ("interproscan_signalp",) and signalp.rule_envs == ()
     assert deeploc.env is None and deeploc.helpers == ("deeploc2",) and deeploc.rule_envs == ()
     assert not any(step.licensed for step in setup_plan() if step.tool not in ("signalp6", "deeploc2"))
 

@@ -738,6 +738,8 @@ def container_facts(record: Mapping[str, Any]) -> dict[str, Any]:
     scheduling = record.get("scheduling") or {}
     return {
         "recorded": "emulated" in scheduling,
+        # card T656: "native" for a run without containers (then there is no engine), "container" otherwise, None for a record without the key
+        "execution": (record.get("tool_version") or {}).get("execution"),
         "engine": (record.get("tool_version") or {}).get("container_engine"),
         "engine_architecture": scheduling.get("engine_architecture"),
         "engine_memory_bytes": scheduling.get("engine_memory_bytes"),
@@ -972,6 +974,8 @@ class Localization(Annotator):
         facts = container_facts(record)
         if not facts["recorded"]:
             return "engine not recorded (the run predates card T482)"
+        if facts["execution"] == "native":
+            return ", ".join(["native, no containers", str(facts["engine_architecture"] or "architecture not reported"), "nothing emulated"])
         memory = facts["engine_memory_bytes"]
         emulated = {True: "images emulated", False: "images native", None: "image platform not determined"}[facts["emulated"]]
         return ", ".join(

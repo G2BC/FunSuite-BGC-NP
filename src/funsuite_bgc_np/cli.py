@@ -73,7 +73,7 @@ from .consolidation import consolidate_sample
 from .consolidation.core_extent import DEFAULT_GENE_SCOPE
 from .consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from .consolidation.models import GENE_SCOPES, GenePredictionMember
-from .interproscan import INTERPROSCAN_TOOL, prepare_interproscan, run_interproscan
+from .interproscan import INTERPROSCAN_ENGINE_CHOICES, INTERPROSCAN_TOOL, prepare_interproscan, run_interproscan
 from .corefinder import (
     MAX_CDS_PER_INPUT,
     annotate_with_corefinder,
@@ -1731,7 +1731,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     interproscan_parser = subparsers.add_parser(
         "interproscan",
-        help="Standalone: InterProScan 6.0.3.0 once over every protein of a genome (T256): the installed member set (every free member, plus SignalP 6 when your licensed copy is installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; 'funsuite smips --interproscan-run' can read it. In the pipeline BGC Annotate runs InterProScan on the proteins of the consolidated BGCs only (decision 41). Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with; nothing is downloaded.",
+        help="Standalone: InterProScan 6.0.3.0 once over every protein of a genome (T256): the installed member set (every free member, plus SignalP 6 when your licensed copy is installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; 'funsuite smips --interproscan-run' can read it. In the pipeline BGC Annotate runs InterProScan on the proteins of the consolidated BGCs only (decision 41). Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with (or, for a native install on Linux x86_64, T656, the member-tool conda environments: no DeepTMHMM2 there, so name --applications without it); nothing is downloaded.",
     )
     interproscan_parser.add_argument(
         "genome_folder",
@@ -3515,6 +3515,21 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     setup_parser.add_argument(
+        "--interproscan-engine",
+        dest="interproscan_engine",
+        default=None,
+        choices=INTERPROSCAN_ENGINE_CHOICES,
+        metavar="{" + ",".join(INTERPROSCAN_ENGINE_CHOICES) + "}",
+        help=(
+            "How the member tools of InterProScan 6 are installed (tool 'interproscan', T656). 'native': conda environments, no containers (Linux x86_64 "
+            "only: refused elsewhere; the user's decision of 2026-11-02 for a host with no usable container engine; DeepTMHMM2 is not installed natively, "
+            "card T657, so run BGC Annotate with --no-deeptmhmm2). 'docker', 'podman', 'apptainer' or 'singularity': the pinned images, pulled with that "
+            "engine (it must answer). 'auto' (the default): what an existing install says; otherwise native on Linux x86_64 and the first usable "
+            "container engine elsewhere. The choice is recorded in funsuite_install.json (execution) and choosing another reinstalls the member tools "
+            "(the pipeline and the data are kept). Cannot be combined with --check-only."
+        ),
+    )
+    setup_parser.add_argument(
         "--skip",
         default=None,
         metavar="TOOLS",
@@ -4839,6 +4854,7 @@ def _main(argv: list[str] | None = None) -> int:
                 skip=[t.strip() for t in args.skip.split(",") if t.strip()] if args.skip else None,
                 orthodb_from_file=args.orthodb_from_file,
                 keep_source=args.keep_source,
+                interproscan_engine=args.interproscan_engine,
             )
         except ValueError as exc:
             parser.error(str(exc))

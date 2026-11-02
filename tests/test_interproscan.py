@@ -41,7 +41,7 @@ from interproscan_testkit import (
     write_treegrafter,
 )
 
-from funsuite_bgc_np import cassis, interproscan
+from funsuite_bgc_np import cassis, interproscan, interproscan_native
 from funsuite_bgc_np.interproscan import (
     DEFAULT_APPLICATIONS,
     INTERPRO_DATA_VERSION,
@@ -86,6 +86,19 @@ from funsuite_bgc_np.interproscan import (
     nextflow_version,
     normalise_applications,
 )
+
+
+@pytest.fixture(autouse=True)
+def _container_route_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests are the container route's and were written on macOS. On a Linux x86_64 host (the CI runners) setup's ``auto`` is the
+    native route (T656, tested in tests/test_interproscan_native.py), so the host is stated: macOS arm64 unless a test names another."""
+    real = interproscan_native.native_platform_problem
+
+    def as_macos(system: str | None = None, machine: str | None = None) -> str | None:
+        return real("darwin" if system is None else system, "arm64" if machine is None else machine)
+
+    monkeypatch.setattr(interproscan, "native_platform_problem", as_macos)
+    monkeypatch.setattr(interproscan_native, "native_platform_problem", as_macos)
 
 # The conftest answers "not reported" for these three probes in every unit test (the host's engine is not read); the
 # tests of the probes themselves run the functions as the module defined them, against an engine of their own.
@@ -1256,7 +1269,9 @@ def test_interproscan_is_a_setup_step_that_smips_requires(capsys: pytest.Capture
     assert "interproscan" in KNOWN_TOOLS
     # Nextflow comes from funsuite-smips; SignalP 6 is installed first when both are selected; no Snakemake rule env since
     # decision 41 (T316): the bgc_annotate rule runs InterProScan from the root env
-    assert step.helpers == ("smips",) and step.rule_envs == () and step.after == ("signalp6",)
+    # and, only for a native install (T656: no containers, Linux x86_64), the member-tool environment
+    assert step.helpers == ("smips", "interproscan_native") and step.rule_envs == () and step.after == ("signalp6",)
+    assert SETUP_STEP_BY_TOOL["signalp6"].helpers == ("interproscan_signalp",)
     assert not step.licensed and step.env is None
     assert SETUP_STEP_BY_TOOL["smips"].requires == ("interproscan",)
     assert [s.tool for s in setup_plan(["smips"])] == ["interproscan", "smips"]
