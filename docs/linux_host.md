@@ -1,0 +1,170 @@
+# FunSuite-BGC-NP on a shared Linux workstation without root (T658)
+
+This guide is for a Linux host where you are an ordinary user, nothing is installed for you (no conda, no Docker, no Apptainer) and **your home directory and `/tmp` are on a disk that is full or small**, while a big data disk is yours to use. The worked example is the EBC workstation `ebc-compute-16` (Ubuntu 22.04.5, glibc 2.35, x86_64, 48 threads, 503 GB of memory, no GPU, home and `/tmp` on a 109 GB root disk with 727 MB free, `/mnt/sda/vogan_lab/alexander` on a 50 TB RAID with 36 TB free, a soft limit of 1,024 open files, no job scheduler). Every command below is copy-pasteable with that host's real paths; for another host change `W`.
+
+Nothing here replaces the README's installation section: `funsuite setup` does the installing. This guide gets a bare host to the point where `funsuite setup` can run, makes sure that nothing it does touches the small disks, and lists what is different on Linux.
+
+## 1. The rules
+
+- **No root, no sudo, no containers.** Everything is installed under one directory, the *work root* (`W=/mnt/sda/vogan_lab/alexander`): Miniforge, the conda environments, the package caches, the checkout, `third_party/` and the results.
+- **Nothing is written to `$HOME` or `/tmp`.** `scripts/linux_host/funsuite-host.sh` sets `HOME` and every location that would default under it or under `/tmp` to a directory of the work root. The real home is only read.
+- **The work root's path stays short.** ANNEVO's PyTorch shared-memory socket must fit in 108 bytes: `TMPDIR` (`<work root>/tmp`) must be at most 60 characters or `annevo.py` falls back to `/tmp`. The profile refuses a work root over 56 characters (`/mnt/sda/vogan_lab/alexander` is 29).
+- **Downloads happen only in `funsuite setup`** (the repository's mandatory rule, unchanged). A run never installs or downloads anything.
+
+## 2. What a full installation needs
+
+Measured: `third_party/` and torch's cache on the development Mac (the same downloads), the environments, conda's and pip's caches in the linux/amd64 container (35 environments built).
+
+| What | Where | Size |
+|---|---|---|
+| `third_party/` (eggNOG 46 GB, InterProScan 34 GB, antiSMASH 9 GB, gene-evidence 9 GB, OrthoDB 8 GB, KOfam 7 GB, run_dbcan 7 GB, CoreFinder 3 GB, f-BGM 3 GB, the rest 8 GB) | `<checkout>/third_party` | 134 GB |
+| torch's hub cache (ESM-1b, ESM-2 650M and 150M) | `<work root>/cache/torch` | 10 GB |
+| 35 conda environments (`funsuite-maspr` 5.5 GB: pip's CUDA build of torch 2.2.0; `funsuite-helixer` 4.0 GB; `funsuite-funbgcex` 2.6 GB; antiSMASH 1.6 GB; the rest are under 1.1 GB) | `<work root>/miniforge3/envs` | 37 GB |
+| conda's package cache | `<work root>/conda-pkgs` | 33 GB (`conda clean --all --yes` gives it back once setup is done) |
+| pip's cache (the CUDA wheels of `funsuite-maspr`) | `<work root>/cache/pip` | 4 GB (`pip cache purge`) |
+| NCBI cache, FunSuite's caches | `<work root>/cache/funsuite` | 2 GB |
+
+So **about 220 GB at the peak and 180 GB after the two cleanings**, and the results of the batch come on top.
+
+## 3. What is different on Linux
+
+Every `workflow/envs/*.yaml` solves for linux-64 with glibc 2.35, but one, and the builds were checked in a linux/amd64 `ubuntu:22.04` container (section 7). Four things differ from macOS and are handled by the code, not by you:
+
+1. **`funsuite-helixer` is created from `workflow/envs/helixer_linux.yaml`** and runs `helixer_linux.post-deploy.sh` (`CondaEnvSpec.linux_file`). Solving `helixer.yaml` for linux-64 fails, and building HelixerPost fails after that, for three separate reasons found in the container: (a) HDF5 1.12.1, the newest that HelixerPost's `hdf5-sys 0.8.1` accepts, depends on `zlib <1.3` there, while every rust build since 1.78 and conda-forge's `matplotlib` (through pyside6 and qt6) need `libzlib >=1.3`: the Linux file pins `rust=1.77.2` (the newest that allows zlib 1.2.13) and `matplotlib-base=3.10.1` (the same matplotlib without the Qt metapackage); (b) cargo 1.77 cannot read the `version = 4` Cargo.lock that macOS builds with: the Linux script uses `helixer_post_linux.Cargo.lock`, the same 43 crates at the same versions with `version = 3`; (c) conda-forge's Linux HDF5 is built with the Direct VFD, which the `hdf5 0.8.1` crate cannot compile against (`unresolved import hdf5_sys::h5p::H5Pget_fapl_direct`): the Linux script builds HelixerPost against a private root of links to the environment's headers and libraries whose `H5pubconf.h` does not define `H5_HAVE_DIRECT` (HelixerPost never asks for the Direct VFD; the library it links is the real one). macOS keeps `helixer.yaml` and `helixer.post-deploy.sh` byte for byte.
+2. **The post-deploy scripts that run `cpanm` get `PREFIX` and a one-line `xlocale.h`** (`setup_envs.perl_xs_build_environment`, for `funsuite-cassis`, `funsuite-icsbgc` and `funsuite-smips`). conda-forge's perl 5.32.1 finds its compiler root in `$CC`, else `$PREFIX`, else the directory of `$_`, and dash, the `/bin/sh` of Ubuntu that runs the `#!/bin/sh` scripts, exports no `$_`: the compile then passes `--sysroot=/x86_64-conda-linux-gnu/sysroot` (`sys/types.h: No such file or directory`). Past that, `perl.h` includes `<xlocale.h>`, which glibc dropped in 2.26 and conda-forge's glibc 2.34 sysroot does not have, so `List::Util` and `Sys::CpuAffinity` could not be compiled either. The scripts themselves are unchanged, so no environment fingerprint and no Snakemake environment hash moves. **Snakemake's own copies of the cassis and icsbgc rule environments are not covered** (Snakemake runs their post-deploy script with `sh` and no `PREFIX`): the batch does not use them (`--skip-snakemake-envs`); card T662.
+3. **ANNEVO's pre-flight accepts `torch 2.1.0.post3`** (`annevo.same_release`): conda-forge's linux-64 `pytorch-2.1.0` is build 3 and reports `2.1.0.post3`, its macOS build 0 reports `2.1.0`; the exact comparison made the pre-flight call a correct environment wrong ("torch 2.1.0.post3 ... but 2.1.0 is pinned"), which would have stopped Step 0's default strategy on the host. A post-release of the pinned release passes; every other difference still fails.
+4. **CUPP and MASPR** pick their Linux x86_64 binaries (`bin/x86_64-unknown-linux-gnu/cupp`, `aden_predict`) and `starfish` is built from `starfish_toolkit.post-deploy.sh` with conda's `gxx_linux-64`; nothing to do.
+
+## 4. Step by step on the EBC workstation
+
+`W=/mnt/sda/vogan_lab/alexander` below. Run the Mac part first.
+
+### 4.1 On the Mac: send the checkout, the web build and the copies that cannot be downloaded
+
+```bash
+cd ~/Documents/work/dev/FunSuite-BGC-NP          # the checkout that holds the merged work
+git status --short                                # clean: every run records the commit and whether the tree was dirty
+npm --prefix web ci && npm --prefix web run build # web/dist is git-ignored and `funsuite view` refuses to start without it
+EBC=alexanderlenz@ebc-compute-16.ebc.uu.se
+W=/mnt/sda/vogan_lab/alexander
+ssh "$EBC" "mkdir -p $W/licensed"
+rsync -a --exclude .DS_Store --exclude '/third_party' --exclude '/results' --exclude '/data' --exclude '/uploads' \
+      --exclude '/logs' --exclude '/.snakemake' --exclude '/web/node_modules' ./ "$EBC:$W/FunSuite-BGC-NP/"
+# the two licensed tools: your own DTU-licensed copies, installed on the Mac by `funsuite setup --licensed-package`
+rsync -a --exclude .DS_Store third_party/signalp6/  "$EBC:$W/licensed/signalp6/"
+rsync -a --exclude .DS_Store third_party/deeploc2/ "$EBC:$W/licensed/deeploc2/"
+# optional (10 GB): the ESM weights; without them `funsuite setup` downloads them from dl.fbaipublicfiles.com
+rsync -a ~/.cache/torch/ "$EBC:$W/cache/torch/"
+```
+
+The repository is private, so the host cannot `git clone` it; `rsync` carries the `.git` directory, which is what lets every run record the FunSuite commit. The licensed copies are the directories `--licensed-package` expects: the one that holds `signalp-6-package/` for SignalP 6 and the one that holds `DeepLoc2/` for DeepLoc 2.1 (checked with `licensed_tools.resolve_source` on the Mac's installed copies: no layout problem). Both are covered by DTU's academic licence: they stay on machines you are licensed for.
+
+### 4.2 On the host: check, install Miniforge, source the profile
+
+```bash
+ssh alexanderlenz@ebc-compute-16.ebc.uu.se
+tmux new -A -s funsuite        # everything below runs for hours: tmux keeps it alive when ssh drops (`tmux attach -t funsuite` to come back)
+W=/mnt/sda/vogan_lab/alexander
+cd $W/FunSuite-BGC-NP
+bash scripts/linux_host/check_host.sh $W            # platform, space, limits, commands and every server `funsuite setup` talks to
+bash scripts/linux_host/install_miniforge.sh $W     # pinned Miniforge3 26.9.4-1 into $W/miniforge3; touches nothing outside $W
+source scripts/linux_host/funsuite-host.sh $W       # in EVERY shell you use for FunSuite; sourcing twice is harmless
+```
+
+`check_host.sh` reads one byte of a real file from every server (conda channels including `repo.anaconda.com`, which twelve environment specs list as `defaults`, PyPI, CPAN, GitHub, crates.io for HelixerPost's cargo build, Zenodo, the ESM weights, eggNOG, KOfam, dbCAN, OrthoDB, EBI, UniProt, NCBI, ExPASy, GO, TCDB, PubChem, and the run-time services of Steps 0, 4 and 5). A failed line only matters for the tools in its last column. Fix the proxy or the firewall before going on; the EBC inventory did not test `repo.anaconda.com`, `index.crates.io` or `dl.secondarymetabolites.org`.
+
+### 4.3 The root environment, then `funsuite setup`
+
+```bash
+mamba env create -f environment.yml                # the root environment: the CLI, the web server, the package in editable mode
+conda activate funsuite-bgc-np
+funsuite setup --skip-snakemake-envs --log-dir $W/logs \
+    --licensed-package signalp6=$W/licensed/signalp6 --licensed-package deeploc2=$W/licensed/deeploc2
+```
+
+- A new tmux window, or any other shell, starts without the profile's variables and without the `conda` function: `source` the profile and `conda activate` again there (the window you started in keeps them when you re-attach).
+- `--skip-snakemake-envs` leaves out phase 3, the pre-built copies of the Snakemake rule environments: the batch runs through the web job API, which never runs Snakemake.
+- Reading what `funsuite setup` prints: a failure never stops the other tools; the summary at the end lists what is ready, not ready, failed or blocked, and the command exits 1 when a tool is not ready. Rerun it: finished parts are reused.
+- Opt out of ANNEVO (non-commercial licence) with `--skip annevo` if your use is not academic.
+
+When it ends, **open a fresh shell**: setup stored the `FUNSUITE_<TOOL>_ENV` variables in the root environment, and conda sets stored variables only when an environment is *activated* in a shell where it was not active.
+
+```bash
+exit                                                # or open a new tmux window
+source $W/FunSuite-BGC-NP/scripts/linux_host/funsuite-host.sh $W
+conda activate funsuite-bgc-np
+funsuite setup --check-only                         # audits every tool where it runs; downloads nothing; exits 1 when a tool is not ready
+conda clean --all --yes && pip cache purge          # gives the caches back (about 37 GB)
+```
+
+### 4.4 Your NCBI API key and e-mail (once, kept out of the checkout and out of the shell history)
+
+Step 0 asks NCBI (Datasets and E-utilities) for the host genome of every Starship, and `funsuite setup` reads MIBiG's records from NCBI nuccore. NCBI allows **3 requests a second without an API key and 10 with one**, and the batch runs **four workers at the same time**: without a key they exceed the limit together and NCBI answers HTTP 429. FunSuite reads the key from `FUNSUITE_NCBI_API_KEY` (and an optional contact address from `FUNSUITE_NCBI_EMAIL`) and sends them only when they are set.
+
+Keep them in `$W/private.env`, which `funsuite-host.sh` sources **only when it is a regular file (not a link) that you own and that group and others cannot read (mode 600)**; any other file is refused with the `chmod` that fixes it, and the profile never prints a value (its summary says `loaded FUNSUITE_NCBI_API_KEY from private.env` or `FUNSUITE_NCBI_API_KEY not set`). Create it with hidden typing, so that no value is on a command line, in `ps` or in the shell history (`printf` and `read` are shell builtins; the history keeps the text `$val`, not the key):
+
+```bash
+W=/mnt/sda/vogan_lab/alexander
+( umask 077 && printf "Enter FUNSUITE_NCBI_API_KEY (typing hidden): " && read -rs val && echo \
+  && printf 'export FUNSUITE_NCBI_API_KEY=%q\n' "$val" >> $W/private.env && echo "Saved." )
+# optional: the address NCBI may write to if a client misbehaves
+( umask 077 && printf "Enter FUNSUITE_NCBI_EMAIL (typing hidden): " && read -rs val && echo \
+  && printf 'export FUNSUITE_NCBI_EMAIL=%q\n' "$val" >> $W/private.env && echo "Saved." )
+chmod 600 $W/private.env                  # the work root has an ACL: this also clears its mask, and the profile refuses anything else
+ls -l $W/private.env                      # -rw-------
+source $W/FunSuite-BGC-NP/scripts/linux_host/funsuite-host.sh $W   # its summary says: loaded FUNSUITE_NCBI_API_KEY from private.env
+```
+
+The file lives in the work root, outside the checkout: the `rsync` of section 4.1 never carries it, `git` never sees it, and no key is in this repository (code, tests, documentation or commits). To replace a key, delete the line (or the file) with an editor and run the commands again.
+
+### 4.5 Before the batch
+
+`ulimit -n` must read the hard limit (the profile prints it). Start the server and the batch from a shell that sourced the profile and activated `funsuite-bgc-np` (`scripts/starbase_batch/README.md`).
+
+## 5. What the profile sets, and why `HOME` is redirected
+
+`source scripts/linux_host/funsuite-host.sh <work root>` exports each variable below, set to the directory shown under the work root (the table `FUNSUITE_HOST_VARIABLES` in the script, which `tests/test_linux_host_profile.py` reads), creates the directories, puts the work root's Miniforge on `PATH` with the `conda` shell function, and raises the soft open-files limit to the hard limit.
+
+| Variable | Directory | Who reads it |
+|---|---|---|
+| `HOME` | `home` | everything that has no variable of its own (below) |
+| `TMPDIR` | `tmp` | Python's `tempfile`, `mktemp` in the post-deploy scripts, conda, Snakemake |
+| `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` | `cache`, `config`, `data`, `state` | torch's hub cache (with `TORCH_HOME`), the NCBI cache, matplotlib, anything XDG-aware |
+| `CONDA_PKGS_DIRS` | `conda-pkgs` | conda and mamba's package cache |
+| `PIP_CACHE_DIR` | `cache/pip` | pip (the post-deploy scripts and `funsuite-maspr`'s torch wheel: 3 GB) |
+| `TORCH_HOME` | `cache/torch` | ESM-1b / ESM-2 weights (BGC-MAC/MAP, MASPR, ConTP, DeepLoc 2.1, f-BGM) |
+| `HF_HOME` | `cache/huggingface` | CoreFinder (transformers) |
+| `KERAS_HOME`, `NUMBA_CACHE_DIR`, `TRITON_CACHE_DIR`, `MPLCONFIGDIR` | `cache/keras`, `cache/numba`, `cache/triton`, `config/matplotlib` | the Python stacks |
+| `PERL_CPANM_HOME` | `cache/cpanm` | `cpanm` in the cassis / icsbgc / smips post-deploy scripts |
+| `PARALLEL_HOME` | `config/parallel` | GNU parallel (KofamScan) |
+| `NXF_HOME`, `NXF_TEMP` | `cache/nextflow`, `tmp` | Nextflow (SMIPS, InterProScan) |
+| `FUNSUITE_NCBI_CACHE_DIR` | `cache/funsuite/ncbi` | Step 0's NCBI retrieval cache |
+
+**Why `HOME` too (measured).** In the linux/amd64 container, with every variable above set and `HOME` left alone, building the root environment and 30 tool environments (their post-deploy scripts included: pip, cargo, cpanm, make) and running each tool's pre-flight left exactly one file in the real home: `~/.conda/environments.txt` (1.6 KB; conda registers every environment there and has no variable to move it). That is small, but it is a write, and FunSuite's own defaults are the other half of the answer: its home-based asset roots (`tool_assets.home_assets_dir()`, `~/.funsuite/`: the pre-flights of `starfish` and `icsbgc` name `~/.funsuite/starfish/db` and `~/.funsuite/icsbgc` as where `funsuite setup` installs their profile HMMs, and those of `bigscape` and `mibig_blast` also look in `~/.funsuite/pfam` and `~/.funsuite/mibig`; 0.3 GB on the development Mac), the ClassyFire and Deep-PK REST caches (`default_cache_dir()`: `~/.funsuite/<service>/cache`, no variable) and torch's and the NCBI cache's fallback `~/.cache`. Redirecting `HOME` catches all of those and the tools nobody listed (`~/.nextflow`, `~/.parallel`, `~/.cpanm`, `~/.java`, `~/.keras`, `~/.triton`, `~/.config/*`) without a list that has to be kept complete; the variables above stay as a second line and name the big caches explicitly. The cost: the FunSuite shell does not see your `~/.gitconfig`, `~/.ssh` or `~/.bashrc` (already read by the time you source the profile). Your real home is in `FUNSUITE_REAL_HOME`; use another shell for anything that needs it.
+
+`TMUX_TMPDIR` is not set: tmux's socket is a few bytes in `/tmp`, and a variable would make `tmux attach` fail from a shell that did not source the profile. Java's own `java.io.tmpdir` ignores `TMPDIR`; Nextflow takes `NXF_TEMP`.
+
+## 6. When something goes wrong
+
+- **`install_miniforge.sh` says too little free space**: the work root is on the wrong disk; `df -h <work root>`.
+- **`funsuite setup` fails on an environment**: the log is `<log dir>/run-*/env-<name>.log`; `funsuite setup --tools <tool>` redoes one tool and the tools it needs.
+- **A tool is "not ready"**: `funsuite setup --check-only --tools <tool>` names the missing file, binary or package and the command that fixes it; nothing is downloaded by a run.
+- **`Too many open files`**: the profile was not sourced in that shell (`ulimit -n`).
+- **A server is unreachable**: `check_host.sh` names which tools need it; configure the proxy (`https_proxy`) and run it again.
+- **Something wrote to the home or `/tmp` anyway**: that is a bug of this guide; the proof in section 7 shows how it was looked for.
+
+## 7. How this was checked
+
+**Where.** A linux/amd64 `ubuntu:22.04` container (glibc 2.35, run by Rosetta on an Apple-silicon Mac, 4 CPUs, 12 GB) whose userland is what the EBC inventory lists and nothing more (git, curl, wget, rsync, perl, python3: no compiler, no conda, no root), the user `alexanderlenz` (uid 1029), the work root `/mnt/sda/vogan_lab/alexander` on a volume, and Miniforge 26.9.4-1 installed by `install_miniforge.sh`. Everything below ran through the package's own code (`setup_envs.ensure_tool_env`, `funsuite setup`).
+
+**Solves.** `mamba env create --dry-run` for linux-64 with glibc 2.35 and Miniforge's default channel configuration, for `environment.yml` and all 37 files of `workflow/envs/`: every one solves except `helixer.yaml` (section 3, item 1; `helixer_linux.yaml` solves and builds) and `hitec_macos.yaml` (`libblas=*=*accelerate`: a macOS file, not used on Linux).
+
+**Builds** (35 environments, all with their post-deploy scripts and then each tool's pre-flight, seconds on a warm package cache): `meme` 43, `cassis` 72-102, `icsbgc` 89, `smips` 63, `kcb` 8-12, `eggnog` 15, `paras` 18, `mibig_blast` 19, `mmseqs2` 29, `metaeuk` 7, `minimap2` 14, `miniprot` 5, `tsebra` 8, `evm` 7, `kofamscan` 8, `maspr` 333 (5.5 GB of CUDA wheels), `dbcan` 22, `funbgcex` 139, `raichu` 25, `helixer` 92 (HelixerPost compiled: 49 s of cargo), `starfish_toolkit` 131 (CNEFinder compiled with conda's g++), `antismash` 91, `bigscape` 84, `chamois` 36, `hitec` 46, `annevo` 35, `contp` 44, `geneml` 90, `tiberius` 82, `vipsania` 24, `fbgm` 69, `corefinder` 81, `admet_ai` 44, `bgc_mac_map` 43, `npclassifier` 91 (seconds). Not built: `deeploc2` (a licensed tool's environment, built only when your copy is given; its spec solves), and the two rule-only specs `classyfire.yaml` and `starfish.yaml` (Snakemake's, solved). With every helper's variable set, each tool's pre-flight reported only missing assets (`funsuite setup` downloads them) except the two findings of section 3 (the ANNEVO torch version, since fixed) and the MEME / FIMO checks, which passed. `geneml`, `admet_ai`, `chamois`, `raichu`, `funbgcex`, `mmseqs2`, `metaeuk`, `minimap2`, `miniprot`, `tsebra` and `evm` report **ready**; `hitec` and `contp` do once `funsuite setup` has installed their assets.
+
+**CUPP.** The archive of Zenodo record 23248714 (373,084,597 bytes), its `x86_64-unknown-linux-gnu/cupp` (6,734,088 bytes, sha256 `9f24e07f...`, equal to the pin in `cupp.py`) runs in the container (`CUPP 4.0.0`; it links glibc and libgcc only) and `cupp.platform_binary("Linux", "x86_64")` selects it.
+
+**The profile, with the home read-only and `/tmp` a 1 MB tmpfs** (`docker run --read-only --tmpfs /tmp:size=1m`; a write to either fails with `Read-only file system` or fills it): after sourcing `funsuite-host.sh`, `funsuite setup --check-only` and a real `funsuite setup --tools geneml,chamois,admet_ai,raichu,funbgcex,mmseqs2,metaeuk,miniprot,minimap2,tsebra,evm,hitec,contp --skip-snakemake-envs` ran (13 of 13 ready; it downloaded the HIT-EC checkpoint, the ConTP files and ESM-2 650M, 3 GB, into the work root and checked their sizes and sha256), a fresh activation then passed `funsuite setup --check-only` (11 of 11, exit 0), `kcb` (pip) and `cassis` (CPAN, compiled) were built again from scratch, and `funsuite gene-prediction --check-input` stopped at the starfish pre-flight with its log in the work root. Afterwards the real home held `.bash_logout`, `.bashrc` and `.profile` and nothing else, `/tmp` was empty, and the profile's `HOME` held conda's `environments.txt` (and Rosetta's own cache, which exists only under emulation).
+
+**The unit tier on Linux** (`python -m pytest -m "not integration"` in the container, before the last edits): 11,073 passed and 20 failed, all of them artefacts of the container: 17 tests that kill a process group (the container has no init process, so the killed workers stay zombies; the same tests pass in a container started with `--init`, 742 tests of the touched files and the process-group files passed there with the final code), one that read a temporary file a concurrent environment build had left in the copy, one that predates the `CPATH` declaration and one that counted Rosetta's cache in a home.
+
+**Not verified.** The real EBC host (its ACLs on the work root, whether `repo.anaconda.com`, `index.crates.io` and the ESM server answer: `check_host.sh` asks them); the full `funsuite setup` (134 GB of downloads: the 13 tools above stand for it); any prediction on Linux (only pre-flights ran: HelixerPost was built with rust 1.77.2 and prints its usage, but no gene was predicted with it); the Snakemake rule environments of cassis and icsbgc on Linux (card T662); `funsuite-deeploc2`'s build; the speed of anything (the container is emulated).

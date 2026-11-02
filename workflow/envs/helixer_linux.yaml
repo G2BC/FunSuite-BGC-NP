@@ -1,0 +1,38 @@
+# The Linux twin of helixer.yaml (T658; `funsuite setup` creates the environment from this file on Linux and from helixer.yaml elsewhere, CondaEnvSpec.linux_file, and runs
+# helixer_linux.post-deploy.sh, the twin of helixer.post-deploy.sh, in it). Solving helixer.yaml for linux-64 fails, and not through anything FunSuite pins by itself: HDF5 1.12.1
+# (the newest that hdf5-sys 0.8.1, HelixerPost's HDF5 crate, accepts) depends on `zlib <1.3` there, while every rust build since 1.78 and conda-forge's `matplotlib` (through pyside6
+# and qt6) need libzlib >= 1.3. The two edits, the only ones:
+#   rust=1.99.1 -> rust=1.77.2    the newest rust whose libzlib bound allows zlib 1.2.13 (cargo 1.77 reads a version 3 Cargo.lock: see the twin script)
+#   matplotlib=3.10.1 -> matplotlib-base=3.10.1    the same matplotlib 3.10.1 without the Qt (pyside6) metapackage, a GUI backend no headless run uses
+# macOS keeps helixer.yaml and helixer.post-deploy.sh byte for byte (rust 1.99.1 and HDF5 1.12.1 solve there).
+name: funsuite-helixer
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10.14
+  - tensorflow=2.15.0=cpu_py310*
+  - keras=2.15.0
+  - numpy=1.26.4
+  - hdf5=1.12.1=nompi*
+  - h5py=3.6.0
+  - scipy=1.15.2
+  - scikit-learn=1.7.2
+  - pandas=2.3.3
+  - matplotlib-base=3.10.1
+  - seaborn=0.13.2
+  - intervaltree=3.1.0
+  - numcodecs=0.13.1
+  - multiprocess=0.70.19
+  - appdirs=1.4.4
+  - requests=2.34.2
+  - termcolor=3.3.0
+  - terminaltables=3.1.10
+  - pyyaml=6.0.3
+  - pytest=9.2.0
+  - typeguard=2.13.3
+  - rust=1.77.2
+  - coreutils=9.12
+  - git=2.45.1
+  - setuptools=71.0.4
+  - wheel
+  - pip

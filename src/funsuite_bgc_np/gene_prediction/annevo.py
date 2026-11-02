@@ -145,6 +145,12 @@ ANNEVO_PACKAGES: dict[str, str] = {
     "bx-python": "bx",
     "pydeprecate": "deprecate",
 }
+def same_release(found: str | None, wanted: str) -> bool:
+    """``found`` is the pinned release: equal, or the same release with a post-release tag (T658: conda-forge's linux-64 ``pytorch-2.1.0`` build 3 reports
+    ``2.1.0.post3``, its build 0 on macOS ``2.1.0``; a post-release (PEP 440) is the release again, never another one)."""
+    return found == wanted or (found is not None and found.startswith(f"{wanted}.post") and found[len(wanted) + 5 :].isdigit())
+
+
 ANNEVO_PINNED_VERSIONS: dict[str, str] = {
     "torch": "2.1.0",
     "numpy": "1.26.4",
@@ -322,7 +328,7 @@ def check_annevo_health() -> dict[str, Any]:
     for dist, wanted in ANNEVO_PINNED_VERSIONS.items():
         found = distribution_version(python, dist)
         status.setdefault("versions", {})[dist] = found
-        if found != wanted:
+        if not same_release(found, wanted):
             status["ready"] = False
             status["errors"].append(
                 f"{dist} {found or '(not installed)'} in the ANNEVO helper environment {python}, but {wanted} is pinned. "

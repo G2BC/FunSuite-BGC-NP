@@ -2,6 +2,16 @@
 
 All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is the git tag `vX.Y.Z` and the GitHub release "FunSuite-BGC-NP vX.Y.Z", with the source archive `FunSuite-BGC-NP-vX.Y.Z.zip` and its SHA-256.
 
+## [Unreleased]
+
+### Added
+
+- A Linux workstation without root, whose home and `/tmp` are small (T658; `docs/linux_host.md`): `scripts/linux_host/check_host.sh` (platform, free space, limits, every server `funsuite setup` talks to), `install_miniforge.sh` (a pinned Miniforge3 under a work root, no root, no shell-profile edits, refuses a disk with under 500 GB free) and `funsuite-host.sh` (a profile to source: every cache, temporary directory and `HOME` itself under the work root, the open-files limit raised, and `private.env`, your NCBI API key and e-mail, sourced only at mode 600 and never printed).
+
+### Fixed
+
+- Linux: `funsuite setup` builds `funsuite-cassis` and `funsuite-icsbgc` (conda-forge's perl 5.32 could not compile `List::Util` and `Sys::CpuAffinity` under the `/bin/sh` of Debian and Ubuntu: no compiler root, no `xlocale.h`; the post-deploy runner now sets `PREFIX` and `CPATH` for the scripts that run `cpanm`) and `funsuite-helixer` (rust 1.99.1 and HDF5 1.12.1 cannot share an environment on linux-64, and HelixerPost's `hdf5` crate cannot compile against conda-forge's Linux HDF5: `workflow/envs/helixer_linux.yaml` and `helixer_linux.post-deploy.sh`). ANNEVO's pre-flight no longer calls conda-forge's linux-64 `pytorch` 2.1.0 (which reports `2.1.0.post3`) a wrong version. macOS builds the environments from the same files as before.
+
 ## [0.1.0] - 2026-11-01
 
 This is the first formal release. It is the version run on the 368 curated Starbase Starships for the Mycology Nordics 2026 poster (`scripts/starbase_batch/`).
