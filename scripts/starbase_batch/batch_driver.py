@@ -963,6 +963,8 @@ def main() -> int:
     def stop_now(signum, frame):
         raise KeyboardInterrupt
 
+    if signal.getsignal(signal.SIGINT) is signal.default_int_handler:  # not deliberately ignored: put Python's own Ctrl-C handler back at the
+        signal.signal(signal.SIGINT, signal.default_int_handler)       # C level, in case a library loaded in this process replaced it there
     signal.signal(signal.SIGTERM, stop_now)
     try:  # a servers' own session does not get the terminal's Ctrl-C: whatever ends the start-up, the servers that are up are stopped
         preflight(batch, workers, args)

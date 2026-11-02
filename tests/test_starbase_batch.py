@@ -720,3 +720,28 @@ def test_the_queue_runs_the_shortest_first_or_with_longest_first_the_longest(tmp
     )
     args = argparse.Namespace(ids=ids, export=export, only=None, longest_first=longest_first)
     assert [sample for sample, _genome, _length in _load().read_plan(args)] == expected
+
+
+def _ignore_sigint_below_python() -> None:
+    """Set SIGINT to SIG_IGN with sigaction, as a C library loaded in the process can, while Python still reports its own handler.
+    In the full unit tier a library loaded by a Chemical Classification test replaced it like this, and the Ctrl-C tests below waited."""
+    import ctypes
+
+    if sys.platform == "darwin":
+        fields = [("handler", ctypes.c_void_p), ("mask", ctypes.c_uint32), ("flags", ctypes.c_int)]
+    else:  # glibc: sa_handler, a 1024-bit sa_mask, sa_flags, sa_restorer
+        fields = [("handler", ctypes.c_void_p), ("mask", ctypes.c_ulong * 16), ("flags", ctypes.c_int), ("restorer", ctypes.c_void_p)]
+    action = type("SigAction", (ctypes.Structure,), {"_fields_": fields})()
+    action.handler = 1  # SIG_IGN
+    assert ctypes.CDLL(None, use_errno=True).sigaction(signal.SIGINT, ctypes.byref(action), None) == 0
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler  # Python does not see it
+
+
+def test_ctrl_c_still_works_when_a_library_replaced_pythons_handler_below_python(run):
+    go, state, batch_dir = run
+    state["behaviour"].update(S1="hang")
+    state["interrupt_during"] = "S1"
+    state["hang_limit_s"] = 20  # without main()'s re-install the signal is lost: the stand-in fails the job after 20 s, never a hang
+    _ignore_sigint_below_python()
+    assert go("--only", "S1") == 0
+    assert _statuses(batch_dir)["S1"] == "interrupted"
