@@ -664,13 +664,22 @@ fi
     for tool in (conda, python):
         tool.chmod(0o755)
 
+    # Only the commands run_batch.sh and the stand-ins use, linked into a folder of their own: a host's own conda (a GitHub runner has
+    # one in /usr/bin's reach) must never be found in place of the stand-in.
+    system_bin = tmp_path / "system_bin"
+    system_bin.mkdir()
+    for command in ("bash", "sh", "dirname", "cat", "git"):
+        if found := shutil.which(command):
+            (system_bin / command).symlink_to(found)
+    bash = str(system_bin / "bash")
+
     def launch(*args, where="CONDA_EXE", export=None, active=False):
         home = tmp_path / "home"
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(home)}
+        env = {"PATH": str(system_bin), "HOME": str(home)}
         if where == "CONDA_EXE":
             env["CONDA_EXE"] = str(conda)
         elif where == "PATH":
-            env["PATH"] = f"{conda.parent}:/usr/bin:/bin"
+            env["PATH"] = f"{conda.parent}:{system_bin}"
         elif where == "HOME":
             (home / "miniforge3" / "bin").mkdir(parents=True, exist_ok=True)
             shutil.copy(conda, home / "miniforge3" / "bin" / "conda")
@@ -678,7 +687,7 @@ fi
             env["STARBASE_EXPORT"] = export
         if active:
             env["CONDA_PREFIX"] = "/some/other/env"
-        done = subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True, timeout=60)
+        done = subprocess.run([bash, str(script), *args], env=env, capture_output=True, text=True, timeout=60)
         return done, (calls.read_text().splitlines() if calls.exists() else []), done.stdout.splitlines()
 
     launch.driver = script.with_name("batch_driver.py")

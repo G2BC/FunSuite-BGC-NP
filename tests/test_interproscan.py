@@ -41,7 +41,7 @@ from interproscan_testkit import (
     write_treegrafter,
 )
 
-from funsuite_bgc_np import cassis, interproscan
+from funsuite_bgc_np import cassis, interproscan, interproscan_native
 from funsuite_bgc_np.interproscan import (
     DEFAULT_APPLICATIONS,
     INTERPRO_DATA_VERSION,
@@ -86,6 +86,19 @@ from funsuite_bgc_np.interproscan import (
     nextflow_version,
     normalise_applications,
 )
+
+
+@pytest.fixture(autouse=True)
+def _container_route_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests are the container route's and were written on macOS. On a Linux x86_64 host (the CI runners) setup's ``auto`` is the
+    native route (T656, tested in tests/test_interproscan_native.py), so the host is stated: macOS arm64 unless a test names another."""
+    real = interproscan_native.native_platform_problem
+
+    def as_macos(system: str | None = None, machine: str | None = None) -> str | None:
+        return real("darwin" if system is None else system, "arm64" if machine is None else machine)
+
+    monkeypatch.setattr(interproscan, "native_platform_problem", as_macos)
+    monkeypatch.setattr(interproscan_native, "native_platform_problem", as_macos)
 
 # The conftest answers "not reported" for these three probes in every unit test (the host's engine is not read); the
 # tests of the probes themselves run the functions as the module defined them, against an engine of their own.
