@@ -151,6 +151,8 @@ def interproscan_execution() -> tuple[str | None, str]:
         return None, f"not read ({error.__class__.__name__})"
     if record is None:
         return None, f"no install record ({INSTALL_RECORD}) in {install}"
+    if record.get("execution") == "native":  # T656: the member tools installed natively, no container engine (container_engine is None)
+        return "native", f"install record {install}/{INSTALL_RECORD}: execution 'native'"
     engine = record.get("container_engine")
     return (str(engine) if engine else None), f"install record {install}/{INSTALL_RECORD}: container_engine {engine!r}"
 

@@ -254,6 +254,25 @@ def test_a_stop_file_ends_the_batch_after_the_running_starship(run):
     assert "STOP file found: stopping before S2, with 4 Starship(s) left; run the script again to resume" in (batch_dir / "logs" / "driver.log").read_text()
 
 
+@pytest.mark.parametrize(
+    "record, engine, said",
+    [
+        ({"execution": "native", "container_engine": None}, "native", "execution 'native'"),  # T656's record
+        ({"execution": "container", "container_engine": "docker"}, "docker", "container_engine 'docker'"),
+        ({"container_engine": "docker"}, "docker", "container_engine 'docker'"),  # a record written before T656
+        (None, None, "no install record"),
+    ],
+)
+def test_interproscan_execution_reads_the_install_record_of_either_route(monkeypatch, tmp_path, record, engine, said):
+    import funsuite_bgc_np.interproscan as interproscan
+
+    monkeypatch.setattr(interproscan, "interproscan_dir", lambda: tmp_path)
+    monkeypatch.setattr(interproscan, "interproscan_install_record", lambda install: record)
+    found, how = _load().interproscan_execution()
+    assert found == engine
+    assert said in how
+
+
 def test_the_time_left_is_fitted_on_length_not_a_per_base_rate_and_spread_over_the_workers():
     module = _load()
     batch = object.__new__(module.Batch)
