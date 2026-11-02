@@ -81,7 +81,17 @@ from .funbgcex import (
 )
 from .deeploc2 import bootstrap_deeploc2, check_deeploc2_health, esm1b_problems
 from .icsbgc import bootstrap_icsbgc, check_icsbgc_assets, flank_pfam_problem, icsbgc_assets_dir
-from .interproscan import bootstrap_interproscan, check_interproscan, check_interproscan_health
+from .interproscan import (
+    bootstrap_interproscan,
+    check_interproscan,
+    check_interproscan_health,
+    find_interproscan,
+    interproscan_deep_problems,
+    interproscan_install_record,
+    licensed_member_settings,
+    resolve_install_engine,
+)
+from .interproscan_native import EXECUTION_NATIVE, install_execution
 from .licensed_tools import (
     LICENSED_TOOLS,
     NOT_INSTALLED,
@@ -307,7 +317,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # the release's, which assigns no PANTHER subfamily (T326, T343). Nextflow and its Java come from funsuite-smips (FUNSUITE_SMIPS_ENV). BGC Annotate runs
     # InterProScan on the BGC proteins and SMIPS on that run (decision 41, T316) from the root env's bgc_annotate rule, so
     # neither has a Snakemake rule env of its own any more (the rules `interproscan` and `smips_mining` went with T316).
-    SetupStep("interproscan", after=("signalp6",), helpers=("smips",)),
+    # Without containers (T656, Linux x86_64: the default there): the member tools of upstream's Dockerfiles are conda environments, created by phase 1 only for a native
+    # install (`--interproscan-engine`); SignalP 6's runtime is a helper of the licensed `signalp6` step, created only when that copy is installed.
+    SetupStep("interproscan", after=("signalp6",), helpers=("smips", "interproscan_native")),
     SetupStep("smips", requires=("interproscan",), helpers=("smips",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
@@ -353,7 +365,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # own container, from the licensed.conf the `interproscan` step writes (T255). DeepLoc 2.1 runs in
     # funsuite-deeploc2 (FUNSUITE_DEEPLOC2_ENV) with ESM-1b in torch's hub cache; no Snakemake rule runs either
     # yet (T275 wires DeepLoc 2.1).
-    SetupStep("signalp6", licensed=True),
+    SetupStep("signalp6", licensed=True, helpers=("interproscan_signalp",)),
     SetupStep("deeploc2", helpers=("deeploc2",), licensed=True),
     # BGC Annotate's transcription-factor annotator (T276): the known regulators of the PI's pack, pinned UniProtKB entries
     # downloaded from UniSave and made into a DIAMOND database with the DIAMOND of funsuite-mibig-blast
@@ -1310,11 +1322,15 @@ def check_tool_health(
         interproscan = check_interproscan(applications=SMIPS_APPLICATIONS)
         status["binaries"]["nextflow"] = not interproscan["nextflow"]
         status["assets"]["interproscan_pipeline"] = not interproscan["interproscan_pipeline"]
-        for key in ("interproscan_data", "interproscan_containers"):
+        for key in ("interproscan_data", "interproscan_containers", "interproscan_native"):
             # evaluated only when an install was found; a reported problem always counts (SMIPS runs
-            # no licensed member, so the licensed configuration is the `interproscan` tool's check)
-            if not interproscan["interproscan_pipeline"] or interproscan[key]:
-                status["assets"][key] = not interproscan[key]
+            # no licensed member, so the licensed configuration is the `interproscan` tool's check). A native
+            # install's item (T656) is part of a container install's record only when it reports a problem.
+            problems_of_key = interproscan.get(key, [])
+            if key == "interproscan_native" and not problems_of_key:
+                continue
+            if not interproscan["interproscan_pipeline"] or problems_of_key:
+                status["assets"][key] = not problems_of_key
         for problems in interproscan.values():
             if problems:
                 status["ready"] = False
@@ -1944,6 +1960,7 @@ def bootstrap_tool(
     package: str | Path | None = None,
     orthodb_from_file: str | Path | None = None,
     keep_source: bool = False,
+    interproscan_engine: str | None = None,
 ) -> bool:
     """Bootstrap assets and databases for a tool during installation.
 
@@ -1987,9 +2004,9 @@ def bootstrap_tool(
         bootstrap_cassis(reporter=reporter, clones=("smips",))
         return True
     elif name == "interproscan":
-        # InterProScan 6.0.3.0 with every free member's data and images and the licensed members installed
-        # (T80, T255; needs a container engine, otherwise nothing is downloaded).
-        bootstrap_interproscan(reporter=reporter)
+        # InterProScan 6.0.3.0 with every free member's data and its member tools (images in a container engine, or on Linux x86_64 the native
+        # conda environments: T656) and the licensed members installed (T80, T255; with neither, nothing is downloaded).
+        bootstrap_interproscan(reporter=reporter, engine_choice=interproscan_engine)
         return True
     elif name == "starfish":
         bootstrap_starfish(reporter=reporter)
@@ -2493,7 +2510,14 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "annevo": annevo_deep_problems,
     "orthodb_pezizomycotina": orthodb_deep_problems,
     "gene_evidence": evidence_deep_problems,
+    "interproscan": interproscan_deep_problems,
 }
+
+
+def _interproscan_install_is_native() -> bool:
+    """Whether the InterProScan install on this host is a native one (``execution: native`` in its record, card T656)."""
+    install = find_interproscan()
+    return install is not None and install_execution(interproscan_install_record(install)) == EXECUTION_NATIVE
 
 
 def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) -> dict[str, Any]:
@@ -2515,7 +2539,11 @@ def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) 
         return status
     if step.env is not None and not running_in(TOOL_ENVS[step.env]):
         return check_tool_health_in_env(step.tool, TOOL_ENVS[step.env])
-    health = check_tool_health(step.tool)
+    if step.tool == "interproscan" and _interproscan_install_is_native():
+        # A native install has no DeepTMHMM2 (card T657): its check is that of the run without it, which the pre-flight of a run WITH it refuses.
+        health = check_tool_health(step.tool, deeptmhmm2=False)
+    else:
+        health = check_tool_health(step.tool)
     if health.get("ready"):
         # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293; the Step 0 predictors' models, T548).
         deep = deep_licensed_problems(step.tool) if step.licensed else DEEP_SHA256_CHECKS.get(step.tool, lambda: [])()
@@ -2616,11 +2644,19 @@ def _names_managed_env(spec: CondaEnvSpec, value: str) -> bool:
     return Path(value).expanduser().resolve() in (managed.resolve(), (managed / "bin").resolve())
 
 
-def _setup_tool_envs(plan: Sequence[SetupStep], reporter: PipelineReporter | None) -> dict[str, str]:
+def _setup_tool_envs(
+    plan: Sequence[SetupStep], reporter: PipelineReporter | None, interproscan_execution: str | None = None
+) -> dict[str, str]:
     """Phase 1: create the named environments the planned tools run in, helpers first, and
     store the helper variables. Returns ``{TOOL_ENVS key: reason}`` for every environment that
-    could not be created."""
+    could not be created. The environments of a native InterProScan install (``CondaEnvSpec.native_only``, T656) are created only
+    when ``interproscan_execution`` is ``native``."""
     needed = {key for step in plan for key in (step.env, *step.helpers) if key is not None}
+    if interproscan_execution != EXECUTION_NATIVE:
+        needed -= {key for key, spec in TOOL_ENVS.items() if spec.native_only}
+    elif any(step.tool == "interproscan" for step in plan) and licensed_member_settings():
+        # SignalP's runtime also serves an InterProScan install made with a copy that is already installed (the `signalp6` step brings it otherwise)
+        needed.add("interproscan_signalp")
     problems: dict[str, str] = {}
     variables: dict[str, str] = {}
     for key, spec in TOOL_ENVS.items():
@@ -2663,6 +2699,7 @@ def _install_assets(
     forced: frozenset[str] = frozenset(),
     packages: Mapping[str, Path] | None = None,
     orthodb: Mapping[str, Any] | None = None,
+    interproscan_engine: str | None = None,
 ) -> None:
     """Phase 2: every tool's assets in plan order. A failure is recorded and blocks the tools
     that require the failed one; the others go on. A tool of ``forced`` (the ``FORCEABLE_TOOLS``
@@ -2692,6 +2729,8 @@ def _install_assets(
                     orthodb_from_file=orthodb.get("from_file"),
                     keep_source=bool(orthodb.get("keep_source")),
                 )
+            elif step.tool == "interproscan" and interproscan_engine:
+                bootstrap_tool(step.tool, reporter=reporter, interproscan_engine=interproscan_engine)
             else:
                 bootstrap_tool(step.tool, reporter=reporter)
         except Exception as exc:  # noqa: BLE001  (reported per tool; setup fails at the end)
@@ -2893,6 +2932,7 @@ def setup_all_tools(
     skip: Sequence[str] | None = None,
     orthodb_from_file: str | Path | None = None,
     keep_source: bool = False,
+    interproscan_engine: str | None = None,
 ) -> SetupReport:
     """Install (or, with ``check_only``, only verify) the selected tools and their requirements.
 
@@ -2928,11 +2968,30 @@ def setup_all_tools(
     ANNEVO (T557, Step 0) is installed by default, under a licence that limits who may use it: its installer prints the licence's grant and commercial-use sentences before it
     downloads anything, and ``skip`` (``--skip annevo``) opts out. The opt-out is recorded (:func:`resolve_opt_outs`): the tool is skipped in every phase, its environment
     included, the report stays ``ok``, and a later plain run keeps it; ``--tools annevo`` opts back in.
+    ``interproscan_engine`` (``--interproscan-engine``, T656) says how InterProScan 6's member tools are installed: ``native`` (conda environments, no
+    containers: Linux x86_64 only, a ``ValueError`` elsewhere), a container engine (it must answer) or ``auto``/``None``, the default: what the install
+    record says, else native on Linux x86_64 and the first usable container engine elsewhere (:func:`interproscan.resolve_install_engine`). Read by the
+    ``interproscan`` step and its helper environments only; a ``ValueError`` with ``check_only``.
     ``orthodb_from_file`` (``--from-file``) registers an existing OrthoDB Pezizomycotina partition after its md5 check, downloading
     nothing; ``keep_source`` (``--keep-source``) stores the 39.2 GB OrthoDB archive instead of streaming it (T562). Both are read by the
     ``orthodb_pezizomycotina`` step only, and both are a ``ValueError`` with ``check_only``.
     """
     plan = setup_plan(tools)
+    if check_only and interproscan_engine:
+        raise ValueError("--interproscan-engine chooses how InterProScan is installed: it cannot be combined with --check-only")
+    interproscan_execution: str | None = None
+    if check_only:
+        pass  # an audit installs nothing: no environment is created and no engine is chosen
+    elif any(step.tool == "interproscan" for step in plan):
+        # Refused before anything is installed: native on a host that cannot run it, a container engine that does not answer.
+        install = find_interproscan()
+        interproscan_execution = resolve_install_engine(interproscan_engine, interproscan_install_record(install) if install else None)[0]
+    elif interproscan_engine:
+        raise ValueError("--interproscan-engine belongs to the 'interproscan' tool, which --tools does not select")
+    elif any(step.tool == "signalp6" for step in plan):
+        # SignalP's runtime for a native install made before: created with the licensed copy
+        install = find_interproscan()
+        interproscan_execution = install_execution(interproscan_install_record(install)) if install else None
     if check_only and licensed_packages:
         raise ValueError("--licensed-package installs a copy: it cannot be combined with --check-only")
     opted_out = resolve_opt_outs(plan, tools, skip, check_only)
@@ -2971,7 +3030,9 @@ def setup_all_tools(
         print(f"Opted out, skipped: {', '.join(sorted(opted_out))}")
     if not check_only:
         _phase("1/4", "tool environments (workflow/envs/, created with conda)")
-        report.env_problems = _setup_tool_envs(active, reporter)
+        # the execution of the InterProScan install decides only the native environments (T656): the call of every other setup is what it was
+        env_options = {"interproscan_execution": interproscan_execution} if interproscan_execution else {}
+        report.env_problems = _setup_tool_envs(active, reporter, **env_options)
         _phase("2/4", "tool assets: databases, models, upstream code (dependency order)")
         _install_assets(
             active,
@@ -2980,6 +3041,7 @@ def setup_all_tools(
             forced=_forced_tools(tools),
             packages=sources,
             orthodb={"from_file": orthodb_from_file, "keep_source": keep_source},
+            interproscan_engine=interproscan_engine,
         )
         if snakemake_envs:
             _phase("3/4", "Snakemake rule environments (<repo>/.snakemake/conda)")

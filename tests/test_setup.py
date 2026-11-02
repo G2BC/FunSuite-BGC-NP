@@ -214,6 +214,8 @@ def test_tool_envs_match_their_specs() -> None:
         "miniprot",
         "tsebra",
         "evm",
+        "interproscan_native",
+        "interproscan_signalp",
         "deeploc2",
         "starfish_toolkit",
         "chamois",
@@ -327,7 +329,7 @@ def phases(monkeypatch: pytest.MonkeyPatch):
     mocks.ensure_tool_env.side_effect = lambda spec, reporter=None: (
         calls.append(("env", spec.key)) or Path(f"/envs/{spec.name}")
     )
-    mocks.bootstrap_tool.side_effect = lambda tool, reporter=None, force=False: calls.append(("install", tool))
+    mocks.bootstrap_tool.side_effect = lambda tool, reporter=None, force=False, **kwargs: calls.append(("install", tool))
     mocks.prebuild_snakemake_env.side_effect = lambda env_file, reporter=None: calls.append(
         ("rule_env", env_file)
     )
@@ -335,7 +337,11 @@ def phases(monkeypatch: pytest.MonkeyPatch):
         calls.append(("verify", step.tool)) or _ready(step.tool)
     )
     mocks.find_env_prefix.return_value = None  # no managed env yet
+    # How InterProScan is installed depends on the host (native on Linux x86_64, containers elsewhere: T656): these tests are about the phases, so the
+    # container route is fixed; the native route has its own test.
+    mocks.resolve_install_engine.return_value = ("container", "docker")
     with (
+        patch("funsuite_bgc_np.setup_tools.resolve_install_engine", mocks.resolve_install_engine),
         patch("funsuite_bgc_np.setup_tools.ensure_tool_env", mocks.ensure_tool_env),
         patch("funsuite_bgc_np.setup_tools.find_env_prefix", mocks.find_env_prefix),
         patch("funsuite_bgc_np.setup_tools._store_helper_variables", mocks.store),
@@ -358,7 +364,9 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
     assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "deeploc2"}
     assert [t for k, t in calls if k == "install"] == plan
     assert [t for k, t in calls if k == "verify"] == plan
-    assert [t for k, t in calls if k == "env"] == [k for k, spec in TOOL_ENVS.items() if not spec.licensed]
+    assert [t for k, t in calls if k == "env"] == [
+        k for k, spec in TOOL_ENVS.items() if not spec.licensed and not spec.native_only
+    ]
     rule_envs = [t for k, t in calls if k == "rule_env"]
     assert len(rule_envs) == len(set(rule_envs)) == len({e for s in SETUP_STEPS for e in s.rule_envs})
     stored = mocks.store.call_args.args[0]
@@ -407,6 +415,66 @@ def test_a_subset_creates_only_its_envs_and_rule_envs(phases) -> None:
     assert [t for k, t in calls if k == "env"] == ["meme", "antismash", "cassis", "icsbgc"]
     assert [t for k, t in calls if k == "install"] == ["antismash", "cassis", "icsbgc"]
     assert [t for k, t in calls if k == "rule_env"] == ["antismash.yaml", "cassis.yaml", "icsbgc.yaml"]
+
+
+def test_a_native_interproscan_install_creates_its_environments_and_a_container_one_does_not(phases, monkeypatch: pytest.MonkeyPatch) -> None:
+    """T656: the member tools of InterProScan without containers are conda environments, created by phase 1 only for a native install
+    (`CondaEnvSpec.native_only`); SignalP's runtime only when the user's SignalP copy is installed."""
+    calls, mocks = phases
+    mocks.resolve_install_engine.return_value = ("native", None)
+    assert setup_all_tools(tools=["interproscan"], interproscan_engine="native").ok
+    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "smips"]
+    assert [t for k, t in calls if k == "install"] == ["interproscan"]
+    assert mocks.store.call_args.args[0] == {
+        "FUNSUITE_INTERPROSCAN_NATIVE_ENV": "/envs/funsuite-interproscan-native",
+        "FUNSUITE_SMIPS_ENV": "/envs/funsuite-smips",
+    }
+    assert mocks.bootstrap_tool.call_args.kwargs["interproscan_engine"] == "native"
+    # the copy of SignalP 6 is installed: its runtime is created too (phase 1 exports the variables it stores: a second setup starts from a new shell)
+    calls.clear()
+    for spec in TOOL_ENVS.values():
+        monkeypatch.delenv(spec.variable or "FUNSUITE_UNUSED", raising=False)
+    with patch("funsuite_bgc_np.setup_tools.licensed_member_settings", return_value={"SignalP-Euk": {}}):
+        assert setup_all_tools(tools=["interproscan"]).ok
+    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "interproscan_signalp", "smips"]
+    # a container install creates neither
+    calls.clear()
+    for spec in TOOL_ENVS.values():
+        monkeypatch.delenv(spec.variable or "FUNSUITE_UNUSED", raising=False)
+    mocks.resolve_install_engine.return_value = ("container", "docker")
+    assert setup_all_tools(tools=["interproscan"], interproscan_engine="docker").ok
+    assert [t for k, t in calls if k == "env"] == ["smips"]
+
+
+def test_the_interproscan_engine_is_refused_where_it_does_not_apply(phases) -> None:
+    calls, mocks = phases
+    with pytest.raises(ValueError, match="cannot be combined with --check-only"):
+        setup_all_tools(tools=["interproscan"], check_only=True, interproscan_engine="native")
+    with pytest.raises(ValueError, match="belongs to the 'interproscan' tool"):
+        setup_all_tools(tools=["icsbgc"], interproscan_engine="native")
+    # native on a host that cannot run it is refused before anything is installed (the real resolver, macOS)
+    mocks.resolve_install_engine.side_effect = ValueError("--interproscan-engine native: InterProScan runs without containers on Linux x86_64 only")
+    with pytest.raises(ValueError, match="Linux x86_64 only"):
+        setup_all_tools(tools=["interproscan"], interproscan_engine="native")
+    assert calls == []
+
+
+def test_cli_setup_takes_the_interproscan_engine_and_a_value_error_is_a_usage_error(monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path) -> None:
+    from funsuite_bgc_np import cli
+
+    seen: dict = {}
+
+    def fake_setup(**kwargs):
+        seen.update(kwargs)
+        raise ValueError("--interproscan-engine native: nothing here")
+
+    monkeypatch.setattr(cli, "setup_all_tools", fake_setup)
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["setup", "--tools", "interproscan", "--interproscan-engine", "native", "--log-dir", str(tmp_path / "a")])
+    assert exit_info.value.code == 2 and seen["interproscan_engine"] == "native" and "nothing here" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        cli.main(["setup", "--interproscan-engine", "lxc", "--log-dir", str(tmp_path / "b")])
+    assert cli.build_parser().parse_args(["setup"]).interproscan_engine is None
 
 
 def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> None:

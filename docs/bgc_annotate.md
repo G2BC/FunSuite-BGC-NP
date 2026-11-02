@@ -1829,6 +1829,70 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `deeptmhmm2: {requested: false, reason}` (a job that leaves nothing out has no such key). The member is never left out silently: the
     memory of the engine does not decide it (item 9), only this switch. What is lost, and that it is said, is in §14.11.
 
+13. **Without containers (T656, the user's decision of 2026-11-02 for the EBC workstation: no root, no Docker access, no Podman or Apptainer, a full home disk: "no containers. interpro is linux native. just install it").**
+    InterProScan 6's own documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's documented one,
+    and it is recorded as such everywhere (`execution: native`). The pipeline does not need the containers: without `-profile <engine>` Nextflow
+    ignores each process's `container` directive and runs its script on the host, which finds its tool by name on `PATH` (the project's `bin/` is
+    added by Nextflow itself). Every member image is therefore an installation problem, solved at `funsuite setup` by installing each tool at the version
+    of upstream's own Dockerfile (`pipeline/modules/<member>/Dockerfile` and `docker/groovy.Dockerfile` at tag 6.0.3.0):
+    `src/funsuite_bgc_np/interproscan_native.py` holds the one table (`NATIVE_TOOLS`: tool, version, origin, Dockerfile, programs, the probe that states
+    the version; `PINNED_FILES`, `DOWNLOADS`), and `tests/test_interproscan_native.py` keeps `workflow/envs/interproscan_native.yaml`,
+    `interproscan_signalp.yaml` and `interproscan_native.post-deploy.sh` equal to it. *Where it is installed.* On Linux x86_64 `funsuite setup` does it by default (`--interproscan-engine`, default `auto`: an
+    existing install keeps its execution, otherwise native on Linux x86_64 and the first usable container engine elsewhere; `native`, or a container
+    engine, can be chosen on Linux; `native` on any other platform is a `ValueError` that names why, so macOS keeps the container route and its install
+    record is not even rewritten). Two conda environments, created by setup's phase 1 only for a native install (`CondaEnvSpec.native_only`):
+    `funsuite-interproscan-native` (`FUNSUITE_INTERPROSCAN_NATIVE_ENV`: HMMER 3.3, HMMER 2.3.2 as `hmmpfam`, EPA-ng 0.3.8, BLAST+ `rpsblast` 2.15.0, pftools
+    3.2.12, perl, Biopython 1.83, Python 3.12, OpenJDK 17, zip, unzip, procps; and, by the post-deploy script, each pinned by size and sha256, cath-resolve-hits
+    v0.16.10, RpsbProc, fingerPRINTScan, sfld_postprocess, ncoils 2.2.1 built with its own Makefile and gcc 13, idrpred 1.0.3 and Apache Groovy 4.0.27) and,
+    only when the user's licensed SignalP 6 copy is installed, `funsuite-interproscan-signalp` (`FUNSUITE_INTERPROSCAN_SIGNALP_ENV`: the pip lines of the
+    SignalP image on conda-forge's PyTorch 1.13.1, Python 3.8 because conda-forge has no PyTorch 1.13.1 for the image's 3.7). The four files upstream serves
+    unversioned (rpsbproc, fingerPRINTScan, sfld_postprocess) or as a release asset conda lacks (cath-resolve-hits; bioconda has 0.16.5) were compared byte
+    for byte with the file inside the pinned image on 2026-11-02 and are the same; the programs conda installs are the Dockerfile's versions (HMMER 3.3 from
+    source there, `rpsblast` 2.15.0 from NCBI's binary there). *What a launcher does.* Two executables need more than `PATH`: `groovy` (the module scripts
+    `add-xrefs.groovy` and `select-repr-locations.groovy` pass the container path `/opt/interproscan6/lib` as groovy's classpath, where the groovy image
+    keeps the pipeline's `lib/`; upstream's files are not edited, because the clone is shared with the container route, so the environment's `groovy` is
+    a FunSuite launcher that maps that path to `FUNSUITE_INTERPROSCAN_LIB`, the clone's `lib/`, and starts Apache's own groovy with the environment's JDK) and
+    `rpsbproc` (NCBI's executable links `libdw.so.1` and `libgomp.so.1` and has no RPATH: a launcher gives it the environment's `lib/`); `hmmpfam` is
+    bioconda's `hmmpfam2` behind a symlink, the name the SMART module starts, and its `--cpu` is the threaded build's.
+    *What a run does differently* (`interproscan.build_interproscan_command(engine="native")`, `interproscan_run_environment(..., scratch=out_dir)`,
+    `run_config_text(..., signalp_bin=)`; a container run is untouched): no `-profile`; `PATH` led by the native environment's `bin/`; no `PYTHONPATH` and no
+    perl library variable of the caller's shell; `FUNSUITE_INTERPROSCAN_LIB`; Nextflow's home and temporary directory (`NXF_HOME`, `NXF_TEMP`, `TMPDIR`) and the cache
+    directories the tools would put in `HOME` (`MPLCONFIGDIR`, `XDG_CACHE_HOME`) in
+    `<run directory>/.funsuite_native/`, removed after the run, never in the user's `HOME` or `/tmp` (the EBC home disk is full: it is where a default
+    Nextflow run keeps its home and plugin directory); the SignalP processes (`withName: 'RUN_SIGNALP_.*'`: `subworkflows/signalp` includes the module's two processes under the aliases `RUN_SIGNALP_CPU_EUK`, `RUN_SIGNALP_GPU_EUK` and the `_PROK` pair, and `withName` matches the alias) put the SignalP runtime's `bin/` first on their
+    own `PATH` through a `beforeScript` of the run's Nextflow config, so no other process sees its `python`; the executor's memory is not set (Nextflow's own
+    default, the host's), there is no `--network none` (nothing is downloaded at run time: the pipeline has no plugins, `NXF_OFFLINE` is set, and every
+    data directory was installed by setup). *What the records say.* `funsuite_install.json` has `execution` (`native`; a record without the key is `container`, so
+    every earlier install is unchanged), `container_engine` `null`, `images` `[]`, the applications without DeepTMHMM2 and a `native` section (the environments, each
+    tool's version as it stated it, `not_installed`); a run's `<sample>_interproscan_run.json` has `tool_version.execution` `native`, `container_engine` `null`, `images` `{}`,
+    `native` (a copy of the install's section) and `scheduling.emulated` `false` with `engine_architecture` the host's, no engine memory and no container
+    network; the localization annotator's `container` facts gain `execution` and its log says "native, no containers, x86_64, nothing emulated".
+    *The pre-flight* (`interproscan.check_interproscan`, item `interproscan_native`; no image or engine item): the platform, the variable (naming the remedy as
+    every helper variable does), each program of the members asked for at its pinned version (the probes the programs answer, the conda record of `pftools`,
+    the Python distributions), the pinned files by size (by sha256 in `funsuite setup` and `--check-only`), the `groovy` launcher, the clone's `lib/` and, with
+    SignalP-Euk, the SignalP runtime's packages at their pinned versions. Only the tools of the members a run asks for are checked.
+    **DeepTMHMM2 is not installed natively** (its 16.7 GB image holds torch 2.10 and the checkpoints; card T657 is the card that gives it a native runtime): the
+    install's applications are the 19 members but DeepTMHMM2 and SignalP-Euk when the user's copy is installed, a run that asks for it (the default of
+    BGC Annotate unless `--no-deeptmhmm2`, `bgc_annotate.deeptmhmm2.enabled: false` or a web job's `deeptmhmm2: false`, item 12) fails its pre-flight with
+    `interproscan_native.NOT_INSTALLED_NATIVELY`, which names those switches and `funsuite interproscan --applications <members>`, and `funsuite setup` and
+    `--check-only` verify a native install as the run without it (`check_tool_health("interproscan", deeptmhmm2=False)`), noting why.
+    *Measured* (T656, 2026-11-02, a linux/amd64 `ubuntu:22.04` container on the Apple-silicon development host, 4 CPUs, run as an unprivileged user with
+    no container engine; the clone and data of the Mac's install mounted read-only, SignalP 6 fast from the user's copy; native environments built by
+    `funsuite setup --tools interproscan --interproscan-engine native`: about 4.5 minutes for the three environments (native 0.7, SignalP 1.6 and the
+    Nextflow one 1.5 minutes, conda's downloads at their speed, the data already in place), 1 min 49 s with the environments there). The same six proteins (human CDK2, human insulin, human GSTP1, *S. cerevisiae* GCN4 and TDH1, *E. coli* RpsH: 1,151 residues, chosen
+    for matches in many members), every installed member but DeepTMHMM2 (19, SignalP-Euk among them), through the container route (Docker, member images
+    emulated, `execution` `container`) and the native route (`execution` `native`), both with the code of this card: **165 TSV rows and 18 analyses
+    (AntiFam gave none) identical row for row** (the run date of the TSV masked), **the JSON identical** after order-insensitive normalisation, TreeGrafter's
+    five PANTHER subfamilies the same, SignalP's peak memory 2.63 GB in both. Run times (1,863 s native, 1,430 s container) are not a comparison: both ran
+    at once on a host shared with other work, the native one in a 4-CPU container on emulated x86-64. Native HMMER 3.3 (bioconda, built differently from the image's
+    source build), `rpsblast` 2.15.0 (bioconda, not NCBI's binary), PyTorch 1.13.1 on Python 3.8 (not 3.7) and perl 5.32 (not 5.38) therefore gave the same
+    matches here; a difference on other proteins would be a floating-point last digit of one of them and is for a later card to measure. A second native run of two proteins
+    with SignalP-Euk, SMART and MobiDB-lite and the final code took 70 s and left no `~/.nextflow` and no Matplotlib cache in the home directory. Found
+    by running it: SignalP's processes are the pipeline's aliases `RUN_SIGNALP_CPU_EUK`..., so the config's selector is `RUN_SIGNALP_.*` (the first selector,
+    `RUN_SIGNALP_CPU|RUN_SIGNALP_GPU`, would have left SignalP without its `python`); bioconda's HMMER 2 names its programs `hmmpfam2`...; RpsbProc needs
+    `libdw.so.1`; gcc 14 refuses ncoils's sources. Under Rosetta (Apple silicon, OrbStack) a Python process that starts many subprocesses can hang in `vfork`;
+    the container's root environment had `subprocess._USE_VFORK = False` set in a `sitecustomize.py`, a property of that emulation and of nothing FunSuite does.
+
 ## 13. The context ingest (`context_ingest`, T269)
 
 The annotator `context_ingest` (`src/funsuite_bgc_np/bgc_annotate/context_ingest.py`) is a default one (decision 38) and

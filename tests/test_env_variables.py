@@ -98,7 +98,10 @@ def test_missing_variables_are_split_by_cause(tmp_path, monkeypatch) -> None:
     # The variable of a licensed tool's environment (T293: FUNSUITE_DEEPLOC2_ENV) is missing only once stored.
     licensed = {spec.variable for spec in setup_envs.TOOL_ENV_SPECS if spec.licensed}
     assert licensed == {"FUNSUITE_DEEPLOC2_ENV"}
-    assert set(missing["not_stored"]) == everything - set(stored) - licensed
+    # The environments of a native InterProScan install (T656) are created only for that install: their variables are missing only once stored too.
+    native = {spec.variable for spec in setup_envs.TOOL_ENV_SPECS if spec.native_only}
+    assert native == {"FUNSUITE_INTERPROSCAN_NATIVE_ENV", "FUNSUITE_INTERPROSCAN_SIGNALP_ENV"}
+    assert set(missing["not_stored"]) == everything - set(stored) - licensed - native
     # Every variable set: nothing missing and no warning.
     complete = {name: "/x" for name in everything}
     assert setup_envs.missing_env_variables(complete) == {"stored_not_set": [], "not_stored": []}

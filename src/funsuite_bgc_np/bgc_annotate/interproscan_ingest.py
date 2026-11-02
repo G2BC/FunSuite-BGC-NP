@@ -126,6 +126,7 @@ from ..interproscan import (
     treegrafter_script_sha256,
     tsv_summary,
 )
+from ..interproscan_native import run_engine
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -1583,7 +1584,7 @@ class InterProScanIngest(Annotator):
                 install,
                 Path("<chunk>") / RUN_PROTEOME,
                 Path("<chunk>"),
-                engine=str(installed.get("container_engine") or "<engine>"),
+                engine=run_engine(installed) or "<engine>",
                 cpus=schedule["task_cpus"],
                 max_workers=schedule["workers"],
                 sub_batch_size=schedule["sub_batch_size"],

@@ -280,6 +280,16 @@ licences. FunSuite's licence does not change any of these terms.
   images were not found and are flagged, with the licensed members, for the AGPL-3.0 public-release
   review (board decision 13).
   docs/third_party_licenses.md, section 3.4.1, lists each one.
+- InterProScan 6.0.3.0 without containers (card T656; Linux x86_64, the default there): the same member
+  tools at the same versions are installed in the conda environments funsuite-interproscan-native and
+  funsuite-interproscan-signalp by `funsuite setup --tools interproscan`, from conda packages and from
+  files downloaded for the user at setup, each checked against a pinned size and sha256 (none is
+  shipped, committed or repackaged by FunSuite, and each runs as its own process). They add EPA-ng
+  (AGPL-3.0), fingerPRINTScan (GPL-2.0-or-later), ncoils (GPL-2.0), Apache Groovy (Apache-2.0) and
+  the programs bundled in idrpred, among them IUPred, whose licence limits it to academic users at
+  academic institutions (as in the idrpred image of the container route); the terms of RpsbProc and
+  sfld_postprocess were not found and are flagged for the same review. See
+  docs/third_party_licenses.md, section 3.4.2.
 - InterProScan 6.0.3.0's bin/treegrafter.py (the script of PANTHER's TreeGrafter step) is replaced
   at setup by upstream's fix of it, the file of commit 3c7942bd927886987d52f1dec06bf46a03521366 of
   ebi-pf-team/interproscan6 (pull request #360, in no release; card T343, board decision 42),

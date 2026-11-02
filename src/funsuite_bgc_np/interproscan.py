@@ -71,6 +71,15 @@ records the script it used (``tool_version.treegrafter_script_sha256`` / ``treeg
 TreeGrafter gave its PANTHER matches (``results.panther``, :class:`PantherSubfamilies`), and says so when it gave none.
 ``docs/bgc_mining.md`` section 2.1.2 has the diagnosis and the measurement.
 
+**Without containers (card T656, the user's decision of 2026-11-02: "no containers. interpro is linux native. just install it").** On Linux
+x86_64 ``funsuite setup`` installs the member tools natively by default (``--interproscan-engine``, :mod:`funsuite_bgc_np.interproscan_native`):
+the SAME pipeline clone runs with no ``-profile <engine>``, so Nextflow runs each process's script on the host, which finds its tool by name
+on ``PATH``; the tools are the versions of upstream's own Dockerfiles, installed in the conda environments ``funsuite-interproscan-native``
+(and ``funsuite-interproscan-signalp`` for the user's SignalP 6 copy). The install record says ``execution: native`` (a record without the key
+is ``container``), a native install lists no DeepTMHMM2 (card T657) and a run that asks for it fails its pre-flight naming ``--no-deeptmhmm2``.
+InterProScan 6's documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's documented one;
+macOS keeps the container route and refuses the native one.
+
 **Verified on the macOS/arm64 development host** with Docker Desktop (amd64 emulation), 2026-10-20:
 the installer, the pre-flight and a run of every installed member on proteins of NC_007199.1 with
 the containers' network switched off (card T255's Outcome has the sizes and times). The Apptainer,
@@ -82,10 +91,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
@@ -97,6 +108,23 @@ from typing import Any
 from .base import resolve_tool_output_dir
 from .results_layout import sample_root_of
 from .defaults import TOOL_DEFAULTS, resolve_cpus
+from .interproscan_native import (
+    ENGINE_AUTO,
+    ENGINE_NATIVE,
+    EXECUTION_CONTAINER,
+    EXECUTION_NATIVE,
+    NATIVE_NOTICE,
+    NOT_INSTALLED_NATIVELY,
+    install_execution,
+    native_config_text,
+    native_platform_problem,
+    native_problems,
+    native_record,
+    native_run_environment,
+    remove_native_scratch,
+    run_engine,
+    signalp_env_bin,
+)
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
 from .tool_assets import asset_root_hint, default_asset_root, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env, unset_variable_note
@@ -174,8 +202,9 @@ INTERPROSCAN_COMMON_IMAGES: tuple[str, ...] = ("interpro/groovy:4.0.27-1",)
 INTERPROSCAN_IMAGE_PLATFORM = "linux/amd64"
 
 #: Container engines the pipeline has a profile for, in the order ``funsuite setup`` picks the first
-#: usable one. InterProScan 6 can run "bare metal" with every member tool on PATH, which upstream
-#: discourages; FunSuite does not support it.
+#: usable one. InterProScan 6 can also run "bare metal" with every member tool on PATH, which upstream
+#: does not document (it lists a container runtime as a requirement): since card T656 FunSuite supports it on
+#: Linux x86_64 as the ``native`` execution (:mod:`funsuite_bgc_np.interproscan_native`), not as an engine.
 INTERPROSCAN_CONTAINER_ENGINES: tuple[str, ...] = ("docker", "podman", "apptainer", "singularity")
 
 #: ``nextflowVersion = "!>=25.10.4"`` in the pipeline's ``nextflow.config``. Nextflow itself "requires
@@ -520,13 +549,21 @@ def expected_applications(licensed: Mapping[str, Any] | None = None, *, deeptmhm
     return apps if deeptmhmm2 else [app for app in apps if app != DEEPTMHMM2]
 
 
+def install_applications(execution: str, licensed: Mapping[str, Any] | None = None) -> list[str]:
+    """What an install of ``execution`` must hold: :func:`expected_applications`, without DeepTMHMM2 for a native install (card T657 gives it a
+    native runtime; until then it is listed in the record's ``native.not_installed``)."""
+    apps = expected_applications(licensed)
+    return [app for app in apps if app != DEEPTMHMM2] if execution == EXECUTION_NATIVE else apps
+
+
 def interproscan_setup_hint() -> str:
     """The installation step that provides InterProScan (nothing is downloaded at run time)."""
     where = asset_root_hint("interproscan") or " FUNSUITE_INTERPROSCAN_DIR can name another location."
     return (
         f"Run 'funsuite setup --tools interproscan' during installation: it installs InterProScan "
         f"{INTERPROSCAN_VERSION} into {interproscan_dir()} with the InterPro {INTERPRO_DATA_VERSION} data of "
-        "every free member (about 6.4 GB to download), the member-tool images and the licensed members "
+        "every free member (about 6.4 GB to download), the member tools (their container images, or on Linux x86_64 their native conda "
+        "environments: --interproscan-engine) and the licensed members "
         "whose copy you installed, which InterProScan 6 would otherwise download at run time. A TSV "
         f"computed elsewhere (--interproscan-tsv / smips.interproscan_tsv) needs no InterProScan.{where}"
     )
@@ -769,11 +806,19 @@ def interproscan_no_engine_hint(
     else:
         remedy = "install Docker (Docker Desktop on macOS), Podman, Apptainer or SingularityCE"
     state = _interproscan_install_state(install_dir) if install_dir else ""
+    native = (
+        ""
+        if native_platform_problem()
+        else (
+            " On this host InterProScan also runs WITHOUT containers: 'funsuite setup --tools interproscan --interproscan-engine native' "
+            "installs its member tools in conda environments (the default here when no container engine is asked for)."
+        )
+    )
     return (
         "InterProScan 6 runs its member tools in linux/amd64 containers and needs Docker, Podman, "
         f"Apptainer or SingularityCE; none is usable here ({reasons}). {state}Nothing was downloaded. "
         f"To fix it, {remedy}, then rerun 'funsuite setup'; or run SMIPS on an InterProScan TSV computed "
-        "elsewhere (smips.interproscan_tsv / --interproscan-tsv)."
+        f"elsewhere (smips.interproscan_tsv / --interproscan-tsv).{native}"
     )
 
 
@@ -830,6 +875,8 @@ def interproscan_container_problems(
     from it, or at another digest than the pin, would be pulled by Nextflow at run time.
     """
     record = interproscan_install_record(install_dir) or {}
+    if install_execution(record) == EXECUTION_NATIVE:
+        return []
     engine = record.get("container_engine")
     if engine not in INTERPROSCAN_CONTAINER_ENGINES:
         return [
@@ -855,6 +902,23 @@ def interproscan_container_problems(
             f"time. {interproscan_setup_hint()}"
         ]
     return []
+
+
+def interproscan_native_problems(install_dir: str | Path, applications: Sequence[str], *, deep: bool = False) -> list[str]:
+    """Why a native run of ``applications`` cannot start from the install in ``install_dir`` (``[]``: it can, or the install is a container
+    install): :func:`funsuite_bgc_np.interproscan_native.native_problems`, with SignalP's runtime when SignalP-Euk is among the applications."""
+    if install_execution(interproscan_install_record(install_dir)) != EXECUTION_NATIVE:
+        return []
+    return native_problems(install_dir, applications, signalp="SignalP-Euk" in applications, deep=deep)
+
+
+def interproscan_deep_problems() -> list[str]:
+    """What ``funsuite setup`` and ``--check-only`` add to the run-time pre-flight of an InterProScan install (the ``DEEP_SHA256_CHECKS`` entry): the
+    sha256 of every pinned file of a native install's environment (the run only sizes them). A container install, or none: nothing."""
+    install = find_interproscan()
+    if install is None or install_execution(interproscan_install_record(install)) != EXECUTION_NATIVE:
+        return []
+    return interproscan_native_problems(install, install_applications(EXECUTION_NATIVE, licensed_member_settings()), deep=True)
 
 
 def licensed_config_problems(install_dir: str | Path, licensed: Mapping[str, Mapping[str, str]] | None = None) -> list[str]:
@@ -897,9 +961,13 @@ def licensed_config_problems(install_dir: str | Path, licensed: Mapping[str, Map
     return problems
 
 
-def interproscan_install_problems(install_dir: str | Path, licensed: Mapping[str, Mapping[str, str]] | None = None) -> list[str]:
+def interproscan_install_problems(
+    install_dir: str | Path, licensed: Mapping[str, Mapping[str, str]] | None = None, *, deep: bool = False
+) -> list[str]:
     """Why the install in ``install_dir`` would still download something for its full set, or differs from
-    the pinned set (empty: complete). Nextflow is not part of the install: it comes with the SMIPS env."""
+    the pinned set (empty: complete). Nextflow is not part of the install: it comes with the SMIPS env. A native install
+    (``execution: native``, card T656) holds no images and no DeepTMHMM2: its tools are checked instead
+    (:func:`interproscan_native_problems`; ``deep`` compares every pinned file's sha256, which ``funsuite setup`` does)."""
     install = Path(install_dir)
     if not (install / INTERPROSCAN_PIPELINE_DIR / "main.nf").is_file():
         return [f"{install / INTERPROSCAN_PIPELINE_DIR / 'main.nf'} missing"]
@@ -913,7 +981,8 @@ def interproscan_install_problems(install_dir: str | Path, licensed: Mapping[str
             f"{INTERPROSCAN_INSTALL_RECORD} records release {record.get('interproscan')} (format "
             f"{record.get('format')}), not {INTERPROSCAN_VERSION} (format {INSTALL_RECORD_FORMAT})"
         )
-    expected = expected_applications(present)
+    execution = install_execution(record)
+    expected = install_applications(execution, present)
     if installed_applications(install) != expected:
         problems.append(
             f"{INTERPROSCAN_INSTALL_RECORD} records the applications {installed_applications(install)}, not "
@@ -928,7 +997,11 @@ def interproscan_install_problems(install_dir: str | Path, licensed: Mapping[str
             f"{', '.join(f'{a}-{v}' for a, v in sorted(needed - archives))}"
         )
     images = {i.get("image"): i.get("digest") for i in record.get("images") or [] if isinstance(i, dict)}
-    wrong = [image for image in interproscan_images(expected) if images.get(image) != INTERPROSCAN_IMAGE_DIGESTS[image]]
+    wrong = (
+        []
+        if execution == EXECUTION_NATIVE
+        else [image for image in interproscan_images(expected) if images.get(image) != INTERPROSCAN_IMAGE_DIGESTS[image]]
+    )
     if wrong:
         problems.append(f"{INTERPROSCAN_INSTALL_RECORD} lacks the pinned digest of {', '.join(wrong)}")
     treegrafter = record.get("treegrafter_script")
@@ -938,7 +1011,11 @@ def interproscan_install_problems(install_dir: str | Path, licensed: Mapping[str
             f"{TREEGRAFTER_FIX_COMMIT[:7]}, card T343)"
         )
     problems += licensed_config_problems(install, present)
-    return problems + interproscan_container_problems(install, expected)
+    return [
+        *problems,
+        *interproscan_container_problems(install, expected),
+        *interproscan_native_problems(install, expected, deep=deep),
+    ]
 
 
 # ==============================================================================
@@ -979,15 +1056,15 @@ def _nextflow_location() -> str:
 def _nextflow_probe(nextflow: str) -> tuple[int, str]:
     """Exit status and output of ``nextflow -version`` run offline (-1 when it cannot start), in the
     environment of a run (:func:`nextflow_run_environment`: the SMIPS env's Java)."""
+    install = find_interproscan()
+    native = install is not None and install_execution(interproscan_install_record(install)) == EXECUTION_NATIVE
     try:
-        proc = subprocess.run(
-            [nextflow, "-version"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=300,
-            env={**nextflow_run_environment(), "NXF_OFFLINE": "true"},
-        )
+        with tempfile.TemporaryDirectory(prefix="funsuite-nxf-") as nxf_home:
+            # A native install is for a host whose home disk may be full (T656): the probe's Nextflow home is a temporary directory, not ~/.nextflow
+            env = {**nextflow_run_environment(), "NXF_OFFLINE": "true", **({"NXF_HOME": nxf_home} if native else {})}
+            proc = subprocess.run(
+                [nextflow, "-version"], capture_output=True, text=True, check=False, timeout=300, env=env
+            )
     except (OSError, subprocess.SubprocessError) as exc:
         return -1, str(exc)
     return proc.returncode, proc.stdout + proc.stderr
@@ -1052,8 +1129,10 @@ def check_interproscan(
     ``applications`` hold PANTHER, upstream's fixed TreeGrafter script: :func:`treegrafter_script_problem`, card T343),
     ``interproscan_data`` and ``interproscan_containers`` (everything the pipeline would otherwise
     download for ``applications``: :func:`interproscan_data_problems`,
-    :func:`interproscan_container_problems`), ``interproscan_engine_memory`` (:func:`engine_memory_problem`, T482: the
-    engine's memory against what DeepTMHMM2 needs, when ``applications`` hold it), ``interproscan_licensed``
+    :func:`interproscan_container_problems`), ``interproscan_native`` (card T656: a native install's member tools, launchers and, for SignalP,
+    its runtime, :func:`interproscan_native_problems`; a native install holds no DeepTMHMM2, so a run that asks for it is refused here, naming
+    ``--no-deeptmhmm2``), ``interproscan_engine_memory`` (:func:`engine_memory_problem`, T482: the
+    engine's memory against what DeepTMHMM2 needs, when ``applications`` hold it; container installs only), ``interproscan_licensed``
     (:func:`licensed_config_problems`, and, for SignalP, :func:`funsuite_bgc_np.signalp6.mode_problem`, when the full
     set or a licensed member is asked for) and ``nextflow`` (:func:`nextflow_problem`). The
     data and images of a missing install are not evaluated. Nothing is downloaded.
@@ -1062,6 +1141,7 @@ def check_interproscan(
         "interproscan_pipeline": [],
         "interproscan_data": [],
         "interproscan_containers": [],
+        "interproscan_native": [],
         "interproscan_engine_memory": [],
         "interproscan_licensed": [],
         "nextflow": [],
@@ -1088,6 +1168,7 @@ def check_interproscan(
             checks["interproscan_pipeline"].append(treegrafter)
         checks["interproscan_data"] = interproscan_data_problems(install, apps)
         checks["interproscan_containers"] = interproscan_container_problems(install, apps)
+        checks["interproscan_native"] = interproscan_native_problems(install, apps)
         engine = (interproscan_install_record(install) or {}).get("container_engine")
         if engine in INTERPROSCAN_CONTAINER_ENGINES and (memory := engine_memory_problem(str(engine), apps)):
             checks["interproscan_engine_memory"].append(memory)
@@ -1111,6 +1192,8 @@ def check_interproscan_health(*, deeptmhmm2: bool = True) -> dict[str, Any]:
     ``funsuite setup`` installs upstream's fix in its place. ``deeptmhmm2`` false (T655) verifies the run without DeepTMHMM2."""
     checks = check_interproscan(deeptmhmm2=deeptmhmm2)
     licensed = licensed_member_settings()
+    install = find_interproscan()
+    native = install is not None and install_execution(interproscan_install_record(install)) == EXECUTION_NATIVE
     status: dict[str, Any] = {
         "name": "interproscan",
         "ready": True,
@@ -1121,8 +1204,19 @@ def check_interproscan_health(*, deeptmhmm2: bool = True) -> dict[str, Any]:
         "errors": [],
         "applications": expected_applications(licensed, deeptmhmm2=deeptmhmm2),
         "notes": list(licensed_member_notes(licensed).values()),
+        "execution": EXECUTION_NATIVE if native else EXECUTION_CONTAINER,
     }
-    for key in ("interproscan_data", "interproscan_containers", "interproscan_engine_memory", "interproscan_licensed"):
+    if native and not deeptmhmm2:
+        status["notes"].append(f"DeepTMHMM2: {NOT_INSTALLED_NATIVELY['DeepTMHMM2']}.")
+    for key in (
+        "interproscan_data",
+        "interproscan_containers",
+        "interproscan_native",
+        "interproscan_engine_memory",
+        "interproscan_licensed",
+    ):
+        if key == "interproscan_native" and not native and not checks[key]:
+            continue  # a container install's record is what it was before card T656
         # evaluated only when an install was found; a reported problem always counts
         if not checks["interproscan_pipeline"] or checks[key]:
             status["assets"][key] = not checks[key]
@@ -1139,12 +1233,20 @@ def check_interproscan_health(*, deeptmhmm2: bool = True) -> dict[str, Any]:
 
 
 def interproscan_run_environment(
-    install_dir: str | Path, engine: str, base: Mapping[str, str] | None = None
+    install_dir: str | Path,
+    engine: str,
+    base: Mapping[str, str] | None = None,
+    *,
+    scratch: str | Path | None = None,
 ) -> dict[str, str]:
     """Environment of a run (``base``, default :func:`nextflow_run_environment`): ``NXF_OFFLINE`` stops
     Nextflow from contacting remote repositories, and Apptainer/Singularity find the images ``funsuite
-    setup`` pulled in their library dir."""
+    setup`` pulled in their library dir. A native run (:data:`ENGINE_NATIVE`, card T656) leads ``PATH`` with the native environment's
+    ``bin/`` and puts Nextflow's home and temporary directory under ``scratch`` (:func:`native_run_environment`; the caller removes them
+    with :func:`remove_native_scratch`)."""
     env = {**(nextflow_run_environment() if base is None else base), "NXF_OFFLINE": "true"}
+    if engine == ENGINE_NATIVE:
+        return {**native_run_environment(install_dir, env, scratch=scratch), "NXF_OFFLINE": "true"}
     if engine in ("apptainer", "singularity"):
         env[f"NXF_{engine.upper()}_LIBRARYDIR"] = str(Path(install_dir) / INTERPROSCAN_IMAGES_DIR)
     return env
@@ -1183,14 +1285,17 @@ def build_interproscan_command(
     task and ``--max-workers`` the parallel tasks (the docs' mapping of InterProScan 5 ``-cpu``; default
     ``cpus``); ``sub_batch_size`` is ``--subBatchSize``, the sequences per task of the members that split their input
     (``params.subBatchSize``; None: the pipeline's 500); ``--no-matches-api`` keeps every analysis local unless
-    ``precalc_lookup`` is set.
+    ``precalc_lookup`` is set. ``engine`` is the container engine, or :data:`ENGINE_NATIVE` (card T656: a native install; no ``-profile``, so
+    Nextflow runs each process on the host, which finds its tool on ``PATH``).
     """
     apps = normalise_applications(applications)
     threads = resolve_cpus(cpus)
     cmd = [str(nextflow)]
     if log_file is not None:
         cmd += ["-log", str(log_file)]
-    cmd += ["run", str(Path(install_dir) / INTERPROSCAN_PIPELINE_DIR / "main.nf"), "-profile", engine]
+    cmd += ["run", str(Path(install_dir) / INTERPROSCAN_PIPELINE_DIR / "main.nf")]
+    if engine != ENGINE_NATIVE:
+        cmd += ["-profile", engine]
     for config in config_files:
         cmd += ["-c", str(config)]
     if work_dir is not None:
@@ -1465,11 +1570,55 @@ def _pull_interproscan_image(
     }
 
 
-def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | None:
+INTERPROSCAN_ENGINE_CHOICES: tuple[str, ...] = (ENGINE_AUTO, ENGINE_NATIVE, *INTERPROSCAN_CONTAINER_ENGINES)
+
+
+def validate_engine_choice(choice: str | None) -> str:
+    """``--interproscan-engine`` as one of :data:`INTERPROSCAN_ENGINE_CHOICES` (``None``: ``auto``); native on a host that cannot run it is
+    refused with the reason (card T656: macOS keeps the container route)."""
+    value = (choice or ENGINE_AUTO).strip().lower()
+    if value not in INTERPROSCAN_ENGINE_CHOICES:
+        raise ValueError(f"--interproscan-engine takes one of {', '.join(INTERPROSCAN_ENGINE_CHOICES)}, got {choice!r}")
+    if value == ENGINE_NATIVE and (problem := native_platform_problem()) is not None:
+        raise ValueError(f"--interproscan-engine native: {problem}")
+    return value
+
+
+def resolve_install_engine(choice: str | None, previous: Mapping[str, Any] | None = None) -> tuple[str | None, str | None]:
+    """``(execution, container engine)`` ``funsuite setup`` installs InterProScan for, or ``(None, None)`` when nothing can run it.
+
+    ``choice`` is ``--interproscan-engine``: ``native`` (Linux x86_64 only), a container engine (it must answer: nothing is substituted for an
+    engine that was asked for) or ``auto`` (the default). ``auto`` keeps what ``previous`` (the install record) says while it still works, so a
+    plain ``funsuite setup`` never changes an install; else it is native on Linux x86_64 (no engine is needed there: the user's decision of
+    2026-11-02, "no containers. interpro is linux native. just install it") and the first usable container engine elsewhere.
+    """
+    value = validate_engine_choice(choice)
+    if value == ENGINE_NATIVE:
+        return EXECUTION_NATIVE, None
+    if value in INTERPROSCAN_CONTAINER_ENGINES:
+        if (problem := container_engine_problem(value)) is not None:
+            raise ValueError(f"--interproscan-engine {value}: {problem}; {container_engine_remedy(value)}.")
+        return EXECUTION_CONTAINER, value
+    recorded = (previous or {}).get("container_engine")
+    if previous and install_execution(previous) == EXECUTION_NATIVE and native_platform_problem() is None:
+        return EXECUTION_NATIVE, None
+    if recorded in INTERPROSCAN_CONTAINER_ENGINES and container_engine_problem(recorded) is None:
+        return EXECUTION_CONTAINER, str(recorded)
+    if native_platform_problem() is None:
+        return EXECUTION_NATIVE, None
+    engine = detect_container_engine()
+    return (EXECUTION_CONTAINER, engine) if engine else (None, None)
+
+
+def bootstrap_interproscan(reporter: PipelineReporter | None = None, engine_choice: str | None = None) -> Path | None:
     """Install InterProScan :data:`INTERPROSCAN_VERSION` with every free member and the licensed members
     whose copy is installed, into :func:`interproscan_dir` (the module docstring lists what).
 
-    Without a usable container engine nothing is downloaded, the routes that remain are reported and
+    ``engine_choice`` is ``funsuite setup --interproscan-engine`` (:func:`resolve_install_engine`): ``native`` installs no images and pins the
+    member tools of the native conda environments instead (card T656; the environments are created by setup's phase 1, which this reads),
+    without DeepTMHMM2 (card T657); a container engine pulls the images; ``auto`` is native on Linux x86_64. Choosing another execution than the
+    one recorded reinstalls the member tools (the pipeline and the data are kept).
+    Without a usable way to run it nothing is downloaded, the routes that remain are reported and
     ``None`` is returned. A complete install of the same set is left untouched; a data directory or an
     image already present is kept (and its record entry carried over). An install made before card T343
     gets upstream's fixed TreeGrafter script (:func:`_install_treegrafter_fix`, one 5 kB download besides the
@@ -1477,20 +1626,22 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
     """
     target = interproscan_dir()
     previous = interproscan_install_record(target) or {}
-    recorded = previous.get("container_engine")
-    engine = (
-        recorded
-        if recorded in INTERPROSCAN_CONTAINER_ENGINES and container_engine_problem(recorded) is None
-        else detect_container_engine()
-    )
-    if engine is None:
+    execution, engine = resolve_install_engine(engine_choice, previous)
+    if execution is None:
         _announce(reporter, interproscan_no_engine_hint(target))
         return None
+    native = execution == EXECUTION_NATIVE
     licensed = licensed_member_settings()
-    applications = expected_applications(licensed)
-    if not interproscan_install_problems(target, licensed):
-        _announce(reporter, f"InterProScan {INTERPROSCAN_VERSION} already installed in {target} ({len(applications)} members)")
+    applications = install_applications(execution, licensed)
+    switching = bool(previous) and (
+        install_execution(previous) != execution or (not native and previous.get("container_engine") != engine)
+    )
+    if not switching and not interproscan_install_problems(target, licensed, deep=native):
+        how = ", natively, without containers" if native else ""
+        _announce(reporter, f"InterProScan {INTERPROSCAN_VERSION} already installed in {target} ({len(applications)} members{how})")
         return target
+    if native:
+        _announce(reporter, NATIVE_NOTICE)
 
     target.mkdir(parents=True, exist_ok=True)
     _install_interproscan_pipeline(target, reporter)
@@ -1522,13 +1673,21 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
         else:
             archives.append(_install_data_archive(data_dir, archive, version, reporter))
 
-    previous_images = {i.get("image"): i for i in previous.get("images") or [] if isinstance(i, dict)}
     images: list[dict[str, Any]] = []
-    for image in interproscan_images(applications):
-        entry = _pull_interproscan_image(engine, image, target, reporter)
-        if entry["pull_seconds"] is None and image in previous_images:
-            entry["pull_seconds"] = previous_images[image].get("pull_seconds")
-        images.append(entry)
+    native_section: dict[str, Any] | None = None
+    if native:
+        if problems := native_problems(target, applications, signalp="SignalP-Euk" in applications, deep=True):
+            raise RuntimeError(
+                "The native environments of InterProScan are not complete, so nothing was recorded as installed: " + " ".join(problems)
+            )
+        native_section = native_record(applications, signalp="SignalP-Euk" in applications)
+    else:
+        previous_images = {i.get("image"): i for i in previous.get("images") or [] if isinstance(i, dict)}
+        for image in interproscan_images(applications):
+            entry = _pull_interproscan_image(str(engine), image, target, reporter)
+            if entry["pull_seconds"] is None and image in previous_images:
+                entry["pull_seconds"] = previous_images[image].get("pull_seconds")
+            images.append(entry)
 
     config = target / LICENSED_CONFIG
     if licensed:
@@ -1547,22 +1706,29 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None) -> Path | N
         "not_installed": licensed_member_notes(licensed),
         "not_offered": NOT_OFFERED,
         "data_archives": archives,
+        "execution": execution,
         "container_engine": engine,
         "images": images,
+        **({"native": native_section} if native_section is not None else {}),
         "treegrafter_script": treegrafter,
         "installed": datetime.now(timezone.utc).isoformat(),
         "citation": INTERPROSCAN_CITATION,
     }
     (target / INTERPROSCAN_INSTALL_RECORD).write_text(json.dumps(record, indent=2), encoding="utf-8")
 
-    problems = interproscan_install_problems(target, licensed)
+    problems = interproscan_install_problems(target, licensed, deep=native)
     if problems:
         raise RuntimeError(f"InterProScan install in {target} incomplete after setup: " + " ".join(problems))
     size, _files = _tree_size(data_dir)
+    where = (
+        "member tools in the native conda environments (no containers; DeepTMHMM2 not installed: card T657)"
+        if native
+        else f"{len(images)} images in {engine}"
+    )
     _announce(
         reporter,
         f"InterProScan {INTERPROSCAN_VERSION} installed in {target}: {len(applications)} members "
-        f"({', '.join(applications)}), data {size / 1e9:.1f} GB on disk, {len(images)} images in {engine}, "
+        f"({', '.join(applications)}), data {size / 1e9:.1f} GB on disk, {where}, "
         f"TreeGrafter script of upstream's fix (commit {TREEGRAFTER_FIX_COMMIT[:7]}, card T343)",
     )
     return target
@@ -1849,6 +2015,16 @@ def emulation_record(
     }
 
 
+def native_emulation_record() -> dict[str, Any]:
+    """The ``emulated`` facts of a native run (card T656): no image, nothing emulated; the architecture is the host's."""
+    return {
+        "engine_architecture": normalise_architecture(platform.machine()),
+        "image_platforms": {},
+        "emulated": False,
+        "emulated_images": [],
+    }
+
+
 def scheduling_settings(workers: int, overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """How a run is scheduled (T591): ``workers`` parallel tasks (``--max-workers``, the run's CPUs), ``task_cpus`` threads
     for a task (``--cpus``), ``threaded_processes`` the threads of the processes that use them (a share of ``workers`` when below 1; at least one, at most ``workers``) and
@@ -1877,11 +2053,13 @@ def run_config_text(
     trace_file: str | Path,
     executor_memory: int | None,
     process_cpus: Mapping[str, int] | None = None,
+    signalp_bin: str | Path | None = None,
 ) -> str:
     """The Nextflow config FunSuite adds to a run (``-c``): the trace of every task, the
     containers started without a network for Docker and Podman (nothing downloads at run time: a task that
     tried would fail), the executor's memory (:func:`executor_memory_mb`) and ``process_cpus`` (process name: threads,
-    :func:`scheduling_settings`), which a ``withName`` selector gives above the ``dynamic`` label's ``params.cpus``."""
+    :func:`scheduling_settings`), which a ``withName`` selector gives above the ``dynamic`` label's ``params.cpus``. ``signalp_bin`` (a native run
+    with SignalP-Euk, card T656) is the ``bin/`` of the SignalP runtime, which only the SignalP processes put first on their ``PATH``."""
     lines = [
         "// Written by FunSuite-BGC-NP for one InterProScan run (cards T256, T316); passed with -c.",
         "trace {",
@@ -1900,7 +2078,7 @@ def run_config_text(
         lines.append("process {")
         lines += [f"    withName: {_groovy_string(name)} {{ cpus = {int(count)} }}" for name, count in sorted(process_cpus.items())]
         lines.append("}")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n" + (native_config_text(signalp_bin) if engine == ENGINE_NATIVE else "")
 
 
 def sequence_md5(sequence: str) -> str:
@@ -2602,16 +2780,21 @@ def run_interproscan_on_proteins(
     install = find_interproscan()
     assert install is not None  # guaranteed by the caller's prepare_interproscan
     record = interproscan_install_record(install) or {}
-    engine = str(record["container_engine"])
+    execution = install_execution(record)
+    native = execution == EXECUTION_NATIVE
+    engine = run_engine(record)
     nextflow = find_nextflow()
     assert nextflow is not None  # guaranteed by the caller's prepare_interproscan
     engine_memory = engine_memory_bytes(engine)
     executor_memory = executor_memory_mb(engine_memory)
-    images = interproscan_images(apps)
-    emulation = emulation_record(engine, images)
+    images = [] if native else interproscan_images(apps)
+    emulation = native_emulation_record() if native else emulation_record(engine, images)
     trace = out_dir / RUN_TRACE
     run_config = out_dir / RUN_CONFIG
-    run_config.write_text(run_config_text(engine, trace, executor_memory, scheduling_plan["threaded_processes"]), encoding="utf-8")
+    signalp_bin = signalp_env_bin() if native and "SignalP-Euk" in apps else None
+    run_config.write_text(
+        run_config_text(engine, trace, executor_memory, scheduling_plan["threaded_processes"], signalp_bin), encoding="utf-8"
+    )
     for stale in (out_dir / RUN_TSV, out_dir / RUN_JSON, trace):
         stale.unlink(missing_ok=True)
 
@@ -2627,8 +2810,11 @@ def run_interproscan_on_proteins(
             "interpro": INTERPRO_DATA_VERSION,
             "member_data": record.get("member_data"),
             "licensed": {name: licensed[name] for name in licensed if name in apps},
-            "container_engine": engine,
+            # card T656: how the member tools ran: in containers (the engine and the pinned images) or natively (the conda environments)
+            "execution": execution,
+            "container_engine": None if native else engine,
             "images": {image: INTERPROSCAN_IMAGE_DIGESTS.get(image) for image in images},
+            **({"native": record.get("native")} if native else {}),
             "nextflow": nextflow_version(nextflow),
             # The TreeGrafter script the run used (card T326: 6.0.3.0's assigns no PANTHER subfamily) and the upstream
             # commit it comes from (card T343: setup installs upstream's fix, 3c7942b; None for an unknown script).
@@ -2700,18 +2886,24 @@ def run_interproscan_on_proteins(
     )
     log = out_dir / RUN_LOG
     _progress(
-        f"InterProScan {INTERPROSCAN_VERSION} ({engine}) on {len(proteins)} proteins of {sample}: "
+        f"InterProScan {INTERPROSCAN_VERSION} ({'native, no containers' if native else engine}) on {len(proteins)} proteins of {sample}: "
         f"{len(apps)} members ({', '.join(apps)}), GO terms and pathways; log: {log}"
     )
     scheduling = manifest["scheduling"]
-    _progress(
-        f"container engine {engine}: "
-        + (f"{engine_memory // 1024**2} MiB of memory" if engine_memory is not None else "memory not reported")
-        + f", {emulation['engine_architecture'] or 'architecture not reported'}; member images "
-        + {True: "run EMULATED (their platform is not the engine's)", False: "run natively", None: "platform not determined"}[
-            emulation["emulated"]
-        ]
-    )
+    if native:
+        _progress(
+            f"member tools from the native environments ({(record.get('native') or {}).get('environment') or 'not recorded'}), "
+            f"{emulation['engine_architecture'] or 'architecture not reported'}, no container engine, nothing emulated"
+        )
+    else:
+        _progress(
+            f"container engine {engine}: "
+            + (f"{engine_memory // 1024**2} MiB of memory" if engine_memory is not None else "memory not reported")
+            + f", {emulation['engine_architecture'] or 'architecture not reported'}; member images "
+            + {True: "run EMULATED (their platform is not the engine's)", False: "run natively", None: "platform not determined"}[
+                emulation["emulated"]
+            ]
+        )
     if scheduling["executor_memory_floored"]:
         _progress(
             f"the engine's {engine_memory // 1024**2} MiB are below the {LARGEST_TASK_MEMORY_MB} MiB a DeepTMHMM2 task asks "
@@ -2719,17 +2911,20 @@ def run_interproscan_on_proteins(
             "task at a time (recorded as scheduling.executor_memory_floored)"
         )
     started = datetime.now(timezone.utc)
-    with open(log, "a", encoding="utf-8") as handle:
-        handle.write(f"$ {' '.join(cmd)}\n")
-        handle.flush()
-        proc = run_process(
-            cmd,
-            cwd=out_dir,
-            stdout=handle,
-            stderr=subprocess.STDOUT,
-            env=interproscan_run_environment(install, engine),
-            limit=limit,
-        )
+    try:
+        with open(log, "a", encoding="utf-8") as handle:
+            handle.write(f"$ {' '.join(cmd)}\n")
+            handle.flush()
+            proc = run_process(
+                cmd,
+                cwd=out_dir,
+                stdout=handle,
+                stderr=subprocess.STDOUT,
+                env=interproscan_run_environment(install, engine, scratch=out_dir),
+                limit=limit,
+            )
+    finally:
+        remove_native_scratch(out_dir)
     finished = datetime.now(timezone.utc)
     manifest["runs"].append(
         {

@@ -1,0 +1,16 @@
+# The runtime of SignalP 6 (fast) for InterProScan 6.0.3.0 WITHOUT containers (T656; see interproscan_native.yaml): the pip lines of the SignalP image
+# (pipeline/modules/signalp/Dockerfile: python:3.7-slim, torch~=1.13.1, numpy~=1.21.6, matplotlib~=3.5.3, tqdm~=4.67.1). The SignalP program is NOT here: it is the
+# user's own DTU-licensed copy (decision 40), which the module copies into its task directory and runs as `python -m signalp.predict`. The run's Nextflow config
+# puts this environment's bin/ first on the PATH of the SignalP processes only (a `beforeScript`), reached through FUNSUITE_INTERPROSCAN_SIGNALP_ENV (the prefix).
+# `funsuite setup` creates it only for a native install whose SignalP 6 copy is installed. Not a rule environment and a spec WITHOUT the funsuite package.
+# Python 3.8, not the image's 3.7: conda-forge builds no PyTorch 1.13.1 for 3.7 (its builds are py38 to py311); the torch, numpy, matplotlib and tqdm versions are the
+# image's, and the CPU build is the one the image runs on a host with no GPU. Linux x86_64 only.
+name: funsuite-interproscan-signalp
+channels:
+  - conda-forge
+dependencies:
+  - python=3.8
+  - pytorch=1.13.1=cpu*
+  - numpy=1.21.6
+  - matplotlib-base=3.5.3
+  - tqdm=4.67.1

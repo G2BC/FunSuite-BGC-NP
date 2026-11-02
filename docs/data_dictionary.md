@@ -85,13 +85,13 @@ No consolidated report field holds them:
 | `interproscan.tsv` | InterProScan 6's TSV (15 columns, no header): protein, MD5, length, analysis (the member as InterProScan names it: `Pfam`, `PROSITE patterns`, `SignalP`, `DeepTMHMM2` ...), signature accession and description, start, stop (1-based inclusive), score, status/source, date, InterPro accession and description, GO terms (`--goterms`) and pathways (`--pathways`). |
 | `interproscan.json` | InterProScan 6's JSON of the same matches (locations, representative flags, sites, signature library releases). |
 | `interproscan_trace.txt` | Nextflow's trace of every task, raw (`realtime` in ms, `peak_rss` in bytes). |
-| `funsuite_run.config` | The Nextflow config FunSuite added: the trace, `--network none` for Docker/Podman containers, the executor's memory. |
+| `funsuite_run.config` | The Nextflow config FunSuite added: the trace, `--network none` for Docker/Podman containers, the executor's memory; for a native run (T656) a `beforeScript` that gives the SignalP processes their runtime, and no container setting. |
 | `<sample>_interproscan_run.json` | The record below. |
 
 The record (`interproscan.load_interproscan_run`): `tool` (`interproscan`), `method` (`upstream:interproscan@6.0.3.0`),
 `citation`; `tool_version` (`interproscan` release, `interproscan_commit`, `interproscan_install` (provenance, §0b),
 `interpro` data release, `member_data` (each member's data release), `licensed` (the licensed members' settings),
-`container_engine`, `images` (image → pinned digest), `nextflow`, `treegrafter_script_sha256` (since T326: the sha256 of the
+`execution` (since T656: `native` for a run without containers, `container` otherwise; absent in a record from before it: a container run), `container_engine` (`null` for a native run), `images` (image → pinned digest; `{}` for a native run), `native` (a native run only: a copy of the install's `native` section of `funsuite_install.json`: `table_version`, `environment` and `signalp_environment` (prefixes), each tool's `version` (as pinned), `origin`, `dockerfile` and `found` (the version it stated at setup), `not_installed` (DeepTMHMM2 and why, card T657) and `notice`; `docs/bgc_annotate.md` §12.13), `nextflow`, `treegrafter_script_sha256` (since T326: the sha256 of the
 install's `pipeline/bin/treegrafter.py`, the script of PANTHER's TreeGrafter step; `null` when it cannot be read) and
 `treegrafter_script_commit` (since T343: the upstream commit of that script, `3c7942bd…` for the fix `funsuite setup`
 installs, `f3dd58b0…` (the release's tag) for the release's own script, `null` for any other)); `sample`, `input`; `scope` (BGC Annotate's runs only:
@@ -108,7 +108,7 @@ that budget anyway; `null` when the memory is not reported), `engine_memory_requ
 DeepTMHMM2, `bgc_annotate.deeptmhmm2_min_engine_memory_mb`; `null` without it), `engine_architecture` (`amd64`, `arm64`; `null` for
 Apptainer, Singularity or an unreadable value), `image_platforms` (each member image's `linux/amd64`; `null` when not reported),
 `emulated` (`true` when an image's architecture is not the engine's, as the amd64 images on Docker Desktop's arm64 VM of Apple silicon;
-`false` when every image matches; `null` when it cannot be told) and `emulated_images`; a record from before T482 has none of them:
+`false` when every image matches, and for a native run, which has no image: `image_platforms` is `{}`, `engine_architecture` the host's, `engine_memory_bytes`, `executor_memory_mb` and `container_network` `null`; `null` when it cannot be told) and `emulated_images`; a record from before T482 has none of them:
 not recorded, neither emulated nor native); `runs` (the command, exit status, start, end, seconds, logs, trace);
 `results` (`tsv`, `json`, `tsv_sha256`, `tsv_bytes`, `json_bytes`, `rows`, `proteins_with_matches`, `rows_by_analysis`,
 `rows_with_go_terms`, `rows_with_pathways`, `tasks_by_label`: per member label of the pipeline, its tasks, completed
