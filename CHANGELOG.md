@@ -2,6 +2,17 @@
 
 All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is the git tag `vX.Y.Z` and the GitHub release "FunSuite-BGC-NP vX.Y.Z", with the source archive `FunSuite-BGC-NP-vX.Y.Z.zip` and its SHA-256.
 
+## [Unreleased]
+
+### Changed
+
+- The Starbase batch (`scripts/starbase_batch/`) runs on Linux and can run several Starships at a time (T659):
+  - `run_batch.sh` is a bash script (macOS `/bin/bash` 3.2 and Linux bash 5) and finds conda through `$CONDA_EXE`, `PATH` or `$HOME/miniforge3`.
+  - `--workers N` starts N FunSuite servers on consecutive ports and runs one Starship on each at the same time, from one queue, with `--cpus` threads each. The default, 1, is the v0.1.0 behaviour.
+  - The container engine is waited for only where InterProScan's install record names docker or podman; on Linux, where InterProScan runs natively, none is checked.
+  - The pre-flight also refuses a `TMPDIR` (or `/tmp`) with under 5 GB free, and on Linux raises the soft open files limit.
+  - The environment record describes a Linux host (operating system, glibc, CPU, memory, disks, limits) without calling docker, `sw_vers` or `sysctl`. `ENVIRONMENT.md` is now `ENVIRONMENT-macos-arm64.md`, and the Linux record is `ENVIRONMENT-linux-x86_64.md`.
+
 ## [0.1.0] - 2026-11-01
 
 This is the first formal release. It is the version run on the 368 curated Starbase Starships for the Mycology Nordics 2026 poster (`scripts/starbase_batch/`).

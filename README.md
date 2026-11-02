@@ -17,8 +17,9 @@ pipeline stage; a stage contains modular tools that can run in order.
 lists what each release holds; v0.1.0 (2026-11-01) is the first.
 
 **Batch runs.** `scripts/starbase_batch/` runs the pipeline over the 368 curated Starbase
-Starships, one at a time, through the web job API. Its `README.md` gives the goal, the data,
-the settings, the Mac environment and the tool versions, and the exact commands.
+Starships through the web job API: one at a time on a Mac, or several at once on a Linux
+workstation (`--workers`). Its `README.md` gives the goal, the data, the settings, the
+environment records and the tool versions, and the exact commands for both.
 
 The repository is organized around:
 
@@ -174,7 +175,7 @@ FunSuite-BGC-NP/
 │       ├── bioactivity_properties.py  # Bioactivity & Properties: PIKAChU molecular weight; other fields null (not_computed)
 │       └── step_reports.py            # Which report Chemical Classification and Bioactivity & Properties read and the usage error for a missing or unreadable one (T136)
 ├── scripts/
-│   └── starbase_batch/         # The batch over the 368 curated Starbase Starships: run_batch.sh, batch_driver.py, README.md, ENVIRONMENT.md
+│   └── starbase_batch/         # The batch over the 368 curated Starbase Starships: run_batch.sh (bash), batch_driver.py (--workers), README.md, ENVIRONMENT-macos-arm64.md, ENVIRONMENT-linux-x86_64.md (written on the Linux host)
 ├── tests/
 │   ├── conftest.py             # Test tiers: unit (default), heuristic, integration; clears the host's FUNSUITE_* variables for the unit tier
 │   ├── test_host_environment.py # Pins that clearing (hostile values, prefix, scan of the variables src/ reads)
