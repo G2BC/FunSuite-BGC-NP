@@ -11,10 +11,12 @@ Step 0 (Gene Prediction) for sequences that carry no gene models. Each step is a
 pipeline stage; a stage contains modular tools that can run in order.
 
 **Releases.** Versions follow [Semantic Versioning](https://semver.org): a release is the git tag
-`vX.Y.Z`, published on GitHub as "FunSuite-BGC-NP vX.Y.Z" with the source archive
-`FunSuite-BGC-NP-vX.Y.Z.zip` and its SHA-256. The version is `pyproject.toml`'s and
-`funsuite_bgc_np.__version__`, and every run records it with its commit. `CHANGELOG.md`
-lists what each release holds; v0.1.0 (2026-11-01) is the first.
+`vX.Y.Z`, published on GitHub as "FunSuite-BGC-NP vX.Y.Z (<platform>)" with the source archive
+`FunSuite-BGC-NP-vX.Y.Z-<os>-<arch>.zip` and its SHA-256. The platform names the one machine the
+release was set up and tested on, whose record is `scripts/starbase_batch/ENVIRONMENT-<os>-<arch>.md`:
+v0.1.0 (2026-11-01) is `macos-arm64` (an Apple M5 Mac), and Linux releases are `linux-x86_64`. The
+version is `pyproject.toml`'s and `funsuite_bgc_np.__version__`, and every run records it with its
+commit. `CHANGELOG.md` lists what each release holds.
 
 **Batch runs.** `scripts/starbase_batch/` runs the pipeline over the 368 curated Starbase
 Starships through the web job API: one at a time on a Mac, or several at once on a Linux

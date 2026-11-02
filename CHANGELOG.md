@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is the git tag `vX.Y.Z` and the GitHub release "FunSuite-BGC-NP vX.Y.Z", with the source archive `FunSuite-BGC-NP-vX.Y.Z.zip` and its SHA-256.
+All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is the git tag `vX.Y.Z` and the GitHub release "FunSuite-BGC-NP vX.Y.Z (<platform>)", with the source archive `FunSuite-BGC-NP-vX.Y.Z-<os>-<arch>.zip` and its SHA-256. The platform is the one machine the release was set up and tested on, recorded in `scripts/starbase_batch/ENVIRONMENT-<os>-<arch>.md`.
 
 ## [Unreleased]
 
@@ -22,7 +22,9 @@ All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep
   - The pre-flight also refuses a `TMPDIR` (or `/tmp`) with under 5 GB free, and on Linux raises the soft open files limit.
   - The environment record describes a Linux host (operating system, glibc, CPU, memory, disks, limits) without calling docker, `sw_vers` or `sysctl`. `ENVIRONMENT.md` is now `ENVIRONMENT-macos-arm64.md`, and the Linux record is `ENVIRONMENT-linux-x86_64.md`.
 
-## [0.1.0] - 2026-11-01
+## [0.1.0] - 2026-11-01 (macOS arm64)
+
+Set up and tested on macOS 27.2, Apple M5, 32 GiB, with InterProScan in Docker (OrbStack); the asset was renamed `FunSuite-BGC-NP-v0.1.0-macos-arm64.zip` on 2026-11-02 (same bytes, SHA-256 `19d05821b518c0eb0153e594316f957a073e42b4df87d347b10c1ba3f13990a1`).
 
 This is the first formal release. It is the version run on the 368 curated Starbase Starships for the Mycology Nordics 2026 poster (`scripts/starbase_batch/`).
 
