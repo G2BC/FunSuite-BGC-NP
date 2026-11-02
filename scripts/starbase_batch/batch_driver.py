@@ -825,7 +825,9 @@ class Worker:
 
 
 def read_plan(args: argparse.Namespace) -> list[tuple[str, Path | None, int]]:
-    """(sample, genome or None, sequence length) for every listed id, the shortest first: a problem shows early, the longest run last."""
+    """(sample, genome or None, sequence length) for every listed id, the shortest first: a problem shows early, the longest run last.
+    With ``--longest-first`` the longest come first: with several workers the long Starships then do not run together at the end
+    while the other workers wait (the time to finish is shorter)."""
     ids = [line.strip() for line in args.ids.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
     unknown = [i for i in args.only or [] if i not in ids]
     if unknown:  # a stray word (an unquoted comment in zsh) must never become a failed Starship
@@ -835,6 +837,8 @@ def read_plan(args: argparse.Namespace) -> list[tuple[str, Path | None, int]]:
         for row in csv.DictReader(handle, delimiter="\t"):
             manifest[row["accession"]] = (args.export / row["path"], int(row["sequence_length"] or 0))
     plan = [(i, manifest[i][0] if i in manifest else None, manifest.get(i, (None, 0))[1]) for i in dict.fromkeys(ids)]
+    if getattr(args, "longest_first", False):
+        return sorted(plan, key=lambda item: (-item[2], item[0]))
     return sorted(plan, key=lambda item: (item[2], item[0]))
 
 
@@ -917,6 +921,8 @@ def main() -> int:
     parser.add_argument("--ids", type=Path, default=HERE / "curated_ids.txt", help="one accession a line (default: curated_ids.txt beside this script)")
     parser.add_argument("--port", type=int, default=8710, help="the first server's port; worker N uses this port + N - 1")
     parser.add_argument("--workers", type=int, default=1, help="Starships run at the same time, each on a server of its own (default: 1, one at a time)")
+    parser.add_argument("--longest-first", action="store_true",
+                        help="run the longest Starships first (default: the shortest first); with several --workers the batch then ends sooner")
     parser.add_argument("--cpus", type=int, help="CPUs per Starship (default: every CPU, divided by --workers)")
     parser.add_argument("--max-hours", type=float, default=12.0, help="a Starship still running after this is cancelled and recorded as failed")
     parser.add_argument("--retry-failed", action="store_true", help="run the Starships recorded as failed again")
@@ -975,7 +981,7 @@ def main() -> int:
             batch.record(sample, "completed", detail="found complete in results/ (no earlier record)")
         batch.plan, batch.todo = plan, todo
         total_bp = sum(length for _s, _g, length in todo)
-        batch.log(f"{len(plan)} Starships listed; {len(todo)} to run now ({total_bp / 1e6:.1f} Mb), the shortest first"
+        batch.log(f"{len(plan)} Starships listed; {len(todo)} to run now ({total_bp / 1e6:.1f} Mb), the {'longest' if args.longest_first else 'shortest'} first"
                   + (f", {batch.workers_n} at a time" if batch.workers_n > 1 else ""))
     except BaseException as error:
         for worker in workers:

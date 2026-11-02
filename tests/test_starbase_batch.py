@@ -696,3 +696,18 @@ def test_run_batch_without_conda_says_where_it_looked_and_runs_nothing(launcher)
     done, conda_calls, python_args = launcher(where="nowhere")
     assert done.returncode == 1 and python_args == [] and conda_calls == []
     assert "conda was not found: set CONDA_EXE, put conda on PATH or install Miniforge in" in done.stderr
+
+
+@pytest.mark.parametrize("longest_first, expected", [(False, ["SSB2", "SSB3", "SSB1"]), (True, ["SSB1", "SSB3", "SSB2"])])
+def test_the_queue_runs_the_shortest_first_or_with_longest_first_the_longest(tmp_path, longest_first, expected):
+    import argparse
+
+    ids = tmp_path / "ids.txt"
+    ids.write_text("SSB1\nSSB2\nSSB3\n", encoding="utf-8")
+    export = tmp_path / "export"
+    export.mkdir()
+    (export / "MANIFEST.tsv").write_text(
+        "accession\tpath\tsequence_length\nSSB1\tg/1.gbk\t300\nSSB2\tg/2.gbk\t100\nSSB3\tg/3.gbk\t200\n", encoding="utf-8"
+    )
+    args = argparse.Namespace(ids=ids, export=export, only=None, longest_first=longest_first)
+    assert [sample for sample, _genome, _length in _load().read_plan(args)] == expected

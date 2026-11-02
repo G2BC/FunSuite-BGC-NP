@@ -144,7 +144,7 @@ The same scripts run on the EBC workstation (Ubuntu 22.04, 2 x Xeon Gold 6126, 4
 | FunSuite servers | One, on 127.0.0.1:8710 | One for each worker, on 127.0.0.1:8710 to 8713, each with its own folders under `uploads/` and `server_cwd/` and its own log in `logs/` |
 | Environment record | `ENVIRONMENT-macos-arm64.md` | `ENVIRONMENT-linux-x86_64.md`: the operating system, kernel, glibc, CPU and AVX-512, memory, load, the free space of the batch folder and of `TMPDIR`, the open files limit, how InterProScan runs, conda and the FunSuite commit |
 
-The workers take Starships from one queue, the shortest first, and each worker runs one Starship at a time. `--cpus` is the threads of each Starship, not of the batch. A worker's server that stops fails only the Starship it was running and is started again; the other workers go on. The state files (`status.tsv`, `summary.tsv`, `failed.tsv`) are written one at a time and every Starship is recorded the moment it ends; `summary.tsv` shows a Starship that is running as `running`. The time-left estimate in the log divides the work left by the workers.
+The workers take Starships from one queue, the shortest first (with `--longest-first`, the longest first: then the long Starships do not run together at the end while the other workers wait, so the batch ends sooner; the EBC command uses it), and each worker runs one Starship at a time. `--cpus` is the threads of each Starship, not of the batch. A worker's server that stops fails only the Starship it was running and is started again; the other workers go on. The state files (`status.tsv`, `summary.tsv`, `failed.tsv`) are written one at a time and every Starship is recorded the moment it ends; `summary.tsv` shows a Starship that is running as `running`. The time-left estimate in the log divides the work left by the workers.
 
 The servers listen on 127.0.0.1 only, but the FunSuite server has no authentication and the workstation has other users logged in: any of them can reach those ports while the batch runs.
 
@@ -167,7 +167,7 @@ Then start the whole batch in the background and follow its log (`--workers 4` s
 
 ```bash
 mkdir -p /mnt/sda/vogan_lab/alexander/funsuite-batch
-nohup scripts/starbase_batch/run_batch.sh --workers 4 --cpus 8 --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated > /mnt/sda/vogan_lab/alexander/funsuite-batch/batch.out 2>&1 &
+nohup scripts/starbase_batch/run_batch.sh --workers 4 --cpus 8 --longest-first --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated > /mnt/sda/vogan_lab/alexander/funsuite-batch/batch.out 2>&1 &
 tail -f /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated/logs/driver.log
 ```
 
