@@ -276,11 +276,12 @@ def file_records(root: Path, files: list[str]) -> list[dict[str, Any]]:
 
 
 def licence_files(root: Path) -> list[str]:
-    """Licence files next to the package (top level, a name with ``licen``), sorted."""
+    """Licence files next to the package (top level, a name with ``licen``), sorted. FunSuite's own manifest
+    (``funsuite_licensed_manifest.json``, which a copy installed by setup holds) is no licence file."""
     return sorted(
         child.name
         for child in root.iterdir()
-        if child.is_file() and "licen" in child.name.lower() and not _excluded(child.name)
+        if child.is_file() and "licen" in child.name.lower() and not _excluded(child.name) and child.name != MANIFEST_NAME
     )
 
 
