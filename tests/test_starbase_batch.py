@@ -16,6 +16,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from collections import namedtuple
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -69,13 +70,18 @@ def _handler(batch, state, worker):
                     state["active"].add(sample)
                     state["max_active"] = max(state["max_active"], len(state["active"]))
                 if sample in state["barrier_samples"]:
-                    state["barrier"].wait()  # the other Starship is running too, or the test fails after 10 s
+                    try:
+                        state["barrier"].wait()  # the other Starship is running too
+                    except threading.BrokenBarrierError:  # the other never came: the fixture fails the test, it never hangs
+                        state["broken_barrier"].append(sample)
                 if state.get("stop_during") == sample:
                     (batch.dir / "STOP").write_text("")
                 if state.get("interrupt_during") == sample:
                     signal.raise_signal(signal.SIGINT)
                 if behaviour == "server_dies":
                     threading.Thread(target=worker.crash).start()
+            if behaviour == "hang" and time.monotonic() - job["since"] > state["hang_limit_s"]:  # no cancel came: fail, never hang the run
+                return self.send(200, {"status": "failed", "job": {"error_message": "stand-in: a hanging job was never cancelled"}})
             if behaviour in ("hang", "server_dies") or job["polls"] < 2:
                 return self.send(200, {"status": "running", "job": {}})
             with state["lock"]:
@@ -101,7 +107,7 @@ def _handler(batch, state, worker):
                     return self.send(400, {"error": "Step 0 input guard: two records in one file"})
                 with state["lock"]:
                     job_id = f"job-{len(state['jobs']) + 1}"
-                    state["jobs"][job_id] = {"sample": data["sample_name"], "polls": 0}
+                    state["jobs"][job_id] = {"sample": data["sample_name"], "polls": 0, "since": time.monotonic()}
                     state["started"].append(data["sample_name"])
                 return self.send(200, {"job_id": job_id})
             if self.path == "/api/pipeline/stop":
@@ -129,7 +135,7 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
     state: dict = {
         "jobs": {}, "started": [], "behaviour": dict(BEHAVIOUR), "lock": threading.Lock(), "active": set(), "max_active": 0, "cancelled": [],
-        "barrier_samples": set(), "barrier": threading.Barrier(2, timeout=10), "server_starts": 0, "server_stops": 0, "engine": "native", "engine_probes": [],
+        "barrier_samples": set(), "barrier": threading.Barrier(2, timeout=60), "broken_barrier": [], "hang_limit_s": 120, "server_starts": 0, "server_stops": 0, "engine": "native", "engine_probes": [],
         "free_gb": {},  # a path -> the GB the stand-in disk says are free there
     }
     handlers = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
@@ -194,6 +200,9 @@ def run(tmp_path, monkeypatch):
             signal.signal(signal.SIGTERM, handlers[1])
 
     yield go, state, batch_dir
+    # A loaded machine (a 2-core CI runner, a Mac running a batch) made a worker come late once: the barrier then broke and a
+    # hanging job, which only a Ctrl-C ends, kept the whole test run waiting for hours. Both now end the test with a message.
+    assert not state["broken_barrier"], f"the two workers did not run at once within 60 s: {state['broken_barrier']}"
 
 
 def _table(path: Path) -> dict[str, dict[str, str]]:
