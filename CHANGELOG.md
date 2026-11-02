@@ -2,6 +2,17 @@
 
 All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is the git tag `vX.Y.Z` and the GitHub release "FunSuite-BGC-NP vX.Y.Z", with the source archive `FunSuite-BGC-NP-vX.Y.Z.zip` and its SHA-256.
 
+## [Unreleased]
+
+### Setup
+
+- **InterProScan 6 runs without containers on Linux x86_64 (T656).** `funsuite setup` installs the member tools of InterProScan 6.0.3.0 natively by default on Linux x86_64, with no Docker, Podman or Apptainer, at the versions of upstream's own Dockerfiles:
+  - They live in the conda environments `funsuite-interproscan-native` (HMMER 3.3, HMMER 2.3.2, EPA-ng, BLAST+ `rpsblast`, pftools, Python 3.12, OpenJDK 17 and the files the images download, pinned by size and sha256) and `funsuite-interproscan-signalp` (the runtime of your SignalP 6 copy).
+  - The same pipeline clone runs with no `-profile`; the run's Nextflow home and temporary directory stay inside the run, never in `HOME` or `/tmp`.
+  - `funsuite setup --interproscan-engine {auto,native,docker,podman,apptainer,singularity}` chooses; macOS keeps the container route and refuses `native`.
+  - A native install does not include DeepTMHMM2 (T657): run BGC Annotate with `--no-deeptmhmm2`.
+  - The install record and every run record say `execution: native`.
+
 ## [0.1.0] - 2026-11-01
 
 This is the first formal release. It is the version run on the 368 curated Starbase Starships for the Mycology Nordics 2026 poster (`scripts/starbase_batch/`).

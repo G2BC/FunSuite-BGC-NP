@@ -1,0 +1,47 @@
+# The member tools of InterProScan 6.0.3.0 WITHOUT containers (T656, the user's decision of 2026-11-02 for the EBC workstation: "no containers. interpro is
+# linux native. just install it"). Linux x86_64 only: cath-resolve-hits, RpsbProc, fingerPRINTScan, sfld_postprocess and the programs bundled in idrpred are
+# Linux x86-64 executables. InterProScan 6's documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's: the SAME pipeline
+# clone runs with no `-profile <engine>`, Nextflow runs each process's script on the host, and the script finds its tool by name on PATH, which
+# `funsuite interproscan` / BGC Annotate's `interproscan_ingest` lead with this environment's bin/ (reached through FUNSUITE_INTERPROSCAN_NATIVE_ENV, the prefix).
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools interproscan` creates it for a native install (the default on Linux x86_64;
+# `--interproscan-engine`), runs interproscan_native.post-deploy.sh inside it and stores the variable. By hand:
+#   conda env create -f workflow/envs/interproscan_native.yaml
+#   sh workflow/envs/interproscan_native.post-deploy.sh      # inside the activated environment
+#   export FUNSUITE_INTERPROSCAN_NATIVE_ENV="$(conda env list | awk '$1=="funsuite-interproscan-native"{print $NF}')"
+#
+# Why these pins: each is the version of upstream's own Dockerfile (pipeline/modules/<member>/Dockerfile and pipeline/docker/groovy.Dockerfile at tag 6.0.3.0,
+# read 2026-11-02); src/funsuite_bgc_np/interproscan_native.py (NATIVE_TOOLS) is the table, and tests/test_interproscan_native.py keeps this file equal to it.
+# - hmmer==3.3 (the hmmer image builds HMMER 3.3 from source; `=3.3` would solve to 3.3.2), hmmer2=2.3.2 (the smart image's `hmmpfam`, built with threads: bioconda's
+#   build is threaded and installs it as hmmpfam2, which the post-deploy script also names hmmpfam), epa-ng=0.3.8 and biopython=1.83 (the panther image),
+#   blast=2.15.0 (the cdd image takes `rpsblast` from NCBI's 2.15.0 build), pftools=3.2.12 (the pftools image copies pfsearchV3 and pfscanV3 out of sibswiss/pftools;
+#   bioconda's package also pulls R and pins perl 5.32.1, which ps_scan.pl and ass3_single_threaded.pl run on), python=3.12 (the idrpred image's Python; the panther
+#   and cath images' python3 is Ubuntu 24.04's 3.12), openjdk=17 (the groovy image's JDK 17).
+# - what the images apt-installed: zip and unzip (the smart image), procps (Nextflow's `ps`), libdw1 and libgomp1 (the cdd image: RpsbProc links them: elfutils, libgomp).
+# - make and gcc 13 build ncoils 2.2.1 with its own Makefile exactly as the ncoils image does (Ubuntu 24.04's gcc is 13: gcc 14 and later refuse the
+#   implicit function declarations of its sources); setuptools, wheel and pip install idrpred 1.0.3 without build isolation.
+# - not here: DeepTMHMM2 (card T657), Phobius (licensed, card T306), TMbed and InterPro-N (not offered), esl-translate (nucleotide input only). The SignalP 6 runtime
+#   is interproscan_signalp.yaml.
+name: funsuite-interproscan-native
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  - hmmer==3.3
+  - hmmer2=2.3.2
+  - epa-ng=0.3.8
+  - blast=2.15.0
+  - pftools=3.2.12
+  - biopython=1.83
+  - perl
+  - openjdk=17
+  - procps-ng
+  - elfutils
+  - libgomp
+  - zip
+  - unzip
+  - make
+  - gcc_linux-64=13
+  - setuptools
+  - wheel
+  - pip

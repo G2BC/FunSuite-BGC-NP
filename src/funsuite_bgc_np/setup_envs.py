@@ -71,6 +71,14 @@ from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
+from .interproscan_native import (
+    NATIVE_ENV_FILE,
+    NATIVE_ENV_NAME,
+    NATIVE_ENV_VAR,
+    SIGNALP_ENV_FILE,
+    SIGNALP_ENV_NAME,
+    SIGNALP_ENV_VAR,
+)
 from .gene_prediction.annevo import ANNEVO_ENV_FILE, ANNEVO_ENV_NAME, ANNEVO_ENV_VAR
 from .gene_prediction.geneml import GENEML_ENV_FILE, GENEML_ENV_NAME, GENEML_ENV_VAR
 from .gene_prediction.helixer import HELIXER_ENV_FILE, HELIXER_ENV_NAME, HELIXER_ENV_VAR
@@ -137,6 +145,9 @@ class CondaEnvSpec:
     #: The runtime of a licensed tool installed from the user's own copy (decision 40): created only when
     #: that copy is installed, so its variable is not missing where the tool is not installed.
     licensed: bool = False
+    #: The member tools of InterProScan 6 run WITHOUT containers (card T656; Linux x86_64 only): created only when the install is native (``funsuite setup
+    #: --interproscan-engine``), so its variable is not missing where the install runs in containers.
+    native_only: bool = False
 
     @property
     def path(self) -> Path:
@@ -376,6 +387,29 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=EVM_ENV_VAR,
     ),
+    # The member tools of InterProScan 6.0.3.0 without containers (T656, the user's decision of 2026-11-02 for the EBC workstation): HMMER 3.3, HMMER 2.3.2,
+    # EPA-ng, BLAST+ rpsblast 2.15.0, pftools 3.2.12, Python 3.12, OpenJDK 17 ... from conda, and the files upstream's Dockerfiles download (cath-resolve-hits,
+    # RpsbProc, fingerPRINTScan, sfld_postprocess, ncoils, idrpred, Apache Groovy 4.0.27), pinned by interproscan_native.post-deploy.sh. Created only for a native
+    # install, on Linux x86_64 (several of those files are Linux x86-64 executables).
+    CondaEnvSpec(
+        "interproscan_native",
+        NATIVE_ENV_FILE,
+        NATIVE_ENV_NAME,
+        carries_funsuite=False,
+        variable=NATIVE_ENV_VAR,
+        native_only=True,
+    ),
+    # The runtime of SignalP 6 (fast) for the native install: the pip lines of the SignalP image (torch 1.13.1, numpy 1.21.6, matplotlib 3.5.3, tqdm 4.67.1) on
+    # Python 3.8, from conda-forge. The SignalP program itself is the user's own licensed copy (decision 40) and is never in it. Created only for a native
+    # install whose SignalP copy is installed.
+    CondaEnvSpec(
+        "interproscan_signalp",
+        SIGNALP_ENV_FILE,
+        SIGNALP_ENV_NAME,
+        carries_funsuite=False,
+        variable=SIGNALP_ENV_VAR,
+        native_only=True,
+    ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
     # pytorch-lightning 2.4.0, which the DeepLoc 2.1 batch driver imports upstream's DeepLoc2.deeploc2 in.
     # Every package has an osx-arm64 build, so no Rosetta. Licensed: created only when the copy is installed.
@@ -462,11 +496,12 @@ def missing_env_variables(environ: Mapping[str, str] | None = None) -> dict[str,
     ``not_stored``: nothing stored them here, so setup has not run in this environment. Every
     tool that needs one fails its pre-flight (nothing is looked up elsewhere). The variable of a licensed
     tool's environment (``CondaEnvSpec.licensed``, decision 40) is listed only when it was stored: setup
-    creates that environment only for a user who installed their own copy of the tool.
+    creates that environment only for a user who installed their own copy of the tool; so are the variables of the
+    environments of a native InterProScan install (``CondaEnvSpec.native_only``, T656), created only for that install.
     """
     env = os.environ if environ is None else environ
     stored = conda_stored_variables()
-    licensed = {spec.variable for spec in TOOL_ENV_SPECS if spec.licensed}
+    licensed = {spec.variable for spec in TOOL_ENV_SPECS if spec.licensed or spec.native_only}
     missing: dict[str, list[str]] = {"stored_not_set": [], "not_stored": []}
     for name in managed_variables():
         if not env.get(name):
