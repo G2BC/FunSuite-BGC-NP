@@ -436,6 +436,13 @@ class TestPreflight:
         status = an.check_annevo_health()
         assert status["ready"] is False and len(status["errors"]) == 1 and "torch 9.9.9" in status["errors"][0] and "2.1.0 is pinned" in status["errors"][0]
 
+    def test_a_post_release_of_the_pinned_torch_is_the_pinned_release(self, monkeypatch):
+        """T658: conda-forge's linux-64 pytorch 2.1.0 (build 3) reports 2.1.0.post3 where the macOS build 0 says 2.1.0: the environment is the pinned one."""
+        assert an.same_release("2.1.0", "2.1.0") and an.same_release("2.1.0.post3", "2.1.0") and an.same_release("2.1.0.post12", "2.1.0")
+        assert not an.same_release("2.1.1", "2.1.0") and not an.same_release("2.1.0.dev1", "2.1.0") and not an.same_release("2.1.0.post", "2.1.0")
+        assert not an.same_release("2.1.00", "2.1.0") and not an.same_release("2.1.0rc1", "2.1.0") and not an.same_release(None, "2.1.0") and not an.same_release("12.1.0.post3", "2.1.0")
+
+
     def test_a_deleted_model_fails_the_preflight_with_the_setup_command(self, monkeypatch, tmp_path, installer):
         root, _downloads, _files = installer
         an.bootstrap_annevo(target_dir=root)

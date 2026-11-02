@@ -153,6 +153,40 @@ class TestTheRegistries:
         assert yaml.safe_load(spec.path.read_text(encoding="utf-8"))["name"] == "funsuite-helixer"
         assert (hx.HELIXER_ENV_VAR, hx.HELIXER_ENV_FILE, hx.HELIXER_ENV_NAME) == ("FUNSUITE_HELIXER_ENV", "workflow/envs/helixer.yaml", "funsuite-helixer")
 
+    def test_it_is_created_from_the_linux_spec_on_linux_only(self):
+        """T658: rust 1.99.1 and hdf5 1.12.1 cannot share an environment on linux-64, so Linux takes ``helixer_linux.yaml``: the same pins but for rust and for matplotlib's Qt-free build."""
+        base = next(spec for spec in setup_envs.TOOL_ENV_SPECS if spec.key == "helixer")
+        linux, macos = setup_envs.for_host(base, "linux"), setup_envs.for_host(base, "darwin")
+        assert linux.file == hx.HELIXER_LINUX_ENV_FILE == "workflow/envs/helixer_linux.yaml" and macos.file == hx.HELIXER_ENV_FILE
+        assert macos.post_deploy == ENVS / "helixer.post-deploy.sh" and linux.post_deploy == ENVS / "helixer_linux.post-deploy.sh"
+        shared = yaml.safe_load((ENVS / "helixer.yaml").read_text(encoding="utf-8"))
+        twin = yaml.safe_load((ENVS / "helixer_linux.yaml").read_text(encoding="utf-8"))
+        assert {k: v for k, v in twin.items() if k != "dependencies"} == {k: v for k, v in shared.items() if k != "dependencies"}
+        assert [d for d in twin["dependencies"] if d not in shared["dependencies"]] == ["matplotlib-base=3.10.1", "rust=1.77.2"]
+        assert [d for d in shared["dependencies"] if d not in twin["dependencies"]] == ["matplotlib=3.10.1", "rust=1.99.1"]
+        assert {n: v for n, v in _conda_pins(ENVS / "helixer_linux.yaml").items() if n not in ("rust", "matplotlib-base")} == {
+            n: v for n, v in _conda_pins(ENVS / "helixer.yaml").items() if n not in ("rust", "matplotlib")
+        }
+        assert TOOL_ENVS["helixer"].file == (hx.HELIXER_LINUX_ENV_FILE if sys.platform.startswith("linux") else hx.HELIXER_ENV_FILE)
+
+    def test_the_linux_post_deploy_script_is_the_shared_one_with_its_own_cargo_lock_and_a_private_hdf5_root(self):
+        """The twin script is the shared one but for the lock it builds with (version 3: cargo 1.77 cannot read 4; the same crates; its own pinned sha256) and the HDF5 root
+        it builds against (conda-forge's linux HDF5 has the Direct VFD, which hdf5-sys 0.8.1 cannot compile against)."""
+        shared = (ENVS / "helixer.post-deploy.sh").read_text(encoding="utf-8")
+        twin = (ENVS / "helixer_linux.post-deploy.sh").read_text(encoding="utf-8")
+        code = lambda text: [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]  # noqa: E731
+        lock4 = (ENVS / "helixer_post.Cargo.lock").read_bytes()
+        lock3 = (ENVS / "helixer_post_linux.Cargo.lock").read_bytes()
+        assert lock4.replace(b"\nversion = 4\n", b"\nversion = 3\n", 1) == lock3
+        assert b'source = "registry+' in lock3 and b"git+" not in lock3, "a v3 and a v4 lock differ in the version line alone only for registry crates"
+        sha4, sha3 = hashlib.sha256(lock4).hexdigest(), hashlib.sha256(lock3).hexdigest()
+        assert f"lock_sha256={sha4}" in shared and f"lock_sha256={sha3}" in twin
+        normalised = [line.replace(sha3, sha4).replace("helixer_post_linux.Cargo.lock", "helixer_post.Cargo.lock") for line in code(twin)]
+        added = [line for line in normalised if line not in code(shared)]
+        assert 'HDF5_DIR="$hdf5_root"' in "\n".join(added) and all("hdf5_root" in line or "H5" in line or line.strip() in {"fi", "done", "exit 1", 'echo "H5pubconf.h still defines H5_HAVE_DIRECT" >&2'} or line.startswith(("    ", "for header", "if grep")) for line in added), added
+        assert [line for line in code(shared) if line not in normalised] == ["    CARGO_HOME=\"$work/cargo_home\" HDF5_DIR=\"$prefix\" RUSTFLAGS=\"-C link-arg=-Wl,-rpath,$prefix/lib\" \\"], "the shared script's only line the twin changes is the one that names the HDF5 root"
+        assert "H5_HAVE_DIRECT" in twin and "H5_HAVE_DIRECT" not in shared
+
     def test_a_setup_step_and_a_pre_flight_name(self):
         assert "helixer" in KNOWN_TOOLS and SETUP_STEP_BY_TOOL["helixer"].helpers == ("helixer",)
         assert SETUP_STEP_BY_TOOL["helixer"].licensed is False and SETUP_STEP_BY_TOOL["helixer"].rule_envs == ()

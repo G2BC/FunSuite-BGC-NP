@@ -94,6 +94,9 @@ HELIXER_PAPER = "Holst et al., Nature Methods 2025, doi:10.1038/s41592-025-02939
 HELIXER_ENV_VAR = "FUNSUITE_HELIXER_ENV"
 HELIXER_DIR_VAR = asset_dir_variable(TOOL)
 HELIXER_ENV_FILE = "workflow/envs/helixer.yaml"
+#: The spec ``funsuite setup`` creates the environment from on Linux (``CondaEnvSpec.linux_file``, T658): ``helixer.yaml`` with the older rust that can share an
+#: environment with HDF5 1.12.1 on linux-64 (``workflow/envs/helixer_linux.yaml`` has the reason); ``helixer.post-deploy.sh`` serves both.
+HELIXER_LINUX_ENV_FILE = "workflow/envs/helixer_linux.yaml"
 HELIXER_ENV_NAME = "funsuite-helixer"
 HELIXER_MANIFEST = "funsuite_helixer_manifest.json"
 
