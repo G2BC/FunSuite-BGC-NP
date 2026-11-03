@@ -20,8 +20,11 @@ time), and says so (``method`` :data:`METHOD`, ``funsuite-heuristic:eggnog-fungi
 * the kept FASTA is hashed as it is written (:data:`FUNGI_FASTA_SHA256`, pinned: the same installed data and the same DIAMOND
   give the same bytes), counted (:data:`FUNGI_PROTEINS`, :data:`FUNGI_LETTERS`) and given to ``diamond makedb`` of the
   helper env (the DIAMOND eggNOG-mapper searches with), then deleted; the database is :data:`DATABASE_FILE`, 3.3 GB, in the
-  eggNOG data directory (about 3 minutes). ``makedb`` writes the same bytes with 3 or 10 threads (measured, T594), so the file is pinned too
-  (:data:`DMND_SIZE`, :data:`DMND_SHA256`). A difference from any pin deletes the file and fails the setup.
+  eggNOG data directory (about 3 minutes). ``makedb`` writes the same bytes with 3 or 10 threads on one machine (measured, T594), but
+  not with every build of DIAMOND 2.1.24: the linux-64 build wrote another file of the same size from the same FASTA (the EBC
+  workstation, 2026-11-02; T664). So the database is checked by what ``diamond dbinfo`` reads in it (its sequences and letters, the
+  pinned counts) and by its size (:data:`DMND_SIZE`, the same on macOS and Linux); its sha256 is the host's, recorded in the manifest
+  (:data:`DMND_SHA256` is macOS arm64's, a record, not a pin). A difference from any pin deletes the file and fails the setup.
 
 Nothing here imports :mod:`funsuite_bgc_np.eggnog`: that module calls this one with the installed files' pins.
 """
@@ -60,9 +63,16 @@ FUNGI_TAXA = 1748
 FUNGI_PROTEINS = 7_004_677
 FUNGI_LETTERS = 3_152_019_864
 FUNGI_FASTA_SHA256 = "393b974f160dda6d749f5917e0dccfbfe51ec8973add6a1c809c49e682373bc6"
-#: The database ``diamond makedb`` (2.1.24) makes of that FASTA: the same bytes with 3 and with 10 threads (measured 2026-10-30).
+#: The size of the database ``diamond makedb`` (2.1.24) makes of that FASTA: the same on macOS arm64 (2026-10-30) and linux-64 (2026-11-02).
 DMND_SIZE = 3_340_030_774
+#: Its sha256 on macOS arm64 (2026-10-30; the same with 3 and with 10 threads). A record, not a pin: the linux-64 build of the same DIAMOND wrote
+#: other bytes of the same size (5c703c64987d6ae8..., the EBC workstation, 2026-11-02), so each host records its own (T664).
 DMND_SHA256 = "d0626d322761f217b58bfe7ec758ca0f736f5a03715be21dece83c6d0d0626a9"
+#: What the manifest's ``sha256`` of the database is.
+SHA256_BASIS = (
+    "the database this host's diamond makedb wrote: DIAMOND does not write the same bytes with every build, so the content is pinned "
+    "by fasta_sha256, proteins, letters and size (diamond dbinfo) and this hash identifies the file built here"
+)
 #: Proteins in the whole database (``eggnog.db`` ``protein_names``, ids 0 to 59,389,144).
 WHOLE_PROTEINS = 59_389_145
 
@@ -94,7 +104,6 @@ def pins() -> dict[str, Any]:
         "letters": FUNGI_LETTERS,
         "fasta_sha256": FUNGI_FASTA_SHA256,
         "size": DMND_SIZE,
-        "sha256": DMND_SHA256,
         "whole_database_proteins": WHOLE_PROTEINS,
     }
 
@@ -198,6 +207,27 @@ def sha256_of(path: Path, chunk_size: int = 16 * 1024 * 1024) -> str:
     return digest.hexdigest()
 
 
+def database_info(diamond: Path, database: Path) -> dict[str, int]:
+    """What ``diamond dbinfo`` reads in ``database``: ``sequences``, ``letters``, ``format_version`` and ``build`` (a field it does not
+    print is left out). Raises :class:`FungiDatabaseError` when DIAMOND cannot read it."""
+    result = run_process(
+        [str(diamond), "dbinfo", "--db", str(database)],
+        limit=TimeLimit.fixed("diamond dbinfo", 600, "fixed (funsuite setup --tools eggnog)"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise FungiDatabaseError(f"diamond dbinfo cannot read {database} (exit {result.returncode}): {(result.stderr or '').strip()[-400:]}")
+    labels = {"Sequences": "sequences", "Letters": "letters", "Database format version": "format_version", "Diamond build": "build"}
+    info: dict[str, int] = {}
+    for line in f"{result.stdout}\n{result.stderr}".splitlines():
+        label, _, value = line.strip().rpartition("  ")
+        if label.strip() in labels and value.strip().isdigit():
+            info[labels[label.strip()]] = int(value.strip())
+    return info
+
+
 def build_database(
     root: Path,
     diamond: Path,
@@ -261,15 +291,20 @@ def build_database(
             raise FungiDatabaseError(f"diamond makedb failed (exit {result.returncode}): {(result.stderr or '').strip()[-400:]}")
         fasta.unlink()
         size = built.stat().st_size
-        digest = sha256_of(built)
-        if (size, digest) != (expected.get("size"), expected.get("sha256")):
+        info = database_info(diamond, built)
+        if (size, info.get("sequences"), info.get("letters")) != (expected.get("size"), expected.get("proteins"), expected.get("letters")):
             raise FungiDatabaseError(
-                f"diamond makedb made a database of {size} bytes, sha256 {digest}, not the pinned {expected.get('size')}, "
-                f"{expected.get('sha256')}: the DIAMOND of the helper env is not the one pinned; nothing was installed"
+                f"diamond makedb made a database of {size} bytes with {info.get('sequences')} sequences and {info.get('letters')} letters "
+                f"(diamond dbinfo), not the pinned {expected.get('size')} bytes, {expected.get('proteins')} sequences and "
+                f"{expected.get('letters')} letters: the DIAMOND of the helper env is not the one pinned; nothing was installed"
             )
+        digest = sha256_of(built)  # this host's bytes (SHA256_BASIS): another build of DIAMOND writes others for the same content
         os.replace(built, destination)
     return {
         **expected,
+        "sha256": digest,
+        "sha256_basis": SHA256_BASIS,
+        "dbinfo": info,
         "file": DATABASE_FILE,
         "diamond_version": diamond_version,
         "source": {name: dict(source[name]) for name in SOURCE_FILES},

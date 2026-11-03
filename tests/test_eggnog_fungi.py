@@ -93,6 +93,12 @@ def _install(root: Path) -> Path:
         "    args = sys.argv[2:]\n"
         "    source = open(args[args.index('--in') + 1], 'rb').read()\n"
         "    open(args[args.index('--db') + 1] + '.dmnd', 'wb').write(b'DMND' + source)\n"
+        "elif command == 'dbinfo':\n"  # the counts DIAMOND reads in the database, in its own layout
+        "    lines = open(sys.argv[sys.argv.index('--db') + 1], 'rb').read()[4:].decode().splitlines()\n"
+        "    print('Database format version  3')\n"
+        "    print('          Diamond build  178')\n"
+        "    print('              Sequences  %d' % sum(line.startswith('>') for line in lines))\n"
+        "    print('                Letters  %d' % sum(len(line) for line in lines if not line.startswith('>')))\n"
         "else:\n"
         "    sys.exit(2)\n",
         encoding="utf-8",
@@ -169,8 +175,7 @@ class TestTheBuild:
             ({"proteins": 5}, "gives 4 proteins to those taxa, not the pinned 5"),
             ({"letters": 1}, r"letters \d+, not the pinned 1"),
             ({"fasta_sha256": "0" * 64}, "fasta_sha256 .* not the pinned 0{64}"),
-            ({"sha256": "0" * 64}, "makedb made a database of \\d+ bytes, sha256 .*not the pinned \\d+, 0{64}"),
-            ({"size": 1}, "makedb made a database of \\d+ bytes, sha256 .*not the pinned 1, "),
+            ({"size": 1}, r"makedb made a database of \d+ bytes with 4 sequences and \d+ letters \(diamond dbinfo\), not the pinned 1 bytes"),
         ],
     )
     def test_a_difference_from_any_pin_installs_nothing(self, tmp_path, override, message):
@@ -178,6 +183,30 @@ class TestTheBuild:
         with pytest.raises(fungi.FungiDatabaseError, match=message):
             _build(tmp_path, diamond, **override)
         assert not (tmp_path / fungi.DATABASE_FILE).exists()
+
+    def test_a_database_diamond_reads_other_counts_in_installs_nothing(self, tmp_path, monkeypatch):
+        diamond = _install(tmp_path)
+        monkeypatch.setattr(fungi, "database_info", lambda _diamond, _db: {"sequences": 3, "letters": 1, "format_version": 3, "build": 178})
+        with pytest.raises(fungi.FungiDatabaseError, match=r"with 3 sequences and 1 letters \(diamond dbinfo\), not the pinned \d+ bytes, 4 sequences"):
+            _build(tmp_path, diamond)
+        assert not (tmp_path / fungi.DATABASE_FILE).exists()
+
+    def test_another_build_of_diamond_writing_other_bytes_installs_the_same_content_and_records_its_own_hash(self, tmp_path):
+        # T664: the linux-64 DIAMOND 2.1.24 wrote other bytes than the macOS one for the same FASTA (same size): the content is
+        # what is pinned, and the hash recorded is the file this host built, never the other host's.
+        diamond = _install(tmp_path)
+        block = _build(tmp_path, diamond, sha256="0" * 64)  # the pin of another host's bytes, as the package carried before T664
+        database = tmp_path / fungi.DATABASE_FILE
+        assert block["sha256"] == fungi.sha256_of(database) != "0" * 64
+        assert block["sha256_basis"] == fungi.SHA256_BASIS and "this host's diamond makedb" in block["sha256_basis"]
+        assert block["dbinfo"] == {"format_version": 3, "build": 178, "sequences": 4, "letters": _expected()["letters"]}
+        assert "sha256" not in fungi.pins()  # no host's bytes are a pin
+
+    def test_dbinfo_is_read_in_diamonds_own_layout(self, tmp_path):
+        diamond = _install(tmp_path)
+        _build(tmp_path, diamond)
+        info = fungi.database_info(diamond, tmp_path / fungi.DATABASE_FILE)
+        assert info == {"format_version": 3, "build": 178, "sequences": 4, "letters": _expected()["letters"]}
         assert sorted(path.name for path in tmp_path.iterdir() if path.name.startswith(".")) == []
 
     def test_a_missing_source_file_and_a_failing_diamond_are_named(self, tmp_path):
@@ -210,7 +239,7 @@ class TestThePins:
         assert fungi.DATABASE_FILE == eg.SEARCH_DB and fungi.DATABASE_FILE != eg.DIAMOND_DB  # the whole database is never the searched one
         assert set(fungi.SOURCE_FILES) <= set(eg.DATA_FILES)
         assert set(fungi.pins()) == {
-            "scope", "taxid", "builder_version", "method", "file", "taxa", "proteins", "letters", "fasta_sha256", "size", "sha256",
+            "scope", "taxid", "builder_version", "method", "file", "taxa", "proteins", "letters", "fasta_sha256", "size",
             "whole_database_proteins",
         }
 
@@ -233,14 +262,14 @@ class TestThePins:
         block = _build(tmp_path, diamond)
         source = dict(SOURCE)
         # the stand-in is not the real database: with its own counts as the pins, the block is the pinned one
-        for key, constant in (("taxa", "FUNGI_TAXA"), ("proteins", "FUNGI_PROTEINS"), ("letters", "FUNGI_LETTERS"), ("fasta_sha256", "FUNGI_FASTA_SHA256"), ("size", "DMND_SIZE"), ("sha256", "DMND_SHA256")):
+        for key, constant in (("taxa", "FUNGI_TAXA"), ("proteins", "FUNGI_PROTEINS"), ("letters", "FUNGI_LETTERS"), ("fasta_sha256", "FUNGI_FASTA_SHA256"), ("size", "DMND_SIZE")):
             monkeypatch.setattr(fungi, constant, expected[key])
         assert fungi.block_problems(block, tmp_path, source) == []
         assert fungi.block_problems(None, tmp_path, source) == [f"the Fungi-only database {fungi.DATABASE_FILE} is not built"]
         # with the real pins it is another database: each pin is named
         monkeypatch.undo()
         problems = fungi.block_problems(block, tmp_path, source)
-        for key in ("proteins", "letters", "fasta sha256", "size", "sha256"):
+        for key in ("proteins", "letters", "fasta sha256", "size"):
             assert any(f"another {key} than this package pins" in problem for problem in problems), key
         # a file that is not the size recorded
         (tmp_path / fungi.DATABASE_FILE).write_bytes(b"x")

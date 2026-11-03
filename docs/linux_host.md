@@ -55,7 +55,11 @@ rsync -a --exclude .DS_Store third_party/signalp6/  "$EBC:$W/licensed/signalp6/"
 rsync -a --exclude .DS_Store third_party/deeploc2/ "$EBC:$W/licensed/deeploc2/"
 # optional (10 GB): the ESM weights; without them `funsuite setup` downloads them from dl.fbaipublicfiles.com
 rsync -a ~/.cache/torch/ "$EBC:$W/cache/torch/"
+# TCDB as pinned on 2026-10-21: the site no longer serves that snapshot (below), so the Mac's installation is copied
+rsync -a --exclude .DS_Store third_party/tcdb/ "$EBC:$W/FunSuite-BGC-NP/third_party/tcdb/"
 ```
+
+**TCDB is copied, not downloaded.** TCDB has no numbered release: FunSuite pins the four files the site served on 2026-10-21 (`tcdb_db.py`), and since then the site's family table has changed (141,797 bytes of sorted lines then, 142,267 on 2026-11-02) and its substrate script answers 404, so `funsuite setup --tools tcdb` fails naming the file that changed. An installation built from the pinned files (its `manifest.json` records the snapshot and the sizes) is kept by setup as it is, so copying the Mac's `third_party/tcdb/` (58 MB) keeps the pinned TCDB, the one the transport floors were calibrated on (T538, T539). The `.dmnd` files are DIAMOND's own format, read the same on Linux, and the pre-flight keeps them only with the DIAMOND that built them (T487: the manifest's `diamond_version`, 2.2.8 on the Mac): on the host, `$FUNSUITE_MIBIG_BLAST_ENV/bin/diamond version` must print `diamond version 2.2.8` (bioconda's newest linux-64 build on 2026-11-03). Card T665 asks how a new installation gets this snapshot once no Mac holds it.
 
 The repository is private, so the host cannot `git clone` it; `rsync` carries the `.git` directory, which is what lets every run record the FunSuite commit. The licensed copies are the directories `--licensed-package` expects: the one that holds `signalp-6-package/` for SignalP 6 and the one that holds `DeepLoc2/` for DeepLoc 2.1 (checked with `licensed_tools.resolve_source` on the Mac's installed copies: no layout problem). Both are covered by DTU's academic licence: they stay on machines you are licensed for.
 
