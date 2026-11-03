@@ -884,3 +884,18 @@ def test_parser_ignores_loose_top_level_csv(tmp_path: Path) -> None:
     parser = FBGMParser()
     assert not parser.can_parse(tmp_path)
     assert parser.parse(tmp_path, "sample") == []
+
+
+def test_the_fbgm_environment_keeps_pkg_resources_and_the_preflight_looks_for_it():
+    # T666: pygustus imports pkg_resources when f-bgm.py starts; setuptools 82 and later ship none, and an unpinned linux-64 build took one,
+    # so every f-BGM run exited 1 while the pre-flight (find_spec, which imports nothing) found pygustus and passed.
+    import yaml
+
+    from funsuite_bgc_np import fbgm, setup_tools
+
+    spec = yaml.safe_load((Path(__file__).resolve().parents[1] / "workflow" / "envs" / "fbgm.yaml").read_text(encoding="utf-8"))
+    assert "setuptools<81" in spec["dependencies"]
+    assert fbgm.FBGM_RUNTIME_MODULES["pkg_resources"].startswith("setuptools<81")
+    assert "\"pkg_resources\": \"setuptools<81" in Path(setup_tools.__file__).read_text(encoding="utf-8")
+    problem = fbgm.fbgm_packages_problem({**{pip: True for pip in fbgm.FBGM_RUNTIME_MODULES.values()}, fbgm.FBGM_RUNTIME_MODULES["pkg_resources"]: False})
+    assert problem is not None and "setuptools<81 (pkg_resources, which pygustus imports)" in problem

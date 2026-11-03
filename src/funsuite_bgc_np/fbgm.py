@@ -239,6 +239,8 @@ FBGM_RUNTIME_MODULES = {
     "pandas": "pandas",
     "numpy": "numpy",
     "pygustus": "pygustus",
+    # pygustus imports it when f-bgm.py starts; find_spec does not import pygustus, so it is looked for itself (T666)
+    "pkg_resources": "setuptools<81 (pkg_resources, which pygustus imports)",
     "pyhmmer": "pyhmmer",
     "esm": "fair-esm",
 }

@@ -1162,6 +1162,7 @@ def check_tool_health(
                 "pandas": "pandas",
                 "numpy": "numpy",
                 "pygustus": "pygustus",
+                "pkg_resources": "setuptools<81 (pkg_resources, which pygustus imports)",  # T666
                 "pyhmmer": "pyhmmer",
                 "esm": "fair-esm",
                 "bokeh": "bokeh",
