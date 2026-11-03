@@ -3418,7 +3418,7 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
    | `eggnog_proteins.dmnd` | 23,174,399,623 | `2e3c3f855b94` | the DIAMOND database: 59,310,557 proteins, 21,584,125,582 letters (`diamond dbinfo`) |
    | `ncbi_cog/cog-24.def.tab` | 409,510 | `f4f0007b356e` | NCBI COG 2024 definitions (md5 `1df3d05b...`, NCBI's) |
    | `ncbi_cog/cog-24.fun.tab` | 1,284 | `26416055f827` | NCBI COG 2024 categories (md5 `47e95258...`, NCBI's) |
-   | `eggnog_proteins.fungi.dmnd` | 3,340,030,774 | `d0626d322761` | **derived at setup (T594): the only protein database searched**: the 7,004,677 proteins of the Fungi, 3,152,019,864 letters |
+   | `eggnog_proteins.fungi.dmnd` | 3,340,030,774 | the host's (`d0626d322761` on macOS arm64; T664) | **derived at setup (T594): the only protein database searched**: the 7,004,677 proteins of the Fungi, 3,152,019,864 letters |
 
    **The Fungi-only database** (`funsuite_bgc_np/eggnog_fungi.py`, built by `funsuite setup --tools eggnog` itself, `method`
    `funsuite-heuristic:eggnog-fungi-subset`: a FunSuite derivation of eggNOG's data, never an upstream output). Upstream has no tool for it on
@@ -3432,9 +3432,11 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
    titled by its integer id, and the Fungi are kept in the order DIAMOND prints them, hashed (sha256 `393b974f160d...`) and counted as they are written,
    so the titles stay eggNOG 7's ids and `emapper.py --dmnd_db` annotates exactly as before (its annotation phase reads `eggnog.db`, unchanged);
    (3) `diamond makedb` (1 minute) makes `eggnog_proteins.fungi.dmnd`, 3.3 GB against 23.2 GB, the same bytes with 3 and with 10 threads; the 3.3 GB
-   FASTA is deleted (about 7 GB are needed in the data directory's file system while it builds, and 3.3 GB stay). Every number is pinned (`FUNGI_TAXA`, `FUNGI_PROTEINS`, `FUNGI_LETTERS`, `FUNGI_FASTA_SHA256`, `DMND_SIZE`, `DMND_SHA256`,
-   `BUILDER_VERSION`): a difference (other data, another DIAMOND) installs nothing and fails the setup naming it. The manifest's `fungi_database`
-   block records the pins, the sha256 of the file, DIAMOND's version and the size and sha256 of the three files it was derived from. **Why part of
+   FASTA is deleted (about 7 GB are needed in the data directory's file system while it builds, and 3.3 GB stay). Every number is pinned (`FUNGI_TAXA`, `FUNGI_PROTEINS`, `FUNGI_LETTERS`, `FUNGI_FASTA_SHA256`, `DMND_SIZE`,
+   `BUILDER_VERSION`): a difference (other data, another DIAMOND) installs nothing and fails the setup naming it. The built database is checked by
+   what `diamond dbinfo` reads in it (its sequences and letters) and by its size, never by its bytes: the linux-64 build of DIAMOND 2.1.24 wrote another
+   file of the same size from the same FASTA (T664, 2026-11-02), so `DMND_SHA256` is macOS arm64's, a record. The manifest's `fungi_database`
+   block records the pins, the sha256 of the file this host built (`sha256_basis` says so), what `diamond dbinfo` read (`dbinfo`), DIAMOND's version and the size and sha256 of the three files it was derived from. **Why part of
    `--tools eggnog` and not a tool of its own:** it is the only protein database the annotator searches, so it is one more file of the same
    installation: one name for every caller (the annotator's `required_tools`, `funsuite eggnog`, the web job's availability and the Snakemake gate
    all verify `eggnog`) and no state in which the data are ready and the annotator cannot run. An installation made before T594 is completed with
