@@ -324,3 +324,15 @@ Totals over the 1,066 genes: boundary types **28 / 329 / 363 / 346**, tier types
 ## Decided (the user, 2026-11-04, decision 77)
 
 Part (d) becomes **detector tiers only**: `multi_evidence`, `single_evidence` and `anchor_only` from the detector types of the core genes, with `tier_rule_version`, replacing the tool-count tier of `consolidator.compute_consensus_tier` (`consolidation/consolidator.py`; 'High' is unreachable today, Af293: High 0, Medium 40, Low 13) wherever `tier` is written (`final_output.py` `bgc_summary.tsv`, the TSV, the web). The curated tier the card planned is not built: BGC Annotate's S1-S4 label (T600) and `known_cluster` give it. `donor_relation` and `policy_version` are not built either. The numbers stay provisional until T441.
+
+## Decided (the user, 2026-11-04, after part (d) was built)
+
+The three points part (d) left open were answered as built, each as recommended:
+
+- **`no_detector` is a fourth word.** The whole-sequence BGC of a Step 0 Starship that no detector called reads `no_detector` (counted as
+  `tier_no_detector`), never `null`; the web keeps "Whole sequence, no detector called it".
+- **The CASSIS fold stays as built** (decision 57's counting of part (b)): an f-BGM prediction plus a standalone `cassis.pl` window, and icsBGC
+  plus antiSMASH, each count as two types (`multi_evidence`). The numbers and the reading stay provisional until T441.
+- **The tier is replaced in place.** `consensus_tier` holds the new words and `genome_summary.tsv`'s `tier_high` / `tier_medium` / `tier_low`
+  become `tier_multi_evidence` / `tier_single_evidence` / `tier_anchor_only` / `tier_no_detector`; the next release's notes call it a changed
+  column (CHANGELOG, Unreleased).
