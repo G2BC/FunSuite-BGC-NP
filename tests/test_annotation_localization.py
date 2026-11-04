@@ -378,7 +378,7 @@ class TestTheInterProScanMembers:
     def test_one_tool_run_per_tool(self, annotated):
         _sample, report = annotated
         runs = _runs(report)
-        assert list(runs) == ["SignalP", "DeepTMHMM2", "Phobius", "funsuite", "DeepLoc"]
+        assert list(runs) == ["SignalP", "DeepTMHMM2", "Phobius", "funsuite", "DeepLoc", "TargetP"]
         assert (runs["DeepTMHMM2"].status, runs["DeepTMHMM2"].tool_version, runs["DeepTMHMM2"].version_source) == ("done", "0.1.0", "live")
         assert runs["DeepTMHMM2"].keys_searched == 7 and runs["DeepTMHMM2"].keys_with_rows == 4
         assert runs["DeepTMHMM2"].inputs == [f"{RUN_DIR}/{RECORD}", f"{RUN_DIR}/interproscan.json"]  # interproscan_ingest's run
@@ -390,6 +390,7 @@ class TestTheInterProScanMembers:
         assert runs["Phobius"].reason.startswith("Phobius was not part of the InterProScan run: Phobius: not chosen at setup")
         assert (runs["funsuite"].status, runs["funsuite"].keys_with_rows) == ("done", 2)
         assert runs["DeepLoc"].status == "not_requested" and runs["DeepLoc"].reason.startswith(NOT_CHOSEN)
+        assert runs["TargetP"].status == "not_requested" and runs["TargetP"].reason.startswith(NOT_CHOSEN)  # T681
         assert report.status == "annotated" and BgcAnnotateReport.model_validate(report.model_dump())
 
     def test_every_row_is_a_valid_evidence_row_and_the_summary_counts_them(self, annotated):
@@ -1092,7 +1093,7 @@ class TestThePreflightAndTheWiring:
     def test_it_is_built_default_and_reads_interproscan_ingests_run(self):
         assert ANNOTATORS[ANNOTATOR] is Localization and ANNOTATOR in default_annotator_names()
         assert Localization.required_tools == () and Localization.reads_bgc_mining_tools == ()
-        assert Localization.reads_runs == ("interproscan",) and Localization.optional_licensed_tools == ("deeploc2",)
+        assert Localization.reads_runs == ("interproscan",) and Localization.optional_licensed_tools == ("deeploc2", "targetp")
         assert ANNOTATOR in annotators_for_bgc_mining([]) and ANNOTATOR in annotators_for_bgc_mining(["antismash"])
 
     def test_listing_it_without_interproscan_ingest_is_refused(self):
@@ -1106,13 +1107,13 @@ class TestThePreflightAndTheWiring:
         # a fresh checkout (conftest hides the host's licensed copies, no choice recorded): nothing to verify, said "not chosen at setup" (T668)
         listed = ["interproscan_ingest", ANNOTATOR]  # it reads interproscan_ingest's run: the two are listed together
         assert annotator_tools(listed) == ["interproscan", "smips", "go"]
-        assert unrequested_licensed_tools(listed) == ["signalp6", "phobius", "deeploc2"]
+        assert unrequested_licensed_tools(listed) == ["signalp6", "phobius", "deeploc2", "targetp"]
         assert unrequested_licensed_tools(["context_ingest"]) == []
         monkeypatch.setattr(annotator_module, "is_requested", lambda tool: tool == "deeploc2")
         assert annotator_tools(listed) == ["interproscan", "smips", "go", "deeploc2"]
-        assert unrequested_licensed_tools(listed) == ["signalp6", "phobius"]
+        assert unrequested_licensed_tools(listed) == ["signalp6", "phobius", "targetp"]
         monkeypatch.setattr(annotator_module, "is_requested", lambda tool: True)
-        assert annotator_tools(listed) == ["interproscan", "smips", "go", "signalp6", "phobius", "deeploc2"]
+        assert annotator_tools(listed) == ["interproscan", "smips", "go", "signalp6", "phobius", "deeploc2", "targetp"]
         assert unrequested_licensed_tools(listed) == []
 
     def test_the_cli_says_deeploc_was_not_chosen_and_runs_without_it(self, tmp_path, capsys, monkeypatch):

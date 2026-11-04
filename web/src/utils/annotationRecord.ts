@@ -2486,6 +2486,7 @@ export const SECRETION_CLASSES: readonly SecretionClass[] = [
   'sp_retained',
   'topology_not_assessed',
   'gpi_not_assessed',
+  'targetp_only',
   'deeploc_extracellular_only',
   'not_secreted',
 ];
@@ -2496,6 +2497,7 @@ export const SECRETION_CLASS_WORDS: Readonly<Record<SecretionClass, string>> = {
   sp_retained: 'Signal peptide retained',
   topology_not_assessed: 'Topology not assessed',
   gpi_not_assessed: 'GPI anchor not assessed',
+  targetp_only: 'TargetP signal peptide only',
   deeploc_extracellular_only: 'DeepLoc Extracellular only',
   not_secreted: 'Not secreted',
 };
@@ -2509,6 +2511,7 @@ export const SECRETION_CLASS_MEANINGS: Readonly<Record<SecretionClass, string>> 
     'a signal peptide, no reason against, and the helix half not assessed: deeptmhmm2_no_full_length_topology (a tm_topology_check row and no other TM source answering the protein, T501) or no_tm_source_run',
   gpi_not_assessed:
     'the same, topology assessed, and the GPI half not: gpi_proxy_not_used (never measured, measured under another model or release, or PPV under the minimum) or deeploc_not_run',
+  targetp_only: 'no SignalP signal peptide, TargetP 2.0 calls one (targetp_disagrees_with_signalp): a second opinion, never classical',
   deeploc_extracellular_only: 'no SignalP signal peptide, DeepLoc called Extracellular',
   not_secreted: 'no SignalP signal peptide and no DeepLoc Extracellular call',
 };
@@ -2522,6 +2525,7 @@ export const SECRETION_REASON_WORDS: Readonly<Record<SecretionReason, string>> =
   deeptmhmm2_no_full_length_topology: 'DeepTMHMM2 gave this protein no full-length topology, so helices after the signal peptide are not assessed',
   deeploc_not_run: 'DeepLoc did not run, so the GPI proxy was not read',
   gpi_proxy_not_used: 'the GPI proxy is not used (never measured, measured under another DeepLoc model or release, or its PPV is under the minimum)',
+  targetp_disagrees_with_signalp: 'SignalP 6 and TargetP 2.0 disagree on whether the protein has a signal peptide',
 };
 
 /** The class is a hint (spec §14.10: `funsuite-heuristic:classical-secretion`, hint E4; it never sets a role or a level). */

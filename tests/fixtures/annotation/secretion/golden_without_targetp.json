@@ -1,0 +1,805 @@
+{
+ "_localization_default_run": {
+  "cache_key": "6111b214e920ac4a91684267dc3682c68d9ed698eb843f1ae5a77929fe8301ec",
+  "rows": 51,
+  "table_sha256": "62371d5c7d59924fe4001dd485e337604789463f4be3a6a74896439a2f643da7"
+ },
+ "classical": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2",
+   "68ab7cfaa7d929e8c086"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 1,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {},
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "classical",
+  "secretion_reasons": [],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "deeploc_extracellular_only": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 1,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {},
+  "genes_without_class": 0,
+  "gpi_proxy": null,
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {},
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 0,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "deeploc_extracellular_only",
+  "secretion_reasons": [],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class deeploc_extracellular_only (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "deeploc_not_run": {
+  "evidence_ids": [
+   "68ab7cfaa7d929e8c086"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 1,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {
+   "deeploc_not_run": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": null,
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {},
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 0,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "gpi_not_assessed",
+  "secretion_reasons": [
+   "deeploc_not_run"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class gpi_not_assessed (deeploc_not_run) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "er_broad_only": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2",
+   "68ab7cfaa7d929e8c086"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 1,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {},
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "classical",
+  "secretion_reasons": [],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "er_retention": {
+  "evidence_ids": [
+   "036535a7308f22874b1c",
+   "68ab7cfaa7d929e8c086",
+   "870ccd2150a3752d9f81"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 1,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {
+   "er_retention_signal": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "sp_retained",
+  "secretion_reasons": [
+   "er_retention_signal"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class sp_retained (er_retention_signal) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "every_reason": {
+  "evidence_ids": [
+   "1d93c00a2093c34f1355",
+   "68ab7cfaa7d929e8c086",
+   "870ccd2150a3752d9f81",
+   "c3b74261c096014e111b",
+   "f3c9ca0ccb7ca858294a"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 1,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {
+   "er_retention_signal": 1,
+   "gpi_anchor_proxy": 1,
+   "tm_helix_after_signal_peptide": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": "positive",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 0,
+    "positive": 1
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "sp_retained",
+  "secretion_reasons": [
+   "tm_helix_after_signal_peptide",
+   "er_retention_signal",
+   "gpi_anchor_proxy"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class sp_retained (tm_helix_after_signal_peptide, er_retention_signal, gpi_anchor_proxy) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 1
+ },
+ "gpi_never_measured": {
+  "evidence_ids": [
+   "1d93c00a2093c34f1355",
+   "68ab7cfaa7d929e8c086",
+   "f3c9ca0ccb7ca858294a"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 1,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {
+   "gpi_proxy_not_used": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": "positive",
+  "gpi_proxy_summary": {
+   "calibration": null,
+   "genes_by_usability": {
+    "not used: the proxy was never measured against a reference set (no calibration record)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 0,
+    "positive": 1
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "gpi_not_assessed",
+  "secretion_reasons": [
+   "gpi_proxy_not_used"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class gpi_not_assessed (gpi_proxy_not_used) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "gpi_ppv_below_minimum": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2",
+   "68ab7cfaa7d929e8c086"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 1,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {
+   "gpi_proxy_not_used": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.79,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "47c199abefd730f6f597eaca16d330f429d85a3d46ec50cb834557368f037cb5"
+   },
+   "genes_by_usability": {
+    "not used: the measured PPV 0.79 is under the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "gpi_not_assessed",
+  "secretion_reasons": [
+   "gpi_proxy_not_used"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class gpi_not_assessed (gpi_proxy_not_used) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "gpi_proxy": {
+  "evidence_ids": [
+   "1d93c00a2093c34f1355",
+   "68ab7cfaa7d929e8c086",
+   "f3c9ca0ccb7ca858294a"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 1,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {
+   "gpi_anchor_proxy": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": "positive",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 0,
+    "positive": 1
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "sp_retained",
+  "secretion_reasons": [
+   "gpi_anchor_proxy"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class sp_retained (gpi_anchor_proxy) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "helix_after_signal_peptide": {
+  "evidence_ids": [
+   "68ab7cfaa7d929e8c086",
+   "c3b74261c096014e111b",
+   "f3c9ca0ccb7ca858294a"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 1,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {
+   "tm_helix_after_signal_peptide": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "sp_retained",
+  "secretion_reasons": [
+   "tm_helix_after_signal_peptide"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class sp_retained (tm_helix_after_signal_peptide) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 1
+ },
+ "helix_inside_signal_peptide": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2",
+   "66e341a7428ca6187cb3",
+   "a524ee6953d84ca73225"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 1,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {},
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "classical",
+  "secretion_reasons": [],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 1
+ },
+ "no_tm_source": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2",
+   "68ab7cfaa7d929e8c086"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 1
+  },
+  "genes_by_reason": {
+   "no_tm_source_run": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "topology_not_assessed",
+  "secretion_reasons": [
+   "no_tm_source_run"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. Secretion class topology_not_assessed (no_tm_source_run) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": null
+ },
+ "not_secreted": {
+  "evidence_ids": [
+   "e8afa6dff22e0d47227f"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 1,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {},
+  "genes_without_class": 0,
+  "gpi_proxy": null,
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {},
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 0,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "not_secreted",
+  "secretion_reasons": [],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level.",
+  "tm_count": 0
+ },
+ "phobius_answers": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2",
+   "68ab7cfaa7d929e8c086",
+   "c285604dde2ce88c2548"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 1,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {},
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "classical",
+  "secretion_reasons": [],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level. DeepTMHMM2 gave the protein no full-length topology (DeepTMHMM2 wrote no prediction for it); its transmembrane count is the next source's (P7, card T501). Secretion class classical (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": 0
+ },
+ "signalp_not_run": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2"
+  ],
+  "flags": [],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 0
+  },
+  "genes_by_reason": {},
+  "genes_without_class": 1,
+  "gpi_proxy": null,
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {},
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 0,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": null,
+  "secretion_reasons": [],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level.",
+  "tm_count": 0
+ },
+ "topology_not_assessed": {
+  "evidence_ids": [
+   "3e2807f06941bc720cd2",
+   "68ab7cfaa7d929e8c086",
+   "c285604dde2ce88c2548"
+  ],
+  "flags": [
+   "tm_topology_not_assessed"
+  ],
+  "genes_by_class": {
+   "classical": 0,
+   "deeploc_extracellular_only": 0,
+   "gpi_not_assessed": 0,
+   "not_secreted": 0,
+   "sp_retained": 0,
+   "topology_not_assessed": 1
+  },
+  "genes_by_reason": {
+   "deeptmhmm2_no_full_length_topology": 1
+  },
+  "genes_without_class": 0,
+  "gpi_proxy": "negative",
+  "gpi_proxy_summary": {
+   "calibration": {
+    "deeploc_model": "Fast",
+    "deeploc_version": "2.1",
+    "measured_on": "2026-10-29",
+    "negatives": 300,
+    "positives": 36,
+    "ppv": 0.9,
+    "sensitivity": 0.9,
+    "set": "extended",
+    "sha256": "add5f28b9cf7ea003fed6f391a40c34e222eae235ff91a7235225aceb9e6a3db"
+   },
+   "genes_by_usability": {
+    "used: the measured PPV 0.90 reaches the minimum 0.80 (gpi_proxy_min_ppv)": 1
+   },
+   "method": "funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor",
+   "minimum_ppv": 0.8,
+   "note": "read whenever SignalP found a signal peptide and DeepLoc ran; it decides a secretion class only while the calibration (tests/benchmark/gpi_proxy_calibration.py) was made under the DeepLoc model and release of the rows and its PPV reaches the minimum; otherwise it is recorded and not used, and a protein that would be classical is gpi_not_assessed",
+   "readings": {
+    "negative": 1,
+    "positive": 0
+   },
+   "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'"
+  },
+  "level": "E5",
+  "role": "unknown",
+  "secretion_class": "topology_not_assessed",
+  "secretion_reasons": [
+   "deeptmhmm2_no_full_length_topology"
+  ],
+  "summary_sentence": "Unknown (E5): no row of the 14 annotator(s) that ran informs a role or a level; 1 flag(s): tm_topology_not_assessed. Secretion class topology_not_assessed (deeptmhmm2_no_full_length_topology) (funsuite-heuristic:classical-secretion, hint E4; it sets no role).",
+  "tm_count": null
+ }
+}

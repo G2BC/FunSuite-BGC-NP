@@ -484,7 +484,7 @@ feature_types:
       - {card: T285, annotator: null, evidence_class: ml_prediction}
   signal_peptide:
     scope: [gene]
-    source: the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy), DeepTMHMM2 and Phobius (when installed)
+    source: the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy), DeepTMHMM2 and Phobius (when installed), and TargetP 2.0 (T681, the user's licensed copy when they chose it at setup; one row for each protein it calls SP)
     emitters:
       - {card: T275, annotator: localization, evidence_class: ml_prediction}
   tm_topology:

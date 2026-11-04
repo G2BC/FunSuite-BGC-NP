@@ -402,7 +402,7 @@ class TestTheContract:
         for name in ("gpi_proxy_min_ppv", "localization_partial_min_fraction"):
             assert name in rc.THRESHOLD_KEYS and name in TOOL_DEFAULTS["bgc_annotate"]
         text = (REPO_RESOURCES / rc.POLICIES_FILE).read_text()
-        assert "classes: [classical, sp_retained, topology_not_assessed, gpi_not_assessed, deeploc_extracellular_only, not_secreted]" in text
+        assert "classes: [classical, sp_retained, topology_not_assessed, gpi_not_assessed, targetp_only, deeploc_extracellular_only, not_secreted]" in text
         for edit, says in (
             ("classes: [classical, sp_retained,", "classes: [sp_retained, classical,"),  # another order than the model's
             ("gpi_proxy_min_ppv: gpi_proxy_min_ppv", "gpi_proxy_min_ppv: not_a_threshold"),

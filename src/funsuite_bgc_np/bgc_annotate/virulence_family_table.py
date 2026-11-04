@@ -13,6 +13,12 @@ secretion class and the row carries ``level_if_classically_secreted`` as data fo
 row never claims more than its source: a hint weaker than ``E3`` of the source rows caps it (:func:`apply_ceiling`), and a MEROPS hit under half of
 its unit is capped at ``E4`` by the same floor as reconciliation's (T340). ``virulence_family`` is in ``never_informs_level`` (decision 79 D1): none of
 this changes a gene's role, class, EC or level.
+
+**The secretion class gates strength, never existence** (T681 item 3; ``annotation_policies.yaml`` ``virulence.secretion_gate``): the class may raise a row's
+level (``classical`` raises an effector-specific family from ``E3`` to ``E2``) and may never decide whether the row exists, so a protein that is not secreted and
+carries an effector-specific domain still gets its row, at the level it has without the class, and ``level_if_classically_secreted`` records the other. **The
+``gpi_proxy`` entry** (T681 item 4, ``gpi_anchored_cell_wall``, the animal track) is read from ``localization``'s rows, not from a family: a positive GPI proxy (a
+SignalP signal peptide and DeepLoc's Lipid anchor) writes it while the proxy is usable, by the same gate as the secretion class (:mod:`.gpi_proxy`).
 """
 
 from __future__ import annotations
@@ -21,7 +27,7 @@ import hashlib
 import re
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
 from typing import Any
@@ -30,6 +36,7 @@ from ..annotation_contract import evidence_id_for, vocabulary
 from ..consolidation.models import heuristic_method
 from ..defaults import TOOL_DEFAULTS
 from ..host_context import host_allows, host_gate_reason
+from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, ProxyRows, read_proxy
 
 ANNOTATOR = "virulence_families"
 #: The feature type of the rows (``annotation_vocab.yaml``, owner T680).
@@ -50,8 +57,16 @@ DB_NAME = "FunSuite virulence families"
 FAMILY_CLASSES: tuple[str, ...] = ("effector_specific", "virulence_associated", "context_only")
 #: The host track of a family: ``both`` is host-agnostic.
 TRACKS: tuple[str, ...] = ("plant", "animal", "both")
-#: The feature type of the rows an entry is read from, and the annotator that writes them (``Annotator.reads_rows``).
-SOURCES: dict[str, str] = {"domain": "interproscan_ingest", "peptidase_family": "merops", "cazy_family": "dbcan"}
+#: The feature type of the rows an entry is read from, and the annotator that writes them (``Annotator.reads_rows``). ``gpi_proxy`` (T681 item 4) is not a feature type: it is
+#: the reading of ``localization``'s rows that reconciliation makes for the GPI proxy of the secretion class (:func:`~funsuite_bgc_np.bgc_annotate.gpi_proxy.read_proxy`).
+SOURCES: dict[str, str] = {
+    "domain": "interproscan_ingest",
+    "peptidase_family": "merops",
+    "cazy_family": "dbcan",
+    "gpi_proxy": "localization",
+}
+#: The one entry of the ``gpi_proxy`` source: the id of its row (the animal track's GPI-anchored cell-wall protein, T681).
+GPI_FAMILY_ID = "gpi_anchored_cell_wall"
 #: The one secretion class that raises an effector-specific family to ``E2`` (``GeneAnnotation.secretion_class``, T481).
 CLASSICAL = "classical"
 LEVELS: tuple[str, ...] = ("E1", "E2", "E3", "E4", "E5")
@@ -169,6 +184,8 @@ class Family:
             found["merops"] = self.id
         if self.source == "cazy_family":
             found["cazy"] = self.id
+        if self.source == "gpi_proxy":
+            found["gpi_proxy"] = GPI_PROXY_METHOD
         return {key: value for key, value in found.items() if value}
 
 
@@ -204,7 +221,7 @@ class FamilyIndex:
         return cls(
             domain_pfam={f.pfam: f for f in domain if f.pfam},
             domain_interpro={f.interpro: f for f in domain if f.interpro},
-            by_id={source: {f.id: f for f in families if f.source == source} for source in ("peptidase_family", "cazy_family")},
+            by_id={source: {f.id: f for f in families if f.source == source} for source in ("peptidase_family", "cazy_family", "gpi_proxy")},
             order={(f.source, f.id): position for position, f in enumerate(families)},
         )
 
@@ -239,8 +256,11 @@ def parse_table(raw: Mapping[str, Any], sha256: str = "") -> FamilyTable:
             _check(interpro is None or INTERPRO_PATTERN.match(str(interpro)), where, f"InterPro accession {interpro!r}")
         else:
             _check(pfam is None and interpro is None, where, "only a domain entry has Pfam and InterPro accessions")
-            pattern = MEROPS_PATTERN if source == "peptidase_family" else CAZY_PATTERN
-            _check(pattern.match(str(item["id"])) is not None, where, f"id {item['id']!r} is not a {source} id")
+            if source == "gpi_proxy":
+                _check(item["id"] == GPI_FAMILY_ID, where, f"the one gpi_proxy entry's id is {GPI_FAMILY_ID!r}")
+            else:
+                pattern = MEROPS_PATTERN if source == "peptidase_family" else CAZY_PATTERN
+                _check(pattern.match(str(item["id"])) is not None, where, f"id {item['id']!r} is not a {source} id")
         count, read = item.get("protein_matches"), item.get("protein_matches_read")
         _check((count is None) == (read is None), where, "protein_matches and protein_matches_read are given together")
         _check(count is None or (isinstance(count, int) and not isinstance(count, bool) and count >= 0), where, "protein_matches is a count")
@@ -293,6 +313,8 @@ class FamilyHit:
 
     family: Family
     rows: tuple[Mapping[str, Any], ...]
+    #: Qualifiers the matching adds to the row (the ``gpi_proxy`` entry: the reading, its rule and the proxy's usability sentence).
+    qualifiers: Mapping[str, Any] = field(default_factory=dict)
 
 
 def source_evidence_id(annotator: str, seq_key: str, row: Mapping[str, Any]) -> str:
@@ -313,11 +335,32 @@ def _is_pfam(row: Mapping[str, Any]) -> bool:
     return (row.get("qualifiers") or {}).get("member") == "Pfam"
 
 
-def protein_hits(index: FamilyIndex, rows_read: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]], seq_key: str) -> list[FamilyHit]:
+@dataclass(frozen=True)
+class GpiContext:
+    """What the ``gpi_proxy`` entry needs besides a protein's rows (T681): the calibration of the proxy and the PPV floor it is held to, the two inputs of
+    :func:`~funsuite_bgc_np.bgc_annotate.gpi_proxy.proxy_usability`."""
+
+    calibration: GpiCalibration | None
+    min_ppv: float
+
+
+def gpi_proxy_reading(rows: Sequence[Mapping[str, Any]], context: GpiContext) -> ProxyRows:
+    """The GPI proxy of one protein from its ``localization`` rows (:func:`~funsuite_bgc_np.bgc_annotate.gpi_proxy.read_proxy`)."""
+    return read_proxy(rows, context.calibration, context.min_ppv)
+
+
+def protein_hits(
+    index: FamilyIndex,
+    rows_read: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]],
+    seq_key: str,
+    gpi: GpiContext | None = None,
+) -> list[FamilyHit]:
     """The families the rows of one protein (``seq_key``) carry, from the rows of the annotators read (``AnnotatorContext.rows``: annotator ->
     sequence key -> rows). A ``domain`` row matches an entry by its Pfam accession (a Pfam row) or by the InterPro entry its ``interpro`` qualifier
     names (any member: PROSITE's CFEM profile is the CFEM entry too); a ``peptidase_family`` row by its family id unless it is a non-peptidase
-    homologue (MEROPS ``X.9nn``, T477) or an inhibitor; a ``cazy_family`` row by its family id. The hits are in the table's order."""
+    homologue (MEROPS ``X.9nn``, T477) or an inhibitor; a ``cazy_family`` row by its family id. The ``gpi_proxy`` entry (T681) matches when the protein's
+    ``localization`` rows give a positive GPI proxy (a SignalP Sec/SPI signal peptide and DeepLoc's Lipid anchor) that is usable (the calibration of the
+    proxy was made under the model and release of the rows and its PPV reaches the floor: the gate of the secretion class, unchanged), its two rows as the evidence. The hits are in the table's order."""
     found: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
     entries: dict[tuple[str, str], Family] = {}
     for row in rows_read.get(SOURCES["domain"], {}).get(seq_key, ()) or ():
@@ -340,7 +383,26 @@ def protein_hits(index: FamilyIndex, rows_read: Mapping[str, Mapping[str, Sequen
             if family is not None:
                 found.setdefault((family.source, family.id), []).append(row)
                 entries[(family.source, family.id)] = family
-    return [FamilyHit(entries[key], tuple(found[key])) for key in sorted(entries, key=index.order.__getitem__)]
+    extra: dict[tuple[str, str], dict[str, Any]] = {}
+    gpi_family = next(iter(index.by_id["gpi_proxy"].values()), None)
+    if gpi_family is not None and gpi is not None:
+        reading = gpi_proxy_reading(rows_read.get(SOURCES["gpi_proxy"], {}).get(seq_key, ()) or (), gpi)
+        if reading.positive and reading.usable:
+            key = (gpi_family.source, gpi_family.id)
+            found[key] = [*reading.signal_peptides, *reading.lipid_anchors]
+            entries[key] = gpi_family
+            extra[key] = {
+                "gpi_proxy": {
+                    "reading": "positive",
+                    "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type Lipid anchor",
+                    "method": GPI_PROXY_METHOD,
+                    "used": True,
+                    "usability": reading.why,
+                    "minimum_ppv": gpi.min_ppv,
+                    "calibration_sha256": gpi.calibration.sha256 if gpi.calibration is not None else None,
+                }
+            }
+    return [FamilyHit(entries[key], tuple(found[key]), extra.get(key, {})) for key in sorted(entries, key=index.order.__getitem__)]
 
 
 def hit_facts(hit: FamilyHit, seq_key: str) -> dict[str, Any]:
@@ -406,6 +468,7 @@ def family_row(hit: FamilyHit, seq_key: str, *, tool_version: str, db_version: s
         qualifiers["locations"] = sorted(
             [int(row["q_start"]), int(row["q_end"])] for row in rows if row.get("q_start") is not None and row.get("q_end") is not None
         )
+    qualifiers.update(hit.qualifiers)  # what the matching knows beyond the rows: the GPI proxy's reading and the sentence that says it is usable (T681)
     if family.source == "peptidase_family":
         best = rows[0]
         for key in ("subfamily", "merops_id", "family_name", "clan", "catalytic_type"):

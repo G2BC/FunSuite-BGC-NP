@@ -35,6 +35,7 @@ from typing import Any
 from .. import __version__ as FUNSUITE_VERSION
 from ..consolidation.models import AnnotationDatabase
 from ..host_context import host_context_of
+from ..defaults import TOOL_DEFAULTS
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -44,6 +45,7 @@ from .annotator import (
     ToolRunDescription,
     register_annotator,
 )
+from .gpi_proxy import load_calibration
 from .virulence_family_table import (
     ANNOTATOR,
     DB_NAME,
@@ -55,6 +57,7 @@ from .virulence_family_table import (
     Family,
     FamilyTable,
     FamilyIndex,
+    GpiContext,
     facts_sha256,
     family_row,
     hit_facts,
@@ -72,6 +75,12 @@ REQUIRED_SOURCE = SOURCES["domain"]
 
 class SourceRowsMissing(RuntimeError):
     """The rows the annotator reads were not made in this step run."""
+
+
+def _gpi_context() -> GpiContext:
+    """The GPI proxy's calibration and PPV floor, as reconciliation reads them for the secretion class (T681 item 4): the package's calibration record
+    (``None``: never measured) and ``TOOL_DEFAULTS["bgc_annotate"]["gpi_proxy_min_ppv"]``."""
+    return GpiContext(load_calibration(), float(TOOL_DEFAULTS["bgc_annotate"]["gpi_proxy_min_ppv"]))
 
 
 def _evaluated(table: FamilyTable, host_context: str, rows: Mapping[str, Any]) -> list[Family]:
@@ -118,9 +127,10 @@ class VirulenceFamilies(Annotator):
                 "(or see its own failure); a family is never reported absent for a source that did not run"
             )
         index = FamilyIndex.of(_evaluated(table, host, context.rows))
+        gpi = _gpi_context()
         facts: dict[str, Any] = {}
         for key in context.proteins:
-            found = [hit_facts(hit, key) for hit in protein_hits(index, context.rows, key)]
+            found = [hit_facts(hit, key) for hit in protein_hits(index, context.rows, key, gpi)]
             if found:
                 facts[key] = found
         database = AnnotationDatabase(name=DB_NAME, version=table.version, sha256=table.sha256, version_source="pinned")
@@ -140,6 +150,8 @@ class VirulenceFamilies(Annotator):
                 "rule_version": RULE_VERSION,
                 "host_context": host,
                 "merops_min_unit_coverage": merops_floor(),
+                # T681: the proxy's calibration decides whether the gpi_proxy entry is written (the gate of the secretion class), so a new measurement makes the rows again
+                "gpi_proxy": {"calibration_sha256": gpi.calibration.sha256 if gpi.calibration is not None else None, "minimum_ppv": gpi.min_ppv},
                 "sources_read": {annotator: annotator in context.rows for annotator in table.sources()},
                 "source_rows_sha256": facts_sha256(facts),
                 "funsuite_version": FUNSUITE_VERSION,
@@ -154,10 +166,11 @@ class VirulenceFamilies(Annotator):
         host = host_context_of(context.options)
         table = load_table()
         index = FamilyIndex.of(_evaluated(table, host, context.rows))
+        gpi = _gpi_context()
         return {
             protein.seq_key: [
                 family_row(hit, protein.seq_key, tool_version=FUNSUITE_VERSION, db_version=table.version, host_context=host)
-                for hit in protein_hits(index, context.rows, protein.seq_key)
+                for hit in protein_hits(index, context.rows, protein.seq_key, gpi)
             ]
             for protein in proteins
         }

@@ -362,7 +362,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
     # The licensed tools (T293) are not chosen (`--licensed none`, T668): "not chosen at setup",
     # skipped in every phase, their environment included.
     plan = [step.tool for step in setup_plan() if not step.licensed]
-    assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "phobius", "deeploc2"}
+    assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "phobius", "deeploc2", "targetp"}
     assert [t for k, t in calls if k == "install"] == plan
     assert [t for k, t in calls if k == "verify"] == plan
     assert [t for k, t in calls if k == "env"] == [
