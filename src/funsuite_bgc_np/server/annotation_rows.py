@@ -12,7 +12,8 @@ more. The web asks for the rows of the one BGC it shows, when it shows them, thr
   the summaries of the BGC's genes, read from the sample's gene evidence tables ``bgc_annotate/evidence/<annotator>.tsv``,
   as ``{"sample", "bgc_id", "count", "gene_rows": {locus tag: {evidence id: row}}, "tables"}`` (``BgcGeneEvidenceRows``).
   A gene's rows are the ones its summary cites (``evidence_ids``: the rows behind every value, its flags and conflicts
-  included, spec section 2.2, then the ``predicted_product_evidence_ids`` that ``evidence_ids`` does not hold, T509) that the
+  included, spec section 2.2, then the ``predicted_product_evidence_ids`` that ``evidence_ids`` does not hold, T509, then the
+  ``virulence.evidence_ids`` of the virulence axis, T686: the rows of a PHI-base hit, a family, a classifier call or a Starship cargo position, which decide no value of the gene) that the
   tables hold for the gene, in the summary's order, each validated as the contract
   declares it. The annotators' other rows of the gene
   stay in the tables: the page shows the rows a value rests on, so serving the rest was 94 % of the bytes of the largest BGC
@@ -275,7 +276,9 @@ def gene_evidence_rows(sample_dir: Path, bgc_id: str) -> dict[str, Any]:
             # the rows behind the gene's values, then the rows only its predicted product rests on (P18, T509): a predicted name's
             # evidence is not a value of the gene (no role, class or level reads a name), so reconciliation does not list it in
             # ``evidence_ids`` (294 of the 745 genes with a predicted name on Af293 cite a row outside it)
-            ids = list(dict.fromkeys([*gene.evidence_ids, *gene.predicted_product_evidence_ids]))
+            # and the rows behind the virulence axis (T686, P19): a PHI-base hit, a family, a classifier call or a Starship cargo row decides no value of the gene (it is in
+            # ``never_informs_level``), so it is in no ``evidence_ids`` either; the block cites its rows itself
+            ids = list(dict.fromkeys([*gene.evidence_ids, *gene.predicted_product_evidence_ids, *(gene.virulence.evidence_ids if gene.virulence is not None else ())]))
             if ids:
                 cited[tag] = ids
     found: dict[tuple[str, str], AnnotationEvidence] = {}

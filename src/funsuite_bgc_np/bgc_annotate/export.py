@@ -144,6 +144,11 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "gpi_proxy",
     "secretion_class",
     "secretion_reasons",
+    "virulence_association",
+    "virulence_level",
+    "virulence_evidence_kinds",
+    "effector_candidate",
+    "predicted_virulence_role",
     "flags",
     "conflicts",
     "tools_run",
@@ -199,6 +204,11 @@ class AnnotationFeature:
     gpi_proxy: str | None
     secretion_class: str | None
     secretion_reasons: tuple[str, ...]
+    virulence_association: str | None
+    virulence_level: str | None
+    virulence_evidence_kinds: tuple[str, ...]
+    effector_candidate: bool | None
+    predicted_virulence_role: str | None
     flags: tuple[str, ...]
     conflicts: tuple[str, ...]
     tools_run: tuple[str, ...]
@@ -235,6 +245,12 @@ class AnnotationFeature:
             gpi_proxy=gene.gpi_proxy,
             secretion_class=gene.secretion_class,
             secretion_reasons=tuple(gene.secretion_reasons),
+            # T686 (policy P19): the virulence axis, a property beside the role; empty for an axis that was not assessed and for a report written before the card
+            virulence_association=None if gene.virulence is None else gene.virulence.association,
+            virulence_level=None if gene.virulence is None else gene.virulence.association_level,
+            virulence_evidence_kinds=() if gene.virulence is None else tuple(gene.virulence.evidence_kinds),
+            effector_candidate=None if gene.virulence is None else gene.virulence.effector_candidate,
+            predicted_virulence_role=None if gene.virulence is None else gene.virulence.predicted_virulence_role,
             flags=tuple(flag.flag for flag in gene.flags),
             conflicts=tuple(conflict.policy for conflict in gene.conflicts),
             tools_run=tuple(gene.tools_run),
@@ -250,6 +266,8 @@ class AnnotationFeature:
             value = getattr(self, column)
             if value is None:
                 cells.append("")
+            elif column == "effector_candidate":  # T686: lower case like the GFF3's fs_effector_candidate (the older boolean columns keep Python's spelling)
+                cells.append(str(value).lower())
             elif isinstance(value, tuple):
                 cells.append(";".join(value))
             else:

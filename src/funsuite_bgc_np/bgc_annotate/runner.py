@@ -1386,7 +1386,16 @@ def run_bgc_annotate(
     below_floor = below_floor_by_bgc(summaries.get("reference_homology", {}).get("mibig_entry_similarity"))
     funbgcs_summary = summaries.get("reference_homology", {}).get("funbgcs_entry_similarity")  # T598: the third source of the analogue
     reconciled = _reconcile(
-        scope, runs, rows_by_key, bgc_rows_by_annotator, bgc_searchers, say, below_floor, funbgcs_floor_by_bgc(funbgcs_summary), funbgcs_rows_derived(funbgcs_summary)
+        scope,
+        runs,
+        rows_by_key,
+        bgc_rows_by_annotator,
+        bgc_searchers,
+        say,
+        below_floor,
+        funbgcs_floor_by_bgc(funbgcs_summary),
+        funbgcs_rows_derived(funbgcs_summary),
+        host_context,
     )
     runs.append(reconciled.run)
     if reconciled.warning:
@@ -1540,6 +1549,7 @@ def _reconcile(
     mibig_below_floor: Mapping[str, int] | None = None,
     funbgcs_below_floor: Mapping[str, int] | None = None,
     funbgcs_derived: bool = False,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> _Reconciled:
     """Run reconciliation (spec §6, T279) on the rows of the annotators that finished and record its tool run
     (``annotation_reconcile``, ``tool`` ``funsuite``, the package's version, the three resources as its databases;
@@ -1575,6 +1585,7 @@ def _reconcile(
             funbgcs_below_floor=funbgcs_below_floor,
             funbgcs_derived=funbgcs_derived,
             step_0=scope.input_from_step == STEP_0_INPUT,  # T634: a starfish YR call is a captain on a Starship sequence, a candidate captain on a genome
+            host_context=host_context,  # T686: the virulence axis copies it (host_track); it changes no role, class or level
         )
     except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
         reason = f"reconciliation failed: {type(exc).__name__}: {exc}"

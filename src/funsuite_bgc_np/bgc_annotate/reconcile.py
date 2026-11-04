@@ -95,6 +95,7 @@ from ..consolidation.models import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..ec_nomenclature import Nomenclature
+from ..host_context import DEFAULT_HOST_CONTEXT
 from .. import taxon_relation as taxrel
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
 from ..go_ontology import TAGS as GO_TAGS
@@ -106,6 +107,7 @@ from . import naming
 from . import product_names as pn
 from . import tcdb_transport as tcdb_tr
 from . import reference_class as refclass
+from . import virulence_axis as vax
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 from .curated_match import ANNOTATOR as CURATED_MATCH_ANNOTATOR
@@ -398,6 +400,8 @@ class Resources:
     #: (``resources/refhits/reference_name_to_class.tsv``): P1's two ways to name a class from a characterized reference (card T534).
     ec_defining: tuple[refclass.DefiningPrefix, ...] = ()
     reference_names: refclass.NameTable = field(default_factory=refclass.empty_table)
+    #: P19, the virulence axis (card T686, decision 79): the rule as data, the release gate of T688 and the classifier constants it will write.
+    virulence: vax.VirulenceRule | None = None
 
     #: How the run's input words a starfish YR call (T634): ``candidate captain`` for a whole genome, ``captain`` for a Starship sequence
     #: (:meth:`for_input`); the one place the reconciliation's sentences take that word from (``captain_words.captain_words`` decides which).
@@ -550,7 +554,7 @@ def parse_resources(
     _require(isinstance(policies, Mapping) and isinstance(policies.get("policies"), Mapping), f"{POLICIES_FILE}: no policies")
     _require(tuple(policies.get("levels") or ()) == vocab.levels, f"{POLICIES_FILE}: levels must be the vocabulary's")
     named = set(policies["policies"])
-    _require(named == {f"P{n}" for n in range(1, 19)}, f"{POLICIES_FILE}: every policy P1-P18 is data, once ({sorted(named)})")
+    _require(named == {f"P{n}" for n in range(1, 20)}, f"{POLICIES_FILE}: every policy P1-P19 is data, once ({sorted(named)})")
     for name, entry in policies["policies"].items():
         _require(isinstance(entry, Mapping) and bool(entry.get("rule")), f"{POLICIES_FILE}: {name} states its rule")
     _require(policies.get("role_giving_max_level") in vocab.levels, f"{POLICIES_FILE}: role_giving_max_level")
@@ -851,6 +855,10 @@ def parse_resources(
     except ec_con.EcConsensusError as exc:
         raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
     try:
+        virulence = vax.parse_rule(policies["policies"]["P19"], feature_types=vocab.feature_types, annotators=vocab.annotators)
+    except vax.VirulenceRuleError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
+    try:
         product_policy = pn.parse_policy(policies["policies"]["P18"], vocab, TOOL_DEFAULTS["bgc_annotate"])
         product_rules = pn.parse_rules(product_name_files)
         product_rules.check_classes((entry.id for entry in classes), product_policy.scaffold_classes)
@@ -941,6 +949,7 @@ def parse_resources(
         tc_calls=tcdb_tr.load_rules() if tc_calls_text is None else tcdb_tr.parse_rules(tc_calls_text),
         ec_defining=ec_defining,
         reference_names=reference_names,
+        virulence=virulence,
     )
 
 
@@ -1091,17 +1100,9 @@ def _qualifier_matches(row: Row, wanted: Mapping[str, Sequence[Any]] | None) -> 
     return all(row.qualifiers.get(key) in tuple(values) for key, values in (wanted or {}).items())
 
 
-def row_level(row: Row, res: Resources, values: Mapping[str, Any]) -> tuple[str, list[str]]:
-    """The level a row counts for before the gene-level confirmations (E1, E2), and the policies that capped it.
-
-    Only a ``ref_hit`` can reach E1 (once P1 and P16 confirm it) and only a specialized family with a verified site E2
-    (P16), so any other hint counts at most E3 here; a ``ref_hit`` E1 candidate counts as E3 until confirmed (its identity
-    reaches the E3 threshold by construction). The caps of the policies, and T340's MEROPS floor, then apply."""
-    level = _weaker(row.level_hint, "E3")
-    p1 = res.policy("P1")
-    if row.feature_type == p1["feature_type"]:
-        # §5: a reference that misses E1 is E3 at the E3 identity, E4 below it (the same threshold T270 hints with)
-        level = "E3" if (row.identity or 0.0) >= float(values[p1["e3_min_identity"]]) else "E4"
+def _apply_caps(level: str, row: Row, res: Resources) -> tuple[str, list[str]]:
+    """``level`` held to the policies' ``caps`` that match ``row`` (P2, P3, P11, P15 ...), and the policies that held it. The one place the caps are applied: a level (of a gene's row, T279; of
+    a row of the virulence axis, T686) never rises above what they say."""
     capped: list[str] = []
     for cap in res.policies.get("caps") or ():
         if cap.get("evidence_class") and row.evidence_class != cap["evidence_class"]:
@@ -1115,6 +1116,21 @@ def row_level(row: Row, res: Resources, values: Mapping[str, Any]) -> tuple[str,
         if _rank(cap["max"]) > _rank(level):
             level = cap["max"]
             capped.append(str(cap["policy"]))
+    return level, capped
+
+
+def row_level(row: Row, res: Resources, values: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """The level a row counts for before the gene-level confirmations (E1, E2), and the policies that capped it.
+
+    Only a ``ref_hit`` can reach E1 (once P1 and P16 confirm it) and only a specialized family with a verified site E2
+    (P16), so any other hint counts at most E3 here; a ``ref_hit`` E1 candidate counts as E3 until confirmed (its identity
+    reaches the E3 threshold by construction). The caps of the policies, and T340's MEROPS floor, then apply."""
+    level = _weaker(row.level_hint, "E3")
+    p1 = res.policy("P1")
+    if row.feature_type == p1["feature_type"]:
+        # §5: a reference that misses E1 is E3 at the E3 identity, E4 below it (the same threshold T270 hints with)
+        level = "E3" if (row.identity or 0.0) >= float(values[p1["e3_min_identity"]]) else "E4"
+    level, capped = _apply_caps(level, row, res)
     floor = values.get("reconcile_merops_min_unit_coverage")
     if (
         floor is not None
@@ -3275,6 +3291,7 @@ def reconcile(
     funbgcs_below_floor: Mapping[str, int] | None = None,
     funbgcs_derived: bool = False,
     step_0: bool = False,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> ReconcileResult:
     """Every gene's and every BGC's summary (spec §2.2, §5, §6) from the rows of the annotators that are done.
 
@@ -3286,6 +3303,8 @@ def reconcile(
     count for the FunBGCs entries (``None``: none left out), and ``funbgcs_derived`` says ``reference_homology`` derived the FunBGCs rows in this run (the third source of the analogue ran).
     ``step_0`` (T634, board decision 74) says the run's input was Step 0's output, a Starship sequence: the class label and the sentences then call a starfish YR call a ``captain`` and
     not a ``candidate captain`` (:meth:`Resources.for_input`; only words change, never a role, level or the reconciliation version).
+    ``host_context`` (T677 D2, T686) is the run's declared host (``plant`` | ``animal`` | ``both`` | ``unknown``): the virulence axis (policy P19) copies it onto each gene's block as ``host_track``
+    and reads it for the plant-only ``effector_candidate`` and for T688's release gate; it changes no role, class or level.
     Raises nothing for a gene: a gene with no row is E5/unknown."""
     res = (res or load_resources()).for_input(step_0)
     values = thresholds()
@@ -3341,6 +3360,12 @@ def reconcile(
         if (call := call_of(tag)) is not None and (call.core_rows or call.biosynthetic)
     }
     kos = res.kos
+    axis_rule = res.virulence  # P19 (T686): the virulence axis, a property beside the role that this function never lets touch role, class, reaction class, EC or level
+    axis_decisions: dict[str, vax.AxisDecision] = {}
+
+    def axis_cap(row: Any, level: str) -> str:
+        return _apply_caps(level, row, res)[0]
+
     gene_summaries: list[GeneAnnotation] = []
     role_of: dict[str, str] = {}
     level_of: dict[str, str] = {}
@@ -3482,6 +3507,21 @@ def reconcile(
         evidence_ids = set(call.evidence_ids)
         for flag in flag_list:
             evidence_ids.update(flag.evidence_ids)
+        axis = (
+            vax.assess_gene(
+                axis_rule,
+                call.rows,
+                locus_tag=gene.locus_tag,
+                host=host_context,
+                secretion_class=call.secretion_class,
+                tools_done=tools_done,
+                cap=axis_cap,
+            )
+            if axis_rule is not None
+            else None
+        )
+        if axis is not None:
+            axis_decisions[gene.locus_tag] = axis
         summary = GeneAnnotation(
             locus_tag=gene.locus_tag,
             protein_id=gene.protein_id,
@@ -3511,7 +3551,10 @@ def reconcile(
             conflicts=sorted(call.conflicts, key=lambda c: (int(c.policy[1:]), c.evidence_ids, c.note)),
             evidence_ids=sorted(evidence_ids),
             tools_run=tools_run,
-            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words),
+            virulence=axis.block if axis is not None else None,
+            # T686: the conjunction of T685 (a cargo row and a virulence claim) is the one sentence the axis adds to the gene's summary; every other gene's summary is what it was
+            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words)
+            + (f" {axis.starship_sentence}" if axis is not None and axis.starship_sentence else ""),
             method=ANNOTATION_RECONCILE_METHOD,
             **decision.fields(),
         )
@@ -3616,6 +3659,7 @@ def reconcile(
                 mibig_analogue=analogue,
                 curated_match_lookup=curated_lookup,
                 curated_match=curated_match,
+                starship_cargo=vax.bgc_cargo(context.values()),  # T686: T685's position of the BGC in its Starship element, copied; it changes no class, tier, detector or role
                 method=ANNOTATION_RECONCILE_METHOD,
             )
         )
@@ -3623,6 +3667,8 @@ def reconcile(
     summary = _run_summary(
         gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions
     )
+    if axis_rule is not None:
+        summary["virulence"] = vax.run_summary(axis_rule, gene_summaries, bgc_summaries, axis_decisions, tool_runs, host_context)
     keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
     with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
     return ReconcileResult(gene_summaries, bgc_summaries, version, summary, len(keys), len(with_evidence - {None}))

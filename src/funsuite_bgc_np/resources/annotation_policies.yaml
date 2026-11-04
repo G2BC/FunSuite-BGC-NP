@@ -11,7 +11,7 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.34.0"  # 1.34.0 (T677 + T689, board decision 79, the virulence and resistance pack): P6 no longer names FunARTS (T288 is superseded: FunARTS is not wrapped) and says that no computed duplication, proximity or AMR-model signal sets resistance_immunity; the feature types of both tracks the vocabulary 1.24.0 declares (phi_hit, virulence_family, effector_prediction, virulence_prediction, starship_cargo_position, starship_cargo_bgc, bacterial_amr_model_hit, self_resistance_candidate, bgc_colocation) are in never_informs_level (an axis beside the role changes no role, class, EC or level of the gene: T686 and T694 read them for their own blocks) and carry their starting caps (virulence_prediction E5, bacterial_amr_model_hit E5, starship_cargo_* E5, self_resistance_candidate E3, bgc_colocation E4; an ml_prediction is E4 at most under P3, so effector_prediction starts at E4): decision 79, T677 D3 = B, lets a classifier rise only to the level T688 measures. No policy P19 yet (T686); 1.33.0 (T628, board decision 72, D6 and D7): the role starship_machinery goes to the genes of ALL SIX starfish families on a Starship sequence (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), not the captain alone: P5 reads a `starship_captain` row or a `starship_family_gene` row (feature_types), the class map gains `starship_family_component`, and P18 gains the top rung N0_starship_component (`Starship captain <family> (tyrosine recombinase)`, `Starship FRE (ferric reductase)` ...; rule version 3); a degraded component (disrupted or truncated) keeps its name and says its state in the gene summary (a note), never in the name. 1.32.0 (T621, board decision 70, D-O5): the Starship captain role also comes from a Step 0 Pfam captain-family call (starship_captain row, captain_source pfam, domain coverage at or above TOOL_DEFAULTS bgc_annotate starship_min_domain_coverage, provisional 0.5): E3 from one source, E2 when the Pfam call and starfish agree on the gene; a primary-metabolism KEGG ortholog on such a gene is a recorded P5 conflict (the role stays the captain's), never a housekeeping call on its own; 1.31.0 (T605, board decision 68, curated pack 2026-10-30): the syntenic ortholog relation. A pair of an S1 or S2 curated cluster match (a gene of the BGC and the gene of the reference entry the one-to-one matching paired, in a locus that is complete and keeps the reference's order) is stamped on its ref_hit rows (qualifier syntenic_ortholog) and (a) names the gene by the rung N1b of P18 (rule_version 2: the curated protein name, below an informative input product and below N1, above N2) and (b) gives P1 a role vote of kind syntenic: the MIBiG function categories of the paired reference gene, where the entry records evidence for them, through the vocabulary's role table, at the level E3 of the pair's own ref_hit row, never above a class's or a core call's vote at the same level (it adds a role where no class gives one; where it differs from the winner it is a P1 conflict); no level, class, flag or EC changes, no name table changes status; 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
+version: "1.35.0"  # 1.35.0 (T686, board decision 79, T677 D1 = A and D3 = B): P19, the virulence axis: GeneAnnotation.virulence is filled from the gene's phi_hit, virulence_family, effector_prediction, virulence_prediction and starship_cargo_position rows (all in never_informs_level) and changes no role, protein_class, reaction_class, ec or level; supported needs one E1-E3 row that is not a classifier AND the release gate of T688 (its measurements are not recorded yet, so a gene that would be supported is a candidate that says so); correlated sources count once; a classifier starts at its cap and rises only to a measured constant of P19.classifier_calibration (none exists), the BGC summary carries the Starship cargo position of T685; 1.34.0 (T677 + T689, board decision 79, the virulence and resistance pack): P6 no longer names FunARTS (T288 is superseded: FunARTS is not wrapped) and says that no computed duplication, proximity or AMR-model signal sets resistance_immunity; the feature types of both tracks the vocabulary 1.24.0 declares (phi_hit, virulence_family, effector_prediction, virulence_prediction, starship_cargo_position, starship_cargo_bgc, bacterial_amr_model_hit, self_resistance_candidate, bgc_colocation) are in never_informs_level (an axis beside the role changes no role, class, EC or level of the gene: T686 and T694 read them for their own blocks) and carry their starting caps (virulence_prediction E5, bacterial_amr_model_hit E5, starship_cargo_* E5, self_resistance_candidate E3, bgc_colocation E4; an ml_prediction is E4 at most under P3, so effector_prediction starts at E4): decision 79, T677 D3 = B, lets a classifier rise only to the level T688 measures. No policy P19 yet (T686); 1.33.0 (T628, board decision 72, D6 and D7): the role starship_machinery goes to the genes of ALL SIX starfish families on a Starship sequence (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), not the captain alone: P5 reads a `starship_captain` row or a `starship_family_gene` row (feature_types), the class map gains `starship_family_component`, and P18 gains the top rung N0_starship_component (`Starship captain <family> (tyrosine recombinase)`, `Starship FRE (ferric reductase)` ...; rule version 3); a degraded component (disrupted or truncated) keeps its name and says its state in the gene summary (a note), never in the name. 1.32.0 (T621, board decision 70, D-O5): the Starship captain role also comes from a Step 0 Pfam captain-family call (starship_captain row, captain_source pfam, domain coverage at or above TOOL_DEFAULTS bgc_annotate starship_min_domain_coverage, provisional 0.5): E3 from one source, E2 when the Pfam call and starfish agree on the gene; a primary-metabolism KEGG ortholog on such a gene is a recorded P5 conflict (the role stays the captain's), never a housekeeping call on its own; 1.31.0 (T605, board decision 68, curated pack 2026-10-30): the syntenic ortholog relation. A pair of an S1 or S2 curated cluster match (a gene of the BGC and the gene of the reference entry the one-to-one matching paired, in a locus that is complete and keeps the reference's order) is stamped on its ref_hit rows (qualifier syntenic_ortholog) and (a) names the gene by the rung N1b of P18 (rule_version 2: the curated protein name, below an informative input product and below N1, above N2) and (b) gives P1 a role vote of kind syntenic: the MIBiG function categories of the paired reference gene, where the entry records evidence for them, through the vocabulary's role table, at the level E3 of the pair's own ref_hit row, never above a class's or a core call's vote at the same level (it adds a role where no class gives one; where it differs from the winner it is a P1 conflict); no level, class, flag or EC changes, no name table changes status; 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
 # "not recorded" for a gene antismash_harvest wrote an integrity row for when catalytic_integrity did not run); and P1 names a class from a characterized reference for a gene that has
 # none (class_from_reference: the EC group that defines a class, or a SIGNED row of resources/refhits/reference_name_to_class.tsv; the unmapped entries are in the report);
 # 1.29.0 (T539, the user's decision of 2026-10-29: options A and B together): a TCDB row counts as a transport VOTE only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A minus a list of
@@ -820,6 +820,75 @@ policies:
       - {annotator: cupp, feature_type: cupp_group, template: "profile:CUPP:{feature_id}"}
       - {annotator: transcription_factors, feature_type: tf_dbd_family, feature_id_prefix: PF, template: "protein motif:Pfam:{feature_id}"}
       - {annotator: transcription_factors, feature_type: tf_dbd_family, template: "protein motif:InterPro:{feature_id}"}
+
+  P19:
+    rule: >-
+      The virulence axis (T686, board decision 79, T677 D1 = A and D3 = B). Effector and virulence status is a recorded property of a gene BESIDE its role, never a role: GeneAnnotation.virulence is filled from the
+      gene's rows of the types in `kinds` and changes no role, protein_class, reaction_class, ec or level (every one of those types is in never_informs_level). A positive row is a phi_hit whose `polarity` is positive
+      (a gene whose disruption lowered or raised virulence in a pathogen-host pair), a virulence_family row (its class effector_specific or virulence_associated; its level is read with the gene's secretion class,
+      virulence_family_table.family_level: E2 for an effector_specific family on a classically secreted gene, E3 otherwise) or a classifier row (effector_prediction, virulence_prediction) whose `polarity` is positive.
+      association = supported needs one positive row of the E1-E3 grade that is NOT a classifier, and the release gate of T688: until the measurements it names are recorded in release_gate.measurements a gene that would be supported is a
+      candidate and says so (`association_withheld`). association = candidate when the only positive rows are classifier rows or non-classifier rows weaker than E3 but at least `candidate_floor`; a non-classifier row below the floor (the E5 of a context_only
+      family: a domain that overwhelmingly sits in non-effector proteins) is recorded in evidence_ids and makes no association. association = tested_negative when the only phi_hit rows that make a claim are tested negatives (`polarity` negative: the gene was
+      assayed and found not to matter) and no positive row exists; none when the axis was assessed and holds nothing. Correlated sources are counted once: two positive rows are one independent support when a row names the other's annotator, or the same token, in its
+      `correlated_with` qualifier (the four plant effector classifiers draw their positives from substantially the same few hundred confirmed effectors, so their agreement measures shared training data), or when they hit the same PHI-base protein.
+      Secretion gates strength, never existence (T681): the gene's secretion class lifts an effector_specific family to E2 and never removes a row. A classifier row starts at its cap (P3: E4; virulence_prediction E5, `caps`) and rises, with no further decision,
+      to the level of the measured constant of `classifier_calibration` for its feature type and host track once that constant exists and the measurements `release_gate.classifier_requires` names are recorded; none exists at this release, so none is applied and no classifier
+      rises. A classifier never sets a role (P3), and nothing on the axis reads or writes the role (D1).
+    method: funsuite-heuristic:virulence-axis
+    rule_version: "1"
+    # The annotators whose done tool run puts a gene on the axis: a gene reached by none of them (and with no cargo row) has no block, and a block whose axis was not assessed says so (association null).
+    annotators: [phibase, virulence_families, effector_predict, funvfpred]
+    # The evidence kind of each feature type the axis reads (GeneAnnotation.virulence.evidence_kinds). `classifier` is the kind that cannot make a `supported` association; `cargo_position` is a position and is never a virulence claim.
+    kinds:
+      curated_reference: [phi_hit]
+      family: [virulence_family]
+      classifier: [effector_prediction, virulence_prediction]
+      cargo_position: [starship_cargo_position]
+    classifier_kind: classifier
+    # The annotators of the two kinds of non-classifier rows: whether a tested negative could have been found, and whether an effector-specific family could have been, depends on them having run.
+    annotator_of_kind: {curated_reference: phibase, family: virulence_families}
+    # How a row says whether it makes a claim. A phi_hit row (T679) and a classifier row (T682, T683) carry `polarity`: `positive` (a call or a virulence phenotype), `negative` (a tested negative; phi_hit only) or `none` (a row that makes no claim: a PHI-base
+    # phenotype that is no virulence phenotype, or a classifier's non-effector call). A row with no `polarity` makes no claim: nothing is inferred. A virulence_family row is a positive claim of its class.
+    polarity_qualifier: polarity
+    positive_values: [positive]
+    negative_values: [negative]
+    family_class_qualifier: family_class
+    positive_family_classes: [effector_specific, virulence_associated]
+    # The grades: a non-classifier positive row at or above `supported_max_level` (E3: E1-E3) is `supported`'s row; one weaker but at least `candidate_floor` (E4) makes a candidate; weaker than that (E5) makes no association (T680: context_only, E5, informs nothing).
+    supported_max_level: E3
+    candidate_floor: E4
+    # The gene's secretion classes (T481, T681) that add the evidence kind `secretion` to a supported or candidate association. `family_level` reads the class `classical` itself; a class T681 adds is named here only when the PI decides it counts.
+    secretion_classes: [classical]
+    # effector_candidate (plant track only): an effector_specific family row is present, the host track is plant or both, and the secretion class is one of `secretion_classes`. Null on the animal track and under an undeclared host: the concept has no
+    # reference material there (0 of 372 mammalian-host PHI-base interactions are effector-labelled).
+    effector_candidate:
+      family_class: effector_specific
+      host_tracks: [plant, both]
+      secretion_classes: [classical]
+    correlated_with_qualifier: correlated_with
+    same_reference_qualifier: accession
+    # The host track each classifier is trained for (a row's own `track` qualifier wins).
+    classifier_tracks:
+      effector_prediction: plant
+      virulence_prediction: animal
+    # D3 = B: the measured constants a classifier rises to, by feature type and host track. `null` = no measurement exists (this release). A constant is {level, min_score, measured, source}: `level` the level the measurement supports, `min_score` the row
+    # score from which it holds (null: any), `measured` the date and `source` the T688 measurement. T688 writes them; a constant counts only while the measurements `release_gate.classifier_requires` names are recorded.
+    classifier_calibration:
+      effector_prediction: {plant: null, animal: null}
+      virulence_prediction: {plant: null, animal: null}
+    # T688's release gate. `measurements` holds an id -> {date, source} for each measurement T688 has made and recorded (empty at this release); `supported_requires` the measurement ids a host context needs before `supported` may be set (the
+    # plant track needs 1 and 2, the animal track 1 and 3; `both` and `unknown` need every one: the evidence may come from either track); `classifier_requires` the ids a classifier needs before it may rise above its cap. `names` says what each is.
+    release_gate:
+      measurements: {}
+      supported_requires: {plant: ["1", "2"], animal: ["1", "3"], both: ["1", "2", "3"], unknown: ["1", "2", "3"]}
+      classifier_requires: {effector_prediction: ["1", "2"], virulence_prediction: ["1", "3"]}
+      names:
+        "1": PHI-base transfer thresholds, by host track and within or across genus
+        "2": EffectorP 3.0 precision at fixed recall on held-out species
+        "3": FunVFPred on Aspergillus fumigatus
+        "4": the secretome recall penalty
+        "5": the false-positive load, in candidates per megabase
 
 # What fills GeneAnnotation.integrity (§4.4): the catalytic_integrity rows of the gene, the most severe label first; no row:
 # not_applicable for a class that is no enzyme family, not_assessed otherwise.

@@ -954,7 +954,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
     const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
 
-    for (const entity of ['AnnotationEvidence', 'AnnotationFlag', 'AnnotationConflict', 'EcVoteSource', 'EcVote', 'GeneAnnotation', 'MibigAnalogueHit', 'MibigAnalogue', 'BgcAnnotationSummary']) {
+    for (const entity of ['AnnotationEvidence', 'AnnotationFlag', 'AnnotationConflict', 'EcVoteSource', 'EcVote', 'VirulenceAnnotation', 'GeneAnnotation', 'MibigAnalogueHit', 'MibigAnalogue', 'BgcStarshipCargo', 'BgcAnnotationSummary']) {
       const fields = pydanticFields(models, entity);
       assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
       assert.deepStrictEqual(

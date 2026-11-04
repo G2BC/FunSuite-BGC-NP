@@ -205,6 +205,42 @@ export interface EcVote {
 }
 
 /**
+ * The virulence axis of a gene (policy P19, T686, board decision 79; `docs/bgc_annotate.md` §32.10, `VirulenceAnnotation` of `models.py`): a recorded property BESIDE the role,
+ * never a role. It changes no `role`, `protein_class`, `reaction_class`, `ec` or `level` of the gene. `association`: `supported` (a row of the E1-E3 grade that is not a classifier,
+ * and T688's release gate open), `candidate` (a classifier call, an E4 row, or a `supported` the gate withheld: `association_withheld` says so), `tested_negative`, `none` (assessed,
+ * nothing) or `null` (not assessed: no virulence annotator ran, the block then holds the Starship cargo position alone). `association_level` is the level of the strongest positive row
+ * (`null` unless supported or candidate). `effector_candidate` is plant-track only (`null` elsewhere). `cargo_*` is the gene's own Starship cargo row (T685): a position, never a virulence
+ * claim. Absent (not recorded) in a dataset written before the card; `utils/annotationRecord.ts` is the one reader (T687 builds the view).
+ */
+export type VirulenceAssociation = 'supported' | 'candidate' | 'tested_negative' | 'none';
+export type VirulenceEvidenceKind = 'curated_reference' | 'family' | 'classifier' | 'secretion' | 'cargo_position';
+export type VirulenceHostTrack = 'plant' | 'animal' | 'both' | 'unknown';
+
+export interface VirulenceAnnotation {
+  association: VirulenceAssociation | null;
+  association_level: EvidenceLevel | null;
+  evidence_kinds: VirulenceEvidenceKind[];
+  host_track: VirulenceHostTrack | null;
+  effector_candidate: boolean | null;
+  predicted_virulence_role: string | null;
+  reference_phenotype: string | null;
+  reference_species: string | null;
+  reference_host_kingdom: string | null;
+  reference_pubmed: string | null;
+  conflicts_with_tested_negative: boolean | null;
+  independent_supports: number | null;
+  correlated_evidence_ids: string[];
+  association_withheld: string | null;
+  cargo_element_id: string | null;
+  cargo_element_family: string | null;
+  cargo_assembly_accession: string | null;
+  evidence_ids: string[];
+  summary: string;
+  rule_version: string;
+  method: MethodLabel;
+}
+
+/**
  * BGC Annotate's summary of a gene (spec §2.2): `GeneFeature.annotation`. `tools_run` lists the annotators that
  * searched the gene (listed with no row: searched, no hit; not listed: not run). `integrity` is null when the
  * catalytic-integrity annotator did not run on the gene. `method` is `funsuite-heuristic:annotation-reconcile`.
@@ -271,6 +307,8 @@ export interface GeneAnnotation {
   predicted_product_evidence_ids?: string[];
   predicted_product_rule_version?: string | null;
   predicted_product_inferences?: string[];
+  /** T686 (policy P19): the virulence axis, a property beside the role; absent or `null` in a dataset written before the card, and for a gene no virulence annotator or cargo row reached. */
+  virulence?: VirulenceAnnotation | null;
   summary: string;
   method: MethodLabel;
 }
@@ -573,6 +611,28 @@ export interface CuratedMatch {
   method: MethodLabel;
 }
 
+/** How a predicted BGC lies in the Starship element it is on (T685): wholly inside it, or overlapping it (with the overlapping fraction). */
+export type StarshipContainment = 'contained' | 'partial';
+
+/**
+ * Where a predicted BGC lies in its Starship element (T686 reads T685's `starship_cargo_bgc` row; `BgcStarshipCargo` of `models.py`): a POSITION and nothing else. It changes no class, tier,
+ * detector or role of the BGC and says nothing about how the cluster arrived or what it does. `element_family` is the family Starbase's comment gives (`null` without it). `whole_sequence`
+ * is the BGC a Gene Prediction run made of the whole sequence because no tool called one: a unit of analysis, never a detection. `evidence_id` is the BGC-level row.
+ */
+export interface BgcStarshipCargo {
+  element_id: string;
+  element_family: string | null;
+  element_id_source: string | null;
+  containment: StarshipContainment;
+  overlap_fraction: number | null;
+  whole_sequence: boolean;
+  assembly_accession: string | null;
+  assembly_accession_basis: string | null;
+  evidence_id: string;
+  rule_version: string | null;
+  method: MethodLabel;
+}
+
 /**
  * BGC Annotate's summary of a BGC (spec §2.2): `ConsolidatedBGC.annotation`. The counts have every role and level
  * key (0 for none); `integrity_fraction` is competent / assessed genes (null when none was assessed);
@@ -599,6 +659,8 @@ export interface BgcAnnotationSummary {
   /** T600: whether the curated match was looked up for the BGC (decision 52) and the match itself; absent in a summary written before the card, which says nothing. `utils/annotationRecord.ts` `curatedMatch()` is the one reader. */
   curated_match_lookup?: CuratedMatchLookup | null;
   curated_match?: CuratedMatch | null;
+  /** T686: where the BGC lies in its Starship element (T685's row); a position only. Absent or `null` when there is no row (a genome input is not assessable) or in a summary written before the card: never "not cargo". */
+  starship_cargo?: BgcStarshipCargo | null;
   method: MethodLabel;
 }
 
