@@ -386,6 +386,10 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **T588: a Linux check of the three existing Step 0 goldens**, not a new 115 kb golden.
     - **T306 and T657, a transmembrane source on Linux:** the user holds the Phobius licence; build Phobius from the user's copy and DeepTMHMM2 without containers, for the next release. The running batch stays without a transmembrane source, which the user accepts ("It's not a problem. For the next release it will be solved.").
     - **Licensed tools (T306's item 3, now card T668):** not required on every host. The user's words: "before start the setup, it should be asked if the user want to use the licensed tools: DTU, Phobius and possible others to be included. Then, the user must provide the license files for each tool." A tool chosen at setup is then required; one not chosen is not requested. DeepTMHMM2 is not on that list: it is free for academic use (the user, 2026-11-04, as decision 40 says) and stays installed by default.
+78. **The next release's cards (2026-11-04).** **Decided by the user on 2026-11-04.**
+    - **Scope:** T306, T668 and T657 (licensed tools and a transmembrane source on Linux), T443 part (d) (detector tiers), T665 and T495 part 1 (pinned upstream data no longer served), then T662 and T450 (environments, last, so every host runs `funsuite setup` once). Two lanes in parallel: T306 -> T668 -> T657, and T443 (d) -> T665 -> T495 part 1.
+    - **Pinned data (T665, T495 part 1):** re-pin TCDB and ExPASy ENZYME to their current releases, recalibrate T538's TCDB family floors and T539's transport calls on the new TCDB snapshot, then prepare the files for a Zenodo record (the user's words: "Re-pin the current releases and recalibrate as described in item 3 and then create the files for zenodo"). Publishing the record is the user's action.
+    - **Phobius (T306):** the user's licensed copy is Phobius 1.01, `phobius101_linux.tgz` (sha256 `caf6256d04f8977578b8f0914ee4f4a5bf7bd82af1e67af3932c7762a6627f3e`).
 
 ## Recommended order
 
