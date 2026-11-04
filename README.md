@@ -1340,6 +1340,7 @@ funsuite bgc-annotate results/NC_007199.1 --no-hitec            # leave the defa
 funsuite bgc-annotate results/NC_007199.1 --eggnog-sensitive   # eggNOG-mapper at DIAMOND's sensitive setting (T594, opt-in, slower), still on the Fungi-only database
 funsuite bgc-annotate results/NC_007199.1 --no-contp           # leave the default-on ConTP transporter annotator (T540, a NON-COMMERCIAL licence) out
 funsuite bgc-annotate results/NC_007199.1 --no-deeptmhmm2       # leave DeepTMHMM2, the slowest InterProScan member, out of the run (T655; Snakemake: bgc_annotate.deeptmhmm2.enabled: false; web job: {"deeptmhmm2": false})
+funsuite bgc-annotate results/NC_007199.1 --host-context plant  # declare where the host lives: plant | animal (humans included) | both | unknown (default; T677, decision 79; Snakemake: bgc_annotate.host_context; web job: {"host_context": "plant"})
 
 # After the steps of a CLI tree (T368): BGC Mining's report with every step's results merged in, written to results/NC_007199.1/merged/fungi_bgc_merged.json
 funsuite merge-reports results/NC_007199.1                    # no tool runs; consolidated/ is not touched; a web job and the Snakemake rule merged_dataset write the same file
@@ -1394,6 +1395,8 @@ funsuite contp --fasta proteins.faa --output results/proteins_contp --device cpu
 funsuite cupp results/NC_007199.1
 funsuite cupp --fasta proteins.faa --output results/proteins_cupp --cpus 8
 ```
+
+**Host context and the virulence and resistance tracks (T677 + T689, board decision 79; `docs/bgc_annotate.md` §32 and §33).** `--host-context {plant,animal,both,unknown}` (default `unknown`) says where the host of the organism lives; it is never inferred from the genome, it is handed to every annotator and recorded in the report's `metadata.host_context` (and, for a web job, in `metadata.parameters.bgc_annotate.host_context`). Vocabulary 1.24.0 and policies 1.34.0 declare the feature types of two submodules that the lane cards T678-T698 build: effector and virulence evidence as an axis beside the role (never a role), and resistance evidence kept in three claims (R1 resembles a known resistance determinant, R2 a duplicated core gene in a BGC, R3 the cluster's self-resistance target) of which none sets `resistance_immunity` (P6: only a confirmed E1 reference does). **None of the new annotators is built yet**: this foundation adds the declarations, the `host_context` option on the CLI, Snakemake, the web job and the launcher, and P6's new text; no row of the new types is written.
 
 A sample without its BGC Mining report or GenBank, or an annotator that is not built (`--annotators p450`: "not built yet (card T278)"), is a usage error (exit 2) before any work; an annotator that fails is recorded as `failed` in the report and the command exits 1.
 

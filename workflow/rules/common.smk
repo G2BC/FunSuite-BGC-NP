@@ -507,7 +507,8 @@ CONSOLIDATION_CONFIG_KEYS = (
 #: of each opt-in annotator (`bgc_annotate.cupp.enabled`, T339) and the off switch of the HIT-EC annotator
 #: (`bgc_annotate.hitec.enabled: false`, T471) and of the ConTP annotator (`bgc_annotate.contp.enabled: false`, T540), and the opt-in
 #: sensitive search of the eggNOG-mapper annotator (`bgc_annotate.eggnog_mapper.sensitive`, T594) and the off switch of DeepTMHMM2 in the
-#: InterProScan run of the interproscan_ingest annotator (`bgc_annotate.deeptmhmm2.enabled: false`, T655).
+#: InterProScan run of the interproscan_ingest annotator (`bgc_annotate.deeptmhmm2.enabled: false`, T655), and the sample's host context
+#: (`bgc_annotate.host_context`, T677 D2: a string, `funsuite bgc-annotate --host-context`).
 BGC_ANNOTATE_CONFIG_KEYS = (
     "strategy",
     "cupp",
@@ -515,6 +516,7 @@ BGC_ANNOTATE_CONFIG_KEYS = (
     "contp",
     "eggnog_mapper",
     "deeptmhmm2",
+    "host_context",
     "threads",
     "mem_mb",
     "time_min",
@@ -531,6 +533,9 @@ BGC_ANNOTATE_EGGNOG_MAPPER_KEYS = ("sensitive",)
 #: Keys of the `bgc_annotate.deeptmhmm2:` section: the switch of DeepTMHMM2 in BGC Annotate's InterProScan run (T655: on by default;
 #: `false` is `funsuite bgc-annotate --no-deeptmhmm2`).
 BGC_ANNOTATE_DEEPTMHMM2_KEYS = ("enabled",)
+#: The values of `bgc_annotate.host_context` (T677 D2, decision 79), the default first: where the host of the organism lives. Kept equal to
+#: `funsuite_bgc_np.host_context.HOST_CONTEXTS` by tests/test_virulence_resistance_foundation.py.
+BGC_ANNOTATE_HOST_CONTEXTS = ("unknown", "plant", "animal", "both")
 #: Keys of the `chemical_structure.paras:` section: the on/off switch (on by default since T453) and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
@@ -1069,6 +1074,14 @@ def _deeptmhmm2_switched_off():
     return isinstance(deeptmhmm2, dict) and _switched_off(deeptmhmm2.get("enabled"))
 
 
+def _host_context():
+    """The sample's host context, `bgc_annotate.host_context` (T677 D2, decision 79): `unknown` when the key is absent; a value that is not one of
+    `BGC_ANNOTATE_HOST_CONTEXTS` stopped the parse (`_check_bgc_annotate`)."""
+    section = config.get("bgc_annotate") or {}
+    value = section.get("host_context") if isinstance(section, dict) else None
+    return BGC_ANNOTATE_HOST_CONTEXTS[0] if value is None else value
+
+
 def _eggnog_sensitive():
     """Whether `bgc_annotate.eggnog_mapper.sensitive` asks for eggNOG-mapper's sensitive search (T594).
 
@@ -1221,6 +1234,15 @@ def _check_bgc_annotate():
             )
     # The section is a mapping of BGC_ANNOTATE_CONFIG_KEYS only: `_check_config_keys` refused anything else (T367).
     section = config.get("bgc_annotate") or {}
+    host_context = _host_context()
+    if (
+        not isinstance(host_context, str)
+        or host_context not in BGC_ANNOTATE_HOST_CONTEXTS
+    ):
+        raise WorkflowError(
+            f"Unknown host context {host_context!r} (config key 'bgc_annotate.host_context'). "
+            f"Valid choices: [{', '.join(BGC_ANNOTATE_HOST_CONTEXTS)}] (config/README.md)."
+        )
     strategy = section.get("strategy", "ensemble")
     if (
         not isinstance(strategy, str)

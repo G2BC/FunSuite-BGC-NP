@@ -178,8 +178,8 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
   it('keeps the orders and the mirrors of the producer: the vocabulary\'s annotators, cupp the only opt-in one, three annotators with BGC rows (T480: reference_homology derives some)', () => {
     const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
     const block = vocab.slice(vocab.indexOf('\nannotators:'), vocab.indexOf('\nfeature_types:'));
-    const entries = [...block.matchAll(/^  (\w+):\n(?:    [^\n]*\n)+/gm)].map((m) => ({ name: m[1], optIn: /default: false/.test(m[0]), reconcile: /reconciliation: true/.test(m[0]) }));
-    assert.deepStrictEqual(entries.filter((e) => !e.reconcile).map((e) => e.name), [...ANNOTATORS]);
+    const entries = [...block.matchAll(/^  (\w+):\n(?:    [^\n]*\n)+/gm)].map((m) => ({ name: m[1], optIn: /default: false/.test(m[0]), reconcile: /reconciliation: true/.test(m[0]), unbuilt: /built: false/.test(m[0]) }));
+    assert.deepStrictEqual(entries.filter((e) => !e.reconcile && !e.unbuilt).map((e) => e.name), [...ANNOTATORS]); // T677: not an annotator declared before it is built
     assert.deepStrictEqual(entries.filter((e) => e.optIn).map((e) => e.name), [...OPT_IN_ANNOTATORS]);
     // the feature types of BGC scope belong to the annotators that write BGC-level rows
     const bgcScope = new Set();

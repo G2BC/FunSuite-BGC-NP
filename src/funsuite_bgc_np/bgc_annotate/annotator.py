@@ -208,8 +208,9 @@ class AnnotatorContext:
     annotator and sequence key (:data:`ROW_FIELDS` only; ``[]`` for a protein searched with no row; T278); ``sample_taxon`` the genome's
     taxon as the report records it (T437); ``options`` the options the caller asked of THIS annotator
     (``run_bgc_annotate(annotator_options={name: {...}})``, T594: ``eggnog_mapper``'s ``{"sensitive": True}``), empty for an
-    annotator that was asked for nothing; what an annotator reads from it that changes its rows is in its ``parameters``, so in
-    its cache key."""
+    annotator that was asked for nothing but for the run's host context (T677 D2, decision 79: ``options["host_context"]``, always
+    present, ``plant`` | ``animal`` | ``both`` | ``unknown``; read it with :func:`~funsuite_bgc_np.host_context.host_context_of`);
+    what an annotator reads from it that changes its rows is in its ``parameters``, so in its cache key."""
 
     sample_id: str
     sample_dir: Path

@@ -76,6 +76,15 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    BGC detection, borders and families (Step 1); the chemical structure and A-domain substrate calls (Step 3, which runs in
    parallel with Step 2, decision 30); Starship element boundaries, cargo, naves, haplotypes and Starbase/FungAGE delimiting
    (decision 36: never approximated).
+7. **Two submodules beside the roles: virulence and resistance (decision 79, T677 and T689; §32 and §33).** Effector and virulence status, and
+   resistance evidence, are carried as **typed evidence rows and blocks of their own, alongside the role, never replacing it**. "Effector" is a
+   statement about host interaction, not about what a gene does in a cluster, and the approved roles (§4.3) are functional: a BGC tailoring enzyme
+   can also be a virulence determinant, and a Starship cargo gene can be virulence-associated with the role `unknown_conserved`. The scope is
+   Pezizomycotina **including the human and animal pathogens** (the user, 2026-11-04: "when I say animal pathogens, include humans"), which is why the
+   host is an explicit input (`host_context`, §32.2) and not an inference. No row of these submodules sets a role or raises a gene's level (§5 rule 7,
+   `never_informs_level`); the one resistance role, `resistance_immunity`, still needs a confirmed E1 reference (P6). The foundation (T677 + T689) built
+   only the declarations and the `host_context` option; the annotators, setup assets, reconciliation and web panels are the lane cards named in §32.6
+   and §33.5, and nothing there is described as built until its card is done.
 
 ## 2. Outputs
 
@@ -323,7 +332,9 @@ Each annotator records one tool-run entry per sample in the report: annotator, t
 at least one row, wall time, and the status (`done`, `failed`, `not_requested` for an opt-in tool left off). An annotator that
 runs several tools records one entry per tool, its keys with rows counted from the rows that name the tool, and a tool that
 did not run in the sample (a licensed tool not installed, a member the InterProScan run left out) is `not_requested` with the
-reason (T275, §14: `AnnotatorDescription.tool_runs`). Versions are
+reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP and FunVFPred, §32; neither is built yet, T682 and T683)
+is to record `not_requested` with the reason `host_context.host_gate_reason` gives when the run's `host_context` (§32.3) is `unknown` ("host context
+undeclared") or the other track's host, so the absence is stated and never silent. Versions are
 **captured live**: `tool_version` from the running tool's own version output; `db_version` from the database's own release
 file as installed by `funsuite setup`. Where a tool or database exposes no version, the version pinned at setup is recorded
 with the qualifier `"version_source": "pinned"`. Nothing is downloaded or configured at run time (AGENTS.md Mandatory Rule); a
@@ -335,6 +346,14 @@ The machine-readable copy is `src/funsuite_bgc_np/annotation_vocab.yaml` (T263),
 retires a feature type by naming itself in the entry's `retired` (T370, vocabulary 1.3.0): the type stays in the vocabulary,
 so a report written before still loads with its rows, and no annotator writes one again (`AnnotationEvidence.create` refuses
 it).
+
+Vocabulary 1.24.0 (T677 + T689, decision 79) declares in one bump the five annotators and nine feature types of the virulence and resistance
+submodules (§32.4, §33.4) and retires `resistance_candidate`, so the lane cards that build the annotators add no term. The foundation builds none of
+those annotators: each of the five carries `built: false` in the vocabulary's `annotators` (an optional key, absent for a built annotator), which the card
+that builds it deletes when it registers the annotator (a test fails while the registry and the file disagree); `resolve_annotators` names an unbuilt
+one with its card, `default_annotator_names()` and the web's list of annotators leave it out, and no row of these types is written before its card. Where an existing annotator will write a new type (`context_ingest`, `antismash_harvest`), the "Owner" column
+holds that annotator's card (T269, T267: the contract ties an emitter's card to its annotator's) and the "Source" column names the card that owns the
+type.
 
 ### 4.1 Feature types
 
@@ -406,9 +425,18 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `fsm_family` | T283 | sequence_model_match | fungal SM family library (opt-in) |
 | `core_subtype` | T284 | rule_based_inference | core-enzyme sub-annotation Step 3 lacks (opt-in) |
 | `structure_hit` | T287 | structural_similarity | Foldseek / ESMFold (opt-in) |
-| `resistance_candidate` | T288 | genomic_context | FunARTS (opt-in) |
+| `resistance_candidate` | T288 | genomic_context | FunARTS (opt-in). **Retired** by T689 in vocabulary 1.24.0 (decision 79): FunARTS is not wrapped (§9.1), no annotator ever wrote this type, and `self_resistance_candidate` and `bgc_colocation` replace it; it stays in the vocabulary, retired, so its card is not lost (it had no annotator, so the contract could never validate a row of it and no report holds one) |
 | `promoter_motif_hit`, `tf_motif` (**BGC**) | T289 | genomic_context | MEME 4.11.2 / JASPAR 2026 fungi (opt-in) |
 | `coevolution_group` | T290 | genomic_context | FunOrder (opt-in) |
+| `phi_hit` | T679 | sequence_similarity | **Declared in 1.24.0 (T677), written by `phibase` when T679 builds it.** A DIAMOND hit to a PHI-base 4.19 entry, in the host-track partition(s) `host_context` allows: it transfers a virulence **phenotype** (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; E1 is not claimed at first release (§32) |
+| `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` when T680 builds it.** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
+| `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` when T682 builds it.** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B); never a role |
+| `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` when T683 builds it.** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give; never a role |
+| `starship_cargo_position` | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** Where a gene that is not starfish machinery lies in the Starship element it is on (element id, family, position to the captain, distances to the boundaries, assembly accession): a position, E5, informs no level and no role |
+| `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** A consolidated BGC that overlaps a starfish element (element id and family, containment, distances to the boundaries): a position and never a detection, E5 |
+| `bacterial_amr_model_hit` | T267 | imported_tool_output | **Declared in 1.24.0 (T689); owned by T690, written by `antismash_harvest`.** A match to one of the 123 bacterial clinical-AMR Resfams profiles as antiSMASH's `resistance` gene function records it (R1): E5, a resemblance to a bacterial determinant that informs no level and sets no role (§33) |
+| `self_resistance_candidate` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` when T692 builds it.** R2: a BGC gene that matches a BUSCO model of the lineage dataset and has at least one further copy outside every BGC in the same assembly (the two-allele duplicated-core-gene test): E3, flags the cluster and never sets a role |
+| `bgc_colocation` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` when T692 builds it.** A conserved single-copy BUSCO gene inside a BGC with no second allele, kept apart from a candidate: E4, recorded and never a candidate, never a role |
 
 Dropped from the pack: `starship_machinery` / `starship_context` element calls (decision 36), `bgc_mac_class_scores` (BGC-MAC
 stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `transit_peptide` (no standalone transit-peptide tool has a card;
@@ -540,6 +568,16 @@ Rules:
    profile method names where its own two-method rule kept no `cazy_family` row) is E4: it is less than dbCAN's own
    recommendation, so it is support, votes in the consensus, informs a gene's level at E4 and gives no class alone (P8
    caps it at E4 as well); the class it helps to give is E3 through the other annotator's row.
+7. **The virulence and resistance rows sit beside the role** (decision 79, T677 D1 and D3 = B, T689 D1; vocabulary 1.24.0, policies 1.34.0). A row of
+   `phi_hit`, `virulence_family`, `effector_prediction`, `virulence_prediction`, `starship_cargo_position`, `starship_cargo_bgc`,
+   `bacterial_amr_model_hit`, `self_resistance_candidate` or `bgc_colocation` is evidence, recorded and exported, and is in `never_informs_level`: it changes
+   no role, class, EC or level of the gene (the gene's level is its functional annotation). The gene `virulence` block (T686, P19) and the BGC
+   resistance-candidate block (T694) read the rows for their own levels. The starting caps are data (`caps` of the policies): `effector_prediction`
+   E4 (P3: an `ml_prediction` is E4 at most), `virulence_prediction` E5, `bacterial_amr_model_hit` E5, `starship_cargo_*` E5,
+   `self_resistance_candidate` E3, `bgc_colocation` E4. **T677 D3 = B (the user, against the recommendation):** a classifier row may rise above its cap
+   once calibrated, with no further decision, to the level T688's measured constants give for that classifier and host track; until those constants
+   exist the starting cap holds, and T688's release-gate test enforces that. A classifier still never sets a role (P3), and a physico-chemical
+   "small, secreted, cysteine-rich" heuristic is E5 by definition (it is not built).
 
 ## 6. Policies
 
@@ -720,8 +758,13 @@ ingested at all since T370).
   over any other class: the genes of starfish's **six** families on a Starship sequence are Starship machinery (the YR captain family, DUF3723, FRE, MYB, NLR, PLP), a captain through the class `starship_captain` and
   the other five through `starship_family_component`. No other gene gets `starship_machinery`; the cargo and the element's position stay out. The BGC's captain proximity is context, never a role. A gene
   outside every BGC gets the row too (T614's scope). A disrupted or truncated component keeps its role and its name; its state is a note of the gene's summary.
-- **P6 Resistance.** `resistance_immunity` needs an E1 reference labelled resistance, or FunARTS support (T288) when it is
-  enabled. antiSMASH Resfams hits (bacterial-trained) never set it.
+- **P6 Resistance** (rewritten by T689, decision 79, policies 1.34.0). `resistance_immunity` needs a confirmed E1 reference whose own role is
+  resistance. **No computational duplication, proximity or AMR-model signal sets this role**: such evidence is recorded as rows of
+  `bacterial_amr_model_hit` (R1, E5), `self_resistance_candidate` (R2, E3) and `bgc_colocation` (E4), and populates the BGC-level
+  resistance-candidate block and the gene's `self_resistance` fields (T694), never the role. The FunARTS clause is deleted: FunARTS is not wrapped
+  (§9.1, T288 is superseded). antiSMASH Resfams hits (bacterial-trained) never set the role either (P15). The same rule holds for a syntenic
+  ortholog or a characterized reference that names the role: only a confirmed E1 reference gives it. A contract test that no row of the three
+  types can produce `resistance_immunity` is T694's.
 - **P7 Transporter consistency.** The TC subfamily, the TM count (T275) and the ABC domain order must agree; a mismatch is a
   conflict. *As built (T279, T342):* a TC subfamily or family row of a membrane transport class on a protein with no
   transmembrane segment (DeepTMHMM2's helices and beta strands, Phobius's when DeepTMHMM2 did not run; no check when
@@ -1113,7 +1156,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
 | CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
 | TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH's TFBS hits are read and not ingested (T370, §11), so they are never fungal TF evidence |
-| Resistance, antiSMASH genefunctions Resfams | FunARTS (T288, opt-in) | P6 |
+| Resistance, antiSMASH genefunctions Resfams (the 123 bacterial clinical-AMR profiles) | T690's `bacterial_amr_model_hit` row (R1, E5; declared, not built yet): antiSMASH's own call, recorded honestly; FunARTS (T288) is not wrapped and runs the same profiles (§9.1) | P6: neither sets `resistance_immunity`; the `antismash_gene_function` row stays the harvest's record and the new row is the labelled reading of it, so a card that builds it counts the fact once (P14) |
 | NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family but the thioester reductase (R) domain, PF07993, which `--asf` does not check and the user's decision 43 gave a rule, T365; a test keeps it so). Since T534 the finder's residue checks are `integrity_status` rows of `antismash_harvest` (the PKS-type domains; §11 item 7), read by reconciliation beside T277's; the two never write a row for the same domain |
 | P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; the finder's sentence stays in the `antismash_active_site` row and is not an `integrity_status` row (T534: a second source for PF00067 would override T277's verdict by severity, `not_assessed` outranking `competent`); T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
 | PANTHER family of a P450, InterProScan (T268: the `domain` row of the PANTHER match) | `cyp_clade` (T278) | one fact, counted once (P14): `cyp_clade` repeats the PANTHER match of a P450 candidate (same accession, same location; the subfamily when TreeGrafter assigns one, which it does since T343) so the P450's grouping is read in one place (§22.2) |
@@ -1139,6 +1182,9 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 `KNOWN_TOOLS`) and in the package `ToolRegistry`; its assets go through `tool_assets.tool_asset_root`; threads default to
 `defaults.available_cpus()`; every subprocess goes through `reporting.run_process` / `run_command` with a `TimeLimit`.
 
+**The host context** (T677 D2, decision 79) is an option of the step on every path, not of one annotator: `funsuite bgc-annotate --host-context`,
+the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_context` and the launcher's list (§32.2).
+
 **Default** (decision 38): run by every Step 2 run, verified at pre-flight.
 
 | Annotator | Card | What it does |
@@ -1157,6 +1203,11 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
 | `ec_predictor_hitec` | T471 | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
 | `contp` | T540 | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence, flagged for decision 13) |
+| `phibase` | T679 | **Declared by T677 + T689 (vocabulary 1.24.0), not built yet; T679 builds it.** DIAMOND against the pinned PHI-base 4.19 host-track partitions (setup asset T678): a `phi_hit` row transfers a virulence phenotype, never a function (§32) |
+| `virulence_families` | T680 | **Declared, not built yet; T680 builds it.** Curated effector- and virulence-associated Pfam / InterPro / MEROPS families read from the `domain` and `peptidase_family` rows the pipeline already writes: a `virulence_family` row; no new scan (§32) |
+| `effector_predict` | T682 | **Declared, not built yet; T682 builds it.** EffectorP 3.0, default but host-gated (`host_context` plant or both), E4 at most: an `effector_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
+| `funvfpred` | T683 | **Declared, not built yet; T683 builds it.** FunVFPred, default but host-gated (`host_context` animal or both), E5 until locally calibrated: a `virulence_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
+| `self_resistance` | T692 | **Declared, not built yet; T692 builds it.** The two-allele duplicated-core-gene test with HMMER 3.4 and a BUSCO odb12 class-level lineage dataset (setup asset T691) over the whole proteome: `self_resistance_candidate` (E3) and `bgc_colocation` (E4) rows; not assessable on a single-sequence input (§33) |
 | `curated_match` | T600 | the curated-match decision S1 to S4 (`bgc_annotate/curated_match.py`, §31): from the BGC rows of `reference_homology` (the MIBiG 5.0rc1 and FunBGCs entry rows) and `context_ingest` (the KnownClusterBlast hits) and the curated tables of `funsuite setup --tools curated_bgc`, one consolidated record per locus with a label of what the match may claim; runs no tool, searches no protein, derived on every run and never cached; no switch |
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
@@ -1191,7 +1242,7 @@ backticks (the vocabulary's `default: false`, decision 42 for T339): `funsuite b
 | ConTP transporter TC and substrate prediction | T285 |
 | CLEAN and DeepECtransformer EC predictions (further members of the ML family of the EC consensus; HIT-EC, the first, is built as the default annotator ec_predictor_hitec, T471, §26) | T286 |
 | Foldseek (ProstT5) and ESMFold structural neighbours, P450 structural recall | T287 |
-| FunARTS self-resistance targets | T288 |
+| FunARTS self-resistance targets: **closed as superseded by T689 (decision 79)**; FunARTS is not wrapped, its useful criterion is built natively as the default annotator in the table above (T691, T692, §9.1) | T288 |
 | promoter motifs with MEME 4.11.2 and JASPAR 2026 fungi | T289 |
 | FunOrder co-evolution | T290 |
 | RiPP precursor ORF rescue (a Step 1 option whose genes Step 2 then annotates, P11) | T291 |
@@ -1228,6 +1279,41 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | ExPASy ENZYME (`enzyme.dat`, `enzclass.txt`, the release of 02-Sep-2026) | T489 | reference for the EC nomenclature, not a search: it checks the EC numbers the other annotators state (§25) and gives the IUBMB accepted name of an EC; supporting only (an EC never raises a level, §5 rule 3) | CC BY 4.0 (`enzyme.get`, the header of `enzyme.dat` and the Expasy resource page, read 2026-10-28 and 2026-11-04); downloaded at setup; attribution in `NOTICE` (the maintainers also prepare the two unmodified files for a Zenodo record, T495, T673) |
 | HIT-EC 2.0.0 (tag `v2.0.0`, commit `c4779b6cbd88`; the release asset `model.ckpt`) | T471 | secondary: a sequence-only EC predictor trained on UniProt, PDB and KEGG sequences, so its accuracy on a genome those hold is in-sample; E4, ML (P3), a vote in the EC consensus and nothing else (§26). Independent benchmarks find it less reliable than its paper does (EC-Bench, Davoudi et al. 2026, doi:10.1093/bioadv/vbag004; EnzymARC, Sartori et al. 2026, doi:10.64898/2026.08.21.746242) | code MIT (verified by T471 on 2026-10-28: the `LICENSE` of the tag, "Copyright (c) 2025 DataX Lab@University of Nevada, Las Vegas", the GitHub API and the repository's README; the paper's code-availability statement says MIT). The weights are the `model.ckpt` release asset of the same repository, which states no licence of its own; they are downloaded at setup, never redistributed |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
+
+### 9.1 FunARTS: the runtime verdict and the six measurements behind it (T689, decision 79)
+
+**FunARTS is not wrapped; T288 is closed as superseded; the criteria worth keeping are built natively (T691, T692).** The user decided D2 = A of
+T689 on 2026-11-04. T288 ("self-resistance targets with FunARTS") was written on 2026-10-19 on the assumption that FunARTS would be wrapped and that
+its support could feed P6; the review of the pack of 2026-11-04 (`docs/remediation/claude_science_pack_2026-11-04/evidence/resistance_review.md`
+§4, §6, §9) measured what FunARTS ships. The evidence travels with the code:
+
+1. **Its known-resistance criterion is bacterial Resfams.** `knownresistance.hmm`, extracted from the distributed FunARTS reference bundle, holds 137
+   profiles, of which the **123 Resfams core clinical-AMR profiles are an exact subset**, plus 14 additions. Six of the additions (DNA gyrase B,
+   topoisomerase IV, bacterial RNA polymerase, Qnr pentapeptide repeats, `rpoB`, `dnaN`) describe proteins that do not exist in a fungus. The set has
+   no CYP51/ERG11, no FKS1, no SDH, no β-tubulin and no fungal PDR/CDR.
+2. **Run on fungal proteins at its own threshold it finds almost nothing, and what it finds is wrong.** *Rickiella edulis* proteome (11,077
+   proteins): 7 flagged (0.06 %), `ABC_efflux` and `msbA` only. MIBiG 5.0rc1 Ascomycota BGC proteins (427 clusters, 3,949 proteins): 13 flagged
+   (0.33 %), 10 ABC transporters and 3 metallo-β-lactamase-fold **biosynthetic** enzymes (AFUA_4G00220 in the *A. fumigatus* endocrocin cluster,
+   FVEG_12526 in the *F. verticillioides* fusaric acid cluster). 138 curated Starship elements (3,352 proteins): 1 flagged (0.03 %).
+3. **FunSuite already carries this signal, unlabelled.** antiSMASH 8 runs the same 123 profiles (`hmmscan --cut_ga`), maps every hit to
+   `GeneFunction.RESISTANCE` and applies no taxon gate; the Resfams database is on disk in antiSMASH's database directory (20.1 MB, 123 profiles). T690
+   (not built yet) records it honestly, as `bacterial_amr_model_hit` at E5 (R1).
+4. **There is no fungal benchmark.** MIBiG 4.0 and 5.0rc1 each carry 43 `Resistance/immunity` gene annotations across 25 active BGCs (21 with
+   experimental evidence); **every one of the 25 producers is bacterial**, with zero overlap with the 427 Ascomycota entries. The only fungal
+   evaluation data are FunARTS's 13 positive controls (strict recall of the duplication-plus-proximity signal 2/13) and FRIGG's 72 families. No tool in
+   the lineage reports a precision figure or uses a negative set.
+5. **As a runtime it fails the project's asset rules.** GPL-3.0; one release (v1.0.0, 13 Nov 2023); last commit Feb 2024; no PyPI or Bioconda package;
+   a **6,572 MB linux/amd64-only** image (Rosetta on a Mac); **antiSMASH 6.1.1 pinned** against FunSuite's antiSMASH 8; a **397,579,876-byte**
+   reference bundle at an unversioned URL with no published checksum (the review hashed it, sha256 `158c3e6d…83e47b`, stable since 2023-11-10); no
+   phylogeny module (ARTS-DB 2.0 records `N/A` for fungal HGT); its core set is BUSCO `ascomycota_odb10` (1,706 markers), which is why four of its own
+   thirteen controls missed.
+6. **Every criterion it applies can be reproduced from assets FunSuite has or can pin cleanly.** BGC proximity is an interval operation on data in hand;
+   the known-resistance models are antiSMASH's own Resfams copy; core-gene duplication is HMMER 3.4 plus a BUSCO lineage dataset and arithmetic,
+   labelled a FunSuite heuristic and not a reimplementation of a wrapped tool's algorithm. Class-level odb12.2 sets hold 3,424-4,064 markers against
+   FunARTS's 1,706 and are pinnable by the MD5s of the BUSCO `file_versions.tsv`.
+
+The consequences are P6 (§6.2), the R1 / R2 / R3 separation (§33.1) and the decided exclusions of §33.6 (no HGT / phylogenetic-incongruence
+criterion, no domain-of-unknown-function mode).
 
 ## 10. Benchmark data (T264)
 
@@ -6290,6 +6376,166 @@ never a novelty claim.
    (sphingofungin; TAFC, a supercluster by its name), no record 3; the task card T600 has the table. A run on a current tree with the T443c split is not verified.
 
 9. **The gene level: a reliable match lifts the curated names and functions to the paired genes (T605, board decision 68; `bgc_annotate/syntenic_ortholog.py`, `funsuite-heuristic:syntenic-ortholog`).** Inside an S1 or S2 match a pair rests on identity AND on its place in a complete locus that keeps the reference's gene order (T599, T600): positional orthology, stronger than the best hit of the protein alone. `syntenic_genes(rows, bgc_id, min_identity=)` reads the pairs of one BGC from its BGC-level rows: a record counts when its label is S1 or S2 and it holds the curated facts, a source record when it decides (an `active` entry, D-C3) and its OWN label is S1 or S2, a pair at an identity of at least `syntenic_min_pair_identity` (0.30, the floor the pairs are made at; provisional until T607); each pair carries what the sources record of the reference gene (T601's `gene_functions`: the curated protein name and symbol, MIBiG's function categories and evidence). **(a) The stamp.** The runner writes the qualifier `syntenic_ortholog` (`record_id`, `label`, `label_name`, `source`, `accession`, `reference`, `identity`, `abs_tau`, `locus_tags`, the row's `taxon_relation` and `non_independent`, `method`, `rule_version`) on the `ref_hit` rows of `reference_homology` that are a pair, in place, before the tables are written (`runner._stamp_syntenic_evidence`, like T493's KO qualifiers); the cache is never rewritten and the evidence ids do not hash it, so a tree annotated before is served from its cache and gets the stamp. T437's relation and T438's E1 gate are unchanged: the stamp carries the relation of the row beside the pair, and no level moves. **(b) The name.** Rung `N1b_syntenic_curated_name` of P18 (§6.2, §29; P18 `rule_version` 2): below an informative input product and below ENZYME's name, above N2; a gene with no pair is never named. **(c) The role.** P1's `syntenic_ortholog` block: the MIBiG function categories of the paired reference gene, where the entry records evidence for them (any method: the same reading as a reference vote's `experimental`), give a role through the vocabulary's role table when exactly one role results, as ONE vote of kind `syntenic` (the pair of the highest identity), at the level of the pair's own `ref_hit` row held to E3 (`max_vote_level`: never E1, the thresholds of an E1 candidate are not asked of a pair; the vote cites that row, so the original evidence stays on the gene and its summary quotes the methods and references). It ranks **below a class's and a core call's vote** at the same level, takes no part in P10's contradiction of a core call, and a role that differs from the winner's is a P1 conflict; the checks of a reference vote hold (P6: a Starship role needs a confirmed E1 reference; P12: regulation needs a transcription-factor call; P7: transport needs a membrane segment and a vote). FunBGCs records no function categories, so its pairs name genes (b) and give no role. **What can change:** the `predicted_product` (and the `product` where the input is uninformative) of a gene with a pair; the `role` of a gene in an S1 or S2 BGC that a class gives none and that MIBiG curates with evidence (it adds a role where none was given; `level`, class, flags, EC and the BGC counts of E-levels do not move); policies 1.31.0 and `reconciliation_version`. **What does not change:** the three naming tables stay `curation_status: auto`, every input product that is informative, S3 and S4 matches (named, never paired for genes), genes with no pair. **Measured** (NC_007199.1 copy re-derived from cache with the four annotators, no tool run, every input product set to `hypothetical protein` in the copy's consolidated JSON): 59 pairs of S1 BGCs, 59 `ref_hit` rows stamped; the 12 gliotoxin genes of BGC_007a (gliZ to gliT, AFUA_6G09630 to 09740) are all named by N1b from FBGC00058 and BGC0003307 (thioredoxin reductase for gliT, nonribosomal peptide synthetase for gliP, glutathione S-transferase for gliG ...), the unpaired genes of the locus (AFUA_6G09600, 09610, 09620, 09745 ...) are not; 33 genes of the four S1 BGCs take N1b (BGC_003 7, BGC_007a 12, BGC_008 5, BGC_009 9), 19 of them with another name than before; no role, level or class moves on the chromosome (the four MIBiG pairs of BGC_008 with evidence vote the role their class already gives); with the real input products no `product`, role or level moves and the 33 `predicted_product_source` become N1b. The E1 and ENZYME-name behaviour needs the eggNOG, HIT-EC and KofamScan annotators, which this tree does not hold.
+
+## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
+
+**Status: only the foundation is built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option. No virulence
+annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
+
+### 32.1 Why a separate axis
+
+The user's requirement (2026-11-04) is a submodule that deep-annotates effector genes and other virulence-related genes of Pezizomycotina, **human
+and animal pathogens included**. The review of the pack (`docs/remediation/claude_science_pack_2026-11-04/evidence/effector_review.md` §5.5-§5.7,
+§10.3, §11) found that the evidence that works for plant-pathogenic fungi and the evidence that works for human and animal pathogens are largely
+disjoint, and that the field's classifiers are plant-pathogen artefacts:
+
+- PHI-base's only effector term is `effector (plant avirulence determinant)`. On the pinned release (4.19, `releases/phi-base_v4-19_2026-02-27.csv`)
+  **2 of 2,473** fungal interactions with animal hosts carry it. The experimentally validated Pezizomycotina effector set is **151 proteins over 33
+  species** (611 interactions); the virulence signal is an order of magnitude larger (`reduced virulence` 4,025 interactions, `unaffected
+  pathogenicity` 2,602, `loss of pathogenicity` 790, `increased virulence` 311, `lethal` 142). Mammalian-host Pezizomycotina material is small: 372
+  interactions over **258 proteins** in 13 species, **0** effector-labelled, 182 with `reduced virulence` or `loss of pathogenicity`.
+- Exactly two reviewed predictors were trained on human-pathogen material (FungalRV, 2011; FunVFPred, *Candida*, 2026). EffectorP 1/2/3, Predector,
+  ApoplastP, LOCALIZER and the rest are plant-pathogen trained; ApoplastP's positive class is the plant apoplast and LOCALIZER's destinations are plant
+  organelles, so neither has a meaning for an *Aspergillus fumigatus* or *Trichophyton* protein.
+- There is no independent third-party benchmark of fungal effector predictors, and no EffectorP 4.
+- FunSuite's approved roles (§4.3) are **functional**, and the MIBiG enum they map has no effector or virulence category.
+
+### 32.2 The decisions (T677, the user, 2026-11-04, decision 79)
+
+- **D1 = A: "effector" is not a role.** Effector and virulence status are typed evidence rows and a gene-level `virulence` block (T686) **alongside the
+  role, never replacing it**, following the `localization` / `secretion_class` precedent (T275, T481): a recorded property that sets no role. Options
+  B (a role `virulence_associated`) and C (a role `effector`, undefined for the 0 of 372 mammalian-host interactions) were not chosen.
+- **D2 = A: `host_context` is an explicit sample parameter** (`plant` | `animal` | `both` | `unknown`, default `unknown`), never inferred from the
+  organism (*Fusarium oxysporum* is in PHI-base with 339 plant and 13 mammalian host interactions) and never replaced by "run everything".
+  Plant-host-specific tools run only under `plant` or `both`, animal-track tools only under `animal` or `both`; under `unknown` only the host-agnostic
+  layers run and a gated tool records itself `not_requested`, "host context undeclared": the absence is visible and explainable.
+- **D3 = B (against the recommendation, "Allow > E4 once calibrated"):** a classifier starts at its cap (EffectorP 3.0 E4, FunVFPred E5) and rises, with no
+  further decision, to the level T688's measured constants give for that classifier and host track; until they exist the starting cap holds. A
+  classifier never sets a role (P3), and nothing on the virulence axis touches the role (D1). The rule is §5 rule 7.
+- **D4 (answered with the pack): every annotator of the submodule runs by default**; none is opt-in. Default does not mean ungated: EffectorP and
+  FunVFPred run only under the `host_context` D2 allows. TargetP 2.0 (T681), a DTU academic-licence tool, follows the licensed-tool rule of T668 (chosen at
+  `funsuite setup`, otherwise `not_requested`, "not chosen at setup"). `funsuite setup` installs the EffectorP 3.0 + WEKA 3.8.4 assets and the
+  FunVFPred weights unconditionally (both small and CPU-only).
+
+### 32.3 Host context (built by the foundation)
+
+| Where | How |
+|---|---|
+| CLI | `funsuite bgc-annotate --host-context {plant,animal,both,unknown}` (default `unknown`) |
+| Snakemake | `bgc_annotate.host_context` in `config/config.yaml` (`BGC_ANNOTATE_CONFIG_KEYS` and a parse-time check in `workflow/rules/common.smk`); the rule passes `--host-context` unless it is `unknown` |
+| Web job | the JSON string `host_context` of `POST /api/pipeline/start` (HTTP 400 for anything but the four values; a boolean or another spelling is refused, never coerced) |
+| Launcher | a labelled list "Where the host of this organism lives"; the job is sent the value only when it is not `unknown` |
+
+It is validated before anything runs (`funsuite_bgc_np.host_context.check_host_context`), handed to every annotator as
+`AnnotatorContext.options["host_context"]` (always present), and recorded in the report's `metadata.host_context` and, for a web job, in
+`metadata.parameters.bgc_annotate.host_context`. The runner gates nothing on it. An annotator of the virulence track reads it with
+`host_context_of(context.options)` and decides its gate with `host_gate_reason(host, tracks, what)`, which gives the one wording: under `unknown`
+"host context undeclared (how to declare it)", under the other track's host "host context is animal; EffectorP's positive class does not occur in this
+input". The cache key of an annotator includes the host context only if the annotator's rows depend on it (its card decides). The curated-Starship
+batch (`scripts/starbase_batch`) passes no host context, so its runs are `unknown`; a per-sample host would be one more key in the batch's job options,
+which needs a table of hosts per Starship that does not exist yet.
+
+### 32.4 What the vocabulary declares (1.24.0)
+
+| Annotator (default) | Card | Feature type | Scope | Evidence class | Level rule |
+|---|---|---|---|---|---|
+| `phibase` | T679 | `phi_hit` | gene | sequence_similarity | E2-E4 by phenotype, identity, coverage and genus; **no E1 at first release**; a `tested_negative` row is evidence against |
+| `virulence_families` | T680 | `virulence_family` | gene | sequence_model_match | E2 / E3 by class and secretion; `context_only` E5 |
+| `effector_predict` | T682 | `effector_prediction` | gene | ml_prediction | E4 at most (P3), rising only to T688's measured level |
+| `funvfpred` | T683 | `virulence_prediction` | gene | ml_prediction | E5 until locally calibrated, then T688's measured level at most |
+| `context_ingest` (T269) | T685 | `starship_cargo_position` | gene | genomic_context | E5, a position |
+| `context_ingest` (T269) | T685 | `starship_cargo_bgc` | BGC | genomic_context | E5, a position, never a detection |
+
+All six types are in `never_informs_level` and carry their starting caps in the policies' `caps` (§5 rule 7).
+
+### 32.5 What a virulence call may claim
+
+A PHI-base hit says "homologous to a protein whose disruption changed virulence in a stated pathogen-host pair", never "this gene is a virulence factor in
+this organism" and never a function. A family row says the protein carries a domain curated as effector- or virulence-associated, with the secretion and
+size caveats of its card. A classifier row is a prediction, capped, from a tool trained on other material, and on the animal track the only classifier
+is a *Candida*-trained one at E5. The Starship cargo rows are a position (anchored to the assembly analysed, because Starships vary among isolates of
+the same reference strain), never a virulence claim. The wording of an absence (a gated tool under `unknown`) is the web card T687's.
+
+### 32.6 What each card builds
+
+| Card | Builds | State |
+|---|---|---|
+| T677 | decision, vocabulary 1.24.0, policies 1.34.0, `host_context` on every path, this section | **built** |
+| T678 | PHI-base 4.19 pinned at setup in two host-track partitions | not built |
+| T679 | the `phibase` annotator | not built |
+| T680 | the `virulence_families` annotator and its curated family table | not built |
+| T681 | TargetP 2.0 as a licensed tool in the secretome, the secretion class as a gate on strength | not built |
+| T682 | the `effector_predict` annotator (EffectorP 3.0) | not built |
+| T683 | the `funvfpred` annotator | not built |
+| T684 | Foldseek structural effector families | withdrawn by the user (kept for its evidence; a later 3D package) |
+| T685 | Starship cargo position (genes and BGCs) in `context_ingest` | not built |
+| T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | not built |
+| T687 | the web virulence panel, the host-context banner, the wording of an absence | not built |
+| T688 | calibration and the release gate | not built |
+
+## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
+
+**Status: only the foundation is built.** T689 declared the vocabulary and rewrote P6; no resistance annotator, setup asset or block exists yet (§33.5).
+
+### 33.1 Three claims, kept apart (T689 D1 = A)
+
+| | Claim | Evidence class | Maximum level unaided | May set `resistance_immunity`? |
+|---|---|---|---|---|
+| **R1** | resembles a known resistance determinant | `bacterial_amr_model_hit` | **E5** | **No** |
+| **R2** | duplicated core / essential gene inside a BGC | `self_resistance_candidate` | **E3** | **No**: it flags the cluster, not the gene's role |
+| **R3** | is the self-resistance target of this cluster's product | none | not computable | Only from a characterized reference, today's P6 |
+
+The evidence model collapses if the three share one class. A co-located single-copy conserved gene is `bgc_colocation` (E4), recorded and never a candidate.
+
+### 33.2 The decisions (T689, the user, 2026-11-04, decision 79)
+
+- **D1 + D3 = A:** the R1 / R2 / R3 separation and P6 (§6.2): `resistance_immunity` needs a confirmed E1 reference whose own role is resistance; no
+  computed duplication, proximity or AMR-model signal sets it. The FunARTS clause is deleted. Option B (a duplication hit at E3 sets the role) was
+  rejected: the same observation fits self-resistance, biosynthetic recruitment and ordinary paralogy.
+- **D2 = A:** FunARTS is not wrapped; its useful criterion is built natively (T691, T692); T288 is closed as superseded (§9.1).
+- **D4 = A:** clinical antifungal resistance stays out of this module, verbally and structurally (T695); card **T697** plans it apart. FungAMR
+  (35,792 rows, 95 species, 59.9 % negative confidence scores, Pezizomycotina 6.9 %) and ChroQueTas v1.0.1 are CC BY-NC-ND 4.0, which blocks vendoring in
+  an AGPL distribution; MARDy and AFRbase are unverified as maintained, licensed, downloadable assets.
+- **D5 = A:** on a Step 0 single-sequence input the second allele is not in the input, so the two-allele test is **undefined, not negative**: R2 records
+  `not_assessable: single_sequence_input` and emits no candidate. Card **T698** plans the test against the host assembly when Step 0 found one.
+
+### 33.3 What the foundation changed in the code
+
+P6's text and the vocabulary/policy declarations only. `resistance_immunity` is still given by P1's reference votes (`reconcile.py` reads
+`P6.role`), and a reference or syntenic ortholog that names it without a confirmed E1 reference is still refused with the P6 note. The three new
+resistance types are in `never_informs_level`, so they cannot raise a level, and they are named by no class of the class map, so they cannot give a
+role.
+
+### 33.4 What the vocabulary declares (1.24.0)
+
+| Annotator | Card | Feature type | Scope | Evidence class | Level rule |
+|---|---|---|---|---|---|
+| `antismash_harvest` (T267) | T690 | `bacterial_amr_model_hit` | gene | imported_tool_output | E5, never informs a level, sets no role; worded "matches bacterial AMR profile `<name>`", never "resistance gene" |
+| `self_resistance` (default) | T692 | `self_resistance_candidate` | gene | genomic_context | E3, never sets a role |
+| `self_resistance` (default) | T692 | `bgc_colocation` | gene | genomic_context | E4, recorded, never a candidate |
+
+`resistance_candidate` (T288, FunARTS, `annotator: null`) is **retired** by T689: no annotator ever wrote one, so no report holds a row; the two new
+types replace it. The entry stays, retired, so its card is not lost; because it never had an annotator the contract could not validate a row of it (`check_feature_type` needs an emitter that names the annotator), so no report holds one and none needs to still load.
+
+### 33.5 What each card builds
+
+| Card | Builds | State |
+|---|---|---|
+| T689 | decision, P6, vocabulary 1.24.0 (with T677), §9.1 and this section | **built** |
+| T690 | antiSMASH's Resfams `resistance` call recorded as `bacterial_amr_model_hit` at E5 | not built |
+| T691 | BUSCO odb12.2 class-level lineage datasets pinned at setup | not built |
+| T692 | the `self_resistance` annotator, the two-allele test | not built |
+| T693 | the curated fungal self-resistance target panel (the interpretation layer) | not built |
+| T694 | P6 in reconciliation, the BGC resistance-candidate block, the contract, the exports | not built |
+| T695 | web: self-resistance and clinical resistance told apart | not built |
+| T696 | resistance calibration and the release gate | not built |
+| T697, T698 | clinical antifungal-resistance markers apart; the two-allele test against a Step 0 Starship's host assembly | planned, later |
+
+### 33.6 Decided exclusions
+
+No HGT / phylogenetic-incongruence criterion (FunARTS does not implement it; in Pezizomycotina, and especially in Starship-bearing genomes, incongruence
+indicates mobility rather than resistance; it would add RAxML, MAFFT, trimAl, ASTRAL and RANGER-DTL for a signal with no fungal validation), and no
+domain-of-unknown-function mode (FunARTS's 369 MB of models producing candidates with no resistance evidence of any kind): T692 records both as decided.
 
 ## Status level (T452)
 

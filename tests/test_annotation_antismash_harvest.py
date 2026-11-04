@@ -194,9 +194,13 @@ class TestTheMap:
             for name, entry in vocabulary().feature_types.items()
             if any(e.annotator == ANNOTATOR for e in entry.emitters) and not entry.retired
         }
-        assert mapped == owned
+        # Declared by the vocabulary before the card that writes it (T677 + T689, 1.24.0): T690 adds `bacterial_amr_model_hit` to the map and DELETES this exemption
+        declared_before_the_map = {"bacterial_amr_model_hit"}
+        assert declared_before_the_map <= owned and not declared_before_the_map & mapped
+        assert mapped == owned - declared_before_the_map
         # the one feature type of the harvest that is retired: no part of the map names it (T370)
-        assert {name for name, entry in vocabulary().feature_types.items() if entry.retired} == {"antismash_tfbs"}
+        # (resistance_candidate, retired by T689, was never the harvest's: it had no annotator)
+        assert {name for name, entry in vocabulary().feature_types.items() if entry.retired and any(e.annotator == ANNOTATOR for e in entry.emitters)} == {"antismash_tfbs"}
         assert "antismash_tfbs" not in mapped
 
     def test_the_levels_follow_spec_section_5_and_p15(self):

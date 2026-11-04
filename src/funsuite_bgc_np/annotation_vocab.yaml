@@ -55,7 +55,19 @@
 
 # 1.23.0 (T628, board decision 72, D6 and D7): the gene-scope feature type `starship_family_gene` (a gene of one of starfish's five other gene families on a Starship sequence: DUF3723, FRE, MYB, NLR, PLP;
 # a starfish profile call or a Pfam call at the domain-coverage floor, E3) beside `starship_captain`, and the role `starship_machinery` now means the genes of all six starfish families (it was the captain gene alone).
-version: "1.23.0"
+# 1.24.0 (T677 + T689, board decision 79, the virulence and resistance pack of 2026-11-04): the FOUNDATION of the two tracks declares every annotator and feature type they add, so the lane cards
+# (T679-T683, T685, T690, T692) add no term and need no vocabulary bump of their own. Virulence: the annotators `phibase` (T679), `virulence_families` (T680), `effector_predict` (T682) and
+# `funvfpred` (T683), default, host-gated where their positive class needs a host (`host_context`, T677 D2), and the feature types `phi_hit`, `virulence_family`, `effector_prediction`,
+# `virulence_prediction`, `starship_cargo_position` (gene scope) and `starship_cargo_bgc` (BGC scope; T685, written by `context_ingest`). Resistance: `bacterial_amr_model_hit` (T690, written by
+# `antismash_harvest`), the annotator `self_resistance` (T692) and its `self_resistance_candidate` and `bgc_colocation`. The emitter's `card` of a type an EXISTING annotator will write is that
+# annotator's card (T269, T267: the contract ties the two); the card that owns the type is named in its `source`. None of the five new annotators is built by this version, and each says so with
+# `built: false` (an optional key of an `annotators` entry, absent for a built one): `resolve_annotators` names it with its card, `default_annotator_names()` lists the built ones only, the web's
+# list of annotators (`ANNOTATORS` of `annotationRecord.ts`) leaves it out so no page says an annotator "did not run" that does not exist yet, and no row of these types is written until its card
+# builds the annotator and DELETES the `built: false` line of its entry (`tests/test_virulence_resistance_foundation.py` fails while the registry and the file disagree). `resistance_candidate` (T288, FunARTS) is
+# RETIRED by T689: FunARTS is not wrapped (its known-resistance set is bacterial Resfams, `docs/bgc_annotate.md` §9), no annotator ever wrote one, and `self_resistance_candidate` and
+# `bgc_colocation` are the types that replace it. Level rules (D3 = B): a classifier row starts at its cap, `effector_prediction` E4 and `virulence_prediction` E5, and may rise only to the level
+# T688's measured constants give; none of the new types sets a role (D1, T689 D1 and D3), and the policies list them all in `never_informs_level`.
+version: "1.24.0"
 
 # §5. Only reconciliation (T279) assigns a gene's level; an annotator writes `level_hint`.
 levels:
@@ -159,6 +171,26 @@ annotators:
   contp:
     card: T540
     default: true
+  phibase:
+    card: T679
+    default: true
+    built: false
+  virulence_families:
+    card: T680
+    default: true
+    built: false
+  effector_predict:
+    card: T682
+    default: true
+    built: false
+  funvfpred:
+    card: T683
+    default: true
+    built: false
+  self_resistance:
+    card: T692
+    default: true
+    built: false
   curated_match:
     card: T600
     default: true
@@ -196,6 +228,11 @@ feature_types:
   antismash_gene_function:
     scope: [gene]
     source: genefunctions (halogenases, MITE, Resfams, ...)
+    emitters:
+      - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
+  bacterial_amr_model_hit:
+    scope: [gene]
+    source: a match to one of the 123 bacterial clinical-AMR Resfams profiles, as antiSMASH's `resistance` gene function records it; E5, a resemblance to a bacterial determinant that informs no level and sets no role (T690, owned by T690 and written by antismash_harvest; R1 of T689)
     emitters:
       - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
   antismash_active_site:
@@ -348,6 +385,16 @@ feature_types:
     source: a gene of one of starfish's other five gene families on a Step 0 sequence (DUF3723, FRE, MYB, NLR, PLP; qualifier component_source starfish | pfam; T628, decision 72), with its component state
     emitters:
       - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
+  starship_cargo_position:
+    scope: [gene]
+    source: where a gene that is not starfish machinery lies in the Starship element it is on (element id, family, position to the captain, distance to each boundary, assembly accession); context, E5, informs no level and no role (T685, owned by T685 and written by context_ingest; decision 79)
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: genomic_context}
+  starship_cargo_bgc:
+    scope: [bgc]
+    source: a consolidated BGC that overlaps a starfish element (element id and family, containment, distances to the element boundaries); context, E5, a position and never a detection (T685, owned by T685 and written by context_ingest; decision 79)
+    emitters:
+      - {card: T269, annotator: context_ingest, evidence_class: genomic_context}
   captain_proximity:
     scope: [bgc]
     source: consolidation's nearest_captain (distance and strand relation; boundary_method not_computed)
@@ -535,9 +582,40 @@ feature_types:
       - {card: T287, annotator: null, evidence_class: structural_similarity}
   resistance_candidate:
     scope: [gene]
-    source: FunARTS (opt-in)
+    source: FunARTS (opt-in); retired in 1.24.0 by T689 (decision 79), FunARTS being no wrapped tool (its known-resistance set is bacterial Resfams, docs/bgc_annotate.md §9) and self_resistance_candidate and bgc_colocation being the types that replace it; no annotator ever wrote one
+    retired: T689
     emitters:
       - {card: T288, annotator: null, evidence_class: genomic_context}
+  phi_hit:
+    scope: [gene]
+    source: DIAMOND hit to a PHI-base 4.19 entry, kept in the host-track partition(s) host_context allows; transfers a virulence PHENOTYPE (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; not E1 at first release (T679, decision 79)
+    emitters:
+      - {card: T679, annotator: phibase, evidence_class: sequence_similarity}
+  virulence_family:
+    scope: [gene]
+    source: a curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds (domain, peptidase_family), with its class effector_specific | virulence_associated | context_only and its host track; E5 for context_only (T680, decision 79)
+    emitters:
+      - {card: T680, annotator: virulence_families, evidence_class: sequence_model_match}
+  effector_prediction:
+    scope: [gene]
+    source: EffectorP 3.0, plant track only (host_context plant or both); an ML classifier capped at E4, which may rise only to the level T688's measured constants give; never sets a role (T682, T677 D3 = B, decision 79)
+    emitters:
+      - {card: T682, annotator: effector_predict, evidence_class: ml_prediction}
+  virulence_prediction:
+    scope: [gene]
+    source: FunVFPred, animal / human track (host_context animal or both); an ML classifier trained on Candida, E5 until locally calibrated and then no higher than the level T688's measured constants give; never sets a role (T683, T677 D3 = B, decision 79)
+    emitters:
+      - {card: T683, annotator: funvfpred, evidence_class: ml_prediction}
+  self_resistance_candidate:
+    scope: [gene]
+    source: R2 of T689, a BGC gene that matches a BUSCO model of the lineage dataset and has at least one further copy outside every BGC in the same assembly (the two-allele duplicated-core-gene test); E3, flags the cluster and never sets a role (T692, decision 79)
+    emitters:
+      - {card: T692, annotator: self_resistance, evidence_class: genomic_context}
+  bgc_colocation:
+    scope: [gene]
+    source: a conserved single-copy BUSCO gene inside a BGC with no second allele, kept apart from a candidate; E4, recorded and never a candidate, never a role (T692, decision 79)
+    emitters:
+      - {card: T692, annotator: self_resistance, evidence_class: genomic_context}
   promoter_motif_hit:
     scope: [bgc]
     source: MEME 4.11.2 / JASPAR 2026 fungi (opt-in)

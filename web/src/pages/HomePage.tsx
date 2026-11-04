@@ -35,6 +35,7 @@ import {
 } from '../services/api';
 import { NETWORK_NOTE, ONE_SEQUENCE_SENTENCE, OPT_IN_SENTENCE } from '../utils/genePrediction';
 import { CANDIDATE_CAPTAIN_WORDS, CAPTAIN_WORDS } from '../utils/captainOrientation';
+import { DEFAULT_HOST_CONTEXT, HOST_CONTEXTS, HOST_CONTEXT_WORDS, readHostContext, type HostContext } from '../utils/hostContext';
 import {
   BIGSCAPE_WITH_STEP_0_NOTE,
   COREFINDER_WITH_STEP_0_NOTE,
@@ -268,6 +269,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // run's critical path on an engine that emulates its image. ON BY DEFAULT: the box starts ticked for every job and the Defaults button and a replaced genome tick it
   // again; unticked, the job is sent `deeptmhmm2: false` (the server's default is on), as HIT-EC's box is.
   const [deeptmhmm2, setDeeptmhmm2] = useState<boolean>(true);
+  // The host context (T677 D2, board decision 79): where the host of the organism lives. Never inferred, so it starts at `unknown` (nothing declared) for every job
+  // and the Defaults button and a replaced genome return to it; the job is sent `host_context` only when the person picks another value.
+  const [hostContext, setHostContext] = useState<HostContext>(DEFAULT_HOST_CONTEXT);
   // Opt-in Gene Prediction (T553, board decision 65, T542 D2): the box starts UNTICKED for every job (the CHAMOIS pattern, decision 15), so a
   // job that does not tick it runs exactly as before. Everything it shows about the step comes from the server (the size limit, the strategies that can
   // run, the ways to have the host genome's models, the note on NCBI): the page keeps no number and no predictor of its own. Ticked, the person
@@ -529,6 +533,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (!hitec) options.hitec = false;
       // DeepTMHMM2 is on by default on the server too (T655): only an unticked box is sent.
       if (!deeptmhmm2) options.deeptmhmm2 = false;
+      // The host context is sent only when one is declared (T677): the server's default is `unknown`.
+      if (hostContext !== DEFAULT_HOST_CONTEXT) options.host_context = hostContext;
       // Opt-in Gene Prediction (T553): sent only when ticked, with the strategy the person chose (or the default the server said can run) and how the host
       // genome's models are had. The server refuses a strategy that cannot run, with the reason; the page names no path.
       if (genePrediction && gpEffectiveStrategy !== null) {
@@ -776,6 +782,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setHitec(true);
                     setEggnogSensitive(false);
                     setDeeptmhmm2(true);
+                    setHostContext(DEFAULT_HOST_CONTEXT);
                     resetGenePrediction();
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-400 dark:bg-dark-800 dark:hover:bg-rose-950/40 dark:text-slate-300 dark:hover:text-rose-300 dark:border-slate-700 dark:hover:border-rose-800 text-xs font-semibold transition cursor-pointer self-start sm:self-center focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
@@ -999,6 +1006,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setHitec(true);
                         setEggnogSensitive(false);
                         setDeeptmhmm2(true);
+                        setHostContext(DEFAULT_HOST_CONTEXT);
                         resetGenePrediction();
                       }}
                       className="text-caption font-mono font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded px-1"
@@ -1392,6 +1400,37 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       found, and an E-value is that of the smaller database.
                     </p>
                   </div>
+                </section>
+
+                {/* BGC Annotate option (T677, decision 79): the host context, a sample-level input the annotators whose positive class needs a host read */}
+                <section
+                  aria-labelledby="host-context-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="host-context-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    {stepLabel(BGC_ANNOTATE)} &mdash; host context
+                  </h4>
+                  <label htmlFor="host-context-select" className="block text-xs font-semibold text-slate-900 dark:text-white">
+                    Where the host of this organism lives
+                  </label>
+                  <select
+                    id="host-context-select"
+                    value={hostContext}
+                    onChange={(e) => setHostContext(readHostContext(e.target.value) ?? DEFAULT_HOST_CONTEXT)}
+                    aria-describedby="host-context-status"
+                    className="max-w-full bg-white dark:bg-dark-900 border border-slate-500 dark:border-slate-400 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                  >
+                    {HOST_CONTEXTS.map((value) => (
+                      <option key={value} value={value}>
+                        {HOST_CONTEXT_WORDS[value]}
+                      </option>
+                    ))}
+                  </select>
+                  <p id="host-context-status" role="status" className="text-caption leading-snug break-words text-slate-700 dark:text-slate-300">
+                    {hostContext === DEFAULT_HOST_CONTEXT
+                      ? "Never inferred from the genome. Annotators whose positive class needs a declared host record that they were not requested, and the job's parameters record the choice."
+                      : `The job is sent the host context "${hostContext}" and records it. Annotators whose positive class fits ${hostContext === 'both' ? 'a plant or an animal host' : `a ${hostContext} host`} may run.`}
+                  </p>
                 </section>
 
                 {/* Chemical Structure option (T243): PARAS is an A-domain predictor, locally; on by default since T453, so the box is ticked */}

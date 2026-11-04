@@ -5,6 +5,7 @@
 
 import { AnnotationExportsResponse, BgcContextRowsResponse, BgcGeneEvidenceRowsResponse, ConsolidatedSampleReport, StepStatus } from '../types/bgc';
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
+import type { HostContext } from '../utils/hostContext';
 
 export interface StagedUploadResult {
   success: boolean;
@@ -67,6 +68,9 @@ export interface PipelineStartOptions {
   // DeepTMHMM2 in BGC Annotate's InterProScan run (T655, the user's decision of 2026-11-01): `false` leaves it out of the run (it is the run's critical path on an engine that
   // emulates its image). ON when absent, so the launcher sends `false` when its box is unticked; a JSON boolean only, never a member list, image or path.
   deeptmhmm2?: boolean;
+  // The host context (T677 D2, board decision 79): where the host of the organism lives, a string of `HostContext` only, never inferred. `unknown` (nothing
+  // declared) when absent, so the launcher sends a value only when the person picks `plant`, `animal` or `both`; the server refuses any other string.
+  host_context?: HostContext;
   // Opt-in Gene Prediction (T553, board decision 65, T542 D2): true runs `funsuite gene-prediction` before BGC Mining on the staged genome (one
   // small sequence). Off unless the user ticks the box; a JSON boolean only. The two fields below belong to it and the server refuses them without it.
   gene_prediction?: boolean;

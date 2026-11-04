@@ -517,6 +517,12 @@ bgc_annotate:
   # data and image are not required. Both runs are in the cache key; it needs `interproscan_ingest` in `tools.bgc_annotate` (a default annotator).
   deeptmhmm2:
     enabled: true
+  # The host of this organism (T677 D2, board decision 79): one of `plant`, `animal` (humans included), `both` or `unknown` (the default: nothing
+  # declared; the host is never inferred from the organism or the genome). An annotator whose positive class needs a declared host (the virulence track's
+  # EffectorP for plants and FunVFPred for animals, once built) runs only under a host it fits and, under `unknown`, records itself `not_requested`,
+  # "host context undeclared"; the host-agnostic annotators ignore it. It is passed as `funsuite bgc-annotate --host-context` and recorded in the
+  # report's `metadata.host_context`. One value for the whole run: set it for the genomes of this config's samples.
+  host_context: "unknown"
   mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
   time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)
 

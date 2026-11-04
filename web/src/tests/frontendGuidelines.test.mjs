@@ -1314,7 +1314,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
     // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:setHostContext\(DEFAULT_HOST_CONTEXT\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -13129,7 +13129,7 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
     if (!/interproscan_without_deeptmhmm2 = check_tool_health\(INTERPROSCAN_TOOL, deeptmhmm2=False\)/.test(runner) || !/"bgc_annotate_without_deeptmhmm2": \{/.test(runner)) found.push('the server answers with the job pre-flight\'s own check of InterProScan without DeepTMHMM2');
     // the server: a JSON boolean, ON when absent, refused when anything else, passed to BGC Annotate as --no-deeptmhmm2 and to the pre-flight
     if (!/deeptmhmm2 = data\.get\("deeptmhmm2", True\)/.test(app) || !/if not isinstance\(deeptmhmm2, bool\):/.test(app) || !/deeptmhmm2 must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
-    if (!/\n\s+deeptmhmm2=deeptmhmm2,\n\s+job_manager=self\.job_manager,/.test(app)) found.push('the server passes it to the job');
+    if (!/\n\s+deeptmhmm2=deeptmhmm2,\n\s+(?:host_context=host_context,\n\s+)?job_manager=self\.job_manager,/.test(app)) found.push('the server passes it to the job');
     if (!/\*\(\["--no-deeptmhmm2"\] if not deeptmhmm2 else \[\]\),/.test(runner)) found.push('the job passes it to BGC Annotate as --no-deeptmhmm2');
     if (!/ensure_tool_ready\(tool, reporter=reporter, auto_download=False, \*\*\(\{"deeptmhmm2": False\} if not deeptmhmm2 and tool == INTERPROSCAN_TOOL else \{\}\)\)/.test(runner)) found.push('the job\'s pre-flight verifies InterProScan for the run it makes');
     return found;
@@ -13188,6 +13188,124 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
       return rest.slice(0, at) + sec + rest.slice(at);
     })();
     some({ ...sources, home: misplaced }, 'between the InterProScan status and the HIT-EC option');
+  });
+});
+
+describe('The host context is a labelled list in the launcher, sent only when declared, validated by the server and passed to BGC Annotate (T677 D2, decision 79)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    helper: read('utils/hostContext.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+    python: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/host_context.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+
+  /** Every rule of the host-context list, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, helper, runner, app, python } = src;
+    // the values are the package's, in its order, and the default is the first
+    const listed = helper.match(/HOST_CONTEXTS: readonly HostContext\[\] = \[([^\]]*)\]/);
+    const pyListed = python.match(/HOST_CONTEXTS: tuple\[str, \.\.\.\] = \(([^)]*)\)/);
+    const values = listed ? [...listed[1].matchAll(/'(\w+)'/g)].map((m) => m[1]) : [];
+    const pyValues = pyListed ? [...pyListed[1].matchAll(/"(\w+)"/g)].map((m) => m[1]) : [];
+    if (values.length !== 4 || JSON.stringify(values) !== JSON.stringify(pyValues)) found.push('the four values are host_context.py\'s, in its order');
+    if (values[0] !== 'unknown' || !/DEFAULT_HOST_CONTEXT: HostContext = 'unknown'/.test(helper)) found.push('the default is unknown');
+    if (!/export type HostContext = 'unknown' \| 'plant' \| 'animal' \| 'both';/.test(helper)) found.push('the type is the four values');
+    if (!/animal: 'Animal host \(humans included\)'/.test(helper)) found.push('animal says humans are included');
+    // the state starts at the default
+    if (!/const \[hostContext, setHostContext\] = useState<HostContext>\(DEFAULT_HOST_CONTEXT\)/.test(home)) found.push('starts undeclared');
+    // a real, labelled list
+    const select = findOpeningTags(home, 'select').find((t) => t.attributes.includes('id="host-context-select"'));
+    if (!select) found.push('the launcher renders the host-context list');
+    else {
+      if (!/value=\{hostContext\}/.test(select.attributes) || !/onChange=\{\(e\) => setHostContext\(readHostContext\(e\.target\.value\) \?\? DEFAULT_HOST_CONTEXT\)\}/.test(select.attributes)) found.push('a list bound to hostContext through readHostContext');
+      if (!select.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/border-slate-500 dark:border-slate-400/.test(select.attributes) || !/bg-white dark:bg-dark-900/.test(select.attributes) || !/text-slate-900 dark:text-slate-100/.test(select.attributes)) found.push('the border (3:1 or more on both surfaces: slate-500 on white is 4.8:1, slate-400 on the dark card 7.5:1), fill and text are paired in both themes');
+      if (!/aria-describedby="host-context-status"/.test(select.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="host-context-select" className="block text-xs font-semibold text-slate-900 dark:text-white">/.test(home)) found.push('a programmatic label');
+    if (!/\{HOST_CONTEXTS\.map\(\(value\) => \(\s*<option key=\{value\} value=\{value\}>\s*\{HOST_CONTEXT_WORDS\[value\]\}/.test(home)) found.push('the options are built from the helper, never retyped');
+    if (!/id="host-context-status" role="status" className="text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="host-context-option-heading"/.test(home) || !/<h4 id="host-context-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="host-context-option-heading"');
+    const end = home.indexOf('id="paras-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section || !home.slice(0, start).includes('id="eggnog-option-heading"')) found.push('the section ends BGC Annotate\'s options, after the eggNOG-mapper option and before the Chemical Structure ones');
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the host is never inferred: nothing in the page reads it from the genome, and nothing but the user's choice changes it
+    if ((home.match(/setHostContext\(DEFAULT_HOST_CONTEXT\)/g) || []).length !== 2) found.push('undeclared again on Defaults and on a replaced genome');
+    if (/setHostContext\('(?:plant|animal|both)'\)/.test(home)) found.push('nothing declares a host but the user');
+    // sent only when declared, as one of the four strings, and never anything else
+    if (!/if \(hostContext !== DEFAULT_HOST_CONTEXT\) options\.host_context = hostContext;/.test(home) || !/host_context\?: HostContext;/.test(api)) found.push('sent only when declared, as a host context');
+    if (/host_(?:organism|lifestyle|taxon|species)\??:/.test(home + api)) found.push('no inference of the host from the organism');
+    // the server: a JSON string of the four, refused otherwise, passed on to the job and to BGC Annotate
+    if (!/host_context = data\.get\("host_context", DEFAULT_HOST_CONTEXT\)/.test(app) || !/host_context = check_host_context\(host_context\)/.test(app)) found.push('the server validates it with the package\'s list');
+    if (!/except ValueError as err:\s+self\.send_error_json\(str\(err\), status=400\)/.test(app.slice(app.indexOf('host_context = data.get')))) found.push('the server refuses anything else with HTTP 400');
+    if (!/\n\s+host_context=host_context,\n\s+job_manager=self\.job_manager,/.test(app)) found.push('the server passes it to the job');
+    if (!/\*\(\["--host-context", check_host_context\(host_context\)\] if host_context != DEFAULT_HOST_CONTEXT else \[\]\),/.test(runner)) found.push('the job passes it to BGC Annotate as --host-context, only when declared');
+    if (!/"host_context": check_host_context\(host_context\),/.test(runner)) found.push('the job records it in its parameters');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    some(mutated('helper', "['unknown', 'plant', 'animal', 'both'];", "['plant', 'unknown', 'animal', 'both'];"), 'host_context.py\'s, in its order');
+    some(mutated('helper', "export type HostContext = 'unknown' | 'plant' | 'animal' | 'both';", "export type HostContext = 'unknown' | 'plant' | 'animal' | 'both' | 'fungus';"), 'type is the four values');
+    some(mutated('helper', "animal: 'Animal host (humans included)'", "animal: 'Animal host'"), 'humans are included');
+    some(mutated('python', 'HOST_CONTEXTS: tuple[str, ...] = ("unknown", "plant", "animal", "both")', 'HOST_CONTEXTS: tuple[str, ...] = ("unknown", "plant", "animal")'), 'host_context.py\'s, in its order');
+    some(mutated('home', 'useState<HostContext>(DEFAULT_HOST_CONTEXT)', "useState<HostContext>('plant')"), 'starts undeclared');
+    some(mutated('home', 'id="host-context-select"\n', 'id="host-context-box"\n'), 'renders the host-context list');
+    some(mutated('home', 'value={hostContext}\n', 'value="plant"\n'), 'bound to hostContext');
+    some(mutated('home', 'onChange={(e) => setHostContext(readHostContext(e.target.value) ?? DEFAULT_HOST_CONTEXT)}', 'onChange={(e) => setHostContext(e.target.value as HostContext)}'), 'readHostContext');
+    const selectClass = `aria-describedby="host-context-status"\n                    className="max-w-full bg-white dark:bg-dark-900 border border-slate-500 dark:border-slate-400 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 ${RING}"`;
+    some(mutated('home', selectClass, selectClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', selectClass, selectClass.replace(' dark:border-slate-400', '')), 'paired in both themes');
+    some(mutated('home', selectClass, selectClass.replace('border-slate-500', 'border-slate-300')), 'paired in both themes');
+    some(mutated('home', selectClass, selectClass.replace(' dark:text-slate-100', '')), 'paired in both themes');
+    some(mutated('home', 'aria-describedby="host-context-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="host-context-select" className="block text-xs font-semibold text-slate-900 dark:text-white">', '<span className="block text-xs font-semibold text-slate-900 dark:text-white">'), 'programmatic label');
+    some(mutated('home', '{HOST_CONTEXT_WORDS[value]}', '{value}'), 'built from the helper');
+    some(mutated('home', 'id="host-context-status" role="status" className="text-caption ', 'id="host-context-status" role="status" className="text-[10px] '), '12.33px');
+    some(mutated('home', 'id="host-context-status" role="status"', 'id="host-context-status"'), 'announced');
+    some(mutated('home', '<h4 id="host-context-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">', '<h4 id="host-context-option-heading" className="text-xs font-bold">'), 'titled section');
+    some(mutated('home', '                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);\n                    setHostContext(DEFAULT_HOST_CONTEXT);', '                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);'), 'on Defaults and on a replaced genome');
+    some(mutated('home', '                        setDeeptmhmm2(true);\n                        setHostContext(DEFAULT_HOST_CONTEXT);', '                        setDeeptmhmm2(true);'), 'on Defaults and on a replaced genome');
+    some(mutated('home', 'if (hostContext !== DEFAULT_HOST_CONTEXT) options.host_context = hostContext;', "if (hostContext !== DEFAULT_HOST_CONTEXT) options.host_context = hostContext; setHostContext('plant');"), 'nothing declares a host but the user');
+    some(mutated('home', 'if (hostContext !== DEFAULT_HOST_CONTEXT) options.host_context = hostContext;', 'options.host_context = hostContext;'), 'sent only when declared');
+    some(mutated('api', '  host_context?: HostContext;\n', '  host_context?: string;\n'), 'sent only when declared');
+    some(mutated('api', '  host_context?: HostContext;\n', '  host_context?: HostContext;\n  host_organism?: string;\n'), 'no inference of the host');
+    some(mutated('app', 'host_context = check_host_context(host_context)', 'host_context = str(host_context)'), 'validates it with the package\'s list');
+    some(mutated('app', 'self.send_error_json(str(err), status=400)\n            return\n\n        # Opt-in Step 0', 'return\n\n        # Opt-in Step 0'), 'HTTP 400');
+    some(mutated('app', '            host_context=host_context,\n', ''), 'passes it to the job');
+    some(mutated('runner', '*(["--host-context", check_host_context(host_context)] if host_context != DEFAULT_HOST_CONTEXT else []),', ''), 'as --host-context');
+    some(mutated('runner', '"host_context": check_host_context(host_context),', ''), 'records it in its parameters');
+    // the section ends BGC Annotate's options: moved before the eggNOG option it is out of place
+    const misplaced = (() => {
+      const h = sources.home;
+      const a = h.indexOf('{/* BGC Annotate option (T677');
+      const b = h.indexOf('{/* Chemical Structure option (T243)');
+      const sec = h.slice(a, b);
+      const rest = h.slice(0, a) + h.slice(b);
+      const at = rest.indexOf('{/* BGC Annotate option (T594)');
+      return rest.slice(0, at) + sec + rest.slice(at);
+    })();
+    some({ ...sources, home: misplaced }, 'after the eggNOG-mapper option');
   });
 });
 

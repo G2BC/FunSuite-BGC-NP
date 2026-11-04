@@ -132,6 +132,7 @@ from .deeploc2 import (
     run_deeploc2,
 )
 from .licensed_tools import LICENSED_TOOLS, not_chosen_note
+from .host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_HOW, HOST_CONTEXT_UNDECLARED_REASON, HOST_CONTEXTS
 from .mining import ANTISMASH_PROFILES, discover_bgcs, prepare_antismash
 from .step_status import MINING_PRODUCER_LABELS
 from .npclassifier import (
@@ -2127,6 +2128,16 @@ def build_parser() -> argparse.ArgumentParser:
         "other member took under 10 minutes. Without it no DeepTMHMM2 topology is made: a gene's transmembrane count is not assessed (null) unless "
         "Phobius ran, a TCDB family of a membrane class is capped and flagged tm_unchecked, and its engine-memory floor (8 GB) is not demanded. The "
         "member list is in the cache key, so a tree annotated with it is annotated again. An error when interproscan_ingest is not in --annotators.",
+    )
+    annotate_parser.add_argument(
+        "--host-context",
+        choices=HOST_CONTEXTS,
+        default=DEFAULT_HOST_CONTEXT,
+        help="Where the host of this organism lives (T677 D2, board decision 79; bgc_annotate.host_context in config/config.yaml; the launcher's list): "
+        "plant, animal (humans included), both, or unknown (the default: nothing declared). The host is never inferred from the organism or the genome. "
+        "An annotator whose positive class needs a declared host (the virulence track's EffectorP for plants, FunVFPred for animals, once built) runs "
+        "only under a host it fits, and under unknown records itself not_requested, 'host context undeclared'; the host-agnostic annotators ignore it. "
+        "It is handed to every annotator as AnnotatorContext.options['host_context'] and recorded in the report's metadata.host_context.",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -5144,6 +5155,15 @@ def _main(argv: list[str] | None = None) -> int:
             "without a usable translation are annotated by no annotator.",
             log_file=log,
         )
+        reporter.progress(
+            f"Host context: {args.host_context}"
+            + (
+                ""
+                if args.host_context != DEFAULT_HOST_CONTEXT
+                else f" ({HOST_CONTEXT_UNDECLARED_REASON}: an annotator whose positive class needs a host records itself not requested; {HOST_CONTEXT_HOW})"
+            ),
+            log_file=log,
+        )
         if not annotators:
             why = (
                 f"none was listed (built: {', '.join(sorted(ANNOTATORS))}; default: {', '.join(default_annotator_names()) or 'none'})"
@@ -5159,6 +5179,7 @@ def _main(argv: list[str] | None = None) -> int:
             timeout_min=args.timeout_min,
             log=lambda line: reporter.progress(line, log_file=log),
             annotator_options=annotator_options,
+            host_context=args.host_context,
         )
         ran = {annotator.name for annotator in annotators}
         reasons: dict[str, str] = {}

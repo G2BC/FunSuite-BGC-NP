@@ -167,7 +167,8 @@ const MIRRORS = [
     const annotators = vocabSection('annotators');
     const reconcilers = [...annotators].filter(([, entry]) => entry.reconciliation === true).map(([name]) => name);
     assert.deepStrictEqual(reconcilers, [m.RECONCILE_ANNOTATOR]);
-    assert.deepStrictEqual([...m.ANNOTATORS], [...annotators.keys()].filter((name) => name !== m.RECONCILE_ANNOTATOR));
+    // T677 + T689: an annotator the vocabulary declares before its card builds it (`built: false`) is not in the web's list, so no page says it "did not run"
+    assert.deepStrictEqual([...m.ANNOTATORS], [...annotators].filter(([name, entry]) => name !== m.RECONCILE_ANNOTATOR && entry.built !== false).map(([name]) => name));
   }],
   ['the level E1 and the function that transfers are two things, and a gene that has the first and not the second says why (T468)', (m) => {
     // the vocabulary's E1 definition is the one the web shows, and spec P1 holds the sentence the drawer prints beside such a gene

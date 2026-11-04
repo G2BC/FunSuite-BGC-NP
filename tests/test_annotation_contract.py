@@ -903,7 +903,11 @@ class TestARetiredFeatureType:
 
     def test_antismash_tfbs_is_the_one_retired_type_and_the_spec_and_the_dictionary_say_so(self):
         vocab = vocabulary()
-        assert {name: entry.retired for name, entry in vocab.feature_types.items() if entry.retired} == {"antismash_tfbs": "T370"}
+        # T689 (decision 79, vocabulary 1.24.0) retired resistance_candidate too: FunARTS is not wrapped and no annotator ever wrote one
+        assert {name: entry.retired for name, entry in vocab.feature_types.items() if entry.retired} == {
+            "antismash_tfbs": "T370",
+            "resistance_candidate": "T689",
+        }
         # 1.3.0 retired it (T370); 1.4.0 added cupp_group (T339); 1.5.0 orthology_cazy (T395); 1.6.0 cazy_family_candidate (T399);
         # 1.7.0 ec_prediction and the ec_predictor_hitec annotator (T471)
         # 1.8.0 the kofamscan annotator and kegg_ko_candidate (T492)

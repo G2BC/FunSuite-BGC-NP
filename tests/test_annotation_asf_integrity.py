@@ -366,4 +366,4 @@ class TestReconciliation:
     def test_the_policies_list_the_chain_building_domains(self):
         policy = rc.load_resources().policy("P16")["asf"]
         assert policy == {"annotator": "antismash_harvest", "integrity_domains": ["PKS_KS", "PKS_AT", "ACP", "Thioesterase"]}
-        assert rc.load_resources().versions["policies"] == "1.33.0"
+        assert tuple(int(part) for part in rc.load_resources().versions["policies"].split(".")) >= (1, 33, 0)  # a later card moves it on

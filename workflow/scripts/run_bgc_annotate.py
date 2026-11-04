@@ -40,8 +40,10 @@ def run_bgc_annotate_job(
     threads: int | None = None,
     eggnog_sensitive: bool = False,
     deeptmhmm2: bool = True,
+    host_context: str = "unknown",
 ) -> Path:
-    """Run the configured BGC Annotate strategy on one sample and return the report path. ``eggnog_sensitive`` (T594,
+    """Run the configured BGC Annotate strategy on one sample and return the report path. ``host_context`` (T677 D2,
+    ``bgc_annotate.host_context``: plant, animal, both or unknown) is the sample's host (``funsuite bgc-annotate --host-context``). ``eggnog_sensitive`` (T594,
     ``bgc_annotate.eggnog_mapper.sensitive``) asks for eggNOG-mapper's sensitive search (``funsuite bgc-annotate --eggnog-sensitive``);
     ``deeptmhmm2`` false (T655, ``bgc_annotate.deeptmhmm2.enabled: false``) leaves DeepTMHMM2 out of the InterProScan run
     (``funsuite bgc-annotate --no-deeptmhmm2``)."""
@@ -53,7 +55,12 @@ def run_bgc_annotate_job(
         consolidated_json=consolidated_json,
         output_json=output_json,
         annotators=annotators,
-        config={"timeout_min": timeout_min, "eggnog_sensitive": bool(eggnog_sensitive), "deeptmhmm2": bool(deeptmhmm2)},
+        config={
+            "timeout_min": timeout_min,
+            "eggnog_sensitive": bool(eggnog_sensitive),
+            "deeptmhmm2": bool(deeptmhmm2),
+            "host_context": str(host_context),
+        },
         log_file=log_file,
         threads=threads,
     )
@@ -71,6 +78,7 @@ def main_snakemake(smk: object) -> None:
         threads=rule_threads(smk),
         eggnog_sensitive=bool(_param(params, "eggnog_sensitive", False)),
         deeptmhmm2=bool(_param(params, "deeptmhmm2", True)),
+        host_context=str(_param(params, "host_context", "unknown")),
     )
 
 
@@ -99,6 +107,12 @@ def main_cli() -> None:
         action="store_true",
         help="Leave DeepTMHMM2 out of the InterProScan run (bgc_annotate.deeptmhmm2.enabled: false; funsuite bgc-annotate --no-deeptmhmm2)",
     )
+    parser.add_argument(
+        "--host-context",
+        default="unknown",
+        choices=("unknown", "plant", "animal", "both"),
+        help="The sample's host (bgc_annotate.host_context; funsuite bgc-annotate --host-context)",
+    )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bgc-annotate --cpus; default: every available CPU)")
     parser.add_argument(
@@ -118,6 +132,7 @@ def main_cli() -> None:
         threads=args.threads,
         eggnog_sensitive=args.eggnog_sensitive,
         deeptmhmm2=not args.no_deeptmhmm2,
+        host_context=args.host_context,
     )
 
 

@@ -1,6 +1,6 @@
 # T689 · Decision card: what a resistance call may claim, the FunARTS runtime verdict, and the P6 rule (supersedes T288)
 
-**Status:** todo (decided 2026-11-04, decision 79; imported from the Claude Science pack as pack id T679; its task items are the foundation branch, run together with T677)
+**Status:** done (branch `t677-t689-virulence-resistance-foundation`, with T677; P6 rewritten, the R1 / R2 / R3 types declared, `resistance_candidate` retired, the FunARTS verdict and its six evidence items in `docs/bgc_annotate.md` §9.1 and §33; T288 was marked superseded by the import; the lane cards T690-T696 still build every annotator, asset, block and panel)
 
 **Feature:** BGC Annotate (Step 2) · resistance submodule (the whole submodule depends on this card)
 
@@ -140,4 +140,13 @@ Decided by the user on 2026-11-04 (decision 79):
 
 ## Outcome
 
-(empty until the card is run)
+Built as ONE foundation branch with T677 (`t677-t689-virulence-resistance-foundation`, based on `vr-pack-base`): both lanes (virulence, resistance) start from it.
+
+**What changed**
+- `annotation_vocab.yaml` 1.23.0 to **1.24.0**: five annotators declared (`phibase` T679, `virulence_families` T680, `effector_predict` T682, `funvfpred` T683, `self_resistance` T692; all `default: true`, each `built: false`) and nine feature types (`phi_hit`, `virulence_family`, `effector_prediction`, `virulence_prediction`, `starship_cargo_position`, `starship_cargo_bgc`, `bacterial_amr_model_hit`, `self_resistance_candidate`, `bgc_colocation`), each with its scope, evidence class and owner. `resistance_candidate` is **retired** by T689 (FunARTS is not wrapped; it never had an annotator, so no report can hold a row of it). The contract gained the optional annotator key `built: false` (`AnnotationVocabulary.unbuilt_annotators`), which keeps a declared-but-unbuilt annotator out of the registry, the default list and the web's list; the card that builds one deletes the line (a test fails while the registry and the file disagree).
+- `resources/annotation_policies.yaml` 1.33.0 to **1.34.0**: P6 rewritten (T689 D3), all nine types in `never_informs_level`, starting caps in `caps` (`virulence_prediction` E5, `bacterial_amr_model_hit` E5, `starship_cargo_*` E5, `self_resistance_candidate` E3, `bgc_colocation` E4; `effector_prediction` E4 by P3). No P19 (T686).
+- `host_context` (`plant` | `animal` | `both` | `unknown`, default `unknown`; `src/funsuite_bgc_np/host_context.py`): `funsuite bgc-annotate --host-context`, Snakemake `bgc_annotate.host_context` (`CONFIG_SECTION_KEYS`, parse-time check, `config/config.yaml`, `config/README.md`, rule param, strategy, script), the web job JSON string (HTTP 400 otherwise), the launcher's labelled list; handed to every annotator in `AnnotatorContext.options["host_context"]`, recorded in `metadata.host_context` and in a web job's `metadata.parameters.bgc_annotate.host_context`.
+- Docs: `docs/bgc_annotate.md` (§1 item 7, §3.4, §4 intro and §4.1 rows, §5 rule 7, §6.2 P6, §8 tables, §9.1 the FunARTS verdict with its six evidence items, new §32 virulence and §33 resistance), `docs/data_dictionary.md` §8.J and the `host_context` fields, `README.md`, `CLAUDE.md`, `config/README.md`.
+- Tests: new `tests/test_virulence_resistance_foundation.py` (40 tests), `tests/test_server.py` (host_context request), `web/src/tests/frontendGuidelines.test.mjs` (the launcher list, 2 tests with 30 mutants); version pins in three tests loosened to minimums, `web/src/tests/annotationRecord.test.mjs` and `annotateStates.test.mjs` skip `built: false` annotators.
+
+**Nothing of either submodule is built beyond the declarations and `host_context`.** The batch (`scripts/starbase_batch`) was not changed: it passes no host context, so its runs are `unknown`; a per-sample host would need a table of hosts per Starship that does not exist.

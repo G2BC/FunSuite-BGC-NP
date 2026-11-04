@@ -94,6 +94,7 @@ from ..merops_db import RELEASE as MEROPS_RELEASE
 from ..tcdb_db import FASTA as TCDB_FASTA
 from ..tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
+from ..host_context import DEFAULT_HOST_CONTEXT, check_host_context
 from ..interproscan import (
     DEEPTMHMM2_LEFT_OUT_REASON,
     INTERPRO_DATA_VERSION,
@@ -1517,8 +1518,10 @@ def bgc_annotate_command(
     annotators: Sequence[str] = (),
     eggnog_sensitive: bool = False,
     deeptmhmm2: bool = True,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> list[str]:
-    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`). ``eggnog_sensitive``
+    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`). ``host_context`` (the job's host,
+    T677 D2) adds ``--host-context`` unless it is ``unknown``, the command's default. ``eggnog_sensitive``
     (the launcher's opt-in box, T594) adds ``--eggnog-sensitive``: eggNOG-mapper's DIAMOND search at the sensitive sensitivity, still
     on the Fungi-only database. ``deeptmhmm2`` false (the launcher's DeepTMHMM2 box unticked, T655) adds ``--no-deeptmhmm2``: DeepTMHMM2 is left
     out of the InterProScan run.
@@ -1548,6 +1551,7 @@ def bgc_annotate_command(
         f"--annotators={','.join(annotators)}",
         *(["--eggnog-sensitive"] if eggnog_sensitive else []),
         *(["--no-deeptmhmm2"] if not deeptmhmm2 else []),
+        *(["--host-context", check_host_context(host_context)] if host_context != DEFAULT_HOST_CONTEXT else []),
     ]
 
 
@@ -1599,6 +1603,7 @@ def job_parameters(
     eggnog_sensitive: bool = False,
     gene_prediction: GenePredictionRequest | None = None,
     deeptmhmm2: bool = True,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -1705,6 +1710,8 @@ def job_parameters(
         # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
         "runs_beside": CHEMICAL_STRUCTURE,
         "cpus": resolve_cpus(cpus),
+        # The host the job was told about (T677 D2, decision 79): plant | animal | both | unknown. An annotator whose positive class needs a declared host reads it.
+        "host_context": check_host_context(host_context),
     }
     if "interproscan_ingest" in annotators:
         # The InterProScan run of the BGC proteins (decision 41, T316): every member the install holds, the deep-learning
@@ -2214,10 +2221,12 @@ class _AnnotateBranch:
         annotators: Sequence[str] = (),
         eggnog_sensitive: bool = False,
         deeptmhmm2: bool = True,
+        host_context: str = DEFAULT_HOST_CONTEXT,
     ) -> None:
         self.annotators = tuple(annotators)
         self.eggnog_sensitive = eggnog_sensitive
         self.deeptmhmm2 = deeptmhmm2
+        self.host_context = host_context
         self.job_manager = job_manager
         self.job_id = job_id
         self.reporter = reporter
@@ -2265,7 +2274,15 @@ class _AnnotateBranch:
         try:
             self.reporter.stream_command(
                 bgc_annotate_command(
-                    python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus, self.annotators, self.eggnog_sensitive, self.deeptmhmm2
+                    python,
+                    self.consolidated_json,
+                    self.sample_out_dir,
+                    log.parent,
+                    self.cpus,
+                    self.annotators,
+                    self.eggnog_sensitive,
+                    self.deeptmhmm2,
+                    self.host_context,
                 ),
                 log_file=log,
                 limit=TimeLimit.start(BGC_ANNOTATE, tool=f"{label} with {python}"),
@@ -3001,6 +3018,7 @@ def run_pipeline_worker(
     gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
     deeptmhmm2: bool = True,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> None:
     """The runner of a web job, in a background thread: opt-in Step 0 when the launcher's box was ticked, BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
     thread of its own) beside Chemical Structure, Chemical Classification and Bioactivity & Properties (decision 30, T266),
@@ -3123,6 +3141,7 @@ def run_pipeline_worker(
             eggnog_sensitive=eggnog_sensitive,
             gene_prediction=gene_prediction,
             deeptmhmm2=deeptmhmm2,
+            host_context=host_context,
         )
         bgc_mining_required = [
             *(
@@ -3454,6 +3473,7 @@ def run_pipeline_worker(
             annotators=parameters[BGC_ANNOTATE]["annotators"],
             eggnog_sensitive=eggnog_sensitive,
             deeptmhmm2=deeptmhmm2,
+            host_context=host_context,
         )
         annotate_thread = threading.Thread(target=annotate.run, name=f"{job_id}-{stage_of(BGC_ANNOTATE)}", daemon=True)
         annotate_thread.start()
@@ -3612,6 +3632,7 @@ def launch_pipeline_async(
     gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
     deeptmhmm2: bool = True,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> str:
     """Creates a new Job and spawns background worker thread. ``gene_prediction`` is the Step 0 request of the launcher's box (T553): the job
     record keeps it, and the worker runs Step 0 first.
@@ -3657,6 +3678,7 @@ def launch_pipeline_async(
             "gene_prediction": gene_prediction,
             "job_manager": job_manager,
             "deeptmhmm2": deeptmhmm2,
+            "host_context": host_context,
         },
         daemon=True,
     )
