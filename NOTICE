@@ -204,9 +204,10 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   (https://enzyme.expasy.org/; Bairoch A., "The ENZYME database in 2000", Nucleic Acids Research
   2000, 28: 304-305, DOI 10.1093/nar/28.1.304), licensed CC BY 4.0: "Copyrighted by the SIB Swiss
   Institute of Bioinformatics and distributed under the Creative Commons Attribution (CC BY 4.0)
-  License" (ftp.expasy.org/databases/enzyme/enzyme.get, read 2026-10-28). `funsuite setup --tools
-  enzyme` downloads enzyme.dat and enzclass.txt (the release of 02-Sep-2026, size- and
-  sha256-checked) into third_party/enzyme; FunSuite does not redistribute them. BGC Annotate checks
+  License" (ftp.expasy.org/databases/enzyme/enzyme.get, read 2026-10-28 and 2026-11-04). `funsuite
+  setup --tools enzyme` downloads enzyme.dat and enzclass.txt (the release of 02-Sep-2026, size- and
+  sha256-checked) into third_party/enzyme; the package does not ship them (the maintainers also
+  prepare these two files, unmodified, with this attribution and licence, for a Zenodo record: T495). BGC Annotate checks
   the EC numbers of its annotators against them and records the release in each row
   (enzyme_release). tests/enzyme_testkit.py is a synthetic release in ENZYME's format that borrows
   a few of its names. Cite the paper wherever the checked EC numbers are published.

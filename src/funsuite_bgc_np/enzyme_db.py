@@ -21,6 +21,13 @@ ones (the directory lists the current six files), so a pin cannot be fetched for
 working (its manifest and sha256 are the pinned ones). Reports on disk name the release that normalised their ECs
 (``enzyme_release``).
 
+**Checked again on 2026-11-04 (T495 part 1, decision 78):** ExPASy still serves the release of 02-Sep-2026 (``Last-Modified:
+Wed, 02 Sep 2026 14:00:00 GMT`` on both files, ``Release of 02-Sep-2026`` in both headers, the ENZYME home page "Release of
+02-Sep-26 (6980 active entries)"), byte for byte the pinned files, so the pin did not move. The two files, unmodified, are
+prepared with their source, date and licence for a Zenodo record that the maintainers publish; setup will fall back to it once
+ExPASy serves a later release (card T673). A later release is a new pin *and* a new record version: the old record keeps the
+bytes of the old pin.
+
 **Refreshing the pin** (a newer ENZYME; never on its own, because every EC a report records names the release that checked it):
 
 1. Download the two files with ``curl -fLO https://ftp.expasy.org/databases/enzyme/enzyme.dat`` and ``.../enzclass.txt``; the
@@ -31,6 +38,8 @@ working (its manifest and sha256 are the pinned ones). Reports on disk name the 
    command) and ``tests/test_ec_nomenclature.py`` keeps the pins and the URL layout consistent.
 5. Re-running ``funsuite bgc-annotate`` normalises the ECs again, from the cache, against the new release (no tool runs: the
    normalisation is a function of the cached answer and the release).
+6. Add the two files to the Zenodo record of the pinned data as they were downloaded (``enzyme/``, ``DOWNLOAD_RECORD.tsv``, the
+   README section and ``SHA256SUMS``) and pin the record's URL beside the ExPASy one (T673).
 """
 
 from __future__ import annotations
