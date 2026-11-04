@@ -14,7 +14,7 @@ pipeline stage; a stage contains modular tools that can run in order.
 `vX.Y.Z`, published on GitHub as "FunSuite-BGC-NP vX.Y.Z (<platform>)" with the source archive
 `FunSuite-BGC-NP-vX.Y.Z-<os>-<arch>.zip` and its SHA-256. The platform names the one machine the
 release was set up and tested on, whose record is `scripts/starbase_batch/ENVIRONMENT-<os>-<arch>.md`:
-v0.1.0 (2026-11-01) is `macos-arm64` (an Apple M5 Mac), and Linux releases are `linux-x86_64`. The
+v0.1.0 (2026-11-01) is `macos-arm64` (an Apple M5 Mac), and v0.2.0 (2026-11-04) is `linux-x86_64` (the EBC workstation, Ubuntu 22.04). The
 version is `pyproject.toml`'s and `funsuite_bgc_np.__version__`, and every run records it with its
 commit. `CHANGELOG.md` lists what each release holds.
 

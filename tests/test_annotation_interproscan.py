@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from funsuite_bgc_np import __version__ as funsuite_version  # the rows FunSuite makes carry the package's own version
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
@@ -409,7 +411,7 @@ class TestTheRows:
         # PF07687 (M20_dimer, 205-298) sits in the gap of the discontinuous PF01546 (80-204, 299-372): both are kept;
         # TIGR01891 (NCBIfam, 26-371) overlaps PF01546 and is left out
         assert row["feature_id"] == "PF01546-PF07687" and row["feature_label"] == "Peptidase_M20, M20_dimer"
-        assert (row["tool"], row["tool_version"], row["method"], row["level_hint"]) == ("funsuite", "0.1.0", ARCHITECTURE_METHOD, "E3")
+        assert (row["tool"], row["tool_version"], row["method"], row["level_hint"]) == ("funsuite", funsuite_version, ARCHITECTURE_METHOD, "E3")
         assert row["db_name"] == row["db_version"] == "" and row["q_start"] == ""
         assert [d["accession"] for d in row["qualifiers"]["left_out"]] == ["TIGR01891"]
         assert row["qualifiers"]["releases"] == {"NCBIFAM": "20.0", "Pfam": "38.2"}

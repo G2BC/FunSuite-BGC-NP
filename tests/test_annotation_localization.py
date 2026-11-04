@@ -28,6 +28,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
+from funsuite_bgc_np import __version__ as funsuite_version  # the rows FunSuite makes carry the package's own version
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
@@ -643,7 +645,7 @@ class TestTheErRetentionRule:
         report = _run(sample, fake=_fake(data))
         [row] = _rows(sample, tag, "er_retention_signal")
         assert (row["feature_id"], row["q_start"], row["q_end"], row["level_hint"]) == ("ER_retention:HDEL", str(len(sequence) - 3), str(len(sequence)), "E4")
-        assert (row["method"], row["tool"], row["tool_version"]) == (ER_RETENTION_METHOD, "funsuite", "0.1.0")
+        assert (row["method"], row["tool"], row["tool_version"]) == (ER_RETENTION_METHOD, "funsuite", funsuite_version)
         assert [r["locus_tag"] for r in _table(sample) if r["feature_type"] == "er_retention_signal"] == [tag]  # no other protein
         er = _summary(report)["er_retention"]
         assert er["classical_genes"] == [tag] and er["broad_only_genes"] == [] and "PS00014" in er["broad_pattern"]

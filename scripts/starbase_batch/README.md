@@ -1,6 +1,6 @@
 # Starbase curated Starship batch
 
-This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0's batch ran them one at a time on one Mac; the same scripts also run on a Linux workstation, several Starships at a time (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Step 0) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
+This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the EBC workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Step 0) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
 
 A Starship that fails is recorded with its reason, and the batch moves on to the next one. Failures are revisited by hand at the end.
 
@@ -66,7 +66,21 @@ Leaving DeepTMHMM2 out has three consequences, as the pipeline's own rules apply
 
 ## Environment
 
-This release was prepared on the Mac below; its full record is in `ENVIRONMENT-macos-arm64.md`. The Linux workstation's record is `ENVIRONMENT-linux-x86_64.md`.
+v0.2.0 (linux-x86_64) was set up on the Linux workstation below, where the batch runs; its full record, written there by `run_batch.sh --environment` on 2026-11-04 at commit 8a49cc30, is `ENVIRONMENT-linux-x86_64.md`.
+
+| Item | Value |
+| --- | --- |
+| Machine | The EBC workstation, a server shared with other users, used without root |
+| Operating system | Ubuntu 22.04.5 LTS, Linux 5.15.0-181, glibc 2.35 |
+| CPU | 2 Intel Xeon Gold 6126 at 2.60 GHz: 2 sockets x 12 cores x 2 threads, 48 logical CPUs, AVX-512 |
+| Memory | 503 GiB |
+| Container engine | None: InterProScan's member tools run natively (T656) |
+| Conda | conda 26.9.4 (Miniforge, installed under the work disk by `scripts/linux_host/install_miniforge.sh`); 37 FunSuite conda environments: the root `funsuite-bgc-np` and one for each tool |
+| FunSuite-BGC-NP | v0.2.0 |
+
+The batch uses all 48 threads: twelve Starships at a time, four threads each (decided on 2026-11-04; a Starship of a few dozen genes spends most of its time loading models and databases, which more threads barely shorten, and the 490 GiB of page cache hold those databases once for every worker). The machine is shared, so other users' jobs slow it down. Home and `/tmp` are on a full disk there, so `scripts/linux_host/funsuite-host.sh` puts every cache and temporary file on the work disk (`docs/linux_host.md`). SignalP 6 and DeepLoc 2.1 are the user's licensed copies, installed from the Mac's.
+
+v0.1.0 (macos-arm64) was prepared on the Mac below; its full record is `ENVIRONMENT-macos-arm64.md`.
 
 | Item | Value |
 | --- | --- |
@@ -134,21 +148,21 @@ scripts/starbase_batch/run_batch.sh --environment
 
 ## On a Linux workstation
 
-The same scripts run on the EBC workstation (Ubuntu 22.04, 2 x Xeon Gold 6126, 48 threads and 503 GiB of memory shared with other users) with 4 Starships at a time and 8 threads each, which takes 32 of the 48 threads. What differs from the Mac:
+The same scripts run on the EBC workstation (Ubuntu 22.04, 2 x Xeon Gold 6126, 48 threads and 503 GiB of memory shared with other users) with 12 Starships at a time and 4 threads each, which takes all 48 threads. Memory is not the limit: the Mac ran one Starship at a time in 32 GB, so twelve fit easily in the 487 GiB the workstation had available (not measured there per Starship). What differs from the Mac:
 
 | | Mac | Linux workstation |
 | --- | --- | --- |
 | Shell | bash 3.2 or zsh | bash |
 | InterProScan | In Docker or Podman, as its install record names | Native: no container engine is needed or checked, and the log says so |
-| Starships at a time | One (`--workers 1`, the default) | `--workers 4 --cpus 8` |
-| FunSuite servers | One, on 127.0.0.1:8710 | One for each worker, on 127.0.0.1:8710 to 8713, each with its own folders under `uploads/` and `server_cwd/` and its own log in `logs/` |
+| Starships at a time | One (`--workers 1`, the default) | `--workers 12 --cpus 4` |
+| FunSuite servers | One, on 127.0.0.1:8710 | One for each worker, on 127.0.0.1:8710 to 8721, each with its own folders under `uploads/` and `server_cwd/` and its own log in `logs/` |
 | Environment record | `ENVIRONMENT-macos-arm64.md` | `ENVIRONMENT-linux-x86_64.md`: the operating system, kernel, glibc, CPU and AVX-512, memory, load, the free space of the batch folder and of `TMPDIR`, the open files limit, how InterProScan runs, conda and the FunSuite commit |
 
 The workers take Starships from one queue, the shortest first (with `--longest-first`, the longest first: then the long Starships do not run together at the end while the other workers wait, so the batch ends sooner; the EBC command uses it), and each worker runs one Starship at a time. `--cpus` is the threads of each Starship, not of the batch. A worker's server that stops fails only the Starship it was running and is started again; the other workers go on. The state files (`status.tsv`, `summary.tsv`, `failed.tsv`) are written one at a time and every Starship is recorded the moment it ends; `summary.tsv` shows a Starship that is running as `running`. The time-left estimate in the log divides the work left by the workers.
 
 The servers listen on 127.0.0.1 only, but the FunSuite server has no authentication and the workstation has other users logged in: any of them can reach those ports while the batch runs.
 
-The workers share one IP address. Each server asks NCBI for host-genome annotations at most 2.5 times a second and retries a refused request (HTTP 429) four times, so four of them together can pass NCBI's 3 requests a second for an address with no API key; NCBI allows 10 with one. Setting `FUNSUITE_NCBI_API_KEY` (and `FUNSUITE_NCBI_EMAIL`) before the run avoids it. A lookup NCBI still refuses is recorded by the step (`host_models: unavailable`, the step `degraded`), never a failed Starship.
+The workers share one IP address. Each server asks NCBI for host-genome annotations at most 2.5 times a second and retries a refused request (HTTP 429) four times, so twelve of them together can pass NCBI's 3 requests a second for an address with no API key, and its 10 with one when several Starships start at once. Setting `FUNSUITE_NCBI_API_KEY` (and `FUNSUITE_NCBI_EMAIL`) before the run keeps the refusals rare, and the retries absorb them. A lookup NCBI still refuses is recorded by the step (`host_models: unavailable`, the step `degraded`), never a failed Starship.
 
 Before the first run:
 
@@ -163,11 +177,11 @@ export STARBASE_EXPORT=/mnt/sda/vogan_lab/alexander/starbase-0.4.0-pre-genbank
 scripts/starbase_batch/run_batch.sh --only SSB000003.1 --cpus 8 --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/check
 ```
 
-Then start the whole batch in the background and follow its log (`--workers 4` starts four servers, so the first lines take a minute or two):
+Then start the whole batch in the background and follow its log (`--workers 12` starts twelve servers, so the first lines take a few minutes):
 
 ```bash
 mkdir -p /mnt/sda/vogan_lab/alexander/funsuite-batch
-nohup scripts/starbase_batch/run_batch.sh --workers 4 --cpus 8 --longest-first --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated > /mnt/sda/vogan_lab/alexander/funsuite-batch/batch.out 2>&1 &
+nohup scripts/starbase_batch/run_batch.sh --workers 12 --cpus 4 --longest-first --batch-dir /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated > /mnt/sda/vogan_lab/alexander/funsuite-batch/batch.out 2>&1 &
 tail -f /mnt/sda/vogan_lab/alexander/funsuite-batch/starbase-curated/logs/driver.log
 ```
 
@@ -201,7 +215,7 @@ The driver starts its own FunSuite server on 127.0.0.1:8710 (one server for each
 Before the first Starship, the script refuses to start if:
 
 - InterProScan's install record names docker or podman and that command is missing;
-- a port is taken (8710 for one worker, 8710 to 8713 for four);
+- a port is taken (8710 for one worker, 8710 to 8721 for twelve);
 - less than 40 GB of disk is free on the results disk, or less than 5 GB in `TMPDIR` (`/tmp` when it is unset), where the tools put their temporary files;
 - the server's environment lacks the variables `funsuite setup` stored;
 - an `--only` accession is not in `curated_ids.txt`.
