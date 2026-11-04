@@ -7,7 +7,7 @@ installed in ``third_party/deeploc2`` (``FUNSUITE_DEEPLOC2_DIR``) on ``sys.path`
 ``DeepLoc2.deeploc2.main``. Nothing is downloaded at run time. The output directory receives upstream's table
 (``deeploc2_results.csv``) and ``deeploc2_predictions.json`` (``src/funsuite_bgc_np/deeploc2.py``).
 
-DeepLoc 2.1 is licensed and optional (decision 39): a workflow that does not ask for it never runs this adapter.
+DeepLoc 2.1 is licensed and the user's choice at ``funsuite setup`` (decisions 39, 77 and 78, T668): a workflow that does not ask for it never runs this adapter.
 This adapter is the standalone tool (any protein FASTA); no rule runs it yet (T275 wires it into BGC Annotate).
 """
 

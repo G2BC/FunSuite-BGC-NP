@@ -18,6 +18,7 @@ import re
 import shlex
 import shutil
 import sys
+import textwrap
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -93,12 +94,22 @@ from .interproscan import (
 )
 from .interproscan_native import EXECUTION_NATIVE, install_execution
 from .licensed_tools import (
+    BASIS_CHOSEN,
+    BASIS_DECLINED,
     LICENSED_TOOLS,
-    NOT_INSTALLED,
-    installed_problems,
+    NOT_CHOSEN,
+    PACKAGES,
+    LicensedPackageError,
+    LicensedUse,
     install_or_verify,
-    is_optional_absence,
-    not_installed_note,
+    installed_problems,
+    is_installed,
+    licensed_use,
+    not_chosen_note,
+    package_root,
+    package_variable,
+    record_choice,
+    resolve_source,
     source_from,
 )
 from .maspr import bootstrap_maspr, check_maspr_health
@@ -163,6 +174,7 @@ from .setup_envs import (
     find_env_prefix,
     missing_env_variables,
     prebuild_snakemake_env,
+    rule_env_file,
     running_in,
     store_env_variables,
 )
@@ -250,8 +262,8 @@ class SetupStep:
     tool's own dedicated environment (antiSMASH, DIAMOND, BiG-SCAPE, f-BGM) or a helper such as
     MEME. ``rule_envs``: the ``workflow/envs/`` specs of the Snakemake rules that run it.
     ``licensed``: a tool installed only from the user's own licensed copy (decision 40,
-    :mod:`~funsuite_bgc_np.licensed_tools`); without one it is "not installed (licensed, optional)",
-    which no default run needs, and its environment and assets are not set up.
+    :mod:`~funsuite_bgc_np.licensed_tools`) and only when the user chose it at ``funsuite setup`` (T668, decision 77); one the user did not
+    choose is "not chosen at setup", which no run needs, and its environment and assets are not set up.
     """
 
     tool: str
@@ -320,7 +332,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # neither has a Snakemake rule env of its own any more (the rules `interproscan` and `smips_mining` went with T316).
     # Without containers (T656, Linux x86_64: the default there): the member tools of upstream's Dockerfiles are conda environments, created by phase 1 only for a native
     # install (`--interproscan-engine`); SignalP 6's runtime is a helper of the licensed `signalp6` step, created only when that copy is installed.
-    SetupStep("interproscan", after=("signalp6", "phobius"), helpers=("smips", "interproscan_native")),
+    SetupStep("interproscan", after=("signalp6", "phobius"), helpers=("smips", "interproscan_native", "interproscan_deeptmhmm2")),
     SetupStep("smips", requires=("interproscan",), helpers=("smips",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
@@ -360,9 +372,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # It is opt-in at run time (T95) but still set up and verified offline here: `funsuite setup`
     # never contacts the service, and opt-in governs running, never installing.
     SetupStep("deeppk", rule_envs=("admet_ai.yaml",)),
-    # Licensed tools from the user's own copies (T293, decision 40): installed only when a copy is given
-    # (`--licensed-package <tool>=<dir>` or FUNSUITE_<TOOL>_PACKAGE) or already installed, else reported
-    # "not installed (licensed, optional)". SignalP 6 (fast) has no env: InterProScan 6.0.3.0 runs it in its
+    # Licensed tools from the user's own copies (T293, decision 40), used only when the user chooses them (T668, decision 77: setup asks, or
+    # `--licensed`) and gives the files (`--licensed-package <tool>=<dir>`, FUNSUITE_<TOOL>_PACKAGE or the prompt), else reported
+    # "not chosen at setup". SignalP 6 (fast) has no env: InterProScan 6.0.3.0 runs it in its
     # own container, from the licensed.conf the `interproscan` step writes (T255). DeepLoc 2.1 runs in
     # funsuite-deeploc2 (FUNSUITE_DEEPLOC2_ENV) with ESM-1b in torch's hub cache; no Snakemake rule runs either
     # yet (T275 wires DeepLoc 2.1).
@@ -2385,8 +2397,8 @@ READY = "ready"
 NOT_READY = "not ready"
 FAILED = "installation failed"
 BLOCKED = "blocked"
-#: A licensed tool the user has not installed (decision 39): reported, never a failure.
-OPTIONAL = NOT_INSTALLED
+#: A licensed tool the user did not choose at setup (T668, decision 77; it replaces decision 39's "not installed (licensed, optional)"): reported, never a failure.
+OPTIONAL = NOT_CHOSEN
 #: A tool the user opted out of (``funsuite setup --skip <tool>``, :data:`OPT_OUT_TOOLS`): reported, never a failure.
 OPTED_OUT = "opted out (--skip)"
 
@@ -2505,7 +2517,7 @@ class SetupReport:
 
     @property
     def ok(self) -> bool:
-        """Every tool ready, a licensed tool the user has not installed aside (decision 39)."""
+        """Every tool ready, a licensed tool the user did not choose aside (T668)."""
         return (
             all(o.ready or o.state in (OPTIONAL, OPTED_OUT) for o in self.outcomes.values()) and not self.rule_env_problems
         )
@@ -2523,12 +2535,6 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "gene_evidence": evidence_deep_problems,
     "interproscan": interproscan_deep_problems,
 }
-
-
-def _interproscan_install_is_native() -> bool:
-    """Whether the InterProScan install on this host is a native one (``execution: native`` in its record, card T656)."""
-    install = find_interproscan()
-    return install is not None and install_execution(interproscan_install_record(install)) == EXECUTION_NATIVE
 
 
 def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) -> dict[str, Any]:
@@ -2550,11 +2556,7 @@ def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) 
         return status
     if step.env is not None and not running_in(TOOL_ENVS[step.env]):
         return check_tool_health_in_env(step.tool, TOOL_ENVS[step.env])
-    if step.tool == "interproscan" and _interproscan_install_is_native():
-        # A native install has no DeepTMHMM2 (card T657): its check is that of the run without it, which the pre-flight of a run WITH it refuses.
-        health = check_tool_health(step.tool, deeptmhmm2=False)
-    else:
-        health = check_tool_health(step.tool)
+    health = check_tool_health(step.tool)
     if health.get("ready"):
         # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293; the Step 0 predictors' models, T548).
         deep = deep_licensed_problems(step.tool) if step.licensed else DEEP_SHA256_CHECKS.get(step.tool, lambda: [])()
@@ -2585,7 +2587,7 @@ def _print_health(step: SetupStep, health: Mapping[str, Any]) -> None:
             print(f"    - {note}")
         return
     if health.get("optional"):
-        print(f"  - {step.tool}: {not_installed_note(step.tool)}")
+        print(f"  - {step.tool}: {not_chosen_note(step.tool)}")
         return
     print(f"  ✗ {step.tool}: NOT ready{where}")
     for err in health.get("errors", []):
@@ -2768,7 +2770,7 @@ def _prebuild_rule_envs(
             users.setdefault(env_file, []).append(step.tool)
     problems: dict[str, str] = {}
     for env_file, tools in users.items():
-        print(f"\n[Snakemake env: workflow/envs/{env_file}] ({', '.join(tools)})")
+        print(f"\n[Snakemake env: workflow/envs/{rule_env_file(env_file)}] ({', '.join(tools)})")
         try:
             prebuild_snakemake_env(env_file, reporter)
         except RuntimeError as exc:
@@ -2844,17 +2846,17 @@ def _print_summary(report: SetupReport, check_only: bool) -> None:
         print(f"Opted out: {', '.join(opted_out)}. Step 0's default strategy runs without them and its report says so; to use one, check its licence and run 'funsuite setup --tools <tool>'.")
     if optional:
         print(
-            f"{NOT_INSTALLED.capitalize()}: {', '.join(optional)}. Nothing needs them unless you ask for "
-            "them; to install your own copy: 'funsuite setup --tools <tool> --licensed-package <tool>=<dir>'."
+            f"{NOT_CHOSEN.capitalize()}: {', '.join(optional)}. Nothing needs them or runs them; to use one, give your own copy: "
+            "'funsuite setup --tools <tool> --licensed-package <tool>=<dir>' (add 'interproscan' to --tools for SignalP 6 and Phobius)."
         )
     for tool, outcome in report.outcomes.items():
         if not outcome.ready and outcome.state not in (OPTIONAL, OPTED_OUT):
             reason = outcome.errors[0] if outcome.errors else "no detail"
             print(f"  ✗ {tool} ({outcome.state}): {_first_line(reason)}")
     for env_file, problem in report.rule_env_problems.items():
-        print(f"  ✗ Snakemake env workflow/envs/{env_file} not built: {_first_line(problem)}")
+        print(f"  ✗ Snakemake env workflow/envs/{rule_env_file(env_file)} not built: {_first_line(problem)}")
     if report.ok:
-        aside = " (the licensed tools above are not installed: optional)" if optional else ""
+        aside = f" (the licensed tools above were not chosen: {', '.join(optional)})" if optional else ""
         aside += f" ({', '.join(opted_out)}: opted out)" if opted_out else ""
         print(
             f"Pre-flight audit passed: every tool is ready{aside}."
@@ -2898,15 +2900,261 @@ def licensed_sources(
     return sources
 
 
-def resolve_opt_outs(
-    plan: Sequence[SetupStep], tools: Sequence[str] | None, skip: Sequence[str] | None, check_only: bool
-) -> set[str]:
-    """The planned tools the user has opted out of (T557): ``skip`` (``funsuite setup --skip annevo``, recorded now), plus a tool opted out earlier that ``tools`` does not name.
+#: The words of ``--licensed`` that are not a tool (T668): the whole answer in one word, or ask again at the terminal.
+LICENSED_NONE = "none"
+LICENSED_ALL = "all"
+LICENSED_ASK = "ask"
+_LICENSED_ATTEMPTS = 3
 
-    A tool named in ``tools`` (``--tools annevo``) is asked for: its recorded opt-out is cleared and it is installed. A plain ``funsuite setup`` (``tools`` ``None``) keeps a recorded
-    opt-out. ``ValueError``: ``skip`` names a tool that cannot be opted out of (:data:`OPT_OUT_TOOLS`), contradicts ``tools``, or comes with ``check_only`` (an audit records
-    nothing). A tool the plan does not hold is neither recorded nor cleared.
+
+@dataclass
+class LicensedChoices:
+    """What a setup decided for its licensed tools (:func:`resolve_licensed_choices`, T668)."""
+
+    #: ``tool -> (use, how it was decided)``: the answers this run records. A recorded choice that is kept is not listed.
+    answers: dict[str, tuple[bool, str]] = field(default_factory=dict)
+    #: ``tool -> the user's package directory`` for each chosen tool whose copy this run installs.
+    sources: dict[str, Path] = field(default_factory=dict)
+    #: ``tool -> why`` for each chosen tool that cannot be installed; setup then stops before it installs or records anything.
+    failures: dict[str, str] = field(default_factory=dict)
+
+
+def terminal_ask() -> Callable[[str], str] | None:
+    """``input`` when setup runs at a terminal (stdin and stdout are ttys), else ``None``: there is nobody to ask (T668)."""
+    return input if sys.stdin.isatty() and sys.stdout.isatty() else None
+
+
+def licensed_prompt_lines(tools: Sequence[str]) -> list[str]:
+    """The question of the prompt: what a licensed tool is for the user, one numbered line per tool with its licensor, licence and where to
+    get it, and a note when a copy is installed here already."""
+    lines = [
+        "Licensed tools. FunSuite never ships or downloads them: each is licensed to you by its licensor, and a tool you choose is one you",
+        "give FunSuite your own copy of. A tool you choose is required (setup stops if its files are missing, a run stops if they break);",
+        "a tool you do not choose is not run and not checked. You can change this later with 'funsuite setup --licensed ...'.",
+    ]
+    for number, tool in enumerate(tools, start=1):
+        spec = PACKAGES[tool]
+        installed = "  [a copy is installed here]" if is_installed(tool) else ""
+        entry = f"  [{number}] {tool}: {spec.label}, {spec.licensor}: {spec.licence_terms}. {spec.url}{installed}"
+        lines.extend(textwrap.wrap(entry, width=118, subsequent_indent="      ", break_long_words=False, break_on_hyphens=False))
+    return lines
+
+
+def _ask_licensed_tools(tools: Sequence[str], ask: Callable[[str], str], say: Callable[[str], None]) -> dict[str, bool]:
+    """The prompt (T668): which of ``tools`` to use. Numbers or tool ids separated by commas, ``all`` or ``none``; no default (an empty
+    answer asks again) because setup never assumes one. Three bad answers raise ``ValueError``."""
+    for line in licensed_prompt_lines(tools):
+        say(line)
+    for _attempt in range(_LICENSED_ATTEMPTS):
+        try:
+            answer = ask("Which of these do you want to use? (numbers or names separated by commas, 'all' or 'none'): ")
+        except EOFError as exc:
+            raise ValueError("funsuite setup was asking which licensed tools to use and its input ended; name them with --licensed") from exc
+        words = [word for word in re.split(r"[,\s]+", answer.strip().lower()) if word]
+        chosen: set[str] = set()
+        bad: list[str] = []
+        for word in words:
+            if word == LICENSED_ALL:
+                chosen.update(tools)
+            elif word == LICENSED_NONE:
+                pass
+            elif word.isdigit() and 1 <= int(word) <= len(tools):
+                chosen.add(tools[int(word) - 1])
+            elif word in tools:
+                chosen.add(word)
+            else:
+                bad.append(word)
+        if words and not bad:
+            return {tool: tool in chosen for tool in tools}
+        say(
+            f"'{', '.join(bad)}' is not one of the tools above. Answer with their numbers or names, 'all' or 'none'."
+            if bad
+            else "No answer: setup does not assume one. Answer with the numbers or names of the tools, 'all' or 'none'."
+        )
+    raise ValueError(f"no valid answer after {_LICENSED_ATTEMPTS} tries; name the licensed tools with --licensed ({', '.join(LICENSED_TOOLS)}, 'all' or 'none')")
+
+
+def _ask_licensed_directory(tool: str, ask: Callable[[str], str], say: Callable[[str], None]) -> tuple[Path | None, str]:
+    """The prompt for the files of a chosen tool (T668): the directory the user extracted from the licensor's archive, checked with
+    :func:`~funsuite_bgc_np.licensed_tools.resolve_source`. A blank answer stops asking. Returns ``(directory, "")`` or ``(None, why)``."""
+    spec = PACKAGES[tool]
+    why = "no directory was given"
+    for _attempt in range(_LICENSED_ATTEMPTS):
+        try:
+            answer = ask(f"{spec.label}: the directory you extracted from the archive of {spec.url} (blank: stop): ").strip()
+        except EOFError:
+            return None, "the input ended before a directory was given"
+        if not answer:
+            return None, why
+        try:
+            return resolve_source(tool, answer), ""
+        except LicensedPackageError as exc:
+            why = str(exc)
+            say(f"  {exc}")
+    return None, why
+
+
+def _chosen_tool_problem(tool: str, why: str) -> str:
+    """The failure of a chosen tool that has no usable files: what is wrong and the commands that fix it."""
+    spec = PACKAGES[tool]
+    return (
+        f"you chose {spec.label}, which needs your own licensed copy, and {why}. Give its files: 'funsuite setup --tools {tool} "
+        f"--licensed-package {tool}=<the directory you extracted from the archive of {spec.url}>' (or set {package_variable(tool)}); "
+        "to leave it out: 'funsuite setup --licensed none'."
+    )
+
+
+def _parse_licensed_option(option: Sequence[str] | None, planned: Sequence[str]) -> tuple[str | None, set[str]]:
+    """``--licensed`` as ``(mode, tools)``: ``mode`` is ``None`` (not given), ``none``, ``ask`` or ``list`` (``all`` is the whole planned
+    list). ``ValueError`` for a word that is not a tool, ``none``/``ask`` mixed with others, or a tool the plan does not hold."""
+    words = [word.lower().strip() for word in (option or ()) if word.strip()]
+    if not words:
+        return None, set()
+    if LICENSED_NONE in words or LICENSED_ASK in words:
+        if len(words) > 1:
+            raise ValueError(f"--licensed {LICENSED_NONE!r} and {LICENSED_ASK!r} stand alone; got {', '.join(words)}")
+        return words[0], set()
+    unknown = sorted({word for word in words if word != LICENSED_ALL and word not in LICENSED_TOOLS})
+    if unknown:
+        raise ValueError(
+            f"--licensed names {', '.join(unknown)}, which is not a licensed tool (licensed tools: {', '.join(LICENSED_TOOLS)}; "
+            f"or '{LICENSED_ALL}', '{LICENSED_NONE}', '{LICENSED_ASK}')"
+        )
+    if LICENSED_ALL in words:
+        return "list", set(planned)
+    left_out = sorted(set(words) - set(planned))
+    if left_out:
+        raise ValueError(f"--licensed names {', '.join(left_out)}, which --tools does not select: add it to --tools")
+    return "list", set(words)
+
+
+def resolve_licensed_choices(
+    plan: Sequence[SetupStep],
+    option: Sequence[str] | None = None,
+    packages: Mapping[str, str | Path] | None = None,
+    ask: Callable[[str], str] | None = None,
+    say: Callable[[str], None] = print,
+) -> LicensedChoices:
+    """Decide which licensed tools of ``plan`` this setup uses, and where their files come from (T668, board decisions 77 and 78). Nothing is
+    installed or recorded here.
+
+    A tool's answer, in this order: ``--licensed`` (``option``: tool ids, ``all``, ``none`` or ``ask``; a list is the whole answer, so a planned tool it
+    leaves out is declined); a package given for it (``--licensed-package`` in ``packages``, else ``FUNSUITE_<TOOL>_PACKAGE``: giving the files
+    is choosing the tool); else the choice recorded by an earlier setup, which is kept. A tool with none of these (a first setup, or an
+    installation made before T668) is asked at the terminal (``ask``), once for all of them; with no terminal this is a ``ValueError`` that names
+    ``--licensed``. A chosen tool needs files: the package given (checked now with ``resolve_source``), else an installed copy that passes
+    ``installed_problems``, else the directory asked for at the terminal; with none, the tool is in ``failures`` and the caller stops.
+    ``ValueError`` too for a contradiction (``--licensed-package`` for a tool ``--licensed`` leaves out) and for an unknown name.
     """
+    planned = [step.tool for step in plan if step.licensed]
+    available = licensed_sources(plan, packages)  # the validated names; the package given, else the variable
+    given = {name.lower().strip() for name in (packages or {})}
+    mode, listed = _parse_licensed_option(option, planned)
+    if mode == LICENSED_ASK and ask is None:
+        raise ValueError("--licensed ask needs a terminal to ask on; name the tools with --licensed instead")
+    choices = LicensedChoices()
+    if not planned:
+        return choices
+    how = f"--licensed {','.join(sorted(listed)) or mode}" if mode in ("list", LICENSED_NONE) else ""
+    if mode == LICENSED_NONE:
+        choices.answers.update({tool: (False, how) for tool in planned})
+    elif mode == "list":
+        choices.answers.update({tool: (tool in listed, how) for tool in planned})
+    for tool in sorted(given):
+        if tool in choices.answers and not choices.answers[tool][0]:
+            raise ValueError(f"--licensed-package {tool} contradicts --licensed: the option leaves {tool} out; choose one")
+        choices.answers[tool] = (True, "--licensed-package")
+    for tool in planned:
+        if tool not in choices.answers and tool in available:
+            choices.answers[tool] = (True, package_variable(tool))
+    undecided = [
+        tool
+        for tool in planned
+        if tool not in choices.answers
+        and (mode == LICENSED_ASK or licensed_use(tool).basis not in (BASIS_CHOSEN, BASIS_DECLINED))
+    ]
+    if undecided:
+        if ask is None:
+            names = "; ".join(
+                f"{tool} ({PACKAGES[tool].label}, {PACKAGES[tool].licensor}"
+                + (", a copy is installed here, which counts as chosen for runs until you answer" if is_installed(tool) else "")
+                + ")"
+                for tool in undecided
+            )
+            raise ValueError(
+                "funsuite setup asks which licensed tools to use before it installs anything, and there is no terminal to ask on, so it "
+                f"stops and never assumes an answer. Name them: --licensed {','.join(LICENSED_TOOLS)} (or --licensed all), or --licensed none. "
+                f"Tools with no recorded choice: {names}."
+            )
+        for tool, use in _ask_licensed_tools(undecided, ask, say).items():
+            choices.answers[tool] = (use, "prompt")
+    for tool in planned:
+        if not (choices.answers[tool][0] if tool in choices.answers else licensed_use(tool).requested):
+            continue
+        source = available.get(tool)
+        if source is not None:
+            try:
+                choices.sources[tool] = resolve_source(tool, source)
+            except LicensedPackageError as exc:
+                choices.failures[tool] = _chosen_tool_problem(tool, f"the directory it was given is not usable ({exc})")
+            continue
+        if is_installed(tool):
+            problems = installed_problems(tool)
+            if problems:
+                choices.failures[tool] = _chosen_tool_problem(tool, "the copy installed in " + f"{package_root(tool)} is not usable ({problems[0]})")
+            continue
+        if ask is None:
+            choices.failures[tool] = _chosen_tool_problem(tool, f"none is installed in {package_root(tool)} and no directory was given")
+            continue
+        directory, why = _ask_licensed_directory(tool, ask, say)
+        if directory is None:
+            choices.failures[tool] = _chosen_tool_problem(tool, why)
+        else:
+            choices.sources[tool] = directory
+    return choices
+
+
+def record_licensed_choices(choices: LicensedChoices) -> list[str]:
+    """Write the answers of ``choices`` (:func:`~funsuite_bgc_np.licensed_tools.record_choice`); returns the tools whose record changed. An
+    answer equal to the record already there is not written again: the first decision's date and source stand."""
+    changed: list[str] = []
+    for tool, (use, by) in sorted(choices.answers.items()):
+        previous = licensed_use(tool)
+        if previous.basis in (BASIS_CHOSEN, BASIS_DECLINED) and previous.requested == use:
+            continue
+        record_choice(tool, use, decided_by=by)
+        changed.append(tool)
+    return changed
+
+
+def _licensed_failure_report(choices: LicensedChoices) -> SetupReport:
+    """The report of a setup that stopped because a licensed tool the user chose has no usable files (T668): one ``installation failed``
+    outcome per such tool, naming what is wrong and the command that fixes it. Nothing was installed or recorded."""
+    print("=" * 70)
+    print("FunSuite-BGC-NP: installation stopped before it began (nothing was installed, nothing was recorded)")
+    print("=" * 70)
+    report = SetupReport(outcomes={tool: ToolOutcome(tool, state=FAILED, errors=[why]) for tool, why in sorted(choices.failures.items())})
+    for tool, outcome in report.outcomes.items():
+        print(f"  ✗ {tool}: {outcome.errors[0]}")
+    print("A licensed tool you choose is required, so setup does not go on without its files.")
+    return report
+
+
+def licensed_report_lines(plan: Sequence[SetupStep]) -> list[str]:
+    """The block ``funsuite setup`` and ``--check-only`` print of the licensed tools in ``plan``: for each, whether it is used and how that is known."""
+    lines = []
+    for step in plan:
+        if step.licensed:
+            use: LicensedUse = licensed_use(step.tool)
+            lines.append(f"  {step.tool} ({PACKAGES[step.tool].label}): {use.words}")
+    return ["Licensed tools (your choice, recorded in funsuite_licensed_choice.json beside each tool's assets):", *lines] if lines else []
+
+
+def validate_opt_outs(
+    tools: Sequence[str] | None, skip: Sequence[str] | None, check_only: bool
+) -> tuple[set[str], set[str]]:
+    """``(skipped, named)`` of ``--skip`` and ``--tools``, or a ``ValueError``: nothing is recorded here, so a setup checks it before it asks
+    anything (:func:`resolve_opt_outs` records)."""
     skipped = {name.lower().strip() for name in (skip or ()) if name.strip()}
     unknown = sorted(skipped - set(OPT_OUT_TOOLS))
     if unknown:
@@ -2917,6 +3165,19 @@ def resolve_opt_outs(
     contradicting = sorted(skipped & named)
     if contradicting:
         raise ValueError(f"--skip {', '.join(contradicting)} contradicts --tools {', '.join(contradicting)}: choose one")
+    return skipped, named
+
+
+def resolve_opt_outs(
+    plan: Sequence[SetupStep], tools: Sequence[str] | None, skip: Sequence[str] | None, check_only: bool
+) -> set[str]:
+    """The planned tools the user has opted out of (T557): ``skip`` (``funsuite setup --skip annevo``, recorded now), plus a tool opted out earlier that ``tools`` does not name.
+
+    A tool named in ``tools`` (``--tools annevo``) is asked for: its recorded opt-out is cleared and it is installed. A plain ``funsuite setup`` (``tools`` ``None``) keeps a recorded
+    opt-out. ``ValueError``: ``skip`` names a tool that cannot be opted out of (:data:`OPT_OUT_TOOLS`), contradicts ``tools``, or comes with ``check_only`` (an audit records
+    nothing). A tool the plan does not hold is neither recorded nor cleared.
+    """
+    skipped, named = validate_opt_outs(tools, skip, check_only)
     planned = {step.tool for step in plan}
     opted_out: set[str] = set()
     for tool in OPT_OUT_TOOLS:
@@ -2944,6 +3205,8 @@ def setup_all_tools(
     orthodb_from_file: str | Path | None = None,
     keep_source: bool = False,
     interproscan_engine: str | None = None,
+    licensed: Sequence[str] | None = None,
+    ask: Callable[[str], str] | None = None,
 ) -> SetupReport:
     """Install (or, with ``check_only``, only verify) the selected tools and their requirements.
 
@@ -2969,12 +3232,16 @@ def setup_all_tools(
     one are blocked, and the returned report is not ``ok``. Python packages come only from the
     environment specs. After a complete run the pipeline runs offline.
 
-    Licensed tools (T293, decision 40: SignalP 6 fast, DeepLoc 2.1; T306, decision 77: Phobius 1.01) are installed from the user's own
-    copy, ``licensed_packages`` (``--licensed-package <tool>=<dir>``) or ``FUNSUITE_<TOOL>_PACKAGE``,
-    and verified when installed. One with neither a copy nor an installation (in its default location)
-    is reported "not installed (licensed, optional)" and skipped in every phase, its environment
-    included; the report stays ``ok`` (decision 39). ``licensed_packages`` with ``check_only`` is a
-    ``ValueError``: an audit installs nothing.
+    Licensed tools (T293, decision 40: SignalP 6 fast, DeepLoc 2.1; T306, decision 77: Phobius 1.01) are the user's choice (T668, decisions 77
+    and 78): before it installs anything setup asks which to use (``ask``: a function that puts a question and returns the answer, ``input`` at a
+    terminal; ``licensed``: ``--licensed``, tool ids, ``all``, ``none`` or ``ask``, the answer without a terminal), records the answer for each
+    tool beside its assets (:func:`resolve_licensed_choices`, :func:`record_licensed_choices`: a later plain run keeps it) and installs each tool
+    chosen from the user's own copy, ``licensed_packages`` (``--licensed-package <tool>=<dir>``, which also chooses the tool),
+    ``FUNSUITE_<TOOL>_PACKAGE`` or the directory asked for. A tool chosen that has no usable files stops setup before anything is installed
+    or recorded (an ``installation failed`` outcome for it, so the exit status is 1); with no recorded choice, no ``licensed`` and no terminal it is a
+    ``ValueError`` naming ``--licensed``. A tool not chosen is "not chosen at setup", skipped in every phase, its environment included; the
+    report stays ``ok``. ``licensed`` and ``licensed_packages`` with ``check_only`` are a ``ValueError``: an audit installs and records nothing, and
+    prints the choices recorded.
 
     ANNEVO (T557, Step 0) is installed by default, under a licence that limits who may use it: its installer prints the licence's grant and commercial-use sentences before it
     downloads anything, and ``skip`` (``--skip annevo``) opts out. The opt-out is recorded (:func:`resolve_opt_outs`): the tool is skipped in every phase, its environment
@@ -3005,14 +3272,26 @@ def setup_all_tools(
         interproscan_execution = install_execution(interproscan_install_record(install)) if install else None
     if check_only and licensed_packages:
         raise ValueError("--licensed-package installs a copy: it cannot be combined with --check-only")
-    opted_out = resolve_opt_outs(plan, tools, skip, check_only)
+    if check_only and licensed:
+        raise ValueError("--licensed records a choice: it cannot be combined with --check-only")
+    validate_opt_outs(tools, skip, check_only)
     if check_only and (orthodb_from_file or keep_source):
         raise ValueError("--from-file and --keep-source install the OrthoDB partition: they cannot be combined with --check-only")
     if (orthodb_from_file or keep_source) and "orthodb_pezizomycotina" not in {step.tool for step in plan}:
         raise ValueError("--from-file and --keep-source belong to the 'orthodb_pezizomycotina' tool, which --tools does not select")
     if orthodb_from_file and keep_source:
         raise ValueError("--from-file downloads nothing, so --keep-source has nothing to keep: use one of them")
-    sources = {} if check_only else licensed_sources(plan, licensed_packages)
+    choices = LicensedChoices()
+    if not check_only:
+        # Asked before anything is installed (T668): the answers, the files of each tool chosen, and the stop when a tool chosen has none. Every
+        # check that can refuse the run has passed by now, and nothing is recorded until the opt-outs below are too.
+        choices = resolve_licensed_choices(plan, licensed, licensed_packages, ask if ask is not None else terminal_ask())
+        if choices.failures:
+            return _licensed_failure_report(choices)
+    opted_out = resolve_opt_outs(plan, tools, skip, check_only)
+    for tool in record_licensed_choices(choices):
+        print(f"Recorded: {tool}: {'used' if choices.answers[tool][0] else NOT_CHOSEN} ({choices.answers[tool][1]})")
+    sources = choices.sources
     report = SetupReport(outcomes={step.tool: ToolOutcome(step.tool) for step in plan})
     for step in plan:
         if step.tool in opted_out:
@@ -3021,9 +3300,9 @@ def setup_all_tools(
                 f"opted out ('funsuite setup --skip {step.tool}'): not installed, not verified; Step 0's default strategy runs without it. "
                 f"To use it, check its licence and run 'funsuite setup --tools {step.tool}'."
             ]
-        elif step.licensed and step.tool not in sources and is_optional_absence(step.tool):
+        elif step.licensed and not licensed_use(step.tool).requested:
             report.outcomes[step.tool].state = OPTIONAL
-            report.outcomes[step.tool].errors = [not_installed_note(step.tool)]
+            report.outcomes[step.tool].errors = [not_chosen_note(step.tool)]
     active = [step for step in plan if report.outcomes[step.tool].state not in (OPTIONAL, OPTED_OUT)]
     # Phase 1 exports the variables it stores into this process, so remember what the shell had.
     environment_at_start = dict(os.environ)
@@ -3034,9 +3313,11 @@ def setup_all_tools(
     )
     print("=" * 70)
     print("Installation order: " + " -> ".join(step.tool for step in plan))
+    for line in licensed_report_lines(plan):
+        print(line)
     skipped = [step.tool for step in plan if step not in active and step.tool not in opted_out]
     if skipped:
-        print(f"{NOT_INSTALLED.capitalize()}, skipped: {', '.join(skipped)}")
+        print(f"{NOT_CHOSEN.capitalize()}, skipped: {', '.join(skipped)}")
     if opted_out:
         print(f"Opted out, skipped: {', '.join(sorted(opted_out))}")
     if not check_only:

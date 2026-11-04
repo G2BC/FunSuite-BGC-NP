@@ -9,8 +9,8 @@ member tool is installed on ``PATH`` at the version of upstream's own Dockerfile
 documented one, so every place that records the install or a run says ``execution: native``.
 
 **What is installed** (:data:`NATIVE_TOOLS`, one row per tool with its version, origin and the Dockerfile it comes from; the
-specs ``workflow/envs/interproscan_native.yaml`` and ``interproscan_signalp.yaml`` and the post-deploy script are kept equal to
-it by ``tests/test_interproscan_native.py``):
+specs ``workflow/envs/interproscan_native.yaml``, ``interproscan_signalp.yaml`` and ``interproscan_deeptmhmm2.yaml`` and the post-deploy scripts are
+kept equal to it by ``tests/test_interproscan_native.py``):
 
 - ``funsuite-interproscan-native`` (:data:`NATIVE_ENV_VAR`): HMMER 3.3, HMMER 2.3.2 (``hmmpfam``), EPA-ng 0.3.8, Biopython 1.83,
   BLAST+ 2.15.0 (``rpsblast``), pftools 3.2.12 (``pfsearchV3``, ``pfscanV3``), perl, Python 3.12, OpenJDK 17, zip and unzip and
@@ -26,8 +26,13 @@ it by ``tests/test_interproscan_native.py``):
   conda package. InterProScan's ``SEARCH_PHOBIUS`` copies the installed directory, rewrites the copy's ``phobius.pl`` to call the
   archive's static x86-64 ``decodeanhmm.64bit`` and runs it, so the host supplies ``/usr/bin/perl`` (the script's interpreter) and an
   executable directory; :func:`~funsuite_bgc_np.phobius.native_runtime_problems` is the pre-flight of both.
-- Not installed (:data:`NOT_INSTALLED_NATIVELY`): DeepTMHMM2 (card T657), TMbed and InterPro-N (not offered:
-  :data:`~funsuite_bgc_np.interproscan.NOT_OFFERED`) and ``esl-translate`` (nucleotide input only).
+- ``funsuite-interproscan-deeptmhmm2`` (:data:`DEEPTMHMM2_ENV_VAR`, card T657): the software of the image ``interpro/deeptmhmm2:0.1.0-ffccb76`` (python
+  3.12, torch 2.10.0 as conda-forge's CPU build, the DeepTMHMM2 package at commit ``ffccb760``, its ten checkpoints and ESM-2 650M, every file
+  pinned by size and sha256 by the post-deploy script; :data:`DEEPTMHMM2_SOURCE`, :data:`DEEPTMHMM2_PACKAGES`) with a FunSuite ``dtm2`` launcher that maps
+  the image's ``/opt/deeptmhmm2`` to the installed checkpoints. DeepTMHMM2 is free for academic use, not a licensed tool: it is installed by default.
+  The DeepTMHMM2 processes get it through a ``beforeScript`` of the run's Nextflow config (:func:`native_config_text`), as SignalP does.
+- Not installed (:data:`NOT_INSTALLED_NATIVELY`, empty since card T657): TMbed and InterPro-N are not offered
+  (:data:`~funsuite_bgc_np.interproscan.NOT_OFFERED`) and ``esl-translate`` is for nucleotide input only.
 
 **The path the images fix.** ``ADD_XREFS`` and ``REPRESENTATIVE_LOCATIONS`` run ``bin/*.groovy`` with the classpath
 ``/opt/interproscan6/lib``, where the groovy image keeps the pipeline's ``lib/``. Upstream's files are not edited (the clone is
@@ -56,7 +61,7 @@ from pathlib import Path
 from typing import Any
 
 from .reporting import TimeLimit, ToolTimeoutError, run_process
-from .tool_envs import distribution_version, env_bin_dir, tool_subprocess_env, unset_variable_note
+from .tool_envs import distribution_version, env_bin_dir, tool_subprocess_env, unmet_requirements, unset_variable_note
 
 #: The ``execution`` values of an install record and of a run record. A record without one is :data:`EXECUTION_CONTAINER`.
 EXECUTION_CONTAINER = "container"
@@ -66,8 +71,8 @@ EXECUTIONS: tuple[str, ...] = (EXECUTION_NATIVE, EXECUTION_CONTAINER)
 ENGINE_NATIVE = "native"
 #: ``funsuite setup --interproscan-engine``: ``auto`` is native on Linux x86_64 and a container engine elsewhere.
 ENGINE_AUTO = "auto"
-#: Version of the table below, recorded in the install record (``native.table_version``): a change of any pin moves it.
-NATIVE_TABLE_VERSION = "1"
+#: Version of the table below, recorded in the install record (``native.table_version``): a change of any pin moves it (2: card T657 added DeepTMHMM2's runtime).
+NATIVE_TABLE_VERSION = "2"
 
 NATIVE_ENV_VAR = "FUNSUITE_INTERPROSCAN_NATIVE_ENV"
 NATIVE_ENV_FILE = "workflow/envs/interproscan_native.yaml"
@@ -75,10 +80,16 @@ NATIVE_ENV_NAME = "funsuite-interproscan-native"
 SIGNALP_ENV_VAR = "FUNSUITE_INTERPROSCAN_SIGNALP_ENV"
 SIGNALP_ENV_FILE = "workflow/envs/interproscan_signalp.yaml"
 SIGNALP_ENV_NAME = "funsuite-interproscan-signalp"
+DEEPTMHMM2_ENV_VAR = "FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV"
+DEEPTMHMM2_ENV_FILE = "workflow/envs/interproscan_deeptmhmm2.yaml"
+DEEPTMHMM2_ENV_NAME = "funsuite-interproscan-deeptmhmm2"
 
 #: The ``withName`` selector of SignalP's processes: ``RUN_SIGNALP_CPU`` and ``RUN_SIGNALP_GPU`` of ``modules/signalp`` as ``subworkflows/signalp`` includes them
 #: (``RUN_SIGNALP_CPU_EUK`` is the one that runs: the trace of the container route names it; found by the first native run of card T656).
 SIGNALP_PROCESSES = "RUN_SIGNALP_.*"
+
+#: The ``withName`` selector of DeepTMHMM2's processes (``RUN_DEEPTMHMM2_CPU`` and ``RUN_DEEPTMHMM2_GPU`` of ``modules/deeptmhmm2``; FunSuite runs the CPU one).
+DEEPTMHMM2_PROCESSES = "RUN_DEEPTMHMM2_.*"
 
 #: The run's scratch directory inside its output directory: Nextflow's home and temporary directory (removed after the run).
 NATIVE_SCRATCH_DIR = ".funsuite_native"
@@ -94,17 +105,13 @@ EVERY_RUN = "*"
 
 NATIVE_NOTICE = (
     "InterProScan 6 runs without containers here (execution: native): its member tools are installed by 'funsuite setup' in the "
-    f"conda environments '{NATIVE_ENV_NAME}' (and '{SIGNALP_ENV_NAME}' for SignalP 6) at the versions of upstream's own Dockerfiles. "
+    f"conda environments '{NATIVE_ENV_NAME}', '{DEEPTMHMM2_ENV_NAME}' (DeepTMHMM2, free for academic use) and, for your SignalP 6 copy, '{SIGNALP_ENV_NAME}', at the versions of "
+    "upstream's own Dockerfiles. "
     "InterProScan 6's documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's documented one."
 )
-#: What a native install does not hold, with why (recorded as ``native.not_installed``).
-NOT_INSTALLED_NATIVELY: dict[str, str] = {
-    "DeepTMHMM2": (
-        "not installed natively (card T657): its image is 16.7 GB of torch and checkpoints; leave it out "
-        "(`funsuite bgc-annotate --no-deeptmhmm2`, `bgc_annotate.deeptmhmm2.enabled: false`, a web job's `deeptmhmm2: false`, "
-        "`funsuite interproscan --applications <members>`)"
-    ),
-}
+#: What a native install does not hold, with why (recorded as ``native.not_installed``). Empty since card T657 gave DeepTMHMM2 its runtime; the key stays
+#: in the record so that a reader of an install made before it (which listed DeepTMHMM2 here) and one made after it read the same field.
+NOT_INSTALLED_NATIVELY: dict[str, str] = {}
 
 
 @dataclass(frozen=True)
@@ -251,9 +258,127 @@ SIGNALP_PACKAGES: dict[str, str] = {"torch": "1.13.1", "numpy": "1.21.6", "matpl
 SIGNALP_PYTHON = "3.8"
 SIGNALP_DOCKERFILE = "modules/signalp/Dockerfile"
 
+
+# ------------------------------------------------------------------------------------------
+# DeepTMHMM2's runtime (card T657)
+# ------------------------------------------------------------------------------------------
+
+DEEPTMHMM2_DOCKERFILE = "modules/deeptmhmm2/Dockerfile"
+#: The image's Dockerfile clones the fork ``matthiasblum/DeepTMHMM2`` (branch ``add-threads-option``) and checks out this commit, which the authors'
+#: repository holds too (its pull request #3 merged the branch): the files are the same bytes (compared 2026-11-04), so the pins use the authors' repository.
+DEEPTMHMM2_REPOSITORY = "fteufel/DeepTMHMM2"
+DEEPTMHMM2_COMMIT = "ffccb760dbfd25af978cf3ee0b4955b9f590d9b6"
+DEEPTMHMM2_SOURCE_URL = f"https://raw.githubusercontent.com/{DEEPTMHMM2_REPOSITORY}/{DEEPTMHMM2_COMMIT}"
+#: The Python minor of the environment (the image's ``python:3.12-slim``): the directory the package is installed under.
+DEEPTMHMM2_PYTHON = "3.12"
+#: The package the post-deploy script installs and the distribution name its metadata states.
+DEEPTMHMM2_PACKAGE = "deeptmhmm2_predictor"
+#: The Python distributions of the environment and their versions: the package's own exact requirements (``torch==2.10.0``, ``biopython==1.86``,
+#: ``fair-esm==2.0.0``, ``tqdm==4.67.2``, ``pandas==3.0.0``, ``lightning==2.6.1``, ``matplotlib==3.10.8``, ``omegaconf==2.3.0``) and the versions pip resolved
+#: in the image for the rest that matters (numpy, pytorch-lightning, torchmetrics), read from the image on 2026-11-04.
+DEEPTMHMM2_PACKAGES: dict[str, str] = {
+    "torch": "2.10.0",
+    "numpy": "2.5.3",
+    "pandas": "3.0.0",
+    "biopython": "1.86",
+    "lightning": "2.6.1",
+    "pytorch-lightning": "2.6.6",
+    "torchmetrics": "1.9.0",
+    "matplotlib": "3.10.8",
+    "omegaconf": "2.3.0",
+    "tqdm": "4.67.2",
+    "fair-esm": "2.0.0",
+    DEEPTMHMM2_PACKAGE: "0.1.0",
+}
+#: A line of the launcher the post-deploy script writes, which the pre-flight looks for (an upstream ``dtm2`` console script is refused).
+DEEPTMHMM2_LAUNCHER_MARKER = "FunSuite-BGC-NP launcher of DeepTMHMM2"
+#: The path the image keeps the checkpoints in, which the module script passes as ``--model-dir``.
+CONTAINER_MODEL_DIR = "/opt/deeptmhmm2"
+#: Where the post-deploy script installs the checkpoints and the ESM-2 weights, under the environment's prefix (the image's ``/opt/deeptmhmm2`` and ``TORCH_HOME``).
+DEEPTMHMM2_MODEL_DIR = "opt/deeptmhmm2"
+DEEPTMHMM2_TORCH_HOME = "opt/torch"
+DEEPTMHMM2_HUB_DIR = f"{DEEPTMHMM2_TORCH_HOME}/hub/checkpoints"
+
+
+@dataclass(frozen=True)
+class SourceFile:
+    """One file of DeepTMHMM2 at :data:`DEEPTMHMM2_COMMIT`: its path in the repository, its size and its sha256."""
+
+    path: str
+    size: int
+    sha256: str
+
+    @property
+    def url(self) -> str:
+        return f"{DEEPTMHMM2_SOURCE_URL}/{self.path}"
+
+
+#: The files the post-deploy script fetches one by one from raw.githubusercontent.com at the pinned commit (``src_file`` lines): the source tree pip builds
+#: the package from (``pyproject.toml`` and the README its metadata reads included) and the ten checkpoints. Read 2026-11-04 and compared with the files of
+#: the image: the sources with its site-packages, the checkpoints with ``/opt/deeptmhmm2`` by sha256. A file per URL, and not the commit's archive, so that
+#: a pin never depends on how GitHub compresses an archive.
+DEEPTMHMM2_SOURCE: tuple[SourceFile, ...] = (
+    SourceFile("README.md", 6_312, "8de34c69c4962632ae23c46c8c0c9806d6713d5fb2cc6a633fdb7cea3fac64a8"),
+    SourceFile("deeptmhmm2_predictor/__init__.py", 126, "f33b1c256ca6ce66485df1ab8dc0b5b218c527457eb307024d9ecdfb061e3cb7"),
+    SourceFile("deeptmhmm2_predictor/api.py", 15_276, "657c14e39f8e7d7278addc384e27430304627556aea4d10aa02a074da66d531e"),
+    SourceFile("deeptmhmm2_predictor/constants.py", 6_322, "eea14247e84f78f79abc34edeb01bd36687f3da032f2f457065a793fded7d732"),
+    SourceFile("deeptmhmm2_predictor/main.py", 11_852, "63d076d081b2ef1bd178dec13f5d079fe363e2588a7bcbf909b636de8c9d8d2e"),
+    SourceFile("deeptmhmm2_predictor/model/__init__.py", 0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+    SourceFile("deeptmhmm2_predictor/model/container.py", 2_802, "f7d909f2b3406572e10ae7b7bdc345c43477cb4d925970f943c802b5b492847e"),
+    SourceFile("deeptmhmm2_predictor/model/crf.py", 44_646, "406428b3637f44f1f0378e18e67954da57470bee94c0bf93aec76283faf66efa"),
+    SourceFile("deeptmhmm2_predictor/model/crf_config_with_tp_split_io.py", 19_807, "8eb63a4a335fcc41c604b9786bec0e8536813f0a8265e4aee2f999d1b3425991"),
+    SourceFile("deeptmhmm2_predictor/model/lightning_deeptmhmm.py", 1_632, "1a83dcc9e318661acb0195ff8c6c7d4b5b407fb1988fb9e81a892950f2f8601d"),
+    SourceFile("deeptmhmm2_predictor/model/lightning_memtype.py", 773, "883204d493683dfc8aaf3efbef3635ee109457c07c1f0078c63443c10304ff09"),
+    SourceFile("deeptmhmm2_predictor/model/torch_deeptmhmm.py", 6_611, "e5b95abcd35897abf46e1452ac72c33f8150b7160ccf9c304ec0f6ff7e9212c5"),
+    SourceFile("deeptmhmm2_predictor/model/torch_memtype.py", 2_584, "fb33717963ed4f2db2a4f010a49575ca0e0c005a1bc6ff6426fc7827e28919d6"),
+    SourceFile("deeptmhmm2_predictor/utils/__init__.py", 0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+    SourceFile("deeptmhmm2_predictor/utils/esm_embed.py", 1_809, "05c2f9464d01370553e4ebf524d615f28b61831e72db663c68394c8525e602eb"),
+    SourceFile("deeptmhmm2_predictor/utils/formats.py", 1_269, "9f13c2fc3d40f03213da0abf967c8749eada3299b111f47f223750c71da6e9be"),
+    SourceFile("deeptmhmm2_predictor/utils/plotting.py", 7_224, "b6fde91155fac73f5ce796aa741e0c6b29bdf97e5e45f7f7e4249f6014dcf223"),
+    SourceFile("deeptmhmm2_predictor/utils/postprocessing.py", 7_318, "a89d1910aa6a61e47305cf8f7533138c7d513a3e4b904872be2e941f871ecfba"),
+    SourceFile("deeptmhmm2_predictor/weights.py", 2_794, "b4eb3a40d2ecc48ff8fb2b4b57712c08f213e4b9f89c29b9abf7bfcbf6c37ca2"),
+    SourceFile("pyproject.toml", 896, "9cfa1a6b8f57bc22de6c7c4726fce2156d58f6cc766512be364ec097459fda2b"),
+    SourceFile("checkpoints/memtype_0.ckpt", 1_378_729, "271d08374d0cc77328eba3df279a2a7cdbaac7ac03248cd9b105fdec261510aa"),
+    SourceFile("checkpoints/memtype_1.ckpt", 1_378_729, "2e758a6e7964dd5293bb9053831486c57671370f05864ae1686c81aebe5a97eb"),
+    SourceFile("checkpoints/memtype_2.ckpt", 1_378_729, "f8513b413bb3f7f34f741f4ba7a71100798573e20f90fae2659fdea1af55af51"),
+    SourceFile("checkpoints/memtype_3.ckpt", 1_378_729, "01738ba5a15a48c66946448cbf6728374638b3cc3ce58222cf05296c0ec61231"),
+    SourceFile("checkpoints/memtype_4.ckpt", 1_378_729, "705cf7ffcb1eba6ee37e9750398241dcd5452ceeee521b5ef9772493de2ed218"),
+    SourceFile("checkpoints/topology_0.ckpt", 24_840_821, "26a328dd56a2860c1de0df10bd59d2937b77ec44ed6ba87ea32c43babf0c7d4d"),
+    SourceFile("checkpoints/topology_1.ckpt", 24_840_821, "76ad835b43204b7261d760706810292d927cb4dc17fc2f5555eda75ed16352fb"),
+    SourceFile("checkpoints/topology_2.ckpt", 24_840_821, "51045cb02b522ff1ff1c16778b6f7a1064136f1f7de3626c0fab015ee6560cd6"),
+    SourceFile("checkpoints/topology_3.ckpt", 24_840_821, "f55679c10d8e88261d044fff5b3c7133eb9503405662e40708a03ae2ed0d51a5"),
+    SourceFile("checkpoints/topology_4.ckpt", 24_840_821, "ba86bade6a5da73c66bbf031d6f6ac1d01ed5cdc542ef4c2be1f8919311ec3eb"),
+)
+
+#: ESM-2 650M, the language model DeepTMHMM2 embeds each protein with: the two files ``esm.pretrained.esm2_t33_650M_UR50D()`` loads through torch's hub
+#: cache (compared by sha256 with the image's ``/opt/torch/hub/checkpoints`` and equal to the pins of ``contp.ESM2_FILES``, which a test keeps).
+ESM2_FILES: tuple[Download, ...] = (
+    Download(
+        "https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t33_650M_UR50D.pt",
+        2_604_537_549,
+        "ea9d0522b335a8778dea6535a65301f10208dece28cd5865482b0b1fc446168c",
+    ),
+    Download(
+        "https://dl.fbaipublicfiles.com/fair-esm/regression/esm2_t33_650M_UR50D-contact-regression.pt",
+        3_687,
+        "8ffe6edbd4173dc8d45c2cd5cb27d43aad77ec26b4c768200c58ae1f96693575",
+    ),
+)
+#: fair-esm 2.0.0, installed from PyPI's wheel (conda-forge's package needs torch-scatter).
+FAIR_ESM_WHEEL = Download(
+    "https://files.pythonhosted.org/packages/79/26/1cc82571f507b9dae3b36d4242764edc6e4ae9f3f81f44a6382c15fad565/fair_esm-2.0.0-py3-none-any.whl",
+    93_125,
+    "7dcb58828a401155d1457d071a03800bd1a50331ddf24ac79ad1dd0f2ea682a2",
+)
+
 HELPER_ENV_HINT = (
     f"'funsuite setup --tools interproscan' creates {NATIVE_ENV_FILE} (conda env '{NATIVE_ENV_NAME}') and stores {NATIVE_ENV_VAR} in the "
     f"funsuite environments; otherwise point {NATIVE_ENV_VAR} at that environment's prefix; nothing is installed at run time"
+)
+DEEPTMHMM2_ENV_HINT = (
+    f"'funsuite setup --tools interproscan' creates {DEEPTMHMM2_ENV_FILE} (conda env '{DEEPTMHMM2_ENV_NAME}') for a native install and stores "
+    f"{DEEPTMHMM2_ENV_VAR}; otherwise point {DEEPTMHMM2_ENV_VAR} at that environment's prefix; nothing is installed at run time. DeepTMHMM2 is free for "
+    "academic use; a run can leave it out (`funsuite bgc-annotate --no-deeptmhmm2`)"
 )
 SIGNALP_ENV_HINT = (
     f"'funsuite setup --tools interproscan' creates {SIGNALP_ENV_FILE} (conda env '{SIGNALP_ENV_NAME}') when your licensed SignalP 6 copy is "
@@ -310,6 +435,11 @@ def native_env_bin() -> Path | None:
 def signalp_env_bin() -> Path | None:
     """``bin/`` of ``funsuite-interproscan-signalp`` (``FUNSUITE_INTERPROSCAN_SIGNALP_ENV``), or ``None`` when the variable is unset."""
     return env_bin_dir(SIGNALP_ENV_VAR)
+
+
+def deeptmhmm2_env_bin() -> Path | None:
+    """``bin/`` of ``funsuite-interproscan-deeptmhmm2`` (``FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV``), or ``None`` when the variable is unset."""
+    return env_bin_dir(DEEPTMHMM2_ENV_VAR)
 
 
 def _file_sha256(path: Path, chunk_size: int = 8 * 1024 * 1024) -> str:
@@ -447,6 +577,90 @@ def signalp_env_problems() -> list[str]:
     return problems
 
 
+def deeptmhmm2_pinned_files() -> tuple[PinnedFile, ...]:
+    """The files of ``funsuite-interproscan-deeptmhmm2`` pinned by size and sha256, as they sit under its prefix: the ten checkpoints, the installed
+    package (the sources of :data:`DEEPTMHMM2_SOURCE` that pip copies, ``<prefix>/lib/python3.12/site-packages/deeptmhmm2_predictor/``) and the two ESM-2 650M
+    files (checked by size in every pre-flight, by sha256 in ``funsuite setup`` and ``--check-only``)."""
+    package_dir = f"lib/python{DEEPTMHMM2_PYTHON}/site-packages"
+    pinned: list[PinnedFile] = []
+    for source in DEEPTMHMM2_SOURCE:
+        if source.path.startswith("checkpoints/"):
+            path = f"{DEEPTMHMM2_MODEL_DIR}/{source.path.removeprefix('checkpoints/')}"
+        elif source.path.startswith(f"{DEEPTMHMM2_PACKAGE}/"):
+            path = f"{package_dir}/{source.path}"
+        else:
+            continue  # pyproject.toml and the README are the build's input, not installed files
+        pinned.append(PinnedFile(path, source.size, source.sha256, "DeepTMHMM2"))
+    for download in ESM2_FILES:
+        pinned.append(PinnedFile(f"{DEEPTMHMM2_HUB_DIR}/{download.url.rsplit('/', 1)[1]}", download.size, download.sha256, "DeepTMHMM2"))
+    return tuple(pinned)
+
+
+def _dtm2_help_problem(bin_dir: Path) -> str | None:
+    """Why ``dtm2 --help`` does not run in the environment (``None``: it does). The launcher starts the environment's interpreter in isolated mode, whose
+    imports (torch, fair-esm, lightning, pandas, Biopython, Matplotlib and the package) happen before argparse answers: this is the cheapest run that
+    shows the environment works end to end, short of loading the weights (their sha256 is the deep check)."""
+    try:
+        result = run_process(
+            [str(bin_dir / "dtm2"), "--help"],
+            limit=TimeLimit.probe(f"the dtm2 --help probe of {bin_dir}"),
+            capture_output=True,
+            text=True,
+            env=tool_subprocess_env(bin_dir),
+        )
+    except (OSError, ToolTimeoutError) as exc:
+        return f"`dtm2 --help` could not run in {bin_dir}: {exc}"
+    if result.returncode != 0 or "DeepTMHMM 2 Prediction Tool" not in result.stdout:
+        tail = " | ".join(line.strip() for line in (result.stderr or result.stdout).strip().splitlines()[-3:]) or "no output"
+        return f"`dtm2 --help` failed in {bin_dir} (exit status {result.returncode}): {tail}"
+    return None
+
+
+def deeptmhmm2_env_problems(*, deep: bool = False) -> list[str]:
+    """Why ``funsuite-interproscan-deeptmhmm2`` cannot run DeepTMHMM2 (``[]``: it can): the variable, its ``python``, the pinned versions of
+    the packages the image holds (read from their metadata; the DeepTMHMM2 package's own exact requirements too), the pinned files by size (and by sha256
+    with ``deep``: ``funsuite setup`` / ``--check-only``), the ``dtm2`` launcher and ``dtm2 --help``, which imports everything the run imports."""
+    bin_dir = deeptmhmm2_env_bin()
+    if bin_dir is None:
+        return [f"The DeepTMHMM2 runtime is not configured: {DEEPTMHMM2_ENV_HINT}.{unset_variable_note(DEEPTMHMM2_ENV_VAR)}"]
+    python = bin_dir / "python"
+    if not python.is_file():
+        return [f"{DEEPTMHMM2_ENV_VAR} names {bin_dir}, which has no python: {DEEPTMHMM2_ENV_HINT}."]
+    prefix = bin_dir.parent
+    problems = [
+        f"{name} in {prefix} is {found or 'not installed'}, not {version} (upstream's {DEEPTMHMM2_DOCKERFILE}); {DEEPTMHMM2_ENV_HINT}."
+        for name, version in DEEPTMHMM2_PACKAGES.items()
+        if (found := distribution_version(python, name)) != version
+    ]
+    if not problems:
+        unmet = unmet_requirements(python, DEEPTMHMM2_PACKAGE)
+        if unmet:
+            problems.append(f"{DEEPTMHMM2_PACKAGE} in {prefix} has unmet requirements ({'; '.join(unmet)}); {DEEPTMHMM2_ENV_HINT}.")
+    for pinned in deeptmhmm2_pinned_files():
+        path = prefix / pinned.path
+        if not path.is_file():
+            problems.append(f"{pinned.tool}: {path} not found; {DEEPTMHMM2_ENV_HINT}.")
+        elif path.stat().st_size != pinned.size:
+            problems.append(f"{pinned.tool}: {path} is {path.stat().st_size} bytes, not the pinned {pinned.size}; {DEEPTMHMM2_ENV_HINT}.")
+        elif deep and _file_sha256(path) != pinned.sha256:
+            problems.append(f"{pinned.tool}: {path} does not have the pinned sha256 {pinned.sha256}; {DEEPTMHMM2_ENV_HINT}.")
+    launcher_file = bin_dir / "dtm2"
+    try:
+        launcher = launcher_file.read_text(encoding="utf-8", errors="replace") if launcher_file.is_file() else None
+    except OSError:
+        launcher = None
+    if launcher is None or not os.access(launcher_file, os.X_OK):
+        problems.append(f"{launcher_file} not found or not executable; {DEEPTMHMM2_ENV_HINT}.")
+    elif DEEPTMHMM2_LAUNCHER_MARKER not in launcher:
+        problems.append(
+            f"{launcher_file} is not the FunSuite launcher: the module script of InterProScan 6 passes the container path {CONTAINER_MODEL_DIR} as "
+            f"--model-dir, which only that launcher maps to the checkpoints installed in the environment; {DEEPTMHMM2_ENV_HINT}."
+        )
+    elif not problems and (probe := _dtm2_help_problem(bin_dir)) is not None:
+        problems.append(f"{probe}; {DEEPTMHMM2_ENV_HINT}.")
+    return problems
+
+
 def launcher_problem(install_dir: str | Path) -> str | None:
     """Why the run's ``FUNSUITE_INTERPROSCAN_LIB`` would not exist: the clone has no ``pipeline/lib``."""
     lib = Path(install_dir) / "pipeline" / "lib"
@@ -457,24 +671,82 @@ def native_problems(
     install_dir: str | Path, applications: Sequence[str], *, signalp: bool, deep: bool = False
 ) -> list[str]:
     """Everything that keeps a native run of ``applications`` from starting: the platform, the native environment, the pipeline's ``lib/``,
-    DeepTMHMM2 (not installed natively: card T657), with ``signalp`` (SignalP-Euk is among the applications) the SignalP runtime and, when
-    Phobius is among them, the host's Perl and Phobius's decoder (:func:`~funsuite_bgc_np.phobius.native_runtime_problems`, card T306)."""
+    with ``signalp`` (SignalP-Euk is among the applications) the SignalP runtime, with DeepTMHMM2 among them its runtime (card T657,
+    :func:`deeptmhmm2_env_problems`) and, when Phobius is among them, the host's Perl and Phobius's decoder (:func:`~funsuite_bgc_np.phobius.native_runtime_problems`, card T306)."""
     platform_problem = native_platform_problem()
     if platform_problem:
         return [platform_problem]
     problems: list[str] = []
-    if "DeepTMHMM2" in applications:
-        problems.append(f"DeepTMHMM2: {NOT_INSTALLED_NATIVELY['DeepTMHMM2']}.")
     problems += native_env_problems(applications, deep=deep)
     if (problem := launcher_problem(install_dir)) is not None:
         problems.append(problem)
     if signalp:
         problems += signalp_env_problems()
+    if "DeepTMHMM2" in applications:
+        problems += deeptmhmm2_env_problems(deep=deep)
     if "Phobius" in applications:
         from .phobius import native_runtime_problems as phobius_runtime_problems
 
         problems += phobius_runtime_problems()
     return problems
+
+
+# ==============================================================================
+# The memory of the host (card T657)
+# ==============================================================================
+
+#: A cgroup limit at or above this is "no limit" (cgroup v1 writes 9223372036854771712 for none; v2 writes ``max``).
+_NO_CGROUP_LIMIT = 1 << 60
+
+
+def _cgroup_limits(proc_root: Path, cgroup_root: Path) -> list[tuple[int, str]]:
+    """The memory limits of the cgroups this process is in and of their ancestors, each with where it was read: cgroup v2's ``memory.max`` and
+    cgroup v1's ``memory.limit_in_bytes`` (the ``memory`` controller), read along the paths ``<proc_root>/self/cgroup`` names under ``cgroup_root``."""
+    try:
+        lines = (proc_root / "self" / "cgroup").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    limits: list[tuple[int, str]] = []
+    for line in lines:
+        hierarchy, _, rest = line.partition(":")
+        controllers, _, path = rest.partition(":")
+        if hierarchy == "0" and not controllers:
+            base, name = cgroup_root, "memory.max"  # cgroup v2
+        elif "memory" in controllers.split(","):
+            base, name = cgroup_root / "memory", "memory.limit_in_bytes"  # cgroup v1
+        else:
+            continue
+        parts = [part for part in path.split("/") if part]
+        for depth in range(len(parts) + 1):
+            directory = base
+            for part in parts[:depth]:
+                directory = directory / part
+            limit_file = directory / name
+            try:
+                text = limit_file.read_text(encoding="utf-8").strip()
+            except OSError:
+                continue
+            if text.isdigit() and int(text) < _NO_CGROUP_LIMIT:
+                limits.append((int(text), f"cgroup limit {limit_file}"))
+    return limits
+
+
+def host_memory(proc_root: str | Path = "/proc", cgroup_root: str | Path = "/sys/fs/cgroup") -> tuple[int, str] | None:
+    """The memory this process can use on the host, in bytes, with where the number comes from, or ``None`` (not Linux, or unreadable): the smaller of
+    ``MemTotal`` of ``/proc/meminfo`` and the lowest cgroup limit above the process (a systemd slice or a container's ``--memory``), which is also what
+    the JVM that runs Nextflow reports as the machine's memory. It is a limit, not what is free at this moment: a shared host's other users are not
+    predictable, and the run-time pre-flight must give the same answer when it is repeated (card T657: the native counterpart of ``docker info``'s
+    ``MemTotal``, which T482 compares with DeepTMHMM2's measured peak)."""
+    proc_root, cgroup_root = Path(proc_root), Path(cgroup_root)
+    try:
+        meminfo = (proc_root / "meminfo").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    found = re.search(r"^MemTotal:\s+(\d+)\s*kB", meminfo, re.MULTILINE)
+    if found is None:
+        return None
+    candidates = [(int(found.group(1)) * 1024, "MemTotal of /proc/meminfo"), *_cgroup_limits(proc_root, cgroup_root)]
+    return min(candidates, key=lambda candidate: candidate[0])
 
 
 # ==============================================================================
@@ -513,18 +785,17 @@ def remove_native_scratch(scratch: str | Path) -> None:
     shutil.rmtree(Path(scratch) / NATIVE_SCRATCH_DIR, ignore_errors=True)
 
 
-def native_config_text(signalp_bin: str | Path | None) -> str:
+def native_config_text(signalp_bin: str | Path | None, deeptmhmm2_bin: str | Path | None = None) -> str:
     """The lines a native run adds to its Nextflow config (``run_config_text``): SignalP's processes put the SignalP runtime's ``bin/`` first
-    on their ``PATH`` (``python -m signalp.predict`` is run as ``python``), through ``beforeScript``, so no other process sees that ``python``;
-    empty without SignalP. The selector is :data:`SIGNALP_PROCESSES`: the pipeline includes the module's two processes under aliases
-    (``RUN_SIGNALP_CPU_EUK``, ``RUN_SIGNALP_GPU_EUK``, ``..._PROK``: ``subworkflows/signalp/main.nf``), which ``withName`` matches by their alias."""
-    if signalp_bin is None:
-        return ""
-    return (
-        "process {\n"
-        f"    withName: '{SIGNALP_PROCESSES}' {{ beforeScript = 'export PATH={Path(signalp_bin)}:$PATH' }}\n"
-        "}\n"
-    )
+    on their ``PATH`` (``python -m signalp.predict`` is run as ``python``) and DeepTMHMM2's put the DeepTMHMM2 runtime's first (they start ``dtm2``,
+    the FunSuite launcher), through ``beforeScript``, so no other process sees either; empty without either. The selectors are
+    :data:`SIGNALP_PROCESSES` (the pipeline includes the module's two processes under aliases, ``RUN_SIGNALP_CPU_EUK``, ``RUN_SIGNALP_GPU_EUK``,
+    ``..._PROK``: ``subworkflows/signalp/main.nf``, which ``withName`` matches by their alias) and :data:`DEEPTMHMM2_PROCESSES`."""
+    selectors = [(SIGNALP_PROCESSES, signalp_bin), (DEEPTMHMM2_PROCESSES, deeptmhmm2_bin)]
+    lines = [
+        f"    withName: '{name}' {{ beforeScript = 'export PATH={Path(bin_dir)}:$PATH' }}" for name, bin_dir in selectors if bin_dir is not None
+    ]
+    return "process {\n" + "\n".join(lines) + "\n}\n" if lines else ""
 
 
 def _phobius_record() -> dict[str, Any]:
@@ -534,6 +805,20 @@ def _phobius_record() -> dict[str, Any]:
     return {"perl": PHOBIUS_PERL, "decoder": str(phobius_program_dir() / PHOBIUS_DECODER), "decoder_version": PHOBIUS_DECODER_VERSION}
 
 
+def _deeptmhmm2_record() -> dict[str, Any]:
+    """What a native DeepTMHMM2 run uses (card T657): its environment, the package and its commit, and the version each package of the image's list states."""
+    bin_dir = deeptmhmm2_env_bin()
+    python = bin_dir / "python" if bin_dir else None
+    return {
+        "environment": str(bin_dir.parent) if bin_dir else None,
+        "environment_name": DEEPTMHMM2_ENV_NAME,
+        "dockerfile": DEEPTMHMM2_DOCKERFILE,
+        "repository": DEEPTMHMM2_REPOSITORY,
+        "commit": DEEPTMHMM2_COMMIT,
+        "packages": {name: {"version": version, "found": distribution_version(python, name) if python else None} for name, version in DEEPTMHMM2_PACKAGES.items()},
+    }
+
+
 def native_record(
     applications: Sequence[str], *, signalp: bool, bin_dir: Path | None = None
 ) -> dict[str, Any]:
@@ -541,8 +826,10 @@ def native_record(
     bin_dir = bin_dir or native_env_bin()
     signalp_bin = signalp_env_bin()
     phobius = {"phobius": _phobius_record()} if "Phobius" in applications else {}
+    deeptmhmm2 = {"deeptmhmm2": _deeptmhmm2_record()} if "DeepTMHMM2" in applications else {}
     return {
         **phobius,
+        **deeptmhmm2,
         "table_version": NATIVE_TABLE_VERSION,
         "environment": str(bin_dir.parent) if bin_dir else None,
         "environment_name": NATIVE_ENV_NAME,

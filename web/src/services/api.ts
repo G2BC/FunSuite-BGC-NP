@@ -319,6 +319,33 @@ export async function fetchServerEnvWarning(): Promise<string | null> {
 }
 
 /**
+ * One licensed tool as `GET /api/health` reports it (`licensed_tools`, T668): SignalP 6, DeepLoc 2.1 and Phobius are the user's choice at
+ * `funsuite setup`. `used` says whether this installation uses the tool; `choice` how that is known (`chosen`, `declined`, `installed_copy` and
+ * `explicit_dir`: an installation made before T668 with no recorded choice, `undecided`, `unreadable`).
+ */
+export interface LicensedToolUse {
+  tool: string;
+  label: string;
+  licensor: string;
+  used: boolean;
+  choice: string;
+  installed: boolean;
+  decided_at: string | null;
+}
+
+/** The licensed tools this installation uses, from `GET /api/health`. `null` when the server does not answer or reports none. */
+export async function fetchServerLicensedTools(): Promise<LicensedToolUse[] | null> {
+  try {
+    const res = await fetch(`${BASE_URL}/api/health`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data.licensed_tools) ? (data.licensed_tools as LicensedToolUse[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The running version, its licence and where its source is offered (AGPL-3.0 section 13), from
  * `GET /api/health`. `null` when the server does not answer or gives no http(s) source address.
  */

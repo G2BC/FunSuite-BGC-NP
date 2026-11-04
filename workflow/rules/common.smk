@@ -344,6 +344,11 @@ BGC_MINING_MINING_TOOLS = [
 BGC_MINING_ANNOTATION_TOOLS = ["corefinder", "mibig_blast", "bigscape"]
 
 from funsuite_bgc_np.results_layout import layout1_samples, snakemake_path
+from funsuite_bgc_np.setup_envs import rule_env_file
+
+# The spec file a rule environment is built from on this host (T662): `conda: rule_env_file("../envs/cassis.yaml")` is that very path on macOS and
+# `../envs/cassis_linux.yaml` on Linux, whose twin spec has a post-deploy script that sets what perl needs to compile its XS modules there. The same
+# function picks the file `funsuite setup` pre-builds (setup_envs.prebuild_snakemake_env), so the run finds the environment already built.
 
 # The layout of the results tree (T623): every path of the workflow below `results/<sample>/` is written as its layout-1 relative path
 # and `L()` gives the one a fresh run writes (layout 2: `c_step1_bgc_mining/tools/antismash`, `h_final_output/...`), so the targets, the

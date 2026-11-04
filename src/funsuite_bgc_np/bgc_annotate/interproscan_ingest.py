@@ -1532,6 +1532,9 @@ class InterProScanIngest(Annotator):
     # Verified before any work: InterProScan (the install, every member's data and images, licensed.conf, Nextflow and
     # the container engine, which must answer) and SMIPS (its clone, its perl and InterProScan's five members).
     required_tools = (INTERPROSCAN_TOOL, "smips", "go")
+    # T668: the licensed members of the run, SignalP 6 and Phobius, are the user's choice at `funsuite setup`: verified when the user chose
+    # them (a chosen tool must work), said "not chosen at setup" otherwise.
+    optional_licensed_tools = ("signalp6", "phobius")
     # T483: each go_term row (InterPro2GO's or PANTHER's) is one GO term, checked against the pinned Gene Ontology by the runner
     go_terms = ("go_term",)
     provides_run = INTERPROSCAN_RUN

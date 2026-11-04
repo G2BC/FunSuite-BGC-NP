@@ -77,7 +77,7 @@ rule icsbgc_mining:
     log:
         "logs/{sample}/icsbgc.log",
     conda:
-        "../envs/icsbgc.yaml"
+        rule_env_file("../envs/icsbgc.yaml")
     threads: rule_cpus("icsbgc")
     resources:
         mem_mb=config.get("icsbgc", {}).get("mem_mb", 8000),
@@ -98,7 +98,7 @@ rule cassis_mining:
     log:
         "logs/{sample}/cassis.log",
     conda:
-        "../envs/cassis.yaml"
+        rule_env_file("../envs/cassis.yaml")
     threads: rule_cpus("cassis")
     resources:
         mem_mb=config.get("cassis", {}).get("mem_mb", 8000),

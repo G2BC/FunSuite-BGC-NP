@@ -46,7 +46,7 @@ from typing import Any, ClassVar, Literal
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase
 from ..ec_nomenclature import validate_places
-from ..licensed_tools import is_optional_absence
+from ..licensed_tools import is_requested
 from ..reporting import TimeLimit
 
 #: The fields of an evidence row (spec §3.1) an annotator fills. The runner fills the identity of the row
@@ -247,10 +247,11 @@ class Annotator(ABC):
     output an ingest annotator reads (``antismash_harvest``: ``antismash``): a run whose BGC Mining did not run them
     has nothing for it (:func:`annotators_for_bgc_mining`, the Snakemake parse-time check, the web job).
     ``context_ingest`` reads the consolidated report alone and lists none: every run has it. ``optional_licensed_tools``
-    are licensed tools the annotator runs only when the user installed their own copy (decisions 39 and 40;
-    ``localization``: ``deeploc2``): the pre-flight verifies one only when it is installed (:func:`annotator_tools`) and
-    says "not installed (licensed, optional)" of the others (:func:`absent_optional_tools`); the annotator records the
-    tool as not run, never a row in its place. ``provides_run`` names the run of an upstream tool the annotator makes in
+    are licensed tools the annotator runs only when the user chose them at ``funsuite setup`` (T668, decisions 40 and 77;
+    ``localization``: ``deeploc2``; ``interproscan_ingest``: ``signalp6`` and ``phobius``, the members of its InterProScan run): the pre-flight
+    verifies one only when the user chose it (:func:`annotator_tools`: a chosen tool that is missing or broken fails it) and
+    says "not chosen at setup" of the others (:func:`unrequested_licensed_tools`); the annotator records the
+    tool as ``not_requested`` with that reason, never a row in its place. ``provides_run`` names the run of an upstream tool the annotator makes in
     the step for the annotators after it, written by :meth:`finish` to ``<step_dir>/<provides_run>/`` from its chunks'
     raw files (a cached chunk whose raw files are gone is run again); ``reads_runs`` names the runs it reads, which
     :func:`resolve_annotators` requires the list to make and the runner hands over in ``AnnotatorContext.runs`` (T316:
@@ -500,25 +501,25 @@ def annotators_for_bgc_mining(bgc_mining_tools: Iterable[str], names: Sequence[s
 
 def annotator_tools(names: Sequence[str] | None) -> list[str]:
     """The tool names the pre-flight verifies for the annotators named (``None``: the defaults), each once, in the
-    order of the annotators: their required tools, and their optional licensed tools the user installed (a copy that
-    is there must work: T275's ``deeploc2``)."""
+    order of the annotators: their required tools, and their optional licensed tools the user chose at setup (a tool
+    the user chose must work, T668; one a pre-T668 installation holds a copy of counts as chosen)."""
     tools: list[str] = []
     for annotator in resolve_annotators(names):
         tools.extend(tool for tool in annotator.required_tools if tool not in tools)
         tools.extend(
-            tool for tool in annotator.optional_licensed_tools if tool not in tools and not is_optional_absence(tool)
+            tool for tool in annotator.optional_licensed_tools if tool not in tools and is_requested(tool)
         )
     return tools
 
 
-def absent_optional_tools(names: Sequence[str] | None) -> list[str]:
-    """The optional licensed tools of the annotators named (``None``: the defaults) that the user has not installed,
-    each once: the pre-flight reports each as "not installed (licensed, optional)" and the run goes on without it
-    (decision 39)."""
+def unrequested_licensed_tools(names: Sequence[str] | None) -> list[str]:
+    """The optional licensed tools of the annotators named (``None``: the defaults) that the user did not choose at
+    setup, each once: the pre-flight reports each as "not chosen at setup" and the run goes on without it (T668,
+    decision 77; it replaces decision 39's "not installed")."""
     absent: list[str] = []
     for annotator in resolve_annotators(names):
         absent.extend(
-            tool for tool in annotator.optional_licensed_tools if tool not in absent and is_optional_absence(tool)
+            tool for tool in annotator.optional_licensed_tools if tool not in absent and not is_requested(tool)
         )
     return absent
 

@@ -392,7 +392,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20); a best hit that is a non-peptidase homologue (identifier `X.9nn`) is labelled so and hinted E4 (T477, §20.9) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
-| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
+| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, chosen and installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293 and T668), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user chose it at setup and installed their licensed archive, decisions 39 and 77, T668). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
@@ -1161,10 +1161,13 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
 
-**Licensed tools** (decisions 39 and 40): SignalP 6 (fast) and DeepLoc 2.1 are installed only from the user's own copies
-(`funsuite setup --tools signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>`, T293) and
-run only when installed; without them the pre-flight reports "not installed (licensed, optional)" and `localization` records
-no row from them. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
+**Licensed tools** (decisions 39, 40, 77 and 78): SignalP 6 (fast), DeepLoc 2.1 and Phobius 1.01 are the user's choice at `funsuite setup`
+(T668: setup asks which to use, or `--licensed signalp6,deeploc2,phobius|all|none`, and requires the files of each one chosen) and are installed
+only from the user's own copies (`funsuite setup --tools signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>`, T293).
+They run only when chosen: a chosen tool is verified by the pre-flight and must work (`annotator_tools`; a chosen tool whose copy is missing or
+broken stops the run, naming `funsuite setup`); one the user did not choose is "not chosen at setup" in the pre-flight and in the tool run of
+the annotator (`not_requested`, never "not installed"), and `localization` records no row from it. An installation made before T668 has no recorded
+choice: an installed copy counts as chosen until the user answers at the next `funsuite setup`. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
 its own environment `funsuite-deeploc2`: `localization` runs it on the BGC genes in Step 2 (T275, §14; `funsuite deeploc2`
 runs it alone). DeepTMHMM2 replaces DeepTMHMM
 1.0: InterProScan 6.0.3.0 runs it from its own image `interpro/deeptmhmm2:0.1.0-ffccb76` (weights inside), so it needs no
@@ -1827,7 +1830,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     launcher's availability answer carries the same check as `bgc_annotate_without_deeptmhmm2`, which the page follows while its box is
     unticked. A web job's `metadata.parameters.bgc_annotate.interproscan` lists the applications without it and gains
     `deeptmhmm2: {requested: false, reason}` (a job that leaves nothing out has no such key). The member is never left out silently: the
-    memory of the engine does not decide it (item 9), only this switch. What is lost, and that it is said, is in §14.11.
+    memory of the engine (or, on a native install, of the host: item 13) does not decide it, only this switch. What is lost, and that it is said, is in §14.11. Since T657 a native Linux install runs DeepTMHMM2 too (item 13), so the switch means the same on every platform; with T306's Phobius (the user's licensed copy) a Linux run has a transmembrane source whichever of the two the user leaves out.
 
 13. **Without containers (T656, the user's decision of 2026-11-02 for the EBC workstation: no root, no Docker access, no Podman or Apptainer, a full home disk: "no containers. interpro is linux native. just install it").**
     InterProScan 6's own documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's documented one,
@@ -1837,15 +1840,16 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     of upstream's own Dockerfile (`pipeline/modules/<member>/Dockerfile` and `docker/groovy.Dockerfile` at tag 6.0.3.0):
     `src/funsuite_bgc_np/interproscan_native.py` holds the one table (`NATIVE_TOOLS`: tool, version, origin, Dockerfile, programs, the probe that states
     the version; `PINNED_FILES`, `DOWNLOADS`), and `tests/test_interproscan_native.py` keeps `workflow/envs/interproscan_native.yaml`,
-    `interproscan_signalp.yaml` and `interproscan_native.post-deploy.sh` equal to it. *Where it is installed.* On Linux x86_64 `funsuite setup` does it by default (`--interproscan-engine`, default `auto`: an
+    `interproscan_signalp.yaml`, `interproscan_deeptmhmm2.yaml` and the two post-deploy scripts equal to it. *Where it is installed.* On Linux x86_64 `funsuite setup` does it by default (`--interproscan-engine`, default `auto`: an
     existing install keeps its execution, otherwise native on Linux x86_64 and the first usable container engine elsewhere; `native`, or a container
     engine, can be chosen on Linux; `native` on any other platform is a `ValueError` that names why, so macOS keeps the container route and its install
-    record is not even rewritten). Two conda environments, created by setup's phase 1 only for a native install (`CondaEnvSpec.native_only`):
+    record is not even rewritten). Three conda environments, created by setup's phase 1 only for a native install (`CondaEnvSpec.native_only`):
     `funsuite-interproscan-native` (`FUNSUITE_INTERPROSCAN_NATIVE_ENV`: HMMER 3.3, HMMER 2.3.2 as `hmmpfam`, EPA-ng 0.3.8, BLAST+ `rpsblast` 2.15.0, pftools
     3.2.12, perl, Biopython 1.83, Python 3.12, OpenJDK 17, zip, unzip, procps; and, by the post-deploy script, each pinned by size and sha256, cath-resolve-hits
     v0.16.10, RpsbProc, fingerPRINTScan, sfld_postprocess, ncoils 2.2.1 built with its own Makefile and gcc 13, idrpred 1.0.3 and Apache Groovy 4.0.27) and,
     only when the user's licensed SignalP 6 copy is installed, `funsuite-interproscan-signalp` (`FUNSUITE_INTERPROSCAN_SIGNALP_ENV`: the pip lines of the
-    SignalP image on conda-forge's PyTorch 1.13.1, Python 3.8 because conda-forge has no PyTorch 1.13.1 for the image's 3.7). The four files upstream serves
+    SignalP image on conda-forge's PyTorch 1.13.1, Python 3.8 because conda-forge has no PyTorch 1.13.1 for the image's 3.7) and, for every native install,
+    `funsuite-interproscan-deeptmhmm2` (`FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV`, T657, below). The four files upstream serves
     unversioned (rpsbproc, fingerPRINTScan, sfld_postprocess) or as a release asset conda lacks (cath-resolve-hits; bioconda has 0.16.5) were compared byte
     for byte with the file inside the pinned image on 2026-11-02 and are the same; the programs conda installs are the Dockerfile's versions (HMMER 3.3 from
     source there, `rpsblast` 2.15.0 from NCBI's binary there). *What a launcher does.* Two executables need more than `PATH`: `groovy` (the module scripts
@@ -1855,27 +1859,59 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `rpsbproc` (NCBI's executable links `libdw.so.1` and `libgomp.so.1` and has no RPATH: a launcher gives it the environment's `lib/`); `hmmpfam` is
     bioconda's `hmmpfam2` behind a symlink, the name the SMART module starts, and its `--cpu` is the threaded build's.
     *What a run does differently* (`interproscan.build_interproscan_command(engine="native")`, `interproscan_run_environment(..., scratch=out_dir)`,
-    `run_config_text(..., signalp_bin=)`; a container run is untouched): no `-profile`; `PATH` led by the native environment's `bin/`; no `PYTHONPATH` and no
+    `run_config_text(..., signalp_bin=, deeptmhmm2_bin=)`; a container run is untouched): no `-profile`; `PATH` led by the native environment's `bin/`; no `PYTHONPATH` and no
     perl library variable of the caller's shell; `FUNSUITE_INTERPROSCAN_LIB`; Nextflow's home and temporary directory (`NXF_HOME`, `NXF_TEMP`, `TMPDIR`) and the cache
     directories the tools would put in `HOME` (`MPLCONFIGDIR`, `XDG_CACHE_HOME`) in
     `<run directory>/.funsuite_native/`, removed after the run, never in the user's `HOME` or `/tmp` (the EBC home disk is full: it is where a default
     Nextflow run keeps its home and plugin directory); the SignalP processes (`withName: 'RUN_SIGNALP_.*'`: `subworkflows/signalp` includes the module's two processes under the aliases `RUN_SIGNALP_CPU_EUK`, `RUN_SIGNALP_GPU_EUK` and the `_PROK` pair, and `withName` matches the alias) put the SignalP runtime's `bin/` first on their
-    own `PATH` through a `beforeScript` of the run's Nextflow config, so no other process sees its `python`; the executor's memory is not set (Nextflow's own
-    default, the host's), there is no `--network none` (nothing is downloaded at run time: the pipeline has no plugins, `NXF_OFFLINE` is set, and every
+    own `PATH` through a `beforeScript` of the run's Nextflow config, so no other process sees its `python`, and the DeepTMHMM2 processes
+    (`withName: 'RUN_DEEPTMHMM2_.*'`: `RUN_DEEPTMHMM2_CPU` and `_GPU`) put theirs first the same way (T657); the executor's memory is the host's usable memory
+    (T657, below: the smaller of the machine's and the cgroup's, floored at the 8 GiB a DeepTMHMM2 task asks, as an engine's is; before T657 it was not set), there is no `--network none` (nothing is downloaded at run time: the pipeline has no plugins, `NXF_OFFLINE` is set, and every
     data directory was installed by setup). *What the records say.* `funsuite_install.json` has `execution` (`native`; a record without the key is `container`, so
-    every earlier install is unchanged), `container_engine` `null`, `images` `[]`, the applications without DeepTMHMM2 and a `native` section (the environments, each
-    tool's version as it stated it, `not_installed`); a run's `<sample>_interproscan_run.json` has `tool_version.execution` `native`, `container_engine` `null`, `images` `{}`,
-    `native` (a copy of the install's section) and `scheduling.emulated` `false` with `engine_architecture` the host's, no engine memory and no container
+    every earlier install is unchanged), `container_engine` `null`, `images` `[]`, every application and a `native` section (the environments, each
+    tool's version as it stated it, `deeptmhmm2` (T657), `not_installed`, empty since T657); a run's `<sample>_interproscan_run.json` has `tool_version.execution` `native`, `container_engine` `null`, `images` `{}`,
+    `native` (a copy of the install's section) and `scheduling.emulated` `false` with `engine_architecture` the host's, the host's memory in `engine_memory_bytes` with `memory_source` (T657) and no container
     network; the localization annotator's `container` facts gain `execution` and its log says "native, no containers, x86_64, nothing emulated".
     *The pre-flight* (`interproscan.check_interproscan`, item `interproscan_native`; no image or engine item): the platform, the variable (naming the remedy as
     every helper variable does), each program of the members asked for at its pinned version (the probes the programs answer, the conda record of `pftools`,
     the Python distributions), the pinned files by size (by sha256 in `funsuite setup` and `--check-only`), the `groovy` launcher, the clone's `lib/` and, with
-    SignalP-Euk, the SignalP runtime's packages at their pinned versions. Only the tools of the members a run asks for are checked.
-    **DeepTMHMM2 is not installed natively** (its 16.7 GB image holds torch 2.10 and the checkpoints; card T657 is the card that gives it a native runtime): the
-    install's applications are the 19 members but DeepTMHMM2 and SignalP-Euk when the user's copy is installed, a run that asks for it (the default of
-    BGC Annotate unless `--no-deeptmhmm2`, `bgc_annotate.deeptmhmm2.enabled: false` or a web job's `deeptmhmm2: false`, item 12) fails its pre-flight with
-    `interproscan_native.NOT_INSTALLED_NATIVELY`, which names those switches and `funsuite interproscan --applications <members>`, and `funsuite setup` and
-    `--check-only` verify a native install as the run without it (`check_tool_health("interproscan", deeptmhmm2=False)`), noting why.
+    SignalP-Euk, the SignalP runtime's packages at their pinned versions, with DeepTMHMM2 its runtime and the host's memory (below). Only the tools of the members a run asks for are checked.
+    **DeepTMHMM2 runs natively (T657, the user's decisions of 2026-11-02 and 2026-11-04: a transmembrane source on Linux for the next release; free for
+    academic use, README of `fteufel/DeepTMHMM2`, so no licensed tool: installed by default and not on T668's list).** InterProScan runs it in the 16.7 GB image
+    `interpro/deeptmhmm2:0.1.0-ffccb76` (`modules/deeptmhmm2/Dockerfile` at 6.0.3.0): `python:3.12-slim`, `pip install torch==2.10.0` from the cu128 index,
+    `git clone --branch add-threads-option https://github.com/matthiasblum/DeepTMHMM2` at commit `ffccb760dbfd25af978cf3ee0b4955b9f590d9b6`, `pip install .`
+    (which pins `torch==2.10.0`, `biopython==1.86`, `fair-esm==2.0.0`, `tqdm==4.67.2`, `pandas==3.0.0`, `lightning==2.6.1`, `matplotlib==3.10.8` and
+    `omegaconf==2.3.0`; pip resolved numpy 2.5.3, pytorch-lightning 2.6.6 and torchmetrics 1.9.0 beside them), the repository's ten checkpoints moved to
+    `/opt/deeptmhmm2`, and a test run that left ESM-2 650M in `TORCH_HOME=/opt/torch`. The process runs `dtm2 --model-dir /opt/deeptmhmm2 --device cpu
+    --threads ${task.cpus} --simplify-io <fasta> outdir`, then moves `outdir/predictions.json` to `deeptmhmm2.json`. *The native environment*
+    `funsuite-interproscan-deeptmhmm2` (`workflow/envs/interproscan_deeptmhmm2.yaml` + `.post-deploy.sh`; the table is `interproscan_native.DEEPTMHMM2_PACKAGES`,
+    `DEEPTMHMM2_SOURCE`, `ESM2_FILES`, `FAIR_ESM_WHEEL`) holds the same software: Python 3.12 and conda-forge's CPU PyTorch 2.10.0 (`cpu_mkl`) with the image's versions
+    of the packages above; fair-esm 2.0.0 from PyPI's wheel (conda-forge's needs torch-scatter); the package's 18 modules, `pyproject.toml` and README fetched one file
+    at a time from `raw.githubusercontent.com/fteufel/DeepTMHMM2/ffccb760.../` (the authors' repository holds that commit, merged by its pull request #3; the image's
+    fork holds the same bytes, compared on 2026-11-04: not an archive, whose compression GitHub may change), and built with `pip install --no-deps
+    --no-build-isolation --no-index` and `pip check` (which verifies the package's exact requirements against the environment); the ten checkpoints
+    in `opt/deeptmhmm2/` and ESM-2 650M in `opt/torch/hub/checkpoints/`, all 30 installed files pinned by size and sha256 (the checkpoints and ESM-2 equal the image's by
+    sha256; the ESM-2 pins equal ConTP's). The environment keeps its own 2.6 GB copy of ESM-2 650M: it is self-contained, as the image is, and the shared torch cache of the other
+    tools is neither read nor changed. About 3 GB are downloaded and the environment takes 4.2 GB. *The launcher.* The module script passes the image's `/opt/deeptmhmm2`: upstream's file
+    is not edited (the clone is shared with the container route), the environment's `dtm2` is a FunSuite launcher (not pip's console script) that maps that argument to
+    the installed checkpoints, sets `TORCH_HOME` to `opt/torch` (fair-esm finds both ESM-2 files there and downloads nothing), bounds the OpenMP, MKL and OpenBLAS pools to
+    `--threads` unless the caller set them (a task given N threads uses N on a shared host) and starts `deeptmhmm2_predictor.main:main` with the environment's interpreter in
+    isolated mode. Only the DeepTMHMM2 processes put the environment first on their `PATH`. *The pre-flight* (`interproscan_native.deeptmhmm2_env_problems`, when DeepTMHMM2 is
+    among the applications): the variable, the 12 distributions at their pinned versions and the package's own exact requirements (`tool_envs.unmet_requirements`), the 30 pinned
+    files by size (by sha256 in `funsuite setup` and `--check-only`), the launcher's marker, and `dtm2 --help`, which starts the launcher and imports everything a run imports
+    (PyTorch, fair-esm, Lightning, pandas, Biopython, Matplotlib and the package) without loading the weights. A run without DeepTMHMM2 (T655, item 12) checks none of it.
+    *The memory check on a native install* (T482 asked for the engine's memory; `interproscan.native_memory_problem`): there is no engine, so the pre-flight reads what the
+    process itself can use (`interproscan_native.host_memory`: the smaller of `MemTotal` in `/proc/meminfo` and the lowest cgroup limit above the process, cgroup v2 `memory.max`
+    or v1 `memory.limit_in_bytes`, which is also what the JVM that runs Nextflow reports as the machine's memory) and compares it with **the same floor**,
+    `deeptmhmm2_min_engine_memory_mb` (7,680 MiB). That number is DeepTMHMM2's measured peak (7.4 GB), a property of the task and not of how it is started, and one task asks
+    Nextflow for 8 GiB (label `mem_high`), which Nextflow refuses on a smaller executor; a native run has no VM or daemon on top of it, so the floor is the more conservative
+    reading, and a host below it is refused before the run starts, never started with DeepTMHMM2 silently left out (that changes the cache key and the data every later step reads),
+    exactly as for an engine. It is a limit, not what is free at that moment: another user's jobs on a shared host are not predictable, and the answer must be the same when the
+    pre-flight is repeated. A host that reports nothing is not judged (`engine_memory_bytes: null`). The executor's `memory` is the same number (floored at 8,192 MiB and then
+    recorded as `executor_memory_floored`), and the record says where it was read (`scheduling.memory_source`). One run holds about two DeepTMHMM2 tasks at once (half the run's CPUs
+    each, item 11), so a run in DeepTMHMM2's phase holds up to about 15 GB; twelve runs at once (the EBC batch) up to about 180 GB.
+    *An install made by T656* lists one application fewer (no DeepTMHMM2): its pre-flight says the record does not list what is expected and asks for `funsuite setup --tools
+    interproscan`, which creates the environment and rewrites the record and keeps the pipeline and the data.
     *Measured* (T656, 2026-11-02, a linux/amd64 `ubuntu:22.04` container on the Apple-silicon development host, 4 CPUs, run as an unprivileged user with
     no container engine; the clone and data of the Mac's install mounted read-only, SignalP 6 fast from the user's copy; native environments built by
     `funsuite setup --tools interproscan --interproscan-engine native`: about 4.5 minutes for the three environments (native 0.7, SignalP 1.6 and the
@@ -1892,6 +1928,24 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `RUN_SIGNALP_CPU|RUN_SIGNALP_GPU`, would have left SignalP without its `python`); bioconda's HMMER 2 names its programs `hmmpfam2`...; RpsbProc needs
     `libdw.so.1`; gcc 14 refuses ncoils's sources. Under Rosetta (Apple silicon, OrbStack) a Python process that starts many subprocesses can hang in `vfork`;
     the container's root environment had `subprocess._USE_VFORK = False` set in a `sitecustomize.py`, a property of that emulation and of nothing FunSuite does.
+    *Measured for DeepTMHMM2* (T657, 2026-11-04, a linux/amd64 `ubuntu:22.04` container on the same Apple-silicon host, 4 CPUs, 7.75 GiB, run as an
+    unprivileged user; x86 by Rosetta 2, so every time is an upper bound for a real CPU). **Setup path:** `mamba env create` of the spec 30 s (warm cache, 357 MB
+    of conda packages), the post-deploy script 4 min (2.7 GB), `setup_envs.ensure_tool_env` on the spec (the named environment, the script and the recorded fingerprint) 131 s, and the script again 1 min on the same environment (every pinned file already complete: nothing is
+    downloaded, the package is rebuilt and `pip check` passes); `interproscan.bootstrap_interproscan(engine_choice="native")` on a scratch install (the
+    clone and data of the Mac's, read-only) 36 s including the sha256 of every pinned file (ESM-2's 2.6 GB among them) and `dtm2 --help` (2.8 s, 466 MiB);
+    the record lists the 19 free members, `native.not_installed` `{}`, `table_version` 2 and the 12 packages with the version each stated;
+    `check_interproscan_health` ready and `interproscan_deep_problems` empty. **`dtm2` against the image's `dtm2`** on the same proteins, both
+    `--model-dir /opt/deeptmhmm2 --device cpu --threads 4 --simplify-io`: six *A. fumigatus* proteins of 76 to 558 residues (the localization fixture): native 39.2 s
+    (5.25 s a protein), peak resident memory 5.55 GB; image 40.3 s (5.24 s), 5.98 GB; `predicted_topologies.3line`, `TMRs.gff3` and `membrane_types.tsv`
+    byte-identical and `predictions.json` identical but for its own `metadata` timing record (start, end, total and average time). The 13 proteins of the dbCAN
+    fixture (57 to 3,955 residues, so the long-sequence path of ESM-2 that cuts a sequence into chunks of 1,022): native 223.5 s, peak 5.57 GB; image 225.1 s, 5.99 GB; the
+    13 prediction records identical (six `Globular + SP`, three `Alpha TM` and four `Globular`). **Through InterProScan's run function** (`run_interproscan_on_proteins`,
+    DeepTMHMM2 alone, the six proteins, `--cpus 4` so two threads for its task): the native run 88 s (the DeepTMHMM2 task 59.0 s, peak 5.80 GB) and the container route on the Mac
+    (Docker, the same code, `execution` `container`, the image emulated) 89 s (61.8 s, 6.18 GB): the six prediction records, the 49 TSV rows and the JSON (order-insensitive)
+    identical, `results.deeptmhmm2` 6 of 6 full-length in both, and the native run's config carried the `beforeScript` of `RUN_DEEPTMHMM2_.*` and the host's memory
+    (7,934 MiB, floored to 8,192, recorded). No `~/.nextflow` was written. **Not measured:** the speed on a real x86 CPU (the EBC host: `docs/linux_host.md` section 4.6 has the
+    commands), a DeepTMHMM2 task of 100 proteins as the pipeline cuts them (the peak here is that of the largest of these runs, 5.6 GB; T482's 7.4 GB was measured on the container route
+    and the floor stays), and a full `funsuite bgc-annotate` on a native install (the run function BGC Annotate calls was run, not the annotator).
 
 ## 13. The context ingest (`context_ingest`, T269)
 
@@ -2071,11 +2125,11 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
 
    | Member (tool) | `signal_peptide` | `tm_topology` |
    |---|---|---|
-   | SignalP-Euk (`SignalP`, fast; only with the user's licensed copy, decisions 39 and 40) | every `SignalP-<type>` (`SignalP-Sec-SPI` ...), `score` the probability SignalP 6 gives the signal peptide (its GFF3 score, which InterProScan keeps), `score_kind` `probability` | none |
+   | SignalP-Euk (`SignalP`, fast; only with the user's licensed copy, chosen at setup, decisions 39, 40 and 77, T668) | every `SignalP-<type>` (`SignalP-Sec-SPI` ...), `score` the probability SignalP 6 gives the signal peptide (its GFF3 score, which InterProScan keeps), `score_kind` `probability` | none |
    | DeepTMHMM2 (`DeepTMHMM2`, the default set, decision 40) | `SIGNAL_PEPTIDE` | `TM_HELIX`, `TM_BETA`, `REENTRANT`, `INTERFACIAL`, `INSIDE`, `OUTSIDE` (written by InterProScan for a membrane protein only) and `TRANSIT_PEPTIDE` (a segment of its topology; DeepTMHMM2's README names no organelle for it) |
-   | Phobius (`Phobius`; only when the user's licensed copy is installed, decisions 39 and 77, card T306) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
+   | Phobius (`Phobius`; only when the user chose it at setup and installed their licensed copy, decisions 77 and 78, cards T306 and T668) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
 
-   **Phobius (card T306, decision 77)** is installed by `funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>` from the
+   **Phobius (card T306, decision 77; the user's choice at setup since T668)** is installed by `funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>` from the
    user's own copy (`docs/third_party_licenses.md` §3.8; `phobius.py`): InterProScan's `licensed.conf` then names `params.appsConfig.phobius.dir`
    and the member joins the run (`Phobius`, library release `1.01` whatever the copy states). It is the TM source behind DeepTMHMM2 in
    `tm_count_sources`: a run with `--no-deeptmhmm2`, or a protein DeepTMHMM2 gave no full-length topology, reads Phobius's helices. Measured
@@ -2106,9 +2160,9 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    `PTS2:<nonapeptide>` each. The qualifiers give the rule, the motif, the window and `classical_consensus`: whether the
    motif is also the consensus the literature states without the rule's extension (PTS1 `[SAC][KRH]L`, Gould et al. 1989;
    PTS2 `[RK][LVI].{5}[HQ][LA]`, the canonical consensus), with the citation (§9, card T330).
-3. **DeepLoc 2.1** (decision 40; the user's licensed copy, T293). Not installed (no copy in `third_party/deeploc2` and no
-   `FUNSUITE_DEEPLOC2_DIR`): the pre-flight says `deeploc2: not installed (licensed, optional) ...` and the run goes on;
-   the `DeepLoc` tool run is `not_requested` with that reason and no row is made. Installed: the pre-flight verifies it
+3. **DeepLoc 2.1** (decision 40; the user's licensed copy, T293; the user's choice at setup, T668). Not chosen (the user left it out at
+   `funsuite setup`, or no choice is recorded and no copy is installed): the pre-flight says `deeploc2: not chosen at setup ...` and the run goes on;
+   the `DeepLoc` tool run is `not_requested` with that reason and no row is made. Chosen: the pre-flight verifies it
    (`check_deeploc2_health`, an installed copy that is not ready stops the run, nothing is downloaded), and the annotator
    runs upstream's Fast model through `deeploc2.DeepLoc2Driver` (T293: one process of the `funsuite-deeploc2`
    environment calling upstream's own `DeepLoc2.deeploc2.main`, ESM-1b loaded once, no network) on the
@@ -2385,9 +2439,9 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
     reason `DeepTMHMM2 was not part of the InterProScan run: left out of this run at the user's request (funsuite bgc-annotate
     --no-deeptmhmm2, bgc_annotate.deeptmhmm2.enabled: false or a web job's deeptmhmm2: false) ...`, its summary's `sources.DeepTMHMM2` is
     `not_run` with the same reason, and the annotator is cached under a key of its own (the members run are in it). The step is not
-    degraded by it: a tool that was not asked for is `not_requested`, as Phobius is when it is not installed. **What is lost**, by rules that
+    degraded by it: a tool that was not asked for is `not_requested`, as Phobius is when the user did not choose it at setup. **What is lost**, by rules that
     were already decided and are unchanged: no `tm_topology` or DeepTMHMM2 `signal_peptide` row is made; with no other transmembrane source
-    (Phobius is a licensed member, installed only from the user's copy, `funsuite setup --licensed-package phobius=<dir>`, card T306) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
+    (Phobius is a licensed member, the user's choice at setup, installed only from the user's copy, `funsuite setup --licensed-package phobius=<dir>`, cards T306 and T668) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
     makes no "no transmembrane segment" mismatch; a TC family row of a membrane class is capped at E4 and the gene is flagged `tm_unchecked`
     (T485, `reconcile_p7_require_tm_source`); the role `transport` is kept, flagged, only for a TC subfamily or for ConTP and TCDB together
     (T522, T540) and is otherwise withheld (`transport_role_withheld`); the secretion class is `topology_not_assessed` where it would need the

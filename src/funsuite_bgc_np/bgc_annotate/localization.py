@@ -90,7 +90,7 @@ from ..interproscan import (
     sequence_md5,
 )
 from ..defaults import TOOL_DEFAULTS
-from ..licensed_tools import DEEPLOC2, NOT_INSTALLED, is_optional_absence, manifest_sha256, not_installed_note, package_version
+from ..licensed_tools import DEEPLOC2, NOT_CHOSEN, is_requested, manifest_sha256, not_chosen_note, package_version
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -517,8 +517,9 @@ def deeploc_rows(record: Mapping[str, Any], version: str) -> list[dict[str, Any]
 
 @dataclass
 class DeepLocSetup:
-    """DeepLoc 2.1 on this host: installed or not ("not installed (licensed, optional)", decision 39), and when installed
-    its copy, version and the answer of every driver process this run started."""
+    """DeepLoc 2.1 in this sample: used (``installed``: the user chose it at ``funsuite setup`` and the copy is ready) or not ("not chosen
+    at setup", T668, which replaces decision 39's "not installed"), and when used its copy, version and the answer of every driver
+    process this run started."""
 
     installed: bool
     note: str | None = None
@@ -529,14 +530,15 @@ class DeepLocSetup:
 
 
 def deeploc_setup() -> DeepLocSetup:
-    """Whether DeepLoc 2.1 runs in this sample: not installed (an optional absence) gives a setup that says why; an
-    installed copy that is not ready is a ``RuntimeError`` naming what is wrong (the pre-flight stops before this)."""
-    if is_optional_absence(DEEPLOC2.tool):
-        return DeepLocSetup(installed=False, note=not_installed_note(DEEPLOC2.tool))
+    """Whether DeepLoc 2.1 runs in this sample: a tool the user did not choose at setup gives a setup that says why; one the user
+    chose (or a pre-T668 installation holds a copy of) that is not ready is a ``RuntimeError`` naming what is wrong (the pre-flight
+    stops before this)."""
+    if not is_requested(DEEPLOC2.tool):
+        return DeepLocSetup(installed=False, note=not_chosen_note(DEEPLOC2.tool))
     health = check_deeploc2_health()
     if not health.get("ready"):
         raise RuntimeError(
-            "DeepLoc 2.1 is installed but not ready: " + "; ".join(health.get("errors") or ["no detail"])
+            "DeepLoc 2.1 was chosen at setup but is not ready: " + "; ".join(health.get("errors") or ["no detail"])
             + ". Run 'funsuite setup --tools deeploc2' (nothing is installed at run time)."
         )
     root = deeploc2_root()
@@ -919,7 +921,7 @@ class Localization(Annotator):
             + (
                 f"DeepLoc {deeploc.version} (Fast model) on every protein not in the cache"
                 if deeploc.installed
-                else f"DeepLoc 2.1 {NOT_INSTALLED}"
+                else f"DeepLoc 2.1 {NOT_CHOSEN}"
             )
         )
         # What the key holds is what every protein's rows depend on and no change of the scope changes: the run's
@@ -1021,7 +1023,7 @@ class Localization(Annotator):
     @staticmethod
     def _deeploc_run(deeploc: DeepLocSetup) -> ToolRunDescription:
         if not deeploc.installed:
-            return ToolRunDescription(tool=DEEPLOC_TOOL, not_run_reason=deeploc.note or NOT_INSTALLED)
+            return ToolRunDescription(tool=DEEPLOC_TOOL, not_run_reason=deeploc.note or NOT_CHOSEN)
         return ToolRunDescription(
             tool=DEEPLOC_TOOL,
             # DeepLoc 2.1 prints no version: the one its installed copy states (README.md), which setup checked.
@@ -1033,7 +1035,7 @@ class Localization(Annotator):
     @staticmethod
     def _deeploc_parameters(deeploc: DeepLocSetup) -> dict[str, Any]:
         if not deeploc.installed:
-            return {"status": NOT_INSTALLED}
+            return {"status": NOT_CHOSEN}
         return {
             "status": "installed",
             "version": deeploc.version,
@@ -1158,7 +1160,7 @@ class Localization(Annotator):
         (comparison row C08). Without DeepLoc only the rule's genes are known and the other two are ``None``."""
         rule = set(pts["PTS1"]["genes"]) | set(pts["PTS2"]["genes"])
         if not deeploc_ran:
-            return {"deeploc": NOT_INSTALLED, "rule_only": len(rule), "deeploc_only": None, "both": None}
+            return {"deeploc": NOT_CHOSEN, "rule_only": len(rule), "deeploc_only": None, "both": None}
         return {
             "deeploc": "run",
             "rule_only": len(rule - deeploc_peroxisome),
@@ -1265,7 +1267,7 @@ class Localization(Annotator):
                 "rows": NOT_A_SOURCE,
             }
         parameters = record.get("parameters") or {}
-        deeploc_summary: dict[str, Any] = {"status": "run" if deeploc.installed else NOT_INSTALLED}
+        deeploc_summary: dict[str, Any] = {"status": "run" if deeploc.installed else NOT_CHOSEN}
         if not deeploc.installed:
             deeploc_summary["why"] = deeploc.note
         else:

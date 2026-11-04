@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
 import { briefAvailability } from '../utils/availabilityReasons';
+import { licensedToolsInUse } from '../utils/licensedTools';
 import {
   uploadGenomeFile,
   uploadHostModels,
@@ -25,6 +26,8 @@ import {
   fetchLauncherToolAvailability,
   fetchServerCpus,
   fetchServerEnvWarning,
+  fetchServerLicensedTools,
+  type LicensedToolUse,
   StagedUploadResult,
   LauncherToolAvailability,
   PipelineStartOptions,
@@ -222,6 +225,9 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // The FUNSUITE_* variables `funsuite setup` stored that this server's shell lacks, with the remedy
   // (from GET /api/health): without them the tools below are reported as missing.
   const [envWarning, setEnvWarning] = useState<string | null>(null);
+  // The licensed tools (SignalP 6, DeepLoc 2.1, Phobius) this installation uses: the user's choice at `funsuite setup`, from GET /api/health (T668).
+  const [licensedTools, setLicensedTools] = useState<LicensedToolUse[] | null>(null);
+  const licensedInUse = useMemo(() => licensedToolsInUse(licensedTools), [licensedTools]);
   const [selectedTools, setSelectedTools] = useState<Record<string, boolean>>(DEFAULT_SELECTED_TOOLS);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -305,6 +311,16 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     let cancelled = false;
     fetchServerEnvWarning().then((warning) => {
       if (!cancelled) setEnvWarning(warning);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchServerLicensedTools().then((rows) => {
+      if (!cancelled) setLicensedTools(rows);
     });
     return () => {
       cancelled = true;
@@ -1188,6 +1204,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       </span>
                     )}
                   </p>
+                  {licensedInUse && (
+                    <p id="licensed-tools-status" className="text-caption leading-snug break-words text-slate-700 dark:text-slate-300">
+                      {licensedInUse.sentence}
+                    </p>
+                  )}
                 </section>
 
                 {/* BGC Annotate option (T655): DeepTMHMM2 is the InterProScan member that sets the run's time; on by default, so the box is ticked */}

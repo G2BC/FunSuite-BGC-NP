@@ -6,7 +6,7 @@ on the author's host (the user's two packages, ``funsuite setup --check-only`` r
 InterProScan's container) is recorded in the T293 card.
 
 Covered: the copy and its manifest (``licensed_tools``), the pre-flight (sizes at every run, sha256 at setup and
-``--check-only``), "not installed (licensed, optional)" when absent and strict when ``FUNSUITE_SIGNALP6_DIR``
+``--check-only``), "not chosen at setup" when the user did not choose it (T668) and strict when ``FUNSUITE_SIGNALP6_DIR``
 names a directory, ``funsuite setup`` with and without ``--licensed-package``, and the helper T255 reads.
 """
 
@@ -20,7 +20,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from funsuite_bgc_np import cli, licensed_tools, signalp6
-from funsuite_bgc_np.licensed_tools import MANIFEST_NAME, NOT_INSTALLED, LicensedPackageError
+from funsuite_bgc_np.licensed_tools import MANIFEST_NAME, NOT_CHOSEN, LicensedPackageError
 from funsuite_bgc_np.setup_tools import (
     KNOWN_TOOLS,
     OPTIONAL,
@@ -230,11 +230,13 @@ def test_a_copy_that_fails_half_way_leaves_the_installed_one_in_place(
 # --------------------------------------------------------------------------------------------------
 
 
-def test_absent_it_is_not_installed_licensed_optional_naming_the_install_command(install_dir: Path) -> None:
+def test_with_no_choice_recorded_it_is_not_chosen_naming_the_install_command(install_dir: Path) -> None:
     health = check_tool_health("signalp6")
     assert health["ready"] is False and health["optional"] is True and health["installed"] is False
+    assert health["requested"] is False and health["not_requested"] is True
     (error,) = health["errors"]
-    assert error.startswith(f"{NOT_INSTALLED}: SignalP 6.0 (fast) is licensed by DTU Health Tech")
+    assert error.startswith(f"{NOT_CHOSEN}: no choice is recorded for SignalP 6.0 (fast). It is licensed by DTU Health Tech")
+    assert "not installed" not in error
     assert "funsuite setup --tools signalp6 --licensed-package signalp6=<the extracted directory>" in error
     assert "FUNSUITE_SIGNALP6_PACKAGE" in error and "services.healthtech.dtu.dk" in error
     assert "signalp6" in KNOWN_TOOLS
@@ -360,21 +362,24 @@ def mocked_phases(monkeypatch: pytest.MonkeyPatch):
         yield calls
 
 
-def test_without_a_copy_setup_skips_both_and_still_succeeds(install_dir: Path, mocked_phases, capsys) -> None:
-    report = setup_all_tools(tools=["signalp6", "deeploc2"])
+def test_a_tool_the_user_does_not_choose_is_skipped_and_setup_still_succeeds(install_dir: Path, mocked_phases, capsys) -> None:
+    report = setup_all_tools(tools=["signalp6", "deeploc2"], licensed=["none"])
     assert report.ok
     assert {t: o.state for t, o in report.outcomes.items()} == {"signalp6": OPTIONAL, "deeploc2": OPTIONAL}
     assert mocked_phases == []  # no environment, no install, no verification probe
     out = capsys.readouterr().out
-    assert "Not installed (licensed, optional), skipped: signalp6, deeploc2" in out
-    assert "Not installed (licensed, optional): signalp6, deeploc2." in out
+    assert "Not chosen at setup, skipped: signalp6, deeploc2" in out
+    assert "Not chosen at setup: signalp6, deeploc2." in out
+    assert "not installed" not in out.lower()
     assert "Ready (0/0)" in out and "Pre-flight" not in out
 
 
-def test_check_only_without_a_copy_reports_them_and_passes(install_dir: Path, mocked_phases, capsys) -> None:
+def test_check_only_without_a_choice_reports_them_not_chosen_and_passes(install_dir: Path, mocked_phases, capsys) -> None:
     report = setup_all_tools(check_only=True, tools=["signalp6"])
     assert report.ok and report.outcomes["signalp6"].state == OPTIONAL
-    assert "- signalp6: not installed (licensed, optional)" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "- signalp6: not chosen at setup: no choice is recorded for SignalP 6.0 (fast)" in out
+    assert "signalp6 (SignalP 6.0 (fast)): not chosen at setup: no choice recorded, not used" in out
 
 
 def test_a_given_copy_is_installed_then_verified(install_dir: Path, tmp_path: Path, mocked_phases) -> None:
@@ -397,14 +402,16 @@ def test_the_package_variable_is_the_default_source(
 
 def test_an_installed_copy_is_verified_again_without_a_package(install_dir: Path, tmp_path: Path, mocked_phases) -> None:
     licensed_tools.install_package("signalp6", make_signalp(tmp_path / "downloads"), say=lambda _m: None)
-    assert setup_all_tools(tools=["signalp6"]).ok
+    assert setup_all_tools(tools=["signalp6"], licensed=["signalp6"]).ok
     assert ("install", "signalp6", None) in mocked_phases and ("verify", "signalp6") in mocked_phases
 
 
 def test_the_deeploc2_env_is_created_only_with_a_copy(install_dir: Path, tmp_path: Path, mocked_phases) -> None:
-    setup_all_tools(tools=["deeploc2"])
+    setup_all_tools(tools=["deeploc2"], licensed=["none"])
     assert ("env", "deeploc2") not in mocked_phases
-    setup_all_tools(tools=["deeploc2"], licensed_packages={"deeploc2": str(tmp_path)})
+    # the install is mocked here: the package is only checked for being a directory (its layout has tests of its own in test_deeploc2.py)
+    with patch("funsuite_bgc_np.setup_tools.resolve_source", side_effect=lambda tool, raw: Path(raw).resolve()):
+        setup_all_tools(tools=["deeploc2"], licensed_packages={"deeploc2": str(tmp_path)})
     assert ("env", "deeploc2") in mocked_phases and ("install", "deeploc2", tmp_path.resolve()) in mocked_phases
 
 

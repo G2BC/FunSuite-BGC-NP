@@ -324,6 +324,22 @@ class TestServerEndpoints:
             assert data["status"] == "healthy"
             # The most threads a job may use and its default (T100): the launcher's slider maximum.
             assert data["cpus"] == available_cpus() and data["cpus"] >= 1
+            # Which licensed tools this installation uses (T668): none chosen on a fresh checkout, no path in the answer
+            assert [row["tool"] for row in data["licensed_tools"]] == ["signalp6", "deeploc2", "phobius"]
+            assert not any(row["used"] for row in data["licensed_tools"])
+            assert all(set(row) == {"tool", "label", "licensor", "used", "choice", "installed", "decided_at"} for row in data["licensed_tools"])
+
+    def test_health_endpoint_says_which_licensed_tools_the_installation_uses(self, server):
+        from funsuite_bgc_np import licensed_tools
+
+        base_url, _, _, _ = server
+        licensed_tools.record_choice("phobius", True, decided_by="prompt")
+        licensed_tools.record_choice("deeploc2", False, decided_by="prompt")
+        with urllib.request.urlopen(f"{base_url}/api/health") as resp:
+            rows = {row["tool"]: row for row in json.loads(resp.read().decode("utf-8"))["licensed_tools"]}
+        assert rows["phobius"]["used"] is True and rows["phobius"]["choice"] == "chosen" and rows["phobius"]["decided_at"]
+        assert rows["deeploc2"]["used"] is False and rows["deeploc2"]["choice"] == "declined"
+        assert rows["signalp6"]["used"] is False and rows["signalp6"]["choice"] == "undecided"
 
     def test_samples_endpoint_starts_empty_and_loads_processed(self, server):
         base_url, _, _, results_dir = server

@@ -77,7 +77,8 @@ def test_a_script_that_compiles_nothing_through_cpanm_is_run_as_before_on_linux_
 
 def test_the_shipped_perl_scripts_are_the_ones_that_run_cpanm():
     scripts = {p.name for p in (REPO_ROOT / "workflow" / "envs").glob("*.post-deploy.sh") if "cpanm" in p.read_text(encoding="utf-8")}
-    assert scripts == {"cassis.post-deploy.sh", "icsbgc.post-deploy.sh", "smips.post-deploy.sh"}
+    # the two Linux twins (T662) are what Snakemake runs on Linux for the rule environments: they set the variables themselves
+    assert scripts == {"cassis.post-deploy.sh", "icsbgc.post-deploy.sh", "smips.post-deploy.sh", "cassis_linux.post-deploy.sh", "icsbgc_linux.post-deploy.sh"}
 
 
 def test_the_linux_spec_replaces_the_shared_one_on_linux_only():
