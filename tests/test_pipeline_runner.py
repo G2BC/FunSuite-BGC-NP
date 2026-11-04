@@ -3142,7 +3142,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     # T273: the MEROPS release, the pinned library and the DIAMOND options of every search
     assert record["bgc_annotate"]["merops"]["release"] == "12.5" and record["bgc_annotate"]["merops"]["library"] == "meropsscan.lib"
     # T274: the date of the pinned TCDB snapshot and its FASTA
-    assert record["bgc_annotate"]["tcdb"]["snapshot_date"] == "2026-10-22" and record["bgc_annotate"]["tcdb"]["fasta"] == "https://www.tcdb.org/public/tcdb"
+    assert record["bgc_annotate"]["tcdb"]["snapshot_date"] == "2026-11-04" and record["bgc_annotate"]["tcdb"]["fasta"] == "https://www.tcdb.org/public/tcdb"
 
 
 def test_chemical_classification_waits_for_bgc_annotate_then_the_join_runs_then_steps_4_and_5_start(worker, monkeypatch):
@@ -3724,7 +3724,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     # T274: the date of the pinned TCDB snapshot, its FASTA and the DIAMOND options of every search, copied from the table;
     # the identity and coverages of each TC level are the tcdb_* thresholds
     assert record["tcdb"] == {
-        "snapshot_date": "2026-10-22",
+        "snapshot_date": "2026-11-04",
         "fasta": "https://www.tcdb.org/public/tcdb",
         "fasta_sha256": "b0c74f910da3ab4b80180561ef6878ea471dbd4afcb497c1d6fe24dd0b30b360",
         "options": TOOL_DEFAULTS["tcdb"],
