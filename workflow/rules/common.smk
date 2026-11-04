@@ -466,6 +466,7 @@ TIMEOUT_CONFIG_KEYS = (
     "contp",
     "merops",
     "tcdb",
+    "phibase",
     "gene_prediction",
     "geneml",
     "tiberius",
@@ -968,7 +969,8 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: transcription_factors, T277 catalytic_integrity, T278 p450, T339 the opt-in cupp and T471 ec_predictor_hitec (HIT-EC
 #: 2.0.0, default, `bgc_annotate.hitec.enabled: false` turns it off) and T540 contp (ConTP 1.0.0, a non-commercial licence, default,
 #: `bgc_annotate.contp.enabled: false` turns it off) and T600 curated_match (the curated-match decision S1 to S4, default, no switch: it reads the BGC rows of reference_homology and
-#: context_ingest) and T680 virulence_families (the curated effector- and virulence-associated families, default, no switch: it reads the domain, peptidase_family and
+#: context_ingest) and T679 phibase (DIAMOND against the host-track partitions of PHI-base 4.19: a virulence phenotype, default, needs no BGC Mining tool; the host context
+#: `bgc_annotate.host_context` chooses the partition) and T680 virulence_families (the curated effector- and virulence-associated families, default, no switch: it reads the domain, peptidase_family and
 #: cazy_family rows of interproscan_ingest, merops and dbcan of the same job and runs no tool) and T692 self_resistance (the two-allele duplicated-core-gene test of the resistance submodule, default, no switch: it needs the BUSCO odb12.2 datasets and the NCBI taxonomy
 #: `funsuite setup` installs and reads the whole proteome from the consolidated GenBank). Reconciliation (T279) is
 #: no annotator a config lists: it runs last in every BGC Annotate run.
@@ -989,6 +991,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "p450",
     "ec_predictor_hitec",
     "contp",
+    "phibase",
     "virulence_families",
     "self_resistance",
     "curated_match",
@@ -1027,6 +1030,7 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "p450",
     "ec_predictor_hitec",
     "contp",
+    "phibase",
     "virulence_families",
     "self_resistance",
     "curated_match",

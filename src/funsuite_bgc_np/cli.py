@@ -42,6 +42,7 @@ from .bgc_annotate.interproscan_ingest import InterProScanIngest
 from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
+from .bgc_annotate.phibase import run_phibase
 from .bgc_annotate.tcdb import run_tcdb
 from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
@@ -157,6 +158,8 @@ from .merops_db import MEROPS_DIR
 from .merops_db import RELEASE as MEROPS_RELEASE
 from .tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
 from .tcdb_db import TCDB_DIR
+from .phibase_db import PHIBASE_DIR
+from .phibase_db import RELEASE as PHIBASE_RELEASE
 from .refhits_db import REFHITS_DIR
 from .refhits_db import SOURCES as REFHITS_SOURCES
 from .paras import (
@@ -509,6 +512,8 @@ LOGS_BESIDE_CONTP_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_MEROPS_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``tcdb`` (T274) takes the same input too.
 LOGS_BESIDE_TCDB_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``phibase`` (T679) takes the same input too.
+LOGS_BESIDE_PHIBASE_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
 
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
@@ -2043,6 +2048,8 @@ def build_parser() -> argparse.ArgumentParser:
         f"contp (ConTP {CONTP_VERSION}, a non-commercial licence: the nearest TC prototype and the substrates of each protein, called a transporter "
         "within a distance cut-off, a FunSuite rule; a vote of the role transport, never a level; needs 'funsuite setup --tools contp'; "
         "--no-contp turns it off) and "
+        "phibase (T679: DIAMOND against the host-track partitions of PHI-base 4.19, chosen by --host-context: a phi_hit row transfers a virulence "
+        "phenotype of a mutant, never a function, and informs no role or level; needs 'funsuite setup --tools phibase') and "
         "virulence_families (T680: the curated effector- and virulence-associated Pfam / InterPro / MEROPS families a protein carries, read from the "
         "domain and peptidase_family rows of interproscan_ingest and merops of the same run; runs no tool and downloads nothing; the plant-track "
         "families are written only under --host-context plant or both; evidence beside the role, it sets no role, class or level) and "
@@ -2087,7 +2094,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity, p450, ec_predictor_hitec, contp, virulence_families, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
+        "catalytic_integrity, p450, ec_predictor_hitec, contp, phibase, virulence_families, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
         "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
         "when listed here or asked for by its own flag.",
     )
@@ -2771,6 +2778,57 @@ def build_parser() -> argparse.ArgumentParser:
         "neighbours, spec docs/bgc_annotate.md §5 rule 5) instead of the full one.",
     )
     _add_log_dir_option(tcdb_parser, LOGS_BESIDE_TCDB_INPUT)
+
+    # PHI-base (T679, board decision 79): virulence-phenotype homology transfer, standalone; BGC Annotate's phibase annotator runs the same search on every
+    # protein of the scope.
+    phibase_parser = subparsers.add_parser(
+        "phibase",
+        help=f"Search proteins against the host-track partitions of PHI-base {PHIBASE_RELEASE} `funsuite setup --tools phibase` installs (the plant-host and the "
+        "animal-host proteins; one DIAMOND database each): diamond blastp --ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 "
+        "--subject-cover 50, offline. A hit is a virulence PHENOTYPE of a mutant (loss of pathogenicity, reduced or increased virulence, effector, or a tested "
+        "negative: the gene was assayed and did not matter), never a function. Given a sample directory (or its fungi_bgc_consolidated.json) it searches the proteins "
+        f"of the consolidated BGCs, as BGC Annotate's phibase annotator does, and writes {PHIBASE_DIR}/ in the sample; given --fasta, the proteins of the FASTA "
+        "(--organism or --tax-id then names the genome, for the same-genus verdict that earns E2). --host-context chooses the partition: plant, animal, or both "
+        "(also under unknown, the default). Writes phibase.tsv (one line per claim of each hit), phibase.json and DIAMOND's own tables (raw/).",
+    )
+    phibase_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are searched, and its genome taxon gives the genus verdict.",
+    )
+    phibase_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to search instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    phibase_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{PHIBASE_DIR}/.",
+    )
+    phibase_parser.add_argument(
+        "--host-context",
+        choices=HOST_CONTEXTS,
+        default=DEFAULT_HOST_CONTEXT,
+        help="Where the host of this organism lives (T677 D2, as for bgc-annotate): plant searches the plant-host partition only, animal the animal-host partition "
+        "only, both and unknown (the default) both; the partition not searched is said in phibase.json with the reason.",
+    )
+    phibase_parser.add_argument(
+        "--organism",
+        default=None,
+        help="With --fasta: the genome's organism (an NCBI scientific name, e.g. 'Fusarium graminearum'), resolved against the pinned NCBI Taxonomy for the same-genus "
+        "verdict. A sample's taxon is its report's.",
+    )
+    phibase_parser.add_argument(
+        "--tax-id",
+        default=None,
+        help="With --fasta: the genome's NCBI taxid (e.g. 5518), taking precedence over --organism. A sample's taxon is its report's.",
+    )
+    _add_log_dir_option(phibase_parser, LOGS_BESIDE_PHIBASE_INPUT)
 
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
@@ -3647,6 +3705,7 @@ def build_parser() -> argparse.ArgumentParser:
         (contp_parser, "contp", "the ConTP driver run"),
         (merops_parser, "merops", "the DIAMOND search"),
         (tcdb_parser, "tcdb", "the DIAMOND search"),
+        (phibase_parser, "phibase", "the DIAMOND searches"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -3680,6 +3739,7 @@ def build_parser() -> argparse.ArgumentParser:
         (contp_parser, "for the ConTP driver's torch pools"),
         (merops_parser, "for DIAMOND's --threads"),
         (tcdb_parser, "for DIAMOND's --threads"),
+        (phibase_parser, "for DIAMOND's --threads"),
     ):
         _add_cpus_option(command_parser, what)
     _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
@@ -6733,6 +6793,69 @@ def _main(argv: list[str] | None = None) -> int:
         )
         reporter.progress(f"Saved the TCDB transporter classes to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_family']} protein(s) with a family, {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "phibase":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        phibase_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        phibase_skipped: list[str] = []
+        phibase_taxon: dict[str, str | None] | None = None
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                phibase_proteins, phibase_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(phibase_proteins)} protein(s) of {args.fasta}"
+            if args.organism or args.tax_id:
+                phibase_taxon = {"tax_id": args.tax_id, "organism": args.organism, "strain": None}
+        else:
+            if args.organism or args.tax_id:
+                parser.error("--organism and --tax-id name the genome of a --fasta search; a sample's taxon is the one its report records")
+            consolidated_json, phibase_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(PHIBASE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            phibase_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            phibase_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            phibase_taxon = dict(scope.sample_taxon)
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else phibase_dir
+            what = f"{len(phibase_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("phibase", reporter=reporter, auto_download=False)
+        if phibase_taxon is not None:
+            ensure_tool_ready("taxdump", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"PHI-base {PHIBASE_RELEASE} (DIAMOND)"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Searching {what} against PHI-base (host context {args.host_context})...", log_file=log)
+        for line in phibase_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_phibase(
+            phibase_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("phibase", args.timeout_min, tool="DIAMOND (funsuite phibase)"),
+            host_context=args.host_context,
+            identities=phibase_identities,
+            sample_taxon=phibase_taxon,
+        )
+        print(
+            f"phibase: {record['rows']} claim(s) on {record['queries_with_hit']} of {record['queries']} protein(s) (DIAMOND {record['tool_version']}, "
+            f"partitions {', '.join(record['partitions_searched'])} of PHI-base {PHIBASE_RELEASE}; level hints {record['level_hints']})"
+        )
+        reporter.progress(f"Saved the PHI-base hits to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['rows']} claim(s), {record['wall_time_s']} s")
         reporter.close()
 
     elif args.command == "bootstrap-paras":

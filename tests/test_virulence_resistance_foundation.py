@@ -1,7 +1,7 @@
 """T677 + T689 (board decision 79): the foundation of the virulence and resistance pack.
 
 One vocabulary bump (1.24.0) declares every annotator and feature type of both tracks, one policies bump (1.34.0) rewrites P6 and keeps the new
-rows beside the role, and ``host_context`` reaches every path. No annotator of either track is built, so these tests build rows through the
+rows beside the role, and ``host_context`` reaches every path. The annotators of either track are built by their lane cards (``vocabulary().unbuilt_annotators`` lists the ones still to build), so these tests build rows through the
 contract's own model (``AnnotationEvidence.create``, which only accepts what the vocabulary declares) and stand-ins for the runner. Nothing runs
 a tool, downloads or reads a results tree of a real sample.
 """

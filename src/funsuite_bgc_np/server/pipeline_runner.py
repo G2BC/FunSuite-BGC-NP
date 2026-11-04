@@ -48,6 +48,7 @@ from ..bgc_annotate.annotator import (
 from ..bgc_annotate.hitec import EcPredictorHitec
 from ..bgc_annotate.contp import Contp
 from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
+from ..bgc_annotate.phibase import tracks_for as phibase_tracks_for
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
@@ -91,6 +92,8 @@ from ..kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from ..kofamscan import KOFAMSCAN_COMMIT, KOFAMSCAN_VERSION
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
+from ..phibase_db import RELEASE as PHIBASE_RELEASE
+from ..phibase_db import RELEASE_TAG as PHIBASE_RELEASE_TAG
 from ..tcdb_db import FASTA as TCDB_FASTA
 from ..tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
@@ -1842,6 +1845,15 @@ def job_parameters(
             "fasta": TCDB_FASTA.url,
             "fasta_sha256": TCDB_FASTA.sha256,
             "options": defaults("tcdb"),
+        }
+    if "phibase" in annotators:
+        # PHI-base (T679): the release searched, the host-track partitions the job's host context allows and the DIAMOND options of every search (a constant of the code,
+        # copied from the table); the floors of the level hint are the `phibase` entry of `thresholds` above.
+        bgc_annotate["phibase"] = {
+            "release": PHIBASE_RELEASE,
+            "release_tag": PHIBASE_RELEASE_TAG,
+            "partitions": list(phibase_tracks_for(check_host_context(host_context))),
+            "options": defaults("phibase"),
         }
     if "p450" in annotators:
         # The P450 annotator (T278): the pinned MMseqs2 of its project groups and the housekeeping classes it reads (the

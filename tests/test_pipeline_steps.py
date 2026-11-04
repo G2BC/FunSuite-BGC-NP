@@ -138,12 +138,12 @@ def test_the_preflight_lists_are_asked_by_step_id() -> None:
     # characterized-reference databases (T270), eggnog_mapper's env and eggNOG 7 data (T271), dbcan's env and dbCAN
     # databases (T272), merops's MEROPS database (T273), tcdb's TCDB database (T274), transcription_factors's
     # known-regulator search (T276) and
-    # catalytic_integrity's pinned Pfam models (T277), p450's MMseqs2 (T278) and ec_predictor_hitec's checkpoint, code and env (T471);
+    # catalytic_integrity's pinned Pfam models (T277), p450's MMseqs2 (T278), ec_predictor_hitec's checkpoint, code and env (T471) and phibase's PHI-base partitions (T679, with the taxonomy it already shares);
     # the annotators whose rows carry EC numbers (reference_homology, eggnog_mapper, dbcan, cupp) also need the pinned ENZYME release
     # that checks them (T489); the annotators whose rows carry GO terms (interproscan_ingest, eggnog_mapper) the pinned Gene Ontology
     # release that checks them (T483); reference_homology also needs the pinned NCBI taxonomy index that gives each hit its taxon relation (T437)
     assert required_tools_for_step(BGC_ANNOTATE) == [
-        "interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp", "busco_lineages"
+        "interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp", "phibase", "busco_lineages"
     ]
     # Opt-in Step 0 (T546) has no predictor installed yet, so nothing to verify; T548 and the cards after it add its tools.
     assert required_tools_for_step(GENE_PREDICTION) == []

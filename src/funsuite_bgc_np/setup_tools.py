@@ -1670,7 +1670,7 @@ def check_tool_health(
     elif name == "phibase":
         # The PHI-base 4.19 database of the virulence submodule (T678): DIAMOND (funsuite-mibig-blast) and the three databases built from the pinned release files (the
         # manifest's pins, every file at its recorded size, the NCBI Taxonomy snapshot the groups were read from); funsuite setup and --check-only add every sha256.
-        # Nothing runs and nothing is downloaded. No annotator lists it in required_tools_for_step yet (T679).
+        # Nothing runs and nothing is downloaded. BGC Annotate's phibase annotator lists it, with taxdump, in required_tools_for_step (T679).
         from .phibase_db import check_phibase_health
 
         return check_phibase_health()
