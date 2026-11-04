@@ -1,0 +1,23 @@
+pfam	pfam_name	short	interpro	protein_matches	label
+PF00293	NUDIX domain	NUDIX	IPR000086	252948	NUDIX domain
+PF01476	LysM domain	LysM	IPR018392	146382	LysM domain
+PF05730	CFEM domain	CFEM	IPR008427	14313	CFEM domain
+PF00187	Chitin recognition protein	Chitin_bind_1	IPR001002	12271	Chitin recognition protein (CBM18)
+PF01185	Fungal hydrophobin	Hydrophobin	IPR001338	5464	Fungal hydrophobin
+PF05630	Necrosis inducing protein (NPP1)	NPP1	IPR008701	4672	NPP1 necrosis-inducing
+PF08881	CVNH domain	CVNH	IPR011058	4521	CVNH domain
+PF11917	Protein of unknown function (DUF3435)	DUF3435	IPR021842	3997	DUF3435 / Starship captain (tyr)
+PF12296	Hydrophobic surface binding protein A	HsbA	IPR021054	3919	Hydrophobic surface binding protein A
+PF11327	Egh16-like virulence factor	Egh16-like	IPR021476	3135	Egh16-like virulence factor
+PF07249	Cerato-platanin	Cerato-platanin	IPR010829	2212	Cerato-platanin
+PF14856	Pathogen effector; putative necrosis-inducing factor	Hce2	IPR029226	1843	Hce2 / Ecp2-like
+PF06766	Fungal hydrophobin	Hydrophobin_2	IPR010636	1671	Fungal hydrophobin (2)
+PF30480	Secreted LysM effector N-terminal domain	LysM4_N	IPR063594	1612	Secreted LysM effector N-term
+PF09044	Kp4	Kp4	IPR015131	916	Kp4 killer toxin
+PF25139	Secreted LysM effector LysM14, C-terminal domain	LysM14_C	IPR057277	349	Secreted LysM effector LysM14 C-term
+PF18224	ToxB N-terminal domain	ToxB_N	IPR041450	120	ToxB N-terminal
+PF18661	Avirulence Effector AvrLm4-7	AvrLm4-7	IPR040621	53	AvrLm4-7 (LARS)
+PF08995	Necrosis inducing protein-1	NIP_1	IPR015087	39	Necrosis inducing protein-1
+PF11584	Proteinaceous host-selective toxin ToxA	Toxin_ToxA	IPR021635	39	ToxA host-selective toxin
+PF11529	Melampsora lini avirulence protein AvrL567-A	AvrL567-A	IPR021608	13	Melampsora lini AvrL567-A
+PF23364	MAX effector	MAX_effector	IPR057100	5	MAX effector

@@ -24,6 +24,33 @@ by area, and the claims that changed a priority were checked again by hand. The 
 **61 cards are open.** Efforts: XS < half a day, S < 1 day, M 1–3 days, L 3–7 days, XL more. "Batch" marks what touches the curated-Starship
 batch on the Linux host (v0.2.0, all 368 Starships, DeepTMHMM2 off) or a new install.
 
+## Tier 0: the virulence and resistance pack (decision 79, high priority)
+
+The Claude Science pack of 2026-11-04, imported as T677–T698 (decision 79; the pack's README, reviews and tables are in
+[`claude_science_pack_2026-11-04/`](claude_science_pack_2026-11-04/README.md)). It adds 21 open cards (T684 is withdrawn) and closes T288. Its
+base is `main` with the recovery of 2026-11-04 (T668, T657, T662, T665 and T495 part 1, whose pull requests had been merged into branches that
+were already merged). Two lanes after one foundation branch; each lane is in order.
+
+| # | Card | What | Effort | Waits for |
+| --- | --- | --- | --- | --- |
+| 0a | **T677** + **T689** | Foundation: `host_context` on every path; one vocabulary bump with every new feature type of both tracks; P6 rewritten; the decisions in `docs/bgc_annotate.md` | M | none |
+| 0b | **T678**, **T691** | The two setup assets: PHI-base 4.19 in two host-track partitions; BUSCO odb12.2 class-level lineage datasets | M + M | none (parallel to 0a) |
+| V1 | **T680** | `virulence_families`: curated Pfam / InterPro / MEROPS families read from rows the pipeline already writes | S–M | 0a |
+| V2 | **T679** | `phibase`: virulence-phenotype homology transfer (never function) | M | 0a, T678 |
+| V3 | **T681** | TargetP 2.0 as a licensed tool (T668's rule); the secretion class gates strength, never existence | M | 0a; your TargetP copy for the live check |
+| V4 | **T685** | Starship cargo position (genes and BGCs) on a Step 0 input | S–M | 0a |
+| V5 | **T686** | Reconciliation P19, the gene `virulence` block, the contract, the exports | M–L | V1–V4 |
+| V6 | **T682**, **T683** | EffectorP 3.0 (plant track) and FunVFPred (animal track), default and host-gated | M + M | V5 |
+| V7 | **T687** | Web: the virulence panel | M | V5; your answer on decision 73 |
+| V8 | **T688** | Calibration: five measurements and the release gate | L + compute | V6; your compute approval for measurement 5 |
+| R1 | **T690** | antiSMASH's Resfams `resistance` call as a bacterial AMR model hit at E5 | S | 0a |
+| R2 | **T692** | `self_resistance`: the two-allele duplicated-core-gene test | M | 0a, T691 |
+| R3 | **T693** | The curated fungal self-resistance target panel | M | R2 |
+| R4 | **T694** | P6 in reconciliation, the BGC resistance-candidate block, the contract, the exports | M | R1–R3; after T686 (same contract places) |
+| R5 | **T695** | Web: self-resistance and clinical resistance told apart | S–M | R4; your answer on decision 73 |
+| R6 | **T696** | Resistance calibration: six measurements and the release gate | L + compute | R4; your compute approval |
+| later | **T697**, **T698** | Clinical antifungal-resistance markers apart (licence first); the two-allele test against a Step 0 Starship's host assembly | M, M | your go; T692 |
+
 ## Tier 1: now
 
 | # | Card | What | Effort | Waits for | Batch |
@@ -93,8 +120,7 @@ All are S except T208 and T467 (M).
 
 ## Tier 5: parked, until you say go
 
-T283 (a fungal SM-family HMM library; the PI curates seeds), T287 (Foldseek / ProstT5 / ESMFold; needs a GPU), T288 (FunARTS; a Docker image, and the
-Linux host has no container engine), T289 (promoter motifs; the STREME question), T290 (FunOrder), T324 (a second gold-label source), T470 (the
+T283 (a fungal SM-family HMM library; the PI curates seeds), T287 (Foldseek / ProstT5 / ESMFold; needs a GPU; with T684's evidence, the later 3D package), T289 (promoter motifs; the STREME question), T290 (FunOrder), T324 (a second gold-label source), T470 (the
 opt-in CHAMOIS and BGC-MAC on the core; its review note proposes reducing it to the carried scope), T537 items 2–3 (one Fusarium isoform; MIBiG 5.0
 final).
 
