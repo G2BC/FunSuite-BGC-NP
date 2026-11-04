@@ -23,8 +23,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from importlib import resources
 from typing import Any
 
@@ -180,3 +181,60 @@ def proxy_usability(
     if calibration.ppv < min_ppv:
         return False, f"the measured PPV {calibration.ppv:.2f} is under the minimum {min_ppv:.2f} (gpi_proxy_min_ppv)"
     return True, f"the measured PPV {calibration.ppv:.2f} reaches the minimum {min_ppv:.2f} (gpi_proxy_min_ppv)"
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The proxy read from the rows of ``localization`` (T681, decision 79)
+#
+# Reconciliation reads the proxy from a gene's evidence rows to decide its secretion class (``reconcile._secretion``). The ``virulence_families`` annotator
+# (T680) reads the same two rows of ``localization`` to write the animal track's ``gpi_anchored_cell_wall`` row, so the reading is stated here once more for the
+# row dicts an annotator is handed (``Annotator.reads_rows``), and a test keeps the two readings equal on the same rows.
+
+
+@dataclass(frozen=True)
+class ProxyRows:
+    """The proxy as one protein's rows say it: ``positive`` (a SignalP signal peptide and a DeepLoc Lipid anchor call), the signal-peptide and lipid-anchor rows,
+    whether the proxy may be used for rows written by the DeepLoc model and release of the protein's DeepLoc rows (``usable``) and the sentence that says why."""
+
+    positive: bool
+    signal_peptides: tuple[Mapping[str, Any], ...]
+    lipid_anchors: tuple[Mapping[str, Any], ...]
+    usable: bool
+    why: str
+
+
+@lru_cache(maxsize=1)
+def secretion_policy() -> Mapping[str, Any]:
+    """The ``secretion`` and ``localization`` sections of ``resources/annotation_policies.yaml`` (the file reconciliation applies), read with the standard
+    library's YAML loader: the feature ids and tool names of the proxy's two rows."""
+    import yaml
+
+    text = resources.files("funsuite_bgc_np").joinpath("resources").joinpath("annotation_policies.yaml").read_text(encoding="utf-8")
+    document = yaml.safe_load(text)
+    return {"secretion": document["secretion"], "localization": document["localization"]}
+
+
+def read_proxy(rows: Sequence[Mapping[str, Any]], calibration: GpiCalibration | None, min_ppv: float) -> ProxyRows:
+    """The GPI proxy of one protein from its ``localization`` rows (row dicts: ``tool``, ``tool_version``, ``feature_type``, ``feature_id``,
+    ``qualifiers``), by the same rule as reconciliation's: positive when the protein has a SignalP Sec/SPI signal peptide and DeepLoc called its membrane type
+    "Lipid anchor"; usable by :func:`proxy_usability` for the model and release of the protein's first DeepLoc row (no DeepLoc row: not usable). A protein with
+    no signal peptide or no DeepLoc row is not positive, whatever else its rows say."""
+    policy, loc_rule = secretion_policy()["secretion"], secretion_policy()["localization"]
+    sp_cfg, deeploc = policy["signal_peptide"], policy["deeploc"]
+    signal_peptides = tuple(
+        row
+        for row in rows
+        if row.get("feature_type") == sp_cfg["feature_type"] and row.get("tool") == sp_cfg["tool"] and row.get("feature_id") in set(sp_cfg["feature_ids"])
+    )
+    deeploc_rows = [row for row in rows if row.get("tool") == deeploc["tool"] and row.get("feature_type") == loc_rule["feature_type"]]
+    if not deeploc_rows:
+        return ProxyRows(False, signal_peptides, (), False, "DeepLoc made no row for this protein")
+    lipid_id = f"{deeploc['tool']}:{deeploc['membrane_call']}:{'_'.join(deeploc['membrane_type'].split())}"
+    lipid = tuple(
+        row
+        for row in deeploc_rows
+        if row.get("feature_id") == lipid_id and (row.get("qualifiers") or {}).get(loc_rule["call_qualifier"]) == deeploc["membrane_call"]
+    )
+    first = deeploc_rows[0]
+    usable, why = proxy_usability(calibration, min_ppv, (first.get("qualifiers") or {}).get("model"), first.get("tool_version"))
+    return ProxyRows(bool(signal_peptides and lipid), signal_peptides, lipid, usable, why)

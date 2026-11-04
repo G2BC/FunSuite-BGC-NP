@@ -89,7 +89,7 @@ mamba env create -f environment.yml                # the root environment: the C
 conda activate funsuite-bgc-np
 funsuite setup --skip-snakemake-envs --log-dir $W/logs --licensed signalp6,phobius,deeploc2 \
     --licensed-package signalp6=$W/licensed/signalp6 --licensed-package phobius=$W/licensed/phobius \
-    --licensed-package deeploc2=$W/licensed/deeploc2
+    --licensed-package deeploc2=$W/licensed/deeploc2     # add targetp (the Linux build) as section 4.7 says
 ```
 
 - **The licensed tools are your choice, and setup needs it before it installs anything (T668, board decisions 77 and 78).** In tmux setup has a terminal and would ask which of SignalP 6, DeepLoc 2.1 and Phobius to use and, for each one chosen, the directory; the command above gives the whole answer (`--licensed` lists the tools you use, `--licensed none` uses none, `--licensed all` all three) so it never waits and a script can run it. Naming a copy with `--licensed-package` chooses that tool by itself. With no terminal (a script, `nohup`, output piped to a file), no `--licensed` and no choice recorded, `funsuite setup` **stops, exit 2, naming `--licensed`**; a tool you chose with no usable files stops it before anything is installed, exit 1, naming the tool and the command. The answer is recorded in `funsuite_licensed_choice.json` in each tool's directory under `third_party/`, so the later plain `funsuite setup` and `funsuite setup --tools ...` runs keep it, and `funsuite setup --check-only` prints it. A tool you did not choose is "not chosen at setup": no run checks or runs it.
@@ -182,7 +182,23 @@ funsuite setup --tools interproscan --skip-snakemake-envs --log-dir $W/logs --li
 funsuite setup --check-only --tools interproscan --log-dir $W/logs     # interproscan ready; its record lists DeepTMHMM2 and the native checks include dtm2 --help
 ```
 
-### 4.7 Before the batch
+### 4.7 TargetP 2.0, the second opinion of the secretion class (T681, for the next release)
+
+TargetP 2.0 is the fourth licensed tool of section 4.3 (DTU's academic licence, the same terms as SignalP 6's; `docs/third_party_licenses.md` section 3.8). **It is a platform binary**: the copy installed on the Mac is DTU's
+Darwin build and is no use here. Download DTU's Linux archive (`targetp-2.0.Linux.tar.gz`, from the page `https://services.healthtech.dtu.dk/services/TargetP-2.0/`: an academic e-mail address, the link and the licence are emailed),
+extract it on the Mac or on the host, and give setup the directory that holds `targetp-2.0/`:
+
+```bash
+mkdir -p $W/licensed/targetp && tar -xzf ~/Downloads/targetp-2.0.Linux.tar.gz -C $W/licensed/targetp      # makes $W/licensed/targetp/targetp-2.0/bin/targetp
+funsuite setup --tools targetp --licensed targetp --licensed-package targetp=$W/licensed/targetp --skip-snakemake-envs --log-dir $W/logs
+funsuite setup --check-only --tools targetp --log-dir $W/logs        # targetp ready: bin/targetp present and executable, every file's size and sha256
+```
+
+With `--tools targetp` the plan holds TargetP alone, so the choices recorded for the other licensed tools are left as they are (`--licensed` is the whole answer only for the tools in the plan). The directory must not be mounted `noexec`. The first run with
+the copy is the check of what was read from other pipelines' code and not from the program (`docs/bgc_annotate.md` §14.12): run `funsuite bgc-annotate` on one small Starship and read `bgc_annotate/raw/localization/*/targetp_summary.targetp2`
+and the tool run `TargetP` of the report. A host without Phobius has TargetP as an additional signal-peptide source, not as a transmembrane source: the secretion class still needs one.
+
+### 4.8 Before the batch
 
 `ulimit -n` must read the hard limit (the profile prints it). Start the server and the batch from a shell that sourced the profile and activated `funsuite-bgc-np` (`scripts/starbase_batch/README.md`).
 

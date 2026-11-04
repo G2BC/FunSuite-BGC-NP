@@ -92,6 +92,7 @@ from ..consolidation.models import (
     CaptainProximity,
     GeneAnnotation,
     SecretionClass,
+    SecretionReason,
 )
 from ..defaults import TOOL_DEFAULTS
 from ..ec_nomenclature import Nomenclature
@@ -888,6 +889,17 @@ def parse_resources(
     _require(
         any(source.get("not_assessed_feature_type") for source in policies["tm_count_sources"]),
         f"{POLICIES_FILE}: no TM source names a not_assessed_feature_type (T501)",
+    )
+    # T681: TargetP 2.0 as a second opinion: its tool, the rows of its signal-peptide call, the one class and the one reason it adds
+    targetp = secretion.get("targetp")
+    _require(isinstance(targetp, Mapping), f"{POLICIES_FILE}: secretion has no targetp section (T681)")
+    _require(
+        targetp["signal_peptide"]["feature_type"] in vocab.feature_types,
+        f"{POLICIES_FILE}: secretion targetp names {targetp['signal_peptide']['feature_type']}, which is no feature type",
+    )
+    _require(
+        targetp["only_class"] in get_args(SecretionClass) and targetp["disagreement_reason"] in get_args(SecretionReason),
+        f"{POLICIES_FILE}: secretion targetp names a class or a reason the model does not know",
     )
     _require(
         list(secretion.get("classes") or ()) == list(get_args(SecretionClass)),
@@ -2985,11 +2997,31 @@ def _secretion(
     no other TM source answered, or no TM source ran; the source is the protein's own, as for ``tm_count``, T501) and has no reason
     against is ``topology_not_assessed``. A protein with no SignalP signal peptide is
     ``deeploc_extracellular_only`` when DeepLoc called Extracellular (definition B, reported and never merged), else
-    ``not_secreted``; with SignalP not run, the class is ``None``."""
+    ``not_secreted``; with SignalP not run, the class is ``None``.
+
+    **TargetP 2.0 as a second opinion (T681, decision 79).** When the user chose TargetP and it ran, it is read beside SignalP and never in its place:
+    a protein with no SignalP signal peptide that TargetP calls ``SP`` is ``targetp_only`` (the reason ``targetp_disagrees_with_signalp``, the TargetP
+    row as its evidence; no transmembrane, ER-retention or GPI check is made of a signal peptide SignalP did not find, so it is never ``classical``), and a protein
+    with a SignalP signal peptide that TargetP does not call ``SP`` (``mTP`` or ``noTP``) keeps the class the SignalP rules give it and carries the same reason.
+    TargetP not run (not chosen, or SignalP not run): nothing here changes, and every class and reason is what it was before the card."""
     policy = res.policies["secretion"]
     sp_cfg = policy["signal_peptide"]
     if (LOCALIZATION_ANNOTATOR, sp_cfg["tool"]) not in tool_runs_done:
         return SecretionCall()
+    targetp = policy["targetp"]
+    targetp_ran = (LOCALIZATION_ANNOTATOR, targetp["tool"]) in tool_runs_done
+    targetp_signal_peptides = (
+        [
+            row
+            for row in rows
+            if row.feature_type == targetp["signal_peptide"]["feature_type"]
+            and row.tool == targetp["tool"]
+            and row.feature_id in set(targetp["signal_peptide"]["feature_ids"])
+        ]
+        if targetp_ran
+        else []
+    )
+    disagreement = [targetp["disagreement_reason"]] if targetp_ran and not targetp_signal_peptides else []
     deeploc = policy["deeploc"]
     loc_rule = res.policies["localization"]
     deeploc_ran = (LOCALIZATION_ANNOTATOR, deeploc["tool"]) in tool_runs_done
@@ -3007,6 +3039,8 @@ def _secretion(
         if row.feature_type == sp_cfg["feature_type"] and row.tool == sp_cfg["tool"] and row.feature_id in set(sp_cfg["feature_ids"])
     ]
     if not signal_peptides:
+        if targetp_signal_peptides:
+            return SecretionCall(targetp["only_class"], [targetp["disagreement_reason"]], None, None, targetp_signal_peptides)
         return SecretionCall("deeploc_extracellular_only" if extracellular else "not_secreted", [], None, None, extracellular)
     signal_end = max(row.q_end or 0 for row in signal_peptides)
     evidence: list[Row] = list(signal_peptides)
@@ -3054,7 +3088,7 @@ def _secretion(
         reasons.append("gpi_anchor_proxy")
         evidence.extend(lipid_rows)
     if reasons:
-        return SecretionCall("sp_retained", reasons, reading, usability, evidence)
+        return SecretionCall("sp_retained", [*reasons, *disagreement], reading, usability, evidence)
 
     unassessed: list[str] = []
     if topology_checks:
@@ -3068,9 +3102,11 @@ def _secretion(
         unassessed.append("gpi_proxy_not_used")
         evidence.extend(lipid_rows)
     if not unassessed:
-        return SecretionCall("classical", [], reading, usability, evidence)
+        return SecretionCall("classical", disagreement, reading, usability, evidence)
     topology = {"no_tm_source_run", "deeptmhmm2_no_full_length_topology"} & set(unassessed)
-    return SecretionCall("topology_not_assessed" if topology else "gpi_not_assessed", unassessed, reading, usability, evidence)
+    return SecretionCall(
+        "topology_not_assessed" if topology else "gpi_not_assessed", [*unassessed, *disagreement], reading, usability, evidence
+    )
 
 
 def _abc_order(rows: Sequence[Row], p7: Mapping[str, Any]) -> tuple[str | None, list[Row]]:
@@ -3621,7 +3657,7 @@ def reconcile(
         )
 
     summary = _run_summary(
-        gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions
+        gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions, tool_runs_done
     )
     keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
     with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
@@ -3675,12 +3711,18 @@ def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall |
 
 
 def _secretion_summary(
-    res: Resources, values: Mapping[str, Any], genes: Sequence[GeneAnnotation], calls: Sequence[tuple[GeneInput, ProteinCall | None]]
+    res: Resources,
+    values: Mapping[str, Any],
+    genes: Sequence[GeneAnnotation],
+    calls: Sequence[tuple[GeneInput, ProteinCall | None]],
+    tool_runs_done: frozenset[tuple[str, str]] = frozenset(),
 ) -> dict[str, Any]:
     """``metadata.reconciliation.secretion`` (T481): how the classical-secretion class was decided and what it found: its method and
     hint, the GPI proxy's calibration and whether it was usable (one sentence for each distinct case among the genes), the
     genes per class, per reason and per proxy reading, and the genes whose DeepLoc call rests on under
-    ``localization_partial_min_fraction`` of the sequence or on a Plastid call only."""
+    ``localization_partial_min_fraction`` of the sequence or on a Plastid call only. ``targetp`` (T681) is the recall penalty made visible: whether TargetP 2.0 ran,
+    and how many genes it disagreed with SignalP 6 on, in each direction (a gene with a SignalP signal peptide TargetP does not call ``SP``; a gene TargetP
+    calls ``SP`` that SignalP does not), and how many it agreed on."""
     policy = res.policies["secretion"]
     loc_rule = res.policies["localization"]
     classes = {name: sum(1 for gene in genes if gene.secretion_class == name) for name in policy["classes"]}
@@ -3702,6 +3744,7 @@ def _secretion_summary(
         "genes_by_class": classes,
         "genes_without_class": sum(1 for gene in genes if gene.secretion_class is None),
         "genes_by_reason": dict(sorted(reasons.items())),
+        "targetp": _targetp_secretion_summary(policy, genes, tool_runs_done),
         "gpi_proxy": {
             "method": GPI_PROXY_METHOD,
             "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'",
@@ -3736,6 +3779,46 @@ def _secretion_summary(
             "partial_sequence_genes": sum(1 for gene in genes if gene.localization_partial_sequence),
             "plastid_only_genes": sum(1 for _gene, call in calls if call is not None and call.plastid_only),
         },
+    }
+
+
+def _targetp_secretion_summary(
+    policy: Mapping[str, Any], genes: Sequence[GeneAnnotation], tool_runs_done: frozenset[tuple[str, str]]
+) -> dict[str, Any]:
+    """``metadata.reconciliation.secretion.targetp`` (T681): whether TargetP 2.0 ran in this step run, and, over the genes that have a secretion class,
+    how many it agreed with SignalP 6 on (both call a signal peptide, or neither) and how many it disagreed on, by direction. A gene's disagreement is the
+    reason ``targetp_disagrees_with_signalp`` of its ``secretion_reasons``. With TargetP not run every count is ``None``: not assessed, never zero."""
+    cfg = policy["targetp"]
+    ran = (LOCALIZATION_ANNOTATOR, cfg["tool"]) in tool_runs_done
+    reason, only = cfg["disagreement_reason"], cfg["only_class"]
+    base: dict[str, Any] = {
+        "tool": cfg["tool"],
+        "ran": ran,
+        "reason": reason,
+        "class": only,
+        "rule": (
+            "TargetP 2.0 is a second opinion beside SignalP 6: a gene SignalP finds no signal peptide for that TargetP calls SP is targetp_only; "
+            "a gene SignalP gives a signal peptide that TargetP does not call SP keeps its class and carries the reason (docs/bgc_annotate.md §14.12)"
+        ),
+    }
+    if not ran:
+        return {**base, "genes_compared": None, "agree_signal_peptide": None, "agree_none": None, "signalp_only": None, "targetp_only": None, "genes_in_disagreement": None}
+    compared = [gene for gene in genes if gene.secretion_class is not None]
+    targetp_only = [gene for gene in compared if gene.secretion_class == only]
+    signalp_only = [gene for gene in compared if gene.secretion_class != only and reason in gene.secretion_reasons]
+    signal_peptide_classes = {name for name in policy["classes"] if name not in (only, "deeploc_extracellular_only", "not_secreted")}
+    agree_sp = [gene for gene in compared if gene.secretion_class in signal_peptide_classes and reason not in gene.secretion_reasons]
+    agree_none = [gene for gene in compared if gene.secretion_class in ("deeploc_extracellular_only", "not_secreted")]
+    return {
+        **base,
+        "genes_compared": len(compared),
+        "agree_signal_peptide": len(agree_sp),
+        "agree_none": len(agree_none),
+        "signalp_only": len(signalp_only),
+        "targetp_only": len(targetp_only),
+        "genes_in_disagreement": len(signalp_only) + len(targetp_only),
+        "signalp_only_locus_tags": sorted(gene.locus_tag for gene in signalp_only),
+        "targetp_only_locus_tags": sorted(gene.locus_tag for gene in targetp_only),
     }
 
 
@@ -4056,6 +4139,7 @@ def _run_summary(
     calls: Sequence[tuple[GeneInput, ProteinCall | None]] = (),
     tools_done: frozenset[str] = frozenset(),
     decisions: Mapping[str, naming.ProductDecision] | None = None,
+    tool_runs_done: frozenset[tuple[str, str]] = frozenset(),
 ) -> dict[str, Any]:
     """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, P4's KO
     list (its size, maps and KEGG release, card T346; said plainly when it is empty), P7's ABC domain order table
@@ -4119,7 +4203,7 @@ def _run_summary(
             ),
         },
         "cazy_consensus": _cazy_summary(res, calls),
-        "secretion": _secretion_summary(res, values, genes, calls),
+        "secretion": _secretion_summary(res, values, genes, calls, tool_runs_done),
         "ko_evidence": _ko_summary(res, values, genes, calls),
         "ec_consensus": _ec_summary(res, values, calls, tools_done),
         "reference_class": _reference_class_summary(res, calls),

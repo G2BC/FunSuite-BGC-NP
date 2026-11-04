@@ -47,7 +47,7 @@ from funsuite_bgc_np.setup_tools import (
     setup_plan,
 )
 
-PROMPT_TOOLS = ("signalp6", "deeploc2", "phobius")
+PROMPT_TOOLS = ("signalp6", "deeploc2", "phobius", "targetp")
 real_health = check_tool_health
 
 
@@ -218,16 +218,18 @@ def plan_of(*tools: str):
 
 def test_the_prompt_lists_every_tool_with_its_licensor_licence_and_address(quiet: list[str]) -> None:
     plan = plan_of(*PROMPT_TOOLS)
-    assert [step.tool for step in plan if step.licensed] == ["signalp6", "phobius", "deeploc2"]  # the order of the numbers
+    assert [step.tool for step in plan if step.licensed] == ["signalp6", "phobius", "deeploc2", "targetp"]  # the order of the numbers
     ask = answers("none")
     choices = resolve_licensed_choices(plan, None, None, ask, quiet.append)
-    assert choices.answers == {tool: (False, "prompt") for tool in ("signalp6", "phobius", "deeploc2")} and choices.failures == {}
+    assert choices.answers == {tool: (False, "prompt") for tool in ("signalp6", "phobius", "deeploc2", "targetp")} and choices.failures == {}
     assert len(ask.asked) == 1 and "Which of these do you want to use?" in ask.asked[0]
     shown = "\n".join(quiet)
     assert "FunSuite never ships or downloads them" in shown and "A tool you choose is required" in shown
     assert "[1] signalp6: SignalP 6.0 (fast), DTU Health Tech: academic licence" in shown
     assert "[2] phobius: Phobius 1.01, Stockholm University (Stockholm Bioinformatics Centre): academic licence" in shown
     assert "[3] deeploc2: DeepLoc 2.1, DTU Health Tech: academic licence" in shown
+    assert "[4] targetp: TargetP 2.0, DTU Health Tech: academic licence" in shown
+    assert "https://services.healthtech.dtu.dk/services/TargetP-2.0/" in shown
     assert "https://software.sbc.su.se/phobius.html" in shown and "https://services.healthtech.dtu.dk/services/SignalP-6.0/" in shown
 
 
@@ -294,7 +296,7 @@ def test_without_a_terminal_a_choice_given_is_needed_and_the_stop_names_the_opti
         resolve_licensed_choices(setup_plan(), None, None, None)
     text = str(stop.value)
     assert "there is no terminal to ask on" in text and "never assumes an answer" in text
-    assert "--licensed signalp6,deeploc2,phobius (or --licensed all), or --licensed none" in text
+    assert "--licensed signalp6,deeploc2,phobius,targetp (or --licensed all), or --licensed none" in text
     for tool in PROMPT_TOOLS:
         assert tool in text
 
@@ -564,12 +566,12 @@ def test_a_tool_chosen_is_verified_by_the_pre_flight_and_a_missing_copy_stops_it
     from funsuite_bgc_np.pipeline_steps import BGC_ANNOTATE
 
     default = required_tools_for_step(BGC_ANNOTATE)
-    assert not {"signalp6", "phobius", "deeploc2"} & set(default)
-    assert unrequested_licensed_tools(None) == ["signalp6", "phobius", "deeploc2"]
+    assert not {"signalp6", "phobius", "deeploc2", "targetp"} & set(default)
+    assert unrequested_licensed_tools(None) == ["signalp6", "phobius", "deeploc2", "targetp"]
     licensed_tools.record_choice("phobius", True, decided_by="prompt")
     chosen = required_tools_for_step(BGC_ANNOTATE)
-    assert "phobius" in chosen and not {"signalp6", "deeploc2"} & set(chosen)
-    assert unrequested_licensed_tools(None) == ["signalp6", "deeploc2"]
+    assert "phobius" in chosen and not {"signalp6", "deeploc2", "targetp"} & set(chosen)
+    assert unrequested_licensed_tools(None) == ["signalp6", "deeploc2", "targetp"]
     with pytest.raises(RuntimeError) as stop:
         ensure_tool_ready("phobius", auto_download=False)
     assert "funsuite setup" in str(stop.value) and "chosen at setup but is not installed" in str(stop.value)
@@ -614,7 +616,7 @@ def test_a_run_records_not_requested_never_not_installed_for_a_tool_not_chosen()
 
 def test_the_installation_summary_says_which_tools_the_installation_uses(tmp_path: Path) -> None:
     rows = {row["tool"]: row for row in licensed_tools.installation_summary()}
-    assert list(rows) == ["signalp6", "deeploc2", "phobius"]
+    assert list(rows) == ["signalp6", "deeploc2", "phobius", "targetp"]
     assert all(row["used"] is False and row["choice"] == BASIS_UNDECIDED and row["installed"] is False for row in rows.values())
     licensed_tools.record_choice("phobius", True, decided_by="prompt")
     licensed_tools.install_package("signalp6", make_signalp(tmp_path / "dl"), say=lambda _m: None)  # installed before T668

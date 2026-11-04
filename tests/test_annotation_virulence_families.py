@@ -105,14 +105,17 @@ class TestTheTable:
             assert (family.pfam, family.interpro, family.protein_matches, family.track) == (accession, interpro, matches, track), accession
             assert family.protein_matches_read == "2026-11-04"
         assert [f.id for f in table.families if f.source == "peptidase_family"] == ["S08", "M36"]
-        assert len(table.families) == len(CARD_TABLE) + 2 and table.curation_status == "proposed"
+        # T681 item 4: the one entry read from localization's rows (the GPI proxy), on the animal track
+        [gpi] = [f for f in table.families if f.source == "gpi_proxy"]
+        assert (gpi.id, gpi.klass, gpi.track, gpi.pfam, gpi.interpro, gpi.annotator) == ("gpi_anchored_cell_wall", "virulence_associated", "animal", None, None, "localization")
+        assert len(table.families) == len(CARD_TABLE) + 3 and table.curation_status == "proposed"
         assert all(f.protein_matches is None for f in table.families if f.source == "peptidase_family")  # not InterPro entries
 
     def test_the_pack_s_measured_table_is_the_table_s_counts(self):
         with (PACK / "effector_pfam_entries.tsv").open(encoding="utf-8", newline="") as handle:
             measured = {row["pfam"]: row for row in csv.DictReader(handle, delimiter="\t")}
         by_id = {f.id: f for f in vt.load_table().families}
-        assert set(by_id) - {"S08", "M36"} == set(measured) - {"PF11917"}
+        assert set(by_id) - {"S08", "M36", "gpi_anchored_cell_wall"} == set(measured) - {"PF11917"}
         for accession, row in measured.items():
             if accession == "PF11917":
                 continue
@@ -483,19 +486,20 @@ class TestTheAnnotatorInAStepRun:
         assert runs["funsuite"].status == "done" and runs["funsuite"].keys_with_rows == 3
         plant = runs["funsuite (plant track)"]
         assert plant.status == "not_requested" and plant.reason.startswith("host context undeclared (") and "--host-context" in plant.reason
-        assert set(runs) == {"funsuite", "funsuite (plant track)"}
+        assert runs["funsuite (animal track)"].reason.startswith("host context undeclared (")  # T681: the GPI entry is the animal track's
+        assert set(runs) == {"funsuite", "funsuite (plant track)", "funsuite (animal track)", "funsuite (gpi_proxy rows)"}  # these tests run no localization
 
     def test_a_plant_host_adds_the_plant_track_and_the_record_of_the_gate_goes(self, sample, registry):
         report = virulence_run(sample, registry, host="plant")
         by_gene = {(r["locus_tag"], r["feature_id"]): r for r in _table_rows(sample, "virulence_families")}
         toxa = by_gene["TST_0001", "PF11584"]
         assert toxa["level_hint"] == "E3" and toxa["qualifiers"]["level_if_classically_secreted"] == "E2" and toxa["qualifiers"]["host_context"] == "plant"
-        assert set(runs_of(report)) == {"funsuite"} and report.metadata["host_context"] == "plant"
+        assert set(runs_of(report)) == {"funsuite", "funsuite (animal track)", "funsuite (gpi_proxy rows)"} and report.metadata["host_context"] == "plant"
 
     def test_both_hosts_read_every_track_and_an_animal_host_says_the_plant_track_does_not_occur(self, sample, registry):
         report = virulence_run(sample, registry, host="both")
         assert ("TST_0001", "PF11584") in {(r["locus_tag"], r["feature_id"]) for r in _table_rows(sample, "virulence_families")}
-        assert set(runs_of(report)) == {"funsuite"}
+        assert set(runs_of(report)) == {"funsuite", "funsuite (gpi_proxy rows)"}  # no localization in these tests: the GPI entry's source did not run
         report = virulence_run(sample, registry, host="animal")
         assert ("TST_0001", "PF11584") not in {(r["locus_tag"], r["feature_id"]) for r in _table_rows(sample, "virulence_families")}
         plant = runs_of(report)["funsuite (plant track)"]
@@ -524,7 +528,11 @@ class TestTheAnnotatorInAStepRun:
         assert summary["families"] == {"PF00293": 1, "PF05730": 2, "PF11584": 1, "S08": 1}
         assert summary["by_class"] == {"context_only": 1, "effector_specific": 1, "virulence_associated": 3}
         assert summary["proteins_with_family"] == 3 and summary["genes_with_family"] == 4  # MKLP is two genes
-        assert summary["tracks"] == {"plant": "evaluated", "both": "evaluated"} and "reconciliation output" in summary["secretion"]
+        assert summary["tracks"] == {
+            "plant": "evaluated",
+            "animal": "host context is plant; the animal-track family set does not occur in this input",
+            "both": "evaluated",
+        } and "reconciliation output" in summary["secretion"]
         assert summary["rule_version"] == vt.RULE_VERSION and summary["level_rule"] == vt.LEVEL_RULE
 
     def test_the_cache_serves_a_rerun_and_the_host_the_table_and_the_source_rows_are_in_its_key(self, sample, registry, monkeypatch):
@@ -574,7 +582,7 @@ class TestTheWiring:
         assert VirulenceFamilies.required_tools == () and VirulenceFamilies.tool == "funsuite" and VirulenceFamilies.optional_licensed_tools == ()
 
     def test_it_reads_the_rows_of_three_annotators_and_the_run_of_interproscan(self):
-        assert VirulenceFamilies.reads_rows == ("interproscan_ingest", "merops", "dbcan") and VirulenceFamilies.reads_runs == ("interproscan",)
+        assert VirulenceFamilies.reads_rows == ("interproscan_ingest", "merops", "dbcan", "localization") and VirulenceFamilies.reads_runs == ("interproscan",)
         with pytest.raises(ValueError, match="virulence_families reads the interproscan run that interproscan_ingest makes"):
             resolve_annotators(["virulence_families"])
 
@@ -601,7 +609,8 @@ class TestTheWiring:
     def test_every_source_annotator_of_the_table_is_one_it_reads(self):
         assert set(vt.load_table().sources()) <= set(VirulenceFamilies.reads_rows)
         for source, annotator in vt.SOURCES.items():
-            assert source in vocabulary().feature_types and annotator in vocabulary().annotators
+            # `gpi_proxy` is not a feature type but a reading of localization's rows (T681 item 4)
+            assert (source == "gpi_proxy" or source in vocabulary().feature_types) and annotator in vocabulary().annotators
 
     def test_the_vocabulary_gives_the_rows_their_class_and_the_type_is_the_annotators_alone(self):
         assert vt.evidence_class() == "sequence_model_match"

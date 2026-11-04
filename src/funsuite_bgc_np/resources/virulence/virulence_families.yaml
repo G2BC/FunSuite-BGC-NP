@@ -6,8 +6,11 @@
 # evidence/effector_review.md sections 5.7, 8.1, 8.2 and 11.2, effector_pfam_entries.tsv); every reference below was resolved against Crossref on 2026-11-04.
 #
 # Each entry:
-#   id             the row's `feature_id`: the Pfam accession of a `domain` entry, the MEROPS or CAZy family id of the others.
-#   source         the feature type of the rows it is read from: domain | peptidase_family | cazy_family.
+#   id             the row's `feature_id`: the Pfam accession of a `domain` entry, the MEROPS or CAZy family id of the others, `gpi_anchored_cell_wall` for the one
+#                  `gpi_proxy` entry.
+#   source         the feature type of the rows it is read from: domain | peptidase_family | cazy_family, or `gpi_proxy` (T681 item 4: not a feature type but a reading of
+#                  localization's rows, SignalP 6's signal peptide and DeepLoc 2.1's membrane type Lipid anchor, as reconciliation reads it for the GPI proxy of the secretion
+#                  class; written only while that proxy is usable, and only on the track the entry names).
 #   pfam, interpro the accessions a `domain` entry matches (a domain row of that Pfam accession, or of any member whose `interpro` qualifier is that InterPro entry).
 #   track          plant | animal | both: the host track the family belongs to. A plant (animal) entry is written only when host_context declares a plant (animal) host,
 #                  or both (T677 D2); a `both` entry is host-agnostic and is written under every host context, `unknown` included.
@@ -540,3 +543,26 @@ families:
         title: "A rust‐fungus Nudix hydrolase effector decaps mRNA in vitro and interferes with plant immune pathways"
         journal: "New Phytologist"
         supports: "AvrM14, a Nudix hydrolase effector of the flax rust fungus, decaps mRNA in vitro and interferes with plant immune pathways."
+  - id: gpi_anchored_cell_wall
+    source: gpi_proxy
+    name: "GPI-anchored cell-wall protein (adhesin class)"
+    pfam: null
+    interpro: null
+    track: animal
+    class: virulence_associated
+    protein_matches: null
+    protein_matches_read: null
+    caveat: "Read from localization's rows, not from a family: a SignalP 6 Sec/SPI signal peptide and DeepLoc 2.1's membrane type Lipid anchor (funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor), a proxy for a GPI anchor that is used only while its measured PPV reaches gpi_proxy_min_ppv under the DeepLoc model and release of the rows (T481). It says the protein is probably GPI-anchored to the cell wall; adhesin-class evidence on the animal track (a negative for apoplastic-effector candidacy on the plant track, where this entry is not evaluated), never an identification of an adhesin."
+    references:
+      - doi: "10.1128/MMBR.00037-06"
+        first_author: "Dranginis"
+        year: 2007
+        title: "A Biochemical Guide to Yeast Adhesins: Glycoproteins for Social and Antisocial Occasions"
+        journal: "Microbiology and Molecular Biology Reviews"
+        supports: "GPI-cross-linked cell-wall adhesins have essential roles in mating, colony morphology, host-pathogen interactions and biofilm formation; the Als proteins of Candida are reviewed."
+      - doi: "10.1186/1471-2164-12-192"
+        first_author: "Chaudhuri"
+        year: 2011
+        title: "FungalRV: adhesin prediction and immunoinformatics portal for human fungal pathogens"
+        journal: "BMC Genomics"
+        supports: "A positive set of adhesin proteins of human fungal pathogens (Candida albicans and glabrata, Aspergillus fumigatus, Coccidioides, Histoplasma, Blastomyces, Pneumocystis, Paracoccidioides) for an adhesin predictor."

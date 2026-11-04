@@ -146,6 +146,7 @@ from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .phibase_db import phibase_deep_problems
 from .phobius import check_phobius_health
 from .signalp6 import check_signalp6_health
+from .targetp import check_targetp_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
@@ -385,6 +386,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (container route) or on the host with /usr/bin/perl (native route), from the licensed.conf the `interproscan` step writes.
     SetupStep("phobius", licensed=True),
     SetupStep("deeploc2", helpers=("deeploc2",), licensed=True),
+    # TargetP 2.0 (T681, decision 79): DTU's program, run as its own process by BGC Annotate's `localization` annotator (`targetp -fasta ... -org non-pl`);
+    # no env, no helper, no Snakemake rule of its own and no download: the user's extracted copy is installed like the other licensed tools.
+    SetupStep("targetp", licensed=True),
     # BGC Annotate's transcription-factor annotator (T276): the known regulators of the PI's pack, pinned UniProtKB entries
     # downloaded from UniSave and made into a DIAMOND database with the DIAMOND of funsuite-mibig-blast
     # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/tf_known_regulators (FUNSUITE_TF_KNOWN_REGULATORS_DIR). The
@@ -599,6 +603,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "signalp6",
         "phobius",
         "deeploc2",
+        "targetp",
         "tf_known_regulators",
         "catalytic_integrity",
         "mmseqs2",
@@ -1523,6 +1528,11 @@ def check_tool_health(
         # pinned versions (probed in its interpreter) and the ESM-1b files in torch's hub cache (sizes).
         return check_deeploc2_health()
 
+    elif name == "targetp":
+        # TargetP 2.0 from the user's licensed copy (T681): the installed copy's manifest, layout (bin/targetp, executable) and file sizes.
+        # Not chosen at setup: "not chosen at setup" (`optional` in the record). Nothing is run.
+        return check_targetp_health()
+
     elif name == "catalytic_integrity":
         # The catalytic-integrity annotator (T277): the rules parse, pyhmmer imports and the installed Pfam models are
         # exactly the pinned ones (version, checksum, sha256); nothing runs.
@@ -2138,7 +2148,7 @@ def bootstrap_tool(
     elif name == "gene_evidence":
         bootstrap_gene_evidence(reporter=reporter)
         return True
-    elif name in ("signalp6", "phobius"):
+    elif name in ("signalp6", "phobius", "targetp"):
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
         return True
     elif name == "deeploc2":

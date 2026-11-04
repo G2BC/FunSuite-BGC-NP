@@ -188,18 +188,24 @@ AnnotationFlagName = Literal[
 #: peptide, and a reason it is not classical (``secretion_reasons``). ``topology_not_assessed``: a signal peptide, no reason
 #: against, and "no helix after it" not assessed (DeepTMHMM2 gave the protein no full-length topology, or no TM source ran).
 #: ``gpi_not_assessed``: the same, with the GPI proxy unusable (never measured, measured under another DeepLoc model or release,
-#: or its PPV under ``gpi_proxy_min_ppv``) or DeepLoc not run. ``deeploc_extracellular_only``: no SignalP signal peptide, DeepLoc
+#: or its PPV under ``gpi_proxy_min_ppv``) or DeepLoc not run. ``targetp_only`` (T681, decision 79): SignalP found no signal peptide and TargetP 2.0
+#: (the user's licensed copy, when they chose it) calls one; a second opinion, never ``classical`` (the transmembrane, ER-retention and GPI checks
+#: are not made of a signal peptide SignalP did not find), with the reason ``targetp_disagrees_with_signalp``.
+#: ``deeploc_extracellular_only``: no SignalP signal peptide, DeepLoc
 #: called Extracellular (definition B, reported and never merged). ``not_secreted``: neither. ``None``: SignalP did not run.
 SecretionClass = Literal[
     "classical",
     "sp_retained",
     "topology_not_assessed",
     "gpi_not_assessed",
+    "targetp_only",
     "deeploc_extracellular_only",
     "not_secreted",
 ]
 #: Why a gene's secretion class is what it is (``GeneAnnotation.secretion_reasons``): the reasons of ``sp_retained`` are the
-#: first three; the others say what was not assessed.
+#: first three; the others say what was not assessed. ``targetp_disagrees_with_signalp`` (T681) is recorded whenever TargetP 2.0 ran and the two
+#: tools differ on whether the protein has a signal peptide: it is the reason of ``targetp_only``, and it is added to the reasons of a gene with a
+#: SignalP signal peptide that TargetP does not call SP, whatever that gene's class (``classical`` included).
 SecretionReason = Literal[
     "tm_helix_after_signal_peptide",
     "er_retention_signal",
@@ -208,6 +214,7 @@ SecretionReason = Literal[
     "deeptmhmm2_no_full_length_topology",
     "deeploc_not_run",
     "gpi_proxy_not_used",
+    "targetp_disagrees_with_signalp",
 ]
 #: The reading of the GPI proxy on a gene with a SignalP signal peptide that DeepLoc ran on: ``positive`` (DeepLoc called the
 #: membrane type "Lipid anchor") or ``negative``. Recorded whether or not the proxy is used.
@@ -804,10 +811,16 @@ class GeneAnnotation(BaseModel):
             raise ValueError("localization_partial_sequence is set exactly when localization_fraction_read is (T481)")
         if self.secretion_class is None and self.secretion_reasons:
             raise ValueError("secretion_reasons explain a secretion_class (T481)")
-        if self.secretion_class in ("classical", "deeploc_extracellular_only", "not_secreted") and self.secretion_reasons:
+        # T681: the disagreement with TargetP is the one reason a classical gene may carry; a gene with no SignalP signal peptide has it only as targetp_only
+        other_reasons = [reason for reason in self.secretion_reasons if reason != "targetp_disagrees_with_signalp"]
+        if self.secretion_class in ("classical", "deeploc_extracellular_only", "not_secreted") and other_reasons:
             raise ValueError(f"a {self.secretion_class} gene has no secretion reason (T481)")
-        if self.secretion_class in ("sp_retained", "topology_not_assessed", "gpi_not_assessed") and not self.secretion_reasons:
+        if self.secretion_class in ("deeploc_extracellular_only", "not_secreted") and self.secretion_reasons:
+            raise ValueError(f"a {self.secretion_class} gene has no secretion reason (T481)")
+        if self.secretion_class in ("sp_retained", "topology_not_assessed", "gpi_not_assessed") and not other_reasons:
             raise ValueError(f"a {self.secretion_class} gene says why (T481)")
+        if self.secretion_class == "targetp_only" and self.secretion_reasons != ["targetp_disagrees_with_signalp"]:
+            raise ValueError("a targetp_only gene's one reason is targetp_disagrees_with_signalp (T681)")
         if self.role == "housekeeping_likely" and "housekeeping_candidate" not in names:
             raise ValueError("housekeeping_likely is given only to a housekeeping_candidate (P4)")
         if "no_usable_translation" in names:

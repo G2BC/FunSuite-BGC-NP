@@ -108,7 +108,8 @@ export type AnnotationFlagName =
  * its reasons and the GPI proxy's reading (`docs/bgc_annotate.md` §14.10). `classical`: a SignalP Sec/SPI signal peptide, no
  * transmembrane helix starting after it, no ER-retention signal and no GPI anchor, all assessed. `sp_retained`: a signal peptide and a
  * reason in `secretion_reasons`. `topology_not_assessed` / `gpi_not_assessed`: a signal peptide, no reason against and a part not
- * assessed. `deeploc_extracellular_only`: no signal peptide, DeepLoc called Extracellular (reported apart, never merged).
+ * assessed. `targetp_only` (T681): SignalP found no signal peptide and TargetP 2.0 (the user's licensed copy, when chosen at setup) calls one; a
+ * second opinion, never `classical`. `deeploc_extracellular_only`: no signal peptide, DeepLoc called Extracellular (reported apart, never merged).
  * `not_secreted`: neither. A gene with no class (`null`) is one SignalP was not run on, or a report written before the card.
  */
 export type SecretionClass =
@@ -116,9 +117,11 @@ export type SecretionClass =
   | 'sp_retained'
   | 'topology_not_assessed'
   | 'gpi_not_assessed'
+  | 'targetp_only'
   | 'deeploc_extracellular_only'
   | 'not_secreted';
 
+/** Why a gene's secretion class is what it is. `targetp_disagrees_with_signalp` (T681): TargetP 2.0 and SignalP 6 differ on whether the protein has a signal peptide (the reason of `targetp_only`; also added, last, to a gene with a SignalP signal peptide that TargetP does not call SP). */
 export type SecretionReason =
   | 'tm_helix_after_signal_peptide'
   | 'er_retention_signal'
@@ -126,7 +129,8 @@ export type SecretionReason =
   | 'no_tm_source_run'
   | 'deeptmhmm2_no_full_length_topology'
   | 'deeploc_not_run'
-  | 'gpi_proxy_not_used';
+  | 'gpi_proxy_not_used'
+  | 'targetp_disagrees_with_signalp';
 
 export type GpiProxyReading = 'positive' | 'negative';
 

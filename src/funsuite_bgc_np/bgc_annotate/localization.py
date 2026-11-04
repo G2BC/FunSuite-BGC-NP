@@ -28,6 +28,14 @@ tool run of its own (data dictionary §8.F):
   marked not applicable on fungi, level hint E5 (it never informs anything), and so are its chloroplast and thylakoid
   transit-peptide signals. Not installed: the tool run says "not installed (licensed, optional)" and no row is made.
 
+* **TargetP 2.0**, from the user's licensed copy when they chose it at ``funsuite setup`` (decision 79, T681; ``targetp.py``): run on the
+  proteins of the scope as its own process (``targetp -fasta ... -org non-pl -format short``, one process per runner chunk, the step's
+  time limit), its summary kept unchanged beside the chunk (``targetp_summary.targetp2``). One ``signal_peptide`` row for each protein it
+  calls ``SP`` (``TargetP:SP``, residues 1 to the cleavage site, its probability, level hint E4: an ML predictor alone); a protein it calls
+  ``mTP`` (a mitochondrial transit peptide) or ``noTP`` has no row, and the summary counts them. The secretion class reads the ``SP`` rows as a second
+  opinion beside SignalP 6 (reconciliation, ``targetp_only`` and ``targetp_disagrees_with_signalp``). Not chosen: the tool run says "not chosen at
+  setup" and no row is made.
+
 Two more kinds of rows are FunSuite's, made from the protein and from the InterProScan run alone (T481, spec §14.9), so they ride
 with the run's rows and follow the protein's digest like them (a change of the rule annotates only the proteins whose rows
 change, and DeepLoc is not run again for the others):
@@ -90,7 +98,27 @@ from ..interproscan import (
     sequence_md5,
 )
 from ..defaults import TOOL_DEFAULTS
-from ..licensed_tools import DEEPLOC2, NOT_CHOSEN, is_requested, manifest_sha256, not_chosen_note, package_version
+from ..licensed_tools import DEEPLOC2, NOT_CHOSEN, TARGETP, is_requested, manifest_sha256, not_chosen_note, package_version
+from ..reporting import TimeLimit
+from ..targetp import (
+    SIGNAL_PEPTIDE_CALL as TARGETP_SP_CALL,
+    SUMMARY_SUFFIX as TARGETP_SUMMARY_SUFFIX,
+    TARGETP_FORMAT,
+    TARGETP_ORGANISM,
+    TARGETP_ROWS_VERSION,
+    TARGETP_TOOL,
+    TARGETP_VERSION,
+    CALLS as TARGETP_CALLS,
+    TargetPCall,
+    TargetPError,
+    check_targetp_health,
+    count_calls,
+    parse_summary as parse_targetp_summary,
+    probe_version as probe_targetp_version,
+    run_targetp,
+    targetp_program,
+    targetp_root,
+)
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -128,6 +156,8 @@ INTERPROSCAN_SOURCE = "interproscan6"
 MEMBER_LEVEL = "E3"
 PTS_LEVEL = "E4"
 DEEPLOC_LEVEL = "E4"
+#: TargetP 2.0's ``signal_peptide`` rows: an ML predictor alone (E4, as DeepLoc 2.1's), below the E3 of the InterProScan members' rows.
+TARGETP_LEVEL = "E4"
 NOT_APPLICABLE_LEVEL = "E5"
 
 
@@ -550,6 +580,100 @@ def deeploc_setup() -> DeepLocSetup:
     )
 
 
+# --------------------------------------------------------------------------- TargetP 2.0 (T681)
+
+#: The ``feature_id`` of the row a ``SP`` call makes, and the file the chunk keeps TargetP's summary in.
+TARGETP_SP_FEATURE_ID = f"{TARGETP_TOOL}:{TARGETP_SP_CALL}"
+TARGETP_SUMMARY_FILE = f"targetp{TARGETP_SUMMARY_SUFFIX}"
+
+
+def targetp_rows(call: TargetPCall, version: str) -> list[dict[str, Any]]:
+    """The ``signal_peptide`` row of one protein from TargetP 2.0's answer: one row when TargetP called ``SP``, none when it called ``mTP`` or
+    ``noTP`` (a mitochondrial presequence is not a signal peptide, and "no presequence" is not a prediction of one). The row spans residues 1
+    to the residue before the cleavage site (``CS pos: 23-24`` is a presequence of 23 residues); a call with no cleavage site (TargetP says the
+    sequence is probably a protein fragment) has no span. ``score`` is the probability of ``SP``; the probability of each class, the cleavage site
+    as TargetP wrote it and the label the summary used are in the qualifiers."""
+    if call.prediction != TARGETP_SP_CALL:
+        return []
+    cleavage = call.cleavage
+    qualifiers: dict[str, Any] = {
+        "source": "targetp",
+        "organism_group": TARGETP_ORGANISM,
+        "output_format": TARGETP_FORMAT,
+        "prediction": call.prediction,
+        "label_in_summary": call.label,
+        "probabilities": dict(call.probabilities),
+        "cleavage_site": (
+            {"presequence_ends": cleavage.left, "mature_starts": cleavage.right, "residues": cleavage.motif, "probability": cleavage.probability}
+            if cleavage is not None
+            else None
+        ),
+        "cleavage_position_text": call.cleavage_text or None,
+        "protein_fragment": call.fragment,
+        "rows_version": TARGETP_ROWS_VERSION,
+    }
+    return [
+        {
+            "tool": TARGETP_TOOL,
+            "tool_version": version,
+            "method": upstream_method("targetp", version),
+            "db_name": None,
+            "db_version": None,
+            "feature_type": SIGNAL_PEPTIDE,
+            "feature_id": TARGETP_SP_FEATURE_ID,
+            "feature_label": "signal peptide (TargetP 2.0)",
+            "q_start": 1 if cleavage is not None else None,
+            "q_end": cleavage.left if cleavage is not None else None,
+            "score": call.probabilities[TARGETP_SP_CALL],
+            "score_kind": "probability",
+            "evalue": None,
+            "identity": None,
+            "q_coverage": None,
+            "t_coverage": None,
+            "evidence_class": _evidence_class(SIGNAL_PEPTIDE),
+            "level_hint": TARGETP_LEVEL,
+            "qualifiers": _jsonable(qualifiers),
+        }
+    ]
+
+
+@dataclass
+class TargetPSetup:
+    """TargetP 2.0 in this sample: used (``installed``: the user chose it at ``funsuite setup`` and the copy is ready) or not ("not chosen at
+    setup", T668), and when used its copy, program, version (the one the installed directory's name states) and what ``-version`` printed."""
+
+    installed: bool
+    note: str | None = None
+    root: Path | None = None
+    program: Path | None = None
+    version: str | None = None
+    manifest_sha256: str | None = None
+    version_output: dict[str, Any] | None = None
+
+
+def targetp_setup(limit: Any = None) -> TargetPSetup:
+    """Whether TargetP 2.0 runs in this sample: a tool the user did not choose at setup gives a setup that says why; one the user chose that is
+    not ready is a ``RuntimeError`` naming what is wrong (the pre-flight stops before this). ``limit`` bounds the ``-version`` probe (``None``: its probe limit)."""
+    if not is_requested(TARGETP.tool):
+        return TargetPSetup(installed=False, note=not_chosen_note(TARGETP.tool))
+    health = check_targetp_health()
+    if not health.get("ready"):
+        raise RuntimeError(
+            "TargetP 2.0 was chosen at setup but is not ready: " + "; ".join(health.get("errors") or ["no detail"])
+            + ". Run 'funsuite setup --tools targetp' (nothing is installed at run time)."
+        )
+    root = targetp_root()
+    program = targetp_program(root)
+    return TargetPSetup(
+        installed=True,
+        root=root,
+        program=program,
+        version=package_version(TARGETP.tool, root) or TARGETP_VERSION,
+        manifest_sha256=manifest_sha256(TARGETP.tool, root),
+        version_output=probe_targetp_version(program, limit=limit or TimeLimit.probe("targetp -version")),
+    )
+
+
 # --------------------------------------------------------------------------- reading the InterProScan run
 
 
@@ -852,8 +976,8 @@ class Localization(Annotator):
 
     name = ANNOTATOR
     tool = TOOL
-    required_tools = ()  # reads interproscan_ingest's run; DeepLoc 2.1 is verified only when installed (optional_licensed_tools)
-    optional_licensed_tools = (DEEPLOC2.tool,)
+    required_tools = ()  # reads interproscan_ingest's run; DeepLoc 2.1 and TargetP 2.0 are verified only when the user chose them (optional_licensed_tools)
+    optional_licensed_tools = (DEEPLOC2.tool, TARGETP.tool)
     reads_runs = (INTERPROSCAN_RUN,)
     # One DeepLoc driver process per chunk (ESM-1b loads once per process): a chunk is also what a failed run keeps
     # (the chunks that succeeded are cached). Chunks run one after the other, each with every CPU of the run.
@@ -866,6 +990,10 @@ class Localization(Annotator):
         self._lock = threading.Lock()
         self._rows: dict[str, list[dict[str, Any]]] = {}
         self._deeploc = DeepLocSetup(installed=False)
+        self._targetp = TargetPSetup(installed=False)
+        self._targetp_seconds = 0.0
+        self._targetp_proteins = 0
+        self._targetp_runs = 0
         self._reading: _RunReading | None = None
         self._record: Mapping[str, Any] = {}
         self._run_dir: Path | None = None
@@ -887,6 +1015,7 @@ class Localization(Annotator):
         if missing:
             raise missing_proteins_error(missing, context.proteins, run_dir, context.sample_dir, reading.results)
         deeploc = deeploc_setup()
+        targetp = targetp_setup(context.limit)
         run_rows = self._rows_of_the_run(reading, record, context)
         with self._lock:
             self._rows = run_rows
@@ -894,6 +1023,8 @@ class Localization(Annotator):
             self._record = record
             self._run_dir = run_dir
             self._deeploc = deeploc
+            self._targetp = targetp
+            self._targetp_seconds, self._targetp_proteins, self._targetp_runs = 0.0, 0, 0
             self._deeploc_seconds, self._deeploc_proteins, self._deeploc_runs = 0.0, 0, 0
             self._deeploc_answers = []
             self._rule_seconds = 0.0
@@ -910,6 +1041,7 @@ class Localization(Annotator):
             ToolRunDescription(tool="funsuite", tool_version=FUNSUITE_VERSION, version_source="live")
         )
         tool_runs.append(self._deeploc_run(deeploc))
+        tool_runs.append(self._targetp_run(targetp))
         context.log(
             f"{ANNOTATOR}: InterProScan {reading.version} run of {reading.results} sequence(s), localization member(s) "
             + ", ".join(
@@ -923,6 +1055,8 @@ class Localization(Annotator):
                 if deeploc.installed
                 else f"DeepLoc 2.1 {NOT_CHOSEN}"
             )
+            + "; "
+            + (f"TargetP {targetp.version} (non-plant) on every protein not in the cache" if targetp.installed else f"TargetP 2.0 {NOT_CHOSEN}")
         )
         # What the key holds is what every protein's rows depend on and no change of the scope changes: the run's
         # JSON (rewritten for every scope, T316) and the releases met in it (a member's release is met only while a
@@ -939,6 +1073,8 @@ class Localization(Annotator):
                 "sources": [source.member for source in MEMBER_SOURCES],
                 "pts_rules": {"PTS1": PTS1_RULE_TEXT, "PTS2": PTS2_RULE_TEXT},
                 "deeploc": self._deeploc_parameters(deeploc),
+                # T681: a key only when the user chose TargetP, so a tree annotated without it keeps its cache key (DeepLoc is not run again)
+                **({"targetp": self._targetp_parameters(targetp)} if targetp.installed else {}),
                 "localization_version": LOCALIZATION_VERSION,
                 "funsuite_version": FUNSUITE_VERSION,
             },
@@ -1047,12 +1183,40 @@ class Localization(Annotator):
             "environment_pins": dict(sorted(DEEPLOC2_PINS.items())),
         }
 
+    @staticmethod
+    def _targetp_run(targetp: TargetPSetup) -> ToolRunDescription:
+        if not targetp.installed:
+            return ToolRunDescription(tool=TARGETP_TOOL, not_run_reason=targetp.note or NOT_CHOSEN)
+        return ToolRunDescription(
+            tool=TARGETP_TOOL,
+            # the version the installed directory's name states (targetp-2.0); what `targetp -version` printed is in the summary
+            tool_version=targetp.version,
+            version_source="pinned",
+            command=(
+                "<targetp>/targetp-2.0/bin/targetp", "-fasta", "<chunk>", "-org", TARGETP_ORGANISM, "-format", TARGETP_FORMAT,
+                "-tmp", "<tmp>", "-prefix", "<prefix>",
+            ),  # fmt: skip
+        )
+
+    @staticmethod
+    def _targetp_parameters(targetp: TargetPSetup) -> dict[str, Any]:
+        return {
+            "status": "installed",
+            "version": targetp.version,
+            "method": upstream_method("targetp", targetp.version or TARGETP_VERSION),
+            "organism_group": TARGETP_ORGANISM,
+            "output_format": TARGETP_FORMAT,
+            "package_manifest_sha256": targetp.manifest_sha256,
+            "rows_version": TARGETP_ROWS_VERSION,
+        }
+
     # ------------------------------------------------------------------ annotate
 
     def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         with self._lock:
             rows = {protein.seq_key: list(self._rows.get(protein.seq_key, [])) for protein in proteins}
             deeploc = self._deeploc
+            targetp = self._targetp
         started = time.monotonic()
         for protein in proteins:
             rows[protein.seq_key].extend(peroxisomal_signal_rows(protein.translation))
@@ -1078,6 +1242,24 @@ class Localization(Annotator):
                 self._deeploc_proteins += len(proteins)
                 self._deeploc_runs += driver.runs
                 self._deeploc_answers.append(dict(driver.answer))
+        if targetp.installed and proteins:
+            started = time.monotonic()
+            run = run_targetp(
+                [(protein.seq_key, protein.translation) for protein in proteins],
+                program=targetp.program,
+                limit=context.limit,
+                cpus=context.cpus,
+                log=lambda line: context.log(f"{ANNOTATOR}: {line}"),
+            )
+            elapsed = time.monotonic() - started
+            # Upstream's own summary, unchanged, beside the chunk (spec §2.1: raw/<annotator>/<chunk>/); `finish` counts the calls from it.
+            (workdir / TARGETP_SUMMARY_FILE).write_text(run.summary, encoding="utf-8")
+            for call in run.calls:
+                rows[call.protein].extend(targetp_rows(call, targetp.version or TARGETP_VERSION))
+            with self._lock:
+                self._targetp_seconds += elapsed
+                self._targetp_proteins += len(proteins)
+                self._targetp_runs += 1
         return rows
 
     # ------------------------------------------------------------------ finish
@@ -1086,7 +1268,7 @@ class Localization(Annotator):
         self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext
     ) -> AnnotatorDescription:
         with self._lock:
-            reading, record, deeploc = self._reading, self._record, self._deeploc
+            reading, record, deeploc, targetp = self._reading, self._record, self._deeploc, self._targetp
             seconds, searched, runs, answers, rule_seconds = (
                 self._deeploc_seconds,
                 self._deeploc_proteins,
@@ -1094,10 +1276,11 @@ class Localization(Annotator):
                 list(self._deeploc_answers),
                 self._rule_seconds,
             )
+            targetp_seconds, targetp_searched, targetp_runs = self._targetp_seconds, self._targetp_proteins, self._targetp_runs
         assert reading is not None, "finish() before describe()"
         # This run's own time of each tool: DeepLoc's driver processes and the rules (0 when every chunk came from the
         # cache); the InterProScan members' runs carry the time of reading the run (describe).
-        own = {DEEPLOC_TOOL: seconds, "funsuite": rule_seconds}
+        own = {DEEPLOC_TOOL: seconds, "funsuite": rule_seconds, TARGETP_TOOL: targetp_seconds}
         tool_runs = tuple(
             replace(entry, wall_time_s=round(own[entry.tool], 3))
             if entry.tool in own and entry.not_run_reason is None
@@ -1105,6 +1288,7 @@ class Localization(Annotator):
             for entry in description.tool_runs
         )
         summary = self._summary(record, reading, deeploc, rows, context, seconds, searched, runs, answers)
+        summary["targetp"] = self._targetp_summary(targetp, context, targetp_seconds, targetp_searched, targetp_runs)
         notes = topology_notes((record.get("results") or {}).get("deeptmhmm2"))
         for member, accessions in sorted(reading.unknown_accessions.items()):
             notes.append(
@@ -1114,9 +1298,56 @@ class Localization(Annotator):
         context.log(
             f"{ANNOTATOR}: "
             + ", ".join(f"{name} {entry['gene_rows']}" for name, entry in summary["rows_by_feature_type"].items())
-            + f" gene row(s) on {summary['rows']['genes']} gene(s); DeepLoc 2.1 {summary['deeploc']['status']}"
+            + f" gene row(s) on {summary['rows']['genes']} gene(s); DeepLoc 2.1 {summary['deeploc']['status']}; "
+            f"TargetP 2.0 {summary['targetp']['status']}"
         )
         return replace(description, tool_runs=tool_runs, summary=summary, notes=tuple(notes))
+
+    @staticmethod
+    def _targetp_summary(
+        targetp: TargetPSetup, context: AnnotatorContext, seconds: float, searched: int, runs: int
+    ) -> dict[str, Any]:
+        """``metadata.annotator_summaries.localization.targetp`` (T681): not chosen at setup and why, or the version, the proteins run now and
+        served from the cache, and the calls TargetP made on the proteins of the scope, counted from the summaries the chunks keep (the cache
+        included): ``SP`` (the rows), ``mTP`` and ``noTP`` (no row), and the proteins it says are probably fragments."""
+        if not targetp.installed:
+            return {"status": NOT_CHOSEN, "why": targetp.note}
+        calls: list[TargetPCall] = []
+        unreadable: list[str] = []
+        scope = set(context.proteins)
+        for chunk in context.chunk_dirs:
+            kept = chunk / TARGETP_SUMMARY_FILE
+            if not kept.is_file():
+                continue
+            text = kept.read_text(encoding="utf-8", errors="replace")
+            ids = [line.split("\t", 1)[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+            try:
+                calls.extend(call for call in parse_targetp_summary(text, ids) if call.protein in scope)
+            except TargetPError as exc:
+                unreadable.append(f"{chunk.name}: {exc}")
+        genes = {name: sum(len(context.proteins[call.protein].locus_tags) for call in calls if call.prediction == name) for name in TARGETP_CALLS}
+        return {
+            "status": "run",
+            "version": targetp.version,
+            "method": upstream_method("targetp", targetp.version or TARGETP_VERSION),
+            "organism_group": TARGETP_ORGANISM,
+            "output_format": TARGETP_FORMAT,
+            "package_manifest_sha256": targetp.manifest_sha256,
+            "version_output": targetp.version_output,
+            "proteins_predicted_now": searched,
+            "proteins_from_cache": len(context.proteins) - searched,
+            "process_runs": runs,
+            "wall_time_s": round(seconds, 3),
+            "proteins_answered": len(calls),
+            "calls": count_calls(calls),
+            "genes_by_call": genes,
+            "probable_fragments": sum(1 for call in calls if call.fragment),
+            "unreadable_summaries": unreadable,
+            "note": (
+                "SP calls are signal_peptide rows (TargetP:SP, E4); mTP and noTP calls make no row and are counted here from the summaries "
+                "the chunks keep. The secretion class reads the SP rows beside SignalP 6's (reconciliation, docs/bgc_annotate.md §14.12)."
+            ),
+        }
 
     @staticmethod
     def _source_environment(source: MemberSource, record: Mapping[str, Any]) -> dict[str, Any]:

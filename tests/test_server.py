@@ -325,7 +325,7 @@ class TestServerEndpoints:
             # The most threads a job may use and its default (T100): the launcher's slider maximum.
             assert data["cpus"] == available_cpus() and data["cpus"] >= 1
             # Which licensed tools this installation uses (T668): none chosen on a fresh checkout, no path in the answer
-            assert [row["tool"] for row in data["licensed_tools"]] == ["signalp6", "deeploc2", "phobius"]
+            assert [row["tool"] for row in data["licensed_tools"]] == ["signalp6", "deeploc2", "phobius", "targetp"]
             assert not any(row["used"] for row in data["licensed_tools"])
             assert all(set(row) == {"tool", "label", "licensor", "used", "choice", "installed", "decided_at"} for row in data["licensed_tools"])
 

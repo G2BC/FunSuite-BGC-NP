@@ -411,7 +411,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20); a best hit that is a non-peptidase homologue (identifier `X.9nn`) is labelled so and hinted E4 (T477, §20.9) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
-| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, chosen and installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293 and T668), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user chose it at setup and installed their licensed archive, decisions 39 and 77, T668). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
+| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, chosen and installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293 and T668), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user chose it at setup and installed their licensed archive, decisions 39 and 77, T668). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8). `signal_peptide` also holds TargetP 2.0's rows (T681: run by `localization` itself on the user's licensed copy when they chose it; level hint E4; §14.12) |
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
@@ -2199,7 +2199,7 @@ outputs consolidation recorded.
 The annotator `localization` (`src/funsuite_bgc_np/bgc_annotate/localization.py`) is a default one (decision 38). It says
 where a protein of the consolidated BGCs (§1) goes, never what it does: its rows are hints, never a role, and never raise a
 gene's level on their own (§5 rule 1, P3). It has three sources, and the report records one tool run for each tool
-(§3.4): `SignalP`, `DeepTMHMM2`, `Phobius`, `funsuite` (the rules) and `DeepLoc`.
+(§3.4): `SignalP`, `DeepTMHMM2`, `Phobius`, `funsuite` (the rules), `DeepLoc` and, since T681, `TargetP` (item 12).
 
 1. **The InterProScan run's localization members** (decision 41; read, never run again). The run is the one
    `interproscan_ingest` makes of the scope's proteins earlier in the same BGC Annotate run (§12.1,
@@ -2468,12 +2468,15 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       | `sp_retained` | a signal peptide and a reason: `tm_helix_after_signal_peptide`, `er_retention_signal`, `gpi_anchor_proxy` (the proxy usable and positive) |
       | `topology_not_assessed` | a signal peptide, no reason against, and the helix half not assessed: `deeptmhmm2_no_full_length_topology` (a `tm_topology_check` row and no other TM source answering the protein, T501) or `no_tm_source_run` |
       | `gpi_not_assessed` | the same, topology assessed, and the GPI half not: `gpi_proxy_not_used` (never measured, measured under another model or release, or PPV under the minimum) or `deeploc_not_run` |
+      | `targetp_only` | no SignalP signal peptide, TargetP 2.0 calls one (`targetp_disagrees_with_signalp`): a second opinion, never classical |
       | `deeploc_extracellular_only` | no SignalP signal peptide, DeepLoc called Extracellular |
       | `not_secreted` | no SignalP signal peptide and no DeepLoc Extracellular call |
 
       A reason against secretion wins over what is not assessed (`sp_retained`); with both halves not assessed the topology is
       named first. SignalP not run gives no class (`null`). `metadata.reconciliation.secretion` records the class counts, the
-      reasons, the calibration read and one sentence per case of the proxy's use.
+      reasons, the calibration read and one sentence per case of the proxy's use. Since T681 (policies 1.35.0) TargetP 2.0, when the user chose it, is a second
+      opinion: the class `targetp_only` above, and the reason `targetp_disagrees_with_signalp` added, last, to a gene with a SignalP signal peptide that TargetP does not call `SP`
+      (item 12); `metadata.reconciliation.secretion.targetp` counts the disagreements.
     - *The web's words (T505, `web/src/utils/annotationRecord.ts`, checked against this section by `annotationRecord.test.mjs`).* The
       BGC page's gene table (since T629 the class is the chip of the merged Localization and secretion cell, drawn when some gene of the
       cluster has a value in either half; the reasons are in the evidence drawer, which the Genes tab's gene panel was merged into) say each
@@ -2495,6 +2498,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       | `sp_retained` | Signal peptide retained |
       | `topology_not_assessed` | Topology not assessed |
       | `gpi_not_assessed` | GPI anchor not assessed |
+      | `targetp_only` | TargetP signal peptide only |
       | `deeploc_extracellular_only` | DeepLoc Extracellular only |
       | `not_secreted` | Not secreted |
 
@@ -2507,6 +2511,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
       | `deeptmhmm2_no_full_length_topology` | DeepTMHMM2 gave this protein no full-length topology, so helices after the signal peptide are not assessed |
       | `deeploc_not_run` | DeepLoc did not run, so the GPI proxy was not read |
       | `gpi_proxy_not_used` | the GPI proxy is not used (never measured, measured under another DeepLoc model or release, or its PPV is under the minimum) |
+      | `targetp_disagrees_with_signalp` | SignalP 6 and TargetP 2.0 disagree on whether the protein has a signal peptide |
 
       `gpi_proxy_not_used` is three cases in one word. Where the run records exactly one case of the proxy not being used
       (`metadata.reconciliation.secretion.gpi_proxy.genes_by_usability`, a `not used: <why>` sentence), the page words the reason with that
@@ -2534,6 +2539,31 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
     topology (T481, §14.10); and DeepTMHMM2's full-length check and its `tm_topology_check` rows are not made (T482, §12.9: there is nothing to
     check). SignalP's signal peptides (when the user's licensed copy is installed), DeepLoc and the PTS rules are unaffected. The web words
     a null count as "Not assessed" (`annotationRecord.ts`, T505) and a tool that was not requested draws no line (T629, T630).
+
+12. **TargetP 2.0 (T681, board decision 79, policies 1.35.0; `targetp.py`, `localization.py`).** A fifth tool of the annotator, the second opinion of the secretion class. **Licence and terms**
+    (DTU's download page, read 2026-11-04): TargetP 2.0 is distributed free to staff and students of publicly funded academic institutions, for "personal and internal research use at one Site"; the program
+    may not be given to third parties or sublicensed, its source not modified without DTU's written consent, not commercialised, and benchmark results not published to third parties without written consent;
+    the link and the licence are emailed to an academic address, and the page lists Linux and Darwin builds. These are SignalP 6's terms, so it follows T668's rule: it is in `licensed_tools.PACKAGES`, `funsuite setup` asks about it
+    with the others (`--licensed targetp,...`; the prompt's line names DTU and the academic licence), `funsuite setup --licensed targetp --licensed-package targetp=<dir>` (or `FUNSUITE_TARGETP_PACKAGE`) installs the
+    directory the user extracted (`tar -xzf targetp-2.0.Linux.tar.gz` makes `targetp-2.0/`: `bin/targetp`, `lib/`, `test/`) into `third_party/targetp` (`FUNSUITE_TARGETP_DIR`) with the manifest of every file's size and sha256,
+    a copy chosen is required and verified on every path (`check_targetp_health`: `targetp-2.0/bin/targetp` present and executable, every size, with `--check-only` and setup every sha256), and one not chosen is `not_requested`,
+    "not chosen at setup". The GitHub repository the service page links (CC BY-NC-SA) holds the code for training and testing the network, not the distributed program, and FunSuite uses none of it. The version is the one the
+    directory's name states (`2.0`); what `targetp -version` prints is recorded in the summary and nothing decides on it. **How it runs:** one process per runner chunk of `localization`, as FunSuite's own process under
+    the step's time limit, `targetp -fasta <chunk> -org non-pl -format short -tmp <dir> -prefix <prefix>` (the options the program's documented users pass; fungi are non-plant), its `<prefix>_summary.targetp2` kept unchanged beside
+    the chunk (`raw/localization/<chunk>/targetp_summary.targetp2`). **What it writes:** a `signal_peptide` row (tool `TargetP`, method `upstream:targetp@2.0`, `feature_id` `TargetP:SP`, level hint `E4`: an ML predictor alone)
+    for each protein it calls `SP`, residues 1 to the last residue of the presequence (`CS pos: 22-23` is residues 1 to 22) with the probability of `SP` as its score and the three class probabilities and the cleavage site in the
+    qualifiers; a protein it calls `mTP` (a mitochondrial transit peptide) or `noTP` has no row, and the summary counts them (`calls`, `genes_by_call`, `probable_fragments`, read from the kept summaries, the cache included).
+    **The cache:** the key holds a `targetp` entry (version, manifest sha256, organism group, rows version) only when the user chose TargetP, so a tree annotated without it keeps its key and DeepLoc is not run again; choosing it runs
+    both tools on the chunks once more. **The format and what was not verified.** No copy of TargetP was available when this was built: the command line and the summary layout are what independent users of the program document
+    (Predector's `targetp_non_plant.sh` and its `get_targetp2_version`, a Galaxy wrapper, the Fungi_BFD `TARGETP` module) and what DTU's own precomputed proteome predictions (`.../TargetP-2.0/predictions/*_summary.targetp2.gz`) show: a
+    tab-separated file with `#` lines, a header `# ID  Prediction  <noTP|OTHER>  SP  <mTP|MT>  CS Position`, one line per protein and a cleavage-site cell `CS pos: 23-24. VLA-VT. Pr: 0.6430` or `CS pos: ?. Probable protein fragment`.
+    The reader (`targetp.parse_summary`) takes the probability columns by the header, accepts both spellings of the labels and **refuses anything else** (an unrecognised header or label, a protein answered twice, a protein sent and not answered,
+    an answer for a protein not sent); on DTU's precomputed *S. cerevisiae* file it reads all 6,049 lines. To be checked with the user's copy: the labels the installed program writes, that it answers every sequence (the web server states
+    a minimum length of 10 residues and a maximum of 5,000 sequences; the command line's limits are not read), the residues it accepts, whether the Darwin build runs natively on Apple silicon, and the extracted directory's name on the Darwin archive.
+    **The secretion class.** `targetp_only`: SignalP found no signal peptide and TargetP calls `SP`; its one reason is `targetp_disagrees_with_signalp`, its evidence the TargetP row, and no transmembrane, ER-retention or GPI check
+    is made of a signal peptide SignalP did not find (it is never `classical`). A protein with a SignalP signal peptide that TargetP does not call `SP` keeps the class the SignalP rules give it and carries the reason, last. Both calling
+    it, or neither, is no disagreement. With SignalP not run there is no class, TargetP or not (TargetP is read beside SignalP, never in its place). `metadata.reconciliation.secretion.targetp` counts the genes in agreement and in
+    each direction of disagreement, and says `null` (not assessed) when TargetP did not run. §32.8 states the gate rule and the animal track's GPI row.
 
 ## 15. The transcription-factor annotator (`transcription_factors`, T276)
 
@@ -6464,7 +6494,7 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T678 | PHI-base 4.19 pinned at setup in two host-track partitions | not built |
 | T679 | the `phibase` annotator | not built |
 | T680 | the `virulence_families` annotator and its curated family table | **built** |
-| T681 | TargetP 2.0 as a licensed tool in the secretome, the secretion class as a gate on strength | not built |
+| T681 | TargetP 2.0 as a licensed tool in the secretome, the secretion class as a gate on strength | **built** (§14.12, §32.8; the live check waits for the user's copy) |
 | T682 | the `effector_predict` annotator (EffectorP 3.0) | not built |
 | T683 | the `funvfpred` annotator | not built |
 | T684 | Foldseek structural effector families | withdrawn by the user (kept for its evidence; a later 3D package) |
@@ -6480,9 +6510,9 @@ the same reference strain), never a virulence claim. The wording of an absence (
 reconciliation and the web read without importing an annotator). On the human and animal track, where no validated effector predictor exists,
 family evidence plus curated homology is the only defensible machinery (`effector_review.md` §5.7), and this is its family half.
 
-**The table** `resources/virulence/virulence_families.yaml` (`curation_status: proposed`: the PI has not reviewed the classes and tracks) has 23
+**The table** `resources/virulence/virulence_families.yaml` (`curation_status: proposed`: the PI has not reviewed the classes and tracks) has 24
 entries: the 21 Pfam entries of the pack's table (`effector_pfam_entries.tsv`, protein-match counts read from the InterPro API on 2026-11-04,
-Pfam 38.2, InterPro 110.0) and the MEROPS families `S08` and `M36` by id. Each entry has its Pfam and InterPro accessions, a display name, the host
+Pfam 38.2, InterPro 110.0) the MEROPS families `S08` and `M36` by id and, since T681, the animal track's `gpi_anchored_cell_wall` (below). Each entry has its Pfam and InterPro accessions, a display name, the host
 `track` (`plant`, `animal`, `both`), the `class`, the protein-match count with the date it was read (none for a MEROPS family), a `caveat` where the
 review asks for one (`effector_review.md` §8.1: CFEM's matches include membrane proteins, LysM, NUDIX and chitin-binding domains are mostly in
 non-effector proteins, Pfam has five matches for MAX) and at least one primary reference with a DOI and the statement it supports. No entry
@@ -6498,14 +6528,25 @@ without a reference (`parse_table` refuses it). The classes:
 `starship_machinery` role (T621) and has no entry. The classes of PF12296 (HsbA), PF09044 (KP4) and PF08881 (CVNH) are the weakest: the cited studies report
 developmental and surface roles (HsbA, where a deletion raised virulence in *Mucor lusitanicus*), growth inhibition of other fungi and no necrosis (KP4), and
 expression and localisation without a deletion phenotype (CVNH); the entry's `caveat` says so and the PI may demote them. **Every DOI was resolved against
-Crossref on 2026-11-04** by the maintainer script `resources/virulence/check_virulence_families.py` (44 references, title and year compared, 0
+Crossref on 2026-11-04** by the maintainer script `resources/virulence/check_virulence_families.py` (46 references with the two of `gpi_anchored_cell_wall`, T681; title and year compared, 0
 problems; `--counts` re-reads the InterPro counts, none had moved). The unit tests check each DOI's shape and never use the network.
 
-**What it reads.** The rows of the annotators earlier in the same step run (`Annotator.reads_rows`: `interproscan_ingest`, `merops`, `dbcan`),
+**What it reads.** The rows of the annotators earlier in the same step run (`Annotator.reads_rows`: `interproscan_ingest`, `merops`, `dbcan` and, since T681, `localization`),
 never an earlier run's tables. A `domain` row matches an entry by its Pfam accession (a Pfam row) or by the InterPro entry in its `interpro` qualifier (any
 member: a PROSITE profile of the CFEM entry is the CFEM entry too); a `peptidase_family` row by its family id unless it is a non-peptidase homologue (MEROPS
 `X.9nn`, T477) or an inhibitor; a `cazy_family` row by its family id (the schema reads them; the table lists no CAZy family yet, because the pack gives none
 with a reference). One row for each family a protein carries, spanning its source rows.
+
+**The `gpi_anchored_cell_wall` entry (T681 item 4, animal track).** The one entry that is not read from a family: its source is `gpi_proxy`, a reading of `localization`'s rows, a SignalP 6
+Sec/SPI signal peptide and DeepLoc 2.1's membrane type "Lipid anchor" (`funsuite-heuristic:gpi-proxy-deeploc-lipid-anchor`), the same proxy the secretion class reads
+(`gpi_proxy.read_proxy`; `tests/test_targetp.py` keeps it equal to `reconcile._secretion`'s reading on the same rows). In animal-pathogenic fungi GPI-anchored cell-wall proteins are a
+principal adhesin and immune-evasion class (Dranginis et al. 2007, doi:10.1128/MMBR.00037-06; the adhesins of human fungal pathogens, Chaudhuri et al. 2011, doi:10.1186/1471-2164-12-192;
+`effector_review.md` §3.2, §5.7), so under `host_context` `animal` or `both` a positive proxy also writes a `virulence_family` row `gpi_anchored_cell_wall` (class `virulence_associated`,
+level `E3`, its two source rows as evidence, the reading and the proxy's usability sentence in the qualifier `gpi_proxy`). **The proxy-usability gate of the secretion class applies unchanged**: the row
+is written only while the proxy is usable (a calibration made under the DeepLoc model and release of the rows, with a PPV at or above `gpi_proxy_min_ppv`); otherwise it is not written and the
+secretion class says `gpi_not_assessed` as before. Under `plant` (and under `unknown`) the entry is not evaluated, a tool run `funsuite (animal track)` `not_requested` with the usual reason, and
+the proxy keeps only the effect it had on `secretion_class` (`sp_retained`, `gpi_anchor_proxy`): a GPI-anchored cell-wall protein is a negative for apoplastic-effector candidacy on the plant track. The
+calibration's sha256 and the PPV floor are in the annotator's cache key, so a new measurement makes the rows again.
 
 **The level** (the card's rule, `family_level`, the one place it is written):
 
@@ -6537,6 +6578,22 @@ of the `both` track always. A track not evaluated is a tool run of the annotator
 annotator fails with that reason, never "no hit"); `merops` and `dbcan` are read when they finished in the same run, and a table part whose source did not run is a tool run
 `funsuite (peptidase_family rows)` `not_requested` with the reason. The cache key holds the table's sha256, the host context, the rule version, the MEROPS floor and a digest of the
 source rows the entries match, so a new InterProScan or MEROPS run, a new table or another host context makes the rows again (a lookup of milliseconds, one chunk).
+
+### 32.8 TargetP 2.0 and the secretion class as a gate on strength, never on existence (T681)
+
+**TargetP 2.0** (Almagro Armenteros et al. 2019, *Life Sci. Alliance*, doi:10.26508/lsa.201900429) is read in `localization` (§14.12) as a second opinion beside SignalP 6: it had the
+highest signal-peptide recall of any secretion caller on experimentally confirmed fungal effectors (92 %, Jones et al. 2021, doi:10.1038/s41598-021-99363-0) and tells a mitochondrial presequence from a
+signal peptide. It is a DTU academic-licence program installed from the user's own copy under T668's rule (§14.12), never shipped or downloaded. The secretion class gains **one value, `targetp_only`**
+(SignalP finds no signal peptide, TargetP calls one) and **one reason, `targetp_disagrees_with_signalp`** (whenever the two differ on whether a protein has a signal peptide), and no existing class changes
+meaning; with TargetP not run every class, reason and GPI reading is what it was (`tests/test_targetp.py` compares sixteen scenarios with what the code before the card said). The count of disagreements, in each
+direction, is `metadata.reconciliation.secretion.targetp`, so the recall penalty is visible for every run. The web's wording of the new class and reason is T687's.
+
+**The gate rule** is data, in the `virulence` section of `annotation_policies.yaml` (`virulence.secretion_gate`, policies 1.35.0), for P19 (T686) to apply: the secretion class **may raise or lower the level of a
+virulence evidence row** (T680's `family_level`: an effector-specific family is `E3`, `E2` when the gene's class is `classical`; T682 and T686 add the levels of the other feature types) **and may never decide
+whether the row exists**. A known 8-16 % of confirmed effectors fail signal-peptide prediction (FolSix12, BghBEC3, Vdlsc1, BgtAVRk1 among the named cases), so a hard secretome filter discards real effectors
+silently. A protein that is not secreted and carries PF11584 still gets its row, at `E3` instead of `E2`, with `level_if_classically_secreted` recording the other; a gene with no secretion class (SignalP did not run) is
+not assessed, never "not secreted". `targetp_only` does not raise a level (a signal peptide that one of two tools finds is not the classical class), a choice recorded in the data and open to the PI. **GPI anchoring is
+track-dependent** (`virulence.gpi_track_dependence`, §32.7): positive evidence on the animal track (the `gpi_anchored_cell_wall` row), a negative for apoplastic-effector candidacy on the plant track.
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 
