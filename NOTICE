@@ -509,11 +509,12 @@ licences. FunSuite's licence does not change any of these terms.
   the AGPL-3.0 public-release review (board decision 13).
 - TCDB, the Transporter Classification Database (T274; https://www.tcdb.org/, the Saier Lab, UCSD;
   Saier et al., Nucleic Acids Research 2021, 49(D1): D461-D467, DOI 10.1093/nar/gkaa1004), whose
-  FASTA of every protein and family, substrate and TC-System tables, as served on 2026-10-21,
-  `funsuite setup --tools tcdb` downloads and builds into third_party/tcdb. The one licence tcdb.org
+  FASTA of every protein and family, substrate and TC-System tables, as served on 2026-11-04,
+  `funsuite setup --tools tcdb` downloads and builds into third_party/tcdb (the maintainers also
+  prepare these four files, unmodified, with this attribution and licence, for a Zenodo record: T665). The one licence tcdb.org
   states is in the footer of every page: "The text of this website is available for modification
   and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and
-  the GNU Free Documentation License" (read 2026-10-21; the downloads carry no header of their own).
+  the GNU Free Documentation License" (read 2026-10-21 and 2026-11-04; the downloads carry no header of their own).
   tests/fixtures/annotation/tcdb/ holds 91 records of the FASTA and 149 lines of the three tables,
   unchanged, reused under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) with this
   attribution; flagged for the AGPL-3.0 public-release review (board decision 13).

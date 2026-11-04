@@ -1,7 +1,7 @@
 {
  "format": "1",
  "method": "funsuite-heuristic:tcdb-transport-calls",
- "measured_on": "2026-10-29",
+ "measured_on": "2026-11-04",
  "script": "tests/benchmark/tcdb_transport_calls.py",
  "decision": "the user's answer of 2026-10-29 to card T539: options A and B together",
  "floors": {
@@ -11,7 +11,7 @@
    "t_coverage": 0.4
   },
   "record": "resources/tcdb/floor_calibration.json",
-  "record_sha256": "43b8116dd1bcd7740c875144eced978e9bd584fc280b7c02f20606740978ee00"
+  "record_sha256": "42457a819bc2fe0f24b5c2d743055a7397bcee98c7b9c64e92d2d59a9ea32aad"
  },
  "rule": {
   "solute_subclasses": [
@@ -70,7 +70,7 @@
    "--max-hsps",
    "1"
   ],
-  "snapshot_date": "2026-10-22",
+  "snapshot_date": "2026-11-04",
   "fasta_sha256": "2fecdc8e9c4ad4b099f3fbff6ff33d8b3a825e843ab09ee8f02e9349fc445211",
   "entries": 24279,
   "annotator_options": [

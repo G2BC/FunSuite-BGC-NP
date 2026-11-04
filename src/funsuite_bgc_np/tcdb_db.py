@@ -23,7 +23,9 @@ information available in TCDB"), and the substrate script writes its lines in an
 on 2026-10-21: two downloads minutes apart, the same lines). Each pin therefore says what its digest is of
 (:class:`TcdbPin`): the file's bytes (the FASTA), its lines sorted (the two tables: the order is not data), or the
 class and subclass names read from the page (the page also lists every family, which ``families.py`` pins already). When
-TCDB changes what FunSuite reads, the digest no longer matches and setup fails saying so: an update is a card.
+TCDB changes what FunSuite reads, the digest no longer matches and setup fails saying so: an update is a card (T665 renewed the
+pins on 2026-11-04). The four files as pinned are kept, unmodified, for a Zenodo record that setup is to read when tcdb.org no
+longer serves them (card T673).
 
 Licence: tcdb.org states one, in the footer of every page: "The text of this website is available for modification and
 reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation
@@ -100,12 +102,14 @@ BENCHMARK_EXCLUDED_FILE = "benchmark_excluded.tsv"
 DB_NAME = "TCDB"
 #: The date the pins were downloaded: TCDB has no numbered release, so this is the version every run records
 #: (``version_source`` ``pinned``, spec §3.4).
-SNAPSHOT_DATE = "2026-10-22"
+SNAPSHOT_DATE = "2026-11-04"
 SNAPSHOT_NOTE = (
-    "TCDB has no numbered release. The four files were downloaded on 2026-10-21 and are pinned as they were then: the "
-    "FASTA of every protein (/public/tcdb, Last-Modified 2025-08-04; 24,281 proteins, while the home page counted 24,776 "
-    "that day), and the family, substrate and TC-System tables the site generates at each request. The substrate table "
-    "was renewed on 2026-10-22 (T428: TC 2.A.106.1.7 gained calcium ion and hydron); the other three were unchanged."
+    "TCDB has no numbered release. The four files were downloaded on 2026-11-04 and are pinned as they were then: the "
+    "FASTA of every protein (/public/tcdb, Last-Modified 2025-08-04, byte for byte the file pinned on 2026-10-21: 24,281 "
+    "proteins), and the family, substrate and TC-System tables the site generates at each request, which TCDB had changed "
+    "since 2026-10-22 (T665: the family table 2,294 -> 2,301 lines and without 9.B.62, the substrate table 9,224 -> 9,227 "
+    "systems, the TC-System page 64 -> 65 named classes and subclasses). No protein of the FASTA gained or lost a substrate "
+    "or a class name and only the proteins of 9.B.62 lost a family name, so the sequences searched are the same ones."
 )
 LICENCE = (
     "tcdb.org, the footer of every page: \"The text of this website is available for modification and reuse under the "
@@ -118,7 +122,7 @@ CITATION = (
     "Russum, S., Wang, J. & Medrano-Soto, A. (2021) The Transporter Classification Database (TCDB): 2021 update. Nucleic "
     "Acids Res. 49:D461-D467, doi:10.1093/nar/gkaa1004 (the first reference of the TCDB home page)"
 )
-#: The TC system as TCDB's TC-System page reads a TC number (``browse.php``, read on 2026-10-21).
+#: The TC system as TCDB's TC-System page reads a TC number (``browse.php``, read on 2026-10-21 and again on 2026-11-04).
 TC_NUMBER_RULE = (
     "V.W.X.Y.Z: V the transporter class, W the subclass, X the family (sometimes actually a superfamily), Y the subfamily, "
     "Z the substrate or range of substrates transported (TCDB's TC-System page)"
@@ -153,24 +157,24 @@ FAMILIES = TcdbPin(
     "families.tsv",
     f"{_SITE}/cgi-bin/projectv/public/families.py",
     SORTED_LINES,
-    141797,
-    "a71dbda0d09abd340813b96f3b6536d91317e552cb76c0c1fdd704bd423a4bc0",
+    142267,
+    "8fa8d4c66615dde4264f4efc8f3936cbf6b24a68e0628018721ab4b571cea74b",
 )
 #: Each TC system's substrates (``<system>\\tCHEBI:<n>;<name>|...``).
 SUBSTRATES = TcdbPin(
     "substrates.tsv",
     f"{_SITE}/cgi-bin/substrates/getSubstrates.py",
     SORTED_LINES,
-    449735,
-    "4041a02b8fa43e2cb6628a57175e2d72e7cd566160fb6ab636c654030688d82d",
+    449841,
+    "df89b16789fb49b77efe7527bbde0ac45c9eff77d220c4e1395e6edaf3ded3c1",
 )
 #: The TC-System page, for the names of the classes and subclasses.
 SYSTEM_PAGE = TcdbPin(
     "browse.html",
     f"{_SITE}/browse.php",
     CLASS_NAMES,
-    2862,
-    "91591fd93b4815a53c8d5152b34ecc713f0687b5b31c75c60dc1ef689a340411",
+    2915,
+    "d512fd90835c500460a74374b32907d8b3c16aded76bdb514cd813f75c42300f",
 )
 PINNED_FILES: tuple[TcdbPin, ...] = (FASTA, FAMILIES, SUBSTRATES, SYSTEM_PAGE)
 #: The files a build installs, by role (the benchmark copy shares the metadata).
