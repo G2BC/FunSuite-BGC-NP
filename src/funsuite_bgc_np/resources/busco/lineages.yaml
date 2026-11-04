@@ -1,0 +1,87 @@
+# The BUSCO odb12.2 lineage datasets funsuite setup --tools busco_lineages installs (T691; funsuite_bgc_np/busco_lineages.py reads this file).
+#
+# Provenance. Read 2026-11-04 from the BUSCO data server's file_versions.tsv (https://busco-data.ezlab.org/v6/data/file_versions.tsv, 106,586 bytes,
+# md5 dadbe48e909083f816eab8efb874bc34; the /v5/data/ path serves the same bytes), which gives every dataset a dated `version` and the `md5` of its archive
+# <name>.<version>.tar.gz. For each dataset the archive was downloaded from <server>/lineages/<name>.<version>.tar.gz and its md5 matched the server's;
+# `size` and `sha256` were computed on the download; the marker count is dataset.cfg's number_of_BUSCOs (reproduced: also the number of hmms/*.hmm,
+# prfl/*.prfl, scores_cutoff, lengths_cutoff and links_to_ODB12.2.txt lines); `files`, `bytes`, `listing_sha256` and `content_sha256` describe the
+# unpacked tree (busco_lineages.tree_digests: sha256 of the sorted "<path>\t<size>" lines and of the sorted "<path>\t<size>\t<file sha256>" lines).
+# `taxid` is the NCBI taxid of the lineage's taxon, equal to dataset.cfg's ncbi_taxid and to the "at<taxid>" suffix of every marker id.
+#
+# The data are CC BY-ND 4.0 (busco-data.ezlab.org/v6/data/LICENSE): installed byte for byte, never edited or shipped; only these pins are in the package.
+# To move a pin read the procedure in the module docstring of busco_lineages.py.
+format: 1
+release: odb12.2
+orthodb: OrthoDB v12.2
+server: https://busco-data.ezlab.org/v6/data
+file_versions:
+  url: https://busco-data.ezlab.org/v6/data/file_versions.tsv
+  md5: dadbe48e909083f816eab8efb874bc34
+  read: "2026-11-04"
+fallback: ascomycota_odb12.2
+lineages:
+  - name: eurotiomycetes_odb12.2
+    taxon: Eurotiomycetes
+    taxid: 147545
+    rank: class
+    version: "2026-05-13"
+    md5: 4448c3cac41f38aa41246fb0ee7d61ad
+    size: 647809739
+    sha256: 6bda86544a15ed62272d77310bc3e062d170ebcf830031a3b1673d4aa0858ae6
+    markers: 3424
+    files: 6857
+    bytes: 1577588068
+    listing_sha256: 5870c9f4f5a6f291885a023a633fe7eee137be1a5bb709e8c77cbff2566320fc
+    content_sha256: 4d17ac7890ac4883e2531c274c12a379d52a289c7303c817c502ca94fa8fc267
+  - name: sordariomycetes_odb12.2
+    taxon: Sordariomycetes
+    taxid: 147550
+    rank: class
+    version: "2026-05-13"
+    md5: 6d0888ea05379d8cbe0187596113524d
+    size: 945811754
+    sha256: 2e44d64e18d6b19b4500f7a1ab7dba479060afcbb1e36b99542df9fc16d6af03
+    markers: 3876
+    files: 7761
+    bytes: 1931723389
+    listing_sha256: e4f3a1b8eb8f78fc9ea34ad347a8df13842c6b7b4e9710d94c8b2d6560ff966d
+    content_sha256: b846cdb0171299461d378fdcbb10dce943ffd51907daaf469e888a2131e1ff88
+  - name: dothideomycetes_odb12.2
+    taxon: Dothideomycetes
+    taxid: 147541
+    rank: class
+    version: "2026-05-13"
+    md5: 4a4eb2def82636196ab843d87cbd0fb6
+    size: 569992172
+    sha256: 3fa2eb06549af65b6b5eb5ee5510ba8b9cf4c5f0c95485c69803c7c92a35c343
+    markers: 4064
+    files: 8137
+    bytes: 1573846561
+    listing_sha256: 52858b37096dd152c7dc1fc7ad1ffc7fecced1e0ff3ea34be831193b1a0011f3
+    content_sha256: caa16582a5aea2d840c95bcaa00281f7b7ac9678395c868e7f325f8a82b014ae
+  - name: leotiomycetes_odb12.2
+    taxon: Leotiomycetes
+    taxid: 147548
+    rank: class
+    version: "2026-05-13"
+    md5: 49532d0a45aa2ba61334eb90de1fb011
+    size: 402561200
+    sha256: 91dbba3f5425a005feefdf5774fe5dd1529f991aa6565d69e69865888d7ddda2
+    markers: 3933
+    files: 7875
+    bytes: 1463459531
+    listing_sha256: 41ab0654e59193fc413dc9c1f81d902a39577f167591a58d44a0c99f2609bff4
+    content_sha256: 00deb348efe31466f0fa9cc0b90e8c2b9cc3a02e746b8e9aea8a2ed286b51af7
+  - name: ascomycota_odb12.2
+    taxon: Ascomycota
+    taxid: 4890
+    rank: phylum
+    version: "2026-05-13"
+    md5: 523ea0ca03d2d56580206a7f753ecc07
+    size: 1669088161
+    sha256: 2692de67458d1f0e14b521c22bbf0e043659a8130bf2d01cc5bb9614d549345e
+    markers: 2557
+    files: 5123
+    bytes: 2299947693
+    listing_sha256: 5635285aa54192c55e2cf1f71f5c2d3d302fd844b511cc78fad46e3c1da237d4
+    content_sha256: 46264ff9020666686e4bf72182ddc3ea1761593d791059c305bd9bb944f81d8d

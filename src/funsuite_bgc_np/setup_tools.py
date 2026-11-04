@@ -141,6 +141,7 @@ from .gene_prediction.combine_tsebra import check_tsebra_health
 from .gene_prediction.metaeuk import check_metaeuk_health
 from .gene_prediction.minimap2 import check_minimap2_health
 from .gene_prediction.miniprot import check_miniprot_health
+from .busco_lineages import deep_problems as busco_lineages_deep_problems
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .phobius import check_phobius_health
 from .signalp6 import check_signalp6_health
@@ -469,6 +470,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_GO_DIR); funsuite_bgc_np.go_ontology reads it. No environment and no helper: the standard library reads it. The
     # annotators that carry GO terms (eggnog_mapper, interproscan_ingest) require it.
     SetupStep("go"),
+    # The BUSCO odb12.2 lineage datasets of the resistance submodule's duplicated-core-gene criterion (T691; the annotator is T692): the class-level datasets of
+    # FunSuite's declared scope (Eurotiomycetes, Sordariomycetes, Dothideomycetes, Leotiomycetes) and Ascomycota (the fallback), each pinned by the dated version
+    # and md5 of the BUSCO data server's file_versions.tsv and by its size and sha256 (4.2 GB downloaded, 8.8 GB unpacked), installed byte for byte (CC BY-ND 4.0)
+    # in third_party/busco_lineages (FUNSUITE_BUSCO_LINEAGES_DIR). No environment and no helper: the profiles are HMMER 3.4 files that pyhmmer, already in the
+    # root environment, reads in process.
+    SetupStep("busco_lineages"),
     # The curated BGC reference tables of the curated-retrieval pack (T596, board decision 68; lane Curated): MIBiG 5.0rc1's entries with everything MIBiG
     # curated (compounds, loci and their evidence, modules, gene functions; retired entries with their reasons, never donors), the FunBGCs entries with
     # their genes and positions (from `ydmatsd/funbgcex-data` at the pinned commit, 800 GenBank files and the spreadsheet, each pinned by size and sha256,
@@ -611,6 +618,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "taxdump",
         "enzyme",
         "go",
+        "busco_lineages",
         "pfam",
         "curated_bgc",
     }
@@ -1689,6 +1697,14 @@ def check_tool_health(
 
         return check_go_health()
 
+    elif name == "busco_lineages":
+        # The BUSCO odb12.2 lineage datasets (T691): pyhmmer at HMMER 3.4's version, the manifest written by this package's builder for the pinned
+        # datasets and each dataset's tree (file count, bytes, names and sizes, dataset.cfg); nothing runs and nothing is downloaded. funsuite setup
+        # and --check-only add the sha256 of every file (DEEP_SHA256_CHECKS).
+        from .busco_lineages import check_busco_lineages_health
+
+        return check_busco_lineages_health()
+
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
         # built from the package's pinned list (its manifest, the pinned sequence keys); nothing runs.
@@ -2179,6 +2195,11 @@ def bootstrap_tool(
 
         bootstrap_go(reporter=reporter)
         return True
+    elif name == "busco_lineages":
+        from .busco_lineages import bootstrap_busco_lineages
+
+        bootstrap_busco_lineages(reporter=reporter)
+        return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity
 
@@ -2534,6 +2555,7 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "orthodb_pezizomycotina": orthodb_deep_problems,
     "gene_evidence": evidence_deep_problems,
     "interproscan": interproscan_deep_problems,
+    "busco_lineages": busco_lineages_deep_problems,
 }
 
 
