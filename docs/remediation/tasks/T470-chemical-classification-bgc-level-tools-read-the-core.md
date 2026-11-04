@@ -27,3 +27,7 @@ T443 part (b) makes the core extent the default input of **Chemical Structure** 
 - An envelope run is byte-identical to the base but for `metadata.gene_scope`; an old report (no core) is read whole and says so.
 - A BGC with an empty core says why in each Step 4 record, never classified on the envelope silently.
 - The numbers a reader sees equal the report's (`metadata.gene_scope` counts, checked on Af293 and Rickiella).
+
+## Board review (2026-11-04)
+
+Unblocked: T443 (c) is done. Both readers are opt-in (CHAMOIS; BGC-MAC, retired from the web by decision 55) and both skip a BGC antiSMASH did not predict (T631, T634). The cheap, honest piece is item 3 (carry Chemical Structure's `metadata.gene_scope` into the records, like `carried_route`); ask the user before building core slices for two opt-in tools.

@@ -37,3 +37,7 @@ CUPP's `EC_Full` lists `GH32:2.4.1.0` and `GH...:1.10.3.0` (2 of the 15 distinct
 - Part 1 decided and, for (b), the fallback URL pinned with the same size and sha256 and tested.
 - Part 2: `_consistent` reads the normalised ECs; a test with a transferred reference EC; the Af293 A/B has no gene change.
 - Parts 3 and 4: a sentence in `docs/bgc_annotate.md` §25 each.
+
+## Board review (2026-11-04)
+
+Part 1 is now urgent: the pin (release 2026-09-02, `enzyme_db.py`) has one URL and no archive, the failure TCDB already met (T665), so decide it with T665 and use one public archive for both if option (b) is chosen. Parts 2-4 are unchanged (`reconcile._consistent` reads the raw `_ecs()`; CUPP's `0` serial; a preliminary EC's name through `accepted_name`).

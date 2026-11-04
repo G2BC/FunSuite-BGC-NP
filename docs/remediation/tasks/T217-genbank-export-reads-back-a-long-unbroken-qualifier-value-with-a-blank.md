@@ -41,3 +41,7 @@ python -m pytest -m "not integration" -q tests/test_consolidation.py && ruff che
 Done when: a qualifier value of the consolidated GenBank is read back as it was written at any length, or the dictionary says exactly when it is not and the user chose that.
 
 Commit: `fix(consolidation): the consolidated GenBank writes an unbroken qualifier value on one line so it reads back as written`
+
+## Board review (2026-11-04)
+
+Still open, and wider: besides `export_consolidated_genbank` (`genome_io.py`), Biopython's writer now also writes `final_output.py`'s `<sample>.gbk`, `gene_prediction/outputs.py`, `server/final_output_files.py` (the per-BGC cut) and the annotated per-BGC GenBanks, whose `/fs_*` values join items without blanks and may meet the same wrap. The user still chooses (a) a writer subclass or (b) keep Biopython's wrap and document it.

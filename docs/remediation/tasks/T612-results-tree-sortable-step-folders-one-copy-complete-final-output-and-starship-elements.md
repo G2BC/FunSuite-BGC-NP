@@ -1,6 +1,6 @@
 # T612 · Results tree: sortable step folders, one copy of each file, and a complete `h_final_output` (GBK, GFF3, JSON, summary TSVs), with Starship elements and their Pfam/HMM evidence in every final file
 
-**Status:** in progress (branch t612-results-tree-and-final-outputs; lane (a) done as the READ side: layout 2, resolver, manifest, legacy map, `funsuite results migrate|manifest`, readers through the resolver; writers, lanes (b), (c), (d) are in T620)
+**Status:** done (board review of 2026-11-04, decision 77: lane (a) here, the writers and lanes (b)-(d) by T620-T627)
 
 **Feature:** every step · `step_reports` path constants · CLI, Snakemake, web server · exports · Step 0 → Step 2 Starship evidence
 

@@ -1,6 +1,6 @@
 # T533 · Annotation: should the REF family of the EC consensus need experimental evidence of some kind? (decision card for the user)
 
-**Status:** closed (the user's answer of 2026-10-29, board decision 63: "any best hit (all 19)" is the switch as T526 built it; nothing to build)
+**Status:** done (board review of 2026-11-04, decision 77: closed by decision 63, the switch `ec_ref_require_shown_activity` is False as T526 built it)
 
 **Feature:** BGC Annotate (Step 2), EC consensus (P17) · found by T526
 

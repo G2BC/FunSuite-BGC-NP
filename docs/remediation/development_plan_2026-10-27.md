@@ -1,5 +1,7 @@
 # Development plan from 2026-10-27
 
+> **Superseded on 2026-11-04 by [`open_cards_2026-11-04.md`](open_cards_2026-11-04.md)** (board decision 77), which orders every open card after the board review of that day. The text below is the state of 2026-10-28.
+
 Written 2026-10-23 against `main` `d869e892` (merge round 10). It compiles **every open card and open item** of the board with the
 cards of the scientific assessment of 2026-10-23 (`audit_2026-10-23/`), in one priority order: confirmed bugs first, then the
 scientific inconsistencies that change results, then the essential features, then reproducibility, then the web backlog.

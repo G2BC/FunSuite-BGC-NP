@@ -212,3 +212,7 @@ python src/funsuite_bgc_np/resources/naming/evaluate_product_names.py results/GC
 ```
 
 **Commit message.** See the commit.
+
+## Board review (2026-11-04)
+
+Built and merged (PR #374; web T509, PR #378). It stays `review` only for the PI's review of the naming tables (`curation_status: auto`); N0 and N1b were added by T628 and T605; leftovers are T512. The names reach `/product` of the final GenBank and GFF3, so the review matters for the batch's outputs. The Not-done line 'the web shows no name' is stale (T509).

@@ -1,6 +1,6 @@
 # T285 · LATER: transporters with ConTP (contrastive TC and substrate prediction)
 
-**Status:** todo (later: opens only on the user's go)
+**Status:** done (board review of 2026-11-04, decision 77: built by card T540 as the default `contp` annotator, `bgc_annotate/contp.py`, `docs/bgc_annotate.md` §30)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -57,3 +57,7 @@ Commit: `feat(annotation): wrap ConTP for transporter classes after a training-d
 ## Reporting
 
 The final report carries: the branch and the commit hash; what changed per file group; each `Verify` command and its result with counts (pre-existing failures named as such); the base-against-branch evidence this card asks for; what stayed unverified and why; the exact copy-pasteable commands to run and test the feature; the commit message as committed; and any open question of the card's spec that the work touched, with what was found.
+
+## Board review (2026-11-04)
+
+Closed as done. T540's own audit (spec §30, the user's answers of 2026-10-29) replaced this card's audit step; every BGC protein is scored, not the card's filtered input.

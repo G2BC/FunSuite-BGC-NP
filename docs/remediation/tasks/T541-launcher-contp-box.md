@@ -44,3 +44,7 @@ host notes), and send one job with the box unticked: its `metadata.parameters.bg
 ## Outcome
 
 (empty until the card is run)
+
+## Board review (2026-11-04)
+
+The server and the types are ready (`contp` defaults to true); the launcher has no box. T630 made the home page fit one screen: check `homePage.test.mjs`'s height test with the new box. The batch sends `contp: true`, so it is not affected.

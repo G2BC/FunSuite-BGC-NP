@@ -48,3 +48,7 @@ npm --prefix web test
   `--no-hitec`, `bgc_annotate.hitec.enabled: false` and the launcher's box; every other not-requested reason is byte for byte what it was.
 
 Commit: `fix(bgc-annotate): the not-requested reason of a default annotator names its own switch (T527)`
+
+## Board review (2026-11-04)
+
+Do together with T436 item 2 (the same function).

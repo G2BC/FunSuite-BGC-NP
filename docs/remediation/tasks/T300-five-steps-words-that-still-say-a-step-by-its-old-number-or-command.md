@@ -70,3 +70,7 @@ git grep -c -P '\b(Step|STEP|Steps) [1-4]' -- src workflow tests   # only stage-
 ```
 
 Commit: `docs(pipeline): name the steps by function in the package's, workflow's and tests' own words`
+
+## Board review (2026-11-04)
+
+Still present, and now misleading because 'Step 2' means BGC Annotate: `chemical_classification.py` ('Executing Step 3 ...'), `bioactivity_properties.py` ('Executing Step 4 ...'), `cli.py` ('Step 2 Complete' for Chemical Structure; help texts 'Step 2 predictions JSON'). Item 5 (web) is done. The three env comments (`chamois.yaml`, `classyfire.yaml`, `npclassifier.yaml`) change only with a real spec change (T450). Run it last, after the other cards merge.

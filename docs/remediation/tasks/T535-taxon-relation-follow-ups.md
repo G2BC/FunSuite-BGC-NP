@@ -27,3 +27,7 @@ This file is self-contained. Board protocol as for every card (one worktree, one
 
 `python -m pytest -m "not integration" -q`, `ruff check src workflow tests`, `npm --prefix web test`, `npm --prefix web run build`, and an Af293 base-against-branch on a copy of
 the cached tree (every other annotator from its cache).
+
+## Board review (2026-11-04)
+
+Item 1 (`--exclude-reference-taxon`) moves to T441, the same hold-out mechanism. Items 2-5 stay here: `self_match` / `conspecific_match` (absent from `src`), `fs_level_independent` in the exports, the dashboard tiles, `funsuite refhits --tax-id`. Item 6 is the PI's (one session with T348).

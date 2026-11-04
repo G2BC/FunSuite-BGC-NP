@@ -22,3 +22,7 @@ Give the native route a DeepTMHMM2 runtime, installed by `funsuite setup` only:
 ## Verify
 
 A native install with DeepTMHMM2 gives, for at most six proteins, the same `predictions.json` as the container route; `funsuite setup --check-only` is ready; `funsuite bgc-annotate` without `--no-deeptmhmm2` runs on a native install.
+
+## Board review (2026-11-04)
+
+Priority raised by the user's answer of 2026-11-04 (decision 77): DeepTMHMM2 without containers on Linux, beside Phobius (T306), so a Linux run has a transmembrane source. **Target: the next release.** The running EBC batch stays without a transmembrane source, which the user accepts for this run; its trees are not re-run.

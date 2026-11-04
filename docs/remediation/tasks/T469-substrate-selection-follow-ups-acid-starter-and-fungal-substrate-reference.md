@@ -25,3 +25,7 @@ Read MIBiG's per-module `a_substrates` (and the entry's organism) of the fungal 
 ## Acceptance
 - Part 1: the user's choice recorded; if (b), Af293 BGC_045 is drawn with anthranilate at the head of the line and the other three assembled SMILES are compared.
 - Part 2: `anthranilic acid` is `false` (met in a fungal MIBiG entry), `Orn` is `false`, a halogenated benzoate is `null` or `true` by what MIBiG records, the reference's counts are in `metadata.substrate_selection.taxon_reference`, and the dictionary names the source.
+
+## Board review (2026-11-04)
+
+Part 2's data now exists: T596/T601 installed MIBiG 5.0rc1 modules with A-domain substrates and `taxon.fungal` (`curated_bgc/records.py`), so read `curated_bgc` rather than the card's `refhits` plan. Part 1 is unchanged (T617 met the same RAIChU limit and kept a wildcard); the card's recommendation (a, leave it) still holds unless the user says otherwise.

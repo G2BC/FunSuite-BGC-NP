@@ -16,3 +16,7 @@ Python · effort M + compute · depends on: T607 (the hold-out modes, metrics an
 ## Acceptance
 
 A versioned `docs/benchmarks/curated_match_<date>.md` for the held-out genomes with every number traceable to a run id and the threshold table confirmed or revised by the PI.
+
+## Board review (2026-11-04)
+
+Still blocked on the PI's truth sets and compute. It matters for the S2 claim: `docs/benchmarks/curated_match_2026-10-31.md` measured S2 precision 1/2 under `exclude_species` against D-C2's revert floor of 0.80. Ask the PI for one held-out list that serves T441 and T619.

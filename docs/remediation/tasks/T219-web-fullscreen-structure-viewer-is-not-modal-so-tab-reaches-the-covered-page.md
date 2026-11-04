@@ -44,3 +44,7 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 821
 Done when: with the Fullscreen view open the focus cannot leave it, Escape closes it and returns the focus, the page behind it is neither reachable nor acted on by the track's keys, the frontend tests and build pass, and the render check was done.
 
 Commit: `fix(web): the structure viewer's fullscreen state is a modal dialog (focus kept inside, Escape closes, focus returns)`
+
+## Board review (2026-11-04)
+
+Still `fixed inset-4 z-50` with no dialog semantics (`ChemicalStructureViewer.tsx`). T415 built a native `<dialog>` with `showModal()` (`utils/useModalDialog.ts`, `utils/modalFocus.ts`): reuse it instead of the card's hand-written focus trap.

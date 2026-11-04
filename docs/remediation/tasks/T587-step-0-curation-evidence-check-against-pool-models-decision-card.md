@@ -34,3 +34,7 @@ of `host_model_defects.tsv` and Starbase: the rule, as decided, cannot see it. O
 ## Task (after the answer)
 
 Record `## Decided`; option B changes `curation.curate` (it takes the pool beside the consensus) and its tests, and bumps the Step 0 policy version.
+
+## Board review (2026-11-04)
+
+Still undecided and unchanged in the code (`curation.curate` checks consensus models only). The review's suggestion: keep A (as built) unless the batch shows a case where B would change a gene.

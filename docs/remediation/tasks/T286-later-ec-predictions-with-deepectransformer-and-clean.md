@@ -1,6 +1,6 @@
 # T286 · LATER: EC predictions with DeepECtransformer and CLEAN
 
-**Status:** todo (later: opens only on the user's go; superseded in part by T471, board decision 58: HIT-EC v2.0.0, the first member of the ML family of the EC consensus, is built as the default annotator `ec_predictor_hitec` with the feature type `ec_prediction`; this card keeps CLEAN and DeepECtransformer as further members)
+**Status:** closed (board review of 2026-11-04, decision 77: HIT-EC (T471) fills the ML family of the EC consensus, and each family votes once)
 
 **Feature:** BGC Annotate (Step 2)
 

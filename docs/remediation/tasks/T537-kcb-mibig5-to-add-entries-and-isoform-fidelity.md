@@ -1,6 +1,6 @@
 # T537 · KnownClusterBlast 5.0rc1: the five entries left out and the NCBI route's isoform fidelity
 
-**Status:** todo (split off from T536; needs the user's decision on the first point)
+**Status:** todo (item 1 closed in the board review of 2026-11-04, decision 77: none of the five left-out entries is fungal; item 2, the Fusarium isoform of BGC0003222, and item 3, MIBiG 5.0 final, remain)
 
 **Feature:** BGC Mining · `kcb_mibig5` (T536) · annotation pack 2026-10-28, lane MIBiG
 

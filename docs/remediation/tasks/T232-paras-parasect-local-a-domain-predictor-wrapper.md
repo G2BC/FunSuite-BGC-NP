@@ -1,6 +1,6 @@
 # T232 · LATER: a PARAS/PARASECT wrapper, a local A-domain substrate predictor with its own env
 
-**Status:** part (a) done (t232-paras-env-setup-assets-and-standalone-command, one commit on origin/main `f12ac72`; the user's go was given on 2026-10-16. Unit tier 3681 passed (76 new tests in `tests/test_paras.py`, 6 mutants of the new checksum, version and HMMER logic killed), ruff 0, snakefmt 2.0.3 and `snakemake -n` clean; REAL: the env built by `setup_envs.ensure_tool_env` into a scratch `CONDA_ENVS_PATH`, the five files downloaded by `bootstrap_paras`, `funsuite paras` on the demo's 10 A domains with the network denied, identical to upstream's own `paras` / `parasect` commands for all four models (10 of 10 domains, exact numbers). Not verified: linux-64 and osx-64 builds (solved only), the real `funsuite setup --tools paras` against the user's named envs, a web job. Part (b), the Step 2 integration as a fourth predictor, is T243)
+**Status:** done (board review of 2026-11-04, decision 77: part (a) is `3efc8ec8`, part (b) is card T243 (PR #207) and T453 made PARAS a default predictor; nothing is left)
 
 **Feature:** Structure routing
 
@@ -85,3 +85,7 @@ Part (a) done on 2026-10-16, one commit on `t232-paras-env-setup-assets-and-stan
 ## Reporting
 
 The final report carries: the branch and the commit hash; what changed per file group; each `Verify` command and its result with counts (pre-existing failures named as such); the base-against-branch evidence this card asks for; what stayed unverified and why; the exact copy-pasteable commands to run and test the feature; the commit message as committed; and any open question of `docs/step_02_structure_routing.md` section 11 that the work touched, with what was found.
+
+## Board review (2026-11-04)
+
+Closed as done. Not carded, from the review: `--paras-output` was never built; no real PARAS run on the Linux host is recorded.

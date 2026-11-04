@@ -1,6 +1,6 @@
 # T496 · KEGG Orthology for the Swiss-Prot Fungi references: UniProt no longer writes it
 
-**Status:** decided (2026-10-28, board decision 59: route C, drop S2; nothing to build here beyond T493's change)
+**Status:** done (board review of 2026-11-04, decision 77: route C of decision 59 is applied by card T493; `kegg_ko` stays empty on purpose)
 
 **Feature:** BGC Annotate · `reference_homology` (T270) · annotation pack 2026-10-28, lane EC · split off from T490
 

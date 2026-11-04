@@ -1,6 +1,6 @@
 # T337 · Annotation: eggNOG-mapper's search time on the default path (decision card)
 
-**Status:** todo (decided 2026-10-21, decision 42: option A, keep upstream's sensitive search until T282 measures option B)
+**Status:** closed (board review of 2026-11-04, decision 77: superseded by decision 69, T593/T594: the Fungi-only eggNOG database at `--dmnd_sensmode default`, sensitive mode opt-in)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -44,3 +44,7 @@ backend).
 
 The user chose; if B, the option is changed in `TOOL_DEFAULTS["eggnog_mapper"]` with the measurement in spec §18, the
 tests that pin the options updated, and the cache key changes by itself (the options are in it).
+
+## Board review (2026-11-04)
+
+Closed by the user. The note that T282 would measure option B is void.

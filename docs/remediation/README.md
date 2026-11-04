@@ -377,7 +377,19 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **Gene coverage (T638):** a shortfall makes the final output `degraded`, naming the missing locus tags (the recommended option). The user first answered `failed`, then said the question had been misread: what was needed was the no-BGC flag above.
 76. **A Starship with no sequenced host (T653).** **Decided by the user on 2026-11-01**, after the six-Starship pilot (SSB000909.1): when the host lookup finds the organism's assemblies by name alone and none holds the sequence, Step 0 counts as `complete`, with a note naming the assemblies; a host named by an option, the sample sheet, DBLINK or the Starbase comment that does not place is still a failure (`degraded`).
 
+77. **The board review of 2026-11-04.** **Decided by the user on 2026-11-04**, after a read-only review of the 75 cards not `done` on `main` `b2695045` (v0.2.0), each checked against the code. The order of work is now [`open_cards_2026-11-04.md`](open_cards_2026-11-04.md).
+    - **Closed as done** (the work is built by later cards): T232, T285, T496, T500, T533, T542, T543, T544, T545, T561, T568, T572, T608, T612, T621, T622 ("Close all 16").
+    - **Closed as superseded or not wanted:** T337 (decision 69), T214 (both defects fixed by T630), T434 (decision 73), T286 (HIT-EC fills the ML family), T284 (terpene half done; PT groups have no reader), T291 (premise broken by decision 41, Step 0 and decision 67), and item 1 of T537 (none of the five left-out entries is fungal).
+    - **T646, cross-Starship networking: dropped.** No multi-sample BiG-SCAPE run in FunSuite, as with T472.
+    - **New cards** for the plan's items that never had a task file: T441 (the held-out benchmark and calibration, absorbing T460, T282's remaining scope, T507 item 1, T512 part 1 and T535 item 1), T448 and T450 (run manifest, locked environments), T454, T456 and T457, T444 (the MIBiG search's leftovers), and T667 (the gene-prediction guide's repeated sections).
+    - **T443 part (d): detector tiers only** (`multi_evidence`, `single_evidence`, `anchor_only`); the curated tier is BGC Annotate's S1-S4 label.
+    - **T588: a Linux check of the three existing Step 0 goldens**, not a new 115 kb golden.
+    - **T306 and T657, a transmembrane source on Linux:** the user holds the Phobius licence; build Phobius from the user's copy and DeepTMHMM2 without containers, for the next release. The running batch stays without a transmembrane source, which the user accepts ("It's not a problem. For the next release it will be solved.").
+    - **Licensed tools (T306's item 3, now card T668):** not required on every host. The user's words: "before start the setup, it should be asked if the user want to use the licensed tools: DTU, Phobius and possible others to be included. Then, the user must provide the license files for each tool." A tool chosen at setup is then required; one not chosen is not requested. DeepTMHMM2 is not on that list: it is free for academic use (the user, 2026-11-04, as decision 40 says) and stays installed by default.
+
 ## Recommended order
+
+**Open cards from 2026-11-04 (decision 77):** the order of every open card, what waits for the user and the PI, and the lanes are in [`open_cards_2026-11-04.md`](open_cards_2026-11-04.md); it replaces `development_plan_2026-10-27.md` and `BACKLOG.md` as the order of work.
 
 **Five steps and BGC Annotate (T249–T291, decisions 30–38, imported 2026-10-19):** the order, the merge trains and the facts the cards rely on are in [`five_steps_and_bgc_annotate.md`](five_steps_and_bgc_annotate.md); the status of each card is in its task file.
 

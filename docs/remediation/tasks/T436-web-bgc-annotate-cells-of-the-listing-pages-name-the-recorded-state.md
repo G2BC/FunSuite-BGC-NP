@@ -41,3 +41,7 @@ Verify: `npm --prefix web test`, `npm --prefix web run build`, `python -m pytest
 ## Outcome
 
 (empty until the card is run)
+
+## Board review (2026-11-04)
+
+Decision 73 (T629, T630) narrows item 1: only a failure keeps a line, so the listing cells should name a failed reconciliation's recorded cause and otherwise draw no 'Not computed' sentence; confirm with the user. Item 2 is the same code as T527 (`bgc_annotate/runner.py` `not_requested_reason`): do them together. Item 3's stale README sentence (the one naming cards T430-T432) and item 4 are open.

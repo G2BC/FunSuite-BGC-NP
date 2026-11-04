@@ -1,6 +1,6 @@
 # T622 · Results tree, what T621 left: the writers of BGC Mining, Step 0 and Snakemake in layout 2, the other `z_work/` moves, the domain lines and the schema
 
-**Status:** partly done (t622-layout2-writers: item 3, InterProScan domain lines in the GFF3; items 1, 2, 4 and 5 moved to T623, see its Outcome)
+**Status:** done (board review of 2026-11-04, decision 77: item 3 here; items 1, 2, 4 and 5 by T623, T624 and T626)
 
 **Feature:** BGC Mining / Step 0 / Snakemake writers · `z_work/` · GFF3 domains · final JSON schema
 

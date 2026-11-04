@@ -1,6 +1,6 @@
 # Open cards by feature
 
-> **Superseded on 2026-10-23 by [`development_plan_2026-10-27.md`](development_plan_2026-10-27.md)**, which orders every open card, the scientific assessment's included. The text below is the state of 2026-10-08.
+> **Superseded on 2026-11-04 by [`open_cards_2026-11-04.md`](open_cards_2026-11-04.md)** (board decision 77), and before that on 2026-10-23 by [`development_plan_2026-10-27.md`](development_plan_2026-10-27.md), which orders every open card, the scientific assessment's included. The text below is the state of 2026-10-08.
 
 This file is the **feature view of the open cards**: the small cards that are still `todo`, grouped by the part of the product they touch, so one agent can take a whole feature in one go (the cards of a feature share files, test scans and measurement setups). It is not the status board. **Status lives in each task file**, in the `**Status:**` line right under the card's title; the board ([README.md](README.md)) is the history of the audit and the user's decisions. Every card listed here also carries a `**Feature:** <name>` line under its `**Status:**` line. This file is maintained by board-maintenance tasks only, never by a card branch (a finished card leaves the list when the next maintenance task removes its row, and a new follow-up card gets its `**Feature:**` line and a row here the same way).
 

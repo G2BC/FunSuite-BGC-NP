@@ -53,3 +53,7 @@ matched to the list), `tests/test_annotation_tf.py`, `docs/bgc_annotate.md` §15
 ## Outcome
 
 (empty until the card is run)
+
+## Board review (2026-11-04)
+
+`cd12148` is still mapped nowhere. Option C ('ask with T331 Q6') is stale: Q6 is answered. It is a yes or no for the PI (about one gene per genome, e.g. AFUA_6G11930), in the PI session of T348.

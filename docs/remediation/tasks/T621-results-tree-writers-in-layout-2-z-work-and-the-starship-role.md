@@ -1,6 +1,6 @@
 # T621 · Results tree, what T620 left: BGC Mining's, Step 0's and Snakemake's writers in layout 2, `z_work/`, the last duplicates, and the Starship role in Step 2
 
-**Status:** partly done (branch t621-results-tree-remaining, 2026-10-31: item 3, the Step 2 `starship_machinery` role, complete; item 2 in part (`z_work/` with `clean-work`, f-BGM's staging moved there, the ZIP and the export leave it out); item 4 in part (DR and TIR placed as repeat features); item 5 in part (the dashboard's Final output card and the per-BGC GenBank cut on request). What remains is in T622: item 1 (BGC Mining, Step 0 and Snakemake writers in layout 2), the other `z_work/` moves, the `protein_match` lines, the BGC-page link, the schema over the step blocks, item 6)
+**Status:** done (board review of 2026-11-04, decision 77: items 3 and parts of 2, 4 and 5 here; the rest by T622-T626)
 
 **Feature:** BGC Mining / Step 0 / Snakemake writers · `z_work/` · Step 2 Starship role · web page for the downloads
 

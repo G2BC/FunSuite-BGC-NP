@@ -20,3 +20,7 @@ What it could not do, because the cards it depends on are not built:
 5. CLEAN and DeepECtransformer (T286) join the ML family when they exist: one member each, no change to the rule.
 
 Acceptance: the Outcome tabulates, per family and for the consensus, precision and recall in each cell (or "not assessed"), the sweep, and the settings changed with the numbers that moved them.
+
+## Board review (2026-11-04)
+
+Item 2 is done (T437: `ec_consensus.reference_relation`); item 3 is decided (decision 63, T526: `ec_ref_require_shown_activity` False). Item 1 (calibration) moves to T441. Item 5 is void: T286 was closed. Item 4 (the `7.` `ec_prefixes` of `tcdb_transport_system` in the class map) stays here.

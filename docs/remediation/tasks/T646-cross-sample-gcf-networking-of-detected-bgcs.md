@@ -1,6 +1,6 @@
 # T646 · Gene-cluster-family networking across samples: one seeded BiG-SCAPE run over the detected BGCs of many Step 0 samples
 
-**Status:** todo (feature; after the curated batch; proposed by Claude Science 2026-11-01 against `main` `2bfe90fe` (2026-11-01 04:26 CET))
+**Status:** closed (board review of 2026-11-04, decision 77: dropped by the user; no cross-Starship networking in FunSuite, consistent with the drop of T472)
 
 **Feature:** BGC Mining · BiG-SCAPE (`bigscape.py`, `funsuite bigscape`) · keeps T616 unchanged
 

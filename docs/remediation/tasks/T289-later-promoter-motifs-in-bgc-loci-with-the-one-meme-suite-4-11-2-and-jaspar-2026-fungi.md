@@ -57,3 +57,7 @@ Commit: `feat(annotation): add promoter motifs in BGC loci with MEME 4.11.2 and 
 ## Reporting
 
 The final report carries: the branch and the commit hash; what changed per file group; each `Verify` command and its result with counts (pre-existing failures named as such); the base-against-branch evidence this card asks for; what stayed unverified and why; the exact copy-pasteable commands to run and test the feature; the commit message as committed; and any open question of the card's spec that the work touched, with what was found.
+
+## Board review (2026-11-04)
+
+Parked (the user's go). The STREME question (an amendment of decision 35) is still open.

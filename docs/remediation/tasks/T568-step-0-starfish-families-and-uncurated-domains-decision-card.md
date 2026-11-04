@@ -1,6 +1,6 @@
 # T568 · Step 0: starfish's gene families, the family-aware model choice, and uncurated family domains (decision card)
 
-**Status:** todo (decided 2026-10-29: S1, S2, S3, S5 = A; S4 not done; S6 = latest versions with MetaEuk 6 as fallback; S7 = no pseudogenes, uncurated starfish-family Pfam domains registered in empty loci)
+**Status:** done (board review of 2026-11-04, decision 77: S1-S3 and S5-S7 built by T569, T570, T583 and T628; S4 is not built, as decided; starfish is always on in Step 0 since decision 72)
 
 **Feature:** Step 0 · Gene Prediction · gene prediction pack 2026-10-29 (v4) · blocks T569, T570, T567
 
