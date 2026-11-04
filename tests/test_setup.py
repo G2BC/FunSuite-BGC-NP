@@ -41,7 +41,7 @@ from funsuite_bgc_np.setup_tools import (
 #: The real lookup, bound at import: tests/conftest.py redirects it for every other test.
 REAL_STATE_FILE = tool_envs.conda_state_file
 RULES_DIR = REPO_ROOT / "workflow" / "rules"
-CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+"([^"]+)"', re.MULTILINE)
+CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+(?:rule_env_file\()?"([^"]+)"', re.MULTILINE)
 
 
 def _ready(name: str) -> dict:
@@ -754,7 +754,8 @@ def test_a_rule_env_that_cannot_be_built_fails_setup(phases, capsys) -> None:
     report = setup_all_tools(licensed=["none"])
     assert not report.ok and report.rule_env_problems == {"cassis.yaml": "solve failed"}
     assert all(o.ready or o.state == OPTIONAL for o in report.outcomes.values())
-    assert "Snakemake env workflow/envs/cassis.yaml not built: solve failed" in capsys.readouterr().out
+    # the file Snakemake builds on this host: cassis_linux.yaml, the Linux twin, on Linux (T662)
+    assert f"Snakemake env workflow/envs/{setup_envs.rule_env_file('cassis.yaml')} not built: solve failed" in capsys.readouterr().out
 
 
 def test_verify_tool_checks_each_tool_where_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1498,4 +1499,6 @@ def test_prebuild_builds_the_rule_envs_of_rosetta_specs_for_osx_64(monkeypatch: 
             for env_file in ("antismash.yaml", "smips.yaml", "cassis.yaml"):
                 setup_envs.prebuild_snakemake_env(env_file)
         expected = "osx-64" if apple else None
-        assert subdirs == {"antismash.yaml": expected, "smips.yaml": expected, "cassis.yaml": None}
+        # the file Snakemake builds is the Linux twin on Linux (T662): the build platform still follows the rule's logical environment
+        host = setup_envs.rule_env_file
+        assert subdirs == {host("antismash.yaml"): expected, host("smips.yaml"): expected, host("cassis.yaml"): None}

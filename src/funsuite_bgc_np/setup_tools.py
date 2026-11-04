@@ -174,6 +174,7 @@ from .setup_envs import (
     find_env_prefix,
     missing_env_variables,
     prebuild_snakemake_env,
+    rule_env_file,
     running_in,
     store_env_variables,
 )
@@ -2769,7 +2770,7 @@ def _prebuild_rule_envs(
             users.setdefault(env_file, []).append(step.tool)
     problems: dict[str, str] = {}
     for env_file, tools in users.items():
-        print(f"\n[Snakemake env: workflow/envs/{env_file}] ({', '.join(tools)})")
+        print(f"\n[Snakemake env: workflow/envs/{rule_env_file(env_file)}] ({', '.join(tools)})")
         try:
             prebuild_snakemake_env(env_file, reporter)
         except RuntimeError as exc:
@@ -2853,7 +2854,7 @@ def _print_summary(report: SetupReport, check_only: bool) -> None:
             reason = outcome.errors[0] if outcome.errors else "no detail"
             print(f"  ✗ {tool} ({outcome.state}): {_first_line(reason)}")
     for env_file, problem in report.rule_env_problems.items():
-        print(f"  ✗ Snakemake env workflow/envs/{env_file} not built: {_first_line(problem)}")
+        print(f"  ✗ Snakemake env workflow/envs/{rule_env_file(env_file)} not built: {_first_line(problem)}")
     if report.ok:
         aside = f" (the licensed tools above were not chosen: {', '.join(optional)})" if optional else ""
         aside += f" ({', '.join(opted_out)}: opted out)" if opted_out else ""

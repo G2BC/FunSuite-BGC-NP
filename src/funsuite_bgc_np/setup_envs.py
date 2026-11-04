@@ -35,6 +35,8 @@ times faster than conda-forge's default OpenBLAS torch with the same probabiliti
 Linux (T658, checked in a linux/amd64 container, ``docs/linux_host.md``): every environment solves for linux-64. Two differences from macOS:
 ``CondaEnvSpec.linux_file`` makes ``funsuite-helixer`` come from ``helixer_linux.yaml`` (rust 1.99.1 and HDF5 1.12.1 cannot share an environment there, and HelixerPost needs a
 private HDF5 root: ``helixer_linux.post-deploy.sh``), and :func:`perl_xs_build_environment` lets the post-deploy scripts of ``funsuite-cassis`` and ``funsuite-icsbgc`` compile perl modules.
+Snakemake's own copy of those two rule environments cannot be given the same variables (it starts the script itself), so on Linux the rules take a twin spec with a twin script that sets
+them (T662, :func:`rule_env_file`, ``cassis_linux.yaml`` and ``icsbgc_linux.yaml``); the macOS specs and every Mac's Snakemake environment hash are untouched.
 
 Python packages still come only from those specs: nothing here pip-installs a package itself.
 """
@@ -181,6 +183,27 @@ def for_host(spec: CondaEnvSpec, system: str = sys.platform) -> CondaEnvSpec:
     if system.startswith("linux") and spec.linux_file:
         return replace(spec, file=spec.linux_file)
     return spec
+
+
+#: The Snakemake rule environments that have a Linux twin spec (T662): ``workflow/envs/<key>`` is built from ``workflow/envs/<value>`` on Linux. Snakemake runs an environment's
+#: post-deploy script itself (``sh <spec stem>.post-deploy.sh`` in the activated environment, ``snakemake/deployment/conda.py``), so the variables conda-forge's perl 5.32.1 needs
+#: to compile XS modules there (:func:`perl_xs_build_environment`, which the named environments get from ``run_post_deploy``) can only come from a script of its own, and Snakemake
+#: finds that script by the spec's name. The macOS specs, their scripts and every Mac's Snakemake environment hash stay as they were.
+RULE_ENV_LINUX_TWINS: dict[str, str] = {
+    "cassis.yaml": "cassis_linux.yaml",
+    "icsbgc.yaml": "icsbgc_linux.yaml",
+}
+
+
+def rule_env_file(env_file: str, system: str = sys.platform) -> str:
+    """The spec Snakemake builds the rule environment ``env_file`` from on ``system``: its Linux twin (:data:`RULE_ENV_LINUX_TWINS`) on Linux, ``env_file`` itself everywhere else.
+
+    ``env_file`` is a path or a bare name (``"../envs/cassis.yaml"``, ``"cassis.yaml"``); the directory is kept, so the ``conda:`` directive of a rule
+    (``conda: rule_env_file("../envs/cassis.yaml")``) and :func:`prebuild_snakemake_env` (phase 3 of ``funsuite setup``) pick the same file.
+    """
+    head, _, name = env_file.rpartition("/")
+    twin = RULE_ENV_LINUX_TWINS.get(name) if system.startswith("linux") else None
+    return env_file if twin is None else f"{head}/{twin}" if head else twin
 
 
 #: Every named environment of the CLI and web paths, those reached through a variable first
@@ -1125,13 +1148,16 @@ def prebuild_snakemake_env(env_file: str, reporter: PipelineReporter | None = No
     A rule environment whose named twin is a ``rosetta`` environment is built for osx-64 on
     Apple silicon too (``CONDA_SUBDIR``, which conda and mamba read when Snakemake runs them);
     Snakemake names it after the spec's contents only, so the run reuses it as built.
+    ``env_file`` names the environment the rules use; on Linux the cassis and icsbgc ones are built
+    from their Linux twin (:func:`rule_env_file`), the file the rules resolve to on that host.
     """
     snakemake = shutil.which("snakemake")
     if snakemake is None:
         raise RuntimeError(
             "snakemake not found on PATH: it comes with environment.yml (snakemake-minimal)."
         )
-    spec = REPO_ROOT / "workflow" / "envs" / env_file
+    host_file = rule_env_file(env_file)
+    spec = REPO_ROOT / "workflow" / "envs" / host_file
     if not spec.is_file():
         raise RuntimeError(f"rule environment spec {spec} does not exist.")
     env = conda_prefix_first()
@@ -1142,6 +1168,8 @@ def prebuild_snakemake_env(env_file: str, reporter: PipelineReporter | None = No
             raise RuntimeError(problem)
         env["CONDA_SUBDIR"] = target
         _say(reporter, f"Building workflow/envs/{env_file} for {target} (Rosetta 2)")
+    if host_file != env_file:
+        _say(reporter, f"Building workflow/envs/{host_file}, the Linux twin of {env_file} (its post-deploy script sets what perl needs to compile there)")
     with tempfile.TemporaryDirectory(prefix="funsuite-setup-") as tmp:
         snakefile = Path(tmp) / "Snakefile"
         snakefile.write_text(
