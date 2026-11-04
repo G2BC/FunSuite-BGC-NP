@@ -80,7 +80,7 @@ bash scripts/linux_host/install_miniforge.sh $W     # pinned Miniforge3 26.9.4-1
 source scripts/linux_host/funsuite-host.sh $W       # in EVERY shell you use for FunSuite; sourcing twice is harmless
 ```
 
-`check_host.sh` reads one byte of a real file from every server (conda channels including `repo.anaconda.com`, which twelve environment specs list as `defaults`, PyPI, CPAN, GitHub, crates.io for HelixerPost's cargo build, Zenodo, the ESM weights, eggNOG, KOfam, dbCAN, OrthoDB, EBI, UniProt, NCBI, ExPASy, GO, TCDB, PubChem, and the run-time services of Steps 0, 4 and 5). A failed line only matters for the tools in its last column. Fix the proxy or the firewall before going on; the EBC inventory did not test `repo.anaconda.com`, `index.crates.io` or `dl.secondarymetabolites.org`.
+`check_host.sh` reads one byte of a real file from every server (conda channels including `repo.anaconda.com`, which twelve environment specs list as `defaults`, PyPI, CPAN, GitHub, crates.io for HelixerPost's cargo build, Zenodo, the ESM weights, eggNOG, KOfam, dbCAN, OrthoDB, EBI, UniProt (its FTP, and its REST API for PHI-base's sequences, T678), NCBI, ExPASy, GO, TCDB, PubChem, and the run-time services of Steps 0, 4 and 5). A failed line only matters for the tools in its last column. Fix the proxy or the firewall before going on; the EBC inventory did not test `repo.anaconda.com`, `index.crates.io` or `dl.secondarymetabolites.org`.
 
 ### 4.3 The root environment, then `funsuite setup`
 

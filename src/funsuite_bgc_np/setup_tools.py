@@ -142,6 +142,7 @@ from .gene_prediction.metaeuk import check_metaeuk_health
 from .gene_prediction.minimap2 import check_minimap2_health
 from .gene_prediction.miniprot import check_miniprot_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
+from .phibase_db import phibase_deep_problems
 from .phobius import check_phobius_health
 from .signalp6 import check_signalp6_health
 from .mining import (
@@ -429,6 +430,13 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # made into one DIAMOND database and its benchmark copy with the DIAMOND of funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV,
     # its helper), in third_party/tcdb (FUNSUITE_TCDB_DIR).
     SetupStep("tcdb", helpers=("mibig_blast",)),
+    # The PHI-base 4.19 pathogen-host interaction database of the virulence submodule (T678, board decision 79; the annotator that searches it is T679's): the
+    # release CSV, PHI-base's protein FASTA and the repository's licence, each pinned by size and sha256 (git tag PHIbase_release_v4.19, 46 MB from GitHub), the sequences the
+    # FASTA lacks read from UniProt at setup only (the raw answers kept in cache/uniprot/, so a rebuild is offline), and three DIAMOND databases (the whole set and its
+    # plant-host and animal-host partitions) built with the DIAMOND of funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/phibase (FUNSUITE_PHIBASE_DIR).
+    # The pathogen and host groups are read from the pinned NCBI Taxonomy, so the taxdump step is installed first. No environment of its own. No annotator lists it in
+    # required_tools_for_step yet.
+    SetupStep("phibase", requires=("taxdump",), helpers=("mibig_blast",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -608,6 +616,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "cupp",
         "merops",
         "tcdb",
+        "phibase",
         "taxdump",
         "enzyme",
         "go",
@@ -1650,6 +1659,14 @@ def check_tool_health(
 
         return check_tcdb_health()
 
+    elif name == "phibase":
+        # The PHI-base 4.19 database of the virulence submodule (T678): DIAMOND (funsuite-mibig-blast) and the three databases built from the pinned release files (the
+        # manifest's pins, every file at its recorded size, the NCBI Taxonomy snapshot the groups were read from); funsuite setup and --check-only add every sha256.
+        # Nothing runs and nothing is downloaded. No annotator lists it in required_tools_for_step yet (T679).
+        from .phibase_db import check_phibase_health
+
+        return check_phibase_health()
+
     elif name == "taxdump":
         # The NCBI Taxonomy index (T458): the manifest written by this package's builder from the pinned archive, the index file at
         # the size it records and whose meta table names that archive; nothing runs and nothing is downloaded. No step lists it
@@ -2154,6 +2171,11 @@ def bootstrap_tool(
 
         bootstrap_tcdb(reporter=reporter)
         return True
+    elif name == "phibase":
+        from .phibase_db import bootstrap_phibase
+
+        bootstrap_phibase(reporter=reporter)
+        return True
     elif name == "taxdump":
         from .taxdump_db import bootstrap_taxdump
 
@@ -2533,6 +2555,7 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "annevo": annevo_deep_problems,
     "orthodb_pezizomycotina": orthodb_deep_problems,
     "gene_evidence": evidence_deep_problems,
+    "phibase": phibase_deep_problems,
     "interproscan": interproscan_deep_problems,
 }
 

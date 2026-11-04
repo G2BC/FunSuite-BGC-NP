@@ -524,6 +524,20 @@ licences. FunSuite's licence does not change any of these terms.
   unchanged, reused under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) with this
   attribution; flagged for the AGPL-3.0 public-release review (board decision 13).
 
+- PHI-base, the pathogen-host interaction database (T678; https://www.phi-base.org/; Urban, M., Cuzick, A.,
+  Seager, J., et al., Nucleic Acids Research 2025, 53(D1): D826-D838, DOI 10.1093/nar/gkae1084; earlier
+  descriptions DOI 10.1093/nar/gkz904 and DOI 10.1093/nar/gkab1037), whose release 4.19 data
+  `funsuite setup --tools phibase` downloads and builds into third_party/phibase: the release file
+  phi-base_v4-19_2026-02-27.csv, PHI-base's protein FASTA phi-base_current.fas and the repository's LICENSE, at
+  commit d1170ed3e2ba59237fc797a3dd506c72b85809a8 (tag PHIbase_release_v4.19) of
+  https://github.com/PHI-base/data, whose LICENSE is the Creative Commons Attribution 4.0 International licence
+  (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; GitHub's licence field says CC-BY-4.0 too; read
+  2026-11-04). The setup also reads protein sequences from UniProt (CC BY 4.0). The built databases and
+  `phibase.refs.tsv` are changed (restructured) copies of that data: the interactions are regrouped by protein,
+  and a pathogen group and a host kingdom and class from the NCBI Taxonomy are added to each. tests/fixtures/phibase/
+  holds 23 interaction records of the release file, 13 records of the FASTA and the UniProt entries read for
+  four proteins, unchanged, reused under CC BY 4.0 with this attribution.
+
 - KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Three package files copy KEGG identifiers, as
   KEGG's REST API answered the queries each file lists on 2026-10-21 and 2026-10-28; nothing else of KEGG is copied.
   src/funsuite_bgc_np/resources/p450/housekeeping.yaml (T278) records six KEGG Orthology identifiers
