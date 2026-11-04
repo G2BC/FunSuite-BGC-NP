@@ -1,6 +1,6 @@
 # Starbase curated Starship batch
 
-This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0's batch ran them one at a time on one Mac; the same scripts also run on a Linux workstation, several Starships at a time (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Step 0) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
+This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the EBC workstation, four at a time (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Step 0) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
 
 A Starship that fails is recorded with its reason, and the batch moves on to the next one. Failures are revisited by hand at the end.
 
@@ -66,7 +66,21 @@ Leaving DeepTMHMM2 out has three consequences, as the pipeline's own rules apply
 
 ## Environment
 
-This release was prepared on the Mac below; its full record is in `ENVIRONMENT-macos-arm64.md`. The Linux workstation's record is `ENVIRONMENT-linux-x86_64.md`.
+v0.2.0 (linux-x86_64) was set up on the Linux workstation below, where the batch runs; its full record, written there by `run_batch.sh --environment` on 2026-11-04 at commit 8a49cc30, is `ENVIRONMENT-linux-x86_64.md`.
+
+| Item | Value |
+| --- | --- |
+| Machine | The EBC workstation, a server shared with other users, used without root |
+| Operating system | Ubuntu 22.04.5 LTS, Linux 5.15.0-181, glibc 2.35 |
+| CPU | 2 Intel Xeon Gold 6126 at 2.60 GHz: 2 sockets x 12 cores x 2 threads, 48 logical CPUs, AVX-512 |
+| Memory | 503 GiB |
+| Container engine | None: InterProScan's member tools run natively (T656) |
+| Conda | conda 26.9.4 (Miniforge, installed under the work disk by `scripts/linux_host/install_miniforge.sh`); 37 FunSuite conda environments: the root `funsuite-bgc-np` and one for each tool |
+| FunSuite-BGC-NP | v0.2.0 |
+
+The batch uses 32 of the 48 threads: four Starships at a time, eight threads each. Home and `/tmp` are on a full disk there, so `scripts/linux_host/funsuite-host.sh` puts every cache and temporary file on the work disk (`docs/linux_host.md`). SignalP 6 and DeepLoc 2.1 are the user's licensed copies, installed from the Mac's.
+
+v0.1.0 (macos-arm64) was prepared on the Mac below; its full record is `ENVIRONMENT-macos-arm64.md`.
 
 | Item | Value |
 | --- | --- |

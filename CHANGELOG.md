@@ -4,6 +4,10 @@ All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-04 (linux-x86_64)
+
+Set up and tested on the EBC workstation: Ubuntu 22.04.5 LTS, glibc 2.35, two Intel Xeon Gold 6126 (48 logical CPUs, AVX-512), 503 GiB, without root and with no container engine (InterProScan's member tools run natively). The record is `scripts/starbase_batch/ENVIRONMENT-linux-x86_64.md`, written there at commit 8a49cc30; this release adds to that commit only its version, the record and this entry. It reruns the 368 curated Starbase Starships there, four at a time, with DeepTMHMM2 left out as in v0.1.0.
+
 ### Setup
 
 - **InterProScan 6 runs without containers on Linux x86_64 (T656).** `funsuite setup` installs the member tools of InterProScan 6.0.3.0 natively by default on Linux x86_64, with no Docker, Podman or Apptainer, at the versions of upstream's own Dockerfiles:
