@@ -33,6 +33,7 @@ from .mibig_blast import MibigBlastAdapter
 from .miniprot import MiniprotAdapter
 from .npclassifier import NPClassifierAdapter
 from .paras import ParasAdapter
+from .phibase import PhibaseAdapter
 from .refhits import RefHitsAdapter
 from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
@@ -69,6 +70,7 @@ __all__ = [
     "MibigBlastAdapter",
     "NPClassifierAdapter",
     "ParasAdapter",
+    "PhibaseAdapter",
     "RefHitsAdapter",
     "StarfishAdapter",
     "TcdbAdapter",

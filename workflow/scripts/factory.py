@@ -43,6 +43,7 @@ try:
         MiniprotAdapter,
         NPClassifierAdapter,
         ParasAdapter,
+        PhibaseAdapter,
         RefHitsAdapter,
         SmipsAdapter,
         StarfishAdapter,
@@ -105,6 +106,7 @@ except (ImportError, ValueError):
         MiniprotAdapter,
         NPClassifierAdapter,
         ParasAdapter,
+        PhibaseAdapter,
         RefHitsAdapter,
         SmipsAdapter,
         StarfishAdapter,
@@ -239,6 +241,10 @@ class ToolAdapterFactory:
         # builds, on a sample's BGC proteins or a protein FASTA. Standalone: the bgc_annotate rule runs the same search as
         # its tcdb annotator.
         "tcdb": TcdbAdapter,
+        # PHI-base (T679): `funsuite phibase`, DIAMOND (funsuite-mibig-blast) against the plant-host and animal-host partitions of PHI-base 4.19 `funsuite
+        # setup --tools phibase` builds, on a sample's BGC proteins or a protein FASTA: a virulence phenotype, never a function. Standalone: the bgc_annotate
+        # rule runs the same search as its phibase annotator.
+        "phibase": PhibaseAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it

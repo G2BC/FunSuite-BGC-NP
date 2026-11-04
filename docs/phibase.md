@@ -1,15 +1,15 @@
 # PHI-base 4.19: the pathogen-host interaction database FunSuite installs (T678)
 
-The asset half of the virulence submodule (board decision 79; `effector_review.md` §5.1 and §11.4 of the pack of 2026-11-04). **This card only installs and
-verifies the asset.** The DIAMOND search and the annotator that turns a hit into a `phi_hit` row are T679; until then no step lists `phibase` in its
-pre-flight (`required_tools_for_step` is unchanged) and nothing reads the database. Code: `src/funsuite_bgc_np/phibase_db.py`. Tests:
-`tests/test_setup_phibase.py` (fixtures in `tests/fixtures/phibase/`).
+The asset half of the virulence submodule (board decision 79; `effector_review.md` §5.1 and §11.4 of the pack of 2026-11-04). **T678 installs and verifies the asset; the
+DIAMOND search and the annotator that turns a hit into a `phi_hit` row are T679's** (`bgc_annotate/phibase.py`, `docs/bgc_annotate.md` §32.7, `docs/data_dictionary.md` §8.J4;
+the standalone `funsuite phibase`, §8 below): `phibase` and `taxdump` are in the pre-flight of BGC Annotate since T679. Code: `src/funsuite_bgc_np/phibase_db.py`. Tests:
+`tests/test_setup_phibase.py` (fixtures in `tests/fixtures/phibase/`) and `tests/test_annotation_phibase.py`.
 
 PHI-base (https://www.phi-base.org/; Urban et al. 2025, *Nucleic Acids Res.* 53(D1):D826-D838, doi:10.1093/nar/gkae1084; earlier doi:10.1093/nar/gkz904 and
 doi:10.1093/nar/gkab1037) catalogues genes whose mutation changed the outcome of a pathogen-host interaction. A record says that a pathogen gene was
 deleted or mutated and that the pathogen's virulence was `reduced`, `lost` (loss of pathogenicity), `increased`, or `unaffected` (a **tested negative**),
 on which host and on what experimental evidence. It is the phenotype of a mutant, not a molecular function: it is searched by its own annotator and
-never through `reference_homology` (T679).
+never through `reference_homology` (T679's `phibase` annotator).
 
 ## 1. Commands
 
@@ -180,3 +180,18 @@ none recorded 2.
 * The pathogen and host groups depend on the NCBI Taxonomy snapshot (`taxdmp_2026-10-01`); the build records its sha256 and the pre-flight refuses an
   installation made from another.
 * PHI-base 5 (`ensembl/phibase5_interactions_export.csv`, 2,396 rows) is two orders of magnitude smaller than PHI-base 4 today; follow 5.x when it grows.
+
+## 8. The search (T679)
+
+```bash
+funsuite phibase results/NC_007199.1 --host-context both --cpus 4          # a sample's BGC proteins -> results/NC_007199.1/phibase/
+funsuite phibase --fasta proteins.faa -o out/ --host-context plant --organism "Fusarium graminearum" --cpus 2   # a protein FASTA, the genome named for the genus verdict
+funsuite bgc-annotate results/NC_007199.1 --host-context animal --annotators phibase   # the annotator alone, beside the others in a real run
+```
+
+One DIAMOND search (`--ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50`, `TOOL_DEFAULTS["phibase"]`) per partition the host
+context allows: `plant` the plant-host partition, `animal` the animal-host partition, `both` and `unknown` both. The whole-set database `phibase` is not searched, so the 79
+proteins whose hosts are neither plant nor animal (a fungus, an amoeba) are not found by it. A hit protein is read through `phibase.refs.tsv`: its interactions on the partition's
+host kingdom, grouped by phenotype class and by whether the pathogen is of the genome's genus, give one `phi_hit` row for each group (a claim), with PHI-base's record ids, species,
+hosts, evidence and PubMed ids kept in the row. A hit to a tested negative (`unaffected pathogenicity`) is a row of `polarity` `negative`, evidence against a virulence
+association. See `docs/bgc_annotate.md` §32.7 for the level rule and `docs/data_dictionary.md` §8.J4 for the row.

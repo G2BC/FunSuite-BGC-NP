@@ -428,7 +428,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `resistance_candidate` | T288 | genomic_context | FunARTS (opt-in). **Retired** by T689 in vocabulary 1.24.0 (decision 79): FunARTS is not wrapped (§9.1), no annotator ever wrote this type, and `self_resistance_candidate` and `bgc_colocation` replace it; it stays in the vocabulary, retired, so its card is not lost (it had no annotator, so the contract could never validate a row of it and no report holds one) |
 | `promoter_motif_hit`, `tf_motif` (**BGC**) | T289 | genomic_context | MEME 4.11.2 / JASPAR 2026 fungi (opt-in) |
 | `coevolution_group` | T290 | genomic_context | FunOrder (opt-in) |
-| `phi_hit` | T679 | sequence_similarity | **Declared in 1.24.0 (T677), written by `phibase` when T679 builds it.** A DIAMOND hit to a PHI-base 4.19 entry, in the host-track partition(s) `host_context` allows: it transfers a virulence **phenotype** (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; E1 is not claimed at first release (§32) |
+| `phi_hit` | T679 | sequence_similarity | **Declared in 1.24.0 (T677), written by `phibase` (T679, built).** One row per claim of a DIAMOND hit to a PHI-base 4.19 protein, in the host-track partition(s) `host_context` allows: it transfers a virulence **phenotype** (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; E2 to E4, E1 is not claimed at first release (§32.7) |
 | `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` when T680 builds it.** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
 | `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` when T682 builds it.** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B); never a role |
 | `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` when T683 builds it.** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give; never a role |
@@ -1203,7 +1203,7 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
 | `ec_predictor_hitec` | T471 | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
 | `contp` | T540 | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence, flagged for decision 13) |
-| `phibase` | T679 | **Declared by T677 + T689 (vocabulary 1.24.0), not built yet; T679 builds it.** DIAMOND against the pinned PHI-base 4.19 host-track partitions (setup asset T678): a `phi_hit` row transfers a virulence phenotype, never a function (§32) |
+| `phibase` | T679 | DIAMOND against the host-track partitions (plant-host, animal-host) of PHI-base 4.19 (setup asset T678, tool `phibase`; `host_context` chooses the partition, `both` and `unknown` search both) on the scope's proteins: one `phi_hit` row per claim of each hit, transferring a virulence phenotype of a mutant, never a function; informs no role, class, EC or level (§32.7) |
 | `virulence_families` | T680 | **Declared, not built yet; T680 builds it.** Curated effector- and virulence-associated Pfam / InterPro / MEROPS families read from the `domain` and `peptidase_family` rows the pipeline already writes: a `virulence_family` row; no new scan (§32) |
 | `effector_predict` | T682 | **Declared, not built yet; T682 builds it.** EffectorP 3.0, default but host-gated (`host_context` plant or both), E4 at most: an `effector_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
 | `funvfpred` | T683 | **Declared, not built yet; T683 builds it.** FunVFPred, default but host-gated (`host_context` animal or both), E5 until locally calibrated: a `virulence_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
@@ -6379,8 +6379,8 @@ never a novelty claim.
 
 ## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
 
-**Status: only the foundation is built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option. No virulence
-annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
+**Status: the foundation (T677), PHI-base's asset (T678) and the `phibase` annotator (T679, §32.7) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option. No other virulence
+annotator, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
 
 ### 32.1 Why a separate axis
 
@@ -6439,7 +6439,7 @@ which needs a table of hosts per Starship that does not exist yet.
 
 | Annotator (default) | Card | Feature type | Scope | Evidence class | Level rule |
 |---|---|---|---|---|---|
-| `phibase` | T679 | `phi_hit` | gene | sequence_similarity | E2-E4 by phenotype, identity, coverage and genus; **no E1 at first release**; a `tested_negative` row is evidence against |
+| `phibase` | T679 | `phi_hit` | gene | sequence_similarity | E2-E4 by phenotype, identity, coverage and genus; **no E1 at first release**; a `tested_negative` row is evidence against (built, §32.7) |
 | `virulence_families` | T680 | `virulence_family` | gene | sequence_model_match | E2 / E3 by class and secretion; `context_only` E5 |
 | `effector_predict` | T682 | `effector_prediction` | gene | ml_prediction | E4 at most (P3), rising only to T688's measured level |
 | `funvfpred` | T683 | `virulence_prediction` | gene | ml_prediction | E5 until locally calibrated, then T688's measured level at most |
@@ -6461,8 +6461,8 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | Card | Builds | State |
 |---|---|---|
 | T677 | decision, vocabulary 1.24.0, policies 1.34.0, `host_context` on every path, this section | **built** |
-| T678 | PHI-base 4.19 pinned at setup in two host-track partitions | not built |
-| T679 | the `phibase` annotator | not built |
+| T678 | PHI-base 4.19 pinned at setup in two host-track partitions (`docs/phibase.md`) | **built** |
+| T679 | the `phibase` annotator and `funsuite phibase` (§32.7) | **built** |
 | T680 | the `virulence_families` annotator and its curated family table | not built |
 | T681 | TargetP 2.0 as a licensed tool in the secretome, the secretion class as a gate on strength | not built |
 | T682 | the `effector_predict` annotator (EffectorP 3.0) | not built |
@@ -6472,6 +6472,63 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | not built |
 | T687 | the web virulence panel, the host-context banner, the wording of an absence | not built |
 | T688 | calibration and the release gate | not built |
+
+### 32.7 The `phibase` annotator (T679)
+
+`bgc_annotate/phibase.py`; default; required tools `phibase` (the PHI-base partitions and DIAMOND of `funsuite-mibig-blast`, `docs/phibase.md`) and `taxdump` (the pinned NCBI
+Taxonomy that gives each claim its genus verdict); `chunk_size` 500, every CPU a chunk; the standalone `funsuite phibase` (below).
+
+**1. A hit is a virulence phenotype, never a function.** PHI-base records that a pathogen gene was deleted or mutated and that the mutant's virulence was lost, reduced,
+increased or unchanged on a stated host. That is a phenotype of a mutant, so the annotator writes its own feature type, `phi_hit`, and **PHI-base is not a fifth database
+of `reference_homology`**: no `phi_hit` row feeds P1, a protein class, a reaction class, an EC number or a product name (no module that gives one reads the type; a test
+scans them), and `phi_hit` is in `never_informs_level` (decision 79, T677 D1), so a gene's role, class, EC and level are byte-identical with and without the rows (a test
+reconciles a gene with and without the rows the annotator wrote). T686 reads them for the gene's `virulence` block.
+
+**2. Which partition.** The host context of the run chooses (`host_context_of(context.options)`; §32.3): `plant` searches `phibase_plant` only, `animal` `phibase_animal`
+only, and `both` and `unknown` (the default: PHI-base is host-agnostic, only the classifier tools of the track are gated) both. One DIAMOND search per partition searched,
+`--ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 --subject-cover 50` (`TOOL_DEFAULTS["phibase"]`, T270's search), one tool run per
+partition (`DIAMOND (PHI-base plant-host partition)`, `... animal-host partition)`) with `db_version` the release tag `PHIbase_release_v4.19`; a partition a declared host
+leaves out is a tool run `not_requested` with `host_gate_reason`'s wording ("host context is plant; an animal-host PHI-base reference does not occur in this input"). The
+cache key holds the DIAMOND options and the partitions searched and what they were built from, **not** the host context itself: `both` and `unknown` share one cache, and
+a narrower context is a search of its partition only. A protein with interactions on both kingdoms (`host_dual`, 79) is in both partitions and each partition's row reads
+only the interactions of its own host kingdom; the 79 proteins whose hosts are neither plant nor animal (a fungus, an amoeba) are in the whole-set database only and are
+**not searched** (recorded limit). The whole-set database `phibase` is not searched.
+
+**3. One row per claim.** A PHI-base protein is a list of interactions. The annotator groups the interactions of a hit on the partition's host kingdom by phenotype class and by
+the genus verdict (`group_interactions`), so a row never mixes "loss of pathogenicity" with "unaffected pathogenicity" and its level, polarity and genus verdict are about all
+its interactions alike. The representative interaction (closest pathogen to the genome, then a Pezizomycotina, then PHI-base's record number) gives the card's scalar
+qualifiers (`phi_base_id`, `pathogen_species`, `pathogen_taxid`, `host_species`, `host_kingdom`, `phenotype`, `pubmed`); `interactions` lists every one. The qualifiers are in
+`docs/data_dictionary.md` §8.J4.
+
+**4. The level hint** (`level_hint`; `TOOL_DEFAULTS["bgc_annotate"]["phibase"]`, T270's thresholds, **provisional until T688**, which measures them separately for the plant and
+animal tracks and for within- and cross-genus transfer). Reconciliation (T686) may cap a hint, never raise it.
+
+| Level | Rule |
+|---|---|
+| `E2` | `loss of pathogenicity` or `effector (plant avirulence determinant)`, in a pathogen of the **genome's genus** (`same_genus` true), identity >= `e2_min_identity` 0.50 and both coverages >= `e2_min_coverage` 0.80 |
+| `E3` | the same two phenotypes otherwise (another genus, or the genome's genus below the E2 floors); `reduced virulence` and `increased virulence (hypervirulence)` at any distance; and a **tested negative** (`unaffected pathogenicity`), all at identity >= `e3_min_identity` 0.30, both coverages >= `e3_min_coverage` 0.50 (the search's own floor) and bit score >= `min_bitscore` (0: T270 has none) |
+| `E4` | an alignment below those floors, and every phenotype that is no virulence phenotype (`lethal`, `chemistry target: ...`, `enhanced antagonism`, none recorded): a row with `polarity` `none` and `virulence_phenotype` false that makes no virulence claim and that a reader counts nothing of |
+| `E1` | **not claimed at first release.** An E1 is a characterized reference whose *function* is experimentally shown (§5); a knock-out phenotype shows a contribution to virulence, a different claim. Whether a within-genus `loss of pathogenicity` transfer earns E1 on the virulence axis is a measurement T688 makes, and a policy bump then applies |
+
+A **tested negative** (`unaffected pathogenicity`, 5,851 interactions in the release) is evidence AGAINST a virulence association, not a missing signal: its row has `polarity`
+`negative` and `tested_negative` true, is E3 at most (E4 under the floors) and is never a positive vote; reconciliation reports it in the gene's summary (T686:
+`conflicts_with_tested_negative`). Hits to bacterial and other non-fungal pathogens are rows like the others, with `pathogen_group` recorded and `same_genus` false: any
+cap by pathogen group is T688's measurement.
+
+**5. The genus verdict** is the genome's genus against the pathogen's in the pinned NCBI Taxonomy (`taxon_relation.py`, T437; the genome's taxon is the consolidated report's,
+`AnnotatorContext.sample_taxon`), `null` when the genome records no taxon or a taxon does not resolve (`same_genus_basis` says which), and a `null` is read as another genus: **E2
+needs a verdict of true**. The standalone command on a `--fasta` takes `--organism` or `--tax-id` for the genome.
+
+**6. The reading key.** The floors, the phenotype table, the rows version, the vocabulary version, the sha256 of the references and the genome's taxon with the taxonomy and
+rules are the reading key (`reading_parameters`; `Phibase.reread` reads the kept `raw/phibase/<chunk>/diamond_<database>.tsv` again), so a new floor re-reads every cached chunk
+and runs DIAMOND on nothing (a test counts the searches).
+
+**7. `funsuite phibase`** (the standalone search; `<sample>/phibase/` or `--output`, `--fasta`, `--host-context`, `--organism`, `--tax-id`, `--cpus`, `--timeout-min`,
+`timeouts.phibase`; the Snakemake adapter `PhibaseAdapter` wraps it): `phibase.tsv` (one line per claim), `phibase.json` (the options, the partitions searched and not, the
+thresholds, the genome's taxon, the level counts) and DIAMOND's tables (`raw/`).
+
+**Not done here (lane cards).** The gene's `virulence` block and P19 (T686), the web panel (T687), the calibration of the floors (T688), the PHI-base records with only a GenBank
+or EMBL protein id (T700).
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 

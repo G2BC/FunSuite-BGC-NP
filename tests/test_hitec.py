@@ -797,12 +797,12 @@ class TestTheWorkflow:
     def test_the_default_list_holds_it_and_the_off_switch_removes_it(self):
         assert ANNOTATOR in self._common({})["BGC_ANNOTATE_DEFAULT_ANNOTATORS"]
         listed = self._common({})["_bgc_annotate_annotators"]()
-        assert listed[-3:] == [ANNOTATOR, "contp", "curated_match"]  # T540: contp is registered after it, T600: curated_match after contp
+        assert listed[-4:] == [ANNOTATOR, "contp", "phibase", "curated_match"]  # T540: contp is registered after it, T679: phibase after contp, T600: curated_match after phibase
         for off in (False, "false", "No", "off", "0"):
             names = self._common({"bgc_annotate": {"hitec": {"enabled": off}}})["_bgc_annotate_annotators"]()
             assert ANNOTATOR not in names and names == [n for n in listed if n != ANNOTATOR], off
         for on in (True, "true", None, "yes"):
-            assert self._common({"bgc_annotate": {"hitec": {"enabled": on}}})["_bgc_annotate_annotators"]()[-3] == ANNOTATOR, on
+            assert self._common({"bgc_annotate": {"hitec": {"enabled": on}}})["_bgc_annotate_annotators"]()[-4] == ANNOTATOR, on
 
     def test_naming_it_while_it_is_switched_off_stops_the_parse(self):
         from test_annotation_runner import _WorkflowError

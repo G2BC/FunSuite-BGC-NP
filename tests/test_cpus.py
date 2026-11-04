@@ -185,6 +185,7 @@ CPU_COMMANDS = {
     "contp": "cpus",
     "merops": "cpus",
     "tcdb": "cpus",
+    "phibase": "cpus",
 }
 
 
@@ -435,6 +436,7 @@ class TestAdaptersAndStrategies:
         "contp": ({}, "--cpus"),
         "merops": ({}, "--cpus"),
         "tcdb": ({}, "--cpus"),
+        "phibase": ({}, "--cpus"),
         "geneml": ({}, "--cpus"),
         "tiberius": ({}, "--cpus"),
         "vipsania": ({}, "--cpus"),

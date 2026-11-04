@@ -164,6 +164,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "p450",
                         "ec_predictor_hitec",
                         "contp",
+                        "phibase",
                         "curated_match",
                     ],
                 )

@@ -110,7 +110,9 @@ containers:
 # it off), `contp` (T540, the user's answers of 2026-10-29: ConTP 1.0.0, under a NON-COMMERCIAL licence (NOTICE), on the same proteins: the
 # nearest TC prototype and the substrates of each, a vote of the role transport when the protein lies within 0.55 of a prototype (a FunSuite
 # rule, provisional); it never sets a level; it needs no BGC Mining tool, the env, the files and ESM-2 650M `funsuite setup --tools contp`
-# installs; `bgc_annotate.contp.enabled: false` below turns it off) and `curated_match` (T600, board decision 68: what a BGC's match to a curated reference may claim, S1 `same_cluster`
+# installs; `bgc_annotate.contp.enabled: false` below turns it off), `phibase` (T679, board decision 79: DIAMOND against the plant-host and animal-host partitions of PHI-base 4.19 on the
+# same proteins, chosen by `bgc_annotate.host_context` below: a `phi_hit` row transfers a virulence phenotype of a mutant, never a function, and informs no role or level; it needs no BGC
+# Mining tool and the database `funsuite setup --tools phibase` builds) and `curated_match` (T600, board decision 68: what a BGC's match to a curated reference may claim, S1 `same_cluster`
 # to S4 `weak`, one consolidated record per locus of MIBiG 5.0rc1 and FunBGCs, from the BGC rows of `reference_homology` and `context_ingest` and the tables
 # `funsuite setup --tools curated_bgc` installs; it runs no tool and has no switch: name the annotators here to leave it out); card T279 adds reconciliation. The opt-in `cupp` (T339:
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
@@ -156,6 +158,7 @@ tools:
     - "p450"
     - "ec_predictor_hitec"
     - "contp"
+    - "phibase"
     - "curated_match"
   chemical_structure:
     - "chemical_structure"
@@ -215,6 +218,7 @@ timeouts:
   cupp: 1440 # standalone `funsuite cupp` (CUPP 4.0.0 with its 2023.1 library, T339); inside `funsuite bgc-annotate` (the opt-in cupp annotator) it runs under bgc_annotate
   merops: 1440 # standalone `funsuite merops` (DIAMOND against the MEROPS units, T273); inside `funsuite bgc-annotate` (the merops annotator) it runs under bgc_annotate
   tcdb: 1440 # standalone `funsuite tcdb` (DIAMOND against the TCDB proteins, T274); inside `funsuite bgc-annotate` (the tcdb annotator) it runs under bgc_annotate
+  phibase: 1440 # standalone `funsuite phibase` (DIAMOND against the PHI-base host-track partitions, T679); inside `funsuite bgc-annotate` (the phibase annotator) it runs under bgc_annotate
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
   gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Step 0, opt-in; T549, the rule `gene_prediction`, T552)
   geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2, T549)

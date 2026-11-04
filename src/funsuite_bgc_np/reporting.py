@@ -490,6 +490,10 @@ def resolve_log_root(
     return Path("logs")
 
 
+#: The longest tool name a log file carries (``tool_NN_<name>.log``); 255 bytes is the file-system limit, and the run directory's own path is not counted in it.
+LOG_NAME_MAX_CHARS = 120
+
+
 class PipelineReporter:
     """Report pipeline status without flooding the terminal with tool output."""
 
@@ -589,6 +593,9 @@ class PipelineReporter:
         while "__" in clean_name:
             clean_name = clean_name.replace("__", "_")
         clean_name = clean_name.strip("_")
+        # A file name is at most 255 bytes (macOS, most Linux file systems): the label of BGC Annotate's runner lists every annotator, and with the
+        # 17th default annotator (T680) the name of its log was 261 characters and the step stopped with ENAMETOOLONG. The tool number keeps names apart.
+        clean_name = clean_name[:LOG_NAME_MAX_CHARS].rstrip("_")
 
         # Each step logs in a directory named after its id (``run-*/chemical_structure/tool_NN_<tool>.log``, T252).
         step_folder = self.run_dir if step is None else self.run_dir / pipeline_step(step).id

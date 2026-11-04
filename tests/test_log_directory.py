@@ -97,6 +97,7 @@ ROWS: dict[str, Row] = {
     "contp": (["{tmp}/results/S1"], _under("results", "S1")),
     "merops": (["{tmp}/results/S1"], _under("results", "S1")),
     "tcdb": (["{tmp}/results/S1"], _under("results", "S1")),
+    "phibase": (["{tmp}/results/S1"], _under("results", "S1")),
     # nothing to be beside: the current directory (setup, bootstrap-*) or each web job's own sample (view)
     "bootstrap-fbgm": ([], lambda tmp: None),
     "bootstrap-icsbgc": ([], lambda tmp: None),

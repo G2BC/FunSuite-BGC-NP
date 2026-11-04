@@ -254,6 +254,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Upstream's multi-label rule for the substrate head (script/predict.py, the paper's supplement: "softmax >= 0.034 with an argmax
         # fallback"): a substrate is listed when its probability under softmax(-distance) is at least this value, the top one otherwise.
         "contp_substrate_min_probability": 0.034,
+        # The PHI-base annotator (T679, board decision 79; spec docs/bgc_annotate.md §32): the floors of a `phi_hit` row's level hint, STARTING AT T270's
+        # `ref_hit` values and PROVISIONAL until T688 measures them separately for the plant and animal tracks and for within- and cross-genus transfer.
+        # E2 needs a strong phenotype (loss of pathogenicity, effector) in a pathogen of the genome's genus at `e2_min_identity` with both coverages >=
+        # `e2_min_coverage` (T270's E1 floors); E3 is every other claim at `e3_min_identity` (T270's E3 floor) with both coverages >= `e3_min_coverage` (the
+        # search's own --query-cover/--subject-cover 0.50, so a lower value changes nothing) and a bit score >= `min_bitscore` (0: T270 has no bit score floor);
+        # E4 is below them. No row is E1 at first release. These decide only how DIAMOND's kept tables are read (the reading key), so a new value re-reads the
+        # cached chunks and runs no search.
+        "phibase": {
+            "e2_min_identity": 0.50,
+            "e2_min_coverage": 0.80,
+            "e3_min_identity": 0.30,
+            "e3_min_coverage": 0.50,
+            "min_bitscore": 0.0,
+        },
         # KO support (T493, decisions 58 and 59, spec §6.2 P4 and §27.9): an eggNOG-mapper KEGG ortholog is supported by a KofamScan row of
         # the same KO whose score is at least this fraction of the KO's own threshold (an assigned row is at 1.0 or more; the R. edulis
         # audit's F20: under one half it is no support). Read by reconciliation (the specificity-flagged, unsupported KOs inform no
@@ -598,6 +612,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "max_target_seqs": 10,
         "max_hsps": 1,
     },
+    # BGC Annotate's PHI-base annotator (T679, spec docs/bgc_annotate.md §32): the DIAMOND options of every search of a host-track partition of PHI-base 4.19,
+    # a constant of the code (see FIXED_SECTIONS), T270's characterized-reference search: `diamond blastp --ultra-sensitive --evalue 1e-5 --max-target-seqs 25
+    # --max-hsps 1 --query-cover 50 --subject-cover 50` (query_cover and subject_cover are percentages). The floors of the level hint are in `bgc_annotate` above.
+    "phibase": {
+        "sensitivity": "ultra-sensitive",
+        "evalue": 1e-5,
+        "max_target_seqs": 25,
+        "max_hsps": 1,
+        "query_cover": 50,
+        "subject_cover": 50,
+    },
     # The curated BGC reference tables of `funsuite setup --tools curated_bgc` (T596, board decision 68, `docs/data_dictionary.md` section 15), a constant of
     # the code (see FIXED_SECTIONS): the crosswalk between FunBGCs entries and MIBiG entries. A FunBGCs protein is searched with DIAMOND against the MIBiG
     # proteins (every hit: `--max-target-seqs 0`) and a hit counts at `crosswalk_min_identity` percent identity or more with both coverages
@@ -929,6 +954,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "contp",
         "merops",
         "tcdb",
+        "phibase",
         "curated_bgc",
         "curated_match",
         "curated_join",
@@ -1020,6 +1046,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite tcdb` (T274): DIAMOND against the TCDB proteins on a sample's BGC proteins or a FASTA; inside `funsuite
     # bgc-annotate` (the tcdb annotator) it runs under bgc_annotate.
     "tcdb": 1440,
+    # `funsuite phibase` (T679): DIAMOND against the PHI-base host-track partitions on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the
+    # phibase annotator) it runs under bgc_annotate.
+    "phibase": 1440,
     # Step 0, Gene Prediction (T549, board decision 65): `gene_prediction` bounds each predictor run of `funsuite gene-prediction`
     # (geneML 14 s on a 60 kb fragment here, 23 s on 6 kb: the limit is a hang guard); `geneml` and `tiberius` bound the standalone `funsuite geneml` and `funsuite tiberius` (Tiberius takes 10-40 s on 6-60 kb here).
     "gene_prediction": 1440,

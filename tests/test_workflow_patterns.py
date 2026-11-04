@@ -2727,6 +2727,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "p450",
             "ec_predictor_hitec",
             "contp",
+            "phibase",
         ]
         self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
         self.assertIn("interproscan", seen)
@@ -4292,6 +4293,7 @@ _TIMEOUT_COMMANDS = {
     "contp": "contp",
     "merops": "merops",
     "tcdb": "tcdb",
+    "phibase": "phibase",
     "gene-prediction": "gene_prediction",
     "geneml": "geneml",
     "tiberius": "tiberius",
@@ -4331,6 +4333,7 @@ _TIMEOUT_ADAPTERS = {
     "contp": ({}, "contp"),
     "merops": ({}, "merops"),
     "tcdb": ({}, "tcdb"),
+    "phibase": ({}, "phibase"),
     "geneml": ({}, "geneml"),
     "tiberius": ({}, "tiberius"),
     "vipsania": ({}, "vipsania"),

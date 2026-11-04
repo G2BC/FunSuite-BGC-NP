@@ -699,11 +699,13 @@ class TestSetupWiring:
         plan = [s.tool for s in setup_plan(["phibase"])]
         assert plan.index("taxdump") < plan.index("phibase")
 
-    def test_no_annotator_reads_it_yet(self) -> None:
-        # T679 adds the annotator and, with it, the tool to the pre-flight of BGC Annotate
+    def test_the_phibase_annotator_reads_it_so_the_pre_flight_of_bgc_annotate_verifies_it(self) -> None:
+        # T679 built the annotator and, with it, the tool is in the pre-flight of BGC Annotate (and the taxonomy that gives its genus verdicts)
         from funsuite_bgc_np.pipeline_steps import BGC_ANNOTATE
 
-        assert "phibase" not in required_tools_for_step(BGC_ANNOTATE)
+        tools = required_tools_for_step(BGC_ANNOTATE)
+        assert "phibase" in tools and "taxdump" in tools
+        assert "phibase" not in required_tools_for_step(BGC_ANNOTATE, annotators=["antismash_harvest"])
 
     def test_the_asset_root_is_resolved_by_the_one_helper(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.delenv("FUNSUITE_PHIBASE_DIR", raising=False)
