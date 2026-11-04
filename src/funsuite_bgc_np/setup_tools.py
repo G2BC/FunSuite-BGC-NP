@@ -331,7 +331,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # neither has a Snakemake rule env of its own any more (the rules `interproscan` and `smips_mining` went with T316).
     # Without containers (T656, Linux x86_64: the default there): the member tools of upstream's Dockerfiles are conda environments, created by phase 1 only for a native
     # install (`--interproscan-engine`); SignalP 6's runtime is a helper of the licensed `signalp6` step, created only when that copy is installed.
-    SetupStep("interproscan", after=("signalp6", "phobius"), helpers=("smips", "interproscan_native")),
+    SetupStep("interproscan", after=("signalp6", "phobius"), helpers=("smips", "interproscan_native", "interproscan_deeptmhmm2")),
     SetupStep("smips", requires=("interproscan",), helpers=("smips",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
@@ -2536,12 +2536,6 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
 }
 
 
-def _interproscan_install_is_native() -> bool:
-    """Whether the InterProScan install on this host is a native one (``execution: native`` in its record, card T656)."""
-    install = find_interproscan()
-    return install is not None and install_execution(interproscan_install_record(install)) == EXECUTION_NATIVE
-
-
 def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) -> dict[str, Any]:
     """``check_tool_health`` of ``step`` where the tool runs.
 
@@ -2561,11 +2555,7 @@ def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) 
         return status
     if step.env is not None and not running_in(TOOL_ENVS[step.env]):
         return check_tool_health_in_env(step.tool, TOOL_ENVS[step.env])
-    if step.tool == "interproscan" and _interproscan_install_is_native():
-        # A native install has no DeepTMHMM2 (card T657): its check is that of the run without it, which the pre-flight of a run WITH it refuses.
-        health = check_tool_health(step.tool, deeptmhmm2=False)
-    else:
-        health = check_tool_health(step.tool)
+    health = check_tool_health(step.tool)
     if health.get("ready"):
         # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293; the Step 0 predictors' models, T548).
         deep = deep_licensed_problems(step.tool) if step.licensed else DEEP_SHA256_CHECKS.get(step.tool, lambda: [])()

@@ -216,6 +216,7 @@ def test_tool_envs_match_their_specs() -> None:
         "evm",
         "interproscan_native",
         "interproscan_signalp",
+        "interproscan_deeptmhmm2",
         "deeploc2",
         "starfish_toolkit",
         "chamois",
@@ -419,14 +420,15 @@ def test_a_subset_creates_only_its_envs_and_rule_envs(phases) -> None:
 
 def test_a_native_interproscan_install_creates_its_environments_and_a_container_one_does_not(phases, monkeypatch: pytest.MonkeyPatch) -> None:
     """T656: the member tools of InterProScan without containers are conda environments, created by phase 1 only for a native install
-    (`CondaEnvSpec.native_only`); SignalP's runtime only when the user's SignalP copy is installed."""
+    (`CondaEnvSpec.native_only`); SignalP's runtime only when the user's SignalP copy is installed; DeepTMHMM2's (T657) always, it is no licensed tool."""
     calls, mocks = phases
     mocks.resolve_install_engine.return_value = ("native", None)
     assert setup_all_tools(tools=["interproscan"], interproscan_engine="native").ok
-    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "smips"]
+    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "interproscan_deeptmhmm2", "smips"]
     assert [t for k, t in calls if k == "install"] == ["interproscan"]
     assert mocks.store.call_args.args[0] == {
         "FUNSUITE_INTERPROSCAN_NATIVE_ENV": "/envs/funsuite-interproscan-native",
+        "FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV": "/envs/funsuite-interproscan-deeptmhmm2",
         "FUNSUITE_SMIPS_ENV": "/envs/funsuite-smips",
     }
     assert mocks.bootstrap_tool.call_args.kwargs["interproscan_engine"] == "native"
@@ -436,7 +438,7 @@ def test_a_native_interproscan_install_creates_its_environments_and_a_container_
         monkeypatch.delenv(spec.variable or "FUNSUITE_UNUSED", raising=False)
     with patch("funsuite_bgc_np.setup_tools.licensed_member_settings", return_value={"SignalP-Euk": {}}):
         assert setup_all_tools(tools=["interproscan"]).ok
-    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "interproscan_signalp", "smips"]
+    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "interproscan_signalp", "interproscan_deeptmhmm2", "smips"]
     # a container install creates neither
     calls.clear()
     for spec in TOOL_ENVS.values():

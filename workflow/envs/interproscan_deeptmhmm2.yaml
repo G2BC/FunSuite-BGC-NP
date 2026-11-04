@@ -1,0 +1,40 @@
+# The runtime of DeepTMHMM2 for InterProScan 6.0.3.0 WITHOUT containers (T657, the user's decisions of 2026-11-02 and 2026-11-04: "no containers. interpro is
+# linux native" and a transmembrane source on Linux for the next release). Linux x86_64 only, like interproscan_native.yaml. InterProScan 6 runs DeepTMHMM2 in the
+# image interpro/deeptmhmm2:0.1.0-ffccb76 (pipeline/modules/deeptmhmm2/Dockerfile at tag 6.0.3.0: python:3.12-slim, torch 2.10.0 from the cu128 index, the
+# fork matthiasblum/DeepTMHMM2 branch add-threads-option at commit ffccb760dbfd25af978cf3ee0b4955b9f590d9b6 pip-installed, its checkpoints moved to /opt/deeptmhmm2 and
+# ESM-2 650M in TORCH_HOME=/opt/torch); the process runs `dtm2 --model-dir /opt/deeptmhmm2 --device cpu --threads N --simplify-io <fasta> outdir`. This environment is the
+# same software: the package at that commit (the authors' repository fteufel/DeepTMHMM2 holds it too: the pull request that merged the branch), its ten checkpoints
+# and ESM-2 650M, every file pinned by size and sha256 by interproscan_deeptmhmm2.post-deploy.sh, and a FunSuite `dtm2` launcher that maps the image's /opt/deeptmhmm2 to
+# the installed checkpoints. The run's Nextflow config puts this environment's bin/ first on the PATH of the DeepTMHMM2 processes only (a `beforeScript`), reached
+# through FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV (the prefix).
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools interproscan` creates it for a native install (the default on Linux x86_64;
+# `--interproscan-engine`), runs interproscan_deeptmhmm2.post-deploy.sh inside it (about 2.7 GB of downloads, mostly ESM-2) and stores the variable. By hand:
+#   conda env create -f workflow/envs/interproscan_deeptmhmm2.yaml
+#   conda run -n funsuite-interproscan-deeptmhmm2 sh workflow/envs/interproscan_deeptmhmm2.post-deploy.sh
+#   export FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV="$(conda env list | awk '$1=="funsuite-interproscan-deeptmhmm2"{print $NF}')"
+#
+# Why these pins (src/funsuite_bgc_np/interproscan_native.py DEEPTMHMM2_PACKAGES is the table, tests/test_interproscan_native.py keeps this file equal to it):
+# - the package declares exact requirements (torch==2.10.0, biopython==1.86, fair-esm==2.0.0, tqdm==4.67.2, pandas==3.0.0, lightning==2.6.1, matplotlib==3.10.8,
+#   omegaconf==2.3.0), which `pip check` in the post-deploy script verifies against this environment; numpy, pytorch-lightning and torchmetrics are the versions pip
+#   resolved in the image (numpy 2.5.3, pytorch-lightning 2.6.6, torchmetrics 1.9.0).
+# - pytorch 2.10.0 is conda-forge's CPU build (the image's wheel is the cu128 build, run with --device cpu); Python 3.12 is the image's python:3.12-slim line.
+# - fair-esm 2.0.0 comes from PyPI (the wheel, hash-checked by the post-deploy script): conda-forge's fair-esm needs torch-scatter (measured 2026-10-19, T293).
+# - setuptools, wheel and pip install the package without build isolation, so nothing else is fetched at build time.
+name: funsuite-interproscan-deeptmhmm2
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pytorch=2.10.0=cpu*
+  - numpy=2.5.3
+  - pandas=3.0.0
+  - biopython=1.86
+  - lightning=2.6.1
+  - pytorch-lightning=2.6.6
+  - torchmetrics=1.9.0
+  - matplotlib-base=3.10.8
+  - omegaconf=2.3.0
+  - tqdm=4.67.2
+  - pip
+  - setuptools
+  - wheel

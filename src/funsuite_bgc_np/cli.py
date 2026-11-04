@@ -3539,8 +3539,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="{" + ",".join(INTERPROSCAN_ENGINE_CHOICES) + "}",
         help=(
             "How the member tools of InterProScan 6 are installed (tool 'interproscan', T656). 'native': conda environments, no containers (Linux x86_64 "
-            "only: refused elsewhere; the user's decision of 2026-11-02 for a host with no usable container engine; DeepTMHMM2 is not installed natively, "
-            "card T657, so run BGC Annotate with --no-deeptmhmm2). 'docker', 'podman', 'apptainer' or 'singularity': the pinned images, pulled with that "
+            "only: refused elsewhere; the user's decision of 2026-11-02 for a host with no usable container engine; DeepTMHMM2 gets its own conda "
+            "environment, card T657: python 3.12, torch 2.10.0, the package, its checkpoints and ESM-2 650M, about 2.7 GB of downloads). 'docker', 'podman', 'apptainer' or 'singularity': the pinned images, pulled with that "
             "engine (it must answer). 'auto' (the default): what an existing install says; otherwise native on Linux x86_64 and the first usable "
             "container engine elsewhere. The choice is recorded in funsuite_install.json (execution) and choosing another reinstalls the member tools "
             "(the pipeline and the data are kept). Cannot be combined with --check-only."

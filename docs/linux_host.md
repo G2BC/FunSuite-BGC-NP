@@ -24,7 +24,7 @@ Measured: `third_party/` and torch's cache on the development Mac (the same down
 | pip's cache (the CUDA wheels of `funsuite-maspr`) | `<work root>/cache/pip` | 4 GB (`pip cache purge`) |
 | NCBI cache, FunSuite's caches | `<work root>/cache/funsuite` | 2 GB |
 
-So **about 220 GB at the peak and 180 GB after the two cleanings**, and the results of the batch come on top.
+So **about 220 GB at the peak and 180 GB after the two cleanings**, and the results of the batch come on top. The environments of a native InterProScan install (T656, T657) are counted apart: `funsuite-interproscan-native` 2.5 GB and `funsuite-interproscan-deeptmhmm2` 4.2 GB (measured 2026-11-04; 2.5 GB of it is that environment's own copy of ESM-2 650M, section 4.6), plus about 1 GB of conda packages in the cache.
 
 ## 3. What is different on Linux
 
@@ -129,7 +129,7 @@ The file lives in the work root, outside the checkout: the `rsync` of section 4.
 
 ### 4.5 Phobius, the transmembrane source (T306, for the next release)
 
-A run with DeepTMHMM2 left out (`--no-deeptmhmm2`, which the native Linux route needs until card T657) has **no transmembrane source** unless Phobius is installed: `tm_count` is null, transport roles are withheld or flagged `tm_unchecked` and the secretion class is `topology_not_assessed` for every gene. Phobius 1.01 is your own licensed copy, run by InterProScan on the host without containers. Three facts of the native route, all checked by `funsuite setup --check-only`:
+A run with DeepTMHMM2 left out (`--no-deeptmhmm2`; v0.2.0's native route had to, card T657 gave it its runtime, section 4.6) has **no transmembrane source** unless Phobius is installed: `tm_count` is null, transport roles are withheld or flagged `tm_unchecked` and the secretion class is `topology_not_assessed` for every gene. Phobius 1.01 is your own licensed copy, run by InterProScan on the host without containers. Three facts of the native route, all checked by `funsuite setup --check-only`:
 
 - **`/usr/bin/perl` must be the full Perl.** `phobius.pl` starts `#!/usr/bin/perl -w` and loads `IPC::Open2`, `Fcntl`, `POSIX` and `FindBin`; a minimal Ubuntu 22.04 has the interpreter from `perl-base` and no `FindBin` (`Can't locate FindBin.pm`, measured). The conda Perl of `funsuite-interproscan-native` does not help: the shebang is fixed and FunSuite never edits your copy.
 - **The decoder is the 64-bit one.** InterProScan copies the `phobius/` directory into each task and rewrites the copy's `phobius.pl` to call `decodeanhmm.64bit`, a static x86-64 executable; the 32-bit `decodeanhmm` runs on no host without 32-bit libraries. The pre-flight starts the 64-bit decoder and reads its banner (`decodeanhmm 1.2211d`) because `phobius.pl` sends the decoder's errors to `/dev/null` and a decoder that cannot start ends as "Could not read provided fasta sequence".
@@ -147,7 +147,40 @@ funsuite setup --tools phobius,interproscan --licensed phobius --licensed-packag
 funsuite setup --check-only --tools phobius,interproscan --log-dir $W/logs     # phobius ready; interproscan ready (the native checks include Phobius's perl and decoder)
 ```
 
-### 4.6 Before the batch
+### 4.6 DeepTMHMM2, the other transmembrane source (T657, for the next release)
+
+DeepTMHMM2 is **free for academic use and no licensed tool** (decision 40, confirmed 2026-11-04): it is not on the list of section 4.3, needs no copy from you and is installed by default. `funsuite setup --tools interproscan` creates a third conda environment for a native install, `funsuite-interproscan-deeptmhmm2`, with the software of the image InterProScan runs it in: conda-forge's CPU PyTorch 2.10.0, the DeepTMHMM2 package at the image's commit, its ten checkpoints and ESM-2 650M, every file pinned by size and sha256 (`docs/bgc_annotate.md` section 12.13). What to know on this host:
+
+- **Disk and downloads.** About 3 GB are downloaded (0.4 GB of conda packages, 0.13 GB of the package and checkpoints from `raw.githubusercontent.com`, 2.6 GB of ESM-2 650M from `dl.fbaipublicfiles.com`; `check_host.sh` tests both servers) and the environment takes 4.2 GB, **2.5 GB of it its own copy of ESM-2 650M**: it does not read or change `$W/cache/torch` (the launcher points `TORCH_HOME` at the environment), so a second copy exists if ConTP is installed.
+- **Memory.** One DeepTMHMM2 task asks Nextflow for 8 GiB and peaked at 7.4 GB in the run T482 measured on the container route (natively, 5.6 GB for 13 proteins of 57 to 3,955 residues). The pre-flight reads what the process can use (the smaller of `MemTotal` and the lowest cgroup limit, for instance a systemd `MemoryMax`) and **refuses a host below 7,680 MiB**; the 503 GB of this host are far above it. A run holds about two such tasks at once (half of `--cpus` each), so a run in its DeepTMHMM2 phase holds up to about 15 GB and **twelve runs at once up to about 180 GB**, against the 384 GB available when the batch was started (`free -g` while the runs are in BGC Annotate's InterProScan, the heaviest part).
+- **Time.** Measured under x86 emulation on a Mac (so only an upper bound for your CPU): 5.2 seconds a protein on 4 threads for proteins of 76 to 558 residues, 16.5 seconds a protein on average for 13 proteins of 57 to 3,955 residues (223 s in all), the same for the native environment and the container image, whose predictions are identical. Measure it on the host with the commands below before choosing the batch's `--cpus`.
+- **The running batch.** `funsuite setup --tools interproscan` rewrites InterProScan's install record: **no batch job may be running** (as for Phobius, section 4.5). v0.2.0's record lists one application fewer than the new release expects, so after the new code is in place the pre-flight of every run says so and names the command; nothing is lost, the pipeline and the data are kept and the trees already annotated are not touched (the application list is in the cache key of `interproscan_ingest`, so a new run runs InterProScan again, now with DeepTMHMM2).
+
+```bash
+# 1. Without touching the running batch: measure DeepTMHMM2 on its own, in a prefix of its own (3 GB), from the release's two files
+#    (on the Mac, from the checkout that holds the release: rsync workflow/envs/interproscan_deeptmhmm2.yaml and interproscan_deeptmhmm2.post-deploy.sh to $W/trial/)
+W=/mnt/sda/vogan_lab/alexander; source $W/FunSuite-BGC-NP/scripts/linux_host/funsuite-host.sh $W
+mamba env create -y -p $W/trial/dtm2 -f $W/trial/interproscan_deeptmhmm2.yaml
+conda run -p $W/trial/dtm2 sh $W/trial/interproscan_deeptmhmm2.post-deploy.sh      # fetches and checks every pinned file; stops on any difference
+# 2. Seven proteins of A. fumigatus chromosome 6, on 4 threads; prints the exit status, the seconds and the peak resident memory
+cd $W/FunSuite-BGC-NP
+python3 - "$W/trial/dtm2" "$W/trial/out" <<'PY'
+import resource, subprocess, sys, time
+prefix, out = sys.argv[1:3]
+t = time.time()
+rc = subprocess.run([prefix + "/bin/dtm2", "--model-dir", "/opt/deeptmhmm2", "--device", "cpu", "--threads", "4", "--simplify-io",
+                     "tests/fixtures/annotation/localization/interproscan/proteins.fasta", out]).returncode
+print("exit", rc, round(time.time() - t), "s", resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024, "MiB peak")
+PY
+```
+
+```bash
+# 3. After the batch has ended (or in a window with no job running), the normal way; then a fresh shell as in section 4.3
+funsuite setup --tools interproscan --skip-snakemake-envs --log-dir $W/logs --licensed <your answer of section 4.3>
+funsuite setup --check-only --tools interproscan --log-dir $W/logs     # interproscan ready; its record lists DeepTMHMM2 and the native checks include dtm2 --help
+```
+
+### 4.7 Before the batch
 
 `ulimit -n` must read the hard limit (the profile prints it). Start the server and the batch from a shell that sourced the profile and activated `funsuite-bgc-np` (`scripts/starbase_batch/README.md`).
 
