@@ -40,9 +40,9 @@ from .. import provenance
 from ..results_layout import FOLDERS, locate, write_path
 from ..bgc_annotate.annotator import (
     ANNOTATORS,
-    absent_optional_tools,
     annotators_for_bgc_mining,
     default_annotator_names,
+    unrequested_licensed_tools,
     with_opt_in,
 )
 from ..bgc_annotate.hitec import EcPredictorHitec
@@ -102,7 +102,7 @@ from ..interproscan import (
     RUN_FORMATS,
     run_applications,
 )
-from ..licensed_tools import not_installed_note
+from ..licensed_tools import not_chosen_note
 from ..icsbgc import (
     ANTISMASH_CASSIS_METHOD_PREFIX,
     BOUNDARY_NOT_COMPUTED,
@@ -3163,10 +3163,11 @@ def run_pipeline_worker(
         # BGC Annotate's annotators (the defaults whose BGC Mining input the job has: decision 21, T267) are verified now
         # too, before BGC Mining runs for hours; the command checks them again when it starts. Since T316 they include
         # InterProScan and SMIPS (decision 41): the container engine must answer here, before anything runs.
-        # An optional licensed tool of those annotators that is not installed (T275: DeepLoc 2.1) is said, and the job
-        # runs without it (decision 39); one that is installed is verified with the others.
-        for tool in absent_optional_tools(parameters[BGC_ANNOTATE]["annotators"]):
-            job_manager.append_log(job_id, f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: {not_installed_note(tool)}")
+        # A licensed tool of those annotators that the user did not choose at `funsuite setup` (T668: DeepLoc 2.1, SignalP 6, Phobius) is
+        # said, and the job runs without it; one that was chosen is verified with the others, and a chosen tool that is missing or broken
+        # stops the job here.
+        for tool in unrequested_licensed_tools(parameters[BGC_ANNOTATE]["annotators"]):
+            job_manager.append_log(job_id, f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: {not_chosen_note(tool)}")
         _preflight(
             job_manager,
             job_id,

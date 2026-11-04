@@ -635,7 +635,7 @@ class TestTheMembers:
         assert "interproscan.NOT_OFFERED" in NOT_A_LOCALIZATION_SOURCE
         # the fixture holds no SignalP 6 prediction (the user's licensed copy, README): it ran and matched nothing here
         assert members["SignalP-Euk"]["status"] == "run" and members["SignalP-Euk"]["locations_on_scope_proteins"] == 0
-        assert members["Phobius"]["status"] == "not_run" and "not installed" in members["Phobius"]["why"]
+        assert members["Phobius"]["status"] == "not_run" and "not chosen at setup" in members["Phobius"]["why"]
         assert members["Pfam"]["rows"] == "domain rows at E3, and the domain architecture"
         assert _summary(report)["run"]["deep_learning_members_run"] == DEEP_LEARNING
         assert _summary(report)["scope"] == {"proteins": 5, "found_in_the_run": 5, "with_a_match": 4, "with_interproscan_rows": 4, "no_match": 1}

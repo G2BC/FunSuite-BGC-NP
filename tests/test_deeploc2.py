@@ -173,7 +173,7 @@ def test_absent_it_is_optional_and_nothing_else_is_probed(checkout: Path, monkey
     monkeypatch.setattr(deeploc2, "module_status", lambda *a: pytest.fail("probed an environment"))
     health = check_tool_health("deeploc2")
     assert health["ready"] is False and health["optional"] is True
-    assert health["errors"][0].startswith("not installed (licensed, optional): DeepLoc 2.1 is licensed")
+    assert health["errors"][0].startswith("not chosen at setup: no choice is recorded for DeepLoc 2.1. It is licensed")
 
 
 def test_ready_with_the_copy_the_environment_and_esm1b(

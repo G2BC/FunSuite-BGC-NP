@@ -3488,9 +3488,9 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
 
 
 @pytest.mark.parametrize("installed", [False, True])
-def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_absent_otherwise(worker, monkeypatch, installed):
-    """T275: an annotator's optional licensed tool (DeepLoc 2.1 of localization) is not verified when the user has not
-    installed it, and the job's log says "not installed (licensed, optional)"; installed, it is verified with the others."""
+def test_a_licensed_tool_of_an_annotator_is_verified_when_chosen_and_said_not_chosen_otherwise(worker, monkeypatch, installed):
+    """T275, T668: an annotator's optional licensed tool (DeepLoc 2.1 of localization) is not verified when the user did not
+    choose it at setup, and the job's log says "not chosen at setup"; chosen, it is verified with the others."""
     from funsuite_bgc_np.bgc_annotate import ANNOTATORS, Annotator
     from funsuite_bgc_np.bgc_annotate import annotator as annotator_module
 
@@ -3516,10 +3516,10 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
     monkeypatch.setattr(pipeline_runner, "_preflight", preflight)
     monkeypatch.setattr(AntiSMASHTool, "run", lambda self, *a, **k: None)
     if installed:
-        monkeypatch.setattr(annotator_module, "is_optional_absence", lambda tool: False)
+        monkeypatch.setattr(annotator_module, "is_requested", lambda tool: True)
     run, _results = worker
     job = run()
-    absent = "Pre-flight verification (Step 2/5): deeploc2: not installed (licensed, optional)"
+    absent = "Pre-flight verification (Step 2/5): deeploc2: not chosen at setup"
     assert job.status == "failed" and "chamois" in job.error_message  # the stand-in's required tool stops the job
     if installed:
         assert verified == [["chamois", "deeploc2"]] and not any(absent in line for line in job.logs)

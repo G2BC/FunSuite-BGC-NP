@@ -25,7 +25,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from funsuite_bgc_np import cli, interproscan, licensed_tools, phobius
-from funsuite_bgc_np.licensed_tools import MANIFEST_NAME, NOT_INSTALLED, PHOBIUS, LicensedPackageError
+from funsuite_bgc_np.licensed_tools import MANIFEST_NAME, NOT_CHOSEN, PHOBIUS, LicensedPackageError
 from funsuite_bgc_np.setup_tools import (
     KNOWN_TOOLS,
     OPTIONAL,
@@ -316,11 +316,12 @@ def test_a_directory_setup_did_not_make_is_never_deleted(install_dir: Path, tmp_
 # --------------------------------------------------------------------------------------------------
 
 
-def test_absent_it_is_not_installed_licensed_optional_naming_the_install_command(install_dir: Path) -> None:
+def test_with_no_choice_recorded_it_is_not_chosen_naming_the_install_command(install_dir: Path) -> None:
     health = check_tool_health("phobius")
     assert health["ready"] is False and health["optional"] is True and health["installed"] is False
     (error,) = health["errors"]
-    assert error.startswith(f"{NOT_INSTALLED}: Phobius 1.01 is licensed by Stockholm University")
+    assert error.startswith(f"{NOT_CHOSEN}: no choice is recorded for Phobius 1.01. It is licensed by Stockholm University")
+    assert "not installed" not in error
     assert "funsuite setup --tools phobius --licensed-package phobius=<the extracted directory>" in error
     assert "FUNSUITE_PHOBIUS_PACKAGE" in error and "software.sbc.su.se/phobius.html" in error
 
@@ -546,12 +547,12 @@ def mocked_phases(monkeypatch: pytest.MonkeyPatch):
         yield calls
 
 
-def test_without_a_copy_setup_skips_it_and_still_succeeds(install_dir: Path, mocked_phases, capsys) -> None:
-    report = setup_all_tools(tools=["phobius"])
+def test_when_it_is_not_chosen_setup_skips_it_and_still_succeeds(install_dir: Path, mocked_phases, capsys) -> None:
+    report = setup_all_tools(tools=["phobius"], licensed=["none"])
     assert report.ok and report.outcomes["phobius"].state == OPTIONAL
     assert mocked_phases == []
     out = capsys.readouterr().out
-    assert "Not installed (licensed, optional), skipped: phobius" in out and "Not installed (licensed, optional): phobius." in out
+    assert "Not chosen at setup, skipped: phobius" in out and "Not chosen at setup: phobius." in out
 
 
 def test_a_given_copy_is_installed_then_verified_and_the_package_variable_is_the_default(

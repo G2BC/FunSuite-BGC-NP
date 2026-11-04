@@ -15,7 +15,6 @@ from .annotator import (
     BgcInput,
     ProteinInput,
     ToolRunDescription,
-    absent_optional_tools,
     annotator_tools,
     annotators_for_bgc_mining,
     default_annotator_names,
@@ -23,6 +22,7 @@ from .annotator import (
     proteins_fasta,
     register_annotator,
     resolve_annotators,
+    unrequested_licensed_tools,
     with_opt_in,
 )
 from .runner import AnnotationScope, GeneInScope, cache_key_of, load_scope, reading_key_of, run_bgc_annotate
@@ -56,7 +56,6 @@ __all__ = [
     "GeneInScope",
     "ProteinInput",
     "ToolRunDescription",
-    "absent_optional_tools",
     "annotator_tools",
     "annotators_for_bgc_mining",
     "cache_key_of",
@@ -68,5 +67,6 @@ __all__ = [
     "register_annotator",
     "resolve_annotators",
     "run_bgc_annotate",
+    "unrequested_licensed_tools",
     "with_opt_in",
 ]

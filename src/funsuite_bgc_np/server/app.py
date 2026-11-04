@@ -42,6 +42,7 @@ from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from ..defaults import available_cpus
+from ..licensed_tools import installation_summary
 from ..pipeline_steps import ANALYSIS_STEPS, BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, GENE_PREDICTION, step_title
 from ..setup_envs import env_variables_warning
 from ..results_layout import locate
@@ -638,6 +639,9 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                     # exact remedy (null when none): a server started from a shell that predates
                     # 'funsuite setup' reports its tools as missing, and the launcher says why.
                     "env_warning": env_variables_warning(),
+                    # Which licensed tools (SignalP 6, DeepLoc 2.1, Phobius) this installation uses (T668): the user's choice at 'funsuite
+                    # setup', read from the record beside each tool's assets. Read-only, no path.
+                    "licensed_tools": installation_summary(),
                 }
             )
             return

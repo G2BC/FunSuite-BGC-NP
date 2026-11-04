@@ -50,7 +50,9 @@ W=/mnt/sda/vogan_lab/alexander
 ssh "$EBC" "mkdir -p $W/licensed"
 rsync -a --exclude .DS_Store --exclude '/third_party' --exclude '/results' --exclude '/data' --exclude '/uploads' \
       --exclude '/logs' --exclude '/.snakemake' --exclude '/web/node_modules' ./ "$EBC:$W/FunSuite-BGC-NP/"
-# the licensed tools: your own copies, installed on the Mac by `funsuite setup --licensed-package` (Phobius: section 4.5)
+# the licensed tools: your own copies, installed on the Mac by `funsuite setup --licensed-package` (Phobius: section 4.5). The
+# rsync also carries each tool's manifest and `funsuite_licensed_choice.json`; the host ignores both (they are no file of the package) and
+# you make the choice again there (section 4.3)
 rsync -a --exclude .DS_Store third_party/signalp6/  "$EBC:$W/licensed/signalp6/"
 rsync -a --exclude .DS_Store third_party/phobius/  "$EBC:$W/licensed/phobius/"
 rsync -a --exclude .DS_Store third_party/deeploc2/ "$EBC:$W/licensed/deeploc2/"
@@ -62,7 +64,7 @@ rsync -a --exclude .DS_Store third_party/tcdb/ "$EBC:$W/FunSuite-BGC-NP/third_pa
 
 **TCDB is copied, not downloaded.** TCDB has no numbered release: FunSuite pins the four files the site served on 2026-10-21 (`tcdb_db.py`), and since then the site's family table has changed (141,797 bytes of sorted lines then, 142,267 on 2026-11-02) and its substrate script answers 404, so `funsuite setup --tools tcdb` fails naming the file that changed. An installation built from the pinned files (its `manifest.json` records the snapshot and the sizes) is kept by setup as it is, so copying the Mac's `third_party/tcdb/` (58 MB) keeps the pinned TCDB, the one the transport floors were calibrated on (T538, T539). The `.dmnd` files are DIAMOND's own format, read the same on Linux, and the pre-flight keeps them only with the DIAMOND that built them (T487: the manifest's `diamond_version`, 2.2.8 on the Mac): on the host, `$FUNSUITE_MIBIG_BLAST_ENV/bin/diamond version` must print `diamond version 2.2.8` (bioconda's newest linux-64 build on 2026-11-03). Card T665 asks how a new installation gets this snapshot once no Mac holds it.
 
-The repository is private, so the host cannot `git clone` it; `rsync` carries the `.git` directory, which is what lets every run record the FunSuite commit. The licensed copies are the directories `--licensed-package` expects: the one that holds `signalp-6-package/` for SignalP 6, the one that holds `DeepLoc2/` for DeepLoc 2.1 (checked with `licensed_tools.resolve_source` on the Mac's installed copies: no layout problem) and the one that holds `phobius/` for Phobius 1.01. SignalP 6 and DeepLoc 2.1 are covered by DTU's academic licence and Phobius by Stockholm University's ("academic users only", "private study, education or nonprofit research"): they stay on machines you are licensed for.
+The repository is private, so the host cannot `git clone` it; `rsync` carries the `.git` directory, which is what lets every run record the FunSuite commit. The licensed copies are the directories `--licensed-package` expects: the one that holds `signalp-6-package/` for SignalP 6, the one that holds `DeepLoc2/` for DeepLoc 2.1 (checked with `licensed_tools.resolve_source` on the Mac's installed copies: no layout problem) and the one that holds `phobius/` for Phobius 1.01. Which of the three the host uses is your choice at `funsuite setup` (T668, section 4.3). SignalP 6 and DeepLoc 2.1 are covered by DTU's academic licence and Phobius by Stockholm University's ("academic users only", "private study, education or nonprofit research"): they stay on machines you are licensed for.
 
 ### 4.2 On the host: check, install Miniforge, source the profile
 
@@ -83,10 +85,12 @@ source scripts/linux_host/funsuite-host.sh $W       # in EVERY shell you use for
 ```bash
 mamba env create -f environment.yml                # the root environment: the CLI, the web server, the package in editable mode
 conda activate funsuite-bgc-np
-funsuite setup --skip-snakemake-envs --log-dir $W/logs \
+funsuite setup --skip-snakemake-envs --log-dir $W/logs --licensed signalp6,phobius,deeploc2 \
     --licensed-package signalp6=$W/licensed/signalp6 --licensed-package phobius=$W/licensed/phobius \
     --licensed-package deeploc2=$W/licensed/deeploc2
 ```
+
+- **The licensed tools are your choice, and setup needs it before it installs anything (T668, board decisions 77 and 78).** In tmux setup has a terminal and would ask which of SignalP 6, DeepLoc 2.1 and Phobius to use and, for each one chosen, the directory; the command above gives the whole answer (`--licensed` lists the tools you use, `--licensed none` uses none, `--licensed all` all three) so it never waits and a script can run it. Naming a copy with `--licensed-package` chooses that tool by itself. With no terminal (a script, `nohup`, output piped to a file), no `--licensed` and no choice recorded, `funsuite setup` **stops, exit 2, naming `--licensed`**; a tool you chose with no usable files stops it before anything is installed, exit 1, naming the tool and the command. The answer is recorded in `funsuite_licensed_choice.json` in each tool's directory under `third_party/`, so the later plain `funsuite setup` and `funsuite setup --tools ...` runs keep it, and `funsuite setup --check-only` prints it. A tool you did not choose is "not chosen at setup": no run checks or runs it.
 
 - A new tmux window, or any other shell, starts without the profile's variables and without the `conda` function: `source` the profile and `conda activate` again there (the window you started in keeps them when you re-attach).
 - `--skip-snakemake-envs` leaves out phase 3, the pre-built copies of the Snakemake rule environments: the batch runs through the web job API, which never runs Snakemake.
@@ -131,7 +135,7 @@ A run with DeepTMHMM2 left out (`--no-deeptmhmm2`, which the native Linux route 
 - **The decoder is the 64-bit one.** InterProScan copies the `phobius/` directory into each task and rewrites the copy's `phobius.pl` to call `decodeanhmm.64bit`, a static x86-64 executable; the 32-bit `decodeanhmm` runs on no host without 32-bit libraries. The pre-flight starts the 64-bit decoder and reads its banner (`decodeanhmm 1.2211d`) because `phobius.pl` sends the decoder's errors to `/dev/null` and a decoder that cannot start ends as "Could not read provided fasta sequence".
 - **The directory must not be mounted `noexec`** (`$W/FunSuite-BGC-NP/third_party/phobius`).
 
-To add Phobius to a host that is already installed: it needs the code of the release that has `phobius` (send the checkout again, section 4.1) and **no batch job may be running**, because setup rewrites InterProScan's `licensed.conf` and install record and a job that starts in between fails its pre-flight. A tree annotated before is not re-run by this: the application list is in the cache key of `interproscan_ingest`, so only a new run (or a re-run you ask for) runs InterProScan again, with Phobius.
+Phobius is one of the licensed tools you choose at setup (section 4.3). To add Phobius to a host that is already installed: it needs the code of the release that has `phobius` (send the checkout again, section 4.1) and **no batch job may be running**, because setup rewrites InterProScan's `licensed.conf` and install record and a job that starts in between fails its pre-flight. A tree annotated before is not re-run by this: the application list is in the cache key of `interproscan_ingest`, so only a new run (or a re-run you ask for) runs InterProScan again, with Phobius.
 
 ```bash
 # on the Mac
@@ -139,7 +143,7 @@ EBC=alexanderlenz@ebc-compute-16.ebc.uu.se; W=/mnt/sda/vogan_lab/alexander
 rsync -a --exclude .DS_Store third_party/phobius/ "$EBC:$W/licensed/phobius/"
 # on the host, in a shell that sourced the profile and activated funsuite-bgc-np
 cd $W/FunSuite-BGC-NP
-funsuite setup --tools phobius,interproscan --licensed-package phobius=$W/licensed/phobius --skip-snakemake-envs --log-dir $W/logs
+funsuite setup --tools phobius,interproscan --licensed phobius --licensed-package phobius=$W/licensed/phobius --skip-snakemake-envs --log-dir $W/logs
 funsuite setup --check-only --tools phobius,interproscan --log-dir $W/logs     # phobius ready; interproscan ready (the native checks include Phobius's perl and decoder)
 ```
 

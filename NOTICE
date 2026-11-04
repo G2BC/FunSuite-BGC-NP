@@ -266,9 +266,10 @@ licences. FunSuite's licence does not change any of these terms.
   that name PROSITE, SMART and SUPERFAMILY signatures (match records, not the databases).
 - SignalP 6.0 and DeepLoc 2.1 (DTU Health Tech): academic software licences that forbid giving the
   programs to third parties and modifying them. FunSuite contains nothing of them and downloads
-  nothing of them: `funsuite setup --licensed-package <tool>=<dir>` installs the copy each user
-  downloaded from DTU under their own licence into third_party/ (git-ignored), and without it the
-  tools are "not installed (licensed, optional)". DeepTMHMM2, run by InterProScan 6.0.3.0 from its
+  nothing of them: `funsuite setup` asks which licensed tools the user wants to use and
+  `--licensed-package <tool>=<dir>` installs the copy each user downloaded from DTU under their own
+  licence into third_party/ (git-ignored); a tool the user did not choose is "not chosen at setup"
+  (card T668). DeepTMHMM2, run by InterProScan 6.0.3.0 from its
   own image as a member of the default set, is "free for academic use" per its README (no LICENSE
   file). Phobius 1.01 (Stockholm University, Stockholm Bioinformatics Centre: offered to "academic
   users only", "for private study, education or nonprofit research"; its archive holds no licence

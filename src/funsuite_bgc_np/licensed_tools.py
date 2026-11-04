@@ -33,10 +33,18 @@ the licence; FunSuite verifies nothing of it), and, for a package whose release 
 
 **What a run checks** (:func:`package_health`): the manifest, the layout and the size of every file it
 lists (no hashing of the 1.6 GB SignalP model at every run); ``funsuite setup`` (phase 4) and
-``--check-only`` also compare every sha256 (:func:`installed_problems` with ``deep=True``). A tool that is
-not installed is reported as :data:`NOT_INSTALLED` (decision 39: "not installed (licensed, optional)"),
-which no default run needs; a ``FUNSUITE_<TOOL>_DIR`` that names a directory without an installation is
-a failure instead, as for every asset root (the variable is never worked around).
+``--check-only`` also compare every sha256 (:func:`installed_problems` with ``deep=True``).
+
+**Which tools are used is the user's choice, made at setup (T668, board decisions 77 and 78).** ``funsuite setup`` asks
+before it installs anything which of the licensed tools to use (or takes ``--licensed``), and records the answer for
+each tool in :data:`CHOICE_NAME` in the tool's asset root (:func:`record_choice`; the pattern of ANNEVO's opt-out). A
+tool the user chose is required: a missing or broken copy is a pre-flight failure naming ``funsuite setup``. A tool the
+user did not choose is *not requested* (:data:`NOT_CHOSEN`, "not chosen at setup"): nothing verifies it, nothing runs it, and
+every record of a run says ``not_requested`` with that reason, never "not installed". An installation made before
+T668 has no record: a copy that is installed (or a ``FUNSUITE_<TOOL>_DIR`` that names a directory) counts as chosen,
+:data:`BASIS_INSTALLED`, until the user answers at the next ``funsuite setup`` (:func:`licensed_use`). A
+``FUNSUITE_<TOOL>_DIR`` that names a directory without an installation, for a tool that counts as chosen, is a failure,
+as for every asset root (the variable is never worked around).
 """
 
 from __future__ import annotations
@@ -55,12 +63,28 @@ from typing import Any
 from . import __version__ as FUNSUITE_VERSION
 from .tool_assets import asset_dir_override, asset_dir_variable, asset_root_hint, tool_asset_root
 
-#: The state and the first words of the message of a licensed tool that is not installed (decision 39).
-NOT_INSTALLED = "not installed (licensed, optional)"
+#: The state and the first words of the message of a licensed tool the user did not choose at setup (T668, board decision 77; it
+#: replaces decision 39's "not installed (licensed, optional)"): the tool is *not requested*, whether it is installed or not.
+NOT_CHOSEN = "not chosen at setup"
 
 #: The file ``funsuite setup`` writes into the installed copy.
 MANIFEST_NAME = "funsuite_licensed_manifest.json"
 MANIFEST_FORMAT = 1
+
+#: The user's answer to "do you want to use this licensed tool", one file per tool in the tool's asset root (T668; ANNEVO's opt-out
+#: record is the pattern). It is not part of the package: :func:`scan_files` and :func:`licence_files` leave it out, and
+#: :func:`install_package` carries it over when it replaces the installed copy.
+CHOICE_NAME = "funsuite_licensed_choice.json"
+CHOICE_FORMAT = 1
+
+#: How :func:`licensed_use` knows whether a tool is used: a recorded answer ``yes`` / ``no``, or, with no record (an installation made
+#: before T668), the installed copy or a ``FUNSUITE_<TOOL>_DIR`` the user set (both count as chosen), or nothing at all.
+BASIS_CHOSEN = "chosen"
+BASIS_DECLINED = "declined"
+BASIS_INSTALLED = "installed_copy"
+BASIS_EXPLICIT_DIR = "explicit_dir"
+BASIS_UNDECIDED = "undecided"
+BASIS_UNREADABLE = "unreadable"
 
 #: File and directory names never copied: Finder metadata, AppleDouble files (``._*``) and Python caches.
 EXCLUDED_NAMES: frozenset[str] = frozenset({".DS_Store", "__pycache__", "Thumbs.db"})
@@ -245,24 +269,148 @@ def install_hint(tool: str) -> str:
     )
 
 
-def not_installed_note(tool: str) -> str:
-    """Why ``tool`` is not there and how to install it, for the pre-flight and setup's summary."""
+@dataclass(frozen=True)
+class LicensedUse:
+    """Whether ``tool`` is used by this installation, and how that is known (:func:`licensed_use`)."""
+
+    tool: str
+    requested: bool
+    #: One of the ``BASIS_*`` words.
+    basis: str
+    #: The record's date (``decided_at``) and how it was made (``decided_by``), when there is a record.
+    decided_at: str | None = None
+    decided_by: str | None = None
+    #: Why the record cannot be read (``BASIS_UNREADABLE`` only).
+    problem: str | None = None
+
+    @property
+    def words(self) -> str:
+        """The state in one phrase, for setup's report and ``GET /api/health``."""
+        if self.basis == BASIS_CHOSEN:
+            return f"used (chosen at setup{f' {self.decided_at[:10]}' if self.decided_at else ''}{f', {self.decided_by}' if self.decided_by else ''})"
+        if self.basis == BASIS_DECLINED:
+            return f"{NOT_CHOSEN}{f' ({self.decided_at[:10]})' if self.decided_at else ''}: not used"
+        if self.basis == BASIS_INSTALLED:
+            return "used (no choice recorded: the installed copy counts as chosen until 'funsuite setup' asks)"
+        if self.basis == BASIS_EXPLICIT_DIR:
+            return "used (no choice recorded: the FUNSUITE_<TOOL>_DIR you set counts as chosen until 'funsuite setup' asks)"
+        if self.basis == BASIS_UNREADABLE:
+            return f"unreadable choice record: {self.problem}"
+        return f"{NOT_CHOSEN}: no choice recorded, not used"
+
+
+def choice_path(tool: str, root: Path | None = None) -> Path:
+    """Where the answer for ``tool`` is recorded: :data:`CHOICE_NAME` in its asset root (``FUNSUITE_<TOOL>_DIR`` or ``third_party/<tool>``)."""
+    return (root or package_root(tool)) / CHOICE_NAME
+
+
+def read_choice(tool: str, root: Path | None = None) -> dict[str, Any] | None:
+    """The recorded answer for ``tool``, ``None`` when there is none; raises :class:`LicensedPackageError` for a record that cannot be read."""
     spec = _spec(tool)
-    return (
-        f"{NOT_INSTALLED}: {spec.label} is licensed by {spec.licensor} and never shipped or downloaded "
-        f"by FunSuite; nothing needs it unless you ask for it. To use it, {install_hint(tool)}."
+    path = choice_path(tool, root)
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise LicensedPackageError(f"{path} cannot be read: {exc}") from exc
+    if not isinstance(data, dict) or data.get("tool") != spec.tool or not isinstance(data.get("use"), bool):
+        raise LicensedPackageError(f"{path} is not the record 'funsuite setup' writes for {spec.tool} (it must hold \"tool\": \"{spec.tool}\" and \"use\": true or false)")
+    return data
+
+
+def record_choice(tool: str, use: bool, *, decided_by: str, root: Path | None = None) -> dict[str, Any]:
+    """Record the user's answer for ``tool`` in its asset root (setup only); returns the record. The file is replaced whole."""
+    spec = _spec(tool)
+    path = choice_path(tool, root)
+    record: dict[str, Any] = {
+        "format": CHOICE_FORMAT,
+        "tool": spec.tool,
+        "label": spec.label,
+        "use": bool(use),
+        "decided_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "decided_by": decided_by,
+        "decided_with": f"funsuite setup (FunSuite-BGC-NP {FUNSUITE_VERSION})",
+        "licence": f"{spec.label}: {spec.licensor} {spec.licence_terms} of the user ({spec.url})",
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f".{path.name}.partial-{os.getpid()}")
+    partial.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    partial.replace(path)
+    return record
+
+
+def licensed_use(tool: str, root: Path | None = None) -> LicensedUse:
+    """Whether ``tool`` is used by this installation (T668): the recorded answer; with none (an installation made before T668), the
+    installed copy or a ``FUNSUITE_<TOOL>_DIR`` the user set counts as chosen; with nothing, the tool is not chosen. Reads two small
+    files and never raises: a record that cannot be read is :data:`BASIS_UNREADABLE` and counts as chosen, so the pre-flight stops on it
+    (:func:`package_health`) instead of the tool being dropped silently."""
+    spec = _spec(tool)
+    try:
+        record = read_choice(tool, root)
+    except LicensedPackageError as exc:
+        return LicensedUse(spec.tool, True, BASIS_UNREADABLE, problem=str(exc))
+    if record is not None:
+        when, by = record.get("decided_at"), record.get("decided_by")
+        return LicensedUse(
+            spec.tool,
+            bool(record["use"]),
+            BASIS_CHOSEN if record["use"] else BASIS_DECLINED,
+            decided_at=when if isinstance(when, str) else None,
+            decided_by=by if isinstance(by, str) else None,
+        )
+    if is_installed(tool, root):
+        return LicensedUse(spec.tool, True, BASIS_INSTALLED)
+    if asset_dir_override(spec.tool) is not None and (root is None or root == package_root(tool)):
+        return LicensedUse(spec.tool, True, BASIS_EXPLICIT_DIR)
+    return LicensedUse(spec.tool, False, BASIS_UNDECIDED)
+
+
+def is_requested(tool: str, root: Path | None = None) -> bool:
+    """True when this installation uses ``tool``: :func:`licensed_use`."""
+    return licensed_use(tool, root).requested
+
+
+def not_chosen_note(tool: str) -> str:
+    """Why ``tool`` is not requested and how to use it, for the pre-flight, a run's tool record and setup's summary (T668). It starts with
+    :data:`NOT_CHOSEN`; it never says "not installed"."""
+    spec = _spec(tool)
+    use = licensed_use(tool)
+    why = (
+        f"{NOT_CHOSEN}: {spec.label} was left out when you ran 'funsuite setup'"
+        if use.basis == BASIS_DECLINED
+        else f"{NOT_CHOSEN}: no choice is recorded for {spec.label}"
     )
+    return (
+        f"{why}. It is licensed by {spec.licensor} and never shipped or downloaded by FunSuite; nothing runs it or checks it. "
+        f"To use it, {install_hint(tool)}."
+    )
+
+
+def installation_summary() -> list[dict[str, Any]]:
+    """What this installation says of each licensed tool, for ``GET /api/health`` and the launcher (T668): ``used`` (the user chose it, or a
+    pre-T668 installation holds a copy), ``choice`` (the ``BASIS_*`` word), ``installed``, the licensor and, for a recorded choice, when it was made.
+    Reads the two small files of each tool; nothing else."""
+    rows: list[dict[str, Any]] = []
+    for tool, spec in PACKAGES.items():
+        use = licensed_use(tool)
+        rows.append(
+            {
+                "tool": tool,
+                "label": spec.label,
+                "licensor": spec.licensor,
+                "used": use.requested,
+                "choice": use.basis,
+                "installed": is_installed(tool),
+                "decided_at": use.decided_at,
+            }
+        )
+    return rows
 
 
 def is_installed(tool: str, root: Path | None = None) -> bool:
     """True when ``funsuite setup`` installed a copy there (its manifest exists)."""
     return ((root or package_root(tool)) / MANIFEST_NAME).is_file()
-
-
-def is_optional_absence(tool: str) -> bool:
-    """True when ``tool`` is simply not installed: no manifest in its default location and no
-    ``FUNSUITE_<TOOL>_DIR`` naming another one (an explicit directory is checked, never skipped)."""
-    return asset_dir_override(_spec(tool).tool) is None and not is_installed(tool)
 
 
 def source_from(tool: str, given: str | Path | None = None) -> Path | None:
@@ -344,7 +492,8 @@ def _excluded(name: str) -> bool:
 
 def scan_files(root: Path) -> tuple[list[str], list[str]]:
     """``(files, excluded)``: every file under ``root`` (relative POSIX paths, sorted, links followed,
-    :data:`MANIFEST_NAME` left out) and the paths left out by :data:`EXCLUDED_NAMES`."""
+    :data:`MANIFEST_NAME` and :data:`CHOICE_NAME` left out: an installed copy copied to another host is a valid source) and the paths
+    left out by :data:`EXCLUDED_NAMES`."""
     files: list[str] = []
     excluded: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root, followlinks=True):
@@ -356,7 +505,7 @@ def scan_files(root: Path) -> tuple[list[str], list[str]]:
         dirnames.sort()
         for name in sorted(filenames):
             relative = (base / name).relative_to(root).as_posix()
-            if relative == MANIFEST_NAME:
+            if relative in (MANIFEST_NAME, CHOICE_NAME):
                 continue
             (excluded if _excluded(name) else files).append(relative)
     return sorted(files), sorted(excluded)
@@ -378,12 +527,15 @@ def file_records(root: Path, files: list[str]) -> list[dict[str, Any]]:
 
 
 def licence_files(root: Path) -> list[str]:
-    """Licence files next to the package (top level, a name with ``licen``), sorted. FunSuite's own manifest
-    (``funsuite_licensed_manifest.json``, which a copy installed by setup holds) is no licence file."""
+    """Licence files next to the package (top level, a name with ``licen``), sorted. FunSuite's own manifest and choice record
+    (``funsuite_licensed_manifest.json`` and ``funsuite_licensed_choice.json``, which a copy installed by setup holds) are no licence file."""
     return sorted(
         child.name
         for child in root.iterdir()
-        if child.is_file() and "licen" in child.name.lower() and not _excluded(child.name) and child.name != MANIFEST_NAME
+        if child.is_file()
+        and "licen" in child.name.lower()
+        and not _excluded(child.name)
+        and child.name not in (MANIFEST_NAME, CHOICE_NAME)
     )
 
 
@@ -411,8 +563,8 @@ def manifest_sha256(tool: str, root: Path | None = None) -> str | None:
 def installed_problems(tool: str, root: Path | None = None, *, deep: bool = False) -> list[str]:
     """What is wrong with the installed copy (empty: usable). ``deep`` also compares every sha256.
 
-    A missing manifest is one problem (:func:`is_installed` tells the caller whether that is an
-    optional absence). Nothing is downloaded or repaired.
+    A missing manifest is one problem (:func:`is_installed` tells the caller whether the tool is installed at all;
+    :func:`licensed_use` whether the user wants it). Nothing is downloaded or repaired.
     """
     spec = _spec(tool)
     root = root or package_root(tool)
@@ -452,20 +604,24 @@ def installed_problems(tool: str, root: Path | None = None, *, deep: bool = Fals
 
 def package_health(tool: str, *, deep: bool = False) -> dict[str, Any]:
     """Health record of a licensed package (the ``check_tool_health`` shape plus ``licensed``,
-    ``installed``, ``optional`` and ``version``).
+    ``installed``, ``optional``, ``requested``, ``choice`` and ``version``).
 
-    Not installed in its default location: not ready, ``optional`` true and one error,
-    :func:`not_installed_note`; the callers that run a default set of tools (``funsuite setup``) report
-    it as such and do not fail. Installed: ready when :func:`installed_problems` finds nothing.
+    A tool the user did not choose (:func:`licensed_use`, T668): not ready, ``optional`` and ``not_requested`` true, ``requested`` false and
+    one error, :func:`not_chosen_note`, whether it is installed or not and nothing else probed; the callers that run a default set of tools
+    (``funsuite setup``) report it as such and do not fail. A tool the user chose is required: not installed, or an installed copy that
+    :func:`installed_problems` finds wrong, is a failure naming ``funsuite setup``. Nothing is downloaded and nothing is repaired.
     """
     spec = _spec(tool)
     root = package_root(tool)
+    use = licensed_use(tool, root)
     status: dict[str, Any] = {
         "name": spec.tool,
         "ready": True,
         "licensed": True,
         "installed": is_installed(tool, root),
         "optional": False,
+        "requested": use.requested,
+        "choice": use.basis,
         "version": None,
         "install_dir": str(root),
         "binaries": {},
@@ -473,10 +629,25 @@ def package_health(tool: str, *, deep: bool = False) -> dict[str, Any]:
         "assets": {},
         "errors": [],
     }
-    if not status["installed"] and asset_dir_override(spec.tool) is None:
-        status.update(ready=False, optional=True)
+    if not use.requested:
+        status.update(ready=False, optional=True, not_requested=True)
         status["assets"]["package"] = False
-        status["errors"].append(not_installed_note(tool))
+        status["errors"].append(not_chosen_note(tool))
+        return status
+    if use.basis == BASIS_UNREADABLE:
+        status.update(ready=False)
+        status["assets"]["package"] = False
+        status["errors"].append(
+            f"{use.problem}. Run 'funsuite setup --licensed {spec.tool} --licensed-package {spec.tool}=<your copy>' (or '--licensed none') to record your choice again."
+        )
+        return status
+    if not status["installed"] and use.basis == BASIS_CHOSEN:
+        status.update(ready=False)
+        status["assets"]["package"] = False
+        status["errors"].append(
+            f"{spec.label} was chosen at setup but is not installed in {root} (no {MANIFEST_NAME}): {install_hint(tool)}."
+            f"{asset_root_hint(spec.tool)}"
+        )
         return status
     problems = installed_problems(tool, root, deep=deep)
     status["assets"]["package"] = not problems
@@ -600,7 +771,7 @@ def install_package(
     if _same_files(current, records) and not installed_problems(tool, root):
         say(f"{spec.label}: {root} already holds this package (identical files): nothing copied.")
         return current or {}
-    if root.exists() and current is None and any(root.iterdir()):
+    if root.exists() and current is None and any(child.name != CHOICE_NAME for child in root.iterdir()):
         raise LicensedPackageError(
             f"{spec.label}: {root} holds files but no {MANIFEST_NAME}, so it was not installed by "
             f"'funsuite setup' and is left alone; move it away (or point {asset_dir_variable(spec.tool)} "
@@ -643,6 +814,8 @@ def install_package(
             "files": records,
         }
         (staging / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        if (root / CHOICE_NAME).is_file():
+            shutil.copy2(root / CHOICE_NAME, staging / CHOICE_NAME)  # the user's answer survives a new copy
         if root.exists():
             root.rename(old)
         staging.rename(root)
@@ -679,7 +852,7 @@ def install_or_verify(
 ) -> dict[str, Any]:
     """Setup's step for a licensed package: install from ``source`` when given (option or variable),
     else verify the copy already installed. Raises :class:`LicensedPackageError` when there is neither
-    (``funsuite setup`` reports that tool as :data:`NOT_INSTALLED` before it gets here)."""
+    (``funsuite setup`` stops before it gets here for a tool the user chose and gave no files for)."""
     spec = _spec(tool)
     if source is not None:
         return install_package(tool, source, say=say)

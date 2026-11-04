@@ -390,15 +390,19 @@ use my pipeline including these tools, needs to download and install locally wit
 contains **nothing** of these programs: no code, weight, test fixture, image or download URL of theirs is in the repository,
 the sdist or the wheel. Each user downloads them from DTU under their own licence, and `funsuite setup --tools
 signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>` copies that user's directory into
-`third_party/` (git-ignored) with a manifest (`src/funsuite_bgc_np/licensed_tools.py`). Without them the pre-flight reports
-"not installed (licensed, optional)" and every default run works (decision 39). All three below are flagged for decision
+`third_party/` (git-ignored) with a manifest (`src/funsuite_bgc_np/licensed_tools.py`). Since card T668 (board decisions 77 and 78) a
+licensed tool is used only if the user chooses it: `funsuite setup` asks, before it installs anything, "whether you want to use the licensed
+tools" (SignalP 6, DeepLoc 2.1, Phobius), one line each with the licensor and the licence, then requires the licence files of each tool chosen
+(`--licensed-package`, `FUNSUITE_<TOOL>_PACKAGE` or the directory asked for), and records the answer beside the tool's assets
+(`funsuite_licensed_choice.json`). A tool the user did not choose is "not chosen at setup", nothing runs it, and every default run works.
+DeepTMHMM2 is not on that list: it is free for academic use (decision 40) and stays installed by default. All three below are flagged for decision
 13's AGPL review before a public release, and so is Phobius (section 3.4.1, card T306): an AGPL program that runs a licensee's copy of a program whose licence forbids
 "integrat[ing it] into other software" given to third parties is a question for that review, not settled here.
 
 On 2026-11-04 (board decision 77) the user, who holds the Phobius licence, asked for Phobius to be installed the same way
 (`funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>`; `src/funsuite_bgc_np/phobius.py`), for both InterProScan
-routes (containers, and the native Linux route of card T656). Licensed tools are not required on every host: card T668 makes setup
-ask which ones to use.
+routes (containers, and the native Linux route of card T656). Licensed tools are not required on every host: setup asks which ones to use
+(card T668, above).
 
 | Tool | Licence (source, read 2026-10-19) | How FunSuite uses it |
 | --- | --- | --- |

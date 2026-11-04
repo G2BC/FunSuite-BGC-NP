@@ -4,6 +4,15 @@ All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Setup
+
+- **`funsuite setup` asks which licensed tools to use, and each one chosen needs your files (T668, board decisions 77 and 78).** Before it installs anything it asks which of SignalP 6, DeepLoc 2.1 and Phobius you want to use (one line each with the licensor and the licence) and, for each one chosen, the directory you extracted from the licensor's archive. DeepTMHMM2 is not on the list: it is free for academic use and stays installed by default.
+  - Without a terminal (a script, the Linux host) give the answer with `--licensed signalp6,deeploc2,phobius` (or `all`, `none`, `ask`); with no choice recorded, no `--licensed` and no terminal, setup stops (exit 2) and names the option. `--licensed-package <tool>=<dir>` (or `FUNSUITE_<TOOL>_PACKAGE`) chooses the tool by naming its files.
+  - A tool chosen with no usable files stops setup before anything is installed or recorded (exit 1), naming the tool and the command that gives the files. A chosen tool is required: a missing or broken copy fails the pre-flight of every path, naming `funsuite setup`.
+  - The answer is recorded for each tool in `funsuite_licensed_choice.json` beside its assets: a later plain `funsuite setup` keeps it, `funsuite setup --licensed ...` changes it, `funsuite setup --check-only` prints it, and `GET /api/health` (`licensed_tools`) and the launcher say which tools the installation uses.
+  - A tool you did not choose is "not chosen at setup": nothing verifies or runs it, InterProScan runs without it, and every record of a run says `not_requested` with that reason (it was "not installed (licensed, optional)"). The install record's `not_installed` list of licensed members is now `not_requested`.
+  - An installation made before this change has no recorded choice: an installed SignalP 6 or DeepLoc 2.1 copy keeps counting as chosen until you answer at the next `funsuite setup`, so runs work as before.
+
 ## [0.2.0] - 2026-11-04 (linux-x86_64)
 
 Set up and tested on the EBC workstation: Ubuntu 22.04.5 LTS, glibc 2.35, two Intel Xeon Gold 6126 (48 logical CPUs, AVX-512), 503 GiB, without root and with no container engine (InterProScan's member tools run natively). The record is `scripts/starbase_batch/ENVIRONMENT-linux-x86_64.md`, written there at commit 8a49cc30; this release adds to that commit only its version, the record and this entry. It reruns the 368 curated Starbase Starships there, twelve at a time with four threads each (all 48 threads), with DeepTMHMM2 left out as in v0.1.0.

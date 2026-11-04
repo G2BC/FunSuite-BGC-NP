@@ -376,7 +376,9 @@ def _no_host_tool_envs(
 
     checkout_third_party = third_party_dir()
     installed_root = licensed_tools.package_root
-    fresh = tmp_path_factory.getbasetemp() / "no-licensed-packages"
+    # one directory for each test (T668): setup records the user's choice for a licensed tool in its asset root, and a record left by one test
+    # must not decide the next
+    fresh = tmp_path_factory.mktemp("no-licensed-packages")
     monkeypatch.setattr(
         licensed_tools,
         "package_root",

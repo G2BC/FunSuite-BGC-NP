@@ -37,8 +37,9 @@ non-standard or ambiguous residues O, B, Z, or J"). A protein with one of them h
 protein with neither a signal peptide nor a helix has; a run that includes Phobius records those proteins
 (``results.phobius`` of its record, :func:`skipped_proteins`), so the two are told apart.
 
-Without a copy the pre-flight reports ``phobius`` as "not installed (licensed, optional)" and nothing that runs by default
-needs it (decision 39).
+Phobius is the user's choice at ``funsuite setup`` (T668, decisions 77 and 78): a tool the user did not choose is "not chosen at
+setup" and nothing that runs by default needs it; one the user chose is required, and its copy missing or broken fails the pre-flight
+naming ``funsuite setup``.
 """
 
 from __future__ import annotations
@@ -97,8 +98,8 @@ def check_phobius_health(*, deep: bool = False) -> dict[str, Any]:
 
     The installed copy: its manifest, the files InterProScan runs (``phobius.pl``, ``decodeanhmm.64bit``, the model and the options,
     the first two executable, ``phobius.pl`` unedited) and the size of every file the manifest lists; ``deep`` (``funsuite setup``,
-    ``--check-only``) also compares every sha256. Not installed in its default location: ``optional`` and "not installed (licensed,
-    optional)". Nothing runs and nothing is downloaded; the container that runs it is InterProScan's and is verified with
+    ``--check-only``) also compares every sha256. A tool the user did not choose at setup (T668): ``optional`` and "not chosen at setup"; one the user chose
+    that is not installed is a failure. Nothing runs and nothing is downloaded; the container that runs it is InterProScan's and is verified with
     InterProScan, and the host side of a native run is :func:`native_runtime_problems`.
     """
     status = package_health(PHOBIUS.tool, deep=deep)

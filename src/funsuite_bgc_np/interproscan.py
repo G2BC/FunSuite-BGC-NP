@@ -33,9 +33,9 @@ but TMbed (:data:`DEFAULT_APPLICATIONS`): the 18 database and sequence-feature m
 default, plus its free deep-learning member DeepTMHMM2 (``interpro/deeptmhmm2:0.1.0-ffccb76``, free for
 academic use, decision 40), which InterProScan runs only when ``--applications`` names it. GO terms and
 pathways come from the InterPro archive (``--goterms --pathways``). The licensed members
-(:data:`LICENSED_MEMBERS`) run only when the user's own copy is installed: SignalP 6 (eukaryotic,
-``fast``) through T293's copy and Phobius 1.01 through T306's (board decision 77: the licensed members stay optional; card
-T668 makes setup ask which ones to use). Not used (:data:`NOT_OFFERED`): SignalP-Prok (the
+(:data:`LICENSED_MEMBERS`) run only when the user chose them at ``funsuite setup`` and gave their own copy: SignalP 6 (eukaryotic,
+``fast``) through T293's copy and Phobius 1.01 through T306's (board decisions 77 and 78, card T668: setup asks which to use; a member
+the user chose is required, one the user did not choose is not requested). Not used (:data:`NOT_OFFERED`): SignalP-Prok (the
 prokaryotic model; FunSuite annotates fungi), DeepTMHMM 1.0 (decision 40), TMbed (decision 41, card
 T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output is a near subset of DeepTMHMM2's at
 1.4 to 1.5 times the run time, so DeepTMHMM2 is kept; ``docs/bgc_annotate.md`` §14.8) and InterPro-N
@@ -45,7 +45,8 @@ T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output is a near su
 PANTHER runs, upstream's fixed TreeGrafter script in it (card T343); for each
 application asked for, that ``funsuite setup`` installed it, its data directory as ``FIND_DATABASES``
 looks for it (``<dir>/<version>/<subdir>``) and its images present at the pinned digest in the
-recorded engine; that ``licensed.conf`` matches the licensed copies installed; and Nextflow >=
+recorded engine; that ``licensed.conf`` matches the licensed copies installed and that every licensed member the user chose has its copy
+(:func:`licensed_member_problems`); and Nextflow >=
 25.10.4, which comes from ``workflow/envs/smips.yaml`` (conda env ``funsuite-smips``, reached through
 ``FUNSUITE_SMIPS_ENV``). :func:`build_interproscan_command` writes the command line of a run.
 
@@ -440,22 +441,53 @@ def licensed_member_settings() -> dict[str, dict[str, str]]:
 
 
 def licensed_member_notes(installed: Mapping[str, Any] | None = None) -> dict[str, str]:
-    """One line per licensed member that is not installed (decision 39: reported, never a failure). T668 replaces "not installed" by the
-    user's choice at setup."""
-    from .licensed_tools import not_installed_note
+    """One line per licensed member that the run does not use because the user did not choose it at ``funsuite setup`` (T668, decision
+    77: reported, never a failure; "not chosen at setup", never "not installed"). A member the user chose whose copy is not ready is
+    no note: it is a pre-flight failure (:func:`licensed_member_problems`)."""
+    from .licensed_tools import not_chosen_note
 
     present = licensed_member_settings() if installed is None else installed
     notes: dict[str, str] = {}
     for candidate in LICENSED_MEMBERS:
-        if candidate.name in present:
-            continue
         tool = candidate.licensed_tool or ""
-        reason = not_installed_note(tool).rstrip(".")
+        if candidate.name in present or _member_chosen(tool):
+            continue
+        reason = not_chosen_note(tool).rstrip(".")
         notes[candidate.name] = (
             f"{candidate.name}: {reason}; name interproscan in --tools too (--tools {tool},interproscan) so that licensed.conf "
             "names the copy and its image is pulled; InterProScan runs without it."
         )
     return notes
+
+
+def _member_chosen(tool: str) -> bool:
+    from .licensed_tools import is_requested
+
+    return is_requested(tool)
+
+
+def licensed_member_problems(
+    licensed: Mapping[str, Any] | None = None, names: Sequence[str] | None = None
+) -> list[str]:
+    """Why a licensed member the user chose at setup cannot run (T668: a tool the user chose is required, so its copy missing or broken
+    stops the run's pre-flight): one line per member of ``names`` (default: every licensed member) that is requested and not in
+    ``licensed`` (:func:`licensed_member_settings`), with the first error of its tool's check."""
+    from .phobius import check_phobius_health
+    from .signalp6 import check_signalp6_health
+
+    checks = {"signalp6": check_signalp6_health, "phobius": check_phobius_health}
+    present = licensed_member_settings() if licensed is None else licensed
+    problems: list[str] = []
+    for candidate in LICENSED_MEMBERS:
+        tool = candidate.licensed_tool or ""
+        if candidate.name in present or (names is not None and candidate.name not in names) or not _member_chosen(tool):
+            continue
+        errors = checks[tool]().get("errors") or ["no detail"]
+        problems.append(
+            f"{candidate.name} was chosen at setup but its copy is not ready: {errors[0]} "
+            f"Run 'funsuite setup --tools {tool},interproscan' ({tool}'s install hint is in that message)."
+        )
+    return problems
 
 
 def _groovy_string(value: str) -> str:
@@ -1176,6 +1208,8 @@ def check_interproscan(
             checks["interproscan_engine_memory"].append(memory)
         if applications is None or any((m := member(app)) is not None and m.licensed for app in apps):
             checks["interproscan_licensed"] = licensed_config_problems(install, licensed)
+            # a licensed member the user chose at setup is required (T668): its copy missing or broken stops the run
+            checks["interproscan_licensed"] += licensed_member_problems(licensed, None if applications is None else apps)
             if "SignalP-Euk" in licensed:
                 from .signalp6 import mode_problem  # a lazy import, as licensed_member_settings makes
 
@@ -1189,7 +1223,8 @@ def check_interproscan(
 
 def check_interproscan_health(*, deeptmhmm2: bool = True) -> dict[str, Any]:
     """Health record of ``interproscan`` (the ``check_tool_health`` shape, plus ``notes``: the licensed
-    members that are not installed, which never make it not ready, decision 39; and ``applications``). The
+    members the user did not choose at setup, which never make it not ready, T668; a member the user chose whose copy is not ready does;
+    and ``applications``). The
     release's TreeGrafter script, a note until card T343, is now a problem of ``interproscan_pipeline``:
     ``funsuite setup`` installs upstream's fix in its place. ``deeptmhmm2`` false (T655) verifies the run without DeepTMHMM2."""
     checks = check_interproscan(deeptmhmm2=deeptmhmm2)
@@ -1705,7 +1740,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None, engine_choi
         "member_data": {m.name: versions.get(m.key) for m in MEMBERS if m.archive},
         "licensed": licensed,
         "licensed_config": LICENSED_CONFIG if licensed else None,
-        "not_installed": licensed_member_notes(licensed),
+        "not_requested": licensed_member_notes(licensed),
         "not_offered": NOT_OFFERED,
         "data_archives": archives,
         "execution": execution,
@@ -1835,7 +1870,7 @@ def members_not_run(
         if candidate.name in asked:
             continue
         if candidate.licensed and candidate.name not in present:
-            reasons[candidate.name] = notes.get(candidate.name, "licensed copy not installed")
+            reasons[candidate.name] = notes.get(candidate.name, "licensed copy chosen at setup but not ready")
         elif left_out and candidate.name in left_out:
             reasons[candidate.name] = str(left_out[candidate.name])
         elif skip_deep_learning and candidate.ml:

@@ -598,7 +598,7 @@ def structure_status(report: ChemicalStructureReport) -> StepStatus:
 
 def annotate_status(report: BgcAnnotateReport) -> StepStatus:
     """BGC Annotate: one entry per annotator tool run (``done`` answered, ``failed`` failed with the recorded reason, ``not_requested``: an
-    opt-in annotator left off or a licensed tool not installed) and reconciliation, the step's required tool. An annotator's run is one
+    opt-in annotator left off or a licensed tool the user did not choose at setup) and reconciliation, the step's required tool. An annotator's run is one
     item: no per-item counts, the note says how many proteins it found a row for."""
     from .bgc_annotate.reconcile import RECONCILE_ANNOTATOR  # lazy: reconciliation loads its policy files
 

@@ -392,7 +392,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20); a best hit that is a non-peptidase homologue (identifier `X.9nn`) is labelled so and hinted E4 (T477, §20.9) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
-| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
+| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, chosen and installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293 and T668), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user chose it at setup and installed their licensed archive, decisions 39 and 77, T668). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
@@ -1161,10 +1161,13 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
 
-**Licensed tools** (decisions 39 and 40): SignalP 6 (fast) and DeepLoc 2.1 are installed only from the user's own copies
-(`funsuite setup --tools signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>`, T293) and
-run only when installed; without them the pre-flight reports "not installed (licensed, optional)" and `localization` records
-no row from them. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
+**Licensed tools** (decisions 39, 40, 77 and 78): SignalP 6 (fast), DeepLoc 2.1 and Phobius 1.01 are the user's choice at `funsuite setup`
+(T668: setup asks which to use, or `--licensed signalp6,deeploc2,phobius|all|none`, and requires the files of each one chosen) and are installed
+only from the user's own copies (`funsuite setup --tools signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>`, T293).
+They run only when chosen: a chosen tool is verified by the pre-flight and must work (`annotator_tools`; a chosen tool whose copy is missing or
+broken stops the run, naming `funsuite setup`); one the user did not choose is "not chosen at setup" in the pre-flight and in the tool run of
+the annotator (`not_requested`, never "not installed"), and `localization` records no row from it. An installation made before T668 has no recorded
+choice: an installed copy counts as chosen until the user answers at the next `funsuite setup`. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
 its own environment `funsuite-deeploc2`: `localization` runs it on the BGC genes in Step 2 (T275, §14; `funsuite deeploc2`
 runs it alone). DeepTMHMM2 replaces DeepTMHMM
 1.0: InterProScan 6.0.3.0 runs it from its own image `interpro/deeptmhmm2:0.1.0-ffccb76` (weights inside), so it needs no
@@ -2071,11 +2074,11 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
 
    | Member (tool) | `signal_peptide` | `tm_topology` |
    |---|---|---|
-   | SignalP-Euk (`SignalP`, fast; only with the user's licensed copy, decisions 39 and 40) | every `SignalP-<type>` (`SignalP-Sec-SPI` ...), `score` the probability SignalP 6 gives the signal peptide (its GFF3 score, which InterProScan keeps), `score_kind` `probability` | none |
+   | SignalP-Euk (`SignalP`, fast; only with the user's licensed copy, chosen at setup, decisions 39, 40 and 77, T668) | every `SignalP-<type>` (`SignalP-Sec-SPI` ...), `score` the probability SignalP 6 gives the signal peptide (its GFF3 score, which InterProScan keeps), `score_kind` `probability` | none |
    | DeepTMHMM2 (`DeepTMHMM2`, the default set, decision 40) | `SIGNAL_PEPTIDE` | `TM_HELIX`, `TM_BETA`, `REENTRANT`, `INTERFACIAL`, `INSIDE`, `OUTSIDE` (written by InterProScan for a membrane protein only) and `TRANSIT_PEPTIDE` (a segment of its topology; DeepTMHMM2's README names no organelle for it) |
-   | Phobius (`Phobius`; only when the user's licensed copy is installed, decisions 39 and 77, card T306) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
+   | Phobius (`Phobius`; only when the user chose it at setup and installed their licensed copy, decisions 77 and 78, cards T306 and T668) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
 
-   **Phobius (card T306, decision 77)** is installed by `funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>` from the
+   **Phobius (card T306, decision 77; the user's choice at setup since T668)** is installed by `funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>` from the
    user's own copy (`docs/third_party_licenses.md` §3.8; `phobius.py`): InterProScan's `licensed.conf` then names `params.appsConfig.phobius.dir`
    and the member joins the run (`Phobius`, library release `1.01` whatever the copy states). It is the TM source behind DeepTMHMM2 in
    `tm_count_sources`: a run with `--no-deeptmhmm2`, or a protein DeepTMHMM2 gave no full-length topology, reads Phobius's helices. Measured
@@ -2106,9 +2109,9 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    `PTS2:<nonapeptide>` each. The qualifiers give the rule, the motif, the window and `classical_consensus`: whether the
    motif is also the consensus the literature states without the rule's extension (PTS1 `[SAC][KRH]L`, Gould et al. 1989;
    PTS2 `[RK][LVI].{5}[HQ][LA]`, the canonical consensus), with the citation (§9, card T330).
-3. **DeepLoc 2.1** (decision 40; the user's licensed copy, T293). Not installed (no copy in `third_party/deeploc2` and no
-   `FUNSUITE_DEEPLOC2_DIR`): the pre-flight says `deeploc2: not installed (licensed, optional) ...` and the run goes on;
-   the `DeepLoc` tool run is `not_requested` with that reason and no row is made. Installed: the pre-flight verifies it
+3. **DeepLoc 2.1** (decision 40; the user's licensed copy, T293; the user's choice at setup, T668). Not chosen (the user left it out at
+   `funsuite setup`, or no choice is recorded and no copy is installed): the pre-flight says `deeploc2: not chosen at setup ...` and the run goes on;
+   the `DeepLoc` tool run is `not_requested` with that reason and no row is made. Chosen: the pre-flight verifies it
    (`check_deeploc2_health`, an installed copy that is not ready stops the run, nothing is downloaded), and the annotator
    runs upstream's Fast model through `deeploc2.DeepLoc2Driver` (T293: one process of the `funsuite-deeploc2`
    environment calling upstream's own `DeepLoc2.deeploc2.main`, ESM-1b loaded once, no network) on the
@@ -2385,9 +2388,9 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
     reason `DeepTMHMM2 was not part of the InterProScan run: left out of this run at the user's request (funsuite bgc-annotate
     --no-deeptmhmm2, bgc_annotate.deeptmhmm2.enabled: false or a web job's deeptmhmm2: false) ...`, its summary's `sources.DeepTMHMM2` is
     `not_run` with the same reason, and the annotator is cached under a key of its own (the members run are in it). The step is not
-    degraded by it: a tool that was not asked for is `not_requested`, as Phobius is when it is not installed. **What is lost**, by rules that
+    degraded by it: a tool that was not asked for is `not_requested`, as Phobius is when the user did not choose it at setup. **What is lost**, by rules that
     were already decided and are unchanged: no `tm_topology` or DeepTMHMM2 `signal_peptide` row is made; with no other transmembrane source
-    (Phobius is a licensed member, installed only from the user's copy, `funsuite setup --licensed-package phobius=<dir>`, card T306) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
+    (Phobius is a licensed member, the user's choice at setup, installed only from the user's copy, `funsuite setup --licensed-package phobius=<dir>`, cards T306 and T668) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
     makes no "no transmembrane segment" mismatch; a TC family row of a membrane class is capped at E4 and the gene is flagged `tm_unchecked`
     (T485, `reconcile_p7_require_tm_source`); the role `transport` is kept, flagged, only for a TC subfamily or for ConTP and TCDB together
     (T522, T540) and is otherwise withheld (`transport_role_withheld`); the secretion class is `topology_not_assessed` where it would need the
