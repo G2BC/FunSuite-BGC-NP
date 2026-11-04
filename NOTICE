@@ -225,6 +225,28 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   annotators against it and records the release in each row (go_release). Cite the release date
   wherever the checked GO terms are published.
 
+- The BUSCO odb12.2 lineage datasets (T691, the resistance submodule's duplicated-core-gene criterion;
+  https://busco.ezlab.org/, data server https://busco-data.ezlab.org/v6/data/; Tegenfeldt F, Kuznetsov D,
+  Manni M, Berkeley M, Zdobnov EM, Kriventseva EV. OrthoDB and BUSCO update: annotation of orthologs with
+  wider sampling of genomes. Nucleic Acids Research 53(D1):D516-D522 (2025), DOI 10.1093/nar/gkae987;
+  Manni M, Berkeley MR, Seppey M, Simao FA, Zdobnov EM. BUSCO update: novel and streamlined workflows along
+  with broader and deeper phylogenetic coverage for scoring of eukaryotic, prokaryotic, and viral genomes.
+  Molecular Biology and Evolution 38(10):4647-4654 (2021), DOI 10.1093/molbev/msab199): the datasets are
+  licensed under the Creative Commons Attribution-NoDerivatives 4.0 International License (CC BY-ND 4.0,
+  https://creativecommons.org/licenses/by-nd/4.0/; the data server's LICENSE file, busco.ezlab.org and the
+  AWS Open Data registry entry registry.opendata.aws/busco-data, all read 2026-11-04), and the registry asks
+  that "any use of these datasets for analyses in a publication or product must include the citation of the
+  corresponding paper". The software is a separate MIT-licensed work and FunSuite does not use it.
+  `funsuite setup --tools busco_lineages` downloads five datasets (Eurotiomycetes, Sordariomycetes,
+  Dothideomycetes, Leotiomycetes and Ascomycota, the version 2026-05-13 of each, pinned by the md5 of the
+  server's file_versions.tsv and by size and sha256, 4.2 GB, 8.8 GB unpacked) into third_party/busco_lineages
+  and unpacks them byte for byte: because the licence forbids distributing a modified copy, FunSuite never
+  edits, repackages or ships them (the package carries the pins only, src/funsuite_bgc_np/resources/busco/;
+  tests use synthetic datasets). Their HMMER3 profiles are read in process by pyhmmer (Larralde M, Zeller G.
+  PyHMMER: a Python library binding to HMMER for efficient sequence analysis. Bioinformatics 39(5):btad214
+  (2023), DOI 10.1093/bioinformatics/btad214), whose bundled HMMER 3.4 is BSD-3-Clause. A BUSCO marker is a
+  conserved single-copy gene, a proxy for essentiality and not essentiality.
+
 - Pfam (https://www.ebi.ac.uk/interpro/; Paysan-Lafosse T et al., "InterPro in 2025: Pfam, the protein
   families database", Nucleic Acids Research 2025, DOI 10.1093/nar/gkae1011). Pfam 38.2 is made available
   under the CC0 1.0 licence ("a 'no copyright' license", relnotes.txt of the release, section 12, read

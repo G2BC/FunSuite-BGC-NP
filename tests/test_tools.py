@@ -1604,6 +1604,7 @@ ASSET_ROOTS = [
     ("FUNSUITE_TAXDUMP_DIR", "taxonomy:taxdump_root", "third_party", "taxdump"),
     ("FUNSUITE_ENZYME_DIR", "ec_nomenclature:enzyme_root", "third_party", "enzyme"),
     ("FUNSUITE_GO_DIR", "go_ontology:go_root", "third_party", "go"),
+    ("FUNSUITE_BUSCO_LINEAGES_DIR", "busco_lineages:busco_lineages_root", "third_party", "busco_lineages"),
     ("FUNSUITE_PFAM_DIR", "pfam_db:pfam_root", "third_party", "pfam"),
     ("FUNSUITE_CURATED_BGC_DIR", "curated_bgc:curated_bgc_root", "third_party", "curated_bgc"),
 ]
