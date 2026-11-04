@@ -84,7 +84,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    host is an explicit input (`host_context`, §32.2) and not an inference. No row of these submodules sets a role or raises a gene's level (§5 rule 7,
    `never_informs_level`); the one resistance role, `resistance_immunity`, still needs a confirmed E1 reference (P6). The foundation (T677 + T689) built
    only the declarations and the `host_context` option; the annotators, setup assets, reconciliation and web panels are the lane cards named in §32.6
-   and §33.5, and nothing there is described as built until its card is done.
+   and §33.5, and nothing there is described as built until its card is done. T680 built the first annotator, `virulence_families` (§32.7).
 
 ## 2. Outputs
 
@@ -332,7 +332,7 @@ Each annotator records one tool-run entry per sample in the report: annotator, t
 at least one row, wall time, and the status (`done`, `failed`, `not_requested` for an opt-in tool left off). An annotator that
 runs several tools records one entry per tool, its keys with rows counted from the rows that name the tool, and a tool that
 did not run in the sample (a licensed tool not installed, a member the InterProScan run left out) is `not_requested` with the
-reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP and FunVFPred, §32; neither is built yet, T682 and T683)
+reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP and FunVFPred, §32; neither is built yet, T682 and T683; `virulence_families`, T680, does so for its plant-track part, §32.7)
 is to record `not_requested` with the reason `host_context.host_gate_reason` gives when the run's `host_context` (§32.3) is `unknown` ("host context
 undeclared") or the other track's host, so the absence is stated and never silent. Versions are
 **captured live**: `tool_version` from the running tool's own version output; `db_version` from the database's own release
@@ -429,7 +429,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `promoter_motif_hit`, `tf_motif` (**BGC**) | T289 | genomic_context | MEME 4.11.2 / JASPAR 2026 fungi (opt-in) |
 | `coevolution_group` | T290 | genomic_context | FunOrder (opt-in) |
 | `phi_hit` | T679 | sequence_similarity | **Declared in 1.24.0 (T677), written by `phibase` when T679 builds it.** A DIAMOND hit to a PHI-base 4.19 entry, in the host-track partition(s) `host_context` allows: it transfers a virulence **phenotype** (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; E1 is not claimed at first release (§32) |
-| `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` when T680 builds it.** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
+| `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` (built by T680, §32.7).** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
 | `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` when T682 builds it.** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B); never a role |
 | `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` when T683 builds it.** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give; never a role |
 | `starship_cargo_position` | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** Where a gene that is not starfish machinery lies in the Starship element it is on (element id, family, position to the captain, distances to the boundaries, assembly accession): a position, E5, informs no level and no role |
@@ -1204,7 +1204,7 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 | `ec_predictor_hitec` | T471 | EC numbers predicted by HIT-EC 2.0.0 (Dumontet et al. 2026), the ML voter of the EC consensus, on the BGC proteins: a complete EC for each level-4 class above the threshold (0.4), else a partial EC from the deepest level above it; `ec_prediction` rows, E4, never informing a level (§26; setup tool `hitec`; `--no-hitec`, `bgc_annotate.hitec.enabled: false` turn it off) |
 | `contp` | T540 | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence, flagged for decision 13) |
 | `phibase` | T679 | **Declared by T677 + T689 (vocabulary 1.24.0), not built yet; T679 builds it.** DIAMOND against the pinned PHI-base 4.19 host-track partitions (setup asset T678): a `phi_hit` row transfers a virulence phenotype, never a function (§32) |
-| `virulence_families` | T680 | **Declared, not built yet; T680 builds it.** Curated effector- and virulence-associated Pfam / InterPro / MEROPS families read from the `domain` and `peptidase_family` rows the pipeline already writes: a `virulence_family` row; no new scan (§32) |
+| `virulence_families` | T680 | curated effector- and virulence-associated Pfam / InterPro / MEROPS families (`resources/virulence/virulence_families.yaml`, 23 entries, `curation_status: proposed`) read from the `domain` and `peptidase_family` rows of `interproscan_ingest` and `merops` of the same step run: a `virulence_family` row for each family a protein carries, E3 (`effector_specific` E2 when the gene is classically secreted, applied by P19 from the row's `level_if_classically_secreted`) or E5 (`context_only`); plant-track families only under `host_context` plant or both; runs no tool, downloads nothing, informs no level (§32.7) |
 | `effector_predict` | T682 | **Declared, not built yet; T682 builds it.** EffectorP 3.0, default but host-gated (`host_context` plant or both), E4 at most: an `effector_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
 | `funvfpred` | T683 | **Declared, not built yet; T683 builds it.** FunVFPred, default but host-gated (`host_context` animal or both), E5 until locally calibrated: a `virulence_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
 | `self_resistance` | T692 | **Declared, not built yet; T692 builds it.** The two-allele duplicated-core-gene test with HMMER 3.4 and a BUSCO odb12 class-level lineage dataset (setup asset T691) over the whole proteome: `self_resistance_candidate` (E3) and `bgc_colocation` (E4) rows; not assessable on a single-sequence input (§33) |
@@ -6379,8 +6379,8 @@ never a novelty claim.
 
 ## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
 
-**Status: only the foundation is built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option. No virulence
-annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
+**Status: the foundation and the `virulence_families` annotator are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option;
+T680 built the family annotator (§32.7). No other virulence annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
 
 ### 32.1 Why a separate axis
 
@@ -6440,7 +6440,7 @@ which needs a table of hosts per Starship that does not exist yet.
 | Annotator (default) | Card | Feature type | Scope | Evidence class | Level rule |
 |---|---|---|---|---|---|
 | `phibase` | T679 | `phi_hit` | gene | sequence_similarity | E2-E4 by phenotype, identity, coverage and genus; **no E1 at first release**; a `tested_negative` row is evidence against |
-| `virulence_families` | T680 | `virulence_family` | gene | sequence_model_match | E2 / E3 by class and secretion; `context_only` E5 |
+| `virulence_families` | T680 | `virulence_family` | gene | sequence_model_match | `effector_specific` E3 (E2 when the gene is classically secreted: `level_if_classically_secreted`, applied by P19), `virulence_associated` E3, `context_only` E5; **built** (§32.7) |
 | `effector_predict` | T682 | `effector_prediction` | gene | ml_prediction | E4 at most (P3), rising only to T688's measured level |
 | `funvfpred` | T683 | `virulence_prediction` | gene | ml_prediction | E5 until locally calibrated, then T688's measured level at most |
 | `context_ingest` (T269) | T685 | `starship_cargo_position` | gene | genomic_context | E5, a position |
@@ -6463,7 +6463,7 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T677 | decision, vocabulary 1.24.0, policies 1.34.0, `host_context` on every path, this section | **built** |
 | T678 | PHI-base 4.19 pinned at setup in two host-track partitions | not built |
 | T679 | the `phibase` annotator | not built |
-| T680 | the `virulence_families` annotator and its curated family table | not built |
+| T680 | the `virulence_families` annotator and its curated family table | **built** |
 | T681 | TargetP 2.0 as a licensed tool in the secretome, the secretion class as a gate on strength | not built |
 | T682 | the `effector_predict` annotator (EffectorP 3.0) | not built |
 | T683 | the `funvfpred` annotator | not built |
@@ -6472,6 +6472,71 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | not built |
 | T687 | the web virulence panel, the host-context banner, the wording of an absence | not built |
 | T688 | calibration and the release gate | not built |
+
+### 32.7 The `virulence_families` annotator (T680)
+
+**Built.** A curated lookup over rows the pipeline already holds: no tool, no new scan, no download and no licence question
+(`bgc_annotate/virulence_families.py`; the table, the matching and the level rule are the pure `bgc_annotate/virulence_family_table.py`, which
+reconciliation and the web read without importing an annotator). On the human and animal track, where no validated effector predictor exists,
+family evidence plus curated homology is the only defensible machinery (`effector_review.md` §5.7), and this is its family half.
+
+**The table** `resources/virulence/virulence_families.yaml` (`curation_status: proposed`: the PI has not reviewed the classes and tracks) has 23
+entries: the 21 Pfam entries of the pack's table (`effector_pfam_entries.tsv`, protein-match counts read from the InterPro API on 2026-11-04,
+Pfam 38.2, InterPro 110.0) and the MEROPS families `S08` and `M36` by id. Each entry has its Pfam and InterPro accessions, a display name, the host
+`track` (`plant`, `animal`, `both`), the `class`, the protein-match count with the date it was read (none for a MEROPS family), a `caveat` where the
+review asks for one (`effector_review.md` §8.1: CFEM's matches include membrane proteins, LysM, NUDIX and chitin-binding domains are mostly in
+non-effector proteins, Pfam has five matches for MAX) and at least one primary reference with a DOI and the statement it supports. No entry
+without a reference (`parse_table` refuses it). The classes:
+
+| Class | Meaning | Entries |
+|---|---|---|
+| `effector_specific` | specific to effector or toxin proteins | PF11584 ToxA, PF18224 ToxB, PF18661 AvrLm4-7, PF11529 AvrL567-A, PF23364 MAX, PF08995 NIP1, PF14856 Hce2 (plant track); PF09044 KP4, PF30480 and PF25139 secreted LysM effector (both) |
+| `virulence_associated` | a documented association with virulence or host interaction, also present in other proteins | PF05730 CFEM, PF07249 cerato-platanin, PF11327 Egh16-like, PF01185 and PF06766 hydrophobins, PF08881 CVNH, PF12296 HsbA, MEROPS S08 and M36 (both); PF05630 NPP1 (plant) |
+| `context_only` | overwhelmingly in non-effector proteins | PF00293 NUDIX, PF01476 LysM, PF00187 chitin recognition (both) |
+
+`PF11917` (DUF3435, the Starship captain's domain) is read by the same InterProScan scan but is no virulence family: it keeps its
+`starship_machinery` role (T621) and has no entry. The classes of PF12296 (HsbA), PF09044 (KP4) and PF08881 (CVNH) are the weakest: the cited studies report
+developmental and surface roles (HsbA, where a deletion raised virulence in *Mucor lusitanicus*), growth inhibition of other fungi and no necrosis (KP4), and
+expression and localisation without a deletion phenotype (CVNH); the entry's `caveat` says so and the PI may demote them. **Every DOI was resolved against
+Crossref on 2026-11-04** by the maintainer script `resources/virulence/check_virulence_families.py` (44 references, title and year compared, 0
+problems; `--counts` re-reads the InterPro counts, none had moved). The unit tests check each DOI's shape and never use the network.
+
+**What it reads.** The rows of the annotators earlier in the same step run (`Annotator.reads_rows`: `interproscan_ingest`, `merops`, `dbcan`),
+never an earlier run's tables. A `domain` row matches an entry by its Pfam accession (a Pfam row) or by the InterPro entry in its `interpro` qualifier (any
+member: a PROSITE profile of the CFEM entry is the CFEM entry too); a `peptidase_family` row by its family id unless it is a non-peptidase homologue (MEROPS
+`X.9nn`, T477) or an inhibitor; a `cazy_family` row by its family id (the schema reads them; the table lists no CAZy family yet, because the pack gives none
+with a reference). One row for each family a protein carries, spanning its source rows.
+
+**The level** (the card's rule, `family_level`, the one place it is written):
+
+| Class | Level hint | When the gene's `secretion_class` is `classical` |
+|---|---|---|
+| `effector_specific` | `E3` | `E2` |
+| `virulence_associated` | `E3` | `E3` |
+| `context_only` | `E5` | `E5` |
+
+**The secretion class is a reconciliation output** (`GeneAnnotation.secretion_class`, T481, from SignalP, the transmembrane helices, the ER-retention rule and
+the GPI proxy of all the gene's rows) and no annotator can read it, so the annotator does not invent one: every row's `level_hint` is the level without it
+(`level_without_secretion`), and the row carries `level_if_classically_secreted` and `secretion_class_read: false` as data for P19 (T686), which applies
+`family_level(family_class, gene.secretion_class)`. A source row hinted below `E3` caps the family row (`apply_ceiling`), and a MEROPS hit that covers under
+`reconcile_merops_min_unit_coverage` of its unit (T340, the same constant as reconciliation's) is capped at `E4` (`level_cap`). `virulence_family` is in `never_informs_level`
+(decision 79 D1): none of this changes a gene's role, class, EC or level, which `tests/test_annotation_virulence_families.py` proves by reconciling a gene with and
+without the rows. No "small, secreted, cysteine-rich" rule exists: it would be `E5` by T677 D3 and double-counts EffectorP's own features (`effector_review.md` §11.5 item 4); and
+no structural family assignment (the MAX gap stays open; Foldseek is the withdrawn T684).
+
+**The row** (data dictionary §8.J4): `feature_id` the Pfam or MEROPS id, `feature_label` the display name, `tool` `funsuite`, `method`
+`funsuite-heuristic:virulence-families`, `db_name` `FunSuite virulence families` with the table's `version` as `db_version`, `evidence_class` `sequence_model_match`, and the
+qualifiers `family_class`, `track`, the identifiers, `source_annotator`, `source_feature_type`, `source_evidence_ids` (the evidence ids of the source rows, so the provenance chain is explicit),
+the two levels, `references` (the DOIs) and `caveat`.
+
+**The host context** (§32.3). An entry of the plant track is evaluated only under `host_context` `plant` or `both`, an entry of the animal track only under `animal` or `both`, an entry
+of the `both` track always. A track not evaluated is a tool run of the annotator, `funsuite (plant track)`, `not_requested` with the reason of `host_gate_reason`
+(under the default `unknown`: "host context undeclared (...)"; under `animal`: "host context is animal; the plant-track family set does not occur in this input"), so the absence is stated.
+
+**Sources and failure.** `interproscan_ingest` is required (`reads_runs`: `resolve_annotators` and the Snakemake parse refuse a list without it; if it failed in the same run the
+annotator fails with that reason, never "no hit"); `merops` and `dbcan` are read when they finished in the same run, and a table part whose source did not run is a tool run
+`funsuite (peptidase_family rows)` `not_requested` with the reason. The cache key holds the table's sha256, the host context, the rule version, the MEROPS floor and a digest of the
+source rows the entries match, so a new InterProScan or MEROPS run, a new table or another host context makes the rows again (a lookup of milliseconds, one chunk).
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 

@@ -236,6 +236,7 @@ export const EVIDENCE_CLASS_ECO: Readonly<Record<EvidenceClass, { id: string; la
  * `cupp` (T339) is opt-in: a run that did not ask for it lists it among the annotators not run. `ec_predictor_hitec` (T471) is
  * a default annotator a run can turn off (`--no-hitec`): a report written before it lists it among the annotators not recorded. `contp` (T540)
  * is the same (`--no-contp`). `curated_match` (T600) is a default annotator with no switch: a report written before it lists it among the annotators not recorded.
+ * `virulence_families` (T680) is the same (no switch; host-gated for its plant track, which it records as a tool run).
  */
 export const ANNOTATORS: readonly string[] = [
   'antismash_harvest',
@@ -254,6 +255,7 @@ export const ANNOTATORS: readonly string[] = [
   'p450',
   'ec_predictor_hitec',
   'contp',
+  'virulence_families',
   'curated_match',
 ];
 

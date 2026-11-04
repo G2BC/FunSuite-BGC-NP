@@ -2273,7 +2273,7 @@ The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annota
 | `ec_predictor_hitec` | T471 | yes | evidence rows |
 | `contp` | T540 | yes | evidence rows |
 | `phibase` | T679 | yes (declared by T677 + T689, **not built yet**) | evidence rows |
-| `virulence_families` | T680 | yes (declared, **not built yet**) | evidence rows |
+| `virulence_families` | T680 | yes (host-gated for its plant-track part; §8.J4) | evidence rows |
 | `effector_predict` | T682 | yes, host-gated (declared, **not built yet**) | evidence rows |
 | `funvfpred` | T683 | yes, host-gated (declared, **not built yet**) | evidence rows |
 | `self_resistance` | T692 | yes (declared by T689, **not built yet**) | evidence rows |
@@ -2357,7 +2357,7 @@ The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annota
 | `tf_motif` | BGC | T289: not named yet (opt-in), `genomic_context` |
 | `coevolution_group` | gene | T290: not named yet (opt-in), `genomic_context` |
 | `phi_hit` | gene | T679: `phibase` (declared by T677 in 1.24.0, not built yet), `sequence_similarity`. A DIAMOND hit to a PHI-base 4.19 entry that transfers a virulence phenotype, never a function; in `never_informs_level` |
-| `virulence_family` | gene | T680: `virulence_families` (declared, not built yet), `sequence_model_match`. A curated effector- or virulence-associated family read from existing rows; `context_only` is E5; in `never_informs_level` |
+| `virulence_family` | gene | T680: `virulence_families` (built, §8.J4), `sequence_model_match`. A curated effector- or virulence-associated family read from existing rows; `context_only` is E5; in `never_informs_level` |
 | `effector_prediction` | gene | T682: `effector_predict` (declared, not built yet), `ml_prediction`. EffectorP 3.0, plant track; starts at E4 and may rise only to T688's measured level; in `never_informs_level` |
 | `virulence_prediction` | gene | T683: `funvfpred` (declared, not built yet), `ml_prediction`. FunVFPred, animal / human track; starts at E5; in `never_informs_level` |
 | `starship_cargo_position` | gene | T269: `context_ingest`, `genomic_context` (owned by T685, declared in 1.24.0, not built yet). A gene's position in its Starship element, E5; in `never_informs_level` |
@@ -2475,6 +2475,32 @@ The annotator's summary (`metadata.annotator_summaries.reference_homology.funbgc
 | `taxon_relation_method`, `taxonomy_snapshot` | `string` | `funsuite-heuristic:taxon-relation` and the snapshot date of the pinned NCBI taxdump (the archive's name and sha256 are in the tool run's reading parameters and the annotator's summary). |
 
 **The genome's own taxon** is the consolidated report's `tax_id` (the sample sheet, the GenBank `/db_xref="taxon:..."` or `--tax-id`), else its `organism` (with its `strain` when NCBI names the strain), resolved against the same taxonomy; a genome that records neither gives every row `not_assessed`, said in the summary. The summary (`metadata.annotator_summaries.reference_homology.taxon_relation`) holds the genome's taxon and how it was resolved, the taxonomy and the synonym table (sha256) and the rules, `gene_rows_by_relation`, `genes_with_non_independent_hit`, and the E1 candidates: `e1_candidate_genes`, `e1_candidate_genes_with_independent_donor`, `e1_candidate_genes_only_non_independent_donors`, `e1_candidate_genes_relation_not_assessed`. Reconciliation's `metadata.reconciliation.donor_independence` holds the genes' levels with every hit and without the same-strain and same-species ones (`by_level`, `by_level_independent`, `e1`, the genes whose level is lower without them).
+
+### J4. The `virulence_family` row and its table (T680)
+
+One gene row for each curated family a protein carries, written by `virulence_families` from the `domain`, `peptidase_family` and `cazy_family` rows of `interproscan_ingest`,
+`merops` and `dbcan` of the same step run (spec §32.7). `tool` `funsuite`, `method` `funsuite-heuristic:virulence-families`, `db_name` `FunSuite virulence families`, `db_version` the table's
+`version`, `evidence_class` `sequence_model_match`, `feature_id` the Pfam accession or the MEROPS / CAZy family id, `feature_label` the display name, `q_start` / `q_end` the span of the source rows (null when
+they have none), `level_hint` the level without the secretion class. In `never_informs_level`: it sets no role, class, EC or level.
+
+| Qualifier | Type | Meaning |
+| :--- | :--- | :--- |
+| `family_class` | string | `effector_specific`, `virulence_associated` or `context_only` |
+| `track` | string | `plant`, `animal` or `both` |
+| `pfam`, `interpro`, `merops`, `cazy` | string | the identifiers the entry matches by (only those it has) |
+| `source_annotator`, `source_feature_type` | string | `interproscan_ingest` / `domain`, `merops` / `peptidase_family` or `dbcan` / `cazy_family` |
+| `source_evidence_ids` | list of string | the evidence ids of the source rows (the chain from the InterProScan or MEROPS row to this one); `source_feature_ids`, `source_row_count` say what they are |
+| `source_members`, `locations` | list | `domain` only: the InterProScan members that called it and the `[start, end]` of each source row |
+| `source_subfamily`, `source_merops_id`, `source_family_name`, `source_clan`, `source_catalytic_type`, `source_t_coverage` | | `peptidase_family` only: what MEROPS recorded for the hit (S08 holds non-secreted subtilases such as the kexins; the subfamily and the identifier let a reader tell) |
+| `level_without_secretion`, `level_if_classically_secreted` | string | the level of the family on a gene that is not / is classically secreted (`E5` for `context_only`; capped by a weak source row and by T340's MEROPS floor, `level_cap`); `secretion_class_read` is always `false` and `secretion_note` says why |
+| `level_rule`, `rule_version`, `host_context` | string | the rule in words, its version and the run's host context |
+| `references` | list of string | the DOIs of the entry's references |
+| `caveat` | string | what a reader must not conclude from the family (absent when the entry has none) |
+
+**The table** `resources/virulence/virulence_families.yaml` (package data, `curation_status: proposed`): `resource`, `version`, `measured` (the date and the Pfam and InterPro releases of the counts), `references_checked`
+(the date and service that resolved the DOIs), `classes` (what each class means) and `families`, each with `id`, `source`, `name`, `pfam`, `interpro`, `track`, `class`, `protein_matches`, `protein_matches_read`, an optional
+`caveat` and `references` (each `doi`, `first_author`, `year`, `title`, `journal`, `supports`). `parse_table` refuses an entry with no reference, a DOI of the wrong shape, an unknown class, track or source, a duplicate id or
+a domain entry without its Pfam accession.
 
 ### K. Exports and the reader of the steps after BGC Annotate: `exports/` and `load_annotation_features` (T280)
 

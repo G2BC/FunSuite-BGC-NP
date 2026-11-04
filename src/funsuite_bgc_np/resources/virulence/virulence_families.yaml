@@ -1,0 +1,542 @@
+# The curated effector- and virulence-associated families that BGC Annotate's `virulence_families` annotator (T680, board decision 79) reads from rows
+# the pipeline already holds: Pfam / InterPro `domain` rows of `interproscan_ingest`, `peptidase_family` rows of `merops` and `cazy_family` rows of `dbcan`.
+# No tool runs and nothing is downloaded: this file is the whole curated input (docs/bgc_annotate.md section 32.7).
+#
+# curation_status: proposed. The PI has not reviewed the classes and tracks yet. The first reading is the pack's (docs/remediation/claude_science_pack_2026-11-04/
+# evidence/effector_review.md sections 5.7, 8.1, 8.2 and 11.2, effector_pfam_entries.tsv); every reference below was resolved against Crossref on 2026-11-04.
+#
+# Each entry:
+#   id             the row's `feature_id`: the Pfam accession of a `domain` entry, the MEROPS or CAZy family id of the others.
+#   source         the feature type of the rows it is read from: domain | peptidase_family | cazy_family.
+#   pfam, interpro the accessions a `domain` entry matches (a domain row of that Pfam accession, or of any member whose `interpro` qualifier is that InterPro entry).
+#   track          plant | animal | both: the host track the family belongs to. A plant (animal) entry is written only when host_context declares a plant (animal) host,
+#                  or both (T677 D2); a `both` entry is host-agnostic and is written under every host context, `unknown` included.
+#   class          effector_specific | virulence_associated | context_only (the level rule is in docs/bgc_annotate.md section 32.7).
+#   protein_matches, protein_matches_read   InterPro's `counters.matches` of the Pfam entry on the date it was read (null: not an InterPro entry).
+#   caveat         what a reader must not conclude from the family (encoded, not assumed: effector_review.md 8.1).
+#   references     at least one primary reference with a DOI for the association; `supports` says what the paper shows, in its own terms.
+#
+# `PF11917` (DUF3435, the Starship captain's tyrosine recombinase) is read by the same InterProScan scan but is not a virulence family: it keeps its
+# `starship_machinery` role (T621) and has no entry here.
+resource: virulence_families
+version: "1.0.0"
+curation_status: proposed
+measured:
+  date: "2026-11-04"
+  pfam_release: "38.2"
+  interpro_release: "110.0"
+  source: "InterPro REST API, entry counters.matches (docs/remediation/claude_science_pack_2026-11-04/evidence/effector_pfam_entries.tsv)"
+references_checked:
+  date: "2026-11-04"
+  service: "Crossref REST API, works/<doi>"
+classes:
+  effector_specific: "A family specific to effector or toxin proteins of plant or animal pathogens: level E3, E2 when the gene is classically secreted"
+  virulence_associated: "A family with a documented association with virulence or host interaction, also present in other proteins: level E3"
+  context_only: "A family overwhelmingly present in non-effector proteins: recorded at E5, informs no level"
+families:
+  - id: PF11584
+    source: domain
+    name: "Host-selective toxin ToxA"
+    pfam: PF11584
+    interpro: IPR021635
+    track: plant
+    class: effector_specific
+    protein_matches: 39
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1105/tpc.105.034918"
+        first_author: "Sarma"
+        year: 2005
+        title: "Structure of Ptr ToxA: An RGD-Containing Host-Selective Toxin from Pyrenophora tritici-repentis"
+        journal: "The Plant Cell"
+        supports: "Structure of Ptr ToxA, a host-selective toxin of Pyrenophora tritici-repentis."
+      - doi: "10.1038/ng1839"
+        first_author: "Friesen"
+        year: 2006
+        title: "Emergence of a new disease as a result of interspecific virulence gene transfer"
+        journal: "Nature Genetics"
+        supports: "ToxA moved between wheat pathogens by interspecific virulence gene transfer, giving rise to a new disease."
+  - id: PF23364
+    source: domain
+    name: "MAX effector"
+    pfam: PF23364
+    interpro: IPR057100
+    track: plant
+    class: effector_specific
+    protein_matches: 5
+    protein_matches_read: "2026-11-04"
+    caveat: "Pfam has 5 matches for MAX, whose validated orthogroups number 77 in Pyricularia oryzae alone (effector_review.md 8.1): this entry cannot assign MAX effectors, and the absence of a row says nothing about them (structural search is not part of this annotator)."
+    references:
+      - doi: "10.1371/journal.ppat.1005228"
+        first_author: "de Guillen"
+        year: 2015
+        title: "Structure Analysis Uncovers a Highly Diverse but Structurally Conserved Effector Family in Phytopathogenic Fungi"
+        journal: "PLOS Pathogens"
+        supports: "Defines the MAX (Magnaporthe Avrs and ToxB-like) effector family of phytopathogenic fungi."
+      - doi: "10.1371/journal.ppat.1012176"
+        first_author: "Lahfa"
+        year: 2024
+        title: "The structural landscape and diversity of Pyricularia oryzae MAX effectors revisited"
+        journal: "PLOS Pathogens"
+        supports: "The structural landscape and diversity of Pyricularia oryzae MAX effectors revisited."
+  - id: PF18661
+    source: domain
+    name: "Avirulence effector AvrLm4-7"
+    pfam: PF18661
+    interpro: IPR040621
+    track: plant
+    class: effector_specific
+    protein_matches: 53
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1371/journal.ppat.1010664"
+        first_author: "Lazar"
+        year: 2022
+        title: "A new family of structurally conserved fungal effectors displays epistatic interactions with plant resistance proteins"
+        journal: "PLOS Pathogens"
+        supports: "AvrLm4-7, AvrLm3 and AvrLm5-9 of Leptosphaeria maculans form the structurally conserved LARS effector family."
+  - id: PF11529
+    source: domain
+    name: "Melampsora lini AvrL567-A"
+    pfam: PF11529
+    interpro: IPR021608
+    track: plant
+    class: effector_specific
+    protein_matches: 13
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1105/tpc.020040"
+        first_author: "Dodds"
+        year: 2004
+        title: "The Melampsora lini AvrL567 Avirulence Genes Are Expressed in Haustoria and Their Products Are Recognized inside Plant Cells"
+        journal: "The Plant Cell"
+        supports: "The Melampsora lini AvrL567 avirulence genes are expressed in haustoria and their products are recognized inside plant cells."
+  - id: PF18224
+    source: domain
+    name: "ToxB N-terminal domain"
+    pfam: PF18224
+    interpro: IPR041450
+    track: plant
+    class: effector_specific
+    protein_matches: 120
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1094/mpmi.2004.17.5.467"
+        first_author: "Martinez"
+        year: 2004
+        title: "Characterization of the Multiple-Copy Host-Selective Toxin Gene, ToxB , in Pathogenic and Nonpathogenic Isolates of Pyrenophora tritici-repentis"
+        journal: "Molecular Plant-Microbe Interactions®"
+        supports: "ToxB is a multiple-copy host-selective toxin gene of Pyrenophora tritici-repentis, in pathogenic and non-pathogenic isolates."
+      - doi: "10.1371/journal.ppat.1005228"
+        first_author: "de Guillen"
+        year: 2015
+        title: "Structure Analysis Uncovers a Highly Diverse but Structurally Conserved Effector Family in Phytopathogenic Fungi"
+        journal: "PLOS Pathogens"
+        supports: "ToxB-like proteins belong to the MAX effector family."
+  - id: PF08995
+    source: domain
+    name: "Necrosis inducing protein-1"
+    pfam: PF08995
+    interpro: IPR015087
+    track: plant
+    class: effector_specific
+    protein_matches: 39
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1002/j.1460-2075.1995.tb00090.x"
+        first_author: "Rohe"
+        year: 1995
+        title: "The race‐specific elicitor, NIP1, from the barley pathogen, Rhynchosporium secalis, determines avirulence on host plants of the Rrs1 resistance genotype"
+        journal: "The EMBO Journal"
+        supports: "NIP1 of Rhynchosporium secalis determines avirulence on barley hosts of the Rrs1 resistance genotype."
+  - id: PF14856
+    source: domain
+    name: "Hce2 (Ecp2-like)"
+    pfam: PF14856
+    interpro: IPR029226
+    track: plant
+    class: effector_specific
+    protein_matches: 1843
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1093/molbev/mss143"
+        first_author: "Stergiopoulos"
+        year: 2012
+        title: "In Silico Characterization and Molecular Evolutionary Analysis of a Novel Superfamily of Fungal Effector Proteins"
+        journal: "Molecular Biology and Evolution"
+        supports: "In silico characterisation of the Hce2 (Ecp2) superfamily of fungal effector proteins."
+  - id: PF09044
+    source: domain
+    name: "Kp4 killer toxin"
+    pfam: PF09044
+    interpro: IPR015131
+    track: both
+    class: effector_specific
+    protein_matches: 916
+    protein_matches_read: "2026-11-04"
+    caveat: "The cited study reports that the Zymoseptoria KP4-like effectors inhibit fungal growth and do not induce wheat leaf necrosis: the family is effector-associated, not a measured virulence factor."
+    references:
+      - doi: "10.1111/mpp.70141"
+        first_author: "de Guillen"
+        year: 2025
+        title: "Zymoseptoria tritici Effectors Structurally Related to Killer Proteins UmV-KP4 and UmV-KP6 Inhibit Fungal Growth, and Define Extended Protein Families in Fungi"
+        journal: "Molecular Plant Pathology"
+        supports: "Zymoseptoria tritici effectors structurally related to the UmV-KP4 and UmV-KP6 killer proteins; they define extended KP4 and KP6 families in fungi."
+      - doi: "10.1046/j.1365-2958.2001.02554.x"
+        first_author: "Gage"
+        year: 2001
+        title: "KP4 fungal toxin inhibits growth in Ustilago maydis by blocking calcium uptake"
+        journal: "Molecular Microbiology"
+        supports: "The KP4 killer toxin of Ustilago maydis blocks calcium uptake in the target fungus."
+  - id: PF30480
+    source: domain
+    name: "Secreted LysM effector, N-terminal"
+    pfam: PF30480
+    interpro: IPR063594
+    track: both
+    class: effector_specific
+    protein_matches: 1612
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1126/science.1190859"
+        first_author: "de Jonge"
+        year: 2010
+        title: "Conserved Fungal LysM Effector Ecp6 Prevents Chitin-Triggered Immunity in Plants"
+        journal: "Science"
+        supports: "The conserved fungal LysM effector Ecp6 prevents chitin-triggered immunity in plants."
+      - doi: "10.1105/tpc.111.092957"
+        first_author: "Mentlak"
+        year: 2012
+        title: "Effector-Mediated Suppression of Chitin-Triggered Immunity by Magnaporthe oryzae Is Necessary for Rice Blast Disease"
+        journal: "The Plant Cell"
+        supports: "Slp1, a secreted LysM protein of Magnaporthe oryzae, suppresses chitin-triggered immunity and is necessary for rice blast disease."
+  - id: PF25139
+    source: domain
+    name: "Secreted LysM effector LysM14, C-terminal"
+    pfam: PF25139
+    interpro: IPR057277
+    track: both
+    class: effector_specific
+    protein_matches: 349
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1126/science.1190859"
+        first_author: "de Jonge"
+        year: 2010
+        title: "Conserved Fungal LysM Effector Ecp6 Prevents Chitin-Triggered Immunity in Plants"
+        journal: "Science"
+        supports: "The conserved fungal LysM effector Ecp6 prevents chitin-triggered immunity in plants."
+      - doi: "10.1105/tpc.111.092957"
+        first_author: "Mentlak"
+        year: 2012
+        title: "Effector-Mediated Suppression of Chitin-Triggered Immunity by Magnaporthe oryzae Is Necessary for Rice Blast Disease"
+        journal: "The Plant Cell"
+        supports: "Slp1, a secreted LysM protein of Magnaporthe oryzae, suppresses chitin-triggered immunity and is necessary for rice blast disease."
+  - id: PF05730
+    source: domain
+    name: "CFEM domain"
+    pfam: PF05730
+    interpro: IPR008427
+    track: both
+    class: virulence_associated
+    protein_matches: 14313
+    protein_matches_read: "2026-11-04"
+    caveat: "The 14,313 matches include many membrane proteins with structural roles (effector_review.md 8.1): the domain is virulence-associated, not a virulence call, and is read with secretion and size."
+    references:
+      - doi: "10.1016/S0968-0004(03)00025-2"
+        first_author: "Kulkarni"
+        year: 2003
+        title: "An eight-cysteine-containing CFEM domain unique to a group of fungal membrane proteins"
+        journal: "Trends in Biochemical Sciences"
+        supports: "Defines the eight-cysteine CFEM domain, unique to a group of fungal membrane proteins."
+      - doi: "10.1186/s12915-022-01254-x"
+        first_author: "Wang"
+        year: 2022
+        title: "Verticillium dahliae CFEM proteins manipulate host immunity and differentially contribute to virulence"
+        journal: "BMC Biology"
+        supports: "Verticillium dahliae CFEM proteins manipulate host immunity and differentially contribute to virulence."
+      - doi: "10.1111/pbi.14166"
+        first_author: "Shang"
+        year: 2023
+        title: "A fungal CFEM‐containing effector targets NPR1 regulator NIMIN2 to suppress plant immunity"
+        journal: "Plant Biotechnology Journal"
+        supports: "A CFEM-containing fungal effector targets the NPR1 regulator NIMIN2 to suppress plant immunity."
+  - id: PF07249
+    source: domain
+    name: "Cerato-platanin"
+    pfam: PF07249
+    interpro: IPR010829
+    track: both
+    class: virulence_associated
+    protein_matches: 2212
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1111/j.1469-8137.2011.03802.x"
+        first_author: "Frías"
+        year: 2011
+        title: "BcSpl1, a cerato-platanin family protein, contributes to Botrytis cinerea virulence and elicits the hypersensitive response in the host"
+        journal: "New Phytologist"
+        supports: "BcSpl1, a cerato-platanin family protein, contributes to Botrytis cinerea virulence."
+      - doi: "10.1111/j.1574-6968.2007.00796.x"
+        first_author: "Jeong"
+        year: 2007
+        title: "The Magnaporthe grisea snodprot1 homolog, MSP1, is required for virulence"
+        journal: "FEMS Microbiology Letters"
+        supports: "MSP1, the Magnaporthe grisea snodprot1 homolog, is required for virulence."
+  - id: PF11327
+    source: domain
+    name: "Egh16-like virulence factor"
+    pfam: PF11327
+    interpro: IPR021476
+    track: both
+    class: virulence_associated
+    protein_matches: 3135
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1105/tpc.003426"
+        first_author: "Xue"
+        year: 2002
+        title: "Two Novel Fungal Virulence Genes Specifically Expressed in Appressoria of the Rice Blast Fungus"
+        journal: "The Plant Cell"
+        supports: "GAS1 and GAS2 of Magnaporthe oryzae, homologous to Egh16 of the powdery mildew fungus, are expressed specifically in appressoria; mutants deleted in both are reduced in appressorial penetration and lesion development."
+      - doi: "10.1371/journal.ppat.1013370"
+        first_author: "Emser"
+        year: 2025
+        title: "The Egh16-like virulence factor TrsA of the nematode-trapping fungus Arthrobotrys flagrans facilitates intrusion into its host Caenorhabditis elegans"
+        journal: "PLOS Pathogens"
+        supports: "TrsA, an Egh16-like virulence factor of the nematode-trapping fungus Arthrobotrys flagrans, facilitates intrusion into its animal host."
+  - id: PF05630
+    source: domain
+    name: "Necrosis inducing protein (NPP1)"
+    pfam: PF05630
+    interpro: IPR008701
+    track: plant
+    class: virulence_associated
+    protein_matches: 4672
+    protein_matches_read: "2026-11-04"
+    references:
+      - doi: "10.1073/pnas.0902362106"
+        first_author: "Ottmann"
+        year: 2009
+        title: "A common toxin fold mediates microbial attack and plant defense"
+        journal: "Proceedings of the National Academy of Sciences"
+        supports: "A common toxin fold (NLP) mediates microbial attack and plant defense."
+      - doi: "10.3390/pathogens11040446"
+        first_author: "Yang"
+        year: 2022
+        title: "SsNEP2 Contributes to the Virulence of Sclerotinia sclerotiorum"
+        journal: "Pathogens"
+        supports: "Deletion of the NLP gene SsNEP2 lowers the virulence of Sclerotinia sclerotiorum."
+  - id: PF01185
+    source: domain
+    name: "Fungal hydrophobin"
+    pfam: PF01185
+    interpro: IPR001338
+    track: both
+    class: virulence_associated
+    protein_matches: 5464
+    protein_matches_read: "2026-11-04"
+    caveat: "Hydrophobins are widespread cell-surface proteins; the virulence association is documented for specific pathogens (MPG1, RodA), not for every member."
+    references:
+      - doi: "10.1105/tpc.5.11.1575"
+        first_author: "Talbot"
+        year: 1993
+        title: "Identification and characterization of MPG1, a gene involved in pathogenicity from the rice blast fungus Magnaporthe grisea"
+        journal: "The Plant Cell"
+        supports: "MPG1, a hydrophobin gene, is involved in the pathogenicity of Magnaporthe grisea."
+      - doi: "10.1038/nature08264"
+        first_author: "Aimanianda"
+        year: 2009
+        title: "Surface hydrophobin prevents immune recognition of airborne fungal spores"
+        journal: "Nature"
+        supports: "The hydrophobin RodA on Aspergillus fumigatus conidia silences the immune response to airborne spores."
+  - id: PF06766
+    source: domain
+    name: "Fungal hydrophobin 2"
+    pfam: PF06766
+    interpro: IPR010636
+    track: both
+    class: virulence_associated
+    protein_matches: 1671
+    protein_matches_read: "2026-11-04"
+    caveat: "Hydrophobins are widespread cell-surface proteins; the virulence association is documented for specific pathogens (cerato-ulmin), not for every member."
+    references:
+      - doi: "10.1006/fgbi.1997.0991"
+        first_author: "Temple"
+        year: 1997
+        title: "Cerato-ulmin, a Hydrophobin Secreted by the Causal Agents of Dutch Elm Disease, Is a Parasitic Fitness Factor"
+        journal: "Fungal Genetics and Biology"
+        supports: "Cerato-ulmin, a hydrophobin, is a parasitic fitness factor of the agents of Dutch elm disease."
+      - doi: "10.1105/tpc.5.2.145"
+        first_author: "Stringer"
+        year: 1993
+        title: "Cerato-ulmin, a toxin involved in Dutch elm disease, is a fungal hydrophobin"
+        journal: "The Plant Cell"
+        supports: "Cerato-ulmin, a toxin involved in Dutch elm disease, is a fungal hydrophobin."
+  - id: PF08881
+    source: domain
+    name: "CVNH domain"
+    pfam: PF08881
+    interpro: IPR011058
+    track: both
+    class: virulence_associated
+    protein_matches: 4521
+    protein_matches_read: "2026-11-04"
+    caveat: "The cited work associates the family with plant infection by expression, localisation and glycan binding; it reports no gene-deletion virulence phenotype."
+    references:
+      - doi: "10.1016/j.str.2011.03.004"
+        first_author: "Koharudin"
+        year: 2011
+        title: "Structure-Function Analysis of a CVNH-LysM Lectin Expressed during Plant Infection by the Rice Blast Fungus Magnaporthe oryzae"
+        journal: "Structure"
+        supports: "A CVNH-LysM lectin of Magnaporthe oryzae is expressed during plant infection and located in the appressorium."
+      - doi: "10.1016/j.str.2015.07.023"
+        first_author: "Koharudin"
+        year: 2015
+        title: "Structural Insight into Fungal Cell Wall Recognition by a CVNH Protein with a Single LysM Domain"
+        journal: "Structure"
+        supports: "Crystal structures of the same lectin's CVNH-LysM module bound to chitin fragments: its function is associated with protecting the fungus from the host immune response."
+  - id: PF12296
+    source: domain
+    name: "Hydrophobic surface binding protein A"
+    pfam: PF12296
+    interpro: IPR021054
+    track: both
+    class: virulence_associated
+    protein_matches: 3919
+    protein_matches_read: "2026-11-04"
+    caveat: "Weak association. Both cited studies conclude that HsbA proteins act mainly on development and surface properties rather than as classical virulence determinants (in Mucor, deletion increased virulence). The PI may demote this family to context_only."
+    references:
+      - doi: "10.3389/fcimb.2026.1904531"
+        first_author: "Molnár"
+        year: 2026
+        title: "Three hydrophobic surface binding a proteins link surface hydrophobicity to sporulation, biofilm formation, and host interaction in Mucor lusitanicus"
+        journal: "Frontiers in Cellular and Infection Microbiology"
+        supports: "Three HsbA proteins of Mucor lusitanicus link surface hydrophobicity to development and host interaction (phagocytic uptake, virulence in an insect model)."
+      - doi: "10.1016/j.pestbp.2026.106958"
+        first_author: "Lu"
+        year: 2026
+        title: "The fungal biocontrol agent Beauveria bassiana expresses a HsbA domain-containing protein to postpone the rapid cuticle penetration outwards from the insect cadavers"
+        journal: "Pesticide Biochemistry and Physiology"
+        supports: "BbHsbA of the entomopathogen Beauveria bassiana modulates cuticle penetration and, overexpressed, lowers virulence."
+  - id: S08
+    source: peptidase_family
+    name: "MEROPS family S08 (subtilisin-like serine peptidases)"
+    pfam: null
+    interpro: null
+    track: both
+    class: virulence_associated
+    protein_matches: null
+    protein_matches_read: null
+    caveat: "The family id does not say the protein is secreted, and S08 holds housekeeping subtilases (for example the kexins): the row carries the MEROPS subfamily and identifier of the hit, and secretion decides how it is read."
+    references:
+      - doi: "10.1016/j.gene.2004.06.024"
+        first_author: "Jousson"
+        year: 2004
+        title: "Secreted subtilisin gene family in Trichophyton rubrum"
+        journal: "Gene"
+        supports: "Seven secreted subtilisin (SUB) genes in Trichophyton rubrum; secreted proteases are potential virulence factors of dermatophytes."
+      - doi: "10.1007/s11046-008-9105-4"
+        first_author: "Monod"
+        year: 2008
+        title: "Secreted Proteases from Dermatophytes"
+        journal: "Mycopathologia"
+        supports: "Secreted proteolytic activity is important for the virulence of dermatophytes; their endoproteases are two large families, the subtilisins and the fungalysins."
+      - doi: "10.1128/CMR.00140-18"
+        first_author: "Latgé"
+        year: 2019
+        title: "Aspergillus fumigatus and Aspergillosis in 2019"
+        journal: "Clinical Microbiology Reviews"
+        supports: "Review of Aspergillus fumigatus and aspergillosis; effector_review.md 5.5 cites it for secreted proteases as the largest class of virulence determinants."
+  - id: M36
+    source: peptidase_family
+    name: "MEROPS family M36 (fungalysins)"
+    pfam: null
+    interpro: null
+    track: both
+    class: virulence_associated
+    protein_matches: null
+    protein_matches_read: null
+    caveat: "The family id does not say the protein is secreted: secretion decides how the row is read."
+    references:
+      - doi: "10.1099/mic.0.26690-0"
+        first_author: "Jousson"
+        year: 2004
+        title: "Multiplication of an ancestral gene encoding secreted fungalysin preceded species differentiation in the dermatophytes Trichophyton and Microsporum"
+        journal: "Microbiology"
+        supports: "A five-member family of secreted M36 fungalysin genes in Trichophyton rubrum, T. mentagrophytes and Microsporum canis."
+      - doi: "10.1007/s11046-008-9105-4"
+        first_author: "Monod"
+        year: 2008
+        title: "Secreted Proteases from Dermatophytes"
+        journal: "Mycopathologia"
+        supports: "Secreted proteolytic activity is important for the virulence of dermatophytes; their endoproteases are two large families, the subtilisins and the fungalysins."
+      - doi: "10.1128/CMR.00140-18"
+        first_author: "Latgé"
+        year: 2019
+        title: "Aspergillus fumigatus and Aspergillosis in 2019"
+        journal: "Clinical Microbiology Reviews"
+        supports: "Review of Aspergillus fumigatus and aspergillosis; effector_review.md 5.5 cites it for secreted proteases as the largest class of virulence determinants."
+  - id: PF01476
+    source: domain
+    name: "LysM domain"
+    pfam: PF01476
+    interpro: IPR018392
+    track: both
+    class: context_only
+    protein_matches: 146382
+    protein_matches_read: "2026-11-04"
+    caveat: "Overwhelmingly present in non-effector proteins (146,382 matches): context for a reader, never evidence of virulence on its own."
+    references:
+      - doi: "10.1126/science.1190859"
+        first_author: "de Jonge"
+        year: 2010
+        title: "Conserved Fungal LysM Effector Ecp6 Prevents Chitin-Triggered Immunity in Plants"
+        journal: "Science"
+        supports: "LysM effectors (Ecp6) sequester chitin to prevent chitin-triggered immunity; the effector entries PF30480 and PF25139 are the dedicated ones."
+      - doi: "10.1128/mbio.00259-12"
+        first_author: "Martinez"
+        year: 2012
+        title: "Comparative Genome Analysis of Trichophyton rubrum and Related Dermatophytes Reveals Candidate Genes Involved in Infection"
+        journal: "mBio"
+        supports: "Dermatophyte genomes are enriched for gene families containing the LysM domain."
+  - id: PF00187
+    source: domain
+    name: "Chitin recognition protein"
+    pfam: PF00187
+    interpro: IPR001002
+    track: both
+    class: context_only
+    protein_matches: 12271
+    protein_matches_read: "2026-11-04"
+    caveat: "A bare chitin-binding domain, present in many non-effector proteins (12,271 matches): context for a reader, never evidence of virulence on its own."
+    references:
+      - doi: "10.1128/mbio.00150-12"
+        first_author: "Abramyan"
+        year: 2012
+        title: "Species-Specific Chitin-Binding Module 18 Expansion in the Amphibian Pathogen Batrachochytrium dendrobatidis"
+        journal: "mBio"
+        supports: "A species-specific expansion of chitin-binding module 18 (CBM18) in the amphibian pathogen Batrachochytrium dendrobatidis, presented as a candidate for pathogenicity factors."
+  - id: PF00293
+    source: domain
+    name: "NUDIX domain"
+    pfam: PF00293
+    interpro: IPR000086
+    track: both
+    class: context_only
+    protein_matches: 252948
+    protein_matches_read: "2026-11-04"
+    caveat: "A general enzymatic domain (252,948 matches); Nudix hydrolase effectors exist, but the domain alone says nothing about virulence: context for a reader."
+    references:
+      - doi: "10.1126/science.adl5764"
+        first_author: "McCombe"
+        year: 2025
+        title: "Plant pathogenic fungi hijack phosphate signaling with conserved enzymatic effectors"
+        journal: "Science"
+        supports: "A conserved family of Nudix hydrolase effectors of Magnaporthe and Colletotrichum hijacks plant phosphate signaling."
+      - doi: "10.1111/nph.18727"
+        first_author: "McCombe"
+        year: 2023
+        title: "A rust‐fungus Nudix hydrolase effector decaps mRNA in vitro and interferes with plant immune pathways"
+        journal: "New Phytologist"
+        supports: "AvrM14, a Nudix hydrolase effector of the flax rust fungus, decaps mRNA in vitro and interferes with plant immune pathways."
