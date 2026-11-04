@@ -2073,7 +2073,19 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    |---|---|---|
    | SignalP-Euk (`SignalP`, fast; only with the user's licensed copy, decisions 39 and 40) | every `SignalP-<type>` (`SignalP-Sec-SPI` ...), `score` the probability SignalP 6 gives the signal peptide (its GFF3 score, which InterProScan keeps), `score_kind` `probability` | none |
    | DeepTMHMM2 (`DeepTMHMM2`, the default set, decision 40) | `SIGNAL_PEPTIDE` | `TM_HELIX`, `TM_BETA`, `REENTRANT`, `INTERFACIAL`, `INSIDE`, `OUTSIDE` (written by InterProScan for a membrane protein only) and `TRANSIT_PEPTIDE` (a segment of its topology; DeepTMHMM2's README names no organelle for it) |
-   | Phobius (`Phobius`; only when installed, decision 39, card T306) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
+   | Phobius (`Phobius`; only when the user's licensed copy is installed, decisions 39 and 77, card T306) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
+
+   **Phobius (card T306, decision 77)** is installed by `funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>` from the
+   user's own copy (`docs/third_party_licenses.md` §3.8; `phobius.py`): InterProScan's `licensed.conf` then names `params.appsConfig.phobius.dir`
+   and the member joins the run (`Phobius`, library release `1.01` whatever the copy states). It is the TM source behind DeepTMHMM2 in
+   `tm_count_sources`: a run with `--no-deeptmhmm2`, or a protein DeepTMHMM2 gave no full-length topology, reads Phobius's helices. Measured
+   on five proteins of Af293 chromosome 6 (container route): the twelve-helix transporter `AFUA_6G13780` got **eight** `TRANSMEMBRANE` rows
+   (DeepTMHMM2: twelve), `AFUA_6G14060` a signal peptide with its N-, H- and C-regions plus one helix, and two soluble proteins no row at
+   all; so Phobius's `tm_count` can undercount a multi-helix protein, and the transmembrane/soluble call it feeds to P7 is unaffected.
+   **A protein InterProScan does not give Phobius** (a `B`, `J`, `O` or `Z`, or a character outside its protein alphabet: `WRITE_FASTA` of the
+   release) has no Phobius match either, which reads as "no helix and no signal peptide"; the run's record lists such proteins
+   (`results.phobius`, `proteins_not_given`) and no row says so yet (a protein's translation from a CDS holds none of those letters; if
+   one ever does, give Phobius the DeepTMHMM2 treatment of §12.9: a `tm_topology_check` row and a `not_assessed_feature_type`).
 
    One row per location: `feature_id` `<tool>:<accession>` (`DeepTMHMM2:TM_HELIX`), `q_start`/`q_end` the location,
    `tool` the member's tool and `tool_version` its release as the JSON gives it (`signatureLibraryRelease`; the tag of
@@ -2151,7 +2163,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    annotators on 8 CPUs): 1,000 rows on all 177 genes, 538 `tm_topology` (46 genes), 416 `subcellular_location` (177),
    43 `signal_peptide` (24) and 3 `peroxisomal_signal`; by tool SignalP 21 rows on 21 proteins, DeepTMHMM2 560 on 66,
    DeepLoc 416 on 177, the rules 3 (PTS1 SKL of AFUA_6G03540, PTS2 of AFUA_6G03480 and AFUA_6G11980, all three the
-   classical consensus); Phobius `not_requested` (not installed, card T306); TMbed's 243 locations on 56 proteins counted
+   classical consensus); Phobius `not_requested` (not installed: the T306 installer did not exist yet); TMbed's 243 locations on 56 proteins counted
    and given no row (TMbed still ran then: card T329, item 7). DeepLoc 2.1's calls: Cytoplasm 97, Nucleus 42,
    Extracellular 27, Endoplasmic reticulum 18, Cell membrane 14, Lysosome/Vacuole 10, Mitochondrion 9, Golgi apparatus 4, Peroxisome 3 genes; membrane types Soluble
    129, Transmembrane 41, Peripheral 19, Lipid anchor 3; no Plastid call (AFUA_6G12670, whose Plastid call T293 saw, is
@@ -2375,7 +2387,7 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
     `not_run` with the same reason, and the annotator is cached under a key of its own (the members run are in it). The step is not
     degraded by it: a tool that was not asked for is `not_requested`, as Phobius is when it is not installed. **What is lost**, by rules that
     were already decided and are unchanged: no `tm_topology` or DeepTMHMM2 `signal_peptide` row is made; with no other transmembrane source
-    (Phobius is a licensed member, installed only by the user) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
+    (Phobius is a licensed member, installed only from the user's copy, `funsuite setup --licensed-package phobius=<dir>`, card T306) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
     makes no "no transmembrane segment" mismatch; a TC family row of a membrane class is capped at E4 and the gene is flagged `tm_unchecked`
     (T485, `reconcile_p7_require_tm_source`); the role `transport` is kept, flagged, only for a TC subfamily or for ConTP and TCDB together
     (T522, T540) and is otherwise withheld (`transport_role_withheld`); the secretion class is `topology_not_assessed` where it would need the

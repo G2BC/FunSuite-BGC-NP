@@ -129,7 +129,10 @@ with one), `placed_by_treegrafter` (matches with an `ancestralNode`), `with_subf
 `PTHR<n>:SF<n>` subfamily), `distinct_subfamilies`, `status` (`assigned`, `none_placed`, `no_subfamily`, `no_match`,
 `not_run`), `statement` (the same in words) and `known_cause` (when no match was placed and `treegrafter_script_sha256` is
 InterProScan 6.0.3.0's own script, whose TreeGrafter step places nothing: `docs/bgc_mining.md` §2.1.2; else `null`; since
-T343 setup installs upstream's fix and the pre-flight refuses the release's script, so only a run made before names it))).
+T343 setup installs upstream's fix and the pre-flight refuses the release's script, so only a run made before names it)) and, only in a run
+that includes Phobius (card T306), `phobius` (`ran`, `proteins` sent, `proteins_not_given` and `protein_ids` (at most 200; `protein_ids_listed`): the
+proteins InterProScan's FASTA writer does not give Phobius, a sequence with `B`, `J`, `O` or `Z` or a character outside its protein alphabet, which
+therefore have no Phobius match (not "no helix and no signal peptide"); `reason`; absent from a run without Phobius and from a record written before T306)).
 
 BGC Annotate's assembled run (`bgc_annotate/interproscan/`, `interproscan_ingest.assemble_run`) holds InterProScan's own
 result objects of the scope's sequence keys, unchanged, taken from the chunks' JSON in a fixed order (each key once), the

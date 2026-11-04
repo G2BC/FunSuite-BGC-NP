@@ -8,7 +8,7 @@ tool run of its own (data dictionary §8.F):
 * **The InterProScan run of the BGC proteins** that ``interproscan_ingest`` makes earlier in the same BGC Annotate run
   (decision 41, T316; read, never run again: ``AnnotatorContext.runs``): the matches of the localization members spec
   §4.1 names, SignalP 6 (``SignalP-Euk``, fast; only when the user's licensed copy is installed,
-  decisions 39 and 40), DeepTMHMM2 (the default set, decision 40) and Phobius (only when installed, decision 39). One
+  decisions 39 and 40), DeepTMHMM2 (the default set, decision 40) and Phobius (only from the user's licensed copy, decisions 39 and 77, card T306). One
   ``signal_peptide`` or ``tm_topology`` row per location, ``method`` the member's own (``upstream:signalp@6.0i`` ...),
   level hint E3. The JSON is streamed one result at a time (:class:`~funsuite_bgc_np.interproscan.RunJsonStream`), as
   ``interproscan_ingest`` reads it (T268). TMbed, InterProScan's other topology member, is not run (decision 41, card

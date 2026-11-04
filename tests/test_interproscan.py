@@ -110,6 +110,8 @@ _IMAGE_PLATFORM = interproscan.image_platform
 SIGNALP = {
     "SignalP-Euk": {"key": "signalp_euk", "tool": "signalp6", "dir": "/opt/third_party/signalp6", "mode": "fast"}
 }
+#: ... and of an installed Phobius copy (card T306): the directory is the installed ``phobius/``, and it has no mode.
+PHOBIUS = {"Phobius": {"key": "phobius", "tool": "phobius", "dir": "/opt/third_party/phobius/phobius"}}
 
 
 @pytest.fixture(autouse=True)
@@ -150,7 +152,7 @@ def test_the_default_set_is_every_free_member_of_the_release_but_tmbed() -> None
     # the licensed members are wired, never in the default set
     assert [m.name for m in LICENSED_MEMBERS] == ["SignalP-Euk", "Phobius"]
     assert all(m.licensed and m.name not in DEFAULT_APPLICATIONS for m in LICENSED_MEMBERS)
-    assert [m.licensed_tool for m in LICENSED_MEMBERS] == ["signalp6", None]  # Phobius: card T306
+    assert [m.licensed_tool for m in LICENSED_MEMBERS] == ["signalp6", "phobius"]  # Phobius: card T306 (decision 77)
     assert set(NOT_OFFERED) == {"SignalP-Prok", "DeepTMHMM", "TMbed", "InterPro-N"}
     # DeepTMHMM2 is InterProScan's own image (decision 40), not DeepTMHMM 1.0
     deeptmhmm2 = next(m for m in MEMBERS if m.name == "DeepTMHMM2")
@@ -282,7 +284,7 @@ def test_interproscan_data_problems_mirror_find_databases(tmp_path: Path) -> Non
     # a member the install does not hold (a licensed one without its copy) is refused, with the reason
     [problem] = interproscan_data_problems(install, ["SUPERFAMILY", "SignalP-Euk"])
     assert "not installed by 'funsuite setup'" in problem and "SignalP-Euk" in problem
-    assert "not installed (licensed, optional until T306)" in problem
+    assert "not installed (licensed, optional)" in problem and "until T" not in problem
     # a member another install did not record is refused too (it would be downloaded)
     partial = fake_interproscan_install(tmp_path / "partial", applications=["Pfam"])
     [problem] = interproscan_data_problems(partial, ["Pfam", "PANTHER"])
@@ -433,16 +435,23 @@ def test_licensed_config_follows_the_copies_installed(tmp_path: Path) -> None:
     assert licensed_config_files(install, ["Pfam"]) == []
 
 
-def test_licensed_member_notes_say_optional_until_the_follow_up_card() -> None:
+def test_licensed_member_notes_say_optional_and_name_the_command_that_installs_the_copy() -> None:
+    # Decision 77 (T306 item 3 replaced by T668): the licensed members stay optional, so the state is the plain "not installed (licensed,
+    # optional)" of decisions 39 and 40, with no card to wait for.
     notes = licensed_member_notes({})
     assert set(notes) == {"SignalP-Euk", "Phobius"}
-    assert notes["SignalP-Euk"].startswith("SignalP-Euk: not installed (licensed, optional until T306): ")
-    assert "--licensed-package signalp6=" in notes["SignalP-Euk"]
-    assert notes["Phobius"].startswith("Phobius: not installed (licensed, optional until T306): ")
-    assert "software.sbc.su.se/phobius.html" in notes["Phobius"]
-    assert set(licensed_member_notes(SIGNALP)) == {"Phobius"}
+    assert notes["SignalP-Euk"].startswith("SignalP-Euk: not installed (licensed, optional): ")
+    assert "--licensed-package signalp6=" in notes["SignalP-Euk"] and "--tools signalp6,interproscan" in notes["SignalP-Euk"]
+    assert notes["Phobius"].startswith("Phobius: not installed (licensed, optional): Phobius 1.01 is licensed by Stockholm University")
+    assert "software.sbc.su.se/phobius.html" in notes["Phobius"] and "--licensed-package phobius=" in notes["Phobius"]
+    assert "--tools phobius,interproscan" in notes["Phobius"] and "FUNSUITE_PHOBIUS_PACKAGE" in notes["Phobius"]
+    assert all("until T" not in note and "no installer" not in note for note in notes.values())
+    assert set(licensed_member_notes(SIGNALP)) == {"Phobius"} and set(licensed_member_notes(PHOBIUS)) == {"SignalP-Euk"}
+    assert licensed_member_notes({**SIGNALP, **PHOBIUS}) == {}
     assert expected_applications({}) == list(DEFAULT_APPLICATIONS)
     assert expected_applications(SIGNALP) == [*DEFAULT_APPLICATIONS, "SignalP-Euk"]
+    assert expected_applications(PHOBIUS) == [*DEFAULT_APPLICATIONS, "Phobius"]
+    assert expected_applications({**PHOBIUS, **SIGNALP}) == [*DEFAULT_APPLICATIONS, "SignalP-Euk", "Phobius"]
 
 
 @pytest.mark.parametrize(
@@ -849,6 +858,20 @@ def test_bootstrap_interproscan_writes_licensed_conf_for_an_installed_copy(
         assert record["applications"] == [*DEFAULT_APPLICATIONS, "SignalP-Euk"]
         assert record["licensed"] == SIGNALP and record["licensed_config"] == LICENSED_CONFIG
         assert set(record["not_installed"]) == {"Phobius"}
+        assert interproscan_install_problems(install) == []
+        # the user installs their Phobius copy (card T306): the next setup pulls its image, names it in licensed.conf and records it
+        both = {**SIGNALP, **PHOBIUS}
+        monkeypatch.setattr("funsuite_bgc_np.interproscan.licensed_member_settings", lambda: both)
+        assert any("Phobius: your copy is installed" in problem for problem in interproscan_install_problems(install))
+        host.commands.clear()
+        assert bootstrap_interproscan() == install
+        assert [c[-1] for c in host.commands if c[:2] == ["docker", "pull"]] == ["interpro/phobius:1.01"]
+        text = (install / LICENSED_CONFIG).read_text(encoding="utf-8")
+        assert text == licensed_config_text(both) and "phobius {\n      dir = '/opt/third_party/phobius/phobius'\n    }" in text
+        record = interproscan_install_record(install)
+        assert record["applications"] == [*DEFAULT_APPLICATIONS, "SignalP-Euk", "Phobius"]
+        assert record["licensed"] == both and record["not_installed"] == {}
+        assert [i["image"] for i in record["images"]] == interproscan_images(record["applications"])
         assert interproscan_install_problems(install) == []
         # and removed again: licensed.conf goes with it
         monkeypatch.setattr("funsuite_bgc_np.interproscan.licensed_member_settings", lambda: {})
@@ -1270,14 +1293,17 @@ def test_interproscan_is_a_setup_step_that_smips_requires(capsys: pytest.Capture
     # Nextflow comes from funsuite-smips; SignalP 6 is installed first when both are selected; no Snakemake rule env since
     # decision 41 (T316): the bgc_annotate rule runs InterProScan from the root env
     # and, only for a native install (T656: no containers, Linux x86_64), the member-tool environment
-    assert step.helpers == ("smips", "interproscan_native") and step.rule_envs == () and step.after == ("signalp6",)
+    assert step.helpers == ("smips", "interproscan_native") and step.rule_envs == () and step.after == ("signalp6", "phobius")
     assert SETUP_STEP_BY_TOOL["signalp6"].helpers == ("interproscan_signalp",)
+    assert SETUP_STEP_BY_TOOL["phobius"].helpers == () and SETUP_STEP_BY_TOOL["phobius"].env is None  # T306: no env of its own
     assert not step.licensed and step.env is None
     assert SETUP_STEP_BY_TOOL["smips"].requires == ("interproscan",)
     assert [s.tool for s in setup_plan(["smips"])] == ["interproscan", "smips"]
     assert [s.tool for s in setup_plan(["interproscan", "signalp6"])] == ["signalp6", "interproscan"]
+    assert [s.tool for s in setup_plan(["interproscan", "phobius", "signalp6"])] == ["signalp6", "phobius", "interproscan"]
     plan = [s.tool for s in setup_plan()]
     assert plan.index("signalp6") < plan.index("interproscan") < plan.index("smips")
+    assert plan.index("phobius") < plan.index("interproscan")
 
     health = {"name": "interproscan", "ready": True, "errors": [], "notes": ["Phobius: not installed (...)"]}
     with patch("funsuite_bgc_np.setup_tools.check_interproscan_health", return_value=health) as probe:
@@ -1390,7 +1416,7 @@ def test_the_members_of_a_run_and_the_ones_left_out(monkeypatch: pytest.MonkeyPa
     # TMbed is never run, whatever the run asks (card T329): the record says why
     assert left["TMbed"].startswith("not run by FunSuite: TMbed 1.0.2 predicts the same kinds of segments as DeepTMHMM2")
     assert interproscan.members_not_run(list(DEFAULT_APPLICATIONS), licensed={})["TMbed"] == left["TMbed"]
-    assert "SignalP-Euk" in left and "until T306" in left["Phobius"]  # licensed copies not installed, with why
+    assert "SignalP-Euk" in left and left["Phobius"].startswith("Phobius: not installed (licensed, optional): ")  # copies not installed, with why
     assert set(NOT_OFFERED) <= set(left) and all(left[name].startswith("not run by FunSuite") for name in NOT_OFFERED)
     only_pfam = interproscan.members_not_run(["Pfam"], licensed={})
     assert only_pfam["CDD"].startswith("not in the applications asked for") and "Pfam" not in only_pfam

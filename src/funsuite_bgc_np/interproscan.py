@@ -23,7 +23,7 @@ download-only mode:
   refused unless at the digest :data:`INTERPROSCAN_IMAGE_DIGESTS` pins;
 - ``licensed.conf`` (:data:`LICENSED_CONFIG`), the Nextflow file InterProScan reads with ``-c`` for a
   licensed member (``docs/licensed_applications.md`` at 6.0.3.0), written only for a member whose
-  copy the user installed (SignalP 6 fast, :mod:`funsuite_bgc_np.signalp6`, T293);
+  copy the user installed (SignalP 6 fast, :mod:`funsuite_bgc_np.signalp6`, T293; Phobius 1.01, :mod:`funsuite_bgc_np.phobius`, T306);
 - ``funsuite_install.json``: the applications, every archive (md5, sha256, size, unpacked size, setup
   time), every image (digest, size, pull time), the licensed members, the container engine and the
   TreeGrafter script put in place (``treegrafter_script``: its commit, URL, sha256 and the release's it replaced).
@@ -34,8 +34,8 @@ default, plus its free deep-learning member DeepTMHMM2 (``interpro/deeptmhmm2:0.
 academic use, decision 40), which InterProScan runs only when ``--applications`` names it. GO terms and
 pathways come from the InterPro archive (``--goterms --pathways``). The licensed members
 (:data:`LICENSED_MEMBERS`) run only when the user's own copy is installed: SignalP 6 (eukaryotic,
-``fast``) through T293's copy; Phobius has no installer yet (card T306, which also makes the licensed
-members required once the user has the archives). Not used (:data:`NOT_OFFERED`): SignalP-Prok (the
+``fast``) through T293's copy and Phobius 1.01 through T306's (board decision 77: the licensed members stay optional; card
+T668 makes setup ask which ones to use). Not used (:data:`NOT_OFFERED`): SignalP-Prok (the
 prokaryotic model; FunSuite annotates fungi), DeepTMHMM 1.0 (decision 40), TMbed (decision 41, card
 T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output is a near subset of DeepTMHMM2's at
 1.4 to 1.5 times the run time, so DeepTMHMM2 is kept; ``docs/bgc_annotate.md`` §14.8) and InterPro-N
@@ -226,9 +226,6 @@ LICENSED_CONFIG = "licensed.conf"
 INTERPROSCAN_INSTALL_RECORD = "funsuite_install.json"
 INSTALL_RECORD_FORMAT = 2
 
-#: The card that installs the licensed members FunSuite cannot install yet and makes them required.
-LICENSED_FOLLOW_UP_CARD = "T306"
-
 
 # ==============================================================================
 # The members
@@ -252,8 +249,7 @@ class Member:
     ml: bool = False
     #: The ``appsConfig`` aliases upstream accepts (``cathgene3d`` also answers to ``gene3d``).
     aliases: tuple[str, ...] = ()
-    #: A licensed member: the FunSuite tool that installs the user's own copy (``None``: no installer
-    #: yet, :data:`LICENSED_FOLLOW_UP_CARD`).
+    #: A licensed member: the FunSuite tool that installs the user's own copy (:mod:`funsuite_bgc_np.licensed_tools`).
     licensed_tool: str | None = None
     licensed: bool = False
 
@@ -309,7 +305,7 @@ LICENSED_MEMBERS: tuple[Member, ...] = (
         licensed_tool="signalp6",
         licensed=True,
     ),
-    Member("Phobius", "phobius", None, ("interpro/phobius:1.01",), licensed=True),
+    Member("Phobius", "phobius", None, ("interpro/phobius:1.01",), licensed_tool="phobius", licensed=True),
 )
 
 #: Applications of the release FunSuite does not run, and why (recorded, never selected).
@@ -420,39 +416,45 @@ def data_archives(applications: Sequence[str], versions: Mapping[str, str]) -> l
 
 def licensed_member_settings() -> dict[str, dict[str, str]]:
     """The licensed members whose copy is installed and usable, with their ``appsConfig`` settings:
-    ``{"SignalP-Euk": {"key": "signalp_euk", "dir": ..., "mode": "fast", "tool": "signalp6"}}``.
+    ``{"SignalP-Euk": {"key": "signalp_euk", "dir": ..., "mode": "fast", "tool": "signalp6"},
+    "Phobius": {"key": "phobius", "dir": ..., "tool": "phobius"}}``.
 
-    SignalP 6 counts when :func:`~funsuite_bgc_np.signalp6.check_signalp6_health` calls its copy
-    ready (T293's manifest, layout and sizes); Phobius has no installer yet (card T306).
+    A member counts when its tool's health check (:func:`~funsuite_bgc_np.signalp6.check_signalp6_health`,
+    :func:`~funsuite_bgc_np.phobius.check_phobius_health`) calls the copy ready (T293's manifest, layout and sizes).
     """
-    from .signalp6 import check_signalp6_health, interproscan_app_config
+    from .phobius import check_phobius_health
+    from .phobius import interproscan_app_config as phobius_app_config
+    from .signalp6 import check_signalp6_health
+    from .signalp6 import interproscan_app_config as signalp6_app_config
 
+    tools = {
+        "signalp6": (check_signalp6_health, signalp6_app_config),
+        "phobius": (check_phobius_health, phobius_app_config),
+    }
     settings: dict[str, dict[str, str]] = {}
     for candidate in LICENSED_MEMBERS:
-        if candidate.licensed_tool == "signalp6" and check_signalp6_health().get("ready"):
-            config = interproscan_app_config()[candidate.key]
-            settings[candidate.name] = {"key": candidate.key, "tool": "signalp6", **config}
+        health, app_config = tools[candidate.licensed_tool or ""]
+        if health().get("ready"):
+            settings[candidate.name] = {"key": candidate.key, "tool": candidate.licensed_tool or "", **app_config()[candidate.key]}
     return settings
 
 
 def licensed_member_notes(installed: Mapping[str, Any] | None = None) -> dict[str, str]:
-    """One line per licensed member that is not installed (decision 39: reported, never a failure)."""
-    from .licensed_tools import NOT_INSTALLED, not_installed_note
+    """One line per licensed member that is not installed (decision 39: reported, never a failure). T668 replaces "not installed" by the
+    user's choice at setup."""
+    from .licensed_tools import not_installed_note
 
     present = licensed_member_settings() if installed is None else installed
-    state = f"{NOT_INSTALLED[:-1]} until {LICENSED_FOLLOW_UP_CARD})"
     notes: dict[str, str] = {}
     for candidate in LICENSED_MEMBERS:
         if candidate.name in present:
             continue
-        if candidate.licensed_tool:
-            reason = not_installed_note(candidate.licensed_tool).removeprefix(f"{NOT_INSTALLED}: ")
-        else:
-            reason = (
-                "Phobius 1.01 is licensed by Stockholm University (https://software.sbc.su.se/phobius.html) and "
-                f"FunSuite has no installer for your copy yet (card {LICENSED_FOLLOW_UP_CARD})"
-            )
-        notes[candidate.name] = f"{candidate.name}: {state}: {reason.rstrip('.')}; InterProScan runs without it."
+        tool = candidate.licensed_tool or ""
+        reason = not_installed_note(tool).rstrip(".")
+        notes[candidate.name] = (
+            f"{candidate.name}: {reason}; name interproscan in --tools too (--tools {tool},interproscan) so that licensed.conf "
+            "names the copy and its image is pulled; InterProScan runs without it."
+        )
     return notes
 
 
@@ -1897,6 +1899,35 @@ def includes_deeptmhmm2(applications: Sequence[str]) -> bool:
     return any((found := member(app)) is not None and found.name == "DeepTMHMM2" for app in applications)
 
 
+def includes_phobius(applications: Sequence[str]) -> bool:
+    """Whether ``applications`` (any spelling :func:`member` resolves) hold Phobius."""
+    return any((found := member(app)) is not None and found.name == "Phobius" for app in applications)
+
+
+def record_phobius_proteins(proteins: Sequence[Any], *, ran: bool) -> dict[str, Any] | None:
+    """The ``results.phobius`` entry of a run's record (card T306): ``None`` when Phobius is not in the run; else the proteins InterProScan
+    did not give Phobius (a residue outside its protein alphabet: :func:`funsuite_bgc_np.phobius.skipped_proteins`), at most
+    :data:`_TOPOLOGY_LISTED` named. Such a protein has no Phobius match, as one with neither a signal peptide nor a helix has, so the
+    record is the only way to tell the two apart; ``proteins_not_given`` is always the full count."""
+    if not ran:
+        return None
+    from .phobius import PHOBIUS_FORBIDDEN_RESIDUES, skipped_proteins
+
+    skipped = skipped_proteins(proteins)
+    return {
+        "ran": True,
+        "proteins": len(proteins),
+        "proteins_not_given": len(skipped),
+        "protein_ids": skipped[:_TOPOLOGY_LISTED],
+        "protein_ids_listed": min(len(skipped), _TOPOLOGY_LISTED),
+        "reason": (
+            "InterProScan writes Phobius's input without a sequence that holds "
+            f"{', '.join(PHOBIUS_FORBIDDEN_RESIDUES)} or a character outside its protein alphabet (modules/phobius/main.nf, "
+            "FastaFile.groovy at 6.0.3.0): such a protein has no Phobius match, which is not 'no helix and no signal peptide'"
+        ),
+    }
+
+
 def deeptmhmm2_min_engine_memory_mb() -> int:
     """The engine memory (MiB) a run with DeepTMHMM2 needs (``TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]``,
     T482: DeepTMHMM2's measured peak plus the engine's own processes)."""
@@ -2965,6 +2996,12 @@ def run_interproscan_on_proteins(
             f"DeepTMHMM2 gave no full-length topology for {topology['not_full_length_total']} of {topology['sequences']} "
             "sequence(s): their topology is unknown, not absent (results.deeptmhmm2 of the run's record names them)"
         )
+    phobius = record_phobius_proteins(proteins, ran=includes_phobius(apps))
+    if phobius is not None and phobius["proteins_not_given"]:
+        _progress(
+            f"Phobius was not given {phobius['proteins_not_given']} of {phobius['proteins']} sequence(s) (a residue outside its alphabet): "
+            "they have no Phobius result, which is not 'no helix' (results.phobius of the run's record names them)"
+        )
     manifest["results"] = {
         "tsv": RUN_TSV,
         "json": RUN_JSON,
@@ -2977,6 +3014,7 @@ def run_interproscan_on_proteins(
             ran=panther_ran(apps), treegrafter_sha256=manifest["tool_version"]["treegrafter_script_sha256"]
         ),
         "deeptmhmm2": topology,
+        **({"phobius": phobius} if phobius is not None else {}),
     }
     manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     # Containers may leave root-owned files behind (Docker on Linux): what cannot be removed stays.

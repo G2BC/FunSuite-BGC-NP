@@ -131,6 +131,7 @@ from .gene_prediction.metaeuk import check_metaeuk_health
 from .gene_prediction.minimap2 import check_minimap2_health
 from .gene_prediction.miniprot import check_miniprot_health
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
+from .phobius import check_phobius_health
 from .signalp6 import check_signalp6_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
@@ -312,14 +313,14 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         rule_envs=("icsbgc.yaml",),
     ),
     # InterProScan 6.0.3.0 (T255): every free member's data and images, and the licensed members whose
-    # copy the user installed (SignalP 6 fast, T293: installed first when both are selected, so that
-    # licensed.conf names it), with upstream's fixed bin/treegrafter.py (commit 3c7942b, sha256-pinned) in place of
+    # copy the user installed (SignalP 6 fast, T293, and Phobius 1.01, T306: installed first when selected together, so that
+    # licensed.conf names them), with upstream's fixed bin/treegrafter.py (commit 3c7942b, sha256-pinned) in place of
     # the release's, which assigns no PANTHER subfamily (T326, T343). Nextflow and its Java come from funsuite-smips (FUNSUITE_SMIPS_ENV). BGC Annotate runs
     # InterProScan on the BGC proteins and SMIPS on that run (decision 41, T316) from the root env's bgc_annotate rule, so
     # neither has a Snakemake rule env of its own any more (the rules `interproscan` and `smips_mining` went with T316).
     # Without containers (T656, Linux x86_64: the default there): the member tools of upstream's Dockerfiles are conda environments, created by phase 1 only for a native
     # install (`--interproscan-engine`); SignalP 6's runtime is a helper of the licensed `signalp6` step, created only when that copy is installed.
-    SetupStep("interproscan", after=("signalp6",), helpers=("smips", "interproscan_native")),
+    SetupStep("interproscan", after=("signalp6", "phobius"), helpers=("smips", "interproscan_native")),
     SetupStep("smips", requires=("interproscan",), helpers=("smips",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
     # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
@@ -366,6 +367,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # funsuite-deeploc2 (FUNSUITE_DEEPLOC2_ENV) with ESM-1b in torch's hub cache; no Snakemake rule runs either
     # yet (T275 wires DeepLoc 2.1).
     SetupStep("signalp6", licensed=True, helpers=("interproscan_signalp",)),
+    # Phobius 1.01 (T306, decision 77): like SignalP 6 it has no env and no Snakemake rule: InterProScan runs it, in its own image
+    # (container route) or on the host with /usr/bin/perl (native route), from the licensed.conf the `interproscan` step writes.
+    SetupStep("phobius", licensed=True),
     SetupStep("deeploc2", helpers=("deeploc2",), licensed=True),
     # BGC Annotate's transcription-factor annotator (T276): the known regulators of the PI's pack, pinned UniProtKB entries
     # downloaded from UniSave and made into a DIAMOND database with the DIAMOND of funsuite-mibig-blast
@@ -566,6 +570,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "admet_ai",
         "deeppk",
         "signalp6",
+        "phobius",
         "deeploc2",
         "tf_known_regulators",
         "catalytic_integrity",
@@ -1479,6 +1484,11 @@ def check_tool_health(
         # file sizes. Not installed: "not installed (licensed, optional)" (`optional` in the record).
         return check_signalp6_health()
 
+    elif name == "phobius":
+        # Phobius 1.01 from the user's licensed copy (T306): the installed copy's manifest, layout (phobius.pl unedited, the 64-bit
+        # decoder, the model) and file sizes. Not installed: "not installed (licensed, optional)" (`optional` in the record).
+        return check_phobius_health()
+
     elif name == "deeploc2":
         # DeepLoc 2.1 from the user's licensed copy (T293): the copy, funsuite-deeploc2's packages and
         # pinned versions (probed in its interpreter) and the ESM-1b files in torch's hub cache (sizes).
@@ -2083,7 +2093,7 @@ def bootstrap_tool(
     elif name == "gene_evidence":
         bootstrap_gene_evidence(reporter=reporter)
         return True
-    elif name == "signalp6":
+    elif name in ("signalp6", "phobius"):
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
         return True
     elif name == "deeploc2":
@@ -2959,7 +2969,7 @@ def setup_all_tools(
     one are blocked, and the returned report is not ``ok``. Python packages come only from the
     environment specs. After a complete run the pipeline runs offline.
 
-    Licensed tools (T293, decision 40: SignalP 6 fast, DeepLoc 2.1) are installed from the user's own
+    Licensed tools (T293, decision 40: SignalP 6 fast, DeepLoc 2.1; T306, decision 77: Phobius 1.01) are installed from the user's own
     copy, ``licensed_packages`` (``--licensed-package <tool>=<dir>``) or ``FUNSUITE_<TOOL>_PACKAGE``,
     and verified when installed. One with neither a copy nor an installation (in its default location)
     is reported "not installed (licensed, optional)" and skipped in every phase, its environment
