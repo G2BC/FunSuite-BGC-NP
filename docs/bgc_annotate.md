@@ -434,7 +434,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` when T683 builds it.** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give; never a role |
 | `starship_cargo_position` | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** Where a gene that is not starfish machinery lies in the Starship element it is on (element id, family, position to the captain, distances to the boundaries, assembly accession): a position, E5, informs no level and no role |
 | `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** A consolidated BGC that overlaps a starfish element (element id and family, containment, distances to the boundaries): a position and never a detection, E5 |
-| `bacterial_amr_model_hit` | T267 | imported_tool_output | **Declared in 1.24.0 (T689); owned by T690, written by `antismash_harvest`.** A match to one of the 123 bacterial clinical-AMR Resfams profiles as antiSMASH's `resistance` gene function records it (R1): E5, a resemblance to a bacterial determinant that informs no level and sets no role (§33) |
+| `bacterial_amr_model_hit` | T267 | imported_tool_output | **Declared in 1.24.0 (T689), written by `antismash_harvest` since T690 (§11 item 8, §9.2).** A match to one of the 123 bacterial clinical-AMR Resfams profiles as antiSMASH's `resistance` gene function records it (R1): E5, a resemblance to a bacterial determinant that informs no level and sets no role (§33). Its sentence is `matches bacterial AMR profile <name>`, never "resistance gene" |
 | `self_resistance_candidate` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` when T692 builds it.** R2: a BGC gene that matches a BUSCO model of the lineage dataset and has at least one further copy outside every BGC in the same assembly (the two-allele duplicated-core-gene test): E3, flags the cluster and never sets a role |
 | `bgc_colocation` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` when T692 builds it.** A conserved single-copy BUSCO gene inside a BGC with no second allele, kept apart from a candidate: E4, recorded and never a candidate, never a role |
 
@@ -1156,7 +1156,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
 | CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
 | TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH's TFBS hits are read and not ingested (T370, §11), so they are never fungal TF evidence |
-| Resistance, antiSMASH genefunctions Resfams (the 123 bacterial clinical-AMR profiles) | T690's `bacterial_amr_model_hit` row (R1, E5; declared, not built yet): antiSMASH's own call, recorded honestly; FunARTS (T288) is not wrapped and runs the same profiles (§9.1) | P6: neither sets `resistance_immunity`; the `antismash_gene_function` row stays the harvest's record and the new row is the labelled reading of it, so a card that builds it counts the fact once (P14) |
+| Resistance, antiSMASH genefunctions Resfams (the 123 bacterial clinical-AMR profiles) | T690's `bacterial_amr_model_hit` row (R1, E5; built): antiSMASH's own call, recorded honestly; FunARTS (T288) is not wrapped and runs the same profiles (§9.1) | P6: neither sets `resistance_immunity`; the `antismash_gene_function` row stays the harvest's record exactly as T267 wrote it and the new row is the labelled reading of it. The new row is in `never_informs_level` (and capped at E5), so it adds no support item to P14 and changes nothing a gene's summary counts (§9.2) |
 | NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family but the thioester reductase (R) domain, PF07993, which `--asf` does not check and the user's decision 43 gave a rule, T365; a test keeps it so). Since T534 the finder's residue checks are `integrity_status` rows of `antismash_harvest` (the PKS-type domains; §11 item 7), read by reconciliation beside T277's; the two never write a row for the same domain |
 | P450 active-site cysteine, antiSMASH `--asf` (its `p450` check, on the P450s of its regions only) | T277 `p450_heme_thiolate` | one fact, counted once (P14): the same residue; the finder's sentence stays in the `antismash_active_site` row and is not an `integrity_status` row (T534: a second source for PF00067 would override T277's verdict by severity, `not_assessed` outranking `competent`); T277 checks every P450 domain of the InterProScan run. Measured on NC_007199.1 (§16.8): `--asf` says "active site cysteine inconclusive" for AFUA_6G08460, T277 finds its heme cysteine |
 | PANTHER family of a P450, InterProScan (T268: the `domain` row of the PANTHER match) | `cyp_clade` (T278) | one fact, counted once (P14): `cyp_clade` repeats the PANTHER match of a P450 candidate (same accession, same location; the subfamily when TreeGrafter assigns one, which it does since T343) so the P450's grouping is read in one place (§22.2) |
@@ -1258,7 +1258,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 
 | Tool / data | Card | Applicability on fungi | Licence |
 |---|---|---|---|
-| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, Resfams, smCOG: capped (E4); TTA codons: capped (E5, never a role); TFBS (all 50 PWMs bacterial): read and not ingested (T370). Since T379 (decision 43) the default profile `full` runs neither `--tfbs` nor `--rre` nor `--cb-subclusters`, whose models or data are bacterial only (`docs/bgc_mining.md`), so their output is read only from an antiSMASH run made before. Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
+| antiSMASH 8.0.4 (`--taxon fungi`) | T267 | rule detections, Pfam/TIGRFAM, GO, CASSIS motifs: primary/secondary; NRPS/PKS specificity, KR stereochemistry, T2PKS, RRE, smCOG: capped (E4); Resfams (the `resistance` gene function): capped (E4) as the generic `antismash_gene_function` row and, since T690, also a `bacterial_amr_model_hit` row at E5 that informs nothing (§9.2); TTA codons: capped (E5, never a role); TFBS (all 50 PWMs bacterial): read and not ingested (T370). Since T379 (decision 43) the default profile `full` runs neither `--tfbs` nor `--rre` nor `--cb-subclusters`, whose models or data are bacterial only (`docs/bgc_mining.md`), so their output is read only from an antiSMASH run made before. Measured by T267 on two 13-toggle runs of A. fumigatus Af293 (chromosomes 5 and 6): the RiPP modules (lanthi-, lasso-, sacti-, thiopeptides), RRE, T2PKS, TTA (antiSMASH skips it below a GC content of 0.65; Af293 is 0.49) and the halogenase, MITE and extra-profile gene functions emit nothing; every other module does (§11) | AGPL-3.0 (verified) |
 | InterProScan 6 and its members | T268, T275 | taxon-agnostic models: primary; SignalP 6 in its eukaryotic mode, DeepTMHMM2, Phobius: secondary (localization: E3 hints, never a role, §5). T255 pins and installs 6.0.3.0, released upstream on 2026-10-15 (decision 39), with upstream's fixed `bin/treegrafter.py` in place of the release's since T343 (decision 42, §12.6); T268 ingests its run (§12) | InterProScan Apache-2.0 (verified), the fixed `bin/treegrafter.py` of commit `3c7942b` too (the same repository's `LICENSE`, downloaded at setup, never shipped: `docs/third_party_licenses.md` §3.4.1); member licences per decision 32. SignalP 6.0: DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19), installed only from the user's own copy (decision 40, T293) and never redistributed; DeepTMHMM2: "The downloadable version is free for academic use. Please inquire for commercial licensing." (README of `fteufel/DeepTMHMM2`; no LICENSE file, GitHub API `license: null`; its pyproject classifier says MIT; verified 2026-10-19), run from InterProScan's own image; Phobius run only when installed (decision 39). All three are flagged for the AGPL review (decision 13). TMbed (Apache-2.0, GitHub API `spdx_id`, read 2026-10-20) is not run (decision 41, card T329, §14.8) |
 | DeepLoc 2.1 (Fast model, ESM-1b) | T275 (install T293) | secondary: a eukaryotic localization predictor, localization evidence only (a hint, never a role, §5); its Fast model reads at most 1022 residues (the first and last 511 of a longer protein). Fungal cells have no plastid: a "Plastid" call and the chloroplast and thylakoid transit-peptide signals are kept as DeepLoc wrote them, marked not applicable on fungi and hinted E5 (§14) | DTU Health Tech academic licence (verified: the licence file of the user's package, read 2026-10-19): use and copies for internal research at one site, no redistribution, no modification; installed only from the user's own copy (decision 40) and never redistributed; flagged for the AGPL review (decision 13). The ESM-1b weights it reads come from fair-esm (`facebookresearch/esm`, MIT), downloaded at setup |
 | SMIPS anchors | T268 | primary (made for fungal NRPS/PKS anchors) | as `docs/third_party_licenses.md` records |
@@ -1297,7 +1297,7 @@ its support could feed P6; the review of the pack of 2026-11-04 (`docs/remediati
    FVEG_12526 in the *F. verticillioides* fusaric acid cluster). 138 curated Starship elements (3,352 proteins): 1 flagged (0.03 %).
 3. **FunSuite already carries this signal, unlabelled.** antiSMASH 8 runs the same 123 profiles (`hmmscan --cut_ga`), maps every hit to
    `GeneFunction.RESISTANCE` and applies no taxon gate; the Resfams database is on disk in antiSMASH's database directory (20.1 MB, 123 profiles). T690
-   (not built yet) records it honestly, as `bacterial_amr_model_hit` at E5 (R1).
+   (built, §9.2) records it honestly, as `bacterial_amr_model_hit` at E5 (R1).
 4. **There is no fungal benchmark.** MIBiG 4.0 and 5.0rc1 each carry 43 `Resistance/immunity` gene annotations across 25 active BGCs (21 with
    experimental evidence); **every one of the 25 producers is bacterial**, with zero overlap with the 427 Ascomycota entries. The only fungal
    evaluation data are FunARTS's 13 positive controls (strict recall of the duplication-plus-proximity signal 2/13) and FRIGG's 72 families. No tool in
@@ -1314,6 +1314,56 @@ its support could feed P6; the review of the pack of 2026-11-04 (`docs/remediati
 
 The consequences are P6 (§6.2), the R1 / R2 / R3 separation (§33.1) and the decided exclusions of §33.6 (no HGT / phylogenetic-incongruence
 criterion, no domain-of-unknown-function mode).
+
+### 9.2 antiSMASH's Resfams call on a fungus: a bacterial AMR model hit at E5 (T690, R1 of T689, decision 79)
+
+antiSMASH 8.0.4 runs `hmmscan --cut_ga` of every CDS against `resfam/Resfams.hmm` and maps EVERY CDS with a hit to the gene function `resistance`
+(`antismash/detection/genefunctions/tools/resistance.py`; `tools/core.py` `scan_profiles_for_functions` keeps the best hit of each CDS; no score
+tuning, no per-profile policy, no taxon gate; read in the `funsuite-antismash` env on 2026-11-04). The database is the Resfams core set of the Dantas Lab
+(Gibson, Forsberg and Dantas, ISME J. 2014, doi:10.1038/ismej.2014.106): 123 profiles of bacterial clinical antibiotic resistance, 20.1 MB plus the
+pressed indices, installed with antiSMASH's databases and not redistributed by FunSuite (its licence could not be read from a primary source,
+`resistance_review.md` §11). Since T690 `antismash_harvest` records the hit twice, and only the second row says what it is:
+
+| | `antismash_gene_function` (T267, unchanged) | `bacterial_amr_model_hit` (T690) |
+|---|---|---|
+| level hint | E4 (P15's cap for `resist`), informs the level of its gene as before | **E5**, in `never_informs_level` and capped at E5: informs no level |
+| role, class, EC | none (no class of the class map names the type) | none (named by no class; `resistance_immunity` stays P6's: a confirmed E1 reference only) |
+| `feature_id` / `feature_label` | the profile NAME / empty (antiSMASH's `description` is empty for this tool) | the profile NAME / **`matches bacterial AMR profile <name>`**, never "resistance gene" (a test pins the string) |
+| qualifiers | `function: resistance`, `genefunctions_tool: resist` | `model_set: "Resfams (bacterial clinical AMR)"`, `profile`, `profile_accession`, `profile_description`, `threshold_mode: "hmmscan --cut_ga"`, `gathering_threshold`, `profile_metadata`, `antismash_function: "resistance"` (upstream's own label, kept as a qualifier), `genefunctions_tool: resist` |
+| numbers | bitscore, E-value, span of the best hit on the protein | the same, copied from the same hit |
+
+**What the JSON holds, and what the harvest reads elsewhere.** The antiSMASH JSON keeps, for a hit, `reference_id` (the best profile's NAME), `bitscore`,
+`evalue`, `query_start` and `query_end` (`HMMHit.to_json`) and `function_mapping[<cds>]: "resistance"`; the CDS carries the line `resistance (resist) <profile>` in its
+`gene_functions`. It holds neither the profile's accession, nor its description, nor its GA (gathering) cut-offs, nor the threshold mode. `--cut_ga` is
+the constant of `resistance.py` (`THRESHOLD_MODE`, recorded as such); the accession (`RF0007` for `ABC_efflux`), the description (with its ARO
+accession) and the GA cut-offs are fields of the profile in the installed `Resfams.hmm`, which the harvest reads through pyhmmer (HMMER's own reader)
+from `<antiSMASH databases>/resfam/Resfams.hmm` (`mining.antismash_database_dir()`; `bgc_annotate/antismash_resfams.py`). The file is optional for the
+row: without it (a tree moved to a host that has no antiSMASH databases, or a file pyhmmer cannot read) the row is still written with the JSON's name,
+`profile_accession`, `profile_description` and `gathering_threshold` null and `profile_metadata: "file_not_read"`, the run's summary says why and the run
+carries one warning; a readable file with no profile of that name gives `profile_not_in_file`. Nothing is downloaded, copied or vendored.
+
+**Measured yield on fungal proteins, the reason for E5** (`docs/remediation/claude_science_pack_2026-11-04/evidence/resfams_on_fungal_proteins.tsv`,
+`resistance_review.md` §4.4 and §6.1; the exact model file and threshold antiSMASH uses):
+
+| Protein set | Proteins | Flagged | % | Profiles that fired |
+|---|---|---|---|---|
+| *Rickiella edulis* NMJ514 proteome (Pezizomycotina) | 11,077 | 7 | 0.063 | `ABC_efflux` (7), `msbA` (6) |
+| MIBiG 5.0rc1 Ascomycota BGC proteins (427 clusters) | 3,949 | 13 | 0.329 | `ABC_efflux` (10), `msbA` (7), `ClassB` (3), `SubclassB1` (1) |
+| 138 curated Starship elements, Step 0 CDS | 3,352 | 1 | 0.030 | `ABC_efflux` (1), `msbA` (1) |
+| *A. fumigatus* Af293, the whole-genome antiSMASH 8.0.4 JSON (T690's check; both hits are genes of consolidated BGCs) | 9,823 CDS | 2 | 0.020 | `ABC_efflux` (AFUA_6G03470, an ABC transporter), `ClassB` (AFUA_4G00220, the metallo-β-lactamase-fold enzyme of the endocrocin cluster) |
+
+Everything that fires on a fungus is an ABC transporter or a metallo-β-lactamase-fold biosynthetic enzyme (AFUA_4G00220, FVEG_12526 of the fusaric acid
+cluster); not one β-lactamase, aminoglycoside-modifying enzyme, *van*, *erm* or *tet* profile. A BGC-resident efflux pump is both the commonest real fungal
+self-protection mechanism and the commonest meaningless hit, and the model cannot tell them apart. So the row is an annotation of the MODEL, not of the protein:
+the protein resembles a profile built from characterised bacterial resistance proteins, nothing more. It is E5 (the weakest level), it never raises another
+row's level, it sets no role (a BGC-resident ABC transporter keeps `transport`, from its TCDB, transmembrane and Pfam evidence), and the wording never says the
+gene confers resistance. The run's summary (`metadata.annotator_summaries.antismash_harvest.resistance_models`) says the model set, the threshold mode, the
+installed `Resfams.hmm` (profiles, size, sha256; never its path) and the profiles that fired.
+
+**No double counting.** The generic row is untouched: it is antiSMASH's gene-function projection as T267 recorded it, E4 by P15's cap, and it informs
+the level of its gene exactly as before (changing that is a change of P15, a decision of its own, and this card's acceptance is that no role and no level
+moves). The new row is in `never_informs_level`, so it is never a support item of P14 and never a deciding row. The third place the word appears is the `antismash_gene_kind` row (E4): antiSMASH's `gene_kind` of a gene whose only function is `resistance` is `resistance` (`GeneFunctionAnnotations.get_classification`: the smCOG function wins, else the functions all tools agree on), and that row is antiSMASH's own classification, kept as written; neither Af293 gene has it (their smCOG decides: `biosynthetic-additional` for AFUA_4G00220, `transport` for AFUA_6G03470). Measured on Af293: 1,066 genes, 61 BGCs, 0
+genes and 0 BGC summaries differ in any field between the base and the branch (§11 item 8).
 
 ## 10. Benchmark data (T264)
 
@@ -1370,7 +1420,7 @@ predictions) and has one reader per module for the rest.
    | `hmm_detection` (always, `relaxed`) | `antismash_domain`, `miner_core_call` | E3, E3 | each rule profile a CDS hits (`sec_met_domain`: bitscore, E-value, seeds, the rules it defines); a CDS whose hits define a rule is an antiSMASH core gene, `antiSMASH:<rule>` |
    | `nrps_pks_domains` (always) | `antismash_nrps_pks_domain` | E3 | each `aSDomain` (with its subtypes), `CDS_motif` (`motif:<name>`) and `aSModule` (`module:<type>`, its flags) |
    | `nrps_pks` (always) | `antismash_nrps_pks_domain`; `antismash_bgc_prediction` (**BGC**) | E4; E4 | each per-domain prediction: `consensus:<substrate>` (A or AT domain, with antiSMASH's NRPyS, Minowa and ATSignature results as snippets), `<method>:<value>` (KR activity and stereochemistry, C-domain checks); each candidate cluster's polymer and SMILES (`nrps_pks:candidate_cluster<n>`) |
-   | `genefunctions` (smcogs, resist, mite, halogenases, extras) and `smcog_trees` (`--smcog-trees`) | `antismash_smcog`; `antismash_gene_function` | E4; E4 (resist, extras), E3 (MITE, halogenases) | each tool's best hit on a CDS (function, subfunctions, EC groups; an smCOG row names its tree and the tree image under `antismash/smcogs/`) |
+   | `genefunctions` (smcogs, resist, mite, halogenases, extras) and `smcog_trees` (`--smcog-trees`) | `antismash_smcog`; `antismash_gene_function`; `bacterial_amr_model_hit` (the `resist` hits only, T690) | E4; E4 (resist, extras), E3 (MITE, halogenases); E5 | each tool's best hit on a CDS (function, subfunctions, EC groups; an smCOG row names its tree and the tree image under `antismash/smcogs/`); a Resfams hit is also one `bacterial_amr_model_hit` row, `matches bacterial AMR profile <name>` (item 8) |
    | `cluster_hmmer` (`--clusterhmmer`), `full_hmmer` (`--fullhmmer`) | `antismash_pfam` | E3 | each Pfam hit, by accession without version; the two hmmer runs' hits of one accession and position are one row (`sources`) |
    | `tigrfam` (`--tigrfam`) | `antismash_tigrfam` | E3 | each TIGRFAM hit |
    | `pfam2go` (`--pfam2go`) | `antismash_go` | E3 | each GO term of a gene's Pfam rows, as antiSMASH's own `Pfam2GoResults.from_json` maps them (`pfam`: the accessions that carry it) |
@@ -1431,9 +1481,9 @@ predictions) and has one reader per module for the rest.
    coverage is 100 % by construction: a key is harvested, read and not ingested with its reason, declared or kept as
    `antismash_other`, never dropped unseen.
 5. **Re-harvest.** The cache key holds the sha256 of the JSON, the map's version and sha256, the harvest's own version
-   (`HARVEST_VERSION`, 2 since T370) and a fingerprint of the scope (the proteins' locus tags and the BGCs' antiSMASH
-   regions), so a run on an unchanged JSON and scope reads the cache and writes the same bytes; any change harvests again
-   (nothing runs either way).
+   (`HARVEST_VERSION`, 2 since T370, 7 since T690), the identity of the installed `Resfams.hmm` (its size and sha256, or why it was not read: item 8) and a
+   fingerprint of the scope (the proteins' locus tags and the BGCs' antiSMASH regions), so a run on an unchanged JSON, scope and Resfams file reads the cache
+   and writes the same bytes; any change harvests again (nothing runs either way).
 6. **No antiSMASH in BGC Mining.** The annotator then has nothing to read (`Annotator.reads_bgc_mining_tools`): Snakemake
    refuses `antismash_harvest` in `tools.bgc_annotate` without `antismash` in `tools.bgc_mining` when it parses the
    config, a config without `tools.bgc_annotate` and a web job run the default annotators whose BGC Mining input they
@@ -1473,6 +1523,23 @@ predictions) and has one reader per module for the rest.
    P450 pairings, 20 distinct sentences: 55 checks, 9 inconclusive, 29 predictions, 64 not ingested), and the Rickiella edulis, `GCF_000585535.1` and
    `GCF_000219625.1` JSONs of the author's host add no sentence (`tests/test_annotation_asf_integrity.py`; with `FUNSUITE_ANTISMASH_ENV` an
    integration test compares the table with the installed `analysis.py`).
+
+8. **antiSMASH's Resfams `resistance` call as a bacterial AMR model hit (T690, R1 of T689, decision 79; map 1.3.0, `HARVEST_VERSION` 7; no vocabulary or
+   policies bump: 1.24.0 and 1.34.0 had already declared the type, put it in `never_informs_level` and capped it at E5).** The `resist` tool of the
+   `genefunctions` module is the only tool with a second row (`genefunction_tools.resist.also` of `antismash_module_map.yaml`): beside the
+   `antismash_gene_function` row of T267 (E4, untouched) each best hit gives ONE `bacterial_amr_model_hit` row on the same gene: `feature_id` the profile
+   NAME, `feature_label` `matches bacterial AMR profile <name>`, level hint E5, `score` (`bitscore`), `evalue` and the span of the hit on the protein as
+   antiSMASH recorded them, database `Resfams` (`antismash-8.0.4`, pinned), `method` `upstream:antiSMASH@<version>`, and the qualifiers `model_set`
+   (`Resfams (bacterial clinical AMR)`), `profile`, `profile_accession`, `profile_description`, `threshold_mode` (`hmmscan --cut_ga`),
+   `gathering_threshold`, `profile_metadata` (`read`, `profile_not_in_file` or `file_not_read`), `antismash_function` (`resistance`, upstream's label) and
+   `genefunctions_tool`. §9.2 holds the table of the two rows, what the JSON does and does not keep, the measured fungal yield and the reason for E5. The
+   row sets no role and changes no level, class, EC, flag or conflict of its gene (it is in `never_informs_level`; `tests/test_annotation_antismash_harvest.py`
+   `TestBacterialAmrModelHit` compares every gene and BGC summary of a run with the row and of one without it, field by field: identical). The run's
+   summary adds `resistance_models` (model set, threshold mode, the installed file's profiles / size / sha256 or the reason it was not read, the profiles that
+   fired); a hit on a gene no consolidated BGC holds is counted in `modules["antismash.detection.genefunctions"].outside_scope` and gives no row, like every
+   other module. **A tree annotated before T690 harvests again once** (the cache key holds the harvest's version and the file's identity): on the whole-genome
+   Af293 JSON (106 MB) that is 6 s and 1.1 GB; nothing else is invalidated (no other annotator reads the harvest's rows, and `reconciliation_version` is
+   unchanged).
 
 ## 12. The InterProScan run (`interproscan_ingest`, T268, T316)
 
@@ -6540,7 +6607,7 @@ source rows the entries match, so a new InterProScan or MEROPS run, a new table 
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 
-**Status: only the foundation is built.** T689 declared the vocabulary and rewrote P6; no resistance annotator, setup asset or block exists yet (§33.5).
+**Status: the foundation and T690 are built.** T689 declared the vocabulary and rewrote P6; T690 writes the R1 row (`bacterial_amr_model_hit`, §9.2, §11 item 8); no resistance annotator, setup asset or block exists yet (§33.5).
 
 ### 33.1 Three claims, kept apart (T689 D1 = A)
 
@@ -6575,7 +6642,7 @@ role.
 
 | Annotator | Card | Feature type | Scope | Evidence class | Level rule |
 |---|---|---|---|---|---|
-| `antismash_harvest` (T267) | T690 | `bacterial_amr_model_hit` | gene | imported_tool_output | E5, never informs a level, sets no role; worded "matches bacterial AMR profile `<name>`", never "resistance gene" |
+| `antismash_harvest` (T267) | T690 (built) | `bacterial_amr_model_hit` | gene | imported_tool_output | E5, never informs a level, sets no role; worded "matches bacterial AMR profile `<name>`", never "resistance gene" |
 | `self_resistance` (default) | T692 | `self_resistance_candidate` | gene | genomic_context | E3, never sets a role |
 | `self_resistance` (default) | T692 | `bgc_colocation` | gene | genomic_context | E4, recorded, never a candidate |
 
@@ -6587,7 +6654,7 @@ types replace it. The entry stays, retired, so its card is not lost; because it 
 | Card | Builds | State |
 |---|---|---|
 | T689 | decision, P6, vocabulary 1.24.0 (with T677), §9.1 and this section | **built** |
-| T690 | antiSMASH's Resfams `resistance` call recorded as `bacterial_amr_model_hit` at E5 | not built |
+| T690 | antiSMASH's Resfams `resistance` call recorded as `bacterial_amr_model_hit` at E5 | **built** |
 | T691 | BUSCO odb12.2 class-level lineage datasets pinned at setup | not built |
 | T692 | the `self_resistance` annotator, the two-allele test | not built |
 | T693 | the curated fungal self-resistance target panel (the interpretation layer) | not built |

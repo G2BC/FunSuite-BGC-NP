@@ -256,7 +256,7 @@ class TestTheHarvest:
         sample = _tree(tmp_path)
         _run(sample)
         parameters = json.loads((sample / "bgc_annotate" / "cache" / ANNOTATOR / "manifest.json").read_text(encoding="utf-8"))["parameters"]
-        assert parameters["harvest_version"] == HARVEST_VERSION == "6"
+        assert parameters["harvest_version"] == HARVEST_VERSION == "7"
         assert parameters["active_site_messages"] == {"version": asf.load_table().version, "sha256": asf.load_table().sha256}
 
     def test_an_unrecognised_sentence_fails_the_annotator_and_names_it(self, tmp_path):

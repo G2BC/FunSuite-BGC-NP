@@ -26,6 +26,8 @@ from Bio.SeqRecord import SeqRecord
 from funsuite_bgc_np import step_reports
 from funsuite_bgc_np.annotation_contract import BGC_EVIDENCE_COLUMNS, GENE_EVIDENCE_COLUMNS, sequence_key, vocabulary
 from funsuite_bgc_np.bgc_annotate import ANNOTATORS, annotators_for_bgc_mining, default_annotator_names, load_scope, run_bgc_annotate
+from funsuite_bgc_np.bgc_annotate import antismash_harvest as harvest_module
+from funsuite_bgc_np.bgc_annotate import antismash_resfams as resfams
 from funsuite_bgc_np.bgc_annotate.antismash_harvest import (
     ANNOTATOR,
     HARVEST_VERSION,
@@ -35,6 +37,7 @@ from funsuite_bgc_np.bgc_annotate.antismash_harvest import (
     parse_harvest_map,
 )
 from funsuite_bgc_np.consolidation.models import AnnotationEvidence, BgcAnnotateReport
+from funsuite_bgc_np.mining import ANTISMASH_DB_DIR_VAR
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "antismash_harvest" / "NC_007199.1.json"
@@ -164,10 +167,51 @@ def _summary(report: BgcAnnotateReport) -> dict[str, Any]:
     return report.metadata["annotator_summaries"][ANNOTATOR]
 
 
+#: The profiles of the synthetic ``Resfams.hmm`` of these tests: the three profile NAMES antiSMASH's JSON can carry (the fixture's real hit is ``ABC_efflux``),
+#: with SYNTHETIC accessions, descriptions and GA cut-offs: the real file's text is not copied (its licence could not be read from a primary source, T690).
+SYNTHETIC_RESFAMS: dict[str, tuple[str, str, float]] = {
+    "ABC_efflux": ("RFTEST01", "synthetic efflux pump profile [ARO:0000001]", 250.0),
+    "msbA": ("RFTEST02", "synthetic second efflux profile", 120.5),
+    "ClassB": ("RFTEST03", "synthetic beta-lactamase-fold profile", 245.0),
+}
+
+
+def _resfams_dir(root: Path, profiles: dict[str, tuple[str, str, float]] | None = None) -> Path:
+    """An antiSMASH database root ``root`` whose ``resfam/Resfams.hmm`` holds real HMMER3 profiles (built by pyhmmer from four aligned sequences) named
+    like Resfams' and carrying ``profiles``' accession, description and GA cut-off."""
+    import io
+
+    from pyhmmer.easel import Alphabet, TextMSA, TextSequence
+    from pyhmmer.plan7 import Background, Builder
+
+    alphabet = Alphabet.amino()
+    aligned = ("MKVLAAGIVGLLLAQPSEA", "MKVLAAGIVGLLLAQPTEA", "MKILAAGIVGLLMAQPSEA", "MKVLAAGLVGLLLAQPSEA")
+    out = io.BytesIO()
+    for name, (accession, description, ga) in (SYNTHETIC_RESFAMS if profiles is None else profiles).items():
+        msa = TextMSA(name=name.encode(), sequences=[TextSequence(name=f"s{i}".encode(), sequence=seq) for i, seq in enumerate(aligned)]).digitize(alphabet)
+        hmm, _, _ = Builder(alphabet).build_msa(msa, Background(alphabet))
+        hmm.name, hmm.accession, hmm.description = name.encode(), accession.encode(), description.encode()
+        hmm.cutoffs.gathering = (ga, ga)
+        hmm.write(out)
+    target = root / "resfam"
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "Resfams.hmm").write_bytes(out.getvalue())
+    return root
+
+
+@pytest.fixture(autouse=True)
+def _resfams_installed(monkeypatch: pytest.MonkeyPatch, tmp_path_factory) -> None:
+    """antiSMASH's database directory holds the synthetic ``Resfams.hmm`` (the conftest points it at a missing directory); a test about the file
+    being absent or unreadable sets the variable itself."""
+    monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(_resfams_dir(tmp_path_factory.mktemp("antismash-databases"))))
+
+
 @pytest.fixture(scope="module")
 def harvested(tmp_path_factory) -> tuple[Path, BgcAnnotateReport]:
-    sample = _tree(tmp_path_factory.mktemp("harvest"))
-    return sample, _run(sample)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(ANTISMASH_DB_DIR_VAR, str(_resfams_dir(tmp_path_factory.mktemp("antismash-databases"))))
+        sample = _tree(tmp_path_factory.mktemp("harvest"))
+        return sample, _run(sample)
 
 
 # --------------------------------------------------------------------------- the map (card step 0-2)
@@ -187,6 +231,7 @@ class TestTheMap:
             if not part["feature_type"].startswith("by ")
         }
         mapped |= {tool["feature_type"] for tool in harvest_map().genefunction_tools.values()}
+        mapped |= {tool["also"]["feature_type"] for tool in harvest_map().genefunction_tools.values() if tool.get("also")}  # T690: a second row of a hit
         mapped |= {spec["feature_type"] for spec in harvest_map().cds_qualifiers.values() if spec.get("feature_type")}
         mapped |= {"antismash_other"}  # the fallback of every key the map does not know
         owned = {
@@ -194,10 +239,8 @@ class TestTheMap:
             for name, entry in vocabulary().feature_types.items()
             if any(e.annotator == ANNOTATOR for e in entry.emitters) and not entry.retired
         }
-        # Declared by the vocabulary before the card that writes it (T677 + T689, 1.24.0): T690 adds `bacterial_amr_model_hit` to the map and DELETES this exemption
-        declared_before_the_map = {"bacterial_amr_model_hit"}
-        assert declared_before_the_map <= owned and not declared_before_the_map & mapped
-        assert mapped == owned - declared_before_the_map
+        assert mapped == owned
+        assert "bacterial_amr_model_hit" in mapped  # T690: declared by the foundation (1.24.0), now written
         # the one feature type of the harvest that is retired: no part of the map names it (T370)
         # (resistance_candidate, retired by T689, was never the harvest's: it had no annotator)
         assert {name for name, entry in vocabulary().feature_types.items() if entry.retired and any(e.annotator == ANNOTATOR for e in entry.emitters)} == {"antismash_tfbs"}
@@ -229,7 +272,7 @@ class TestTheMap:
         tfbs = hmap.modules[TFBS]
         assert tfbs["status"] == "not_ingested" and "parts" not in tfbs and "bacterial" in tfbs["reason"]
         assert vocabulary().feature_types["antismash_tfbs"].retired == "T370"
-        assert HARVEST_VERSION == "6" and hmap.map_version == "1.2.0"
+        assert HARVEST_VERSION == "7" and hmap.map_version == "1.3.0"
 
     @pytest.mark.parametrize(
         ("mutate", "says"),
@@ -241,6 +284,8 @@ class TestTheMap:
             (lambda raw: raw["modules"]["antismash.modules.tta"]["parts"]["tta_codon"].update(feature_type="antismash_tfbs"), "T370 retired"),
             (lambda raw: raw["modules"][TFBS].pop("reason"), "states its reason"),
             (lambda raw: raw["modules"][TFBS].update(parts={"binding_site": {"feature_type": "antismash_other", "level_hint": "E5"}}), "maps no part"),
+            (lambda raw: raw["genefunction_tools"]["resist"]["also"].update(feature_type="ref_hit"), "does not emit"),  # T690
+            (lambda raw: raw["genefunction_tools"]["resist"]["also"].update(level_hint="E9"), "not one of E1-E5"),
         ],
     )
     def test_a_broken_map_is_refused(self, mutate, says: str):
@@ -487,11 +532,221 @@ EXPECTED_ROWS: dict[str, tuple[int, int, int, int]] = {
     "antismash_smcog": (6, 6, 0, 0),
     "antismash_terpene_domain": (3, 3, 0, 0),
     "antismash_tigrfam": (1, 1, 0, 0),
+    "bacterial_amr_model_hit": (1, 1, 0, 0),  # T690: the fixture's one Resfams hit (AFUA_6G03470, ABC_efflux), also its antismash_gene_function row
     "cassis_motif": (0, 0, 5, 3),
     "integrity_status": (4, 1, 0, 0),  # T534: the active-site finder's residue checks of AFUA_6G13930's KS, AT, DH and KR (the P450 checks are not ingested)
     "mibig_similarity": (0, 0, 16, 3),
     "miner_core_call": (5, 5, 0, 0),
 }
+
+
+# --------------------------------------------------------------------------- antiSMASH's Resfams call, as a bacterial AMR model hit (T690)
+
+
+class TestBacterialAmrModelHit:
+    """T690 (R1 of T689, decision 79). antiSMASH 8.0.4 maps every best hit of ``hmmscan --cut_ga`` against the 123 bacterial clinical-AMR profiles of
+    Resfams to the gene function ``resistance`` (``genefunctions/tools/resistance.py``, no taxon gate). The harvest keeps the generic
+    ``antismash_gene_function`` row as T267 wrote it and adds ONE ``bacterial_amr_model_hit`` row at E5 that says what the hit is: a match to a
+    bacterial AMR profile. It informs no level and sets no role. The fixture's real hit is ``ABC_efflux`` on AFUA_6G03470 (Af293 chromosome 6,
+    antiSMASH 8.0.4); the ``Resfams.hmm`` of these tests is synthetic (real HMMER3 profiles of the same names, made-up accessions)."""
+
+    GENE = "AFUA_6G03470"
+
+    def _row(self, sample: Path, feature_type: str, gene: str | None = None) -> dict[str, str]:
+        (row,) = [r for r in _table(sample) if r["locus_tag"] == (gene or self.GENE) and r["feature_type"] == feature_type]
+        return row
+
+    def test_one_row_at_e5_beside_the_generic_row_the_same_hit(self, harvested):
+        sample, _report = harvested
+        row, generic = self._row(sample, "bacterial_amr_model_hit"), self._row(sample, "antismash_gene_function")
+        assert (row["feature_id"], row["level_hint"], row["evidence_class"]) == ("ABC_efflux", "E5", "imported_tool_output")
+        assert (row["tool"], row["method"], row["annotator"]) == ("antiSMASH", "upstream:antiSMASH@8.0.4", ANNOTATOR)
+        assert (row["db_name"], row["db_version"]) == ("Resfams", "antismash-8.0.4")
+        # the numbers antiSMASH recorded (bitscore, E-value, span of the best hit on the protein), the same on both rows
+        assert (float(row["score"]), row["score_kind"], float(row["evalue"])) == (256.9, "bitscore", 2.3e-78)
+        assert (row["q_start"], row["q_end"]) == ("115", "617")  # antiSMASH's 0-based 114..617 as 1-based inclusive
+        for key in ("q_start", "q_end", "score", "score_kind", "evalue", "feature_id", "db_name", "db_version"):
+            assert row[key] == generic[key], key
+        # T267's row is as it was: E4 (P15's cap), antiSMASH's own word
+        assert generic["level_hint"] == "E4" and json.loads(generic["qualifiers"])["function"] == "resistance"
+        assert json.loads(generic["qualifiers"])["genefunctions_tool"] == "resist"
+
+    def test_the_qualifiers_carry_the_model_set_the_profile_and_the_threshold(self, harvested):
+        sample, _report = harvested
+        qualifiers = json.loads(self._row(sample, "bacterial_amr_model_hit")["qualifiers"])
+        assert qualifiers["model_set"] == "Resfams (bacterial clinical AMR)" == resfams.MODEL_SET
+        assert qualifiers["profile"] == "ABC_efflux"
+        # the accession, description and GA cut-off are fields of the installed Resfams.hmm: the JSON keeps only the profile's name
+        assert (qualifiers["profile_accession"], qualifiers["gathering_threshold"], qualifiers["profile_metadata"]) == ("RFTEST01", [250.0, 250.0], "read")
+        assert qualifiers["profile_description"] == "synthetic efflux pump profile [ARO:0000001]"
+        # --cut_ga is the constant of antiSMASH's resistance.py: the JSON does not record it
+        assert qualifiers["threshold_mode"] == "hmmscan --cut_ga" == resfams.THRESHOLD_MODE
+        assert (qualifiers["genefunctions_tool"], qualifiers["antismash_function"]) == ("resist", "resistance")
+        assert qualifiers["antismash_cds"] == [self.GENE]
+
+    def test_the_prose_says_what_the_hit_is_and_never_calls_it_a_resistance_gene(self, harvested):
+        sample, _report = harvested
+        row = self._row(sample, "bacterial_amr_model_hit")
+        assert row["feature_label"] == "matches bacterial AMR profile ABC_efflux" == resfams.hit_words("ABC_efflux")
+        assert resfams.hit_words("msbA") == "matches bacterial AMR profile msbA"
+        # the only place the word appears is upstream's own label, kept as a qualifier (antismash_function)
+        prose = {key: value for key, value in row.items() if key != "qualifiers"}
+        assert "resist" not in json.dumps(prose).lower()
+        qualifiers = json.loads(row["qualifiers"])
+        assert "resistance gene" not in json.dumps({k: v for k, v in qualifiers.items() if k != "profile_description"}).lower()
+        for name in SYNTHETIC_RESFAMS:
+            assert "resistance gene" not in resfams.hit_words(name).lower()
+
+    def test_it_sets_no_role_and_changes_no_level_nor_anything_else_of_a_gene_or_a_bgc(self, tmp_path, monkeypatch):
+        """The row is in ``never_informs_level`` and named by no class: the genes and BGC summaries of a run with it are byte for byte the ones of a
+        run whose map gives no such row (the generic row, which informs the level at E4 as before, stays in both)."""
+        import yaml
+        from importlib import resources
+
+        with_rows = _tree(tmp_path / "with")
+        report = _run(with_rows)
+        raw = yaml.safe_load(resources.files("funsuite_bgc_np.bgc_annotate").joinpath("antismash_module_map.yaml").read_text())
+        raw["genefunction_tools"]["resist"].pop("also")
+        without_map = parse_harvest_map(raw, "0" * 64)
+        monkeypatch.setattr(harvest_module, "harvest_map", lambda: without_map)
+        without_rows = _tree(tmp_path / "without")
+        baseline = _run(without_rows)
+        assert [r for r in _table(with_rows) if r["feature_type"] == "bacterial_amr_model_hit"]
+        assert not [r for r in _table(without_rows) if r["feature_type"] == "bacterial_amr_model_hit"]
+        assert len(report.genes) == len(baseline.genes) == 10
+        assert [g.model_dump(mode="json") for g in report.genes] == [g.model_dump(mode="json") for g in baseline.genes]
+        assert [b.model_dump(mode="json") for b in report.bgcs] == [b.model_dump(mode="json") for b in baseline.bgcs]
+        gene = next(g for g in report.genes if g.locus_tag == self.GENE)
+        assert gene.role != "resistance_immunity" and gene.role == "unknown_conserved" and gene.level == "E3"
+        assert not [g for g in report.genes if g.role == "resistance_immunity"]
+        # and no evidence id of the gene names the row
+        row_ids = {r["evidence_id"] for r in _table(with_rows) if r["feature_type"] == "bacterial_amr_model_hit"}
+        assert not row_ids & {i for g in report.genes for i in g.evidence_ids}
+
+    def test_the_summary_says_the_model_set_the_installed_file_and_the_profiles_that_fired(self, harvested):
+        _sample, report = harvested
+        models = _summary(report)["resistance_models"]
+        assert (models["feature_type"], models["model_set"], models["threshold_mode"]) == ("bacterial_amr_model_hit", "Resfams (bacterial clinical AMR)", "hmmscan --cut_ga")
+        assert models["gene_rows"] == 1 and models["profiles_hit"] == {"ABC_efflux": 1}
+        file = models["resfams_hmm"]
+        assert file["read"] is True and file["profiles"] == 3 and len(file["sha256"]) == 64 and file["size"] > 0
+        assert "path" not in file  # a results tree is relocatable
+        assert _summary(report)["rows_by_feature_type"]["bacterial_amr_model_hit"] == {"gene_rows": 1, "genes": 1, "bgc_rows": 0, "bgcs": 0}
+        assert "bacterial_amr_model_hit" in _summary(report)["keys"]["modules"]["antismash.detection.genefunctions"]["feature_types"]
+        assert _summary(report)["keys"]["modules"]["antismash.detection.genefunctions"]["feature_types"] == [
+            "antismash_gene_function", "antismash_smcog", "bacterial_amr_model_hit"
+        ]
+
+    def test_every_best_hit_of_the_tool_in_scope_is_a_row_and_one_on_another_gene_is_counted_not_ingested(self, tmp_path):
+        data = _fixture()
+        tool = data["records"][0]["modules"]["antismash.detection.genefunctions"]["tools"]["resist"]
+        base_hit = tool["best_hits"][self.GENE]
+        for cds, profile in (("AFUA_6G09610", "ClassB"), ("AFUA_6G00100", "msbA")):  # a BGC_B gene; a gene no test BGC holds
+            tool["best_hits"][cds] = {**base_hit, "query_id": cds, "reference_id": profile, "bitscore": 301.5, "evalue": 1e-90, "query_start": 4, "query_end": 80}
+            tool["function_mapping"][cds] = "resistance"
+        baseline = _summary(_run(_tree(tmp_path / "one")))["modules"]["antismash.detection.genefunctions"]
+        sample = _tree(tmp_path / "three", data)
+        report = _run(sample)
+        rows = sorted((r["locus_tag"], r["feature_id"]) for r in _table(sample) if r["feature_type"] == "bacterial_amr_model_hit")
+        assert rows == [("AFUA_6G03470", "ABC_efflux"), ("AFUA_6G09610", "ClassB")]
+        assert _summary(report)["resistance_models"]["profiles_hit"] == {"ABC_efflux": 1, "ClassB": 1}
+        counts = _summary(report)["modules"]["antismash.detection.genefunctions"]
+        # a hit on a gene of a BGC is two rows (the generic one and the AMR one); on the gene no BGC holds it is counted twice and ingested never
+        assert counts["gene_rows"] == baseline["gene_rows"] + 2 and counts["outside_scope"] == baseline["outside_scope"] + 2
+        assert "AFUA_6G00100" not in {r["locus_tag"] for r in _table(sample)}
+        classb = self._row(sample, "bacterial_amr_model_hit", "AFUA_6G09610")
+        assert (classb["q_start"], classb["q_end"], float(classb["score"])) == ("5", "80", 301.5)
+        assert json.loads(classb["qualifiers"])["profile_accession"] == "RFTEST03"
+
+    def test_a_profile_the_file_does_not_hold_keeps_the_jsons_name_and_says_so(self, tmp_path, monkeypatch):
+        monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(_resfams_dir(tmp_path / "db", {"msbA": SYNTHETIC_RESFAMS["msbA"]})))
+        sample = _tree(tmp_path / "t")
+        report = _run(sample)
+        row = self._row(sample, "bacterial_amr_model_hit")
+        qualifiers = json.loads(row["qualifiers"])
+        assert row["feature_id"] == "ABC_efflux" and row["feature_label"] == "matches bacterial AMR profile ABC_efflux"
+        assert (qualifiers["profile_metadata"], qualifiers["profile_accession"], qualifiers["gathering_threshold"]) == ("profile_not_in_file", None, None)
+        assert _summary(report)["resistance_models"]["resfams_hmm"]["read"] is True and report.bgc_annotate_warnings == []
+
+    @pytest.mark.parametrize("state", ["missing", "unreadable"])
+    def test_without_a_readable_resfams_file_the_row_is_still_written_with_the_name_and_a_warning(self, tmp_path, monkeypatch, state):
+        root = tmp_path / "db"
+        if state == "unreadable":
+            (root / "resfam").mkdir(parents=True)
+            (root / "resfam" / "Resfams.hmm").write_text("this is not a profile file\n", encoding="utf-8")
+        monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(root))
+        sample = _tree(tmp_path / "t")
+        report = _run(sample)
+        qualifiers = json.loads(self._row(sample, "bacterial_amr_model_hit")["qualifiers"])
+        assert qualifiers["profile"] == "ABC_efflux" and qualifiers["profile_metadata"] == "file_not_read"
+        assert (qualifiers["profile_accession"], qualifiers["profile_description"], qualifiers["gathering_threshold"]) == (None, None, None)
+        assert qualifiers["model_set"] == "Resfams (bacterial clinical AMR)" and qualifiers["threshold_mode"] == "hmmscan --cut_ga"
+        file = _summary(report)["resistance_models"]["resfams_hmm"]
+        assert file["read"] is False and str(tmp_path) not in file["reason"]
+        assert ("pyhmmer" if state == "unreadable" else "not in antiSMASH's database directory") in file["reason"]
+        (warning,) = report.bgc_annotate_warnings
+        assert warning.annotator == ANNOTATOR and "profile_metadata is file_not_read" in warning.message
+
+    def test_the_cache_follows_the_installed_file(self, tmp_path, monkeypatch):
+        root = _resfams_dir(tmp_path / "db")
+        monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(root))
+        sample = _tree(tmp_path / "t")
+        first = _run(sample)
+        again = _run(sample)
+        assert again.metadata["cache"][ANNOTATOR]["chunks_run"] == 0  # the same file: served from the cache
+        _resfams_dir(root, {**SYNTHETIC_RESFAMS, "ABC_efflux": ("RFTEST99", "another release", 77.0)})
+        third = _run(sample)
+        assert third.metadata["cache"][ANNOTATOR]["chunks_run"] > 0  # another file: harvested again (it decides a row's accession)
+        assert json.loads(self._row(sample, "bacterial_amr_model_hit")["qualifiers"])["profile_accession"] == "RFTEST99"
+        assert _summary(first)["resistance_models"]["resfams_hmm"]["sha256"] != _summary(third)["resistance_models"]["resfams_hmm"]["sha256"]
+
+    def test_a_json_with_no_resfams_hit_gives_no_row_and_needs_no_file(self, tmp_path, monkeypatch):
+        data = _fixture()
+        tool = data["records"][0]["modules"]["antismash.detection.genefunctions"]["tools"]["resist"]
+        tool["best_hits"], tool["function_mapping"] = {}, {}
+        monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path / "no-databases"))
+        sample = _tree(tmp_path / "t", data)
+        report = _run(sample)
+        assert not [r for r in _table(sample) if r["feature_type"] == "bacterial_amr_model_hit"]
+        assert _summary(report)["resistance_models"]["gene_rows"] == 0 and report.bgc_annotate_warnings == []
+
+
+class TestResfamsFile:
+    def test_the_installed_file_is_read_through_pyhmmer_and_hashed(self, tmp_path):
+        root = _resfams_dir(tmp_path)
+        database, reason = resfams.read_database(root / "resfam" / "Resfams.hmm")
+        assert reason is None and database is not None
+        assert sorted(database.profiles) == sorted(SYNTHETIC_RESFAMS)
+        profile = database.profiles["msbA"]
+        assert (profile.name, profile.accession, profile.description, profile.gathering) == ("msbA", "RFTEST02", "synthetic second efflux profile", (120.5, 120.5))
+        import hashlib
+
+        assert database.sha256 == hashlib.sha256((root / "resfam" / "Resfams.hmm").read_bytes()).hexdigest()
+        assert database.record() == {"read": True, "profiles": 3, "size": database.size, "sha256": database.sha256}
+
+    def test_the_default_location_is_antismashs_database_directory(self, tmp_path, monkeypatch):
+        monkeypatch.setenv(ANTISMASH_DB_DIR_VAR, str(tmp_path))
+        assert resfams.resfams_path() == tmp_path / "resfam" / "Resfams.hmm"
+
+    def test_a_profile_without_a_gathering_threshold_or_accession_is_none_not_empty(self, tmp_path):
+        import io
+
+        from pyhmmer.easel import Alphabet, TextMSA, TextSequence
+        from pyhmmer.plan7 import Background, Builder
+
+        alphabet = Alphabet.amino()
+        msa = TextMSA(name=b"bare", sequences=[TextSequence(name=b"s", sequence="MKVLAAGIVGLLLAQPSEA")]).digitize(alphabet)
+        hmm, _, _ = Builder(alphabet).build_msa(msa, Background(alphabet))
+        buffer = io.BytesIO()
+        hmm.write(buffer)
+        path = tmp_path / "bare.hmm"
+        path.write_bytes(buffer.getvalue())
+        database, _ = resfams.read_database(path)
+        assert database is not None
+        profile = database.profiles["bare"]
+        assert (profile.accession, profile.gathering) == (None, None)
+        assert resfams.row_qualifiers("bare", database)["profile_metadata"] == "read"
+        assert resfams.row_qualifiers("bare", database)["gathering_threshold"] is None
 
 
 # --------------------------------------------------------------------------- what the map does not know

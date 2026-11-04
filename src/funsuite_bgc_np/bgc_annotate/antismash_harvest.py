@@ -57,6 +57,7 @@ from ..consolidation.parsers.base import read_json_report
 from ..step_reports import ReportInputError, read_report
 from ..results_layout import ResultsLayout
 from . import antismash_asf as asf
+from . import antismash_resfams as resfams
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -83,8 +84,9 @@ SNIPPET_CHARS = 2048
 #: row carries the coverage metrics, the one-to-one similarity and the label eligibility for the BGC it is written on.
 #: 4 (T503): the query-coverage floor of that eligibility is read over the genes of the BGC's core extent. 5 (T534): the active-site
 #: finder's residue checks are also ``integrity_status`` rows, read through ``antismash_asf_messages.yaml``. 6 (T615): every KnownClusterBlast
-#: row also carries its ``collinearity`` (the BGC's genes in the BGC's order with their strands against the reference genes' places).
-HARVEST_VERSION = "6"
+#: row also carries its ``collinearity`` (the BGC's genes in the BGC's order with their strands against the reference genes' places). 7 (T690): a Resfams hit of
+#: antiSMASH's ``resistance`` gene function is also a ``bacterial_amr_model_hit`` row (E5), with the profile's accession and GA cut-offs from the installed ``Resfams.hmm``.
+HARVEST_VERSION = "7"
 #: The level an ``antismash_other`` row carries: content the harvest has no reader for never informs a level.
 OTHER_LEVEL = "E5"
 #: The qualifiers two copies of one fact (one feature, same positions) merge as sorted unions.
@@ -155,6 +157,8 @@ def parse_harvest_map(raw: Any, sha256: str) -> HarvestMap:
     tools = dict(raw.get("genefunction_tools") or {})
     for name, spec in tools.items():
         check(spec["feature_type"], spec["level_hint"], f"genefunction tool {name}")
+        if spec.get("also"):  # T690: a second row of the same best hit
+            check(spec["also"]["feature_type"], spec["also"]["level_hint"], f"genefunction tool {name} (also)")
     kind_sources = {str(k): str(v) for k, v in (raw.get("gene_kind_sources") or {}).items()}
     for source, level in kind_sources.items():
         if level not in _LEVELS:
@@ -376,6 +380,8 @@ class Harvest:
     notes: list[str] = field(default_factory=list)
     #: Every domain the active-site finder checked in the JSON (in scope or not), as the message table read it (T534).
     asf_readings: list[asf.DomainReading] = field(default_factory=list)
+    #: What the harvest knows of the installed ``Resfams.hmm`` (T690): ``read`` with its profiles and sha256, or not read with the reason.
+    resfams: dict[str, Any] = field(default_factory=dict)
 
     def database(self, name: str, version: Any) -> tuple[str, str]:
         """Record a database antiSMASH searched (spec §3.4) and return ``(name, version)`` for a row. With no version in
@@ -448,6 +454,8 @@ class _Reader:
         scope_tags: set[str],
         bgcs: Sequence[BgcInput],
         region_links: Mapping[str, list[tuple[str, str]]],
+        resfams_database: resfams.ResfamsDatabase | None = None,
+        resfams_reason: str | None = None,
     ) -> None:
         self.dir = antismash_dir
         self.sample_dir = sample_dir
@@ -465,6 +473,9 @@ class _Reader:
         self.region_links = region_links  # bgc id -> [(scaffold, antiSMASH region id)]
         self.map = harvest_map()
         self.harvest = Harvest(version="", reports=[], report_sha256={})
+        # the profiles of the installed Resfams.hmm, for the accession and the GA cut-offs the JSON does not keep (T690); None: not read
+        self.resfams = resfams_database
+        self.harvest.resfams = resfams_database.record() if resfams_database is not None else resfams.not_read_record(resfams_reason)
 
     # ------------------------------------------------------------------ adding facts
     def add_gene(self, identifier: Any, fact: Fact) -> None:
@@ -691,7 +702,7 @@ class _Reader:
                     "option": (entry or {}).get("option"),
                     "feature_types": sorted(
                         {part["feature_type"] for part in ((entry or {}).get("parts") or {}).values() if not part["feature_type"].startswith("by ")}
-                        | ({"antismash_smcog", "antismash_gene_function"} if name == "antismash.detection.genefunctions" else set())
+                        | (self._genefunction_feature_types() if name == "antismash.detection.genefunctions" else set())
                     )
                     if harvested
                     else ["antismash_other"],
@@ -983,6 +994,26 @@ class _Reader:
                          identity=identity / 100 if identity is not None and 0 <= identity <= 100 else None,
                          database=database, qualifiers=qualifiers),
                 )
+                also = spec.get("also")
+                if also and tool_key == resfams.TOOL_KEY:
+                    # T690 (R1 of T689): the same hit, once more, as what it is. It rests on the JSON's profile name, bitscore, E-value and span; the
+                    # accession and GA cut-offs come from the installed Resfams.hmm when the harvest could read it (resfams.row_qualifiers says which)
+                    profile = str(hit["reference_id"])
+                    self.add_gene(
+                        cds,
+                        Fact(also["feature_type"], profile, also["level_hint"], name, feature_label=resfams.hit_words(profile),
+                             q_start=q_start, q_end=q_end, score=_float(hit.get("bitscore")), score_kind="bitscore", evalue=_float(hit.get("evalue")),
+                             database=database, qualifiers=resfams.row_qualifiers(profile, self.resfams)),
+                    )
+
+    def _genefunction_feature_types(self) -> set[str]:
+        """The feature types the genefunctions module gives rows of: every tool's, and the second row of a tool that has one (T690)."""
+        types = {"antismash_smcog"}
+        for spec in self.map.genefunction_tools.values():
+            types.add(spec["feature_type"])
+            if spec.get("also"):
+                types.add(spec["also"]["feature_type"])
+        return types
 
     def _smcog_trees(self, record: _Record, module: Any, path: str, *, modules: Mapping[str, Any], **_: Any) -> None:
         """Each tree belongs to the smCOG hit of its CDS (recorded on that row by :meth:`_genefunctions`); a tree with no
@@ -1374,7 +1405,9 @@ class AntismashHarvest(Annotator):
                 "with antiSMASH, or leave antismash_harvest out of the annotators."
             )
         scope_tags = {tag for protein in context.proteins.values() for tag in protein.locus_tags}
-        reader = _Reader(antismash_dir, context.sample_dir, scope_tags, context.bgcs, links)
+        # the installed Resfams.hmm gives a bacterial_amr_model_hit row its profile's accession and GA cut-offs (T690); not reading it costs those and nothing else
+        resfams_database, resfams_reason = resfams.read_database()
+        reader = _Reader(antismash_dir, context.sample_dir, scope_tags, context.bgcs, links, resfams_database, resfams_reason)
         harvest = reader.read()
         version_sources = {name: database.version_source for name, database in harvest.databases.items()}
 
@@ -1415,6 +1448,12 @@ class AntismashHarvest(Annotator):
         with self._lock:
             self._gene_rows, self._bgc_rows = gene_rows, bgc_rows
         summary = self._summary(harvest, gene_rows, bgc_rows, context, mismatched, not_in_run)
+        amr_rows = summary["resistance_models"]["gene_rows"]
+        if amr_rows and not harvest.resfams.get("read"):
+            notes.append(
+                f"{amr_rows} {resfams.FEATURE_TYPE} row(s) carry the profile name antiSMASH recorded and no accession, description or GA cut-off "
+                f"({harvest.resfams.get('reason')}): profile_metadata is {resfams.METADATA_FILE_NOT_READ}"
+            )
         context.log(
             f"{ANNOTATOR}: antiSMASH {harvest.version} ({', '.join(harvest.reports)}): "
             f"{summary['coverage']['module_keys']} module key(s), {summary['coverage']['percent']} % mapped "
@@ -1424,6 +1463,7 @@ class AntismashHarvest(Annotator):
                 f"; {summary['modules'][name]['not_ingested']} {name} entr(ies) read and not ingested"
                 for name in summary["coverage"]["modules_not_ingested"]
             )
+            + (f"; {amr_rows} bacterial AMR model hit(s) (Resfams, E5, informing no level)" if amr_rows else "")
         )
         reports = [{"file": file, "sha256": harvest.report_sha256[file]} for file in harvest.reports]
         return AnnotatorDescription(
@@ -1434,6 +1474,8 @@ class AntismashHarvest(Annotator):
                 "antismash_reports": reports,
                 "harvest_map": {"map_version": harvest_map().map_version, "sha256": harvest_map().sha256},
                 "active_site_messages": {"version": asf.load_table().version, "sha256": asf.load_table().sha256},
+                # the identity of the installed Resfams.hmm (or why it was not read): it decides the accession of a bacterial_amr_model_hit row (T690)
+                "resfams": dict(harvest.resfams),
                 "harvest_version": HARVEST_VERSION,
                 "scope_sha256": _scope_fingerprint(context.proteins, links, context.bgcs),
             },
@@ -1492,6 +1534,7 @@ class AntismashHarvest(Annotator):
             },
             "modules": {name: harvest.counts.get(name, ModuleCount()).as_dict() for name in sorted(harvest.counts)},
             "active_site_finder": asf.summarise(asf.load_table(), harvest.asf_readings),
+            "resistance_models": self._resistance_models(harvest, gene_rows, context),
             "rows_by_feature_type": dict(sorted(by_type.items())),
             "rows": {
                 "gene_rows": sum(entry["gene_rows"] for entry in by_type.values()),
@@ -1501,6 +1544,24 @@ class AntismashHarvest(Annotator):
             },
             "genes_with_another_translation": sorted(mismatched),
             "genes_not_in_the_run": sorted(not_in_run),
+        }
+
+    @staticmethod
+    def _resistance_models(harvest: Harvest, gene_rows: Mapping[str, list[dict[str, Any]]], context: AnnotatorContext) -> dict[str, Any]:
+        """What the harvest says of antiSMASH's Resfams call (T690): the model set and threshold, the installed file, and the profiles that fired (gene
+        rows once per locus tag that carries the protein, like ``rows_by_feature_type``)."""
+        fired: dict[str, int] = {}
+        for key, rows in gene_rows.items():
+            for row in rows:
+                if row["feature_type"] == resfams.FEATURE_TYPE:
+                    fired[row["feature_id"]] = fired.get(row["feature_id"], 0) + len(context.proteins[key].locus_tags)
+        return {
+            "feature_type": resfams.FEATURE_TYPE,
+            "model_set": resfams.MODEL_SET,
+            "threshold_mode": resfams.THRESHOLD_MODE,
+            "resfams_hmm": dict(harvest.resfams),
+            "gene_rows": sum(fired.values()),
+            "profiles_hit": dict(sorted(fired.items())),
         }
 
     def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:

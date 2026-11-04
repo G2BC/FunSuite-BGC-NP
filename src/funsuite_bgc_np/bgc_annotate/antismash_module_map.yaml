@@ -15,7 +15,7 @@
 # summary says so.
 
 antismash_version: "8.0.4"
-map_version: "1.2.0"  # 1.2.0: the active-site finder also gives integrity_status rows (T534); 1.1.0: tfbs_finder is read and not ingested (T370, decision 42)
+map_version: "1.3.0"  # 1.3.0: a Resfams hit is also a bacterial_amr_model_hit row at E5 (T690, R1 of T689, decision 79); 1.2.0: the active-site finder also gives integrity_status rows (T534); 1.1.0: tfbs_finder is read and not ingested (T370, decision 42)
 
 # `records[].modules`, by module name (the Python module of antiSMASH 8.0.4 that wrote it). `parts` are the rows a
 # module gives: each with its feature type and the level hint spec §5 sets for it. `status: harvested` is read by
@@ -161,9 +161,17 @@ modules:
 # Databases: the name and, when the JSON records none, `null` (antiSMASH's own bundled data: the antiSMASH version
 # names it) or `pinned` (a database antiSMASH 8.0.4's download step installs, checked by its own checksum, whose
 # release the JSON does not record).
+# `also` (T690): a second row the same best hit gives, of another feature type. antiSMASH maps EVERY hit of `resist` (hmmscan --cut_ga
+# against the 123 bacterial clinical-AMR profiles of Resfams, no taxon gate) to the gene function `resistance`; the generic row above is that
+# projection as T267 wrote it (E4, unchanged), and the `also` row says what the hit is: a match to a bacterial AMR profile, E5, in the policies'
+# never_informs_level, so it changes no role, class or level (bgc_annotate/antismash_resfams.py, docs/bgc_annotate.md §11 item 8).
 genefunction_tools:
   smcogs: {feature_type: antismash_smcog, level_hint: E4, database: null}
-  resist: {feature_type: antismash_gene_function, level_hint: E4, database: Resfams}
+  resist:
+    feature_type: antismash_gene_function
+    level_hint: E4
+    database: Resfams
+    also: {feature_type: bacterial_amr_model_hit, level_hint: E5}
   mite: {feature_type: antismash_gene_function, level_hint: E3, database: MITE}
   halogenases: {feature_type: antismash_gene_function, level_hint: E3, database: null}
   extras: {feature_type: antismash_gene_function, level_hint: E4, database: null}
