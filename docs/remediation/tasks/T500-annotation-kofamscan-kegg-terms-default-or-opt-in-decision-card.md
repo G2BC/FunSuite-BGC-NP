@@ -1,6 +1,6 @@
 # T500 · Annotation: the KOfam files are KEGG data, a default download or an opt-in (decision card)
 
-**Status:** decided (option A, by the user on 2026-10-29, board decision 61, applied by card T523: the KOfam profiles and `ko_list` stay a default download of `funsuite setup` with the KEGG notice printed before it; `NOTICE`, `docs/third_party_licenses.md` and spec §27.6 say so; the AGPL-3.0 public-release review of decision 13 stays open; no code changed)
+**Status:** done (board review of 2026-11-04, decision 77: option A applied by card T523; the AGPL public-release review of decision 13 stays open there)
 
 **Feature:** BGC Annotate (Step 2)
 

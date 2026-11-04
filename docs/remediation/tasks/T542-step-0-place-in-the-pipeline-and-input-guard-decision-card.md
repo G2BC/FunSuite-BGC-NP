@@ -1,6 +1,6 @@
 # T542 · Step 0 · Gene Prediction: its place in the pipeline, the three paths, and what the input guard refuses (decision card)
 
-**Status:** todo (decided 2026-10-29: D1–D6 = A)
+**Status:** done (board review of 2026-11-04, decision 77: D1-D6 built by T546, T552 and T553)
 
 **Feature:** Step 0 · Gene Prediction (new) · gene prediction pack 2026-10-29 · blocks T546, T552, T553
 

@@ -57,3 +57,7 @@ Verify: `python -m pytest tests/test_annotation_localization.py -q`; for B, the 
 (`LOCALIZATION_VERSION`) is raised so the cache is renewed.
 
 Commit (B): `fix(annotation): restrict the PTS1 and PTS2 rules to the classical consensus`
+
+## Board review (2026-11-04)
+
+T282's gold set carries no peroxisomal labels (`expected_role` only), so decision 42's option C (wait for T282) cannot be met as written: ask the user to choose A or B now, or to add a PTS truth set to T441. `peroxisomal_signal` informs no level (`never_informs_level`), so the stake is a hint only.

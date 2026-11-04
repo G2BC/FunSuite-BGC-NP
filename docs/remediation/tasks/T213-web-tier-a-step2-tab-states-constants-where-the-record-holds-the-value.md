@@ -47,3 +47,7 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 821
 Done when: no statement on a Tier A cluster's Step 2 tab names a search, a release domain or a predictor its record does not hold, the frontend tests and build pass and the render check (1280, 390 and 320 px, light and dark) was done.
 
 Commit: `fix(web): the Step 2 tab of a Tier A cluster words the RiPP search, the release cap and the domain table's predictors from the record`
+
+## Board review (2026-11-04)
+
+Items 1 and 2 were done by T430 (`50dae055`): the RiPP card draws only with a candidate, the ribbon has no constant release text. Left: `CatalyticDomainTable.tsx` still prints '(antiSMASH & Stachelhaus-NN)' and the ESM-2 sentence in its header. Under decision 73 the likely fix is to delete those sentences rather than word them from the record; ask the user. Stale: `utils/step2Record.ts` and `docs/step_02_structure_prediction.md` (a stub) are not where the code is.

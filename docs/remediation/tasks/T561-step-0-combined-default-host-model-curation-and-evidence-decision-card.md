@@ -1,6 +1,6 @@
 # T561 · Step 0 combined default: host-model input and curation rules, rescue rule, OrthoDB provisioning, MetaEuk's role, EVM weights (decision card)
 
-**Status:** todo (decided 2026-10-29: N1 = runtime NCBI retrieval + related-species route; N2, N4–N9 = A; N3 relaxed; N10 revised by the user, rule in T568 S4)
+**Status:** done (board review of 2026-11-04, decision 77: N1-N9 built by T559 and T562-T566; N10 replaced by T568 S4/S7)
 
 **Feature:** Step 0 · Gene Prediction · gene prediction pack 2026-10-29 (revision of 2026-10-29) · blocks T559, T562–T566
 

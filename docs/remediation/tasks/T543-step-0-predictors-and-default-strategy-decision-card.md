@@ -1,6 +1,6 @@
 # T543 · Step 0 predictors, the default strategy, ANNEVO's licence, hardware and threads (decision card)
 
-**Status:** todo (decided 2026-10-29: D1 = all five in the default; D2 = the combined default (T561); D3 = default install with notice; D4 = A; D5 = A)
+**Status:** done (board review of 2026-11-04, decision 77: D1-D5 built by T548-T550, T555-T557 and T559)
 
 **Feature:** Step 0 · Gene Prediction · gene prediction pack 2026-10-29 · blocks T548–T550, T555–T557, T559
 

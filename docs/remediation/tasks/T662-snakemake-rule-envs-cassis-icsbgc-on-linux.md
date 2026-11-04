@@ -13,3 +13,7 @@ T658 made the named environments `funsuite-cassis` and `funsuite-icsbgc` build o
 ## Task
 
 Make a Linux host build Snakemake's copies of `cassis.yaml` and `icsbgc.yaml` (and run a Snakemake `bgc_mining` job on a tiny sample there), without moving the macOS bytes. Options: set `PREFIX` and `CPATH` in the process that runs `snakemake --conda-create-envs-only` (it does not know the prefix Snakemake chooses: `CC` or `$_` cannot be set from outside either); or put `PREFIX=${CONDA_PREFIX}` (and the header) in the two scripts, which renames both environments' hashes on every host (a Mac must run `funsuite setup` again; decide with the user). `funsuite setup --check-only` already verifies the named environments only.
+
+## Board review (2026-11-04)
+
+A Linux twin spec and post-deploy script picked by the rule at parse time (the `helixer_linux.yaml` way) would leave the macOS bytes and every Mac's env hashes alone; prefer it to editing the two scripts. If T450 changes env files anyway, do this in the same batch so hosts rebuild once.

@@ -15,3 +15,7 @@ T645 records the FunSuite commit and the dirty flag in `results_manifest.json`, 
 ## Acceptance
 
 A tree whose steps were run at two commits says so in `final_report`; `python -m pytest -m "not integration" -q` and `npm --prefix web test` pass.
+
+## Board review (2026-11-04)
+
+Only resumed or mixed-commit trees need it: a run records its commit in `results_manifest.json`, `final_report`, the summaries, README and the logs (T645). Take it with T448.

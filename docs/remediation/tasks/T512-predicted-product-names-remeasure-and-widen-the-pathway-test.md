@@ -22,3 +22,7 @@ T476 built the ladder with two things it could not measure or finish, both recor
 Acceptance: the Outcome gives the Af293 name distribution and the three agreement figures under the real leave-own-species-out mode; the list's source and size are
 recorded in `mibig_compound_stems.yaml` (or its successor) and its licence in `docs/third_party_licenses.md`; no predicted name of the Af293 evaluation carries a
 compound or intermediate name outside N1's scaffold rule and N3 at R0.
+
+## Board review (2026-11-04)
+
+T437's relation is built (`product_ref_min_identity_by_relation`). Part 1 (re-measure under a hold-out mode) moves to T441; part 2 (widen `mibig_compound_stems.yaml`) can be done now, alone.

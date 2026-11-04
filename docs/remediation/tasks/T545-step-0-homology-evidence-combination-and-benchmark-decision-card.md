@@ -1,6 +1,6 @@
 # T545 · Step 0 homology evidence, combination strategies, benchmark v2 (withdrawn), and GenBank host models (decision card)
 
-**Status:** todo (decided 2026-10-29: D1 = light set + OrthoDB v13.0 Pezizomycotina; D2 = combination as default; D3, D4 withdrawn; D5 = host models in Step 0 for curation; follow-up items in T561)
+**Status:** done (board review of 2026-11-04, decision 77: D1, D2 and D5 built by T558, T559 and T562-T565)
 
 **Feature:** Step 0 · Gene Prediction · gene prediction pack 2026-10-29 · blocks T558, T559, T561–T565
 

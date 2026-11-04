@@ -1,6 +1,6 @@
 # T608 · Decision card: curated chemistry over predictions (D-C1 to D-C8)
 
-**Status:** decided 2026-10-30: option A on all eight points, each as recommended (board decision 68; pack id T597, renumbered at import)
+**Status:** done (board review of 2026-11-04, decision 77: D-C1 to D-C8 built by T596-T606, T609, T617 and T618; D-C2's automatic revert waits on T619)
 
 **Feature:** BGC Annotate → Chemical Structure → Classification → Bioactivity · curated pack 2026-10-30
 

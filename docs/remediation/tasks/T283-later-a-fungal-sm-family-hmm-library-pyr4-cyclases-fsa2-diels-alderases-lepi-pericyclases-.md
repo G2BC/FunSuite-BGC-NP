@@ -58,3 +58,7 @@ Commit: `feat(annotation): add a curated fungal SM family HMM library`
 ## Reporting
 
 The final report carries: the branch and the commit hash; what changed per file group; each `Verify` command and its result with counts (pre-existing failures named as such); the base-against-branch evidence this card asks for; what stayed unverified and why; the exact copy-pasteable commands to run and test the feature; the commit message as committed; and any open question of the card's spec that the work touched, with what was found.
+
+## Board review (2026-11-04)
+
+Parked (the user's go). Partly covered since: `reference_homology` E1 transfer, `TS_Pyr4` / `PF25129` in the class map, the `dirigent_like_candidate` flag, PF05141 in icsbgc. Its KEP rule overlapped T291, closed on 2026-11-04.

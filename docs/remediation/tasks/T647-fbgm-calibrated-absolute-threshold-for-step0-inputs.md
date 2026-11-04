@@ -39,3 +39,7 @@ Verify: `python -m pytest -m "not integration" -q`; `ruff check src workflow tes
 ## Outcome
 
 (Written by the implementer.)
+
+## Board review (2026-11-04)
+
+Unchanged: `pred_score_threshold` is None. T641 removed the lone-peptide case; a call holding a core enzyme at a low confidence still becomes a BGC. f-BGM runs on every Starship of the batch. Check first whether kept f-BGM per-contig outputs exist (the card's step 2 reads thresholds from them without new runs).

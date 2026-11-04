@@ -48,3 +48,7 @@ python -m pytest tests/test_mibig_entry_similarity.py tests/test_refhits_db.py -
 ## Acceptance
 
 - A RiPP entry of MIBiG 5.0rc1 is judged with the RiPP adaptation, and a report records which entry class it was judged under.
+
+## Board review (2026-11-04)
+
+Easier route than the card's: the entry classes are in `curated_bgc`'s `mibig_entries.jsonl` (T596, `MibigEntry.classes`), and `reference_homology` already requires `curated_bgc`. Six fungal RiPP entries are affected. Check whether `curated_match` needs the same RiPP adaptation.

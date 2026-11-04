@@ -1,6 +1,6 @@
 # T282 · Annotation: benchmark, threshold calibration and CI regression
 
-**Status:** todo (its transporter part is done by card T538: the TCDB family floors `tcdb_family_min_identity`, `tcdb_family_min_q_coverage` and `tcdb_family_min_t_coverage` were measured on held-out fungal proteins and set from `resources/tcdb/floor_calibration.json`; what stays here is everything else this card lists: the benchmark against antiSMASH alone, the other annotators' thresholds, the TC subfamily and substrate floors, the gold labels and the CI lock)
+**Status:** todo (since the board review of 2026-11-04, decision 77, the gold-set and reporting part of card T441, which holds the held-out benchmark and the calibration of every provisional number; its transporter part is done by T538)
 
 **Decision made (2026-10-21, decision 42):** T264's gold-label review is answered (G1–G4, T264's Decided section), so this card is unblocked; T348 (decided A) first confirms the class map with the PI. The answers are not yet applied to `gold/gold_expected.tsv` (every label is still `curation_status=auto`, on which step 5 publishes no metric). Decided cards that wait for this card's measurements: T330 (the PTS1 / PTS2 extensions), T337 (a faster DIAMOND mode for eggNOG-mapper), T340 (calibrate the MEROPS unit-coverage floor, set to 0.5).
 
@@ -62,3 +62,7 @@ Commit: `test(annotation): benchmark the functional annotation step and lock reg
 ## Reporting
 
 The final report carries: the branch and the commit hash; what changed per file group; each `Verify` command and its result with counts (pre-existing failures named as such); the base-against-branch evidence this card asks for; what stayed unverified and why; the exact copy-pasteable commands to run and test the feature; the commit message as committed; and any open question of the card's spec that the work touched, with what was found.
+
+## Board review (2026-11-04)
+
+Kept as T441's gold-set part. Still open: `bgc_annotate/benchmark.py`, the report, the antiSMASH-only baseline, the CI lock; all 167 labels of `tests/fixtures/annotation/gold/gold_expected.tsv` are `auto`, so no metric may be reported before the PI's review (T348) and decision 42's G1-G4. Stale: the thresholds are `TOOL_DEFAULTS` constants, not config keys, and the repository's calibration pattern is a maintainer script under `tests/benchmark/` writing a JSON record a unit test keeps equal to the defaults (`resources/tcdb/floor_calibration.json`, T538), cheaper than the card's CLI. T337's option B (eggNOG sensitivity) is void: decision 69.

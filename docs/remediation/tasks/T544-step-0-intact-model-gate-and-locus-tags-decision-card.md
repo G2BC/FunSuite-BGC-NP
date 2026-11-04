@@ -1,6 +1,6 @@
 # T544 · Step 0 intact-model gate (what a kept gene model is) and its locus tags (decision card)
 
-**Status:** todo (decided 2026-10-29: D1–D10 = A; D10 confirmed)
+**Status:** done (board review of 2026-11-04, decision 77: D1-D10 built by T551, T558, T580 and T581)
 
 **Feature:** Step 0 · Gene Prediction · gene prediction pack 2026-10-29 · blocks T551, T558
 
@@ -117,3 +117,7 @@ outside the model's CDS: the model stops short of it).
 
 1. `## Decided` is written (2026-10-29).
 2. T551 encodes every value in `TOOL_DEFAULTS["gene_prediction"]["gate"]` (policy version 1.0.0), with one test per rule.
+
+## Board review (2026-11-04)
+
+Closed as done. Not found in the review: a record of D4's promised measurement of the truth splice dinucleotides (come back if a class other than GT-AG, GC-AG, AT-AC exceeds 0.1%).

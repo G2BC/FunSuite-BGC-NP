@@ -22,3 +22,7 @@ T443 part (a) records, for every gene of a consensus BGC, which detectors predic
 - No empty component: a dataset without the vector draws no column and says why once.
 - Light and dark parity, the focus ring pair, 12.33 px floor and the 24 px targets of `AGENTS.md`; `npm --prefix web test` and `npm --prefix web run build` pass.
 - The numbers a reader sees equal `detector_support` of the report (checked on the Af293 run: 28 genes with none, 329 / 363 / 346 with one / two / three or more types).
+
+## Board review (2026-11-04)
+
+`GeneFeatureTable` was deleted by T629; the one gene table is Step 2's `GeneRoleTable` (five data-first columns), and `utils/sequenceGenes.ts` (T639) already reads `detector_support` as tool names for the Step 0 page. Before building, ask the user whether a detector-support column belongs in the one-gene-table design of decision 73, or whether T639's names suffice.

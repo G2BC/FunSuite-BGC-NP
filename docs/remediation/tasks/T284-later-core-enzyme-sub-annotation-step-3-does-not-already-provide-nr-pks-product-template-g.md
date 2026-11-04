@@ -1,6 +1,6 @@
 # T284 · LATER: core-enzyme sub-annotation Step 3 does not already provide (NR-PKS product-template groups, terpene synthase class)
 
-**Status:** todo (later: opens only on the user's go)
+**Status:** closed (board review of 2026-11-04, decision 77: the terpene half is the antiSMASH harvest's (T267); NR-PKS product-template groups would have no reader)
 
 **Feature:** BGC Annotate (Step 2)
 

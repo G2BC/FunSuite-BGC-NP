@@ -26,3 +26,7 @@
   on the new snapshot; results move against the runs made so far.
 - **C:** keep copying an installation from a machine that has one (today's `docs/linux_host.md` §4.1); a new user without such a machine
   cannot install TCDB.
+
+## Board review (2026-11-04)
+
+Decide with T495 part 1 (same failure mode). The review found two catches in option A: setup deletes the raw downloads after the build (`tcdb_db.py`, `shutil.rmtree(downloads)`), so unless a copy of the four pinned files survives the archive is of the derived `tcdb.faa` / `.refs.tsv` and the builder changes; and the repository is private, so a fresh host needs a public archive (e.g. Zenodo, with the CC BY-SA attribution), never a vendored copy (T65). Variant A': archive only the two changed tables and keep downloading the FASTA. `SNAPSHOT_DATE` in `tcdb_db.py` is 2026-10-22 (the substrate table, T428); the other three files are of 2026-10-21.

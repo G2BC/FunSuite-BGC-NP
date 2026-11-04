@@ -1,6 +1,6 @@
 # T214 · Web: the Step 2 structure viewer's status badge and subtitle cannot break a long recorded token, so a long `status` or `method` widens the page (found in T205)
 
-**Status:** todo
+**Status:** closed (board review of 2026-11-04, decision 77: both defects are gone, `StructureRouteBadge` wraps and T630 removed the subtitle; the optional scan extension is not wanted)
 
 **Feature:** Structure viewer and Step 2 tab
 

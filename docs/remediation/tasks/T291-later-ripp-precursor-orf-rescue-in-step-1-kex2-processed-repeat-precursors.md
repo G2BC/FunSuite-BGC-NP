@@ -1,6 +1,6 @@
 # T291 · LATER: RiPP precursor ORF rescue in Step 1 (KEX2-processed repeat precursors)
 
-**Status:** todo (later: opens only on the user's go)
+**Status:** closed (board review of 2026-11-04, decision 77: its premise no longer holds: InterProScan runs in BGC Annotate (decision 41), Step 0 exists and a domain never makes a gene (decision 67))
 
 **Feature:** Step 1: one run per tool
 

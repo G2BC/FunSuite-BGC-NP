@@ -1,6 +1,6 @@
 # T572 · Decision: should a MIBiG cell say "Weak similarity" where BGC Annotate's `known_cluster` is `weak_similarity` and the consolidation has no hit?
 
-**Status:** todo (decision needed: option A, B or C below)
+**Status:** done (board review of 2026-11-04, decision 77: decision 67 keeps option A; since T600 the MIBiG cell follows the curated S1-S4 label, `utils/knownCluster.ts`)
 
 **Feature:** web · MIBiG cells · split from T524
 

@@ -1,6 +1,6 @@
 # T434 · Chemical Structure: the record says whether the analog-hit, hint and FunBGCeX lookups ran, and the Explorer names its Chemical Structure tools once
 
-**Status:** todo
+**Status:** closed (board review of 2026-11-04, decision 77: its web half conflicts with decision 73, data-first pages; the Python lookup record is not wanted)
 
 **Feature:** Five steps (web)
 

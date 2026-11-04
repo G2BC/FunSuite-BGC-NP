@@ -72,3 +72,7 @@ their characterized references state or MIBiG records, except the ones named bel
 Record the answers in a `## Decided` section here; apply them to `annotation_class_map.yaml` / `annotation_policies.yaml`
 and `reconcile.py`, with their tests (`tests/test_annotation_reconcile.py`) and spec §6 / §23; set the class map's
 `curation_status` to `confirmed` for what is confirmed.
+
+## Board review (2026-11-04)
+
+The class map is version 1.9.0 with 42 classes (the Starship classes included), still `curation_status: proposed`. Choices 7 (T354), 9 (T522, T539, T540) and 12 (T350) were settled since. Book one PI session for this card, T386, T476's naming tables, T571, T535 item 6 and the other `proposed` / `auto` resource files (policies, `reference_name_to_class.tsv`, `taxon_synonyms.tsv`, `function_sentence_patterns.yaml`, `ko_specificity`, `transport_calls.yaml`, `reference_gene_roles.yaml`), and ask in it for the held-out genome list T441 and T619 share.
