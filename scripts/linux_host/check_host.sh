@@ -31,6 +31,12 @@ done
 for tool in tmux screen gcc make; do
     command -v "$tool" > /dev/null && ok "$tool (optional)" || echo "  info  $tool not found (conda provides its own compiler and make where a build needs them)"
 done
+# Phobius 1.01 (licensed, optional; card T306) starts '#!/usr/bin/perl -w' and loads these core modules; a minimal Ubuntu has no FindBin (perl-base)
+if [ -x /usr/bin/perl ] && /usr/bin/perl -e 'use IPC::Open2; use Fcntl; use POSIX; use FindBin' 2> /dev/null; then
+    ok "/usr/bin/perl loads IPC::Open2, Fcntl, POSIX and FindBin (Phobius 1.01 needs them)"
+else
+    echo "  info  /usr/bin/perl is missing or cannot load IPC::Open2, Fcntl, POSIX and FindBin: Phobius 1.01 (licensed, optional) cannot run here until it can (the package 'perl', not only 'perl-base')"
+fi
 
 echo "== disk"
 if [ -d "$work_root" ] || mkdir -p "$work_root" 2> /dev/null; then

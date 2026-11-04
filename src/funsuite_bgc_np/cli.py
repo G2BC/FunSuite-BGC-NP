@@ -1731,7 +1731,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     interproscan_parser = subparsers.add_parser(
         "interproscan",
-        help="Standalone: InterProScan 6.0.3.0 once over every protein of a genome (T256): the installed member set (every free member, plus SignalP 6 when your licensed copy is installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; 'funsuite smips --interproscan-run' can read it. In the pipeline BGC Annotate runs InterProScan on the proteins of the consolidated BGCs only (decision 41). Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with (or, for a native install on Linux x86_64, T656, the member-tool conda environments: no DeepTMHMM2 there, so name --applications without it); nothing is downloaded.",
+        help="Standalone: InterProScan 6.0.3.0 once over every protein of a genome (T256): the installed member set (every free member, plus SignalP 6 and Phobius when your licensed copies are installed), GO terms and pathways, JSON and TSV in <output-dir>/<sample>/interproscan/; 'funsuite smips --interproscan-run' can read it. In the pipeline BGC Annotate runs InterProScan on the proteins of the consolidated BGCs only (decision 41). Needs the install of 'funsuite setup --tools interproscan', Nextflow (funsuite-smips env) and the container engine it pulled the images with (or, for a native install on Linux x86_64, T656, the member-tool conda environments: no DeepTMHMM2 there, so name --applications without it); nothing is downloaded.",
     )
     interproscan_parser.add_argument(
         "genome_folder",
@@ -3508,10 +3508,12 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Install a licensed tool from your own copy (repeatable): "
             + ", ".join(LICENSED_TOOLS)
-            + ". DIR is the directory you extracted from DTU's archive (SignalP 6: the one holding "
-            "signalp-6-package/; DeepLoc 2.1: deeploc2_package). It is copied into third_party/<tool> with a "
+            + ". DIR is the directory you extracted from the licensor's archive (SignalP 6: the one holding "
+            "signalp-6-package/; DeepLoc 2.1: deeploc2_package; Phobius 1.01: the one holding phobius/, which "
+            "'tar -zxf phobius101_linux.tgz' makes). It is copied into third_party/<tool> with a "
             "manifest; never shipped or downloaded by FunSuite. Default: FUNSUITE_<TOOL>_PACKAGE if set. Without "
-            "a copy a licensed tool is 'not installed (licensed, optional)' and setup still succeeds."
+            "a copy a licensed tool is 'not installed (licensed, optional)' and setup still succeeds. Name interproscan "
+            "in --tools too, so that its licensed.conf names the copy."
         ),
     )
     setup_parser.add_argument(

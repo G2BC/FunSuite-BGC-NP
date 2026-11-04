@@ -270,9 +270,11 @@ licences. FunSuite's licence does not change any of these terms.
   downloaded from DTU under their own licence into third_party/ (git-ignored), and without it the
   tools are "not installed (licensed, optional)". DeepTMHMM2, run by InterProScan 6.0.3.0 from its
   own image as a member of the default set, is "free for academic use" per its README (no LICENSE
-  file). Phobius 1.01 (Stockholm University licence) is an InterProScan member FunSuite runs only
-  from a user's own copy, which it cannot install yet (card T306). See
-  docs/third_party_licenses.md, sections 3.4.1 and 3.8.
+  file). Phobius 1.01 (Stockholm University, Stockholm Bioinformatics Centre: offered to "academic
+  users only", "for private study, education or nonprofit research"; its archive holds no licence
+  file) is an InterProScan member FunSuite runs only from a user's own copy, installed the same way
+  (`funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>`, card T306): it
+  contains nothing of it. See docs/third_party_licenses.md, sections 3.4.1 and 3.8.
 - The other InterProScan 6.0.3.0 members (T255): InterPro, Pfam, PRINTS and SFLD data are CC0 1.0
   and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0
   (cath-tools, TreeGrafter) or BSD (HMMER) (TMbed, Apache-2.0, is not installed or run since card

@@ -112,6 +112,9 @@ def test_every_member_but_deeptmhmm2_has_a_native_tool_and_every_tool_names_know
     assert names - {DEEPTMHMM2} <= served | {"HAMAP"} and DEEPTMHMM2 not in served
     assert DEEPTMHMM2 in native.NOT_INSTALLED_NATIVELY and "T657" in native.NOT_INSTALLED_NATIVELY[DEEPTMHMM2]
     assert "--no-deeptmhmm2" in native.NOT_INSTALLED_NATIVELY[DEEPTMHMM2]
+    # Phobius (card T306, decision 77) is the user's licensed copy, run from its own directory on the host: no environment and no table row,
+    # and no longer a tool a native install lacks
+    assert set(native.NOT_INSTALLED_NATIVELY) == {DEEPTMHMM2} and not any("Phobius" in tool.members for tool in native.NATIVE_TOOLS)
 
 
 def test_the_conda_spec_holds_the_versions_of_the_table() -> None:

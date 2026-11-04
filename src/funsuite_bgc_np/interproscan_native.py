@@ -22,8 +22,12 @@ it by ``tests/test_interproscan_native.py``):
   runtime of its image (torch 1.13.1, numpy 1.21.6, matplotlib 3.5.3, tqdm 4.67.1, on Python 3.8 because conda-forge builds no
   torch 1.13.1 for the image's Python 3.7). The SignalP processes get it through a ``beforeScript`` of the run's Nextflow config
   (:func:`native_config_text`), so no other process sees its ``python``.
-- Not installed (:data:`NOT_INSTALLED_NATIVELY`): DeepTMHMM2 (card T657), Phobius (licensed, no installer: card T306), TMbed and
-  InterPro-N (not offered: :data:`~funsuite_bgc_np.interproscan.NOT_OFFERED`) and ``esl-translate`` (nucleotide input only).
+- Phobius 1.01 (card T306, the user's licensed copy installed by ``funsuite setup --tools phobius``): no environment of its own and no
+  conda package. InterProScan's ``SEARCH_PHOBIUS`` copies the installed directory, rewrites the copy's ``phobius.pl`` to call the
+  archive's static x86-64 ``decodeanhmm.64bit`` and runs it, so the host supplies ``/usr/bin/perl`` (the script's interpreter) and an
+  executable directory; :func:`~funsuite_bgc_np.phobius.native_runtime_problems` is the pre-flight of both.
+- Not installed (:data:`NOT_INSTALLED_NATIVELY`): DeepTMHMM2 (card T657), TMbed and InterPro-N (not offered:
+  :data:`~funsuite_bgc_np.interproscan.NOT_OFFERED`) and ``esl-translate`` (nucleotide input only).
 
 **The path the images fix.** ``ADD_XREFS`` and ``REPRESENTATIVE_LOCATIONS`` run ``bin/*.groovy`` with the classpath
 ``/opt/interproscan6/lib``, where the groovy image keeps the pipeline's ``lib/``. Upstream's files are not edited (the clone is
@@ -453,7 +457,8 @@ def native_problems(
     install_dir: str | Path, applications: Sequence[str], *, signalp: bool, deep: bool = False
 ) -> list[str]:
     """Everything that keeps a native run of ``applications`` from starting: the platform, the native environment, the pipeline's ``lib/``,
-    DeepTMHMM2 (not installed natively: card T657) and, with ``signalp`` (SignalP-Euk is among the applications), the SignalP runtime."""
+    DeepTMHMM2 (not installed natively: card T657), with ``signalp`` (SignalP-Euk is among the applications) the SignalP runtime and, when
+    Phobius is among them, the host's Perl and Phobius's decoder (:func:`~funsuite_bgc_np.phobius.native_runtime_problems`, card T306)."""
     platform_problem = native_platform_problem()
     if platform_problem:
         return [platform_problem]
@@ -465,6 +470,10 @@ def native_problems(
         problems.append(problem)
     if signalp:
         problems += signalp_env_problems()
+    if "Phobius" in applications:
+        from .phobius import native_runtime_problems as phobius_runtime_problems
+
+        problems += phobius_runtime_problems()
     return problems
 
 
@@ -518,13 +527,22 @@ def native_config_text(signalp_bin: str | Path | None) -> str:
     )
 
 
+def _phobius_record() -> dict[str, Any]:
+    """What a native Phobius run uses of the host: its interpreter and the decoder with the version it states (card T306)."""
+    from .phobius import PHOBIUS_DECODER, PHOBIUS_DECODER_VERSION, PHOBIUS_PERL, phobius_program_dir
+
+    return {"perl": PHOBIUS_PERL, "decoder": str(phobius_program_dir() / PHOBIUS_DECODER), "decoder_version": PHOBIUS_DECODER_VERSION}
+
+
 def native_record(
     applications: Sequence[str], *, signalp: bool, bin_dir: Path | None = None
 ) -> dict[str, Any]:
     """The ``native`` section of the install record: the environments, the version each tool stated and what is not installed."""
     bin_dir = bin_dir or native_env_bin()
     signalp_bin = signalp_env_bin()
+    phobius = {"phobius": _phobius_record()} if "Phobius" in applications else {}
     return {
+        **phobius,
         "table_version": NATIVE_TABLE_VERSION,
         "environment": str(bin_dir.parent) if bin_dir else None,
         "environment_name": NATIVE_ENV_NAME,
