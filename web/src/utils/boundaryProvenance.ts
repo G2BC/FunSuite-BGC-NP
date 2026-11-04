@@ -96,7 +96,7 @@ export function boundarySentence(provenance: BoundaryProvenance, toolDisplayName
 }
 
 export interface EvidenceBasis {
-  /** Distinct tools by display name, first-seen order: what the consensus tier counts. */
+  /** Distinct tools by display name, first-seen order: what the tool-count tier of an older report counted (the evidence tier counts detector types, `utils/evidenceTier.ts`). */
   tools: string[];
   /** Tools whose every row in this BGC is an anchor-only span: they locate a gene, not a cluster. */
   anchorOnlyTools: string[];
@@ -107,9 +107,9 @@ export interface EvidenceBasis {
 }
 
 /**
- * Splits the distinct tools of one BGC by whether any of their rows carries a computed span. The
- * consolidation counts every distinct tool name toward the tier, anchor-only ones included
- * (`ConsolidatedBGC.consensus_tier`); this only says how many of the counted tools are anchor-only.
+ * Splits the distinct tools of one BGC by whether any of their rows carries a computed span. `metadata.tool_count` counts every distinct detecting
+ * tool, anchor-only ones included (and the tool-count tier of a report written before T443 d did); this only says how many of the counted tools are
+ * anchor-only. The evidence tier is read from detector types (`utils/evidenceTier.ts`), and says `anchor_only` for a BGC with no other type.
  */
 export function evidenceBasis(
   predictions: ReadonlyArray<Pick<ToolEvidence, 'tool_name' | 'method' | 'metadata'>> | null | undefined

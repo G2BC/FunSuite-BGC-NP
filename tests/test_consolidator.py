@@ -31,7 +31,6 @@ from funsuite_bgc_np.consolidation.consolidator import (
     CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
     captain_strand_relation,
-    compute_consensus_tier,
     first_bgc_gene,
     nearest_captain_proximity,
     sweep_consensus_windows,
@@ -530,22 +529,13 @@ class TestConsensusSweepingLogic:
 
 
 # =============================================================================
-# 3. CONSENSUS TIER & CLASSIFICATION TESTS
+# 3. CLASSIFICATION TESTS (the evidence tier is tests/test_evidence_tier.py, T443 part d)
 # =============================================================================
 
 
 @pytest.mark.heuristic  # funsuite-heuristic:consensus-sweep / class-rule (T14)
 class TestConsensusTierAndClass:
-    """Test consensus scoring tier and product class synthesis."""
-
-    def test_tier_thresholds(self):
-        assert compute_consensus_tier(4) == "High"
-        assert compute_consensus_tier(5) == "High"
-        assert compute_consensus_tier(9) == "High"
-        assert compute_consensus_tier(2) == "Medium"
-        assert compute_consensus_tier(3) == "Medium"
-        assert compute_consensus_tier(1) == "Low"
-        assert compute_consensus_tier(0) == "Low"
+    """Test product class synthesis (the tier is read from detector types, tests/test_evidence_tier.py)."""
 
     def test_class_synthesis_hybrid(self):
         assert synthesize_consensus_class(["PKS", "NRPS"]) == "Hybrid PKS-NRPS"
@@ -1169,7 +1159,7 @@ class TestConsensusMergerProvenance:
 
         assert bgc.consolidated_id == "BGC_001_scaffold_1"
         # CoreFinder annotates, it does not detect (T447): its evidence is kept, the tier counts antiSMASH alone
-        assert bgc.consensus_tier == "Low"
+        assert bgc.consensus_tier == "single_evidence"
         assert bgc.metadata["tool_count"] == 1
         assert bgc.metadata["tools"] == ["antiSMASH_8"]
         assert bgc.max_start == 2000

@@ -44,6 +44,7 @@ import { BgcAnnotateLine } from '../annotation/BgcAnnotateCell';
 import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ReferenceFamilyTable } from './ReferenceFamilyTable';
+import { tierCode } from '../../utils/evidenceTier';
 
 interface NetworkNode {
   id: string;
@@ -216,7 +217,7 @@ export const GcfNetworkGraph: React.FC<{
     const toNode = (b: ConsolidatedBGC, gcfKey: string, familySize: number, nx: number, ny: number): NetworkNode => {
       return {
         id: b.consolidated_id, bgc_id: b.consolidated_id, label: b.consolidated_id,
-        cluster_class: b.consensus_class, tier: b.consensus_tier, scaffold: b.scaffold,
+        cluster_class: b.consensus_class, tier: tierCode(b), scaffold: b.scaffold,
         gcf_id: gcfKey,
         funbgcs: funbgcsEntryOf(b),
         family_size: familySize,

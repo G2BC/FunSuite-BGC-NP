@@ -13,7 +13,8 @@ The rule (:data:`WHOLE_STARSHIP_RULE_TEXT`) applies only when **all** of these h
 * the input holds exactly one record (Step 0 takes one sequence: ``gene_prediction/input_guard.py``) and a record length is known.
 
 The BGC it makes is the consensus BGC of nothing: no tool prediction, no per-gene detector support, so no core (the core-extent rule needs
-detector support), class ``Other``, tier ``Low`` (the bottom of the tier scale, with ``detectors`` ``0``), ``method``
+detector support), class ``Other``, tier ``no_detector`` (T443 part d: no detector type is recorded for it, so it has no tier; until then ``Low``,
+the bottom of the tool-count scale), ``method``
 :data:`~funsuite_bgc_np.consolidation.models.WHOLE_STARSHIP_BGC_METHOD` and ``whole_sequence`` (what it is and why). Every gene of Step 0
 is in it. It is never a detection: no view and no export says a tool predicted it.
 """
@@ -27,7 +28,8 @@ from ..defaults import TOOL_DEFAULTS
 from .models import WHOLE_STARSHIP_BGC_METHOD, WholeSequenceBgc, WholeStarshipRuleMetadata
 
 #: Moves with any change to the rule below (its conditions, the class, the tier, the core) and is recorded with every BGC it makes and in the report.
-WHOLE_STARSHIP_RULE_VERSION = "1"
+#: Version 2 (T443 part d): the tier is ``no_detector``, not ``Low``.
+WHOLE_STARSHIP_RULE_VERSION = "2"
 
 #: ``metadata.input_from_step`` of a BGC Mining report whose input was Step 0's GenBank
 #: (``gene_prediction.hand_off.INPUT_FROM_STEP``; a test keeps the two equal: that module imports this package).
@@ -36,7 +38,7 @@ STEP_0_INPUT = "gene_prediction"
 WHOLE_STARSHIP_RULE_TEXT = (
     "When BGC Mining's input is Step 0's annotated GenBank and no BGC Mining tool calls a BGC on it, the consolidation makes one consensus BGC "
     "that spans the whole sequence with every gene of Step 0, so the steps after BGC Mining run on it. No detector called it: it has no tool "
-    "prediction, no detector support and no core, class Other, tier Low. It is a unit of analysis, never a detection."
+    "prediction, no detector support and no core, class Other, tier no_detector. It is a unit of analysis, never a detection."
 )
 
 #: Why a whole-sequence BGC has no core, appended to the core extent's own reason.

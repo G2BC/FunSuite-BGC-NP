@@ -1045,6 +1045,70 @@ class CoreExtentMetadata(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# The evidence tier of a consensus BGC (T443 part d, board decisions 56 and 77)
+# ---------------------------------------------------------------------------
+
+#: The tiers of a BGC a detector called (``ConsolidatedBGC.consensus_tier``), by the detector types that support the genes of its core:
+#: ``multi_evidence`` (two or more types, counted as a tier counts them: CASSIS folded into antiSMASH), ``single_evidence`` (one type),
+#: ``anchor_only`` (every type is an anchor or a promoter one: the BGC is a located anchor gene or a CASSIS window and nothing else), and
+#: ``no_detector`` (no detector type is recorded for it: the whole-sequence BGC of a Step 0 Starship, which no tool called; not a tier,
+#: and never a detection). The meanings are :data:`funsuite_bgc_np.consolidation.evidence_tier.TIER_MEANINGS`. The tool-count words an
+#: older report holds (``High`` / ``Medium`` / ``Low``) are :data:`LEGACY_TIER_WORDS`: they load, and are drawn as recorded.
+EvidenceTier = Literal["multi_evidence", "single_evidence", "anchor_only", "no_detector"]
+EVIDENCE_TIERS: tuple[str, ...] = get_args(EvidenceTier)
+#: The three words of the tool-count tier a report written before T443 part d holds in ``consensus_tier`` (``High`` from four tools, which
+#: no consolidation reached on Af293). Read as recorded; no consolidation writes one any more.
+LEGACY_TIER_WORDS: tuple[str, ...] = ("High", "Medium", "Low")
+#: ``method`` of every tier basis and of ``metadata["tier_rule"]``: FunSuite's own reading of the detector support of a BGC's genes.
+EVIDENCE_TIER_METHOD = heuristic_method("evidence-tier")
+#: Where a tier's detector types were read: the genes of the BGC's ``core``; the genes of the ``envelope`` when the core is empty; the
+#: detectors of the BGC's ``predictions`` when it records no gene that a detector supports (an assembly that gave no gene).
+TierScope = Literal["core", "envelope", "predictions"]
+TIER_SCOPES: tuple[str, ...] = get_args(TierScope)
+
+
+class TierBasis(BaseModel):
+    """What a BGC's tier rests on (``ConsolidatedBGC.tier_basis``, T443 part d; ``method`` ``funsuite-heuristic:evidence-tier``).
+
+    ``scope`` says where the detector types were read (:data:`TierScope`; ``reason`` says why it is not the core). ``support_types`` are the
+    distinct types the genes of that scope carry as a boundary counts them (``GeneSupport.support_types``: ``promoter`` counted) and
+    ``types`` the same as a tier counts them (``GeneSupport.tier_types``: ``promoter`` folded into ``rule_hmm``); both in the canonical order
+    of :data:`DETECTOR_TYPES`. ``genes`` is how many genes of the scope were read and ``genes_per_type`` how many of them carry each tier type
+    (``{}`` for the ``predictions`` scope, which reads no gene). ``no_detector`` is the tier of a BGC with no type at all.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    method: MethodLabel = EVIDENCE_TIER_METHOD
+    scope: TierScope
+    reason: str | None = None
+    genes: int = Field(default=0, ge=0)
+    support_types: list[DetectorType] = Field(default_factory=list)
+    types: list[DetectorType] = Field(default_factory=list)
+    genes_per_type: dict[str, int] = Field(default_factory=dict)
+
+
+class TierRuleMetadata(BaseModel):
+    """``ConsolidatedSampleReport.metadata["tier_rule"]`` (T443 part d): the rule every BGC's tier followed.
+
+    ``rule_version`` is :func:`~funsuite_bgc_np.consolidation.evidence_tier.evidence_tier_version` (the rule and the numbers it ran with);
+    ``parameters`` are the constants of ``TOOL_DEFAULTS["evidence_tier"]`` (``multi_evidence_min_types``, ``anchor_only_types``);
+    ``tiers`` what each :data:`EvidenceTier` word means; ``tier_fold`` the types a tier counts in place of another (the same table as
+    ``metadata.gene_support.tier_fold``); ``rule`` the rule in words, so a reader of a report never has to know the code that wrote it.
+    Absent in a report written before part (d), whose ``consensus_tier`` is a tool-count word (:data:`LEGACY_TIER_WORDS`).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    rule_version: str
+    method: MethodLabel
+    parameters: dict[str, Any]
+    tiers: dict[str, str]
+    tier_fold: dict[str, DetectorType] = Field(default_factory=dict)
+    rule: str
+
+
+# ---------------------------------------------------------------------------
 # Splitting a consensus BGC that holds several independent core anchors (T443 part c, board decisions 56 and 57)
 # ---------------------------------------------------------------------------
 
@@ -1450,6 +1514,23 @@ def core_export_facts(core: CoreExtent | None) -> dict[str, str]:
             core_gene_count=str(core.gene_count),
             core_runs=str(len(core.runs)),
         )
+    return facts
+
+
+#: The columns the consolidated TSV (and BGC Annotate's annotated TSV) add for the evidence tier (T443 part d), after the core's and before the
+#: MIBiG ``known_cluster`` column's, written only for a report whose BGCs record a tier basis: ``tier_types`` (the detector types the tier counted,
+#: as a tier counts them, joined by commas) and ``tier_rule_version``. ``consensus_tier`` itself is the column it always was, with the new words. A
+#: BGC with no basis (a report written before part (d)) has empty cells.
+TIER_EXPORT_FIELDS = ("tier_types", "tier_rule_version")
+
+
+def tier_export_facts(tier_basis: TierBasis | None, tier_rule_version: str | None) -> dict[str, str]:
+    """The cells of :data:`TIER_EXPORT_FIELDS` for one BGC: empty for a BGC that records no basis."""
+    if tier_basis is None:
+        return {}
+    facts = {"tier_types": ",".join(tier_basis.types)}
+    if tier_rule_version:
+        facts["tier_rule_version"] = tier_rule_version
     return facts
 
 
@@ -3937,7 +4018,10 @@ class ConsolidatedBGC(BaseModel):
     consolidated_id: str
     scaffold: str
     consensus_class: str
-    consensus_tier: str  # "High", "Medium", "Low"
+    # The evidence tier (T443 part d, board decisions 56 and 77): ``multi_evidence``, ``single_evidence``, ``anchor_only`` or ``no_detector``
+    # (:data:`EvidenceTier`), from the detector types of the genes of the BGC's core. A report written before part (d) holds the
+    # tool-count words ``High`` / ``Medium`` / ``Low`` (:data:`LEGACY_TIER_WORDS`) and no ``tier_rule_version``: read as recorded.
+    consensus_tier: str
     max_start: int
     max_end: int
     organism: str | None = None
@@ -3963,6 +4047,10 @@ class ConsolidatedBGC(BaseModel):
     split_from: str | None = None
     split_rule_version: str | None = None
     anchors: list[BgcAnchor] | None = None
+    # How ``consensus_tier`` was made (T443 part d): the version of the tier rule and the detector types it counted. ``null`` is "not recorded"
+    # (a report written before part (d), whose tier is a tool-count word): never inferred from the genes.
+    tier_rule_version: str | None = None
+    tier_basis: TierBasis | None = None
     tool_predictions: list[ToolEvidence] = Field(default_factory=list)
     mobilome: MobilomeContext
     # BiG-SCAPE's gene cluster family of one of the BGC's tool predictions. Written only for a cohort run of two or more
@@ -3997,6 +4085,12 @@ class ConsolidatedBGC(BaseModel):
         if value is not None and value.get("method") is not None:
             validate_method_label(value["method"])
         return value
+
+    @model_validator(mode="after")
+    def _tier_agrees_with_its_basis(self) -> ConsolidatedBGC:
+        if self.tier_basis is not None and (self.consensus_tier == "no_detector") != (not self.tier_basis.support_types):
+            raise ValueError("a BGC is no_detector exactly when its tier basis records no detector type")
+        return self
 
 
 class BigscapeEdge(BaseModel):
@@ -4524,6 +4618,7 @@ class ConsolidatedSampleReport(BaseModel):
     # (the rule version of the per-gene detector support; absent in a report written before it) and ``metadata["core_extent"]``
     # (T443 b) follows ``CoreExtentMetadata`` (the rule and the numbers every core followed; absent in a report written before it) and
     # ``metadata["split_rule"]`` (T443 c) follows ``SplitRuleMetadata`` (the rule every split followed and its decisions; absent before it).
+    # ``metadata["tier_rule"]`` (T443 d) follows ``TierRuleMetadata`` (the rule every tier followed and the numbers it ran with; absent before it).
     metadata: dict[str, Any] = Field(default_factory=dict)
     # BGC Mining's status level (T452); ``None`` = a report written before it ("not recorded", never inferred).
     step_status: StepStatus | None = None
@@ -4550,6 +4645,8 @@ class ConsolidatedSampleReport(BaseModel):
             GeneSupportMetadata.model_validate(value["gene_support"])
         if value.get("core_extent") is not None:
             CoreExtentMetadata.model_validate(value["core_extent"])
+        if value.get("tier_rule") is not None:
+            TierRuleMetadata.model_validate(value["tier_rule"])
         if value.get("whole_starship_bgc") is not None:  # the rule of a Step 0 input (T589)
             WholeStarshipRuleMetadata.model_validate(value["whole_starship_bgc"])
         if value.get("fbgm_evidence_only") is not None:  # the f-BGM calls of a Step 0 input kept as evidence (T641)

@@ -1076,6 +1076,48 @@ export interface GeneSupportMetadata {
 }
 
 /**
+ * The evidence tier of a BGC (`ConsolidatedBGC.consensus_tier`, T443 part d, board decisions 56 and 77; data dictionary §2): `multi_evidence`
+ * (two or more detector types support the genes of its core, CASSIS folded into antiSMASH), `single_evidence` (one), `anchor_only` (every type an
+ * anchor or a promoter one) and `no_detector` (no detector type is recorded: the whole-sequence BGC of a Gene Prediction Starship; not a tier). The words are
+ * codes, shown as they are. A report written before part (d) holds the tool-count words `High`, `Medium` or `Low` instead (`LegacyTierWord`).
+ */
+export type EvidenceTier = 'multi_evidence' | 'single_evidence' | 'anchor_only' | 'no_detector';
+/** The tool-count words of a report written before T443 part d (`High` from four tools, `Medium` from two, `Low` below); read as recorded. */
+export type LegacyTierWord = 'High' | 'Medium' | 'Low';
+
+/** Where a tier's detector types were read (`TierBasis.scope`): the core's genes, every gene of the BGC (an empty core) or the detectors of its predictions. */
+export type TierScope = 'core' | 'envelope' | 'predictions';
+
+/**
+ * What a BGC's tier was read from (`ConsolidatedBGC.tier_basis`, T443 d; data dictionary §2.K). `support_types` counts `promoter`; `types` folds it into
+ * `rule_hmm` and is what decides `multi_evidence`; `genes_per_type` says how many genes of the scope carry each of `types`. Absent or `null` is "not
+ * recorded" (a report written before part d), never inferred from the genes.
+ */
+export interface TierBasis {
+  method: MethodLabel;
+  scope: TierScope;
+  reason?: string | null;
+  genes: number;
+  support_types: DetectorType[];
+  types: DetectorType[];
+  genes_per_type: Record<string, number>;
+}
+
+/**
+ * `ConsolidatedSampleReport.metadata.tier_rule` (T443 d; data dictionary §1.R): the rule every BGC's tier followed. `parameters` are the constants of
+ * `TOOL_DEFAULTS["evidence_tier"]`; `tiers` says what each word means. Absent in a report written before part d. Not in `ReportMetadata`: the web
+ * words the tiers from `utils/evidenceTier.ts`, which mirrors `tiers` and a test keeps the two equal.
+ */
+export interface TierRuleMetadata {
+  rule_version: string;
+  method: MethodLabel;
+  parameters: { multi_evidence_min_types: number; anchor_only_types: DetectorType[] };
+  tiers: Record<EvidenceTier, string>;
+  tier_fold: Record<string, DetectorType>;
+  rule: string;
+}
+
+/**
  * A consolidated gene. Its identity is the input file's (decision 34, T261): the locus tag, the `gene_name` and
  * `product` labels (identity, never evidence), the coordinates and the strand. No functional annotation of the
  * input file reaches it; BGC Annotate's `annotation` is the pipeline's own.
@@ -2430,7 +2472,8 @@ export interface ConsolidatedBGC {
   consolidated_id: string;
   scaffold: string;
   consensus_class: string;
-  consensus_tier: 'High' | 'Medium' | 'Low' | string;
+  /** The evidence tier (T443 d): an `EvidenceTier` word, or a `LegacyTierWord` in a report written before it. Read by `utils/evidenceTier.ts` alone. */
+  consensus_tier: EvidenceTier | LegacyTierWord | string;
   max_start: number;
   max_end: number;
   organism?: string;
@@ -2453,6 +2496,10 @@ export interface ConsolidatedBGC {
   split_rule_version?: string | null;
   /** The BGC's anchors (T443 c): `[]` is "no anchor", absent or `null` "not recorded". */
   anchors?: BgcAnchor[] | null;
+  /** The version of the tier rule `consensus_tier` was made with (T443 d); absent or `null` is "not recorded": the tier is then a tool-count word. */
+  tier_rule_version?: string | null;
+  /** What the tier was read from (T443 d); absent or `null` is "not recorded". */
+  tier_basis?: TierBasis | null;
   tool_predictions: ToolEvidence[];
   mobilome: MobilomeContext;
   /**

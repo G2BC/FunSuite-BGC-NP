@@ -31,7 +31,7 @@ from typing import Any
 
 from af293_ground_truth import GroundTruthCluster
 from funsuite_bgc_np.antismash_region_comment import read_region_bounds
-from funsuite_bgc_np.consolidation.consolidator import compute_consensus_tier
+from funsuite_bgc_np.consolidation.evidence_tier import evidence_tier_version, tier_for_types
 from funsuite_bgc_np.consolidation.models import annotator_tool_names, detector_tool_names
 
 
@@ -170,7 +170,8 @@ def detector_count_problems(bgc: Mapping[str, Any]) -> list[str]:
     """What is wrong with one BGC's tool count, tool list and tier in the JSON report (empty when right).
 
     CoreFinder, BiG-SCAPE and the MIBiG search annotate a BGC and never detect one: ``metadata.tool_count`` and
-    ``metadata.tools`` hold the distinct detecting tools of ``tool_predictions`` and the tier follows that count.
+    ``metadata.tools`` hold the distinct detecting tools of ``tool_predictions``. The tier (T443 part d) is not a tool count: it is the rule
+    applied to the detector types its own ``tier_basis`` records, with the rule version the report states.
     """
     names = [prediction["tool_name"] for prediction in bgc.get("tool_predictions") or ()]
     detectors = detector_tool_names(names)
@@ -182,8 +183,15 @@ def detector_count_problems(bgc: Mapping[str, Any]) -> list[str]:
         problems.append(f"metadata.tool_count {metadata.get('tool_count')} is not {len(detectors)}")
     if annotator_tool_names(metadata.get("tools") or ()):
         problems.append(f"metadata.tools lists an annotator: {annotator_tool_names(metadata['tools'])}")
-    if bgc.get("consensus_tier") != compute_consensus_tier(len(detectors)):
-        problems.append(f"consensus_tier {bgc.get('consensus_tier')} is not the tier of {len(detectors)} detector(s)")
+    basis = bgc.get("tier_basis")
+    if basis is None:
+        problems.append("no tier_basis: the tree was consolidated before T443 part d (re-run funsuite consolidate)")
+    else:
+        expected = tier_for_types(basis.get("support_types") or [], basis.get("types") or [])
+        if bgc.get("consensus_tier") != expected:
+            problems.append(f"consensus_tier {bgc.get('consensus_tier')} is not the tier of the types {basis.get('support_types')} ({expected})")
+        if bgc.get("tier_rule_version") != evidence_tier_version():
+            problems.append(f"tier_rule_version {bgc.get('tier_rule_version')} is not {evidence_tier_version()}")
     return problems
 
 

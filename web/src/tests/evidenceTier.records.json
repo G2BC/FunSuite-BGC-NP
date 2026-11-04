@@ -1,0 +1,373 @@
+{
+ "_source": {
+  "af293": "funsuite consolidate on a copy of the Af293 tool outputs (antiSMASH 8.0.4 full, f-BGM, FunBGCeX, icsbgc), base origin/main 4869a196 for the older-report records, this branch for the others",
+  "starship": "whole_sequence is the real merger's whole-sequence BGC for the Step 0 GenBank of the Starbase curated sequence SSB000384.1",
+  "synthetic": "anchor_only, promoter_only and predictions_scope are the real ConsensusMerger output for a synthetic icsbgc, CASSIS and no-gene prediction"
+ },
+ "anchor_only": {
+  "consensus_class": "Isocyanide",
+  "consensus_tier": "anchor_only",
+  "consolidated_id": "BGC_001_s1",
+  "max_end": 5800,
+  "max_start": 5000,
+  "metadata": {
+   "tool_count": 1,
+   "tools": [
+    "icsbgc"
+   ]
+  },
+  "scaffold": "s1",
+  "split_from": null,
+  "tier_basis": {
+   "genes": 0,
+   "genes_per_type": {},
+   "method": "funsuite-heuristic:evidence-tier",
+   "reason": "the BGC records no gene that a detector supports (no assembly gave its genes), so the detectors of its predictions were read",
+   "scope": "predictions",
+   "support_types": [
+    "anchor"
+   ],
+   "types": [
+    "anchor"
+   ]
+  },
+  "tier_rule_version": "1:m2:aanchor+promoter",
+  "tool_predictions": [
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "ics_001",
+    "tool_name": "icsbgc"
+   }
+  ],
+  "whole_sequence": null
+ },
+ "multi_three_types": {
+  "consensus_class": "PKS",
+  "consensus_tier": "multi_evidence",
+  "consolidated_id": "BGC_001_NC_007194.1",
+  "max_end": 395585,
+  "max_start": 322044,
+  "metadata": {
+   "tool_count": 3,
+   "tools": [
+    "FunBGCeX",
+    "antiSMASH_8",
+    "f-BGM"
+   ]
+  },
+  "scaffold": "NC_007194.1",
+  "split_from": null,
+  "tier_basis": {
+   "genes": 6,
+   "genes_per_type": {
+    "curated_homology": 6,
+    "learned": 3,
+    "rule_hmm": 6
+   },
+   "method": "funsuite-heuristic:evidence-tier",
+   "reason": null,
+   "scope": "core",
+   "support_types": [
+    "rule_hmm",
+    "curated_homology",
+    "learned",
+    "promoter"
+   ],
+   "types": [
+    "rule_hmm",
+    "curated_homology",
+    "learned"
+   ]
+  },
+  "tier_rule_version": "1:m2:aanchor+promoter",
+  "tool_predictions": [
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "region001",
+    "tool_name": "antiSMASH_8"
+   },
+   {
+    "metadata": {},
+    "method": "upstream:funbgcex@1.0.1",
+    "original_id": "BGC1",
+    "tool_name": "FunBGCeX"
+   },
+   {
+    "metadata": {},
+    "method": "upstream:f-bgm@1d5430b",
+    "original_id": "BGC_1",
+    "tool_name": "f-BGM"
+   }
+  ],
+  "whole_sequence": null
+ },
+ "multi_two_types": {
+  "consensus_class": "Terpene",
+  "consensus_tier": "multi_evidence",
+  "consolidated_id": "BGC_002a_NC_007194.1",
+  "max_end": 2646889,
+  "max_start": 2601383,
+  "metadata": {
+   "tool_count": 2,
+   "tools": [
+    "FunBGCeX",
+    "antiSMASH_8"
+   ]
+  },
+  "scaffold": "NC_007194.1",
+  "split_from": "BGC_002_NC_007194.1",
+  "tier_basis": {
+   "genes": 5,
+   "genes_per_type": {
+    "curated_homology": 5,
+    "rule_hmm": 5
+   },
+   "method": "funsuite-heuristic:evidence-tier",
+   "reason": null,
+   "scope": "core",
+   "support_types": [
+    "rule_hmm",
+    "curated_homology",
+    "promoter"
+   ],
+   "types": [
+    "rule_hmm",
+    "curated_homology"
+   ]
+  },
+  "tier_rule_version": "1:m2:aanchor+promoter",
+  "tool_predictions": [
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "region002",
+    "tool_name": "antiSMASH_8"
+   },
+   {
+    "metadata": {},
+    "method": "upstream:funbgcex@1.0.1",
+    "original_id": "BGC2",
+    "tool_name": "FunBGCeX"
+   }
+  ],
+  "whole_sequence": null
+ },
+ "older_report_low": {
+  "consensus_class": "Other",
+  "consensus_tier": "Low",
+  "consolidated_id": "BGC_004_NC_007194.1",
+  "max_end": 4053436,
+  "max_start": 4014547,
+  "metadata": {
+   "tool_count": 1,
+   "tools": [
+    "antiSMASH_8"
+   ]
+  },
+  "scaffold": "NC_007194.1",
+  "split_from": null,
+  "tool_predictions": [
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "region004",
+    "tool_name": "antiSMASH_8"
+   }
+  ],
+  "whole_sequence": null
+ },
+ "older_report_medium": {
+  "consensus_class": "Terpene",
+  "consensus_tier": "Medium",
+  "consolidated_id": "BGC_002a_NC_007194.1",
+  "max_end": 2646889,
+  "max_start": 2601383,
+  "metadata": {
+   "tool_count": 2,
+   "tools": [
+    "FunBGCeX",
+    "antiSMASH_8"
+   ]
+  },
+  "scaffold": "NC_007194.1",
+  "split_from": "BGC_002_NC_007194.1",
+  "tool_predictions": [
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "region002",
+    "tool_name": "antiSMASH_8"
+   },
+   {
+    "metadata": {},
+    "method": "upstream:funbgcex@1.0.1",
+    "original_id": "BGC2",
+    "tool_name": "FunBGCeX"
+   }
+  ],
+  "whole_sequence": null
+ },
+ "predictions_scope": {
+  "consensus_class": "Isocyanide",
+  "consensus_tier": "multi_evidence",
+  "consolidated_id": "BGC_001_s1",
+  "max_end": 9000,
+  "max_start": 100,
+  "metadata": {
+   "tool_count": 2,
+   "tools": [
+    "FunBGCeX",
+    "antiSMASH_8"
+   ]
+  },
+  "scaffold": "s1",
+  "split_from": null,
+  "tier_basis": {
+   "genes": 0,
+   "genes_per_type": {},
+   "method": "funsuite-heuristic:evidence-tier",
+   "reason": "the BGC records no gene that a detector supports (no assembly gave its genes), so the detectors of its predictions were read",
+   "scope": "predictions",
+   "support_types": [
+    "rule_hmm",
+    "curated_homology"
+   ],
+   "types": [
+    "rule_hmm",
+    "curated_homology"
+   ]
+  },
+  "tier_rule_version": "1:m2:aanchor+promoter",
+  "tool_predictions": [
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "r1",
+    "tool_name": "antiSMASH_8"
+   },
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "c1",
+    "tool_name": "FunBGCeX"
+   }
+  ],
+  "whole_sequence": null
+ },
+ "promoter_only": {
+  "consensus_class": "Isocyanide",
+  "consensus_tier": "anchor_only",
+  "consolidated_id": "BGC_001_s1",
+  "max_end": 7000,
+  "max_start": 4000,
+  "metadata": {
+   "tool_count": 1,
+   "tools": [
+    "CASSIS"
+   ]
+  },
+  "scaffold": "s1",
+  "split_from": null,
+  "tier_basis": {
+   "genes": 0,
+   "genes_per_type": {},
+   "method": "funsuite-heuristic:evidence-tier",
+   "reason": "the BGC records no gene that a detector supports (no assembly gave its genes), so the detectors of its predictions were read",
+   "scope": "predictions",
+   "support_types": [
+    "promoter"
+   ],
+   "types": [
+    "rule_hmm"
+   ]
+  },
+  "tier_rule_version": "1:m2:aanchor+promoter",
+  "tool_predictions": [
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "g1:g0_to_g2",
+    "tool_name": "CASSIS"
+   }
+  ],
+  "whole_sequence": null
+ },
+ "single": {
+  "consensus_class": "Other",
+  "consensus_tier": "single_evidence",
+  "consolidated_id": "BGC_004_NC_007194.1",
+  "max_end": 4053436,
+  "max_start": 4014547,
+  "metadata": {
+   "tool_count": 1,
+   "tools": [
+    "antiSMASH_8"
+   ]
+  },
+  "scaffold": "NC_007194.1",
+  "split_from": null,
+  "tier_basis": {
+   "genes": 11,
+   "genes_per_type": {
+    "rule_hmm": 11
+   },
+   "method": "funsuite-heuristic:evidence-tier",
+   "reason": null,
+   "scope": "core",
+   "support_types": [
+    "rule_hmm",
+    "promoter"
+   ],
+   "types": [
+    "rule_hmm"
+   ]
+  },
+  "tier_rule_version": "1:m2:aanchor+promoter",
+  "tool_predictions": [
+   {
+    "metadata": {},
+    "method": null,
+    "original_id": "region004",
+    "tool_name": "antiSMASH_8"
+   }
+  ],
+  "whole_sequence": null
+ },
+ "whole_sequence": {
+  "consensus_class": "Other",
+  "consensus_tier": "no_detector",
+  "consolidated_id": "BGC_001_SSB000384.1",
+  "max_end": 7676,
+  "max_start": 1,
+  "metadata": {
+   "tool_count": 0,
+   "tools": []
+  },
+  "scaffold": "SSB000384.1",
+  "split_from": null,
+  "tier_basis": {
+   "genes": 4,
+   "genes_per_type": {},
+   "method": "funsuite-heuristic:evidence-tier",
+   "reason": "no detector type is recorded for any gene or prediction of the BGC, so no BGC Mining tool predicted it",
+   "scope": "envelope",
+   "support_types": [],
+   "types": []
+  },
+  "tier_rule_version": "1:m2:aanchor+promoter",
+  "tool_predictions": [],
+  "whole_sequence": {
+   "detector_predictions": 0,
+   "detectors_asked": [],
+   "end": 7676,
+   "gene_count": 4,
+   "input_from_step": "gene_prediction",
+   "method": "funsuite-heuristic:whole-starship-bgc",
+   "reason": "No BGC Mining tool called a BGC on this sequence from Gene Prediction (Step 0), so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).",
+   "rule_version": "2",
+   "start": 1
+  }
+ }
+}

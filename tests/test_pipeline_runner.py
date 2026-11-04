@@ -2141,13 +2141,15 @@ def test_the_recorded_thresholds_are_the_defaults_of_the_functions_the_job_calls
     assert record["bigscape"]["gcf_min_genomes"] == bigscape.GCF_MIN_GENOMES == 2
 
 
-def test_the_consensus_tier_limits_are_the_ones_the_merger_applies():
-    from funsuite_bgc_np.consolidation.consolidator import compute_consensus_tier
+def test_the_evidence_tier_rule_is_the_one_the_merger_applies():
+    """T443 part d: the job records the tier rule's version and its constants (the tool-count limits are gone with the tool-count tier)."""
+    from funsuite_bgc_np.consolidation.evidence_tier import evidence_tier_version
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
-    limits = _parameters()["bgc_mining"]["consolidation"]["consensus_tier_min_tools"]
-    assert limits == {"High": 4, "Medium": 2}
-    assert compute_consensus_tier(limits["High"]) == "High" and compute_consensus_tier(limits["High"] - 1) == "Medium"
-    assert compute_consensus_tier(limits["Medium"]) == "Medium" and compute_consensus_tier(limits["Medium"] - 1) == "Low"
+    record = _parameters()["bgc_mining"]
+    assert "consensus_tier_min_tools" not in record["consolidation"]
+    assert record["evidence_tier"] == {"rule_version": evidence_tier_version(), **TOOL_DEFAULTS["evidence_tier"]}
+    assert record["evidence_tier"]["rule_version"] == "1:m2:aanchor+promoter"
 
 
 def test_the_record_reads_the_defaults_when_the_job_starts_and_keeps_no_copy(monkeypatch):
@@ -2176,7 +2178,7 @@ def test_the_record_names_only_what_the_job_runs():
     record = _parameters(mining_tools=["antismash"], skip_bigscape=True, skip_mibig_blast=True, skip_corefinder=False)["bgc_mining"]
     assert record["mining_tools"] == ["antismash"]
     # core_extent: the core rule's version and constants (T443 part b), copied from the table; every job runs them
-    assert set(record) == {"mining_tools", "antismash", "consolidation", "core_extent", "split_rule", "mibig_blast", "bigscape", "corefinder"}
+    assert set(record) == {"mining_tools", "antismash", "consolidation", "core_extent", "split_rule", "evidence_tier", "mibig_blast", "bigscape", "corefinder"}
     # A stage the job skips carries no number: none is in force.
     assert record["mibig_blast"] == {"run": False} and record["bigscape"] == {"run": False}
     assert record["corefinder"] == {"run": True}
@@ -2301,8 +2303,8 @@ def test_the_data_dictionary_documents_every_key_of_the_record():
     def keys(value):
         for key, inner in value.items():
             yield key
-            # `tool_methods` is keyed by tool name and the tier limits by tier: values, not fields.
-            if isinstance(inner, dict) and key not in ("tool_methods", "consensus_tier_min_tools"):
+            # `tool_methods` is keyed by tool name: values, not fields.
+            if isinstance(inner, dict) and key not in ("tool_methods",):
                 yield from keys(inner)
 
     def documented(key):  # as `key`, or inside a dotted name such as `deeppk.requested` or `bgc_map.esm_working_set_mb`
@@ -2367,8 +2369,7 @@ def test_the_job_log_states_the_thresholds_before_the_first_tool_and_says_where_
     assert log.index("All pre-flight checks passed") < log.index("Thresholds in force") < log.index("Started Tool")
     assert "[parameters] bgc_mining bigscape: run=true, cutoff=0.3, classify=\"category\", hash_seed=\"0\", numpy_seed=0, mibig_version=\"4.0\", gcf_min_genomes=2" in log
     assert (
-        "[parameters] bgc_mining consolidation: min_overlap_bp=1, min_overlap_fraction=0.0, captain_max_distance_bp=1000, "
-        "consensus_tier_min_tools={\"High\": 4, \"Medium\": 2}"
+        "[parameters] bgc_mining consolidation: min_overlap_bp=1, min_overlap_fraction=0.0, captain_max_distance_bp=1000"
     ) in log
     assert "[parameters] bgc_mining mibig_blast: run=true, evalue=1e-05" in log
     assert "[parameters] chemical_classification chamois: requested=false" in log and "[parameters] bioactivity_properties deeppk: requested=false" in log

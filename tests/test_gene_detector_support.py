@@ -289,7 +289,7 @@ def test_the_support_carries_its_method_and_leaves_the_core_to_the_core_rule():
 def test_every_gene_of_the_envelope_has_a_vector_and_nothing_else_moved(monkeypatch: pytest.MonkeyPatch):
     bgc = _merge(_predictions())
     assert (bgc.max_start, bgc.max_end) == (1000, 7799)
-    assert bgc.metadata["tools"] == ["FunBGCeX", "antiSMASH_8", "f-BGM", "icsbgc"] and bgc.consensus_tier == "High"
+    assert bgc.metadata["tools"] == ["FunBGCeX", "antiSMASH_8", "f-BGM", "icsbgc"] and bgc.consensus_tier == "multi_evidence"
     genes = _by_gene(bgc)
     assert set(genes) == {f"g{i}" for i in range(1, 8)}  # g8 starts after the envelope
     assert all(isinstance(g.detector_support, GeneSupport) for g in genes.values())
@@ -300,11 +300,13 @@ def test_every_gene_of_the_envelope_has_a_vector_and_nothing_else_moved(monkeypa
     monkeypatch.setattr("funsuite_bgc_np.consolidation.merger.compute_gene_support", lambda *a, **k: None)
     off = _merge(_predictions())
     assert all(not g.detector_support.support_types for g in off.genes)  # the core rule alone wrote an empty record
-    # ... and the core is made from the vector (a gene with two detector types is in it), so it goes with it
+    # ... and the core is made from the vector (a gene with two detector types is in it), so it goes with it, and the tier is read from the
+    # core's genes' vectors (T443 d): its basis says where the types came from, so it goes too (the word is the same: four types either way)
+    assert off.consensus_tier == bgc.consensus_tier and off.tier_basis.scope == "predictions" and bgc.tier_basis.scope == "core"
     with_vector = bgc.model_dump()
     without = off.model_dump()
     for dump in (with_vector, without):
-        del dump["core"]
+        del dump["core"], dump["tier_basis"]
         for gene in dump["genes"]:
             del gene["detector_support"]
     assert with_vector == without

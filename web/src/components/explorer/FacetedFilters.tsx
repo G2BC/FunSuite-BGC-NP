@@ -3,6 +3,7 @@ import { Search, Filter, RotateCcw } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
 import { mibigHitScore } from '../../utils/mibigScore';
 import { knownClusterHit } from '../../utils/knownCluster';
+import { tierFacet } from '../../utils/evidenceTier';
 import { BASIS_FACET_WORDS, LABEL_FACET_WORDS, SOURCE_FACET_WORDS, curatedFacetOptions } from '../../utils/curatedChemistry';
 
 export const FacetedFilters: React.FC = () => {
@@ -38,6 +39,9 @@ export const FacetedFilters: React.FC = () => {
 
   // Classes list
   const classes = Array.from(new Set(bgcs.map((b) => b.consensus_class))).sort();
+
+  // The tier words some BGC records, each with its count (T443 d): the evidence tiers, or the tool-count words of an older report
+  const tierOptions = tierFacet(bgcs);
 
   // The curated-chemistry facets (T606) list the values some cluster has; a facet no cluster records a value for is not drawn (T431)
   const facets = curatedFacetOptions(bgcs);
@@ -141,9 +145,11 @@ export const FacetedFilters: React.FC = () => {
             className="w-full px-3 py-2 bg-slate-100 dark:bg-dark-950 border border-slate-300 dark:border-slate-700/80 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400 cursor-pointer shadow-sm font-medium"
           >
             <option value="All">All Consensus Tiers</option>
-            <option value="High">High Tier (≥4 tools)</option>
-            <option value="Medium">Medium Tier (2-3 tools)</option>
-            <option value="Low">Low Tier (1 tool)</option>
+            {tierOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>

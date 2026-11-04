@@ -62,8 +62,8 @@ from ..cassis import (
     resolve_anchors,
 )
 from ..classyfire import ClassyFireConfig
-from ..consolidation.consolidator import CONSENSUS_TIER_MIN_TOOLS
 from ..consolidation.core_extent import DEFAULT_GENE_SCOPE, core_rule_version
+from ..consolidation.evidence_tier import evidence_tier_version
 from ..consolidation.etl import BIGSCAPE_STEP_0_REASON
 from ..consolidation.split import split_rule_version
 from ..consolidation.models import (
@@ -1606,7 +1606,7 @@ def job_parameters(
     Nothing here is a number of its own: a tool's section is a copy of ``TOOL_DEFAULTS[<tool>]``
     (every key it has, so a threshold added there appears here), the other values are the constants
     and settings classes the steps read (``CASSIS_DEFAULT_*``, ``ICSBGC_CASSIS_PARAMETERS``,
-    ``KCB_*``, ``CONSENSUS_TIER_MIN_TOOLS``, ``BIGSCAPE_*_SEED``, ``ClassyFireConfig()`` ...) and the
+    ``KCB_*``, ``BIGSCAPE_*_SEED``, ``ClassyFireConfig()`` ...) and the
     arguments this runner passes (``starfish_sketch_merge_bp``, the skip switches, ``cpus``). A
     stage the job skips or did not ask for says so and carries no number: none is in force. An
     unusable ``FUNSUITE_BGC_MAC_MAP_ESM_MB`` raises here, naming the variable, before Step 1.
@@ -1638,12 +1638,15 @@ def job_parameters(
         }
     if "starfish" in mining_tools:
         bgc_mining["starfish"] = {"sketch_merge_bp": starfish_sketch_merge_bp}
-    bgc_mining["consolidation"] = {**defaults("consolidation"), "consensus_tier_min_tools": dict(CONSENSUS_TIER_MIN_TOOLS)}
+    bgc_mining["consolidation"] = dict(defaults("consolidation"))
     # The core extent of each BGC (T443 part b, decisions 56 and 57): the rule's version and its provisional constants, copied
     # from the table (no option anywhere sets them, so the job runs these).
     bgc_mining["core_extent"] = {"rule_version": core_rule_version(), **defaults("core_extent")}
     # The split of a BGC that holds several independent core anchors (T443 part c, decisions 56 and 57): same rule.
     bgc_mining["split_rule"] = {"rule_version": split_rule_version(), **defaults("split_rule")}
+    # The evidence tier of each BGC (T443 part d, decisions 56 and 77): the rule's version and its provisional constants; it replaces the tool-count
+    # limits (`consensus_tier_min_tools`) a job recorded until then.
+    bgc_mining["evidence_tier"] = {"rule_version": evidence_tier_version(), **defaults("evidence_tier")}
     bgc_mining["mibig_blast"] = {"run": not skip_mibig_blast}
     if not skip_mibig_blast:
         bgc_mining["mibig_blast"].update(

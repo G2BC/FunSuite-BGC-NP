@@ -165,7 +165,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       step: BGC_MINING,
       category: 'Consolidation',
       methodology: 'Interval sweep over overlapping tool predictions',
-      role: 'Merges overlapping candidate loci into consensus BGCs with a confidence tier; recorded as funsuite-heuristic:consensus-sweep.',
+      role: 'Merges overlapping candidate loci into consensus BGCs and gives each an evidence tier from the detector types behind its core genes; recorded as funsuite-heuristic:consensus-sweep and funsuite-heuristic:evidence-tier.',
       status: 'heuristic',
       statusNote: 'In-house code; not an external tool.',
       citation: null,

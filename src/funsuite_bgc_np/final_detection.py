@@ -49,8 +49,8 @@ def detection_cells(data: dict[str, Any]) -> dict[str, Any]:
 
 def readme_lines() -> list[str]:
     return [
-        "detection: the older counts (genome_summary bgcs, tier_high / tier_medium / tier_low, classes, genes_in_bgcs; starship_summary bgc_count, bgc_ids, bgc_classes) include the whole-sequence BGC of a Step 0 "
-        "sequence (a unit of analysis FunSuite makes when no detector called a BGC: class Other, tier Low, no tool prediction). no_bgc_detected (yes / no; also final_report.no_bgc_detected) is yes exactly when "
+        "detection: the older counts (genome_summary bgcs, tier_multi_evidence / tier_single_evidence / tier_anchor_only / tier_no_detector, classes, genes_in_bgcs; starship_summary bgc_count, bgc_ids, bgc_classes) include the whole-sequence BGC of a Step 0 "
+        "sequence (a unit of analysis FunSuite makes when no detector called a BGC: class Other, tier no_detector, no tool prediction). no_bgc_detected (yes / no; also final_report.no_bgc_detected) is yes exactly when "
         "no BGC Mining detector called a BGC; bgcs_detected counts the BGCs at least one detector predicted (CoreFinder, BiG-SCAPE and the MIBiG search annotate and never detect), whole_sequence_bgc says "
         "whether the report holds the whole-sequence BGC, classes_detected and genes_in_detected_bgcs (genome_summary) count only the detected BGCs.",
     ]

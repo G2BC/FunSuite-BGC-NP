@@ -78,7 +78,8 @@ GENE_COLUMNS = (
     "ec", "localization", "secretion_class", "integrity", "flags", "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
 )
 GENOME_COLUMNS = (
-    "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_high", "tier_medium", "tier_low", "classes", "genes_in_bgcs",
+    "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_multi_evidence", "tier_single_evidence", "tier_anchor_only", "tier_no_detector", "classes",
+    "genes_in_bgcs",
     "known_cluster_counts", "structure_of_record_counts", "starfish_captains", "step_status", "funsuite_version", "layout_version",
 )
 #: The coverage columns ``starship_summary.tsv`` gains (T638); its ``genes_kept`` is Step 0's own count, already a column.
@@ -373,8 +374,9 @@ def genome_row(data: dict[str, Any], curated: dict[str, dict[str, Any]], layout_
     status = {step: value.get("level") if isinstance(value, dict) else value for step, value in by_step.items()}
     return {
         "sample": data.get("sample_id"), "organism": data.get("organism"), "strain": data.get("strain"), "tax_id": data.get("tax_id"),
-        "assembly_id": data.get("assembly_id"), "bgcs": len(data.get("bgcs") or []), "tier_high": tiers.get("High"),
-        "tier_medium": tiers.get("Medium"), "tier_low": tiers.get("Low"), "classes": _join(data.get("class_summary")),
+        "assembly_id": data.get("assembly_id"), "bgcs": len(data.get("bgcs") or []), "tier_multi_evidence": tiers.get("multi_evidence"),
+        "tier_single_evidence": tiers.get("single_evidence"), "tier_anchor_only": tiers.get("anchor_only"),
+        "tier_no_detector": tiers.get("no_detector"), "classes": _join(data.get("class_summary")),
         "genes_in_bgcs": sum(len(b.get("genes") or []) for b in data.get("bgcs", [])), "known_cluster_counts": _join(known),
         "structure_of_record_counts": _join(basis),
         # every starfish YR call, whichever step made it (T628): Step 0's own, else BGC Mining's (the starship block reads both), else the dataset's

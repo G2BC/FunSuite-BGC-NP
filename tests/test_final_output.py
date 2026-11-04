@@ -21,14 +21,14 @@ from funsuite_bgc_np.results_layout import FOLDERS, ResultsLayout, migrate_tree
 def _report() -> dict:
     gene = {"locus_tag": "S_g1", "start": 1, "end": 90, "strand": 1, "annotation": {"role": "tailoring", "level": "E3", "ec": ["EC:1.1.1.1"], "flags": [{"flag": "x"}], "product": "p"}}
     bgc = {
-        "consolidated_id": "BGC_001", "scaffold": "S", "consensus_class": "NRPS", "consensus_tier": "High", "max_start": 1, "max_end": 90,
+        "consolidated_id": "BGC_001", "scaffold": "S", "consensus_class": "NRPS", "consensus_tier": "multi_evidence", "max_start": 1, "max_end": 90,
         "genes": [gene], "tool_predictions": [{"tool_name": "antiSMASH"}], "core": {"start": 1, "end": 90, "status": "ok"},
         "annotation": {"bgc_id": "B1", "tools_run": ["antismash_harvest"], "method": "funsuite-heuristic:annotation-reconcile", "role_counts": {"tailoring": 1, "other": 0}, "level_counts": {"E3": 1},
                        "curated_match": {"label": "S1", "label_name": "same_cluster", "known_cluster": "curated_match", "best": {"record_id": "R1"}}},
         "structure_prediction": {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "predicted_structure_smiles": "CC"},
         "chemical_classification": {"classyfire_class": "Peptides"}, "bioactivity_properties": {"molecular_weight": 30.07, "qed": 0.4},
     }
-    return {"sample_id": "S", "organism": "A b", "tax_id": "taxon:1", "tier_summary": {"High": 1, "Medium": 0, "Low": 0}, "class_summary": {"NRPS": 1},
+    return {"sample_id": "S", "organism": "A b", "tax_id": "taxon:1", "tier_summary": {"multi_evidence": 1, "single_evidence": 0, "anchor_only": 0}, "class_summary": {"NRPS": 1},
             "bgcs": [bgc], "starfish_captains": [], "metadata": {"step_status": {"bgc_mining": {"level": "complete", "method": "funsuite-heuristic:step-status", "unit": "tool_run", "summary": "s", "tools": []}}}}
 
 
@@ -58,6 +58,11 @@ def test_round_trip_numbers_equal_the_report(tmp_path):
     assert tuple(row) == BGC_SUMMARY_COLUMNS
     assert (row["genes"], row["curated_label"], row["curated_compounds"], row["structure_of_record"]) == (str(len(bgc["genes"])), "S1", "gliotoxin", "curated")
     assert (row["tools"], row["evidence_tools"]) == ("antiSMASH", "")
+    # T443 d: the tier is the evidence tier's word and the genome summary counts the tiers by their words (they were tier_high / tier_medium / tier_low)
+    assert row["tier"] == "multi_evidence"
+    genome_row = _rows(out / "S.genome_summary.tsv")[0]
+    assert (genome_row["tier_multi_evidence"], genome_row["tier_single_evidence"], genome_row["tier_anchor_only"], genome_row["tier_no_detector"]) == ("1", "0", "0", "")
+    assert not {"tier_high", "tier_medium", "tier_low"} & set(genome_row)
     assert float(row["molecular_weight"]) == bgc["bioactivity_properties"]["molecular_weight"]
     assert row["annotation_role_counts"] == "tailoring=1"
     assert [r["basis"] for r in _rows(out / "S.compounds.tsv")] == ["curated", "predicted"]

@@ -56,5 +56,5 @@ export function WholeSequenceRuleLine() {
 /** The Consensus Tier cell of a table row: the tier badge of a BGC the detectors called, `WholeSequenceBadge` for one made by the whole-sequence rule (no tier: nothing predicted it). */
 export function ConsensusCell({ bgc }: { bgc: ConsolidatedBGC }) {
   if (wholeSequenceView(bgc) !== null) return <WholeSequenceBadge bgc={bgc} />;
-  return <ConsensusBadge tier={bgc.consensus_tier} toolPredictions={bgc.tool_predictions} />;
+  return <ConsensusBadge bgc={bgc} />;
 }

@@ -19,6 +19,7 @@ import {
 import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, colourModes, geneColour, roleLegend } from '../../utils/geneColour';
 import { geneProduct } from '../../utils/annotationRecord';
 import { wholeSequenceSubtitle } from '../../utils/wholeSequence';
+import { tierSubtitle } from '../../utils/evidenceTier';
 import { formatBp } from '../../utils/coordinateMath';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, classKeptAsEvidence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames, evidenceToolNames } from '../../utils/detectorTools';
@@ -1600,7 +1601,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             title={`Consolidated BGC Architecture: ${bgc.consolidated_id} (${bgc.consensus_class})`}
             subtitle={`Scaffold: ${bgc.scaffold} (${bgc.max_start.toLocaleString()} – ${bgc.max_end.toLocaleString()} bp, ${formatBp(
               clusterSpan
-            )}) • ${wholeSequenceSubtitle(bgc) ?? `Consensus: ${bgc.consensus_tier || 'High'} (${detectorCount} Tools)`}`}
+            )}) • ${wholeSequenceSubtitle(bgc) ?? `Consensus: ${tierSubtitle(bgc)} (${detectorCount} Tools)`}`}
             metadata="FunSuite-BGC-Map Multi-Track"
             legend={[
               ...(colourMode === 'role'

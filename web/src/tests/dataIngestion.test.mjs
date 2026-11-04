@@ -239,7 +239,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(typeof bgc.scaffold === 'string');
       assert.ok(bgc.max_start > 0, `Start must be positive: ${bgc.max_start}`);
       assert.ok(bgc.max_end >= bgc.max_start, `End must be >= start: ${bgc.max_end} vs ${bgc.max_start}`);
-      assert.ok(['High', 'Medium', 'Low'].includes(bgc.consensus_tier), `Invalid tier: ${bgc.consensus_tier}`);
+      // the evidence tier (T443 d), or the tool-count word of a report written before it
+      assert.ok(['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector', 'High', 'Medium', 'Low'].includes(bgc.consensus_tier), `Invalid tier: ${bgc.consensus_tier}`);
       assert.ok(typeof bgc.consensus_class === 'string');
       assert.ok(Array.isArray(bgc.tool_predictions), 'tool_predictions must be array');
       assert.ok(bgc.tool_predictions.length > 0, 'Every BGC must have >= 1 tool prediction');
@@ -935,7 +936,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
     // the consolidation's 17 + the captain's five, then the annotation's, and only when the report carries summaries
     // (the core extent's six columns, T443 b, come between: the captain's five, then the core's, then T503's one `mibig_known_cluster`, then the annotation's)
-    assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+with_core = any\(b\.core is not None for b in report\.bgcs\)\n\s+if with_core:\n\s+headers\.extend\(CORE_EXPORT_FIELDS\)\n\s+with_known = any\(hit_known_cluster\(b\.mibig_top_hit\) for b in report\.bgcs\)\n\s+if with_known:\n\s+headers\.append\(KNOWN_CLUSTER_EXPORT_FIELD\)\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
+    assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+with_core = any\(b\.core is not None for b in report\.bgcs\)\n\s+if with_core:\n\s+headers\.extend\(CORE_EXPORT_FIELDS\)\n\s+with_tier = any\(b\.tier_basis is not None for b in report\.bgcs\)\n\s+if with_tier:\n\s+headers\.extend\(TIER_EXPORT_FIELDS\)\n\s+with_known = any\(hit_known_cluster\(b\.mibig_top_hit\) for b in report\.bgcs\)\n\s+if with_known:\n\s+headers\.append\(KNOWN_CLUSTER_EXPORT_FIELD\)\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
     for (const name of ['annotation_role_<role>', 'annotation_level_<level>', 'annotation_integrity_fraction', 'annotation_unknown_fraction', 'annotation_tailoring_profile', 'annotation_tf_families', 'annotation_tc_families', 'annotation_method']) {
       assert.ok(section.includes(`\`${name}\``), `data dictionary 8.K must name the BGC column ${name}`);
     }
@@ -2281,8 +2282,15 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       const names = new Set(bgc.tool_predictions.map((p) => p.tool_name));
       // The badge shows the count the tier is computed from (the consolidation counts distinct tool names).
       assert.strictEqual(evidenceBasis(bgc.tool_predictions).tools.length, names.size, `${id}: tool count`);
-      const expectedTier = names.size >= 4 ? 'High' : names.size >= 2 ? 'Medium' : 'Low';
-      assert.strictEqual(bgc.consensus_tier, expectedTier, `${id}: the tier counts distinct tools, anchor-only ones included`);
+      if (bgc.tier_rule_version === undefined || bgc.tier_rule_version === null) {
+        // a report written before T443 d: the tool-count tier, read as recorded
+        const expectedTier = names.size >= 4 ? 'High' : names.size >= 2 ? 'Medium' : 'Low';
+        assert.strictEqual(bgc.consensus_tier, expectedTier, `${id}: the tier counts distinct tools, anchor-only ones included`);
+      } else {
+        // the evidence tier: a word of the rule, and no_detector exactly when its basis records no detector type
+        assert.ok(['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector'].includes(bgc.consensus_tier), `${id}: ${bgc.consensus_tier}`);
+        assert.strictEqual(bgc.consensus_tier === 'no_detector', bgc.tier_basis.support_types.length === 0, `${id}: no_detector exactly when no type is recorded`);
+      }
       for (const p of bgc.tool_predictions) {
         const where = `${id}.tool_predictions[${p.tool_name}:${p.original_id}]`;
         const view = toolScoreView(p.tool_name, p.score);
@@ -3220,7 +3228,7 @@ describe('the core extent is the same in models.py, bgc.ts and the data dictiona
     const section = dictionary.slice(heading, dictionary.indexOf('\n---', heading));
     for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary §2.F must name ${field}`);
     const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
-    assert.match(etl, /with_core = any\(b\.core is not None for b in report\.bgcs\)\s*if with_core:\s*headers\.extend\(CORE_EXPORT_FIELDS\)\s*with_known = any\(hit_known_cluster\(b\.mibig_top_hit\) for b in report\.bgcs\)\s*if with_known:\s*headers\.append\(KNOWN_CLUSTER_EXPORT_FIELD\)\s*if annotated:\s*headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
+    assert.match(etl, /with_core = any\(b\.core is not None for b in report\.bgcs\)\s*if with_core:\s*headers\.extend\(CORE_EXPORT_FIELDS\)\s*with_tier = any\(b\.tier_basis is not None for b in report\.bgcs\)\s*if with_tier:\s*headers\.extend\(TIER_EXPORT_FIELDS\)\s*with_known = any\(hit_known_cluster\(b\.mibig_top_hit\) for b in report\.bgcs\)\s*if with_known:\s*headers\.append\(KNOWN_CLUSTER_EXPORT_FIELD\)\s*if annotated:\s*headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
   });
 
   it('types the steps\' gene scope as the package\'s two words and the web job runs the default', () => {
@@ -3399,6 +3407,89 @@ describe('the split of a BGC is the same in models.py, bgc.ts and the data dicti
     assert.ok(split.includes('two anchors that share a FunBGCeX cluster are still independent'), 'split.py must say decision 57');
     assert.match(defaults, /"prevented_by_types": \[\]\}/);
     assert.match(split, /return \[f"BGC_\{cluster_idx:03d\}\{letter\}_\{scaffold\}" for letter in part_letters\(count\)\]/);
+  });
+});
+
+// T443 part (d) (board decisions 56 and 77): the evidence tier. `consensus_tier` keeps its name and takes the words `multi_evidence`, `single_evidence`,
+// `anchor_only` and `no_detector`; `tier_rule_version` and `tier_basis` say how, `metadata.tier_rule` states the rule. Additive (a report written before it
+// holds a tool-count word and no version, `null` meaning "not recorded"), typed and documented in all three places. models.py is the source of truth for the words.
+describe('the evidence tier is the same in models.py, bgc.ts and the data dictionary (T443 d)', () => {
+  const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+  const tier = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'evidence_tier.py'), 'utf-8');
+  const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+  const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+  const defaults = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'defaults.py'), 'utf-8');
+  const TYPED = ['TierBasis', 'TierRuleMetadata'];
+  const TIERS = ['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector'];
+
+  it('declares the same fields of the two entities in models.py and bgc.ts and documents every field', () => {
+    for (const entity of TYPED) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const documented = [...dictionarySection(dictionary, entity).matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+      assert.deepStrictEqual([...documented].sort(), [...fields].sort(), `data dictionary ${entity} must document exactly the models.py fields`);
+    }
+    assert.deepStrictEqual(pydanticFields(models, 'TierBasis'), ['method', 'scope', 'reason', 'genes', 'support_types', 'types', 'genes_per_type']);
+    assert.deepStrictEqual(pydanticFields(models, 'TierRuleMetadata'), ['rule_version', 'method', 'parameters', 'tiers', 'tier_fold', 'rule']);
+  });
+
+  it('names the four tier words, the legacy words and the three scopes once in each place, in the rule\'s order', () => {
+    const literal = (words) => words.map((w) => `"${w}"`).join(',\\s*');
+    assert.match(models, new RegExp(`\\nEvidenceTier = Literal\\[${literal(TIERS)}\\]\\n`));
+    assert.match(types, new RegExp(`export type EvidenceTier = ${TIERS.map((w) => `'${w}'`).join(' \\| ')};`));
+    assert.match(models, /\nLEGACY_TIER_WORDS: tuple\[str, \.\.\.\] = \("High", "Medium", "Low"\)\n/);
+    assert.match(types, /export type LegacyTierWord = 'High' \| 'Medium' \| 'Low';/);
+    assert.match(models, /\nTierScope = Literal\["core", "envelope", "predictions"\]\n/);
+    assert.match(types, /export type TierScope = 'core' \| 'envelope' \| 'predictions';/);
+    const section = dictionarySection(dictionary, 'TierBasis') + dictionarySection(dictionary, 'TierRuleMetadata');
+    for (const word of TIERS) assert.ok(section.includes(`\`${word}\``), `data dictionary §1.R / §2.K must name ${word}`);
+    for (const word of TIERS) assert.match(tier, new RegExp(`\\n    "${word}":`), `evidence_tier.py must say what ${word} means`);
+  });
+
+  it('puts the two fields on the BGC, absent in an older report, and checks the rule\'s record when a report loads', () => {
+    assert.match(models, /\n {4}tier_rule_version: str \| None = None\n {4}tier_basis: TierBasis \| None = None\n/);
+    assert.match(types, /tier_rule_version\?: string \| null;[\s\S]*?tier_basis\?: TierBasis \| null;/);
+    const section = dictionarySection(dictionary, 'ConsolidatedBGC');
+    for (const field of ['tier_rule_version', 'tier_basis']) {
+      assert.match(section, new RegExp(`\\| \`${field}\` \\|[^\\n]*\\| No \\|`), `data dictionary §2 must document ${field} as optional`);
+    }
+    assert.match(section, /\| `consensus_tier` \| `string` \| Yes \|[^\n]*`multi_evidence`[^\n]*`High`/);
+    assert.match(models, /if value\.get\("tier_rule"\) is not None:\s*TierRuleMetadata\.model_validate\(value\["tier_rule"\]\)/);
+    assert.ok(dictionary.includes('`metadata.tier_rule`'));
+    // the tool-count tier is gone from the code: nothing writes a High, Medium or Low
+    const consolidator = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'consolidator.py'), 'utf-8');
+    assert.ok(!/compute_consensus_tier|CONSENSUS_TIER_MIN_TOOLS/.test(consolidator), 'consolidator.py must not keep the tool-count tier');
+  });
+
+  it('has one home for the rule version and for the constants, and the version moves with a number', () => {
+    assert.match(tier, /\nTIER_RULE_VERSION = "1"\n/);
+    assert.match(tier, /return f"\{TIER_RULE_VERSION\}:m\{p\.multi_evidence_min_types\}:a\{'\+'\.join\(p\.anchor_only_types\) or '-'\}"/);
+    assert.match(defaults, /"evidence_tier": \{"multi_evidence_min_types": 2, "anchor_only_types": \["anchor", "promoter"\]\}/);
+    assert.match(defaults, /FIXED_SECTIONS: frozenset\[str\] = frozenset\(\s*\{[^}]*"evidence_tier"/, 'a constant of the code: no flag and no config key');
+    assert.match(dictionarySection(dictionary, 'TierRuleMetadata'), /`1:m2:aanchor\+promoter`/);
+  });
+
+  it('writes the tier columns of the TSV after the core\'s and before the MIBiG status\'s, only for a report that records a basis, and the final output counts the words', () => {
+    const fields = [...models.match(/TIER_EXPORT_FIELDS = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(fields, ['tier_types', 'tier_rule_version']);
+    const section = dictionarySection(dictionary, 'TierBasis');
+    for (const field of fields) assert.ok(section.includes(`\`${field}\``), `data dictionary §2.K must name ${field}`);
+    const etl = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'etl.py'), 'utf-8');
+    assert.match(etl, /headers\.extend\(CORE_EXPORT_FIELDS\)\s*with_tier = any\(b\.tier_basis is not None for b in report\.bgcs\)\s*if with_tier:\s*headers\.extend\(TIER_EXPORT_FIELDS\)\s*with_known/);
+    // the final output's genome summary counts the words (they were tier_high / tier_medium / tier_low)
+    const finalOutput = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'final_output.py'), 'utf-8');
+    for (const word of TIERS) assert.ok(finalOutput.includes(`"tier_${word}"`), `final_output.py must count tier_${word}`);
+    assert.ok(!/"tier_(?:high|medium|low)"/.test(finalOutput), 'the tool-count columns are gone');
+    assert.ok(dictionary.includes('`tier_multi_evidence`'), 'the data dictionary must name the genome summary columns');
+  });
+
+  it('keeps the web\'s words equal to the producer\'s (utils/evidenceTier.ts mirrors TIER_MEANINGS in order)', () => {
+    const helper = fs.readFileSync(path.join(webDir, 'src', 'utils', 'evidenceTier.ts'), 'utf-8');
+    const order = [...tier.matchAll(/\n    "(multi_evidence|single_evidence|anchor_only|no_detector)": (?:\(|")/g)].map((m) => m[1]);
+    assert.deepStrictEqual(order, TIERS);
+    const web = [...helper.matchAll(/^ {2}(multi_evidence|single_evidence|anchor_only|no_detector): \{/gm)].map((m) => m[1]);
+    assert.deepStrictEqual(web, TIERS, 'utils/evidenceTier.ts must define the four tiers in the producer\'s order');
   });
 });
 
@@ -3692,11 +3783,11 @@ describe('the whole-sequence BGC is the same in models.py, bgc.ts and the data d
 
   it('has one home for the method, the version and the switch, which is a constant of the code', () => {
     assert.match(models, /WHOLE_STARSHIP_BGC_METHOD = heuristic_method\("whole-starship-bgc"\)/);
-    assert.match(rule, /\nWHOLE_STARSHIP_RULE_VERSION = "1"\n/);
+    assert.match(rule, /\nWHOLE_STARSHIP_RULE_VERSION = "2"\n/);
     assert.match(rule, /\nSTEP_0_INPUT = "gene_prediction"\n/);
     assert.match(defaults, /"whole_starship_bgc": \{"enabled": True\}/);
     assert.match(defaults, /FIXED_SECTIONS: frozenset\[str\] = frozenset\(\s*\{[^}]*"whole_starship_bgc"/, 'a constant of the code: no flag and no config key');
-    assert.match(dictionarySection(dictionary, 'WholeStarshipRuleMetadata'), /`1`: the revision of the rule/);
+    assert.match(dictionarySection(dictionary, 'WholeStarshipRuleMetadata'), /`2`: the revision of the rule/);
   });
 });
 

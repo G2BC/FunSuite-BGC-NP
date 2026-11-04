@@ -73,6 +73,7 @@ from funsuite_bgc_np.consolidation import (
 )
 from funsuite_bgc_np.consolidation.consolidator import CAPTAIN_PROXIMITY_METHOD
 from funsuite_bgc_np.consolidation.core_extent import core_extent_metadata
+from funsuite_bgc_np.consolidation.evidence_tier import evidence_tier_metadata
 from funsuite_bgc_np.consolidation.mibig_label import mibig_label_rule_metadata
 from funsuite_bgc_np.consolidation.split import split_rule_metadata
 from funsuite_bgc_np.consolidation.detector_support import GENE_SUPPORT_RULE_VERSION, MEMBERSHIP_RULE
@@ -87,6 +88,7 @@ from funsuite_bgc_np.consolidation.merger import gene_kind_after_label
 from funsuite_bgc_np.consolidation.models import (
     CAPTAIN_EXPORT_FIELDS,
     CORE_EXPORT_FIELDS,
+    TIER_EXPORT_FIELDS,
     BigscapeMetadata,
     CaptainProximity,
     CassisBoundaryEvidence,
@@ -931,30 +933,44 @@ class TestParsers:
         with pytest.raises(ValueError, match=scope):
             consolidate_sample(sample_dir=tmp_path, run_mibig_blast=False, run_bigscape=False)
 
-    def test_merge_agreement_tiers(self):
+    def test_merge_evidence_tiers(self):
+        """T443 part d: the tier counts detector TYPES, not tools (a BGC without gene records reads the types of its predictions)."""
         merger = ConsensusMerger(min_overlap_bp=1)
         raw_bgcs = [
-            # 4 tools overlapping on scaffold_1 -> High tier
+            # antiSMASH (rule_hmm), f-BGM (learned) and FunBGCeX (curated_homology) overlapping on scaffold_1 -> three types -> multi_evidence.
+            # SMIPS is no BGC Mining detector (decision 41): it has no type and counts nowhere.
             RawBGC(tool_name="antismash", original_id="as1", scaffold="scaffold_1", start=1000, end=30000, raw_class="NRPS"),
             RawBGC(tool_name="f-BGM", original_id="f1", scaffold="scaffold_1", start=5000, end=32000, raw_class="NRPS"),
             RawBGC(tool_name="SMIPS", original_id="s1", scaffold="scaffold_1", start=8000, end=28000, raw_class="NRPS"),
             RawBGC(tool_name="FunBGCeX", original_id="c1", scaffold="scaffold_1", start=10000, end=25000, raw_class="NRPS"),
-            # CoreFinder annotates, it does not detect (T447): it is not a fifth tool, and alone it would not lift the tier
+            # CoreFinder annotates, it does not detect (T447): it is no type, and alone it would not lift the tier
             RawBGC(tool_name="CoreFinder", original_id="c2", scaffold="scaffold_1", start=10000, end=25000, raw_class="NRPS"),
-            # 2 tools overlapping -> Medium tier
+            # 2 types overlapping -> multi_evidence
             RawBGC(tool_name="antismash", original_id="as2", scaffold="scaffold_1", start=60000, end=80000, raw_class="Terpene"),
             RawBGC(tool_name="FunBGCeX", original_id="fb1", scaffold="scaffold_1", start=65000, end=85000, raw_class="Terpene"),
-            # 1 tool -> Low tier
+            # an icsbgc anchor gene and nothing else -> anchor_only
             RawBGC(tool_name="ICSBGC", original_id="i1", scaffold="scaffold_1", start=110000, end=130000, raw_class="Isocyanide"),
+            # one type -> single_evidence; antiSMASH and the CASSIS it seeds are ONE type (CASSIS folded into rule_hmm, decision 56)
+            RawBGC(tool_name="antismash", original_id="as3", scaffold="scaffold_1", start=200000, end=210000, raw_class="NRPS"),
+            RawBGC(tool_name="antismash", original_id="as4", scaffold="scaffold_1", start=300000, end=310000, raw_class="NRPS"),
+            RawBGC(tool_name="CASSIS", original_id="ca4", scaffold="scaffold_1", start=301000, end=309000, raw_class="NRPS"),
+            # a cassis.pl window alone is a promoter type and nothing else -> anchor_only
+            RawBGC(tool_name="CASSIS", original_id="ca5", scaffold="scaffold_1", start=400000, end=410000, raw_class="NRPS"),
         ]
         merged = merger.merge(raw_bgcs)
-        assert len(merged) == 3
+        assert len(merged) == 6
         assert all(m.method == "funsuite-heuristic:consensus-sweep" for m in merged)
 
         tiers = {m.max_start: m.consensus_tier for m in merged}
-        assert tiers[1000] == "High"
-        assert tiers[60000] == "Medium"
-        assert tiers[110000] == "Low"
+        assert tiers[1000] == "multi_evidence"
+        assert tiers[60000] == "multi_evidence"
+        assert tiers[110000] == "anchor_only"
+        assert tiers[200000] == "single_evidence"
+        assert tiers[300000] == "single_evidence"  # antiSMASH + CASSIS: one type once folded
+        assert tiers[400000] == "anchor_only"
+        three = next(m for m in merged if m.max_start == 1000)
+        assert three.tier_basis.scope == "predictions" and three.tier_basis.types == ["rule_hmm", "curated_homology", "learned"]
+        assert three.tier_rule_version == "1:m2:aanchor+promoter"
 
 
 #: The Starship element keys that every ``mobilome`` object of a report written before T127 holds, with the
@@ -1052,6 +1068,8 @@ class TestStarfishCaptainReport:
             },
             # T443 b: the rule the BGCs' core extents followed, with the constants it ran with
             "core_extent": core_extent_metadata().model_dump(mode="json"),
+            # T443 d: the rule the BGCs' evidence tier followed, with the constants it ran with
+            "tier_rule": evidence_tier_metadata().model_dump(mode="json"),
             # T443 c: the rule the BGCs' split followed; none of this sample's BGCs holds two anchors, so no decision is recorded
             "split_rule": split_rule_metadata().model_dump(mode="json"),
             # T479: the rule that decides which MIBiG hit may name a BGC, with the numbers it ran with
@@ -1124,7 +1142,7 @@ class TestStarfishCaptainReport:
         out = sample_dir / "consolidated"
         with open(out / "fungi_bgc_consolidated.tsv", encoding="utf-8", newline="") as fh:
             rows = list(csv.reader(fh, delimiter="\t"))
-        assert len(rows) == 3 and {len(row) for row in rows} == {22 + len(CORE_EXPORT_FIELDS)}
+        assert len(rows) == 3 and {len(row) for row in rows} == {22 + len(CORE_EXPORT_FIELDS) + len(TIER_EXPORT_FIELDS)}
         assert [row[17:22] for row in rows[1:]] == [[""] * 5] * 2
         gff3 = (out / "fungi_bgc_consolidated.gff3").read_text(encoding="utf-8")
         assert "captain" not in gff3
@@ -1351,7 +1369,7 @@ class TestOneLocusOneScaffoldSpelling:
         assert bgc.scaffold == self.RECORD
         assert bgc.consolidated_id == f"BGC_001_{self.RECORD}"
         assert {ev.tool_name for ev in bgc.tool_predictions} == {"antiSMASH_8", "FunBGCeX"}
-        assert bgc.consensus_tier == "Medium"  # two tools agree
+        assert bgc.consensus_tier == "multi_evidence"  # antiSMASH and FunBGCeX: two detector types
         assert (bgc.max_start, bgc.max_end) == (9538, 110042)
         assert report.total_consolidated_bgcs == 1
 
@@ -1419,7 +1437,9 @@ class TestOneLocusOneScaffoldSpelling:
         "core_runs",
         "core_rule_version",
     ]
-    TSV_COLUMNS = [*TSV_ORIGINAL_COLUMNS, *TSV_CAPTAIN_COLUMNS, *TSV_CORE_COLUMNS]
+    #: the evidence tier's two (T443 part d), after the core's
+    TSV_TIER_COLUMNS = ["tier_types", "tier_rule_version"]
+    TSV_COLUMNS = [*TSV_ORIGINAL_COLUMNS, *TSV_CAPTAIN_COLUMNS, *TSV_CORE_COLUMNS, *TSV_TIER_COLUMNS]
 
     def test_no_export_carries_a_starship_element_field(self, tmp_path):
         """T127: the JSON, TSV, GFF3 and GenBank a run writes name none of the five retired element fields.
@@ -4557,7 +4577,7 @@ class TestRecordsWithoutASpan:
 
         assert len(merged) == 1
         assert [e.tool_name for e in merged[0].tool_predictions] == ["antiSMASH_8"]
-        assert merged[0].consensus_tier == "Low"
+        assert merged[0].consensus_tier == "single_evidence"
         g1 = next(g for g in merged[0].genes if g.locus_tag == "G1")
         assert (g1.is_core, [o.tool_name for o in g1.origins]) == (True, ["CoreFinder"])
         # annotations alone never make a BGC
@@ -5540,7 +5560,7 @@ class TestAntiSMASHCassisSubregions:
         for bgc, region in zip(merged, ANTISMASH_CASSIS_REGIONS, strict=True):
             # The span is the antiSMASH region's (CASSIS already widened it); no tool is added for CASSIS.
             assert (bgc.max_start, bgc.max_end) == ANTISMASH_CASSIS_REGIONS[region]
-            assert bgc.metadata["tools"] == ["antiSMASH_8"] and bgc.consensus_tier == "Low"
+            assert bgc.metadata["tools"] == ["antiSMASH_8"] and bgc.consensus_tier == "single_evidence"
             assert [p.tool_name for p in bgc.tool_predictions] == ["antiSMASH_8"]
             # Sorted by start, end, anchor, method; the cassis.pl span stays empty.
             assert _cassis_rows(bgc) == sorted(ANTISMASH_CASSIS_PREDICTIONS[region], key=lambda r: (r[1], r[2], r[0]))
