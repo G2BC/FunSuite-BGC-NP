@@ -301,6 +301,18 @@
         "consensus_tier": {
           "type": "string"
         },
+        "tier_rule_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tier_basis": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "max_start": {
           "type": "integer",
           "minimum": 1

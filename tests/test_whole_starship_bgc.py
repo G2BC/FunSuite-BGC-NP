@@ -95,7 +95,7 @@ class TestTheRuleMakesOneBgcOfTheWholeSequence:
         assert {gene.locus_tag for gene in bgc.genes} == {f"{step_record_id()}_g00010", f"{step_record_id()}_g00020"}
         # no detector called it: said truthfully everywhere the report can say it
         assert bgc.tool_predictions == [] and bgc.metadata["tool_count"] == 0 and bgc.metadata["tools"] == []
-        assert (bgc.consensus_class, bgc.consensus_tier) == ("Other", "Low")
+        assert (bgc.consensus_class, bgc.consensus_tier) == ("Other", "no_detector")
         assert bgc.core is not None and bgc.core.status == "empty" and "no detector support" in (bgc.core.reason or "")
         assert all(gene.detector_support.detectors == [] and gene.detector_support.in_core is False for gene in bgc.genes)
         assert bgc.anchors == [] and bgc.split_from is None
@@ -111,7 +111,7 @@ class TestTheRuleMakesOneBgcOfTheWholeSequence:
         report = consolidated(step)
         rule = WholeStarshipRuleMetadata.model_validate(report.metadata["whole_starship_bgc"])
         assert (rule.enabled, rule.applied, rule.rule_version, rule.method) == (True, True, WHOLE_STARSHIP_RULE_VERSION, WHOLE_STARSHIP_BGC_METHOD)
-        assert report.tier_summary == {"High": 0, "Medium": 0, "Low": 1} and report.class_summary == {"Other": 1}
+        assert report.tier_summary == {"multi_evidence": 0, "single_evidence": 0, "anchor_only": 0, "no_detector": 1} and report.class_summary == {"Other": 1}
         assert report.metadata["total_raw_predictions"] == 0
 
     def test_it_is_never_a_tool_prediction_or_a_detector(self, tmp_path):
@@ -312,17 +312,17 @@ def _mock_corefinder(monkeypatch, tmp_path: Path, product: str, *, commands: lis
 class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
     """The user's report on ``SSB000082.1``: the whole-sequence BGC was exported as class ``Alkaloid`` with one tool prediction (CoreFinder's)."""
 
-    def test_the_whole_sequence_bgc_keeps_no_prediction_class_other_and_tier_low(self, tmp_path, monkeypatch):
+    def test_the_whole_sequence_bgc_keeps_no_prediction_class_other_and_no_detector_tier(self, tmp_path, monkeypatch):
         _mock_corefinder(monkeypatch, tmp_path, "Alkaloid")
         step = Step0(tmp_path)
         report = consolidated(step, run_corefinder=True)
         (bgc,) = report.bgcs
         assert bgc.whole_sequence is not None
         assert bgc.tool_predictions == []  # CoreFinder annotates: it adds no prediction to a BGC no detector called
-        assert (bgc.consensus_class, bgc.consensus_tier) == ("Other", "Low")
+        assert (bgc.consensus_class, bgc.consensus_tier) == ("Other", "no_detector")
         assert bgc.metadata["tool_count"] == 0 and bgc.metadata["tools"] == []
         assert "class_basis" not in bgc.metadata
-        assert report.class_summary == {"Other": 1} and report.tier_summary == {"High": 0, "Medium": 0, "Low": 1}
+        assert report.class_summary == {"Other": 1} and report.tier_summary == {"multi_evidence": 0, "single_evidence": 0, "anchor_only": 0, "no_detector": 1}
 
     def test_the_steps_after_bgc_mining_read_no_class_and_no_vote_from_it(self, tmp_path, monkeypatch):
         """What read the leaked class: Chemical Classification's rule-based class (``Alkaloid`` gave the class "Alkaloid") and Chemical Structure's
@@ -375,7 +375,7 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         assert ConsolidatedSampleReport.model_validate(data).bgcs[0].metadata[COREFINDER_EVIDENCE_KEY]["raw_class"] == "Alkaloid"
         header, row = (line.split("\t") for line in (out / "fungi_bgc_consolidated.tsv").read_text(encoding="utf-8").splitlines())
         cells = dict(zip(header, row, strict=True))
-        assert cells["consensus_class"] == "Other" and cells["consensus_tier"] == "Low" and cells["tool_count"] == "0" and cells["tools"] == ""
+        assert cells["consensus_class"] == "Other" and cells["consensus_tier"] == "no_detector" and cells["tool_count"] == "0" and cells["tools"] == ""
         gff3 = (out / "fungi_bgc_consolidated.gff3").read_text(encoding="utf-8")
         (cluster,) = [line for line in gff3.splitlines() if "\tbiosynthetic_gene_cluster\t" in line]
         assert "consensus_class=Other" in cluster and "tools=" not in cluster and "annotators=CoreFinder" in cluster  # an annotator, not a detector

@@ -60,7 +60,7 @@ def test_every_export_counts_the_two_detectors_and_not_corefinder(tmp_path: Path
     # JSON: the merge's own record
     assert bgc.metadata["tool_count"] == 2
     assert bgc.metadata["tools"] == ["antiSMASH_8", "f-BGM"]
-    assert bgc.consensus_tier == "Medium"
+    assert bgc.consensus_tier == "multi_evidence"  # antiSMASH rule_hmm and f-BGM learned: two types
 
     # TSV
     tsv = tmp_path / "c.tsv"
@@ -69,7 +69,8 @@ def test_every_export_counts_the_two_detectors_and_not_corefinder(tmp_path: Path
         row = next(csv.DictReader(fh, delimiter="\t"))
     assert row["tool_count"] == "2"
     assert row["tools"] == "antiSMASH_8,f-BGM"
-    assert row["consensus_tier"] == "Medium"
+    assert row["consensus_tier"] == "multi_evidence"
+    assert (row["tier_types"], row["tier_rule_version"]) == ("rule_hmm,learned", "1:m2:aanchor+promoter")
 
     # GFF3: tools without CoreFinder, CoreFinder in its own attribute
     gff3 = tmp_path / "c.gff3"
@@ -95,7 +96,7 @@ def test_an_annotator_with_a_span_adds_no_tool_and_no_tier(annotator: str):
     one = ConsensusMerger().merge([_raw("antiSMASH_8"), _raw(annotator)])[0]
     assert one.metadata["tool_count"] == 1
     assert one.metadata["tools"] == ["antiSMASH_8"]
-    assert one.consensus_tier == "Low"
+    assert one.consensus_tier == "single_evidence"
     two = ConsensusMerger().merge([_raw("antiSMASH_8"), _raw("f-BGM"), _raw(annotator)])[0]
     assert two.metadata["tool_count"] == 2
-    assert two.consensus_tier == "Medium"
+    assert two.consensus_tier == "multi_evidence"

@@ -99,6 +99,14 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # and measured empty for f-BGM, CASSIS and icsBGC: `consolidation.split`). Its own version (`consolidation.split.SPLIT_RULE_VERSION`)
     # and these numbers make `split_rule_version`, recorded with every BGC.
     "split_rule": {"min_anchor_gene_distance": 2, "hybrid_candidate_kinds": ["chemical_hybrid", "interleaved"], "prevented_by_types": []},
+    # The evidence tier of a consensus BGC (T443 part d, board decisions 56 and 77; provisional until T441 calibrates it, the principal investigator may
+    # revise a value here without a code change; a constant of the code, see FIXED_SECTIONS: no flag and no config key). The tier is read from the detector
+    # types of the genes of the BGC's core (rule_hmm, curated_homology, learned, promoter, anchor; CASSIS folded into antiSMASH's rule_hmm as the core and
+    # decision 56 fold it). `multi_evidence_min_types`: the fewest distinct detector types (as a tier counts them) for `multi_evidence`; one type is
+    # `single_evidence`. `anchor_only_types`: a BGC whose every type (as a boundary counts them, CASSIS apart) is one of these is `anchor_only`: an icsbgc
+    # anchor gene or a cassis.pl window and nothing else, "never above the lowest tier" (decision 56). The rule's own version
+    # (`consolidation.evidence_tier.TIER_RULE_VERSION`) and these values make `evidence_tier_version`, recorded with every BGC.
+    "evidence_tier": {"multi_evidence_min_types": 2, "anchor_only_types": ["anchor", "promoter"]},
     # Step 2 structure routing (T228, decisions D7 and D17, answer 8 of 2026-10-08): two constants of the code, not
     # options (see FIXED_SECTIONS). `min_at_modules`: the fewest A-T modules, the initiation module counted, an NRPS
     # assembly line must have for gate G1. `assembly_cap`: the most RAIChU assemblies one BGC may cost where its
@@ -905,6 +913,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "kcb_mibig5",
         "substrate_selection",
         "core_extent",
+        "evidence_tier",
         "whole_starship_bgc",
         "fbgm_step0_evidence_only",
         "corefinder",

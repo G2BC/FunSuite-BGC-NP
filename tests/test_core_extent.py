@@ -47,6 +47,7 @@ from funsuite_bgc_np.consolidation.merger import ConsensusMerger
 from funsuite_bgc_np.consolidation.models import (
     CORE_BASES,
     CORE_EXPORT_FIELDS,
+    TIER_EXPORT_FIELDS,
     CassisBoundaryEvidence,
     ConsolidatedBGC,
     ConsolidatedSampleReport,
@@ -567,7 +568,7 @@ def test_the_envelope_and_every_older_field_are_what_part_a_wrote(monkeypatch: p
                         lambda genes, predictions, **kw: core_extent.CoreResult(
                             CoreExtent(rule_version="x", status="empty", reason="off"), {}))
     off = _merge(_merge_predictions())
-    keep = lambda b: {k: v for k, v in b.model_dump().items() if k not in {"core", "genes"}}
+    keep = lambda b: {k: v for k, v in b.model_dump().items() if k not in {"core", "genes", "tier_basis"}}  # the tier is read from the core's genes (T443 d)
     assert keep(bgc) == keep(off)
     gene = lambda b: [{k: v for k, v in g.model_dump().items() if k != "detector_support"} for g in b.genes]
     assert gene(bgc) == gene(off)  # the genes differ by their detector_support alone
@@ -634,14 +635,15 @@ def test_the_tsv_adds_the_core_columns_after_the_captains_and_only_for_a_report_
     bgc = _merge(_merge_predictions())
     report = ConsolidatedSampleReport(sample_id="s", created_at="x", bgcs=[bgc])
     [header, row] = _tsv(report, tmp_path)
-    assert header[-len(CORE_EXPORT_FIELDS):] == list(CORE_EXPORT_FIELDS)
+    assert header[-len(CORE_EXPORT_FIELDS) - len(TIER_EXPORT_FIELDS) : -len(TIER_EXPORT_FIELDS)] == list(CORE_EXPORT_FIELDS)
+    assert header[-len(TIER_EXPORT_FIELDS):] == list(TIER_EXPORT_FIELDS)  # the evidence tier's two follow the core's (T443 d)
     cells = dict(zip(header, row, strict=True))
     assert (cells["core_status"], cells["core_start"], cells["core_end"], cells["core_gene_count"], cells["core_runs"]) == (
         "defined", str(_span("g3", "g7")[0]), str(_span("g3", "g7")[1]), "5", "1")
     assert cells["core_rule_version"] == core_rule_version()
-    old = bgc.model_copy(update={"core": None})
+    old = bgc.model_copy(update={"core": None, "tier_basis": None, "tier_rule_version": None})
     [old_header, old_row] = _tsv(ConsolidatedSampleReport(sample_id="s", created_at="x", bgcs=[old]), tmp_path)
-    assert old_header == header[: -len(CORE_EXPORT_FIELDS)] and len(old_row) == len(old_header)  # the bytes of before
+    assert old_header == header[: -len(CORE_EXPORT_FIELDS) - len(TIER_EXPORT_FIELDS)] and len(old_row) == len(old_header)  # the bytes of before
 
 
 def test_the_annotated_tsv_is_still_the_consolidated_one_with_the_summarys_columns_appended(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -653,7 +655,7 @@ def test_the_annotated_tsv_is_still_the_consolidated_one_with_the_summarys_colum
     [annotated, _] = _tsv(report, tmp_path)
     # the core's six stay before BGC Annotate's columns, so the annotated header starts with the consolidated one
     assert annotated == [*plain, *BGC_ANNOTATION_EXPORT_FIELDS]
-    assert plain[-len(CORE_EXPORT_FIELDS):] == list(CORE_EXPORT_FIELDS)
+    assert plain[-len(CORE_EXPORT_FIELDS) - len(TIER_EXPORT_FIELDS) : -len(TIER_EXPORT_FIELDS)] == list(CORE_EXPORT_FIELDS)
 
 
 def test_an_empty_core_exports_its_status_and_a_bgc_with_no_record_exports_nothing():

@@ -16,13 +16,13 @@ from .consolidator import (
     CONSENSUS_SWEEP_METHOD,
     calculate_boundary_span,
     captain_proximities,
-    compute_consensus_tier,
     nearest_captain_proximity,
     sweep_consensus_windows,
     validate_captain_max_distance_bp,
 )
 from .core_extent import apply_core_to_genes, compute_core_extent, envelope_extent
 from .detector_support import compute_gene_support
+from .evidence_tier import compute_evidence_tier, evidence_tier_version
 from .mibig_label import LabelRule, annotate_hit, choose_analogue, pairs_no_gene_of_bgc
 from .models import (
     BgcAnchor,
@@ -577,11 +577,9 @@ class ConsensusMerger:
             key=lambda e: (e.start, e.end, e.anchor, e.method, e.source_id),
         )
 
-        # Agreement scoring (Consensus Tier)
         # Detectors only (T447): an annotator is never a tool that predicted the BGC (``detector_tool_names``)
         unique_tools = detector_tool_names(p.tool_name for p in predictions)
         tool_count = len(unique_tools)
-        consensus_tier = compute_consensus_tier(tool_count)
 
         # Consensus Class. A part of a split BGC is the synthesis of the classes of its own anchors, not of the predictions that overlap
         # it (an antiSMASH region or a FunBGCeX cluster that spans the cut names every part's class), and records how (T473).
@@ -608,6 +606,10 @@ class ConsensusMerger:
             captain_gene_ids={captain.gene_id for captain in captains if captain.contig == scaffold},
         )
         apply_core_to_genes(genes, core.bases)
+
+        # The evidence tier (T443 part d, board decisions 56 and 77): how many independent detector types support the genes of the core, read
+        # from each gene's detector_support AFTER the core has marked its genes. It replaces the tool-count tier; nothing above or below moves.
+        consensus_tier, tier_basis = compute_evidence_tier(genes, unique_tools)
 
         # The BGC's MIBiG analogue (T479, board decisions 56 and 58, comparison rows C14-C16). Each tool prediction's rank-1 hit is
         # judged for THIS BGC (its coverage metrics, its one-to-one similarity, whether it may name the BGC) and every kept ranked
@@ -726,6 +728,8 @@ class ConsensusMerger:
             split_from=split_from,
             split_rule_version=split_version,
             anchors=anchors,
+            tier_rule_version=evidence_tier_version(),
+            tier_basis=tier_basis,
             tool_predictions=tool_evidences,
             mobilome=mobilome,
             gcf_id=assigned_gcf,

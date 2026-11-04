@@ -5,6 +5,7 @@ import { ConsolidatedSampleReport, ConsolidatedBGC } from '../types/bgc';
 import { mibigHitScore } from '../utils/mibigScore';
 import { knownClusterHit } from '../utils/knownCluster';
 import { passesCuratedFacets } from '../utils/curatedChemistry';
+import { tierCode } from '../utils/evidenceTier';
 import { responseErrorMessage } from '../services/api';
 import { withServedSample } from '../utils/sampleKey';
 
@@ -375,7 +376,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       // Tier filter
-      if (tierFilter !== 'All' && b.consensus_tier !== tierFilter) {
+      if (tierFilter !== 'All' && tierCode(b) !== tierFilter) {
         return false;
       }
 

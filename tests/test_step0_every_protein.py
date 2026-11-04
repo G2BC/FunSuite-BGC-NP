@@ -147,7 +147,7 @@ class TestTheConsolidationRecordsEveryGeneAndCoreFinderLabelsThem:
         step = Step0(tmp_path)
         report = consolidated(step)
         (bgc,) = report.bgcs
-        assert bgc.whole_sequence is not None and bgc.tool_predictions == [] and (bgc.consensus_class, bgc.consensus_tier) == ("Other", "Low")
+        assert bgc.whole_sequence is not None and bgc.tool_predictions == [] and (bgc.consensus_class, bgc.consensus_tier) == ("Other", "no_detector")
         record = bgc.metadata[COREFINDER_EVIDENCE_KEY]
         assert (record["original_id"], record["raw_class"], record["bgc_id"]) == (step_record_id(), "Alkaloid", bgc.consolidated_id)
         assert report.genes_outside_bgcs == []  # every gene is in the one BGC: recorded as none outside, not as "not recorded"

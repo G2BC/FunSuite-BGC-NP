@@ -4,6 +4,14 @@ All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+### Changed
+
+- **A BGC's tier is read from detector types, not counted in tools (T443 part d).** `consensus_tier` was `High` (four tools or more, never reached: Af293 had 0), `Medium` or `Low`; it is now `multi_evidence` (the genes of the BGC's core are supported by two or more detector types, CASSIS counted with antiSMASH), `single_evidence`, `anchor_only` (an icsbgc anchor gene or a CASSIS window and nothing else) or `no_detector` (no tool called the BGC: the whole-sequence BGC of a Gene Prediction Starship, which was `Low`; the whole-sequence rule is version 2).
+  - Every consolidation writes `tier_rule_version` (`1:m2:aanchor+promoter`), `tier_basis` (the types counted and where they were read), `metadata.tier_rule` and, in the consolidated TSV, `tier_types` and `tier_rule_version` after the core columns. The numbers are constants of the code (`TOOL_DEFAULTS["evidence_tier"]`), provisional until the held-out calibration (T441).
+  - The final output's `tier` column carries the new words and `genome_summary.tsv` counts them in `tier_multi_evidence`, `tier_single_evidence`, `tier_anchor_only` and `tier_no_detector` (they were `tier_high`, `tier_medium` and `tier_low`). `compute_consensus_tier` and `CONSENSUS_TIER_MIN_TOOLS` are removed; a web job records `evidence_tier` in place of `consensus_tier_min_tools`.
+  - On Af293 (61 BGCs) the result is BGC for BGC the old `Medium` (48 `multi_evidence`) and `Low` (13 `single_evidence`). A report written before this change loads and is shown as recorded (`High`, `Medium`, `Low`, a count of tools); the web shows the new words as codes, with a glossary entry on the Help page.
+  - Not built (decision 77): the `curated_match` tier, `donor_relation` and `policy_version` of the original card. BGC Annotate's S1 to S4 label says whether a curated reference matches.
+
 ## [0.2.0] - 2026-11-04 (linux-x86_64)
 
 Set up and tested on the EBC workstation: Ubuntu 22.04.5 LTS, glibc 2.35, two Intel Xeon Gold 6126 (48 logical CPUs, AVX-512), 503 GiB, without root and with no container engine (InterProScan's member tools run natively). The record is `scripts/starbase_batch/ENVIRONMENT-linux-x86_64.md`, written there at commit 8a49cc30; this release adds to that commit only its version, the record and this entry. It reruns the 368 curated Starbase Starships there, twelve at a time with four threads each (all 48 threads), with DeepTMHMM2 left out as in v0.1.0.

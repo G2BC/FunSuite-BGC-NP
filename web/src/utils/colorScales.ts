@@ -217,6 +217,29 @@ export const TIER_CONFIG: Record<
   string,
   { badgeBg: string; text: string; border: string; pillBg: string; pillText: string }
 > = {
+  // The evidence tiers (T443 d): the codes as recorded. Each word has its own colour pair; the word itself is always printed, so colour never carries it alone.
+  multi_evidence: {
+    badgeBg: 'bg-emerald-50 dark:bg-emerald-500/15',
+    text: 'text-emerald-800 dark:text-emerald-300',
+    border: 'border-emerald-300 dark:border-emerald-500/30',
+    pillBg: 'bg-emerald-200/80 dark:bg-black/40',
+    pillText: 'text-emerald-950 dark:text-emerald-200',
+  },
+  single_evidence: {
+    badgeBg: 'bg-cyan-50 dark:bg-cyan-500/15',
+    text: 'text-cyan-800 dark:text-cyan-300',
+    border: 'border-cyan-300 dark:border-cyan-500/30',
+    pillBg: 'bg-cyan-200/80 dark:bg-black/40',
+    pillText: 'text-cyan-950 dark:text-cyan-200',
+  },
+  anchor_only: {
+    badgeBg: 'bg-slate-100 dark:bg-slate-500/15',
+    text: 'text-slate-700 dark:text-slate-300',
+    border: 'border-slate-300 dark:border-slate-500/30',
+    pillBg: 'bg-slate-200/80 dark:bg-black/40',
+    pillText: 'text-slate-900 dark:text-slate-200',
+  },
+  // The tool-count words of a report written before the evidence tier: shown as recorded, in the colours they always had.
   High: {
     badgeBg: 'bg-emerald-50 dark:bg-emerald-500/15',
     text: 'text-emerald-800 dark:text-emerald-300',

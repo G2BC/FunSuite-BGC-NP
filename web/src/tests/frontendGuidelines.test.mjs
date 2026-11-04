@@ -4936,7 +4936,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(captains, /\{labelBox && \(\s*<text\s+x=\{labelBox\.centre\}/);
   });
 
-  it('counts the tools as the tier does and says how many of them only located a gene', () => {
+  it('keeps the tool count (the older tier\'s) and says how many of the tools only located a gene', () => {
     const preds = [
       { tool_name: 'antiSMASH_8', method: null, metadata: {} },
       { tool_name: 'FunBGCeX', method: 'upstream:funbgcex@1.0.1', metadata: {} },
@@ -4957,7 +4957,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.deepStrictEqual(only.spanTools, []);
     assert.strictEqual(evidenceBasis([]).allAnchorOnly, false, 'no evidence is not "anchor-only"');
     assert.strictEqual(evidenceBasis(undefined).tools.length, 0);
-    // The badge keeps the tier's count and adds the anchor-only share.
+    // The badge keeps the tool count (the tier of an older report counted tools; an evidence tier counts detector types, T443 d) and adds the anchor-only share.
     assert.match(badge, /const basis = evidenceBasis\(toolPredictions\);/);
     assert.match(badge, /const count = basis\.tools\.length;/);
     assert.match(badge, /anchor-only evidence: no boundary computed/);
@@ -16358,6 +16358,149 @@ describe('A BGC cut out of a larger consensus BGC says so on the BGC page and in
     caught(drop(NOTE, 'font-sans text-xs font-normal text-slate-700 dark:text-slate-300', 'font-sans text-xs font-normal text-slate-500 dark:text-slate-300'), 'under 4.5:1 on white');
     caught(drop(NOTE, 'mt-1 max-w-3xl text-xs', 'mt-1 max-w-3xl opacity-60 text-xs'), 'never drawn with opacity');
     caught(drop(GRID, '<SplitFromTag bgc={bgc} />', '<SplitFromTag bgc={bgc} /><SplitFromTag bgc={bgc} />'), 'exactly one tag per row');
+  });
+});
+
+describe('The evidence tier of a BGC is read by ONE module and shown in the recorded words (T443 d, board decisions 56 and 77)', () => {
+  // `consensus_tier` / `tier_rule_version` / `tier_basis` are read ONLY in `utils/evidenceTier.ts`. The words are codes (`multi_evidence`, `single_evidence`, `anchor_only`, `no_detector`) shown
+  // as they are, with a glossary entry on the Help page; a report written before the evidence tier holds `High` / `Medium` / `Low` and is shown as recorded, never converted. The Explorer's filter
+  // lists the words some BGC records, the dashboard sorts by the rank the helper gives, and no component invents a tier (the old `|| 'High'` default is gone). `evidenceTier.test.mjs` runs the
+  // reader over real records with mutants; this block pins the one-reader rule and the wiring over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/evidenceTier.ts';
+  const BADGE = 'components/common/ConsensusBadge.tsx';
+  const NOTE = 'components/common/WholeSequenceNote.tsx';
+  const FILTERS = 'components/explorer/FacetedFilters.tsx';
+  const CONTEXT = 'context/BgcDataContext.tsx';
+  const TOP = 'components/dashboard/TopHitsTable.tsx';
+  const NETWORK = 'components/network/GcfNetworkGraph.tsx';
+  const TRACK = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const HELP = 'pages/HelpPage.tsx';
+  const COLOURS = 'utils/colorScales.ts';
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const KEYS = new Set(['consensus_tier', 'tier_rule_version', 'tier_basis']);
+  const parse = (name, code) => ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
+  /** Nobody but the helper reads the tier fields of a BGC: no `.consensus_tier` / `.tier_rule_version` / `.tier_basis` access or `['consensus_tier']` outside it (the types declare them). */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = parse(name, code);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && KEYS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && KEYS.has(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** No component spells a tier word of its own or a default tier: the words are the helper's (and the colour table's keys). */
+  function wordFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts' || name === COLOURS) continue;
+      const sf = parse(name, code);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isStringLiteralLike(node) && /^(?:multi_evidence|single_evidence|anchor_only|no_detector)$/.test(node.text)) found.push(`${at(node)} spells the tier word "${node.text}": ask ${HELPER}`);
+        if (ts.isStringLiteralLike(node) && /\bHigh Tier\b|\bMedium Tier\b|\bLow Tier\b|≥4 tools/.test(node.text)) found.push(`${at(node)} words the tool-count tier: the tier counts detector types now`);
+      });
+      if (/\|\|\s*'High'/.test(code)) found.push(`${name}: a default tier "High" is invented`);
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the places that show the tier. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    must(BADGE, /import \{ tierView \} from '\.\.\/\.\.\/utils\/evidenceTier';/, 'the badge imports the tier reader');
+    must(BADGE, /const view = tierView\(bgc\);/, 'the badge reads the tier through the helper');
+    must(BADGE, /title=\{view\.title\}/, 'the badge carries the helper\'s tooltip');
+    must(BADGE, /\{view\.code === '' \? 'tier not recorded' : view\.code\}/, 'the badge prints the word as recorded');
+    must(BADGE, /view\.kind === 'evidence' \? view\.countWords/, 'an evidence tier counts detector types, an older word keeps its tool count');
+    must(NOTE, /<ConsensusBadge bgc=\{bgc\} \/>/, 'the tier cell hands the BGC to the badge');
+    must(FILTERS, /import \{ tierFacet \} from '\.\.\/\.\.\/utils\/evidenceTier';/, 'the filter imports the facet');
+    must(FILTERS, /const tierOptions = tierFacet\(bgcs\);/, 'the filter lists the words some BGC records');
+    must(FILTERS, /\{tierOptions\.map\(\(option\) => \(/, 'the filter draws those options');
+    must(CONTEXT, /tierFilter !== 'All' && tierCode\(b\) !== tierFilter/, 'the filter compares the recorded word');
+    must(TOP, /const aRank = tierRank\(a\);/, 'the dashboard sorts by the helper\'s rank');
+    must(NETWORK, /tier: tierCode\(b\)/, 'the GCF drawer prints the recorded word');
+    must(TRACK, /`Consensus: \$\{tierSubtitle\(bgc\)\} \(\$\{detectorCount\} Tools\)`/, 'the track export subtitle prints the recorded word');
+    must(HELP, /\{tierGlossary\(\)\.map\(\(row\) => \(/, 'the Help page has the glossary of the words');
+    must(HELP, /data-testid=\{item\.routes \? 'help-structure-routes' : item\.tiers \? 'help-evidence-tiers' : undefined\}/, 'the glossary entry has its test id');
+    // a tier word drawn only as a colour is not drawn: the badge prints it, and every word of the colour table has a dark: pair
+    const colours = all[COLOURS] ?? '';
+    const start = colours.indexOf('export const TIER_CONFIG');
+    const table = colours.slice(start, colours.indexOf('\n};', start));
+    for (const word of ['multi_evidence', 'single_evidence', 'anchor_only', 'High', 'Medium', 'Low']) {
+      if (!new RegExp(`\\n  ${word}: \\{`).test(table)) found.push(`${COLOURS}: TIER_CONFIG has no entry for ${word}`);
+    }
+    for (const m of table.matchAll(/(badgeBg|text|border|pillBg|pillText): '([^']*)'/g)) {
+      const tokens = m[2].split(/\s+/);
+      if (!tokens.some((t) => t.startsWith('dark:'))) found.push(`${COLOURS}: TIER_CONFIG ${m[1]} has no dark: pair (${m[2]})`);
+      if (tokens.some((t) => /^text-slate-[45]00$/.test(t))) found.push(`${COLOURS}: a bare ${m[2]} is under 4.5:1 on white`);
+    }
+    return found;
+  }
+
+  it('reads the tier fields in the helper alone, spells no tier word elsewhere and wires the places that show it', () => {
+    const all = sources();
+    for (const rel of [HELPER, BADGE, NOTE, FILTERS, CONTEXT, TOP, NETWORK, TRACK, HELP, COLOURS]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(readerFindings(all), []);
+    assert.deepStrictEqual(wordFindings(all), []);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read outside the helper, a tier word of a component\'s own and a component that loses its wiring (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (b) => b.consensus_tier;' }), 'reads .consensus_tier');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (b) => b.tier_basis;' }), 'reads .tier_basis');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (b) => b.tier_rule_version;' }), 'reads .tier_rule_version');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (b) => b['consensus_tier'];" }), "reads ['consensus_tier']");
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// b.consensus_tier' }), []);
+    caught(wordFindings({ ...all, 'components/Other.tsx': "export const f = (b) => tierOf(b) === 'multi_evidence';" }), 'spells the tier word');
+    caught(wordFindings({ ...all, 'components/Other.tsx': "export const l = 'High Tier (≥4 tools)';" }), 'words the tool-count tier');
+    caught(wordFindings({ ...all, 'components/Other.tsx': "export const t = x || 'High';" }), 'a default tier');
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    caught(drop(BADGE, 'const view = tierView(bgc);', 'const view = { code: bgc.id };'), 'reads the tier through the helper');
+    caught(drop(BADGE, 'title={view.title}'), 'carries the helper\'s tooltip');
+    caught(drop(BADGE, "{view.code === '' ? 'tier not recorded' : view.code}", '{view.code.toUpperCase()}'), 'prints the word as recorded');
+    caught(drop(NOTE, '<ConsensusBadge bgc={bgc} />', '<ConsensusBadge tier="High" />'), 'hands the BGC to the badge');
+    caught(drop(FILTERS, 'const tierOptions = tierFacet(bgcs);', "const tierOptions = [{ value: 'x', label: 'x' }];"), 'lists the words some BGC records');
+    caught(drop(CONTEXT, 'tierCode(b) !== tierFilter', 'b.id !== tierFilter'), 'compares the recorded word');
+    caught(drop(TOP, 'const aRank = tierRank(a);', 'const aRank = 0;'), 'sorts by the helper');
+    caught(drop(NETWORK, 'tier: tierCode(b)', "tier: 'x'"), 'prints the recorded word');
+    caught(drop(TRACK, 'tierSubtitle(bgc)', "'High'"), 'track export subtitle');
+    caught(drop(HELP, '{tierGlossary().map((row) => (', '{[].map((row) => ('), 'glossary of the words');
+    caught(drop(COLOURS, '  anchor_only: {', '  anchor_x: {'), 'no entry for anchor_only');
+    caught(drop(COLOURS, "text: 'text-emerald-800 dark:text-emerald-300',\n    border: 'border-emerald-300 dark:border-emerald-500/30',\n    pillBg: 'bg-emerald-200/80 dark:bg-black/40',\n    pillText: 'text-emerald-950 dark:text-emerald-200',\n  },\n  single_evidence", "text: 'text-emerald-800',\n    border: 'border-emerald-300 dark:border-emerald-500/30',\n    pillBg: 'bg-emerald-200/80 dark:bg-black/40',\n    pillText: 'text-emerald-950 dark:text-emerald-200',\n  },\n  single_evidence"), 'no dark: pair');
   });
 });
 

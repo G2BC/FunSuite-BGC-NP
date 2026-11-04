@@ -3,7 +3,7 @@
 CoreFinder is an annotator, never a detector (:data:`~funsuite_bgc_np.consolidation.models.ANNOTATOR_TOOL_KEYS`, T447). For a BGC a detector
 called, ``funsuite consolidate --run-corefinder`` adds CoreFinder's product class as one more ``tool_predictions`` entry and lets it name a BGC
 whose detectors said ``Other`` (``ConsolidationEngine.integrate_corefinder_results``). That is wrong for a BGC **no detector called**: the
-whole-sequence BGC of a Step 0 Starship (T589) has no tool prediction, class ``Other`` and tier ``Low`` by rule, and CoreFinder's class of
+whole-sequence BGC of a Step 0 Starship (T589) has no tool prediction, class ``Other`` and tier ``no_detector`` by rule, and CoreFinder's class of
 a 28 kb sequence with no core and no tailoring gene (``Alkaloid``, the user's ``SSB000082.1``) must not turn it into a predicted alkaloid BGC in the
 JSON, the TSV, the GFF3, the GenBank and every step after BGC Mining.
 

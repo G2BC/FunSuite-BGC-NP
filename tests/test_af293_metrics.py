@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from funsuite_bgc_np.consolidation.evidence_tier import evidence_tier_version
 
 from af293_ground_truth import GroundTruthCluster, load_ground_truth
 from af293_metrics import (
@@ -192,10 +193,12 @@ class TestPredictedCores:
             predicted_cores({"bgcs": [{"consolidated_id": "BGC_001", "scaffold": "S1", "core": None}]})
 
 
-def tool_bgc(names, tools, count, tier):
+def tool_bgc(names, tools, count, tier, types=("rule_hmm", "curated_homology")):
     return {
         "consolidated_id": "BGC_001",
         "consensus_tier": tier,
+        "tier_rule_version": evidence_tier_version(),
+        "tier_basis": {"support_types": list(types), "types": list(types)},
         "tool_predictions": [{"tool_name": name} for name in names],
         "metadata": {"tools": tools, "tool_count": count},
     }
@@ -203,25 +206,30 @@ def tool_bgc(names, tools, count, tier):
 
 class TestDetectorCounts:
     def test_right_when_only_detectors_are_counted(self):
-        bgc_record = tool_bgc(["antiSMASH_8", "FunBGCeX", "CoreFinder"], ["FunBGCeX", "antiSMASH_8"], 2, "Medium")
+        bgc_record = tool_bgc(["antiSMASH_8", "FunBGCeX", "CoreFinder"], ["FunBGCeX", "antiSMASH_8"], 2, "multi_evidence")
         assert detector_count_problems(bgc_record) == []
 
     def test_an_annotator_counted_as_a_detector_is_reported(self):
-        counted = tool_bgc(["antiSMASH_8", "CoreFinder"], ["CoreFinder", "antiSMASH_8"], 2, "Medium")
+        counted = tool_bgc(["antiSMASH_8", "CoreFinder"], ["CoreFinder", "antiSMASH_8"], 2, "multi_evidence")
         problems = detector_count_problems(counted)
         assert any("metadata.tools" in p for p in problems) and any("tool_count" in p for p in problems)
         assert any("annotator" in p and "CoreFinder" in p for p in problems)
-        assert any("consensus_tier" in p for p in problems)  # one detector is Low, not Medium
 
     @pytest.mark.parametrize("annotator", ["CoreFinder", "BiG-SCAPE", "MIBiG", "mibig_blast"])
     def test_every_annotator_is_left_out(self, annotator):
-        assert detector_count_problems(tool_bgc(["antiSMASH_8", annotator], ["antiSMASH_8"], 1, "Low")) == []
+        assert detector_count_problems(tool_bgc(["antiSMASH_8", annotator], ["antiSMASH_8"], 1, "single_evidence", types=("rule_hmm",))) == []
 
     def test_a_wrong_tier_is_reported(self):
-        assert detector_count_problems(tool_bgc(["a", "b", "c", "d"], ["a", "b", "c", "d"], 4, "Medium"))
+        # two types are multi_evidence, whatever the number of tools; a tool-count word is no tier
+        assert detector_count_problems(tool_bgc(["a", "b"], ["a", "b"], 2, "single_evidence"))
+        assert detector_count_problems(tool_bgc(["a", "b"], ["a", "b"], 2, "Medium"))
+        assert detector_count_problems(tool_bgc(["a", "b"], ["a", "b"], 2, "multi_evidence")) == []
+        stale = tool_bgc(["a", "b"], ["a", "b"], 2, "multi_evidence")
+        del stale["tier_basis"], stale["tier_rule_version"]
+        assert any("tier_basis" in p for p in detector_count_problems(stale))
 
     def test_exports_must_equal_the_json(self):
-        bgcs = [tool_bgc(["antiSMASH_8", "FunBGCeX"], ["FunBGCeX", "antiSMASH_8"], 2, "Medium")]
+        bgcs = [tool_bgc(["antiSMASH_8", "FunBGCeX"], ["FunBGCeX", "antiSMASH_8"], 2, "multi_evidence")]
         good_tsv = {"BGC_001": {"tool_count": "2", "tools": "FunBGCeX,antiSMASH_8"}}
         good_gff = {"BGC_001": {"ID": "BGC_001", "tools": "FunBGCeX,antiSMASH_8"}}
         assert export_count_problems(bgcs, good_tsv, good_gff) == []

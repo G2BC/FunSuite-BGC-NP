@@ -17,6 +17,7 @@ import { ROUTE_TONES } from '../components/common/StructureRoute';
 import { BGC_ANNOTATE_COMMAND } from '../utils/annotationRecord';
 import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat';
 import { ROUTE_MEANINGS, ROUTE_WORDS, STRUCTURE_ROUTES } from '../utils/structureRoute';
+import { DETECTOR_TYPE_TOOLS, tierGlossary } from '../utils/evidenceTier';
 
 export const HelpPage: React.FC = () => {
   const [openSection, setOpenSection] = useState<string>('sec1');
@@ -123,7 +124,7 @@ export const HelpPage: React.FC = () => {
           </p>
           <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, consensus tier (High, Medium, Low), or minimum MIBiG homology percentage. There is no Starship filter: linking a BGC to an element needs a second genome, and FunSuite analyses one.
+              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, evidence tier (multi_evidence, single_evidence, anchor_only), or minimum MIBiG homology percentage. There is no Starship filter: linking a BGC to an element needs a second genome, and FunSuite analyses one.
             </li>
             <li>
               <strong className="text-slate-900 dark:text-slate-200">Nearest Candidate Captain:</strong> This column, also in the dashboard&apos;s top hits, gives the distance and side of the closest starfish candidate captain on the BGC&apos;s contig within the report&apos;s distance threshold (1,000 bp by default), and whether that captain is oriented like the BGC&apos;s first gene, the BGC gene nearest the captain: a filled chip marks the one oriented like it, an outlined chip the others. It is a FunSuite heuristic (distance and orientation), not a Starship call. With no captain within the threshold the cell says so, with the number; a dash means no starfish run; hover for the reason.
@@ -230,10 +231,11 @@ export const HelpPage: React.FC = () => {
 
   const GLOSSARY_ITEMS = [
     {
-      term: 'FunSuite Consensus Tiers',
-      badge: 'High / Medium / Low',
+      term: 'FunSuite Evidence Tiers',
+      badge: 'Four words',
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
-      description: 'Agreement tier computed by the FunSuite Consensus Merger (an in-house interval sweep, not an external tool) across all mining tools. High indicates consensus support between antiSMASH and complementary tools (e.g., f-BGM, FunBGCeX).',
+      description: 'How many independent kinds of detector evidence (antiSMASH, FunBGCeX, f-BGM, CASSIS, icsbgc) support the genes of a BGC\'s core, computed by the FunSuite Consensus Merger (an in-house rule, not an external tool). It is not a count of tools, and it says nothing about a curated reference: the curated-match label of BGC Annotate does. The rule and its numbers are provisional until they are calibrated on held-out genomes. A report from before the evidence tiers holds the words High, Medium and Low, a count of tools, and is shown as recorded.',
+      tiers: true,
     },
     {
       term: 'Starship Mobile Element',
@@ -258,7 +260,7 @@ export const HelpPage: React.FC = () => {
       badge: 'Six routes',
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800',
       description:
-        'What the Chemical Structure step does with a cluster, from the core enzymes it finds in it. Only Assembled holds a structure (a SMILES); the other five say why there is none. The BGC Mining consensus tier (High, Medium, Low) is a different thing and keeps its name.',
+        'What the Chemical Structure step does with a cluster, from the core enzymes it finds in it. Only Assembled holds a structure (a SMILES); the other five say why there is none. The BGC Mining evidence tier (multi_evidence, single_evidence, anchor_only) is a different thing and keeps its name.',
       routes: true,
     },
   ];
@@ -340,9 +342,9 @@ export const HelpPage: React.FC = () => {
             <div
               key={idx}
               className={`p-5 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm flex flex-col justify-between ${
-                item.routes ? 'md:col-span-2 lg:col-span-3' : ''
+                item.routes || item.tiers ? 'md:col-span-2 lg:col-span-3' : ''
               }`}
-              data-testid={item.routes ? 'help-structure-routes' : undefined}
+              data-testid={item.routes ? 'help-structure-routes' : item.tiers ? 'help-evidence-tiers' : undefined}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
@@ -362,6 +364,22 @@ export const HelpPage: React.FC = () => {
                           </span>
                         </dt>
                         <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{ROUTE_MEANINGS[route]}.</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {item.tiers && (
+                  <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {tierGlossary().map((row) => (
+                      <div key={row.word} className="space-y-1">
+                        <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{row.word}</dt>
+                        <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{row.meaning}</dd>
+                      </div>
+                    ))}
+                    {(Object.keys(DETECTOR_TYPE_TOOLS) as Array<keyof typeof DETECTOR_TYPE_TOOLS>).map((type) => (
+                      <div key={type} className="space-y-1">
+                        <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{type}</dt>
+                        <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">Detector type: {DETECTOR_TYPE_TOOLS[type]}.</dd>
                       </div>
                     ))}
                   </dl>

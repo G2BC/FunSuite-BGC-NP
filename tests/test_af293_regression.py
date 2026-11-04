@@ -320,7 +320,7 @@ class TestDetectorToolCounts:
         ]
         assert with_corefinder, "no BGC has CoreFinder evidence: consolidate with --run-corefinder (tests/fixtures/af293/README.md)"
 
-    def test_every_bgc_counts_and_lists_detectors_only_and_its_tier_follows(self, run: Af293Run):
+    def test_every_bgc_counts_and_lists_detectors_only_and_its_tier_follows_its_basis(self, run: Af293Run):
         problems = [f"{bgc['consolidated_id']}: {p}" for bgc in run.report["bgcs"] for p in detector_count_problems(bgc)]
         assert not problems, problems[:5]
 
@@ -332,6 +332,35 @@ class TestDetectorToolCounts:
             read_gff3_clusters(consolidated / "fungi_bgc_consolidated.gff3"),
         )
         assert not problems, f"{len(problems)} mismatch(es), e.g. {problems[:3]}; {REEXPORT_HINT}"
+
+
+class TestEvidenceTier:
+    """T443 part (d): a BGC's tier is read from the detector types of its core genes (in-sample, like every Af293 value)."""
+
+    def test_the_61_bgcs_are_the_old_medium_and_low_bgc_for_bgc(self, run: Af293Run):
+        # before part (d): 0 High, 48 Medium, 13 Low (tool count). The 13 are antiSMASH-only or FunBGCeX-only; no BGC is held by an icsbgc anchor or a CASSIS window alone
+        tiers = {}
+        for bgc in run.report["bgcs"]:
+            tiers[bgc["consensus_tier"]] = tiers.get(bgc["consensus_tier"], 0) + 1
+        assert tiers == {"multi_evidence": 48, "single_evidence": 13}, tiers
+        assert run.report["tier_summary"] == {"multi_evidence": 48, "single_evidence": 13, "anchor_only": 0}
+        for bgc in run.report["bgcs"]:
+            assert (len(bgc["metadata"]["tools"]) >= 2) == (bgc["consensus_tier"] == "multi_evidence"), bgc["consolidated_id"]
+
+    def test_every_tier_is_read_from_the_core_and_records_the_rule(self, run: Af293Run):
+        rule = run.report["metadata"]["tier_rule"]
+        for bgc in run.report["bgcs"]:
+            assert bgc["tier_rule_version"] == rule["rule_version"] == "1:m2:aanchor+promoter", bgc["consolidated_id"]
+            assert bgc["tier_basis"]["scope"] == "core" and bgc["tier_basis"]["genes"] == bgc["core"]["gene_count"], bgc["consolidated_id"]
+
+    def test_the_union_over_the_core_the_envelope_and_a_gene_with_two_types_give_the_same_tiers(self, run: Af293Run):
+        # the choice the card left open (union of the types of the core genes, the literal reading) is not decided by this genome
+        for bgc in run.report["bgcs"]:
+            genes = [g["detector_support"] for g in bgc["genes"]]
+            core = [g for g in genes if g["in_core"]]
+            union = lambda gs: {t for g in gs for t in g["tier_types"]}
+            agree = lambda many: "multi_evidence" if many else "single_evidence"
+            assert bgc["consensus_tier"] == agree(len(union(core)) >= 2) == agree(len(union(genes)) >= 2) == agree(any(len(g["tier_types"]) >= 2 for g in core)), bgc["consolidated_id"]
 
 
 class TestCoordinates:

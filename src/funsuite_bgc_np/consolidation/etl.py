@@ -34,6 +34,7 @@ from ..reporting import PipelineReporter, TimeLimit
 from ..results_layout import FOLDERS, TOOLS_DIR, ResultsLayout, write_input_record, write_path
 from .core_extent import core_extent_metadata
 from .detector_support import gene_support_metadata
+from .evidence_tier import evidence_tier_metadata, tier_summary
 from ..step_status import mining_status
 from .genome_io import (
     CLUSTERS_DIR,
@@ -76,6 +77,7 @@ from .models import (
     BGC_CURATED_GFF3_FIELDS,
     CAPTAIN_EXPORT_FIELDS,
     CORE_EXPORT_FIELDS,
+    TIER_EXPORT_FIELDS,
     COREFINDER_WHOLE_SEQUENCE_SCOPE,
     COREFINDER_WINDOW_SCOPE,
     BigscapeMetadata,
@@ -90,6 +92,7 @@ from .models import (
     bgc_annotation_export_facts,
     captain_export_facts,
     core_export_facts,
+    tier_export_facts,
     detector_tool_names,
     gene_annotation_export_facts,
     gene_annotation_note,
@@ -483,6 +486,10 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
     when it has those too, so the annotated TSV is still the consolidated one with the summary's columns appended; a report
     without a core (written before part (b)) writes the same bytes as before.
 
+    A report whose BGCs record a tier basis (T443 part d) has ``TIER_EXPORT_FIELDS`` after the core's: the detector types the tier counted and the
+    tier rule's version (``consensus_tier`` is the column it always was, with the words ``multi_evidence``, ``single_evidence``, ``anchor_only`` or
+    ``no_detector``); a report written before part (d) writes the same bytes as before.
+
     A report whose MIBiG top hits record a ``known_cluster`` status (T479 judged them; T503, board decision 61) has one more column,
     ``mibig_known_cluster``, after the core's: ``curated_match`` when the hit in ``top_mibig_hit`` may name the BGC, ``weak_similarity``
     when it is kept as evidence only (it names nothing), empty for a BGC with no hit. ``top_mibig_hit`` itself still names the best hit
@@ -516,6 +523,9 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
     with_core = any(b.core is not None for b in report.bgcs)
     if with_core:
         headers.extend(CORE_EXPORT_FIELDS)
+    with_tier = any(b.tier_basis is not None for b in report.bgcs)
+    if with_tier:
+        headers.extend(TIER_EXPORT_FIELDS)
     with_known = any(hit_known_cluster(b.mibig_top_hit) for b in report.bgcs)
     if with_known:
         headers.append(KNOWN_CLUSTER_EXPORT_FIELD)
@@ -542,6 +552,7 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
             captain = captain_export_facts(b.mobilome.nearest_captain)
             annotation = bgc_annotation_export_facts(b.annotation)
             core_facts = core_export_facts(b.core)
+            tier_facts = tier_export_facts(b.tier_basis, b.tier_rule_version)
             writer.writerow(
                 [
                     b.consolidated_id,
@@ -563,6 +574,7 @@ def write_consolidated_tsv(report: ConsolidatedSampleReport, output_file: Path) 
                     funbgcs_desc,
                     *(captain.get(name, "") for name in CAPTAIN_EXPORT_FIELDS),
                     *((core_facts.get(name, "") for name in CORE_EXPORT_FIELDS) if with_core else ()),
+                    *((tier_facts.get(name, "") for name in TIER_EXPORT_FIELDS) if with_tier else ()),
                     *((hit_known_cluster(b.mibig_top_hit) or "",) if with_known else ()),
                     *((annotation.get(name, "") for name in BGC_ANNOTATION_EXPORT_FIELDS) if annotated else ()),
                 ]
@@ -1122,10 +1134,9 @@ class ConsolidationEngine:
         tools_detected = [*tools_detected, *sorted(annotated_by)]
 
         # 4. Summary metrics
-        tier_counts = {"High": 0, "Medium": 0, "Low": 0}
+        tier_counts = tier_summary(bgc.consensus_tier for bgc in consolidated)
         class_counts: dict[str, int] = {}
         for bgc in consolidated:
-            tier_counts[bgc.consensus_tier] = tier_counts.get(bgc.consensus_tier, 0) + 1
             class_counts[bgc.consensus_class] = class_counts.get(bgc.consensus_class, 0) + 1
 
         primary_assembly_id = next(iter(assembly_recs.keys())) if assembly_recs else sample_name
@@ -1186,6 +1197,8 @@ class ConsolidationEngine:
         report.metadata["gene_support"] = gene_support_metadata(candidates).model_dump(mode="json")
         # The rule every BGC's core extent followed, with the two numbers it ran with (T443 b)
         report.metadata["core_extent"] = core_extent_metadata().model_dump(mode="json")
+        # The rule every BGC's evidence tier followed, with the numbers it ran with (T443 part d)
+        report.metadata["tier_rule"] = evidence_tier_metadata().model_dump(mode="json")
         if whole_record is not None:  # the rule of a Step 0 input and what it did (T589); absent for an input that did not come from Step 0
             report.metadata["whole_starship_bgc"] = whole_record
         if step_0:  # the f-BGM calls of a Step 0 input kept as evidence (T641); absent for an input that did not come from Step 0
@@ -1223,10 +1236,9 @@ class ConsolidationEngine:
                 stages=stages,
                 sequence_scope=step_0,
             )
-            tier_counts = {"High": 0, "Medium": 0, "Low": 0}
+            tier_counts = tier_summary(bgc.consensus_tier for bgc in report.bgcs)
             class_counts = {}
             for bgc in report.bgcs:
-                tier_counts[bgc.consensus_tier] = tier_counts.get(bgc.consensus_tier, 0) + 1
                 class_counts[bgc.consensus_class] = class_counts.get(bgc.consensus_class, 0) + 1
             report.tier_summary = tier_counts
             report.class_summary = class_counts
@@ -1264,8 +1276,10 @@ class ConsolidationEngine:
 
         if reporter:
             reporter.progress(
-                f"Consolidated {len(consolidated)} consensus BGC(s) ({tier_counts['High']} High, "
-                f"{tier_counts['Medium']} Medium, {tier_counts['Low']} Low) in {target_out}",
+                f"Consolidated {len(consolidated)} consensus BGC(s) ({tier_counts['multi_evidence']} multi_evidence, "
+                f"{tier_counts['single_evidence']} single_evidence, {tier_counts['anchor_only']} anchor_only"
+                + (f", {tier_counts['no_detector']} no_detector" if tier_counts.get("no_detector") else "")
+                + f") in {target_out}",
                 log_file=log_file,
             )
 

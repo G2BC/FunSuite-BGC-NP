@@ -8,6 +8,7 @@ import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { formatBp } from '../../utils/coordinateMath';
 import { starfishRan, starfishRunState } from '../../utils/toolStates';
 import { captainWords } from '../../utils/captainOrientation';
+import { tierRank } from '../../utils/evidenceTier';
 import { KnownClusterCell } from '../common/KnownClusterCell';
 import { useBgcData } from '../../context/BgcDataContext';
 
@@ -22,12 +23,11 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
   // The captain column is drawn when starfish ran (T431); otherwise the Dashboard's statement of the mining tools names it.
   const showCaptain = starfishRan(starfishRunState(report));
 
-  // Sort prioritized: consensus tier, then length
+  // Sort prioritized: evidence tier (more detector types first), then length
   const topHits = [...allBgcs]
     .sort((a, b) => {
-      const tierRank: Record<string, number> = { High: 3, Medium: 2, Low: 1 };
-      const aRank = tierRank[a.consensus_tier || 'Low'] || 0;
-      const bRank = tierRank[b.consensus_tier || 'Low'] || 0;
+      const aRank = tierRank(a);
+      const bRank = tierRank(b);
       if (bRank !== aRank) return bRank - aRank;
       return (b.max_end - b.max_start) - (a.max_end - a.max_start);
     })
