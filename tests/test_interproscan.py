@@ -1293,7 +1293,7 @@ def test_interproscan_is_a_setup_step_that_smips_requires(capsys: pytest.Capture
     # Nextflow comes from funsuite-smips; SignalP 6 is installed first when both are selected; no Snakemake rule env since
     # decision 41 (T316): the bgc_annotate rule runs InterProScan from the root env
     # and, only for a native install (T656: no containers, Linux x86_64), the member-tool environment
-    assert step.helpers == ("smips", "interproscan_native") and step.rule_envs == () and step.after == ("signalp6", "phobius")
+    assert step.helpers == ("smips", "interproscan_native", "interproscan_deeptmhmm2") and step.rule_envs == () and step.after == ("signalp6", "phobius")
     assert SETUP_STEP_BY_TOOL["signalp6"].helpers == ("interproscan_signalp",)
     assert SETUP_STEP_BY_TOOL["phobius"].helpers == () and SETUP_STEP_BY_TOOL["phobius"].env is None  # T306: no env of its own
     assert not step.licensed and step.env is None

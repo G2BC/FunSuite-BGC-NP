@@ -431,15 +431,15 @@ def _mibig_references_installed(request: pytest.FixtureRequest, monkeypatch: pyt
 
 @pytest.fixture(autouse=True)
 def _no_host_container_engine_facts(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """What the host's container engine says of itself (T482: its memory, its architecture, the platform of an image) is not
-    read by a unit test: a developer's Docker Desktop (7.75 GiB here, an arm64 VM running amd64 images emulated) would change
+    """What the host's container engine says of itself (T482: its memory, its architecture, the platform of an image) and what a native run reads
+    of the host (T657: its memory) is not read by a unit test: a developer's Docker Desktop (7.75 GiB here, an arm64 VM running amd64 images emulated) would change
     the run records and the memory pre-flight of every test that reaches ``interproscan.run_interproscan_on_proteins`` or
     ``check_interproscan``, and each probe is a ``docker`` call. Each answers "not reported" (``None``) unless the test sets
     the one it is about (``monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", ...)``). Integration tests
     keep the host's."""
     if request.node.get_closest_marker("integration") is not None:
         return
-    for probe in ("engine_memory_bytes", "engine_architecture"):
+    for probe in ("engine_memory_bytes", "engine_architecture", "host_memory"):  # host_memory: the native route's counterpart (T657)
         monkeypatch.setattr(f"funsuite_bgc_np.interproscan.{probe}", lambda *args, **kwargs: None)
     monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda *args, **kwargs: None)
 

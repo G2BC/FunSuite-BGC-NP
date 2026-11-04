@@ -19,8 +19,8 @@
 # - what the images apt-installed: zip and unzip (the smart image), procps (Nextflow's `ps`), libdw1 and libgomp1 (the cdd image: RpsbProc links them: elfutils, libgomp).
 # - make and gcc 13 build ncoils 2.2.1 with its own Makefile exactly as the ncoils image does (Ubuntu 24.04's gcc is 13: gcc 14 and later refuse the
 #   implicit function declarations of its sources); setuptools, wheel and pip install idrpred 1.0.3 without build isolation.
-# - not here: DeepTMHMM2 (card T657), Phobius (licensed, card T306), TMbed and InterPro-N (not offered), esl-translate (nucleotide input only). The SignalP 6 runtime
-#   is interproscan_signalp.yaml.
+# - not here: DeepTMHMM2 (its own environment, interproscan_deeptmhmm2.yaml, card T657), Phobius (licensed, card T306), TMbed and InterPro-N (not offered),
+#   esl-translate (nucleotide input only). The SignalP 6 runtime is interproscan_signalp.yaml.
 name: funsuite-interproscan-native
 channels:
   - conda-forge

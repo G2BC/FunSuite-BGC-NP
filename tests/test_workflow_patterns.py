@@ -540,6 +540,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "minimap2.yaml": set(),  # helper env of minimap2 2.31 and GenomeTools 1.6.6, run as their own processes by Step 0's host-model step (T564)
     "interproscan_native.yaml": set(),  # helper env of the member tools of InterProScan 6.0.3.0 run WITHOUT containers, Linux x86_64 (T656)
     "interproscan_signalp.yaml": set(),  # helper env of SignalP 6's runtime for that native install (T656)
+    "interproscan_deeptmhmm2.yaml": set(),  # helper env of DeepTMHMM2's runtime for that native install (T657)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -627,6 +628,7 @@ HELPER_ENVS = {
     "evm.yaml",
     "interproscan_native.yaml",
     "interproscan_signalp.yaml",
+    "interproscan_deeptmhmm2.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",

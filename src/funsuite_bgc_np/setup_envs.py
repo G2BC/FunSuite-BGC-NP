@@ -77,6 +77,9 @@ from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .interproscan_native import (
+    DEEPTMHMM2_ENV_FILE,
+    DEEPTMHMM2_ENV_NAME,
+    DEEPTMHMM2_ENV_VAR,
     NATIVE_ENV_FILE,
     NATIVE_ENV_NAME,
     NATIVE_ENV_VAR,
@@ -419,6 +422,17 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         SIGNALP_ENV_NAME,
         carries_funsuite=False,
         variable=SIGNALP_ENV_VAR,
+        native_only=True,
+    ),
+    # The runtime of DeepTMHMM2 for the native install (T657): torch 2.10.0 (conda-forge's CPU build), numpy, pandas, Biopython, Lightning and the rest the image
+    # interpro/deeptmhmm2:0.1.0-ffccb76 holds, from conda-forge; fair-esm 2.0.0, the package at its pinned commit, its checkpoints and ESM-2 650M by the post-deploy
+    # script, each pinned by size and sha256, and a `dtm2` launcher. DeepTMHMM2 is free for academic use, not a licensed tool: created for every native install.
+    CondaEnvSpec(
+        "interproscan_deeptmhmm2",
+        DEEPTMHMM2_ENV_FILE,
+        DEEPTMHMM2_ENV_NAME,
+        carries_funsuite=False,
+        variable=DEEPTMHMM2_ENV_VAR,
         native_only=True,
     ),
     # The runtime of the user's own DeepLoc 2.1 copy (T293, decision 40): torch 2.5.1, fair-esm 2.0.0 and
