@@ -1,6 +1,6 @@
 # T288 · LATER: self-resistance targets with FunARTS
 
-**Status:** todo (later: opens only on the user's go)
+**Status:** superseded (decision 79, 2026-11-04: T689 decided not to wrap FunARTS. Its known-resistance criterion is bacterial Resfams, which antiSMASH 8 already runs, its image is 6.57 GB amd64-only with an antiSMASH 6.1.1 pin, and its bundle has no versioned URL; the useful criterion, the duplicated core gene, is built natively by T691 and T692, and P6 no longer names FunARTS)
 
 **Feature:** BGC Annotate (Step 2)
 

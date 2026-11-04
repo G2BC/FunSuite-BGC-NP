@@ -1,0 +1,48 @@
+metric	value	note
+phibase_release	PHI-base 4.19 (2026-02-27 CSV; GitHub tag PHIbase_release_v4.19, 2026-03-05)	CC-BY-4.0 per repo licence field
+interactions_total	24123	
+unique_protein_ids_total	10968	
+pathogen_species_total	348	
+interactions_Bacteria	12083	
+interactions_Pezizomycotina	8523	
+interactions_Fungi-other	2512	
+interactions_Oomycete	432	
+interactions_Other/Eukaryota	409	
+interactions_Other	135	
+interactions_NA	29	
+pezizomycotina_unique_proteins	4447	
+pezizomycotina_species	126	
+effector_labelled_interactions_total	3458	
+effector_labelled_unique_proteins_total	979	
+effector_labelled_pezizo_interactions	611	
+effector_labelled_pezizo_unique_proteins	151	
+effector_labelled_pezizo_species	33	
+fungal_animal_host_interactions	2473	
+fungal_animal_host_unique_proteins	1345	
+fungal_animal_host_effector_labelled	2	
+pezizomycotina_plant_host_interactions	7534	
+pezizomycotina_animal_host_interactions	830	
+pezizo_mammal_host_interactions	372	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_host_proteins	258	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_host_species	13	PHI-base 4.19, computed 2026-11-04
+pezizo_invertebrate_host_interactions	457	PHI-base 4.19, computed 2026-11-04
+all_fungi_mammal_host_interactions	1769	PHI-base 4.19, computed 2026-11-04
+all_fungi_mammal_host_proteins	982	PHI-base 4.19, computed 2026-11-04
+A_fumigatus_interactions	475	PHI-base 4.19, computed 2026-11-04
+A_fumigatus_proteins	276	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_reduced_virulence_interactions	210	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_reduced_virulence_distinct_proteins	157	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_unaffected_pathogenicity_interactions	97	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_unaffected_pathogenicity_distinct_proteins	78	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_loss_of_pathogenicity_interactions	36	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_loss_of_pathogenicity_distinct_proteins	32	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_increased_virulence_(hypervirulence)_interactions	26	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_increased_virulence_(hypervirulence)_distinct_proteins	21	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_chemistry_target_resistance_to_chemical_interactions	2	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_chemistry_target_resistance_to_chemical_distinct_proteins	2	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_lethal_interactions	1	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_lethal_distinct_proteins	1	PHI-base 4.19, computed 2026-11-04
+pezizo_mammal_redvir_plus_losspath_proteins	182	distinct proteins, PHI-base 4.19
+A_fumigatus_mammal_host_interactions	301	PHI-base 4.19
+A_fumigatus_mammal_host_distinct_proteins	208	PHI-base 4.19
+A_fumigatus_mammal_unaffected_pathogenicity_proteins	67	tested negatives, distinct proteins
