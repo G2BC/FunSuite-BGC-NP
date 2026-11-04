@@ -42,6 +42,19 @@ def test_reporter_captures_tool_output_in_a_structured_log(tmp_path: Path) -> No
     assert reporter.initialization_log.is_file()
 
 
+def test_a_tool_name_too_long_for_a_file_name_is_cut(tmp_path: Path) -> None:
+    """BGC Annotate's label lists every annotator it runs: 18 names made the log file's name 258 characters, past the 255 bytes a file system allows (T692; the cut is T680's, `LOG_NAME_MAX_CHARS`)."""
+    names = ["antismash_harvest", "interproscan_ingest", "context_ingest", "reference_homology", "eggnog_mapper", "kofamscan", "dbcan", "merops", "tcdb", "localization",
+             "transcription_factors", "catalytic_integrity", "p450", "ec_predictor_hitec", "contp", "self_resistance", "curated_match", "another_annotator_of_the_future"]  # fmt: skip
+    reporter = PipelineReporter(tmp_path)
+    log = reporter.start_tool("bgc_annotate", 1, 1, f"Annotation runner ({', '.join(names)})")
+    assert len(log.name.encode("utf-8")) <= 255 and log.is_file() and log.name.startswith("tool_01_annotation_runner_antismash_harvest_")
+    assert log.name.endswith(".log") and not log.name.endswith("_.log")  # the cut leaves no dangling underscore; the tool number keeps two cut names apart
+    assert reporter.start_tool("bgc_annotate", 3, 1, f"Annotation runner ({', '.join(names)})") .name.replace("tool_03", "tool_01") == log.name  # the same name is cut the same way
+    short = reporter.start_tool("bgc_annotate", 4, 1, "Annotation runner (context_ingest)")
+    assert short.name == "tool_04_annotation_runner_context_ingest.log"  # a name that fits is as it always was
+
+
 def test_reporter_progress_and_initialization_separation(
     tmp_path: Path, capsys
 ) -> None:

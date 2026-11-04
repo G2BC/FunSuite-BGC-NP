@@ -112,7 +112,11 @@ containers:
 # rule, provisional); it never sets a level; it needs no BGC Mining tool, the env, the files and ESM-2 650M `funsuite setup --tools contp`
 # installs; `bgc_annotate.contp.enabled: false` below turns it off) and `curated_match` (T600, board decision 68: what a BGC's match to a curated reference may claim, S1 `same_cluster`
 # to S4 `weak`, one consolidated record per locus of MIBiG 5.0rc1 and FunBGCs, from the BGC rows of `reference_homology` and `context_ingest` and the tables
-# `funsuite setup --tools curated_bgc` installs; it runs no tool and has no switch: name the annotators here to leave it out); card T279 adds reconciliation. The opt-in `cupp` (T339:
+# `funsuite setup --tools curated_bgc` installs; it runs no tool and has no switch: name the annotators here to leave it out), `self_resistance` (T692, board decision 79, the resistance submodule's R2: the
+# two-allele duplicated-core-gene test; HMMER 3.4 through pyhmmer searches the WHOLE proteome of the consolidated GenBank with the profiles and the score cutoffs of the BUSCO odb12.2 dataset of the sample's
+# lineage, and a gene of a BGC with a further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); it flags
+# the cluster and never sets a role; a Step 0 single sequence is `not_assessable`; it needs no BGC Mining tool, the datasets `funsuite setup --tools busco_lineages` installs and the NCBI taxonomy;
+# it has no switch: name the annotators here to leave it out); card T279 adds reconciliation. The opt-in `cupp` (T339:
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
 # numbers of each annotation it marks significant) is not listed: `bgc_annotate.cupp.enabled` below adds it
 # (or name it here); it needs the files `funsuite setup --tools cupp` installs and about 11 GB of memory.
@@ -156,6 +160,7 @@ tools:
     - "p450"
     - "ec_predictor_hitec"
     - "contp"
+    - "self_resistance"
     - "curated_match"
   chemical_structure:
     - "chemical_structure"

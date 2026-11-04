@@ -254,6 +254,7 @@ export const ANNOTATORS: readonly string[] = [
   'p450',
   'ec_predictor_hitec',
   'contp',
+  'self_resistance',
   'curated_match',
 ];
 

@@ -1286,6 +1286,7 @@ def run_bgc_annotate(
         bgcs=scope.bgcs,
         step_dir=output_dir,
         sample_taxon=scope.sample_taxon,
+        input_from_step=scope.input_from_step,
     )
     order = {name: index for index, name in enumerate(vocabulary().annotators)}
     # The runs the annotators of this step run made for the ones after them (T316), by name, and the rows of the ones a

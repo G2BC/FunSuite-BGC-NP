@@ -435,8 +435,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `starship_cargo_position` | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** Where a gene that is not starfish machinery lies in the Starship element it is on (element id, family, position to the captain, distances to the boundaries, assembly accession): a position, E5, informs no level and no role |
 | `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** A consolidated BGC that overlaps a starfish element (element id and family, containment, distances to the boundaries): a position and never a detection, E5 |
 | `bacterial_amr_model_hit` | T267 | imported_tool_output | **Declared in 1.24.0 (T689); owned by T690, written by `antismash_harvest`.** A match to one of the 123 bacterial clinical-AMR Resfams profiles as antiSMASH's `resistance` gene function records it (R1): E5, a resemblance to a bacterial determinant that informs no level and sets no role (§33) |
-| `self_resistance_candidate` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` when T692 builds it.** R2: a BGC gene that matches a BUSCO model of the lineage dataset and has at least one further copy outside every BGC in the same assembly (the two-allele duplicated-core-gene test): E3, flags the cluster and never sets a role |
-| `bgc_colocation` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` when T692 builds it.** A conserved single-copy BUSCO gene inside a BGC with no second allele, kept apart from a candidate: E4, recorded and never a candidate, never a role |
+| `self_resistance_candidate` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` (T692, §33.7).** R2: a BGC gene that matches a BUSCO model of the lineage dataset and has at least one further copy outside every BGC in the same assembly (the two-allele duplicated-core-gene test): E3, flags the cluster and never sets a role |
+| `bgc_colocation` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` (T692, §33.7).** A conserved single-copy BUSCO gene inside a BGC with no second allele outside every BGC, kept apart from a candidate: E4, recorded and never a candidate, never a role |
 
 Dropped from the pack: `starship_machinery` / `starship_context` element calls (decision 36), `bgc_mac_class_scores` (BGC-MAC
 stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `transit_peptide` (no standalone transit-peptide tool has a card;
@@ -1207,7 +1207,7 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 | `virulence_families` | T680 | **Declared, not built yet; T680 builds it.** Curated effector- and virulence-associated Pfam / InterPro / MEROPS families read from the `domain` and `peptidase_family` rows the pipeline already writes: a `virulence_family` row; no new scan (§32) |
 | `effector_predict` | T682 | **Declared, not built yet; T682 builds it.** EffectorP 3.0, default but host-gated (`host_context` plant or both), E4 at most: an `effector_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
 | `funvfpred` | T683 | **Declared, not built yet; T683 builds it.** FunVFPred, default but host-gated (`host_context` animal or both), E5 until locally calibrated: a `virulence_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
-| `self_resistance` | T692 | **Declared, not built yet; T692 builds it.** The two-allele duplicated-core-gene test with HMMER 3.4 and a BUSCO odb12 class-level lineage dataset (setup asset T691) over the whole proteome: `self_resistance_candidate` (E3) and `bgc_colocation` (E4) rows; not assessable on a single-sequence input (§33) |
+| `self_resistance` | T692 | the two-allele duplicated-core-gene test (R2 of T689), `bgc_annotate/self_resistance.py`, default, no switch: HMMER 3.4 (pyhmmer, in process) with the profiles and the per-marker score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (setup asset T691, `funsuite setup --tools busco_lineages`; the dataset is chosen from the NCBI taxonomy, class-level or the Ascomycota fallback, recorded) against the WHOLE proteome of the assembly, read from the consolidated GenBank; a gene of a BGC with at least one further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); both flag the cluster and set no role, level or class; a Step 0 single sequence is `not_assessable: single_sequence_input` (§33.7) |
 | `curated_match` | T600 | the curated-match decision S1 to S4 (`bgc_annotate/curated_match.py`, §31): from the BGC rows of `reference_homology` (the MIBiG 5.0rc1 and FunBGCs entry rows) and `context_ingest` (the KnownClusterBlast hits) and the curated tables of `funsuite setup --tools curated_bgc`, one consolidated record per locus with a label of what the match may claim; runs no tool, searches no protein, derived on every run and never cached; no switch |
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
@@ -6475,7 +6475,7 @@ the same reference strain), never a virulence claim. The wording of an absence (
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 
-**Status: only the foundation is built.** T689 declared the vocabulary and rewrote P6; no resistance annotator, setup asset or block exists yet (§33.5).
+**Status: the foundation (T689), the BUSCO datasets (T691) and the `self_resistance` annotator (T692, §33.7) are built.** The antiSMASH Resfams record (T690), the curated target panel (T693), the BGC-level block with P6 in reconciliation and the exports (T694), the web (T695) and the calibration (T696) are not (§33.5).
 
 ### 33.1 Three claims, kept apart (T689 D1 = A)
 
@@ -6511,8 +6511,8 @@ role.
 | Annotator | Card | Feature type | Scope | Evidence class | Level rule |
 |---|---|---|---|---|---|
 | `antismash_harvest` (T267) | T690 | `bacterial_amr_model_hit` | gene | imported_tool_output | E5, never informs a level, sets no role; worded "matches bacterial AMR profile `<name>`", never "resistance gene" |
-| `self_resistance` (default) | T692 | `self_resistance_candidate` | gene | genomic_context | E3, never sets a role |
-| `self_resistance` (default) | T692 | `bgc_colocation` | gene | genomic_context | E4, recorded, never a candidate |
+| `self_resistance` (default, built by T692) | T692 | `self_resistance_candidate` | gene | genomic_context | E3, never sets a role |
+| `self_resistance` (default, built by T692) | T692 | `bgc_colocation` | gene | genomic_context | E4, recorded, never a candidate |
 
 `resistance_candidate` (T288, FunARTS, `annotator: null`) is **retired** by T689: no annotator ever wrote one, so no report holds a row; the two new
 types replace it. The entry stays, retired, so its card is not lost; because it never had an annotator the contract could not validate a row of it (`check_feature_type` needs an emitter that names the annotator), so no report holds one and none needs to still load.
@@ -6523,8 +6523,8 @@ types replace it. The entry stays, retired, so its card is not lost; because it 
 |---|---|---|
 | T689 | decision, P6, vocabulary 1.24.0 (with T677), §9.1 and this section | **built** |
 | T690 | antiSMASH's Resfams `resistance` call recorded as `bacterial_amr_model_hit` at E5 | not built |
-| T691 | BUSCO odb12.2 class-level lineage datasets pinned at setup | not built |
-| T692 | the `self_resistance` annotator, the two-allele test | not built |
+| T691 | BUSCO odb12.2 class-level lineage datasets pinned at setup | **built** (`busco_lineages.py`, `funsuite setup --tools busco_lineages`) |
+| T692 | the `self_resistance` annotator, the two-allele test | **built** (§33.7) |
 | T693 | the curated fungal self-resistance target panel (the interpretation layer) | not built |
 | T694 | P6 in reconciliation, the BGC resistance-candidate block, the contract, the exports | not built |
 | T695 | web: self-resistance and clinical resistance told apart | not built |
@@ -6536,6 +6536,92 @@ types replace it. The entry stays, retired, so its card is not lost; because it 
 No HGT / phylogenetic-incongruence criterion (FunARTS does not implement it; in Pezizomycotina, and especially in Starship-bearing genomes, incongruence
 indicates mobility rather than resistance; it would add RAxML, MAFFT, trimAl, ASTRAL and RANGER-DTL for a signal with no fungal validation), and no
 domain-of-unknown-function mode (FunARTS's 369 MB of models producing candidates with no resistance evidence of any kind): T692 records both as decided.
+
+### 33.7 The `self_resistance` annotator: the two-allele duplicated-core-gene test (T692)
+
+`bgc_annotate/self_resistance.py`; default, no switch (`--annotators` / `tools.bgc_annotate` can leave it out); tools verified by the pre-flight: `busco_lineages` (pyhmmer
+at HMMER 3.4's version, the manifest and the datasets of T691) and `taxdump` (the NCBI taxonomy that chooses the dataset). **No helper environment, adapter or Snakemake rule of its
+own** (T691 chose pyhmmer in the root environment, where the `bgc_annotate` rule runs): the card's `workflow/envs/self_resistance.yaml` and `workflow/scripts/adapters/self_resistance.py`
+are not made, and a test says so.
+
+**What it claims.** R2 of T689: a gene of a consolidated BGC that matches a conserved single-copy BUSCO marker of the sample's lineage at or above that marker's own score cutoff,
+**plus at least one further copy of the same marker outside every BGC of the same assembly** (the two-allele formulation of Jenkinson 2023, restated by FRIGG, §9.1). It is **not a
+reimplementation of a wrapped tool's algorithm**: it is HMMER plus copy counting plus an interval test, so every row carries `method` `funsuite-heuristic:two-allele-core-duplication`.
+A row **flags the cluster**: it sets no role, level, class or flag of the gene (both types are in `never_informs_level`, a test compares the genes' roles, levels, integrity, flags,
+conflicts and summaries of a run with and without the rows), and the words of any view that shows one say "conserved single-copy marker", never "essential" (`busco_lineages.py`:
+a BUSCO marker is a proxy for essentiality; experimental essentiality is the curated panel of T693).
+
+| Row | When | Level |
+| :--- | :--- | :--- |
+| `self_resistance_candidate` | the gene is in a BGC, matches a marker at or above its score cutoff, and the assembly holds at least `min_outside_copies` (1) further counted copy of the marker outside every BGC | E3 |
+| `bgc_colocation` | the gene is in a BGC and matches a marker at or above its cutoff, and no counted copy lies outside every BGC (the genome count is in the row: 1 for a single-copy gene, more when every copy lies inside BGCs) | E4 |
+
+**How BUSCO's own cutoffs are applied (read from the source, BUSCO 6.1.0, `src/busco/busco_tools/hmmer.py`, GitLab `ezlab/busco` at commit `2494e27634eb96a57178cedd60fbafd9f274b36a`, 2026-06-05;
+the file at tag `6.1.0` and the head of the repository are the same bytes, sha256 `aaa518ae...`).** BUSCO (MIT) runs `hmmsearch --domtblout <out> --cpu 1 <marker>.hmm <proteins>` once per marker with
+HMMER's own defaults (no `-E`, no `--cut_*`: E 10, domE 10, incE 0.01, incdomE 0.01) and reads, for each target, the full-sequence bit score (column 8), the protein length (`tlen`) and the
+profile length (`qlen`). Then: (1) `parse_hmmer_output`: a target scoring **below** the marker's `scores_cutoff` is discarded, so a hit counts at or above it; (2) `_sort_matches`, for a dataset with a
+`lengths_cutoff` file (odb12.2: a median and a *scaled MAD*, not a mean and a standard deviation), with `size = tlen`: `margin = min(25, 2 * smad)`, `lower = min(0.9 * median, median - margin, 0.8 * qlen)`,
+`upper = 1.5 * median`; `lower <= size <= upper` is a *complete* match, `size > upper` a *very large* one, anything shorter a *fragmented* one; (3) `_remove_duplicates`: a gene that matches several markers is kept
+for one, the marker of the best class (complete, very large, fragmented) and, within a class, the highest score; (4) `consolidate_busco_lists`: complete and very large matches are the copies BUSCO counts, a
+fragmented match is listed apart and is no duplicate; (5) `_remove_low_scoring_matches`: a match scoring under 85 % of the best match of its marker is dropped. **The annotator applies (1) to (4) exactly
+(`pyhmmer.hmmsearch` with HMMER's defaults over `DigitalSequenceBlock`s, the same full-sequence score, the same `tlen` / `qlen`, `count_fragmented_matches` False) and not (5)**, because (5) keeps a distant
+paralog from being called a duplicate and a diverged second allele is what this test looks for: each copy's `score_fraction_of_top` is recorded so that T696 can measure what (5) would change. The
+fragmented-match rule means a gene model split in two, outside a BGC, is not a second allele; the number of fragmented matches of the marker is recorded (`fragmented_matches`).
+
+**The whole proteome.** BGC Annotate's scope is the genes of the BGCs (plus, with Step 0, every gene Step 0 kept), but the out-of-cluster allele is the point, so the annotator reads **every protein of the
+assembly** from `consolidated/fungi_bgc_consolidated.gbk`, which BGC Mining writes beside its report as the complete assembly the consolidation read (the input's records and gene models cut to their
+identity, `/translation` kept; `ConsolidatedSampleReport` has no copy of the input path to read back, and a layout-1 tree has no `input_record.json`). The reading follows the scope's rules (`runner._read_translations`):
+a `/translation` as written, one derived from the sequence when the CDS has none, none for a pseudogene or for a translation with an internal stop; **the first CDS of a locus tag is the protein** (a BGC gene is
+the CDS at its recorded coordinates), so alternative isoforms of one gene are never copies of each other. The proteome's size, its left-out proteins by reason and its source are in the tool run
+(`command`, `inputs`) and in `metadata.annotator_summaries.self_resistance.proteome`. The search is one pass of `hmmsearch` of every profile of the dataset (3,424 to 4,064 for the class sets, 2,557 for Ascomycota)
+over the proteome. **Measured** (pyhmmer 0.12.3, 3 CPUs, an Apple-silicon laptop, the Eurotiomycetes dataset of 3,424 profiles, 2026-11-04): chromosome 6 of Af293 (1,248 proteins, 9 BGCs) 16.2 s of search and
+17.1 s in all, peak 1.7 GB; the whole Af293 genome (9,823 proteins in 8 sequences, 53 BGCs) 155.7 s of search, 158.4 s in all, peak 3.4 GB (reading the proteome 0.6 s; the profiles are 813 MB of text, 3.9 s to read);
+a second run is served from the cache in 1.9 s, and a changed constant re-reads the kept hits in 1.9 s with no search (`proteome.tsv` 1.2 MB and `hmmsearch_hits.tsv` 0.3 MB are the kept files).
+
+**The sample's lineage.** The sample's taxon is the consolidated report's (`tax_id`, else `organism` and `strain`), resolved by the pinned NCBI taxonomy (`taxon_relation.TaxonResolver.sample`, the resolver
+`reference_homology` uses); `busco_lineages.select_lineage_for_taxid` walks its lineage from the taxon upwards and the first ancestor with an installed dataset decides (Eurotiomycetes, Sordariomycetes,
+Dothideomycetes, Leotiomycetes or the Ascomycota fallback). A fallback (`fallback_class_has_no_set`, `fallback_outside_ascomycota`, `fallback_lineage_not_resolved`) is **never an error** and is **recorded**: in
+`metadata.annotator_summaries.self_resistance.lineage` (`status`, `reason`, `fallback`, `in_ascomycota`, `sample_taxon`) and in every row (`lineage_status`, `lineage_fallback`).
+
+**A sample with no consolidated BGC** has no gene to test: nothing is read (not the dataset, the taxonomy or the GenBank, which such a sample may lack), the tool run is `done` with no row and the summary says `nothing_to_assess`.
+
+**A Step 0 single-sequence input is not assessable (T689 D5 = A).** When `metadata.input_from_step` of the consolidated report is `gene_prediction` the second allele is not in the input: nothing is searched
+(no dataset, taxonomy or proteome is read), no row is written, the tool run is `not_requested` with the reason `not_assessable: single_sequence_input: the input is a single Gene Prediction (Step 0) sequence, so the
+second allele of a conserved gene is not in it: the two-allele test is undefined for it, not negative ...`, and the annotator summary says `status: not_assessable`. **Undefined is not negative**: no view may word it as
+"no self-resistance candidate". Card T698 plans the test against the host assembly.
+
+**Decided exclusions (T692 items 7 and 8, T689 evidence 5).** No horizontal-gene-transfer or phylogenetic-incongruence criterion (FunARTS does not implement one; in Pezizomycotina, and especially in Starship-bearing
+genomes, incongruence indicates mobility rather than resistance; it would add RAxML, MAFFT, trimAl, ASTRAL and RANGER-DTL to the dependency surface for a signal with no fungal validation) and no
+domain-of-unknown-function mode (FunARTS's 369 MB of models that produce candidates with no resistance evidence of any kind). Copy-number thresholds alone are never used: duplication is background in fungi
+(ARTS-DB 2.0: 85.3 duplicated core genes per fungal genome; lineage-specific expansions of CYP51, SDH, HMG-CoA reductase and the transporter families cross any threshold), so the rule is the two-allele condition
+plus the recorded family.
+
+**What a row records** (`data_dictionary.md` §8.J4): the marker (`busco_marker`, and `orthodb_group_description`, the description of its OrthoDB group, which names the group and does not describe each member: measured on Af293, marker `320901at147545` is called "Large ribosomal subunit protein uL2" and its profile matches the gamma-glutamylcyclotransferase GliK with an E-value of 7e-46, so a row's `feature_label` says `BUSCO marker <id> (OrthoDB group: <description>)`), the dataset, release, dated version and archive md5, the lineage status, the marker's score cutoff, the length
+rule and the gene's length class, the genome-wide copy count and the numbers inside and outside BGCs, **every counted copy** (locus tag, protein id, scaffold, coordinates, strand, protein length, bit score, E-value,
+`score_fraction_of_top`, length class, whether its sequence is identical to the row's gene, and for a copy outside every BGC its distance to the row's BGC when on the same scaffold: the tandem-duplicate and
+boundary-overrun cases) and, for each BGC that lists the gene, the **distance in bp from the gene to the nearer boundary of the BGC's consensus span**, which boundary, how many of the BGC's genes lie between the gene and
+it and whether the gene is in the BGC's core extent. ARTS identified undefined cluster boundaries as a principal false-positive source: the boundary distance is on every row so that T696 measurement 4 is computable
+from the output alone. `q_start` / `q_end` are the span of the reported domains on the protein, `score` the full-sequence bit score (`score_kind` `bitscore`), `evalue` HMMER's.
+
+**Cache.** One chunk (the rows are a function of the whole proteome): its raw files `proteome.tsv`, `hmmsearch_hits.tsv` (every hit at or above BUSCO's cutoff) and `search.json` are kept in
+`raw/self_resistance/<chunk>/`. The cache key is the dataset (name, release, dated version, archive md5, content digest, the sha256 of its `scores_cutoff`), pyhmmer's version, HMMER's options, the cutoff rule and the sha256
+of the consolidated GenBank; the **reading key** (T333) is the rule's constants, the sha256 of `lengths_cutoff`, the lineage choice and the BGCs (ids, spans, genes and coordinates, core extents) and the scope, so a new
+constant or a re-consolidated BGC set re-reads the kept hits and runs no search (`SelfResistance.reread`). A scope that gains a gene is searched again (the cache is per protein).
+
+**What it found on Af293 (a first look, not a calibration: T696 measures).** On the whole genome (the older consolidated tree of 2026-10-22, 53 BGCs): 3,498 hits of 3,489 proteins at or above BUSCO's cutoffs, **17 candidate genes
+(15 markers) in 14 of the 53 BGCs and 128 co-location genes**; no fragmented match, no protein left out. The candidates are what the review predicted, a hypothesis generator with the background of paralogy: the ABC transporter marker
+(10 copies, three of them in BGCs, seven outside), a beta-glucosidase, an exo-beta-1,3-glucanase, a Zn(2)-C6 transcription factor, kinase, acyl-CoA synthetase and ankyrin-repeat family members, and a beta-tubulin (AFUA_7G00250 of
+BGC_047, three further copies) and AFUA_6G09700 of BGC_044 (the gliotoxin region of that older report: this is `gliK`, a gamma-glutamyl cyclotransferase, matching the BUSCO marker OrthoDB calls "Large ribosomal subunit protein uL2" at 142.7 bits against a cutoff of 130.4, with a 382-bit copy on chromosome 1: a family-level homology that the description does not show, and 44.7 kb from the BGC's edge); 22 of the 145 rows are within 1 kb of the BGC's boundary and 14 touch it
+(distance 0), the case ARTS found a principal source of spurious hits. On chromosome 6 alone (the smallest input that shows both the candidate and the co-location) there are 3 candidates in 2 BGCs and 27 co-location genes, each
+candidate's second allele on the same chromosome (65 kb to 1.3 Mb from the BGC). The tree's report predates the core extent, so `in_core_extent` is `null` in these rows ("not recorded", never False).
+
+**Constants** (`TOOL_DEFAULTS["self_resistance"]`, a `FIXED_SECTIONS` entry: no flag, no config key; provisional until T696): `rule_version` `"1"`, `min_outside_copies` 1, `count_fragmented_matches` False. The score
+cutoff and the length rule are BUSCO's own, from the dataset.
+
+**Tests** (`tests/test_annotation_self_resistance.py`, 32 tests, about 1.5 s, with `tests/self_resistance_testkit.py`: a twenty-marker synthetic dataset whose profiles are real HMMER3 profiles pyhmmer builds, 90-residue
+proteins, a fake taxonomy): BUSCO's length rule and assignment, the decision, the boundary context, the proteome rules, the search at and below the cutoff, the card's acceptance (one marker twice gives one E3 row with both
+copies, the counts and the boundary distance and the gene's role is unchanged; the second copy removed gives an E4 co-location; a Step 0 input gives neither and the tool run says `not_assessable: single_sequence_input`),
+the lineage fallbacks, the cache and the re-read.
 
 ## Status level (T452)
 

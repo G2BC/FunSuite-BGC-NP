@@ -2043,6 +2043,10 @@ def build_parser() -> argparse.ArgumentParser:
         f"contp (ConTP {CONTP_VERSION}, a non-commercial licence: the nearest TC prototype and the substrates of each protein, called a transporter "
         "within a distance cut-off, a FunSuite rule; a vote of the role transport, never a level; needs 'funsuite setup --tools contp'; "
         "--no-contp turns it off) and "
+        "self_resistance (T692: the two-allele duplicated-core-gene test of the resistance submodule: HMMER 3.4 searches the whole proteome of the "
+        "consolidated GenBank with the profiles and score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage; a gene of a BGC with a further copy of the same "
+        "conserved single-copy marker outside every BGC is a self_resistance_candidate (E3), one with none a bgc_colocation (E4); it flags the cluster and never "
+        "sets a role; not assessable on a Gene Prediction single sequence; needs 'funsuite setup --tools busco_lineages' and 'taxdump') and "
         "curated_match (T600: what a BGC's match to a curated reference, an entry of MIBiG 5.0rc1 or of FunBGCs, may claim, S1 same_cluster to S4 weak, "
         "one consolidated record per locus; runs no tool, reads the BGC rows of reference_homology and context_ingest and the tables "
         "'funsuite setup --tools curated_bgc' installs; similarity and a label, never an identification or a novelty claim). "
@@ -2080,7 +2084,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity, p450, ec_predictor_hitec, contp, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
+        "catalytic_integrity, p450, ec_predictor_hitec, contp, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
         "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
         "when listed here or asked for by its own flag.",
     )

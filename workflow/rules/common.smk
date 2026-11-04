@@ -968,7 +968,8 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: transcription_factors, T277 catalytic_integrity, T278 p450, T339 the opt-in cupp and T471 ec_predictor_hitec (HIT-EC
 #: 2.0.0, default, `bgc_annotate.hitec.enabled: false` turns it off) and T540 contp (ConTP 1.0.0, a non-commercial licence, default,
 #: `bgc_annotate.contp.enabled: false` turns it off) and T600 curated_match (the curated-match decision S1 to S4, default, no switch: it reads the BGC rows of reference_homology and
-#: context_ingest). Reconciliation (T279) is
+#: context_ingest) and T692 self_resistance (the two-allele duplicated-core-gene test of the resistance submodule, default, no switch: it needs the BUSCO odb12.2 datasets and the NCBI taxonomy
+#: `funsuite setup` installs and reads the whole proteome from the consolidated GenBank). Reconciliation (T279) is
 #: no annotator a config lists: it runs last in every BGC Annotate run.
 BGC_ANNOTATE_ANNOTATORS = (
     "antismash_harvest",
@@ -987,6 +988,7 @@ BGC_ANNOTATE_ANNOTATORS = (
     "p450",
     "ec_predictor_hitec",
     "contp",
+    "self_resistance",
     "curated_match",
 )
 #: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
@@ -1000,6 +1002,7 @@ BGC_ANNOTATE_ANNOTATORS = (
 #: tcdb (T274: DIAMOND against the TCDB proteins on the BGC proteins) or ec_predictor_hitec (T471: HIT-EC 2.0.0 on the
 #: BGC proteins, off with `bgc_annotate.hitec.enabled: false`) or contp (T540: ConTP 1.0.0 on the BGC proteins, off with
 #: `bgc_annotate.contp.enabled: false`) or curated_match (T600: the decision over the BGC rows of reference_homology and context_ingest, needs no BGC Mining tool);
+#: self_resistance (T692: HMMER 3.4 through pyhmmer on the whole proteome of the consolidated GenBank, needs no BGC Mining tool);
 #: localization, transcription_factors, catalytic_integrity and p450 (T278: P450 clades, project groups
 #: with MMseqs2, housekeeping classes and reductase fusions) read its run, so a list that names one of
 #: them names it too (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
@@ -1021,6 +1024,7 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "p450",
     "ec_predictor_hitec",
     "contp",
+    "self_resistance",
     "curated_match",
 )
 #: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal

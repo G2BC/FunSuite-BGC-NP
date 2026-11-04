@@ -2727,6 +2727,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "p450",
             "ec_predictor_hitec",
             "contp",
+            "self_resistance",
         ]
         self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
         self.assertIn("interproscan", seen)

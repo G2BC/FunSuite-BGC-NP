@@ -233,6 +233,9 @@ class AnnotatorContext:
     #: resolves to give each reference hit its taxon relation. Empty: nothing is recorded (an annotator that does not read it ignores it).
     sample_taxon: Mapping[str, Any] = field(default_factory=dict)
     options: Mapping[str, Any] = field(default_factory=dict)
+    #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Gene Prediction (Step 0) input), ``None`` for any other input or a report that records none (T692:
+    #: ``self_resistance`` is not assessable on a single Step 0 sequence, which holds no second allele).
+    input_from_step: str | None = None
 
 
 class Annotator(ABC):
