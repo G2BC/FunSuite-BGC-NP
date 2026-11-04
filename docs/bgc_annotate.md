@@ -84,7 +84,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    host is an explicit input (`host_context`, §32.2) and not an inference. No row of these submodules sets a role or raises a gene's level (§5 rule 7,
    `never_informs_level`); the one resistance role, `resistance_immunity`, still needs a confirmed E1 reference (P6). The foundation (T677 + T689) built
    only the declarations and the `host_context` option; the annotators, setup assets, reconciliation and web panels are the lane cards named in §32.6
-   and §33.5, and nothing there is described as built until its card is done. Three are built: T679's `phibase` (§32.9), T680's `virulence_families` (§32.7) and T692's `self_resistance` (§33.7).
+   and §33.5, and nothing there is described as built until its card is done. Three are built: T679's `phibase` (§32.9), T680's `virulence_families` (§32.7) and T692's `self_resistance` (§33.7). T685 built the two Starship cargo rows of `context_ingest` (§13 item 10, §32.8).
 
 ## 2. Outputs
 
@@ -432,8 +432,8 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` (built by T680, §32.7).** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
 | `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` when T682 builds it.** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B); never a role |
 | `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` when T683 builds it.** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give; never a role |
-| `starship_cargo_position` | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** Where a gene that is not starfish machinery lies in the Starship element it is on (element id, family, position to the captain, distances to the boundaries, assembly accession): a position, E5, informs no level and no role |
-| `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Declared in 1.24.0 (T677); owned by T685, written by `context_ingest`.** A consolidated BGC that overlaps a starfish element (element id and family, containment, distances to the boundaries): a position and never a detection, E5 |
+| `starship_cargo_position` | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** Where a gene that is not starfish machinery lies in the Starship element it is on: the element (id, family), the distance to each end, the place against every captain, the anchor of the claim (`assembly_accession`). On a Step 0 input the input record is the element; a genome input delimits none and gets no row. A position: E5, informs no level and no role |
+| `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** A consolidated BGC that lies in, or overlaps, the Starship element of a Step 0 input: `containment` `contained` or `partial` with the overlapping fraction, the distance to each end, the place against every captain, `whole_sequence` for the BGC a Step 0 run made of the whole sequence. A position and never a detection, E5 |
 | `bacterial_amr_model_hit` | T267 | imported_tool_output | **Declared in 1.24.0 (T689); owned by T690, written by `antismash_harvest`.** A match to one of the 123 bacterial clinical-AMR Resfams profiles as antiSMASH's `resistance` gene function records it (R1): E5, a resemblance to a bacterial determinant that informs no level and sets no role (§33) |
 | `self_resistance_candidate` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` (T692, §33.7).** R2: a BGC gene that matches a BUSCO model of the lineage dataset and has at least one further copy outside every BGC in the same assembly (the two-allele duplicated-core-gene test): E3, flags the cluster and never sets a role |
 | `bgc_colocation` | T692 | genomic_context | **Declared in 1.24.0 (T689), written by `self_resistance` (T692, §33.7).** A conserved single-copy BUSCO gene inside a BGC with no second allele outside every BGC, kept apart from a candidate: E4, recorded and never a candidate, never a role |
@@ -2052,7 +2052,9 @@ outputs consolidation recorded.
    | `miner_core_call` | E4 (f-BGM), E3 (icsbgc), E3 (FunBGCeX; `RiPP PP` E4) | the BGC's `tool_predictions`: f-BGM's `metadata.putative_core_enzyme` (gene → its core-enzyme labels; f-BGM's `CoreEnzymeIdentificationModel`, `src/model/fbgm/bgc_prediction.py` of the pinned clone), icsbgc's `metadata.core_genes` (the PF05141 anchor and its co-anchors) with the anchor scan's own `metadata.anchor_method` (`upstream:pyhmmer-PF05141@<version>`, not the record's `cassis.pl` method), FunBGCeX's `metadata.core_genes` with their classes in `metadata.core_labels` (T327: the proteins its `<genome>_analysis.csv` calls core inside the BGC's span; a class from its own core-enzyme profiles, `data/hmm/core/core.hmm`, and domain rules, `BGfinder.Core_extractor` / `CoreAnnotation.Annotation`, E3; `RiPP PP` from a signal-peptide model and a repeat search, `BGfinder.RiPPppFinder`, E4: funbgcex 1.0.1) | one per gene and label: `f-BGM:<label>` (`f-BGM:NRPS`), `icsbgc:Isocyanide`, `FunBGCeX:<class>` (`FunBGCeX:chimeric TS`); `sources`: the tool prediction, f-BGM's labels, icsbgc's `anchor` flag and `anchor_evalue`, FunBGCeX's classes of the gene and the prediction's `Core enzymes` (`raw_class`) |
    | `starship_captain` | E3 | `starfish_captains` | one for a candidate captain that is a gene of a consolidated BGC: an `existing` captain (starfish renamed metaeuk's model to the input gene it overlaps) whose `gene_id` is that gene's locus tag on the BGC's scaffold. `feature_id` `captain:<family>` (`captain:no_family_hit` without a family hit), the family's full-sequence bit score and E-value from `YRsuperfams.p1-512.hmm` (`db_version` `starfish-<version>`, pinned); qualifiers: the captain gene, its coordinates and strand as starfish gave them, `gene_origin`, `scope`, `boundary_method` (`not_computed`) and the policy (P5). Decision 36: nothing about an element, its cargo, its naves or a position inside one; the `sketch` neighbourhood is not copied. **T628 (board decision 72):** also a captain on a gene no BGC lists (`genes_outside_bgcs`, T614's scope: a Step 0 sequence's every protein is annotated), and, for a report that records the Starship components (`ConsolidatedSampleReport.starship_components`), the qualifiers `component_id`, `component_family`, `component_state` (`intact`, `disrupted`, `truncated`), `component_reasons`, `component_domain_coverage` and `component_lesions` (the call ids) of the component the gene is: evidence and a note of the gene's summary, never part of its name |
    | `starship_family_gene` | E3 | `starship_components` | **T628 (board decision 72, D6 and D7).** One row for each source that calls a gene of one of starfish's other five families on a Step 0 sequence (DUF3723, FRE, MYB, NLR, PLP): a starfish profile (`component_source` `starfish`, the component's starfish profile with its score and E-value) and a Pfam entry of the family (`pfam`) whose `domain_coverage` reaches `TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]` (the floor of a Pfam captain row, T621; a component with no gene, a remnant, has no row). `feature_id` `<family>:<source>`; the same `component_*` qualifiers as the captain row; a gene of a BGC or a gene outside every BGC alike. Reconciliation (P5) gives the gene the role `starship_machinery` (E2 when both sources agree, E3 from one) and P18's top rung names it (`Starship FRE (ferric reductase)`) |
+   | `starship_cargo_position` | E5 (a position, `never_informs_level`) | the genes of the consolidated BGCs and `genes_outside_bgcs`, the input record and its length (Step 0's report), the `Starbase-Data` comment of the BGC Mining GenBank and `starfish_captains` | **T685 (board decision 79).** On a **Step 0 input only**, one row for each gene that is not starfish machinery (item 10): `feature_id` `cargo:<element id>:<locus tag>`, `method` `funsuite-heuristic:starship-cargo-position`, the element, the gene's place and distances to the record's two ends, its place against every captain, `assembly_accession`. A genome input gets none and the summary says why |
    | `captain_proximity` (**BGC**) | E5 (P5: context, never a role) | `mobilome.nearest_captain` | one per BGC with a captain within the report's `captain_max_distance_bp`: `feature_id` `captain:<gene>`, every field of the record as consolidation wrote it (distance, side, the captain's and the first gene's strands, `strand_relation`), the threshold in force, `boundary_method` `not_computed`. Read, never recomputed; `tool` `funsuite` (the method is `funsuite-heuristic:captain-proximity`) |
+   | `starship_cargo_bgc` (**BGC**) | E5 (a position) | the same, with each BGC's envelope (`max_start`, `max_end`) and `whole_sequence` | **T685.** On a Step 0 input, one per consolidated BGC that shares a base with the element: `feature_id` `cargo:<element id>`, `method` `funsuite-heuristic:starship-cargo-bgc`, `containment` `contained` or `partial` with `overlap_fraction`, the distances, the place against every captain, `whole_sequence`. Never a detection |
    | `gcf_membership` (**BGC**) | E4 | the BGC's `tool_predictions[].metadata.gcf_id` and `metadata.bigscape` | one per BiG-SCAPE family a record of the BGC was put in (`feature_id` the family, `FAM_00001`): the records in it (`<tool>_<scaffold>_<id>`, as staged), the other consolidated BGCs with a record in the family, whether it is the BGC's `gcf_id`, the run's below-cutoff edges that touch the records, and the run's label, cutoff, classify mode and `mix` |
    | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` and each tool prediction's `metadata.mibig_hits[0]` | one per BGC for each accession it was ranked first for (T479, comparison row C16; until then only the top hit): `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes) and, written by the consolidation beside antiSMASH's unchanged score, the coverage metrics, the one-to-one similarity and `label_eligible` / `label_reason` / `label_failed` / `label_flags` / `known_cluster` (§13.9; data dictionary §5, read, never recomputed), `top_hit` (whether this is the BGC's `mibig_top_hit`), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first (`tool_predictions_ranked_first`: an antiSMASH prediction records its first hit since T479). A hit that pairs no gene of the BGC (the prediction spans another part of a split BGC) is no row. Names only, never a structure (D4) |
    | `funbgcs_similar_bgc` (**BGC**) | E4 | `funbgcs_similar_bgc` | one per BGC with FunBGCeX's "Similar BGC": `feature_id` `FunBGCs:<accession>`, the metabolite, the similarity score (`funbgcex_similarity_score`), `db` FunBGCs `funbgcex-<version>` (pinned: the database FunBGCeX's package ships). Names only |
@@ -2096,13 +2098,17 @@ outputs consolidation recorded.
    `failed` (a warning, with its message), the captains on a gene of the scope, those metaeuk predicted (a gene model the
    input does not have, so no gene of the scope) and those outside every BGC, and the BGCs with no family or no MIBiG hit
    (the report records a BGC's top hit, not whether the search ran for it). It also counts the rows per feature type.
-5. **Provenance.** The tool run is `tool` `funsuite`, `tool_version` the package's (live), `inputs` the consolidated report,
+5. **Provenance.** The tool run is `tool` `funsuite`, `tool_version` the package's (live), `inputs` the consolidated report (and, for a Step 0
+   input whose element was read, Step 0's report and the BGC Mining GenBank, T685),
    and `databases` the ones the rows name (MIBiG, FunBGCs, the starfish family profiles). Each row's `tool` and
    `tool_version` are its method's (`upstream:bgc-finder@<commit>`, `upstream:big-scape@2.0.3`, `upstream:f-bgm@<commit>`,
    `upstream:funbgcex@<version>`, `upstream:starfish@<version>`, ...); a `funsuite-heuristic` row (the captain's proximity)
    says the version is this FunSuite's, the report recording none of the consolidation that computed it.
 6. **Re-ingest.** The cache key holds the report's sha256, the ingest's version and the FunSuite version, so a run on an
-   unchanged report reads the cache and writes the same bytes, and a new consolidation ingests again.
+   unchanged report reads the cache and writes the same bytes, and a new consolidation ingests again. For a Step 0 input it also holds what the cargo rows read
+   beside the report (item 10: the sha256 of Step 0's report, the input record and its length, the hash of the Starbase comment, where the captains come from), so
+   a changed Step 0 report or comment makes the rows again. `INGEST_VERSION` is 5 since T685: a tree annotated before is ingested once more, which runs no tool and
+   takes a moment (it adds the two cargo feature types and, for a genome input, the one `starship_cargo` summary entry).
 7. **Measured** (T269, Af293 chromosome 6, `NC_007199.1`: T268's tree, with CoreFinder run on its six antiSMASH regions
    by `funsuite corefinder` (776 s, 10.8 GB peak resident memory), the demo's starfish output of the same genome (three
    candidate captains) and `funsuite consolidate --run-corefinder --captain-max-distance-bp 100000` (826 s, CoreFinder
@@ -2193,6 +2199,75 @@ outputs consolidation recorded.
    BGCs) the 29 hits are 14 `true`, 1 `borderline` and 14 `false`. Chemical Classification gives no `mibig_chemical_class` from a hit with `label_eligible`
    `false` (`chemical_classification.mibig_class_of_hit`), the web words every BGC by its status (`web/src/utils/knownCluster.ts`) and the consolidation's
    exports say it in `mibig_known_cluster`. Chemical Structure's gate G3 (an iterative-NRPS signature, `chemical_structure_routing.md` §5.1) matches no hit with `label_eligible` `false` either (T524, the user's decision of 2026-10-29; `borderline` passes), so a hit that names nothing nominates nothing; on Af293 (53 BGCs, 61 with the split) no route changes.
+
+10. **Starship cargo position** (T685, board decision 79; the virulence submodule, §32). Two context rows say where a gene, and where a predicted BGC, lies in the
+    Starship element it is on. **A cargo row is a position: it is `genomic_context` at E5, both feature types are in the policies' `never_informs_level`, and no
+    role, class, level, flag or conflict reads one** (`tests/test_starship_cargo.py` reconciles the same tree with and without the rows and compares every gene and every
+    BGC summary). It records how the gene sits in the element and nothing about what it does or how it arrived there.
+
+    *What FunSuite can delimit.* starfish delimits an element only against empty insertion sites in other genomes, so a run on one genome delimits none
+    (`StarfishCaptain.boundaries` is `None`; the `sketch` neighbourhood is never a boundary). Therefore:
+
+    * **Step 0 input** (`metadata.input_from_step` `gene_prediction`): the **input record is the element**, as the person gave it. FunSuite delimits no boundary; the
+      distances are to the two ends of the record and every row says so (`boundary_basis` `input_record_ends`, `element_basis`). Its identity is the
+      `##Starbase-Data##` comment of the input when it has one (`starship.parse_starbase_comment`: the accession is `element_id`, `Family` is `element_family`, with
+      `Navis`, `Haplotype` and `StarshipID`; a value Starbase writes as `not recorded` is `null`; Starbase's boundary rows are all kept, none is canonical, Starbase
+      OQ-004, and only their count and whether one spans the record are recorded), else the record id (`element_id_source` `input_record`, `element_family` `null`).
+      Starfish's own family call is a captain's (`captain_families`, the YR profile of each captain) and is never written as the element's family.
+    * **Genome input**: **not assessable.** No row is written and `metadata.annotator_summaries.context_ingest.sources.starship_cargo` is
+      `{"status": "not_assessable", "input": "genome", "why": ...}` with the one sentence of `starship_cargo.GENOME_NOT_ASSESSABLE`. The absence of a row is never "not
+      cargo", and it is no warning (a property of the input, not a problem of the run). A Step 0 input whose element cannot be read (Step 0's report missing, unreadable or not
+      the one BGC Mining read) is also `not_assessable`, with the reason, and that one is a warning of the run.
+
+    *The gene row* (`starship_cargo_position`, one for each gene of the consolidated BGCs and of `genes_outside_bgcs` that is **not machinery**). `feature_id`
+    `cargo:<element id>:<locus tag>`; `qualifiers`: the element (`element_id`, `element_id_source`, `element_family`, `element_family_source`, `element_navis`,
+    `element_haplotype`, `starbase_starship_id`, `starbase_release`, `element_start`, `element_end`, `element_length_bp`, `element_basis`, `boundary_basis`,
+    `starbase_boundary_rows`, `starbase_boundary_row_equals_record`), the anchor of the claim (below), the gene (`contig`, `gene_start`, `gene_end`, `gene_strand`:
+    `null` when the strand is not recorded), `distance_to_element_start_bp` and `distance_to_element_end_bp` (the bases of the element before and after the gene; signed,
+    negative when the feature reaches past that end), `captain_positions` (the place against **every** captain, below), `captains_from` (`step0` or `bgc_mining`, as
+    `starship.captains_of` says), `captain_families`, `machinery` (`false`), `rule_version` and `policy`. A row belongs to a protein, so it names its gene by `locus_tags`
+    and a reader takes a gene's own row by that list (two loci that carry one protein have a row each, and the table lists both rows at both loci).
+
+    *The BGC row* (`starship_cargo_bgc`, BGC scope, one for each consolidated BGC that shares a base with the element). `feature_id` `cargo:<element id>`;
+    `qualifiers`: the same element and anchor, `bgc_id`, `bgc_start`, `bgc_end` (the envelope, the union of its tools' predictions: `bgc_extent_basis`),
+    **`containment`** (`contained` when the whole extent lies in the element, `partial` otherwise, with `overlap_bp` and `overlap_fraction`; **never rounded to
+    "inside"**: a BGC that crosses an edge is another observation from one the element holds whole), the two distances, `captain_positions` and **`whole_sequence`**
+    (`true` for the BGC a Step 0 run made of the whole sequence because no tool called one, T589: it is trivially `contained` and is **no detection**; `false`
+    otherwise). On a Step 0 input every BGC is `contained` (the record holds every gene); `partial` is the general rule, kept for an element with real boundaries
+    and exercised by a BGC whose extent reaches past the record. A BGC on another record than the input has no row and is listed in `bgcs_off_the_element`.
+
+    *The captain's place.* Every starfish YR call is a captain and none is *the* captain (T628, board decision 72): `captain_positions` lists the place of the feature
+    against each one on the record, in coordinate order: `distance_bp` (`0` on overlap or contact, else the gap), `side` (`overlaps`, `3prime` when the feature lies
+    downstream of the captain on the captain's own strand, else `5prime`: the words of `CaptainProximity.bgc_side`, kept equal by a test), `record_side` (`left`,
+    `right` or `overlaps`) and, for a gene, `strand_relation` (`same` or `opposite`; `undetermined` when a strand is not recorded, never forward; `null` for a BGC).
+
+    *Machinery is not cargo.* A gene that is a starfish captain, a Pfam captain-family candidate, a gene of any of the six family loci (`starship_components`, in whatever
+    state and at whatever domain coverage) or another model that overlaps such a locus gets no cargo row; the first three have their own role `starship_machinery` and
+    rows (`starship_captain`, `starship_family_gene`). A gene with family evidence under the coverage floor has no machinery row (so no role) and no cargo row either: a
+    cargo row says the gene is not machinery, and that is not known for it. The summary lists the genes left out by reason (`machinery_genes_left_out`) and those with
+    family evidence and no machinery row (`machinery_evidence_without_a_machinery_row`).
+
+    *The anchor of the claim* (effector_review.md §9.3 implication 3: Starships vary among isolates of one nominal reference strain, so a claim about cargo is anchored to
+    the sequence analysed and never to the species). `assembly_accession` is the accession of **the sequence that was analysed**, the input record, and
+    `assembly_accession_basis` says so (`input_record`); `input_sequence_sha256` is Step 0's hash of its bases. `host_assembly` is a different fact: the comment's
+    `Host-Assembly` as Starbase records it, the assembly the Starship was cut from and not analysed here (`host_assembly_basis` `starbase_comment`,
+    `host_assembly_is_insdc` whether it is a `GCA_` / `GCF_` accession; a portal name is kept as written and not turned into one). Neither is invented; without a comment
+    `host_assembly` is `null` and its basis `not_recorded`. The `DBLINK Assembly:` line is not read.
+
+    *What a position does not establish* (`effector_review.md` §9.2; the limits travel with the code in `starship_cargo.POSITION_POLICY` and in every row's `policy`):
+
+    * That Starship cargo is **enriched** for effectors or virulence factors as a general rule. The documented cases are individual elements; the *A. fumigatus*
+      result (519 strains, 20 Starships, Gluck-Thaler et al. 2025, *mBio*, doi:10.1128/mbio.01092-25) is that cargo is functionally diverse and *includes*
+      virulence factors and biosynthetic gene clusters, which is weaker than enrichment.
+    * That being cargo is evidence a gene **is** a virulence factor. A cargo row is evidence about *where the gene sits*, not about what it does; ToxA's function was
+      established by wheat pathology independently of the transposon work.
+    * That a transfer between organisms of a given gene occurred, **from a single assembly.** Every inference of that kind in the cited work compares several
+      assemblies, usually long-read, with flanking non-coding sequence; a single-sequence Step 0 run cannot support it.
+
+    The legitimate claim is conjunctive and positional: *"the gene lies within this Starship element and, independently, carries virulence evidence of class Y at
+    level Z"* (the sentence is T686's, §32.8). For a Starship-borne BGC of a human-pathogenic fungus such as *Aspergillus fumigatus*, the virulence statement for the locus comes from the
+    metabolite, FunSuite's own Steps 1-5 output, not from an effector predictor. `tests/test_starship_cargo.py` scans every string a row and the module write, and every
+    source file of the package and the web, for the three phrases the review forbids.
 
 ## 14. The localization annotator (`localization`, T275)
 
@@ -6379,8 +6454,8 @@ never a novelty claim.
 
 ## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
 
-**Status: the foundation (T677), PHI-base's asset (T678) and the `phibase` (T679, §32.9) and `virulence_families` (T680, §32.7) annotators are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
-No other virulence annotator, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
+**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9) and `virulence_families` (T680, §32.7) annotators and the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
+No other virulence annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
 
 
 ### 32.1 Why a separate axis
@@ -6444,8 +6519,8 @@ which needs a table of hosts per Starship that does not exist yet.
 | `virulence_families` | T680 | `virulence_family` | gene | sequence_model_match | `effector_specific` E3 (E2 when the gene is classically secreted: `level_if_classically_secreted`, applied by P19), `virulence_associated` E3, `context_only` E5; **built** (§32.7) |
 | `effector_predict` | T682 | `effector_prediction` | gene | ml_prediction | E4 at most (P3), rising only to T688's measured level |
 | `funvfpred` | T683 | `virulence_prediction` | gene | ml_prediction | E5 until locally calibrated, then T688's measured level at most |
-| `context_ingest` (T269) | T685 | `starship_cargo_position` | gene | genomic_context | E5, a position |
-| `context_ingest` (T269) | T685 | `starship_cargo_bgc` | BGC | genomic_context | E5, a position, never a detection |
+| `context_ingest` (T269) | T685 | `starship_cargo_position` | gene | genomic_context | E5, a position; **built** (§32.8) |
+| `context_ingest` (T269) | T685 | `starship_cargo_bgc` | BGC | genomic_context | E5, a position, never a detection; **built** (§32.8) |
 
 All six types are in `never_informs_level` and carry their starting caps in the policies' `caps` (§5 rule 7).
 
@@ -6469,7 +6544,7 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T682 | the `effector_predict` annotator (EffectorP 3.0) | not built |
 | T683 | the `funvfpred` annotator | not built |
 | T684 | Foldseek structural effector families | withdrawn by the user (kept for its evidence; a later 3D package) |
-| T685 | Starship cargo position (genes and BGCs) in `context_ingest` | not built |
+| T685 | Starship cargo position (genes and BGCs) in `context_ingest` | **built** (§13 item 10, §32.8): the rows only; the summary fields and the conjunctive sentence are T686's |
 | T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | not built |
 | T687 | the web virulence panel, the host-context banner, the wording of an absence | not built |
 | T688 | calibration and the release gate | not built |
@@ -6538,6 +6613,41 @@ of the `both` track always. A track not evaluated is a tool run of the annotator
 annotator fails with that reason, never "no hit"); `merops` and `dbcan` are read when they finished in the same run, and a table part whose source did not run is a tool run
 `funsuite (peptidase_family rows)` `not_requested` with the reason. The cache key holds the table's sha256, the host context, the rule version, the MEROPS floor and a digest of the
 source rows the entries match, so a new InterProScan or MEROPS run, a new table or another host context makes the rows again (a lookup of milliseconds, one chunk).
+
+### 32.8 The Starship cargo rows (T685)
+
+**Built; the rows only.** `context_ingest` writes `starship_cargo_position` (a gene) and `starship_cargo_bgc` (a consolidated BGC) from the pure rule in
+`bgc_annotate/starship_cargo.py`; §13 item 10 is the full specification (what is an element, the qualifiers, containment, the machinery exclusion, the anchor, the
+three points the literature does not establish). The summary fields of `BgcAnnotationSummary` and the conjunctive sentence of the gene summary are **T686's**; this
+subsection fixes what T686 reads.
+
+**What a cargo row is.** A position, `genomic_context`, E5, in `never_informs_level` (policies 1.34.0, unchanged by T685: no vocabulary or policies bump). No role,
+class, level, flag, conflict or product name reads it; a test reconciles one tree with and without the rows and compares every gene and BGC summary. The conjunctive
+claim is the only one a cargo row supports: *"lies within Starship element <id> (<family>) and carries <evidence class> at <level>"*, never that the gene is an effector,
+a virulence factor or was transferred, which a single assembly cannot show (§13 item 10).
+
+**What a reader of the rows (T686, T687) takes from them**
+
+| Need | Where |
+|---|---|
+| Is the gene cargo? | a gene row exists **and** `locus_tag in qualifiers.locus_tags` (a row belongs to a protein: two loci with one protein have a row each and the table lists both at both loci). No row means *not assessable* or *machinery*, never "not cargo" |
+| Finding the row | `evidence/context_ingest.tsv` (a BGC's row in `context_ingest.bgc.tsv`). A gene's row is **not** in its `evidence_ids` (they list the rows a decision rests on, and a cargo row decides nothing: `never_informs_level`); T686's `virulence` block cites its evidence id itself. A BGC's row is in the summary's `context_rows`, like every BGC-level row (served by `GET /api/results/annotation-context`) |
+| Was cargo position assessable? | `metadata.annotator_summaries.context_ingest.sources.starship_cargo.status`: `ingested`, or `not_assessable` with `why` (a genome input: `starship_cargo.GENOME_NOT_ASSESSABLE`; a Step 0 input whose report is unreadable: the reason, and a run warning) |
+| Element id and family | `qualifiers.element_id` and `element_family` (`null` when the input has no `Starbase-Data` comment; `element_family_source` says which), `element_id_source` (`starbase_accession` or `input_record`) |
+| Containment of a BGC | `qualifiers.containment` (`contained` \| `partial`), `overlap_fraction`, `overlap_bp`; `whole_sequence` (`true`: the Step 0 no-detection BGC, no detection) |
+| Distances | `distance_to_element_start_bp`, `distance_to_element_end_bp` (to the record's ends; `boundary_basis` `input_record_ends`) |
+| The captains | `captain_positions` (every captain, none is *the* captain), `captains_from`, `captain_families` |
+| The anchor | `assembly_accession` (the sequence analysed; `assembly_accession_basis` `input_record`), `input_sequence_sha256`; `host_assembly` (Starbase's, not analysed; `host_assembly_is_insdc`) |
+| The rule | `method` `funsuite-heuristic:starship-cargo-position` / `...-bgc`, `rule_version` `1`, `level_hint` `E5` |
+
+**Three points left open for the cards that follow.**
+
+1. *`assembly_accession` is the record, not the host assembly.* On a Step 0 input the sequence analysed is the Starship record (a Starbase accession such as `SSB000003.1`),
+   and the assembly it was cut from is a separate, unanalysed fact (`host_assembly`). A sentence that must name "the assembly" should say which of the two it names.
+2. *`element_family` is Starbase's curated family, absent without the comment.* starfish's own family call is the captain's profile (`captain_families`) and the element's
+   family is not inferred from it; a sample without the comment has no element family to word.
+3. *No element is delimited by FunSuite.* The record is the element because the person gave it as one; if Gene Prediction later accepts a record that is not a Starship, the
+   rows still say "the input record is the element" (`element_basis`). The distances are to the record's ends, never to a boundary a tool found.
 
 ### 32.9 The `phibase` annotator (T679)
 
