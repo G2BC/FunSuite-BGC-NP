@@ -252,6 +252,7 @@ class TestNoAnnotator:
             "ec_predictor_hitec",
             "contp",
             "virulence_families",
+            "self_resistance",
             "curated_match",
         ]
         assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
@@ -263,7 +264,7 @@ class TestNoAnnotator:
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"]
+            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp", "busco_lineages"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
@@ -275,7 +276,8 @@ class TestNoAnnotator:
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan", "enzyme"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["merops"]) == ["merops"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["tcdb"]) == ["tcdb"]
-        assert required_tools_for_step(BGC_ANNOTATE, annotators=["curated_match"]) == ["taxdump", "curated_bgc"]  # T600: the taxon relation of each entry and the curated tables
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["curated_match"]) == ["taxdump", "curated_bgc"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["self_resistance"]) == ["busco_lineages", "taxdump"]  # T692: the BUSCO odb12.2 datasets and the NCBI taxonomy that picks the one of the sample's lineage  # T600: the taxon relation of each entry and the curated tables
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["antismash_harvest", "context_ingest"]) == []
         # context_ingest needs no BGC Mining tool (every run has its consolidated report), nor do the InterProScan annotators
         # since decision 41 (T316): interproscan_ingest runs InterProScan itself
@@ -297,6 +299,7 @@ class TestNoAnnotator:
             "ec_predictor_hitec",
             "contp",
             "virulence_families",
+            "self_resistance",
             "curated_match",
         ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
@@ -1670,6 +1673,7 @@ class TestTheWorkflow:
                     "ec_predictor_hitec",
                     "contp",
                     "virulence_families",
+                    "self_resistance",
                     "curated_match",
                 ],
             ),
@@ -1750,6 +1754,7 @@ class TestTheWorkflow:
                 "ec_predictor_hitec",
                 "contp",
                 "virulence_families",
+                "self_resistance",
                 "curated_match",
             ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"

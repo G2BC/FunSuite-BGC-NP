@@ -165,6 +165,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "ec_predictor_hitec",
                         "contp",
                         "virulence_families",
+                        "self_resistance",
                         "curated_match",
                     ],
                 )

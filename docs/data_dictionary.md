@@ -2276,7 +2276,7 @@ The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annota
 | `virulence_families` | T680 | yes (host-gated for its plant-track part; §8.J4) | evidence rows |
 | `effector_predict` | T682 | yes, host-gated (declared, **not built yet**) | evidence rows |
 | `funvfpred` | T683 | yes, host-gated (declared, **not built yet**) | evidence rows |
-| `self_resistance` | T692 | yes (declared by T689, **not built yet**) | evidence rows |
+| `self_resistance` | T692 | yes (built by T692; not assessable on a Step 0 single-sequence input) | evidence rows |
 | `annotation_reconcile` | T279 | yes | the summaries (no evidence row) |
 
 **Feature types** (spec §4.1): the scope of the rows (`gene`, `BGC`), and for each card allowed to emit the type, the annotator it builds and the evidence class of its rows. Where one row of the spec names two types, every column applies to both, so `promoter_motif_hit` and `tf_motif` are BGC scope (T289 may change it as a contract change).
@@ -2363,8 +2363,8 @@ The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annota
 | `starship_cargo_position` | gene | T269: `context_ingest`, `genomic_context` (owned by T685, declared in 1.24.0, not built yet). A gene's position in its Starship element, E5; in `never_informs_level` |
 | `starship_cargo_bgc` | BGC | T269: `context_ingest`, `genomic_context` (owned by T685, declared in 1.24.0, not built yet). A BGC's overlap with a starfish element, E5, a position and never a detection; in `never_informs_level` |
 | `bacterial_amr_model_hit` | gene | T267: `antismash_harvest`, `imported_tool_output` (owned by T690, declared in 1.24.0 by T689, not built yet). A match to a bacterial clinical-AMR Resfams profile (R1), E5; in `never_informs_level`, sets no role |
-| `self_resistance_candidate` | gene | T692: `self_resistance` (declared by T689, not built yet), `genomic_context`. R2, the two-allele duplicated-core-gene test, E3; in `never_informs_level`, sets no role |
-| `bgc_colocation` | gene | T692: `self_resistance` (declared by T689, not built yet), `genomic_context`. A conserved single-copy gene in a BGC with no second allele, E4, never a candidate; in `never_informs_level`, sets no role |
+| `self_resistance_candidate` | gene | T692: `self_resistance` (built by T692, qualifiers in §8.J5), `genomic_context`. R2, the two-allele duplicated-core-gene test, E3; in `never_informs_level`, sets no role |
+| `bgc_colocation` | gene | T692: `self_resistance` (built by T692, qualifiers in §8.J5), `genomic_context`. A conserved single-copy gene in a BGC with no second allele outside every BGC, E4, never a candidate; in `never_informs_level`, sets no role |
 
 **Roles** (spec §4.3, decision 38) and the MIBiG gene-function categories each maps: the `function.name` enum of `schemas/mibig/gene/function.json` in `mibig-secmet/schema`, pinned at commit `1af03a014d9008d42a65d40e98c97ff653cf39aa` (2026-04-04; the file's sha256 is in the vocabulary). The file was last changed upstream by `a7db6d9` (2024-02-27), so every commit since, the MIBiG 4.0 release (Nucleic Acids Res. 2025, doi:10.1093/nar/gkae1115) included, has these ten names (the repository has no release tags). Each category maps to exactly one role; `Maturation` -> `activation_processing` and `Precursor` -> `scaffold_biosynthesis` are FunSuite's mapping, reviewed with the gold labels (T264).
 
@@ -2501,6 +2501,32 @@ they have none), `level_hint` the level without the secretion class. In `never_i
 (the date and service that resolved the DOIs), `classes` (what each class means) and `families`, each with `id`, `source`, `name`, `pfam`, `interpro`, `track`, `class`, `protein_matches`, `protein_matches_read`, an optional
 `caveat` and `references` (each `doi`, `first_author`, `year`, `title`, `journal`, `supports`). `parse_table` refuses an entry with no reference, a DOI of the wrong shape, an unknown class, track or source, a duplicate id or
 a domain entry without its Pfam accession.
+
+### J5. The qualifiers of a `self_resistance_candidate` and a `bgc_colocation` row (T692)
+
+`self_resistance` (spec §33.7) writes one gene row per gene of a BGC that matches a conserved single-copy BUSCO marker at or above the marker's score cutoff: `self_resistance_candidate` (E3) when the assembly holds at least
+`min_outside_copies` further counted copy of the marker outside every BGC, else `bgc_colocation` (E4). Both flag the cluster and set no role, level, class or flag. `tool` is `funsuite`, `method`
+`funsuite-heuristic:two-allele-core-duplication`, `evidence_class` `genomic_context`; `feature_id` is the BUSCO marker (`276743at147545`), `feature_label` the marker with its OrthoDB group's description, `db_name` the dataset
+(`eurotiomycetes_odb12.2`), `db_version` `odb12.2 <dated version>`, `score` the gene's full-sequence bit score (`score_kind` `bitscore`), `evalue` HMMER's, `q_start` / `q_end` the span of the reported domains on the
+protein, `q_coverage` that span over the protein, `t_coverage` the share of the profile's positions the domains cover. One row per sequence key: the rows of the genes that share a protein are one fact, and `contexts`
+lists each of those genes.
+
+| Qualifier | Type | Description |
+| :--- | :--- | :--- |
+| `rule`, `rule_version`, `claim`, `essentiality_note` | `string` | `two_allele_core_duplication`, the rule version (`TOOL_DEFAULTS["self_resistance"]["rule_version"]`), the one-sentence claim (R2: flags the cluster, never a role, a level or a class) and the note that a BUSCO marker is a proxy for essentiality, not essentiality. |
+| `busco_marker`, `orthodb_group_description` | `string`, `string \| null` | The marker (`<number>at<taxid>`) and the description of its OrthoDB group (`links_to_ODB12.2.txt`). **It names the group and does not describe each member**: marker `320901at147545` is called "Large ribosomal subunit protein uL2" and its profile matches the gamma-glutamylcyclotransferase GliK of *A. fumigatus* (E-value 7e-46), so `feature_label` says `BUSCO marker <id> (OrthoDB group: <description>)`. |
+| `busco_dataset`, `busco_release`, `busco_dataset_version`, `busco_dataset_md5` | `string` | The dataset that was searched (`eurotiomycetes_odb12.2`), the BUSCO release (`odb12.2`), its dated version (`2026-05-13`) and the archive's md5 `funsuite setup --tools busco_lineages` pinned. |
+| `lineage_status`, `lineage_fallback` | `string`, `boolean` | How the dataset was chosen from the sample's lineage: `class_level`, `fallback_class_has_no_set`, `fallback_outside_ascomycota` or `fallback_lineage_not_resolved`, and whether it is a fallback to the Ascomycota set (the reason is in the annotator's summary). |
+| `score_cutoff`, `length_class`, `length_median`, `length_smad` | `number`, `string`, `number`, `number` | The marker's `scores_cutoff` (a hit counts at or above it), the gene's class by BUSCO's odb12.2 length rule (`complete`, `very_large`; a `fragmented` match is no copy) and the marker's `lengths_cutoff` row (median, scaled MAD). |
+| `genome_copy_count`, `in_bgc_copy_count`, `out_of_bgc_copy_count`, `min_outside_copies`, `fragmented_matches` | `integer` | The counted copies of the marker in the assembly, how many are in a BGC and how many outside every BGC, the number of outside copies a candidate needs, and the fragmented matches of the marker (listed, not counted). |
+| `copies` | `list[object]` | Every counted copy, the best score first: `role` (`in_bgc` or `outside_bgcs`), `locus_tag`, `protein_id`, `scaffold`, `start`, `end` (1-based inclusive), `strand`, `protein_length`, `bitscore`, `evalue`, `score_fraction_of_top` (its score over the best copy's: BUSCO's own 85 % filter is not applied, this lets it be measured), `length_class`, `identical_to_row_gene`, `bgc_ids` (in a BGC) or `distance_to_row_bgc_bp` (outside every BGC: the bp to the BGC of the row's gene when on the same scaffold, else `null`). |
+| `contexts` | `list[object]` | One per BGC that lists a gene with this protein: `bgc_id`, `scaffold`, `bgc_start`, `bgc_end` (the consolidated BGC's consensus span), `locus_tag`, `gene_start`, `gene_end`, `strand`, `boundary_distance_bp` (from the gene to the nearer boundary of the span; 0 when it touches or overruns it), `boundary_side` (`start` or `end`), `genes_from_boundary` (the BGC's genes between it and that end), `bgc_gene_count`, `in_core_extent` (`null`: the report records no core). |
+| `boundary_distance_bp` | `integer \| null` | The smallest `boundary_distance_bp` of the contexts: ARTS found undefined cluster boundaries a principal false-positive source, so it is on every row. |
+
+The annotator's summary (`metadata.annotator_summaries.self_resistance`) has `status` (`assessed`, `nothing_to_assess` or `not_assessable`), `rule`, `lineage` (the choice, its reason and the sample's taxon), `dataset`,
+`proteome` (the proteins searched, the CDS seen, the sequences, what was left out by reason and the source file), `search` (pyhmmer's and HMMER's versions, profiles and proteins searched, hits at the cutoff, CPUs, wall
+time and peak memory) and `counts` (candidate and co-location genes and markers, BGCs with a candidate) with `candidates_by_bgc`. A Step 0 single-sequence input records `status: not_assessable`, `not_assessable:
+single_sequence_input` and its reason, and the tool run is `not_requested` with `not_assessable: single_sequence_input: ...` as its reason: the test is undefined, not negative.
 
 ### K. Exports and the reader of the steps after BGC Annotate: `exports/` and `load_annotation_features` (T280)
 

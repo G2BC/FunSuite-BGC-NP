@@ -97,6 +97,8 @@ class TestTheVocabularyDeclaresBothTracks:
         unbuilt = vocabulary().unbuilt_annotators
         assert not unbuilt & set(ANNOTATORS)
         assert not unbuilt & set(default_annotator_names())  # a run lists the built ones only
+        built = set(NEW_ANNOTATORS) - unbuilt
+        assert built <= set(ANNOTATORS) and built <= set(default_annotator_names())  # T692: and a built one is registered, a default
         for name, card in NEW_ANNOTATORS.items():
             if name not in unbuilt:
                 continue

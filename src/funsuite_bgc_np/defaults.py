@@ -662,6 +662,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "supercluster_max_label": "S3",
         "s4_listed_max": 3,
     },
+    # The two-allele duplicated-core-gene test of the resistance submodule (R2 of T689, T692, board decision 79; `bgc_annotate/self_resistance.py`,
+    # `docs/bgc_annotate.md` §33.7): a constant of the code (see FIXED_SECTIONS: no flag, no config key), PROVISIONAL until T696 measures it. `rule_version` moves
+    # with any rule of the test. `min_outside_copies`: the fewest counted copies of a BUSCO marker that must lie outside every BGC of the assembly, beside the copy
+    # inside a BGC, for a `self_resistance_candidate` (the card's "at least one further copy"); fewer gives a `bgc_colocation` row. `count_fragmented_matches`: whether a match
+    # that BUSCO's own length rule calls fragmented (a protein shorter than the lower bound of `lengths_cutoff`: a split or truncated gene model) counts as a copy; BUSCO does not
+    # count it as a duplicate, and neither does the test (False). The score cutoff is BUSCO's own `scores_cutoff` of the dataset, not a constant here.
+    "self_resistance": {
+        "rule_version": "1",
+        "min_outside_copies": 1,
+        "count_fragmented_matches": False,
+    },
     # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1/D-C2, `curated_join.py`, `docs/pipeline_five_steps.md` §5.2): the structure of record of each BGC and the
     # benchmark of the prediction against the curated compounds. `rule_version` moves with any rule of the join (the basis of each label, the architecture check of the curated
     # modules); the benchmark's fingerprint is `TOOL_DEFAULTS["curated_bgc"]["compound_morgan_radius"]` / `["compound_morgan_bits"]` (one fingerprint for every structure comparison). A constant of
@@ -933,6 +944,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "curated_match",
         "curated_join",
         "curated_bioactivity",
+        "self_resistance",
         "gene_prediction",
     }
 )

@@ -256,6 +256,7 @@ export const ANNOTATORS: readonly string[] = [
   'ec_predictor_hitec',
   'contp',
   'virulence_families',
+  'self_resistance',
   'curated_match',
 ];
 
