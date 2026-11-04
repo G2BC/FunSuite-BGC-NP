@@ -178,7 +178,6 @@ annotators:
   virulence_families:
     card: T680
     default: true
-    built: false
   effector_predict:
     card: T682
     default: true

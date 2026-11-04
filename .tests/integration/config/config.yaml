@@ -47,6 +47,7 @@ tools:
     - "p450"
     - "ec_predictor_hitec"
     - "contp"
+    - "virulence_families"
     - "curated_match"
   chemical_structure:
     - "chemical_structure"

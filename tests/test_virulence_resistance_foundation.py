@@ -68,8 +68,9 @@ class TestTheVocabularyDeclaresBothTracks:
     def test_the_five_new_annotators_are_declared_defaults_with_their_cards(self):
         vocab = vocabulary()
         for name, card in NEW_ANNOTATORS.items():
-            assert vocab.annotators[name] == {"card": card, "default": True, "built": False}, name
-        assert vocab.unbuilt_annotators == set(NEW_ANNOTATORS)
+            # a card that builds its annotator registers it and deletes the `built: false` line (below): the declaration is then the plain default
+            assert vocab.annotators[name] == {"card": card, "default": True, **({"built": False} if name in vocab.unbuilt_annotators else {})}, name
+        assert vocab.unbuilt_annotators <= set(NEW_ANNOTATORS)
         # after contp and before curated_match, so each may read the rows of the annotators before it (localization, interproscan_ingest, merops)
         order = list(vocab.annotators)
         assert order.index("contp") < order.index("phibase") < order.index("self_resistance") < order.index("curated_match") < order.index("annotation_reconcile")
@@ -92,10 +93,13 @@ class TestTheVocabularyDeclaresBothTracks:
         with pytest.raises(VocabularyError, match="annotator annotation_reconcile: reconciliation is part of the step"):
             parse_vocabulary(raw)
 
-    def test_none_of_them_is_built_and_the_runner_says_so_by_name_and_card(self):
-        assert not set(NEW_ANNOTATORS) & set(ANNOTATORS)
-        assert not set(NEW_ANNOTATORS) & set(default_annotator_names())  # a run lists the built ones only
+    def test_an_unbuilt_one_is_not_registered_and_the_runner_says_so_by_name_and_card(self):
+        unbuilt = vocabulary().unbuilt_annotators
+        assert not unbuilt & set(ANNOTATORS)
+        assert not unbuilt & set(default_annotator_names())  # a run lists the built ones only
         for name, card in NEW_ANNOTATORS.items():
+            if name not in unbuilt:
+                continue
             with pytest.raises(ValueError, match=rf"{name} is an annotator of the BGC Annotate specification that is not built yet \(card {card}\)"):
                 resolve_annotators([name])
 
@@ -131,10 +135,10 @@ class TestTheVocabularyDeclaresBothTracks:
         for name in NEW_TYPES:
             assert f"| `{name}` |" in DICTIONARY and f"| `{name}` |" in SPEC, name
         assert "| `resistance_candidate` | gene | T288" in DICTIONARY and "Retired** by T689" in DICTIONARY
-        # nothing is described as built before its card is done
+        # nothing is described as built before its card is done, and nothing as unbuilt after
         for name in NEW_ANNOTATORS:
             row = next(line for line in DICTIONARY.splitlines() if line.startswith(f"| `{name}` | {NEW_ANNOTATORS[name]} |"))
-            assert "not built yet" in row, name
+            assert ("not built yet" in row) == (name in vocabulary().unbuilt_annotators), name
 
 
 class TestThePoliciesKeepBothAxesBesideTheRole:

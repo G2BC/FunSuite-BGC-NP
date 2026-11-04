@@ -44,6 +44,7 @@ from . import catalytic  # noqa: E402,F401  (T277)
 from . import p450  # noqa: E402,F401  (T278)
 from . import hitec  # noqa: E402,F401  (T471)
 from . import contp  # noqa: E402,F401  (T540)
+from . import virulence_families  # noqa: E402,F401  (T680)
 from . import curated_match_annotator  # noqa: E402,F401  (T600)
 
 __all__ = [

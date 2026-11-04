@@ -1,6 +1,6 @@
 # T680 · The `virulence_families` annotator: effector- and virulence-associated families from output the pipeline already has
 
-**Status:** todo (imported 2026-11-04 from the Claude Science pack as pack id T670, decision 79)
+**Status:** done (t680-virulence-families-annotator; the annotator, its 23-entry table with 44 Crossref-resolved references, the wiring on the CLI, Snakemake and the web job, the docs and 76 new tests; unit tier 11,526 passed and 2 failed (tests/test_starbase_batch.py ctrl-c tests, which fail the same way on the base after tests/test_server.py and pass alone); ruff 0, snakefmt and `snakemake -n` clean, web 2,699 passed 0 failed and the build green; run on the real trimmed InterProScan and MEROPS fixtures; the secretion-dependent E2 is data for T686, not applied here; see Outcome)
 
 **Feature:** BGC Annotate (Step 2) · virulence submodule · annotator `virulence_families` (default)
 
@@ -105,8 +105,22 @@ The E2 rule reads the secretion class T481 already writes (`classical`); T681's 
 
 ## Decided
 
-(empty until the user decides)
+No decision of the user was needed. Three choices were made inside the card and are open to the PI (`curation_status: proposed`): the class of each entry (the card's table gives the track only; the classes follow `effector_review.md` 11.2 and the card's acceptance), the split of the table's weakest entries (HsbA, KP4, CVNH, below) and S08 at family level.
 
 ## Outcome
 
-(empty until the card is run)
+**Built.** `bgc_annotate/virulence_families.py` (the annotator, default, no switch, no tool, no download) and `bgc_annotate/virulence_family_table.py` (the pure table, matching, level rule and row, so P19 and the web read them without importing an annotator); `resources/virulence/virulence_families.yaml` (23 entries: the 21 Pfam entries of the card's table and MEROPS S08 and M36; each with Pfam and InterPro accessions, name, track, class, the protein-match count read on 2026-11-04 and at least one primary reference with a DOI and what it supports; `PF11917` deliberately has none); `resources/virulence/check_virulence_families.py` (maintainer script: resolves every DOI against Crossref and compares title and year, `--counts` re-reads InterPro).
+
+**Verified against the services.** All 44 references resolved on 2026-11-04 (0 problems: title and year compared) and the 21 InterPro counts had not moved. Each DOI comes from a Crossref or Europe PMC lookup, not from memory (the lookup is what gave Aimanianda 2009 as 10.1038/nature08264), and each `supports` sentence says only what the paper's title or abstract says.
+
+**The level rule** is `family_level`: `context_only` E5, `effector_specific` E2 when classically secreted else E3, `virulence_associated` E3. **The secretion class is a reconciliation output (T481) that an annotator cannot read** (it needs SignalP, the TM helices, the ER-retention rule and the GPI proxy of all the gene's rows and the tool runs), so each row's `level_hint` is the level without it and the row carries `level_if_classically_secreted` and `secretion_class_read: false`; T686's P19 applies `family_level(family_class, gene.secretion_class)`. So the card's acceptance "a PF11584 row with classical secretion gives E2" holds as: the row says E3 and E2-if-classical, and `family_level` gives E2 for `classical`; the gene-level E2 is T686's. A source row hinted below E3 and a MEROPS hit under `reconcile_merops_min_unit_coverage` (T340) cap the row; a non-peptidase homologue or an inhibitor gives none.
+
+**Host context.** `both`-track entries are written under every host context, plant entries under plant or both, animal entries under animal or both; a track not evaluated is a `not_requested` tool run (`funsuite (plant track)`) with `host_gate_reason`. A missing `merops` or `dbcan` in the run is a `not_requested` tool run for its part; a missing `interproscan_ingest` is refused by `resolve_annotators` and the Snakemake parse (`reads_runs`) and fails the annotator in a run that lacks it.
+
+**Findings to read.** (1) On the real MEROPS fixture of Af293 the only S08 protein is the KEX2-type kexin (AFUA_4G12970, S08.070, subfamily S08B): the family-level entry gives it a `virulence_associated` E3 row, as the card says, with the caveat and `source_subfamily` S08B in the row. A restriction to the subtilisin subfamily S08A would be a one-field table change plus a few lines, the PI's decision. (2) The three weakest classes: HsbA (both cited studies conclude that HsbA proteins act on development and surface properties, not as classical virulence determinants; in *Mucor* a deletion raised virulence), KP4 (the cited effectors inhibit fungal growth and do not induce necrosis) and CVNH (expression and localisation, no deletion phenotype). They follow the pack's reading; each entry's `caveat` says so. (3) `reads_runs` is used as the dependency on `interproscan_ingest`, so every path (CLI, Snakemake parse, web job) refuses a list without it; no new mechanism.
+
+(4) **A latent bug this annotator tripped, fixed in `reporting.py`:** the runner's label lists every annotator and the log file is named after it, and with the 17th default annotator the name was 261 characters (the limit is 255), so `funsuite bgc-annotate` with the default list stopped with `OSError: File name too long`; the 16 annotators before it gave 242. `PipelineReporter.start_tool` now cuts the name at `LOG_NAME_MAX_CHARS` (120) and the tool number keeps names apart. Every further default annotator (T679, T682, T683, T692) would have hit it.
+
+**Not done by design.** No SSCP rule (E5 by T677 D3, double counts EffectorP), no structural assignment (T684 withdrawn), no web panel (T687), no reconciliation block (T686), no `workflow/scripts/adapters/virulence_families.py`: the other adapters wrap a standalone `funsuite <tool>` command, and this annotator has none because its input is the rows of other annotators of the same run. The vocabulary version is unchanged (1.24.0; only the `built: false` line was deleted), the policies are unchanged.
+
+**Verify.** `python -m pytest -m "not integration" -q`; `ruff check src workflow tests`; `uvx snakefmt==2.0.3 --check workflow Snakefile`; `snakemake -n --configfile .tests/integration/config/config.yaml`; `npm --prefix web test`; `npm --prefix web run build`; `python src/funsuite_bgc_np/resources/virulence/check_virulence_families.py --mailto <you> --counts` (network).

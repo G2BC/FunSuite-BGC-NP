@@ -251,6 +251,7 @@ class TestNoAnnotator:
             "p450",
             "ec_predictor_hitec",
             "contp",
+            "virulence_families",
             "curated_match",
         ]
         assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
@@ -295,6 +296,7 @@ class TestNoAnnotator:
             "p450",
             "ec_predictor_hitec",
             "contp",
+            "virulence_families",
             "curated_match",
         ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
@@ -1667,6 +1669,7 @@ class TestTheWorkflow:
                     "p450",
                     "ec_predictor_hitec",
                     "contp",
+                    "virulence_families",
                     "curated_match",
                 ],
             ),
@@ -1746,6 +1749,7 @@ class TestTheWorkflow:
                 "p450",
                 "ec_predictor_hitec",
                 "contp",
+                "virulence_families",
                 "curated_match",
             ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"
