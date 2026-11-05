@@ -33,6 +33,7 @@ try:
         HelixerAdapter,
         KofamscanAdapter,
         ContpAdapter,
+        EffectorpAdapter,
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
@@ -96,6 +97,7 @@ except (ImportError, ValueError):
         HelixerAdapter,
         KofamscanAdapter,
         ContpAdapter,
+        EffectorpAdapter,
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
@@ -245,6 +247,10 @@ class ToolAdapterFactory:
         # setup --tools phibase` builds, on a sample's BGC proteins or a protein FASTA: a virulence phenotype, never a function. Standalone: the bgc_annotate
         # rule runs the same search as its phibase annotator.
         "phibase": PhibaseAdapter,
+        # EffectorP 3.0 (T682): `funsuite effectorp`, python EffectorP.py with WEKA 3.8.4 (funsuite-effectorp, files `funsuite setup --tools effectorp` installs), on a sample's
+        # BGC proteins or a protein FASTA: an effector classifier trained on plant-pathogen effectors, E4 at most. Standalone, with no host gate: the bgc_annotate rule runs the
+        # same program as its effector_predict annotator, gated to host_context plant or both.
+        "effectorp": EffectorpAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it

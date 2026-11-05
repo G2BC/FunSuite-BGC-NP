@@ -237,7 +237,8 @@ export const EVIDENCE_CLASS_ECO: Readonly<Record<EvidenceClass, { id: string; la
  * a default annotator a run can turn off (`--no-hitec`): a report written before it lists it among the annotators not recorded. `contp` (T540)
  * is the same (`--no-contp`). `curated_match` (T600) is a default annotator with no switch: a report written before it lists it among the annotators not recorded.
  * `virulence_families` (T680) is the same (no switch; host-gated for its plant track, which it records as a tool run).
- * `phibase` (T679) is the same (no switch; the host context chooses its partitions).
+ * `phibase` (T679) is the same (no switch; the host context chooses its partitions). `effector_predict` (T682) is the same (no switch; it runs only under host context plant or both and records
+ * itself not requested, with the reason, under any other).
  */
 export const ANNOTATORS: readonly string[] = [
   'antismash_harvest',
@@ -258,6 +259,7 @@ export const ANNOTATORS: readonly string[] = [
   'contp',
   'phibase',
   'virulence_families',
+  'effector_predict',
   'self_resistance',
   'curated_match',
 ];

@@ -198,7 +198,11 @@ With `--tools targetp` the plan holds TargetP alone, so the choices recorded for
 the copy is the check of what was read from other pipelines' code and not from the program (`docs/bgc_annotate.md` §14.12): run `funsuite bgc-annotate` on one small Starship and read `bgc_annotate/raw/localization/*/targetp_summary.targetp2`
 and the tool run `TargetP` of the report. A host without Phobius has TargetP as an additional signal-peptide source, not as a transmembrane source: the secretion class still needs one.
 
-### 4.8 Before the batch
+### 4.8 EffectorP and its Java environment (T682, for the next release)
+
+BGC Annotate's `effector_predict` annotator is a default annotator (decision 79), so the pre-flight of every run now names `effectorp`: the host needs `funsuite setup --tools effectorp` once (67 MB downloaded from `github.com/JanaSperschneider/EffectorP-3.0`, 14 MB kept in `third_party/effectorp`, plus the conda environment `funsuite-effectorp`: python 3.12 and OpenJDK 17, about 170 MB; no system Java is needed). The curated-Starship batch passes no host context, so the annotator records `not_requested`, "host context undeclared", for every Starship and runs no model; the installation is still required, because the pre-flight cannot know the host context. Checked on a `linux/amd64` container of the Mac (Rosetta): the environment solves for linux-64 and builds in 14 s, the JVM is `lib/jvm/bin/java` (`17.0.18-internal`) and EffectorP's own self-test (`Effectors.fasta`, 9 proteins, 60 WEKA runs) took 33 s and wrote a table byte-identical to the one recorded on macOS.
+
+### 4.9 Before the batch
 
 `ulimit -n` must read the hard limit (the profile prints it). Start the server and the batch from a shell that sourced the profile and activated `funsuite-bgc-np` (`scripts/starbase_batch/README.md`).
 

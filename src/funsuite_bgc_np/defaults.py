@@ -623,6 +623,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "query_cover": 50,
         "subject_cover": 50,
     },
+    # BGC Annotate's effector annotator (T682, board decision 79, spec docs/bgc_annotate.md §32.12): the constants of every `effector_predict` run, a constant
+    # of the code (see FIXED_SECTIONS). `fungal_mode` is EffectorP's own `-f` (its cytoplasmic ensemble trained on fungal effectors only): off, the mode its README
+    # example and the authors' 3 % / 8 % false-positive rates of the paper (Sperschneider & Dodds 2022) describe; on, the cytoplasmic models drop the oomycete
+    # effectors from training, a mode the paper states no rate for. In the cache key. The call threshold (0.5) is EffectorP's own constant, not an option here.
+    "effectorp": {
+        "fungal_mode": False,
+    },
     # The curated BGC reference tables of `funsuite setup --tools curated_bgc` (T596, board decision 68, `docs/data_dictionary.md` section 15), a constant of
     # the code (see FIXED_SECTIONS): the crosswalk between FunBGCs entries and MIBiG entries. A FunBGCs protein is searched with DIAMOND against the MIBiG
     # proteins (every hit: `--max-target-seqs 0`) and a hit counts at `crosswalk_min_identity` percent identity or more with both coverages
@@ -966,6 +973,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "merops",
         "tcdb",
         "phibase",
+        "effectorp",
         "curated_bgc",
         "curated_match",
         "curated_join",
@@ -1061,6 +1069,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite phibase` (T679): DIAMOND against the PHI-base host-track partitions on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the
     # phibase annotator) it runs under bgc_annotate.
     "phibase": 1440,
+    # `funsuite effectorp` (T682): EffectorP 3.0 on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under
+    # bgc_annotate.
+    "effectorp": 1440,
     # Step 0, Gene Prediction (T549, board decision 65): `gene_prediction` bounds each predictor run of `funsuite gene-prediction`
     # (geneML 14 s on a 60 kb fragment here, 23 s on 6 kb: the limit is a hang guard); `geneml` and `tiberius` bound the standalone `funsuite geneml` and `funsuite tiberius` (Tiberius takes 10-40 s on 6-60 kb here).
     "gene_prediction": 1440,

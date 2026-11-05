@@ -84,7 +84,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    host is an explicit input (`host_context`, §32.2) and not an inference. No row of these submodules sets a role or raises a gene's level (§5 rule 7,
    `never_informs_level`); the one resistance role, `resistance_immunity`, still needs a confirmed E1 reference (P6). The foundation (T677 + T689) built
    only the declarations and the `host_context` option; the annotators, setup assets, reconciliation and web panels are the lane cards named in §32.6
-   and §33.5, and nothing there is described as built until its card is done. Three are built: T679's `phibase` (§32.9), T680's `virulence_families` (§32.7) and T692's `self_resistance` (§33.7). T685 built the two Starship cargo rows of `context_ingest` (§13 item 10, §32.8).
+   and §33.5, and nothing there is described as built until its card is done. Four are built: T679's `phibase` (§32.9), T680's `virulence_families` (§32.7), T682's `effector_predict` (§32.12) and T692's `self_resistance` (§33.7). T685 built the two Starship cargo rows of `context_ingest` (§13 item 10, §32.8).
 
 ## 2. Outputs
 
@@ -332,7 +332,7 @@ Each annotator records one tool-run entry per sample in the report: annotator, t
 at least one row, wall time, and the status (`done`, `failed`, `not_requested` for an opt-in tool left off). An annotator that
 runs several tools records one entry per tool, its keys with rows counted from the rows that name the tool, and a tool that
 did not run in the sample (a licensed tool not installed, a member the InterProScan run left out) is `not_requested` with the
-reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP and FunVFPred, §32; neither is built yet, T682 and T683; `virulence_families`, T680, does so for its plant-track part, §32.7)
+reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP, T682, built, §32.12, and FunVFPred, T683, not built yet; `virulence_families`, T680, does so for its plant-track part, §32.7)
 is to record `not_requested` with the reason `host_context.host_gate_reason` gives when the run's `host_context` (§32.3) is `unknown` ("host context
 undeclared") or the other track's host, so the absence is stated and never silent. Versions are
 **captured live**: `tool_version` from the running tool's own version output; `db_version` from the database's own release
@@ -430,7 +430,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `coevolution_group` | T290 | genomic_context | FunOrder (opt-in) |
 | `phi_hit` | T679 | sequence_similarity | **Declared in 1.24.0 (T677), written by `phibase` (T679, built).** One row per claim of a DIAMOND hit to a PHI-base 4.19 protein, in the host-track partition(s) `host_context` allows: it transfers a virulence **phenotype** (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; E2 to E4, E1 is not claimed at first release (§32.9) |
 | `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` (built by T680, §32.7).** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
-| `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` when T682 builds it.** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B); never a role |
+| `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` (built by T682, §32.12).** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B); never a role |
 | `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` when T683 builds it.** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give; never a role |
 | `starship_cargo_position` | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** Where a gene that is not starfish machinery lies in the Starship element it is on: the element (id, family), the distance to each end, the place against every captain, the anchor of the claim (`assembly_accession`). On a Step 0 input the input record is the element; a genome input delimits none and gets no row. A position: E5, informs no level and no role |
 | `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** A consolidated BGC that lies in, or overlaps, the Starship element of a Step 0 input: `containment` `contained` or `partial` with the overlapping fraction, the distance to each end, the place against every captain, `whole_sequence` for the BGC a Step 0 run made of the whole sequence. A position and never a detection, E5 |
@@ -1219,7 +1219,7 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 | `contp` | T540 | ConTP 1.0.0 (Feng et al., *Commun. Biol.* 2026, doi:10.1038/s42003-026-11044-8), a second transporter vote on the BGC proteins: the nearest TC prototype of ConTP's TC head (ESM-2 650M, a small MLP, 1,064 prototypes) and its substrate head; a `transporter_contp` row for a protein within the distance cut-off (0.55) and for a protein it could not assess, E4, never informing a level; one of the votes of P7's transport rule next to a TCDB call and a Pfam transporter family (§30; setup tool `contp`; **default**, `--no-contp`, `bgc_annotate.contp.enabled: false`; the licence is ConTP's research and non-commercial licence, flagged for decision 13) |
 | `phibase` | T679 | DIAMOND against the host-track partitions (plant-host, animal-host) of PHI-base 4.19 (setup asset T678, tool `phibase`; `host_context` chooses the partition, `both` and `unknown` search both) on the scope's proteins: one `phi_hit` row per claim of each hit, transferring a virulence phenotype of a mutant, never a function; informs no role, class, EC or level (§32.9) |
 | `virulence_families` | T680 | curated effector- and virulence-associated Pfam / InterPro / MEROPS families (`resources/virulence/virulence_families.yaml`, 23 entries, `curation_status: proposed`) read from the `domain` and `peptidase_family` rows of `interproscan_ingest` and `merops` of the same step run: a `virulence_family` row for each family a protein carries, E3 (`effector_specific` E2 when the gene is classically secreted, applied by P19 from the row's `level_if_classically_secreted`) or E5 (`context_only`); plant-track families only under `host_context` plant or both; runs no tool, downloads nothing, informs no level (§32.7) |
-| `effector_predict` | T682 | **Declared, not built yet; T682 builds it.** EffectorP 3.0, default but host-gated (`host_context` plant or both), E4 at most: an `effector_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
+| `effector_predict` | T682 | EffectorP 3.0 (Sperschneider & Dodds 2022) with WEKA 3.8.4, run as its own process (`python EffectorP.py`, setup tool `effectorp`, helper env `funsuite-effectorp`) on every protein in scope, default but host-gated: only under `host_context` plant or both; one `effector_prediction` row per protein, E4 at most, with the probabilities EffectorP printed, the authors' stated false-positive rate of the class called, `correlated_with: [sscp_features]` and `training_overlap_unmeasured`; under any other host context it records itself `not_requested` with the reason and writes no row; never a role (§32.12) |
 | `funvfpred` | T683 | **Declared, not built yet; T683 builds it.** FunVFPred, default but host-gated (`host_context` animal or both), E5 until locally calibrated: a `virulence_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
 | `self_resistance` | T692 | the two-allele duplicated-core-gene test (R2 of T689), `bgc_annotate/self_resistance.py`, default, no switch: HMMER 3.4 (pyhmmer, in process) with the profiles and the per-marker score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (setup asset T691, T701, `funsuite setup --tools busco_lineages`; the dataset is chosen from the NCBI taxonomy among eight, a class, an order or a phylum or the kingdom Fungi as the recorded fallback; §33.9) against the WHOLE proteome of the assembly, read from the consolidated GenBank; a gene of a BGC with at least one further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); both flag the cluster and set no role, level or class; since T693 a candidate whose protein belongs to a family of the curated target panel (assigned from `interproscan_ingest`'s `domain` rows of the same run) also gains the configurations documented elsewhere for it, without any change of level (§33.8); a Step 0 single sequence is `not_assessable: single_sequence_input` and its pre-flight verifies no BUSCO dataset (§33.7, §33.9) |
 | `curated_match` | T600 | the curated-match decision S1 to S4 (`bgc_annotate/curated_match.py`, §31): from the BGC rows of `reference_homology` (the MIBiG 5.0rc1 and FunBGCs entry rows) and `context_ingest` (the KnownClusterBlast hits) and the curated tables of `funsuite setup --tools curated_bgc`, one consolidated record per locus with a label of what the match may claim; runs no tool, searches no protein, derived on every run and never cached; no switch |
@@ -6579,7 +6579,7 @@ never a novelty claim.
 
 ## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
 
-**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9) and `virulence_families` (T680, §32.7) annotators, the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8), TargetP and the secretion gate (T681, §32.10) and reconciliation's virulence axis with the contract and the exports (T686, P19, §32.11) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
+**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9), `virulence_families` (T680, §32.7) and `effector_predict` (T682, §32.12) annotators, the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8), TargetP and the secretion gate (T681, §32.10) and reconciliation's virulence axis with the contract and the exports (T686, P19, §32.11) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
 No other virulence annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
 
 
@@ -6666,7 +6666,7 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T679 | the `phibase` annotator and `funsuite phibase` (§32.9) | **built** |
 | T680 | the `virulence_families` annotator and its curated family table | **built** |
 | T681 | TargetP 2.0 as a licensed tool in the secretome, the secretion class as a gate on strength | **built** (§14.12, §32.10; the live check waits for the user's copy) |
-| T682 | the `effector_predict` annotator (EffectorP 3.0) | not built |
+| T682 | the `effector_predict` annotator (EffectorP 3.0) | **built** (§32.12) |
 | T683 | the `funvfpred` annotator | not built |
 | T684 | Foldseek structural effector families | withdrawn by the user (kept for its evidence; a later 3D package) |
 | T685 | Starship cargo position (genes and BGCs) in `context_ingest` | **built** (§13 item 10, §32.8): the rows; the summary fields and the conjunctive sentence are T686's, built (§32.11) |
@@ -6924,6 +6924,66 @@ annotator of the axis with the reasons of the ones that did not run (so the host
 
 **Older reports** load unchanged: `virulence` and `starship_cargo` are absent ("not recorded", never inferred); the 93 real Af293 summaries of `web/src/tests/localizationSecretion.records.json` are validated and exported in
 `tests/test_virulence_axis.py`. T694 (the resistance block) adds its own block beside these and changes the same contract places after this card.
+
+### 32.12 The `effector_predict` annotator (T682)
+
+`bgc_annotate/effector_predict.py`; default (T677 D4), **host-gated** (T677 D2); required tool `effectorp` (`effectorp.py`: the pinned files and the helper environment); `chunk_size` 1,000, one
+CPU a chunk (EffectorP is single-threaded: chunks run side by side); the standalone `funsuite effectorp` (item 7).
+
+**1. The tool, as its own process.** EffectorP 3.0 (Sperschneider & Dodds, *Mol. Plant-Microbe Interact.* 35:146-156, 2022, doi:10.1094/MPMI-08-21-0201-R) is two ensembles of 30
+WEKA 3.8.4 classifiers each (naive Bayes and J48), one trained on apoplastic and one on cytoplasmic effectors of plant-pathogenic fungi and oomycetes, on 34 composition,
+charge, hydrophobicity, disorder and secondary-structure features. `python EffectorP.py -i <fasta> -o <table>` is run through `reporting.run_process` under the step's time limit
+with the helper environment's interpreter and its OpenJDK on `PATH` (upstream starts `java` by name; conda puts it in `lib/jvm/bin`) and `JAVA_HOME`; FunSuite reads upstream's own
+tab-delimited table (`effectorp.parse_table`: the header, five columns, the label and the agreement of the label with the printed probabilities are all checked, anything else is an
+error) and re-implements nothing. **Upstream pin:** the repository has one tagged release, `v3.0.0-beta` (2021-03-22), and later commits; setup downloads the source archive of the
+head of 2026-03-31 (commit `157a99d54c`, 66,917,368 bytes, sha256 pinned), which keeps two fixes the tag lacks (stop codons removed from the sequence; per-protein identifiers so
+that duplicate FASTA headers cannot break a run). Of it 97 files (14 MB) are kept in `third_party/effectorp` (`FUNSUITE_EFFECTORP_DIR`), each pinned by size and sha256 in
+`resources/effectorp/effectorp_files.tsv`: `EffectorP.py`, `functions.py`, the 90 `.model` files they name, the licences, and `weka-3-8-4/weka.jar` out of the WEKA 3.8.4 zip the
+repository ships (55,903,656 bytes, sha256 pinned; its 2,186 members are byte-identical to SourceForge's official `weka-3-8-4.zip`, which differs only in the zip container). The
+27 MB of training data of the repository are not kept. The environment `funsuite-effectorp` (`workflow/envs/effectorp.yaml`) is python 3.12 and OpenJDK 17 and nothing else; both
+build natively on osx-arm64 and solve for linux-64. Licence: the CSIRO Open Source Software License Agreement (GPLv3) and WEKA's GNU GPL, run only as a separate process
+(`docs/third_party_licenses.md`, `NOTICE`).
+
+**2. Host-gated (T677 D2).** The annotator runs under `host_context` `plant` or `both`. Under `animal` or `unknown` it runs nothing, writes no row and its tool run (`EffectorP`)
+is `not_requested` with `host_gate_reason`'s sentence: `host context is animal; EffectorP's positive class does not occur in this input` (under `unknown`: `host context
+undeclared (...)`). The sentence is recorded in every such run, because the annotator is default (T677 D4): the absence is stated, not silent. The pre-flight still verifies the
+tool (the host context is a sample parameter it does not see), so a default run needs the files and the Java environment on every host. The cache key holds whether the gate
+stopped the run and the pinned files, **not** the host context itself: a `plant` and a `both` run share one cache and a gated run is another key, so a table is never served to it;
+the host context is in the reading key, so `plant` after `both` re-reads the kept tables and runs no model.
+
+**3. A row for every protein, at E4 at most.** One `effector_prediction` row for each protein in scope (the genes of the BGCs and, with Step 0, every gene Step 0 kept), a
+non-effector included, `evidence_class` `ml_prediction`, `level_hint` `E4`: the cap of P3 and of T677 D3 = B. A calibrated level above E4 comes from T688's measured constants
+and is applied by reconciliation (P19), never by this module; a row starts at its cap. The type is in `never_informs_level`: it changes no role, class, EC or level of the gene
+(D1), and no module that gives one reads it. EffectorP is not a secretome predictor (its authors: signal-peptide prediction is essential before it, because the cytoplasmic
+ensemble recognises its signal in intracellular, non-secreted proteins too), so the secretion class decides how strong the evidence is, in reconciliation (T681, T686), and never
+whether the row exists (`input_not_filtered_to_secretome`). Measured on the 178 BGC proteins of NC_007199.1's chromosome 6 (host context `plant`; secretion was not assessed in that check): 40 effector
+calls (32 cytoplasmic, 6 apoplastic, 2 both) and 138 non-effectors, an 18 % cytoplasmic rate on proteins that are mostly biosynthetic enzymes, which is the behaviour its authors warn
+of and the reason for the cap.
+
+**4. What a row says.** `feature_id` the classes called (`cytoplasmic_effector`, `apoplastic_effector`, `cytoplasmic_apoplastic_effector`, `apoplastic_cytoplasmic_effector`) or
+`non_effector`; `polarity` `positive` for a call and `none` for a non-effector (the qualifier P19 reads); `score` the probability of the first class called. The cytoplasmic,
+apoplastic and non-effector probabilities are separate qualifiers and are **never summed**, and are exactly what EffectorP printed: it prints a class's probability only from
+its call threshold of 0.5 (`probabilities_printed_from`), so the probability of a class it did not call is `null` ("not printed by EffectorP"), never 0 and never FunSuite's own
+arithmetic. `stated_false_positive_rate` is the authors' estimate for the class called (3 % apoplastic, 8 % cytoplasmic, "low estimated false-positive rates of 3 and 8%,
+respectively", on fungal and oomycete secretomes, verified in the abstract); at a realistic prevalence of effectors those rates leave a precision below 25 %, and the rate does not
+describe a protein that is not secreted. `training_overlap_unmeasured: true` until T688 measures the overlap of the training positives with the reference sets FunSuite evaluates against
+(PHI-base 4.19's 151 Pezizomycotina effector proteins of 33 species); `model`, `mode` and `level_rule` complete the row (data dictionary §8.J7).
+
+**5. Correlated with the size / cysteine / charge heuristic.** EffectorP's features are size, composition and charge, so a row carries `correlated_with: [sscp_features]` and
+reconciliation (P19, T686) counts an EffectorP call and any size / cysteine / charge observation as one support, never two (`effector_review.md` §11.5 items 4 and 5). No
+"small, secreted, cysteine-rich" rule is built here.
+
+**6. Mode and cache.** The default mode (`TOOL_DEFAULTS["effectorp"]["fungal_mode"]` false) is the one the authors' rates and README example describe; EffectorP's `-f` fungal
+mode (the cytoplasmic ensemble trained on fungal effectors only) is a constant of the code that the paper states no rate for. Each chunk keeps EffectorP's own table, its console
+and its input in `raw/effector_predict/<chunk>/`; a new rows version, stated rate or host context re-reads those tables (`reread`) and runs no model. WEKA is started once for each of the
+60 models of a run, a fixed cost of seconds a chunk: 3 proteins take 3.7 s and 1,000 take 10.5 s on a Mac (native Apple silicon, one CPU).
+
+**7. `funsuite effectorp`** (the standalone run; `<sample>/effectorp/` or `--output`, `--fasta`, `--timeout-min`, `timeouts.effectorp`; the Snakemake adapter `EffectorpAdapter` wraps it;
+`funsuite bootstrap-effectorp` installs the files): `effectorp.tsv` (one line per protein), `effectorp.json` (the options, the stated rates, the caveats, `host_gate`: not applied by the
+command, since a person who runs the tool asked for it) and EffectorP's own files (`raw/`).
+
+**Not done here (lane cards).** The web panel (T687), the calibration and the rise above E4 (T688) and the measurement of the training overlap (T688). The reconciliation of the row into the
+gene's `virulence` block and P19 (T686, §32.11) and the secretome gate (T681, §32.10) were built by their own cards, which read this card's row and change nothing of it.
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 

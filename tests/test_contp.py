@@ -821,7 +821,7 @@ class TestTheWorkflow:
     def test_the_default_list_holds_it_and_the_off_switch_removes_it(self):
         assert ANNOTATOR in self._common({})["BGC_ANNOTATE_DEFAULT_ANNOTATORS"]
         listed = self._common({})["_bgc_annotate_annotators"]()
-        assert listed.index(ANNOTATOR) < listed.index("curated_match")  # T600: curated_match is registered after it (T680 virulence_families and T692 self_resistance come between)
+        assert listed.index(ANNOTATOR) < listed.index("curated_match")  # T600: curated_match is registered after it (T680 virulence_families, T682 effector_predict and T692 self_resistance come between)
         for off in (False, "false", "No", "off", "0"):
             names = self._common({"bgc_annotate": {"contp": {"enabled": off}}})["_bgc_annotate_annotators"]()
             assert ANNOTATOR not in names and names == [n for n in listed if n != ANNOTATOR], off

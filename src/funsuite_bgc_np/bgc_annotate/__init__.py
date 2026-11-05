@@ -47,6 +47,7 @@ from . import hitec  # noqa: E402,F401  (T471)
 from . import contp  # noqa: E402,F401  (T540)
 from . import phibase  # noqa: E402,F401  (T679)
 from . import virulence_families  # noqa: E402,F401  (T680)
+from . import effector_predict  # noqa: E402,F401  (T682)
 from . import self_resistance  # noqa: E402,F401  (T692)
 from . import curated_match_annotator  # noqa: E402,F401  (T600)
 

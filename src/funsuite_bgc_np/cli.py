@@ -43,6 +43,7 @@ from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
 from .bgc_annotate.phibase import run_phibase
+from .bgc_annotate.effector_predict import run_effectorp_command
 from .bgc_annotate.tcdb import run_tcdb
 from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
@@ -158,6 +159,12 @@ from .merops_db import MEROPS_DIR
 from .merops_db import RELEASE as MEROPS_RELEASE
 from .tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
 from .tcdb_db import TCDB_DIR
+from .effectorp import (
+    EFFECTORP_COMMIT,
+    EFFECTORP_VERSION,
+    SAMPLE_DIR as EFFECTORP_SAMPLE_DIR,
+    bootstrap_effectorp,
+)
 from .phibase_db import PHIBASE_DIR
 from .phibase_db import RELEASE as PHIBASE_RELEASE
 from .refhits_db import REFHITS_DIR
@@ -514,6 +521,8 @@ LOGS_BESIDE_MEROPS_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_TCDB_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``phibase`` (T679) takes the same input too.
 LOGS_BESIDE_PHIBASE_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``effectorp`` (T682) takes the same input too.
+LOGS_BESIDE_EFFECTORP_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
 
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
@@ -2053,6 +2062,9 @@ def build_parser() -> argparse.ArgumentParser:
         "virulence_families (T680: the curated effector- and virulence-associated Pfam / InterPro / MEROPS families a protein carries, read from the "
         "domain and peptidase_family rows of interproscan_ingest and merops of the same run; runs no tool and downloads nothing; the plant-track "
         "families are written only under --host-context plant or both; evidence beside the role, it sets no role, class or level) and "
+        "effector_predict (T682: EffectorP 3.0 on the same proteins, run only under --host-context plant or both: an effector_prediction row is a classifier's call "
+        "trained on plant-pathogen effectors, E4 at most and never a role; under any other host context it records itself not requested, with the reason; "
+        "needs 'funsuite setup --tools effectorp') and "
         "self_resistance (T692: the two-allele duplicated-core-gene test of the resistance submodule: HMMER 3.4 searches the whole proteome of the "
         "consolidated GenBank with the profiles and score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (one of eight: a Pezizomycotina class, the order Agaricales, the phyla Ascomycota or Basidiomycota, else the kingdom Fungi); a gene of a BGC with a further copy of the same "
         "conserved single-copy marker outside every BGC is a self_resistance_candidate (E3), one with none a bgc_colocation (E4); it flags the cluster and never "
@@ -2094,7 +2106,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity, p450, ec_predictor_hitec, contp, phibase, virulence_families, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
+        "catalytic_integrity, p450, ec_predictor_hitec, contp, phibase, virulence_families, effector_predict, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
         "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
         "when listed here or asked for by its own flag.",
     )
@@ -2829,6 +2841,47 @@ def build_parser() -> argparse.ArgumentParser:
         help="With --fasta: the genome's NCBI taxid (e.g. 5518), taking precedence over --organism. A sample's taxon is its report's.",
     )
     _add_log_dir_option(phibase_parser, LOGS_BESIDE_PHIBASE_INPUT)
+
+    # EffectorP 3.0 (T682, board decision 79): the effector classifier, standalone; BGC Annotate's effector_predict annotator runs it on every protein of the scope
+    # under --host-context plant or both.
+    effectorp_parser = subparsers.add_parser(
+        "effectorp",
+        help=f"Run EffectorP {EFFECTORP_VERSION} (Sperschneider & Dodds 2022; two ensembles of WEKA 3.8.4 classifiers trained on apoplastic and on cytoplasmic effectors of "
+        "plant-pathogenic fungi and oomycetes) on proteins, offline, with the files and the helper environment `funsuite setup --tools effectorp` installs. Given a sample "
+        f"directory (or its fungi_bgc_consolidated.json) it runs on the proteins of the consolidated BGCs, as BGC Annotate's effector_predict annotator does, and writes "
+        f"{EFFECTORP_SAMPLE_DIR}/ in the sample; given --fasta, on the proteins of the FASTA. EffectorP is NOT a secretome predictor: run it on secreted proteins, its "
+        "cytoplasmic ensemble also fires on intracellular ones. It was trained on plant-pathogen effectors, so a call on any other input is uncalibrated; the command "
+        "does not apply the annotator's host gate (host context plant or both) and says so in effectorp.json. Writes effectorp.tsv (the probabilities EffectorP "
+        "prints: a class's only when it reaches 0.5), effectorp.json and EffectorP's own files (raw/).",
+    )
+    effectorp_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are run.",
+    )
+    effectorp_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to run instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    effectorp_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{EFFECTORP_SAMPLE_DIR}/.",
+    )
+    _add_log_dir_option(effectorp_parser, LOGS_BESIDE_EFFECTORP_INPUT)
+
+    bootstrap_effectorp_parser = subparsers.add_parser(
+        "bootstrap-effectorp",
+        help=f"Download the source archive of EffectorP {EFFECTORP_VERSION} at its pinned commit ({EFFECTORP_COMMIT[:10]}, 67 MB) and install EffectorP.py, functions.py, "
+        "its 90 WEKA models, WEKA 3.8.4's weka.jar and the licences (14 MB) into third_party/effectorp, each verified against its pinned size and sha256 "
+        "(installation only; the environment comes from `funsuite setup --tools effectorp`).",
+    )
+    _add_log_dir_option(bootstrap_effectorp_parser, LOGS_IN_CWD)
 
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
@@ -3706,6 +3759,7 @@ def build_parser() -> argparse.ArgumentParser:
         (merops_parser, "merops", "the DIAMOND search"),
         (tcdb_parser, "tcdb", "the DIAMOND search"),
         (phibase_parser, "phibase", "the DIAMOND searches"),
+        (effectorp_parser, "effectorp", "the EffectorP run"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -6859,6 +6913,71 @@ def _main(argv: list[str] | None = None) -> int:
         )
         reporter.progress(f"Saved the PHI-base hits to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['rows']} claim(s), {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "effectorp":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        effectorp_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        effectorp_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                effectorp_proteins, effectorp_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(effectorp_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, effectorp_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(EFFECTORP_SAMPLE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            effectorp_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            effectorp_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else effectorp_dir
+            what = f"{len(effectorp_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("effectorp", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"EffectorP {EFFECTORP_VERSION} (WEKA)"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(
+            f"Running EffectorP on {what} (trained on plant-pathogen effectors and meant for secreted proteins; the host gate of the annotator is not applied here)...",
+            log_file=log,
+        )
+        for line in effectorp_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_effectorp_command(
+            effectorp_proteins,
+            out_dir,
+            TimeLimit.start("effectorp", args.timeout_min, tool="EffectorP (funsuite effectorp)"),
+            identities=effectorp_identities,
+        )
+        print(
+            f"effectorp: {record['queries_called_effector']} of {record['queries']} protein(s) called an effector ({record['by_prediction']}; EffectorP "
+            f"{record['tool_version']}, {record['mode']} mode; level hint {record['level_hint']})"
+        )
+        reporter.progress(f"Saved the EffectorP calls to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_called_effector']} effector call(s), {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "bootstrap-effectorp":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap EffectorP Assets")
+        reporter.progress("Downloading EffectorP 3.0 at its pinned commit and installing it with WEKA 3.8.4...", log_file=log)
+        bootstrap_effectorp(reporter=reporter)
+        reporter.progress("EffectorP and WEKA verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap EffectorP Assets")
         reporter.close()
 
     elif args.command == "bootstrap-paras":

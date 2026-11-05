@@ -23,6 +23,7 @@ from .annevo import AnnevoAdapter
 from .geneml import GenemlAdapter
 from .helixer import HelixerAdapter
 from .contp import ContpAdapter
+from .effectorp import EffectorpAdapter
 from .hitec import HitecAdapter
 from .icsbgc import IcsBgcAdapter
 from .interproscan import InterProScanAdapter
@@ -62,6 +63,7 @@ __all__ = [
     "FunBgcExAdapter",
     "GenemlAdapter",
     "ContpAdapter",
+    "EffectorpAdapter",
     "HitecAdapter",
     "IcsBgcAdapter",
     "InterProScanAdapter",

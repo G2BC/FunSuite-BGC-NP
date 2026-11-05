@@ -395,6 +395,17 @@ licences. FunSuite's licence does not change any of these terms.
   false` or a web job's JSON boolean `contp: false` leave it out. Flagged for the AGPL-3.0 public-release
   review (board decision 13, still open). ESM-2 650M (MIT, facebookresearch/esm) is the language model
   its embedding comes from.
+- EffectorP 3.0, the apoplastic and cytoplasmic effector classifier for fungi and oomycetes
+  (T682; https://github.com/JanaSperschneider/EffectorP-3.0, commit 157a99d54c9ee02101c6b7a4ed5fb55d69193f18;
+  Sperschneider and Dodds, Molecular Plant-Microbe Interactions 35:146-156, 2022, DOI 10.1094/MPMI-08-21-0201-R) and
+  WEKA 3.8.4, which it starts, run by `funsuite setup --tools effectorp` and BGC Annotate's
+  `effector_predict` annotator as separate processes: EffectorP is licensed by CSIRO "on the terms of the GNU General
+  Public License version 3" with the additional warranty and liability terms of its LICENCE.txt ("CSIRO Open Source
+  Software License Agreement (GPLv3)"; the file headers add "or (at your option) any later version"), WEKA under the
+  GNU GPL. Both are downloaded at setup into third_party/effectorp, with their licence files, and never
+  redistributed with FunSuite. EffectorP was trained on plant-pathogen effectors; its output is a prediction
+  capped at E4 and never a role.
+
 - HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
   (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
   Dumontet et al., Nature Communications 17:1146, 2026, DOI 10.1038/s41467-026-68727-3), run by
