@@ -875,7 +875,10 @@ def merge_step_reports(
             # T686: and the record of the virulence axis (policy P19): the host context, what became of each annotator of the axis with the reasons of the ones that did not run, the release gate
             # and the counts by association, so the page can word an absence from the dataset alone
             virulence = virulence_record(annotate_report)
-            records = {name: record for name, record in (("secretion", secretion), ("virulence", virulence)) if record is not None}
+            # T694: and the record of the resistance track (policy P6): whether the two-allele test could be made (assessed, or not assessable for the input: undefined is not negative), the annotator's state
+            # with its recorded reasons, the counts and the contract as applied; no gene is in it
+            resistance = resistance_record(annotate_report)
+            records = {name: record for name, record in (("secretion", secretion), ("virulence", virulence), ("resistance", resistance)) if record is not None}
             if records:
                 metadata[RECONCILIATION_RECORD_KEY] = records
             if annotate_report.step_status is not None:
@@ -1008,6 +1011,15 @@ def virulence_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
     reconciliation = report.metadata.get("reconciliation")
     virulence = reconciliation.get("virulence") if isinstance(reconciliation, dict) else None
     return virulence if isinstance(virulence, dict) else None
+
+
+def resistance_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
+    """The report's own ``metadata.reconciliation.resistance`` (T694, policy P6, ``docs/bgc_annotate.md`` §33.10), copied as written: whether the two-allele test was made (``assessed``) or is undefined for
+    the input (``not_assessable`` with the annotator's code and reason: undefined is not negative), the state of ``self_resistance`` with its recorded reasons, the counts of genes and BGCs, the panel's readings and
+    the contract as applied (the types that set no role). No gene is in it, so the dataset stays small. ``None`` for a report written before the card and when reconciliation did not run."""
+    reconciliation = report.metadata.get("reconciliation")
+    resistance = reconciliation.get("resistance") if isinstance(reconciliation, dict) else None
+    return resistance if isinstance(resistance, dict) else None
 
 
 def _place_annotation(

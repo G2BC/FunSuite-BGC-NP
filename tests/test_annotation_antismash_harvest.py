@@ -614,7 +614,12 @@ class TestBacterialAmrModelHit:
         assert [r for r in _table(with_rows) if r["feature_type"] == "bacterial_amr_model_hit"]
         assert not [r for r in _table(without_rows) if r["feature_type"] == "bacterial_amr_model_hit"]
         assert len(report.genes) == len(baseline.genes) == 10
-        assert [g.model_dump(mode="json") for g in report.genes] == [g.model_dump(mode="json") for g in baseline.genes]
+        # T694 (P6): the one thing a gene gains from the row is the `self_resistance` block that records the bacterial profile beside the role (it cites the row, which no gene's own evidence_ids does);
+        # every other field of every gene is what it was
+        assert [{k: v for k, v in g.model_dump(mode="json").items() if k != "self_resistance"} for g in report.genes] == [
+            {k: v for k, v in g.model_dump(mode="json").items() if k != "self_resistance"} for g in baseline.genes
+        ]
+        assert [g.locus_tag for g in report.genes if g.self_resistance is not None] == [self.GENE] and all(g.self_resistance is None for g in baseline.genes)
         assert [b.model_dump(mode="json") for b in report.bgcs] == [b.model_dump(mode="json") for b in baseline.bgcs]
         gene = next(g for g in report.genes if g.locus_tag == self.GENE)
         assert gene.role != "resistance_immunity" and gene.role == "unknown_conserved" and gene.level == "E3"

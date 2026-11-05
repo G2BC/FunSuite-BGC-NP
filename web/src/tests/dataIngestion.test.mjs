@@ -1122,6 +1122,55 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       assert.ok(exportsSection.includes(`\`${name}\``), `data dictionary 8.K must name the export ${name}`);
     }
 
+    // T694 (policy P6, decisions 79 and 80): the resistance track is a pair of blocks BESIDE the role (a gene's `self_resistance` and a BGC's `resistance_candidates`), every field nullable and both absent from a
+    // report written before the card; the words are the same in models.py and bgc.ts, every field of every model is in the interface of the same name and in the data dictionary, and the curated panel's
+    // lifted record (`predicted_target`) is typed field for field.
+    for (const [name, field, section] of [
+      ['ResistanceStatus', 'status', 'BgcResistanceCandidates'],
+      ['TargetPanelStatus', 'target_panel_status', 'SelfResistanceAnnotation'],
+      ['TargetEvidenceType', 'evidence_type', 'ResistanceCandidate'],
+    ]) {
+      const words = pyLiteral(name);
+      assert.ok(words.length > 0, `models.py ${name} is empty`);
+      assert.deepStrictEqual(tsUnion(name), words, `bgc.ts ${name} must list the models.py words in their order`);
+      if (name !== 'TargetEvidenceType') {
+        const text = dictionarySection(dictionary, section);
+        const row = text.split('\n').find((line) => line.startsWith(`| \`${field}\` |`));
+        assert.ok(row, `data dictionary ${section} must document ${field}`);
+        for (const word of words) assert.ok(row.includes(`\`${word}\``), `data dictionary ${section} ${field} must name ${word}`);
+      }
+    }
+    for (const model of ['PanelReference', 'PanelCase', 'PanelBasis', 'PanelCaveat', 'PredictedTargetFamily', 'PredictedTarget', 'ResistanceCandidate', 'BgcResistanceCandidates', 'SelfResistanceAnnotation']) {
+      assert.deepStrictEqual(tsInterfaceFields(types, model).sort(), pydanticFields(models, model).sort(), `bgc.ts ${model} must have the fields of models.py ${model}`);
+    }
+    for (const [model, entity] of [['SelfResistanceAnnotation', 'SelfResistanceAnnotation'], ['BgcResistanceCandidates', 'BgcResistanceCandidates'], ['ResistanceCandidate', 'ResistanceCandidate'], ['PredictedTarget', 'PredictedTarget']]) {
+      const text = dictionarySection(dictionary, entity);
+      for (const field of pydanticFields(models, model)) assert.ok(text.split('\n').some((line) => line.startsWith(`| \`${field}\``) || line.startsWith(`| \`${field}\`,`) || new RegExp(`^\\| [^|]*\`${field}\``).test(line)), `data dictionary ${entity} must document ${field}`);
+    }
+    {
+      const family = dictionarySection(dictionary, 'PredictedTarget');
+      for (const field of pydanticFields(models, 'PredictedTargetFamily')) assert.ok(family.includes(`\`${field}\``), `data dictionary PredictedTarget must document the family field ${field}`);
+    }
+    assert.match(types, /\n {2}self_resistance\?: SelfResistanceAnnotation \| null;/, 'bgc.ts GeneAnnotation.self_resistance is optional and nullable (absent in a report written before T694)');
+    assert.match(types, /\n {2}resistance_candidates\?: BgcResistanceCandidates \| null;/, 'bgc.ts BgcAnnotationSummary.resistance_candidates is optional and nullable');
+    assert.match(models, /self_resistance: SelfResistanceAnnotation \| None = None/, 'models.py GeneAnnotation.self_resistance defaults to None');
+    assert.match(models, /resistance_candidates: BgcResistanceCandidates \| None = None/, 'models.py BgcAnnotationSummary.resistance_candidates defaults to None');
+    for (const field of pydanticFields(models, 'SelfResistanceAnnotation').filter((name) => !['evidence_ids', 'summary', 'rule_version', 'method'].includes(name))) {
+      assert.match(types, new RegExp(`\\n {2}${field}: [^;\\n]*\\| null;`), `bgc.ts SelfResistanceAnnotation.${field} is nullable (every field of the block is)`);
+    }
+    {
+      // the exports' names are declared once in models.py and documented in the dictionary: the gene's three (fs_*) and the BGC's three
+      const exportsOf = (name) => [...models.match(new RegExp(`${name} = \\(([^)]*)\\)`))[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+      const geneNames = exportsOf('RESISTANCE_GENE_EXPORT_FIELDS');
+      const bgcNames = exportsOf('BGC_RESISTANCE_EXPORT_FIELDS');
+      assert.deepStrictEqual(geneNames, ['fs_self_resistance_candidate', 'fs_busco_model', 'fs_target_family']);
+      assert.deepStrictEqual(bgcNames, ['resistance_candidate_state', 'resistance_candidate_count', 'resistance_candidate_genes']);
+      const exportsText = dictionary.slice(dictionary.indexOf('### K. Exports and the reader'));
+      for (const name of [...geneNames, ...bgcNames, 'self_resistance_candidate', 'busco_model', 'target_family', 'resistance_candidates']) {
+        assert.ok(exportsText.includes(`\`${name}\``), `data dictionary 8.K must name the export ${name}`);
+      }
+    }
+
     // T501: `tm_count` is an integer or null in the three places, null is "not assessed" (never zero helices) where the dictionary documents it, and the
     // flag that says why a protein has none is in the models' Literal, the TypeScript union and the dictionary's row of the field
     assert.match(models, /tm_count: int \| None = Field\(default=None, ge=0\)/, 'models.py tm_count is an integer or None');

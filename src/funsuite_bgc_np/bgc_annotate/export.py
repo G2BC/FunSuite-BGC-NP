@@ -63,6 +63,7 @@ from ..consolidation.models import (
     ConsolidatedSampleReport,
     GeneAnnotation,
     ec_support_words,
+    self_resistance_export_facts,
 )
 from ..step_reports import (
     BGC_ANNOTATE_EXPORTS_DIR,
@@ -149,6 +150,9 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "virulence_evidence_kinds",
     "effector_candidate",
     "predicted_virulence_role",
+    "self_resistance_candidate",
+    "busco_model",
+    "target_family",
     "flags",
     "conflicts",
     "tools_run",
@@ -209,6 +213,9 @@ class AnnotationFeature:
     virulence_evidence_kinds: tuple[str, ...]
     effector_candidate: bool | None
     predicted_virulence_role: str | None
+    self_resistance_candidate: str | None
+    busco_model: str | None
+    target_family: str | None
     flags: tuple[str, ...]
     conflicts: tuple[str, ...]
     tools_run: tuple[str, ...]
@@ -251,6 +258,11 @@ class AnnotationFeature:
             virulence_evidence_kinds=() if gene.virulence is None else tuple(gene.virulence.evidence_kinds),
             effector_candidate=None if gene.virulence is None else gene.virulence.effector_candidate,
             predicted_virulence_role=None if gene.virulence is None else gene.virulence.predicted_virulence_role,
+            # T694 (policy P6): the resistance track's record of the gene, a property beside the role; empty for a gene with none and for a report written before the card.
+            # ``true`` / ``false`` for a gene with an R2 row, ``not_assessable`` when the test is undefined for the input (never ``false`` for it)
+            self_resistance_candidate=self_resistance_export_facts(gene).get("fs_self_resistance_candidate"),
+            busco_model=None if gene.self_resistance is None else gene.self_resistance.busco_model,
+            target_family=None if gene.self_resistance is None else gene.self_resistance.target_family,
             flags=tuple(flag.flag for flag in gene.flags),
             conflicts=tuple(conflict.policy for conflict in gene.conflicts),
             tools_run=tuple(gene.tools_run),
