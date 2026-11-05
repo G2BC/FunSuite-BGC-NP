@@ -1,0 +1,4 @@
+dataset	description	n_proteins	n_flagged_proteins	pct	n_model_protein_pairs	models
+Rickiella_edulis_proteome	Pezizomycotina (Pezizomycetes) predicted proteome, gene_set_v6.1	11077	7	0.063	13	ABC_efflux(7); msbA(6)
+MIBiG_5.0rc1_Ascomycota_BGC_proteins	427 curated Ascomycota BGCs	3949	13	0.329	21	ABC_efflux(10); msbA(7); ClassB(3); SubclassB1(1)
+Starbase_curated_Starships_138	138 curated Starship elements, FunSuite Step-0 CDS	3352	1	0.03	2	ABC_efflux(1); msbA(1)
