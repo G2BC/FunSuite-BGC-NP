@@ -212,7 +212,7 @@ describe('The reader can fail: mutated copies of utils/annotationRecord.ts disag
   const utils = path.join(here, '..', 'utils');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-annotatestates-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const file of ['annotationRecord.ts', 'steps.ts', 'geneProduct.ts', 'syntenyPairs.ts', 'firstDrawableCall.ts']) fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+  for (const file of ['annotationRecord.ts', 'steps.ts', 'geneProduct.ts', 'syntenyPairs.ts', 'firstDrawableCall.ts', 'hostContext.ts']) fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   const source = fs.readFileSync(path.join(utils, 'annotationRecord.ts'), 'utf-8');
   let n = 0;
   const load = async (from, to) => {
@@ -420,7 +420,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const html = await page('norecord');
     assert.doesNotMatch(html, /<table/);
     const tabHtml = await render('components/annotation/BgcAnnotationCard.tsx', 'BgcAnnotationCard', {
-      summary: { bgcId: 'B', genes: 1, roles: [], levels: [], tailoring: [], tfFamilies: { state: 'not_run', annotator: 'transcription_factors' }, tcFamilies: { state: 'none' }, integrity: { state: 'not_run' }, unknown: null, annotatorsRun: ['dbcan'], annotatorsNotRun: ['tcdb', 'cupp'], method: 'm', inlineContextRows: null, mibigAnalogue: { state: 'not_recorded', note: 'no analogue recorded' }, curatedMatch: { state: 'not_recorded', note: 'no curated match recorded' } },
+      summary: { bgcId: 'B', genes: 1, roles: [], levels: [], tailoring: [], tfFamilies: { state: 'not_run', annotator: 'transcription_factors' }, tcFamilies: { state: 'none' }, integrity: { state: 'not_run' }, unknown: null, annotatorsRun: ['dbcan'], annotatorsNotRun: ['tcdb', 'cupp'], method: 'm', inlineContextRows: null, mibigAnalogue: { state: 'not_recorded', note: 'no analogue recorded' }, curatedMatch: { state: 'not_recorded', note: 'no curated match recorded' }, starshipCargo: { state: 'not_recorded' } },
     }, null);
     const t = text(tabHtml);
     assert.doesNotMatch(t, /Not run|did not run|tcdb, cupp|no analogue recorded|no curated match recorded|Decided by reconciliation/);
