@@ -868,8 +868,12 @@ def merge_step_reports(
             metadata[BGC_ANNOTATE_STATES_KEY] = bgc_annotate_states(annotate_report, missing_bgcs, missing_genes).model_dump(mode="json")
             # T505: the report's own record of the classical-secretion class, so the page can quote the GPI proxy's calibration and minimum
             secretion = secretion_record(annotate_report)
-            if secretion is not None:
-                metadata[RECONCILIATION_RECORD_KEY] = {"secretion": secretion}
+            # T686: and the record of the virulence axis (policy P19): the host context, what became of each annotator of the axis with the reasons of the ones that did not run, the release gate
+            # and the counts by association, so the page can word an absence from the dataset alone
+            virulence = virulence_record(annotate_report)
+            records = {name: record for name, record in (("secretion", secretion), ("virulence", virulence)) if record is not None}
+            if records:
+                metadata[RECONCILIATION_RECORD_KEY] = records
             if annotate_report.step_status is not None:
                 statuses[BGC_ANNOTATE] = annotate_report.step_status.model_dump(mode="json")
 
@@ -991,6 +995,15 @@ def secretion_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
     reconciliation = report.metadata.get("reconciliation")
     secretion = reconciliation.get("secretion") if isinstance(reconciliation, dict) else None
     return secretion if isinstance(secretion, dict) else None
+
+
+def virulence_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
+    """The report's own ``metadata.reconciliation.virulence`` (T686, policy P19, ``docs/bgc_annotate.md`` §32.11), copied as written: the run's host context, the state of each annotator of
+    the axis with the reasons of the ones that did not run, T688's release gate (open or not, what it needs, what is recorded), the genes by association and by evidence kind, and the
+    count of classifier rows raised. No gene is in it (a few hundred bytes), so the dataset stays small. ``None`` for a report written before the card and when reconciliation did not run."""
+    reconciliation = report.metadata.get("reconciliation")
+    virulence = reconciliation.get("virulence") if isinstance(reconciliation, dict) else None
+    return virulence if isinstance(virulence, dict) else None
 
 
 def _place_annotation(

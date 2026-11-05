@@ -642,7 +642,7 @@ class TestTheSecretionClass:
 
     def test_the_policies_state_the_class_the_reason_and_the_tool(self):
         res = rc.load_resources()
-        assert res.versions["policies"] == "1.35.0"
+        assert tuple(int(part) for part in res.versions["policies"].split(".")) >= (1, 35, 0)  # T681 made 1.35.0; T686's P19 made 1.36.0
         policy = res.policies["secretion"]
         assert policy["targetp"] == {
             "tool": "TargetP",

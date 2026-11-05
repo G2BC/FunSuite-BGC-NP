@@ -603,7 +603,7 @@ INFERENCE_PATTERN = re.compile(
 
 
 # ---------------------------------------------------------------------------
-# The virulence axis (T686, board decision 79, T677 D1 = A; docs/bgc_annotate.md §32.10, docs/data_dictionary.md §8.B1)
+# The virulence axis (T686, board decision 79, T677 D1 = A; docs/bgc_annotate.md §32.11, docs/data_dictionary.md §8.B1)
 #
 # Effector and virulence status is a recorded property of a gene BESIDE its role, never a role: the block below follows the ``secretion_class`` precedent (T481) and sets no
 # ``role``, ``protein_class``, ``reaction_class``, ``ec`` or ``level``. Every field is nullable and the whole block is absent from a report written before the card ("not
@@ -633,7 +633,8 @@ class VirulenceAnnotation(BaseModel):
     sources the positive rows make once correlated sources are counted as one (``correlated_evidence_ids`` are the rows folded into another); ``host_track`` the run's ``host_context``;
     ``effector_candidate`` is plant-track only (``null`` elsewhere: the concept has no reference material on the animal track); ``predicted_virulence_role`` the display name of the strongest
     curated family; ``reference_*`` the strongest PHI-base hit's phenotype, species, host kingdom and PubMed id; ``conflicts_with_tested_negative`` a tested-negative PHI-base row exists.
-    ``association_withheld`` is the reason a ``supported`` was not set (the release gate of T688: its measurements do not exist yet). ``cargo_*`` is the gene's own Starship cargo row (T685):
+    ``association_withheld`` is the reason a ``supported`` was not set (the release gate of T688: its measurements do not exist yet). ``level_raised_by_secretion`` is the secretion class that
+    raised the association's level (T681's gate: an effector-specific family on a classically secreted gene is E2, not E3; the class gates strength and never existence). ``cargo_*`` is the gene's own Starship cargo row (T685):
     a position, never a virulence claim. ``evidence_ids`` are the rows behind the block (a cargo row is not among the gene's own ``evidence_ids``: it decides nothing).
     """
 
@@ -653,6 +654,7 @@ class VirulenceAnnotation(BaseModel):
     independent_supports: int | None = Field(default=None, ge=0)
     correlated_evidence_ids: list[str] = Field(default_factory=list)
     association_withheld: str | None = None
+    level_raised_by_secretion: SecretionClass | None = None
     cargo_element_id: str | None = None
     cargo_element_family: str | None = None
     cargo_assembly_accession: str | None = None
@@ -675,6 +677,8 @@ class VirulenceAnnotation(BaseModel):
             raise ValueError("association_level is the level of the strongest positive row: set exactly for supported and candidate")
         if self.association == "supported" and not {"curated_reference", "family"} & set(self.evidence_kinds):
             raise ValueError("supported needs a row that is not a classifier: a curated reference or a family (P19)")
+        if self.level_raised_by_secretion is not None and not positive:
+            raise ValueError("level_raised_by_secretion records the class that raised the level of a supported or candidate association (T681's gate)")
         if self.association_withheld is not None and self.association != "candidate":
             raise ValueError("association_withheld says why a supported was not set: it comes with candidate (P19, T688's release gate)")
         if self.association is None and (self.independent_supports or self.effector_candidate is not None or self.predicted_virulence_role or self.reference_phenotype):
@@ -779,7 +783,7 @@ class GeneAnnotation(BaseModel):
     predicted_product_evidence_ids: list[str] = Field(default_factory=list)
     predicted_product_rule_version: str | None = None
     predicted_product_inferences: list[str] = Field(default_factory=list)
-    #: T686 (policies 1.35.0, decision 79, T677 D1 = A): the virulence axis, a recorded property BESIDE the role that changes no role, class, reaction class, EC or level of the gene
+    #: T686 (policies 1.36.0, decision 79, T677 D1 = A): the virulence axis, a recorded property BESIDE the role that changes no role, class, reaction class, EC or level of the gene
     #: (:class:`VirulenceAnnotation`, policy P19). ``null`` in a report written before the card ("not recorded", never inferred) and for a gene no virulence annotator or cargo row
     #: reached; a block whose ``association`` is ``null`` records the gene's Starship cargo position alone.
     virulence: VirulenceAnnotation | None = None
@@ -2303,8 +2307,8 @@ class BgcStarshipCargo(BaseModel):
     """Where a predicted BGC lies in the Starship element it is on (T686 reads T685's ``starship_cargo_bgc`` row): ``BgcAnnotationSummary.starship_cargo``.
 
     A POSITION and nothing else, so the BGC page can state it: it changes no class, tier, detector or role of the BGC, and says nothing about how the cluster arrived or what it does
-    (``docs/bgc_annotate.md`` §13.10, §32.8). ``element_id`` is Starbase's accession from the input's ``##Starbase-Data##`` comment, else the input record (``element_id_source``);
-    ``element_family`` is the comment's family (``null`` without it; starfish's captain profile is never written as the element's family). ``containment`` is ``contained`` (all of the
+    (``docs/bgc_annotate.md`` §13.10, §32.8). ``element`` is Starbase's accession from the input's ``##Starbase-Data##`` comment, else the input record (``element_source``);
+    ``family`` is the comment's family (``null`` without it; starfish's captain profile is never written as the element's family). ``containment`` is ``contained`` (all of the
     BGC's envelope lies in the element) or ``partial`` with ``overlap_fraction``; it is reported and never rounded to "inside". ``whole_sequence`` is true for the BGC a Step 0 run made of the
     whole sequence because no tool called one: a unit of analysis, never a detection. ``assembly_accession`` is the sequence analysed (``assembly_accession_basis`` ``input_record``; the
     assembly a Starship was cut from is Starbase's ``host_assembly``, not analysed). ``evidence_id`` is the BGC-level row, in ``context_rows``.
@@ -2312,9 +2316,9 @@ class BgcStarshipCargo(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    element_id: str
-    element_family: str | None = None
-    element_id_source: str | None = None
+    element: str
+    family: str | None = None
+    element_source: str | None = None
     containment: StarshipContainment
     overlap_fraction: float | None = Field(default=None, ge=0.0, le=1.0)
     whole_sequence: bool = False
@@ -2326,7 +2330,7 @@ class BgcStarshipCargo(BaseModel):
 
     @model_validator(mode="after")
     def _check_cargo(self) -> BgcStarshipCargo:
-        if not self.element_id:
+        if not self.element:
             raise ValueError("a BGC's cargo position names its element")
         if not EVIDENCE_ID_PATTERN.match(self.evidence_id):
             raise ValueError("evidence_id is the id of the BGC-level starship_cargo_bgc row")
@@ -2795,9 +2799,9 @@ def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[st
     # T686: the BGC's Starship cargo position (a position only), left empty for a BGC with no row and for a summary written before the card
     cargo = summary.starship_cargo
     if cargo is not None:
-        facts["starship_element"] = cargo.element_id
-        if cargo.element_family:
-            facts["starship_family"] = cargo.element_family
+        facts["starship_element"] = cargo.element
+        if cargo.family:
+            facts["starship_family"] = cargo.family
         facts["starship_containment"] = cargo.containment
     facts["annotation_method"] = summary.method
     return facts

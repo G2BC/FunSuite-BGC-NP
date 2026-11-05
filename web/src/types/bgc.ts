@@ -209,7 +209,7 @@ export interface EcVote {
 }
 
 /**
- * The virulence axis of a gene (policy P19, T686, board decision 79; `docs/bgc_annotate.md` §32.10, `VirulenceAnnotation` of `models.py`): a recorded property BESIDE the role,
+ * The virulence axis of a gene (policy P19, T686, board decision 79; `docs/bgc_annotate.md` §32.11, `VirulenceAnnotation` of `models.py`): a recorded property BESIDE the role,
  * never a role. It changes no `role`, `protein_class`, `reaction_class`, `ec` or `level` of the gene. `association`: `supported` (a row of the E1-E3 grade that is not a classifier,
  * and T688's release gate open), `candidate` (a classifier call, an E4 row, or a `supported` the gate withheld: `association_withheld` says so), `tested_negative`, `none` (assessed,
  * nothing) or `null` (not assessed: no virulence annotator ran, the block then holds the Starship cargo position alone). `association_level` is the level of the strongest positive row
@@ -235,6 +235,8 @@ export interface VirulenceAnnotation {
   independent_supports: number | null;
   correlated_evidence_ids: string[];
   association_withheld: string | null;
+  /** The secretion class that raised the association's level (T681's gate: an effector-specific family on a classically secreted gene is E2, not E3); the class gates strength, never existence. */
+  level_raised_by_secretion: SecretionClass | null;
   cargo_element_id: string | null;
   cargo_element_family: string | null;
   cargo_assembly_accession: string | null;
@@ -620,13 +622,13 @@ export type StarshipContainment = 'contained' | 'partial';
 
 /**
  * Where a predicted BGC lies in its Starship element (T686 reads T685's `starship_cargo_bgc` row; `BgcStarshipCargo` of `models.py`): a POSITION and nothing else. It changes no class, tier,
- * detector or role of the BGC and says nothing about how the cluster arrived or what it does. `element_family` is the family Starbase's comment gives (`null` without it). `whole_sequence`
+ * detector or role of the BGC and says nothing about how the cluster arrived or what it does. `family` is the family Starbase's comment gives (`null` without it). `whole_sequence`
  * is the BGC a Gene Prediction run made of the whole sequence because no tool called one: a unit of analysis, never a detection. `evidence_id` is the BGC-level row.
  */
 export interface BgcStarshipCargo {
-  element_id: string;
-  element_family: string | null;
-  element_id_source: string | null;
+  element: string;
+  family: string | null;
+  element_source: string | null;
   containment: StarshipContainment;
   overlap_fraction: number | null;
   whole_sequence: boolean;
@@ -805,6 +807,33 @@ export interface SecretionRecord {
     note: string;
   };
   localization: { partial_sequence_min_fraction: number; partial_sequence_genes: number; plastid_only_genes: number };
+}
+
+/**
+ * The part of the report's own `metadata.reconciliation` that holds the virulence axis (T686, policy P19, data dictionary §8.O): copied by the merge into the dataset's
+ * `metadata.reconciliation.virulence`, unchanged and without any gene. `annotators` says what became of each annotator of the axis (`ran`, `failed`, `not_requested` or `not_in_run`) with
+ * the reasons the report records for a tool run that did not finish; `release_gate` is T688's gate; `classifier_calibration.constants` are `null` until T688 records one. T687 builds the reader
+ * (`utils/annotationRecord.ts`); absent for a report written before the card.
+ */
+export interface VirulenceRunRecord {
+  status: 'assessed' | 'not_assessed';
+  method: string;
+  rule_version: string;
+  policy: string;
+  host_context: VirulenceHostTrack;
+  annotators: Record<string, { state: 'ran' | 'failed' | 'not_requested' | 'not_in_run'; not_done: Array<{ tool: string; status: string; reason: string | null }> }>;
+  annotators_ran: string[];
+  not_run: Array<{ annotator: string; state: string; reasons: string[] }>;
+  genes_with_block: number;
+  by_association: Record<VirulenceAssociation | 'not_assessed', number>;
+  by_evidence_kind: Record<VirulenceEvidenceKind, number>;
+  release_gate: { open: boolean; host_track: VirulenceHostTrack; requires: string[]; recorded: string[]; missing: string[]; names: Record<string, string>; supported_withheld_genes: number; note: string };
+  classifier_calibration: { constants: Record<string, Record<string, unknown>>; rows_raised: number; note: string };
+  secretion_gate: { reads: string; raises_for: string[]; rows_raised: number; rows_lowered: number; lowering_allowed: boolean; lowering_requires: string[]; note: string };
+  correlated_sources: { genes_with_correlated_rows: number; rows_counted_once: number };
+  effector_candidates: number;
+  starship: { genes_with_cargo_row: number; genes_with_cargo_and_a_claim: number; bgcs_with_cargo_row: number };
+  note: string;
 }
 
 /**

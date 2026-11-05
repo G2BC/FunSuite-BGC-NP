@@ -484,13 +484,14 @@ class TestWhatAPositionMayNotSay:
 
 
 def gene_state(report: BgcAnnotateReport) -> dict[str, dict[str, Any]]:
-    """Everything reconciliation decides about a gene, but the ids of the rows it lists (a cargo row is listed as evidence and decides nothing)."""
-    keep = {"evidence_ids", "predicted_product_evidence_ids"}
+    """Everything reconciliation decides about a gene, but the ids of the rows it lists (a cargo row is listed as evidence and decides nothing) and the virulence block (T686), which RECORDS the
+    position beside the decisions and is the one field the rows are meant to change."""
+    keep = {"evidence_ids", "predicted_product_evidence_ids", "virulence"}
     return {g.locus_tag: {k: v for k, v in g.model_dump(mode="json").items() if k not in keep} for g in report.genes}
 
 
 def bgc_state(report: BgcAnnotateReport) -> dict[str, dict[str, Any]]:
-    return {b.bgc_id: {k: v for k, v in b.model_dump(mode="json").items() if k not in ("evidence_ids", "context_rows")} for b in report.bgcs}
+    return {b.bgc_id: {k: v for k, v in b.model_dump(mode="json").items() if k not in ("evidence_ids", "context_rows", "starship_cargo")} for b in report.bgcs}
 
 
 class TestEndToEnd:
@@ -561,6 +562,11 @@ class TestEndToEnd:
         # the BGC summaries, but for the ids of the rows and the rows themselves
         assert bgc_state(with_rows) == bgc_state(without)
         assert {g.role for g in with_rows.genes} >= {"starship_machinery", "unknown"}
+        # T686: the position IS recorded beside the decisions, as a position only (no virulence annotator ran here, so the axis is not assessed), and only with the rows
+        blocks = {g.locus_tag: g.virulence for g in with_rows.genes if g.virulence is not None}
+        assert sorted(blocks) == ["C1", "C2", "C3", "D1", "D2", "L1"] and all(b.association is None and b.evidence_kinds == ["cargo_position"] for b in blocks.values())
+        assert all(g.virulence is None for g in without.genes)
+        assert with_rows.bgcs[0].starship_cargo is not None and with_rows.bgcs[0].starship_cargo.containment == "contained" and without.bgcs[0].starship_cargo is None
         # and no decision's text cites a cargo row
         decisions = json.dumps([[g.role, g.summary, [c.model_dump(mode="json") for c in g.conflicts], [f.model_dump(mode="json") for f in g.flags]] for g in with_rows.genes])
         assert "cargo" not in decisions.lower()

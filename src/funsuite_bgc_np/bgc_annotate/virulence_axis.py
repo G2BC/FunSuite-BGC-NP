@@ -1,4 +1,4 @@
-"""The virulence axis: policy P19 of BGC Annotate's reconciliation (T686, board decision 79; ``docs/bgc_annotate.md`` §6.2 P19 and §32.10).
+"""The virulence axis: policy P19 of BGC Annotate's reconciliation (T686, board decision 79; ``docs/bgc_annotate.md`` §6.2 P19 and §32.11).
 
 Effector and virulence status is a **recorded property of a gene beside its role, never a role** (T677 D1 = A). This module is the pure part of that decision: from a gene's
 rows of the virulence axis (``phi_hit``, ``virulence_family``, ``effector_prediction``, ``virulence_prediction``, ``starship_cargo_position``) it builds the
@@ -89,6 +89,8 @@ class ReleaseGate:
     supported_requires: Mapping[str, tuple[str, ...]]
     classifier_requires: Mapping[str, tuple[str, ...]]
     names: Mapping[str, str]
+    #: The measurements the secretion gate needs before it may LOWER any level (T688 measurement 4). Nothing lowers a level at this release; the gate is data so a test sees it.
+    secretion_lowering_requires: tuple[str, ...] = ()
 
     def missing_for_supported(self, host: str) -> tuple[str, ...]:
         """The measurements ``host`` needs that are not recorded (an unknown host needs what ``unknown`` needs)."""
@@ -97,6 +99,9 @@ class ReleaseGate:
 
     def missing_for_classifier(self, feature_type: str) -> tuple[str, ...]:
         return tuple(m for m in self.classifier_requires.get(feature_type, ()) if m not in self.measurements)
+
+    def missing_for_secretion_lowering(self) -> tuple[str, ...]:
+        return tuple(m for m in self.secretion_lowering_requires if m not in self.measurements)
 
     def words(self, ids: Iterable[str]) -> str:
         return "; ".join(f"{m} ({self.names.get(m, 'a measurement of T688')})" for m in ids)
@@ -144,8 +149,9 @@ class VirulenceRule:
         return own if own in ("plant", "animal") else self.classifier_tracks.get(row.feature_type)
 
 
-def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annotators: Iterable[str]) -> VirulenceRule:
-    """``policies.P19`` checked against the vocabulary (``feature_types``, ``annotators``) and itself; a rule that breaks them is a :class:`VirulenceRuleError`."""
+def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annotators: Iterable[str], secretion_gate: Mapping[str, Any]) -> VirulenceRule:
+    """``policies.P19`` checked against the vocabulary (``feature_types``, ``annotators``), the secretion gate T681 wrote in the ``virulence`` section of the same file (``secretion_gate``:
+    P19 reads the classes it raises for from there) and itself; a rule that breaks them is a :class:`VirulenceRuleError`."""
     feature_types, annotators_known = set(feature_types), set(annotators)
     _require(bool(entry.get("rule")) and bool(entry.get("rule_version")), "it states its rule and its rule_version")
     _require(str(entry.get("method", "")).startswith("funsuite-heuristic:"), "its method is a funsuite-heuristic label")
@@ -164,6 +170,17 @@ def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annota
     levels = {"supported_max_level": entry.get("supported_max_level"), "candidate_floor": entry.get("candidate_floor")}
     _require(all(v in LEVELS for v in levels.values()), f"{sorted(levels)} are evidence levels")
     _require(_rank(levels["candidate_floor"]) >= _rank(levels["supported_max_level"]), "candidate_floor is not stronger than supported_max_level")
+    raises = secretion_gate.get("raises") or {}
+    secretion_classes = tuple(str(c) for c in raises.get("classes") or ())
+    _require(secretion_gate.get("never_decides_existence") is True, "virulence.secretion_gate never decides whether a row exists (T681 item 3)")
+    _require(bool(secretion_classes) and raises.get("feature_type") == "virulence_family", "virulence.secretion_gate.raises names the classes it raises a virulence_family row for")
+    # the gate's data and the one place T680 wrote the level rule (family_level) say the same thing: a change to one without the other fails here
+    _require(
+        vt.family_level(str(raises.get("family_class")), None) == raises.get("from")
+        and all(vt.family_level(str(raises.get("family_class")), c) == raises.get("to") for c in secretion_classes)
+        and all(vt.family_level(str(raises.get("family_class")), other) == raises.get("from") for other in ("sp_retained", "targetp_only", "not_secreted")),
+        "virulence.secretion_gate.raises agrees with virulence_family_table.family_level",
+    )
     effector = entry.get("effector_candidate") or {}
     _require(set(effector.get("host_tracks") or ()) <= {"plant", "both"} and bool(effector.get("host_tracks")), "effector_candidate is plant-track only: host_tracks are plant and both")
     of_kind = entry.get("annotator_of_kind") or {}
@@ -201,7 +218,7 @@ def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annota
     classifier_requires = {str(k): tuple(str(i) for i in v) for k, v in (gate.get("classifier_requires") or {}).items()}
     _require(set(requires) == set(HOST_TRACKS), f"release_gate.supported_requires names every host track ({sorted(requires)})")
     _require(set(classifier_requires) == classifier_types, "release_gate.classifier_requires names every classifier")
-    every = {i for ids in (*requires.values(), *classifier_requires.values()) for i in ids}
+    every = {i for ids in (*requires.values(), *classifier_requires.values(), tuple(str(i) for i in gate.get("secretion_lowering_requires") or ())) for i in ids}
     _require(every <= set(names), f"release_gate.names says what every measurement is ({sorted(every - set(names))})")
     _require(set(measurements) <= set(names), "release_gate.measurements records measurements named in release_gate.names")
     _require(
@@ -221,17 +238,17 @@ def parse_rule(entry: Mapping[str, Any], *, feature_types: Iterable[str], annota
         positive_family_classes=frozenset(str(v) for v in entry["positive_family_classes"]),
         supported_max_level=levels["supported_max_level"],
         candidate_floor=levels["candidate_floor"],
-        secretion_classes=frozenset(str(v) for v in entry.get("secretion_classes") or ()),
+        secretion_classes=frozenset(secretion_classes),
         effector_family_class=str(effector["family_class"]),
         effector_host_tracks=frozenset(str(v) for v in effector["host_tracks"]),
-        effector_secretion_classes=frozenset(str(v) for v in effector.get("secretion_classes") or ()),
+        effector_secretion_classes=frozenset(secretion_classes),
         reference_annotator=str(of_kind["curated_reference"]),
         family_annotator=str(of_kind["family"]),
         correlated_qualifier=str(entry["correlated_with_qualifier"]),
         same_reference_qualifier=str(entry["same_reference_qualifier"]),
         classifier_tracks=tracks,
         calibration=calibration,
-        gate=ReleaseGate(measurements, requires, classifier_requires, names),
+        gate=ReleaseGate(measurements, requires, classifier_requires, names, tuple(str(i) for i in gate.get("secretion_lowering_requires") or ())),
     )
 
 
@@ -259,6 +276,8 @@ class AxisRow:
     qualifiers: Mapping[str, Any] = field(default_factory=dict)
     #: True when a calibrated constant of the classifier set this row's level (T688); never at this release.
     calibrated: bool = False
+    #: True when the gene's secretion class raised this row's level above the hint (T681's gate: an effector_specific family on a classically secreted gene is E2, not E3).
+    secretion_raised: bool = False
 
     @property
     def sort_key(self) -> tuple[int, float, str]:
@@ -288,8 +307,9 @@ def _polarity(rule: VirulenceRule, row: Any, kind: str) -> str:
     return NO_CLAIM
 
 
-def _row_level(rule: VirulenceRule, row: Any, kind: str, secretion_class: str | None, cap: Callable[[Any, str], str]) -> tuple[str, bool]:
-    """The level a row counts at on the axis: its hint, a family's read with the gene's secretion class and held by the row's own ceilings, then the policies' caps, then (a classifier) D3 = B."""
+def _row_level(rule: VirulenceRule, row: Any, kind: str, secretion_class: str | None, cap: Callable[[Any, str], str]) -> tuple[str, bool, bool]:
+    """The level a row counts at on the axis, whether a measured constant of a classifier set it, and whether the gene's secretion class raised it: its hint, a family's read with the secretion
+    class and held by the row's own ceilings, then the policies' caps, then (a classifier) D3 = B."""
     level = row.level_hint
     if kind == "family":
         klass = row.qualifiers.get(rule.family_class_qualifier)
@@ -299,9 +319,10 @@ def _row_level(rule: VirulenceRule, row: Any, kind: str, secretion_class: str | 
             if ceiling in LEVELS:
                 level = vt.weaker(level, ceiling)
     level = cap(row, level)
+    raised = kind == "family" and _rank(level) < _rank(row.level_hint)  # the row's hint is the level without the secretion class (T680); a stronger level here is the class's doing
     if kind == rule.classifier_kind:
-        return _calibrated(rule, row, level)
-    return level, False
+        return (*_calibrated(rule, row, level), False)
+    return level, False, raised
 
 
 def axis_rows(rule: VirulenceRule, rows: Iterable[Any], secretion_class: str | None, cap: Callable[[Any, str], str]) -> list[AxisRow]:
@@ -311,7 +332,7 @@ def axis_rows(rule: VirulenceRule, rows: Iterable[Any], secretion_class: str | N
         kind = rule.kind_of.get(row.feature_type)
         if kind is None or kind == "cargo_position":
             continue
-        level, calibrated = _row_level(rule, row, kind, secretion_class, cap)
+        level, calibrated, raised = _row_level(rule, row, kind, secretion_class, cap)
         correlated = row.qualifiers.get(rule.correlated_qualifier) or ()
         reference = row.qualifiers.get(rule.same_reference_qualifier) if kind == "curated_reference" else None  # the PHI-base protein the claim is about
         found.append(
@@ -332,6 +353,7 @@ def axis_rows(rule: VirulenceRule, rows: Iterable[Any], secretion_class: str | N
                 reference_key=None if reference in (None, "") else str(reference),
                 qualifiers=row.qualifiers,
                 calibrated=calibrated,
+                secretion_raised=raised,
             )
         )
     return found
@@ -394,6 +416,7 @@ class AxisDecision:
     withheld_by_gate: bool = False
     calibrated_rows: int = 0
     correlated_rows: int = 0
+    secretion_raised_rows: int = 0
 
 
 def _kind_words(row: AxisRow) -> str:
@@ -522,6 +545,8 @@ def assess_gene(
         "independent_supports": supports,
         "correlated_evidence_ids": sorted(r.evidence_id for r in folded),
         "association_withheld": withheld,
+        # the class that set the level is recorded beside it (T681 item 3: the gate records what raised a row)
+        "level_raised_by_secretion": secretion_class if association in ("supported", "candidate") and counting[0].secretion_raised else None,
         "evidence_ids": evidence_ids,
         "rule_version": rule.rule_version,
         "method": VIRULENCE_AXIS_METHOD,
@@ -542,6 +567,7 @@ def assess_gene(
         withheld_by_gate=withheld is not None,
         calibrated_rows=sum(1 for r in counting if r.calibrated),
         correlated_rows=len(folded),
+        secretion_raised_rows=sum(1 for r in axis if r.secretion_raised),
     )
 
 
@@ -561,6 +587,8 @@ def _summary(
     if association in ("supported", "candidate"):
         words = _join([_kind_words(r) for r in counting[:4]]) + (f" and {len(counting) - 4} more row(s)" if len(counting) > 4 else "")
         text = f"Virulence axis: {association} at {values['association_level']} ({where}): {words}."
+        if values["level_raised_by_secretion"]:
+            text += f" The level is raised by the secretion class ({values['level_raised_by_secretion']}); the row exists whatever the class."
         if withheld:
             text += f" {withheld[0].upper()}{withheld[1:]}."
         if folded:
@@ -597,9 +625,9 @@ def bgc_cargo(rows: Iterable[AnnotationEvidence]) -> BgcStarshipCargo | None:
     if q.get("containment") not in ("contained", "partial") or not (q.get("element_id") or q.get("assembly_accession")):
         return None
     return BgcStarshipCargo(
-        element_id=str(q.get("element_id") or q.get("assembly_accession")),
-        element_family=q.get("element_family") or None,
-        element_id_source=q.get("element_id_source") or None,
+        element=str(q.get("element_id") or q.get("assembly_accession")),
+        family=q.get("element_family") or None,
+        element_source=q.get("element_id_source") or None,
         containment=q["containment"],
         overlap_fraction=q.get("overlap_fraction") if q["containment"] == "partial" or q.get("overlap_fraction") is not None else None,
         whole_sequence=bool(q.get("whole_sequence")),
@@ -692,6 +720,15 @@ def run_summary(
             "constants": {ft: {track: (None if c is None else {"level": c.level, "min_score": c.min_score, "measured": c.measured, "source": c.source}) for track, c in by_track.items()} for ft, by_track in rule.calibration.items()},
             "rows_raised": sum(d.calibrated_rows for d in decisions.values()),
             "note": "a classifier starts at its cap and rises only to a measured constant (T677 D3 = B); a null constant is none measured, so the cap holds",
+        },
+        "secretion_gate": {
+            "reads": "virulence.secretion_gate",
+            "raises_for": sorted(rule.secretion_classes),
+            "rows_raised": sum(d.secretion_raised_rows for d in decisions.values()),
+            "rows_lowered": 0,
+            "lowering_allowed": not rule.gate.missing_for_secretion_lowering(),
+            "lowering_requires": list(rule.gate.secretion_lowering_requires),
+            "note": "the secretion class raises an effector_specific family to E2 and removes no row; no level is lowered, and none may be until T688's measurement 4 is recorded",
         },
         "correlated_sources": {"genes_with_correlated_rows": sum(1 for d in decisions.values() if d.correlated_rows), "rows_counted_once": sum(d.correlated_rows for d in decisions.values())},
         "effector_candidates": sum(1 for b in blocks if b.effector_candidate),

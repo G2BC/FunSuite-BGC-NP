@@ -858,14 +858,14 @@ policies:
     # The grades: a non-classifier positive row at or above `supported_max_level` (E3: E1-E3) is `supported`'s row; one weaker but at least `candidate_floor` (E4) makes a candidate; weaker than that (E5) makes no association (T680: context_only, E5, informs nothing).
     supported_max_level: E3
     candidate_floor: E4
-    # The gene's secretion classes (T481, T681) that add the evidence kind `secretion` to a supported or candidate association. `family_level` reads the class `classical` itself; a class T681 adds is named here only when the PI decides it counts.
-    secretion_classes: [classical]
-    # effector_candidate (plant track only): an effector_specific family row is present, the host track is plant or both, and the secretion class is one of `secretion_classes`. Null on the animal track and under an undeclared host: the concept has no
+    # The secretion gate is T681's, in the `virulence.secretion_gate` section of this file, and P19 reads it from there (nothing is typed twice): the classes it `raises` for (`classical`; `targetp_only` raises nothing, a choice open to the PI) are the gene's
+    # secretion classes that add the evidence kind `secretion` to a supported or candidate association, lift an effector_specific family to E2 (virulence_family_table.family_level, which parse_rule checks against the gate's data) and
+    # decide `effector_candidate`. The gate may raise or lower a row's level and never decides whether it exists; P19 raises and lowers nothing else (see release_gate.secretion_lowering_requires).
+    # effector_candidate (plant track only): an effector_specific family row is present, the host track is plant or both, and the secretion class is one the gate raises for. Null on the animal track and under an undeclared host: the concept has no
     # reference material there (0 of 372 mammalian-host PHI-base interactions are effector-labelled).
     effector_candidate:
       family_class: effector_specific
       host_tracks: [plant, both]
-      secretion_classes: [classical]
     correlated_with_qualifier: correlated_with
     same_reference_qualifier: accession
     # The host track each classifier is trained for (a row's own `track` qualifier wins).
@@ -883,6 +883,8 @@ policies:
       measurements: {}
       supported_requires: {plant: ["1", "2"], animal: ["1", "3"], both: ["1", "2", "3"], unknown: ["1", "2", "3"]}
       classifier_requires: {effector_prediction: ["1", "2"], virulence_prediction: ["1", "3"]}
+      # T688: "Measurement 4 must exist before the secretion gate is allowed to lower any level". P19 lowers no level at this release (the gate only raises an effector_specific family to E2); a rule that lowers one is written here with this requirement.
+      secretion_lowering_requires: ["4"]
       names:
         "1": PHI-base transfer thresholds, by host track and within or across genus
         "2": EffectorP 3.0 precision at fixed recall on held-out species

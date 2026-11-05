@@ -285,6 +285,7 @@ export const POLICY_TITLES: Readonly<Record<string, string>> = {
   P16: 'Levels exactly as §5',
   P17: 'EC numbers need independent agreement',
   P18: 'Predicted product names: a ranked ladder, ENZYME names first',
+  P19: 'The virulence axis: a property beside the role',
 };
 
 /** The method families of the EC consensus (P17, T474), as `resources/annotation_policies.yaml` labels them (`P17.families.<id>.label`). */

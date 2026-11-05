@@ -856,7 +856,12 @@ def parse_resources(
     except ec_con.EcConsensusError as exc:
         raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
     try:
-        virulence = vax.parse_rule(policies["policies"]["P19"], feature_types=vocab.feature_types, annotators=vocab.annotators)
+        virulence = vax.parse_rule(
+            policies["policies"]["P19"],
+            feature_types=vocab.feature_types,
+            annotators=vocab.annotators,
+            secretion_gate=(policies.get("virulence") or {}).get("secretion_gate") or {},  # T681's gate rule, in the same file: P19 applies it and types none of it twice
+        )
     except vax.VirulenceRuleError as exc:
         raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
     try:

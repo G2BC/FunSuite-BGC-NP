@@ -677,6 +677,8 @@ class TestKeptApartFromFunction:
         with_phi = run([*function, *phi], tool_runs=runs).genes[0].model_dump(mode="json")
         for field in ("evidence_ids", "summary"):
             without.pop(field), with_phi.pop(field)
+        # T686: the rows put the gene on the virulence axis, a property BESIDE the role (policy P19); nothing else of the gene moves
+        assert with_phi.pop("virulence")["association"] == "candidate" and without.pop("virulence")["association"] == "none"
         assert with_phi == without
         assert without["level"] == "E1" and without["role"] != "unknown"
         # and a gene with phi_hit rows alone is what a gene with no evidence is

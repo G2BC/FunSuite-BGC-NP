@@ -1140,6 +1140,20 @@ ingested at all since T370).
   characters, a bare symbol or `protein <symbol>`, a first word `Uncharacterized`, a dangling `subunit`, or one of the Guidelines' phrases and terms to
   avoid. *Not done by P18:* a name is never built by parsing a database title; the input product is never read (decisions 34 and 38; §29).
 
+- **P19 The virulence axis: a property beside the role.** *(Card T686, board decision 79 with T677 D1 = A and D3 = B; policies 1.36.0, rule version 1, `method` `funsuite-heuristic:virulence-axis`;
+  `bgc_annotate/virulence_axis.py`, §32.11.)* Effector and virulence status is a **recorded property of a gene beside its role, never a role**: `GeneAnnotation.virulence` (`VirulenceAnnotation`,
+  data dictionary §8.B3) is filled from the gene's `phi_hit`, `virulence_family`, `effector_prediction`, `virulence_prediction` and `starship_cargo_position` rows, **every one in `never_informs_level`**,
+  and it changes no `role`, `protein_class`, `reaction_class`, `ec` or `level`. A row makes a claim only when it says so (a `phi_hit` or classifier row by `polarity`; a family row by its class); its level
+  is its hint held to the policies' `caps` (a family's read with the gene's secretion class, `virulence_family_table.family_level`; T681's `virulence.secretion_gate`, which P19 reads from the same file).
+  **`supported`** needs one positive row at E1-E3 that is **not a classifier** (a PHI-base hit that transfers a virulence phenotype, or a curated `effector_specific` / `virulence_associated` family) **and
+  T688's release gate open**: `release_gate.measurements` is empty until T688 records its measurements, so a gene that would be supported is a **`candidate`** that says why
+  (`association_withheld`). **`candidate`**: only classifier rows, or non-classifier rows weaker than E3 but not below `candidate_floor` (E4); a non-classifier row below the floor (the E5 of a `context_only`
+  family) makes no association and stays in `evidence_ids`. **`tested_negative`**: the only claims are PHI-base tested negatives and nothing positive exists. **`none`**: assessed, nothing. `null`: not
+  assessed. **Correlated sources are counted once** (`independent_supports`): two rows tied by `correlated_with`, or by the same PHI-base protein, are one support. **A classifier starts at its cap and
+  rises** (T677 D3 = B) only to a measured constant of `classifier_calibration` once it exists (none does): a classifier never gives `supported`, whatever its level. **Secretion gates strength, never
+  existence.** The BGC summary carries the Starship cargo position (`starship_cargo`, a position only). Numbers and switches are data (`policies.P19`); `metadata.reconciliation.virulence` records the
+  host context, what became of each annotator of the axis (the reasons of the ones that did not run), the release gate, the counts by association and by evidence kind.
+
 
 ## 7. Declared overlaps
 
@@ -2265,7 +2279,7 @@ outputs consolidation recorded.
       assemblies, usually long-read, with flanking non-coding sequence; a single-sequence Step 0 run cannot support it.
 
     The legitimate claim is conjunctive and positional: *"the gene lies within this Starship element and, independently, carries virulence evidence of class Y at
-    level Z"* (the sentence is T686's, §32.8). For a Starship-borne BGC of a human-pathogenic fungus such as *Aspergillus fumigatus*, the virulence statement for the locus comes from the
+    level Z"* (the sentence is T686's, built: §32.11). For a Starship-borne BGC of a human-pathogenic fungus such as *Aspergillus fumigatus*, the virulence statement for the locus comes from the
     metabolite, FunSuite's own Steps 1-5 output, not from an effector predictor. `tests/test_starship_cargo.py` scans every string a row and the module write, and every
     source file of the package and the web, for the three phrases the review forbids.
 
@@ -4957,7 +4971,7 @@ optional, so an annotator that is not in the list is said not read, never read f
 `src/funsuite_bgc_np/bgc_annotate/reconcile.py` is the one place a gene's role, level, integrity, flags, conflicts and
 summary, and a BGC's counts, are decided (§6.1; `method` `funsuite-heuristic:annotation-reconcile`). It runs last in every
 BGC Annotate run, on the rows of the annotators that finished in that run (never a table an earlier run left), runs no
-tool and reads three package resources: `resources/annotation_policies.yaml` (P1-P18 as data), `annotation_class_map.yaml`
+tool and reads three package resources: `resources/annotation_policies.yaml` (P1-P19 as data), `annotation_class_map.yaml`
 (42 protein classes in precedence order, each with its default role, the Pfam, InterPro, antiSMASH and feature identifiers
 that name it, whether it is an enzyme family, the EC numbers a characterized reference of it may state and, for five classes, the EC groups
 that define it (`ec_defines`, T534); `curation_status: proposed`, card T348 asks the user to review the choices it embodies) and
@@ -6484,7 +6498,7 @@ never a novelty claim.
 
 ## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
 
-**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9) and `virulence_families` (T680, §32.7) annotators and the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
+**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9) and `virulence_families` (T680, §32.7) annotators, the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8), TargetP and the secretion gate (T681, §32.10) and reconciliation's virulence axis with the contract and the exports (T686, P19, §32.11) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
 No other virulence annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
 
 
@@ -6574,8 +6588,8 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T682 | the `effector_predict` annotator (EffectorP 3.0) | not built |
 | T683 | the `funvfpred` annotator | not built |
 | T684 | Foldseek structural effector families | withdrawn by the user (kept for its evidence; a later 3D package) |
-| T685 | Starship cargo position (genes and BGCs) in `context_ingest` | **built** (§13 item 10, §32.8): the rows only; the summary fields and the conjunctive sentence are T686's |
-| T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | not built |
+| T685 | Starship cargo position (genes and BGCs) in `context_ingest` | **built** (§13 item 10, §32.8): the rows; the summary fields and the conjunctive sentence are T686's, built (§32.11) |
+| T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | **built** (§32.11, §6.2 P19): `supported` is gated by T688's release gate, which is data and empty |
 | T687 | the web virulence panel, the host-context banner, the wording of an absence | not built |
 | T688 | calibration and the release gate | not built |
 
@@ -6659,7 +6673,7 @@ source rows the entries match, so a new InterProScan or MEROPS run, a new table 
 
 **Built; the rows only.** `context_ingest` writes `starship_cargo_position` (a gene) and `starship_cargo_bgc` (a consolidated BGC) from the pure rule in
 `bgc_annotate/starship_cargo.py`; §13 item 10 is the full specification (what is an element, the qualifiers, containment, the machinery exclusion, the anchor, the
-three points the literature does not establish). The summary fields of `BgcAnnotationSummary` and the conjunctive sentence of the gene summary are **T686's**; this
+three points the literature does not establish). The summary fields of `BgcAnnotationSummary` and the conjunctive sentence of the gene summary are **T686's** (built, §32.11); this
 subsection fixes what T686 reads.
 
 **What a cargo row is.** A position, `genomic_context`, E5, in `never_informs_level` (policies 1.34.0, unchanged by T685: no vocabulary or policies bump). No role,
@@ -6744,8 +6758,8 @@ and runs DIAMOND on nothing (a test counts the searches).
 `timeouts.phibase`; the Snakemake adapter `PhibaseAdapter` wraps it): `phibase.tsv` (one line per claim), `phibase.json` (the options, the partitions searched and not, the
 thresholds, the genome's taxon, the level counts) and DIAMOND's tables (`raw/`).
 
-**Not done here (lane cards).** The gene's `virulence` block and P19 (T686), the web panel (T687), the calibration of the floors (T688), the PHI-base records with only a GenBank
-or EMBL protein id (T700).
+**Not done here (lane cards).** The web panel (T687), the calibration of the floors (T688), the PHI-base records with only a GenBank
+or EMBL protein id (T700). The gene's `virulence` block and P19 are built (T686, §32.11).
 
 ### 32.10 TargetP 2.0 and the secretion class as a gate on strength, never on existence (T681)
 
@@ -6762,6 +6776,73 @@ whether the row exists**. A known 8-16 % of confirmed effectors fail signal-pept
 silently. A protein that is not secreted and carries PF11584 still gets its row, at `E3` instead of `E2`, with `level_if_classically_secreted` recording the other; a gene with no secretion class (SignalP did not run) is
 not assessed, never "not secreted". `targetp_only` does not raise a level (a signal peptide that one of two tools finds is not the classical class), a choice recorded in the data and open to the PI. **GPI anchoring is
 track-dependent** (`virulence.gpi_track_dependence`, §32.7): positive evidence on the animal track (the `gpi_anchored_cell_wall` row), a negative for apoplastic-effector candidacy on the plant track.
+
+### 32.11 The virulence axis, policy P19: the gene's `virulence` block and the BGC's cargo position (T686)
+
+**Built.** Reconciliation turns the evidence rows of the lane into **one readable statement per gene, beside its role and never in its place** (`bgc_annotate/virulence_axis.py`, the data `policies.P19` of
+`annotation_policies.yaml`, policies 1.36.0; the contract is data dictionary §8.B3 and §8.E22). The statement is `GeneAnnotation.virulence` (`VirulenceAnnotation`); the BGC's is `BgcAnnotationSummary.starship_cargo`
+(`BgcStarshipCargo`). Nothing here is drawn: the web panel is T687's.
+
+**The invariant (T677 D1 = A).** The block changes no `role`, `protein_class`, `reaction_class`, `ec` or `level` of the gene, no flag, no conflict and no count of a BGC: every feature type the axis reads is in
+`never_informs_level`, and `tests/test_virulence_axis.py` compares every gene of the trimmed real Af293 chromosome 6 tree with and without PHI-base rows (and the synthetic genes, under every host context, with the gate closed
+and open): the same bytes but for `virulence`, `summary` and the ids of the rows. The one text of a gene's `summary` the axis adds is the conjunction below, only for a gene with both a cargo row and a claim.
+
+**What a row says.** The rows of the lane, as the annotators write them: a `phi_hit` (T679) is a claim by its `polarity` (`positive`: a virulence phenotype; `negative`: a tested negative; `none`: a phenotype that is
+no virulence phenotype, E4, no claim); a `virulence_family` (T680) is a positive claim of its class (`effector_specific`, `virulence_associated`, `context_only`); a classifier row (`effector_prediction` T682,
+`virulence_prediction` T683) is a positive claim only when its **`polarity` is `positive`** (T682 and T683 write `none` on a non-effector call: **a row with no `polarity` makes no claim**, nothing is inferred); a cargo
+row (T685) is a position. A row's level on the axis is its hint held to the policies' `caps` (a PHI-base hit is never raised, E1 is not claimed at first release); a family's is read with the gene's own
+`secretion_class` by `virulence_family_table.family_level` and held by the row's own ceilings (`level_without_secretion`, `level_if_classically_secreted`: the MEROPS floor, a weak source row).
+
+| `association` | When |
+|---|---|
+| `supported` | one positive row at E1-E3 that is **not a classifier** (a PHI-base hit of E2-E3, or an `effector_specific` / `virulence_associated` family) **and T688's release gate open** (below) |
+| `candidate` | the only positive rows are classifier rows, or non-classifier rows at E4; **or a `supported` the gate withheld** (`association_withheld` names the missing measurements) |
+| `tested_negative` | the only claims are PHI-base tested negatives (evidence AGAINST an association, E3 at most) and no positive row exists |
+| `none` | the axis was assessed and nothing is on it; a non-classifier row **below `candidate_floor`** (the E5 of a `context_only` family) makes no association |
+| `null` | no annotator of the axis finished in this run; the block, if there is one, records the Starship position alone |
+
+*What was chosen where the card was open.* (1) **E4 and E5 rows.** The card says "candidate when the only positive rows are classifier rows or E4/E5 rows". An E4 non-classifier row is a candidate (T679 noted that E4
+PHI-base rows are noisy: 40 E4 claims for one Af293 gene; the number of claims is not counted, so it is one candidate at E4 and the rows are in `evidence_ids`). An **E5 non-classifier row** (a `context_only` family: NUDIX, LysM,
+chitin-binding) is **not** a candidate: T680 recorded it at E5 because those domains sit overwhelmingly in non-effector proteins, and E5 is "no informative evidence" (§5), so it would label every NUDIX protein.
+`policies.P19.candidate_floor` is the one value (`E4`; `E5` gives the card's literal reading). A classifier row is a candidate at any level (E5 included: FunVFPred's cap). (2) **`conflicts_with_tested_negative`** is true
+whenever a tested-negative row exists, as the card says, also when it is the gene's only association. (3) **`effector_candidate`** is `false` (assessed, conditions not met), not `null`, on the plant track; `null` where
+the concept has no reference material and when `virulence_families` did not run.
+
+**The release gate is data and a test sees it** (`policies.P19.release_gate`; T688 owns the values). The card's gate: `supported` may not be set, and no classifier may rise above its cap, until measurement 1 (PHI-base
+transfer thresholds) and 2 (EffectorP 3.0) exist for the plant track, 1 and 3 (FunVFPred on *A. fumigatus*) for the animal track; measurement 4 (the secretome recall penalty) before the secretion gate lowers any level.
+`measurements` is **empty at this release**, so every gene that would be `supported` is a `candidate` that says so, and `supported_requires` (`both` and `unknown` need all three: the evidence may come from either track;
+the PI or T688 may relax `unknown`) makes the gate visible to a test (`tests/test_virulence_axis.py` opens it with a policies variant). `metadata.reconciliation.virulence.release_gate` states it per run.
+
+**D3 = B: a classifier starts at its cap and rises, with no further decision, to a measured constant.** `policies.P19.classifier_calibration` holds, per classifier and host track, `null` (none measured) or
+`{level, min_score, measured, source}`; reconciliation raises a classifier row to `level` when its score reaches `min_score` **and** the measurements `classifier_requires` names are recorded, never lowers it below its cap
+and never makes it `supported` (a calibrated classifier raises `association_level` only). None exists at this release, so none is applied (`classifier_calibration.rows_raised` is 0). T682 and T683 add their annotators and
+nothing here: they write rows with `polarity`, `correlated_with` and a `track` qualifier, and P19 handles them by feature type (tested with synthetic rows).
+
+**Correlated sources count once** (`independent_supports`, `correlated_evidence_ids`): two positive rows are one support when one names the other's annotator or a token the other names in `correlated_with` (T682's
+`correlated_with: [sscp_features]` on an EffectorP row and on an SSCP-correlated row), or when they hit the same PHI-base protein (`accession`); the relation is transitive. Three families of one protein are three
+supports. The count does not move the association: it is what a reader weighs, and what shared training data must not inflate.
+
+**Secretion gates strength, never existence** (T681 item 3; `policies.virulence.secretion_gate`, which P19 **reads** and does not type again: `parse_rule` refuses a gate that disagrees with
+`family_level`). The classes the gate raises for (`classical`) lift an `effector_specific` family from E3 to E2 (`level_raised_by_secretion` records the class), add the evidence kind `secretion` to a
+`supported` or `candidate` association and decide `effector_candidate`; `targetp_only` raises nothing. A protein that is not secreted keeps its row at the level it has without the class. No level is lowered
+(`secretion_gate.rows_lowered` is 0), and none may be until measurement 4.
+
+**The Starship cargo position** (T685's rows, §13 item 10 and §32.8). A gene's block reads its **own** `starship_cargo_position` row (the one whose `locus_tags` holds its locus tag; a row belongs to a protein) and
+records `cargo_element_id`, `cargo_element_family`, `cargo_assembly_accession` (the input record analysed, never the species) and the evidence kind `cargo_position`; the row is not in the gene's `evidence_ids`, so the block
+cites it in its own `evidence_ids` (the gene rows endpoint serves them). A BGC's `starship_cargo` is its `starship_cargo_bgc` row: `element`, `family`, `containment` (`contained` | `partial` with `overlap_fraction`),
+`whole_sequence`, copied; no row, no block (never "not cargo"). A cargo position **is not a reason of any decision** and the only claim it supports is the conjunction, in the shape T685 fixed: for a gene with a cargo row and a
+`supported` or `candidate` association, the summary ends with *"Lies within Starship element <id> (<family>) and carries <evidence class> at <level>."* (one clause for each evidence class the association rests on, strongest
+first; the class is the vocabulary's id). It never says that the gene is an effector because it is on the element, that it was horizontally transferred, or anything about an origin: a single assembly cannot show it
+(`tests/test_virulence_axis.py` scans every sentence the axis writes for the three forbidden phrasings, beside T685's scan of the sources).
+
+**Exports.** The gene table (`fungi_bgc_annotated_genes.tsv`) gains `virulence_association`, `virulence_level`, `virulence_evidence_kinds`, `effector_candidate` and `predicted_virulence_role`; the annotated GFF3 and
+GenBank gain `fs_virulence_association`, `fs_virulence_level`, `fs_virulence_evidence_kinds`, `fs_effector_candidate` and `fs_predicted_virulence_role` (the final output's GFF3 and GenBank write the same through
+`gene_annotation_export_facts`); the final output's `genes.tsv` has the five columns, for a gene outside every BGC as for any other; the BGC table, the BGC's `gene_cluster` attributes and `bgc_summary.tsv` gain
+`starship_element`, `starship_family` and `starship_containment`. An axis that was not assessed writes no association (never `none`). `metadata.reconciliation.virulence` records the host context, what became of each
+annotator of the axis with the reasons of the ones that did not run (so the host-context gate is explainable from the report alone), the release gate, and the counts; the server's merge copies it into the dataset.
+
+**Older reports** load unchanged: `virulence` and `starship_cargo` are absent ("not recorded", never inferred); the 93 real Af293 summaries of `web/src/tests/localizationSecretion.records.json` are validated and exported in
+`tests/test_virulence_axis.py`. T694 (the resistance block) adds its own block beside these and changes the same contract places after this card.
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 

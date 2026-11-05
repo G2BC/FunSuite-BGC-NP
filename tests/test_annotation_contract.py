@@ -803,6 +803,14 @@ class TestTheSummariesReachTheDataset:
         metadata = pipeline_runner.load_merged_dataset(self._tree(tmp_path, data) / step_reports.BGC_MINING_REPORT).data["metadata"]
         assert pipeline_runner.RECONCILIATION_RECORD_KEY == "reconciliation"
         assert metadata["reconciliation"] == {"secretion": secretion}  # as written, and nothing else of the report's reconciliation record
+        # T686: the record of the virulence axis is copied the same way (no gene in it), beside the secretion record and alone
+        virulence = {"status": "assessed", "host_context": "plant", "by_association": {"supported": 0, "candidate": 2, "tested_negative": 0, "none": 5, "not_assessed": 0},
+                     "release_gate": {"open": False, "missing": ["1", "2"]}, "annotators": {"phibase": {"state": "ran", "not_done": []}}}
+        both = report(metadata={"reconciliation": {"secretion": secretion, "virulence": virulence, "ko_evidence": {"not": "copied"}}})
+        copied = pipeline_runner.load_merged_dataset(self._tree(tmp_path / "both", both) / step_reports.BGC_MINING_REPORT).data["metadata"]["reconciliation"]
+        assert copied == {"secretion": secretion, "virulence": virulence}
+        alone = report(metadata={"reconciliation": {"virulence": virulence}})
+        assert pipeline_runner.load_merged_dataset(self._tree(tmp_path / "alone", alone) / step_reports.BGC_MINING_REPORT).data["metadata"]["reconciliation"] == {"virulence": virulence}
         bare = pipeline_runner.load_merged_dataset(self._tree(tmp_path / "bare", report()) / step_reports.BGC_MINING_REPORT).data["metadata"]
         assert "reconciliation" not in bare and "bgc_annotate" in bare
 

@@ -1091,6 +1091,37 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
       for (const word of words) assert.ok(row.includes(`\`${word}\``), `data dictionary GeneAnnotation ${field} must name ${word}`);
     }
 
+    // T686 (policy P19, decision 79): the virulence axis is a block BESIDE the role, every field nullable and the whole block absent from a report written before the card; its words are the
+    // same in models.py and bgc.ts and each is named in the dictionary's row of the field it fills; the BGC's Starship cargo position is a block of its own, a position only.
+    const virulenceSection = dictionarySection(dictionary, 'VirulenceAnnotation');
+    for (const [name, field] of [
+      ['VirulenceAssociation', 'association'],
+      ['VirulenceEvidenceKind', 'evidence_kinds'],
+      ['VirulenceHostTrack', 'host_track'],
+    ]) {
+      const words = pyLiteral(name);
+      assert.ok(words.length > 0, `models.py ${name} is empty`);
+      assert.deepStrictEqual(tsUnion(name), words, `bgc.ts ${name} must list the models.py words in their order`);
+      const row = virulenceSection.split('\n').find((line) => line.startsWith(`| \`${field}\` |`));
+      assert.ok(row, `data dictionary VirulenceAnnotation must document ${field}`);
+      if (name !== 'VirulenceHostTrack') for (const word of words) assert.ok(row.includes(`\`${word}\``), `data dictionary VirulenceAnnotation ${field} must name ${word}`);
+    }
+    assert.deepStrictEqual(tsUnion('StarshipContainment'), pyLiteral('StarshipContainment'), 'bgc.ts StarshipContainment must list the models.py words');
+    assert.match(types, /\n {2}virulence\?: VirulenceAnnotation \| null;/, 'bgc.ts GeneAnnotation.virulence is optional and nullable (absent in a report written before T686)');
+    assert.match(types, /\n {2}starship_cargo\?: BgcStarshipCargo \| null;/, 'bgc.ts BgcAnnotationSummary.starship_cargo is optional and nullable');
+    assert.match(models, /virulence: VirulenceAnnotation \| None = None/, 'models.py GeneAnnotation.virulence defaults to None');
+    assert.match(models, /starship_cargo: BgcStarshipCargo \| None = None/, 'models.py BgcAnnotationSummary.starship_cargo defaults to None');
+    for (const field of pydanticFields(models, 'VirulenceAnnotation').filter((name) => !['evidence_kinds', 'correlated_evidence_ids', 'evidence_ids', 'summary', 'rule_version', 'method'].includes(name))) {
+      assert.match(types, new RegExp(`\\n {2}${field}: [^;\\n]*\\| null;`), `bgc.ts VirulenceAnnotation.${field} is nullable (every field of the block is)`);
+    }
+    // the exports' names are declared once in models.py and documented in the dictionary: the gene's five (fs_*) and the BGC's three
+    const exportNames = [...models.match(/VIRULENCE_GENE_EXPORT_FIELDS = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    assert.deepStrictEqual(exportNames, ['fs_virulence_association', 'fs_virulence_level', 'fs_virulence_evidence_kinds', 'fs_effector_candidate', 'fs_predicted_virulence_role']);
+    const exportsSection = dictionarySection(dictionary, 'GeneAnnotation').length > 0 ? dictionary.slice(dictionary.indexOf('### K. Exports and the reader')) : '';
+    for (const name of [...exportNames, 'starship_element', 'starship_family', 'starship_containment', 'virulence_association', 'virulence_level', 'virulence_evidence_kinds', 'effector_candidate', 'predicted_virulence_role']) {
+      assert.ok(exportsSection.includes(`\`${name}\``), `data dictionary 8.K must name the export ${name}`);
+    }
+
     // T501: `tm_count` is an integer or null in the three places, null is "not assessed" (never zero helices) where the dictionary documents it, and the
     // flag that says why a protein has none is in the models' Literal, the TypeScript union and the dictionary's row of the field
     assert.match(models, /tm_count: int \| None = Field\(default=None, ge=0\)/, 'models.py tm_count is an integer or None');

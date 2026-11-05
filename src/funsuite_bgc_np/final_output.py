@@ -137,7 +137,7 @@ def _region_extras(bgc: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]
         "npclassifier_pathway": classification.get("npclassifier_pathway"), "molecular_weight": bioactivity.get("molecular_weight"),
         "qed": bioactivity.get("qed"),
         # T686: where the BGC lies in its Starship element (T685's row): a position, empty for a BGC with no row
-        "starship_element": cargo.get("element_id"), "starship_family": cargo.get("element_family"), "starship_containment": cargo.get("containment"),
+        "starship_element": cargo.get("element"), "starship_family": cargo.get("family"), "starship_containment": cargo.get("containment"),
     }
     return {name: str(value) for name, value in extras.items() if value not in (None, "")}
 
@@ -301,7 +301,7 @@ def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -
             "curated_label": match.get("label"), "curated_label_name": match.get("label_name"),
             "curated_record": _get(match, "best", "record_id"), "curated_compounds": _join(record.get("compound_names")),
             "nearest_captain": _get(bgc, "mobilome", "nearest_captain", "gene_id") or _get(bgc, "mobilome", "nearest_captain", "locus_tag"),
-            "starship_element": cargo.get("element_id"), "starship_family": cargo.get("element_family"), "starship_containment": cargo.get("containment"),
+            "starship_element": cargo.get("element"), "starship_family": cargo.get("family"), "starship_containment": cargo.get("containment"),
             "annotation_role_counts": _join({k: v for k, v in (annotation.get("role_counts") or {}).items() if v}),
             "annotation_level_counts": _join({k: v for k, v in (annotation.get("level_counts") or {}).items() if v}),
             "structure_route": structure.get("structure_route"), "structure_source": structure.get("structure_source"),
