@@ -531,6 +531,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "helixer_linux.yaml": set(),  # the same helper env on Linux, with the rust that can share an environment with HDF5 1.12.1 there (T658)
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
     "effectorp.yaml": set(),  # helper env of EffectorP 3.0 (python and OpenJDK 17), run as its own process by the effector_predict annotator (T682)
+    "funvfpred.yaml": set(),  # helper env of FunVFPred, whose batch driver the funvfpred annotator runs by path (T683)
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
     "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
     "vipsania.yaml": set(),  # helper env of Vipsania 1.1.0, run as its own process by Step 0 (T555)
@@ -620,6 +621,7 @@ HELPER_ENVS = {
     "helixer_linux.yaml",
     "contp.yaml",
     "effectorp.yaml",
+    "funvfpred.yaml",
     "geneml.yaml",
     "tiberius.yaml",
     "vipsania.yaml",
@@ -2225,6 +2227,8 @@ def _run_onstart(config: dict) -> None:
         "_bgc_annotate_annotators": lambda: _bgc_annotate_annotators_of(config),
         # common.smk's `_deeptmhmm2_switched_off` (T655): `bgc_annotate.deeptmhmm2.enabled: false`, read as the rule reads a default-on switch
         "_deeptmhmm2_switched_off": lambda: _setting_is_false(((config.get("bgc_annotate") or {}).get("deeptmhmm2") or {}).get("enabled")),
+        # common.smk's `_host_context` (T683): `bgc_annotate.host_context`, `unknown` when the key is absent
+        "_host_context": lambda: (config.get("bgc_annotate") or {}).get("host_context") or "unknown",
         # common.smk's switch of Step 0 (T552): the gate of a config without `gene_prediction.enabled` is what it was
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
         # and its starfish switch (T569; implied by Step 0 since T628): the gate leaves starfish to Step 0
@@ -2731,9 +2735,13 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "contp",
             "phibase",
             "effector_predict",
+            "funvfpred",
             "self_resistance",
         ]
-        self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
+        # no host declared (`unknown`, the default): the two host-gated classifiers record themselves not requested, so their files are not demanded (T683)
+        self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults, host_context="unknown"))
+        self.assertNotIn("effectorp", seen)
+        self.assertNotIn("funvfpred", seen)
         self.assertIn("interproscan", seen)
         self.assertIn("smips", seen)
 
@@ -2742,7 +2750,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "funsuite_bgc_np.bgc_annotate.annotator.annotator_tools", return_value=["diamond"]
         ) as tools_of:
             seen = _gate({"tools": _no_bgc_mining(bgc_annotate=["reference_homology"])})
-        tools_of.assert_called_once_with(["reference_homology"], None)  # the input kind (T701): a genome
+        tools_of.assert_called_once_with(["reference_homology"], None, "unknown")  # the input kind (T701): a genome; the host context (T683): none declared
         self.assertEqual(seen["tools"]["bgc_annotate"], ["diamond"])
 
     def test_the_gate_leaves_busco_out_of_a_step_0_run_and_keeps_it_for_a_genome(self):
@@ -2759,7 +2767,20 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "funsuite_bgc_np.starfish.verify_starfish_dependencies"
         ):
             _gate({"tools": listed, "gene_prediction": {"enabled": True}})
-        tools_of.assert_called_once_with(["self_resistance", "reference_homology"], "gene_prediction")
+        tools_of.assert_called_once_with(["self_resistance", "reference_homology"], "gene_prediction", "unknown")
+
+    def test_the_gate_asks_for_a_host_gated_classifier_only_under_a_host_that_runs_it(self):
+        """T683 (decision 79): `bgc_annotate.host_context` is the sample's host for the whole run; EffectorP (plant, both) and FunVFPred (animal, both) record themselves
+        not requested under any other host, so a run that declares none (the curated-Starship batch) needs neither installed."""
+        listed = _no_bgc_mining(bgc_annotate=["effector_predict", "funvfpred", "reference_homology"])
+        seen = {
+            host: [tool for tool in _gate({"tools": listed, **({} if host is None else {"bgc_annotate": {"host_context": host}})})["tools"]["bgc_annotate"] if tool in ("effectorp", "funvfpred")]
+            for host in (None, "unknown", "plant", "animal", "both")
+        }
+        self.assertEqual(seen, {None: [], "unknown": [], "plant": ["effectorp"], "animal": ["funvfpred"], "both": ["effectorp", "funvfpred"]})
+        with mock.patch("funsuite_bgc_np.bgc_annotate.annotator.annotator_tools", return_value=[]) as tools_of:
+            _gate({"tools": listed, "bgc_annotate": {"host_context": "animal"}})
+        tools_of.assert_called_once_with(["effector_predict", "funvfpred", "reference_homology"], None, "animal")
 
 
 class TestOnstartAntismashProfile(unittest.TestCase):
@@ -4315,6 +4336,7 @@ _TIMEOUT_COMMANDS = {
     "tcdb": "tcdb",
     "phibase": "phibase",
     "effectorp": "effectorp",
+    "funvfpred": "funvfpred",
     "gene-prediction": "gene_prediction",
     "geneml": "geneml",
     "tiberius": "tiberius",
@@ -4356,6 +4378,7 @@ _TIMEOUT_ADAPTERS = {
     "tcdb": ({}, "tcdb"),
     "phibase": ({}, "phibase"),
     "effectorp": ({}, "effectorp"),
+    "funvfpred": ({}, "funvfpred"),
     "geneml": ({}, "geneml"),
     "tiberius": ({}, "tiberius"),
     "vipsania": ({}, "vipsania"),
@@ -4617,6 +4640,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/paras.py", "predict"),
             ("src/funsuite_bgc_np/deeploc2.py", "predict"),
             ("src/funsuite_bgc_np/hitec.py", "predict"),
+            ("src/funsuite_bgc_np/funvfpred.py", "predict"),
             ("src/funsuite_bgc_np/contp.py", "predict"),
             ("src/funsuite_bgc_np/eggnog_fungi.py", "extract_fasta"),  # T594: `diamond getseq` piped through the filter, under guard_process
             ("workflow/scripts/adapters/base.py", "run_logged_command"),

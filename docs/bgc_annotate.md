@@ -84,7 +84,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    host is an explicit input (`host_context`, §32.2) and not an inference. No row of these submodules sets a role or raises a gene's level (§5 rule 7,
    `never_informs_level`); the one resistance role, `resistance_immunity`, still needs a confirmed E1 reference (P6). The foundation (T677 + T689) built
    only the declarations and the `host_context` option; the annotators, setup assets, reconciliation and web panels are the lane cards named in §32.6
-   and §33.5, and nothing there is described as built until its card is done. Four are built: T679's `phibase` (§32.9), T680's `virulence_families` (§32.7), T682's `effector_predict` (§32.12) and T692's `self_resistance` (§33.7). T685 built the two Starship cargo rows of `context_ingest` (§13 item 10, §32.8).
+   and §33.5, and nothing there is described as built until its card is done. Five are built: T679's `phibase` (§32.9), T680's `virulence_families` (§32.7), T682's `effector_predict` (§32.12), T683's `funvfpred` (§32.13) and T692's `self_resistance` (§33.7). T685 built the two Starship cargo rows of `context_ingest` (§13 item 10, §32.8).
 
 ## 2. Outputs
 
@@ -332,7 +332,7 @@ Each annotator records one tool-run entry per sample in the report: annotator, t
 at least one row, wall time, and the status (`done`, `failed`, `not_requested` for an opt-in tool left off). An annotator that
 runs several tools records one entry per tool, its keys with rows counted from the rows that name the tool, and a tool that
 did not run in the sample (a licensed tool not installed, a member the InterProScan run left out) is `not_requested` with the
-reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP, T682, built, §32.12, and FunVFPred, T683, not built yet; `virulence_families`, T680, does so for its plant-track part, §32.7)
+reason (T275, §14: `AnnotatorDescription.tool_runs`). An annotator whose positive class needs a declared host (EffectorP, T682, built, §32.12, and FunVFPred, T683, built, §32.13; `virulence_families`, T680, does so for its plant-track part, §32.7)
 is to record `not_requested` with the reason `host_context.host_gate_reason` gives when the run's `host_context` (§32.3) is `unknown` ("host context
 undeclared") or the other track's host, so the absence is stated and never silent. Versions are
 **captured live**: `tool_version` from the running tool's own version output; `db_version` from the database's own release
@@ -431,7 +431,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `phi_hit` | T679 | sequence_similarity | **Declared in 1.24.0 (T677), written by `phibase` (T679, built).** One row per claim of a DIAMOND hit to a PHI-base 4.19 protein, in the host-track partition(s) `host_context` allows: it transfers a virulence **phenotype** (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; E2 to E4, E1 is not claimed at first release (§32.9) |
 | `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` (built by T680, §32.7).** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
 | `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` (built by T682, §32.12).** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B); never a role |
-| `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` when T683 builds it.** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give; never a role |
+| `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` (built by T683, §32.13).** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give; never a role |
 | `starship_cargo_position` | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** Where a gene that is not starfish machinery lies in the Starship element it is on: the element (id, family), the distance to each end, the place against every captain, the anchor of the claim (`assembly_accession`). On a Step 0 input the input record is the element; a genome input delimits none and gets no row. A position: E5, informs no level and no role |
 | `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** A consolidated BGC that lies in, or overlaps, the Starship element of a Step 0 input: `containment` `contained` or `partial` with the overlapping fraction, the distance to each end, the place against every captain, `whole_sequence` for the BGC a Step 0 run made of the whole sequence. A position and never a detection, E5 |
 | `bacterial_amr_model_hit` | T267 | imported_tool_output | **Declared in 1.24.0 (T689), written by `antismash_harvest` since T690 (§11 item 8, §9.2).** A match to one of the 123 bacterial clinical-AMR Resfams profiles as antiSMASH's `resistance` gene function records it (R1): E5, a resemblance to a bacterial determinant that informs no level and sets no role (§33). Its sentence is `matches bacterial AMR profile <name>`, never "resistance gene" |
@@ -1225,7 +1225,7 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 | `phibase` | T679 | DIAMOND against the host-track partitions (plant-host, animal-host) of PHI-base 4.19 (setup asset T678, tool `phibase`; `host_context` chooses the partition, `both` and `unknown` search both) on the scope's proteins: one `phi_hit` row per claim of each hit, transferring a virulence phenotype of a mutant, never a function; informs no role, class, EC or level (§32.9) |
 | `virulence_families` | T680 | curated effector- and virulence-associated Pfam / InterPro / MEROPS families (`resources/virulence/virulence_families.yaml`, 23 entries, `curation_status: proposed`) read from the `domain` and `peptidase_family` rows of `interproscan_ingest` and `merops` of the same step run: a `virulence_family` row for each family a protein carries, E3 (`effector_specific` E2 when the gene is classically secreted, applied by P19 from the row's `level_if_classically_secreted`) or E5 (`context_only`); plant-track families only under `host_context` plant or both; runs no tool, downloads nothing, informs no level (§32.7) |
 | `effector_predict` | T682 | EffectorP 3.0 (Sperschneider & Dodds 2022) with WEKA 3.8.4, run as its own process (`python EffectorP.py`, setup tool `effectorp`, helper env `funsuite-effectorp`) on every protein in scope, default but host-gated: only under `host_context` plant or both; one `effector_prediction` row per protein, E4 at most, with the probabilities EffectorP printed, the authors' stated false-positive rate of the class called, `correlated_with: [sscp_features]` and `training_overlap_unmeasured`; under any other host context it records itself `not_requested` with the reason and writes no row; never a role (§32.12) |
-| `funvfpred` | T683 | **Declared, not built yet; T683 builds it.** FunVFPred, default but host-gated (`host_context` animal or both), E5 until locally calibrated: a `virulence_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
+| `funvfpred` | T683 | FunVFPred (Kaur & Acharya 2026; a random forest on the composition and the UniRep embedding of a protein, trained on *Candida* virulence factors) run by FunSuite's own batch driver (`funvfpred_driver.py`, setup tool `funvfpred`, helper env `funsuite-funvfpred`) on every protein in scope, default but host-gated: only under `host_context` animal or both; one `virulence_prediction` row per protein, **E5 until locally calibrated**, with the forest's probabilities, `correlated_with: [phibase, sscp_features]`, `training_clade`, `evaluated_on` and `locally_calibrated: false`; under any other host context it records itself `not_requested` with the reason and writes no row; never a role (§32.13) |
 | `self_resistance` | T692 | the two-allele duplicated-core-gene test (R2 of T689), `bgc_annotate/self_resistance.py`, default, no switch: HMMER 3.4 (pyhmmer, in process) with the profiles and the per-marker score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (setup asset T691, T701, `funsuite setup --tools busco_lineages`; the dataset is chosen from the NCBI taxonomy among eight, a class, an order or a phylum or the kingdom Fungi as the recorded fallback; §33.9) against the WHOLE proteome of the assembly, read from the consolidated GenBank; a gene of a BGC with at least one further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); both flag the cluster and set no role, level or class; since T693 a candidate whose protein belongs to a family of the curated target panel (assigned from `interproscan_ingest`'s `domain` rows of the same run) also gains the configurations documented elsewhere for it, without any change of level (§33.8); a Step 0 single sequence is `not_assessable: single_sequence_input` and its pre-flight verifies no BUSCO dataset (§33.7, §33.9) |
 | `curated_match` | T600 | the curated-match decision S1 to S4 (`bgc_annotate/curated_match.py`, §31): from the BGC rows of `reference_homology` (the MIBiG 5.0rc1 and FunBGCs entry rows) and `context_ingest` (the KnownClusterBlast hits) and the curated tables of `funsuite setup --tools curated_bgc`, one consolidated record per locus with a label of what the match may claim; runs no tool, searches no protein, derived on every run and never cached; no switch |
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
@@ -6611,7 +6611,7 @@ never a novelty claim.
 
 ## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
 
-**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9), `virulence_families` (T680, §32.7) and `effector_predict` (T682, §32.12) annotators, the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8), TargetP and the secretion gate (T681, §32.10) and reconciliation's virulence axis with the contract and the exports (T686, P19, §32.11) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
+**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9), `virulence_families` (T680, §32.7), `effector_predict` (T682, §32.12) and `funvfpred` (T683, §32.13) annotators, the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8), TargetP and the secretion gate (T681, §32.10) and reconciliation's virulence axis with the contract and the exports (T686, P19, §32.11) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
 No other virulence annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
 
 
@@ -6668,6 +6668,8 @@ input". The cache key of an annotator includes the host context only if the anno
 batch (`scripts/starbase_batch`) passes no host context, so its runs are `unknown`; a per-sample host would be one more key in the batch's job options,
 which needs a table of hosts per Starship that does not exist yet.
 
+**The pre-flight reads the host context too (T683).** A host-gated annotator asks for its files and its environment only under a host context that runs it (`Annotator.required_tools_for(input_from_step, host_context)`; EffectorP under `plant` and `both`, FunVFPred under `animal` and `both`), so a run that declares no host (`unknown`: the curated-Starship batch on the Linux host) verifies and needs neither installed, and `funsuite setup` still installs both. Every path asks the one function: `funsuite bgc-annotate` with its `--host-context`, a web job with its JSON `host_context`, and the Snakemake `onstart` gate with `bgc_annotate.host_context` (`required_tools_for_step("bgc_annotate", ..., host_context=)`); each says what it left out and why (`tools_left_out_for_host`: `effectorp: not verified, effector_predict does not run: host context undeclared (...)`). A library call that names no host (`host_context=None`) leaves nothing out. A tool left out is never run: the annotator's `describe` raises on missing files only after the gate has let it run.
+
 ### 32.4 What the vocabulary declares (1.24.0)
 
 | Annotator (default) | Card | Feature type | Scope | Evidence class | Level rule |
@@ -6699,7 +6701,7 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T680 | the `virulence_families` annotator and its curated family table | **built** |
 | T681 | TargetP 2.0 as a licensed tool in the secretome, the secretion class as a gate on strength | **built** (§14.12, §32.10; the live check waits for the user's copy) |
 | T682 | the `effector_predict` annotator (EffectorP 3.0) | **built** (§32.12) |
-| T683 | the `funvfpred` annotator | not built |
+| T683 | the `funvfpred` annotator (FunVFPred) | **built** (§32.13) |
 | T684 | Foldseek structural effector families | withdrawn by the user (kept for its evidence; a later 3D package) |
 | T685 | Starship cargo position (genes and BGCs) in `context_ingest` | **built** (§13 item 10, §32.8): the rows; the summary fields and the conjunctive sentence are T686's, built (§32.11) |
 | T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | **built** (§32.11, §6.2 P19): `supported` is gated by T688's release gate, which is data and empty |
@@ -6978,8 +6980,8 @@ build natively on osx-arm64 and solve for linux-64. Licence: the CSIRO Open Sour
 
 **2. Host-gated (T677 D2).** The annotator runs under `host_context` `plant` or `both`. Under `animal` or `unknown` it runs nothing, writes no row and its tool run (`EffectorP`)
 is `not_requested` with `host_gate_reason`'s sentence: `host context is animal; EffectorP's positive class does not occur in this input` (under `unknown`: `host context
-undeclared (...)`). The sentence is recorded in every such run, because the annotator is default (T677 D4): the absence is stated, not silent. The pre-flight still verifies the
-tool (the host context is a sample parameter it does not see), so a default run needs the files and the Java environment on every host. The cache key holds whether the gate
+undeclared (...)`). The sentence is recorded in every such run, because the annotator is default (T677 D4): the absence is stated, not silent. Since T683 the pre-flight verifies the
+tool only under a host context that runs it (§32.3), so a run that declares no host needs neither the files nor the Java environment installed. The cache key holds whether the gate
 stopped the run and the pinned files, **not** the host context itself: a `plant` and a `both` run share one cache and a gated run is another key, so a table is never served to it;
 the host context is in the reading key, so `plant` after `both` re-reads the kept tables and runs no model.
 
@@ -7016,6 +7018,85 @@ command, since a person who runs the tool asked for it) and EffectorP's own file
 
 **Not done here (lane cards).** The web panel (T687), the calibration and the rise above E4 (T688) and the measurement of the training overlap (T688). The reconciliation of the row into the
 gene's `virulence` block and P19 (T686, §32.11) and the secretome gate (T681, §32.10) were built by their own cards, which read this card's row and change nothing of it.
+
+### 32.13 The `funvfpred` annotator (T683)
+
+`bgc_annotate/funvfpred.py`; default (T677 D4), **host-gated** (T677 D2: `animal` or `both`); required tool `funvfpred` (`funvfpred.py`: the pinned files and the helper environment); `chunk_size` 50, one CPU a chunk (the UniRep
+recurrence is sequential: three threads ran 1.7 times as fast as one, so chunks run side by side instead); the standalone `funsuite funvfpred` (item 8). The counterpart of §32.12 for the animal / human track,
+with a stricter starting cap because its training clade is not the clade it is applied to.
+
+**1. The tool, as FunSuite's own driver process.** FunVFPred (Kaur & Acharya, "FunVFPred: Predicting fungal virulence factors using a unified representation learning model", *iScience* 29(9):117217, 2026,
+doi:10.1016/j.isci.2026.117217; https://github.com/ekjotkaurm/FunVFPred, MIT) is a random forest of 100 trees (scikit-learn, seed 42) on 2,320 features of a protein: its amino-acid composition (AAC, 20), a dipeptide
+deviation from the expected composition (DDE, 400) and the 1,900 mean hidden states of the UniRep mLSTM (`babbler-1900`, through TAPE; the sequence is truncated to its first 1,024 residues for this part only). It was
+trained on 616 virulence factors of eight *Candida* species (*C. albicans* 508, *C. glabrata* 64, *C. dubliniensis* 21, *C. parapsilosis* 15, *C. tropicalis* 4, *C. orthopsilosis* 3 and *Pichia kudriavzevii* 1 after
+CD-HIT at 100 %, as the paper's Table 3 counts them; *C. metapsilosis*, which its methods also list, has no row there; all Saccharomycotina; from DFVF, Victors and PHI-base) against 57,841 putatively non-virulent
+proteins of the same species (their whole proteomes less the positives), balanced 1:1 by random undersampling. **The repository publishes no release, no tag and no weights**, and its `predict_virulence.py` loads a
+`rf_model.joblib` that is not in it. `funsuite setup --tools funvfpred` downloads, each file pinned by size and sha256 in `resources/funvfpred/funvfpred_files.tsv`: `predict_virulence.py` and `LICENSE` at commit
+`1909ded170` of the code repository (its head since 2025-06-12); `rf_model.joblib` (1,343,417 bytes) from the authors' separate `FunVFPred-GUI` repository at commit `c3baf5d739` (their Streamlit app loads exactly this
+file with scikit-learn 1.6.1, which the pickle records); and the two files of the UniRep model that TAPE (`tape-proteins` 0.5) downloads **at run time** from `s3.amazonaws.com/songlabdata`
+(`unirep-base-config.json`, 285 bytes, and `unirep-base-pytorch_model.bin`, 72,879,855 bytes): 74 MB in all into `third_party/funvfpred` (`FUNSUITE_FUNVFPRED_DIR`). The helper environment `funsuite-funvfpred`
+(`workflow/envs/funvfpred.yaml`) is python 3.12.16, PyTorch 2.7.0 (CPU), scikit-learn 1.6.1, numpy 2.0.2, joblib 1.5.1, pandas 2.2.3, scipy 1.13.1, biopython 1.85 and the requirements of TAPE, with `tape-proteins` 0.5
+itself installed hash-checked by `funvfpred.post-deploy.sh` (it is on PyPI only); these are the versions of the authors' Docker image but for python (their 3.10 reached its end of life in October 2026); it solves for
+osx-arm64, osx-64, linux-64 and linux-aarch64 and was built and run on osx-arm64. **Nothing of upstream is modified, vendored or re-implemented:** `funvfpred_driver.py` runs in that environment by path
+(`python -I -B`, JSON in and out, as the HIT-EC and ConTP drivers do), imports upstream's own `predict_virulence.py` and calls its `compute_aac`, `compute_dde` and `extract_unirep_features` exactly as its
+`predict_from_fasta` does, then `joblib.load` of the released forest and its `predict` and `predict_proba`. TAPE's `UniRepModel.from_pretrained("babbler-1900")` would ask S3 for the ETag and download on a miss, so the
+driver sets TAPE's own two `babbler-1900` entries (its `pretrained_*_archive_map`) to the pinned local files, which TAPE's `cached_path` takes as local paths: no request is made (the run was repeated under
+`sandbox-exec` with `(deny network*)` and gave the same answers). Two named warnings of upstream and TAPE under torch 2.x are hidden (`KNOWN_WARNINGS`), nothing else. The forest, a pickle, is hashed at every
+pre-flight together with upstream's script (1.4 MB); the UniRep weights, read by `torch.load`, are checked by size at every run and by sha256 in `funsuite setup` and `--check-only`. **Licence:** the code is MIT
+(`code/LICENSE`); the forest is published in a repository that states no licence (its README credits "Model development and core script creation" to Ekjot Kaur, the first author); the UniRep files are the
+converted weights that TAPE (BSD-3-Clause) hosts and carry no licence file of their own (`docs/third_party_licenses.md`, `NOTICE`: flagged for decision 13's review; setup prints the notice before it downloads, and
+nothing is redistributed).
+
+**2. Host-gated (T677 D2) and verified only where it can run.** The annotator runs under `host_context` `animal` (humans included) or `both`. Under `plant` or `unknown` it runs nothing, writes no row and its tool run
+(`FunVFPred`) is `not_requested` with `host_gate_reason`'s sentence: `host context is plant; FunVFPred's positive class (a virulence factor of an animal or human pathogen) does not occur in this input` (under
+`unknown`: `host context undeclared (...)`), recorded in every such run on purpose. **The pre-flight asks for the tool only under a host context that runs it** (§32.3): `Funvfpred.required_tools_for`, asked by the
+CLI, the web job and the Snakemake gate with their own host context, so the curated-Starship batch (no host declared) needs neither FunVFPred nor EffectorP installed. The cache key holds whether the gate stopped the
+run, the pinned commits and the sha256 of the forest and of the UniRep weights, **not** the host context itself: an `animal` and a `both` run share one cache and a gated run is another key, so an answer is never served
+to it; the host context is in the reading key, so `animal` after `both` re-reads the kept answers and runs no model (checked live: 0 proteins run).
+
+**3. A row for every protein, E5 until locally calibrated (T677 D3 = B).** One `virulence_prediction` row for each protein in scope (the genes of the BGCs and, with Step 0, every gene Step 0 kept), a non-virulent call
+included, `evidence_class` `ml_prediction`, **`level_hint` `E5`**: recorded, visible, informing no level and no role (the type is in `never_informs_level`, and `policies.caps` holds it at E5). A protein the TAPE
+tokenizer cannot read (an empty sequence or a character outside its vocabulary, which would raise `KeyError` and fail a whole batch) gets a `not_assessed` row with the reason and no score, never a score on an altered
+sequence. **The starting cap is the card's, and the rise is the policies' data:** reconciliation (P19) raises a `virulence_prediction` row, with no further decision, to the level of the measured constant of
+`policies.P19.classifier_calibration.virulence_prediction.animal` once T688 records it (measurement 3: *A. fumigatus* against the 67 tested negatives of PHI-base, precision at fixed recall, MCC and PR-AUC, never
+accuracy) **and** the measurements `release_gate.classifier_requires` names; none exists at this release, so none is applied, and this module writes no level rule beyond `STARTING_CAP`. `level_cap_problem` is the
+contract test's function: a row above E5 with `locally_calibrated` false is refused, in the module and in `tests/test_annotation_funvfpred.py`. A virulent call alone gives the gene a virulence-axis block
+`candidate` at E5 (a classifier is a candidate at any level, §6.2 P19) and nothing else: role `unknown` and level E5 are what the gene has without it (D1).
+
+**4. What a row says.** `feature_id` `virulent` / `non_virulent` / `not_assessed`; `feature_label` upstream's own label (`Virulent`, `Non-Virulent`); `score` the forest's probability of the **virulent** class whatever
+the call (`probability_virulent` and `probability_non_virulent` are separate qualifiers); `polarity` `positive` for a virulent call and `none` otherwise (the qualifier P19 reads); `track` `animal`; and the card's
+qualifiers `training_clade` (`Saccharomycotina`), `evaluated_on` (`Aspergillus fumigatus`), `locally_calibrated` (`false`) and `model_version`; `paper_evaluation` carries the paper's own figures on *A. fumigatus*
+(Table 5, AAC + DDE + UniRep: 73 virulent and 73 non-virulent proteins, accuracy 0.625, MCC 0.3779, AUC-ROC 0.8125) so a reader sees how weak the only evidence outside Candida is (data dictionary §8.J8). Upstream
+prints the label only; the probability is the forest's own `predict_proba` (the mean of the trees' class fractions; with fully grown trees, the share of trees that vote for each class), and the label is checked to be
+the class of the larger value. **It is not a probability at natural prevalence:** the forest was trained at 1:1 on 616 positives against 616 of 57,841 negatives (about 1 in 94 before balancing),
+`trained_at_class_ratio` says so, and at a realistic prevalence a call has a precision far below its balanced accuracy (the same reason as §32.12's cap).
+
+**5. Correlated with two sources.** The authors' positives come from DFVF, Victors and PHI-base, the database the `phibase` annotator reads, and their amino-acid-composition features contain the cysteine and
+charged-residue fractions the size / cysteine / charge heuristic reads (the DDE and UniRep parts contain no length). A row therefore carries `correlated_with: ["phibase", "sscp_features"]`, so P19 counts a
+FunVFPred call and a PHI-base hit on the same gene as one support, and a FunVFPred call and an EffectorP call (`correlated_with: [sscp_features]`) as one (`independent_supports`), never two (tested with the
+rows the annotator writes). `training_overlap_unmeasured: true` until T688 measures the overlap of the training positives with the PHI-base reference sets FunSuite evaluates against; the paper's own *A. fumigatus*
+set was drawn from PHI-base, Victors and DFVF too, so its figures must not be reused as an independent measurement on the same proteins (card T715).
+
+**6. What was measured here (2026-11-05, osx-arm64, at most 3 CPUs).** *The environment reproduces the authors' features:* for six proteins of the shipped training matrix (`FILES/merged_AAC_DDE_UNIREP.csv.gz`, three
+positive and three negative) upstream's functions in `funsuite-funvfpred` give the AAC and DDE columns to 1e-16 and the UniRep columns to 8e-7. *The shipped forest is the model the paper evaluates:* on the authors'
+own split (`Data_splitting/split_aac.py`, seed 42, 70 / 20 / 10 per class, reproduced on that matrix) it fits the 862 training rows perfectly and scores accuracy 0.6911 (MCC 0.3826) on the 246 test rows and **0.7742
+(MCC 0.5510) on the 124 validation rows, which is the paper's Table 2 headline (0.7741, 0.5509)**; a forest retrained from the training rows with the repository's script (`n_jobs=-1`) agrees with the shipped one on
+90.2 % of the test and 91.9 % of the validation rows (the shipped pickle records `n_jobs=None`: it was not made by the committed script as it stands). *Speed:* about 7 ms a residue on one CPU (eight *A. fumigatus*
+proteins of 187 to 410 residues, 2,387 residues, 18.9 s in all; 3 threads 11.5 s, identical probabilities). *A smoke test, not an evaluation:* of five *A. fumigatus* proteins of PHI-base 4.19 whose mutant lowered
+virulence in an animal host, two were called virulent (0.57, 0.71; the others 0.36, 0.49, 0.50) and the three tested negatives of the same species (`unaffected pathogenicity`) were all non-virulent (0.31, 0.39,
+0.44); the annotator on the 10 genes of three BGCs of the same chromosome (Af293) called 4 virulent and 6 non-virulent, gave each virulent gene a virulence block `candidate` at E5 and left every role `unknown`. Eight
+proteins say nothing about precision; T688 measures it.
+
+**7. Reading key and cache.** Each chunk keeps the driver's whole answer in `raw/funvfpred/<chunk>/funvfpred_answer.json`; a new rows version or host context re-reads those answers (`reread`) and runs no model. The
+driver loads the forest and the UniRep model once per process and calls upstream's UniRep function in groups of 10 proteins (`PROGRESS_EVERY`, one progress line each).
+
+**8. `funsuite funvfpred`** (the standalone run; `<sample>/funvfpred/` or `--output`, `--fasta`, `--cpus`, `--timeout-min`, `timeouts.funvfpred`; the Snakemake adapter `FunvfpredAdapter` wraps it; `funsuite
+bootstrap-funvfpred` installs the files): `funvfpred.tsv` (one line per protein), `funvfpred.json` (the options, the paper's figures, the caveats, `host_gate`: not applied by the command, since a person who runs the
+tool asked for it) and the driver's whole answer in `raw/`.
+
+**Not done here.** FungalRV (2011, adhesins, not effectors) is not wired: it stays the conditional follow-up of the pack, with the verification of its distribution and licence as the precondition, and its output
+would be labelled `adhesin`, never `effector`. The web panel (T687), the calibration and the rise above E5 (T688) and the measurement of the training overlap (T688, T715) are other cards'. The reconciliation of the
+row into the gene's `virulence` block and P19 (T686, §32.11) was built by its own card, which reads this card's row and changes nothing of it.
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 

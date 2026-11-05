@@ -1,0 +1,45 @@
+# Helper environment of BGC Annotate's animal-track virulence classifier (T683, board decision 79): the runtime of FunVFPred
+# (Kaur & Acharya, iScience 29(9):117217, 2026, doi:10.1016/j.isci.2026.117217; https://github.com/ekjotkaurm/FunVFPred, code MIT).
+# BGC Annotate's `funvfpred` annotator and `funsuite funvfpred` run the batch driver (src/funsuite_bgc_np/funvfpred_driver.py) with this
+# environment's interpreter, by path: it imports upstream's own predict_virulence.py (amino-acid composition, dipeptide deviation and
+# TAPE's UniRep embedding), loads the released random forest with joblib and calls its predict and predict_proba. The code, the forest
+# (rf_model.joblib) and the two UniRep files TAPE would otherwise download at run time are NOT in this environment: `funsuite setup --tools
+# funvfpred` downloads them, pinned by size and sha256, into third_party/funvfpred (FUNSUITE_FUNVFPRED_DIR).
+# tape-proteins 0.5 (Rao et al., BSD-3-Clause) is on PyPI only: funvfpred.post-deploy.sh installs its wheel hash-checked, WITHOUT dependency
+# resolution (--no-deps: every requirement of the wheel comes from this file), and `pip check` then fails on any requirement left unsatisfied.
+# Not a rule environment and a spec WITHOUT the funsuite package. `funsuite setup --tools funvfpred` creates it and stores
+# FUNSUITE_FUNVFPRED_ENV (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/funvfpred.yaml
+#   sh workflow/envs/funvfpred.post-deploy.sh      # inside the activated environment
+#   export FUNSUITE_FUNVFPRED_ENV="$(conda env list | awk '$1=="funsuite-funvfpred"{print $NF}')"
+#
+# Why these pins (measured 2026-11-05, card T683):
+# - pytorch 2.7.0 `cpu*`, numpy 2.0.2, scikit-learn 1.6.1, joblib 1.5.1, pandas 2.2.3, scipy 1.13.1, biopython 1.85: the versions of the
+#   requirements.txt of the authors' FunVFPred-GUI Docker image (the app that loads rf_model.joblib), whose pickle records scikit-learn 1.6.1.
+#   The authors' image runs python 3.10, which reached its end of life in October 2026; python 3.12.16 reproduces their shipped feature matrix
+#   (FILES/merged_AAC_DDE_UNIREP.csv.gz of the code repository) for proteins of its training set: AAC and DDE columns to 1e-16, UniRep columns to
+#   8e-7, and the forest's labels (card T683, Outcome). The `cpu*` build string keeps a CUDA build out (the driver is CPU-only: the UniRep
+#   recurrence is sequential, one thread per chunk).
+# - tqdm, tensorboardx, python-lmdb, boto3, requests, filelock: the requirements of tape-proteins 0.5 (tape imports boto3 and requests for its
+#   cache module, tensorboardX and lmdb for its training code); they are never used to reach a network, because the driver points TAPE's
+#   "babbler-1900" at the pinned local files.
+# Platforms: osx-arm64 (built and run), linux-64, linux-aarch64 and osx-64 (solved only), 2026-11-05.
+name: funsuite-funvfpred
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12.16
+  - pytorch=2.7.0=cpu*
+  - numpy=2.0.2
+  - scikit-learn=1.6.1
+  - joblib=1.5.1
+  - pandas=2.2.3
+  - scipy=1.13.1
+  - biopython=1.85
+  - tqdm=4.70.1
+  - tensorboardx=2.6.2.2
+  - python-lmdb=2.3.0
+  - boto3=1.43.123
+  - requests=2.34.2
+  - filelock=4.2.9
+  - pip

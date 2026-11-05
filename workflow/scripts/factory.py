@@ -34,6 +34,7 @@ try:
         KofamscanAdapter,
         ContpAdapter,
         EffectorpAdapter,
+        FunvfpredAdapter,
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
@@ -98,6 +99,7 @@ except (ImportError, ValueError):
         KofamscanAdapter,
         ContpAdapter,
         EffectorpAdapter,
+        FunvfpredAdapter,
         HitecAdapter,
         IcsBgcAdapter,
         InterProScanAdapter,
@@ -251,6 +253,10 @@ class ToolAdapterFactory:
         # BGC proteins or a protein FASTA: an effector classifier trained on plant-pathogen effectors, E4 at most. Standalone, with no host gate: the bgc_annotate rule runs the
         # same program as its effector_predict annotator, gated to host_context plant or both.
         "effectorp": EffectorpAdapter,
+        # FunVFPred (T683): `funsuite funvfpred`, upstream's feature functions and random forest in the driver of funsuite-funvfpred (files `funsuite setup --tools funvfpred` installs),
+        # on a sample's BGC proteins or a protein FASTA: an animal / human-track virulence classifier, E5 until locally calibrated. Standalone, with no host gate: the bgc_annotate rule
+        # runs the same program as its funvfpred annotator, gated to host_context animal or both.
+        "funvfpred": FunvfpredAdapter,
         # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it

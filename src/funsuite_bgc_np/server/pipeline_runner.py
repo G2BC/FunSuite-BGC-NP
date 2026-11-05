@@ -42,6 +42,7 @@ from ..bgc_annotate.annotator import (
     ANNOTATORS,
     annotators_for_bgc_mining,
     default_annotator_names,
+    tools_left_out_for_host,
     tools_left_out_for_input,
     unrequested_licensed_tools,
     with_opt_in,
@@ -52,6 +53,7 @@ from ..bgc_annotate.contp import Contp
 from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
 from ..bgc_annotate.phibase import tracks_for as phibase_tracks_for
 from ..bgc_annotate.effector_predict import gate_reason as effectorp_gate_reason
+from ..bgc_annotate.funvfpred import gate_reason as funvfpred_gate_reason
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
@@ -94,6 +96,7 @@ from ..eggnog_fungi import METHOD as EGGNOG_FUNGI_METHOD, SCOPE_NOTE as EGGNOG_F
 from ..kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from ..kofamscan import KOFAMSCAN_COMMIT, KOFAMSCAN_VERSION
 from ..effectorp import EFFECTORP_COMMIT, EFFECTORP_VERSION, STATED_FALSE_POSITIVE_RATES as EFFECTORP_RATES, WEKA_VERSION as EFFECTORP_WEKA_VERSION
+from ..funvfpred import FUNVFPRED_COMMIT, FUNVFPRED_VERSION
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
 from ..phibase_db import RELEASE as PHIBASE_RELEASE
@@ -1897,6 +1900,19 @@ def job_parameters(
             "stated_false_positive_rates": dict(EFFECTORP_RATES),
             "options": defaults("effectorp"),
         }
+    if "funvfpred" in annotators:
+        # FunVFPred (T683): the code commit, whether the job's host context lets it run (a gated job records the reason), the level a row starts at (E5, not locally calibrated)
+        # and the constants of every run (copied from the table).
+        funvfpred_gate = funvfpred_gate_reason(check_host_context(host_context))
+        bgc_annotate["funvfpred"] = {
+            "version": FUNVFPRED_VERSION,
+            "commit": FUNVFPRED_COMMIT,
+            "runs": funvfpred_gate is None,
+            "host_gate_reason": funvfpred_gate,
+            "level_hint": "E5",
+            "locally_calibrated": False,
+            "options": defaults("funvfpred"),
+        }
     if "p450" in annotators:
         # The P450 annotator (T278): the pinned MMseqs2 of its project groups and the housekeeping classes it reads (the
         # file's sha256 and the UniProt release of its references); its identities and coverages are the `p450_*`
@@ -3252,12 +3268,18 @@ def run_pipeline_worker(
                 job_id,
                 f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: not verified, the input is a Gene Prediction (Step 0) single sequence and no annotator of this job reads it",
             )
+        # The job's host context decides what is verified too (T683, decision 79): a host-gated annotator (EffectorP for plant or both, FunVFPred for animal or both) that does not run under it
+        # records itself not requested and its files and environment are not demanded, as `funsuite bgc-annotate --host-context` does.
+        for tool, why in tools_left_out_for_host(parameters[BGC_ANNOTATE]["annotators"], host_context, annotate_input):
+            job_manager.append_log(job_id, f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: not verified, {why}")
         _preflight(
             job_manager,
             job_id,
             reporter,
             BGC_ANNOTATE,
-            required_tools_for_step(BGC_ANNOTATE, annotators=parameters[BGC_ANNOTATE]["annotators"], input_from_step=annotate_input),
+            required_tools_for_step(
+                BGC_ANNOTATE, annotators=parameters[BGC_ANNOTATE]["annotators"], input_from_step=annotate_input, host_context=host_context
+            ),
             **({} if deeptmhmm2 else {"deeptmhmm2": False}),  # InterProScan is verified for the run that is made (T655)
         )
         if deeppk:

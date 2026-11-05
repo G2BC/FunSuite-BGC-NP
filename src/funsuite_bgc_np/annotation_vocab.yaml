@@ -184,7 +184,6 @@ annotators:
   funvfpred:
     card: T683
     default: true
-    built: false
   # Built by T692 (decision 79, the resistance submodule's R2): the two-allele duplicated-core-gene test, `bgc_annotate/self_resistance.py`, docs/bgc_annotate.md §33.7.
   self_resistance:
     card: T692

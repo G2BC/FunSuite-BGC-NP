@@ -1,6 +1,6 @@
 # T683 · `funvfpred`: the animal/human-track virulence classifier, default but E5 until locally calibrated
 
-**Status:** todo (imported 2026-11-04 from the Claude Science pack as pack id T673, decision 79)
+**Status:** in progress (wip checkpoint 2026-11-05, branch t683-funvfpred-annotator: the annotator, its setup step, helper env, driver, standalone command, the wiring on the CLI, Snakemake and the web job, the host-aware pre-flight (T701's required_tools_for extended with host_context for effector_predict and funvfpred), the docs and 96 new tests are written and green in targeted runs; left: the full unit tier, the mutation check, the Outcome section and the final commit)
 
 **Feature:** BGC Annotate (Step 2) · virulence submodule · annotator `funvfpred` (default; host-gated)
 

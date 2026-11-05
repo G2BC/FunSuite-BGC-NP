@@ -77,6 +77,7 @@ from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
 from .effectorp import EFFECTORP_ENV_FILE, EFFECTORP_ENV_NAME, EFFECTORP_ENV_VAR
+from .funvfpred import FUNVFPRED_ENV_FILE, FUNVFPRED_ENV_NAME, FUNVFPRED_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .interproscan_native import (
@@ -332,6 +333,17 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         EFFECTORP_ENV_NAME,
         carries_funsuite=False,
         variable=EFFECTORP_ENV_VAR,
+    ),
+    # The runtime of the FunVFPred wrapper (T683, board decision 79): python 3.12, conda-forge's CPU PyTorch 2.7.0, scikit-learn 1.6.1, numpy 2.0.2 and the rest of the authors'
+    # Docker image's versions, and TAPE (tape-proteins 0.5, PyPI only, installed hash-checked by funvfpred.post-deploy.sh): the batch driver imports upstream's predict_virulence.py in
+    # it. BGC Annotate's funvfpred annotator and `funsuite funvfpred` run it from any funsuite environment. Every package has a conda-forge build for osx-arm64 and linux-64 (and
+    # linux-aarch64), so no Rosetta.
+    CondaEnvSpec(
+        "funvfpred",
+        FUNVFPRED_ENV_FILE,
+        FUNVFPRED_ENV_NAME,
+        carries_funsuite=False,
+        variable=FUNVFPRED_ENV_VAR,
     ),
     # The runtime of the geneML wrapper (T548, Step 0 · Gene Prediction): geneML 1.3.2 (GPL-3.0, run only as its own process) on conda-forge's
     # TensorFlow 2.21.0 CPU build, python 3.13; its wheel and trained model are installed hash-checked by geneml.post-deploy.sh. Step 0's
