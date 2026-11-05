@@ -1551,7 +1551,7 @@ const VIRULENCE = [
     assert.strictEqual(view.inCell, true);
     const block = view.block;
     assert.strictEqual(block.association, 'candidate');
-    assert.strictEqual(block.word, 'Virulence candidate (prediction only)');
+    assert.strictEqual(block.word, 'Virulence candidate');
     assert.strictEqual(block.claims, true);
     assert.strictEqual(block.level, 'E2');
     assert.deepStrictEqual(block.kinds, [{ key: 'curated_reference', word: 'Curated reference' }]);
@@ -2501,7 +2501,7 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the reason an E1 gene has no reaction class is lost (T468)', 'functionWithheld: text(raw.function_withheld),', 'functionWithheld: null,'],
     ['the reason an E1 gene has no reaction class is read from the reaction class (T468)', 'functionWithheld: text(raw.function_withheld),', 'functionWithheld: text(raw.reaction_class) === null ? "no reaction class" : null,'],
     // T687: the virulence axis and the Starship position
-    ['a candidate is worded as supported', "candidate: 'Virulence candidate (prediction only)',", "candidate: 'Virulence-associated (curated or family evidence)',"],
+    ['a candidate is worded as supported', "candidate: 'Virulence candidate',", "candidate: 'Virulence-associated (curated or family evidence)',"],
     ['a tested negative is worded as no evidence', "tested_negative: 'Tested, no virulence phenotype',\n  none:", "tested_negative: 'No virulence evidence',\n  none:"],
     ['the supported words are reworded', "supported: 'Virulence-associated (curated or family evidence)',", "supported: 'Virulence factor',"],
     ['not assessed is worded as none', "export const VIRULENCE_NOT_ASSESSED_WORDS = 'Not assessed';", "export const VIRULENCE_NOT_ASSESSED_WORDS = 'No virulence evidence';"],

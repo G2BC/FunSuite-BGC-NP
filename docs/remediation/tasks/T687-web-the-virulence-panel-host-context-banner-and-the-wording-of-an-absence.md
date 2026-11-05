@@ -25,7 +25,7 @@ read as an explainable absence, not as a negative finding.
    | Value | The page's words |
    |---|---|
    | `supported` | Virulence-associated (curated or family evidence) |
-   | `candidate` | Virulence candidate (prediction only) |
+   | `candidate` | Virulence candidate |
    | `tested_negative` | Tested, no virulence phenotype |
    | `none` | No virulence evidence |
    | `null` | Not assessed |
@@ -55,7 +55,7 @@ read as an explainable absence, not as a negative finding.
 
 ## Acceptance
 
-A record with `association: candidate` renders "Virulence candidate (prediction only)" and no effector chip; a
+A record with `association: candidate` renders "Virulence candidate" and no effector chip; a
 record from a run with `host_context: unknown` shows the banner naming the skipped tools; a
 `tested_negative` record renders as evidence against; `npm --prefix web test` and `npm --prefix web run build`
 pass; the running frontend never shows mock data.
@@ -69,6 +69,8 @@ Imported by the board on 2026-11-04 (decision 79). The pack's provisional ids mo
 **Open before this card runs: board decision 73 (T629, T630, "Focus on data").** Since 2026-11-01 a page shows data first: a tool that FAILED keeps one short line, and "not requested", "not computed" or method sentences are not on the page (a tooltip or the About / How to Use page keeps what is worth keeping). The pack was written without that decision, and item 3's banner naming the tools that did not run, the drawer's "Not requested — host context is <x>" and item 4's standing two-track statement are that kind of sentence. Ask the user which applies here: decision 73 as it stands (the data on the page, the explanation in a tooltip and on the About page) or an exception for this panel.
 
 ## Decided
+
+The user, 2026-11-05: **drop "(prediction only)"**: a `candidate` reads "Virulence candidate" (in the live data every candidate was a curated PHI-base hit the release gate withheld, not a prediction; the evidence kinds and the level beside it say what it rests on).
 
 Decision 80 (the user, 2026-11-05): **decision 73 stands for this panel.** The page shows the virulence data and the declared host context as a value; why a gated tool did not run ("host context is <x>") goes in a tooltip and on the About page, never as a page sentence; a tool that failed keeps its one short line. Items 3 and 4 of the Task are read that way.
 

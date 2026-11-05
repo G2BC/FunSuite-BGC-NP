@@ -2851,7 +2851,7 @@ export function secretionRecord(metadata?: unknown): SecretionRecordView {
  *
  * - THE WORDS of the association are fixed by the card (T687 item 2) and checked against it by `annotationRecord.test.mjs`. `supported`, `candidate` and `tested_negative` are a statement the
  *   cell writes; `none` and `null` (not assessed) are the block's values, said in the evidence drawer and nowhere else: a column or a cell nothing fills is not drawn (board decision 73, the
- *   user's decision 80 for this panel). `candidate` is the card's "(prediction only)"; the evidence kinds and the level beside it say what the candidate rests on, in the producer's words.
+ *   user's decision 80 for this panel). `candidate` is "Virulence candidate" (the user dropped the card's "(prediction only)" on 2026-11-05: a candidate can rest on a curated reference the release gate withholds); the evidence kinds and the level beside it say what the candidate rests on, in the producer's words.
  * - THE HOST CONTEXT is a value of the run (`HOST_CONTEXT_WORDS`, the launcher's words). Why a tool that needs a declared host did not run ("Not requested", with the reason the report records,
  *   verbatim) is in a tooltip and on the About page, never a sentence of the page (decision 80); a tool that FAILED is the existing annotator-failure line.
  * - THE EFFECTOR CHIP is the plant track's alone: `effector_candidate` is true only there (the concept has no reference material on the animal track: 0 of 372 mammalian-host PHI-base interactions
@@ -2866,7 +2866,7 @@ export const VIRULENCE_ASSOCIATIONS: readonly VirulenceAssociation[] = ['support
 /** The page's words for each association (the card T687, item 2). */
 export const VIRULENCE_ASSOCIATION_WORDS: Readonly<Record<VirulenceAssociation, string>> = {
   supported: 'Virulence-associated (curated or family evidence)',
-  candidate: 'Virulence candidate (prediction only)',
+  candidate: 'Virulence candidate',
   tested_negative: 'Tested, no virulence phenotype',
   none: 'No virulence evidence',
 };
