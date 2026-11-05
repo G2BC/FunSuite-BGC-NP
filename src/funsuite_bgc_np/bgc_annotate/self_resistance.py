@@ -4,7 +4,7 @@
 conserved single-copy BUSCO marker of the sample's lineage above that marker's own score cutoff, **plus at least one further copy of the same marker outside every
 BGC of the same assembly**. It is the one half of the ARTS / FunARTS method with a fungal track record (the two-allele formulation of Jenkinson 2023, restated by
 FRIGG, ``docs/bgc_annotate.md`` §9.1) that FunSuite can build from assets it controls: HMMER 3.4 (pyhmmer, in process), the BUSCO odb12.2 class-level datasets
-``funsuite setup --tools busco_lineages`` installs (T691) and arithmetic. **It is not the reimplementation of a wrapped tool's algorithm** (the copy counting and the
+``funsuite setup --tools busco_lineages`` installs (T691, T701: the eight fungal datasets, lean) and arithmetic. **It is not the reimplementation of a wrapped tool's algorithm** (the copy counting and the
 interval test are FunSuite's, not BUSCO's), so every row carries ``method`` ``funsuite-heuristic:two-allele-core-duplication``. A row **flags the cluster** and never
 sets a role, a level or a class: ``self_resistance_candidate`` is E3 at most and ``bgc_colocation`` E4, both in the policies' ``never_informs_level`` (T689 D3 = A). A
 BUSCO marker is a proxy for essentiality, not essentiality, and a hit is a hypothesis: duplication is background in fungi (lineage-specific expansions of CYP51, SDH,
@@ -37,7 +37,8 @@ the sequence when the input has none, none for a pseudogene or a translation wit
 copies). Its size and source are recorded in the tool run (``command``, ``inputs``) and in ``metadata.annotator_summaries.self_resistance.proteome``.
 
 **A Step 0 single-sequence input is not assessable (T689 D5 = A).** The second allele is not in a Starship's sequence, so the test is *undefined*, not negative: nothing is
-searched, no row is written, and the tool run says ``not_assessable: single_sequence_input`` (card T698 plans the test against the host assembly).
+searched, no row is written, and the tool run says ``not_assessable: single_sequence_input`` (card T698 plans the test against the host assembly). It reads no BUSCO file and
+no taxonomy for such an input, so **the pre-flight of a Step 0 run does not verify them either** (:meth:`required_tools_for`, T701, decision 80); a genome input does.
 
 **Cache.** The rows are made from three things: the raw output of the search (``proteome.tsv``, the proteome with its coordinates; ``hmmsearch_hits.tsv``, every hit at or above
 BUSCO's cutoff; ``search.json``), kept under ``raw/self_resistance/<chunk>/``, the BGC membership of the genes and the rule. The cache key is the dataset (its pinned version, md5 and
@@ -577,6 +578,12 @@ class SelfResistance(Annotator):
     required_tools = (busco.TOOL, TAXONOMY_TOOL)
     chunk_size = 10_000_000  # the rows are a function of the whole proteome: one chunk, and one search
     cpus_per_chunk = None
+
+    @classmethod
+    def required_tools_for(cls, input_from_step: str | None) -> tuple[str, ...]:
+        """A Step 0 single-sequence input verifies no BUSCO dataset and no taxonomy (T701, decision 80): :meth:`describe` records ``not_assessable: single_sequence_input``
+        before it reads either, so a host that never installed the datasets runs a Starship. A genome input verifies both, as before."""
+        return () if input_from_step == STEP_0_INPUT else cls.required_tools
 
     def __init__(self) -> None:
         self._lock = threading.Lock()

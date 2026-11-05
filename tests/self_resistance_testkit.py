@@ -17,9 +17,11 @@ AMINO = "ACDEFGHIKLMNPQRSTVWY"
 LENGTH = 90
 MARKERS = 20
 DATASET = "eurotiomycetes_odb12.2"
-FALLBACK = "ascomycota_odb12.2"
+PHYLUM = "ascomycota_odb12.2"
+FALLBACK = "fungi_odb12.2"  # the kingdom set (decision 80, T701)
 CLASS_TAXID = 147545
 PHYLUM_TAXID = 4890
+KINGDOM_TAXID = 4751
 #: The fraction of a seed's score that is a marker's cutoff.
 CUTOFF_FRACTION = 0.6
 

@@ -33,7 +33,7 @@ from .bgc_mac_map import (
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate, with_opt_in
 from .bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
-from .bgc_annotate.annotator import ANNOTATORS, default_annotator_names, unrequested_licensed_tools
+from .bgc_annotate.annotator import ANNOTATORS, default_annotator_names, tools_left_out_for_input, unrequested_licensed_tools
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.cupp_groups import run_cupp_groups
 from .bgc_annotate.hitec import EcPredictorHitec, run_hitec
@@ -2054,9 +2054,9 @@ def build_parser() -> argparse.ArgumentParser:
         "domain and peptidase_family rows of interproscan_ingest and merops of the same run; runs no tool and downloads nothing; the plant-track "
         "families are written only under --host-context plant or both; evidence beside the role, it sets no role, class or level) and "
         "self_resistance (T692: the two-allele duplicated-core-gene test of the resistance submodule: HMMER 3.4 searches the whole proteome of the "
-        "consolidated GenBank with the profiles and score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage; a gene of a BGC with a further copy of the same "
+        "consolidated GenBank with the profiles and score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (one of eight: a Pezizomycotina class, the order Agaricales, the phyla Ascomycota or Basidiomycota, else the kingdom Fungi); a gene of a BGC with a further copy of the same "
         "conserved single-copy marker outside every BGC is a self_resistance_candidate (E3), one with none a bgc_colocation (E4); it flags the cluster and never "
-        "sets a role; not assessable on a Gene Prediction single sequence; needs 'funsuite setup --tools busco_lineages' and 'taxdump') and "
+        "sets a role; not assessable on a Gene Prediction single sequence, which needs no dataset installed; a genome needs 'funsuite setup --tools busco_lineages' and 'taxdump') and "
         "curated_match (T600: what a BGC's match to a curated reference, an entry of MIBiG 5.0rc1 or of FunBGCs, may claim, S1 same_cluster to S4 weak, "
         "one consolidated record per locus; runs no tool, reads the BGC rows of reference_homology and context_ingest and the tables "
         "'funsuite setup --tools curated_bgc' installs; similarity and a label, never an identification or a novelty claim). "
@@ -5204,7 +5204,10 @@ def _main(argv: list[str] | None = None) -> int:
         # downloads during initialization), a licensed tool only when the user chose it at `funsuite setup` (T668: DeepLoc 2.1,
         # SignalP 6, Phobius; a tool chosen must work); one that was not chosen is said so, and the run goes on without it.
         annotator_names = [annotator.name for annotator in annotators]
-        for tool in required_tools_for_step(BGC_ANNOTATE, annotators=annotator_names):
+        # The input's kind decides what is verified (T701, decision 80): a Gene Prediction (Step 0) single-sequence input leaves out the assets an annotator reads nothing of for it.
+        for tool in tools_left_out_for_input(annotator_names, scope.input_from_step):
+            reporter.initialization(f"{tool}: not verified, the input is a Gene Prediction (Step 0) single sequence and no annotator of this run reads it")
+        for tool in required_tools_for_step(BGC_ANNOTATE, annotators=annotator_names, input_from_step=scope.input_from_step):
             # InterProScan is verified for the run that is made: without DeepTMHMM2 its data, image and engine-memory floor are not demanded (T655)
             ensure_tool_ready(tool, reporter=reporter, auto_download=False, **({"deeptmhmm2": False} if args.no_deeptmhmm2 and tool == INTERPROSCAN_TOOL else {}))
         for tool in unrequested_licensed_tools(annotator_names):

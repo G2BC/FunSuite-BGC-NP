@@ -237,11 +237,13 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   AWS Open Data registry entry registry.opendata.aws/busco-data, all read 2026-11-04), and the registry asks
   that "any use of these datasets for analyses in a publication or product must include the citation of the
   corresponding paper". The software is a separate MIT-licensed work and FunSuite does not use it.
-  `funsuite setup --tools busco_lineages` downloads five datasets (Eurotiomycetes, Sordariomycetes,
-  Dothideomycetes, Leotiomycetes and Ascomycota, the version 2026-05-13 of each, pinned by the md5 of the
-  server's file_versions.tsv and by size and sha256, 4.2 GB, 8.8 GB unpacked) into third_party/busco_lineages
-  and unpacks them byte for byte: because the licence forbids distributing a modified copy, FunSuite never
-  edits, repackages or ships them (the package carries the pins only, src/funsuite_bgc_np/resources/busco/;
+  `funsuite setup --tools busco_lineages` downloads eight datasets (Fungi, Ascomycota, Basidiomycota,
+  Eurotiomycetes, Sordariomycetes, Dothideomycetes, Leotiomycetes and Agaricales, the version 2026-05-13 of
+  each, pinned by the md5 of the server's file_versions.tsv and by size and sha256, 6.06 GB) into
+  third_party/busco_lineages, checks each archive whole and keeps on the user's disk only the members the
+  package reads (the profiles, the cutoff files, dataset.cfg and the OrthoDB links file; 5.5 GB), each written
+  as the archive holds it: because the licence forbids distributing a modified copy, FunSuite never edits,
+  recombines, repackages or ships them (the package carries the pins only, src/funsuite_bgc_np/resources/busco/;
   tests use synthetic datasets). Their HMMER3 profiles are read in process by pyhmmer (Larralde M, Zeller G.
   PyHMMER: a Python library binding to HMMER for efficient sequence analysis. Bioinformatics 39(5):btad214
   (2023), DOI 10.1093/bioinformatics/btad214), whose bundled HMMER 3.4 is BSD-3-Clause. A BUSCO marker is a

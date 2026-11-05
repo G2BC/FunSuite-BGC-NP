@@ -1,15 +1,25 @@
 """The BUSCO odb12.2 lineage datasets ``funsuite setup --tools busco_lineages`` installs (T691, the asset half of the duplicated-core-gene
-criterion of the resistance submodule; the annotator that reads them is T692).
+criterion of the resistance submodule; the annotator that reads them is T692; the eight datasets and the lean install are T701, decision 80).
 
 **What it is.** BUSCO lineage datasets are sets of conserved, near-universal single-copy orthologs of OrthoDB (Tegenfeldt et al., *Nucleic
 Acids Res.* 53(D1):D516, 2025, doi:10.1093/nar/gkae987), one HMMER3 profile per marker with the marker's own bit-score and length cutoffs.
 The resistance criterion asks of a gene of a BGC whether the genome holds a second, diverged copy of a conserved single-copy gene; the
-sharper the lineage, the more single-copy markers it has (``ascomycota_odb12.2`` 2,557; the class-level sets 3,424 to 4,064; FunARTS ships
-the phylum-level ``ascomycota_odb10``, 1,706). Five datasets are installed: **Eurotiomycetes, Sordariomycetes, Dothideomycetes and
-Leotiomycetes**, the classes of FunSuite's declared scope, and **Ascomycota** (the fallback, used for any sample whose class has no
-installed set). Each is pinned by what the BUSCO data server publishes in ``file_versions.tsv`` (a dated version and the MD5 of the archive),
-and in addition by the archive's size and a sha256 computed here, and by the unpacked tree (file count, bytes, a digest of the listing and a
-digest of every file's sha256), all in ``resources/busco/lineages.yaml``.
+sharper the lineage, the more single-copy markers it has (``fungi_odb12.2`` 1,019; ``ascomycota_odb12.2`` 2,557; the class-level sets 3,424 to
+4,064; FunARTS ships the phylum-level ``ascomycota_odb10``, 1,706). **Eight datasets are installed** (the user's decision 80 of 2026-11-05):
+the kingdom ``fungi_odb12.2`` (the fallback), the phyla ``ascomycota_odb12.2`` and ``basidiomycota_odb12.2``, the four Pezizomycotina classes
+FunSuite's declared scope is made of (**Eurotiomycetes, Sordariomycetes, Dothideomycetes, Leotiomycetes**) and the order
+``agaricales_odb12.2``; 6.06 GB of archives. Each is pinned by what the BUSCO data server publishes in ``file_versions.tsv`` (a dated version
+and the MD5 of the archive), and in addition by the archive's size and a sha256 computed here, and by the files kept on disk (count, bytes, a
+digest of the listing and a digest of every file's sha256), all in ``resources/busco/lineages.yaml``.
+
+**A lean install** (decision 80: "only what the test reads is kept on disk"). The server serves no part of an archive, so each archive is
+still downloaded whole and checked whole (size, the server's MD5 and the sha256 above, before a member is read); but only the members
+:func:`is_kept` names are extracted, **unchanged**: ``hmms/*.hmm`` (the profiles), ``scores_cutoff``, ``lengths_cutoff``, ``dataset.cfg``
+(the dataset's identity, checked by the pre-flight) and ``links_to_ODB<version>.txt`` (OrthoDB's description of each marker's group). What is
+left out is ``prfl/`` (the BUSCO software's own profile format), ``refseq_db.faa.gz``, ``ancestral``, ``ancestral_variants`` and ``info/``: the
+BUSCO software reads them to run itself, and nothing here does. The pins also record the archive's full count and bytes (``archive_files``,
+``archive_bytes``), asserted at the unpacking, so a silent upstream change of what is left out fails loudly too. A dataset an earlier
+installation (T691's, whole) holds is kept as it is: the pins describe the kept members, and a whole tree has the same ones.
 
 **A BUSCO marker is a proxy for essentiality, not essentiality.** A conserved single-copy gene is one that evolution has kept in one copy;
 that is evidence that it is dosage-sensitive or essential, and nothing more. Experimentally determined fungal essential-gene sets exist
@@ -36,28 +46,32 @@ licensed under the Creative Commons Attribution-NoDerivatives 4.0 International 
 datasets are licensed under the Creative Commons Attribution-NoDerivatives 4.0 International License", and the AWS Open Data registry
 (registry.opendata.aws/busco-data, bucket ``arn:aws:s3:::busco-data``) adds "Any use of these datasets for analyses in a publication or
 product must include the citation of the corresponding paper". **CC BY-ND 4.0 forbids distributing a modified copy**, so the datasets are
-installed byte for byte, are never edited, repackaged or shipped by FunSuite (the package carries only the pins), and the installer unpacks
-the pinned archive without altering a member. The data are downloaded for the user at setup. The citation is in ``NOTICE`` and in the
-manifest.
+never edited, recombined, repackaged or shipped by FunSuite (the package carries only the pins), and the installer writes each member it keeps
+exactly as the pinned archive holds it; keeping a subset of the members on the user's own disk is not a modification of any of them and not a
+distribution. The data are downloaded for the user at setup. The citation is in ``NOTICE`` and in the manifest.
 
 **Where, and what a run does.** The asset root is ``FUNSUITE_BUSCO_LINEAGES_DIR`` (default ``third_party/busco_lineages``); a dataset is
-``<root>/lineages/<name>/`` exactly as the archive unpacks (BUSCO's own offline layout), and ``manifest.json`` is written last. A run only
-verifies (:func:`check_busco_lineages_health`: the manifest, each dataset's file count and listing of names and sizes, its
-``dataset.cfg``; about 1 s for the five, measured) and reads; ``funsuite setup`` and ``--check-only`` also compare every file's sha256
-(:func:`deep_problems`, about 12 s for the 8.8 GB, measured). Nothing is downloaded at run time.
+``<root>/lineages/<name>/`` with the kept members at the paths the archive gives them (BUSCO's own offline layout, less what is left out), and
+``manifest.json`` is written last. A run only verifies (:func:`check_busco_lineages_health`: the manifest, each dataset's kept files by count,
+names and sizes, its ``dataset.cfg``) and reads; ``funsuite setup`` and ``--check-only`` also compare every kept file's sha256
+(:func:`deep_problems`). Nothing is downloaded at run time. **The pins describe the kept members only**, so a tree that also holds the members
+left out (a whole dataset of T691's installation) passes the same checks and is kept by ``funsuite setup`` as it is.
 
-**What the builder asserts, so that a silent upstream change fails loudly:** the archive's size, MD5 (the server's) and sha256; every
-member a regular file or directory under ``<name>/``; ``dataset.cfg`` names the dataset, the OrthoDB version, the creation date and the
-NCBI taxid that are pinned and ``number_of_BUSCOs`` equals the pinned marker count; ``hmms/``, ``prfl/``, ``scores_cutoff``,
-``lengths_cutoff`` and ``links_to_ODB<version>.txt`` each list exactly that many markers; every marker id ends ``at<taxid>``; every
-profile opens as a HMMER3 profile whose ``NAME`` is the marker's number; and the unpacked tree matches the pinned digests.
+**What the builder asserts, so that a silent upstream change fails loudly:** the archive's size, MD5 (the server's) and sha256, before a member
+is read; every member a regular file or directory under ``<name>/`` (a link or a path outside it refuses the whole archive); the archive holds
+the pinned number of files and bytes; ``dataset.cfg`` names the dataset, the OrthoDB version, the creation date and the NCBI taxid that are
+pinned and ``number_of_BUSCOs`` equals the pinned marker count; ``hmms/``, ``scores_cutoff``, ``lengths_cutoff`` and
+``links_to_ODB<version>.txt`` each list exactly that many markers; every marker id ends ``at<taxid>``; every profile opens as a HMMER3 profile
+whose ``NAME`` is the marker's number; and the kept files match the pinned digests.
 
 **Choosing the dataset** (:func:`select_lineage`): the sample's NCBI lineage (the pinned taxdump, :mod:`funsuite_bgc_np.taxonomy`) is walked
-from the taxon upwards and the first ancestor that has an installed dataset decides, so the most specific installed set wins and a set
-added later at the order or genus level (a new row of the pins) is used without a code change. A sample in Ascomycota whose class has no
-installed set, a sample outside Ascomycota and a sample whose taxid does not resolve all use ``ascomycota_odb12.2`` and **say so**
-(:class:`LineageChoice` ``status`` and ``reason``; none is an error). A caller that must not run the criterion outside Ascomycota reads
-``in_ascomycota``.
+from the taxon upwards and the first ancestor that has an installed dataset decides, so the most specific installed set wins (a Pezizomycotina
+class set, else ``agaricales_odb12.2``, ``basidiomycota_odb12.2`` or ``ascomycota_odb12.2``) and a set added later at the order or genus level
+(a new row of the pins) is used without a code change. **A sample in Fungi with none of those on its lineage** (Mucoromycota, Chytridiomycota
+...), **a sample outside Fungi and a sample whose taxid does not resolve all use ``fungi_odb12.2``, the kingdom set, and say so** (:class:`LineageChoice`
+``status`` and ``reason``; none is an error; ``in_fungi`` tells the second from the first). The statuses never name a phylum: ``lineage_match``
+is a dataset of the sample's own lineage (any rank below the kingdom, ``rank`` says which), the three fallbacks are ``fallback_kingdom_set``,
+``fallback_outside_fungi`` and ``fallback_lineage_not_resolved``.
 
 **Refreshing the pins** (a new BUSCO data release; never on its own: every row that rests on a dataset names its version):
 
@@ -66,8 +80,9 @@ installed set, a sample outside Ascomycota and a sample whose taxid does not res
 2. ``curl -fLO https://busco-data.ezlab.org/v6/data/lineages/<name>.<version>.tar.gz``; ``md5`` must equal the manifest's, ``shasum -a 256``
    and ``stat -f %z`` (``stat -c %s`` on Linux) give the sha256 and the size.
 3. ``tree_report([Path(archive), ...], Path(scratch))`` (a function of this module, run with the package's interpreter) unpacks each archive
-   into a scratch directory and returns its size, md5, sha256, marker count and the ``files`` / ``bytes`` / ``listing_sha256`` /
-   ``content_sha256`` of its tree; the md5 must equal ``file_versions.tsv``'s. Put them in ``lineages.yaml``.
+   into a scratch directory (the kept members only) and returns its size, md5, sha256, marker count, the archive's ``archive_files`` /
+   ``archive_bytes`` and the ``files`` / ``bytes`` / ``listing_sha256`` / ``content_sha256`` of the kept files; the md5 must equal
+   ``file_versions.tsv``'s. Put them in ``lineages.yaml``.
 4. ``funsuite setup --tools busco_lineages`` installs them (a pre-flight against an installation of other pins names that command).
 """
 
@@ -85,7 +100,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -95,27 +110,40 @@ from .tool_assets import asset_root_hint, tool_asset_root
 #: The ``funsuite setup`` tool, the pre-flight's name and the asset root's key (``FUNSUITE_BUSCO_LINEAGES_DIR``).
 TOOL = "busco_lineages"
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (nothing is downloaded at run time)."
-#: The version of the build rules and of the manifest layout: in the manifest, so a change reinstalls.
-BUILDER_VERSION = "1"
+#: The version of the build rules and of the manifest layout: in the manifest, so a change reinstalls ("2": only the members this package reads are kept, T701).
+BUILDER_VERSION = "2"
 MANIFEST_FILE = "manifest.json"
 #: ``<root>/lineages/<name>/`` holds a dataset (BUSCO's own offline layout); ``<root>/.downloads/`` holds a partial archive between runs.
 LINEAGES_DIR = "lineages"
 DOWNLOADS_DIR = ".downloads"
 PINS_FILE = "lineages.yaml"
 USER_AGENT = "FunSuite-BGC-NP"
-#: NCBI taxid of Ascomycota, the phylum of the fallback and of FunSuite's declared scope (Pezizomycotina).
-ASCOMYCOTA_TAXID = 4890
+#: NCBI taxid of Fungi, the kingdom whose dataset (``fungi_odb12.2``) is the fallback (decision 80, T701).
+FUNGI_TAXID = 4751
 
 #: The dataset files the BUSCO software itself reads (``dataset.cfg`` ... ``hmms/``) and the ones this package reads.
 CONFIG_FILE = "dataset.cfg"
 SCORES_FILE = "scores_cutoff"
 LENGTHS_FILE = "lengths_cutoff"
 HMMS_DIR = "hmms"
-PROFILES_DIR = "prfl"
 HMM_SUFFIX = ".hmm"
 #: ``links_to_ODB<OrthoDB version>.txt`` names every marker (``<id>\t<description>\t<url>``).
 LINKS_PREFIX = "links_to_ODB"
 LINKS_SUFFIX = ".txt"
+#: What a dataset holds that this package never reads and a lean install leaves out (the BUSCO software itself reads them to run): the top-level
+#: names and directories of the archive that :func:`is_kept` does not keep. Listed for the account in the docs and the manifest, not used to decide.
+LEFT_OUT = ("prfl/", "refseq_db.faa.gz", "ancestral", "ancestral_variants", "info/")
+
+
+def is_kept(relative: str) -> bool:
+    """Whether the member ``relative`` (a path inside a dataset, ``/``-separated) is one this package reads and a lean install keeps: ``dataset.cfg``,
+    ``scores_cutoff``, ``lengths_cutoff``, ``links_to_ODB<version>.txt`` and ``hmms/<marker>.hmm`` (T701, decision 80). Every reader of this module and of
+    ``bgc_annotate/self_resistance.py`` opens one of these; a test keeps the list equal to what they open."""
+    parts = relative.split("/")
+    if len(parts) == 1:
+        name = parts[0]
+        return name in (CONFIG_FILE, SCORES_FILE, LENGTHS_FILE) or (name.startswith(LINKS_PREFIX) and name.endswith(LINKS_SUFFIX))
+    return len(parts) == 2 and parts[0] == HMMS_DIR and parts[1].endswith(HMM_SUFFIX)
 
 #: pyhmmer's lowest version: HMMER 3.4's C code (the profiles are written by 3.4); ``environment.yml`` asks the same.
 PYHMMER_MIN_VERSION = (0, 12, 0)
@@ -127,7 +155,8 @@ LICENCE = (
     "Attribution-NoDerivatives 4.0 International License' (busco-data.ezlab.org/v6/data/LICENSE); 'The BUSCO datasets are licensed under the "
     "Creative Commons Attribution-NoDerivatives 4.0 International License' (busco.ezlab.org); 'Any use of these datasets for analyses in a "
     "publication or product must include the citation of the corresponding paper' (registry.opendata.aws/busco-data). Read 2026-11-04. "
-    "Installed byte for byte, never modified, repackaged or shipped."
+    "Installed unchanged (every member kept is written byte for byte as the archive holds it; the members this package does not read are not kept), never modified, "
+    "recombined, repackaged or shipped."
 )
 CITATION = (
     "Tegenfeldt F, Kuznetsov D, Manni M, Berkeley M, Zdobnov EM, Kriventseva EV. OrthoDB and BUSCO update: annotation of orthologs with wider "
@@ -164,16 +193,18 @@ class LineagePin:
     name: str  # ``eurotiomycetes_odb12.2``
     taxon: str  # the NCBI scientific name of the lineage's taxon
     taxid: int  # its NCBI taxid; the markers' ``at<taxid>`` suffix and ``dataset.cfg`` ``ncbi_taxid``
-    rank: str  # ``class`` or ``phylum``
+    rank: str  # ``kingdom``, ``phylum``, ``class`` or ``order``
     version: str  # the dated version of ``file_versions.tsv`` (the archive is ``<name>.<version>.tar.gz``)
     md5: str  # the md5 ``file_versions.tsv`` gives the archive
     size: int  # the archive's bytes
     sha256: str  # computed here
     markers: int  # ``number_of_BUSCOs``
-    files: int  # regular files in the unpacked tree
+    archive_files: int  # regular files the whole archive holds (T701: what a lean install left out is this less ``files``)
+    archive_bytes: int  # their total size
+    files: int  # the KEPT files (:func:`is_kept`), as they are on disk
     bytes: int  # their total size
-    listing_sha256: str  # sha256 of the sorted ``<path>\t<size>`` lines
-    content_sha256: str  # sha256 of the sorted ``<path>\t<size>\t<file sha256>`` lines
+    listing_sha256: str  # sha256 of the sorted ``<path>\t<size>`` lines of the kept files
+    content_sha256: str  # sha256 of the sorted ``<path>\t<size>\t<file sha256>`` lines of the kept files
 
     @property
     def archive(self) -> str:
@@ -194,6 +225,8 @@ class LineagePin:
             "size": self.size,
             "sha256": self.sha256,
             "markers": self.markers,
+            "archive_files": self.archive_files,
+            "archive_bytes": self.archive_bytes,
             "files": self.files,
             "bytes": self.bytes,
             "listing_sha256": self.listing_sha256,
@@ -266,6 +299,8 @@ def parse_pins(text: str) -> Pins:
             size=_require(row, "size", int, where),
             sha256=_require(row, "sha256", str, where),
             markers=_require(row, "markers", int, where),
+            archive_files=_require(row, "archive_files", int, where),
+            archive_bytes=_require(row, "archive_bytes", int, where),
             files=_require(row, "files", int, where),
             bytes=_require(row, "bytes", int, where),
             listing_sha256=_require(row, "listing_sha256", str, where),
@@ -416,12 +451,19 @@ class TreeDigests:
     content_sha256: str | None  # ``None`` when only the listing was read (the run-time check)
 
 
-def tree_digests(root: Path, *, content: bool) -> TreeDigests:
+def tree_digests(root: Path, *, content: bool, keep: Callable[[str], bool] | None = None) -> TreeDigests:
     """The digests of the files under ``root``: the listing (sorted ``<path>\\t<size>`` lines), and with ``content`` also every file's sha256
-    (sorted ``<path>\\t<size>\\t<sha256>`` lines). A link is not a file of a dataset: it is listed as ``<path>\\tlink`` and so is a difference."""
+    (sorted ``<path>\\t<size>\\t<sha256>`` lines). ``keep`` names the paths (relative to ``root``) that count: a dataset is judged on :func:`is_kept`
+    alone, so a lean tree and a whole one have the same digests. A link is not a file of a dataset: it is listed as ``<path>\\tlink`` and so is a difference."""
     listing, whole = hashlib.sha256(), hashlib.sha256()
     total = count = 0
-    rows = sorted(((path.relative_to(root).as_posix(), path) for path in root.rglob("*") if path.is_file() or path.is_symlink()), key=lambda row: row[0])
+    rows: list[tuple[str, Path]] = []
+    for path in root.rglob("*"):
+        if path.is_file() or path.is_symlink():
+            relative = path.relative_to(root).as_posix()
+            if keep is None or keep(relative):
+                rows.append((relative, path))
+    rows.sort(key=lambda row: row[0])
     for relative, path in rows:
         count += 1
         if path.is_symlink():
@@ -477,8 +519,6 @@ def dataset_problems(directory: Path, pin: LineagePin, *, read_profiles: bool = 
     hmms = sorted(path.name for path in (directory / HMMS_DIR).glob(f"*{HMM_SUFFIX}")) if (directory / HMMS_DIR).is_dir() else []
     stems = [name[: -len(HMM_SUFFIX)] for name in hmms]
     counts: dict[str, int] = {f"{HMMS_DIR}/": len(stems)}
-    if (directory / PROFILES_DIR).is_dir():
-        counts[f"{PROFILES_DIR}/"] = len(list((directory / PROFILES_DIR).glob("*.prfl")))
     for name in (SCORES_FILE, LENGTHS_FILE):
         counts[name] = len(_marker_lines(directory / name)) if (directory / name).is_file() else -1
     links = links_path(directory)
@@ -516,11 +556,12 @@ def dataset_problems(directory: Path, pin: LineagePin, *, read_profiles: bool = 
 
 
 def dataset_tree_problems(directory: Path, pin: LineagePin, *, deep: bool) -> list[str]:
-    """The problems of ONE dataset directory against its pin: its file count, bytes and listing of names and sizes (a stat walk), its
-    ``dataset.cfg`` and marker lists, and, with ``deep``, the sha256 of every file against the pinned content digest."""
-    found = tree_digests(directory, content=deep)
+    """The problems of ONE dataset directory against its pin: the count, bytes and listing of names and sizes of its kept files (:func:`is_kept`; a stat
+    walk; members left out, or present on a whole dataset, are not looked at), its ``dataset.cfg`` and marker lists, and, with ``deep``, the sha256 of
+    every kept file against the pinned content digest."""
+    found = tree_digests(directory, content=deep, keep=is_kept)
     if (found.files, found.bytes) != (pin.files, pin.bytes):
-        return [f"{directory} holds {found.files} files / {found.bytes} bytes, the pinned {pin.name} ({pin.version}) has {pin.files} / {pin.bytes}"]
+        return [f"{directory} holds {found.files} of the files this package reads / {found.bytes} bytes, the pinned {pin.name} ({pin.version}) has {pin.files} / {pin.bytes}"]
     if found.listing_sha256 != pin.listing_sha256:
         return [f"{directory} is not the pinned {pin.name} ({pin.version}): the names or sizes of its files differ"]
     if deep and found.content_sha256 != pin.content_sha256:
@@ -594,12 +635,22 @@ def download_archive(pin: LineagePin, server: str, target: Path, reporter: Pipel
     os.replace(part, target)
 
 
-def unpack_dataset(archive: Path, destination: Path, pin: LineagePin) -> Path:
-    """Unpack the pinned archive into ``destination`` and return ``destination / <name>``. Only regular files and directories under the
-    top-level ``<name>/`` are accepted; any other member (a link, a device), an absolute path or a ``..`` is refused and nothing is kept.
-    Members are written as they are: the licence forbids altering a dataset."""
+class Unpacked(NamedTuple):
+    """The result of :func:`unpack_dataset`: where the kept members are, and what the whole archive held (regular files and their bytes)."""
+
+    path: Path
+    archive_files: int
+    archive_bytes: int
+
+
+def unpack_dataset(archive: Path, destination: Path, pin: LineagePin) -> Unpacked:
+    """Unpack the pinned archive into ``destination``, keeping only the members :func:`is_kept` names, each written as it is in the archive. Every member
+    of the archive is checked, kept or not: only regular files and directories under the top-level ``<name>/`` are accepted, and any other member (a link,
+    a device), an absolute path or a ``..`` refuses the whole archive and keeps nothing. The result names the kept tree (``destination / <name>``) and
+    what the archive held in all, which the caller compares with the pin. The licence forbids altering a dataset; a subset of its files is not altered."""
     destination.mkdir(parents=True, exist_ok=True)
     top = pin.name
+    files = total = 0
     try:
         with tarfile.open(archive, "r:gz") as tar:
             for member in tar:
@@ -607,10 +658,13 @@ def unpack_dataset(archive: Path, destination: Path, pin: LineagePin) -> Path:
                 if member.name.startswith("/") or ".." in parts or not parts or parts[0] != top:
                     raise BuscoLineagesError(f"{archive} holds {member.name!r}, which is not under {top}/: it is not the pinned dataset")
                 if member.isdir():
-                    (destination / Path(*parts)).mkdir(parents=True, exist_ok=True)
                     continue
                 if not member.isfile():
                     raise BuscoLineagesError(f"{archive} holds {member.name!r}, which is not a regular file: it is not the pinned dataset")
+                files += 1
+                total += member.size
+                if not is_kept("/".join(parts[1:])):
+                    continue
                 target = destination / Path(*parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 source = tar.extractfile(member)
@@ -623,12 +677,17 @@ def unpack_dataset(archive: Path, destination: Path, pin: LineagePin) -> Path:
     except BuscoLineagesError:
         shutil.rmtree(destination, ignore_errors=True)
         raise
-    return destination / top
+    (destination / top).mkdir(parents=True, exist_ok=True)
+    return Unpacked(destination / top, files, total)
 
 
-def unpacked_problems(directory: Path, pin: LineagePin) -> list[str]:
-    """Everything the build asserts of a freshly unpacked dataset: the markers, the profiles and the pinned digests of the tree."""
-    problems = dataset_problems(directory, pin, read_profiles=True)
+def unpacked_problems(directory: Path, pin: LineagePin, unpacked: Unpacked | None = None) -> list[str]:
+    """Everything the build asserts of a freshly unpacked dataset: what the whole archive held (``unpacked``, when given), the markers, the profiles
+    and the pinned digests of the kept files."""
+    problems: list[str] = []
+    if unpacked is not None and (unpacked.archive_files, unpacked.archive_bytes) != (pin.archive_files, pin.archive_bytes):
+        problems.append(f"{pin.archive} holds {unpacked.archive_files} files / {unpacked.archive_bytes} bytes, the pinned {pin.name} has {pin.archive_files} / {pin.archive_bytes}")
+    problems.extend(dataset_problems(directory, pin, read_profiles=True))
     if problems:
         return problems
     return dataset_tree_problems(directory, pin, deep=True)
@@ -642,7 +701,7 @@ def free_space_problem(root: Path, pin: LineagePin) -> str | None:
     if free < need:
         return (
             f"{root} has {free / 1e9:.1f} GB free; installing {pin.name} needs {need / 1e9:.1f} GB at once (the {pin.size / 1e9:.1f} GB archive "
-            f"and its {pin.bytes / 1e9:.1f} GB unpacked tree). Free the space or point FUNSUITE_BUSCO_LINEAGES_DIR at a larger disk."
+            f"and the {pin.bytes / 1e9:.1f} GB of it that is kept). Free the space or point FUNSUITE_BUSCO_LINEAGES_DIR at a larger disk."
         )
     return None
 
@@ -661,6 +720,11 @@ def manifest_record(pins: Pins) -> dict[str, Any]:
         "builder_version": BUILDER_VERSION,
         **record,
         "hmmer": {"bindings": "pyhmmer", "min_version": ".".join(map(str, PYHMMER_MIN_VERSION)), "hmmer": HMMER_VERSION},
+        "kept": {
+            "members": ["dataset.cfg", SCORES_FILE, LENGTHS_FILE, f"{LINKS_PREFIX}<version>{LINKS_SUFFIX}", f"{HMMS_DIR}/*{HMM_SUFFIX}"],
+            "left_out": list(LEFT_OUT),
+            "note": "each kept member is written as the pinned archive holds it; the archive is downloaded and checked whole",
+        },
         "licence": LICENCE,
         "citation": CITATION,
         "note": ESSENTIALITY_NOTE,
@@ -690,9 +754,10 @@ def build_installation(
     reporter: PipelineReporter | None = None,
     opener: Opener | None = None,
 ) -> dict[str, Any]:
-    """Install every pinned dataset into ``root/lineages/<name>/`` and write the manifest last. A dataset whose tree already matches its pin
-    is kept; a partial archive in ``root/.downloads/`` is resumed. A dataset lands in place only when the archive, its unpacked tree and the
-    marker assertions are all as pinned (a failure leaves the others as they were, and no manifest). Returns the manifest."""
+    """Install every pinned dataset into ``root/lineages/<name>/`` and write the manifest last. A dataset whose kept files already match its pin
+    (a lean one, or a whole one of T691's installation) is kept and nothing is fetched for it; a partial archive in ``root/.downloads/`` is
+    resumed. A dataset lands in place only when the archive, its kept files and the marker assertions are all as pinned (a failure leaves the
+    others as they were, and no manifest). Returns the manifest."""
     pins = pins or load_pins()
     problem = pyhmmer_problem()
     if problem:
@@ -703,7 +768,7 @@ def build_installation(
     for pin in pins.lineages:
         final = lineage_dir(pin.name, root)
         if final.is_dir() and not dataset_tree_problems(final, pin, deep=True):
-            _say(f"{pin.name}: present, {pin.markers} markers (version {pin.version}), every file at its pinned sha256", reporter)
+            _say(f"{pin.name}: present, {pin.markers} markers (version {pin.version}), every file this package reads at its pinned sha256", reporter)
             continue
         refusal = free_space_problem(root, pin)
         if refusal:
@@ -717,7 +782,7 @@ def build_installation(
         stage = root / f".{pin.name}.unpack"
         shutil.rmtree(stage, ignore_errors=True)
         unpacked = unpack_dataset(archive, stage, pin)
-        problems = unpacked_problems(unpacked, pin)
+        problems = unpacked_problems(unpacked.path, pin, unpacked)
         if problems:
             shutil.rmtree(stage, ignore_errors=True)
             raise BuscoLineagesError(
@@ -726,10 +791,13 @@ def build_installation(
             )
         final.parent.mkdir(parents=True, exist_ok=True)
         shutil.rmtree(final, ignore_errors=True)
-        os.replace(unpacked, final)
+        os.replace(unpacked.path, final)
         shutil.rmtree(stage, ignore_errors=True)
         archive.unlink(missing_ok=True)
-        _say(f"{pin.name}: {pin.markers} markers, {pin.files} files, {pin.bytes / 1e9:.1f} GB in {final}", reporter)
+        _say(
+            f"{pin.name}: {pin.markers} markers, {pin.files} files kept ({pin.bytes / 1e6:.0f} MB of the archive's {pin.archive_files} files / {pin.archive_bytes / 1e6:.0f} MB) in {final}",
+            reporter,
+        )
     manifest = manifest_record(pins)
     part = root / f".{MANIFEST_FILE}.part"
     part.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -783,16 +851,23 @@ def deep_problems(pins: Pins | None = None) -> list[str]:
 
 
 def bootstrap_busco_lineages(reporter: PipelineReporter | None = None, opener: Opener | None = None) -> Path:
-    """``funsuite setup --tools busco_lineages``: download the five pinned archives, check each, unpack it and write the manifest. A
-    complete installation for these pins is kept; a dataset that is there and matches its pin is not fetched again."""
+    """``funsuite setup --tools busco_lineages``: download the pinned archives, check each whole, keep the members this package reads and write the manifest.
+    A complete installation for these pins is kept; a dataset that is there and whose kept files match its pin (T691's whole datasets included) is not
+    fetched again, so a host that installed the first five downloads only the others."""
     root = busco_lineages_root()
     pins = load_pins()
     health = check_busco_lineages_health(pins)
     if health.get("ready") and not deep_problems():
         _say(f"{TOOL}: present in {root} (BUSCO {pins.release}: {', '.join(health['lineages'])})", reporter)
         return root
-    total = sum(pin.size for pin in pins.lineages) / 1e9
-    _say(f"{TOOL}: installing the BUSCO {pins.release} datasets in {root} ({total:.1f} GB to download; {LICENCE.split(':')[0]}, {pins.file_versions_read})", reporter)
+    todo = [pin for pin in pins.lineages if not (lineage_dir(pin.name, root).is_dir() and not dataset_tree_problems(lineage_dir(pin.name, root), pin, deep=True))]
+    total = sum(pin.size for pin in todo) / 1e9
+    _say(
+        f"{TOOL}: installing the BUSCO {pins.release} datasets in {root} ({total:.1f} GB to download, {len(todo)} of {len(pins.lineages)} datasets"
+        f"{': ' + ', '.join(pin.name for pin in todo) if len(todo) < len(pins.lineages) else ''}; {LICENCE.split(':')[0]}, {pins.file_versions_read}; "
+        f"{sum(pin.bytes for pin in pins.lineages) / 1e9:.1f} GB kept on disk for all {len(pins.lineages)})",
+        reporter,
+    )
     build_installation(root, pins, reporter, opener)
     _say(f"{TOOL}: {len(pins.lineages)} datasets ({', '.join(pin.name + ' ' + str(pin.markers) for pin in pins.lineages)}) in {root}", reporter)
     return root
@@ -801,17 +876,20 @@ def bootstrap_busco_lineages(reporter: PipelineReporter | None = None, opener: O
 # --------------------------------------------------------------------------------------------------------------------
 # Choosing the dataset of a sample
 
-#: ``LineageChoice.status`` values: ``class_level`` (an ancestor of the sample has an installed class-level or finer dataset), then the three fallbacks.
-CLASS_LEVEL = "class_level"
-FALLBACK_NO_CLASS_SET = "fallback_class_has_no_set"
-FALLBACK_OUTSIDE_ASCOMYCOTA = "fallback_outside_ascomycota"
+#: ``LineageChoice.status`` values (T701, decision 80). ``lineage_match``: an installed dataset below the kingdom is on the sample's own lineage (a class, an order
+#: or a phylum: ``rank`` says which). The three fallbacks all use the kingdom set, and none names a phylum: the sample is in Fungi with no finer installed set on its
+#: lineage, it is not in Fungi at all, or its taxid did not resolve.
+LINEAGE_MATCH = "lineage_match"
+FALLBACK_KINGDOM_SET = "fallback_kingdom_set"
+FALLBACK_OUTSIDE_FUNGI = "fallback_outside_fungi"
 FALLBACK_NO_LINEAGE = "fallback_lineage_not_resolved"
+FALLBACK_STATUSES = (FALLBACK_KINGDOM_SET, FALLBACK_OUTSIDE_FUNGI, FALLBACK_NO_LINEAGE)
 
 
 @dataclass(frozen=True)
 class LineageChoice:
-    """The dataset a sample uses and why. ``in_ascomycota`` is whether the sample is in Ascomycota (FunSuite's declared scope is Pezizomycotina); a
-    fallback is never an error, and ``reason`` is the sentence a report records."""
+    """The dataset a sample uses and why. ``in_fungi`` is whether the sample is under Fungi (NCBI taxid 4751), the taxon of the fallback dataset; a fallback is
+    never an error, and ``reason`` is the sentence a report records."""
 
     dataset: str
     taxid: int
@@ -820,7 +898,7 @@ class LineageChoice:
     version: str
     status: str
     reason: str
-    in_ascomycota: bool
+    in_fungi: bool
     sample_taxid: int | None = None
     sample_taxon: str | None = None
     matched_taxon: str | None = None
@@ -828,7 +906,7 @@ class LineageChoice:
 
     @property
     def fallback(self) -> bool:
-        return self.status != CLASS_LEVEL
+        return self.status != LINEAGE_MATCH
 
     def record(self) -> dict[str, Any]:
         """The choice as a report records it."""
@@ -840,7 +918,7 @@ class LineageChoice:
             "rank": self.rank,
             "status": self.status,
             "fallback": self.fallback,
-            "in_ascomycota": self.in_ascomycota,
+            "in_fungi": self.in_fungi,
             "reason": self.reason,
             "sample_taxid": self.sample_taxid,
             "sample_taxon": self.sample_taxon,
@@ -851,7 +929,7 @@ def select_lineage(lineage: Any | None, available: Collection[str] | None = None
     """The dataset of a sample from its NCBI lineage (a :class:`funsuite_bgc_np.taxonomy.Lineage`, root first; ``None`` or one that did not
     resolve gives the fallback). The lineage is walked from the taxon upwards and the first ancestor with an installed dataset decides, so the
     most specific installed set wins. ``available`` names the installed datasets (default: every pinned one, so the function is pure);
-    the fallback is always used when nothing else fits, with the reason recorded and never as an error."""
+    the fallback (the kingdom set) is used when nothing finer fits, with the reason recorded and never as an error."""
     pins = pins or load_pins()
     usable = {pin.taxid: pin for pin in pins.lineages if available is None or pin.name in set(available)}
     fallback = pins.fallback_pin
@@ -859,7 +937,7 @@ def select_lineage(lineage: Any | None, available: Collection[str] | None = None
     sample = nodes[-1] if nodes else None
     sample_taxid = int(lineage.requested) if lineage is not None and getattr(lineage, "requested", None) is not None else None
 
-    def build(pin: LineagePin, status: str, reason: str, in_ascomycota: bool, matched: Any | None = None) -> LineageChoice:
+    def build(pin: LineagePin, status: str, reason: str, in_fungi: bool, matched: Any | None = None) -> LineageChoice:
         return LineageChoice(
             dataset=pin.name,
             taxid=pin.taxid,
@@ -868,51 +946,46 @@ def select_lineage(lineage: Any | None, available: Collection[str] | None = None
             version=pin.version,
             status=status,
             reason=reason,
-            in_ascomycota=in_ascomycota,
+            in_fungi=in_fungi,
             sample_taxid=sample_taxid,
             sample_taxon=sample.name if sample is not None else None,
             matched_taxon=matched.name if matched is not None else None,
             ancestors=tuple((node.rank, node.name) for node in nodes if node.rank != "no rank"),
         )
 
+    kingdom = f"{fallback.name} (the {fallback.rank} {fallback.taxon})"
     if sample is None:
         why = getattr(getattr(lineage, "resolution", None), "status", None) if lineage is not None else None
         detail = f"its NCBI taxid ({sample_taxid}) is {why}" if why else "no NCBI taxid was given"
-        return build(
-            fallback,
-            FALLBACK_NO_LINEAGE,
-            f"The sample's lineage is unknown ({detail}): {fallback.name} (the {fallback.rank} {fallback.taxon}) is used as the fallback.",
-            in_ascomycota=False,
-        )
-    in_ascomycota = any(node.taxid == ASCOMYCOTA_TAXID for node in nodes)
+        return build(fallback, FALLBACK_NO_LINEAGE, f"The sample's lineage is unknown ({detail}): {kingdom} is used as the fallback.", in_fungi=False)
+    in_fungi = any(node.taxid == fallback.taxid for node in nodes)
     for node in reversed(nodes):
         pin = usable.get(node.taxid)
         if pin is None or pin.name == fallback.name:
             continue
         return build(
             pin,
-            CLASS_LEVEL,
+            LINEAGE_MATCH,
             f"{pin.name} is the most specific installed dataset of the sample's lineage: {node.name} ({node.rank}, taxid {node.taxid}) is "
             f"{'the sample' if node.taxid == sample.taxid else 'an ancestor of ' + sample.name}.",
-            in_ascomycota,
+            in_fungi,
             node,
         )
-    if not in_ascomycota:
+    if not in_fungi:
         return build(
             fallback,
-            FALLBACK_OUTSIDE_ASCOMYCOTA,
-            f"{sample.name} (taxid {sample.taxid}) is not in Ascomycota, which FunSuite's declared scope (Pezizomycotina) is within: no BUSCO "
-            f"dataset of its lineage is installed and {fallback.name} is used as the fallback, so a conserved-single-copy call is outside the declared scope.",
-            in_ascomycota=False,
+            FALLBACK_OUTSIDE_FUNGI,
+            f"{sample.name} (taxid {sample.taxid}) is not a fungus (it is not under {fallback.taxon}, NCBI taxid {fallback.taxid}) and these datasets are made for fungi: no "
+            f"BUSCO dataset of its lineage is installed and {kingdom} is used as the fallback, so a conserved-single-copy call is outside their declared scope.",
+            in_fungi=False,
         )
-    classes = [node for node in nodes if node.rank == "class"]
-    where = f"its class {classes[-1].name}" if classes else "its lineage"
+    phyla = [node for node in nodes if node.rank == "phylum"]
+    where = f"its phylum {phyla[-1].name}" if phyla else "its lineage"
     return build(
         fallback,
-        FALLBACK_NO_CLASS_SET,
-        f"No installed BUSCO dataset is more specific than the phylum for {sample.name} (taxid {sample.taxid}): {where} has none, so "
-        f"{fallback.name} is used as the fallback.",
-        in_ascomycota=True,
+        FALLBACK_KINGDOM_SET,
+        f"No installed BUSCO dataset below the kingdom is on the lineage of {sample.name} (taxid {sample.taxid}): {where} has none, so {kingdom} is used as the fallback.",
+        in_fungi=True,
     )
 
 
@@ -930,8 +1003,8 @@ def select_lineage_for_taxid(taxid: int | None, taxonomy: Any | None = None, ava
 
 
 def tree_report(archives: Sequence[Path], scratch: Path) -> list[dict[str, Any]]:
-    """Maintainer helper for refreshing the pins: unpack each archive into ``scratch`` and report its size, md5, sha256, marker count and
-    the digests of its tree, ready for ``lineages.yaml``. Nothing is installed."""
+    """Maintainer helper for refreshing the pins: unpack each archive into ``scratch`` (the kept members only) and report its size, md5, sha256,
+    marker count, what the whole archive held and the digests of the kept files, ready for ``lineages.yaml``. Nothing is installed."""
     rows: list[dict[str, Any]] = []
     for archive in archives:
         name = archive.name.split(".tar.gz")[0]
@@ -942,10 +1015,10 @@ def tree_report(archives: Sequence[Path], scratch: Path) -> list[dict[str, Any]]
             raise BuscoLineagesError(f"{archive.name} is not <lineage>_odb<N>.<N>.<date>.tar.gz")
         lineage, version = match.group("name"), match.group("version")
         md5, sha = file_digests(archive)
-        probe = LineagePin(lineage, "", 0, "", version, md5, archive.stat().st_size, sha, 0, 0, 0, "0" * 64, "0" * 64)
+        probe = LineagePin(lineage, "", 0, "", version, md5, archive.stat().st_size, sha, 0, 0, 0, 0, 0, "0" * 64, "0" * 64)
         unpacked = unpack_dataset(archive, scratch / lineage, probe)
-        digests = tree_digests(unpacked, content=True)
-        config = read_dataset_cfg(unpacked)
+        digests = tree_digests(unpacked.path, content=True, keep=is_kept)
+        config = read_dataset_cfg(unpacked.path)
         rows.append(
             {
                 "name": lineage,
@@ -955,6 +1028,8 @@ def tree_report(archives: Sequence[Path], scratch: Path) -> list[dict[str, Any]]
                 "sha256": sha,
                 "markers": int(config.get("number_of_BUSCOs", "0")),
                 "taxid": int(config.get("ncbi_taxid", "0")),
+                "archive_files": unpacked.archive_files,
+                "archive_bytes": unpacked.archive_bytes,
                 "files": digests.files,
                 "bytes": digests.bytes,
                 "listing_sha256": digests.listing_sha256,
@@ -965,22 +1040,25 @@ def tree_report(archives: Sequence[Path], scratch: Path) -> list[dict[str, Any]]
 
 
 __all__ = [
-    "ASCOMYCOTA_TAXID",
     "BUILDER_VERSION",
     "BuscoLineagesError",
     "CITATION",
-    "CLASS_LEVEL",
     "ESSENTIALITY_NOTE",
-    "FALLBACK_NO_CLASS_SET",
+    "FALLBACK_KINGDOM_SET",
     "FALLBACK_NO_LINEAGE",
-    "FALLBACK_OUTSIDE_ASCOMYCOTA",
+    "FALLBACK_OUTSIDE_FUNGI",
+    "FALLBACK_STATUSES",
+    "FUNGI_TAXID",
     "HMMER_VERSION",
+    "LEFT_OUT",
     "LICENCE",
+    "LINEAGE_MATCH",
     "LineageChoice",
     "LineagePin",
     "PinMismatch",
     "Pins",
     "TOOL",
+    "Unpacked",
     "bootstrap_busco_lineages",
     "build_installation",
     "busco_lineages_root",
@@ -988,6 +1066,7 @@ __all__ = [
     "deep_problems",
     "hmm_path",
     "installation_problems",
+    "is_kept",
     "lineage_dir",
     "load_pins",
     "manifest_problems",

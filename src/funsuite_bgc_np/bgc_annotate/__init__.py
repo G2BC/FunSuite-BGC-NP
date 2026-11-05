@@ -22,6 +22,7 @@ from .annotator import (
     proteins_fasta,
     register_annotator,
     resolve_annotators,
+    tools_left_out_for_input,
     unrequested_licensed_tools,
     with_opt_in,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "ProteinInput",
     "ToolRunDescription",
     "annotator_tools",
+    "tools_left_out_for_input",
     "annotators_for_bgc_mining",
     "cache_key_of",
     "default_annotator_names",

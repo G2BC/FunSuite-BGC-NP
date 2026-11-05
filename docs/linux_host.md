@@ -24,7 +24,7 @@ Measured: `third_party/` and torch's cache on the development Mac (the same down
 | pip's cache (the CUDA wheels of `funsuite-maspr`) | `<work root>/cache/pip` | 4 GB (`pip cache purge`) |
 | NCBI cache, FunSuite's caches | `<work root>/cache/funsuite` | 2 GB |
 
-So **about 220 GB at the peak and 180 GB after the two cleanings**, and the results of the batch come on top. The environments of a native InterProScan install (T656, T657) are counted apart: `funsuite-interproscan-native` 2.5 GB and `funsuite-interproscan-deeptmhmm2` 4.2 GB (measured 2026-11-04; 2.5 GB of it is that environment's own copy of ESM-2 650M, section 4.6), plus about 1 GB of conda packages in the cache.
+So **about 220 GB at the peak and 180 GB after the two cleanings**, and the results of the batch come on top. (The BUSCO lineage datasets of the resistance submodule, T691 and T701, are not in the table: `third_party/busco_lineages` is **6.06 GB to download and 5.5 GB on disk**, in a plain `funsuite setup`. **The Starship batch needs none of them**: Step 0 hands BGC Annotate a single sequence, the two-allele test is `not_assessable: single_sequence_input` and the pre-flight of such a run does not verify the datasets or the taxonomy for it, so a host whose only job is the batch can name `--tools` without `busco_lineages` and spare the 6 GB; a plain `funsuite setup --check-only` still audits them.) The environments of a native InterProScan install (T656, T657) are counted apart: `funsuite-interproscan-native` 2.5 GB and `funsuite-interproscan-deeptmhmm2` 4.2 GB (measured 2026-11-04; 2.5 GB of it is that environment's own copy of ESM-2 650M, section 4.6), plus about 1 GB of conda packages in the cache.
 
 ## 3. What is different on Linux
 

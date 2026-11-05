@@ -1221,7 +1221,7 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 | `virulence_families` | T680 | curated effector- and virulence-associated Pfam / InterPro / MEROPS families (`resources/virulence/virulence_families.yaml`, 23 entries, `curation_status: proposed`) read from the `domain` and `peptidase_family` rows of `interproscan_ingest` and `merops` of the same step run: a `virulence_family` row for each family a protein carries, E3 (`effector_specific` E2 when the gene is classically secreted, applied by P19 from the row's `level_if_classically_secreted`) or E5 (`context_only`); plant-track families only under `host_context` plant or both; runs no tool, downloads nothing, informs no level (§32.7) |
 | `effector_predict` | T682 | **Declared, not built yet; T682 builds it.** EffectorP 3.0, default but host-gated (`host_context` plant or both), E4 at most: an `effector_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
 | `funvfpred` | T683 | **Declared, not built yet; T683 builds it.** FunVFPred, default but host-gated (`host_context` animal or both), E5 until locally calibrated: a `virulence_prediction` row; under any other host context it records itself `not_requested` with the reason (§32) |
-| `self_resistance` | T692 | the two-allele duplicated-core-gene test (R2 of T689), `bgc_annotate/self_resistance.py`, default, no switch: HMMER 3.4 (pyhmmer, in process) with the profiles and the per-marker score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (setup asset T691, `funsuite setup --tools busco_lineages`; the dataset is chosen from the NCBI taxonomy, class-level or the Ascomycota fallback, recorded) against the WHOLE proteome of the assembly, read from the consolidated GenBank; a gene of a BGC with at least one further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); both flag the cluster and set no role, level or class; a Step 0 single sequence is `not_assessable: single_sequence_input` (§33.7) |
+| `self_resistance` | T692 | the two-allele duplicated-core-gene test (R2 of T689), `bgc_annotate/self_resistance.py`, default, no switch: HMMER 3.4 (pyhmmer, in process) with the profiles and the per-marker score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (setup asset T691, T701, `funsuite setup --tools busco_lineages`; the dataset is chosen from the NCBI taxonomy among eight, a class, an order or a phylum or the kingdom Fungi as the recorded fallback; §33.8) against the WHOLE proteome of the assembly, read from the consolidated GenBank; a gene of a BGC with at least one further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); both flag the cluster and set no role, level or class; a Step 0 single sequence is `not_assessable: single_sequence_input` and its pre-flight verifies no BUSCO dataset (§33.7, §33.8) |
 | `curated_match` | T600 | the curated-match decision S1 to S4 (`bgc_annotate/curated_match.py`, §31): from the BGC rows of `reference_homology` (the MIBiG 5.0rc1 and FunBGCs entry rows) and `context_ingest` (the KnownClusterBlast hits) and the curated tables of `funsuite setup --tools curated_bgc`, one consolidated record per locus with a label of what the match may claim; runs no tool, searches no protein, derived on every run and never cached; no switch |
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
@@ -6927,7 +6927,7 @@ annotator of the axis with the reasons of the ones that did not run (so the host
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 
-**Status: the foundation (T689), the antiSMASH Resfams record (T690, §9.2, §11 item 8), the BUSCO datasets (T691) and the `self_resistance` annotator (T692, §33.7) are built.** The curated target panel (T693), the BGC-level block with P6 in reconciliation and the exports (T694), the web (T695) and the calibration (T696) are not (§33.5).
+**Status: the foundation (T689), the antiSMASH Resfams record (T690, §9.2, §11 item 8), the BUSCO datasets (T691; the eight datasets and the lean install of decision 80, T701, §33.8) and the `self_resistance` annotator (T692, §33.7) are built.** The curated target panel (T693), the BGC-level block with P6 in reconciliation and the exports (T694), the web (T695) and the calibration (T696) are not (§33.5).
 
 ### 33.1 Three claims, kept apart (T689 D1 = A)
 
@@ -6976,6 +6976,7 @@ types replace it. The entry stays, retired, so its card is not lost; because it 
 | T689 | decision, P6, vocabulary 1.24.0 (with T677), §9.1 and this section | **built** |
 | T690 | antiSMASH's Resfams `resistance` call recorded as `bacterial_amr_model_hit` at E5 | **built** |
 | T691 | BUSCO odb12.2 class-level lineage datasets pinned at setup | **built** (`busco_lineages.py`, `funsuite setup --tools busco_lineages`) |
+| T701 | decision 80: eight BUSCO datasets, a lean install, the kingdom fallback and no BUSCO check for a Step 0 run | **built** (§33.8) |
 | T692 | the `self_resistance` annotator, the two-allele test | **built** (§33.7) |
 | T693 | the curated fungal self-resistance target panel (the interpretation layer) | not built |
 | T694 | P6 in reconciliation, the BGC resistance-candidate block, the contract, the exports | not built |
@@ -6991,8 +6992,8 @@ domain-of-unknown-function mode (FunARTS's 369 MB of models producing candidates
 
 ### 33.7 The `self_resistance` annotator: the two-allele duplicated-core-gene test (T692)
 
-`bgc_annotate/self_resistance.py`; default, no switch (`--annotators` / `tools.bgc_annotate` can leave it out); tools verified by the pre-flight: `busco_lineages` (pyhmmer
-at HMMER 3.4's version, the manifest and the datasets of T691) and `taxdump` (the NCBI taxonomy that chooses the dataset). **No helper environment, adapter or Snakemake rule of its
+`bgc_annotate/self_resistance.py`; default, no switch (`--annotators` / `tools.bgc_annotate` can leave it out); tools verified by the pre-flight **of a genome input**: `busco_lineages` (pyhmmer
+at HMMER 3.4's version, the manifest and the datasets of T691 and T701) and `taxdump` (the NCBI taxonomy that chooses the dataset); a Step 0 input verifies neither (§33.8). **No helper environment, adapter or Snakemake rule of its
 own** (T691 chose pyhmmer in the root environment, where the `bgc_annotate` rule runs): the card's `workflow/envs/self_resistance.yaml` and `workflow/scripts/adapters/self_resistance.py`
 are not made, and a test says so.
 
@@ -7025,20 +7026,20 @@ assembly** from `consolidated/fungi_bgc_consolidated.gbk`, which BGC Mining writ
 identity, `/translation` kept; `ConsolidatedSampleReport` has no copy of the input path to read back, and a layout-1 tree has no `input_record.json`). The reading follows the scope's rules (`runner._read_translations`):
 a `/translation` as written, one derived from the sequence when the CDS has none, none for a pseudogene or for a translation with an internal stop; **the first CDS of a locus tag is the protein** (a BGC gene is
 the CDS at its recorded coordinates), so alternative isoforms of one gene are never copies of each other. The proteome's size, its left-out proteins by reason and its source are in the tool run
-(`command`, `inputs`) and in `metadata.annotator_summaries.self_resistance.proteome`. The search is one pass of `hmmsearch` of every profile of the dataset (3,424 to 4,064 for the class sets, 2,557 for Ascomycota)
+(`command`, `inputs`) and in `metadata.annotator_summaries.self_resistance.proteome`. The search is one pass of `hmmsearch` of every profile of the dataset (1,019 for `fungi_odb12.2`, 1,811 to 2,557 for the phyla, 3,186 for Agaricales, 3,424 to 4,064 for the class sets)
 over the proteome. **Measured** (pyhmmer 0.12.3, 3 CPUs, an Apple-silicon laptop, the Eurotiomycetes dataset of 3,424 profiles, 2026-11-04): chromosome 6 of Af293 (1,248 proteins, 9 BGCs) 16.2 s of search and
 17.1 s in all, peak 1.7 GB; the whole Af293 genome (9,823 proteins in 8 sequences, 53 BGCs) 155.7 s of search, 158.4 s in all, peak 3.4 GB (reading the proteome 0.6 s; the profiles are 813 MB of text, 3.9 s to read);
 a second run is served from the cache in 1.9 s, and a changed constant re-reads the kept hits in 1.9 s with no search (`proteome.tsv` 1.2 MB and `hmmsearch_hits.tsv` 0.3 MB are the kept files).
 
 **The sample's lineage.** The sample's taxon is the consolidated report's (`tax_id`, else `organism` and `strain`), resolved by the pinned NCBI taxonomy (`taxon_relation.TaxonResolver.sample`, the resolver
-`reference_homology` uses); `busco_lineages.select_lineage_for_taxid` walks its lineage from the taxon upwards and the first ancestor with an installed dataset decides (Eurotiomycetes, Sordariomycetes,
-Dothideomycetes, Leotiomycetes or the Ascomycota fallback). A fallback (`fallback_class_has_no_set`, `fallback_outside_ascomycota`, `fallback_lineage_not_resolved`) is **never an error** and is **recorded**: in
-`metadata.annotator_summaries.self_resistance.lineage` (`status`, `reason`, `fallback`, `in_ascomycota`, `sample_taxon`) and in every row (`lineage_status`, `lineage_fallback`).
+`reference_homology` uses); `busco_lineages.select_lineage_for_taxid` walks its lineage from the taxon upwards and the first ancestor with an installed dataset decides (§33.8: a Pezizomycotina class, the order Agaricales, the phylum Basidiomycota or Ascomycota).
+A fallback to the kingdom set `fungi_odb12.2` (`fallback_kingdom_set`, `fallback_outside_fungi`, `fallback_lineage_not_resolved`) is **never an error** and is **recorded**: in
+`metadata.annotator_summaries.self_resistance.lineage` (`status`, `reason`, `fallback`, `rank`, `in_fungi`, `sample_taxon`) and in every row (`lineage_status`, `lineage_fallback`).
 
 **A sample with no consolidated BGC** has no gene to test: nothing is read (not the dataset, the taxonomy or the GenBank, which such a sample may lack), the tool run is `done` with no row and the summary says `nothing_to_assess`.
 
 **A Step 0 single-sequence input is not assessable (T689 D5 = A).** When `metadata.input_from_step` of the consolidated report is `gene_prediction` the second allele is not in the input: nothing is searched
-(no dataset, taxonomy or proteome is read), no row is written, the tool run is `not_requested` with the reason `not_assessable: single_sequence_input: the input is a single Gene Prediction (Step 0) sequence, so the
+(no dataset, taxonomy or proteome is read, and **the pre-flight does not verify the datasets or the taxonomy for such a run either**, §33.8), no row is written, the tool run is `not_requested` with the reason `not_assessable: single_sequence_input: the input is a single Gene Prediction (Step 0) sequence, so the
 second allele of a conserved gene is not in it: the two-allele test is undefined for it, not negative ...`, and the annotator summary says `status: not_assessable`. **Undefined is not negative**: no view may word it as
 "no self-resistance candidate". Card T698 plans the test against the host assembly.
 
@@ -7070,10 +7071,60 @@ candidate's second allele on the same chromosome (65 kb to 1.3 Mb from the BGC).
 **Constants** (`TOOL_DEFAULTS["self_resistance"]`, a `FIXED_SECTIONS` entry: no flag, no config key; provisional until T696): `rule_version` `"1"`, `min_outside_copies` 1, `count_fragmented_matches` False. The score
 cutoff and the length rule are BUSCO's own, from the dataset.
 
-**Tests** (`tests/test_annotation_self_resistance.py`, 32 tests, about 1.5 s, with `tests/self_resistance_testkit.py`: a twenty-marker synthetic dataset whose profiles are real HMMER3 profiles pyhmmer builds, 90-residue
+**Tests** (`tests/test_annotation_self_resistance.py`, 41 tests since T701 added the Step 0 pre-flight class and the kingdom fallback, about 2 s, with `tests/self_resistance_testkit.py`: a twenty-marker synthetic dataset whose profiles are real HMMER3 profiles pyhmmer builds, 90-residue
 proteins, a fake taxonomy): BUSCO's length rule and assignment, the decision, the boundary context, the proteome rules, the search at and below the cutoff, the card's acceptance (one marker twice gives one E3 row with both
 copies, the counts and the boundary distance and the gene's role is unchanged; the second copy removed gives an E4 co-location; a Step 0 input gives neither and the tool run says `not_assessable: single_sequence_input`),
-the lineage fallbacks, the cache and the re-read.
+the lineage choice and its fallbacks (a phylum match, the kingdom set for a fungus outside the installed clades, an unresolved taxon), the cache and the re-read, and (T701) a Step 0 run that verifies and opens no BUSCO dataset on the CLI, the web job and the Snakemake gate.
+
+### 33.8 The BUSCO datasets: eight, lean, and none for a Step 0 run (T701, decision 80)
+
+The user's decision 80 of 2026-11-05 ("follow recommendation + basidiomycota + ascomycota + agaricales") changed T691's asset and T692's pre-flight in three ways.
+
+**Eight datasets** (`resources/busco/lineages.yaml`, BUSCO odb12.2, the dated version 2026-05-13 of each; the marker count is `dataset.cfg`'s `number_of_BUSCOs`, equal to the number of profiles; archives measured by HEAD request on 2026-11-05 and checked by download):
+
+| Dataset | Rank | NCBI taxid | Markers | Archive | Unpacked (every member) | Kept on disk |
+|---|---|---|---|---|---|---|
+| `fungi_odb12.2` | kingdom (**the fallback**) | 4751 | 1,019 | 995 MB | 1,215 MB | 202 MB |
+| `ascomycota_odb12.2` | phylum | 4890 | 2,557 | 1,669 MB | 2,300 MB | 584 MB |
+| `basidiomycota_odb12.2` | phylum | 5204 | 1,811 | 464 MB | 869 MB | 371 MB |
+| `eurotiomycetes_odb12.2` | class | 147545 | 3,424 | 648 MB | 1,578 MB | 846 MB |
+| `sordariomycetes_odb12.2` | class | 147550 | 3,876 | 946 MB | 1,932 MB | 894 MB |
+| `dothideomycetes_odb12.2` | class | 147541 | 4,064 | 570 MB | 1,574 MB | 918 MB |
+| `leotiomycetes_odb12.2` | class | 147548 | 3,933 | 403 MB | 1,463 MB | 955 MB |
+| `agaricales_odb12.2` | order | 5338 | 3,186 | 362 MB | 1,135 MB | 705 MB |
+| **total** | | | | **6.06 GB** | **12.07 GB** | **5.47 GB** |
+
+(All 44 fungal odb12.2 datasets of the server are 17.9 GB of archives; these eight were chosen, the others are not installed.) The ascomycota set is no longer the fallback: it is the dataset of a sample in
+Ascomycota with no class set of its own (Saccharomycetes, Pezizomycetes ...), a match of the sample's own lineage.
+
+**The selection** (`busco_lineages.select_lineage`): the sample's NCBI lineage is walked from the taxon upwards and the first ancestor with an installed dataset decides, so the most specific wins:
+a Pezizomycotina class set, else `agaricales_odb12.2` (an order, finer than its phylum), `basidiomycota_odb12.2` or `ascomycota_odb12.2`. `LineageChoice.status` is `lineage_match` for any of these (`rank` says which) and
+otherwise one of three fallbacks, all to `fungi_odb12.2` with the reason recorded and never an error: `fallback_kingdom_set` (a fungus with no finer installed set on its lineage: Mucoromycota, Chytridiomycota ...),
+`fallback_outside_fungi` (the lineage resolved and is not under Fungi, NCBI taxid 4751; `in_fungi` false) and `fallback_lineage_not_resolved` (no taxid, deleted or unknown). **No status or fallback reason names a phylum**,
+so none can say "ascomycota" of a sample that is not in Ascomycota (T691's `fallback_class_has_no_set`, `fallback_outside_ascomycota` and `class_level` are gone; so is `in_ascomycota`).
+Checked against the pinned taxdump of 2026-10-01 (`third_party/taxdump`, read-only): *A. fumigatus* Af293 (330879) Eurotiomycetes; *Fusarium graminearum* Sordariomycetes; *Botrytis cinerea* Leotiomycetes; *Zymoseptoria tritici*
+Dothideomycetes; *Agaricus bisporus* and *Coprinopsis cinerea* Agaricales; *Puccinia graminis*, *Ustilago maydis* and *Cryptococcus neoformans* Basidiomycota; *Saccharomyces cerevisiae* and *Candida albicans*
+Ascomycota (`lineage_match`, phylum); *Rhizopus delemar* and *Batrachochytrium dendrobatidis* `fungi_odb12.2` (`fallback_kingdom_set`); *Escherichia coli* `fungi_odb12.2` (`fallback_outside_fungi`).
+
+**A lean install.** The data server serves no part of an archive, so each archive is still downloaded whole and checked whole (size, the server's md5 and the pinned sha256) before a member is read. Only the members the
+package reads are then extracted, each as the archive holds it (`busco_lineages.is_kept`): `hmms/*.hmm`, `scores_cutoff`, `lengths_cutoff`, `dataset.cfg` and `links_to_ODB12.2.txt`. Left out: `prfl/` (the BUSCO
+software's own profile format), `refseq_db.faa.gz`, `ancestral`, `ancestral_variants` and `info/`; nothing in this package opens them (a test keeps the list equal to what `self_resistance`'s tests build and read).
+**Disk, measured:** the eight kept 5.47 GB against 12.07 GB unpacked whole (the five datasets of T691: 4.20 GB against 8.85 GB). The pins describe the kept files (`files`, `bytes`, `listing_sha256` and `content_sha256`) and
+the whole archive (`archive_files`, `archive_bytes`, asserted at the unpacking); the pre-flight judges the kept files alone, so **a whole dataset of T691's installation passes the same checks and is kept as it is**.
+The data are CC BY-ND 4.0: nothing is edited, recombined, repackaged or shipped (the package carries the pins only); keeping a subset of the unchanged members on the user's own disk is none of that
+(`docs/third_party_licenses.md`). The cache key of `self_resistance` names the dataset's `content_sha256`, which now describes the kept files: a tree annotated under T692's pins is searched again once.
+
+**A host that installed T691's five datasets** (whole, 8.85 GB): the pre-flight says the installation is not the pinned one (builder version, and three datasets missing) and names `funsuite setup --tools busco_lineages`;
+setup downloads **the three new archives only, `fungi_odb12.2`, `basidiomycota_odb12.2` and `agaricales_odb12.2` (1.82 GB; 1.28 GB kept on disk)**, leaves the five as they are (it prints `present ... every file this package
+reads at its pinned sha256`) and rewrites `manifest.json`. A dataset whose kept files differ from the pin (a pin that moved, a damaged file) is installed again, lean. The disk is then 8.85 + 1.28 GB; to take back the 4.65 GB of
+members nothing reads, remove a whole dataset's directory and rerun setup (it downloads that archive again).
+
+**No BUSCO check for a Step 0 run.** `Annotator.required_tools_for(input_from_step)` (default: `required_tools`) is asked by `annotator_tools(names, input_from_step)`, which `required_tools_for_step("bgc_annotate",
+..., input_from_step=)` calls; `SelfResistance.required_tools_for("gene_prediction")` is `()`, because `describe()` records `not_assessable: single_sequence_input` before it opens a dataset or the taxonomy. The three paths
+ask the one function: `funsuite bgc-annotate` with the consolidated report's `metadata.input_from_step` (`AnnotationScope.input_from_step`), a web job with whether it runs Gene Prediction, and the Snakemake `onstart` gate with
+`gene_prediction.enabled`, which decides the input kind of the whole run (Snakemake cannot read a report that does not exist yet). Each says what it left out (`busco_lineages: not verified, the input is a Gene Prediction
+(Step 0) single sequence ...`, in the terminal and in the job log); `taxdump` stays when another annotator needs it (`reference_homology`). A genome input still verifies both. The curated-Starship batch therefore
+needs no BUSCO dataset (`docs/linux_host.md`); a plain `funsuite setup` installs them all the same, and a plain `funsuite setup --check-only` still audits them.
 
 ## Status level (T452)
 
