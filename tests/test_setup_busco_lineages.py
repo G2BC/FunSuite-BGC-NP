@@ -301,10 +301,16 @@ def test_an_install_repairs_only_the_dataset_that_differs(release: SyntheticRele
     assert busco.installation_problems(root, release.pins, deep=True) == []
 
 
-def test_a_wrong_download_is_refused_and_nothing_is_installed(release: SyntheticRelease, root: Path) -> None:
+def test_a_wrong_download_is_refused_and_nothing_is_installed(release: SyntheticRelease, root: Path, tmp_path: Path) -> None:
     pin = release.pins.lineages[0]  # the first to be fetched
     other = release.archives[release.pins.by_name("ascomycota_odb12.2").url(SERVER)]
-    swapped = {**release.archives, pin.url(SERVER): other}
+    # Another dataset's archive, one byte longer: the size then differs from the pin on every platform. Served as it comes, two synthetic
+    # archives can have the same size (gzip's output depends on the zlib build: equal on the Linux runner, different on macOS), and the
+    # refusal is then the md5's, which the digest test below already covers.
+    wrong_archive = tmp_path / f"wrong-{pin.archive}"
+    wrong_archive.write_bytes(other.read_bytes() + b"\0")
+    assert wrong_archive.stat().st_size != pin.size
+    swapped = {**release.archives, pin.url(SERVER): wrong_archive}
     wrong = dataclasses.replace(release, archives=swapped)
     with pytest.raises(busco.PinMismatch, match=r"has \d+ bytes, not the pinned"):
         busco.build_installation(root, release.pins, opener=wrong.opener())
