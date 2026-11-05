@@ -38,6 +38,7 @@ were already merged). Two lanes after one foundation branch; each lane is in ord
 | V1 | **T680** | `virulence_families`: curated Pfam / InterPro / MEROPS families read from rows the pipeline already writes | S–M | 0a |
 | V2 | **T679** | `phibase`: virulence-phenotype homology transfer (never function) | M | 0a, T678 |
 | V3 | **T681** | TargetP 2.0 as a licensed tool (T668's rule); the secretion class gates strength, never existence | M | 0a; your TargetP copy for the live check |
+| V3b | **T706** | TargetP on macOS through a linux/amd64 container, the licence file recorded, a pre-flight that refuses a program that cannot load | M | T681 |
 | V4 | **T685** | Starship cargo position (genes and BGCs) on a Step 0 input | S–M | 0a |
 | V5 | **T686** | Reconciliation P19, the gene `virulence` block, the contract, the exports | M–L | V1–V4 |
 | V6 | **T682**, **T683** | EffectorP 3.0 (plant track) and FunVFPred (animal track), default and host-gated | M + M | V5 |
