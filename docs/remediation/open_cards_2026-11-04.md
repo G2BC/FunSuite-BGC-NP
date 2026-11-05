@@ -45,6 +45,7 @@ were already merged). Two lanes after one foundation branch; each lane is in ord
 | V8 | **T688** | Calibration: five measurements and the release gate | L + compute | V6; your compute approval for measurement 5 |
 | R1 | **T690** | antiSMASH's Resfams `resistance` call as a bacterial AMR model hit at E5 | S | 0a |
 | R2 | **T692** | `self_resistance`: the two-allele duplicated-core-gene test | M | 0a, T691 |
+| R2b | **T701** | BUSCO: the eight fungal datasets of decision 80, a lean install, no BUSCO for a Step 0 run | S–M | T692 |
 | R3 | **T693** | The curated fungal self-resistance target panel | M | R2 |
 | R4 | **T694** | P6 in reconciliation, the BGC resistance-candidate block, the contract, the exports | M | R1–R3; after T686 (same contract places) |
 | R5 | **T695** | Web: self-resistance and clinical resistance told apart | S–M | R4; your answer on decision 73 |

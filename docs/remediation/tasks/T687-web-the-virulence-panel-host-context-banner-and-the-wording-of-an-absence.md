@@ -70,7 +70,7 @@ Imported by the board on 2026-11-04 (decision 79). The pack's provisional ids mo
 
 ## Decided
 
-(empty until the user decides)
+Decision 80 (the user, 2026-11-05): **decision 73 stands for this panel.** The page shows the virulence data and the declared host context as a value; why a gated tool did not run ("host context is <x>") goes in a tooltip and on the About page, never as a page sentence; a tool that failed keeps its one short line. Items 3 and 4 of the Task are read that way.
 
 ## Outcome
 
