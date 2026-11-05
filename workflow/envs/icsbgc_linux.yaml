@@ -1,0 +1,49 @@
+# THE LINUX TWIN of icsbgc.yaml (T662): the same environment, byte for byte below this note, picked by the Snakemake rule on Linux hosts
+# (`setup_envs.rule_env_file`: the `conda:` directive of `icsbgc_mining` resolves to this file when Snakemake is parsed on Linux) and
+# built by `funsuite setup` phase 3 (`prebuild_snakemake_env`). It exists for its post-deploy script, icsbgc_linux.post-deploy.sh:
+# Snakemake derives the script's name from the spec's, runs it with `sh` (dash on Debian and Ubuntu) in an environment FunSuite does not
+# control, and conda-forge's perl 5.32.1 then cannot compile the XS modules (PREFIX unset, no <xlocale.h>); the macOS bytes of
+# icsbgc.yaml and icsbgc.post-deploy.sh, and every Mac's Snakemake environment hash, stay as they are. The named environment
+# funsuite-icsbgc is still created from icsbgc.yaml on every host. Keep the two specs in step (tests/test_rule_env_linux_twins.py).
+# Environment of the `icsbgc_mining` rule: the funsuite package (pyhmmer PF05141 anchor scan;
+# biopython reads the GenBank/GFF input and writes the locus exports and the two cassis.pl
+# input files) plus, since T36, the Perl stack of the upstream cassis.pl that delimits every
+# anchor: the same modules as workflow/envs/cassis.yaml (third_party/cassis, `use` lines
+# 49-63 and 16). Four of them have no conda package on conda-forge/bioconda (List::AllUtils,
+# Roman, Sys::CpuAffinity, Text::Autoformat; checked 2026-09-23): icsbgc.post-deploy.sh
+# installs them from CPAN, version-pinned, when the environment is created and never at run
+# time, which is why cpanminus, a C compiler and make are listed.
+# The MEME Suite is deliberately NOT here (see cassis.yaml: cassis.pl needs MEME < 5, whose
+# bioconda builds are linux-64 only and pinned to old Python/Perl): it lives in its own helper
+# env, workflow/envs/meme.yaml (funsuite-meme); point FUNSUITE_MEME_DIR (or
+# `icsbgc.meme_bin_dir`) at that env's bin/ directory, or set `icsbgc.skip_cassis: true` to
+# run the anchor scan alone (every locus then has boundary_method = not_computed).
+# `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
+# the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
+# into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
+name: funsuite-icsbgc
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.10
+  - pyhmmer>=0.8.1
+  - biopython>=1.78,<1.82
+  - pandas>=2.0
+  - numpy>=1.26
+  - hmmer>=3.4
+  - perl>=5.30
+  - perl-bioperl-core>=1.7.8
+  - perl-xml-libxml
+  - perl-parallel-forkmanager
+  - perl-file-copy-recursive
+  - perl-file-which
+  - perl-ipc-system-simple
+  - perl-text-csv
+  - perl-app-cpanminus
+  - c-compiler
+  - make
+  - pip
+  - pip:
+      - "-e ../.."

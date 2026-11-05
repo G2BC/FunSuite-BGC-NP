@@ -1,9 +1,9 @@
 {
  "format": "1",
  "method": "funsuite-heuristic:tcdb-floor-calibration",
- "measured_on": "2026-10-29",
+ "measured_on": "2026-11-04",
  "script": "tests/benchmark/tcdb_floor_calibration.py",
- "funsuite_version": "0.1.0",
+ "funsuite_version": "0.2.0",
  "criterion": {
   "text": "Among the points of the grid that call a TC family for at least target_recall of the known transporters of the target clade (Pezizomycotina) that have a transmembrane helix, the one with the highest precision of the end-to-end call (a TC family is called AND the protein has a transmembrane helix: the check of P7 and of T522's transport rule) over the experimentally evidenced gold set; among the points within precision_tie of that precision, the one with the highest recall, then the highest floors.",
   "target_recall": 0.99,
@@ -36,7 +36,7 @@
    "--max-hsps",
    "1"
   ],
-  "snapshot_date": "2026-10-22",
+  "snapshot_date": "2026-11-04",
   "fasta_sha256": "2fecdc8e9c4ad4b099f3fbff6ff33d8b3a825e843ab09ee8f02e9349fc445211",
   "entries": 24279,
   "annotator_options": [

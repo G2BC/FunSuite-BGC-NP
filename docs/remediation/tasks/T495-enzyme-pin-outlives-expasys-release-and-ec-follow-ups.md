@@ -1,6 +1,6 @@
 # T495 · The ENZYME pin outlives ExPASy's release, and three EC follow-ups of T489
 
-**Status:** todo (split off T489 on 2026-10-28; part 1 needs a decision of the user, parts 2 to 4 are decidable apart)
+**Status:** partly done (t495-enzyme-re-pinned; **part 1 done** on the user's decision 78: ExPASy still serves the release of 02-Sep-2026 on 2026-11-04, byte for byte the pinned files, so the pin did not move and 0 ECs / 0 genes change; the two files are prepared, unmodified, with source, date and licence for a Zenodo record, and card T673 covers both TCDB and ENZYME; **parts 2 to 4 stay `todo`**)
 
 **Feature:** BGC Annotate (shared data asset, lane EC of the annotation pack of 2026-10-28)
 
@@ -32,6 +32,12 @@ CUPP's `EC_Full` lists `GH32:2.4.1.0` and `GH...:1.10.3.0` (2 of the 15 distinct
 
 `class_name` reads `enzclass.txt`, which lists classes, subclasses and sub-subclasses only. A preliminary EC (`3.5.1.n3`) has the name of its sub-subclass (`In linear amides`) and its own `DE` name; check T476's product names do not take a preliminary EC's name as the IUBMB's (ENZYME says it is "created and used only in ENZYME and UniProtKB/Swiss-Prot").
 
+## Decided
+
+The user (decision 78, 2026-11-04): "Re-pin the current releases ... and then create the files for zenodo". For ENZYME that is: move the pin to the release ExPASy serves today, measure what
+it changes, and prepare the two files for the Zenodo record that the user publishes. It settles part 1 as option (b) of the list above, split in two: the archive is prepared here (the
+user publishes it), and reading it is card T673 (setup falls back to the record when ExPASy no longer serves the pinned bytes). Parts 2 to 4 were not part of the decision and are untouched.
+
 ## Acceptance
 
 - Part 1 decided and, for (b), the fallback URL pinned with the same size and sha256 and tested.
@@ -41,3 +47,35 @@ CUPP's `EC_Full` lists `GH32:2.4.1.0` and `GH...:1.10.3.0` (2 of the 15 distinct
 ## Board review (2026-11-04)
 
 Part 1 is now urgent: the pin (release 2026-09-02, `enzyme_db.py`) has one URL and no archive, the failure TCDB already met (T665), so decide it with T665 and use one public archive for both if option (b) is chosen. Parts 2-4 are unchanged (`reconcile._consistent` reads the raw `_ecs()`; CUPP's `0` serial; a preliminary EC's name through `accepted_name`).
+
+## Outcome (part 1, 2026-11-04)
+
+**What ExPASy serves today.** `https://ftp.expasy.org/databases/enzyme/enzyme.dat` is 9,595,340 bytes, sha256 `6e1f553f...2963001`, and `enzclass.txt` is 20,806 bytes, sha256 `a7e77777...8e14782`
+(downloaded 2026-11-04 12:54 UTC, `Last-Modified: Wed, 02 Sep 2026 14:00:00 GMT` on both): **byte for byte the files pinned in `enzyme_db.py` on 2026-10-28, and the same as the installation the
+main checkout holds** (its manifest, release `2026-09-02`, 8,472 entries). The headers say `Release of 02-Sep-2026` and `Release:     02-Sep-2026`, and the enzyme.expasy.org home page reads "Release of
+02-Sep-26 (6980 active entries)" (6,939 active + 41 preliminary). The directory lists `README` (2026-08-25), `enzclass.txt`, `enzuser.txt`, `enzyme.dat`, `enzyme.rdf` (2026-09-02) and `enzyme.get`
+(2026-05-27). So ENZYME has had no release for two months and **there is nothing to re-pin**: `RELEASE`, `RELEASE_LABEL`, `ENTRIES` and
+`CLASSES` are unchanged, no installation fails its pre-flight (the branch's `check_enzyme_health` on the main checkout's `third_party/enzyme` is ready), `funsuite setup --tools enzyme` is a no-op where the
+installation is complete and downloads the same 9.6 MB elsewhere.
+
+**What the release changes: nothing.** The files are identical, so `Nomenclature.from_text` on today's download gives the manifest's counts (6,939 active, 41 preliminary, 1,314 transferred, 178 deleted,
+410 classes), no EC changes `ec_status`, `ec_normalised` stays, no gene changes `GeneAnnotation.ec`, `ec_votes` or its P18 product name (N1 reads `accepted_name`), and no cached row is stamped again.
+A live `enzyme_db.bootstrap_enzyme()` against ftp.expasy.org into a scratch directory (not `funsuite setup`, nothing in the main checkout) passed both pins and the licence check and was ready in 4.4 s (8,472 entries, 6,939 active, 41 preliminary, 1,314 transferred, 178 deleted, 410 classes); the second call was a no-op, and the installed `enzyme.dat` is `cmp`-equal to the Zenodo copy. Not run: a base-versus-branch re-read of the Af293 tree, which would compare a function of the same bytes with itself.
+
+**The Zenodo folder.** `$SCRATCH/zenodo-pinned-data/enzyme/` (beside T665's `tcdb/`): `enzyme.dat`, `enzclass.txt` exactly as downloaded, `DOWNLOAD_RECORD.tsv` (URL, HTTP status, server `Date` and
+`Last-Modified`, bytes, sha256), and a README section (what it is, the snapshot, the two files with their sizes and digests, what FunSuite pins, how it uses it, the licence, the citation). The folder's
+`SHA256SUMS` was regenerated: `shasum -a 256 -c SHA256SUMS` passes for all 9 files. Nothing is uploaded. **Licence:** CC BY 4.0, which ExPASy states in the header of `enzyme.dat`, in `README`,
+`enzyme.get` and `enzuser.txt` of the download directory and on https://www.expasy.org/resources/enzyme ("Creative Commons Attribution International license", "CC BY 4.0"), all read again on 2026-11-04;
+CC BY 4.0 allows redistribution with attribution (no share-alike), so the README carries the attribution (SIB Swiss Institute of Bioinformatics) and the citation `enzuser.txt` asks for (Bairoch 2000).
+ExPASy's other three files (`enzyme.rdf`, `enzuser.txt`, `enzyme.get`) are not used by FunSuite and are not in the record.
+
+**Changed.** `enzyme_db.py`'s docstring (the 2026-11-04 check, the Zenodo copy, a step 6 in the refresh procedure: a later release is a new pin and a new record version), `docs/bgc_annotate.md` §25 item 1 and
+the sources table, `CLAUDE.md`, `README.md`, `docs/third_party_licenses.md`, `NOTICE`, `CHANGELOG.md`, and card T673 (now covers ENZYME explicitly). `docs/data_dictionary.md` names the release (`2026-09-02`) and
+needs no change.
+
+**For the user.** On this Mac and on the Linux host (EBC), `funsuite setup --tools enzyme` (after `conda deactivate && conda activate funsuite-bgc-np`): it keeps a complete installation and otherwise
+downloads the two files from ftp.expasy.org. No installation is invalidated by this card.
+
+**Verified.** `ruff check src workflow tests` 0 findings; `pytest -m "not integration"`: 11,211 passed, 2 failed, 222 deselected; the 2 failures (`tests/test_starbase_batch.py`, both Ctrl-C tests) are an artefact of running pytest as a background job, whose SIGINT is ignored: run in the foreground the same two tests pass, run as a background job again they fail (nothing of this card is near them: the code change is a docstring). `tests/test_ec_nomenclature.py` passes. Nothing in `web/` or the workflow changed, so the web and Snakemake gates were not run.
+
+**Still open.** Parts 2 (`reconcile._consistent` reads the raw ECs), 3 (CUPP's `0` serial), 4 (a preliminary EC's name) and the fallback to the record (T673).

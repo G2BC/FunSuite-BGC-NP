@@ -41,7 +41,7 @@ from funsuite_bgc_np.setup_tools import (
 #: The real lookup, bound at import: tests/conftest.py redirects it for every other test.
 REAL_STATE_FILE = tool_envs.conda_state_file
 RULES_DIR = REPO_ROOT / "workflow" / "rules"
-CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+"([^"]+)"', re.MULTILINE)
+CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+(?:rule_env_file\()?"([^"]+)"', re.MULTILINE)
 
 
 def _ready(name: str) -> dict:
@@ -216,6 +216,7 @@ def test_tool_envs_match_their_specs() -> None:
         "evm",
         "interproscan_native",
         "interproscan_signalp",
+        "interproscan_deeptmhmm2",
         "deeploc2",
         "starfish_toolkit",
         "chamois",
@@ -354,11 +355,11 @@ def phases(monkeypatch: pytest.MonkeyPatch):
 
 def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) -> None:
     calls, mocks = phases
-    report = setup_all_tools()
+    report = setup_all_tools(licensed=["none"])
     assert report.ok
     kinds = [kind for kind, _ in calls]
     assert kinds == sorted(kinds, key=["env", "install", "rule_env", "verify"].index)
-    # The licensed tools (T293) have no copy on a fresh checkout: "not installed (licensed, optional)",
+    # The licensed tools (T293) are not chosen (`--licensed none`, T668): "not chosen at setup",
     # skipped in every phase, their environment included.
     plan = [step.tool for step in setup_plan() if not step.licensed]
     assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "phobius", "deeploc2"}
@@ -419,14 +420,15 @@ def test_a_subset_creates_only_its_envs_and_rule_envs(phases) -> None:
 
 def test_a_native_interproscan_install_creates_its_environments_and_a_container_one_does_not(phases, monkeypatch: pytest.MonkeyPatch) -> None:
     """T656: the member tools of InterProScan without containers are conda environments, created by phase 1 only for a native install
-    (`CondaEnvSpec.native_only`); SignalP's runtime only when the user's SignalP copy is installed."""
+    (`CondaEnvSpec.native_only`); SignalP's runtime only when the user's SignalP copy is installed; DeepTMHMM2's (T657) always, it is no licensed tool."""
     calls, mocks = phases
     mocks.resolve_install_engine.return_value = ("native", None)
     assert setup_all_tools(tools=["interproscan"], interproscan_engine="native").ok
-    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "smips"]
+    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "interproscan_deeptmhmm2", "smips"]
     assert [t for k, t in calls if k == "install"] == ["interproscan"]
     assert mocks.store.call_args.args[0] == {
         "FUNSUITE_INTERPROSCAN_NATIVE_ENV": "/envs/funsuite-interproscan-native",
+        "FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV": "/envs/funsuite-interproscan-deeptmhmm2",
         "FUNSUITE_SMIPS_ENV": "/envs/funsuite-smips",
     }
     assert mocks.bootstrap_tool.call_args.kwargs["interproscan_engine"] == "native"
@@ -436,7 +438,7 @@ def test_a_native_interproscan_install_creates_its_environments_and_a_container_
         monkeypatch.delenv(spec.variable or "FUNSUITE_UNUSED", raising=False)
     with patch("funsuite_bgc_np.setup_tools.licensed_member_settings", return_value={"SignalP-Euk": {}}):
         assert setup_all_tools(tools=["interproscan"]).ok
-    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "interproscan_signalp", "smips"]
+    assert [t for k, t in calls if k == "env"] == ["interproscan_native", "interproscan_signalp", "interproscan_deeptmhmm2", "smips"]
     # a container install creates neither
     calls.clear()
     for spec in TOOL_ENVS.values():
@@ -596,7 +598,7 @@ def test_the_end_of_a_run_gives_the_step_that_works_when_the_shell_lacks_the_sto
     while a web server started from THIS shell would report every tool as missing; the run says so
     last, with `conda deactivate && conda activate` (a second plain `conda activate` does nothing)."""
     _stored_state(tmp_path, monkeypatch, {"FUNSUITE_ANTISMASH_ENV": "/a", "FUNSUITE_CASSIS_ENV": "/c", "PATH_X": "y"})
-    assert setup_all_tools(check_only=check_only).ok
+    assert setup_all_tools(check_only=check_only, licensed=None if check_only else ["none"]).ok
     out = capsys.readouterr().out
     tail = out[out.rindex("ACTION NEEDED") :]
     assert "lacks 2 variable(s) stored in conda env 'funsuite-bgc-np' (FUNSUITE_ANTISMASH_ENV, FUNSUITE_CASSIS_ENV)" in tail
@@ -620,7 +622,7 @@ def test_no_action_is_asked_when_nothing_was_stored_in_this_environment(
 
 def test_skip_snakemake_envs_builds_no_rule_env(phases, capsys) -> None:
     calls, _ = phases
-    assert setup_all_tools(snakemake_envs=False).ok
+    assert setup_all_tools(licensed=["none"], snakemake_envs=False).ok
     assert "rule_env" not in {kind for kind, _ in calls}
     assert "--skip-snakemake-envs" in capsys.readouterr().out
 
@@ -634,7 +636,7 @@ def test_a_failed_install_blocks_the_tools_that_require_it_and_the_rest_goes_on(
             raise RuntimeError("CASSIS: 'git clone' failed: network down")
 
     mocks.bootstrap_tool.side_effect = install
-    report = setup_all_tools()
+    report = setup_all_tools(licensed=["none"])
     assert not report.ok
     assert report.outcomes["cassis"].state == FAILED
     assert "network down" in report.outcomes["cassis"].errors[0]
@@ -664,7 +666,7 @@ def test_an_env_that_cannot_be_created_makes_its_tools_not_ready(phases, capsys)
         patch("funsuite_bgc_np.setup_tools.check_tool_health", side_effect=_ready),
         patch("funsuite_bgc_np.setup_tools.check_tool_health_in_env", side_effect=lambda t, s: _ready(t)),
     ):
-        report = setup_all_tools()
+        report = setup_all_tools(licensed=["none"])
     assert "meme" in report.env_problems
     for tool in ("cassis", "icsbgc"):
         assert report.outcomes[tool].state == NOT_READY
@@ -726,7 +728,7 @@ def test_naming_antismash_in_tools_forces_its_database_download(phases, name: st
 @pytest.mark.parametrize("tools", [None, ["mibig_blast"], ["bigscape"]])
 def test_antismash_installed_by_default_or_as_a_requirement_is_not_forced(phases, tools) -> None:
     calls, mocks = phases
-    assert setup_all_tools(tools=tools).ok
+    assert setup_all_tools(tools=tools, licensed=["none"]).ok
     assert "antismash" in [t for k, t in calls if k == "install"]
     assert _forced_installs(mocks) == []
 
@@ -749,10 +751,11 @@ def test_a_rule_env_that_cannot_be_built_fails_setup(phases, capsys) -> None:
     mocks.prebuild_snakemake_env.side_effect = lambda env_file, reporter=None: (
         (_ for _ in ()).throw(RuntimeError("solve failed")) if env_file == "cassis.yaml" else None
     )
-    report = setup_all_tools()
+    report = setup_all_tools(licensed=["none"])
     assert not report.ok and report.rule_env_problems == {"cassis.yaml": "solve failed"}
     assert all(o.ready or o.state == OPTIONAL for o in report.outcomes.values())
-    assert "Snakemake env workflow/envs/cassis.yaml not built: solve failed" in capsys.readouterr().out
+    # the file Snakemake builds on this host: cassis_linux.yaml, the Linux twin, on Linux (T662)
+    assert f"Snakemake env workflow/envs/{setup_envs.rule_env_file('cassis.yaml')} not built: solve failed" in capsys.readouterr().out
 
 
 def test_verify_tool_checks_each_tool_where_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1496,4 +1499,6 @@ def test_prebuild_builds_the_rule_envs_of_rosetta_specs_for_osx_64(monkeypatch: 
             for env_file in ("antismash.yaml", "smips.yaml", "cassis.yaml"):
                 setup_envs.prebuild_snakemake_env(env_file)
         expected = "osx-64" if apple else None
-        assert subdirs == {"antismash.yaml": expected, "smips.yaml": expected, "cassis.yaml": None}
+        # the file Snakemake builds is the Linux twin on Linux (T662): the build platform still follows the rule's logical environment
+        host = setup_envs.rule_env_file
+        assert subdirs == {host("antismash.yaml"): expected, host("smips.yaml"): expected, host("cassis.yaml"): None}

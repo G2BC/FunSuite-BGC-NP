@@ -452,7 +452,7 @@ class TestWorkflowPatterns(unittest.TestCase):
 RULES_DIR = REPO_ROOT / "workflow" / "rules"
 RULE_RE = re.compile(r"^rule (\w+):", re.MULTILINE)
 SCRIPT_RE = re.compile(r'^\s+script:\s*\n\s+"([^"]+)"', re.MULTILINE)
-CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+"([^"]+)"', re.MULTILINE)
+CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+(?:rule_env_file\()?"([^"]+)"', re.MULTILINE)
 CONTAINER_RE = re.compile(r'^\s+container:\s*\n\s+get_container\("(\w+)"\)', re.MULTILINE)
 TOOL_NAME_RE = re.compile(r'tool_name="(\w+)"')
 
@@ -505,6 +505,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "bgc_mac_map.yaml": {"ml", "bgcmac"},
     "bigscape.yaml": set(),
     "cassis.yaml": set(),
+    "cassis_linux.yaml": set(),  # the Linux twin of cassis.yaml, picked by the rule on Linux (T662)
     # T51: bioconda's chamois 0.2.2 only; see HELPER_ENVS (no pip section, no funsuite).
     "chamois.yaml": set(),
     # T39: the standalone ClassyFire adapter needs rdkit (a conda package there) and the CLI only.
@@ -513,6 +514,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "fbgm.yaml": {"ml", "web"},
     "funbgcex.yaml": set(),
     "icsbgc.yaml": set(),
+    "icsbgc_linux.yaml": set(),  # the Linux twin of icsbgc.yaml, picked by the rule on Linux (T662)
     # T32, T257: MEME 4.11.2 helper env for cassis.pl and antiSMASH's CASSIS; see HELPER_ENVS.
     "meme.yaml": set(),
     "maspr.yaml": set(),  # helper env of the upstream MASPR predictor, run by the batch driver (T37, T190)
@@ -540,6 +542,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "minimap2.yaml": set(),  # helper env of minimap2 2.31 and GenomeTools 1.6.6, run as their own processes by Step 0's host-model step (T564)
     "interproscan_native.yaml": set(),  # helper env of the member tools of InterProScan 6.0.3.0 run WITHOUT containers, Linux x86_64 (T656)
     "interproscan_signalp.yaml": set(),  # helper env of SignalP 6's runtime for that native install (T656)
+    "interproscan_deeptmhmm2.yaml": set(),  # helper env of DeepTMHMM2's runtime for that native install (T657)
     "mibig_blast.yaml": set(),
     # T85: BGC-MAP runs in bgc_mac_map.yaml through its driver, so no torch here.
     "raichu.yaml": {"structure"},
@@ -627,6 +630,7 @@ HELPER_ENVS = {
     "evm.yaml",
     "interproscan_native.yaml",
     "interproscan_signalp.yaml",
+    "interproscan_deeptmhmm2.yaml",
     "deeploc2.yaml",
     "starfish_toolkit.yaml",
     "starfish_toolkit_macos.yaml",

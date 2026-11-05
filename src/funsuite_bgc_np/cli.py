@@ -33,7 +33,7 @@ from .bgc_mac_map import (
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate, with_opt_in
 from .bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
-from .bgc_annotate.annotator import ANNOTATORS, absent_optional_tools, default_annotator_names
+from .bgc_annotate.annotator import ANNOTATORS, default_annotator_names, unrequested_licensed_tools
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.cupp_groups import run_cupp_groups
 from .bgc_annotate.hitec import EcPredictorHitec, run_hitec
@@ -131,7 +131,7 @@ from .deeploc2 import (
     read_proteins,
     run_deeploc2,
 )
-from .licensed_tools import LICENSED_TOOLS, not_installed_note
+from .licensed_tools import LICENSED_TOOLS, not_chosen_note
 from .mining import ANTISMASH_PROFILES, discover_bgcs, prepare_antismash
 from .step_status import MINING_PRODUCER_LABELS
 from .npclassifier import (
@@ -3500,20 +3500,35 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     setup_parser.add_argument(
+        "--licensed",
+        default=None,
+        metavar="TOOLS",
+        help=(
+            "Which licensed tools to use (T668): "
+            + ", ".join(LICENSED_TOOLS)
+            + " (comma-separated), 'all', 'none', or 'ask' (ask again at the terminal). Setup asks this before it installs anything; "
+            "this is the answer when there is no terminal (a script, the Linux host) and it replaces a choice recorded earlier. The tools "
+            "listed are the ones you use: the others are not chosen. A tool you choose is required: setup stops, before it installs anything, "
+            "if you give no files for it (--licensed-package, FUNSUITE_<TOOL>_PACKAGE or the prompt) and none is installed. The choice is "
+            "recorded beside each tool's assets and a later plain 'funsuite setup' keeps it. With no choice recorded, no terminal and no "
+            "--licensed, setup stops and names this option. Cannot be combined with --check-only, which prints the recorded choice."
+        ),
+    )
+    setup_parser.add_argument(
         "--licensed-package",
         dest="licensed_packages",
         action="append",
         default=[],
         metavar="TOOL=DIR",
         help=(
-            "Install a licensed tool from your own copy (repeatable): "
+            "Give the files of a licensed tool you use: your own copy (repeatable): "
             + ", ".join(LICENSED_TOOLS)
             + ". DIR is the directory you extracted from the licensor's archive (SignalP 6: the one holding "
             "signalp-6-package/; DeepLoc 2.1: deeploc2_package; Phobius 1.01: the one holding phobius/, which "
             "'tar -zxf phobius101_linux.tgz' makes). It is copied into third_party/<tool> with a "
-            "manifest; never shipped or downloaded by FunSuite. Default: FUNSUITE_<TOOL>_PACKAGE if set. Without "
-            "a copy a licensed tool is 'not installed (licensed, optional)' and setup still succeeds. Name interproscan "
-            "in --tools too, so that its licensed.conf names the copy."
+            "manifest; never shipped or downloaded by FunSuite. Default: FUNSUITE_<TOOL>_PACKAGE if set. Naming a copy "
+            "chooses the tool (the same as --licensed <tool>). A licensed tool you do not choose is 'not chosen at setup' and "
+            "setup still succeeds. Name interproscan in --tools too, so that its licensed.conf names the copy."
         ),
     )
     setup_parser.add_argument(
@@ -3524,8 +3539,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="{" + ",".join(INTERPROSCAN_ENGINE_CHOICES) + "}",
         help=(
             "How the member tools of InterProScan 6 are installed (tool 'interproscan', T656). 'native': conda environments, no containers (Linux x86_64 "
-            "only: refused elsewhere; the user's decision of 2026-11-02 for a host with no usable container engine; DeepTMHMM2 is not installed natively, "
-            "card T657, so run BGC Annotate with --no-deeptmhmm2). 'docker', 'podman', 'apptainer' or 'singularity': the pinned images, pulled with that "
+            "only: refused elsewhere; the user's decision of 2026-11-02 for a host with no usable container engine; DeepTMHMM2 gets its own conda "
+            "environment, card T657: python 3.12, torch 2.10.0, the package, its checkpoints and ESM-2 650M, about 2.7 GB of downloads). 'docker', 'podman', 'apptainer' or 'singularity': the pinned images, pulled with that "
             "engine (it must answer). 'auto' (the default): what an existing install says; otherwise native on Linux x86_64 and the first usable "
             "container engine elsewhere. The choice is recorded in funsuite_install.json (execution) and choosing another reinstalls the member tools "
             "(the pipeline and the data are kept). Cannot be combined with --check-only."
@@ -4857,6 +4872,7 @@ def _main(argv: list[str] | None = None) -> int:
                 orthodb_from_file=args.orthodb_from_file,
                 keep_source=args.keep_source,
                 interproscan_engine=args.interproscan_engine,
+                licensed=[t.strip() for t in args.licensed.split(",") if t.strip()] if args.licensed else None,
             )
         except ValueError as exc:
             parser.error(str(exc))
@@ -5107,14 +5123,14 @@ def _main(argv: list[str] | None = None) -> int:
             parser.error(str(exc))
         reporter = _reporter(args)
         # Pre-flight: the tools of every annotator this run will use are verified before any work starts (no
-        # downloads during initialization), an optional licensed tool only when it is installed (T275: DeepLoc 2.1);
-        # one that is not installed is said so, and the run goes on without it (decision 39).
+        # downloads during initialization), a licensed tool only when the user chose it at `funsuite setup` (T668: DeepLoc 2.1,
+        # SignalP 6, Phobius; a tool chosen must work); one that was not chosen is said so, and the run goes on without it.
         annotator_names = [annotator.name for annotator in annotators]
         for tool in required_tools_for_step(BGC_ANNOTATE, annotators=annotator_names):
             # InterProScan is verified for the run that is made: without DeepTMHMM2 its data, image and engine-memory floor are not demanded (T655)
             ensure_tool_ready(tool, reporter=reporter, auto_download=False, **({"deeptmhmm2": False} if args.no_deeptmhmm2 and tool == INTERPROSCAN_TOOL else {}))
-        for tool in absent_optional_tools(annotator_names):
-            reporter.initialization(f"{tool}: {not_installed_note(tool)}")
+        for tool in unrequested_licensed_tools(annotator_names):
+            reporter.initialization(f"{tool}: {not_chosen_note(tool)}")
         reporter.complete_initialization()
         label = (
             f"Annotation runner ({', '.join(annotator.name for annotator in annotators)})"
@@ -5163,7 +5179,7 @@ def _main(argv: list[str] | None = None) -> int:
             elif run.status == "failed":
                 reasons.setdefault(run.annotator, run.reason or "failed")
             elif run.annotator in ran:
-                # a tool of an annotator this run used that did not run here (a licensed tool not installed, a member
+                # a tool of an annotator this run used that did not run here (a licensed tool not chosen at setup, a member
                 # the InterProScan run left out, T275): said, never replaced by a row
                 reporter.progress(f"{run.annotator} ({run.tool}): not run: {run.reason}", log_file=log)
         for name, reason in reasons.items():

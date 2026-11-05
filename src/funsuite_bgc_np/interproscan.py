@@ -33,9 +33,9 @@ but TMbed (:data:`DEFAULT_APPLICATIONS`): the 18 database and sequence-feature m
 default, plus its free deep-learning member DeepTMHMM2 (``interpro/deeptmhmm2:0.1.0-ffccb76``, free for
 academic use, decision 40), which InterProScan runs only when ``--applications`` names it. GO terms and
 pathways come from the InterPro archive (``--goterms --pathways``). The licensed members
-(:data:`LICENSED_MEMBERS`) run only when the user's own copy is installed: SignalP 6 (eukaryotic,
-``fast``) through T293's copy and Phobius 1.01 through T306's (board decision 77: the licensed members stay optional; card
-T668 makes setup ask which ones to use). Not used (:data:`NOT_OFFERED`): SignalP-Prok (the
+(:data:`LICENSED_MEMBERS`) run only when the user chose them at ``funsuite setup`` and gave their own copy: SignalP 6 (eukaryotic,
+``fast``) through T293's copy and Phobius 1.01 through T306's (board decisions 77 and 78, card T668: setup asks which to use; a member
+the user chose is required, one the user did not choose is not requested). Not used (:data:`NOT_OFFERED`): SignalP-Prok (the
 prokaryotic model; FunSuite annotates fungi), DeepTMHMM 1.0 (decision 40), TMbed (decision 41, card
 T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output is a near subset of DeepTMHMM2's at
 1.4 to 1.5 times the run time, so DeepTMHMM2 is kept; ``docs/bgc_annotate.md`` §14.8) and InterPro-N
@@ -45,7 +45,8 @@ T329: measured against DeepTMHMM2 on Af293 chromosome 6, its output is a near su
 PANTHER runs, upstream's fixed TreeGrafter script in it (card T343); for each
 application asked for, that ``funsuite setup`` installed it, its data directory as ``FIND_DATABASES``
 looks for it (``<dir>/<version>/<subdir>``) and its images present at the pinned digest in the
-recorded engine; that ``licensed.conf`` matches the licensed copies installed; and Nextflow >=
+recorded engine; that ``licensed.conf`` matches the licensed copies installed and that every licensed member the user chose has its copy
+(:func:`licensed_member_problems`); and Nextflow >=
 25.10.4, which comes from ``workflow/envs/smips.yaml`` (conda env ``funsuite-smips``, reached through
 ``FUNSUITE_SMIPS_ENV``). :func:`build_interproscan_command` writes the command line of a run.
 
@@ -75,9 +76,10 @@ TreeGrafter gave its PANTHER matches (``results.panther``, :class:`PantherSubfam
 x86_64 ``funsuite setup`` installs the member tools natively by default (``--interproscan-engine``, :mod:`funsuite_bgc_np.interproscan_native`):
 the SAME pipeline clone runs with no ``-profile <engine>``, so Nextflow runs each process's script on the host, which finds its tool by name
 on ``PATH``; the tools are the versions of upstream's own Dockerfiles, installed in the conda environments ``funsuite-interproscan-native``
-(and ``funsuite-interproscan-signalp`` for the user's SignalP 6 copy). The install record says ``execution: native`` (a record without the key
-is ``container``), a native install lists no DeepTMHMM2 (card T657) and a run that asks for it fails its pre-flight naming ``--no-deeptmhmm2``.
-InterProScan 6's documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's documented one;
+(``funsuite-interproscan-signalp`` for the user's SignalP 6 copy and, since card T657, ``funsuite-interproscan-deeptmhmm2``: the software of
+the DeepTMHMM2 image, free for academic use, so installed by default, with a ``dtm2`` launcher). The install record says ``execution: native`` (a
+record without the key is ``container``); its pre-flight checks the host's memory against DeepTMHMM2's measured peak where the container route checks
+the engine's (:func:`native_memory_problem`). InterProScan 6's documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's documented one;
 macOS keeps the container route and refuses the native one.
 
 **Verified on the macOS/arm64 development host** with Docker Desktop (amd64 emulation), 2026-10-20:
@@ -114,7 +116,8 @@ from .interproscan_native import (
     EXECUTION_CONTAINER,
     EXECUTION_NATIVE,
     NATIVE_NOTICE,
-    NOT_INSTALLED_NATIVELY,
+    deeptmhmm2_env_bin,
+    host_memory,
     install_execution,
     native_config_text,
     native_platform_problem,
@@ -440,22 +443,53 @@ def licensed_member_settings() -> dict[str, dict[str, str]]:
 
 
 def licensed_member_notes(installed: Mapping[str, Any] | None = None) -> dict[str, str]:
-    """One line per licensed member that is not installed (decision 39: reported, never a failure). T668 replaces "not installed" by the
-    user's choice at setup."""
-    from .licensed_tools import not_installed_note
+    """One line per licensed member that the run does not use because the user did not choose it at ``funsuite setup`` (T668, decision
+    77: reported, never a failure; "not chosen at setup", never "not installed"). A member the user chose whose copy is not ready is
+    no note: it is a pre-flight failure (:func:`licensed_member_problems`)."""
+    from .licensed_tools import not_chosen_note
 
     present = licensed_member_settings() if installed is None else installed
     notes: dict[str, str] = {}
     for candidate in LICENSED_MEMBERS:
-        if candidate.name in present:
-            continue
         tool = candidate.licensed_tool or ""
-        reason = not_installed_note(tool).rstrip(".")
+        if candidate.name in present or _member_chosen(tool):
+            continue
+        reason = not_chosen_note(tool).rstrip(".")
         notes[candidate.name] = (
             f"{candidate.name}: {reason}; name interproscan in --tools too (--tools {tool},interproscan) so that licensed.conf "
             "names the copy and its image is pulled; InterProScan runs without it."
         )
     return notes
+
+
+def _member_chosen(tool: str) -> bool:
+    from .licensed_tools import is_requested
+
+    return is_requested(tool)
+
+
+def licensed_member_problems(
+    licensed: Mapping[str, Any] | None = None, names: Sequence[str] | None = None
+) -> list[str]:
+    """Why a licensed member the user chose at setup cannot run (T668: a tool the user chose is required, so its copy missing or broken
+    stops the run's pre-flight): one line per member of ``names`` (default: every licensed member) that is requested and not in
+    ``licensed`` (:func:`licensed_member_settings`), with the first error of its tool's check."""
+    from .phobius import check_phobius_health
+    from .signalp6 import check_signalp6_health
+
+    checks = {"signalp6": check_signalp6_health, "phobius": check_phobius_health}
+    present = licensed_member_settings() if licensed is None else licensed
+    problems: list[str] = []
+    for candidate in LICENSED_MEMBERS:
+        tool = candidate.licensed_tool or ""
+        if candidate.name in present or (names is not None and candidate.name not in names) or not _member_chosen(tool):
+            continue
+        errors = checks[tool]().get("errors") or ["no detail"]
+        problems.append(
+            f"{candidate.name} was chosen at setup but its copy is not ready: {errors[0]} "
+            f"Run 'funsuite setup --tools {tool},interproscan' ({tool}'s install hint is in that message)."
+        )
+    return problems
 
 
 def _groovy_string(value: str) -> str:
@@ -552,10 +586,10 @@ def expected_applications(licensed: Mapping[str, Any] | None = None, *, deeptmhm
 
 
 def install_applications(execution: str, licensed: Mapping[str, Any] | None = None) -> list[str]:
-    """What an install of ``execution`` must hold: :func:`expected_applications`, without DeepTMHMM2 for a native install (card T657 gives it a
-    native runtime; until then it is listed in the record's ``native.not_installed``)."""
-    apps = expected_applications(licensed)
-    return [app for app in apps if app != DEEPTMHMM2] if execution == EXECUTION_NATIVE else apps
+    """What an install of ``execution`` must hold: :func:`expected_applications` for either execution. A native install held no DeepTMHMM2 before card
+    T657 gave it a runtime (``funsuite-interproscan-deeptmhmm2``), so an install record written then lists one application fewer and the pre-flight asks
+    for ``funsuite setup`` again, which adds the environment and rewrites the record; the pipeline and the data are kept."""
+    return expected_applications(licensed)
 
 
 def interproscan_setup_hint() -> str:
@@ -908,7 +942,8 @@ def interproscan_container_problems(
 
 def interproscan_native_problems(install_dir: str | Path, applications: Sequence[str], *, deep: bool = False) -> list[str]:
     """Why a native run of ``applications`` cannot start from the install in ``install_dir`` (``[]``: it can, or the install is a container
-    install): :func:`funsuite_bgc_np.interproscan_native.native_problems`, with SignalP's runtime when SignalP-Euk is among the applications."""
+    install): :func:`funsuite_bgc_np.interproscan_native.native_problems`, with SignalP's runtime when SignalP-Euk is among the applications and
+    DeepTMHMM2's when DeepTMHMM2 is."""
     if install_execution(interproscan_install_record(install_dir)) != EXECUTION_NATIVE:
         return []
     return native_problems(install_dir, applications, signalp="SignalP-Euk" in applications, deep=deep)
@@ -1132,9 +1167,9 @@ def check_interproscan(
     ``interproscan_data`` and ``interproscan_containers`` (everything the pipeline would otherwise
     download for ``applications``: :func:`interproscan_data_problems`,
     :func:`interproscan_container_problems`), ``interproscan_native`` (card T656: a native install's member tools, launchers and, for SignalP,
-    its runtime, :func:`interproscan_native_problems`; a native install holds no DeepTMHMM2, so a run that asks for it is refused here, naming
-    ``--no-deeptmhmm2``), ``interproscan_engine_memory`` (:func:`engine_memory_problem`, T482: the
-    engine's memory against what DeepTMHMM2 needs, when ``applications`` hold it; container installs only), ``interproscan_licensed``
+    its runtime and, with DeepTMHMM2, its runtime too, :func:`interproscan_native_problems`), ``interproscan_engine_memory``
+    (:func:`engine_memory_problem`, T482: the engine's memory against what DeepTMHMM2 needs, when ``applications`` hold it; for a native install
+    :func:`native_memory_problem`, the host's memory against the same floor, card T657), ``interproscan_licensed``
     (:func:`licensed_config_problems`, and, for SignalP, :func:`funsuite_bgc_np.signalp6.mode_problem`, when the full
     set or a licensed member is asked for) and ``nextflow`` (:func:`nextflow_problem`). The
     data and images of a missing install are not evaluated. Nothing is downloaded.
@@ -1171,11 +1206,16 @@ def check_interproscan(
         checks["interproscan_data"] = interproscan_data_problems(install, apps)
         checks["interproscan_containers"] = interproscan_container_problems(install, apps)
         checks["interproscan_native"] = interproscan_native_problems(install, apps)
-        engine = (interproscan_install_record(install) or {}).get("container_engine")
+        record = interproscan_install_record(install) or {}
+        engine = record.get("container_engine")
         if engine in INTERPROSCAN_CONTAINER_ENGINES and (memory := engine_memory_problem(str(engine), apps)):
+            checks["interproscan_engine_memory"].append(memory)
+        elif install_execution(record) == EXECUTION_NATIVE and (memory := native_memory_problem(apps)):
             checks["interproscan_engine_memory"].append(memory)
         if applications is None or any((m := member(app)) is not None and m.licensed for app in apps):
             checks["interproscan_licensed"] = licensed_config_problems(install, licensed)
+            # a licensed member the user chose at setup is required (T668): its copy missing or broken stops the run
+            checks["interproscan_licensed"] += licensed_member_problems(licensed, None if applications is None else apps)
             if "SignalP-Euk" in licensed:
                 from .signalp6 import mode_problem  # a lazy import, as licensed_member_settings makes
 
@@ -1189,7 +1229,8 @@ def check_interproscan(
 
 def check_interproscan_health(*, deeptmhmm2: bool = True) -> dict[str, Any]:
     """Health record of ``interproscan`` (the ``check_tool_health`` shape, plus ``notes``: the licensed
-    members that are not installed, which never make it not ready, decision 39; and ``applications``). The
+    members the user did not choose at setup, which never make it not ready, T668; a member the user chose whose copy is not ready does;
+    and ``applications``). The
     release's TreeGrafter script, a note until card T343, is now a problem of ``interproscan_pipeline``:
     ``funsuite setup`` installs upstream's fix in its place. ``deeptmhmm2`` false (T655) verifies the run without DeepTMHMM2."""
     checks = check_interproscan(deeptmhmm2=deeptmhmm2)
@@ -1208,8 +1249,6 @@ def check_interproscan_health(*, deeptmhmm2: bool = True) -> dict[str, Any]:
         "notes": list(licensed_member_notes(licensed).values()),
         "execution": EXECUTION_NATIVE if native else EXECUTION_CONTAINER,
     }
-    if native and not deeptmhmm2:
-        status["notes"].append(f"DeepTMHMM2: {NOT_INSTALLED_NATIVELY['DeepTMHMM2']}.")
     for key in (
         "interproscan_data",
         "interproscan_containers",
@@ -1618,7 +1657,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None, engine_choi
 
     ``engine_choice`` is ``funsuite setup --interproscan-engine`` (:func:`resolve_install_engine`): ``native`` installs no images and pins the
     member tools of the native conda environments instead (card T656; the environments are created by setup's phase 1, which this reads),
-    without DeepTMHMM2 (card T657); a container engine pulls the images; ``auto`` is native on Linux x86_64. Choosing another execution than the
+    with DeepTMHMM2's own environment (card T657); a container engine pulls the images; ``auto`` is native on Linux x86_64. Choosing another execution than the
     one recorded reinstalls the member tools (the pipeline and the data are kept).
     Without a usable way to run it nothing is downloaded, the routes that remain are reported and
     ``None`` is returned. A complete install of the same set is left untouched; a data directory or an
@@ -1705,7 +1744,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None, engine_choi
         "member_data": {m.name: versions.get(m.key) for m in MEMBERS if m.archive},
         "licensed": licensed,
         "licensed_config": LICENSED_CONFIG if licensed else None,
-        "not_installed": licensed_member_notes(licensed),
+        "not_requested": licensed_member_notes(licensed),
         "not_offered": NOT_OFFERED,
         "data_archives": archives,
         "execution": execution,
@@ -1723,7 +1762,7 @@ def bootstrap_interproscan(reporter: PipelineReporter | None = None, engine_choi
         raise RuntimeError(f"InterProScan install in {target} incomplete after setup: " + " ".join(problems))
     size, _files = _tree_size(data_dir)
     where = (
-        "member tools in the native conda environments (no containers; DeepTMHMM2 not installed: card T657)"
+        "member tools in the native conda environments (no containers)"
         if native
         else f"{len(images)} images in {engine}"
     )
@@ -1835,7 +1874,7 @@ def members_not_run(
         if candidate.name in asked:
             continue
         if candidate.licensed and candidate.name not in present:
-            reasons[candidate.name] = notes.get(candidate.name, "licensed copy not installed")
+            reasons[candidate.name] = notes.get(candidate.name, "licensed copy chosen at setup but not ready")
         elif left_out and candidate.name in left_out:
             reasons[candidate.name] = str(left_out[candidate.name])
         elif skip_deep_learning and candidate.ml:
@@ -1971,6 +2010,34 @@ def engine_memory_problem(
     )
 
 
+def native_memory_problem(applications: Sequence[str], memory: tuple[int, str] | None = None) -> str | None:
+    """Why the memory of this host cannot hold a native run of ``applications``, or ``None`` (card T657): :func:`engine_memory_problem` for a native
+    install, which has no engine. What a container run asks of its engine, a native one asks of the host itself: the memory the process can use,
+    the smaller of the machine's and its cgroup's (:func:`funsuite_bgc_np.interproscan_native.host_memory`; ``memory`` stands for a value
+    already read), against the same floor, :func:`deeptmhmm2_min_engine_memory_mb`. That number is DeepTMHMM2's measured peak (7.4 GB, T482), a
+    property of the task and not of how it is started, and one task asks Nextflow for 8 GiB (label ``mem_high``), which Nextflow refuses on a smaller
+    executor; there is no VM or daemon on top of it here, so the floor is the more conservative of the two readings, and a host that reports no
+    memory is not judged (the run records ``engine_memory_bytes: null``). Below the floor the run is **refused**, never started with DeepTMHMM2
+    silently left out: that changes the run's cache key and the data every later step reads."""
+    if not includes_deeptmhmm2(applications):
+        return None
+    have = host_memory() if memory is None else memory
+    if have is None:
+        return None
+    need = deeptmhmm2_min_engine_memory_mb()
+    have_mib = have[0] // (1024 * 1024)
+    if have_mib >= need:
+        return None
+    return (
+        f"This host can use {have_mib} MiB ({have_mib / 1024:.2f} GiB) of memory ({have[1]}), below the {need} MiB ({need / 1024:.2f} GiB) a run with "
+        f"DeepTMHMM2 needs: its task asks Nextflow for {LARGEST_TASK_MEMORY_MB} MiB (label mem_high) and peaked at 7.4 GB (6.9 GiB) in the measured runs "
+        "(bgc_annotate.deeptmhmm2_min_engine_memory_mb). On a host with less memory the kernel kills the task (exit 137) and the run fails after hours. "
+        "Run on a host, or in a cgroup (systemd MemoryMax, a container's --memory), with 8 GB or more per DeepTMHMM2 task; BGC Annotate runs "
+        "DeepTMHMM2 unless it is asked to leave it out (`funsuite bgc-annotate --no-deeptmhmm2`, T655), and `funsuite interproscan --skip-deep-learning` "
+        "leaves it out explicitly."
+    )
+
+
 #: Architecture names as engines and images spell them, by the OCI name this module compares (``docker info`` says
 #: ``aarch64``/``x86_64``, ``podman info`` and ``image inspect`` ``arm64``/``amd64``).
 _ARCHITECTURES = {"x86_64": "amd64", "x86-64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64", "armv8": "arm64"}
@@ -2085,12 +2152,14 @@ def run_config_text(
     executor_memory: int | None,
     process_cpus: Mapping[str, int] | None = None,
     signalp_bin: str | Path | None = None,
+    deeptmhmm2_bin: str | Path | None = None,
 ) -> str:
     """The Nextflow config FunSuite adds to a run (``-c``): the trace of every task, the
     containers started without a network for Docker and Podman (nothing downloads at run time: a task that
     tried would fail), the executor's memory (:func:`executor_memory_mb`) and ``process_cpus`` (process name: threads,
     :func:`scheduling_settings`), which a ``withName`` selector gives above the ``dynamic`` label's ``params.cpus``. ``signalp_bin`` (a native run
-    with SignalP-Euk, card T656) is the ``bin/`` of the SignalP runtime, which only the SignalP processes put first on their ``PATH``."""
+    with SignalP-Euk, card T656) is the ``bin/`` of the SignalP runtime, which only the SignalP processes put first on their ``PATH``; ``deeptmhmm2_bin`` (a native run with DeepTMHMM2, card T657) is the ``bin/`` of the DeepTMHMM2
+    runtime, which only the DeepTMHMM2 processes put first on theirs."""
     lines = [
         "// Written by FunSuite-BGC-NP for one InterProScan run (cards T256, T316); passed with -c.",
         "trace {",
@@ -2109,7 +2178,7 @@ def run_config_text(
         lines.append("process {")
         lines += [f"    withName: {_groovy_string(name)} {{ cpus = {int(count)} }}" for name, count in sorted(process_cpus.items())]
         lines.append("}")
-    return "\n".join(lines) + "\n" + (native_config_text(signalp_bin) if engine == ENGINE_NATIVE else "")
+    return "\n".join(lines) + "\n" + (native_config_text(signalp_bin, deeptmhmm2_bin) if engine == ENGINE_NATIVE else "")
 
 
 def sequence_md5(sequence: str) -> str:
@@ -2816,15 +2885,18 @@ def run_interproscan_on_proteins(
     engine = run_engine(record)
     nextflow = find_nextflow()
     assert nextflow is not None  # guaranteed by the caller's prepare_interproscan
-    engine_memory = engine_memory_bytes(engine)
+    # a native run has no engine: the memory its process can use (the host's, or its cgroup's) is what a container run reads from the engine (card T657)
+    host = host_memory() if native else None
+    engine_memory = (host[0] if host is not None else None) if native else engine_memory_bytes(engine)
     executor_memory = executor_memory_mb(engine_memory)
     images = [] if native else interproscan_images(apps)
     emulation = native_emulation_record() if native else emulation_record(engine, images)
     trace = out_dir / RUN_TRACE
     run_config = out_dir / RUN_CONFIG
     signalp_bin = signalp_env_bin() if native and "SignalP-Euk" in apps else None
+    deeptmhmm2_bin = deeptmhmm2_env_bin() if native and includes_deeptmhmm2(apps) else None
     run_config.write_text(
-        run_config_text(engine, trace, executor_memory, scheduling_plan["threaded_processes"], signalp_bin), encoding="utf-8"
+        run_config_text(engine, trace, executor_memory, scheduling_plan["threaded_processes"], signalp_bin, deeptmhmm2_bin), encoding="utf-8"
     )
     for stale in (out_dir / RUN_TSV, out_dir / RUN_JSON, trace):
         stale.unlink(missing_ok=True)
@@ -2880,6 +2952,8 @@ def run_interproscan_on_proteins(
             "executor_memory_floored": executor_memory_floored(engine_memory),
             "engine_memory_required_mb": deeptmhmm2_min_engine_memory_mb() if includes_deeptmhmm2(apps) else None,
             "container_network": "none" if engine in _NETWORKED_ENGINES else None,
+            # a native run (card T657): where the memory above was read from (null for a container run, whose engine reported it)
+            **({"memory_source": host[1] if host is not None else None} if native else {}),
             "config": run_config.name,
             # T591: the parallel tasks, the threads of a task and of the processes that use them, the sub-batch: speed only.
             "workers": scheduling_plan["workers"],
@@ -2924,7 +2998,8 @@ def run_interproscan_on_proteins(
     if native:
         _progress(
             f"member tools from the native environments ({(record.get('native') or {}).get('environment') or 'not recorded'}), "
-            f"{emulation['engine_architecture'] or 'architecture not reported'}, no container engine, nothing emulated"
+            f"{emulation['engine_architecture'] or 'architecture not reported'}, no container engine, nothing emulated, "
+            + (f"{engine_memory // 1024**2} MiB of memory ({host[1]})" if host is not None else "memory not reported")
         )
     else:
         _progress(
@@ -2937,7 +3012,7 @@ def run_interproscan_on_proteins(
         )
     if scheduling["executor_memory_floored"]:
         _progress(
-            f"the engine's {engine_memory // 1024**2} MiB are below the {LARGEST_TASK_MEMORY_MB} MiB a DeepTMHMM2 task asks "
+            f"the {'host' if native else 'engine'}'s {engine_memory // 1024**2} MiB are below the {LARGEST_TASK_MEMORY_MB} MiB a DeepTMHMM2 task asks "
             f"(label mem_high): Nextflow's executor is given {executor_memory} MiB so that the task can start, one deep-learning "
             "task at a time (recorded as scheduling.executor_memory_floored)"
         )

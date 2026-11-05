@@ -90,8 +90,8 @@ containers:
 # BGC Mining tool and the database `funsuite setup --tools tcdb` builds)
 # and `localization` (T275: the signal-peptide and topology members of
 # interproscan_ingest's run, SignalP 6 when installed, DeepTMHMM2, Phobius when installed; the
-# PTS1/PTS2 rules; and DeepLoc 2.1 on the BGC genes when the user's licensed copy is installed, else
-# "not installed (licensed, optional)"; it needs `interproscan_ingest` in this list) and
+# PTS1/PTS2 rules; and DeepLoc 2.1 on the BGC genes when the user chose it at `funsuite setup`
+# (T668) and installed their licensed copy, else "not chosen at setup"; it needs `interproscan_ingest` in this list) and
 # `transcription_factors` (T276: the PI's TF domain list on the same run, the Zn(2)Cys(6) subtype
 # rules, and DIAMOND against the known regulators `funsuite setup --tools tf_known_regulators`
 # installs; it needs `interproscan_ingest` in this list) and `catalytic_integrity` (T277: the cited

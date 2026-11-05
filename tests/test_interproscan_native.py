@@ -1,8 +1,8 @@
-"""InterProScan 6.0.3.0 without containers on Linux x86_64 (card T656).
+"""InterProScan 6.0.3.0 without containers on Linux x86_64 (cards T656 and T657).
 
-The unit tests need no conda environment, no container engine and no network: the native environment is a directory of shell
-stand-ins, Nextflow a script that records what it was started with, and the ``groovy`` launcher of the post-deploy script is run for
-real against a stand-in Apache Groovy. The acceptance (the real tools, compared with the container route) is the card's live check.
+The unit tests need no conda environment, no container engine and no network: the native environments are directories of shell
+stand-ins, Nextflow a script that records what it was started with, and the ``groovy`` and ``dtm2`` launchers of the post-deploy scripts are run for
+real against stand-ins. The acceptance (the real tools, compared with the container route) is the cards' live check.
 """
 
 from __future__ import annotations
@@ -38,6 +38,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 POST_DEPLOY = REPO_ROOT / "workflow" / "envs" / "interproscan_native.post-deploy.sh"
 NATIVE_SPEC = REPO_ROOT / "workflow" / "envs" / "interproscan_native.yaml"
 SIGNALP_SPEC = REPO_ROOT / "workflow" / "envs" / "interproscan_signalp.yaml"
+DTM2_POST_DEPLOY = REPO_ROOT / "workflow" / "envs" / "interproscan_deeptmhmm2.post-deploy.sh"
+DTM2_SPEC = REPO_ROOT / "workflow" / "envs" / "interproscan_deeptmhmm2.yaml"
 
 #: The real platform check, as the module defined it (the autouse fixture below replaces it for every test).
 _REAL_PLATFORM_PROBLEM = native.native_platform_problem
@@ -53,11 +55,15 @@ VERSION_TEXT = {
     "python3": "Python 3.12.3",
     "java": 'openjdk version "17.0.11-internal" 2024-04-16',
 }
+#: The real ``dtm2 --help`` probe (the autouse fixture answers "fine" for it, so that a test does not start a launcher it did not build).
+_REAL_DTM2_HELP = native._dtm2_help_problem
 #: The real probe, as the module defined it (the autouse fixture reads the texts above instead of starting a program for each of the ~15 probes).
 _REAL_PROBE = native._probe_version
 
-#: The applications a native install can run: every free member but DeepTMHMM2.
-NATIVE_APPS = [app for app in DEFAULT_APPLICATIONS if app != DEEPTMHMM2]
+#: The applications a native install runs: every free member, DeepTMHMM2 included since card T657 gave it its own environment.
+NATIVE_APPS = list(DEFAULT_APPLICATIONS)
+#: The applications a native install ran before card T657, and a run that leaves DeepTMHMM2 out (T655) asks for.
+NATIVE_APPS_WITHOUT_DEEPTMHMM2 = [app for app in DEFAULT_APPLICATIONS if app != DEEPTMHMM2]
 
 
 @pytest.fixture(autouse=True)
@@ -80,7 +86,14 @@ def _probes(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         return found.group(1) if found else None
 
     monkeypatch.setattr(native, "_probe_version", probe)
-    monkeypatch.setattr(native, "distribution_version", lambda python, name: {"biopython": "1.83", "idrpred": "1.0.3"}.get(name))
+    native_packages = {"biopython": "1.83", "idrpred": "1.0.3"}
+    monkeypatch.setattr(
+        native,
+        "distribution_version",
+        lambda python, name: (native.DEEPTMHMM2_PACKAGES if "deeptmhmm2-env" in str(python) else native_packages).get(name),
+    )
+    monkeypatch.setattr(native, "unmet_requirements", lambda python, distribution: [])
+    monkeypatch.setattr(native, "_dtm2_help_problem", lambda bin_dir: None)
     return texts
 
 
@@ -100,7 +113,7 @@ def _conda_deps(spec: Path) -> dict[str, str]:
 # ------------------------------------------------------------------------------------------
 
 
-def test_every_member_but_deeptmhmm2_has_a_native_tool_and_every_tool_names_known_members() -> None:
+def test_every_member_has_a_native_runtime_and_every_tool_names_known_members() -> None:
     names = {m.name for m in MEMBERS}
     served = set()
     for tool in native.NATIVE_TOOLS:
@@ -108,13 +121,12 @@ def test_every_member_but_deeptmhmm2_has_a_native_tool_and_every_tool_names_know
             assert member_name == native.EVERY_RUN or member_name in names, (tool.name, member_name)
             served.add(member_name)
         assert tool.origin in {"conda", "download", "build", "package"} and tool.dockerfile.endswith("Dockerfile"), tool.name
-    # the members InterProScan 6 runs as processes of their own; the PARSE_* steps of AntiFam/PIRSR run in Nextflow itself
+    # the members InterProScan 6 runs as processes of their own; the PARSE_* steps of AntiFam/PIRSR run in Nextflow itself. DeepTMHMM2 has an environment
+    # of its own (card T657), not a row of NATIVE_TOOLS, and SignalP-Euk and Phobius are the user's licensed copies
     assert names - {DEEPTMHMM2} <= served | {"HAMAP"} and DEEPTMHMM2 not in served
-    assert DEEPTMHMM2 in native.NOT_INSTALLED_NATIVELY and "T657" in native.NOT_INSTALLED_NATIVELY[DEEPTMHMM2]
-    assert "--no-deeptmhmm2" in native.NOT_INSTALLED_NATIVELY[DEEPTMHMM2]
-    # Phobius (card T306, decision 77) is the user's licensed copy, run from its own directory on the host: no environment and no table row,
-    # and no longer a tool a native install lacks
-    assert set(native.NOT_INSTALLED_NATIVELY) == {DEEPTMHMM2} and not any("Phobius" in tool.members for tool in native.NATIVE_TOOLS)
+    assert native.DEEPTMHMM2_DOCKERFILE == "modules/deeptmhmm2/Dockerfile" and DEEPTMHMM2 in {m.name for m in MEMBERS}
+    # a native install holds every member now: the record's `not_installed` stays as a key and is empty (an install made before T657 listed DeepTMHMM2)
+    assert native.NOT_INSTALLED_NATIVELY == {}
 
 
 def test_the_conda_spec_holds_the_versions_of_the_table() -> None:
@@ -150,6 +162,68 @@ def test_the_signalp_spec_holds_the_python_lines_of_the_signalp_image() -> None:
     assert deps["tqdm"] == f"={native.SIGNALP_PACKAGES['tqdm']}"
     names = {yaml.safe_load(path.read_text(encoding="utf-8"))["name"] for path in (NATIVE_SPEC, SIGNALP_SPEC)}
     assert names == {native.NATIVE_ENV_NAME, native.SIGNALP_ENV_NAME}
+
+
+def test_the_deeptmhmm2_spec_holds_the_packages_of_the_image() -> None:
+    deps = _conda_deps(DTM2_SPEC)
+    spec = yaml.safe_load(DTM2_SPEC.read_text(encoding="utf-8"))
+    assert spec["name"] == native.DEEPTMHMM2_ENV_NAME and spec["channels"] == ["conda-forge"]
+    assert deps["python"] == f"={native.DEEPTMHMM2_PYTHON}"
+    assert deps["pytorch"] == f"={native.DEEPTMHMM2_PACKAGES['torch']}=cpu*"  # conda-forge's CPU build: the image's wheel is run with --device cpu
+    # the Python distribution each conda package provides
+    by_distribution = {
+        "numpy": "numpy",
+        "pandas": "pandas",
+        "biopython": "biopython",
+        "lightning": "lightning",
+        "pytorch-lightning": "pytorch-lightning",
+        "torchmetrics": "torchmetrics",
+        "matplotlib-base": "matplotlib",
+        "omegaconf": "omegaconf",
+        "tqdm": "tqdm",
+    }
+    for package, distribution in by_distribution.items():
+        assert deps[package] == f"={native.DEEPTMHMM2_PACKAGES[distribution]}", package
+    # fair-esm and the package itself are installed by the post-deploy script (conda-forge's fair-esm needs torch-scatter), never from the spec
+    assert "fair-esm" not in deps and "pip" in deps and "setuptools" in deps and "wheel" in deps
+    assert set(native.DEEPTMHMM2_PACKAGES) == {"torch", "fair-esm", native.DEEPTMHMM2_PACKAGE, *by_distribution.values()}
+
+
+def test_the_deeptmhmm2_post_deploy_script_fetches_exactly_the_pinned_files() -> None:
+    script = DTM2_POST_DEPLOY.read_text(encoding="utf-8")
+    # the source tree and the checkpoints, file by file at the pinned commit
+    found = re.findall(r"^src_file (\S+) (\d+) ([0-9a-f]{64})$", script, re.MULTILINE)
+    assert {(path, int(size), sha) for path, size, sha in found} == {(f.path, f.size, f.sha256) for f in native.DEEPTMHMM2_SOURCE}
+    assert len(found) == len(native.DEEPTMHMM2_SOURCE) == len(set(found)) == 30
+    assert f"fteufel/DeepTMHMM2/{native.DEEPTMHMM2_COMMIT}" in script and native.DEEPTMHMM2_SOURCE_URL.endswith(f"{native.DEEPTMHMM2_REPOSITORY}/{native.DEEPTMHMM2_COMMIT}")
+    assert re.fullmatch(r"[0-9a-f]{40}", native.DEEPTMHMM2_COMMIT) and native.DEEPTMHMM2_COMMIT == "ffccb760dbfd25af978cf3ee0b4955b9f590d9b6"  # the image's commit
+    # ESM-2 650M and the fair-esm wheel
+    fetched = re.findall(r'^fetch "([^"]+)" \\\n\s+"[^"]+" (\d+) ([0-9a-f]{64})$', script, re.MULTILINE)
+    assert {(url, int(size), sha) for url, size, sha in fetched} == {(d.url, d.size, d.sha256) for d in (*native.ESM2_FILES, native.FAIR_ESM_WHEEL)}
+    assert f"--hash=sha256:{native.FAIR_ESM_WHEEL.sha256}" in script and "--require-hashes" in script
+    # the same two files FunSuite pins for ConTP, MASPR and BGC-MAC/BGC-MAP, which fair-esm reads from torch's hub cache
+    from funsuite_bgc_np import contp
+
+    assert {Path(d.url).name: (d.size, d.sha256) for d in native.ESM2_FILES} == dict(contp.ESM2_FILES)
+    # the checkpoints are the ten files the module's --model-dir needs, and the package is built without isolation, offline, then checked
+    assert sorted(f.path for f in native.DEEPTMHMM2_SOURCE if f.path.startswith("checkpoints/")) == sorted(
+        f"checkpoints/{kind}_{i}.ckpt" for kind in ("memtype", "topology") for i in range(5)
+    )
+    assert "--no-deps --no-build-isolation --no-index" in script and "pip check" in script
+    assert native.DEEPTMHMM2_LAUNCHER_MARKER in script and native.CONTAINER_MODEL_DIR in script and "TORCH_HOME" in script
+
+
+def test_the_pinned_deeptmhmm2_files_are_the_installed_ones() -> None:
+    pinned = native.deeptmhmm2_pinned_files()
+    assert len(pinned) == 30 and all(f.tool == "DeepTMHMM2" and re.fullmatch(r"[0-9a-f]{64}", f.sha256) for f in pinned)
+    paths = {f.path for f in pinned}
+    assert "opt/deeptmhmm2/topology_0.ckpt" in paths and "opt/torch/hub/checkpoints/esm2_t33_650M_UR50D.pt" in paths
+    assert "lib/python3.12/site-packages/deeptmhmm2_predictor/main.py" in paths
+    # the build's input is not an installed file
+    assert not any(path.endswith(("pyproject.toml", "README.md")) for path in paths)
+    assert sum(f.size for f in pinned) == 5 * 1_378_729 + 5 * 24_840_821 + 2_604_537_549 + 3_687 + sum(
+        f.size for f in native.DEEPTMHMM2_SOURCE if f.path.startswith("deeptmhmm2_predictor/")
+    )
 
 
 def test_the_post_deploy_script_fetches_exactly_the_pinned_downloads() -> None:
@@ -241,9 +315,9 @@ def test_a_record_without_execution_is_a_container_install() -> None:
     assert native.install_execution({"execution": "native"}) == "native"
     assert native.run_engine({"execution": "native", "container_engine": None}) == native.ENGINE_NATIVE
     assert native.run_engine({"container_engine": "podman"}) == "podman"
-    # a native install holds no DeepTMHMM2 (card T657)
-    assert DEEPTMHMM2 in install_applications("container") and DEEPTMHMM2 not in install_applications("native")
-    assert install_applications("native") == NATIVE_APPS
+    # a native install holds every member now, DeepTMHMM2 included (card T657)
+    assert DEEPTMHMM2 in install_applications("container") and DEEPTMHMM2 in install_applications("native")
+    assert install_applications("native") == install_applications("container") == NATIVE_APPS
 
 
 # ------------------------------------------------------------------------------------------
@@ -285,6 +359,25 @@ def _native_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         content = path.read_bytes()
         pins.append(native.PinnedFile(pinned.path, len(content), hashlib.sha256(content).hexdigest(), pinned.tool))
     monkeypatch.setattr(native, "PINNED_FILES", tuple(pins))
+    _deeptmhmm2_env(tmp_path, monkeypatch)
+    return prefix
+
+
+def _deeptmhmm2_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The DeepTMHMM2 environment of shell stand-ins: a python, the FunSuite launcher (its marker) and the pinned files (the table's sizes and sha256 are
+    replaced by those of small stand-ins, so that nothing of 2.6 GB is written); the variable names it."""
+    prefix = tmp_path / "deeptmhmm2-env"
+    executable(prefix / "bin" / "python", "exit 0\n")
+    executable(prefix / "bin" / "dtm2", f"# {native.DEEPTMHMM2_LAUNCHER_MARKER}\nexit 0\n")
+    pins = []
+    for pinned in native.deeptmhmm2_pinned_files():
+        path = prefix / pinned.path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"stand-in of " + pinned.path.encode())
+        content = path.read_bytes()
+        pins.append(native.PinnedFile(pinned.path, len(content), hashlib.sha256(content).hexdigest(), pinned.tool))
+    monkeypatch.setattr(native, "deeptmhmm2_pinned_files", lambda: tuple(pins))
+    monkeypatch.setenv(native.DEEPTMHMM2_ENV_VAR, str(prefix))
     return prefix
 
 
@@ -395,10 +488,13 @@ def test_a_complete_native_install_passes_and_is_checked_member_by_member(monkey
     checks = check_interproscan(applications=NATIVE_APPS)
     assert all(not problems for problems in checks.values()), checks
     assert checks["interproscan_containers"] == [] and checks["interproscan_engine_memory"] == []
-    health = check_interproscan_health(deeptmhmm2=False)
+    health = check_interproscan_health()
     assert health["ready"] is True, health["errors"]
-    assert health["execution"] == "native" and DEEPTMHMM2 not in health["applications"] and health["assets"]["interproscan_native"] is True
-    assert any("DeepTMHMM2" in note and "T657" in note for note in health["notes"])
+    assert health["execution"] == "native" and DEEPTMHMM2 in health["applications"] and health["assets"]["interproscan_native"] is True
+    assert not any("DeepTMHMM2" in note for note in health["notes"])  # a native install holds it now (card T657)
+    # the run T655 asks for (DeepTMHMM2 off) is checked without its runtime
+    without = check_interproscan_health(deeptmhmm2=False)
+    assert without["ready"] is True and DEEPTMHMM2 not in without["applications"]
     # only the tools of the members asked for are looked at: a run of Pfam needs HMMER, groovy, java and procps and nothing else
     wanted = {tool.name for tool in native.needed_tools(["Pfam"])}
     assert wanted == {"HMMER", "OpenJDK", "Apache Groovy", "procps"}
@@ -407,22 +503,34 @@ def test_a_complete_native_install_passes_and_is_checked_member_by_member(monkey
     assert any("ncoils" in problem for problem in check_interproscan(applications=["COILS"])["interproscan_native"])
 
 
-def test_a_run_that_asks_for_deeptmhmm2_on_a_native_install_is_refused_naming_the_switch_and_the_card(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_a_run_that_asks_for_deeptmhmm2_needs_its_runtime_and_a_run_without_it_does_not(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     install = _ips(tmp_path)
     monkeypatch.setenv(native.NATIVE_ENV_VAR, str(_native_env(tmp_path, monkeypatch)))
     monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
     monkeypatch.setattr(interproscan, "nextflow_problem", lambda: None)
-    refused = check_interproscan()["interproscan_native"]
-    assert len(refused) == 1 and refused[0].startswith("DeepTMHMM2: not installed natively (card T657)")
-    for words in ("--no-deeptmhmm2", "bgc_annotate.deeptmhmm2.enabled: false", "deeptmhmm2: false", "--applications"):
-        assert words in refused[0]
-    with pytest.raises(RuntimeError, match=r"InterProScan failed pre-flight verification[\s\S]*DeepTMHMM2: not installed natively"):
+    assert check_interproscan()["interproscan_native"] == []
+    assert interproscan.prepare_interproscan(None, ["Pfam", "DeepTMHMM2"], install_dir=install) == ["Pfam", "DeepTMHMM2"]
+    # without the variable (an install made before card T657, or a shell activated before setup stored it) the pre-flight names the remedy
+    monkeypatch.delenv(native.DEEPTMHMM2_ENV_VAR)
+    (refused,) = check_interproscan()["interproscan_native"]
+    assert native.DEEPTMHMM2_ENV_VAR in refused and native.DEEPTMHMM2_ENV_NAME in refused and "funsuite setup --tools interproscan" in refused
+    assert "--no-deeptmhmm2" in refused  # the way out stays in the message
+    with pytest.raises(RuntimeError, match=r"InterProScan failed pre-flight verification[\s\S]*The DeepTMHMM2 runtime is not configured"):
         interproscan.prepare_interproscan(None, ["Pfam", "DeepTMHMM2"], install_dir=install)
-    assert interproscan.prepare_interproscan(None, ["Pfam"], install_dir=install) == ["Pfam"]
-    # the run T655 asks for (DeepTMHMM2 off) is the full native set
+    # the run T655 asks for (DeepTMHMM2 off) and a run of other members need no DeepTMHMM2 runtime
     assert check_interproscan(deeptmhmm2=False)["interproscan_native"] == []
+    assert interproscan.prepare_interproscan(None, ["Pfam"], install_dir=install) == ["Pfam"]
+
+
+def test_an_install_made_before_deeptmhmm2_had_a_runtime_is_asked_to_run_setup_again(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    install = _ips(tmp_path)
+    monkeypatch.setenv(native.NATIVE_ENV_VAR, str(_native_env(tmp_path, monkeypatch)))
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    record = json.loads((install / "funsuite_install.json").read_text(encoding="utf-8"))
+    record["applications"] = NATIVE_APPS_WITHOUT_DEEPTMHMM2  # what T656's setup wrote
+    (install / "funsuite_install.json").write_text(json.dumps(record), encoding="utf-8")
+    (problem,) = [p for p in interproscan_install_problems(install) if "records the applications" in p]
+    assert "DeepTMHMM2" in problem and "funsuite_install.json" in problem
 
 
 def test_the_pre_flight_names_what_is_missing_wrong_or_changed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, _probes: dict[str, str]) -> None:
@@ -513,9 +621,14 @@ def test_setup_records_a_native_install_and_a_plain_setup_leaves_it_alone(monkey
     assert interproscan.bootstrap_interproscan(reporter, engine_choice="native") == install.resolve() or True
     record = interproscan.interproscan_install_record(install)
     assert record["execution"] == "native" and record["container_engine"] is None and record["images"] == []
-    assert record["applications"] == NATIVE_APPS and DEEPTMHMM2 not in record["applications"]
+    assert record["applications"] == NATIVE_APPS and DEEPTMHMM2 in record["applications"]
     assert record["native"]["environment"] == str((tmp_path / "native-env").resolve()) and record["native"]["table_version"] == native.NATIVE_TABLE_VERSION
-    assert record["native"]["not_installed"] == native.NOT_INSTALLED_NATIVELY and record["native"]["tools"]["HMMER"]["found"] == "3.3"
+    assert record["native"]["not_installed"] == {} and record["native"]["tools"]["HMMER"]["found"] == "3.3"
+    # DeepTMHMM2's runtime (card T657): its environment, the commit and the version each package states
+    dtm2 = record["native"]["deeptmhmm2"]
+    assert dtm2["environment"] == str((tmp_path / "deeptmhmm2-env").resolve()) and dtm2["environment_name"] == native.DEEPTMHMM2_ENV_NAME
+    assert dtm2["commit"] == native.DEEPTMHMM2_COMMIT and dtm2["repository"] == "fteufel/DeepTMHMM2" and dtm2["dockerfile"] == "modules/deeptmhmm2/Dockerfile"
+    assert dtm2["packages"]["torch"] == {"version": "2.10.0", "found": "2.10.0"} and set(dtm2["packages"]) == set(native.DEEPTMHMM2_PACKAGES)
     assert any("runs without containers" in line for line in lines)
     assert interproscan_install_problems(install, deep=False) == []
     # a plain setup finds it complete and touches nothing (no environment is rebuilt, nothing is pulled)
@@ -591,13 +704,258 @@ def test_a_native_run_starts_the_same_pipeline_with_no_profile_and_records_that_
 
 
 # ------------------------------------------------------------------------------------------
+# DeepTMHMM2 without containers (card T657)
+# ------------------------------------------------------------------------------------------
+
+
+def _dtm2_launcher(prefix: Path) -> Path:
+    """The ``dtm2`` launcher the post-deploy script writes, installed in ``prefix`` beside a stand-in python that prints what it was started with."""
+    script = DTM2_POST_DEPLOY.read_text(encoding="utf-8")
+    launcher = re.search(r"cat > \"\$prefix/bin/dtm2\" <<'LAUNCHER'\n(.*?)\nLAUNCHER\n", script, re.DOTALL).group(1)
+    (prefix / "bin").mkdir(parents=True, exist_ok=True)
+    (prefix / "bin" / "dtm2").write_text(launcher + "\n", encoding="utf-8")
+    (prefix / "bin" / "dtm2").chmod(0o755)
+    executable(
+        prefix / "bin" / "python",
+        'echo "MODE:$1 $2"; echo "TORCH_HOME=$TORCH_HOME"; echo "THREADS=${OMP_NUM_THREADS-unset}/${MKL_NUM_THREADS-unset}/${OPENBLAS_NUM_THREADS-unset}"; '
+        'shift 3; for a in "$@"; do echo "arg:$a"; done\n',
+    )
+    return prefix / "bin" / "dtm2"
+
+
+def _run_launcher(dtm2: Path, *args: str, env: dict[str, str] | None = None) -> list[str]:
+    run = subprocess.run([str(dtm2), *args], env={"PATH": "/usr/bin:/bin", **(env or {})}, capture_output=True, text=True, check=True)
+    return run.stdout.splitlines()
+
+
+def test_the_dtm2_launcher_maps_the_images_model_dir_to_the_installed_checkpoints_and_bounds_the_threads(tmp_path: Path) -> None:
+    prefix = tmp_path / "env"
+    dtm2 = _dtm2_launcher(prefix)
+    real = prefix.resolve()
+    # how modules/deeptmhmm2/main.nf starts it (RUN_DEEPTMHMM2_CPU, 6.0.3.0)
+    lines = _run_launcher(dtm2, "--model-dir", native.CONTAINER_MODEL_DIR, "--device", "cpu", "--threads", "3", "--simplify-io", "in put.fa", "outdir")
+    assert lines[0] == "MODE:-I -c"  # the environment's interpreter in isolated mode, running the package's entry point
+    assert lines[1] == f"TORCH_HOME={real}/opt/torch"  # ESM-2 650M is read from the environment: nothing is downloaded
+    assert lines[2] == "THREADS=3/3/3"  # a task given 3 threads uses 3 on a shared host
+    assert lines[3:] == ["arg:--model-dir", f"arg:{real}/opt/deeptmhmm2", "arg:--device", "arg:cpu", "arg:--threads", "arg:3", "arg:--simplify-io", "arg:in put.fa", "arg:outdir"]
+    # a thread pool the caller bounded stays as it was; no --threads sets none; another --model-dir is left alone
+    assert _run_launcher(dtm2, "--threads", "5", env={"OMP_NUM_THREADS": "2"})[2] == "THREADS=2/5/5"
+    lines = _run_launcher(dtm2, "--model-dir", "/elsewhere", "in.fa", "out")
+    assert lines[2] == "THREADS=unset/unset/unset" and lines[3:] == ["arg:--model-dir", "arg:/elsewhere", "arg:in.fa", "arg:out"]
+    # the entry point it starts is the console script's (deeptmhmm2_predictor.main:main), under the name `dtm2`
+    script = DTM2_POST_DEPLOY.read_text(encoding="utf-8")
+    assert "from deeptmhmm2_predictor.main import main" in script and 'sys.argv[0] = "dtm2"' in script and "python\" -I -c" in script
+
+
+def test_the_deeptmhmm2_runtime_is_checked_package_by_package_file_by_file_and_by_running_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, _probes: dict[str, str]
+) -> None:
+    monkeypatch.delenv(native.DEEPTMHMM2_ENV_VAR, raising=False)
+    (unset,) = native.deeptmhmm2_env_problems()
+    assert native.DEEPTMHMM2_ENV_VAR in unset and native.DEEPTMHMM2_ENV_NAME in unset and "funsuite setup --tools interproscan" in unset
+    prefix = _deeptmhmm2_env(tmp_path, monkeypatch)
+    assert native.deeptmhmm2_env_problems() == [] and native.deeptmhmm2_env_problems(deep=True) == []
+    # a variable that names a directory with no python
+    (prefix / "bin" / "python").unlink()
+    (nopython,) = native.deeptmhmm2_env_problems()
+    assert "has no python" in nopython
+    executable(prefix / "bin" / "python", "exit 0\n")
+    # a package of another version than the image's, and the package's own exact requirements
+    versions = dict(native.DEEPTMHMM2_PACKAGES)
+    versions["torch"] = "2.9.0"
+    monkeypatch.setattr(native, "distribution_version", lambda python, name: versions.get(name))
+    (wrong,) = native.deeptmhmm2_env_problems()
+    assert "torch in" in wrong and "is 2.9.0, not 2.10.0" in wrong and "modules/deeptmhmm2/Dockerfile" in wrong
+    versions["torch"] = native.DEEPTMHMM2_PACKAGES["torch"]
+    monkeypatch.setattr(native, "unmet_requirements", lambda python, distribution: ["biopython==1.86 (installed 1.87)"])
+    (unmet,) = native.deeptmhmm2_env_problems()
+    assert "deeptmhmm2_predictor" in unmet and "biopython==1.86 (installed 1.87)" in unmet
+    monkeypatch.setattr(native, "unmet_requirements", lambda python, distribution: [])
+    # a checkpoint of another size; another content of the pinned size only setup and --check-only (deep) see
+    ckpt = prefix / "opt" / "deeptmhmm2" / "topology_2.ckpt"
+    original = ckpt.read_bytes()
+    ckpt.write_bytes(b"short")
+    assert any("topology_2.ckpt" in p and "5 bytes" in p for p in native.deeptmhmm2_env_problems())
+    ckpt.write_bytes(b"x" * len(original))
+    assert native.deeptmhmm2_env_problems() == []
+    assert any("does not have the pinned sha256" in p and "topology_2.ckpt" in p for p in native.deeptmhmm2_env_problems(deep=True))
+    ckpt.write_bytes(original)
+    esm = prefix / "opt" / "torch" / "hub" / "checkpoints" / "esm2_t33_650M_UR50D.pt"
+    esm.unlink()
+    assert any("esm2_t33_650M_UR50D.pt not found" in p for p in native.deeptmhmm2_env_problems())
+    esm.write_bytes(b"stand-in of " + b"opt/torch/hub/checkpoints/esm2_t33_650M_UR50D.pt")
+    assert native.deeptmhmm2_env_problems() == []
+    # the console script pip writes is not the launcher: the module script's --model-dir /opt/deeptmhmm2 would not exist
+    executable(prefix / "bin" / "dtm2", "exit 0\n")
+    (upstream,) = native.deeptmhmm2_env_problems()
+    assert "is not the FunSuite launcher" in upstream and native.CONTAINER_MODEL_DIR in upstream
+    (prefix / "bin" / "dtm2").unlink()
+    (missing,) = native.deeptmhmm2_env_problems()
+    assert "dtm2" in missing and "not found or not executable" in missing
+
+
+def test_the_dtm2_help_probe_runs_the_launcher_and_names_why_it_failed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    prefix = tmp_path / "deeptmhmm2-env"
+    executable(prefix / "bin" / "dtm2", f"# {native.DEEPTMHMM2_LAUNCHER_MARKER}\necho 'usage: dtm2 [-h] fasta output_dir'; echo 'DeepTMHMM 2 Prediction Tool'\n")
+    assert _REAL_DTM2_HELP(prefix / "bin") is None
+    executable(prefix / "bin" / "dtm2", "echo \"ModuleNotFoundError: No module named 'esm'\" >&2; exit 1\n")
+    problem = _REAL_DTM2_HELP(prefix / "bin")
+    assert "`dtm2 --help` failed" in problem and "exit status 1" in problem and "No module named 'esm'" in problem
+    executable(prefix / "bin" / "dtm2", "echo something else\n")
+    assert "`dtm2 --help` failed" in _REAL_DTM2_HELP(prefix / "bin")
+    # the probe is part of the environment check, after the cheap checks pass
+    monkeypatch.setattr(native, "_dtm2_help_problem", lambda bin_dir: "`dtm2 --help` failed in x (exit status 1): boom")
+    _deeptmhmm2_env(tmp_path / "second", monkeypatch)
+    (probe,) = native.deeptmhmm2_env_problems()
+    assert "boom" in probe and native.DEEPTMHMM2_ENV_VAR in probe
+
+
+def test_deeptmhmm2_processes_get_their_runtime_through_the_run_config_and_no_other_process_does(tmp_path: Path) -> None:
+    text = run_config_text(native.ENGINE_NATIVE, tmp_path / "t", None, {"RUN_DEEPTMHMM2_CPU": 2}, None, "/envs/dtm2/bin")
+    assert "withName: 'RUN_DEEPTMHMM2_.*' { beforeScript = 'export PATH=/envs/dtm2/bin:$PATH' }" in text
+    assert "withName: 'RUN_DEEPTMHMM2_CPU' { cpus = 2 }" in text and "RUN_SIGNALP" not in text
+    # the names the pipeline gives them (modules/deeptmhmm2/main.nf)
+    for name in ("RUN_DEEPTMHMM2_CPU", "RUN_DEEPTMHMM2_GPU"):
+        assert re.fullmatch(native.DEEPTMHMM2_PROCESSES, name)
+    for name in ("PARSE_DEEPTMHMM2", "RUN_SIGNALP_CPU_EUK", "RUN_DEEPTMHMM_CPU", "RUN_MOBIDBLITE"):
+        assert not re.fullmatch(native.DEEPTMHMM2_PROCESSES, name)
+    # with both licensed-style runtimes in one run each process still gets only its own, in one `process` block
+    both = native.native_config_text("/envs/signalp/bin", "/envs/dtm2/bin")
+    assert both.count("process {") == 1 and "RUN_SIGNALP_.*" in both and "RUN_DEEPTMHMM2_.*" in both
+    assert native.native_config_text(None, None) == "" and "RUN_SIGNALP" not in native.native_config_text(None, "/envs/dtm2/bin")
+    assert "beforeScript" not in run_config_text(native.ENGINE_NATIVE, tmp_path / "t", None)  # no DeepTMHMM2 in the run
+    assert "beforeScript" not in run_config_text("docker", tmp_path / "t", 8192, deeptmhmm2_bin="/envs/dtm2/bin")  # a container run never has it
+
+
+# ------------------------------------------------------------------------------------------
+# The memory of the host
+# ------------------------------------------------------------------------------------------
+
+
+def _proc(tmp_path: Path, mem_kb: int | None, cgroup: str | None) -> tuple[Path, Path]:
+    proc, cgroup_root = tmp_path / "proc", tmp_path / "cgroup"
+    (proc / "self").mkdir(parents=True)
+    if mem_kb is not None:
+        (proc / "meminfo").write_text(f"MemTotal:       {mem_kb} kB\nMemFree:        1 kB\n", encoding="utf-8")
+    if cgroup is not None:
+        (proc / "self" / "cgroup").write_text(cgroup, encoding="utf-8")
+    cgroup_root.mkdir()
+    return proc, cgroup_root
+
+
+def test_the_host_memory_is_the_smaller_of_the_machine_s_and_the_lowest_cgroup_limit(tmp_path: Path) -> None:
+    gib = 1024**3
+    proc, root = _proc(tmp_path, 503 * 1024 * 1024, "0::/user.slice/user-1000.slice/session-3.scope\n")
+    assert native.host_memory(proc, root) == (503 * gib, "MemTotal of /proc/meminfo")  # no cgroup file: the machine's memory
+    # cgroup v2: a limit on an ancestor (systemd's MemoryMax on the user slice) counts; "max" is no limit
+    (root / "user.slice" / "user-1000.slice" / "session-3.scope").mkdir(parents=True)
+    (root / "memory.max").write_text("max\n", encoding="utf-8")
+    (root / "user.slice" / "memory.max").write_text("max\n", encoding="utf-8")
+    (root / "user.slice" / "user-1000.slice" / "memory.max").write_text(f"{64 * gib}\n", encoding="utf-8")
+    (root / "user.slice" / "user-1000.slice" / "session-3.scope" / "memory.max").write_text("max\n", encoding="utf-8")
+    value, source = native.host_memory(proc, root)
+    assert value == 64 * gib and "user-1000.slice/memory.max" in source and source.startswith("cgroup limit")
+    # a limit above the machine's memory changes nothing
+    (root / "user.slice" / "user-1000.slice" / "memory.max").write_text(f"{900 * gib}\n", encoding="utf-8")
+    assert native.host_memory(proc, root) == (503 * gib, "MemTotal of /proc/meminfo")
+    # cgroup v1: the memory controller's limit; 2^63 - 4096 is its "no limit"
+    proc1, root1 = _proc(tmp_path / "v1", 32 * 1024 * 1024, "4:memory:/docker/abc\n3:cpu,cpuacct:/docker/abc\n")
+    (root1 / "memory" / "docker" / "abc").mkdir(parents=True)
+    (root1 / "memory" / "memory.limit_in_bytes").write_text("9223372036854771712\n", encoding="utf-8")
+    (root1 / "memory" / "docker" / "abc" / "memory.limit_in_bytes").write_text(f"{8 * gib}\n", encoding="utf-8")
+    assert native.host_memory(proc1, root1)[0] == 8 * gib
+    # not Linux, or unreadable: not reported, never a guess
+    assert native.host_memory(tmp_path / "nowhere", root) is None
+    proc2, root2 = _proc(tmp_path / "bad", None, "0::/\n")
+    assert native.host_memory(proc2, root2) is None
+    (proc2 / "meminfo").write_text("garbage\n", encoding="utf-8")
+    assert native.host_memory(proc2, root2) is None
+
+
+def test_a_native_run_with_deeptmhmm2_is_refused_on_a_host_that_cannot_hold_its_measured_peak(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    gib = 1024**3
+    need = interproscan.deeptmhmm2_min_engine_memory_mb()
+    assert need == 7680
+    assert interproscan.native_memory_problem(["Pfam", "DeepTMHMM2"], (64 * gib, "MemTotal of /proc/meminfo")) is None
+    assert interproscan.native_memory_problem(["Pfam", "DeepTMHMM2"], (need * 1024 * 1024, "x")) is None  # at the floor
+    refused = interproscan.native_memory_problem(["Pfam", "DeepTMHMM2"], (4 * gib, "cgroup limit /sys/fs/cgroup/memory.max"))
+    assert "4096 MiB" in refused and "cgroup limit /sys/fs/cgroup/memory.max" in refused and "7680 MiB" in refused and "7.4 GB" in refused
+    assert "--no-deeptmhmm2" in refused and "mem_high" in refused
+    # a run without DeepTMHMM2 and a host that reports nothing are not judged
+    assert interproscan.native_memory_problem(["Pfam"], (gib, "x")) is None
+    monkeypatch.setattr(interproscan, "host_memory", lambda *a, **k: None)
+    assert interproscan.native_memory_problem(["DeepTMHMM2"]) is None
+    # the pre-flight of a native install reads it (as it reads the engine's for a container install)
+    install = _ips(tmp_path)
+    monkeypatch.setenv(native.NATIVE_ENV_VAR, str(_native_env(tmp_path, monkeypatch)))
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    monkeypatch.setattr(interproscan, "nextflow_problem", lambda: None)
+    assert check_interproscan()["interproscan_engine_memory"] == []
+    monkeypatch.setattr(interproscan, "host_memory", lambda *a, **k: (3 * gib, "MemTotal of /proc/meminfo"))
+    (memory,) = check_interproscan()["interproscan_engine_memory"]
+    assert "3072 MiB" in memory
+    assert check_interproscan(deeptmhmm2=False)["interproscan_engine_memory"] == []  # T655: the run without DeepTMHMM2 asks for nothing
+    health = check_interproscan_health()
+    assert health["ready"] is False and health["assets"]["interproscan_engine_memory"] is False and any("3072 MiB" in e for e in health["errors"])
+    assert check_interproscan_health(deeptmhmm2=False)["ready"] is True
+
+
+def test_a_native_run_with_deeptmhmm2_gives_its_processes_the_runtime_and_records_the_memory_it_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    install = _ips(tmp_path)
+    prefix = _native_env(tmp_path, monkeypatch)
+    nextflow = _fake_recording_nextflow(tmp_path)
+    monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
+    monkeypatch.setenv(native.NATIVE_ENV_VAR, str(prefix))
+    monkeypatch.setenv("FUNSUITE_SMIPS_ENV", str(nextflow.parent.parent))
+    gib = 1024**3
+    monkeypatch.setattr(interproscan, "host_memory", lambda *a, **k: (6 * gib, "cgroup limit /sys/fs/cgroup/memory.max"))
+    # 6 GiB is under the floor: the pre-flight refuses the run before anything starts
+    with pytest.raises(RuntimeError, match=r"This host can use 6144 MiB .*a run with DeepTMHMM2 needs"):
+        interproscan.prepare_interproscan(None, ["Pfam", "DeepTMHMM2"], install_dir=install)
+    monkeypatch.setattr(interproscan, "host_memory", lambda *a, **k: (16 * gib, "MemTotal of /proc/meminfo"))
+    apps = interproscan.prepare_interproscan(None, ["Pfam", "DeepTMHMM2"], install_dir=install)
+    out = tmp_path / "chunk"
+    lines: list[str] = []
+    record = interproscan.run_interproscan_on_proteins(
+        [SmipsProtein("G1", "MKSA")],
+        out,
+        sample="S1",
+        parameters=interproscan.run_parameters(apps, cpus=4),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="1 protein",
+        progress=lines.append,
+    )
+    config = (out / interproscan.RUN_CONFIG).read_text(encoding="utf-8")
+    dtm2_bin = (tmp_path / "deeptmhmm2-env").resolve() / "bin"
+    assert f"withName: 'RUN_DEEPTMHMM2_.*' {{ beforeScript = 'export PATH={dtm2_bin}:$PATH' }}" in config
+    assert "RUN_SIGNALP" not in config and "withName: 'RUN_DEEPTMHMM2_CPU' { cpus = 2 }" in config  # T591's threads for the process
+    assert "executor {" in config and "memory = '16384 MB'" in config  # the host's memory is the executor's budget, as a container engine's is
+    scheduling = record["scheduling"]
+    assert scheduling["engine_memory_bytes"] == 16 * gib and scheduling["executor_memory_mb"] == 16384 and scheduling["executor_memory_floored"] is False
+    assert scheduling["engine_memory_required_mb"] == 7680 and scheduling["memory_source"] == "MemTotal of /proc/meminfo"
+    assert scheduling["container_network"] is None and scheduling["emulated"] is False
+    assert "16384 MiB of memory (MemTotal of /proc/meminfo)" in " ".join(lines)
+    assert record["members"]["deep_learning"] == ["DeepTMHMM2"]
+    # a run without DeepTMHMM2 has no such selector, and a container run records no memory source
+    apps = interproscan.prepare_interproscan(None, ["Pfam"], install_dir=install)
+    interproscan.run_interproscan_on_proteins(
+        [SmipsProtein("G1", "MKSA")], tmp_path / "chunk2", sample="S1", parameters=interproscan.run_parameters(apps, cpus=4),
+        limit=TimeLimit.start("bgc_annotate", None), input_label="1 protein",
+    )
+    assert "beforeScript" not in (tmp_path / "chunk2" / interproscan.RUN_CONFIG).read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------------------------------
 # Setup's own verification, and the documents
 # ------------------------------------------------------------------------------------------
 
 
-def test_setup_verifies_a_native_install_as_the_run_without_deeptmhmm2_and_a_container_install_as_before(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_setup_verifies_the_whole_set_of_a_native_install_and_of_a_container_install(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from funsuite_bgc_np import setup_tools
 
     calls: list[dict] = []
@@ -612,11 +970,16 @@ def test_setup_verifies_a_native_install_as_the_run_without_deeptmhmm2_and_a_con
     monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
     step = setup_tools.SETUP_STEP_BY_TOOL["interproscan"]
     assert setup_tools.verify_tool(step)["ready"] is True
-    assert calls == [{"tool": "interproscan", "deeptmhmm2": False}]  # a native install has no DeepTMHMM2: that is what setup verifies
+    assert calls == [{"tool": "interproscan"}]  # a native install holds DeepTMHMM2 since card T657: setup verifies the full set, as for containers
     calls.clear()
     (install / "funsuite_install.json").write_text(json.dumps(install_record(DEFAULT_APPLICATIONS)), encoding="utf-8")
     assert setup_tools.verify_tool(step)["ready"] is True
     assert calls == [{"tool": "interproscan"}]  # a container install: the full set, as before
+    # the third helper environment is created for every native install, next to the other two
+    assert "interproscan_deeptmhmm2" in step.helpers and set(step.helpers) >= {"smips", "interproscan_native"}
+    spec = setup_tools.TOOL_ENVS["interproscan_deeptmhmm2"]
+    assert spec.native_only and not spec.licensed and spec.variable == native.DEEPTMHMM2_ENV_VAR and spec.name == native.DEEPTMHMM2_ENV_NAME
+    assert spec.file == native.DEEPTMHMM2_ENV_FILE and spec.post_deploy is not None and spec.post_deploy.name == "interproscan_deeptmhmm2.post-deploy.sh"
 
 
 def test_the_native_sha256_check_is_part_of_setup_and_check_only() -> None:
@@ -628,7 +991,7 @@ def test_the_native_sha256_check_is_part_of_setup_and_check_only() -> None:
 def test_the_variables_have_their_rows_in_the_readme_and_claude_md() -> None:
     for document in ("README.md", "CLAUDE.md"):
         text = (REPO_ROOT / document).read_text(encoding="utf-8")
-        for variable in (native.NATIVE_ENV_VAR, native.SIGNALP_ENV_VAR, native.LIB_VARIABLE):
+        for variable in (native.NATIVE_ENV_VAR, native.SIGNALP_ENV_VAR, native.DEEPTMHMM2_ENV_VAR, native.LIB_VARIABLE):
             assert variable in text, (document, variable)
     third_party = (REPO_ROOT / "docs" / "third_party_licenses.md").read_text(encoding="utf-8")
     assert "3.4.2" in third_party and "EPA-ng" in third_party and "IUPred" in third_party

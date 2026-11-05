@@ -3142,7 +3142,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
     # T273: the MEROPS release, the pinned library and the DIAMOND options of every search
     assert record["bgc_annotate"]["merops"]["release"] == "12.5" and record["bgc_annotate"]["merops"]["library"] == "meropsscan.lib"
     # T274: the date of the pinned TCDB snapshot and its FASTA
-    assert record["bgc_annotate"]["tcdb"]["snapshot_date"] == "2026-10-22" and record["bgc_annotate"]["tcdb"]["fasta"] == "https://www.tcdb.org/public/tcdb"
+    assert record["bgc_annotate"]["tcdb"]["snapshot_date"] == "2026-11-04" and record["bgc_annotate"]["tcdb"]["fasta"] == "https://www.tcdb.org/public/tcdb"
 
 
 def test_chemical_classification_waits_for_bgc_annotate_then_the_join_runs_then_steps_4_and_5_start(worker, monkeypatch):
@@ -3489,9 +3489,9 @@ def test_a_job_whose_annotators_are_not_installed_fails_at_the_preflight_before_
 
 
 @pytest.mark.parametrize("installed", [False, True])
-def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_absent_otherwise(worker, monkeypatch, installed):
-    """T275: an annotator's optional licensed tool (DeepLoc 2.1 of localization) is not verified when the user has not
-    installed it, and the job's log says "not installed (licensed, optional)"; installed, it is verified with the others."""
+def test_a_licensed_tool_of_an_annotator_is_verified_when_chosen_and_said_not_chosen_otherwise(worker, monkeypatch, installed):
+    """T275, T668: an annotator's optional licensed tool (DeepLoc 2.1 of localization) is not verified when the user did not
+    choose it at setup, and the job's log says "not chosen at setup"; chosen, it is verified with the others."""
     from funsuite_bgc_np.bgc_annotate import ANNOTATORS, Annotator
     from funsuite_bgc_np.bgc_annotate import annotator as annotator_module
 
@@ -3517,10 +3517,10 @@ def test_a_licensed_tool_of_an_annotator_is_verified_when_installed_and_said_abs
     monkeypatch.setattr(pipeline_runner, "_preflight", preflight)
     monkeypatch.setattr(AntiSMASHTool, "run", lambda self, *a, **k: None)
     if installed:
-        monkeypatch.setattr(annotator_module, "is_optional_absence", lambda tool: False)
+        monkeypatch.setattr(annotator_module, "is_requested", lambda tool: True)
     run, _results = worker
     job = run()
-    absent = "Pre-flight verification (Step 2/5): deeploc2: not installed (licensed, optional)"
+    absent = "Pre-flight verification (Step 2/5): deeploc2: not chosen at setup"
     assert job.status == "failed" and "chamois" in job.error_message  # the stand-in's required tool stops the job
     if installed:
         assert verified == [["chamois", "deeploc2"]] and not any(absent in line for line in job.logs)
@@ -3724,7 +3724,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
     # T274: the date of the pinned TCDB snapshot, its FASTA and the DIAMOND options of every search, copied from the table;
     # the identity and coverages of each TC level are the tcdb_* thresholds
     assert record["tcdb"] == {
-        "snapshot_date": "2026-10-22",
+        "snapshot_date": "2026-11-04",
         "fasta": "https://www.tcdb.org/public/tcdb",
         "fasta_sha256": "b0c74f910da3ab4b80180561ef6878ea471dbd4afcb497c1d6fe24dd0b30b360",
         "options": TOOL_DEFAULTS["tcdb"],

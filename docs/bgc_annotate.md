@@ -392,7 +392,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `peptidase_family` | T273 | sequence_similarity | MEROPS 12.5: DIAMOND's best hit to a peptidase or inhibitor unit (§20); a best hit that is a non-peptidase homologue (identifier `X.9nn`) is labelled so and hinted E4 (T477, §20.9) |
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
-| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user's licensed archive is installed, decision 39). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
+| `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, chosen and installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293 and T668), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user chose it at setup and installed their licensed archive, decisions 39 and 77, T668). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8) |
 | `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
@@ -1151,7 +1151,7 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `kofamscan` | T492 | KEGG orthologs under KO-specific adaptive thresholds with KofamScan 1.3.0 and the KOfam profile HMMs of release 2026-09-01 (28,000 profiles) on the BGC proteins: a `kegg_ko` row (E3) for each KO whose hit reaches the KO's own score threshold, and a `kegg_ko_candidate` row (E4, informs no level) for every other hit, the support the KO corroboration of T493 reads (decision 58, §27; setup tool `kofamscan`; the KOfam files are KEGG data, §9) |
 | `dbcan` | T272 | CAZymes with run_dbcan 5.2.9 and its pinned dbCAN databases (`db_v5-2-9_5-5-2026`) on the BGC proteins: a CAZy family when at least two of its three methods (CAZy DIAMOND, dbCAN HMM, dbCAN-sub HMM) name it, the dbCAN-sub subfamilies of such a family with their substrates, and a candidate (E4) for each family the dbCAN HMM or dbCAN-sub alone names, dbCAN's vote in the CAZy consensus (T399, §19.5; setup tool `dbcan`) |
 | `merops` | T273 | peptidase families with DIAMOND against the peptidase and inhibitor units of MEROPS 12.5 (`meropsscan.lib`) on the BGC proteins: one family per protein from its best hit, with its clan, catalytic type, inhibitor flag and second-best target (§20; setup tool `merops`) |
-| `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned in the snapshot of 2026-10-22 (TCDB has no numbered release; T428 renewed the substrate table of the 2026-10-21 pins) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.20, query coverage >= 0.40, target coverage >= 0.40: calibrated by T538; or, at identity >= 0.30, whatever its coverages: T539's waiver), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
+| `tcdb` | T274 | transporter classes with DIAMOND against the TCDB proteins as pinned in the snapshot of 2026-11-04 (TCDB has no numbered release; T665 re-pinned the three generated tables, the FASTA being the same bytes as in 2026-10-21) on the BGC proteins: from each protein's best hit, its TC family (identity >= 0.20, query coverage >= 0.40, target coverage >= 0.40: calibrated by T538; or, at identity >= 0.30, whatever its coverages: T539's waiver), subfamily (identity >= 0.40, both coverages >= 0.70) and system's substrates (identity >= 0.60, both coverages >= 0.80), the class, subclass and family names from TCDB's own tables (§21; setup tool `tcdb`) |
 | `localization` | T275 | signal peptide and topology from the InterProScan run (SignalP 6 fast, DeepTMHMM2, Phobius), plus PTS1/PTS2 rules, plus DeepLoc 2.1 (Fast) when the user's licensed copy is installed |
 | `transcription_factors` | T276 | TF calls from the PI's domain list |
 | `catalytic_integrity` | T277 | catalytic-site and integrity checks on HMM alignments: 12 cited residue rules on `hmmalign` alignments of the Pfam domains of `interproscan_ingest`'s run, one integrity label per domain (§16; setup tool `catalytic_integrity`: the rules' Pfam models from the InterProScan install) |
@@ -1161,10 +1161,13 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 | `p450` | T278 | the P450s of `interproscan_ingest`'s run: their PANTHER family (and subfamily, when InterProScan's TreeGrafter assigns one: since T343 setup installs upstream's fixed script), project groups by MMseqs2 at 40 % and 55 % identity with stable ids, the CYP51/CYP61 housekeeping classes and the secondary-metabolism side of the split from the rows of `reference_homology` and `eggnog_mapper`, P450-reductase fusions (§22; setup tool `mmseqs2`) |
 | `annotation_reconcile` | T279 | §6, §23: one role, level and summary per gene and per BGC, from the rows of the annotators that finished; it runs last in every run, is never listed in `--annotators` / `tools.bgc_annotate`, runs no tool and records its own tool run |
 
-**Licensed tools** (decisions 39 and 40): SignalP 6 (fast) and DeepLoc 2.1 are installed only from the user's own copies
-(`funsuite setup --tools signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>`, T293) and
-run only when installed; without them the pre-flight reports "not installed (licensed, optional)" and `localization` records
-no row from them. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
+**Licensed tools** (decisions 39, 40, 77 and 78): SignalP 6 (fast), DeepLoc 2.1 and Phobius 1.01 are the user's choice at `funsuite setup`
+(T668: setup asks which to use, or `--licensed signalp6,deeploc2,phobius|all|none`, and requires the files of each one chosen) and are installed
+only from the user's own copies (`funsuite setup --tools signalp6,deeploc2 --licensed-package signalp6=<dir> --licensed-package deeploc2=<dir>`, T293).
+They run only when chosen: a chosen tool is verified by the pre-flight and must work (`annotator_tools`; a chosen tool whose copy is missing or
+broken stops the run, naming `funsuite setup`); one the user did not choose is "not chosen at setup" in the pre-flight and in the tool run of
+the annotator (`not_requested`, never "not installed"), and `localization` records no row from it. An installation made before T668 has no recorded
+choice: an installed copy counts as chosen until the user answers at the next `funsuite setup`. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
 its own environment `funsuite-deeploc2`: `localization` runs it on the BGC genes in Step 2 (T275, §14; `funsuite deeploc2`
 runs it alone). DeepTMHMM2 replaces DeepTMHMM
 1.0: InterProScan 6.0.3.0 runs it from its own image `interpro/deeptmhmm2:0.1.0-ffccb76` (weights inside), so it needs no
@@ -1216,13 +1219,13 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | KofamScan 1.3.0 and the KOfam profile HMMs and KO list | T492 | primary for the KEGG orthologs of enzymes with a KOfam profile (27,930 profiles, taxon-agnostic; the thresholds are KOfam's own, derived per profile from its F-measure): `kegg_ko` E3, a hit below its threshold E4 and informing nothing (§27) | KofamScan **MIT** (verified by T492 on 2026-10-28: `LICENSE.txt` of tag `v1.3.0`, GitHub API `mit`). The KOfam files: **KEGG data, copyrighted by Kanehisa Laboratories** (verified: the KOfam `README` of 2026-10-16 and https://www.kegg.jp/kegg/legal.html of 2024-10-01): academic users may use them freely, commercial users must obtain KEGG's authorization; the public GenomeNet directory asks for no registration. Downloaded at setup with the notice printed, never redistributed (the fixture holds no KEGG data), flagged for decision 13's review; the user decided (decision 61, card T500, option A) that it stays a default download with the notice, §27.6 |
 | run_dbcan and its databases | T272 | secondary: taxon-agnostic CAZy models (E3, §5); AA1/AA3/AA4/AA7 overlap SM oxidoreductases (P8, the `sm_overlap` qualifier). The newest release is v5.2.9 (2026-05-27), with its pinned database release `db_v5-2-9_5-5-2026` (dbCAN HMMdb V14, dbCAN-sub 2025, the CAZy DIAMOND database of 4,098,879 sequences, §19) | run_dbcan GPL-3.0 (verified: `LICENSE` of the tag, GitHub API `gpl-3.0`, its `pyproject.toml` classifier; its Docker image's `about.license` label says MIT, a label, not the licence). The dbCAN databases: **no licence stated** (verified by T272 on 2026-10-21: the dbCAN site's footer "Copyright 2012-now © YIN LAB, UNL. All rights reserved.", the dbCAN3 paper's data availability "All the data are free available online at https://bcb.unl.edu/dbCAN2/", the S3 release, the repository); they are built from CAZy, which states no licence either (cazy.org: "© Copyright 1998-2026" AFMB, CNRS, Aix-Marseille Université, INRAE, and a citation request on its "Citing CAZy" page). Nothing forbids downloading and using them, which run_dbcan's own `database` command exists to do; nothing grants redistribution: downloaded at setup by upstream's command, never redistributed, flagged for decision 13's review; card T338 asks the user to confirm (§19.7) |
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
-| TCDB (as served on 2026-10-21, the substrate table as served on 2026-10-22 (T428): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (family identity ≥ 0.20, query coverage ≥ 0.40 and target coverage ≥ 0.40, calibrated by T538 on held-out fungal proteins, §21 item 11; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80: the pack's, T282's to calibrate). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
+| TCDB (as served on 2026-11-04 (T665): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (family identity ≥ 0.20, query coverage ≥ 0.40 and target coverage ≥ 0.40, calibrated by T538 on held-out fungal proteins, §21 item 11; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80: the pack's, T282's to calibrate). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
 | PTS1 / PTS2 rules | T275 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH][LM]$`; PTS2 = `[RK][LVI].{5}[HQ][LAF]` wholly within the first 30 residues. **Read by T275 (2026-10-20), the patterns are not letter for letter the papers'**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so Met is the rule's extension, whose source T275 did not find; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract), the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it, Phe at the last position comes from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767), and the motif `[RK]-[LVI]-x5-[HQ][LAF]` itself is the genome screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478). Every row says whether its motif is also the classical consensus (`classical_consensus`); card T330 asks whether to keep the two extensions | FunSuite (AGPL-3.0) |
 | PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 79 InterPro entries and IPR012340, the PI's own addition; MycoCosm, 109 Pfam families; 189 accessions: 86 `dbd`, 55 `coregulator`, 48 `conditional`) | T276 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not: it is the PI's own addition, kept with source `PI` by decision 42, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
 | catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
 | P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match (measured, card T344: all six P450s of NC_007199.1, 142 of the 149 PANTHER matches of its BGC proteins, §22.11), and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
-| ExPASy ENZYME (`enzyme.dat`, `enzclass.txt`, the release of 02-Sep-2026) | T489 | reference for the EC nomenclature, not a search: it checks the EC numbers the other annotators state (§25) and gives the IUBMB accepted name of an EC; supporting only (an EC never raises a level, §5 rule 3) | CC BY 4.0 (`enzyme.get`, the header of `enzyme.dat` and the Expasy resource page, read 2026-10-28); downloaded at setup, never shipped; attribution in `NOTICE` |
+| ExPASy ENZYME (`enzyme.dat`, `enzclass.txt`, the release of 02-Sep-2026) | T489 | reference for the EC nomenclature, not a search: it checks the EC numbers the other annotators state (§25) and gives the IUBMB accepted name of an EC; supporting only (an EC never raises a level, §5 rule 3) | CC BY 4.0 (`enzyme.get`, the header of `enzyme.dat` and the Expasy resource page, read 2026-10-28 and 2026-11-04); downloaded at setup; attribution in `NOTICE` (the maintainers also prepare the two unmodified files for a Zenodo record, T495, T673) |
 | HIT-EC 2.0.0 (tag `v2.0.0`, commit `c4779b6cbd88`; the release asset `model.ckpt`) | T471 | secondary: a sequence-only EC predictor trained on UniProt, PDB and KEGG sequences, so its accuracy on a genome those hold is in-sample; E4, ML (P3), a vote in the EC consensus and nothing else (§26). Independent benchmarks find it less reliable than its paper does (EC-Bench, Davoudi et al. 2026, doi:10.1093/bioadv/vbag004; EnzymARC, Sartori et al. 2026, doi:10.64898/2026.08.21.746242) | code MIT (verified by T471 on 2026-10-28: the `LICENSE` of the tag, "Copyright (c) 2025 DataX Lab@University of Nevada, Las Vegas", the GitHub API and the repository's README; the paper's code-availability statement says MIT). The weights are the `model.ckpt` release asset of the same repository, which states no licence of its own; they are downloaded at setup, never redistributed |
 | opt-in tools T283–T291 | each card | measured by each card before it is wired | *unverified*, each card |
 
@@ -1827,7 +1830,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     launcher's availability answer carries the same check as `bgc_annotate_without_deeptmhmm2`, which the page follows while its box is
     unticked. A web job's `metadata.parameters.bgc_annotate.interproscan` lists the applications without it and gains
     `deeptmhmm2: {requested: false, reason}` (a job that leaves nothing out has no such key). The member is never left out silently: the
-    memory of the engine does not decide it (item 9), only this switch. What is lost, and that it is said, is in §14.11.
+    memory of the engine (or, on a native install, of the host: item 13) does not decide it, only this switch. What is lost, and that it is said, is in §14.11. Since T657 a native Linux install runs DeepTMHMM2 too (item 13), so the switch means the same on every platform; with T306's Phobius (the user's licensed copy) a Linux run has a transmembrane source whichever of the two the user leaves out.
 
 13. **Without containers (T656, the user's decision of 2026-11-02 for the EBC workstation: no root, no Docker access, no Podman or Apptainer, a full home disk: "no containers. interpro is linux native. just install it").**
     InterProScan 6's own documentation lists a container runtime as a requirement, so this is FunSuite's deployment, not upstream's documented one,
@@ -1837,15 +1840,16 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     of upstream's own Dockerfile (`pipeline/modules/<member>/Dockerfile` and `docker/groovy.Dockerfile` at tag 6.0.3.0):
     `src/funsuite_bgc_np/interproscan_native.py` holds the one table (`NATIVE_TOOLS`: tool, version, origin, Dockerfile, programs, the probe that states
     the version; `PINNED_FILES`, `DOWNLOADS`), and `tests/test_interproscan_native.py` keeps `workflow/envs/interproscan_native.yaml`,
-    `interproscan_signalp.yaml` and `interproscan_native.post-deploy.sh` equal to it. *Where it is installed.* On Linux x86_64 `funsuite setup` does it by default (`--interproscan-engine`, default `auto`: an
+    `interproscan_signalp.yaml`, `interproscan_deeptmhmm2.yaml` and the two post-deploy scripts equal to it. *Where it is installed.* On Linux x86_64 `funsuite setup` does it by default (`--interproscan-engine`, default `auto`: an
     existing install keeps its execution, otherwise native on Linux x86_64 and the first usable container engine elsewhere; `native`, or a container
     engine, can be chosen on Linux; `native` on any other platform is a `ValueError` that names why, so macOS keeps the container route and its install
-    record is not even rewritten). Two conda environments, created by setup's phase 1 only for a native install (`CondaEnvSpec.native_only`):
+    record is not even rewritten). Three conda environments, created by setup's phase 1 only for a native install (`CondaEnvSpec.native_only`):
     `funsuite-interproscan-native` (`FUNSUITE_INTERPROSCAN_NATIVE_ENV`: HMMER 3.3, HMMER 2.3.2 as `hmmpfam`, EPA-ng 0.3.8, BLAST+ `rpsblast` 2.15.0, pftools
     3.2.12, perl, Biopython 1.83, Python 3.12, OpenJDK 17, zip, unzip, procps; and, by the post-deploy script, each pinned by size and sha256, cath-resolve-hits
     v0.16.10, RpsbProc, fingerPRINTScan, sfld_postprocess, ncoils 2.2.1 built with its own Makefile and gcc 13, idrpred 1.0.3 and Apache Groovy 4.0.27) and,
     only when the user's licensed SignalP 6 copy is installed, `funsuite-interproscan-signalp` (`FUNSUITE_INTERPROSCAN_SIGNALP_ENV`: the pip lines of the
-    SignalP image on conda-forge's PyTorch 1.13.1, Python 3.8 because conda-forge has no PyTorch 1.13.1 for the image's 3.7). The four files upstream serves
+    SignalP image on conda-forge's PyTorch 1.13.1, Python 3.8 because conda-forge has no PyTorch 1.13.1 for the image's 3.7) and, for every native install,
+    `funsuite-interproscan-deeptmhmm2` (`FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV`, T657, below). The four files upstream serves
     unversioned (rpsbproc, fingerPRINTScan, sfld_postprocess) or as a release asset conda lacks (cath-resolve-hits; bioconda has 0.16.5) were compared byte
     for byte with the file inside the pinned image on 2026-11-02 and are the same; the programs conda installs are the Dockerfile's versions (HMMER 3.3 from
     source there, `rpsblast` 2.15.0 from NCBI's binary there). *What a launcher does.* Two executables need more than `PATH`: `groovy` (the module scripts
@@ -1855,27 +1859,59 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `rpsbproc` (NCBI's executable links `libdw.so.1` and `libgomp.so.1` and has no RPATH: a launcher gives it the environment's `lib/`); `hmmpfam` is
     bioconda's `hmmpfam2` behind a symlink, the name the SMART module starts, and its `--cpu` is the threaded build's.
     *What a run does differently* (`interproscan.build_interproscan_command(engine="native")`, `interproscan_run_environment(..., scratch=out_dir)`,
-    `run_config_text(..., signalp_bin=)`; a container run is untouched): no `-profile`; `PATH` led by the native environment's `bin/`; no `PYTHONPATH` and no
+    `run_config_text(..., signalp_bin=, deeptmhmm2_bin=)`; a container run is untouched): no `-profile`; `PATH` led by the native environment's `bin/`; no `PYTHONPATH` and no
     perl library variable of the caller's shell; `FUNSUITE_INTERPROSCAN_LIB`; Nextflow's home and temporary directory (`NXF_HOME`, `NXF_TEMP`, `TMPDIR`) and the cache
     directories the tools would put in `HOME` (`MPLCONFIGDIR`, `XDG_CACHE_HOME`) in
     `<run directory>/.funsuite_native/`, removed after the run, never in the user's `HOME` or `/tmp` (the EBC home disk is full: it is where a default
     Nextflow run keeps its home and plugin directory); the SignalP processes (`withName: 'RUN_SIGNALP_.*'`: `subworkflows/signalp` includes the module's two processes under the aliases `RUN_SIGNALP_CPU_EUK`, `RUN_SIGNALP_GPU_EUK` and the `_PROK` pair, and `withName` matches the alias) put the SignalP runtime's `bin/` first on their
-    own `PATH` through a `beforeScript` of the run's Nextflow config, so no other process sees its `python`; the executor's memory is not set (Nextflow's own
-    default, the host's), there is no `--network none` (nothing is downloaded at run time: the pipeline has no plugins, `NXF_OFFLINE` is set, and every
+    own `PATH` through a `beforeScript` of the run's Nextflow config, so no other process sees its `python`, and the DeepTMHMM2 processes
+    (`withName: 'RUN_DEEPTMHMM2_.*'`: `RUN_DEEPTMHMM2_CPU` and `_GPU`) put theirs first the same way (T657); the executor's memory is the host's usable memory
+    (T657, below: the smaller of the machine's and the cgroup's, floored at the 8 GiB a DeepTMHMM2 task asks, as an engine's is; before T657 it was not set), there is no `--network none` (nothing is downloaded at run time: the pipeline has no plugins, `NXF_OFFLINE` is set, and every
     data directory was installed by setup). *What the records say.* `funsuite_install.json` has `execution` (`native`; a record without the key is `container`, so
-    every earlier install is unchanged), `container_engine` `null`, `images` `[]`, the applications without DeepTMHMM2 and a `native` section (the environments, each
-    tool's version as it stated it, `not_installed`); a run's `<sample>_interproscan_run.json` has `tool_version.execution` `native`, `container_engine` `null`, `images` `{}`,
-    `native` (a copy of the install's section) and `scheduling.emulated` `false` with `engine_architecture` the host's, no engine memory and no container
+    every earlier install is unchanged), `container_engine` `null`, `images` `[]`, every application and a `native` section (the environments, each
+    tool's version as it stated it, `deeptmhmm2` (T657), `not_installed`, empty since T657); a run's `<sample>_interproscan_run.json` has `tool_version.execution` `native`, `container_engine` `null`, `images` `{}`,
+    `native` (a copy of the install's section) and `scheduling.emulated` `false` with `engine_architecture` the host's, the host's memory in `engine_memory_bytes` with `memory_source` (T657) and no container
     network; the localization annotator's `container` facts gain `execution` and its log says "native, no containers, x86_64, nothing emulated".
     *The pre-flight* (`interproscan.check_interproscan`, item `interproscan_native`; no image or engine item): the platform, the variable (naming the remedy as
     every helper variable does), each program of the members asked for at its pinned version (the probes the programs answer, the conda record of `pftools`,
     the Python distributions), the pinned files by size (by sha256 in `funsuite setup` and `--check-only`), the `groovy` launcher, the clone's `lib/` and, with
-    SignalP-Euk, the SignalP runtime's packages at their pinned versions. Only the tools of the members a run asks for are checked.
-    **DeepTMHMM2 is not installed natively** (its 16.7 GB image holds torch 2.10 and the checkpoints; card T657 is the card that gives it a native runtime): the
-    install's applications are the 19 members but DeepTMHMM2 and SignalP-Euk when the user's copy is installed, a run that asks for it (the default of
-    BGC Annotate unless `--no-deeptmhmm2`, `bgc_annotate.deeptmhmm2.enabled: false` or a web job's `deeptmhmm2: false`, item 12) fails its pre-flight with
-    `interproscan_native.NOT_INSTALLED_NATIVELY`, which names those switches and `funsuite interproscan --applications <members>`, and `funsuite setup` and
-    `--check-only` verify a native install as the run without it (`check_tool_health("interproscan", deeptmhmm2=False)`), noting why.
+    SignalP-Euk, the SignalP runtime's packages at their pinned versions, with DeepTMHMM2 its runtime and the host's memory (below). Only the tools of the members a run asks for are checked.
+    **DeepTMHMM2 runs natively (T657, the user's decisions of 2026-11-02 and 2026-11-04: a transmembrane source on Linux for the next release; free for
+    academic use, README of `fteufel/DeepTMHMM2`, so no licensed tool: installed by default and not on T668's list).** InterProScan runs it in the 16.7 GB image
+    `interpro/deeptmhmm2:0.1.0-ffccb76` (`modules/deeptmhmm2/Dockerfile` at 6.0.3.0): `python:3.12-slim`, `pip install torch==2.10.0` from the cu128 index,
+    `git clone --branch add-threads-option https://github.com/matthiasblum/DeepTMHMM2` at commit `ffccb760dbfd25af978cf3ee0b4955b9f590d9b6`, `pip install .`
+    (which pins `torch==2.10.0`, `biopython==1.86`, `fair-esm==2.0.0`, `tqdm==4.67.2`, `pandas==3.0.0`, `lightning==2.6.1`, `matplotlib==3.10.8` and
+    `omegaconf==2.3.0`; pip resolved numpy 2.5.3, pytorch-lightning 2.6.6 and torchmetrics 1.9.0 beside them), the repository's ten checkpoints moved to
+    `/opt/deeptmhmm2`, and a test run that left ESM-2 650M in `TORCH_HOME=/opt/torch`. The process runs `dtm2 --model-dir /opt/deeptmhmm2 --device cpu
+    --threads ${task.cpus} --simplify-io <fasta> outdir`, then moves `outdir/predictions.json` to `deeptmhmm2.json`. *The native environment*
+    `funsuite-interproscan-deeptmhmm2` (`workflow/envs/interproscan_deeptmhmm2.yaml` + `.post-deploy.sh`; the table is `interproscan_native.DEEPTMHMM2_PACKAGES`,
+    `DEEPTMHMM2_SOURCE`, `ESM2_FILES`, `FAIR_ESM_WHEEL`) holds the same software: Python 3.12 and conda-forge's CPU PyTorch 2.10.0 (`cpu_mkl`) with the image's versions
+    of the packages above; fair-esm 2.0.0 from PyPI's wheel (conda-forge's needs torch-scatter); the package's 18 modules, `pyproject.toml` and README fetched one file
+    at a time from `raw.githubusercontent.com/fteufel/DeepTMHMM2/ffccb760.../` (the authors' repository holds that commit, merged by its pull request #3; the image's
+    fork holds the same bytes, compared on 2026-11-04: not an archive, whose compression GitHub may change), and built with `pip install --no-deps
+    --no-build-isolation --no-index` and `pip check` (which verifies the package's exact requirements against the environment); the ten checkpoints
+    in `opt/deeptmhmm2/` and ESM-2 650M in `opt/torch/hub/checkpoints/`, all 30 installed files pinned by size and sha256 (the checkpoints and ESM-2 equal the image's by
+    sha256; the ESM-2 pins equal ConTP's). The environment keeps its own 2.6 GB copy of ESM-2 650M: it is self-contained, as the image is, and the shared torch cache of the other
+    tools is neither read nor changed. About 3 GB are downloaded and the environment takes 4.2 GB. *The launcher.* The module script passes the image's `/opt/deeptmhmm2`: upstream's file
+    is not edited (the clone is shared with the container route), the environment's `dtm2` is a FunSuite launcher (not pip's console script) that maps that argument to
+    the installed checkpoints, sets `TORCH_HOME` to `opt/torch` (fair-esm finds both ESM-2 files there and downloads nothing), bounds the OpenMP, MKL and OpenBLAS pools to
+    `--threads` unless the caller set them (a task given N threads uses N on a shared host) and starts `deeptmhmm2_predictor.main:main` with the environment's interpreter in
+    isolated mode. Only the DeepTMHMM2 processes put the environment first on their `PATH`. *The pre-flight* (`interproscan_native.deeptmhmm2_env_problems`, when DeepTMHMM2 is
+    among the applications): the variable, the 12 distributions at their pinned versions and the package's own exact requirements (`tool_envs.unmet_requirements`), the 30 pinned
+    files by size (by sha256 in `funsuite setup` and `--check-only`), the launcher's marker, and `dtm2 --help`, which starts the launcher and imports everything a run imports
+    (PyTorch, fair-esm, Lightning, pandas, Biopython, Matplotlib and the package) without loading the weights. A run without DeepTMHMM2 (T655, item 12) checks none of it.
+    *The memory check on a native install* (T482 asked for the engine's memory; `interproscan.native_memory_problem`): there is no engine, so the pre-flight reads what the
+    process itself can use (`interproscan_native.host_memory`: the smaller of `MemTotal` in `/proc/meminfo` and the lowest cgroup limit above the process, cgroup v2 `memory.max`
+    or v1 `memory.limit_in_bytes`, which is also what the JVM that runs Nextflow reports as the machine's memory) and compares it with **the same floor**,
+    `deeptmhmm2_min_engine_memory_mb` (7,680 MiB). That number is DeepTMHMM2's measured peak (7.4 GB), a property of the task and not of how it is started, and one task asks
+    Nextflow for 8 GiB (label `mem_high`), which Nextflow refuses on a smaller executor; a native run has no VM or daemon on top of it, so the floor is the more conservative
+    reading, and a host below it is refused before the run starts, never started with DeepTMHMM2 silently left out (that changes the cache key and the data every later step reads),
+    exactly as for an engine. It is a limit, not what is free at that moment: another user's jobs on a shared host are not predictable, and the answer must be the same when the
+    pre-flight is repeated. A host that reports nothing is not judged (`engine_memory_bytes: null`). The executor's `memory` is the same number (floored at 8,192 MiB and then
+    recorded as `executor_memory_floored`), and the record says where it was read (`scheduling.memory_source`). One run holds about two DeepTMHMM2 tasks at once (half the run's CPUs
+    each, item 11), so a run in DeepTMHMM2's phase holds up to about 15 GB; twelve runs at once (the EBC batch) up to about 180 GB.
+    *An install made by T656* lists one application fewer (no DeepTMHMM2): its pre-flight says the record does not list what is expected and asks for `funsuite setup --tools
+    interproscan`, which creates the environment and rewrites the record and keeps the pipeline and the data.
     *Measured* (T656, 2026-11-02, a linux/amd64 `ubuntu:22.04` container on the Apple-silicon development host, 4 CPUs, run as an unprivileged user with
     no container engine; the clone and data of the Mac's install mounted read-only, SignalP 6 fast from the user's copy; native environments built by
     `funsuite setup --tools interproscan --interproscan-engine native`: about 4.5 minutes for the three environments (native 0.7, SignalP 1.6 and the
@@ -1892,6 +1928,24 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `RUN_SIGNALP_CPU|RUN_SIGNALP_GPU`, would have left SignalP without its `python`); bioconda's HMMER 2 names its programs `hmmpfam2`...; RpsbProc needs
     `libdw.so.1`; gcc 14 refuses ncoils's sources. Under Rosetta (Apple silicon, OrbStack) a Python process that starts many subprocesses can hang in `vfork`;
     the container's root environment had `subprocess._USE_VFORK = False` set in a `sitecustomize.py`, a property of that emulation and of nothing FunSuite does.
+    *Measured for DeepTMHMM2* (T657, 2026-11-04, a linux/amd64 `ubuntu:22.04` container on the same Apple-silicon host, 4 CPUs, 7.75 GiB, run as an
+    unprivileged user; x86 by Rosetta 2, so every time is an upper bound for a real CPU). **Setup path:** `mamba env create` of the spec 30 s (warm cache, 357 MB
+    of conda packages), the post-deploy script 4 min (2.7 GB), `setup_envs.ensure_tool_env` on the spec (the named environment, the script and the recorded fingerprint) 131 s, and the script again 1 min on the same environment (every pinned file already complete: nothing is
+    downloaded, the package is rebuilt and `pip check` passes); `interproscan.bootstrap_interproscan(engine_choice="native")` on a scratch install (the
+    clone and data of the Mac's, read-only) 36 s including the sha256 of every pinned file (ESM-2's 2.6 GB among them) and `dtm2 --help` (2.8 s, 466 MiB);
+    the record lists the 19 free members, `native.not_installed` `{}`, `table_version` 2 and the 12 packages with the version each stated;
+    `check_interproscan_health` ready and `interproscan_deep_problems` empty. **`dtm2` against the image's `dtm2`** on the same proteins, both
+    `--model-dir /opt/deeptmhmm2 --device cpu --threads 4 --simplify-io`: six *A. fumigatus* proteins of 76 to 558 residues (the localization fixture): native 39.2 s
+    (5.25 s a protein), peak resident memory 5.55 GB; image 40.3 s (5.24 s), 5.98 GB; `predicted_topologies.3line`, `TMRs.gff3` and `membrane_types.tsv`
+    byte-identical and `predictions.json` identical but for its own `metadata` timing record (start, end, total and average time). The 13 proteins of the dbCAN
+    fixture (57 to 3,955 residues, so the long-sequence path of ESM-2 that cuts a sequence into chunks of 1,022): native 223.5 s, peak 5.57 GB; image 225.1 s, 5.99 GB; the
+    13 prediction records identical (six `Globular + SP`, three `Alpha TM` and four `Globular`). **Through InterProScan's run function** (`run_interproscan_on_proteins`,
+    DeepTMHMM2 alone, the six proteins, `--cpus 4` so two threads for its task): the native run 88 s (the DeepTMHMM2 task 59.0 s, peak 5.80 GB) and the container route on the Mac
+    (Docker, the same code, `execution` `container`, the image emulated) 89 s (61.8 s, 6.18 GB): the six prediction records, the 49 TSV rows and the JSON (order-insensitive)
+    identical, `results.deeptmhmm2` 6 of 6 full-length in both, and the native run's config carried the `beforeScript` of `RUN_DEEPTMHMM2_.*` and the host's memory
+    (7,934 MiB, floored to 8,192, recorded). No `~/.nextflow` was written. **Not measured:** the speed on a real x86 CPU (the EBC host: `docs/linux_host.md` section 4.6 has the
+    commands), a DeepTMHMM2 task of 100 proteins as the pipeline cuts them (the peak here is that of the largest of these runs, 5.6 GB; T482's 7.4 GB was measured on the container route
+    and the floor stays), and a full `funsuite bgc-annotate` on a native install (the run function BGC Annotate calls was run, not the annotator).
 
 ## 13. The context ingest (`context_ingest`, T269)
 
@@ -2071,11 +2125,11 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
 
    | Member (tool) | `signal_peptide` | `tm_topology` |
    |---|---|---|
-   | SignalP-Euk (`SignalP`, fast; only with the user's licensed copy, decisions 39 and 40) | every `SignalP-<type>` (`SignalP-Sec-SPI` ...), `score` the probability SignalP 6 gives the signal peptide (its GFF3 score, which InterProScan keeps), `score_kind` `probability` | none |
+   | SignalP-Euk (`SignalP`, fast; only with the user's licensed copy, chosen at setup, decisions 39, 40 and 77, T668) | every `SignalP-<type>` (`SignalP-Sec-SPI` ...), `score` the probability SignalP 6 gives the signal peptide (its GFF3 score, which InterProScan keeps), `score_kind` `probability` | none |
    | DeepTMHMM2 (`DeepTMHMM2`, the default set, decision 40) | `SIGNAL_PEPTIDE` | `TM_HELIX`, `TM_BETA`, `REENTRANT`, `INTERFACIAL`, `INSIDE`, `OUTSIDE` (written by InterProScan for a membrane protein only) and `TRANSIT_PEPTIDE` (a segment of its topology; DeepTMHMM2's README names no organelle for it) |
-   | Phobius (`Phobius`; only when the user's licensed copy is installed, decisions 39 and 77, card T306) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
+   | Phobius (`Phobius`; only when the user chose it at setup and installed their licensed copy, decisions 77 and 78, cards T306 and T668) | `SIGNAL_PEPTIDE` and its `SIGNAL_PEPTIDE_N_REGION`, `_H_REGION`, `_C_REGION` | `TRANSMEMBRANE`, `CYTOPLASMIC_DOMAIN`, `NON_CYTOPLASMIC_DOMAIN` |
 
-   **Phobius (card T306, decision 77)** is installed by `funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>` from the
+   **Phobius (card T306, decision 77; the user's choice at setup since T668)** is installed by `funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>` from the
    user's own copy (`docs/third_party_licenses.md` §3.8; `phobius.py`): InterProScan's `licensed.conf` then names `params.appsConfig.phobius.dir`
    and the member joins the run (`Phobius`, library release `1.01` whatever the copy states). It is the TM source behind DeepTMHMM2 in
    `tm_count_sources`: a run with `--no-deeptmhmm2`, or a protein DeepTMHMM2 gave no full-length topology, reads Phobius's helices. Measured
@@ -2106,9 +2160,9 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
    `PTS2:<nonapeptide>` each. The qualifiers give the rule, the motif, the window and `classical_consensus`: whether the
    motif is also the consensus the literature states without the rule's extension (PTS1 `[SAC][KRH]L`, Gould et al. 1989;
    PTS2 `[RK][LVI].{5}[HQ][LA]`, the canonical consensus), with the citation (§9, card T330).
-3. **DeepLoc 2.1** (decision 40; the user's licensed copy, T293). Not installed (no copy in `third_party/deeploc2` and no
-   `FUNSUITE_DEEPLOC2_DIR`): the pre-flight says `deeploc2: not installed (licensed, optional) ...` and the run goes on;
-   the `DeepLoc` tool run is `not_requested` with that reason and no row is made. Installed: the pre-flight verifies it
+3. **DeepLoc 2.1** (decision 40; the user's licensed copy, T293; the user's choice at setup, T668). Not chosen (the user left it out at
+   `funsuite setup`, or no choice is recorded and no copy is installed): the pre-flight says `deeploc2: not chosen at setup ...` and the run goes on;
+   the `DeepLoc` tool run is `not_requested` with that reason and no row is made. Chosen: the pre-flight verifies it
    (`check_deeploc2_health`, an installed copy that is not ready stops the run, nothing is downloaded), and the annotator
    runs upstream's Fast model through `deeploc2.DeepLoc2Driver` (T293: one process of the `funsuite-deeploc2`
    environment calling upstream's own `DeepLoc2.deeploc2.main`, ESM-1b loaded once, no network) on the
@@ -2385,9 +2439,9 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
     reason `DeepTMHMM2 was not part of the InterProScan run: left out of this run at the user's request (funsuite bgc-annotate
     --no-deeptmhmm2, bgc_annotate.deeptmhmm2.enabled: false or a web job's deeptmhmm2: false) ...`, its summary's `sources.DeepTMHMM2` is
     `not_run` with the same reason, and the annotator is cached under a key of its own (the members run are in it). The step is not
-    degraded by it: a tool that was not asked for is `not_requested`, as Phobius is when it is not installed. **What is lost**, by rules that
+    degraded by it: a tool that was not asked for is `not_requested`, as Phobius is when the user did not choose it at setup. **What is lost**, by rules that
     were already decided and are unchanged: no `tm_topology` or DeepTMHMM2 `signal_peptide` row is made; with no other transmembrane source
-    (Phobius is a licensed member, installed only from the user's copy, `funsuite setup --licensed-package phobius=<dir>`, card T306) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
+    (Phobius is a licensed member, the user's choice at setup, installed only from the user's copy, `funsuite setup --licensed-package phobius=<dir>`, cards T306 and T668) `GeneAnnotation.tm_count` is `null`, "Not assessed", never `0` (T501), so P7
     makes no "no transmembrane segment" mismatch; a TC family row of a membrane class is capped at E4 and the gene is flagged `tm_unchecked`
     (T485, `reconcile_p7_require_tm_source`); the role `transport` is kept, flagged, only for a TC subfamily or for ConTP and TCDB together
     (T522, T540) and is otherwise withheld (`transport_role_withheld`); the secretion class is `topology_not_assessed` where it would need the
@@ -4073,11 +4127,21 @@ class of every protein of the consolidated BGCs (§1; decision 41's scope) that 
 Classification Database (https://www.tcdb.org/, the Saier Lab, UCSD). It writes evidence, never a role or a level (§3.3);
 a transporter's consistency with its topology is reconciliation's (P7, T279).
 
-1. **The snapshot** (read on 2026-10-21 from tcdb.org and its download page, `download.php`). TCDB has **no numbered
+1. **The snapshot** (read on 2026-10-21 from tcdb.org and its download page, `download.php`, and again on 2026-11-04). TCDB has **no numbered
    release**: the download page serves the database as it is ("The links below run scripts that extract the most recent
    information available in TCDB, so you will get the most up-to-date data every time you follow the links"). Four of its
-   downloads are pinned by size and sha256 with the date they were downloaded, **2026-10-21**, which every run records as
-   the database's version (`version_source` `pinned`, §3.4). Measured the same day: the static FASTA `/public/tcdb` has
+   downloads are pinned by size and sha256 with the date they were downloaded, **2026-11-04** (T665; first **2026-10-21**, with the substrate
+   table renewed on 2026-10-22 by T428), which every run records as
+   the database's version (`version_source` `pinned`, §3.4). **T665 (2026-11-04):** by 2026-11-03 the family table had grown (141,797 to 142,267 bytes) and the substrate script
+   answered HTTP 404 (it answered 200 on each of the four requests of 2026-11-04, with the same sorted lines each time), so a new installation (the EBC
+   workstation, 2026-11-02) failed the pins. The user decided (decision 78) to re-pin the current state and recalibrate. What changed between the pins: the FASTA
+   is the same file (`Last-Modified` 2025-08-04, sha256 `b0c74f910da3`); the family table has 2,301 lines (2,294), no longer has `9.B.62` (The Copper Resistance
+   (CopD) Family), the only family of the FASTA whose row changed; the substrate table has 9,227 systems (9,224) and none of the 8,805
+   systems of the FASTA that have substrates gained or lost one; the TC-System page names 8 classes and 57 subclasses (56). The database built from the new pins is
+   byte for byte the old `tcdb.faa`, `tcdb.dmnd` and benchmark copy, and its `tcdb.refs.tsv` differs in the 29 lines of the proteins of `9.B.62` alone
+   (`family_in_table` false, no family name; class `9`, so no transport vote): DIAMOND's hits are the same, and the `tcdb` annotator's cache key (the snapshot date is in it)
+   moves, so a results tree searches TCDB again at its next BGC Annotate run (10 s on Af293's 1,065 proteins) and writes `db_version` 2026-11-04. The four raw files
+   are kept for a Zenodo record (`zenodo-pinned-data/`, prepared by T665, published by the maintainers; setup reads it once published: card T673). Measured on 2026-10-21: the static FASTA `/public/tcdb` has
    `Last-Modified` 2025-08-04 and 24,281 records, while the home page counted 24,776 proteins and 2,294 families; the three
    tables are written by scripts at each request (no `Last-Modified`), and the substrate script writes its lines in another
    order at each request (two downloads minutes apart: the same lines, two sha256). In the Internet Archive the family table
@@ -4089,9 +4153,9 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    | Download (`https://www.tcdb.org/...`) | Pinned digest of | Bytes | sha256 (first 12) | What |
    |---|---|---|---|---|
    | `public/tcdb` | the file | 13,590,695 | `b0c74f910da3` | "All proteins in TCDB (FASTA format)": every protein with its accession and TC number |
-   | `cgi-bin/projectv/public/families.py` | its lines, sorted | 141,797 | `a71dbda0d09a` | "Tab-delimited table with TC family definitions": `<family>\t<name>`, 2,294 families |
-   | `cgi-bin/substrates/getSubstrates.py` | its lines, sorted | 449,735 (449,693 until T428: on 2026-10-22 TCDB added calcium ion and hydron to TC 2.A.106.1.7, the one line that changed; the other three pins were unchanged, and `SNAPSHOT_DATE` became 2026-10-22) | `4041a02b8fa4` | "Tab-delimited table mapping TC systems to their substrates and ChEBI IDs": `<system>\tCHEBI:<n>;<name>\|...`, 9,224 systems |
-   | `browse.php` (the TC-System page) | the class and subclass names read from it, `<id>\t<name>` lines sorted | 2,862 | `91591fd93b48` | the names of the 8 classes and 56 subclasses, which no table of the download page gives (the page also lists every family, which `families.py` pins already) |
+   | `cgi-bin/projectv/public/families.py` | its lines, sorted | 142,267 (141,797 until T665) | `8fa8d4c66615` (`a71dbda0d09a`) | "Tab-delimited table with TC family definitions": `<family>\t<name>`, 2,301 families (2,294 until T665) |
+   | `cgi-bin/substrates/getSubstrates.py` | its lines, sorted | 449,841 (449,735 until T665, 449,693 until T428: on 2026-10-22 TCDB added calcium ion and hydron to TC 2.A.106.1.7, the one line that changed) | `df89b16789fb` (`4041a02b8fa4`) | "Tab-delimited table mapping TC systems to their substrates and ChEBI IDs": `<system>\tCHEBI:<n>;<name>\|...`, 9,227 systems (9,224 until T665) |
+   | `browse.php` (the TC-System page) | the class and subclass names read from it, `<id>\t<name>` lines sorted | 2,915 (2,862 until T665) | `d512fd90835c` (`91591fd93b48`) | the names of the 8 classes and 57 subclasses (56 until T665), which no table of the download page gives (the page also lists every family, which `families.py` pins already) |
 
    A FASTA header reads `>gnl|TC-DB|P0A334|1.A.1.1.1 Voltage-gated potassium channel OS=Streptomyces lividans ...`:
    accession, TC number of the system, description (the organism read from UniProt's `OS=` field or NCBI's trailing
@@ -4103,7 +4167,7 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
    What the pinned files hold that is not as the format says, each kept as TCDB wrote it and recorded in the manifest: 19
    headers with a space after the accession and 2 with a tab before the description (`>gnl|TC-DB|P00387 |5.B.1.2.11`),
    two records written twice with the same sequence (`3.A.1.157.1|OLS27678` and `|OLS27679`: kept once), one TC number of
-   six components (`1.A.1.9.2.3`), six families with proteins and no row in the family table (`1.B.162` to `1.B.167`:
+   six components (`1.A.1.9.2.3`), seven families with proteins and no row in the family table (`1.B.162` to `1.B.167`, and `9.B.62` since T665:
    `family_in_table` false, no name), one substrate line whose id is no TC number (`1.A.165.1..1`: kept as written, it joins
    no protein) and one whose id has a space after it (`2.A.89.1.13 `), one subclass name that reads `wertwret` (`1.T`) and
    one substrate line naming a ChEBI id twice (kept once). A header in another layout, or a record named twice with two
@@ -4408,6 +4472,28 @@ a transporter's consistency with its topology is reconciliation's (P7, T279).
     effect is one genome; no web render (nothing in the web changed). Re-run: `python tests/benchmark/tcdb_transport_calls.py --swissprot uniprot_sprot_fungi.dat.gz --go-obo go-basic.obo
     --work <dir> --af293-tree <results tree> --write-record` with `FUNSUITE_MIBIG_BLAST_ENV` and `FUNSUITE_TCDB_DIR` set (it needs T538's record, the same gold set); after a TCDB snapshot
     change the data, the record and `TOOL_DEFAULTS` are changed together (the tests fail until they agree).
+
+13. **The re-pin of 2026-11-04 and the calibration run again on it** (card T665, the user's decision 78: "Re-pin the current releases and recalibrate"). The pins of item 1 moved to
+    TCDB's state of 2026-11-04 (`tcdb_db.SNAPSHOT_DATE`; item 1 has what changed). *Calibration.* Both maintainer scripts were run again, unchanged and with their rules unchanged,
+    on the new database (`FUNSUITE_TCDB_DIR` a scratch build), the pinned Swiss-Prot Fungi 2026_03 file (62,662,468 bytes, sha256 `f48c3750...`, still what UniProt serves as
+    `current_release`) and the pinned Gene Ontology 2026-08-05 (T538: 622 positives, 5,290 negatives, 484 curated-by-similarity and 143 machinery entries, 543 target-clade
+    transporters with a helix; DIAMOND 2.2.8, 4 threads, the cluster bootstrap of 2,000 resamples; a few minutes each). **Every number is the one T538 and T539 recorded**: the
+    288-point grid, the floors the rule chooses (identity 0.20, query coverage 0.40, target coverage 0.40), the bootstrap intervals, the 25 families and 3 entries of
+    `transport_calls.yaml` (the regenerated file is byte for byte the committed one, so the reconciliation version does not move), the waiver (0.30) and the cross-validation. This
+    is expected and was checked rather than assumed: the FASTA is the same file, so DIAMOND finds the same hits, and the only database difference is the family name of the 29
+    proteins of `9.B.62`, a class 9 family that neither calibration reads as transport. The records are written again with the new `measured_on`, `tcdb.snapshot_date`,
+    `funsuite_version` (0.2.0) and, in the transport record, `floors.record_sha256`; their `af293` sections are kept as T538 and T539 recorded them (each is a reading of that card's own
+    Af293 tree: the script run on the user's older tree of 2026-10-23 gives the same genes, best hits and counts, 165 and 193 genes with a TC family row, and differs only in the
+    `role` and `protein_class` the older tree itself carries). *Effect on Af293* (the real tree of the results ZIP, `GCF_000002655.1`, 1,066 BGC genes, 1,065 distinct proteins; base = the installed
+    2026-10-22 database, branch = the 2026-11-04 database; today's floors, waiver and transport rules): DIAMOND against the new database writes the 1,493 hit rows the tree kept, identical as
+    sets; the 296 `transporter_tc` and `transporter_substrate` rows the `tcdb` annotator writes are identical on both databases (0 proteins and 0 genes differ; 231 genes have a TC family
+    row on both); the transport verdict of the 280 `transporter_tc` rows is identical (134 vote, 146 do not); so no gene changes its TC family, its transport vote or its role. Only three
+    proteins (`AFUA_2G17530`, `AFUA_2G17540`, `AFUA_4G14490`) have a hit in `9.B.62` at all (`9.B.62.1.5|Q4KCN4`, never the best hit). What changes for every results tree is the `tcdb`
+    annotator's cache key (the snapshot date is in it): the next BGC Annotate run searches TCDB again (10 s on Af293) and writes `db_version` 2026-11-04 on the same rows.
+    *Substrates.* `getSubstrates.py` answered 200 on every request of 2026-11-04 (TCDB's static `/public` directory has no substrate file), so nothing about `transporter_substrate` needed to change;
+    were the script to disappear, `fetch_pin` would fail loudly (`Failed to download ...`) and setup would install nothing. *Setup on this Mac and on Linux:* `funsuite setup --tools tcdb`
+    builds the new snapshot (a scratch run against tcdb.org took 33 s); an installation of the older snapshot fails the pre-flight, naming that command (`docs/linux_host.md` §4.1).
+    The raw bytes of the four pins are prepared for a Zenodo record, and card T673 makes setup fall back to it once the maintainers have published it.
 
 ## 22. The P450 annotator (`p450`, T278)
 
@@ -5439,8 +5525,12 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    preliminary, 1,314 transferred, 178 deleted) and 410 classes. The data are CC BY 4.0 (`enzyme.get`, the header, the Expasy
    resource page: read 2026-10-28; the setup refuses a download whose header stops saying so); the attribution is in `NOTICE`.
    ExPASy replaces the files in place at each release and keeps no archive, so a fresh setup fails naming the release now served
-   once the pin is stale (an installation made before keeps working); the refresh procedure is in `enzyme_db.py`. The pre-flight
-   verifies both files by size and sha256 (25 ms) and the four annotators below require the tool (`required_tools`).
+   once the pin is stale (an installation made before keeps working); the refresh procedure is in `enzyme_db.py`. **Checked
+   again on 2026-11-04 (T495 part 1, decision 78): ExPASy still serves the release of 02-Sep-2026, byte for byte the pinned files,
+   so the pin did not move and no EC changes its status, no gene its `ec`, `ec_votes` or product name.** The two files, unmodified,
+   are prepared with their source, date and licence (CC BY 4.0) for a Zenodo record, which setup will read when ExPASy serves a
+   later release (T673). The pre-flight verifies both files by size and sha256 (25 ms) and the four annotators below require the
+   tool (`required_tools`).
 2. **The reader** (`ec_nomenclature.py`, standard library only). `Nomenclature.status(ec)`: `active`, `preliminary` (an `n` serial,
    `3.5.1.n3`, which ENZYME and Swiss-Prot use and IUBMB has not published), `transferred` (with the targets ENZYME names, in
    its order), `deleted`, `partial` (`3.2.1.-`, when every level written exists in `enzclass.txt`) or `unknown` (not in the

@@ -204,9 +204,10 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   (https://enzyme.expasy.org/; Bairoch A., "The ENZYME database in 2000", Nucleic Acids Research
   2000, 28: 304-305, DOI 10.1093/nar/28.1.304), licensed CC BY 4.0: "Copyrighted by the SIB Swiss
   Institute of Bioinformatics and distributed under the Creative Commons Attribution (CC BY 4.0)
-  License" (ftp.expasy.org/databases/enzyme/enzyme.get, read 2026-10-28). `funsuite setup --tools
-  enzyme` downloads enzyme.dat and enzclass.txt (the release of 02-Sep-2026, size- and
-  sha256-checked) into third_party/enzyme; FunSuite does not redistribute them. BGC Annotate checks
+  License" (ftp.expasy.org/databases/enzyme/enzyme.get, read 2026-10-28 and 2026-11-04). `funsuite
+  setup --tools enzyme` downloads enzyme.dat and enzclass.txt (the release of 02-Sep-2026, size- and
+  sha256-checked) into third_party/enzyme; the package does not ship them (the maintainers also
+  prepare these two files, unmodified, with this attribution and licence, for a Zenodo record: T495). BGC Annotate checks
   the EC numbers of its annotators against them and records the release in each row
   (enzyme_release). tests/enzyme_testkit.py is a synthetic release in ENZYME's format that borrows
   a few of its names. Cite the paper wherever the checked EC numbers are published.
@@ -266,11 +267,13 @@ licences. FunSuite's licence does not change any of these terms.
   that name PROSITE, SMART and SUPERFAMILY signatures (match records, not the databases).
 - SignalP 6.0 and DeepLoc 2.1 (DTU Health Tech): academic software licences that forbid giving the
   programs to third parties and modifying them. FunSuite contains nothing of them and downloads
-  nothing of them: `funsuite setup --licensed-package <tool>=<dir>` installs the copy each user
-  downloaded from DTU under their own licence into third_party/ (git-ignored), and without it the
-  tools are "not installed (licensed, optional)". DeepTMHMM2, run by InterProScan 6.0.3.0 from its
-  own image as a member of the default set, is "free for academic use" per its README (no LICENSE
-  file). Phobius 1.01 (Stockholm University, Stockholm Bioinformatics Centre: offered to "academic
+  nothing of them: `funsuite setup` asks which licensed tools the user wants to use and
+  `--licensed-package <tool>=<dir>` installs the copy each user downloaded from DTU under their own
+  licence into third_party/ (git-ignored); a tool the user did not choose is "not chosen at setup"
+  (card T668). DeepTMHMM2, run by InterProScan 6.0.3.0 from its
+  own image as a member of the default set (on a native Linux install, from the same commit's
+  files that `funsuite setup` downloads into its own conda environment, card T657), is "free for
+  academic use" per its README (no LICENSE file). Phobius 1.01 (Stockholm University, Stockholm Bioinformatics Centre: offered to "academic
   users only", "for private study, education or nonprofit research"; its archive holds no licence
   file) is an InterProScan member FunSuite runs only from a user's own copy, installed the same way
   (`funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>`, card T306): it
@@ -511,11 +514,12 @@ licences. FunSuite's licence does not change any of these terms.
   the AGPL-3.0 public-release review (board decision 13).
 - TCDB, the Transporter Classification Database (T274; https://www.tcdb.org/, the Saier Lab, UCSD;
   Saier et al., Nucleic Acids Research 2021, 49(D1): D461-D467, DOI 10.1093/nar/gkaa1004), whose
-  FASTA of every protein and family, substrate and TC-System tables, as served on 2026-10-21,
-  `funsuite setup --tools tcdb` downloads and builds into third_party/tcdb. The one licence tcdb.org
+  FASTA of every protein and family, substrate and TC-System tables, as served on 2026-11-04,
+  `funsuite setup --tools tcdb` downloads and builds into third_party/tcdb (the maintainers also
+  prepare these four files, unmodified, with this attribution and licence, for a Zenodo record: T665). The one licence tcdb.org
   states is in the footer of every page: "The text of this website is available for modification
   and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and
-  the GNU Free Documentation License" (read 2026-10-21; the downloads carry no header of their own).
+  the GNU Free Documentation License" (read 2026-10-21 and 2026-11-04; the downloads carry no header of their own).
   tests/fixtures/annotation/tcdb/ holds 91 records of the FASTA and 149 lines of the three tables,
   unchanged, reused under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) with this
   attribution; flagged for the AGPL-3.0 public-release review (board decision 13).

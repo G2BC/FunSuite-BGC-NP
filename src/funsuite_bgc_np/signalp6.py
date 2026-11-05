@@ -27,8 +27,9 @@ RAM of ``fast``, about six times slower; SignalP 6's README). The mode is the co
 ``interproscan_ingest`` cache key (its ``licensed`` entry), so a run never mixes two modes. ``slow`` (the full model in
 parallel, more than 14 GB of RAM) is not offered.
 
-Without a copy the pre-flight reports ``signalp6`` as "not installed (licensed, optional)" and nothing
-that runs by default needs it (decision 39).
+SignalP 6 is the user's choice at ``funsuite setup`` (T668, decisions 77 and 78): a tool the user did not choose is
+"not chosen at setup" and nothing that runs by default needs it; one the user chose is required, and its copy missing or
+broken fails the pre-flight naming ``funsuite setup``.
 """
 
 from __future__ import annotations
@@ -103,8 +104,8 @@ def check_signalp6_health(*, deep: bool = False) -> dict[str, Any]:
 
     The installed copy: its manifest, the files InterProScan reads (the ``signalp`` package and the fast
     model) and the size of every file the manifest lists; ``deep`` (``funsuite setup``, ``--check-only``)
-    also compares every sha256. Not installed in its default location: ``optional`` and
-    "not installed (licensed, optional)". Nothing runs and nothing is downloaded; the container that runs it
+    also compares every sha256. A tool the user did not choose at setup (T668): ``optional`` and "not chosen at setup"; one the user
+    chose that is not installed is a failure. Nothing runs and nothing is downloaded; the container that runs it
     is InterProScan's and is verified with InterProScan.
     """
     status = package_health(SIGNALP6.tool, deep=deep)
@@ -112,7 +113,7 @@ def check_signalp6_health(*, deep: bool = False) -> dict[str, Any]:
         status["assets"]["fast_model"] = (signalp6_dir() / SIGNALP6_MODEL_FILE).is_file()
         status["mode"] = signalp6_mode()
         if status["mode"] != "fast":
-            # Informational: whether the copy can run the configured mode. It does not decide `ready` (a copy that is not
-            # ready is left out of the run as "not installed"); the InterProScan pre-flight refuses the run (`mode_problem`).
+            # Informational: whether the copy can run the configured mode. It does not decide `ready`; the InterProScan
+            # pre-flight refuses the run (`mode_problem`).
             status["assets"]["slow_model"] = (signalp6_dir() / SIGNALP6_SLOW_MODEL_FILE).is_file()
     return status

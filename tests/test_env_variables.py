@@ -100,7 +100,7 @@ def test_missing_variables_are_split_by_cause(tmp_path, monkeypatch) -> None:
     assert licensed == {"FUNSUITE_DEEPLOC2_ENV"}
     # The environments of a native InterProScan install (T656) are created only for that install: their variables are missing only once stored too.
     native = {spec.variable for spec in setup_envs.TOOL_ENV_SPECS if spec.native_only}
-    assert native == {"FUNSUITE_INTERPROSCAN_NATIVE_ENV", "FUNSUITE_INTERPROSCAN_SIGNALP_ENV"}
+    assert native == {"FUNSUITE_INTERPROSCAN_NATIVE_ENV", "FUNSUITE_INTERPROSCAN_SIGNALP_ENV", "FUNSUITE_INTERPROSCAN_DEEPTMHMM2_ENV"}
     assert set(missing["not_stored"]) == everything - set(stored) - licensed - native
     # Every variable set: nothing missing and no warning.
     complete = {name: "/x" for name in everything}

@@ -40,12 +40,12 @@ from funsuite_bgc_np import cli, deeploc2, interproscan, step_reports
 from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
 from funsuite_bgc_np.bgc_annotate import (
     ANNOTATORS,
-    absent_optional_tools,
     annotator_tools,
     annotators_for_bgc_mining,
     default_annotator_names,
     load_scope,
     run_bgc_annotate,
+    unrequested_licensed_tools,
 )
 from funsuite_bgc_np.bgc_annotate import annotator as annotator_module
 from funsuite_bgc_np.bgc_annotate import localization
@@ -67,7 +67,7 @@ from funsuite_bgc_np.bgc_annotate.localization import (
 )
 from funsuite_bgc_np.consolidation.models import AnnotationEvidence, BgcAnnotateReport
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
-from funsuite_bgc_np.licensed_tools import NOT_INSTALLED
+from funsuite_bgc_np.licensed_tools import NOT_CHOSEN
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "annotation" / "localization"
@@ -386,10 +386,10 @@ class TestTheInterProScanMembers:
         # version comes from the image the record pinned
         assert (runs["SignalP"].status, runs["SignalP"].keys_with_rows) == ("done", 0)
         assert (runs["SignalP"].tool_version, runs["SignalP"].version_source) == ("6.0i", "pinned")
-        assert runs["Phobius"].status == "not_requested" and "not installed" in runs["Phobius"].reason
-        assert runs["Phobius"].reason.startswith("Phobius was not part of the InterProScan run: Phobius: not installed")
+        assert runs["Phobius"].status == "not_requested" and "not chosen at setup" in runs["Phobius"].reason
+        assert runs["Phobius"].reason.startswith("Phobius was not part of the InterProScan run: Phobius: not chosen at setup")
         assert (runs["funsuite"].status, runs["funsuite"].keys_with_rows) == ("done", 2)
-        assert runs["DeepLoc"].status == "not_requested" and runs["DeepLoc"].reason.startswith(NOT_INSTALLED)
+        assert runs["DeepLoc"].status == "not_requested" and runs["DeepLoc"].reason.startswith(NOT_CHOSEN)
         assert report.status == "annotated" and BgcAnnotateReport.model_validate(report.model_dump())
 
     def test_every_row_is_a_valid_evidence_row_and_the_summary_counts_them(self, annotated):
@@ -405,7 +405,7 @@ class TestTheInterProScanMembers:
         assert summary["rows"]["gene_rows"] == len(table)
         assert sum(entry["gene_rows"] for entry in summary["rows_by_tool"].values()) == len(table)
         assert summary["sources"]["DeepTMHMM2"]["status"] == "run" and summary["sources"]["Phobius"]["status"] == "not_run"
-        assert summary["deeploc"] == {"status": NOT_INSTALLED, "why": summary["deeploc"]["why"]}
+        assert summary["deeploc"] == {"status": NOT_CHOSEN, "why": summary["deeploc"]["why"]}
         assert "funsuite setup --tools deeploc2 --licensed-package" in summary["deeploc"]["why"]
         assert summary["scope"] == {"proteins": 7, "with_a_row": 6}  # AFUA_6G09530: searched, no row
 
@@ -792,7 +792,7 @@ class TestThePeroxisomeConcordanceAndThePartialSequence:
     def test_without_deeploc_only_the_rules_genes_are_known(self, annotated):
         _, report = annotated
         assert _summary(report)["peroxisomal_signals"]["concordance"] == {
-            "deeploc": NOT_INSTALLED, "rule_only": 2, "deeploc_only": None, "both": None
+            "deeploc": NOT_CHOSEN, "rule_only": 2, "deeploc_only": None, "both": None
         }
 
     def test_the_summary_counts_the_genes_whose_call_rests_on_part_of_the_sequence(self, tmp_path, installed, monkeypatch):
@@ -1029,18 +1029,18 @@ class TestDeepLoc:
     def test_installing_deeploc_changes_the_cache_key(self, tmp_path, installed, monkeypatch):
         sample = _tree(tmp_path)
         with_deeploc = json.loads((_run(sample) and (sample / "bgc_annotate" / "bgc_annotate.json")).read_text())
-        monkeypatch.setattr(localization, "deeploc_setup", lambda: DeepLocSetup(installed=False, note=f"{NOT_INSTALLED}: x"))
+        monkeypatch.setattr(localization, "deeploc_setup", lambda: DeepLocSetup(installed=False, note=f"{NOT_CHOSEN}: x"))
         without = json.loads((_run(sample) and (sample / "bgc_annotate" / "bgc_annotate.json")).read_text())
         assert with_deeploc["metadata"]["cache"][ANNOTATOR]["cache_key"] != without["metadata"]["cache"][ANNOTATOR]["cache_key"]
         assert not any(row["tool"] == "DeepLoc" for row in _table(sample))
 
     def test_an_installed_copy_that_is_not_ready_fails_loudly(self, monkeypatch):
-        monkeypatch.setattr(localization, "is_optional_absence", lambda tool: False)
+        monkeypatch.setattr(localization, "is_requested", lambda tool: True)
         monkeypatch.setattr(localization, "check_deeploc2_health", lambda: {"ready": False, "errors": ["ESM-1b file missing"]})
-        with pytest.raises(RuntimeError, match="installed but not ready: ESM-1b file missing"):
+        with pytest.raises(RuntimeError, match="was chosen at setup but is not ready: ESM-1b file missing"):
             localization.deeploc_setup()
-        monkeypatch.setattr(localization, "is_optional_absence", lambda tool: True)
-        assert localization.deeploc_setup().installed is False and localization.deeploc_setup().note.startswith(NOT_INSTALLED)
+        monkeypatch.setattr(localization, "is_requested", lambda tool: False)
+        assert localization.deeploc_setup().installed is False and localization.deeploc_setup().note.startswith(NOT_CHOSEN)
 
 
 FAKE_DRIVER_SCRIPT = r'''
@@ -1102,15 +1102,20 @@ class TestThePreflightAndTheWiring:
             resolve_annotators([ANNOTATOR])
         assert [a.name for a in resolve_annotators([ANNOTATOR, "interproscan_ingest"])] == ["interproscan_ingest", ANNOTATOR]
 
-    def test_deeploc_is_verified_only_when_installed(self, monkeypatch):
-        # a fresh checkout (conftest hides the host's licensed copies): nothing to verify, said "not installed"
+    def test_the_licensed_tools_are_verified_only_when_the_user_chose_them(self, monkeypatch):
+        # a fresh checkout (conftest hides the host's licensed copies, no choice recorded): nothing to verify, said "not chosen at setup" (T668)
         listed = ["interproscan_ingest", ANNOTATOR]  # it reads interproscan_ingest's run: the two are listed together
-        assert annotator_tools(listed) == ["interproscan", "smips", "go"] and absent_optional_tools(listed) == ["deeploc2"]
-        assert absent_optional_tools(["context_ingest"]) == []
-        monkeypatch.setattr(annotator_module, "is_optional_absence", lambda tool: False)
-        assert annotator_tools(listed) == ["interproscan", "smips", "go", "deeploc2"] and absent_optional_tools(listed) == []
+        assert annotator_tools(listed) == ["interproscan", "smips", "go"]
+        assert unrequested_licensed_tools(listed) == ["signalp6", "phobius", "deeploc2"]
+        assert unrequested_licensed_tools(["context_ingest"]) == []
+        monkeypatch.setattr(annotator_module, "is_requested", lambda tool: tool == "deeploc2")
+        assert annotator_tools(listed) == ["interproscan", "smips", "go", "deeploc2"]
+        assert unrequested_licensed_tools(listed) == ["signalp6", "phobius"]
+        monkeypatch.setattr(annotator_module, "is_requested", lambda tool: True)
+        assert annotator_tools(listed) == ["interproscan", "smips", "go", "signalp6", "phobius", "deeploc2"]
+        assert unrequested_licensed_tools(listed) == []
 
-    def test_the_cli_says_deeploc_is_not_installed_and_runs_without_it(self, tmp_path, capsys, monkeypatch):
+    def test_the_cli_says_deeploc_was_not_chosen_and_runs_without_it(self, tmp_path, capsys, monkeypatch):
         sample = _tree(tmp_path)
         verified: list[str] = []
         monkeypatch.setattr(cli, "ensure_tool_ready", lambda tool, **_kwargs: verified.append(tool))
@@ -1118,8 +1123,9 @@ class TestThePreflightAndTheWiring:
             assert cli.main(["bgc-annotate", str(sample), "--annotators", f"interproscan_ingest,{ANNOTATOR}", "--cpus", "1"]) in (None, 0)
         assert verified == ["interproscan", "smips", "go"]  # the InterProScan install and the container engine, SMIPS and the Gene Ontology (T483)
         out = capsys.readouterr().out
-        assert "deeploc2: not installed (licensed, optional)" in out
-        assert "localization (DeepLoc): not run: not installed (licensed, optional)" in out
+        assert "deeploc2: not chosen at setup" in out and "signalp6: not chosen at setup" in out and "phobius: not chosen at setup" in out
+        assert "localization (DeepLoc): not run: not chosen at setup" in out
+        assert "not installed (licensed" not in out
         assert "localization (DeepTMHMM2 0.1.0): 4 of 7 protein(s) with at least one row." in out
 
     def test_listing_it_without_interproscan_ingest_stops_the_parse(self):

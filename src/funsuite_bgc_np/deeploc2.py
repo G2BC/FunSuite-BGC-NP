@@ -8,7 +8,8 @@ Its academic licence forbids redistribution, so FunSuite installs only the copy 
 deeploc2=<deeploc2_package>`` copies it into ``third_party/deeploc2`` (``FUNSUITE_DEEPLOC2_DIR``) with a
 manifest, creates the helper environment ``funsuite-deeploc2`` (``workflow/envs/deeploc2.yaml``, reached
 through ``FUNSUITE_DEEPLOC2_ENV``) and fetches the ESM-1b weights of the Fast model into torch's hub cache.
-Without a copy the pre-flight reports ``deeploc2`` as "not installed (licensed, optional)" (decision 39).
+DeepLoc 2.1 is the user's choice at ``funsuite setup`` (T668, decisions 77 and 78): the pre-flight reports it as "not chosen at setup" when
+the user did not choose it, and fails, naming ``funsuite setup``, when the user chose it and its copy is missing or broken.
 
 **What runs.** :class:`DeepLoc2Driver` starts :mod:`funsuite_bgc_np.deeploc2_driver` with the helper
 environment's interpreter: it puts the installed copy on ``sys.path`` and calls upstream's own
@@ -246,15 +247,15 @@ def esm1b_problems(hub_dir: Path | None = None, *, deep: bool = False) -> list[s
 def check_deeploc2_health(*, deep: bool = False) -> dict[str, Any]:
     """Health record of ``deeploc2`` (the ``check_tool_health`` shape plus the licensed fields).
 
-    Not installed in its default location: ``optional`` and "not installed (licensed, optional)", and
-    nothing else is probed. Installed: the copy (manifest, layout, sizes; ``deep`` also the sha256), the
+    A tool the user did not choose at setup (T668): ``optional`` and "not chosen at setup", and nothing else is probed;
+    one the user chose that is not installed is a failure naming ``funsuite setup``, and nothing else is probed either. Installed: the copy (manifest, layout, sizes; ``deep`` also the sha256), the
     helper environment's interpreter, the packages it imports and the pinned versions of torch, fair-esm
     and pytorch-lightning, and the two ESM-1b files in torch's hub cache (sizes; ``deep`` also the
     sha256). Nothing is downloaded or installed and no model is loaded.
     """
     status = package_health(DEEPLOC2.tool, deep=deep)
-    if status["optional"]:
-        return status
+    if status["optional"] or not status["installed"]:
+        return status  # not chosen at setup (T668), or chosen and not installed: the copy is the first thing to give, nothing else is probed
     esm = esm1b_problems(deep=deep)
     status["assets"]["esm1b_weights"] = not esm
     if esm:
@@ -361,8 +362,8 @@ def bootstrap_deeploc2(source: str | Path | None = None, reporter: Any = None, h
     """Install the user's DeepLoc 2.1 copy (when ``source`` is given) and the ESM-1b weights (setup only).
 
     Without ``source`` the copy already installed is verified instead; with neither, raises
-    :class:`~funsuite_bgc_np.licensed_tools.LicensedPackageError` (``funsuite setup`` reports the tool as
-    "not installed (licensed, optional)" before it gets here). The helper environment comes from
+    :class:`~funsuite_bgc_np.licensed_tools.LicensedPackageError` (``funsuite setup`` stops before it gets here for a tool the
+    user chose and gave no files for). The helper environment comes from
     ``workflow/envs/deeploc2.yaml`` (phase 1 of ``funsuite setup``), not from here.
     """
     from .licensed_tools import install_or_verify
