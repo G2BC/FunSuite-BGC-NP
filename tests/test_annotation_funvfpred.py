@@ -10,8 +10,10 @@ real driver and its batch loop are tested with stand-ins for the four places tor
 
 from __future__ import annotations
 
+import ast
 import csv
 import hashlib
+import importlib.util
 import json
 import os
 import random
@@ -23,6 +25,7 @@ from typing import Any
 
 import pytest
 import yaml
+from funsuite_bgc_np import __version__ as FUNSUITE_VERSION
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
@@ -114,6 +117,32 @@ class DriverCounter:
     processes = 0
 
 
+RETRAINED_SHA = "ab" * 32
+
+
+def retrained_manifest(sha: str = RETRAINED_SHA) -> dict[str, Any]:
+    """The part of the manifest ``funsuite setup`` writes that a run reads (T715): the retrained forest, its provenance and how it agrees with the authors' file."""
+    return {
+        "retrained": {
+            "method": "funsuite-heuristic:funvfpred-retrain",
+            "model": {"path": fv.RETRAINED_MODEL_FILE, "bytes": 1_344_537, "sha256": sha},
+            "inputs": {},
+            "parameters": {"random_forest": {"n_estimators": 100, "max_depth": None, "random_state": 42, "n_jobs": -1}},
+            "split": {"train": {"n": 862}, "test": {"n": 246}, "validation": {"n": 124}},
+            "software": {"scikit-learn": "1.6.1", "python": "3.12.16"},
+            "reproducibility": {"predictions_identical": True, "pickle_bytes_identical": True, "second_build_n_jobs": 1, "rows_compared": 1232},
+            "agreement": {"held_out": {"n": 370, "agree": 369, "rate": 0.9973, "disagree": ["negative_C5MGC0"]}},
+            "metrics": {"retrained": {"validation": {"n": 124, "accuracy": 0.774194, "mcc": 0.550973}}},
+        }
+    }
+
+
+class Manifest:
+    """The manifest the stand-in installation reads (a test may change it)."""
+
+    data: dict[str, Any] = {}
+
+
 @pytest.fixture
 def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A stand-in driver script and a helper environment whose python is this interpreter; the pre-flight of the pinned files is stood in for."""
@@ -131,6 +160,8 @@ def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(fv, "FUNVFPRED_DRIVER_SCRIPT", script)
     monkeypatch.setattr(fv, "missing_funvfpred_assets", lambda root=None, deep=False: [])
     monkeypatch.setattr(fv, "funvfpred_asset_problems", lambda root=None, deep=False: {"files": []})
+    Manifest.data = retrained_manifest()
+    monkeypatch.setattr(fv, "read_manifest", lambda root=None: Manifest.data)
     DriverCounter.processes = 0
     original = fv.FunvfpredDriver.predict
 
@@ -189,6 +220,10 @@ def _run(sample: Path, host: str = "animal") -> BgcAnnotateReport:
 def _table(sample: Path) -> list[dict[str, Any]]:
     with open(sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR), encoding="utf-8", newline="") as handle:
         return [{**row, "qualifiers": json.loads(row["qualifiers"])} for row in csv.DictReader(handle, delimiter="\t")]
+
+
+def _table_exists(sample: Path) -> bool:
+    return (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).is_file()
 
 
 def _row(sample: Path, tag: str) -> dict[str, Any]:
@@ -353,6 +388,11 @@ class TestTheDriverPointsTapeAtTheLocalFilesAndMakesNoRequest:
         class Forest:
             n_features_in_ = 2320
             classes_ = [0, 1]
+            n_jobs = -1  # a pickle records the n_jobs of the script that fitted it (the retrained forest: -1)
+
+            def set_params(self, **params):
+                self.__dict__.update(params)
+                return self
 
         tape = ModuleType("tape")
         tape.UniRepModel = UniRepModel
@@ -380,6 +420,7 @@ class TestTheDriverPointsTapeAtTheLocalFilesAndMakesNoRequest:
         assert Config.pretrained_config_archive_map["babbler-1900"] == str(tmp_path / "config.json")
         assert not any(str(v).startswith(("http", "s3")) for v in (*UniRepModel.pretrained_model_archive_map.values(), *Config.pretrained_config_archive_map.values()))
         assert asked["loaded"] == [str(tmp_path / "rf_model.joblib")] and forest.n_features_in_ == 2320
+        assert forest.n_jobs == 1, "a run predicts serially whatever n_jobs the pickle records: the job's CPUs are its allocation"
         assert str(Path(request["code_dir"])) not in sys.path, "the code directory is not left on sys.path"
 
     def test_a_missing_file_is_a_refusal_naming_the_setup_command(self, fake_upstream, tmp_path):
@@ -419,10 +460,16 @@ class TestTheLauncher:
         assert seen["path"][0] == str(env_dir / "bin")
         request = seen["request"]
         assert request["version"] == 1 and request["threads"] == 3 and request["progress_every"] == fv.PROGRESS_EVERY
-        assert request["code_dir"] == str(installed / "code") and request["model"] == str(installed / fv.MODEL_FILE)
+        assert request["code_dir"] == str(installed / "code") and request["model"] == str(installed / fv.RETRAINED_MODEL_FILE), "a run answers with the retrained forest"
         assert request["unirep_config"] == str(installed / fv.UNIREP_CONFIG) and request["unirep_weights"] == str(installed / fv.UNIREP_WEIGHTS)
         assert [s["id"] for s in request["sequences"]] == [k for k, _ in proteins]
         assert driver.runs == 1 and driver.report["torch"] == "2.7.0" and driver.report["proteins_scored"] == 3
+
+    def test_the_authors_forest_is_asked_for_by_name_and_an_unknown_one_is_refused(self, tmp_path, installed):
+        fv.FunvfpredDriver(threads=1, time_limit=LIMIT, model="authors").predict([(KEYS["SYN_001"], PROTEINS["SYN_001"])])
+        assert _seen(tmp_path)["request"]["model"] == str(installed / fv.MODEL_FILE)
+        with pytest.raises(fv.FunvfpredError, match="unknown FunVFPred forest 'mine'"):
+            fv.FunvfpredDriver(threads=1, time_limit=LIMIT, model="mine")
 
     def test_a_host_pythonpath_never_reaches_the_driver(self, tmp_path, installed, monkeypatch):
         monkeypatch.setenv("PYTHONPATH", "/somewhere")
@@ -486,8 +533,9 @@ class TestTheRows:
             row = _row(sample, tag)
             q = row["qualifiers"]
             assert (row["feature_type"], row["tool"], row["tool_version"], row["method"], row["evidence_class"]) == (
-                "virulence_prediction", "FunVFPred", "1909ded", "upstream:funvfpred@1909ded", "ml_prediction"
-            )
+                "virulence_prediction", "funsuite", FUNSUITE_VERSION, "funsuite-heuristic:funvfpred-retrain", "ml_prediction"
+            ), "a row answered by the forest FunSuite retrained is FunSuite's (the contract allows a funsuite-heuristic method on a funsuite row only)"
+            assert row["db_version"] == f"code 1909ded170; retrained forest {RETRAINED_SHA[:12]}"
             assert row["level_hint"] == "E5"
             made = _stand_in_call(tag)
             if made is None:
@@ -509,14 +557,39 @@ class TestTheRows:
             assert q["training_sources"] == ["DFVF", "Victors", "PHI-base"]
             assert q["training_overlap_unmeasured"] is True and q["input_not_filtered_to_secretome"] is True
             assert q["model"] == fv.MODEL_NAME and q["model_version"] == "FunVFPred commit 1909ded170"
+            assert (q["model_kind"], q["model_sha256"], q["model_licence"]) == ("retrained", RETRAINED_SHA, "MIT"), "every row says which forest answered"
+            assert "retrained by FunSuite" in q["model_source"] and "MIT-licensed" in q["model_source"]
             assert q["trained_at_class_ratio"].startswith("1:1") and "not a probability at natural prevalence" in q["probability_basis"]
             assert q["paper_evaluation"]["species"] == "Aspergillus fumigatus" and (q["paper_evaluation"]["virulent"], q["paper_evaluation"]["non_virulent"]) == (73, 73)
 
-    def test_a_row_is_a_valid_contract_row(self):
+    @pytest.mark.parametrize("kind", fv.MODEL_KINDS)
+    def test_a_row_is_a_valid_contract_row(self, installed, kind):
+        forest = fv.model_record(kind)
         for original in (call(), call(label="Non-Virulent", p1=0.3), call(label=None, p1=None, skipped="reason", length=3)):
-            row = protein_row(original, "animal")
+            row = protein_row(original, "animal", forest)
             made = AnnotationEvidence.create(**row, locus_tag="G1", bgc_ids=["B1"], seq_key=sequence_key("MKTAYIAKQR"), annotator=ANNOTATOR)
             assert made.level_hint == "E5" and made.evidence_class == "ml_prediction" and made.feature_type == "virulence_prediction"
+            assert made.method == forest.method and row["qualifiers"]["model_kind"] == kind and row["qualifiers"]["locally_calibrated"] is False
+
+    def test_each_forest_carries_its_own_method_licence_and_sha256(self, installed):
+        retrained, authors = fv.model_record("retrained"), fv.model_record("authors")
+        assert (retrained.method, retrained.licence, retrained.sha256) == ("funsuite-heuristic:funvfpred-retrain", "MIT", RETRAINED_SHA)
+        assert (authors.method, authors.licence, authors.sha256) == ("upstream:funvfpred@1909ded", "no licence stated", fv.pinned_files()[fv.MODEL_FILE][1])
+        assert authors.provenance["commit"] == fv.FUNVFPRED_GUI_COMMIT and authors.size == 1_343_417
+        held = retrained.provenance["held_out_agreement_with_authors"]
+        assert held == {"n": 370, "agree": 369, "rate": 0.9973} and retrained.provenance["parameters"]["random_state"] == 42
+        assert retrained.provenance["reproduced"]["predictions_identical"] is True and retrained.provenance["split"]["train"]["n"] == 862
+        assert fv.ModelRecord.from_dict(retrained.as_dict()) == retrained and fv.ModelRecord.from_dict(authors.as_dict()) == authors
+        with pytest.raises(fv.FunvfpredError, match="unreadable"):
+            fv.ModelRecord.from_dict({"kind": "retrained"})
+        with pytest.raises(fv.FunvfpredError, match="unknown forest 'mine'"):
+            fv.ModelRecord.from_dict({**retrained.as_dict(), "kind": "mine"})
+
+    def test_a_manifest_written_before_the_retrained_forest_is_refused_naming_the_setup_command(self, installed):
+        Manifest.data = {}
+        with pytest.raises(fv.FunvfpredError, match="installed before the retrained forest.*funsuite setup --tools funvfpred"):
+            fv.model_record("retrained")
+        assert fv.model_record("authors").kind == "authors", "the authors' forest needs only the pinned table"
 
     def test_the_summary_counts_the_calls_and_states_the_caveats(self, annotated):
         _, report = annotated
@@ -528,9 +601,12 @@ class TestTheRows:
         assert summary["locally_calibrated"] is False and summary["level_hint"] == "E5" and summary["training_clade"] == "Saccharomycotina"
         assert summary["correlated_with"] == ["phibase", "sscp_features"] and summary["training_overlap_unmeasured"] is True
         assert summary["tool"]["proteins_run_now"] == 8 and summary["tool"]["proteins_from_cache"] == 0 and summary["tool"]["torch"] == "2.7.0"
+        assert (summary["model"]["kind"], summary["model"]["sha256"], summary["model"]["licence"]) == ("retrained", RETRAINED_SHA, "MIT")
+        assert summary["model"]["method"] == "funsuite-heuristic:funvfpred-retrain" and summary["model"]["provenance"]["parameters"]["n_estimators"] == 100
         (run_,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
         assert (run_.status, run_.tool, run_.tool_version, run_.keys_searched, run_.keys_with_rows) == ("done", "FunVFPred", "1909ded", 8, 8)
         assert run_.databases[0].name == annotator.DATABASE_NAME and run_.databases[0].sha256 == fv.files_table_sha256()
+        assert RETRAINED_SHA[:12] in run_.databases[0].version and "retrained forest" in run_.databases[0].version
 
     def test_the_genes_of_a_shared_protein_each_get_the_row(self, tmp_path, installed):
         sample = _tree(tmp_path)
@@ -555,21 +631,21 @@ class TestE5UntilLocallyCalibrated:
         assert [level_cap_problem({"level_hint": r["level_hint"], "qualifiers": r["qualifiers"]}) for r in _table(sample)] == [None] * 8
 
     @pytest.mark.parametrize("level", ["E1", "E2", "E3", "E4"])
-    def test_the_contract_test_refuses_a_row_above_e5_and_accepts_one_that_says_it_was_calibrated(self, level):
-        row = protein_row(call(), "animal")
+    def test_the_contract_test_refuses_a_row_above_e5_and_accepts_one_that_says_it_was_calibrated(self, installed, level):
+        row = protein_row(call(), "animal", fv.model_record())
         row["level_hint"] = level
         assert "above E5 while locally_calibrated is false" in (level_cap_problem(row) or "")
         row["qualifiers"] = {**row["qualifiers"], "locally_calibrated": True}
         assert level_cap_problem(row) is None, "only a calibrated row may be higher: T688's constants write that, never this annotator"
         assert level_cap_problem({"level_hint": "E9", "qualifiers": {}}) == "level_hint 'E9' is not a level"
 
-    def test_the_annotator_cannot_make_a_row_above_the_starting_cap(self, monkeypatch):
+    def test_the_annotator_cannot_make_a_row_above_the_starting_cap(self, installed, monkeypatch):
         res = rc.load_resources()
         (cap,) = [c for c in res.policies["caps"] if c.get("feature_type") == "virulence_prediction"]
         assert annotator.STARTING_CAP == cap["max"] == annotator.LEVEL_HINT == "E5", "the hint is the cap the policies' data states"
         monkeypatch.setattr(annotator, "LEVEL_HINT", "E4")
         with pytest.raises(fv.FunvfpredError, match="above E5 while locally_calibrated is false"):
-            protein_row(call(), "animal")
+            protein_row(call(), "animal", fv.model_record())
 
     def test_policy_caps_the_type_at_e5_and_it_never_informs_a_level(self):
         res = rc.load_resources()
@@ -581,7 +657,7 @@ class TestE5UntilLocallyCalibrated:
     def test_a_virulent_call_alone_is_a_candidate_at_e5_and_gives_the_gene_no_role_and_no_level(self, annotated):
         sample, _ = annotated
         row = _row(sample, "SYN_001")
-        rows = [ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint=row["level_hint"], qualifiers=row["qualifiers"], tool="FunVFPred",
+        rows = [ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint=row["level_hint"], qualifiers=row["qualifiers"], heuristic=True,
                    score=float(row["score"]), score_kind="probability")]
         result = axis_run(rows, runs=CLASSIFIER_RUNS, host="animal")
         found = block(result)
@@ -594,21 +670,21 @@ class TestE5UntilLocallyCalibrated:
         sample, _ = annotated
         for tag in ("SYN_002", "SYN_004"):
             row = _row(sample, tag)
-            rows = [ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint=row["level_hint"], qualifiers=row["qualifiers"], tool="FunVFPred")]
+            rows = [ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint=row["level_hint"], qualifiers=row["qualifiers"], heuristic=True)]
             assert block(axis_run(rows, runs=CLASSIFIER_RUNS, host="animal")).association == "none", tag
 
     def test_a_funvfpred_call_and_a_phi_base_hit_on_the_same_gene_are_one_support(self, annotated):
         """The authors' positives come from PHI-base: the row names the annotator, so the axis counts the two once (P19)."""
         sample, _ = annotated
         row = _row(sample, "SYN_001")
-        call_row = ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint="E5", qualifiers=row["qualifiers"], tool="FunVFPred")
+        call_row = ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint="E5", qualifiers=row["qualifiers"], heuristic=True)
         found = block(axis_run([phi(), call_row], runs=CLASSIFIER_RUNS, host="animal"))
         assert found.independent_supports == 1 and found.correlated_evidence_ids == [call_row.evidence_id]
 
     def test_a_funvfpred_call_and_an_effectorp_call_are_one_support_through_the_shared_feature_family(self, annotated):
         sample, _ = annotated
         row = _row(sample, "SYN_001")
-        call_row = ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint="E5", qualifiers=row["qualifiers"], tool="FunVFPred")
+        call_row = ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint="E5", qualifiers=row["qualifiers"], heuristic=True)
         other = ev("effector_predict", "effector_prediction", "cytoplasmic_effector", "G1", level_hint="E4", tool="EffectorP",
                    qualifiers={"polarity": "positive", "correlated_with": ["sscp_features"], "track": "plant"})
         assert block(axis_run([call_row, other], runs=CLASSIFIER_RUNS, host="both")).independent_supports == 1
@@ -617,7 +693,7 @@ class TestE5UntilLocallyCalibrated:
         """D3 = B: the policy's data does it. T688 writes the constant; this annotator writes nothing of it (the rise is P19's, tested with a policies variant)."""
         sample, _ = annotated
         row = _row(sample, "SYN_001")
-        rows = [ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint="E5", qualifiers=row["qualifiers"], tool="FunVFPred", score=0.8, score_kind="probability")]
+        rows = [ev(ANNOTATOR, "virulence_prediction", row["feature_id"], "G1", level_hint="E5", qualifiers=row["qualifiers"], heuristic=True, score=0.8, score_kind="probability")]
         constant = '{level: E4, min_score: 0.7, measured: "2026-12-01", source: "t"}'
         raised = block(axis_run(rows, runs=CLASSIFIER_RUNS, host="animal", res=with_constant("virulence_prediction", "animal", constant)))
         assert raised.association_level == "E4" and raised.association == "candidate"
@@ -794,12 +870,49 @@ class TestTheReadingKey:
         else:
             assert run_.status == "failed" and annotator.ANSWER_FILE in (run_.reason or "")
 
-    def test_the_pinned_files_and_the_forest_are_in_the_cache_key(self):
+    def test_the_pinned_files_and_the_forest_that_answers_are_in_the_cache_key(self, installed):
         parameters = annotator.run_parameters(None)
         pinned = fv.pinned_files()
-        assert parameters["forest_sha256"] == pinned[fv.MODEL_FILE][1] and parameters["unirep_weights_sha256"] == pinned[fv.UNIREP_WEIGHTS][1]
+        assert parameters["forest_sha256"] == RETRAINED_SHA and parameters["model"] == "retrained" and parameters["unirep_weights_sha256"] == pinned[fv.UNIREP_WEIGHTS][1]
         assert parameters["funvfpred_commit"] == fv.FUNVFPRED_COMMIT and parameters["unirep_max_residues"] == 1024 and parameters["host_gate"] is None
-        assert annotator.run_parameters("a reason")["host_gate"] == "a reason" and "host_context" not in parameters
+        assert "training_overlap" not in parameters, "the overlap rule changes no answer"
+        gated = annotator.run_parameters("a reason")
+        assert gated["host_gate"] == "a reason" and "host_context" not in parameters and gated["forest_sha256"] is None, "a gated run needs no installed file"
+
+    def test_a_tree_annotated_with_another_forest_is_scored_again(self, tmp_path, installed):
+        """The authors' file (or a forest retrained with another software) answered before: the forest's sha256 is in the cache key, so every protein is scored once more."""
+        sample = _tree(tmp_path)
+        _run(sample)
+        assert DriverCounter.processes == 1
+        _run(sample)
+        assert DriverCounter.processes == 1, "the same forest is served from the cache"
+        Manifest.data = retrained_manifest("cd" * 32)
+        _run(sample)
+        assert DriverCounter.processes == 2
+        assert {r["qualifiers"]["model_sha256"] for r in _table(sample)} == {"cd" * 32}
+
+    def test_the_kept_answer_names_the_forest_that_gave_it_and_a_re_reading_keeps_the_name(self, tmp_path, installed, monkeypatch):
+        sample = _tree(tmp_path)
+        _run(sample)
+        (kept,) = list((sample / "bgc_annotate" / "raw" / ANNOTATOR).rglob(annotator.ANSWER_FILE))
+        answer = json.loads(kept.read_text(encoding="utf-8"))
+        assert answer["version"] == annotator.ANSWER_VERSION == 2 and answer["model"]["sha256"] == RETRAINED_SHA and answer["model"]["kind"] == "retrained"
+        monkeypatch.setattr(annotator, "ROWS_VERSION", "9")
+        _run(sample)
+        assert DriverCounter.processes == 1 and {r["qualifiers"]["model_sha256"] for r in _table(sample)} == {RETRAINED_SHA}
+
+    def test_an_answer_kept_without_the_forest_is_never_read_as_rows(self, tmp_path, installed, monkeypatch):
+        sample = _tree(tmp_path)
+        _run(sample)
+        for kept in (sample / "bgc_annotate" / "raw" / ANNOTATOR).rglob(annotator.ANSWER_FILE):
+            answer = json.loads(kept.read_text(encoding="utf-8"))
+            answer.pop("model")
+            kept.write_text(json.dumps(answer), encoding="utf-8")
+        monkeypatch.setattr(annotator, "ROWS_VERSION", "5")
+        report = _run(sample)
+        (run_,) = [r for r in report.tool_runs if r.annotator == ANNOTATOR]
+        assert run_.status == "failed" and "is unreadable: 'model'" in (run_.reason or "") and "bgc_annotate/raw/funvfpred" in (run_.reason or "")
+        assert _table_exists(sample) is False, "no rows are made up for the proteins of the unreadable answer"
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -807,10 +920,13 @@ class TestTheReadingKey:
 
 
 class TestThePins:
-    def test_the_files_table_pins_five_files_by_size_sha256_and_a_commit_pinned_url(self):
+    def test_the_files_table_pins_twelve_files_by_size_sha256_and_a_commit_pinned_url(self):
         files = fv.pinned_files()
-        assert set(files) == {fv.UPSTREAM_SCRIPT, fv.CODE_LICENCE, fv.MODEL_FILE, fv.UNIREP_CONFIG, fv.UNIREP_WEIGHTS}
-        assert sum(size for size, _, _url in files.values()) == 74_228_187
+        training = {fv.TRAINING_SCRIPT, fv.TRAINING_MATRIX, *fv.TRAINING_SPLITS.values(), fv.TRAINING_FASTA, fv.TRAINING_LABELS}
+        assert set(files) == {fv.UPSTREAM_SCRIPT, fv.CODE_LICENCE, fv.MODEL_FILE, fv.UNIREP_CONFIG, fv.UNIREP_WEIGHTS, *training}
+        assert sum(size for size, _, _url in files.values()) == 74_228_187 + 15_492_594, "the original five files, and the repository's training material (15.5 MB)"
+        for name in training:
+            assert files[name][2] == f"https://raw.githubusercontent.com/ekjotkaurm/FunVFPred/{fv.FUNVFPRED_COMMIT}/{name.removeprefix('training/')}", name
         for path, (size, digest, _url) in files.items():
             assert size > 0 and re.fullmatch(r"[0-9a-f]{64}", digest), path
         assert files[fv.UPSTREAM_SCRIPT][2] == f"https://raw.githubusercontent.com/ekjotkaurm/FunVFPred/{fv.FUNVFPRED_COMMIT}/predict_virulence.py"
@@ -824,8 +940,8 @@ class TestThePins:
         lines = fv.files_table_text().splitlines()
         assert lines[0] == "path\tbytes\tsha256\turl" and all(len(line.split("\t")) == 4 for line in lines)
 
-    def test_only_the_code_and_the_pickle_are_hashed_at_every_pre_flight(self):
-        assert set(fv.EXECUTED_FILES) == {fv.UPSTREAM_SCRIPT, fv.MODEL_FILE}
+    def test_only_the_code_and_the_pickles_are_hashed_at_every_pre_flight(self):
+        assert set(fv.EXECUTED_FILES) == {fv.UPSTREAM_SCRIPT, fv.MODEL_FILE}, "the retrained pickle is hashed against the manifest, which records its sha256"
 
     def test_the_method_and_version_are_the_commit(self):
         assert fv.FUNVFPRED_VERSION == fv.FUNVFPRED_COMMIT[:7] == "1909ded" and fv.funvfpred_method() == "upstream:funvfpred@1909ded"
@@ -839,18 +955,47 @@ class TestThePins:
 
 
 class TestTheAssets:
+    RETRAINED_BYTES = b"retrained forest pickle"
+
     @pytest.fixture
     def root(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-        """A tiny asset root whose files table is a synthetic one (the real one pins 74 MB)."""
-        sources = {"code/predict_virulence.py": b"# upstream\n", "code/LICENSE": b"MIT\n", "model/rf_model.joblib": b"forest" * 10, "unirep/unirep-base-config.json": b"{}\n",
-                   "unirep/unirep-base-pytorch_model.bin": b"w" * 100}
+        """A tiny asset root whose files table is a synthetic one (the real one pins 90 MB) and whose retraining is a stand-in that writes a fixed pickle."""
+        sources = {
+            "code/predict_virulence.py": b"# upstream\n",
+            "code/LICENSE": b"MIT\n",
+            "model/rf_model.joblib": b"forest" * 10,
+            "unirep/unirep-base-config.json": b"{}\n",
+            "unirep/unirep-base-pytorch_model.bin": b"w" * 100,
+            fv.TRAINING_SCRIPT: b"# training script\n",
+            fv.TRAINING_MATRIX: b"matrix" * 5,
+            **{path: f"split {part}".encode() for part, path in fv.TRAINING_SPLITS.items()},
+            fv.TRAINING_FASTA: b">positive_A\nMKT\n",
+            fv.TRAINING_LABELS: b"protein_ids,label\npositive_A,1\n",
+        }
         table = {name: (len(data), hashlib.sha256(data).hexdigest(), f"https://example.invalid/{name}") for name, data in sources.items()}
         monkeypatch.setattr(fv, "pinned_files", lambda: table)
         monkeypatch.setattr(fv, "files_table_sha256", lambda: "t" * 64)
         self.sources = sources
+        self.retrained = 0
         return tmp_path / "root"
 
-    def _install(self, root: Path, monkeypatch: pytest.MonkeyPatch, corrupt: str | None = None) -> list[str]:
+    def answer(self, root: Path, scikit_learn: str = "1.6.1", reproducible: bool = True) -> dict[str, Any]:
+        """What the real trainer answers (the part of its answer the manifest keeps), with the pickle it names written to disk."""
+        (root / fv.RETRAINED_MODEL_FILE).parent.mkdir(parents=True, exist_ok=True)
+        (root / fv.RETRAINED_MODEL_FILE).write_bytes(self.RETRAINED_BYTES)
+        manifest = retrained_manifest(hashlib.sha256(self.RETRAINED_BYTES).hexdigest())["retrained"]
+        return {
+            "model": {"bytes": len(self.RETRAINED_BYTES), "sha256": manifest["model"]["sha256"]},
+            "parameters": manifest["parameters"],
+            "split": manifest["split"],
+            "software": {"scikit-learn": scikit_learn},
+            "reproducibility": {**manifest["reproducibility"], "predictions_identical": reproducible},
+            "metrics": manifest["metrics"],
+            "agreement": manifest["agreement"],
+            "structure": {"trees": 100, "same_structure": 98},
+        }
+
+    def _install(self, root: Path, monkeypatch: pytest.MonkeyPatch, corrupt: str | None = None, **answer: Any) -> list[str]:
         fetched: list[str] = []
 
         def download(url: str, target: Path, size: int, digest: str, reporter: Any = None) -> None:
@@ -862,29 +1007,61 @@ class TestTheAssets:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
 
+        def retrain(where: Path, reporter: Any = None, **_: Any) -> dict[str, Any]:
+            self.retrained += 1
+            return self.answer(where, **answer)
+
         monkeypatch.setattr(fv, "_download", download)
+        monkeypatch.setattr(fv, "retrain_forest", retrain)
         fv.bootstrap_funvfpred(target_dir=root)
         return fetched
 
-    def test_setup_downloads_each_file_checks_it_and_writes_the_manifest_last(self, root, monkeypatch, capsys):
+    def test_setup_downloads_each_file_checks_it_retrains_and_writes_the_manifest_last(self, root, monkeypatch, capsys):
         fetched = self._install(root, monkeypatch)
-        assert fetched == list(fv.pinned_files()) and fv.missing_funvfpred_assets(root, deep=True) == []
+        assert fetched == list(fv.pinned_files()) and fv.missing_funvfpred_assets(root, deep=True) == [] and self.retrained == 1
         manifest = json.loads((root / fv.FUNVFPRED_MANIFEST).read_text())
         assert manifest["commit"] == fv.FUNVFPRED_COMMIT and manifest["gui_commit"] == fv.FUNVFPRED_GUI_COMMIT and manifest["files_table_sha256"] == "t" * 64
-        assert set(manifest["files"]) == set(fv.pinned_files()) and "no licence" in manifest["licence"]
-        assert "LICENCE NOTICE" in capsys.readouterr().out, "the notice is printed before anything is downloaded"
+        assert set(manifest["files"]) == set(fv.pinned_files()) and "no licence" in manifest["licence"] and "retrains" in manifest["licence"]
+        retrained = manifest["retrained"]
+        assert retrained["method"] == "funsuite-heuristic:funvfpred-retrain" and retrained["licence"].startswith("MIT")
+        assert retrained["model"] == {"path": fv.RETRAINED_MODEL_FILE, "bytes": len(self.RETRAINED_BYTES), "sha256": hashlib.sha256(self.RETRAINED_BYTES).hexdigest()}
+        pinned = fv.pinned_files()
+        assert retrained["inputs"] == {
+            name: pinned[name][1] for name in (fv.TRAINING_MATRIX, fv.TRAINING_SCRIPT, *fv.TRAINING_SPLITS.values(), fv.MODEL_FILE)
+        }, "the manifest names every input by path and sha256"
+        assert retrained["software"] == {"scikit-learn": "1.6.1"} and retrained["parameters"]["random_forest"]["random_state"] == 42
+        assert retrained["agreement"]["held_out"]["agree"] == 369 and retrained["reproducibility"]["predictions_identical"] is True
+        out = capsys.readouterr().out
+        assert "LICENCE NOTICE" in out and "agrees with the authors' on 369 of 370 held-out proteins" in out, "the notice is printed before anything is downloaded"
 
-    def test_a_second_setup_downloads_nothing(self, root, monkeypatch):
+    def test_a_second_setup_downloads_and_retrains_nothing(self, root, monkeypatch):
         self._install(root, monkeypatch)
-        assert self._install(root, monkeypatch) == []
+        assert self._install(root, monkeypatch) == [] and self.retrained == 1
 
-    def test_a_changed_file_is_downloaded_again_and_a_wrong_download_installs_nothing(self, root, monkeypatch):
+    def test_a_changed_file_is_downloaded_again_and_the_forest_is_retrained(self, root, monkeypatch):
         self._install(root, monkeypatch)
         (root / "model/rf_model.joblib").write_bytes(b"tampered" * 8)
-        assert self._install(root, monkeypatch) == ["model/rf_model.joblib"]
+        assert self._install(root, monkeypatch) == ["model/rf_model.joblib"] and self.retrained == 2
+        (root / fv.TRAINING_MATRIX).write_bytes(b"other")
+        assert self._install(root, monkeypatch) == [fv.TRAINING_MATRIX] and self.retrained == 3
+
+    def test_a_wrong_download_installs_nothing_and_a_failed_retraining_leaves_no_manifest(self, root, monkeypatch):
+        self._install(root, monkeypatch)
         (root / "unirep/unirep-base-config.json").unlink()
         with pytest.raises(RuntimeError, match="mismatch"):
             self._install(root, monkeypatch, corrupt="unirep/unirep-base-config.json")
+        assert not (root / "unirep/unirep-base-config.json").exists(), "a wrong download installs nothing"
+        self._install(root, monkeypatch)
+        (root / fv.FUNVFPRED_MANIFEST).unlink()
+        (root / fv.RETRAINED_MODEL_FILE).unlink()
+
+        def refuse(where: Path, reporter: Any = None, **_: Any) -> dict[str, Any]:
+            raise fv.FunvfpredError("the retrained FunVFPred forest was not shown to be reproducible; nothing was installed")
+
+        monkeypatch.setattr(fv, "retrain_forest", refuse)
+        with pytest.raises(fv.FunvfpredError, match="not shown to be reproducible"):
+            fv.bootstrap_funvfpred(target_dir=root)
+        assert not (root / fv.FUNVFPRED_MANIFEST).exists() and "not installed" in fv.missing_funvfpred_assets(root)[0]
 
     def test_the_pre_flight_names_the_setup_command_for_a_missing_tampered_or_stale_install(self, root, monkeypatch):
         problems = fv.missing_funvfpred_assets(root)
@@ -896,11 +1073,50 @@ class TestTheAssets:
         (root / "unirep/unirep-base-pytorch_model.bin").write_bytes(b"x" * 100)
         assert fv.missing_funvfpred_assets(root) == [], "a run checks the size of the UniRep weights, not their hash"
         assert "does not match the pinned sha256" in fv.missing_funvfpred_assets(root, deep=True)[0]
+        (root / fv.TRAINING_MATRIX).write_bytes(b"MATRIX" * 5)
+        assert fv.missing_funvfpred_assets(root) == [], "a run does not read the training material, and checks its size only"
+        assert "does not match the pinned sha256" in fv.missing_funvfpred_assets(root, deep=True)[-1] or any(
+            "does not match the pinned sha256" in problem for problem in fv.missing_funvfpred_assets(root, deep=True)
+        )
+        (root / fv.TRAINING_MATRIX).write_bytes(self.sources[fv.TRAINING_MATRIX])
         (root / "model/rf_model.joblib").write_bytes(b"y" * 60)
         assert "does not match the pinned sha256" in fv.missing_funvfpred_assets(root)[0], "the pickle that is executed is hashed at every run"
+        (root / "model/rf_model.joblib").write_bytes(self.sources["model/rf_model.joblib"])
         manifest = json.loads((root / fv.FUNVFPRED_MANIFEST).read_text())
         (root / fv.FUNVFPRED_MANIFEST).write_text(json.dumps({**manifest, "commit": "0" * 40}), encoding="utf-8")
         assert "another pin than this FunSuite's" in fv.missing_funvfpred_assets(root)[0]
+
+    def test_the_retrained_pickle_is_unpickled_only_when_it_is_the_file_setup_built(self, root, monkeypatch):
+        self._install(root, monkeypatch)
+        path = root / fv.RETRAINED_MODEL_FILE
+        path.write_bytes(self.RETRAINED_BYTES[:-1])
+        assert "missing or changed" in fv.missing_funvfpred_assets(root)[0]
+        path.write_bytes(b"x" * len(self.RETRAINED_BYTES))
+        assert "does not match the sha256 setup recorded" in fv.missing_funvfpred_assets(root)[0]
+        path.unlink()
+        assert "missing or changed" in fv.missing_funvfpred_assets(root)[0]
+
+    def test_a_manifest_from_before_the_retrained_forest_or_from_other_inputs_or_software_is_stale(self, root, monkeypatch):
+        self._install(root, monkeypatch)
+        manifest_path = root / fv.FUNVFPRED_MANIFEST
+        manifest = json.loads(manifest_path.read_text())
+
+        def stale(**changes: Any) -> list[str]:
+            record = json.loads(json.dumps(manifest))
+            for key, value in changes.items():
+                if value is None:
+                    record.pop(key)
+                else:
+                    record["retrained"][key] = value
+            manifest_path.write_text(json.dumps(record), encoding="utf-8")
+            return fv.missing_funvfpred_assets(root)
+
+        assert "no retrained forest recorded" in " ".join(stale(retrained=None))
+        assert "another feature matrix" in " ".join(stale(inputs={**manifest["retrained"]["inputs"], fv.TRAINING_MATRIX: "0" * 64}))
+        assert "another training script" in " ".join(stale(inputs={**manifest["retrained"]["inputs"], fv.TRAINING_SCRIPT: "0" * 64}))
+        assert "fitted with scikit-learn 1.5.0, but 1.6.1 is pinned" in " ".join(stale(software={"scikit-learn": "1.5.0"}))
+        assert "not shown to be reproducible" in " ".join(stale(reproducibility={"predictions_identical": False}))
+        assert stale() == []
 
     def test_a_asset_root_override_is_strict_and_named(self, root, monkeypatch):
         monkeypatch.setenv("FUNSUITE_FUNVFPRED_DIR", str(root))
@@ -983,7 +1199,12 @@ class TestTheWiring:
         assert "funvfpred" in required_tools_for_step("bgc_annotate")
 
     def test_the_constants_and_the_timeout_are_registered(self):
-        assert "funvfpred" in FIXED_SECTIONS and TOOL_DEFAULTS["funvfpred"] == {"unirep_max_residues": 1024} and TOOL_TIMEOUTS_MIN["funvfpred"] == 1440
+        assert "funvfpred" in FIXED_SECTIONS and TOOL_TIMEOUTS_MIN["funvfpred"] == 1440
+        assert TOOL_DEFAULTS["funvfpred"]["unirep_max_residues"] == 1024 and TOOL_DEFAULTS["funvfpred"]["model"] == "retrained" == fv.selected_model_kind()
+        assert TOOL_DEFAULTS["funvfpred"]["training_overlap"] == {
+            "near_min_identity": 95.0, "near_min_coverage": 0.90, "homologous_min_identity": 40.0, "homologous_min_coverage": 0.60, "evalue": 1e-3, "max_target_seqs": 5,
+        }
+        assert annotator.options() == {"unirep_max_residues": 1024, "model": "retrained"}
 
     def test_the_standalone_commands_exist_with_cpus_and_timeout_options(self):
         parser = build_parser()
@@ -1026,7 +1247,7 @@ class TestKeptApartFromFunction:
     def test_a_gene_keeps_its_role_level_class_ec_and_product_when_virulence_rows_are_added(self, annotated):
         sample, _ = annotated
         rows = [
-            ev(ANNOTATOR, "virulence_prediction", r["feature_id"], "G1", level_hint=r["level_hint"], qualifiers=r["qualifiers"], tool="FunVFPred")
+            ev(ANNOTATOR, "virulence_prediction", r["feature_id"], "G1", level_hint=r["level_hint"], qualifiers=r["qualifiers"], heuristic=True)
             for r in (_row(sample, tag) for tag in GENES)
             if r["qualifiers"]["polarity"] == "positive"
         ]
@@ -1054,6 +1275,11 @@ class TestKeptApartFromFunction:
             text = module.read_text(encoding="utf-8")
             assert not re.search(r"def compute_(aac|dde)|RandomForestClassifier\(|class mLSTM|\.fit\(|ACDEFGHIKLMNPQRSTVWY", text), module.name
         assert "predict_virulence" in (SRC / "funvfpred_driver.py").read_text(encoding="utf-8")
+        trainer = ast.parse((SRC / "funvfpred_train.py").read_text(encoding="utf-8"))
+        keywords = {kw.arg for node in ast.walk(trainer) if isinstance(node, ast.Call) for kw in node.keywords}
+        starred = [node for node in ast.walk(trainer) if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "RandomForestClassifier"]
+        assert len(starred) == 1 and starred[0].keywords[0].arg is None and not starred[0].args, "the forest is built from the parameters READ from the pinned script (**)"
+        assert not keywords & {"n_estimators", "max_depth", "random_state", "min_samples_split", "min_samples_leaf", "max_features", "bootstrap", "criterion"}, "none retyped"
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -1075,6 +1301,71 @@ class TestTheStandaloneCommand:
         assert (rows[3]["prediction"], rows[3]["not_assessed_reason"]) == ("not assessed", SKIP_REASON)
         assert (out / "raw" / annotator.ANSWER_FILE).is_file()
         assert json.loads((out / "funvfpred.json").read_text(encoding="utf-8")) == record
+        assert record["model"]["kind"] == "retrained" and record["model"]["sha256"] == RETRAINED_SHA and record["method"] == "funsuite-heuristic:funvfpred-retrain"
+        assert record["training_overlap"] is None and record["scores_table"] == "funvfpred_scores.tsv"
+
+    def test_it_writes_the_score_table_t688s_measurement_3_reads_with_scores(self, tmp_path, installed):
+        out = tmp_path / "out"
+        proteins = [(KEYS[tag], PROTEINS[tag]) for tag in GENES[:4]]
+        run_funvfpred_command(proteins, out, 2, LIMIT)
+        lines = (out / "funvfpred_scores.tsv").read_text(encoding="utf-8").splitlines()
+        assert lines[0] == "accession\tscore" and len(lines) == 1 + 3, "the skipped protein has no score and no line"
+        spec = importlib.util.spec_from_file_location("virulence_calibration_scores", REPO_ROOT / "tests" / "benchmark" / "virulence_calibration.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        read = module.read_scores(out / "funvfpred_scores.tsv")
+        assert read == {KEYS[t]: _stand_in_call(t)[1] for t in GENES[:4] if _stand_in_call(t) is not None}, "m3's own reader takes the table as it is"
+
+    def test_the_authors_forest_answers_on_request_under_its_own_method_and_licence(self, tmp_path, installed):
+        out = tmp_path / "out"
+        record = run_funvfpred_command([(KEYS["SYN_001"], PROTEINS["SYN_001"])], out, 1, LIMIT, model="authors")
+        assert record["model"]["kind"] == "authors" and record["method"] == "upstream:funvfpred@1909ded" and record["model"]["licence"] == "no licence stated"
+        assert _seen(tmp_path)["request"]["model"] == str(installed / fv.MODEL_FILE)
+        kept = json.loads((out / "raw" / annotator.ANSWER_FILE).read_text(encoding="utf-8"))
+        assert kept["model"]["kind"] == "authors" and kept["model"]["sha256"] == fv.pinned_files()[fv.MODEL_FILE][1]
+        with pytest.raises(fv.FunvfpredError, match="unknown FunVFPred forest 'mine'"):
+            run_funvfpred_command([(KEYS["SYN_001"], PROTEINS["SYN_001"])], out, 1, LIMIT, model="mine")
+
+    def test_the_training_overlap_is_declared_for_each_protein_and_written_as_t688s_overlap_table(self, tmp_path, installed, monkeypatch):
+        asked: dict[str, Any] = {}
+
+        def overlap(queries, *, work, threads, scope, limit, **_):
+            asked.update(queries=dict(queries), work=work, threads=threads, scope=scope)
+            return {
+                name: fv.TrainingOverlap(name, "identical_or_near" if n == 0 else "none", 100.0 if n == 0 else None, 1.0 if n == 0 else None, "positive_P1" if n == 0 else None, 1 if n == 0 else None,
+                                         "train" if n == 0 else None, n == 0)
+                for n, name in enumerate(queries)
+            }
+
+        monkeypatch.setattr(fv, "training_overlap", overlap)
+        out = tmp_path / "out"
+        proteins = [(KEYS[tag], PROTEINS[tag]) for tag in GENES[:3]]
+        record = run_funvfpred_command(proteins, out, 3, LIMIT, overlap_scope="training")
+        assert asked["queries"] == dict(proteins) and asked["scope"] == "training" and asked["threads"] == 3
+        lines = (out / "funvfpred_training_overlap.tsv").read_text(encoding="utf-8").splitlines()
+        assert [line.split("\t")[:2] for line in lines] == [[KEYS["SYN_001"], "identical_or_near"], [KEYS["SYN_002"], "none"], [KEYS["SYN_003"], "none"]]
+        assert record["training_overlap"]["strata"] == {"identical_or_near": 1, "homologous": 0, "none": 2} and record["training_overlap"]["scope"] == "training"
+        assert record["training_overlap"]["header_line"] is False and record["training_overlap_unmeasured"] is True, "declaring the overlap is not measuring it"
+        assert not (out / "funvfpred_training_overlap.tsv").read_text().startswith("accession")
+
+    def test_the_command_has_a_model_and_an_overlap_option_and_asks_for_diamond_before_it_scores(self, tmp_path, monkeypatch, capsys):
+        parser = build_parser()
+        args = parser.parse_args(["funvfpred", "--fasta", "p.faa", "--output", "out", "--model", "authors", "--training-overlap", "training"])
+        assert (args.model, args.training_overlap) == ("authors", "training")
+        assert parser.parse_args(["funvfpred", "--fasta", "p.faa", "--output", "out"]).model is None
+        with pytest.raises(SystemExit):
+            parser.parse_args(["funvfpred", "--fasta", "p.faa", "--output", "out", "--model", "mine"])
+        from funsuite_bgc_np import phibase_db
+        from funsuite_bgc_np.cli import main
+
+        fasta = tmp_path / "p.faa"
+        fasta.write_text(">p1\nMKTAYIAKQRQISFVKSHFSRQ\n", encoding="utf-8")
+        monkeypatch.setattr(phibase_db, "diamond_problem", lambda: "DIAMOND was not found in this environment")
+        monkeypatch.setattr(fv, "FunvfpredDriver", lambda *a, **k: pytest.fail("the driver must not start when DIAMOND is missing"))
+        with pytest.raises(SystemExit) as stop:
+            main(["funvfpred", "--fasta", str(fasta), "--output", str(tmp_path / "out"), "--training-overlap", "all", "--log-dir", str(tmp_path / "logs")])
+        assert stop.value.code == 2 and "--training-overlap needs DIAMOND" in capsys.readouterr().err
 
     def test_a_rerun_replaces_the_raw_answer(self, tmp_path, installed):
         out = tmp_path / "out"

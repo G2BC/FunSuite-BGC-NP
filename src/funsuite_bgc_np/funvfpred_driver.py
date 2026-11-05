@@ -16,7 +16,7 @@ composition (AAC, 20), a dipeptide deviation from the expected composition (DDE,
 UniRep mLSTM (``babbler-1900``, through TAPE), trained on 616 virulence factors of eight *Candida* species against 57,841
 putatively non-virulent proteins of the same species at a 1:1 class ratio. **Nothing of upstream is rewritten here**: the
 driver imports upstream's ``predict_virulence.py`` and calls its ``compute_aac``, ``compute_dde`` and ``extract_unirep_features`` exactly
-as its ``predict_from_fasta`` does, then ``joblib.load`` of the released forest and its ``predict`` and ``predict_proba``. These are the
+as its ``predict_from_fasta`` does, then ``joblib.load`` of the forest the request names (the one FunSuite retrained, or the authors' released file) and its ``predict`` and ``predict_proba``. These are the
 functions of the repository's training scripts (``Feature_extraction/aac.py``, ``dde.py`` and ``unirep.py``: the same code, compared on
 2026-11-05), and on proteins of the shipped training matrix (``FILES/merged_AAC_DDE_UNIREP.csv.gz``) they reproduce its AAC and DDE columns to
 1e-16 and its UniRep columns to 8e-7 with the pinned environment (card T683, Outcome).
@@ -203,6 +203,9 @@ def load_upstream(request: dict[str, Any]) -> tuple[Any, Any]:
     forest = joblib.load(files["forest"])
     if int(getattr(forest, "n_features_in_", -1)) != FEATURE_COUNT:
         raise BatchError(f"the forest expects {getattr(forest, 'n_features_in_', None)} features, FunVFPred's are {FEATURE_COUNT}")
+    # A pickle records the n_jobs of the script that fitted it (the retrained forest, -1: every CPU of the host). The job's CPUs are its allocation, and the UniRep recurrence
+    # is the cost of a run, so the forest is asked serially, as the authors' file (n_jobs None) always was: the probabilities are the same.
+    forest.set_params(n_jobs=1)
     return upstream, forest
 
 

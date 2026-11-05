@@ -4640,7 +4640,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             ("src/funsuite_bgc_np/paras.py", "predict"),
             ("src/funsuite_bgc_np/deeploc2.py", "predict"),
             ("src/funsuite_bgc_np/hitec.py", "predict"),
-            ("src/funsuite_bgc_np/funvfpred.py", "predict"),
+            ("src/funsuite_bgc_np/funvfpred.py", "run_json_script"),
             ("src/funsuite_bgc_np/contp.py", "predict"),
             ("src/funsuite_bgc_np/eggnog_fungi.py", "extract_fasta"),  # T594: `diamond getseq` piped through the filter, under guard_process
             ("workflow/scripts/adapters/base.py", "run_logged_command"),

@@ -50,8 +50,8 @@ export FUNSUITE_EFFECTORP_ENV=<third_party>/../funsuite-effectorp FUNSUITE_EFFEC
 python tests/benchmark/virulence_calibration.py m2 --phibase-root <FUNSUITE_PHIBASE_DIR> --effectorp-repo <EffectorP-3.0 clone> --work <dir> --write-record   # 54 s (both modes)
 # measurement 3: build the gold proteins, run T683's FunVFPred on them, score
 python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --list-gold gold.faa
-funsuite funvfpred --fasta gold.faa --output funvfpred/        # T683; its score table (accession, score) -> scores.tsv
-python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --scores scores.tsv [--overlap overlap.tsv] --write-record
+funsuite funvfpred --fasta gold.faa --output funvfpred/ --cpus 3 --training-overlap all   # T683, T715: writes funvfpred_scores.tsv (accession, score) and funvfpred_training_overlap.tsv (accession, stratum; no header)
+python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --scores funvfpred/funvfpred_scores.tsv --overlap funvfpred/funvfpred_training_overlap.tsv --write-record
 # measurements 4 and 5: on the tree of a benchmark genome whose annotation covers every gene (a Step 0 input, or BGC Annotate over a proteome), --host-context plant or both
 python tests/benchmark/virulence_calibration.py m4 --tree results/<sample> --write-record
 python tests/benchmark/virulence_calibration.py m5 --tree results/<sample> --genome-length-bp <bp> --write-record
@@ -232,7 +232,7 @@ lower bound of the precision reaches `max(0.75, prevalence)`. **No threshold doe
 
 * **3, FunVFPred on *A. fumigatus*.** The gold set is built from PHI-base now: *A. fumigatus* (NCBI species 746128) proteins with a mammalian-host interaction, **206 proteins: 159 positive, 47 tested negative** (292 mammalian-host
   interactions: 208 positive, 84 tested-negative; the card's "208 distinct proteins" is the number of positive interactions, and its "67 tested negatives" counts neither the 47 proteins nor the 84 interactions). `m3 --list-gold`
-  writes the proteins; the scores come from T683's annotator, and `--overlap` takes the per-protein overlap with FunVFPred's *Candida* training set. The report is MCC, PR-AUC and precision at fixed recall, the rule
+  writes the proteins; the scores come from T683's annotator, and `--overlap` takes the per-protein overlap with FunVFPred's *Candida* training set, which `funsuite funvfpred --training-overlap all|training` declares (T715: the authors' 1,232 proteins or the 862 the forests were fitted on; `identical_or_near` at >= 95 % identity and >= 90 % coverage, as for EffectorP). The forest that scores is the one FunSuite retrains at setup (`--model authors` the unlicensed file). The report is MCC, PR-AUC and precision at fixed recall, the rule
   `choose_classifier` with cap E5, and `classifier_calibration.virulence_prediction.animal`.
 * **4, the secretome recall penalty.** `m4 --tree` reads a BGC Annotate tree of a benchmark genome whose annotation covers every gene: the PHI-base reference proteins the genome holds are its genes with a positive `phi_hit` at
   identity >= 0.95 and coverage >= 0.90 (the gene is the reference or a copy of it), and the penalty is the share whose secretion class (T481) is not `classical`; a gene with no class is not assessed. Needs SignalP 6, a
