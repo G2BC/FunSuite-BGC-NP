@@ -251,16 +251,17 @@ PHOBIUS = LicensedPackage(
 #: TargetP 2.0 (Almagro Armenteros et al., *Life Sci. Alliance* 2019, doi:10.26508/lsa.201900429; DTU Health Tech,
 #: https://services.healthtech.dtu.dk/services/TargetP-2.0/), run by FunSuite as its own process (``targetp -fasta ... -org non-pl -format short``,
 #: ``bgc_annotate/localization.py``). The user's archive ``targetp-2.0.Linux.tar.gz`` (a ``Darwin`` build is offered too) extracts into one
-#: directory, ``targetp-2.0/``, that holds ``bin/targetp``, ``lib/``, ``test/example.fsa``, ``example_summary.targetp2`` and ``targetp-2.0.readme``
-#: (read on 2026-11-04 from Predector's recipe for the archive, ``conda/recipes/targetp2/2.0/``, and from the paths third-party pipelines document).
-#: FunSuite has not read the package itself: it requires only ``bin/targetp``, names no file of ``lib/``, and leaves every other file to the manifest's
-#: sizes and sha256. Its version is the one its directory's name states (:attr:`LicensedPackage.version_file` ``None``); the program's own
+#: directory, ``targetp-2.0/``, that holds ``bin/targetp``, ``lib/libtensorflow.so``, ``lib/libtensorflow_framework.so``, ``test/`` (``example.fsa``,
+#: ``example_short_summary.targetp2``, ``example_long_summary.targetp2`` and the long format's per-protein files) and ``targetp-2.0.readme``, and no
+#: licence file (read from the user's Linux archive on 2026-11-05; DTU emails the licence as ``targetp-2.0_license.txt``, which goes beside
+#: ``targetp-2.0/``). The readme asks that ``bin/`` and ``lib/`` stay side by side, so both libraries are required; every other file is left to
+#: the manifest's sizes and sha256. Its version is the one its directory's name states (:attr:`LicensedPackage.version_file` ``None``); the program's own
 #: ``-version`` text is recorded by a run, never decided on. The licence is DTU's academic one, emailed with the download link.
 TARGETP = LicensedPackage(
     tool="targetp",
     label="TargetP 2.0",
     url="https://services.healthtech.dtu.dk/services/TargetP-2.0/",
-    required=("targetp-2.0/bin/targetp",),
+    required=("targetp-2.0/bin/targetp", "targetp-2.0/lib/libtensorflow.so", "targetp-2.0/lib/libtensorflow_framework.so"),
     inner_dir="targetp-2.0",
     version_file=None,
     version_pattern=r"^targetp-(\d+(?:\.\d+)+)$",

@@ -105,9 +105,10 @@ def make_targetp(parent: Path, *, name: str = "targetp-2.0", executable: bool = 
     (inner / "test").mkdir()
     (inner / "bin" / "targetp").write_text(program if program is not None else STAND_IN.format(python=sys.executable))
     (inner / "bin" / "targetp").chmod(0o755 if executable else 0o644)
-    (inner / "lib" / "weights.bin").write_bytes(b"synthetic weights, not TargetP's\n")
+    (inner / "lib" / "libtensorflow.so").write_bytes(b"synthetic weights, not TargetP's\n")
+    (inner / "lib" / "libtensorflow_framework.so").write_bytes(b"a synthetic library, not TensorFlow's\n")
     (inner / "test" / "example.fsa").write_text(">example\nMKKLLAVVLLAAAGLAAAQ\n")
-    (inner / "example_summary.targetp2").write_text("# a stand-in\n")
+    (inner / "test" / "example_short_summary.targetp2").write_text("# a stand-in\n")
     (inner / "targetp-2.0.readme").write_text("a stand-in readme\n")
     (inner / ".DS_Store").write_bytes(b"\0\1")
     if shared:
@@ -226,7 +227,9 @@ class TestTheLicensedPackage:
         assert (spec.label, spec.licensor, spec.licence_terms, spec.url) == (
             "TargetP 2.0", "DTU Health Tech", "academic licence", "https://services.healthtech.dtu.dk/services/TargetP-2.0/"
         )
-        assert spec.required == spec.executable == ("targetp-2.0/bin/targetp",) and spec.inner_dir == "targetp-2.0" and spec.only_inner
+        assert spec.executable == ("targetp-2.0/bin/targetp",) and spec.inner_dir == "targetp-2.0" and spec.only_inner
+        # the readme: keep bin/ and lib/ side by side, so the program finds its two libraries (read from the user's archive, 2026-11-05)
+        assert spec.required == ("targetp-2.0/bin/targetp", "targetp-2.0/lib/libtensorflow.so", "targetp-2.0/lib/libtensorflow_framework.so")
         assert list(licensed_tools.PACKAGES) == list(licensed_tools.LICENSED_TOOLS) and "targetp" in licensed_tools.LICENSED_TOOLS
 
     def test_the_version_is_the_one_the_directory_states_and_a_file_is_never_guessed_at(self, tmp_path):
@@ -252,7 +255,8 @@ class TestTheLicensedPackage:
         manifest = licensed_tools.install_package("targetp", package, root=tmp_path / "installed", say=lambda _m: None)
         paths = {record["path"] for record in manifest["files"]}
         assert paths == {
-            "targetp-2.0/bin/targetp", "targetp-2.0/lib/weights.bin", "targetp-2.0/test/example.fsa", "targetp-2.0/example_summary.targetp2", "targetp-2.0/targetp-2.0.readme",
+            "targetp-2.0/bin/targetp", "targetp-2.0/lib/libtensorflow.so", "targetp-2.0/lib/libtensorflow_framework.so", "targetp-2.0/test/example.fsa",
+            "targetp-2.0/test/example_short_summary.targetp2", "targetp-2.0/targetp-2.0.readme",
         }  # nothing beside the directory, and no Finder droppings
         assert manifest["version"] == "2.0" and manifest["licence_files"] == [] and manifest["licence_statement"]["verified"] is False
         assert "release" not in manifest  # FunSuite has not read an archive of TargetP: no release is recorded
@@ -266,9 +270,9 @@ class TestTheLicensedPackage:
         health = targetp.check_targetp_health(deep=True)
         assert health["ready"] is True and health["version"] == "2.0" and health["assets"]["program"] is True
         assert targetp.targetp_program() == root / "targetp-2.0" / "bin" / "targetp"
-        (root / "targetp-2.0" / "lib" / "weights.bin").write_bytes(b"synthetic weights, not TargetP's!\n")  # a different size
+        (root / "targetp-2.0" / "lib" / "libtensorflow.so").write_bytes(b"synthetic weights, not TargetP's!\n")  # a different size
         assert targetp.check_targetp_health()["ready"] is False
-        (root / "targetp-2.0" / "lib" / "weights.bin").write_bytes(b"synthetic weights, not TargetP'S\n")  # the same size, another content
+        (root / "targetp-2.0" / "lib" / "libtensorflow.so").write_bytes(b"synthetic weights, not TargetP'S\n")  # the same size, another content
         assert targetp.check_targetp_health()["ready"] is True and targetp.check_targetp_health(deep=True)["ready"] is False
 
     def test_not_chosen_is_not_requested_and_chosen_but_missing_fails_naming_setup(self):
