@@ -104,7 +104,7 @@ class ReleaseGate:
         return tuple(m for m in self.secretion_lowering_requires if m not in self.measurements)
 
     def words(self, ids: Iterable[str]) -> str:
-        return "; ".join(f"{m} ({self.names.get(m, 'a measurement of T688')})" for m in ids)
+        return "; ".join(f"{m} ({self.names.get(m, 'a calibration measurement')})" for m in ids)
 
 
 @dataclass(frozen=True)
@@ -505,8 +505,8 @@ def assess_gene(
         association = "candidate" if missing else "supported"
         if missing:
             withheld = (
-                f"supported is withheld by the release gate: T688's measurement(s) {rule.gate.words(missing)} are not recorded yet for the {host} host track, "
-                "so the gene stays a candidate (policy P19, decision 79)"
+                f"supported is withheld by the release gate: the calibration measurement(s) {rule.gate.words(missing)} are not recorded yet for the {host} host track, "
+                "so the gene stays a candidate"
             )
     elif weak_rows or classifier_rows:
         association = "candidate"
@@ -711,9 +711,9 @@ def run_summary(
             "names": dict(rule.gate.names),
             "supported_withheld_genes": sum(1 for d in decisions.values() if d.withheld_by_gate),
             "note": (
-                "no gene is supported: T688's measurements are not recorded, so a gene that would be supported is a candidate and its block says why"
+                "no gene is supported: the calibration measurements are not recorded, so a gene that would be supported is a candidate and its block says why"
                 if missing
-                else "T688's measurements are recorded: supported may be set"
+                else "the calibration measurements are recorded: supported may be set"
             ),
         },
         "classifier_calibration": {

@@ -1561,7 +1561,7 @@ const VIRULENCE = [
     assert.strictEqual(block.referenceWords, 'loss of pathogenicity in Aspergillus fumigatus (animal host), PubMed 17542914');
     assert.strictEqual(block.againstWords, null);
     assert.strictEqual(block.alsoTestedNegative, false);
-    assert.match(block.withheld, /^supported is withheld by the release gate: T688's measurement\(s\) 1 /);
+    assert.match(block.withheld, /^supported is withheld by the release gate: the calibration measurement\(s\) 1 /);
     assert.strictEqual(block.independentSupports, 2);
     assert.strictEqual(block.cargo, null);
     assert.strictEqual(block.summary, geneRaw(bgc, SYN_A).annotation.virulence.summary, 'the producer\'s sentence, unchanged');

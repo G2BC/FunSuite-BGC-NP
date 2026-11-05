@@ -267,7 +267,8 @@ class TestTheAssociation:
     def test_with_the_gate_closed_the_same_gene_is_a_candidate_that_says_why(self):
         found = block(axis_run([phi(), family()]))
         assert (found.association, found.association_level, found.evidence_kinds) == ("candidate", "E3", ["curated_reference", "family"])
-        assert "release gate" in found.association_withheld and "T688" in found.association_withheld and "unknown host track" in found.association_withheld
+        assert "release gate" in found.association_withheld and "the calibration measurement(s)" in found.association_withheld and "unknown host track" in found.association_withheld
+        assert "T688" not in found.association_withheld and "decision" not in found.association_withheld and "T688" not in found.summary, "a sentence the page prints names no internal card"
         assert "PHI-base transfer thresholds" in found.association_withheld and "FunVFPred" in found.association_withheld
         assert "Supported is withheld by the release gate" in found.summary
 

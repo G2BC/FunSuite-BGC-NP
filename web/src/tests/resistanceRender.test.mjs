@@ -343,7 +343,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(funarts, /Not integrated \(board decision 79\): its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\./);
     // the panel's review status and the provisional constants are on the page, and the standing sentence
     assert.match(t, /the panel of target families is proposed, for the PI to review/);
-    assert.match(t, /the constants are provisional until the calibration card \(T696\)/);
+    assert.match(t, /the constants are provisional until they are calibrated on held-out genomes/);
     assert.ok(t.includes(CLARIFICATION), 'the About page carries the standing sentence');
     assert.match(t, /5\. Resistance: Self-Resistance Is Not Antifungal Susceptibility/);
     assert.match(t, /FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain\./);
