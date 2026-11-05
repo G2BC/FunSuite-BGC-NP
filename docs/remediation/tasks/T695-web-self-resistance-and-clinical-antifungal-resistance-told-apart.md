@@ -74,7 +74,7 @@ Since decision 79 (T689 D4) clinical antifungal resistance is card T697, planned
 
 ## Decided
 
-(empty until the user decides)
+Decision 80 (the user, 2026-11-05): **decision 73 stands for this panel.** "Not assessable: single-sequence input", "No resistance candidate" and the clarification that self-resistance is not antifungal susceptibility go in a tooltip and on the About page; the page shows the candidates as data; a tool that failed keeps its one short line.
 
 ## Outcome
 
