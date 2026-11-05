@@ -39,6 +39,12 @@ copies). Its size and source are recorded in the tool run (``command``, ``inputs
 **A Step 0 single-sequence input is not assessable (T689 D5 = A).** The second allele is not in a Starship's sequence, so the test is *undefined*, not negative: nothing is
 searched, no row is written, and the tool run says ``not_assessable: single_sequence_input`` (card T698 plans the test against the host assembly).
 
+**The curated target panel (T693, ``docs/bgc_annotate.md`` §33.8).** A candidate whose protein belongs to a family of ``resources/resistance/self_resistance_targets.yaml`` (assigned from the
+``domain`` rows of ``interproscan_ingest`` of the same step run: ``Annotator.reads_rows``, no new scan) gains ``target_family`` and the configurations documented elsewhere for it (compound, species,
+evidence type, references). It **interprets and never strengthens**: the row stays E3, the panel creates no candidate (a match on a ``bgc_colocation`` gene or on a gene that is no BUSCO marker
+produces nothing) and its wording is "a configuration documented elsewhere", never a mode of action of this cluster (R3 is not computable). The panel and the matched domain rows are in the
+*reading key*, so a new panel or a new InterProScan run re-reads the kept hits and runs no search.
+
 **Cache.** The rows are made from three things: the raw output of the search (``proteome.tsv``, the proteome with its coordinates; ``hmmsearch_hits.tsv``, every hit at or above
 BUSCO's cutoff; ``search.json``), kept under ``raw/self_resistance/<chunk>/``, the BGC membership of the genes and the rule. The cache key is the dataset (its pinned version, md5 and
 content digest, the sha256 of its ``scores_cutoff``), pyhmmer and the proteome's source file; the *reading key* (T333) is the length rule's file, the rule's constants, the
@@ -75,6 +81,7 @@ from ..defaults import TOOL_DEFAULTS
 from ..reporting import TimeLimit
 from ..taxonomy import TOOL as TAXONOMY_TOOL
 from ..taxonomy import Taxonomy
+from . import self_resistance_panel as target_panel
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -575,6 +582,8 @@ class SelfResistance(Annotator):
     tool = TOOL
     #: pyhmmer, the manifest and the datasets (T691); the pinned NCBI taxonomy that picks the dataset of the sample's lineage. The pre-flight fails upfront naming the setup command.
     required_tools = (busco.TOOL, TAXONOMY_TOOL)
+    #: T693: the domain rows of interproscan_ingest assign a candidate's protein to a family of the curated target panel; optional (the runner hands them over when that annotator finished in the same step run).
+    reads_rows = (target_panel.SOURCE_ANNOTATOR,)
     chunk_size = 10_000_000  # the rows are a function of the whole proteome: one chunk, and one search
     cpus_per_chunk = None
 
@@ -657,7 +666,21 @@ class SelfResistance(Annotator):
             "proteome": {"source": source, "sha256": genbank_sha},
             "raw_version": RAW_VERSION,
         }
+        panel = target_panel.load_panel()
+        panel_rows_read = target_panel.SOURCE_ANNOTATOR in context.rows
+        panel_index = target_panel.PanelIndex.of(panel)
+        panel_facts: dict[str, Any] = {}
+        if panel_rows_read:
+            for protein_key in context.proteins:
+                found = target_panel.match_facts(target_panel.protein_matches(panel_index, context.rows, protein_key), protein_key)
+                if found:
+                    panel_facts[protein_key] = found
+        context.log(
+            f"{ANNOTATOR}: target panel {panel.version} ({len(panel.families)} families, {panel.curation_status}): "
+            + (f"{len(panel_facts)} of {len(context.proteins)} protein(s) belong to a listed family" if panel_rows_read else f"{target_panel.SOURCE_ANNOTATOR} did not finish in this run, so the panel is not applied")
+        )
         reading = {
+            "target_panel": {**panel.record(), "domain_rows_read": panel_rows_read, "matched_rows_sha256": target_panel.facts_sha256(panel_facts)},
             "rule": rule.record(),
             "lengths_cutoff_sha256": lengths_sha,
             "lineage": choice.record(),
@@ -727,13 +750,26 @@ class SelfResistance(Annotator):
             by_key[(call.gene.entry.seq_key, call.feature_type, call.marker)].append(call)
         wanted = {protein.seq_key for protein in proteins}
         rows: dict[str, list[dict[str, Any]]] = {protein.seq_key: [] for protein in proteins}
+        panel = target_panel.load_panel()
+        panel_index = target_panel.PanelIndex.of(panel)
+        panel_rows_read = target_panel.SOURCE_ANNOTATOR in context.rows
         for (seq_key, feature_type, marker), group in sorted(by_key.items()):
             if seq_key not in wanted:
                 continue
-            rows[seq_key].append(self._row(feature_type, marker, group, bgcs, state, evidence_class))
+            # The panel interprets a CANDIDATE and nothing else: a co-location (no second allele) gets no qualifier, and no row is made from a panel match alone.
+            panel_qualifiers = (
+                target_panel.row_qualifiers(
+                    panel, target_panel.protein_matches(panel_index, context.rows, seq_key) if panel_rows_read else None, seq_key, rows_read=panel_rows_read
+                )
+                if feature_type == CANDIDATE
+                else {}
+            )
+            rows[seq_key].append(self._row(feature_type, marker, group, bgcs, state, evidence_class, panel_qualifiers))
         return rows
 
-    def _row(self, feature_type: str, marker: str, group: Sequence[Call], bgcs: Mapping[str, BgcInput], state: _Run, evidence_class: str) -> dict[str, Any]:
+    def _row(
+        self, feature_type: str, marker: str, group: Sequence[Call], bgcs: Mapping[str, BgcInput], state: _Run, evidence_class: str, panel_qualifiers: Mapping[str, Any] | None = None
+    ) -> dict[str, Any]:
         first = group[0]
         hit, entry = first.gene.hit, first.gene.entry
         assert state.choice is not None and state.pin is not None
@@ -766,6 +802,7 @@ class SelfResistance(Annotator):
             "copies": [copy_record(copy, top, bgcs, first.gene) for copy in first.copies],
             "contexts": contexts,
             "boundary_distance_bp": min(distances) if distances else None,
+            **(panel_qualifiers or {}),
         }
         return {
             "tool": TOOL,
@@ -836,7 +873,20 @@ class SelfResistance(Annotator):
                     for bgc_id in bgc_of.get(tag, ()):
                         by_bgc.setdefault(bgc_id, {CANDIDATE: [], COLOCATION: []})[kind].append(tag)
         proteome = (stats or {}).get("proteome")
+        panel = target_panel.load_panel()
+        panel_rows_read = target_panel.SOURCE_ANNOTATOR in context.rows
+        panel_by_family: dict[str, int] = defaultdict(int)
+        panel_candidates = 0
+        for key_rows in rows.values():
+            for row in key_rows:
+                if row["feature_type"] != CANDIDATE:
+                    continue
+                panel_candidates += 1
+                family = (row.get("qualifiers") or {}).get("target_family")
+                if family:
+                    panel_by_family[str(family)] += 1
         summary = {
+            "target_panel": target_panel.panel_summary(panel, rows_read=panel_rows_read, matched=panel_by_family, candidates=panel_candidates),
             "status": "assessed" if stats is not None else "nothing_to_assess",
             "rule": rule,
             "claim": CLAIM,

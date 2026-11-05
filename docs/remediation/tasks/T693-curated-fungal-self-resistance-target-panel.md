@@ -1,6 +1,6 @@
 # T693 · A curated fungal self-resistance target panel: the interpretation layer that does not exist anywhere
 
-**Status:** todo (imported 2026-11-04 from the Claude Science pack as pack id T683, decision 79)
+**Status:** done (t693-self-resistance-target-panel, the branch's one commit; the panel of 12 target families / 14 cases, each case read in its reference's text by the maintainer script and recorded; `self_resistance` applies it to candidate rows only, E3 unchanged; 30 new unit tests, unit tier 11,717 passed and 2 load-flaky failures that pass alone (below); live: T692's Af293 hits re-read in 2.0 s with no search, 0 of 17 candidates gain a family, with a STAND-IN for InterProScan's rows (InterPro's precomputed matches); not verified: a run of the real InterProScan 6 on the candidates, the web (no web change), the Linux host)
 
 **Feature:** BGC Annotate (Step 2) · resistance submodule · curated resource + annotator extension
 
@@ -71,8 +71,21 @@ Imported by the board on 2026-11-04 (decision 79). The pack's provisional ids mo
 
 ## Decided
 
-(empty until the user decides)
+- **Decision 79 binds the card** (given with the brief): R3 (the target of this cluster's product) is NOT computable; the panel interprets, it never strengthens a level and never creates a candidate. Its wording is "a configuration documented elsewhere", never a mode of action of this cluster.
+- Nothing else was decided by the user for this card. The choices below are the card agent's, recorded in `docs/bgc_annotate.md` §33.8 for the PI to review (`curation_status: proposed`): matching by InterPro family entries of the InterProScan `domain` rows of the same step run (not by Pfam alone, not by a new scan); the evidence type per case (never a count); the cases the references do not support are left out and listed in `not_in_panel` (beta-tubulin, acetyl-CoA carboxylase, prolyl-tRNA synthetase, SDH, HDAC / depudecin, squalene synthase).
 
 ## Outcome
 
-(empty until the card is run)
+**What was built.** `resources/resistance/self_resistance_targets.yaml` (version 1.0.0, `curation_status: proposed`): 12 target families and 14 documented cases, each case with at least one primary reference carrying a DOI **and** a PubMed id, an `evidence_type` (7 `experimental_self_resistance`, 7 `inferred_from_cluster_content`, none `target_only`) and the InterPro family entries that assign a protein to the family. `bgc_annotate/self_resistance_panel.py` (pure: table, checks, matcher, qualifiers, wording). `self_resistance` reads `interproscan_ingest`'s `domain` rows (`reads_rows`, optional) and adds `target_*` / `documented_*` qualifiers to a **candidate** row; `target_panel_status` is `matched`, `no_match` or `not_read`. `build_self_resistance_targets.py` (maintainer script) and its record `self_resistance_targets.verification.json`. Docs: `docs/bgc_annotate.md` §33.8 (and the status lines of §33), `docs/data_dictionary.md` §8.J5a, `README.md`, `CLAUDE.md`. No change to `annotation_vocab.yaml`, `models.py`, `web/`, the workflow or the policies: qualifiers are free-form, and the vocabulary and policy versions are not bumped.
+
+**The check.** The script resolved every DOI (Crossref), every PubMed id (PubMed), found each case's terms in the PubMed abstract or the PubMed Central full text, checked 15 InterPro/Pfam accessions against InterPro, 11 EC numbers against the installed ENZYME release and the three housekeeping CYP51 cases against UniProt (`ECO:0000269` on the FUNCTION comment): 15 references, 0 problems. What it found while the panel was built: the pack's pairs the references do not support were dropped (SDH, squalestatin, the fumagillin and citreoviridin papers' ABSTRACTS say nothing of a cluster copy, so those two cases rest on the full text, `text_source: full_text`); Yeh 2016 and Chan 2025 turned out experimental (inpE deletion; a yeast transformant expressing ptsB), not inferred as the review's weak group suggested; the pyranonigrin A cluster's IMPDH copy is documented NOT to be self-resistance and is a caveat of the IMPDH entry.
+
+**Verified.** Unit tier (`python -m pytest -m "not integration" -q`, 13 min on a loaded host): 11,717 passed, 225 deselected, 2 failed: `tests/test_starbase_batch.py` `test_ctrl_c_with_two_starships_running_cancels_both_and_they_run_again_on_the_next_start` and `test_ctrl_c_still_works_when_a_library_replaced_pythons_handler_below_python` (signal timing while two other agents ran their own tiers); the whole file passes alone, 43 passed in 7 s on the branch and 43 passed on the base. `ruff check src workflow tests`: 0. The new tests are offline (30 tests, about 2 s). Four mutants of the code and the panel (the panel on every row type, `not_read` reported as `no_match`, a reading key without the matched rows, a P450 domain accepted as CYP51) are each caught by a test.
+
+**Live (2026-11-05).** T692's Af293 tree (53 BGCs, 145 rows) re-read by the real annotator with a stand-in `interproscan_ingest` whose rows are InterPro's precomputed matches for the UniProt entries of those genes (115 of 145 sequences identical to the tree's, none of the 17 candidates among the 29 that differ): 2.0 s, no search, `chunks_reread` 1; 0 of the 17 candidates gain a family (all `no_match`), the beta-tubulin `AFUA_7G00250` included, and the fumagillin cluster's MetAP-2 `AFUA_8G00410`, in a panel family, gets no row because it is no marker of the class-level BUSCO set. **Not a run of InterProScan 6.0.3.0.**
+
+**Cost of a re-run.** The cache key is unchanged; the reading key gained the panel, so a tree annotated before is re-read once (2.0 s on Af293, no search), and so is a tree whose InterProScan rows move a match.
+
+**Handed to T694.** `predicted_target` is T694's contract change: §33.8 "What T694 should lift" says which row qualifiers to lift, verbatim, and how to word the block.
+
+**New cards / follow-ups.** None created. For the PI: review the 12 families and the 7 inferred cases; SDH (harzianopyridone / atpenin B, Bat-Erdene 2020, Kong 2026) and the ALS homologues of harzianic acid and chlorflavonin need reference texts read to enter; T696's measurements decide whether the family assignment needs more than the InterPro family entry.

@@ -2414,7 +2414,7 @@ The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annota
 | `starship_cargo_position` | gene | T269: `context_ingest`, `genomic_context` (owned by T685, declared in 1.24.0, **built by T685**: `docs/bgc_annotate.md` §13 item 10 and §32.8 give the qualifiers). A gene's position in its Starship element (on a Step 0 input the input record is the element; a genome input has no row), E5; in `never_informs_level` |
 | `starship_cargo_bgc` | BGC | T269: `context_ingest`, `genomic_context` (owned by T685, declared in 1.24.0, **built by T685**: `docs/bgc_annotate.md` §13 item 10 and §32.8). A BGC's containment in the Starship element (`contained` or `partial` with the fraction; `whole_sequence` for the Step 0 no-detection BGC), E5, a position and never a detection; in `never_informs_level` |
 | `bacterial_amr_model_hit` | gene | T267: `antismash_harvest`, `imported_tool_output` (declared in 1.24.0 by T689, written since T690). A match to a bacterial clinical-AMR Resfams profile (R1), E5; in `never_informs_level`, sets no role. One row per best hit of antiSMASH's `resist` gene-function tool, beside its unchanged `antismash_gene_function` row: `feature_id` the profile NAME (the only field of the profile the antiSMASH JSON keeps), `feature_label` `matches bacterial AMR profile <name>` (never "resistance gene"), `score` / `score_kind` `bitscore`, `evalue`, `q_start` / `q_end` as antiSMASH recorded them, `db_name` `Resfams`; `qualifiers`: `model_set` (`Resfams (bacterial clinical AMR)`), `profile`, `profile_accession`, `profile_description` and `gathering_threshold` (`[sequence, domain]` GA cut-offs; read from the installed `Resfams.hmm`, `null` when it was not read), `threshold_mode` (`hmmscan --cut_ga`, the constant of antiSMASH's `resistance.py`), `profile_metadata` (`read` \| `profile_not_in_file` \| `file_not_read`), `antismash_function` (`resistance`, upstream's label) and `genefunctions_tool` (`resist`). The run's summary (`metadata.annotator_summaries.antismash_harvest.resistance_models`) adds `feature_type`, `model_set`, `threshold_mode`, `resfams_hmm` (`{read: true, profiles, size, sha256}` or `{read: false, reason}`, never a path), `gene_rows` and `profiles_hit` (`docs/bgc_annotate.md` §9.2, §11 item 8) |
-| `self_resistance_candidate` | gene | T692: `self_resistance` (built by T692, qualifiers in §8.J5), `genomic_context`. R2, the two-allele duplicated-core-gene test, E3; in `never_informs_level`, sets no role |
+| `self_resistance_candidate` | gene | T692: `self_resistance` (built by T692, qualifiers in §8.J5; T693's target-panel qualifiers in §8.J5a), `genomic_context`. R2, the two-allele duplicated-core-gene test, E3; in `never_informs_level`, sets no role |
 | `bgc_colocation` | gene | T692: `self_resistance` (built by T692, qualifiers in §8.J5), `genomic_context`. A conserved single-copy gene in a BGC with no second allele outside every BGC, E4, never a candidate; in `never_informs_level`, sets no role |
 
 **Roles** (spec §4.3, decision 38) and the MIBiG gene-function categories each maps: the `function.name` enum of `schemas/mibig/gene/function.json` in `mibig-secmet/schema`, pinned at commit `1af03a014d9008d42a65d40e98c97ff653cf39aa` (2026-04-04; the file's sha256 is in the vocabulary). The file was last changed upstream by `a7db6d9` (2024-02-27), so every commit since, the MIBiG 4.0 release (Nucleic Acids Res. 2025, doi:10.1093/nar/gkae1115) included, has these ten names (the repository has no release tags). Each category maps to exactly one role; `Maturation` -> `activation_processing` and `Precursor` -> `scaffold_biosynthesis` are FunSuite's mapping, reviewed with the gold labels (T264).
@@ -2578,6 +2578,41 @@ The annotator's summary (`metadata.annotator_summaries.self_resistance`) has `st
 `proteome` (the proteins searched, the CDS seen, the sequences, what was left out by reason and the source file), `search` (pyhmmer's and HMMER's versions, profiles and proteins searched, hits at the cutoff, CPUs, wall
 time and peak memory) and `counts` (candidate and co-location genes and markers, BGCs with a candidate) with `candidates_by_bgc`. A Step 0 single-sequence input records `status: not_assessable`, `not_assessable:
 single_sequence_input` and its reason, and the tool run is `not_requested` with `not_assessable: single_sequence_input: ...` as its reason: the test is undefined, not negative.
+
+### J5a. The curated target panel and the qualifiers it adds to a `self_resistance_candidate` row (T693)
+
+`src/funsuite_bgc_np/resources/resistance/self_resistance_targets.yaml` (`curation_status: proposed`) is the curated fungal self-resistance target panel (spec `docs/bgc_annotate.md` §33.8). It is read by `bgc_annotate/self_resistance_panel.py` and applied by `self_resistance` **to a `self_resistance_candidate` row only**: it never creates a candidate, never changes the row's level (E3) and never says what the product of the cluster acts on (R3 is not computable). Beside it, `self_resistance_targets.verification.json` is the record the maintainer script `build_self_resistance_targets.py --write` made of its check (per reference the Crossref and PubMed title and year, the PubMed Central id, the text searched and each term found; the InterPro names and types; the EC accepted names; the UniProt evidence codes; the panel's sha256).
+
+**The file.** Top level: `resource` (`self_resistance_targets`), `version`, `curation_status` (`proposed` | `reviewed`), `claim`, `evidence_types` (the three below), `families` and `not_in_panel` (what was looked for and is not there, with the reason).
+
+| Key of a `families` entry | Type | Description |
+| :--- | :--- | :--- |
+| `id`, `family` | `string` | The stable key and the words of `target_family` (`CYP51/ERG11`). |
+| `enzyme`, `ec` | `string`, `list[string]` | The enzyme and its EC numbers (each an active ExPASy ENZYME entry, checked by the script). |
+| `interpro`, `pfam` | `list[string]` | The accessions that assign a protein to the family: InterPro family entries (at least one) and Pfam accessions integrated in one of them. |
+| `cases` | `list[object]` | The documented configurations (at least one): `compound`, `species`, `gene`, `evidence_type` and `references` (at least one). A case with `housekeeping_accession` names no `species` and no `gene`: they are read from `resources/p450/housekeeping.yaml` (T278), whose `bgc_self_resistance` entry it points at. |
+| `references` of a case | `list[object]` | `doi`, `pmid` (both required), `first_author`, `year`, `title`, `journal`, `supports` (what it shows, in its own terms) and `check` (`text_source`: `abstract` or `full_text`; `must_mention`: at least two terms its text must contain, checked by the script). |
+| `caveats`, `target_note`, `housekeeping` | | What a reader must not conclude (with the reference where there is one), a note on what the family covers, and for CYP51 `{class, role}` of the table the cases point at. |
+
+`evidence_type` of a case: `experimental_self_resistance` (the cluster's copy was shown to confer resistance or to be insensitive), `inferred_from_cluster_content` (the copy and the compound's target are reported in the cluster, resistance is argued and not tested) or `target_only` (the target is documented, no cluster-encoded copy is). It is recorded per case, never as a count.
+
+**The qualifiers** (`qualifiers` of a `self_resistance_candidate` row; a `bgc_colocation` row gets none):
+
+| Qualifier | Type | Description |
+| :--- | :--- | :--- |
+| `target_panel_status` | `string` | `matched` (the protein belongs to a listed family), `no_match` (InterProScan's rows were read and it is in none) or `not_read` (`interproscan_ingest` did not finish in the step run: **not a finding of no match**). |
+| `target_panel_version`, `target_panel_sha256`, `target_panel_rule_version` | `string` | The panel as applied. `target_panel_reason` says why a row is `not_read`; `target_family_matches` counts the families matched (0 for `no_match`). |
+| `target_family`, `target_family_id`, `target_enzyme`, `target_ec` | `string`, `string`, `string`, `list[string]` | Matched only: the first family in the panel's order (`CYP51/ERG11`), its id, enzyme and EC numbers. |
+| `documented_compounds`, `documented_species` | `list[string]` | The compounds and the species of its cases (for CYP51: restricticin and lanomycin; *Aspergillus nomiae*, *Pyrenophora dematioidea*, *Aspergillus sclerotiorum*, as the housekeeping table names them). |
+| `evidence_type`, `evidence_types` | `string`, `list[string]` | The strongest evidence type among the cases and all of them, strongest first. |
+| `documented_cases` | `list[object]` | One per case: `compound`, `species`, `gene`, `evidence_type`, `evidence_words`, `references` (`doi`, `pmid`, `first_author`, `year`) and `housekeeping_accession` where it has one. |
+| `references` | `list[object]` | The distinct references of the cases: `doi`, `pmid`, `first_author`, `year`. |
+| `match_basis` | `list[object]` | Why the protein is in the family: the `accession` that matched, its `kind` (`interpro_family` or `pfam`) and the `signatures` of the InterProScan rows that carried it. |
+| `documented_words`, `target_panel_claim` | `string` | The one sentence a view may quote ("A configuration documented elsewhere: a copy of ... It does not say that the product of this cluster acts on ...") and the constant claim (R3 not computable, no role, no change of level). |
+| `target_note`, `caveats` | `string`, `list[object]` | Where the entry has them. |
+| `target_matches` | `list[object]` | One record per matched family with the fields above; the top-level fields are those of the first. |
+
+The annotator's summary adds `target_panel`: the panel's `version`, `sha256`, `curation_status`, `rule_version` and `families`, `status` (`applied` or `not_read`), `source` (`interproscan_ingest`), the `claim`, `candidates`, `candidates_with_a_family` and `by_family`.
 
 ### J6. The `phi_hit` row (`phibase`, T679, vocabulary 1.24.0, board decision 79)
 

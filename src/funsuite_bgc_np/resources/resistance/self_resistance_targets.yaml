@@ -1,0 +1,376 @@
+# The curated fungal self-resistance target panel that BGC Annotate's `self_resistance` annotator reads (T693, board decision 79; docs/bgc_annotate.md section 33.8).
+# It is INTERPRETATION, not detection: it is applied only to a gene that is already a `self_resistance_candidate` (T692, the two-allele test) and adds to that row the
+# configuration(s) documented elsewhere for the protein family the gene belongs to. It never creates a candidate, never changes a level (E3 stays E3), never sets a role
+# and never says that THIS cluster's product acts on the family (R3 is not computable, decision 79 / T689 D1).
+#
+# curation_status: proposed. The PI has not reviewed the entries. Every case below was read in the cited paper's PubMed record (title and abstract) or, where its
+# `check.text_source` is `full_text`, in the paper's PubMed Central full text, by the maintainer script build_self_resistance_targets.py, which also resolves every DOI
+# against Crossref and every PubMed id against PubMed and every InterPro accession against InterPro, and writes the record self_resistance_targets.verification.json
+# (the unit tests read that record and the sha256 of this file in it; they never touch the network). A case without a verified reference is not here.
+#
+# Each family entry:
+#   id               stable key of the entry (also the `target_family_id` of a row).
+#   family           the words of `target_family` on a row.
+#   enzyme, ec       the enzyme and its EC number(s) where defined (checked against the ExPASy ENZYME release the script is given).
+#   interpro, pfam   the accessions that assign a protein to the family, read from the InterProScan `domain` rows of the same BGC Annotate run (never a new scan):
+#                    a row whose `qualifiers.interpro` is a listed InterPro entry, or a Pfam row whose accession is a listed Pfam. `interpro` names FAMILY entries
+#                    (InterPro type family), so a match says "the protein belongs to InterPro family X", not "it carries a domain".
+#   cases            the documented configurations: a cluster whose product is a documented inhibitor of the family and that is documented to carry a copy of it.
+#     evidence_type  experimental_self_resistance: the cluster's copy was shown to confer resistance (deletion, heterologous expression, a transformed host) or to be
+#                    insensitive to the compound; inferred_from_cluster_content: the paper reports the copy in the cluster and the compound's target (and, at most, a
+#                    sequence or structure argument for resistance), without a test of the copy; target_only: the compound's target is documented and no cluster-encoded
+#                    copy is (no case of this version has it).
+#     references     at least one primary reference (DOI and PubMed id) and what it supports; `check` is what the script looks for in the reference's text.
+#   caveats          what a reader must not conclude from the family, with its reference where there is one.
+#
+# not_in_panel lists what was looked for and is NOT here, and why. The panel is closed to a case that no reference text supports.
+resource: self_resistance_targets
+version: "1.0.0"
+curation_status: proposed
+claim: "A configuration documented elsewhere: a copy of this protein family lies in a biosynthetic gene cluster whose product is a documented inhibitor of the family. It says nothing about the product of THIS cluster."
+evidence_types:
+  experimental_self_resistance: "The cluster's copy was shown to confer resistance to the compound or to be insensitive to it (a deletion, a heterologous or transgenic expression, an enzyme assay)."
+  inferred_from_cluster_content: "The reference reports the copy in the cluster and the compound's target, and argues resistance from the sequence, the position or the expression of the copy; the copy was not tested."
+  target_only: "The compound's target is documented and no cluster-encoded copy is."
+families:
+  - id: IMPDH
+    family: "IMPDH"
+    enzyme: "inosine-5'-monophosphate dehydrogenase"
+    ec: ["1.1.1.205"]
+    interpro: [IPR005990]
+    pfam: []
+    cases:
+      - compound: "mycophenolic acid"
+        species: "Penicillium brevicompactum"
+        gene: "mpaF"
+        evidence_type: experimental_self_resistance
+        references:
+          - doi: "10.1186/1471-2180-11-202"
+            pmid: "21923907"
+            first_author: "Hansen"
+            year: 2011
+            title: "A new class of IMP dehydrogenase with a role in self-resistance of mycophenolic acid producing fungi"
+            journal: "BMC Microbiology"
+            supports: "An extra IMPDH gene (mpaF) lies in the mycophenolic acid cluster of P. brevicompactum; heterologous expression of mpaF dramatically increased mycophenolic acid resistance in Aspergillus nidulans."
+            check:
+              text_source: abstract
+              must_mention: ["mycophenolic acid", "mpaF", "heterologous expression", "Penicillium brevicompactum"]
+          - doi: "10.1128/aem.03015-10"
+            pmid: "21398490"
+            first_author: "Regueira"
+            year: 2011
+            title: "Molecular Basis for Mycophenolic Acid Biosynthesis in Penicillium brevicompactum"
+            journal: "Applied and Environmental Microbiology"
+            supports: "The mycophenolic acid cluster was localised by targeting putative resistance genes, an additional copy of the gene encoding IMP dehydrogenase."
+            check:
+              text_source: abstract
+              must_mention: ["putative resistance genes", "IMP dehydrogenase", "gene cluster"]
+    caveats:
+      - text: "A second IMPDH copy is also found in non-producers (an ordinary duplication). In the pyranonigrin A cluster of Penicillium thymicola an IMPDH copy (orf1) was shown NOT to be a self-resistance gene: pyranonigrin A does not inhibit IMPDH."
+        references:
+          - doi: "10.1002/aic.16324"
+            pmid: "31588145"
+            first_author: "Tang"
+            year: 2018
+            title: "Identification of the pyranonigrin A biosynthetic gene cluster by genome mining in Penicillium thymicola IBT 5891"
+            journal: "AIChE Journal"
+            supports: "Pyranonigrin A has no IMPDH inhibition activity and the cluster's IMPDH copy orf1 is not a self-resistance gene."
+            check:
+              text_source: full_text
+              must_mention: ["pyranonigrin", "IMPDH", "not a self-resistant gene"]
+  - id: DHAD
+    family: "DHAD"
+    enzyme: "dihydroxy-acid dehydratase"
+    ec: ["4.2.1.9"]
+    interpro: [IPR004404]
+    pfam: []
+    cases:
+      - compound: "aspterric acid"
+        species: "Aspergillus terreus"
+        gene: "astD"
+        evidence_type: experimental_self_resistance
+        references:
+          - doi: "10.1038/s41586-018-0319-4"
+            pmid: "29995859"
+            first_author: "Yan"
+            year: 2018
+            title: "Resistance-gene-directed discovery of a natural-product herbicide with a new mode of action"
+            journal: "Nature"
+            supports: "The cluster of the sesquiterpenoid aspterric acid carries astD, a DHAD homologue; aspterric acid inhibits DHAD and astD was validated to be insensitive to it (and used as a transgene giving aspterric-acid-resistant plants)."
+            check:
+              text_source: full_text
+              must_mention: ["aspterric acid", "astD", "insensitive", "Aspergillus terreus"]
+  - id: FKS1
+    family: "FKS1 (beta-1,3-glucan synthase)"
+    enzyme: "1,3-beta-glucan synthase"
+    ec: ["2.4.1.34"]
+    interpro: [IPR026899, IPR003440]
+    pfam: [PF14288, PF02364]
+    cases:
+      - compound: "echinocandin (sporiofungin)"
+        species: "Pezicula radicicola"
+        gene: "prfks1a"
+        evidence_type: experimental_self_resistance
+        references:
+          - doi: "10.1111/1462-2920.14089"
+            pmid: "29528534"
+            first_author: "Yue"
+            year: 2018
+            title: "Genomics-driven discovery of a novel self-resistance mechanism in the echinocandin-producing fungus Pezicula radicicola"
+            journal: "Environmental Microbiology"
+            supports: "A second FKS1 gene (prfks1a) sits next to the sporiofungin (echinocandin) cluster of P. radicicola; disrupting it dramatically increased the strain's sensitivity to exogenous echinocandins."
+            check:
+              text_source: abstract
+              must_mention: ["prfks1a", "echinocandin", "Pezicula radicicola", "sensitivity"]
+    caveats:
+      - text: "FKS1 is a single-copy gene in most filamentous ascomycetes and a second copy is the unusual state (the reference's own words); GT48 family members also include FKS2 and the callose and glucan synthases of other kingdoms."
+        references: []
+  - id: PROTEASOME_BETA
+    family: "proteasome beta subunit"
+    enzyme: "proteasome (beta-type subunit)"
+    ec: ["3.4.25.1"]
+    interpro: [IPR023333]
+    pfam: []
+    target_note: "The cited papers name a proteasome beta6 subunit homologue (inpE) as the resistant copy; the InterPro family covers the beta-type subunits as a group, so a match does not say which subunit."
+    cases:
+      - compound: "fellutamide B"
+        species: "Aspergillus nidulans"
+        gene: "inpE"
+        evidence_type: experimental_self_resistance
+        references:
+          - doi: "10.1021/acschembio.6b00213"
+            pmid: "27294372"
+            first_author: "Yeh"
+            year: 2016
+            title: "Resistance Gene-Guided Genome Mining: Serial Promoter Exchanges in Aspergillus nidulans Reveal the Biosynthetic Pathway for Fellutamide B, a Proteasome Inhibitor"
+            journal: "ACS Chemical Biology"
+            supports: "The inp cluster of A. nidulans contains inpE, a proteasome subunit; expressing the cluster gave the proteasome inhibitor fellutamide B, and deleting inpE showed that inpE is required for resistance to the internally produced fellutamide B."
+            check:
+              text_source: abstract
+              must_mention: ["inpE", "proteasome", "fellutamide B", "required for resistance", "Aspergillus nidulans"]
+  - id: CYP51
+    family: "CYP51/ERG11"
+    enzyme: "sterol 14alpha-demethylase"
+    ec: ["1.14.14.154"]
+    interpro: [IPR050529]
+    pfam: []
+    # The restricticin and lanomycin CYP51 copies are REFERENCED from resources/p450/housekeeping.yaml (role bgc_self_resistance, T278), not copied:
+    # `housekeeping_accession` names the entry, its organism is read from it at load time, and the script checks that the entry exists, has that role and cites
+    # the PubMed ids listed here, and that UniProt's FUNCTION comment of the entry still says it is a self-resistant CYP51 of the cluster of the compound.
+    housekeeping: {class: CYP51, role: bgc_self_resistance}
+    cases:
+      - compound: "restricticin"
+        housekeeping_accession: "A0A0L1JEW4"
+        evidence_type: experimental_self_resistance
+        references:
+          - &liu2021
+            doi: "10.1021/jacs.1c01516"
+            pmid: "33857369"
+            first_author: "Liu"
+            year: 2021
+            title: "Targeted Genome Mining Reveals the Biosynthetic Gene Clusters of Natural Product CYP51 Inhibitors"
+            journal: "Journal of the American Chemical Society"
+            supports: "Colocalisation of a gene encoding a self-resistant CYP51 was the query that found and validated the restricticin cluster; the related lanomycin cluster was found the same way. UniProt records, with this paper as experimental evidence, that the cluster's CYP51 is not inhibited by the cluster's product."
+            check:
+              text_source: abstract
+              must_mention: ["CYP51", "self-resistant", "restricticin", "lanomycin"]
+      - compound: "lanomycin"
+        housekeeping_accession: "P0DXV0"
+        evidence_type: experimental_self_resistance
+        references:
+          - *liu2021
+      - compound: "restricticin"
+        housekeeping_accession: "P0DXU9"
+        evidence_type: inferred_from_cluster_content
+        references:
+          - doi: "10.1021/acs.jafc.4c04244"
+            pmid: "39105744"
+            first_author: "Lu"
+            year: 2024
+            title: "Discovery of a Hybrid Molecule with Phytotoxic Activity by Genome Mining, Heterologous Expression, and OSMAC Strategy"
+            journal: "Journal of Agricultural and Food Chemistry"
+            supports: "Identifies the restricticin cluster of Aspergillus sclerotiorum. The cluster's CYP51 copy resB is annotated by UniProt as a self-resistant CYP51 by similarity to the A. nomiae copy, not by a test of its own."
+            check:
+              text_source: abstract
+              must_mention: ["restricticin", "Aspergillus sclerotiorum", "biosynthetic gene cluster"]
+    caveats:
+      - text: "A second CYP51 copy in a Pezizomycotina genome is the expected state (CYP51 paralogy is widespread, e.g. in azole-resistant plant and human pathogens): the discriminating observation is the copy INSIDE a cluster, which is what the two-allele test already requires."
+        references: []
+  - id: RPL10
+    family: "RPL10 (ribosomal protein uL16)"
+    enzyme: "ribosomal protein L10 (uL16)"
+    ec: []
+    interpro: [IPR001197]
+    pfam: []
+    cases:
+      - compound: "ligustrone A"
+        species: "Penicillium paradoxum"
+        gene: "ligH"
+        evidence_type: inferred_from_cluster_content
+        references:
+          - doi: "10.1021/jacs.5c03802"
+            pmid: "40518819"
+            first_author: "Yee"
+            year: 2025
+            title: "Resistance Gene-Guided Genome Mining Reveals RPL10 as the Target of Ligustrone A"
+            journal: "Journal of the American Chemical Society"
+            supports: "The lig cluster contains a predicted resistance gene that shares sequence identity with the gene for human ribosomal protein RPL10; chemical genetics and chemoproteomics show that ligustrone A engages RPL10. The cluster copy carries a substitution at a key residue (a sequence argument; the copy itself was not tested for resistance)."
+            check:
+              text_source: full_text
+              must_mention: ["lig biosynthetic gene cluster", "predicted resistance gene", "ligH", "RPL10", "Penicillium paradoxum", "chemoproteomics"]
+  - id: ALS
+    family: "ALS (acetolactate synthase)"
+    enzyme: "acetolactate synthase"
+    ec: ["2.2.1.6"]
+    interpro: [IPR012846]
+    pfam: []
+    cases:
+      - compound: "pterrespiramide A"
+        species: "Aspergillus pseudoterreus"
+        gene: "ptsB"
+        evidence_type: experimental_self_resistance
+        references:
+          - doi: "10.1021/jacs.5c16272"
+            pmid: "41148120"
+            first_author: "Chan"
+            year: 2025
+            title: "Resistance Gene-Guided Discovery of a Fungal Spirotetramate as an Acetolactate Synthase Inhibitor"
+            journal: "Journal of the American Chemical Society"
+            supports: "The pts cluster of A. pseudoterreus encodes an ALS homologue (ptsB); pterrespiramide A is an ALS inhibitor, and a yeast transformant expressing ptsB showed clear resistance to it (ptsB functions as a self-resistance gene)."
+            check:
+              text_source: full_text
+              must_mention: ["pts cluster", "ptsB", "self-resistance gene", "Aspergillus pseudoterreus"]
+  - id: METAP2
+    family: "MetAP2 (methionine aminopeptidase 2)"
+    enzyme: "methionyl aminopeptidase (type 2)"
+    ec: ["3.4.11.18"]
+    interpro: [IPR002468]
+    pfam: []
+    cases:
+      - compound: "fumagillin"
+        species: "Aspergillus fumigatus"
+        gene: "AFUA_8G00410"
+        evidence_type: inferred_from_cluster_content
+        references:
+          - doi: "10.1021/ja312503y"
+            pmid: "23488861"
+            first_author: "Lin"
+            year: 2013
+            title: "The Fumagillin Biosynthetic Gene Cluster in Aspergillus fumigatus Encodes a Cryptic Terpene Cyclase Involved in the Formation of β-trans-Bergamotene"
+            journal: "Journal of the American Chemical Society"
+            supports: "Fumagillin inhibits eukaryotic MetAP-2; the fma cluster encodes a MetAP-2 (AFUA_8G00410) and a type 1 MetAP, and the authors postulate that it encodes a self-resistant enzyme (a housekeeping MetAP-2 is elsewhere in the genome). The copy was not tested in this paper."
+            check:
+              text_source: full_text
+              must_mention: ["fumagillin", "MetAP-2", "AFUA_8G00410", "self-resistant"]
+  - id: F1_ATPASE_BETA
+    family: "F1-ATPase beta subunit"
+    enzyme: "ATP synthase F1 complex, beta subunit"
+    ec: ["7.1.2.2"]
+    interpro: [IPR005722]
+    pfam: []
+    cases:
+      - compound: "citreoviridin"
+        species: "Aspergillus terreus"
+        gene: "ATEG_09616"
+        evidence_type: inferred_from_cluster_content
+        references:
+          - doi: "10.1021/acs.orglett.6b00299"
+            pmid: "26954888"
+            first_author: "Lin"
+            year: 2016
+            title: "Biosynthetic Pathway of the Reduced Polyketide Product Citreoviridin in Aspergillus terreus var. aureus Revealed by Heterologous Expression in Aspergillus nidulans"
+            journal: "Organic Letters"
+            supports: "Citreoviridin binds the beta-subunit of F1-ATPase; A. terreus NIH2624 holds an extra copy of the F1-ATPase beta-subunit (ATEG_09616) adjacent to the citreoviridin HR-PKS. The copy was not tested for resistance."
+            check:
+              text_source: full_text
+              must_mention: ["citreoviridin", "F1-ATPase", "ATEG_09616", "extra copy"]
+  - id: HMGCR
+    family: "HMG-CoA reductase"
+    enzyme: "hydroxymethylglutaryl-CoA reductase (NADPH)"
+    ec: ["1.1.1.34"]
+    interpro: [IPR004554]
+    pfam: []
+    cases:
+      - compound: "lovastatin"
+        species: "Aspergillus terreus"
+        gene: "lvrA"
+        evidence_type: inferred_from_cluster_content
+        references:
+          - doi: "10.1093/jimb/kuad045"
+            pmid: "38061800"
+            first_author: "Jenkinson"
+            year: 2023
+            title: "Computer-aided, resistance gene-guided genome mining for proteasome and HMG-CoA reductase inhibitors"
+            journal: "Journal of Industrial Microbiology and Biotechnology"
+            supports: "States that the A. terreus lovastatin cluster contains an HMG-CoA reductase allele (lvrA) that confers resistance (citing an earlier paper, not read here), and recovers known lovastatin clusters with the two-allele query. Evidence for the pair rests on that statement and on the recovery, not on a test in this paper."
+            check:
+              text_source: full_text
+              must_mention: ["lvrA", "lovastatin", "HMGCR allele", "Aspergillus terreus"]
+  - id: LYSRS
+    family: "lysyl-tRNA synthetase"
+    enzyme: "lysine--tRNA ligase (class II)"
+    ec: ["6.1.1.6"]
+    interpro: [IPR002313]
+    pfam: []
+    cases:
+      - compound: "cladosporin"
+        species: "Cladosporium cladosporioides"
+        evidence_type: inferred_from_cluster_content
+        references:
+          - doi: "10.1002/anie.201509345"
+            pmid: "26783060"
+            first_author: "Cochrane"
+            year: 2015
+            title: "Production of New Cladosporin Analogues by Reconstitution of the Polyketide Synthases Responsible for the Biosynthesis of this Antimalarial Agent"
+            journal: "Angewandte Chemie International Edition"
+            supports: "Cladosporin is a nanomolar inhibitor of the Plasmodium falciparum lysyl-tRNA synthetase; a putative lysyl-tRNA synthetase resistance gene was identified in the cladosporin gene cluster of C. cladosporioides (the copy was analysed structurally, not tested)."
+            check:
+              text_source: abstract
+              must_mention: ["cladosporin", "lysyl-tRNA synthetase resistance gene", "gene cluster", "Cladosporium cladosporioides"]
+  - id: CYCLOPHILIN
+    family: "cyclophilin"
+    enzyme: "peptidylprolyl isomerase (cyclophilin type)"
+    ec: ["5.2.1.8"]
+    interpro: [IPR024936]
+    pfam: []
+    target_note: "Cyclophilin is the cyclosporin-binding protein (an immunophilin), not an essential enzyme the compound inhibits: the reference reports the cluster copy and its expression, not a resistance test."
+    cases:
+      - compound: "cyclosporin A"
+        species: "Tolypocladium inflatum"
+        evidence_type: inferred_from_cluster_content
+        references:
+          - doi: "10.1371/journal.pgen.1003496"
+            pmid: "23818858"
+            first_author: "Bushley"
+            year: 2013
+            title: "The Genome of Tolypocladium inflatum: Evolution, Organization, and Expression of the Cyclosporin Biosynthetic Gene Cluster"
+            journal: "PLoS Genetics"
+            supports: "The cyclosporin cluster of T. inflatum harbors a gene for a cyclophilin, a member of the immunophilin family known to bind cyclosporin; the cluster cyclophilin is highly expressed in cyclosporin-inducing medium."
+            check:
+              text_source: abstract
+              must_mention: ["cyclosporin", "gene for a cyclophilin", "Tolypocladium inflatum", "gene cluster"]
+not_in_panel:
+  - target: "succinate dehydrogenase (mitochondrial complex II)"
+    compounds: ["harzianopyridone", "atpenin B"]
+    reason: "Named as a pair in the resistance review (resistance_review.md 3.3: Bat-Erdene 2020, PubMed 32365298; Kong 2026, DOI 10.1016/j.lwt.2026.120031). Neither the PubMed abstract nor the accessible text of Bat-Erdene 2020 states a cluster-encoded complex II subunit, and Kong 2026 has no abstract in PubMed or Crossref: no reference text supports the case, so it is not here. Add it when a reference text is read."
+  - target: "beta-tubulin"
+    compounds: ["rhizoxin"]
+    reason: "No documented fungal BGC encodes a resistant beta-tubulin copy (resistance_review.md 3.3). The fungal case runs the other way: Rhizopus microsporus tolerates the rhizoxin made by its bacterial endosymbiont through a substitution at position 100 of its beta-tubulin (Schmitt 2008, PubMed 18309361), with no duplication and no cluster. A duplicated beta-tubulin in a BGC therefore gets no target family from this panel."
+  - target: "acetyl-CoA carboxylase"
+    compounds: ["andrimid"]
+    reason: "The documented cluster-encoded copy is bacterial (andrimid, Jin 2006); no fungal pair is documented."
+  - target: "prolyl-tRNA synthetase"
+    compounds: []
+    reason: "A standard example of the general self-resistance literature, but no fungal self-resistance pair is documented (resistance_review.md 3.3)."
+  - target: "histone deacetylase"
+    compounds: ["depudecin"]
+    reason: "Depudecin inhibits HDAC (Wight 2009, PubMed 19737099), but the six genes of the depudecin cluster the paper lists contain no HDAC: the compound's target is documented and a cluster-encoded copy is not (the target_only type)."
+  - target: "squalene synthase"
+    compounds: ["squalestatin S1"]
+    reason: "The squalestatin S1 cluster paper (Bonsch 2016, PubMed 27056201) does not mention a target copy in its abstract and its full text was not accessible."
+  - target: "acetolactate synthase (further clusters)"
+    compounds: ["harzianic acid", "chlorflavonin"]
+    reason: "Chan 2025 (PubMed 41148120) names ALS homologues in the clusters of these two compounds; the primary papers were not read for this version."
+  - target: "(resistance by detoxification or export)"
+    compounds: ["gliotoxin", "trichothecenes", "cercosporin", "sirodesmin"]
+    reason: "Self-protection by an oxidoreductase (GliT), an acetyltransferase (TRI101) or an exporter (CFP, SirA) leaves no duplicated target copy and is out of the scope of a TARGET panel (resistance_review.md 3.4)."
