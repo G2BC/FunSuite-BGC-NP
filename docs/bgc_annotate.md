@@ -7032,7 +7032,7 @@ gene's `virulence` block and P19 (T686, ยง32.11) and the secretome gate (T681, ย
 **Built.** `bgc_annotate/virulence_calibration.py` (the statistics, the rules and the layout of the records), the maintainer script `tests/benchmark/virulence_calibration.py` (one command for each of the five
 measurements), the records `resources/virulence/phibase_transfer_calibration.json` (measurement 1) and `effectorp_calibration.json` (measurement 2), the constants they chose
 (`TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]`, `policies.P19.release_gate.measurements`, `policies.P19.classifier_calibration`, policies 1.38.0), the report
-`docs/benchmarks/virulence_calibration.md` and `tests/test_virulence_calibration.py`. Measurements 1 and 2 need no genome and were run on 2026-11-05 (23 s and 35 s on a Mac, 3 CPUs). Measurement 3
+`docs/benchmarks/virulence_calibration.md` and `tests/test_virulence_calibration.py`. Measurements 1 and 2 need no genome and were run on 2026-11-05 (23 s and 54 s on a Mac, 3 CPUs; EffectorP's default and fungal modes). Measurement 3
 (FunVFPred) waits for T683's annotator, measurements 4 and 5 for the genomes of the calibration budget (the user's compute decision): their commands and functions are built and tested on small tables, and
 their records do not exist.
 

@@ -509,6 +509,15 @@ class TestTheRecords:
         assert record["evaluation"]["identical_or_near_training"]["pr_auc_average_precision"] > record["evaluation"]["held_out_not_identical_or_near"]["pr_auc_average_precision"]
         assert {r["overlap"] for r in rows} == {"identical_or_near", "homologous", "none"} and all(isinstance(r["in_effectorp_validation_set"], bool) for r in rows)
 
+    def test_measurement_two_the_fungal_mode_was_run_on_the_same_proteins_and_the_cap_stands_in_both(self):
+        """T710 item 2: the annotator keeps the default mode; ``-f`` is in the record for the comparison, with the rule applied to it."""
+        record = record2()
+        fungal = record["fungal_mode"]
+        assert fungal["command"][-1] == "-f" and set(fungal["evaluation"]) >= {"all", "held_out_not_identical_or_near"}
+        assert fungal["classifier_choice"]["level"] == "E4" and fungal["classifier_choice"]["reason"].startswith("cap_stands")
+        assert fungal["evaluation"]["all"]["proteins"] == record["evaluation"]["all"]["proteins"] and TOOL_DEFAULTS["effectorp"]["fungal_mode"] is False
+        assert "score_check" in record["source"]["effectorp"] and "0.001" in record["source"]["effectorp"]["score_check"]
+
     def test_measurement_two_the_policies_hold_the_constant_the_record_chose(self):
         rule = rc.load_resources().virulence
         constant = rule.calibration["effector_prediction"]["plant"]

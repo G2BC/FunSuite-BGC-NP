@@ -9,7 +9,7 @@ Maintainer script: `tests/benchmark/virulence_calibration.py` (pattern of T282 a
 | measurement | record | sha256 |
 |---|---|---|
 | 1, PHI-base transfer floors | `resources/virulence/phibase_transfer_calibration.json` | `34e86fdcddde9c43fcf1851c6d4c2cb487b7bbc22089577fd01caaae91acad29` |
-| 2, EffectorP 3.0 on held-out proteins | `resources/virulence/effectorp_calibration.json` | `31a09b25338c883d40ac875f52dfa309b956b352eb8b060dc5176e4fcd4ff531` |
+| 2, EffectorP 3.0 on held-out proteins | `resources/virulence/effectorp_calibration.json` | `82ea05677ff1dc7d666964726774f318ea3f72c6acabf4afc7c0c0dad0e3be3c` |
 | 3, FunVFPred on *A. fumigatus* | not run | |
 | 4, the secretome recall penalty | not run | |
 | 5, the false-positive load | not run | |
@@ -47,7 +47,7 @@ NCBI Taxonomy (`funsuite setup --tools taxdump`); measurement 2 also the Effecto
 export PYTHONPATH=<worktree>/src FUNSUITE_MIBIG_BLAST_ENV=~/miniforge3/envs/funsuite-mibig-blast FUNSUITE_TAXDUMP_DIR=<third_party>/taxdump
 python tests/benchmark/virulence_calibration.py m1 --phibase-root <FUNSUITE_PHIBASE_DIR> --work <dir> --write-record        # 24 s, 3 CPUs
 export FUNSUITE_EFFECTORP_ENV=<third_party>/../funsuite-effectorp FUNSUITE_EFFECTORP_DIR=<third_party>/effectorp
-python tests/benchmark/virulence_calibration.py m2 --phibase-root <FUNSUITE_PHIBASE_DIR> --effectorp-repo <EffectorP-3.0 clone> --work <dir> --write-record   # 35 s
+python tests/benchmark/virulence_calibration.py m2 --phibase-root <FUNSUITE_PHIBASE_DIR> --effectorp-repo <EffectorP-3.0 clone> --work <dir> --write-record   # 54 s (both modes)
 # measurement 3: build the gold proteins, run T683's FunVFPred on them, score
 python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --list-gold gold.faa
 funsuite funvfpred --fasta gold.faa --output funvfpred/        # T683; its score table (accession, score) -> scores.tsv
@@ -186,7 +186,7 @@ to tighten; `not_applicable`: a tested negative is never above E3):
 
 **Gold set.** Positives: the **153** Pezizomycotina proteins with an `effector (plant avirulence determinant)` interaction on a plant host (the pack counts 151 over 33 species by another grouping). Negatives: the **1,378** whose plant-host
 interactions are all `unaffected pathogenicity` and which have no effector or virulence phenotype (none is within 95 % identity of a positive). EffectorP 3.0 (commit `157a99d54c`, default mode, as `effector_predict` runs it) ran on all 1,531
-(8.9 s and 8.1 s for the two chunks, 1 CPU each). Its score is what it printed: the higher class probability where it printed a class, else `1 - P(non-effector)`; nothing is computed that EffectorP did not print.
+(9 s for each of two chunks, 1 CPU each; the fungal mode `-f` another 17 s). Its score is what it printed: the higher class probability where it printed a class, else `1 - P(non-effector)`; nothing is computed that EffectorP did not print. **That reconstruction was checked** against EffectorP's own table printed at a call threshold of 0.0 (a copy of `EffectorP.py` with `EFFECTOR_THRESHOLD = 0.0`, upstream's `functions` unchanged, which prints both class probabilities of every protein): on 250 of these proteins, 176 of them under the call threshold, the largest difference is 0.001, the rounding of its table. A driver for the sub-threshold per-class probabilities (T710 item 1) is therefore not needed to rank by the effector score; the two class probabilities of a protein that EffectorP did not call stay unprinted.
 
 **Training overlap, declared per protein** against EffectorP 3.0's own data (`JanaSperschneider/EffectorP-3.0-Data` at commit `236d5db`, which states no licence: read in scratch, not redistributed): the 174 training
 effectors, the 48 validation effectors, and the 19,866 distinct negative training proteins of the tool's source tree. By DIAMOND: `identical_or_near` (>= 95 % identity and >= 0.90 coverage), `homologous` (>= 40 %, >= 0.60),
@@ -212,6 +212,8 @@ the precision projected to a prevalence of 1, 5 and 10 % are.
 **The rule** (`choose_classifier`): the classifier rises from its cap (E4) to E3 from the lowest score that calls the most true positives among the thresholds at which at least 30 held-out proteins are called and the Wilson
 lower bound of the precision reaches `max(0.75, prevalence)`. **No threshold does.** On the held-out proteins the best lower bound is 0.20 (score 0.79, 91 proteins called); on the held-out secreted ones, 0.58 (score
 0.755, 35 proteins). **The cap stands: `classifier_calibration.effector_prediction.plant` is `{level: E4, min_score: null}`**, recorded as measured. The animal-track constant stays `null`: EffectorP's positive class does not occur there.
+
+**The fungal mode** (`-f`: the cytoplasmic ensemble trained on fungal effectors only; T710 item 2) was run on the same proteins and is in the record (`fungal_mode`). It is slightly better on every stratum (held out: PR-AUC 0.25 against 0.22, MCC 0.27 against 0.25, precision 0.20 against 0.17 at recall 0.63 against 0.65; the 62 near-identical effectors 0.96 against 0.94; the secreted held-out 0.67 against 0.65) and the rule gives the same answer: the best lower bound of its precision is 0.23 (score 0.84, 70 proteins), so **the cap stands in both modes**. The annotator keeps the default mode, the one whose false-positive rates the authors state (3 % and 8 %); `-f` is a candidate for the plant track once a measurement can tell the two apart (a difference of 0.03 in PR-AUC on 91 effectors is within what a different sample would do).
 
 **Reading.**
 
