@@ -4474,11 +4474,16 @@ The proteins are written to `mibig_retired.faa` (ids `<accession>:<protein id>`,
 ## 17. Virulence calibration records (T688)
 
 The records of `tests/benchmark/virulence_calibration.py` (a maintainer script, `docs/benchmarks/virulence_calibration.md`) are package resources under `src/funsuite_bgc_np/resources/virulence/`, one
-file for each measurement of the card (`phibase_transfer_calibration.json` 1, `effectorp_calibration.json` 2, `funvfpred_calibration.json` 3, `secretome_penalty.json` 4, `false_positive_load.json` 5; only 1 and 2
+file for each measurement of the card (`phibase_transfer_calibration.json` 1, `phibase_realistic_calibration.json` 1b, `effectorp_calibration.json` 2, `funvfpred_calibration.json` 3, `secretome_penalty.json` 4, `false_positive_load.json` 5; only 1, 1b and 2
 exist). Layout, checked by `bgc_annotate/virulence_calibration.parse_record`: `format` `"1"`, `method` `funsuite-heuristic:virulence-calibration`, `measurement`, `title`, `measured_on` (ISO date), `script`,
 `funsuite_version`, `criterion` (the rule in words and its constants), `source` (what was measured on: PHI-base's release and the sha256 of its references, DIAMOND's version and options, the NCBI Taxonomy, the tool and its
 data, the limits). The records are deterministic: a re-run on the same inputs writes the same bytes, and `policies.P19.release_gate.measurements[<id>].record_sha256` is the sha256 of the file.
 
+* **Measurement 1b** (T716, `phibase_realistic_calibration.json`) adds `criterion` (`rate`, the targets, `decides`, `rates_of_the_alternatives`), `inputs.measurement_1.sha256` (the record it was measured beside), `source.negatives` (the
+  realistic negatives: Swiss-Prot Fungi release and sha256, the counts at each removal, species, genera, clusters), `gold.tracks`, `strata` (24; the 12 strong/weak x not-copy ones carry `evaluated: true`, `positives`, `negatives`,
+  `axis` (the positives and negatives called at each identity floor), `candidates`, `alternatives_lower_bound_only` (key `<rate>/<target>`), `tested_negatives`, `gold_rate_check`; the rest `evaluated: false` and a reason),
+  `chosen` (as measurement 1's, with `queries_called_at_the_rate`; a stratum not evaluated has a reason starting `not_evaluated`), `false_positive_load` (the share of the negatives that reach E3 and E2 under measurement 1's
+  floors) and `if_both_must_clear` (the floors that clear both sets). Measurement 1's record gains `criterion.prior_term_tracks` and `strata[].prior_term_binds`. The judgement calls are `policies.P19.release_gate.judgement_calls`.
 * **Measurement 1** adds `gold` (per track: queries, positives, negatives, strong positives, mammalian-host counts, clusters, hits searched, hits dropped as the query itself and hits at or above the hold-out identity
   measured apart), `grid` (the identity, coverage and bit score values; the counts of a stratum are listed identity-major, then coverage, then bit score), `strata` (24: `track`, `class`, `relation`, `gold_queries`,
   `queries_with_a_hit`, `prevalence`, `grid.n` and `grid.k` (the queries called and, of them, the correctly called ones), `candidates.e3` / `.e2` (the points the rule tried, with their Wilson and bootstrap lower bounds),

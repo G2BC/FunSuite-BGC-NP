@@ -1,0 +1,286 @@
+{
+ "format": "1",
+ "method": "funsuite-heuristic:virulence-calibration",
+ "measurement": "1b",
+ "title": "PHI-base strata against realistic negatives: measurement 1's positives, negatives drawn from Swiss-Prot Fungi outside PHI-base, at a stated positive rate",
+ "measured_on": "2026-11-05",
+ "script": "tests/benchmark/virulence_calibration.py",
+ "funsuite_version": "0.2.0",
+ "criterion": {
+  "text": "Measurement 1's rule over measurement 1's positives (the track's gold queries with a virulence phenotype) and realistic negatives (reviewed Swiss-Prot Fungi proteins of Pezizomycotina that are not PHI-base's, PHI-base's proteins and their >= 95 % neighbours removed), the negatives weighted so that the positives are `rate` of the proteins (each negative stands for n_pos (1 - rate) / (n_neg rate) negatives). For each stratum of the strong and weak classes against the three relations that are not copies and each level: among the identity floors (coverage 0.50 and no bit score floor), those that call at least min_queries queries in the set so drawn and whose lower bound of the precision reaches max(target, rate) take the one that calls the most positives (the loosest); it counts only if the cluster bootstrap (the positives' clusters and the negatives' clusters drawn each with replacement) gives a lower bound that reaches the same bar, otherwise the next candidate is tried. The lower bound is the Wilson 95 % lower bound of the share of positives called and the Wilson 95 % upper bound of the share of negatives called, put in Bayes' formula at the rate (each a 97.5 % one-sided bound, so the combination holds at 95 % or more: conservative, never an estimate). E2's floors may not be looser than E3's. Nothing is fitted: this is an evaluation set, and 1b chooses only what the rule of measurement 1 chooses on it. The tested-negative classes and the near-identical relation are not evaluated (see strata).",
+  "rate": 0.05,
+  "e2_target": 0.85,
+  "e3_target": 0.75,
+  "min_queries": 30,
+  "bar": "max(target, rate)",
+  "rates_of_the_alternatives": [0.01, 0.05, 0.1, 0.2, "gold"],
+  "alternative_targets": [0.7, 0.75, 0.8, 0.85, 0.9],
+  "decides": ["animal"],
+  "judgement_calls": "policies.P19.release_gate.judgement_calls (T716): the rate, the targets and the tracks 1b decides are data there, with their reasons",
+  "bootstrap": {"resamples": 2000, "seed": 716, "interval": "2.5th percentile", "candidates_tried_at_most": 60}
+ },
+ "inputs": {
+  "measurement_1": {"record": "resources/virulence/phibase_transfer_calibration.json", "sha256": "ccab62a7f3750e5f86b87bb8860064c09487dc3e4c04e88f4c606a2fc62248b3"}
+ },
+ "source": {
+  "phibase": {
+   "database": "PHI-base",
+   "release": "4.19",
+   "release_tag": "PHIbase_release_v4.19",
+   "builder_version": "1",
+   "diamond_version_built_with": "2.2.8",
+   "references_sha256": "3479985dcb436c491687dc6ff15e4c62a51259b7dd4b8205b4ec024d2782b197",
+   "partitions": {"plant": {"proteins": 6123, "fasta_sha256": "44b13da3bd9b5bcccaadec6b714f36f889fa2e8f21ab0afa4801b583fd323fc6"}, "animal": {"proteins": 4817, "fasta_sha256": "cbc1f918fbe7bb2b1b2307e0af7b8639913f8ccadbbf4ceebbdf78b58411489e"}},
+   "counts": {"csv_interactions": 24122, "csv_uniprot_accessions": 10940, "fasta_accessions": 9664, "interactions_pathogen_Pezizomycotina": 8643, "pezizomycotina_uniprot_accessions": 4487}
+  },
+  "diamond": {
+   "version": "diamond version 2.2.8",
+   "options": ["--ultra-sensitive", "--evalue", "1e-05", "--max-target-seqs", "50", "--max-hsps", "1", "--query-cover", "50", "--subject-cover", "50"],
+   "kept_targets": 25,
+   "hold_out": "the gold queries as in measurement 1; the negatives are not PHI-base proteins, and those that align to one at >= 95 % identity were removed before the search"
+  },
+  "taxonomy": {"builder_version": "1", "database": "NCBI Taxonomy", "deleted": "777620", "index_format": "1", "merged": "101411", "names": "3652254", "nodes": "3016750", "snapshot_date": "2026-10-01", "source_name": "taxdmp_2026-10-01.zip", "source_sha256": "d744af371c0b9fc7269d80b49546b6ac4c9ddc52a2fd97bcbfd02783edb5c9eb", "source_size": "79650311", "source_url": "https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump_archive/taxdmp_2026-10-01.zip"},
+  "negatives": {"database": "Swiss-Prot Fungi", "release": "2026_03", "fasta_sha256": "6f19c51b44a7d1fd9d34d4bc578c0bd2cf2ec744c2064bb30722408d9eadbf03", "refs_sha256": "234e9de469221fb89e9fe71a813a8d949ffda4b7417740c0d0e2484da910c9f1", "route": "division", "entries": 38451, "pezizomycotina_entries": 14384, "removed_as_phibase_accessions": 625, "candidates": 13759, "removed_as_phibase_copies": 357, "copy_rule": "DIAMOND aligns the protein to any protein of the whole PHI-base set (both host tracks and the proteins of neither) at >= 95 % identity with the annotator's coverage floors (--query-cover 50 --subject-cover 50)", "negatives": 13402, "species": 417, "genera": 162, "genus_not_resolved": 10, "clusters": 3801, "cluster_rule": "connected components of the pairs aligned at >= 40 % identity and 60 % coverage in a search of the negatives against themselves"},
+  "limits": ["the negatives are untested, not tested negatives: some are true virulence genes, and many are orthologues of PHI-base genes in fungi that are not pathogens, so the precision is a lower bound", "the rate is stated, not measured (judgement_calls.realistic_evaluation); the record reports the choice at other rates", "the negatives are reviewed Swiss-Prot Fungi proteins of Pezizomycotina: well-studied model organisms and pathogens, not a random sample of a genome", "the strata for another clade than Pezizomycotina are the nearest reading and are not measured"]
+ },
+ "gold": {
+  "tracks": {
+   "plant": {"positives": 2415, "tested_negatives": 1384, "prevalence_positive": 0.6357, "clusters": 2452, "realistic_negatives": 13402},
+   "animal": {"positives": 470, "tested_negatives": 114, "prevalence_positive": 0.8048, "clusters": 443, "realistic_negatives": 13402}
+  }
+ },
+ "strata": [
+  {
+   "track": "plant",
+   "class": "strong",
+   "relation": "same_genus",
+   "evaluated": true,
+   "positives": 2415,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 3.4237,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [165, 136, 116, 104, 86, 73, 65, 54, 51, 38, 30, 25, 17], "negatives_called": [34, 25, 23, 19, 18, 17, 14, 14, 12, 10, 9, 5, 4]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": {"identity": 0.3, "positives_called": 165, "negatives_called": 34}, "0.2/0.75": {"identity": 0.3, "positives_called": 165, "negatives_called": 34}, "0.2/0.8": {"identity": 0.3, "positives_called": 165, "negatives_called": 34}, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 165, "negatives_called": 34}, "gold/0.75": {"identity": 0.3, "positives_called": 165, "negatives_called": 34}, "gold/0.8": {"identity": 0.3, "positives_called": 165, "negatives_called": 34}, "gold/0.85": {"identity": 0.3, "positives_called": 165, "negatives_called": 34}, "gold/0.9": {"identity": 0.3, "positives_called": 165, "negatives_called": 34}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.635694},
+   "tested_negatives": {"negatives": 1384, "called": [29, 25, 22, 19, 12, 10, 9, 7, 7, 5, 3, 3, 1], "precision_at_the_rate": [0.1465, 0.141, 0.1372, 0.1417, 0.1777, 0.1805, 0.1789, 0.1888, 0.1802, 0.1865, 0.2317, 0.2009, 0.339]},
+   "gold_rate_check": {"rate": 0.635694, "realistic_negatives": [0.9792, 0.9814, 0.9799, 0.9815, 0.9788, 0.9765, 0.9782, 0.9739, 0.9763, 0.9735, 0.97, 0.9798, 0.9763], "tested_negatives": [0.8505, 0.8447, 0.8406, 0.8455, 0.8776, 0.8795, 0.8784, 0.8852, 0.8793, 0.8837, 0.9091, 0.8929, 0.9444]}
+  },
+  {
+   "track": "plant",
+   "class": "strong",
+   "relation": "other_genus",
+   "evaluated": true,
+   "positives": 2415,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 3.4237,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [604, 572, 529, 498, 436, 390, 339, 284, 235, 187, 143, 109, 76], "negatives_called": [1398, 1174, 860, 700, 573, 457, 321, 180, 109, 64, 37, 17, 10]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": {"identity": 0.75, "positives_called": 187, "negatives_called": 64}, "0.2/0.75": {"identity": 0.8, "positives_called": 143, "negatives_called": 37}, "0.2/0.8": {"identity": 0.85, "positives_called": 109, "negatives_called": 17}, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 604, "negatives_called": 1398}, "gold/0.75": {"identity": 0.3, "positives_called": 604, "negatives_called": 1398}, "gold/0.8": {"identity": 0.35, "positives_called": 572, "negatives_called": 1174}, "gold/0.85": {"identity": 0.45, "positives_called": 498, "negatives_called": 700}, "gold/0.9": {"identity": 0.65, "positives_called": 284, "negatives_called": 180}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.635694},
+   "tested_negatives": {"negatives": 1384, "called": [126, 112, 95, 86, 70, 56, 43, 36, 26, 20, 18, 11, 6], "precision_at_the_rate": [0.1263, 0.1335, 0.1438, 0.1487, 0.1582, 0.1736, 0.1921, 0.1922, 0.2142, 0.22, 0.1933, 0.2301, 0.2764]},
+   "gold_rate_check": {"rate": 0.635694, "realistic_negatives": [0.8071, 0.8251, 0.8562, 0.8732, 0.8805, 0.8921, 0.9109, 0.9386, 0.9543, 0.9659, 0.974, 0.9841, 0.9866], "tested_negatives": [0.8274, 0.8363, 0.8478, 0.8527, 0.8617, 0.8744, 0.8874, 0.8875, 0.9004, 0.9034, 0.8882, 0.9083, 0.9268]}
+  },
+  {
+   "track": "plant",
+   "class": "strong",
+   "relation": "outside_pezizomycotina",
+   "evaluated": true,
+   "positives": 2415,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 3.4237,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [195, 169, 134, 119, 96, 80, 78, 73, 53, 27, 16, 14, 0], "negatives_called": [202, 145, 101, 89, 75, 59, 32, 15, 2, 2, 0, 0, 0]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": {"identity": 0.7, "positives_called": 53, "negatives_called": 2}, "0.1/0.75": {"identity": 0.7, "positives_called": 53, "negatives_called": 2}, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": {"identity": 0.65, "positives_called": 73, "negatives_called": 15}, "0.2/0.75": {"identity": 0.65, "positives_called": 73, "negatives_called": 15}, "0.2/0.8": {"identity": 0.7, "positives_called": 53, "negatives_called": 2}, "0.2/0.85": {"identity": 0.7, "positives_called": 53, "negatives_called": 2}, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 195, "negatives_called": 202}, "gold/0.75": {"identity": 0.3, "positives_called": 195, "negatives_called": 202}, "gold/0.8": {"identity": 0.3, "positives_called": 195, "negatives_called": 202}, "gold/0.85": {"identity": 0.3, "positives_called": 195, "negatives_called": 202}, "gold/0.9": {"identity": 0.6, "positives_called": 78, "negatives_called": 32}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.635694},
+   "tested_negatives": {"negatives": 1384, "called": [32, 25, 17, 13, 8, 6, 6, 5, 2, 2, 2, 2, 0], "precision_at_the_rate": [0.1553, 0.1694, 0.1921, 0.2164, 0.2658, 0.2868, 0.2817, 0.3057, 0.4442, 0.2894, 0.1944, 0.1743, null]},
+   "gold_rate_check": {"rate": 0.635694, "realistic_negatives": [0.9034, 0.9186, 0.9278, 0.9283, 0.9253, 0.9292, 0.9594, 0.9792, 0.9961, 0.9924, 1.0, 1.0, null], "tested_negatives": [0.859, 0.8711, 0.8874, 0.9015, 0.9231, 0.9302, 0.9286, 0.9359, 0.9636, 0.931, 0.8889, 0.875, null]}
+  },
+  {"track": "plant", "class": "strong", "relation": "near_identical", "evaluated": false, "reason": "a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"},
+  {
+   "track": "plant",
+   "class": "weak",
+   "relation": "same_genus",
+   "evaluated": true,
+   "positives": 2415,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 3.4237,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [444, 387, 348, 308, 259, 228, 188, 168, 152, 133, 115, 99, 59], "negatives_called": [294, 249, 213, 202, 188, 173, 152, 122, 109, 92, 74, 45, 24]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": null, "0.2/0.75": null, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 444, "negatives_called": 294}, "gold/0.75": {"identity": 0.3, "positives_called": 444, "negatives_called": 294}, "gold/0.8": {"identity": 0.3, "positives_called": 444, "negatives_called": 294}, "gold/0.85": {"identity": 0.3, "positives_called": 444, "negatives_called": 294}, "gold/0.9": {"identity": 0.3, "positives_called": 444, "negatives_called": 294}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.635694},
+   "tested_negatives": {"negatives": 1384, "called": [160, 126, 97, 80, 66, 52, 45, 40, 38, 35, 25, 19, 11], "precision_at_the_rate": [0.0772, 0.0848, 0.0976, 0.104, 0.1058, 0.1168, 0.1119, 0.1124, 0.1077, 0.1028, 0.1218, 0.1358, 0.1393]},
+   "gold_rate_check": {"rate": 0.635694, "realistic_negatives": [0.936, 0.9377, 0.9406, 0.9366, 0.9303, 0.9273, 0.9229, 0.9302, 0.9311, 0.9333, 0.9377, 0.9552, 0.9597], "tested_negatives": [0.7351, 0.7544, 0.782, 0.7938, 0.7969, 0.8143, 0.8069, 0.8077, 0.8, 0.7917, 0.8214, 0.839, 0.8429]}
+  },
+  {
+   "track": "plant",
+   "class": "weak",
+   "relation": "other_genus",
+   "evaluated": true,
+   "positives": 2415,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 3.4237,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [1198, 1129, 1040, 975, 880, 783, 667, 568, 447, 345, 245, 175, 105], "negatives_called": [3719, 3112, 2625, 2142, 1805, 1496, 1127, 728, 470, 308, 194, 96, 39]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": null, "0.2/0.75": null, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 1198, "negatives_called": 3719}, "gold/0.75": {"identity": 0.35, "positives_called": 1129, "negatives_called": 3112}, "gold/0.8": {"identity": 0.45, "positives_called": 975, "negatives_called": 2142}, "gold/0.85": {"identity": 0.65, "positives_called": 568, "negatives_called": 728}, "gold/0.9": {"identity": 0.8, "positives_called": 245, "negatives_called": 194}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.635694},
+   "tested_negatives": {"negatives": 1384, "called": [353, 306, 264, 215, 183, 144, 119, 95, 70, 52, 37, 23, 15], "precision_at_the_rate": [0.0929, 0.1001, 0.1062, 0.1203, 0.1267, 0.1409, 0.1446, 0.1528, 0.1615, 0.1667, 0.1665, 0.1867, 0.1743]},
+   "gold_rate_check": {"rate": 0.635694, "realistic_negatives": [0.7572, 0.7784, 0.7932, 0.8151, 0.8252, 0.8352, 0.8514, 0.8831, 0.9021, 0.9156, 0.9244, 0.9464, 0.9631], "tested_negatives": [0.7724, 0.7868, 0.7975, 0.8193, 0.8278, 0.8447, 0.8486, 0.8567, 0.8646, 0.869, 0.8688, 0.8838, 0.875]}
+  },
+  {
+   "track": "plant",
+   "class": "weak",
+   "relation": "outside_pezizomycotina",
+   "evaluated": true,
+   "positives": 2415,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 3.4237,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [318, 260, 202, 147, 117, 91, 72, 65, 52, 39, 29, 23, 9], "negatives_called": [863, 577, 413, 232, 152, 74, 28, 16, 9, 4, 1, 1, 0]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": {"identity": 0.65, "positives_called": 65, "negatives_called": 16}, "0.2/0.75": {"identity": 0.7, "positives_called": 52, "negatives_called": 9}, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 318, "negatives_called": 863}, "gold/0.75": {"identity": 0.3, "positives_called": 318, "negatives_called": 863}, "gold/0.8": {"identity": 0.45, "positives_called": 147, "negatives_called": 232}, "gold/0.85": {"identity": 0.55, "positives_called": 91, "negatives_called": 74}, "gold/0.9": {"identity": 0.6, "positives_called": 72, "negatives_called": 28}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.635694},
+   "tested_negatives": {"negatives": 1384, "called": [94, 67, 50, 36, 23, 16, 6, 6, 2, 2, 2, 2, 0], "precision_at_the_rate": [0.0926, 0.1048, 0.1086, 0.1097, 0.133, 0.1464, 0.2658, 0.2463, 0.4395, 0.3703, 0.3043, 0.2575, 1.0]},
+   "gold_rate_check": {"rate": 0.635694, "realistic_negatives": [0.7811, 0.8136, 0.8257, 0.8599, 0.8817, 0.9225, 0.9614, 0.9752, 0.9824, 0.9895, 0.9965, 0.9955, 1.0], "tested_negatives": [0.7718, 0.7951, 0.8016, 0.8033, 0.8357, 0.8505, 0.9231, 0.9155, 0.963, 0.9512, 0.9355, 0.92, 1.0]}
+  },
+  {"track": "plant", "class": "weak", "relation": "near_identical", "evaluated": false, "reason": "a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"},
+  {"track": "plant", "class": "negative", "relation": "same_genus", "evaluated": false, "reason": "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"},
+  {"track": "plant", "class": "negative", "relation": "other_genus", "evaluated": false, "reason": "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"},
+  {"track": "plant", "class": "negative", "relation": "outside_pezizomycotina", "evaluated": false, "reason": "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"},
+  {"track": "plant", "class": "negative", "relation": "near_identical", "evaluated": false, "reason": "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"},
+  {
+   "track": "animal",
+   "class": "strong",
+   "relation": "same_genus",
+   "evaluated": true,
+   "positives": 470,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 0.6663,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [16, 15, 15, 12, 9, 5, 5, 1, 0, 0, 0, 0, 0], "negatives_called": [28, 26, 25, 22, 22, 22, 21, 20, 18, 14, 3, 2, 1]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": null, "0.2/0.75": null, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": null, "gold/0.75": null, "gold/0.8": null, "gold/0.85": null, "gold/0.9": null},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.804795},
+   "tested_negatives": {"negatives": 114, "called": [3, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0], "precision_at_the_rate": [0.0637, 0.0874, 0.0874, 0.1328, 0.1031, 0.06, 0.06, 1.0, null, null, null, null, null]},
+   "gold_rate_check": {"rate": 0.804795, "realistic_negatives": [0.9853, 0.9855, 0.986, 0.9846, 0.9796, 0.9639, 0.9655, 0.8546, 0.0, 0.0, 0.0, 0.0, 0.0], "tested_negatives": [0.8421, 0.8824, 0.8824, 0.9231, 0.9, 0.8333, 0.8333, 1.0, null, null, null, null, null]}
+  },
+  {
+   "track": "animal",
+   "class": "strong",
+   "relation": "other_genus",
+   "evaluated": true,
+   "positives": 470,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 0.6663,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [29, 28, 27, 26, 15, 14, 9, 9, 7, 6, 5, 4, 2], "negatives_called": [100, 74, 61, 53, 34, 26, 23, 16, 12, 9, 9, 6, 4]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": null, "0.2/0.75": null, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": null, "gold/0.75": null, "gold/0.8": null, "gold/0.85": null, "gold/0.9": null},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.804795},
+   "tested_negatives": {"negatives": 114, "called": [3, 2, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], "precision_at_the_rate": [0.1098, 0.1516, 0.2563, 0.2492, 0.1607, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]},
+   "gold_rate_check": {"rate": 0.804795, "realistic_negatives": [0.9715, 0.978, 0.9811, 0.983, 0.9811, 0.9844, 0.9787, 0.9851, 0.9856, 0.9874, 0.9849, 0.9874, 0.9833], "tested_negatives": [0.9062, 0.9333, 0.9643, 0.963, 0.9375, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]}
+  },
+  {
+   "track": "animal",
+   "class": "strong",
+   "relation": "outside_pezizomycotina",
+   "evaluated": true,
+   "positives": 470,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 0.6663,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [52, 46, 39, 38, 33, 26, 25, 21, 16, 14, 3, 0, 0], "negatives_called": [280, 225, 196, 140, 115, 83, 61, 49, 20, 12, 2, 0, 0]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": null, "0.2/0.75": null, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 52, "negatives_called": 280}, "gold/0.75": {"identity": 0.3, "positives_called": 52, "negatives_called": 280}, "gold/0.8": {"identity": 0.3, "positives_called": 52, "negatives_called": 280}, "gold/0.85": {"identity": 0.3, "positives_called": 52, "negatives_called": 280}, "gold/0.9": {"identity": 0.3, "positives_called": 52, "negatives_called": 280}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.804795},
+   "tested_negatives": {"negatives": 114, "called": [11, 10, 8, 7, 3, 2, 2, 2, 1, 1, 0, 0, 0], "precision_at_the_rate": [0.0569, 0.0555, 0.0586, 0.0648, 0.1231, 0.1423, 0.1376, 0.1182, 0.1696, 0.1516, 1.0, null, null]},
+   "gold_rate_check": {"rate": 0.804795, "realistic_negatives": [0.9562, 0.9601, 0.959, 0.9696, 0.9712, 0.9736, 0.9797, 0.9805, 0.9895, 0.9928, 0.9944, null, null], "tested_negatives": [0.8254, 0.8214, 0.8298, 0.8444, 0.9167, 0.9286, 0.9259, 0.913, 0.9412, 0.9333, 1.0, null, null]}
+  },
+  {"track": "animal", "class": "strong", "relation": "near_identical", "evaluated": false, "reason": "a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"},
+  {
+   "track": "animal",
+   "class": "weak",
+   "relation": "same_genus",
+   "evaluated": true,
+   "positives": 470,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 0.6663,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [95, 81, 75, 58, 48, 37, 29, 28, 14, 8, 4, 4, 2], "negatives_called": [317, 257, 204, 173, 134, 116, 111, 94, 86, 74, 60, 35, 22]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": null, "0.2/0.75": null, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 95, "negatives_called": 317}, "gold/0.75": {"identity": 0.3, "positives_called": 95, "negatives_called": 317}, "gold/0.8": {"identity": 0.3, "positives_called": 95, "negatives_called": 317}, "gold/0.85": {"identity": 0.3, "positives_called": 95, "negatives_called": 317}, "gold/0.9": {"identity": 0.3, "positives_called": 95, "negatives_called": 317}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.804795},
+   "tested_negatives": {"negatives": 114, "called": [19, 18, 17, 11, 9, 8, 7, 3, 2, 1, 0, 0, 0], "precision_at_the_rate": [0.06, 0.0543, 0.0533, 0.0631, 0.0637, 0.0558, 0.0502, 0.1065, 0.082, 0.0927, 1.0, 1.0, 1.0]},
+   "gold_rate_check": {"rate": 0.804795, "realistic_negatives": [0.9724, 0.9737, 0.9774, 0.9753, 0.9768, 0.974, 0.9685, 0.9722, 0.9503, 0.9271, 0.8868, 0.9307, 0.9144], "tested_negatives": [0.8333, 0.8182, 0.8152, 0.8406, 0.8421, 0.8222, 0.8056, 0.9032, 0.875, 0.8889, 1.0, 1.0, 1.0]}
+  },
+  {
+   "track": "animal",
+   "class": "weak",
+   "relation": "other_genus",
+   "evaluated": true,
+   "positives": 470,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 0.6663,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [131, 114, 102, 80, 70, 62, 57, 53, 48, 33, 19, 10, 8], "negatives_called": [1392, 1124, 925, 758, 599, 476, 377, 264, 192, 119, 53, 23, 12]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": null, "0.2/0.75": null, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 131, "negatives_called": 1392}, "gold/0.75": {"identity": 0.3, "positives_called": 131, "negatives_called": 1392}, "gold/0.8": {"identity": 0.3, "positives_called": 131, "negatives_called": 1392}, "gold/0.85": {"identity": 0.3, "positives_called": 131, "negatives_called": 1392}, "gold/0.9": {"identity": 0.3, "positives_called": 131, "negatives_called": 1392}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.804795},
+   "tested_negatives": {"negatives": 114, "called": [19, 18, 16, 13, 11, 8, 8, 6, 5, 3, 2, 1, 0], "precision_at_the_rate": [0.0809, 0.0748, 0.0753, 0.0728, 0.0751, 0.09, 0.0834, 0.1013, 0.1092, 0.1231, 0.1082, 0.1132, 1.0]},
+   "gold_rate_check": {"rate": 0.804795, "realistic_negatives": [0.9171, 0.9226, 0.9284, 0.9254, 0.9322, 0.9387, 0.9467, 0.9594, 0.9671, 0.9702, 0.9768, 0.9808, 0.9874], "tested_negatives": [0.8733, 0.8636, 0.8644, 0.8602, 0.8642, 0.8857, 0.8769, 0.8983, 0.9057, 0.9167, 0.9048, 0.9091, 1.0]}
+  },
+  {
+   "track": "animal",
+   "class": "weak",
+   "relation": "outside_pezizomycotina",
+   "evaluated": true,
+   "positives": 470,
+   "negatives": 13402,
+   "rate": 0.05,
+   "weight": 0.6663,
+   "axis": {"identity": [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9], "positives_called": [135, 113, 82, 64, 54, 47, 40, 33, 20, 14, 7, 6, 0], "negatives_called": [1567, 1061, 782, 499, 293, 163, 122, 83, 55, 38, 11, 6, 1]},
+   "candidates": {"e3": [], "e2": []},
+   "alternatives_lower_bound_only": {"0.01/0.7": null, "0.01/0.75": null, "0.01/0.8": null, "0.01/0.85": null, "0.01/0.9": null, "0.05/0.7": null, "0.05/0.75": null, "0.05/0.8": null, "0.05/0.85": null, "0.05/0.9": null, "0.1/0.7": null, "0.1/0.75": null, "0.1/0.8": null, "0.1/0.85": null, "0.1/0.9": null, "0.2/0.7": null, "0.2/0.75": null, "0.2/0.8": null, "0.2/0.85": null, "0.2/0.9": null, "gold/0.7": {"identity": 0.3, "positives_called": 135, "negatives_called": 1567}, "gold/0.75": {"identity": 0.3, "positives_called": 135, "negatives_called": 1567}, "gold/0.8": {"identity": 0.3, "positives_called": 135, "negatives_called": 1567}, "gold/0.85": {"identity": 0.3, "positives_called": 135, "negatives_called": 1567}, "gold/0.9": {"identity": 0.35, "positives_called": 113, "negatives_called": 1061}},
+   "rates_of_the_alternatives": {"0.01": 0.01, "0.05": 0.05, "0.1": 0.1, "0.2": 0.2, "gold": 0.804795},
+   "tested_negatives": {"negatives": 114, "called": [35, 32, 26, 23, 14, 8, 6, 3, 2, 2, 0, 0, 0], "precision_at_the_rate": [0.0469, 0.0431, 0.0387, 0.0343, 0.0469, 0.0698, 0.0784, 0.1231, 0.1132, 0.082, 1.0, 1.0, null]},
+   "gold_rate_check": {"rate": 0.804795, "realistic_negatives": [0.9101, 0.926, 0.925, 0.9378, 0.9559, 0.9713, 0.9747, 0.9791, 0.9771, 0.9774, 0.9868, 0.9916, 0.0], "tested_negatives": [0.7941, 0.7793, 0.7593, 0.7356, 0.7941, 0.8545, 0.8696, 0.9167, 0.9091, 0.875, 1.0, 1.0, null]}
+  },
+  {"track": "animal", "class": "weak", "relation": "near_identical", "evaluated": false, "reason": "a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"},
+  {"track": "animal", "class": "negative", "relation": "same_genus", "evaluated": false, "reason": "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"},
+  {"track": "animal", "class": "negative", "relation": "other_genus", "evaluated": false, "reason": "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"},
+  {"track": "animal", "class": "negative", "relation": "outside_pezizomycotina", "evaluated": false, "reason": "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"},
+  {"track": "animal", "class": "negative", "relation": "near_identical", "evaluated": false, "reason": "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}
+ ],
+ "chosen": {
+  "plant": {
+   "strong": {"same_genus": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.478 at identity 0.35, 136 positives and 25 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "other_genus": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.493 at identity 0.85, 109 positives and 17 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "outside_pezizomycotina": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.619 at identity 0.7, 53 positives and 2 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "near_identical": {"e2": {"floors": null, "reason": "not_evaluated: a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"}, "e3": {"floors": null, "reason": "not_evaluated: a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"}}},
+   "weak": {"same_genus": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.284 at identity 0.85, 99 positives and 45 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "other_genus": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.323 at identity 0.9, 105 positives and 39 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "outside_pezizomycotina": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.511 at identity 0.8, 29 positives and 1 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "near_identical": {"e2": {"floors": null, "reason": "not_evaluated: a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"}, "e3": {"floors": null, "reason": "not_evaluated: a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"}}},
+   "negative": {"same_genus": {"e2": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}, "e3": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}}, "other_genus": {"e2": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}, "e3": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}}, "outside_pezizomycotina": {"e2": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}, "e3": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}}, "near_identical": {"e2": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}, "e3": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}}}
+  },
+  "animal": {
+   "strong": {"same_genus": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.271 at identity 0.4, 15 positives and 25 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "other_genus": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.279 at identity 0.45, 26 positives and 53 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "outside_pezizomycotina": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.246 at identity 0.6, 25 positives and 61 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "near_identical": {"e2": {"floors": null, "reason": "not_evaluated: a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"}, "e3": {"floors": null, "reason": "not_evaluated: a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"}}},
+   "weak": {"same_genus": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.281 at identity 0.4, 75 positives and 204 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "other_genus": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.210 at identity 0.8, 19 positives and 53 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "outside_pezizomycotina": {"e3": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.75, "reason": "below_bar: no floor reaches a lower bound of 0.750 (the best lower bound is 0.257 at identity 0.65, 33 positives and 83 negatives called)"}, "e2": {"floors": null, "positives_called": 0, "negatives_called": 0, "queries_called_at_the_rate": 0.0, "precision_at_the_rate": null, "lower_bound": null, "bootstrap_lower": null, "bar": 0.85, "reason": "no_e3: there is no E3 floor to tighten"}}, "near_identical": {"e2": {"floors": null, "reason": "not_evaluated: a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"}, "e3": {"floors": null, "reason": "not_evaluated: a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"}}},
+   "negative": {"same_genus": {"e2": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}, "e3": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}}, "other_genus": {"e2": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}, "e3": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}}, "outside_pezizomycotina": {"e2": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}, "e3": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}}, "near_identical": {"e2": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}, "e3": {"floors": null, "reason": "not_evaluated: a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"}}}
+  }
+ },
+ "false_positive_load": {
+  "plant": {"floors": "measurement 1's floors (what the pipeline reads at this release)", "negatives": 13402, "reach_e3_or_better": 3725, "reach_e2": 22, "share_e3_or_better": 0.2779, "share_e2": 0.0016},
+  "animal": {"floors": "measurement 1's floors (what the pipeline reads at this release)", "negatives": 13402, "reach_e3_or_better": 0, "reach_e2": 0, "share_e3_or_better": 0.0, "share_e2": 0.0}
+ },
+ "if_both_must_clear": {
+  "plant": {
+   "strong": {"same_genus": {"e2": null, "e3": null}, "other_genus": {"e2": null, "e3": null}, "outside_pezizomycotina": {"e2": null, "e3": null}, "near_identical": {"e2": {"identity": 0.95, "coverage": 0.5, "bitscore": 0.0}, "e3": {"identity": 0.95, "coverage": 0.5, "bitscore": 0.0}}},
+   "weak": {"same_genus": {"e2": null, "e3": null}, "other_genus": {"e2": null, "e3": null}, "outside_pezizomycotina": {"e2": null, "e3": null}, "near_identical": {"e2": null, "e3": {"identity": 0.95, "coverage": 0.5, "bitscore": 0.0}}},
+   "negative": {"same_genus": {"e2": null, "e3": null}, "other_genus": {"e2": null, "e3": null}, "outside_pezizomycotina": {"e2": null, "e3": null}, "near_identical": {"e2": null, "e3": null}}
+  },
+  "animal": {
+   "strong": {"same_genus": {"e2": null, "e3": null}, "other_genus": {"e2": null, "e3": null}, "outside_pezizomycotina": {"e2": null, "e3": null}, "near_identical": {"e2": null, "e3": null}},
+   "weak": {"same_genus": {"e2": null, "e3": null}, "other_genus": {"e2": null, "e3": null}, "outside_pezizomycotina": {"e2": null, "e3": null}, "near_identical": {"e2": null, "e3": null}},
+   "negative": {"same_genus": {"e2": null, "e3": null}, "other_genus": {"e2": null, "e3": null}, "outside_pezizomycotina": {"e2": null, "e3": null}, "near_identical": {"e2": null, "e3": null}}
+  }
+ }
+}

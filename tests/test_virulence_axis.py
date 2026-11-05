@@ -59,7 +59,7 @@ SHIPPED_POLICIES = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")
 def unmeasured(text: str) -> str:
     """The shipped policies with T688's measurements and classifier constant taken out: the state T686 built (nothing is measured, the gate is closed, no classifier can rise). The tests of the
     rule build on it, so that they test the rule and not the numbers T688 measured; ``TestTheShippedGate`` tests those."""
-    text, n = re.subn(r'      measurements:\n(?:        "\d": [^\n]*\n)+', "      measurements: {}\n", text)
+    text, n = re.subn(r'      measurements:\n(?:        "\d\w*": [^\n]*\n)+', "      measurements: {}\n", text)
     assert n == 1, "T688's measurements are not where the test expects them"
     text, n = re.subn(r"      effector_prediction:\n        plant: \{[^\n]*\}\n        animal: null\n", "      effector_prediction: {plant: null, animal: null}\n", text)
     assert n == 1, "T688's classifier constant is not where the test expects it"
@@ -198,9 +198,9 @@ class TestThePolicy:
         assert rule.gate.missing_for_secretion_lowering() == ("4",)
         assert all(c is None for by_track in rule.calibration.values() for c in by_track.values()) and set(rule.calibration) == {"effector_prediction", "virulence_prediction"}
 
-    def test_the_shipped_policies_record_t688s_measurements_1_and_2(self):
+    def test_the_shipped_policies_record_t688s_measurements_1_and_2_and_t716s_1b(self):
         rule = rc.load_resources().virulence
-        assert sorted(rule.gate.measurements) == ["1", "2"] and rule.gate.missing_for_supported("plant") == ()
+        assert sorted(rule.gate.measurements) == ["1", "1b", "2"] and rule.gate.missing_for_supported("plant") == ()
         assert rule.gate.missing_for_supported("animal") == ("3",) and rule.gate.missing_for_supported("both") == rule.gate.missing_for_supported("unknown") == ("3",)
         assert rule.gate.missing_for_classifier("effector_prediction") == () and rule.gate.missing_for_classifier("virulence_prediction") == ("3",)
         assert rule.gate.missing_for_secretion_lowering() == ("4",)
