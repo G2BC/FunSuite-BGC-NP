@@ -103,7 +103,7 @@ COLOCATION = "bgc_colocation"
 NOT_ASSESSABLE = "single_sequence_input"
 NOT_ASSESSABLE_SENTENCE = (
     "the input is a single Gene Prediction (Step 0) sequence, so the second allele of a conserved gene is not in it: the two-allele test is undefined for it, "
-    "not negative (decision 79 D5); no candidate and no co-location is written, and the test against the host assembly is card T698"
+    "not negative; no candidate and no co-location is written, and a test against the host assembly is not built yet"
 )
 #: What the rows and the summary say a marker is (never "essential").
 ESSENTIALITY_NOTE = "A BUSCO marker is a conserved single-copy gene, a proxy for essentiality and not essentiality; a duplicated one in a BGC is a hypothesis about the cluster, never a gene role."
