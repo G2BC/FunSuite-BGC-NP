@@ -530,6 +530,7 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "hitec_macos.yaml": set(),  # the same helper env on macOS, with Accelerate as the BLAS (T497)
     "helixer_linux.yaml": set(),  # the same helper env on Linux, with the rust that can share an environment with HDF5 1.12.1 there (T658)
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
+    "effectorp.yaml": set(),  # helper env of EffectorP 3.0 (python and OpenJDK 17), run as its own process by the effector_predict annotator (T682)
     "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
     "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
     "vipsania.yaml": set(),  # helper env of Vipsania 1.1.0, run as its own process by Step 0 (T555)
@@ -618,6 +619,7 @@ HELPER_ENVS = {
     "hitec_macos.yaml",
     "helixer_linux.yaml",
     "contp.yaml",
+    "effectorp.yaml",
     "geneml.yaml",
     "tiberius.yaml",
     "vipsania.yaml",
@@ -2728,6 +2730,7 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "ec_predictor_hitec",
             "contp",
             "phibase",
+            "effector_predict",
             "self_resistance",
         ]
         self.assertEqual(seen, required_tools_for_step("bgc_annotate", annotators=defaults))
@@ -4295,6 +4298,7 @@ _TIMEOUT_COMMANDS = {
     "merops": "merops",
     "tcdb": "tcdb",
     "phibase": "phibase",
+    "effectorp": "effectorp",
     "gene-prediction": "gene_prediction",
     "geneml": "geneml",
     "tiberius": "tiberius",
@@ -4335,6 +4339,7 @@ _TIMEOUT_ADAPTERS = {
     "merops": ({}, "merops"),
     "tcdb": ({}, "tcdb"),
     "phibase": ({}, "phibase"),
+    "effectorp": ({}, "effectorp"),
     "geneml": ({}, "geneml"),
     "tiberius": ({}, "tiberius"),
     "vipsania": ({}, "vipsania"),

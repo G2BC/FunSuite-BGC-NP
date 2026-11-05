@@ -115,6 +115,7 @@ from .licensed_tools import (
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .hitec import bootstrap_hitec, check_hitec_health
+from .effectorp import bootstrap_effectorp, check_effectorp_health, effectorp_deep_problems
 from .contp import bootstrap_contp, check_contp_health
 from .gene_prediction.annevo import (
     annevo_deep_problems,
@@ -438,6 +439,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # The pathogen and host groups are read from the pinned NCBI Taxonomy, so the taxdump step is installed first. No environment of its own. No annotator lists it in
     # required_tools_for_step yet.
     SetupStep("phibase", requires=("taxdump",), helpers=("mibig_blast",)),
+    # BGC Annotate's effector annotator (T682, board decision 79, T677 D4: installed unconditionally, small and CPU-only): EffectorP 3.0 (the source archive of the
+    # pinned commit, 67 MB, checked by size and sha256, of which 14 MB are kept: EffectorP.py, functions.py, its 90 WEKA models and the licences) with WEKA 3.8.4
+    # (weka.jar out of the WEKA zip the repository ships, pinned by size and sha256), in third_party/effectorp (FUNSUITE_EFFECTORP_DIR), and its helper environment
+    # funsuite-effectorp (FUNSUITE_EFFECTORP_ENV: python 3.12 and OpenJDK 17, nothing else). GPL-3.0 (CSIRO's licence agreement); run only as its own process.
+    SetupStep("effectorp", helpers=("effectorp",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -624,6 +630,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "merops",
         "tcdb",
         "phibase",
+        "effectorp",
         "taxdump",
         "enzyme",
         "go",
@@ -1544,6 +1551,11 @@ def check_tool_health(
 
         return check_mmseqs2_health()
 
+    elif name == "effectorp":
+        # EffectorP 3.0 and WEKA 3.8.4 of BGC Annotate's effector_predict annotator (T682): the pinned files (size; sha256 in setup and --check-only), the
+        # helper environment's interpreter and its OpenJDK (`java -version`); nothing else runs and nothing is downloaded.
+        return check_effectorp_health()
+
     elif name == "hitec":
         # HIT-EC of BGC Annotate's ec_predictor_hitec annotator (T471): the pinned checkpoint and code files (size and sha256),
         # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
@@ -2102,6 +2114,9 @@ def bootstrap_tool(
     elif name == "hitec":
         bootstrap_hitec(reporter=reporter)
         return True
+    elif name == "effectorp":
+        bootstrap_effectorp(reporter=reporter)
+        return True
     elif name == "contp":
         bootstrap_contp(reporter=reporter)
         return True
@@ -2577,6 +2592,7 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "orthodb_pezizomycotina": orthodb_deep_problems,
     "gene_evidence": evidence_deep_problems,
     "phibase": phibase_deep_problems,
+    "effectorp": effectorp_deep_problems,
     "interproscan": interproscan_deep_problems,
     "busco_lineages": busco_lineages_deep_problems,
 }

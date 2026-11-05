@@ -253,6 +253,7 @@ class TestNoAnnotator:
             "contp",
             "phibase",
             "virulence_families",
+            "effector_predict",
             "self_resistance",
             "curated_match",
         ]
@@ -265,7 +266,7 @@ class TestNoAnnotator:
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp", "phibase", "busco_lineages"]
+            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp", "phibase", "effectorp", "busco_lineages"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
@@ -302,6 +303,7 @@ class TestNoAnnotator:
             "contp",
             "phibase",
             "virulence_families",
+            "effector_predict",
             "self_resistance",
             "curated_match",
         ]
@@ -1677,6 +1679,7 @@ class TestTheWorkflow:
                     "contp",
                     "phibase",
                     "virulence_families",
+                    "effector_predict",
                     "self_resistance",
                     "curated_match",
                 ],
@@ -1759,6 +1762,7 @@ class TestTheWorkflow:
                 "contp",
                 "phibase",
                 "virulence_families",
+                "effector_predict",
                 "self_resistance",
                 "curated_match",
             ]

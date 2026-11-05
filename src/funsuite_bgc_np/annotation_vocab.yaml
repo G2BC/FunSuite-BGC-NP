@@ -177,10 +177,10 @@ annotators:
   virulence_families:
     card: T680
     default: true
+  # Built by T682 (decision 79): EffectorP 3.0, host-gated to host_context plant or both, E4 at most; bgc_annotate/effector_predict.py, docs/bgc_annotate.md §32.10.
   effector_predict:
     card: T682
     default: true
-    built: false
   funvfpred:
     card: T683
     default: true

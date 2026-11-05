@@ -76,6 +76,7 @@ from .deeploc2 import DEEPLOC2_ENV_FILE, DEEPLOC2_ENV_NAME, DEEPLOC2_ENV_VAR
 from .eggnog import EGGNOG_ENV_FILE, EGGNOG_ENV_NAME, EGGNOG_ENV_VAR
 from .fbgm import FBGM_ENV_FILE, FBGM_ENV_NAME, FBGM_ENV_VAR
 from .contp import CONTP_ENV_FILE, CONTP_ENV_NAME, CONTP_ENV_VAR
+from .effectorp import EFFECTORP_ENV_FILE, EFFECTORP_ENV_NAME, EFFECTORP_ENV_VAR
 from .hitec import HITEC_ENV_FILE, HITEC_ENV_NAME, HITEC_ENV_VAR, HITEC_MACOS_ENV_FILE
 from .funbgcex import FUNBGCEX_ENV_FILE, FUNBGCEX_ENV_NAME, FUNBGCEX_ENV_VAR
 from .interproscan_native import (
@@ -321,6 +322,16 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         CONTP_ENV_NAME,
         carries_funsuite=False,
         variable=CONTP_ENV_VAR,
+    ),
+    # The runtime of the EffectorP wrapper (T682, board decision 79): python 3.12 and conda-forge's OpenJDK 17, which EffectorP.py (python, standard library only)
+    # and the WEKA 3.8.4 it starts need; BGC Annotate's effector_predict annotator and `funsuite effectorp` run `python EffectorP.py` with this interpreter and the
+    # JVM's bin/ on PATH, from any funsuite environment. Both packages have a native osx-arm64, osx-64, linux-64 and linux-aarch64 build, so no Rosetta.
+    CondaEnvSpec(
+        "effectorp",
+        EFFECTORP_ENV_FILE,
+        EFFECTORP_ENV_NAME,
+        carries_funsuite=False,
+        variable=EFFECTORP_ENV_VAR,
     ),
     # The runtime of the geneML wrapper (T548, Step 0 · Gene Prediction): geneML 1.3.2 (GPL-3.0, run only as its own process) on conda-forge's
     # TensorFlow 2.21.0 CPU build, python 3.13; its wheel and trained model are installed hash-checked by geneml.post-deploy.sh. Step 0's

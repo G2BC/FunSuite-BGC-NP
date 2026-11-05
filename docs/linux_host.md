@@ -182,7 +182,11 @@ funsuite setup --tools interproscan --skip-snakemake-envs --log-dir $W/logs --li
 funsuite setup --check-only --tools interproscan --log-dir $W/logs     # interproscan ready; its record lists DeepTMHMM2 and the native checks include dtm2 --help
 ```
 
-### 4.7 Before the batch
+### 4.7 EffectorP and its Java environment (T682, for the next release)
+
+BGC Annotate's `effector_predict` annotator is a default annotator (decision 79), so the pre-flight of every run now names `effectorp`: the host needs `funsuite setup --tools effectorp` once (67 MB downloaded from `github.com/JanaSperschneider/EffectorP-3.0`, 14 MB kept in `third_party/effectorp`, plus the conda environment `funsuite-effectorp`: python 3.12 and OpenJDK 17, about 170 MB; no system Java is needed). The curated-Starship batch passes no host context, so the annotator records `not_requested`, "host context undeclared", for every Starship and runs no model; the installation is still required, because the pre-flight cannot know the host context. Checked on a `linux/amd64` container of the Mac (Rosetta): the environment solves for linux-64 and builds in 14 s, the JVM is `lib/jvm/bin/java` (`17.0.18-internal`) and EffectorP's own self-test (`Effectors.fasta`, 9 proteins, 60 WEKA runs) took 33 s and wrote a table byte-identical to the one recorded on macOS.
+
+### 4.8 Before the batch
 
 `ulimit -n` must read the hard limit (the profile prints it). Start the server and the batch from a shell that sourced the profile and activated `funsuite-bgc-np` (`scripts/starbase_batch/README.md`).
 

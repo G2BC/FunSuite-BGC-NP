@@ -166,6 +166,7 @@ class TestShippedConfigs(unittest.TestCase):
                         "contp",
                         "phibase",
                         "virulence_families",
+                        "effector_predict",
                         "self_resistance",
                         "curated_match",
                     ],

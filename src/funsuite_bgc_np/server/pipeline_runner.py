@@ -49,6 +49,7 @@ from ..bgc_annotate.hitec import EcPredictorHitec
 from ..bgc_annotate.contp import Contp
 from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
 from ..bgc_annotate.phibase import tracks_for as phibase_tracks_for
+from ..bgc_annotate.effector_predict import gate_reason as effectorp_gate_reason
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
@@ -90,6 +91,7 @@ from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION, SEARCH_
 from ..eggnog_fungi import METHOD as EGGNOG_FUNGI_METHOD, SCOPE_NOTE as EGGNOG_FUNGI_NOTE
 from ..kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from ..kofamscan import KOFAMSCAN_COMMIT, KOFAMSCAN_VERSION
+from ..effectorp import EFFECTORP_COMMIT, EFFECTORP_VERSION, STATED_FALSE_POSITIVE_RATES as EFFECTORP_RATES, WEKA_VERSION as EFFECTORP_WEKA_VERSION
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
 from ..phibase_db import RELEASE as PHIBASE_RELEASE
@@ -1854,6 +1856,19 @@ def job_parameters(
             "release_tag": PHIBASE_RELEASE_TAG,
             "partitions": list(phibase_tracks_for(check_host_context(host_context))),
             "options": defaults("phibase"),
+        }
+    if "effector_predict" in annotators:
+        # EffectorP (T682): the release and commit, WEKA's version, whether the job's host context lets it run (a gated job records the reason), the authors' stated
+        # false-positive rates and the constants of every run (copied from the table).
+        effectorp_gate = effectorp_gate_reason(check_host_context(host_context))
+        bgc_annotate["effector_predict"] = {
+            "version": EFFECTORP_VERSION,
+            "commit": EFFECTORP_COMMIT,
+            "weka": EFFECTORP_WEKA_VERSION,
+            "runs": effectorp_gate is None,
+            "host_gate_reason": effectorp_gate,
+            "stated_false_positive_rates": dict(EFFECTORP_RATES),
+            "options": defaults("effectorp"),
         }
     if "p450" in annotators:
         # The P450 annotator (T278): the pinned MMseqs2 of its project groups and the housekeeping classes it reads (the
