@@ -240,6 +240,63 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       doi: null,
     },
 
+    // BGC ANNOTATE TOOLS: the resistance submodule (T695, board decision 79; docs/bgc_annotate.md section 33). Self-resistance of a cluster is not antifungal susceptibility of a strain.
+    {
+      name: 'HMMER 3.4 (pyhmmer; annotator self_resistance)',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'hmmsearch of the BUSCO profiles of the sample\'s lineage against the whole proteome of the assembly, in process with pyhmmer; the dataset\'s own per-marker score cutoffs and length rule decide a match',
+      role: 'Finds every copy of a conserved single-copy marker, so a gene of a cluster that has a second copy outside every cluster can be reported as a self-resistance candidate. It names no function.',
+      status: 'wrapped',
+      statusNote: 'HMMER 3.4\'s C code runs unmodified through pyhmmer, in the root environment: no environment of its own and no download of its own. Only the rule around it is FunSuite code.',
+      citation: 'Eddy (2011) PLoS Comput. Biol.',
+      doi: '10.1371/journal.pcbi.1002195',
+    },
+    {
+      name: 'BUSCO odb12.2 lineage datasets (setup tool busco_lineages)',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'Eight datasets of the BUSCO data server (the kingdom Fungi as the fallback, Ascomycota, Basidiomycota, four Pezizomycotina classes and Agaricales), version 2026-05-13; the most specific one on the sample\'s lineage is searched',
+      role: 'Supplies the conserved single-copy markers and their score cutoffs. A marker is a proxy for essentiality, not essentiality, and its OrthoDB description describes the marker\'s group, never the function of a gene.',
+      status: 'heuristic',
+      statusNote: 'BUSCO\'s own program is not run: its profiles and cutoffs are read unchanged (CC BY-ND 4.0, downloaded at funsuite setup, never edited or shipped) and searched with HMMER; the duplicated-gene rule is FunSuite\'s. A Gene Prediction run needs none of them.',
+      citation: 'Tegenfeldt et al. (2025) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkae987',
+    },
+    {
+      name: 'Self-resistance candidates (annotator self_resistance, policy P6)',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'Two-allele test: a gene of a cluster that is a conserved single-copy marker with a further copy outside every cluster is a candidate (E3 at most); a curated panel of 12 target families adds the documented configurations of a matched family',
+      role: 'Flags a cluster and lists the candidate genes with their marker, copy counts and distance to the cluster\'s boundary. Recorded beside the role: it sets no role, protein class or level. Self-resistance candidates concern a cluster\'s own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance.',
+      status: 'heuristic',
+      statusNote: 'funsuite-heuristic:two-allele-core-duplication; the constants are provisional until the calibration card (T696) and the panel of target families is proposed, for the PI to review. No horizontal-transfer criterion. A Gene Prediction single sequence holds no second allele: the test is not assessable for it, which is not a negative.',
+      citation: 'Jenkinson et al. (2023) J. Ind. Microbiol. Biotechnol.',
+      doi: '10.1093/jimb/kuad045',
+    },
+    {
+      name: 'Resfams (antiSMASH\'s resistance models)',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'The 123 clinical antimicrobial-resistance profiles of Resfams that antiSMASH 8 already runs on every cluster, read from its output',
+      role: 'A hit is recorded as a match to a bacterial AMR profile at E5: a resemblance that informs no level and sets no role. The profile set is bacterial.',
+      status: 'wrapped',
+      statusNote: 'Run by antiSMASH, not by FunSuite; FunSuite reads the hit and caps the generic rows antiSMASH writes for it at E5.',
+      citation: 'Gibson et al. (2015) ISME J.',
+      doi: '10.1038/ismej.2014.106',
+    },
+    {
+      name: 'FunARTS',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'Target-directed genome mining of fungal genomes: core-gene duplication, proximity to a cluster and known-resistance models',
+      role: 'Not used: FunSuite builds the duplicated-core-gene criterion natively on HMMER 3.4 and the BUSCO odb12.2 datasets and reads the known-resistance models antiSMASH already runs.',
+      status: 'not integrated',
+      statusNote: 'Not integrated (board decision 79): its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6.1.1 in a 6.6 GB linux/amd64-only image whose reference bundle has no published checksum.',
+      citation: 'Yilmaz et al. (2023) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkad386',
+    },
+
     // CHEMICAL STRUCTURE TOOLS
     {
       name: 'Stachelhaus-NN (tool id: stachelhaus_nn)',
@@ -715,6 +772,12 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
           <h3 className="text-sm font-bold text-rose-700 dark:text-rose-400">4. Virulence: Two Host Tracks</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             Virulence is a statement recorded beside a gene&apos;s role, never a role: the gene keeps its role, class, EC numbers and evidence level whatever it says. Plant and animal hosts are different tracks, and the host context of the sample (plant, animal, both, or not declared) is a value you give; FunSuite never infers it from the organism. A tool that needs a declared host is not requested under an undeclared one, and the host context shown on the {stepTitle(BGC_ANNOTATE)} page lists, as a tooltip, the tools that were not requested with the reason the report records. No validated host-matched effector predictor exists for human or animal-pathogenic fungi: on the animal track the evidence shown is curated-reference (PHI-base) and family evidence. A PHI-base hit is the phenotype of a mutant in a stated pathogen and host; a tested negative is evidence against, shown with its species and PubMed id. The Effector candidate chip exists on the plant track only. A Starship position says a gene or cluster lies within an element of the sequence analysed, and nothing about how it got there.
+          </p>
+        </div>
+        <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm md:col-span-2 xl:col-span-4">
+          <h3 className="text-sm font-bold text-purple-700 dark:text-purple-400">5. Resistance: Self-Resistance Is Not Antifungal Susceptibility</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            A Resistance candidates list on the {stepTitle(BGC_ANNOTATE)} page is a hypothesis about a cluster: a conserved single-copy gene of the cluster that has a second copy outside every cluster, which is how a cluster can protect its producer from its own product. It is recorded beside the role and sets no role, protein class or evidence level. Self-resistance candidates concern a cluster&apos;s own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance, and FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain. The test needs the second copy to be in the sequence analysed, so a Gene Prediction single sequence is not assessable: the step page shows &quot;not assessable&quot; where a genome shows a count, because undefined is not negative; a genome with no candidate shows 0. The tooltip of that value, and of the Resistance candidates heading, says so. A BUSCO marker is a proxy for essentiality, not essentiality, and its OrthoDB description describes the marker&apos;s group, never the function of the gene. A documented target family is a configuration documented elsewhere (the compound, the species, the kind of evidence and the reference), never the mode of action of this cluster&apos;s product. A match to a bacterial AMR profile (Resfams) is a resemblance to a bacterial model and informs no level. Efflux pumps are annotated as transport.
           </p>
         </div>
       </div>

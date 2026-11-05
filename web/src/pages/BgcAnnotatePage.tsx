@@ -8,10 +8,11 @@ import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPan
 import { GeneCountLine, StepZeroGenesSection } from '../components/annotation/AllGenesSection';
 import { BgcAnnotateTable } from '../components/annotation/BgcAnnotateTable';
 import { AnnotatorStatesPanel } from '../components/annotation/AnnotatorStates';
+import { ResistanceRunLine } from '../components/annotation/ResistanceCandidates';
 import { VirulenceRunLine } from '../components/annotation/VirulenceAxis';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { AnnotationExportsCard } from '../components/common/AnnotationExports';
-import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, outsideBgcGenes, overviewWords, virulenceRun } from '../utils/annotationRecord';
+import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, outsideBgcGenes, overviewWords, resistanceRun, virulenceRun } from '../utils/annotationRecord';
 import { bgcRoute } from '../utils/bgcRoute';
 import { readsStepZeroOutput } from '../utils/genePrediction';
 import { useAnnotationExports } from '../utils/useAnnotationExports';
@@ -36,6 +37,8 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   // the declared host context and the genes with a claim on the virulence axis (T687): the run's own record, read by the one reader
   const virulence = useMemo(() => virulenceRun(report.metadata), [report.metadata]);
+  // the number of self-resistance candidates of the run, or that the test is not assessable for the input (T695): the run's own record, read by the one reader
+  const resistance = useMemo(() => resistanceRun(report.metadata), [report.metadata]);
   const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, bgcs.length > 0);
   // With Gene Prediction the genes no BGC lists are annotated too (T614): the dataset's record of them, read by the one reader
   const outside = useMemo(() => outsideBgcGenes(report, readsStepZeroOutput(report)), [report]);
@@ -85,6 +88,7 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
           </p>
           <GeneCountLine />
           <VirulenceRunLine run={virulence} />
+          <ResistanceRunLine run={resistance} />
         </div>
 
         {/* the annotators' failures and their reasons are said once, by the panel below the status */}

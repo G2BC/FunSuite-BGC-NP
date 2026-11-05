@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import { SUMMARY_LISTS_NO_GENE_CELL, annotationAbsenceNote, splitNotRun, type AnnotateStatesView, type OverviewRow } from '../../utils/annotationRecord';
+import { RESISTANCE_CLARIFICATION, RESISTANCE_HEADING, SUMMARY_LISTS_NO_GENE_CELL, annotationAbsenceNote, splitNotRun, type AnnotateStatesView, type OverviewRow } from '../../utils/annotationRecord';
 import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { FamilyList, IntegrityWords, unknownWords } from './BgcAnnotationCard';
@@ -28,6 +28,10 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
   // T630 (board decision 73): the annotators that ran are a method list, not data; the column is drawn only when some cluster has an annotator that FAILED
   const failedOf = (row: OverviewRow): string[] => (row.state === 'annotated' ? splitNotRun(states, row.summary.annotatorsNotRun).failed : []);
   const showAnnotators = rows.some((row) => failedOf(row).length > 0);
+  // T695: the resistance candidates of each cluster (the genes that pass the two-allele test); the column is drawn only when some cluster has one
+  const candidatesOf = (row: OverviewRow) => (row.state === 'annotated' && row.summary.resistanceBlock.state === 'assessed' ? row.summary.resistanceBlock.candidates : []);
+  const showResistance = rows.some((row) => candidatesOf(row).length > 0);
+  const columnCount = 7 + (showResistance ? 1 : 0) + (showAnnotators ? 1 : 0);
   return (
     <div
       role="region"
@@ -35,6 +39,11 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
       tabIndex={0}
       className={`overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none${hasNote ? ' [container-type:inline-size]' : ''}`}
     >
+      {showResistance && (
+        <span id="bgc-annotate-resistance-description" className="sr-only">
+          {RESISTANCE_CLARIFICATION}
+        </span>
+      )}
       <table className="w-full min-w-[64rem] text-left text-xs border-collapse">
         <caption className="sr-only">
           The clusters of this sample with the role and evidence level BGC Annotate decided for their genes, their catalytic integrity,
@@ -49,13 +58,18 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
             <th scope="col" className="py-2 pr-3">Genes of unknown role</th>
             <th scope="col" className="py-2 pr-3">Transcription-factor families</th>
             <th scope="col" className="py-2 pr-3">Transporter families (TCDB)</th>
+            {showResistance && (
+              <th scope="col" className="py-2 pr-3" title={RESISTANCE_CLARIFICATION} aria-describedby="bgc-annotate-resistance-description">
+                {RESISTANCE_HEADING}
+              </th>
+            )}
             {showAnnotators && <th scope="col" className="py-2">Failed annotators</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 align-top">
           {rows.map((row) => (
             <tr key={row.bgcId} data-testid="bgc-annotate-row">
-              <th scope="row" colSpan={row.state === 'annotated' ? 1 : showAnnotators ? 8 : 7} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">
+              <th scope="row" colSpan={row.state === 'annotated' ? 1 : columnCount} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">
                 <button
                   type="button"
                   onClick={() => onOpen(row.bgcId)}
@@ -126,6 +140,13 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
                   <td className="py-2.5 pr-3 min-w-[12rem]">
                     <FamilyList view={row.summary.tcFamilies} what="a TCDB transporter family" states={states} />
                   </td>
+                  {showResistance && (
+                    <td className="py-2.5 pr-3 min-w-[10rem] font-mono text-caption text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]" data-testid="bgc-annotate-resistance">
+                      {candidatesOf(row)
+                        .map((candidate) => candidate.locusTag)
+                        .join(', ')}
+                    </td>
+                  )}
                   {showAnnotators && (
                     <td className="py-2.5 min-w-[12rem] space-y-1 text-caption" data-testid="bgc-annotate-annotators">
                       <p className="font-semibold text-rose-800 dark:text-rose-300 [overflow-wrap:anywhere]" data-testid="bgc-annotate-not-run" data-word="Failed">
