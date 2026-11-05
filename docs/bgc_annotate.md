@@ -6579,8 +6579,8 @@ never a novelty claim.
 
 ## 32. The virulence submodule (decision 79: foundation T677, lane cards T678-T688)
 
-**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9) and `virulence_families` (T680, §32.7) annotators, the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8), TargetP and the secretion gate (T681, §32.10) and reconciliation's virulence axis with the contract and the exports (T686, P19, §32.11) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
-No other virulence annotator, setup asset, reconciliation block or web panel exists yet; each is a lane card named in §32.6.
+**Status: the foundation (T677), PHI-base's asset (T678), the `phibase` (T679, §32.9) and `virulence_families` (T680, §32.7) annotators, the two Starship cargo rows of `context_ingest` (T685, §13 item 10, §32.8), TargetP and the secretion gate (T681, §32.10) and reconciliation's virulence axis with the contract and the exports (T686, P19, §32.11) and the web panel (T687, §32.12) are built.** T677 declared the vocabulary, the policies' starting rules and the `host_context` option.
+No other virulence annotator or setup asset exists yet; each is a lane card named in §32.6.
 
 
 ### 32.1 Why a separate axis
@@ -6655,7 +6655,7 @@ A PHI-base hit says "homologous to a protein whose disruption changed virulence 
 this organism" and never a function. A family row says the protein carries a domain curated as effector- or virulence-associated, with the secretion and
 size caveats of its card. A classifier row is a prediction, capped, from a tool trained on other material, and on the animal track the only classifier
 is a *Candida*-trained one at E5. The Starship cargo rows are a position (anchored to the assembly analysed, because Starships vary among isolates of
-the same reference strain), never a virulence claim. The wording of an absence (a gated tool under `unknown`) is the web card T687's.
+the same reference strain), never a virulence claim. The wording of an absence (a gated tool under `unknown`) is the web's (T687, §32.12): a tooltip and the About page, never a sentence of the page.
 
 ### 32.6 What each card builds
 
@@ -6671,7 +6671,7 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T684 | Foldseek structural effector families | withdrawn by the user (kept for its evidence; a later 3D package) |
 | T685 | Starship cargo position (genes and BGCs) in `context_ingest` | **built** (§13 item 10, §32.8): the rows; the summary fields and the conjunctive sentence are T686's, built (§32.11) |
 | T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | **built** (§32.11, §6.2 P19): `supported` is gated by T688's release gate, which is data and empty |
-| T687 | the web virulence panel, the host-context banner, the wording of an absence | not built |
+| T687 | the web virulence panel, the declared host context, the wording of an absence | **built** (§32.12; board decision 80: decision 73 stands, so a tooltip and the About page, not a banner) |
 | T688 | calibration and the release gate | not built |
 
 ### 32.7 The `virulence_families` annotator (T680)
@@ -6839,7 +6839,7 @@ and runs DIAMOND on nothing (a test counts the searches).
 `timeouts.phibase`; the Snakemake adapter `PhibaseAdapter` wraps it): `phibase.tsv` (one line per claim), `phibase.json` (the options, the partitions searched and not, the
 thresholds, the genome's taxon, the level counts) and DIAMOND's tables (`raw/`).
 
-**Not done here (lane cards).** The web panel (T687), the calibration of the floors (T688), the PHI-base records with only a GenBank
+**Not done here (lane cards).** The calibration of the floors (T688), the PHI-base records with only a GenBank
 or EMBL protein id (T700). The gene's `virulence` block and P19 are built (T686, §32.11).
 
 ### 32.10 TargetP 2.0 and the secretion class as a gate on strength, never on existence (T681)
@@ -6849,7 +6849,7 @@ highest signal-peptide recall of any secretion caller on experimentally confirme
 signal peptide. It is a DTU academic-licence program installed from the user's own copy under T668's rule (§14.12), never shipped or downloaded. The secretion class gains **one value, `targetp_only`**
 (SignalP finds no signal peptide, TargetP calls one) and **one reason, `targetp_disagrees_with_signalp`** (whenever the two differ on whether a protein has a signal peptide), and no existing class changes
 meaning; with TargetP not run every class, reason and GPI reading is what it was (`tests/test_targetp.py` compares sixteen scenarios with what the code before the card said). The count of disagreements, in each
-direction, is `metadata.reconciliation.secretion.targetp`, so the recall penalty is visible for every run. The web's wording of the new class and reason is T687's.
+direction, is `metadata.reconciliation.secretion.targetp`, so the recall penalty is visible for every run. The web's wording of the new class and reason is `utils/annotationRecord.ts`'s (`SECRETION_CLASS_WORDS`, `SECRETION_REASON_WORDS`).
 
 **The gate rule** is data, in the `virulence` section of `annotation_policies.yaml` (`virulence.secretion_gate`, policies 1.35.0), for P19 (T686) to apply: the secretion class **may raise or lower the level of a
 virulence evidence row** (T680's `family_level`: an effector-specific family is `E3`, `E2` when the gene's class is `classical`; T682 and T686 add the levels of the other feature types) **and may never decide
@@ -6862,7 +6862,7 @@ track-dependent** (`virulence.gpi_track_dependence`, §32.7): positive evidence 
 
 **Built.** Reconciliation turns the evidence rows of the lane into **one readable statement per gene, beside its role and never in its place** (`bgc_annotate/virulence_axis.py`, the data `policies.P19` of
 `annotation_policies.yaml`, policies 1.36.0; the contract is data dictionary §8.B3 and §8.E22). The statement is `GeneAnnotation.virulence` (`VirulenceAnnotation`); the BGC's is `BgcAnnotationSummary.starship_cargo`
-(`BgcStarshipCargo`). Nothing here is drawn: the web panel is T687's.
+(`BgcStarshipCargo`). The web draws it (T687, §32.12).
 
 **The invariant (T677 D1 = A).** The block changes no `role`, `protein_class`, `reaction_class`, `ec` or `level` of the gene, no flag, no conflict and no count of a BGC: every feature type the axis reads is in
 `never_informs_level`, and `tests/test_virulence_axis.py` compares every gene of the trimmed real Af293 chromosome 6 tree with and without PHI-base rows (and the synthetic genes, under every host context, with the gate closed
@@ -6924,6 +6924,22 @@ annotator of the axis with the reasons of the ones that did not run (so the host
 
 **Older reports** load unchanged: `virulence` and `starship_cargo` are absent ("not recorded", never inferred); the 93 real Af293 summaries of `web/src/tests/localizationSecretion.records.json` are validated and exported in
 `tests/test_virulence_axis.py`. T694 (the resistance block) adds its own block beside these and changes the same contract places after this card.
+
+### 32.12 The web panel (T687, board decisions 73 and 80)
+
+**Built.** `web/src/utils/annotationRecord.ts` is the one reader of `GeneAnnotation.virulence`, `BgcAnnotationSummary.starship_cargo` and `metadata.reconciliation.virulence` (`geneVirulence`, `starshipCargoView` through `bgcAnnotation`, `virulenceRun`, `virulenceRowsOf`; `frontendGuidelines.test.mjs` fails a read of `.virulence` or `.starship_cargo` anywhere else). The user's decision 80 (2026-11-05): **decision 73 ("focus on data") stands for this panel**, so the page shows the virulence data and the declared host context as a value, and why a tool that needs a declared host did not run is a tooltip and the About page, never a sentence of the page. A tool that failed keeps the tab's one failure line (`AnnotatorFailures`). A report written before T686 draws nothing of it.
+
+| Where | What | Words |
+|---|---|---|
+| Gene table (BGC Annotate tab, step page tables of Gene Prediction genes) | a **Virulence** column, drawn only when some gene of the cluster has a claim (`supported`, `candidate`, `tested_negative`, or an effector candidate); a gene with no claim has an empty cell | the card's table: `supported` "Virulence-associated (curated or family evidence)", `candidate` "Virulence candidate (prediction only)", `tested_negative` "Tested, no virulence phenotype", `none` "No virulence evidence", `null` "Not assessed" (the last two are said in the evidence drawer only); the level of the strongest positive row, the evidence kinds, a tested negative as "Evidence against: <phenotype> in <species> (<kingdom> host), PubMed <id>", "Also tested negative (evidence against)" beside a positive claim |
+| Effector chip | the separate chip **Effector candidate**, only when `effector_candidate` is true **and** the block's host track is `plant` or `both` | never on the animal track, where the concept has no reference material |
+| Starship position of a gene | a chip "Starship element <id> (<family>)" beside a claim, and a line in the drawer for every gene with a cargo row; with the producer's conjunctive sentence (its `summary`) | a position; nothing about how the gene got there |
+| Evidence drawer | a **Virulence** term (the association, level, kinds, host track, strongest reference or evidence against, the family role, independent supports, the position and the producer's sentence) and a table of the rows behind it: evidence, tool and database release, level, polarity, reference. A tested negative is a row marked "Evidence against" | the rows are served by the gene rows endpoint (`virulence.evidence_ids`); while they are on their way the ids are listed and the state is drawn once |
+| Cluster summary card | **Starship position**: "Lies within Starship element <id> (<family>), wholly within." or "..., partly overlapping, <n> %." | drawn only when the summary carries the row; no row is never "not cargo" |
+| BGC Annotate page | the declared **host context** as a value (the launcher's words), and the genes with a claim ("Virulence: 10 candidate genes") | the tooltip of the host context (and the same words for a screen reader) holds, per annotator that was not requested, the reason the report records, verbatim, after "Not requested — ", the closed release gate's own note, and the statement that no validated host-matched effector predictor exists for human or animal-pathogenic fungi |
+| About page | the tools of the pack with their integration status and DOIs (PHI-base 4.19 and TargetP 2.0 `wrapped`, the virulence families and the axis `heuristic`, EffectorP 3.0 and FunVFPred `not integrated`: the vocabulary declares both `built: false`) and a card "Virulence: Two Host Tracks" | the same two-track statement; `README.md` carries the same rows |
+
+No sentence of the web says that a gene is an effector because it lies in an element, that it was transferred, or anything about an origin (`tests/test_starship_cargo.py` scans `web/src`; `virulenceRender.test.mjs` and `frontendGuidelines.test.mjs` scan the rendered text and the sources). The wording `candidate` = "(prediction only)" is the card's; a candidate may rest on a curated PHI-base hit at E4 or on a `supported` the release gate withheld, and the kinds and level beside the chip say which.
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
 

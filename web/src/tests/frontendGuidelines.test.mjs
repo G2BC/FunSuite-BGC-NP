@@ -12383,7 +12383,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
     // T277: the catalytic-integrity annotator is among them; T270: the characterized-reference search too; T271: eggNOG-mapper;
     // T272: run_dbcan; T273: MEROPS; T274: TCDB; T278: the P450 annotator
-    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), KEGG orthologs at each KO's own score threshold \(KofamScan with the KOfam profiles\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) and EC numbers predicted from the sequence \(HIT-EC 2\.0\.0, run locally, a vote that sets no role and no level\) write evidence tables;/);
+    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), KEGG orthologs at each KO's own score threshold \(KofamScan with the KOfam profiles\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) and EC numbers predicted from the sequence \(HIT-EC 2\.0\.0, run locally, a vote that sets no role and no level\), virulence phenotypes of PHI-base 4\.19 and curated virulence families \(a statement beside the role, for the host context you declare\) write evidence tables;/);
     // T279: reconciliation is built: the card says it gives each gene one role and level, and no longer that none has one
     assert.match(about, /then reconciliation turns that evidence into one role, one evidence level \(E1 to E5\) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate\.json\./);
     assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
@@ -12470,11 +12470,12 @@ describe('A gene shows what the input file names it and no functional annotation
     // T629: the gene table is BGC Annotate's (the old Gene & Domain Features table is merged into it): the gene, its product, role and level in one cell, protein class and integrity in
     // one, localization and secretion in one; nothing of the input file's functional annotation
     // T640: the table of every gene (Gene Prediction) adds one column after the gene, "BGC", drawn only for a table that has the placement of its genes
-    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'BGC', 'Product', 'Role and level', 'Protein class and integrity', 'Localization and secretion'])) {
+    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'BGC', 'Product', 'Role and level', 'Protein class and integrity', 'Virulence', 'Localization and secretion'])) {
       found.push(`the gene table has the gene, its product and the merged role, class and localization cells only, got ${JSON.stringify(headers)}`);
     }
     // one cell per column after the gene's own (the one `<td colSpan=...>` is the row a search that matches no gene shows: a filter state, not a column)
-    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 5) found.push('one cell per column after the gene cell: five <td>');
+    // T687: the Virulence column (drawn only when some gene has a claim on the axis) is the sixth
+    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 6) found.push('one cell per column after the gene cell: six <td>');
     if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
     if (/<a\s/.test(code)) found.push('the gene table and its drawer hold no link');
     if (!/placeholder="Search locus tag, gene name, product\.\.\."\s*aria-label="Search locus tag, gene name, product"/.test(code)) {
@@ -13367,6 +13368,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'curated_match', 'curated_match_lookup',
     // T614: the genes of a Gene Prediction sequence that no BGC lists are read by `outsideBgcGenes()` alone
     'genes_outside_bgcs',
+    // T687: the virulence axis of a gene (`geneVirulence`), a cluster's Starship position (`starshipCargoView`) and the run's record of the axis (`virulenceRun`, `metadata.reconciliation.virulence`)
+    'virulence', 'starship_cargo',
   ];
   const files = () =>
     Object.fromEntries(
@@ -13421,6 +13424,10 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     one(withFile('pages/BgcAnnotatePage.tsx', `${base['pages/BgcAnnotatePage.tsx']}\nexport const k = (b) => b.annotation;`), 'reads .annotation');
     one(withFile('pages/BgcAnnotatePage.tsx', base['pages/BgcAnnotatePage.tsx'].replace('const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const ran = bgcs.map(({ tools_run }) => tools_run);")), 'destructures tools_run');
     one(withFile('components/annotation/BgcAnnotateTable.tsx', base['components/annotation/BgcAnnotateTable.tsx'].replace('row.summary.roles.map((role)', "row.summary['role_counts'].map((role)")), "reads ['role_counts']");
+    // T687: the virulence axis, the Starship position and the run's record are read by the helper alone
+    one(withFile('components/annotation/VirulenceAxis.tsx', `${base['components/annotation/VirulenceAxis.tsx']}\nexport const v = (g) => g.virulence;`), 'reads .virulence');
+    one(withFile('components/annotation/BgcAnnotationCard.tsx', `${base['components/annotation/BgcAnnotationCard.tsx']}\nexport const c = (s) => s.starship_cargo;`), 'reads .starship_cargo');
+    one(withFile('pages/BgcAnnotatePage.tsx', base['pages/BgcAnnotatePage.tsx'].replace('const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const host = report.metadata?.reconciliation?.virulence?.host_context;")), 'reads .virulence');
     // the helper and the types are where the fields are read and declared
     assert.deepStrictEqual(readFindings({ [HELPER]: 'export const f = (g) => g.annotation?.role_counts;', 'types/bgc.ts': 'export interface G { annotation?: unknown; tools_run: string[] }' }), []);
     // a local variable that happens to be called `annotation` is no read of a record
@@ -15635,7 +15642,10 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
       'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'AllGenesSection.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'OutsideGenesSection.tsx', 'RowsStateNote.tsx',
+      'VirulenceAxis.tsx',
     ]);
+    // VirulenceAxis.tsx (T687) draws nothing for a gene or a cluster whose summary carries no block (`geneVirulence` is `not_recorded`, `StarshipCargoView` is `not_recorded`: a report written
+    // before T686), nothing in a cell for a gene whose block records no claim, and nothing for a run that records no virulence axis (`virulenceRun` is `not_in_dataset`)
     // AllGenesSection.tsx (T640): the count line and the table of every gene (GeneRoleTable) draw nothing for a dataset whose input did not come from Gene Prediction, and the
     // annotators' states are the table's own per gene (the same states as OutsideGenesSection's)
     // OutsideGenesSection.tsx (T614) draws nothing for a dataset whose input did not come from Gene Prediction (`not_applicable`), says "not recorded" for a Gene Prediction dataset
@@ -18079,5 +18089,132 @@ describe("CoreFinder's answer for a window of a long sequence and the reason its
     caught('components/inspector/ToolConsensusMatrix.tsx', '{boundary.scope !== undefined ?', "{(p.metadata?.scope === 'window') ?", 'reads the CoreFinder scope');
     caught('utils/annotationRecord.ts', 'listed = runs.filter((run) => Array.isArray(run.windows));', 'listed = [];', 'a run that lists windows says so');
     caught('utils/sequenceGenes.ts', 'geneCorefinderScope(gene, labels)', 'labels.scope', "words a gene's scope through the reader");
+  });
+});
+
+
+describe('The virulence axis, the Starship position and the host context are data first and read from one helper (T687, board decisions 73 and 80)', () => {
+  // T687 (board decision 79; the user's decision 80: decision 73 stands for this panel): the BGC Annotate tab's gene table has a Virulence column and its evidence drawer a
+  // Virulence term and the rows behind it; the cluster's summary card says where it lies in its Starship element; the BGC Annotate page shows the declared host context as a VALUE. Why a tool
+  // that needs a declared host was not requested, the closed release gate and the statement of the two host tracks are a tooltip (with the same words for a screen reader) and the About page,
+  // never a sentence of the page. `utils/annotationRecord.ts` is the one reader (the T281 scan lists `virulence` and `starship_cargo`); `annotationRecord.test.mjs` checks its words against the
+  // card and runs mutants of it, `virulenceRender.test.mjs` renders the components over real records. This block pins the shapes of the components, with mutants of the sources.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/annotationRecord.ts';
+  const AXIS = 'components/annotation/VirulenceAxis.tsx';
+  const TABLE = 'components/annotation/GeneRoleTable.tsx';
+  const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
+  const CARD = 'components/annotation/BgcAnnotationCard.tsx';
+  const PAGE = 'pages/BgcAnnotatePage.tsx';
+  const ABOUT = 'pages/AboutPipelinePage.tsx';
+  const FILES = [HELPER, AXIS, TABLE, DRAWER, CARD, PAGE, ABOUT];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const FORBIDDEN = ['horizontally transferred', 'acquired by horizontal transfer', 'effector cargo'];
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    // the cell: a gene with no claim writes nothing, the chip is the helper's flag, the position only beside a claim, a tested negative as evidence against
+    must(AXIS, /if \(view\.state !== 'block' \|\| !view\.inCell\) return null;/, 'the cell writes nothing for a gene whose block records no claim');
+    must(AXIS, /\{block\.effectorChip && \(\s*<div>\s*<EffectorCandidateChip \/>/, 'the Effector candidate chip is drawn from the helper\'s flag (the plant track\'s)');
+    must(AXIS, /\{block\.claims && block\.cargo !== null && \(\s*<div>\s*<StarshipPositionChip words=\{block\.cargo\.words\} \/>/, 'the Starship position is a chip beside a claim, not in every row of an element');
+    must(AXIS, /\{block\.againstWords !== null && \(\s*<div data-testid="virulence-against"/, 'a tested negative is shown as evidence against');
+    if (((all[AXIS] ?? '').match(/\{block\.alsoTestedNegative && \(/g) ?? []).length !== 2) found.push(`${AXIS}: a tested negative beside a positive row is said in the cell and in the drawer`);
+    // the drawer: the block in full, then the rows
+    must(AXIS, /data-against=\{row\.against \? 'true' : undefined\}/, 'a row that is evidence against is marked');
+    must(AXIS, /<th scope="col" className="py-2 pr-3">Tool and database release<\/th>/, 'the rows table has the tool, version and database release');
+    must(AXIS, /<th scope="col" className="py-2 pr-3">Polarity<\/th>/, 'the rows table has the polarity');
+    must(AXIS, /<th scope="row" className="py-2 pr-3 text-left font-normal min-w-\[12rem\] max-w-\[20rem\]">/, 'the rows table has row headers');
+    must(AXIS, /role="region"\s+aria-label=\{`\$\{label\} \(scrolls sideways on a narrow screen\)`\}\s+tabIndex=\{0\}/, 'the rows table scrolls in a labelled, focusable region');
+    must(AXIS, /if \(block\.evidenceIds\.length === 0\) return null;/, 'a block with no row draws no rows section');
+    must(AXIS, /\{ownsState && <RowsStateNote /, 'the state of the rows is drawn once');
+    must(DRAWER, /\{virulence\.state === 'block' && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-virulence">\s*<Term>Virulence<\/Term>\s*<Value>\s*<VirulenceDetail view=\{virulence\} \/>/, 'the drawer has the Virulence term');
+    must(DRAWER, /\{virulence\.state === 'block' && virulenceRows !== null && \(\s*<VirulenceEvidenceSection block=\{virulence\.block\} rows=\{virulenceRows\}/, 'the drawer lists the rows behind the statement');
+    must(DRAWER, /const virulence = geneVirulence\(gene\);/, 'the drawer asks the helper');
+    // the table: a column drawn when some gene has a claim
+    must(TABLE, /const showVirulence = columns\.virulenceColumn\.shown;/, 'the Virulence column is the helper\'s decision');
+    must(TABLE, /\{showVirulence && <th scope="col" className="py-2 pr-3">Virulence<\/th>\}/, 'the Virulence column is drawn only when some gene has a claim');
+    must(TABLE, /\{showVirulence && \(\s*<td [^>]*>\s*\{view\.state === 'annotated' && <VirulenceCell view=\{geneVirulence\(view\.gene\)\} \/>\}/, 'the Virulence cells are drawn only with their column');
+    // the cluster's card and the page
+    must(CARD, /<StarshipPositionLine view=\{summary\.starshipCargo\} \/>/, 'the card states the cluster\'s Starship position');
+    must(AXIS, /if \(view\.state !== 'cargo'\) return null;/, 'a cluster with no position states none');
+    must(PAGE, /const virulence = useMemo\(\(\) => virulenceRun\(report\.metadata\), \[report\.metadata\]\);/, 'the page reads the run\'s record through the helper');
+    must(PAGE, /<VirulenceRunLine run=\{virulence\} \/>/, 'the page shows the host context');
+    // the host context is a value; why a tool was not requested is a tooltip and a description for a screen reader, not a sentence
+    must(AXIS, /if \(run\.state !== 'recorded'\) return null;/, 'a report that records no axis draws no host context');
+    must(AXIS, /title=\{run\.titleLines\.join\('\\n'\)\}\s+aria-describedby=\{descriptionId\}/, 'the tooltip is the title and the description of the host context');
+    must(AXIS, /<span id=\{descriptionId\} className="sr-only">\s*\{run\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words');
+    must(AXIS, /Host context: \{run\.hostWords\}/, 'the host context is a value in the launcher\'s words');
+    // no sentence of the page says what a tool did not do or why (the helper holds the tooltip's words)
+    const axisCode = (all[AXIS] ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    if (/Not requested|host context undeclared|No validated host-matched|release gate|T688|Not assessed|undeclared/.test(axisCode)) found.push(`${AXIS}: a component spells a sentence of why a tool did not run (the tooltip's words are the helper's)`);
+    mustNot(AXIS, /<a\s|dangerouslySetInnerHTML|\btext-white\b|\bopacity-\d|animate-pulse|\bsticky\b|(?<!dark:)text-slate-[45]00(?! dark)|text-\[(?:[0-9]|10)px\]/, 'a link, injected markup, white text, a dimmed element, a sticky bar, a low-contrast class or a size under the floor');
+    for (const rel of [AXIS, TABLE, DRAWER, CARD, PAGE, ABOUT]) {
+      for (const phrase of FORBIDDEN) if ((all[rel] ?? '').toLowerCase().includes(phrase)) found.push(`${rel}: writes "${phrase}" (T685 forbids the phrasing: a single assembly cannot show it)`);
+    }
+    // the helper: the effector chip is the plant track's, the words are the card's
+    must(HELPER, /const effectorChip = record\.effectorCandidate === true && \(track === 'plant' \|\| track === 'both'\);/, 'the Effector candidate chip is drawn on the plant track only');
+    must(HELPER, /candidate: 'Virulence candidate \(prediction only\)',/, 'the card\'s words of a candidate');
+    must(HELPER, /words: `Lies within \$\{starshipElementWords\(element, family\)\}, \$\{containmentWords\}\.`,/, 'the cluster\'s position is a position, with the containment word');
+    // the About page: the pack's tools with their status, and the two host tracks
+    must(ABOUT, /name: 'PHI-base 4\.19 \(annotator phibase\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1093\/nar\/gkae1084',/, 'PHI-base is wrapped, with its DOI');
+    must(ABOUT, /name: 'EffectorP 3\.0',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'not integrated',[\s\S]*?doi: '10\.1094\/MPMI-08-21-0201-R',/, 'EffectorP 3.0 is not integrated');
+    must(ABOUT, /name: 'FunVFPred',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'not integrated',[\s\S]*?doi: '10\.1016\/j\.isci\.2026\.117217',/, 'FunVFPred is not integrated');
+    must(ABOUT, /name: 'TargetP 2\.0 \(tool id targetp\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.26508\/lsa\.201900429',/, 'TargetP 2.0 is wrapped (licensed, optional), with its DOI');
+    must(ABOUT, /4\. Virulence: Two Host Tracks/, 'the About page explains the two host tracks');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('writes no forbidden phrasing in any file of the web (the guard T685 set for this card, over the sources and the fixtures)', () => {
+    const files = getAllFiles(webSrcDir, ['.ts', '.tsx', '.json', '.mjs']).filter((file) => !file.endsWith('frontendGuidelines.test.mjs') && !/virulence(Render)?\.test\.mjs$|annotationRecord\.test\.mjs$/.test(file));
+    assert.ok(files.length > 150);
+    for (const file of files) {
+      const lowered = fs.readFileSync(file, 'utf-8').toLowerCase();
+      for (const phrase of FORBIDDEN) assert.ok(!lowered.includes(phrase), `${path.relative(webSrcDir, file)} writes "${phrase}"`);
+    }
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(AXIS, "if (view.state !== 'block' || !view.inCell) return null;", '', 'writes nothing for a gene whose block records no claim');
+    caught(AXIS, '{block.effectorChip && (\n        <div>\n          <EffectorCandidateChip />', '{block.claims && (\n        <div>\n          <EffectorCandidateChip />', 'Effector candidate chip is drawn from the helper');
+    caught(AXIS, '{block.claims && block.cargo !== null && (', '{block.cargo !== null && (', 'not in every row of an element');
+    caught(AXIS, '{block.againstWords !== null && (\n            <div data-testid="virulence-against"', '{false && (\n            <div data-testid="virulence-against"', 'shown as evidence against');
+    caught(AXIS, "data-against={row.against ? 'true' : undefined}", '', 'marked');
+    caught(AXIS, '<th scope="col" className="py-2 pr-3">Polarity</th>', '<th className="py-2 pr-3">Polarity</th>', 'has the polarity');
+    caught(AXIS, "if (block.evidenceIds.length === 0) return null;", '', 'draws no rows section');
+    caught(AXIS, "if (run.state !== 'recorded') return null;", '', 'draws no host context');
+    caught(AXIS, "title={run.titleLines.join('\\n')}\n        aria-describedby={descriptionId}", 'aria-describedby={descriptionId}', 'the title and the description');
+    caught(AXIS, '<span id={descriptionId} className="sr-only">', '<span id={descriptionId} hidden>', 'a screen reader reads the same words');
+    caught(AXIS, 'Host context: {run.hostWords}', 'Host context: {run.hostContext}', 'launcher\'s words');
+    caught(AXIS, "{block.alsoTestedNegative && (\n            <div", '{false && (\n            <div', 'a tested negative beside a positive row is said in the cell');
+    caught(AXIS, 'const MUTED = ', "const NOTE = 'Not requested: host context undeclared';\nconst MUTED = ", 'spells a sentence of why a tool did not run');
+    caught(AXIS, 'const MUTED = ', "const NOTE = 'Effector cargo';\nconst MUTED = ", 'T685 forbids the phrasing');
+    caught(AXIS, 'const MUTED = ', "const LINK = <a href=\"x\">x</a>;\nconst MUTED = ", 'a link, injected markup');
+    caught(TABLE, 'const showVirulence = columns.virulenceColumn.shown;', 'const showVirulence = true;', 'the Virulence column is the helper\'s decision');
+    caught(TABLE, '{showVirulence && <th scope="col" className="py-2 pr-3">Virulence</th>}', '<th scope="col" className="py-2 pr-3">Virulence</th>', 'drawn only when some gene has a claim');
+    caught(DRAWER, '<Term>Virulence</Term>', '<Term>Virulent</Term>', 'the drawer has the Virulence term');
+    caught(DRAWER, 'virulenceRows !== null && (', 'false && (', 'lists the rows behind the statement');
+    caught(CARD, '<StarshipPositionLine view={summary.starshipCargo} />', '', 'states the cluster\'s Starship position');
+    caught(PAGE, '<VirulenceRunLine run={virulence} />', '', 'shows the host context');
+    caught(PAGE, 'const virulence = useMemo(() => virulenceRun(report.metadata), [report.metadata]);', 'const virulence = { state: "not_in_dataset" };', 'through the helper');
+    caught(HELPER, "const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');", 'const effectorChip = record.effectorCandidate === true;', 'plant track only');
+    caught(HELPER, "candidate: 'Virulence candidate (prediction only)',", "candidate: 'Virulence candidate',", 'words of a candidate');
+    caught(ABOUT, "name: 'EffectorP 3.0',\n      step: BGC_ANNOTATE,\n      category: 'Effector Prediction',\n      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',\n      role: 'Planned for the plant track only, capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',\n      status: 'not integrated',", "name: 'EffectorP 3.0',\n      step: BGC_ANNOTATE,\n      category: 'Effector Prediction',\n      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',\n      role: 'Planned for the plant track only, capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',\n      status: 'wrapped',", 'EffectorP 3.0 is not integrated');
+    caught(ABOUT, '4. Virulence: Two Host Tracks', '4. Virulence', 'explains the two host tracks');
   });
 });

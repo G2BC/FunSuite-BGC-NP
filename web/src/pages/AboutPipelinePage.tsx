@@ -172,6 +172,74 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       doi: null,
     },
 
+    // BGC ANNOTATE TOOLS: the virulence axis (T687, board decision 79; docs/bgc_annotate.md section 32)
+    {
+      name: 'PHI-base 4.19 (annotator phibase)',
+      step: BGC_ANNOTATE,
+      category: 'Virulence Phenotypes',
+      methodology: 'DIAMOND blastp (ultra-sensitive) of each BGC protein against the PHI-base 4.19 proteins, kept in a plant-host and an animal-host partition; the host context you declare chooses the partitions',
+      role: 'A hit transfers the virulence phenotype of a mutant in a stated pathogen and host (reduced virulence, loss of pathogenicity, increased virulence, effector, tested negative), never a function. A tested negative is evidence against. Recorded beside the role: it sets no role and no level.',
+      status: 'wrapped',
+      statusNote: 'Upstream DIAMOND runs in funsuite-mibig-blast against the pinned PHI-base release, downloaded by funsuite setup; the levels (E2 to E4, never E1 at first release) and the thresholds are FunSuite rules, provisional until the calibration card (T688) records its measurements.',
+      citation: 'Urban et al. (2025) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkae1084',
+    },
+    {
+      name: 'Virulence families (annotator virulence_families)',
+      step: BGC_ANNOTATE,
+      category: 'Virulence Families',
+      methodology: 'Curated lookup of effector- and virulence-associated Pfam, InterPro and MEROPS families over the domain and peptidase rows the same run already holds; no search of its own',
+      role: 'Says a protein carries a family curated as effector-specific, virulence-associated or context-only, with the family\'s host track. The role of the family is a property of its entry, not a function of the protein. Recorded beside the role.',
+      status: 'heuristic',
+      statusNote: 'FunSuite code over a curated table (funsuite-heuristic) with a primary reference and DOI for each of its entries, in the resource file; it runs no tool and downloads nothing. The table is proposed, for the PI to review.',
+      citation: null,
+      doi: null,
+    },
+    {
+      name: 'TargetP 2.0 (tool id targetp)',
+      step: BGC_ANNOTATE,
+      category: 'Secretion',
+      methodology: 'targetp -org non-pl on the BGC proteins, run by the localization annotator as its own process',
+      role: 'Calls a signal peptide (SP) beside SignalP 6: the secretion class reads both, and the class gates the strength of an effector-specific family, never its existence.',
+      status: 'wrapped',
+      statusNote: 'Licensed and optional: DTU Health Tech\'s academic licence, installed from your own copy only if you choose it at funsuite setup; never shipped or downloaded. Without it every other tool still runs.',
+      citation: 'Almagro Armenteros et al. (2019) Life Sci. Alliance',
+      doi: '10.26508/lsa.201900429',
+    },
+    {
+      name: 'EffectorP 3.0',
+      step: BGC_ANNOTATE,
+      category: 'Effector Prediction',
+      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',
+      role: 'Planned for the plant track only, capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',
+      status: 'not integrated',
+      statusNote: 'Nothing runs yet (card T682). It will run only when you declare a plant host; under an undeclared host a tool of this kind is not requested.',
+      citation: 'Sperschneider & Dodds (2022) Mol. Plant-Microbe Interact.',
+      doi: '10.1094/MPMI-08-21-0201-R',
+    },
+    {
+      name: 'FunVFPred',
+      step: BGC_ANNOTATE,
+      category: 'Virulence Prediction',
+      methodology: 'UniRep embeddings and a random forest trained on virulence factors of Candida species',
+      role: 'Planned for the animal track (human pathogens), at E5 until calibrated locally. It is the one predictor aimed at that track and was trained on Candida, not on Pezizomycotina.',
+      status: 'not integrated',
+      statusNote: 'Nothing runs yet (card T683). It will run only when you declare an animal host.',
+      citation: 'Kaur et al. (2026) iScience',
+      doi: '10.1016/j.isci.2026.117217',
+    },
+    {
+      name: 'Virulence axis (policy P19)',
+      step: BGC_ANNOTATE,
+      category: 'Reconciliation',
+      methodology: 'Rule over the rows of PHI-base, the virulence families, the classifiers and the Starship position; correlated sources count once',
+      role: 'Writes one statement per gene beside its role: supported, candidate, tested negative or none, with the level and the kinds of evidence, and the plant track\'s Effector candidate. It changes no role, class, EC number or evidence level.',
+      status: 'heuristic',
+      statusNote: 'funsuite-heuristic:virulence-axis. A gene is supported only when a curated row backs it and the release gate (the calibration measurements of T688) is open; none is recorded yet, so a gene that would be supported is a candidate and says why.',
+      citation: null,
+      doi: null,
+    },
+
     // CHEMICAL STRUCTURE TOOLS
     {
       name: 'Stachelhaus-NN (tool id: stachelhaus_nn)',
@@ -388,7 +456,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Annotates every gene of each consolidated BGC (no flank genes): a role such as scaffold biosynthesis, tailoring, transport or regulation, an evidence level from E1 to E5 and the integrity of its catalytic sites, from the evidence of the mining tools and of annotation tools of its own. It starts after {stepTitle(BGC_MINING)} and runs beside {stepTitle(CHEMICAL_STRUCTURE)}.
               </p>
               <p>
-                <strong className="text-slate-900 dark:text-slate-100">Annotators so far:</strong> every job runs <code className="font-mono">funsuite bgc-annotate</code> beside {stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH harvest, InterProScan 6 with every member installed (GO terms and pathways) and SMIPS on the proteins of the consolidated BGCs only (no genome-wide run), the consolidation context, characterized references (DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs), orthology, KEGG, COG, GO and EC (eggNOG-mapper v3 with eggNOG 7), KEGG orthologs at each KO's own score threshold (KofamScan with the KOfam profiles), CAZyme families and subfamilies (run_dbcan, a family when two of its three methods agree), peptidase families (DIAMOND against MEROPS), transporter classes and substrates (DIAMOND against TCDB), localization, transcription factors, the integrity of catalytic sites (cited residue rules on HMM alignments) and cytochrome P450 groups (PANTHER families, project groups by MMseqs2, CYP51/CYP61 housekeeping classes, P450-reductase fusions) and EC numbers predicted from the sequence (HIT-EC 2.0.0, run locally, a vote that sets no role and no level) write evidence tables; then reconciliation turns that evidence into one role, one evidence level (E1 to E5) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate.json. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
+                <strong className="text-slate-900 dark:text-slate-100">Annotators so far:</strong> every job runs <code className="font-mono">funsuite bgc-annotate</code> beside {stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH harvest, InterProScan 6 with every member installed (GO terms and pathways) and SMIPS on the proteins of the consolidated BGCs only (no genome-wide run), the consolidation context, characterized references (DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs), orthology, KEGG, COG, GO and EC (eggNOG-mapper v3 with eggNOG 7), KEGG orthologs at each KO's own score threshold (KofamScan with the KOfam profiles), CAZyme families and subfamilies (run_dbcan, a family when two of its three methods agree), peptidase families (DIAMOND against MEROPS), transporter classes and substrates (DIAMOND against TCDB), localization, transcription factors, the integrity of catalytic sites (cited residue rules on HMM alignments) and cytochrome P450 groups (PANTHER families, project groups by MMseqs2, CYP51/CYP61 housekeeping classes, P450-reductase fusions) and EC numbers predicted from the sequence (HIT-EC 2.0.0, run locally, a vote that sets no role and no level), virulence phenotypes of PHI-base 4.19 and curated virulence families (a statement beside the role, for the host context you declare) write evidence tables; then reconciliation turns that evidence into one role, one evidence level (E1 to E5) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate.json. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-slate-700 dark:text-slate-300 font-semibold">
@@ -622,7 +690,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       </div>
 
       {/* SCIENTIFIC FOUNDATIONS SECTION */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800">
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
           <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-400">1. Structure Routing</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -641,6 +709,12 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
           <h3 className="text-sm font-bold text-amber-700 dark:text-amber-400">3. Bioactivity: Not Yet Predicted</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             No bioactivity-propensity predictor is wired. The {stepTitle(BIOACTIVITY_PROPERTIES)} step reports the PIKAChU molecular weight and the ADMET-AI physicochemical/ADMET profile of each predicted structure, plus the Deep-PK endpoints when you opt in (they are sent to an external server); the propensity scores stay <code className="font-mono">null</code> until a real predictor is integrated.
+          </p>
+        </div>
+        <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
+          <h3 className="text-sm font-bold text-rose-700 dark:text-rose-400">4. Virulence: Two Host Tracks</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            Virulence is a statement recorded beside a gene&apos;s role, never a role: the gene keeps its role, class, EC numbers and evidence level whatever it says. Plant and animal hosts are different tracks, and the host context of the sample (plant, animal, both, or not declared) is a value you give; FunSuite never infers it from the organism. A tool that needs a declared host is not requested under an undeclared one, and the host context shown on the {stepTitle(BGC_ANNOTATE)} page lists, as a tooltip, the tools that were not requested with the reason the report records. No validated host-matched effector predictor exists for human or animal-pathogenic fungi: on the animal track the evidence shown is curated-reference (PHI-base) and family evidence. A PHI-base hit is the phenotype of a mutant in a stated pathogen and host; a tested negative is evidence against, shown with its species and PubMed id. The Effector candidate chip exists on the plant track only. A Starship position says a gene or cluster lies within an element of the sequence analysed, and nothing about how it got there.
           </p>
         </div>
       </div>

@@ -214,7 +214,7 @@ export interface EcVote {
  * and T688's release gate open), `candidate` (a classifier call, an E4 row, or a `supported` the gate withheld: `association_withheld` says so), `tested_negative`, `none` (assessed,
  * nothing) or `null` (not assessed: no virulence annotator ran, the block then holds the Starship cargo position alone). `association_level` is the level of the strongest positive row
  * (`null` unless supported or candidate). `effector_candidate` is plant-track only (`null` elsewhere). `cargo_*` is the gene's own Starship cargo row (T685): a position, never a virulence
- * claim. Absent (not recorded) in a dataset written before the card; `utils/annotationRecord.ts` is the one reader (T687 builds the view).
+ * claim. Absent (not recorded) in a dataset written before the card; `utils/annotationRecord.ts` is the one reader (`geneVirulence`, T687).
  */
 export type VirulenceAssociation = 'supported' | 'candidate' | 'tested_negative' | 'none';
 export type VirulenceEvidenceKind = 'curated_reference' | 'family' | 'classifier' | 'secretion' | 'cargo_position';
@@ -812,8 +812,7 @@ export interface SecretionRecord {
 /**
  * The part of the report's own `metadata.reconciliation` that holds the virulence axis (T686, policy P19, data dictionary §8.O): copied by the merge into the dataset's
  * `metadata.reconciliation.virulence`, unchanged and without any gene. `annotators` says what became of each annotator of the axis (`ran`, `failed`, `not_requested` or `not_in_run`) with
- * the reasons the report records for a tool run that did not finish; `release_gate` is T688's gate; `classifier_calibration.constants` are `null` until T688 records one. T687 builds the reader
- * (`utils/annotationRecord.ts`); absent for a report written before the card.
+ * the reasons the report records for a tool run that did not finish; `release_gate` is T688's gate; `classifier_calibration.constants` are `null` until T688 records one. `utils/annotationRecord.ts` `virulenceRun` is its one reader (T687); absent for a report written before the card.
  */
 export interface VirulenceRunRecord {
   status: 'assessed' | 'not_assessed';

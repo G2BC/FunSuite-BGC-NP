@@ -11,6 +11,7 @@ import {
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun } from './AnnotatorStates';
+import { StarshipPositionLine } from './VirulenceAxis';
 
 /**
  * BGC Annotate's summary of one BGC (T281, spec §2.2, data dictionary §8.E): its genes per role and per level, the tailoring
@@ -305,6 +306,8 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summa
           <MibigAnalogueBlock view={summary.mibigAnalogue} />
         </div>
       )}
+
+      <StarshipPositionLine view={summary.starshipCargo} />
 
       {summary.annotatorsRun.length > 0 && (
         <div className="space-y-1.5" data-testid="bgc-annotation-annotators">

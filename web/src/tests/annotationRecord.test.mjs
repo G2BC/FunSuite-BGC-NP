@@ -1458,7 +1458,405 @@ const PRODUCT_EDGES = [
   }],
 ];
 
-const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES];
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The virulence axis and the Starship position (T687; the T686 contract, `docs/bgc_annotate.md` §32.11, data dictionary §8.B3, §8.E22, §8.O)
+// ---------------------------------------------------------------------------------------------------------------------
+// The records are REAL: `virulence.records.json` holds the datasets the server serves for T686's two live runs (the planted PHI-base tree SYN_AFUM, real DIAMOND against PHI-base 4.19,
+// host context `both`; the real Gene Prediction tree SSB000003.1, whole-sequence BGC inside the Starship element Prometheus). Cases no live run has (a supported gene, a tested-negative association,
+// an effector candidate, an undeclared host, a partial containment, a family or classifier row) are DERIVED from them by editing the field the case is about, and say so.
+
+const VIRULENCE_FIXTURE = JSON.parse(fs.readFileSync(path.join(here, 'virulence.records.json'), 'utf-8'));
+const virBgc = (sample, id) => clone(VIRULENCE_FIXTURE.samples[sample].bgcs.find((b) => b.consolidated_id === id));
+const virMetadata = (sample) => clone(VIRULENCE_FIXTURE.samples[sample].metadata);
+const virRows = (sample, bgcId) => clone(VIRULENCE_FIXTURE.samples[sample].evidence_responses[bgcId]);
+const SYN_A = 'planted_A_fumigatus_LoP_animal_A3QX02';
+const SYN_NEGATIVE = 'planted_tested_negative_only_animal_A0A0D2XDM3';
+const SYN_NONE = 'AFUA_6G00330';
+const SYN_NO_BLOCK = 'planted_A_fumigatus_reduced_virulence_mammal_A1CLC0';
+const SYN_MANY = 'AFUA_6G03520';
+const SSB_CARGO = 'SSB000003.1_g00020';
+const SSB_CANDIDATE = 'SSB000003.1_g00130';
+const SSB_ID = 'BGC_001_SSB000003.1';
+const geneRaw = (bgc, tag) => {
+  const gene = bgc.genes.find((g) => g.locus_tag === tag);
+  assert.ok(gene, `the fixture holds ${tag}`);
+  return gene;
+};
+const summaryOf = (m, bgc, tag) => {
+  const view = m.geneAnnotation(geneRaw(bgc, tag), bgc);
+  assert.strictEqual(view.state, 'annotated', tag);
+  return view.gene;
+};
+/** The view of one gene's virulence block. */
+const virOf = (m, bgc, tag) => m.geneVirulence(summaryOf(m, bgc, tag));
+/** A copy of the BGC whose gene `tag` has its virulence block edited (a DERIVED case). */
+const patched = (bgc, tag, patch) => {
+  const copy = clone(bgc);
+  const gene = geneRaw(copy, tag);
+  gene.annotation.virulence = patch === null ? null : { ...gene.annotation.virulence, ...patch };
+  return copy;
+};
+const blockOf = (m, bgc, tag) => {
+  const view = virOf(m, bgc, tag);
+  assert.strictEqual(view.state, 'block', tag);
+  return view.block;
+};
+const cardTable = () => {
+  const dir = path.join(repoRoot, 'docs', 'remediation', 'tasks');
+  const file = fs.readdirSync(dir).find((name) => name.startsWith('T687-'));
+  assert.ok(file, 'the card T687 is in docs/remediation/tasks');
+  const text = fs.readFileSync(path.join(dir, file), 'utf-8');
+  const at = text.indexOf('| Value | The page\'s words |');
+  assert.ok(at >= 0, 'the card has its wording table');
+  return Object.fromEntries([...text.slice(at, text.indexOf('\n\n', at)).matchAll(/^\s*\| `(\w+)` \| (.+) \|$/gm)].map((x) => [x[1], x[2]]));
+};
+const FORBIDDEN_PHRASES = ['horizontally transferred', 'acquired by horizontal transfer', 'effector cargo'];
+const stringsOf = (value, out = []) => {
+  if (typeof value === 'string') out.push(value);
+  else if (Array.isArray(value)) value.forEach((item) => stringsOf(item, out));
+  else if (value && typeof value === 'object') Object.values(value).forEach((item) => stringsOf(item, out));
+  return out;
+};
+
+const VIRULENCE = [
+  ['the five words of the association are the card T687\'s (item 2), and an association this build does not know is printed as recorded', (m) => {
+    const card = cardTable();
+    assert.deepStrictEqual(Object.keys(card), ['supported', 'candidate', 'tested_negative', 'none', 'null']);
+    for (const key of ['supported', 'candidate', 'tested_negative', 'none']) assert.strictEqual(m.VIRULENCE_ASSOCIATION_WORDS[key], card[key], key);
+    assert.strictEqual(m.VIRULENCE_NOT_ASSESSED_WORDS, card.null);
+    assert.deepStrictEqual([...m.VIRULENCE_ASSOCIATIONS], ['supported', 'candidate', 'tested_negative', 'none']);
+    const unknown = blockOf(m, patched(virBgc('SYN_AFUM', 'BGC_A'), SYN_A, { association: 'plausible' }), SYN_A);
+    assert.strictEqual(unknown.word, 'plausible');
+    assert.strictEqual(unknown.association, null);
+    assert.strictEqual(unknown.claims, false, 'a value this build does not know is no statement');
+  }],
+  ['the effector chip, the evidence kinds and the example sentences are the contract\'s (data dictionary §8.B3)', (m) => {
+    assert.strictEqual(m.EFFECTOR_CANDIDATE_WORDS, 'Effector candidate');
+    assert.deepStrictEqual(Object.keys(m.VIRULENCE_KIND_WORDS), ['curated_reference', 'family', 'classifier', 'secretion', 'cargo_position']);
+    for (const kind of Object.keys(m.VIRULENCE_KIND_WORDS)) assert.ok(dictionaryText.includes(`\`${kind}\``), `the dictionary lists the kind ${kind}`);
+    for (const [feature, kind] of [['phi_hit', 'curated_reference'], ['virulence_family', 'family'], ['effector_prediction', 'classifier'], ['virulence_prediction', 'classifier'], ['starship_cargo_position', 'cargo_position']]) {
+      assert.ok(vocabText.includes(`  ${feature}:`), `the vocabulary declares ${feature}`);
+      const row = { evidenceId: 'e', featureType: feature, qualifiers: [], annotator: 'a', tool: 't', toolVersion: '1', method: '', database: null, label: null, levelHint: 'E4', levelHintName: null, evidenceClass: '', ecoId: null, position: null, score: null };
+      assert.strictEqual(m.virulenceRowFacts(row).kind, kind, feature);
+    }
+    assert.strictEqual(m.virulenceRowFacts({ evidenceId: 'e', featureType: 'domain', qualifiers: [] }), null, 'a row of another feature type is not a row of the axis');
+    // the polarity qualifier and its values are the annotators' (spec §32.11): a PHI-base hit is positive, negative or none
+    assert.ok(spec.includes('`positive`: a virulence phenotype; `negative`: a tested negative; `none`'));
+  }],
+  ['a real candidate gene reads as the card says: the words, the level, the kind, the reference and the host track, no effector chip', (m) => {
+    const bgc = virBgc('SYN_AFUM', 'BGC_A');
+    const view = virOf(m, bgc, SYN_A);
+    assert.strictEqual(view.state, 'block');
+    assert.strictEqual(view.inCell, true);
+    const block = view.block;
+    assert.strictEqual(block.association, 'candidate');
+    assert.strictEqual(block.word, 'Virulence candidate (prediction only)');
+    assert.strictEqual(block.claims, true);
+    assert.strictEqual(block.level, 'E2');
+    assert.deepStrictEqual(block.kinds, [{ key: 'curated_reference', word: 'Curated reference' }]);
+    assert.strictEqual(block.hostTrack, 'both');
+    assert.strictEqual(block.hostTrackWords, 'Both plant and animal hosts');
+    assert.strictEqual(block.effectorChip, false, 'the producer recorded no effector candidate');
+    assert.strictEqual(block.referenceWords, 'loss of pathogenicity in Aspergillus fumigatus (animal host), PubMed 17542914');
+    assert.strictEqual(block.againstWords, null);
+    assert.strictEqual(block.alsoTestedNegative, false);
+    assert.match(block.withheld, /^supported is withheld by the release gate: T688's measurement\(s\) 1 /);
+    assert.strictEqual(block.independentSupports, 2);
+    assert.strictEqual(block.cargo, null);
+    assert.strictEqual(block.summary, geneRaw(bgc, SYN_A).annotation.virulence.summary, 'the producer\'s sentence, unchanged');
+    assert.deepStrictEqual(block.evidenceIds, ['930bd8aea39141b48dd3', 'd95da8a9c21fa3a243fe']);
+  }],
+  ['a real gene with a tested negative beside a positive row says so; a gene assessed with nothing writes nothing in the cell; a gene with no block is not recorded', (m) => {
+    const bgc = virBgc('SYN_AFUM', 'BGC_A');
+    const also = blockOf(m, bgc, SYN_NEGATIVE);
+    assert.strictEqual(also.alsoTestedNegative, true);
+    assert.strictEqual(also.association, 'candidate');
+    assert.strictEqual(also.againstWords, null, 'the claim itself is positive; the negative is a row, listed in the drawer');
+    const b = virBgc('SYN_AFUM', 'BGC_B');
+    const none = virOf(m, b, SYN_NONE);
+    assert.strictEqual(none.state, 'block');
+    assert.strictEqual(none.inCell, false, 'a gene the axis assessed and found nothing for has an empty cell');
+    assert.strictEqual(none.block.word, 'No virulence evidence');
+    assert.strictEqual(none.block.association, 'none');
+    assert.strictEqual(none.block.claims, false);
+    assert.deepStrictEqual(virOf(m, bgc, SYN_NO_BLOCK), { state: 'not_recorded', inCell: false }, 'a gene no annotator of the axis reached has no block: nothing is inferred');
+  }],
+  ['the Virulence column is drawn when some gene has a claim, and not when every block is none, not assessed or absent', (m) => {
+    const bgc = virBgc('SYN_AFUM', 'BGC_A');
+    assert.deepStrictEqual(m.geneColumns(bgc).virulenceColumn, { shown: true });
+    const quiet = clone(bgc);
+    for (const gene of quiet.genes) if (gene.annotation?.virulence) gene.annotation.virulence = { ...gene.annotation.virulence, association: 'none', effector_candidate: null };
+    assert.deepStrictEqual(m.geneColumns(quiet).virulenceColumn, { shown: false, why: 'no_value' });
+    const ssb = virBgc('SSB000003.1', SSB_ID);
+    assert.strictEqual(m.geneColumns(ssb).virulenceColumn.shown, true, 'one candidate gene among genes whose block is a Starship position alone');
+    const onlyCargo = clone(ssb);
+    onlyCargo.genes = onlyCargo.genes.filter((g) => g.locus_tag !== SSB_CANDIDATE);
+    assert.strictEqual(m.geneColumns(onlyCargo).virulenceColumn.shown, false, 'a Starship position alone is no claim: the column is not drawn for it');
+    const before = bgcOf('BGC_005_NC_007199.1');
+    assert.strictEqual(m.geneColumns(before).virulenceColumn.shown, false, 'a report written before T686');
+  }],
+  ['a report written before T686 renders exactly as before: no block, no Starship position, no record of the run', (m) => {
+    const bgc = bgcOf('BGC_005_NC_007199.1');
+    for (const gene of bgc.genes) {
+      const view = m.geneAnnotation(gene, bgc);
+      if (view.state === 'annotated') assert.deepStrictEqual(m.geneVirulence(view.gene), { state: 'not_recorded', inCell: false }, gene.locus_tag);
+    }
+    const summary = m.bgcAnnotation(bgc);
+    assert.strictEqual(summary.state, 'annotated');
+    assert.deepStrictEqual(summary.summary.starshipCargo, { state: 'not_recorded' });
+    assert.deepStrictEqual(m.virulenceRun(FIXTURE.metadata), { state: 'not_in_dataset' });
+    assert.deepStrictEqual(m.virulenceRun(undefined), { state: 'not_in_dataset' });
+    assert.deepStrictEqual(m.virulenceRun({ reconciliation: { secretion: {} } }), { state: 'not_in_dataset' });
+  }],
+  ['a supported gene (derived: the release gate open) reads as the card says; a tested-negative association is evidence against, with its species and PubMed id', (m) => {
+    const bgc = virBgc('SYN_AFUM', 'BGC_A');
+    const supported = blockOf(m, patched(bgc, SYN_A, { association: 'supported', association_withheld: null }), SYN_A);
+    assert.strictEqual(supported.word, 'Virulence-associated (curated or family evidence)');
+    assert.strictEqual(supported.claims, true);
+    assert.strictEqual(supported.level, 'E2');
+    // the tested negative: the fields of the real negative row of the gene, as T686 copies them from the strongest claim
+    const rows = Object.values(virRows('SYN_AFUM', 'BGC_A').gene_rows[SYN_NEGATIVE]);
+    const negative = rows.find((row) => row.qualifiers.polarity === 'negative');
+    assert.ok(negative, 'the real gene has a tested-negative row');
+    const q = negative.qualifiers;
+    const against = blockOf(m, patched(bgc, SYN_NEGATIVE, {
+      association: 'tested_negative', association_level: null, reference_phenotype: q.phenotype, reference_species: q.pathogen_species, reference_host_kingdom: q.host_kingdom, reference_pubmed: q.pubmed, independent_supports: 0,
+    }), SYN_NEGATIVE);
+    assert.strictEqual(against.word, 'Tested, no virulence phenotype');
+    assert.strictEqual(against.claims, true);
+    assert.strictEqual(against.level, null, 'a tested negative has no level on the axis');
+    assert.strictEqual(against.againstWords, `Evidence against: unaffected pathogenicity in Fusarium oxysporum (${q.host_kingdom} host), PubMed 25865793`);
+    assert.match(against.againstWords, /^Evidence against: .*Fusarium oxysporum.*PubMed 25865793$/);
+    assert.strictEqual(against.alsoTestedNegative, false, 'it is the association itself');
+    const levelled = blockOf(m, patched(bgc, SYN_NEGATIVE, { association: 'tested_negative', association_level: 'E3' }), SYN_NEGATIVE);
+    assert.strictEqual(levelled.level, null, 'a level recorded beside a tested negative is not shown: it has no level on the axis');
+    assert.strictEqual(blockOf(m, patched(bgc, SYN_A, { association: 'none', association_level: 'E3' }), SYN_A).level, null);
+    const bare = blockOf(m, patched(bgc, SYN_NEGATIVE, { association: 'tested_negative', association_level: null, reference_phenotype: null, reference_species: null, reference_host_kingdom: null, reference_pubmed: null }), SYN_NEGATIVE);
+    assert.strictEqual(bare.againstWords, 'Evidence against: the reference is not recorded.', 'never omitted, never invented');
+  }],
+  ['the Effector candidate chip is the plant track\'s alone: true, and the host track plant or both', (m) => {
+    const bgc = virBgc('SYN_AFUM', 'BGC_A');
+    for (const [track, expected] of [['plant', true], ['both', true], ['animal', false], ['unknown', false], [null, false]]) {
+      assert.strictEqual(blockOf(m, patched(bgc, SYN_A, { effector_candidate: true, host_track: track }), SYN_A).effectorChip, expected, `host track ${track}`);
+    }
+    for (const value of [false, null]) assert.strictEqual(blockOf(m, patched(bgc, SYN_A, { effector_candidate: value, host_track: 'plant' }), SYN_A).effectorChip, false, `effector_candidate ${value}`);
+    assert.strictEqual(blockOf(m, patched(bgc, SYN_A, { effector_candidate: 'yes', host_track: 'plant' }), SYN_A).effectorChip, false, 'a value that is not a boolean is no chip');
+    // a gene with only the chip still writes it in the cell
+    const chipOnly = virOf(m, patched(bgc, SYN_A, { association: 'none', association_level: null, effector_candidate: true, host_track: 'plant' }), SYN_A);
+    assert.strictEqual(chipOnly.inCell, true);
+    assert.strictEqual(chipOnly.block.claims, false);
+    // the real candidate has no chip
+    assert.strictEqual(blockOf(m, bgc, SYN_A).effectorChip, false);
+  }],
+  ['a Starship position of a gene is a chip beside a claim and a line in the drawer; a gene with the position alone is not in the cell', (m) => {
+    const ssb = virBgc('SSB000003.1', SSB_ID);
+    const cargo = virOf(m, ssb, SSB_CARGO);
+    assert.strictEqual(cargo.inCell, false);
+    assert.strictEqual(cargo.block.word, 'No virulence evidence');
+    assert.deepStrictEqual(cargo.block.cargo, { element: 'SSB000003.1', family: 'Prometheus', words: 'Starship element SSB000003.1 (Prometheus)', assembly: 'SSB000003.1' });
+    assert.deepStrictEqual(cargo.block.kinds, [{ key: 'cargo_position', word: 'Starship position' }]);
+    assert.match(cargo.block.summary, /Lies within Starship element SSB000003\.1 \(Prometheus\)\.$/, 'the producer\'s sentence');
+    const candidate = blockOf(m, ssb, SSB_CANDIDATE);
+    assert.strictEqual(candidate.association, 'candidate');
+    assert.strictEqual(candidate.level, 'E4');
+    assert.strictEqual(candidate.referenceWords, 'reduced virulence in Verticillium dahliae (plant host), PubMed 29177887');
+    assert.strictEqual(candidate.cargo, null, 'this gene has no cargo row of its own');
+    const both = blockOf(m, patched(ssb, SSB_CANDIDATE, { cargo_element_id: 'SSB000003.1', cargo_element_family: null, cargo_assembly_accession: null, evidence_kinds: ['curated_reference', 'cargo_position'] }), SSB_CANDIDATE);
+    assert.strictEqual(both.cargo.words, 'Starship element SSB000003.1', 'no family without Starbase\'s comment: no parentheses');
+    assert.strictEqual(both.cargo.assembly, null);
+    const noPosition = blockOf(m, patched(ssb, SSB_CANDIDATE, { association: null, association_level: null, evidence_kinds: ['cargo_position'], cargo_element_id: 'X' }), SSB_CANDIDATE);
+    assert.strictEqual(noPosition.word, 'Not assessed', 'no annotator of the axis finished: the block holds the position alone');
+    assert.strictEqual(noPosition.claims, false);
+    assert.strictEqual(noPosition.association, null);
+  }],
+  ['the BGC\'s Starship position: the element, its family and the containment word, and nothing about how it got there; a summary with none draws none', (m) => {
+    const ssb = virBgc('SSB000003.1', SSB_ID);
+    const view = m.bgcAnnotation(ssb);
+    assert.strictEqual(view.state, 'annotated');
+    const cargo = view.summary.starshipCargo;
+    assert.strictEqual(cargo.state, 'cargo');
+    assert.strictEqual(cargo.element, 'SSB000003.1');
+    assert.strictEqual(cargo.family, 'Prometheus');
+    assert.strictEqual(cargo.containment, 'contained');
+    assert.strictEqual(cargo.containmentWords, 'wholly within');
+    assert.strictEqual(cargo.words, 'Lies within Starship element SSB000003.1 (Prometheus), wholly within.');
+    assert.strictEqual(cargo.assembly, 'SSB000003.1');
+    const withCargo = (patch) => {
+      const copy = clone(ssb);
+      copy.annotation.starship_cargo = patch === null ? null : { ...copy.annotation.starship_cargo, ...patch };
+      return m.bgcAnnotation(copy).summary.starshipCargo;
+    };
+    const partial = withCargo({ containment: 'partial', overlap_fraction: 0.4237 });
+    assert.strictEqual(partial.containmentWords, 'partly overlapping, 42 %');
+    assert.strictEqual(partial.words, 'Lies within Starship element SSB000003.1 (Prometheus), partly overlapping, 42 %.');
+    assert.strictEqual(withCargo({ containment: 'partial', overlap_fraction: null }).containmentWords, 'partly overlapping', 'a fraction the record does not give is not invented');
+    assert.strictEqual(withCargo({ containment: 'partial', overlap_fraction: 1.7 }).containmentWords, 'partly overlapping', 'a fraction outside 0 to 1 is no fraction');
+    assert.strictEqual(withCargo({ containment: 'adjacent' }).containmentWords, 'adjacent', 'a containment this build does not know is printed as recorded');
+    assert.strictEqual(withCargo({ family: null }).words, 'Lies within Starship element SSB000003.1, wholly within.');
+    assert.deepStrictEqual(withCargo(null), { state: 'not_recorded' }, 'no row: never "not cargo"');
+    assert.deepStrictEqual(withCargo({ element: null }), { state: 'not_recorded' });
+    assert.deepStrictEqual(withCargo({ containment: null }), { state: 'not_recorded' });
+    assert.deepStrictEqual(m.bgcAnnotation(virBgc('SYN_AFUM', 'BGC_A')).summary.starshipCargo, { state: 'not_recorded' });
+  }],
+  ['the rows behind a statement are read from their own qualifiers: a tested negative is a row of evidence against, never omitted, and the supporting rows come first', (m) => {
+    const bgc = virBgc('SYN_AFUM', 'BGC_A');
+    const view = m.geneEvidenceFromResponse(virRows('SYN_AFUM', 'BGC_A'), 'BGC_A');
+    const block = blockOf(m, bgc, SYN_NEGATIVE);
+    const shown = m.geneEvidenceOf(view, SYN_NEGATIVE, block.evidenceIds);
+    assert.strictEqual(shown.state, 'rows');
+    assert.strictEqual(shown.notFound.length, 0);
+    const facts = m.virulenceRowsOf(shown.shown);
+    assert.strictEqual(facts.length, 3, 'all three rows: none is left out');
+    assert.deepStrictEqual(facts.map((f) => f.against), [false, true, true], 'the supporting row first, then the two rows that are evidence against');
+    assert.strictEqual(facts[0].polarityWords, 'Supports a virulence phenotype');
+    assert.strictEqual(facts[0].species, 'Magnaporthe oryzae');
+    assert.strictEqual(facts[0].pubmed, '24098112');
+    assert.strictEqual(facts[0].referenceWords, 'reduced virulence in Magnaporthe oryzae (plant host), PubMed 24098112');
+    for (const f of facts.slice(1)) {
+      assert.strictEqual(f.polarityWords, 'Evidence against: tested, no virulence phenotype');
+      assert.strictEqual(f.species, 'Fusarium oxysporum');
+      assert.strictEqual(f.pubmed, '25865793');
+      assert.strictEqual(f.phenotype, 'unaffected pathogenicity');
+      assert.strictEqual(f.kind, 'curated_reference');
+    }
+    assert.deepStrictEqual(facts.map((f) => f.track).sort(), ['animal', 'plant', 'plant']);
+    for (const f of facts) {
+      assert.strictEqual(f.tool.startsWith('DIAMOND (PHI-base'), true);
+      assert.strictEqual(f.toolVersion, '2.2.8');
+      assert.match(f.database, /^phibase_(plant|animal) PHIbase_release_v4\.19$/);
+    }
+    // a gene of 31 rows: every one is kept, the order stable inside a group
+    const many = m.geneEvidenceOf(view, SYN_MANY, blockOf(m, virBgc('SYN_AFUM', 'BGC_B'), SYN_MANY).evidenceIds);
+    assert.strictEqual(many.state, 'rows');
+  }],
+  ['a family row, a classifier row and a cargo row are read as the axis writes them (derived rows: no live run has them)', (m) => {
+    const rowOf = (featureType, qualifiers, extra = {}) => ({
+      evidence_id: `e-${featureType}`, locus_tag: 'G', annotator: 'a', tool: 't', tool_version: '1', method: 'm', feature_type: featureType, feature_id: 'f', level_hint: 'E3', evidence_class: 'sequence_model_match', qualifiers, ...extra,
+    });
+    const list = [
+      rowOf('virulence_family', { family_class: 'effector_specific' }),
+      rowOf('virulence_family', { family_class: 'context_only' }, { evidence_id: 'e-ctx', level_hint: 'E5' }),
+      rowOf('effector_prediction', { polarity: 'positive', track: 'plant', correlated_with: ['sscp_features'] }, { evidence_id: 'e-pos', level_hint: 'E4' }),
+      rowOf('virulence_prediction', { polarity: 'none' }, { evidence_id: 'e-none', level_hint: 'E5' }),
+      rowOf('starship_cargo_position', { element_id: 'SSB1' }, { evidence_id: 'e-cargo', level_hint: 'E5' }),
+      rowOf('effector_prediction', {}, { evidence_id: 'e-bare', level_hint: 'E4' }),
+      rowOf('phi_hit', { phenotype: 'reduced virulence' }, { evidence_id: 'e-phi-bare', level_hint: 'E3' }),
+      rowOf('phi_hit', { polarity: 'none', phenotype: 'lethal' }, { evidence_id: 'e-phi-none', level_hint: 'E4' }),
+    ];
+    const rows = Object.fromEntries(list.map((row) => [row.evidence_id, row]));
+    const view = m.geneEvidenceFromResponse({ bgc_id: 'B', gene_rows: { G: rows } }, 'B');
+    const facts = m.virulenceRowsOf(m.geneEvidenceOf(view, 'G', Object.values(rows).map((r) => r.evidence_id)).shown);
+    const byId = Object.fromEntries(facts.map((f) => [f.evidenceId, f]));
+    assert.strictEqual(byId['e-virulence_family'].polarityWords, 'Supports (effector-specific family)');
+    assert.strictEqual(byId['e-ctx'].polarityWords, 'Context only (no claim)');
+    assert.strictEqual(byId['e-pos'].polarityWords, 'Prediction: positive call');
+    assert.strictEqual(byId['e-none'].polarityWords, 'Prediction: not a positive call');
+    assert.strictEqual(byId['e-cargo'].polarityWords, 'Position only');
+    assert.strictEqual(byId['e-bare'].polarityWords, 'No claim (polarity not recorded)', 'a row with no polarity makes no claim: nothing is inferred');
+    assert.strictEqual(byId['e-phi-bare'].polarityWords, 'No claim (polarity not recorded)', 'a PHI-base hit with no polarity makes no claim either');
+    assert.strictEqual(byId['e-phi-none'].polarityWords, 'No claim (not a virulence phenotype)');
+    assert.strictEqual(byId['e-phi-none'].against, false);
+    assert.strictEqual(byId['e-pos'].kind, 'classifier');
+    assert.ok(facts.every((f) => f.against === false));
+    assert.strictEqual(facts.length, 8);
+  }],
+  ['the run\'s record: the host context is a value; why a tool was not requested is the report\'s reason, unchanged, in the tooltip lines; the two tracks are stated once', (m) => {
+    const run = m.virulenceRun(virMetadata('SYN_AFUM'));
+    assert.strictEqual(run.state, 'recorded');
+    assert.strictEqual(run.assessed, true);
+    assert.strictEqual(run.hostContext, 'both');
+    assert.strictEqual(run.hostWords, 'Both plant and animal hosts');
+    const recorded = VIRULENCE_FIXTURE.samples.SYN_AFUM.metadata.reconciliation.virulence;
+    const reason = recorded.not_run.find((entry) => entry.annotator === 'virulence_families').reasons[0];
+    assert.ok(run.titleLines.includes(`virulence_families: Not requested — ${reason}`), 'the recorded reason, verbatim, after the lead');
+    assert.ok(!run.titleLines.some((line) => line.startsWith('effector_predict')), 'an annotator not in the run has no recorded reason: no line');
+    const silent = virMetadata('SYN_AFUM');
+    silent.reconciliation.virulence.not_run.push({ annotator: 'funvfpred', state: 'not_requested', reasons: [] });
+    assert.ok(!m.virulenceRun(silent).titleLines.some((line) => line.startsWith('funvfpred')), 'a tool the report records no reason for is not given one');
+    assert.ok(run.titleLines.includes(recorded.release_gate.note), 'a closed release gate is said with the report\'s own note');
+    assert.strictEqual(run.titleLines.at(-1), m.VIRULENCE_TWO_TRACK_WORDS);
+    assert.match(m.VIRULENCE_TWO_TRACK_WORDS, /No validated host-matched effector predictor exists for human or animal-pathogenic fungi/);
+    assert.deepStrictEqual(run.counts, [{ key: 'candidate', word: 'candidate', genes: 10 }]);
+    assert.strictEqual(m.virulenceCountWords(run), '10 candidate genes');
+    assert.strictEqual(run.effectorCandidates, 0);
+    // an undeclared host and a different run (DERIVED: the launcher's default, and the gated tools named by their reasons)
+    const undeclared = virMetadata('SYN_AFUM');
+    const rec = undeclared.reconciliation.virulence;
+    rec.host_context = 'unknown';
+    rec.not_run.push({ annotator: 'effector_predict', state: 'not_requested', reasons: ['host context undeclared (funsuite bgc-annotate --host-context {plant,animal,both,unknown})'] });
+    rec.by_association = { supported: 1, candidate: 1, tested_negative: 2, none: 5, not_assessed: 0 };
+    rec.effector_candidates = 2;
+    const unknown = m.virulenceRun(undeclared);
+    assert.strictEqual(unknown.hostContext, 'unknown');
+    assert.strictEqual(unknown.hostWords, 'Not declared (default)');
+    assert.ok(unknown.titleLines.includes('effector_predict: Not requested — host context undeclared (funsuite bgc-annotate --host-context {plant,animal,both,unknown})'));
+    assert.strictEqual(m.virulenceCountWords(unknown), '1 supported gene, 1 candidate gene, 2 tested negative genes');
+    assert.strictEqual(unknown.effectorCandidates, 2);
+  }],
+  ['the run\'s record edge cases: a host this build does not know is printed as recorded, a run with no annotator is not assessed, a closed tool is not listed, an open gate is not said, no claim is no counts', (m) => {
+    const base = () => virMetadata('SYN_AFUM');
+    const withRecord = (patch) => {
+      const metadata = base();
+      Object.assign(metadata.reconciliation.virulence, patch);
+      return metadata;
+    };
+    assert.strictEqual(m.virulenceRun(withRecord({ host_context: 'marine' })).hostWords, 'marine');
+    assert.strictEqual(m.virulenceRun(withRecord({ status: 'not_assessed' })).assessed, false);
+    assert.deepStrictEqual(m.virulenceRun(withRecord({ host_context: null })), { state: 'not_in_dataset' }, 'a record with no host context is not the record');
+    const open = m.virulenceRun(withRecord({ release_gate: { ...base().reconciliation.virulence.release_gate, open: true } }));
+    assert.ok(!open.titleLines.some((line) => line.includes('release gate') || line.includes('supported')), 'an open gate has nothing to say');
+    const failed = withRecord({ not_run: [{ annotator: 'phibase', state: 'failed', reasons: ['diamond exited 1'] }] });
+    assert.ok(!m.virulenceRun(failed).titleLines.some((line) => line.includes('diamond exited 1')), 'a failed annotator is the failure line of the tab, not a tooltip');
+    const none = m.virulenceRun(withRecord({ by_association: { supported: 0, candidate: 0, tested_negative: 0, none: 13, not_assessed: 0 } }));
+    assert.deepStrictEqual(none.counts, []);
+    assert.strictEqual(m.virulenceCountWords(none), null);
+    assert.strictEqual(m.virulenceCountWords({ state: 'not_in_dataset' }), null);
+    assert.strictEqual(m.virulenceCountWords(m.virulenceRun(withRecord({ by_association: { tested_negative: 1 } }))), '1 tested negative gene');
+  }],
+  ['the axis is beside the role: a block moves no role, class, level or role shown, and the page words never say the forbidden things', (m) => {
+    const bgc = virBgc('SYN_AFUM', 'BGC_B');
+    let genes = 0;
+    for (const gene of bgc.genes) {
+      const stripped = clone(bgc);
+      geneRaw(stripped, gene.locus_tag).annotation.virulence = null;
+      const a = m.geneAnnotation(gene, bgc);
+      const b = m.geneAnnotation(geneRaw(stripped, gene.locus_tag), stripped);
+      assert.strictEqual(a.state, 'annotated');
+      for (const key of ['role', 'roleWord', 'level', 'classId', 'classWord', 'reactionClass', 'ec', 'summary', 'evidenceIds']) assert.deepStrictEqual(a.gene[key], b.gene[key], `${gene.locus_tag}: ${key}`);
+      assert.deepStrictEqual(geneColour.geneRole(gene, bgc), geneColour.geneRole(geneRaw(stripped, gene.locus_tag), stripped), `${gene.locus_tag}: the role shown`);
+      genes += 1;
+    }
+    assert.ok(genes >= 4);
+    // the same on REAL annotated genes with roles and levels of their own (Af293, the T281 fixture): each gets a derived candidate block, then each is compared with itself without it
+    const real = bgcOf('BGC_005_NC_007199.1');
+    let roles = new Set();
+    for (const gene of real.genes) {
+      const view = m.geneAnnotation(gene, real);
+      if (view.state !== 'annotated') continue;
+      const withBlock = clone(real);
+      geneRaw(withBlock, gene.locus_tag).annotation.virulence = { ...clone(VIRULENCE_FIXTURE.samples.SYN_AFUM.bgcs[0].genes[1].annotation.virulence), association: 'candidate', association_level: 'E4' };
+      const after = m.geneAnnotation(geneRaw(withBlock, gene.locus_tag), withBlock);
+      for (const key of ['role', 'roleWord', 'level', 'levelName', 'classId', 'reactionClass', 'ec', 'summary']) assert.deepStrictEqual(after.gene[key], view.gene[key], `${gene.locus_tag}: ${key}`);
+      assert.deepStrictEqual(geneColour.geneRole(geneRaw(withBlock, gene.locus_tag), withBlock), geneColour.geneRole(gene, real), `${gene.locus_tag}: the role shown`);
+      assert.strictEqual(m.geneVirulence(after.gene).state, 'block');
+      roles.add(view.gene.role);
+    }
+    assert.ok(roles.size >= 3, `genes of ${roles.size} roles`);
+    // the strings the module writes, and the strings of the real blocks, hold none of the phrasings T685 forbids
+    const generated = stringsOf(Object.fromEntries(Object.entries(m).filter(([, value]) => typeof value !== 'function')));
+    generated.push(...stringsOf(VIRULENCE_FIXTURE.samples['SSB000003.1'].bgcs));
+    generated.push(...generated.map((text) => text.toLowerCase()));
+    assert.ok(generated.length > 100);
+    for (const text of generated) for (const phrase of FORBIDDEN_PHRASES) assert.ok(!text.toLowerCase().includes(phrase), `"${phrase}" in "${text.slice(0, 60)}"`);
+    for (const key of ['cargo', 'starshipCargo']) {
+      const view = m.bgcAnnotation(virBgc('SSB000003.1', SSB_ID)).summary;
+      assert.ok(!JSON.stringify(view[key] ?? {}).toLowerCase().includes('effector'), 'a Starship position never mentions an effector');
+    }
+  }],
+];
+
+const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...VIRULENCE];
 
 /** The checks a module fails, by name (an empty list for a module that keeps every rule). */
 function battery(m) {
@@ -1503,6 +1901,10 @@ describe('A cluster in one cell and the sample in one card, in the step page\'s 
 
 describe('Where a protein goes: the localization call, the partial-sequence flag and the classical-secretion class are read in the producer\'s words (T505)', () => {
   for (const [name, check] of LOCALIZATION) it(name, () => check(record));
+});
+
+describe('The virulence axis of a gene and the Starship position of a cluster are read in the card\'s words, from the records alone (T687; the T686 contract)', () => {
+  for (const [name, check] of VIRULENCE) it(name, () => check(record));
 });
 
 describe('Each role has a fill whose ink holds 4.5:1, and the colour never stands alone (T281)', () => {
@@ -1555,13 +1957,14 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
   const steps = pathToFileURL(path.join(here, '..', 'utils', 'steps.ts')).href;
   const geneProductWords = pathToFileURL(path.join(here, '..', 'utils', 'geneProduct.ts')).href;
   const syntenyPairsModule = pathToFileURL(path.join(here, '..', 'utils', 'syntenyPairs.ts')).href;
+  const hostContextModule = pathToFileURL(path.join(here, '..', 'utils', 'hostContext.ts')).href;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-annotation-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
   let n = 0;
   const load = async (from, to) => {
     assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/annotationRecord.ts no longer has this shape)`);
     const file = path.join(dir, `mutant-${n++}.ts`);
-    fs.writeFileSync(file, source.replace(from, to).replace("from './steps.ts'", `from '${steps}'`).replace("from './geneProduct.ts'", `from '${geneProductWords}'`).replace("from './syntenyPairs.ts'", `from '${syntenyPairsModule}'`));
+    fs.writeFileSync(file, source.replace(from, to).replace("from './steps.ts'", `from '${steps}'`).replace("from './geneProduct.ts'", `from '${geneProductWords}'`).replace("from './syntenyPairs.ts'", `from '${syntenyPairsModule}'`).replace("from './hostContext.ts'", `from '${hostContextModule}'`));
     return import(pathToFileURL(file).href);
   };
 
@@ -1732,6 +2135,52 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['a product label moves a gene summary', 'summary: text(raw.summary) ?? \'\',', "summary: (text(raw.summary) ?? '') + (text(raw.product) ?? ''),"],
     ['the reason an E1 gene has no reaction class is lost (T468)', 'functionWithheld: text(raw.function_withheld),', 'functionWithheld: null,'],
     ['the reason an E1 gene has no reaction class is read from the reaction class (T468)', 'functionWithheld: text(raw.function_withheld),', 'functionWithheld: text(raw.reaction_class) === null ? "no reaction class" : null,'],
+    // T687: the virulence axis and the Starship position
+    ['a candidate is worded as supported', "candidate: 'Virulence candidate (prediction only)',", "candidate: 'Virulence-associated (curated or family evidence)',"],
+    ['a tested negative is worded as no evidence', "tested_negative: 'Tested, no virulence phenotype',\n  none:", "tested_negative: 'No virulence evidence',\n  none:"],
+    ['the supported words are reworded', "supported: 'Virulence-associated (curated or family evidence)',", "supported: 'Virulence factor',"],
+    ['not assessed is worded as none', "export const VIRULENCE_NOT_ASSESSED_WORDS = 'Not assessed';", "export const VIRULENCE_NOT_ASSESSED_WORDS = 'No virulence evidence';"],
+    ['a gene with no block is read as assessed with nothing', 'virulenceBlockRecord(raw: unknown): VirulenceBlockRecord | null {\n  if (!isObject(raw)) return null;', 'virulenceBlockRecord(raw: unknown): VirulenceBlockRecord | null {\n  if (!isObject(raw)) raw = {};'],
+    ['a value of the axis this build does not know is mapped to none', ": record.association === null ? VIRULENCE_NOT_ASSESSED_WORDS : record.association,", ': record.association === null ? VIRULENCE_NOT_ASSESSED_WORDS : VIRULENCE_ASSOCIATION_WORDS.none,'],
+    ['not assessed is worded as none in the block', ": record.association === null ? VIRULENCE_NOT_ASSESSED_WORDS : record.association,", ': VIRULENCE_ASSOCIATION_WORDS.none,'],
+    ['a none association makes a statement', "const claims = association === 'supported' || association === 'candidate' || association === 'tested_negative';", "const claims = association !== null;"],
+    ['a tested negative is not a statement', "const claims = association === 'supported' || association === 'candidate' || association === 'tested_negative';", "const claims = association === 'supported' || association === 'candidate';"],
+    ['the effector chip is drawn on the animal track', "const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');", 'const effectorChip = record.effectorCandidate === true;'],
+    ['the effector chip is drawn when the producer recorded nothing', "const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');", "const effectorChip = record.effectorCandidate !== false && (track === 'plant' || track === 'both');"],
+    ['the effector chip is drawn for a plant gene whatever the producer said', "const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');", "const effectorChip = track === 'plant' || track === 'both';"],
+    ['a gene with only the chip is left out of the column', 'return { state: \'block\', inCell: claims || effectorChip, block };', "return { state: 'block', inCell: claims, block };"],
+    ['a gene with no claim is in the cell', 'return { state: \'block\', inCell: claims || effectorChip, block };', "return { state: 'block', inCell: true, block };"],
+    ['a level is shown for a tested negative', "const level = association === 'supported' || association === 'candidate' ? record.associationLevel : null;", 'const level = record.associationLevel;'],
+    ['a tested negative loses its evidence-against words', "againstWords: association === 'tested_negative' ? (reference === null ? 'Evidence against: the reference is not recorded.' : `Evidence against: ${reference}`) : null,", 'againstWords: null,'],
+    ['a tested negative without a reference is given one', "(reference === null ? 'Evidence against: the reference is not recorded.' : `Evidence against: ${reference}`)", "(reference === null ? 'Evidence against: Magnaporthe oryzae.' : `Evidence against: ${reference}`)"],
+    ['the PubMed id is dropped from a reference', "return pubmed === null ? head : head === '' ? `PubMed ${pubmed}` : `${head}, PubMed ${pubmed}`;", 'return head;'],
+    ['the species is dropped from a reference', "species === null ? null : `in ${species}`", 'null'],
+    ['a tested negative beside a positive row is not said', "alsoTestedNegative: association !== 'tested_negative' && record.conflictsWithTestedNegative === true,", 'alsoTestedNegative: false,'],
+    ['a gene without a position is given one', 'cargo: record.cargoElementId === null ? null :', "cargo: record.cargoElementId === null ? { element: 'x', family: null, words: 'Starship element x', assembly: null } :"],
+    ['a Starship element is named without its family', "`Starship element ${element}${family === null ? '' : ` (${family})`}`", '`Starship element ${element}`'],
+    ['a partial containment is called wholly within', "STARSHIP_CONTAINMENT_WORDS.partial}, ${Math.round(fraction * 100)} %`", "STARSHIP_CONTAINMENT_WORDS.contained}`"],
+    ['a partial containment drops its fraction', "STARSHIP_CONTAINMENT_WORDS.partial}, ${Math.round(fraction * 100)} %`", 'STARSHIP_CONTAINMENT_WORDS.partial}`'],
+    ['a fraction nobody recorded is invented', ": STARSHIP_CONTAINMENT_WORDS.partial\n        : containment;", ": `${STARSHIP_CONTAINMENT_WORDS.partial}, 0 %`\n        : containment;"],
+    ['a containment this build does not know is called wholly within', ": STARSHIP_CONTAINMENT_WORDS.partial\n        : containment;", ': STARSHIP_CONTAINMENT_WORDS.partial\n        : STARSHIP_CONTAINMENT_WORDS.contained;'],
+    ['a position with no element is drawn', "if (element === null || containment === null) return { state: 'not_recorded' };", ''],
+    ['a Starship position says how the cluster got there', "words: `Lies within ${starshipElementWords(element, family)}, ${containmentWords}.`,", "words: `Lies within ${starshipElementWords(element, family)}, ${containmentWords}: acquired by horizontal transfer.`,"],
+    ['a summary with no position is not cargo', 'function starshipCargoView(raw: unknown): StarshipCargoView {\n  if (!isObject(raw)) return { state: \'not_recorded\' };', "function starshipCargoView(raw: unknown): StarshipCargoView {\n  if (!isObject(raw)) raw = { element: 'none', containment: 'none' };"],
+    ['a tested-negative row is left out of the rows', ".filter((fact): fact is VirulenceRowFacts => fact !== null);", '.filter((fact): fact is VirulenceRowFacts => fact !== null && !fact.against);'],
+    ['the rows that are evidence against come first', "const rank = (fact: VirulenceRowFacts) => (fact.against ? 1 : fact.polarityWords.startsWith('Supports') || fact.polarity === 'positive' ? 0 : 2);", "const rank = (fact: VirulenceRowFacts) => (fact.against ? 0 : 1);"],
+    ['a row with no polarity is a positive claim', "polarity === 'positive' ? words.positive : polarity === 'negative' ? words.negative : polarity === 'none' ? words.none : words.notRecorded;", "polarity === 'negative' ? words.negative : polarity === 'none' ? words.none : words.positive;"],
+    ['a negative row is not evidence against', "against: kind === 'curated_reference' && polarity === 'negative',", 'against: false,'],
+    ['a context-only family is a claim', "familyClass === 'effector_specific' || familyClass === 'virulence_associated' || familyClass === 'context_only' ? words[familyClass] : words.notRecorded;", "familyClass === 'effector_specific' || familyClass === 'virulence_associated' || familyClass === 'context_only' ? words.effector_specific : words.notRecorded;"],
+    ['the host context is guessed when the record has none', "const host = text(record.host_context);\n  if (host === null) return { state: 'not_in_dataset' };", "const host = text(record.host_context) ?? 'unknown';"],
+    ['the host context is worded otherwise than the launcher', "hostWords: known === null ? host : HOST_CONTEXT_WORDS[known],", "hostWords: host,"],
+    ['the reason a tool was not requested is invented', "titleLines.push(`${annotator}: ${VIRULENCE_NOT_REQUESTED_LEAD}${reasons.join('; ')}`);", "titleLines.push(`${annotator}: ${VIRULENCE_NOT_REQUESTED_LEAD}host context undeclared`);"],
+    ['a tool the report records no reason for gets one', "if (annotator !== null && reasons.length > 0) titleLines", "if (annotator !== null) titleLines"],
+    ['a failed annotator is called not requested', "if (!isObject(entry) || entry.state !== 'not_requested') continue;", "if (!isObject(entry) || entry.state === 'ran') continue;"],
+    ['the two tracks are not stated', 'titleLines.push(VIRULENCE_TWO_TRACK_WORDS);', ''],
+    ['an open release gate is said closed', "if (gate !== undefined && gate.open === false && text(gate.note) !== null)", "if (gate !== undefined && text(gate.note) !== null)"],
+    ['the counts include genes with nothing', ".filter((entry) => entry.genes > 0);\n  return {\n    state: 'recorded',\n    assessed", ".filter((entry) => entry.genes >= 0);\n  return {\n    state: 'recorded',\n    assessed"],
+    ['a run with no annotator is called assessed', "assessed: record.status === 'assessed',", 'assessed: true,'],
+    ['a virulence block moves the role shown', "const role = text(raw.role) ?? '';\n  const level = text(raw.level) ?? '';", "const role = (virulenceBlockRecord(raw.virulence)?.association === 'candidate' ? 'unknown' : text(raw.role)) ?? '';\n  const level = text(raw.level) ?? '';"],
+    ['a virulence block moves the level', "const role = text(raw.role) ?? '';\n  const level = text(raw.level) ?? '';", "const role = text(raw.role) ?? '';\n  const level = virulenceBlockRecord(raw.virulence)?.association === 'candidate' ? 'E5' : text(raw.level) ?? '';"],
   ];
   for (const [name, from, to] of MUTANTS) {
     it(`fails when ${name}`, async () => {
