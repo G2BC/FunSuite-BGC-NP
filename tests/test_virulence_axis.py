@@ -9,7 +9,9 @@ end-to-end cases and the trimmed real report of *A. fumigatus* Af293 chromosome 
 from __future__ import annotations
 
 import csv
+import functools
 import json
+import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -51,7 +53,25 @@ from test_annotation_secretion import SECRETION_RUNS, deeploc, resources as secr
 from test_annotation_virulence_families import stand_in  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-POLICIES = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")
+SHIPPED_POLICIES = (RESOURCES / rc.POLICIES_FILE).read_text(encoding="utf-8")
+
+
+def unmeasured(text: str) -> str:
+    """The shipped policies with T688's measurements and classifier constant taken out: the state T686 built (nothing is measured, the gate is closed, no classifier can rise). The tests of the
+    rule build on it, so that they test the rule and not the numbers T688 measured; ``TestTheShippedGate`` tests those."""
+    text, n = re.subn(r'      measurements:\n(?:        "\d": [^\n]*\n)+', "      measurements: {}\n", text)
+    assert n == 1, "T688's measurements are not where the test expects them"
+    text, n = re.subn(r"      effector_prediction:\n        plant: \{[^\n]*\}\n        animal: null\n", "      effector_prediction: {plant: null, animal: null}\n", text)
+    assert n == 1, "T688's classifier constant is not where the test expects it"
+    return text
+
+
+POLICIES = unmeasured(SHIPPED_POLICIES)
+
+
+@functools.cache
+def unmeasured_resources() -> rc.Resources:
+    return resources_with(policies=POLICIES)
 FORBIDDEN = ("horizontally transferred", "acquired by horizontal transfer", "effector cargo")
 RUNS = [*ALL_DONE, done("phibase"), done("virulence_families")]
 CLASSIFIER_RUNS = [*RUNS, done("effector_predict"), done("funvfpred")]
@@ -132,7 +152,7 @@ def axis_run(rows: list[AnnotationEvidence], *, runs=None, host: str = "unknown"
         bgc_rows or {},
         RUNS if runs is None else runs,
         bgc_searchers={"antismash_harvest", "context_ingest"},
-        res=res,
+        res=res if res is not None else unmeasured_resources(),
         host_context=host,
     )
 
@@ -165,7 +185,8 @@ def block(result, tag: str = "G1") -> VirulenceAnnotation:
 
 class TestThePolicy:
     def test_p19_is_data_with_the_gate_closed_and_no_classifier_constant(self):
-        res = rc.load_resources()
+        """T686's state, which the tests of the rule build on (T688's numbers are removed from the shipped policies: ``unmeasured``)."""
+        res = unmeasured_resources()
         rule = res.virulence
         assert rule is not None and rule.rule_version == "1" and rule.method == "funsuite-heuristic:virulence-axis"
         assert res.policy("P19")["rule"] and set(res.policies["policies"]) == {f"P{n}" for n in range(1, 20)}
@@ -176,6 +197,13 @@ class TestThePolicy:
         assert rule.gate.missing_for_classifier("effector_prediction") == ("1", "2") and rule.gate.missing_for_classifier("virulence_prediction") == ("1", "3")
         assert rule.gate.missing_for_secretion_lowering() == ("4",)
         assert all(c is None for by_track in rule.calibration.values() for c in by_track.values()) and set(rule.calibration) == {"effector_prediction", "virulence_prediction"}
+
+    def test_the_shipped_policies_record_t688s_measurements_1_and_2(self):
+        rule = rc.load_resources().virulence
+        assert sorted(rule.gate.measurements) == ["1", "2"] and rule.gate.missing_for_supported("plant") == ()
+        assert rule.gate.missing_for_supported("animal") == ("3",) and rule.gate.missing_for_supported("both") == rule.gate.missing_for_supported("unknown") == ("3",)
+        assert rule.gate.missing_for_classifier("effector_prediction") == () and rule.gate.missing_for_classifier("virulence_prediction") == ("3",)
+        assert rule.gate.missing_for_secretion_lowering() == ("4",)
 
     def test_the_axis_reads_the_secretion_gate_t681_wrote_and_does_not_type_it_again(self):
         res = rc.load_resources()
@@ -236,7 +264,7 @@ class TestTheAssociation:
         assert found.predicted_virulence_role == "CFEM domain" and found.conflicts_with_tested_negative is False
         assert len(found.evidence_ids) == 2
 
-    def test_with_the_gate_closed_as_shipped_the_same_gene_is_a_candidate_that_says_why(self):
+    def test_with_the_gate_closed_the_same_gene_is_a_candidate_that_says_why(self):
         found = block(axis_run([phi(), family()]))
         assert (found.association, found.association_level, found.evidence_kinds) == ("candidate", "E3", ["curated_reference", "family"])
         assert "release gate" in found.association_withheld and "T688" in found.association_withheld and "unknown host track" in found.association_withheld
@@ -317,7 +345,8 @@ class TestTheSecretionGate:
         plain = block(axis_run([toxa], host="plant"))  # no SignalP: the secretion class is not assessed, never "not secreted"
         assert (plain.association_level, plain.level_raised_by_secretion, plain.evidence_kinds) == ("E3", None, ["family"])
         not_secreted = block(axis_run([deeploc("G1", "Cytoplasm"), toxa], runs=[*SECRETION_RUNS, done("phibase"), done("virulence_families")], host="plant", res=secretion_resources()))
-        assert (not_secreted.association, not_secreted.association_level, not_secreted.evidence_kinds) == ("candidate", "E3", ["family"])
+        # this run uses the shipped resources, whose release gate is open on the plant track since T688 (measurements 1 and 2): the family is supported
+        assert (not_secreted.association, not_secreted.association_level, not_secreted.evidence_kinds) == ("supported", "E3", ["family"])
 
     def test_a_signal_peptide_only_one_of_two_tools_finds_raises_nothing(self):
         # the class the gate does not raise for is read from the gate's data: targetp_only is no `classical`

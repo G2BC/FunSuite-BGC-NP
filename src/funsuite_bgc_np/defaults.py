@@ -254,19 +254,61 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Upstream's multi-label rule for the substrate head (script/predict.py, the paper's supplement: "softmax >= 0.034 with an argmax
         # fallback"): a substrate is listed when its probability under softmax(-distance) is at least this value, the top one otherwise.
         "contp_substrate_min_probability": 0.034,
-        # The PHI-base annotator (T679, board decision 79; spec docs/bgc_annotate.md §32): the floors of a `phi_hit` row's level hint, STARTING AT T270's
-        # `ref_hit` values and PROVISIONAL until T688 measures them separately for the plant and animal tracks and for within- and cross-genus transfer.
-        # E2 needs a strong phenotype (loss of pathogenicity, effector) in a pathogen of the genome's genus at `e2_min_identity` with both coverages >=
-        # `e2_min_coverage` (T270's E1 floors); E3 is every other claim at `e3_min_identity` (T270's E3 floor) with both coverages >= `e3_min_coverage` (the
-        # search's own --query-cover/--subject-cover 0.50, so a lower value changes nothing) and a bit score >= `min_bitscore` (0: T270 has no bit score floor);
-        # E4 is below them. No row is E1 at first release. These decide only how DIAMOND's kept tables are read (the reading key), so a new value re-reads the
-        # cached chunks and runs no search.
+        # The PHI-base annotator (T679, board decision 79; spec docs/bgc_annotate.md §32): the floors of a `phi_hit` row's level hint, MEASURED by T688 (measurement 1,
+        # 2026-11-05, resources/virulence/phibase_transfer_calibration.json, tests/benchmark/virulence_calibration.py m1; spec §32.13) and kept equal to that record by
+        # tests/test_virulence_calibration.py. By host track (plant, animal), phenotype class of the reference (`strong`: loss of pathogenicity or an effector phenotype;
+        # `weak`: reduced or increased virulence; `negative`: the tested negative, evidence against) and relation of the reference's pathogen to the genome's (`same_genus`,
+        # `other_genus` of Pezizomycotina, `outside_pezizomycotina`, and `near_identical`: a hit at >= 0.95 identity to another record, which the hold-out of the measurement
+        # keeps out of the first three). `e2` / `e3` are the floors of the level (identity, the smaller of the two coverages, bit score); `None` means the measurement found
+        # no floor at which the level is reliable (a lower 95 % bound of the precision of 0.85 for E2, 0.75 for E3 and above the prevalence of the track's gold set), so the
+        # level is never reached there and the hit is E4: all of the animal track and every tested negative. Coverage 0.50 and no bit score floor are the search's own
+        # (`--query-cover 50 --subject-cover 50`): measured and not adopted (for 6 of the 8 strata with an E3 floor no coverage or bit score floor adds 0.03 to the lower bound; the other two,
+        # plant strong x outside Pezizomycotina and plant weak x another genus, gain 0.03 and 0.04 and are in the record's `tightening_at_e3`). No row is E1 at first release.
+        # These decide only how DIAMOND's kept tables are read (the reading key), so a new value re-reads the cached chunks and runs no search.
         "phibase": {
-            "e2_min_identity": 0.50,
-            "e2_min_coverage": 0.80,
-            "e3_min_identity": 0.30,
-            "e3_min_coverage": 0.50,
-            "min_bitscore": 0.0,
+            "measurement": {"id": "1", "measured_on": "2026-11-05", "record": "resources/virulence/phibase_transfer_calibration.json"},
+            "floors": {
+                "plant": {
+                    "strong": {
+                        "same_genus": {"e2": None, "e3": {"identity": 0.30, "coverage": 0.50, "bitscore": 0.0}},
+                        "other_genus": {"e2": None, "e3": {"identity": 0.30, "coverage": 0.50, "bitscore": 0.0}},
+                        "outside_pezizomycotina": {"e2": {"identity": 0.65, "coverage": 0.50, "bitscore": 0.0}, "e3": {"identity": 0.30, "coverage": 0.50, "bitscore": 0.0}},
+                        "near_identical": {"e2": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}, "e3": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}},
+                    },
+                    "weak": {
+                        "same_genus": {"e2": None, "e3": {"identity": 0.55, "coverage": 0.50, "bitscore": 0.0}},
+                        "other_genus": {"e2": None, "e3": {"identity": 0.35, "coverage": 0.50, "bitscore": 0.0}},
+                        "outside_pezizomycotina": {"e2": {"identity": 0.70, "coverage": 0.50, "bitscore": 0.0}, "e3": {"identity": 0.60, "coverage": 0.50, "bitscore": 0.0}},
+                        "near_identical": {"e2": None, "e3": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}},
+                    },
+                    "negative": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": None},
+                    },
+                },
+                "animal": {
+                    "strong": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": None},
+                    },
+                    "weak": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": None},
+                    },
+                    "negative": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": None},
+                    },
+                },
+            },
         },
         # KO support (T493, decisions 58 and 59, spec §6.2 P4 and §27.9): an eggNOG-mapper KEGG ortholog is supported by a KofamScan row of
         # the same KO whose score is at least this fraction of the KO's own threshold (an assigned row is at 1.0 or more; the R. edulis

@@ -2944,6 +2944,8 @@ class _SideBySide:
 
 
 def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_the_dataset(worker, monkeypatch):
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
     import sys
 
     running: list[list[str]] = []
@@ -3070,7 +3072,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
             "hitec_min_probability": 0.4,  # T471
-            "phibase": {"e2_min_identity": 0.50, "e2_min_coverage": 0.80, "e3_min_identity": 0.30, "e3_min_coverage": 0.50, "min_bitscore": 0.0},  # T679
+            "phibase": TOOL_DEFAULTS["bgc_annotate"]["phibase"],  # T679, T688 (the measured floors)
             "contp_max_distance": 0.55,  # T540
             "contp_substrate_min_probability": 0.034,
             "ko_support_min_score_ratio": 0.5,  # T493
@@ -3556,6 +3558,8 @@ def test_a_job_that_asks_for_cupp_runs_the_opt_in_annotator_and_records_what_it_
 
 
 def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus(tmp_path):
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
     record = _parameters(cpus=3)["bgc_annotate"]
     assert {key: record[key] for key in record if key not in ("interproscan", "smips", "eggnog_mapper", "kofamscan", "dbcan", "cupp", "ec_predictor_hitec", "contp", "phibase", "effector_predict", "curated_match", "merops", "tcdb", "p450")} == {
         "annotators": [
@@ -3607,7 +3611,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
             "p450_project_group_identities": [0.40, 0.55],
             "p450_project_group_min_coverage": 0.80,
             "hitec_min_probability": 0.4,  # T471
-            "phibase": {"e2_min_identity": 0.50, "e2_min_coverage": 0.80, "e3_min_identity": 0.30, "e3_min_coverage": 0.50, "min_bitscore": 0.0},  # T679
+            "phibase": TOOL_DEFAULTS["bgc_annotate"]["phibase"],  # T679, T688 (the measured floors)
             "contp_max_distance": 0.55,  # T540
             "contp_substrate_min_probability": 0.034,
             "ko_support_min_score_ratio": 0.5,  # T493
