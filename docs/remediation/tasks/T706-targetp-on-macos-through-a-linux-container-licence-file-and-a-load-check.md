@@ -17,7 +17,7 @@ sha256 `56b55f501614d12f77acfbeb3d5c4d0e502be9a7e0c916d009f809bd07caee8c`; the l
   answered. T681's reader parses both outputs.
 - **Darwin build:** x86_64 only (Rosetta 2 on Apple silicon), unsigned. Extracted from the quarantined download, Gatekeeper kills it
   (exit 137). Copied by T668's `install_package` (no quarantine), it still cannot load: `dyld: segment '__DWARF' filesize exceeds vmsize`
-  (exit 134), on this Mac's macOS (Darwin 27.2). DTU's licence forbids modifying the program, so it is not patched or re-signed.
+  (exit 134), on this Mac's macOS 27.2 (build 26B123), also when the user allowed it to run and also under `arch -x86_64`. The cause, read with `otool -l`: the binary (dated 2019-09-24, `LC_BUILD_VERSION` minos 10.14) carries a `__DWARF` debug-info segment with `vmsize 0` and `filesize 2,450,701` bytes, a layout the loaders of 2019 accepted and the current one refuses. DTU's licence forbids modifying the program, so it is not patched, stripped or re-signed; a rebuilt Darwin binary can only come from DTU (the readme's technical contact).
 - **The licence file is not recorded:** TargetP's archive holds none; DTU emails it apart. With `only_inner` (T681), `install_package`
   copies `targetp-2.0/` only and ignores a `targetp-2.0_license.txt` placed beside it, so the manifest says "no licence file".
 
