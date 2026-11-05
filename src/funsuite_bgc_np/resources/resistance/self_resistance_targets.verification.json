@@ -1,0 +1,525 @@
+{
+ "checked_on": "2026-11-05",
+ "ec": {
+  "1.1.1.205": {
+   "accepted_name": "IMP dehydrogenase",
+   "status": "active"
+  },
+  "1.1.1.34": {
+   "accepted_name": "hydroxymethylglutaryl-CoA reductase (NADPH)",
+   "status": "active"
+  },
+  "1.14.14.154": {
+   "accepted_name": "sterol 14alpha-demethylase",
+   "status": "active"
+  },
+  "2.2.1.6": {
+   "accepted_name": "acetolactate synthase",
+   "status": "active"
+  },
+  "2.4.1.34": {
+   "accepted_name": "1,3-beta-glucan synthase",
+   "status": "active"
+  },
+  "3.4.11.18": {
+   "accepted_name": "methionyl aminopeptidase",
+   "status": "active"
+  },
+  "3.4.25.1": {
+   "accepted_name": "proteasome endopeptidase complex",
+   "status": "active"
+  },
+  "4.2.1.9": {
+   "accepted_name": "dihydroxy-acid dehydratase",
+   "status": "active"
+  },
+  "5.2.1.8": {
+   "accepted_name": "peptidylprolyl isomerase",
+   "status": "active"
+  },
+  "6.1.1.6": {
+   "accepted_name": "lysine--tRNA ligase",
+   "status": "active"
+  },
+  "7.1.2.2": {
+   "accepted_name": "H(+)-transporting two-sector ATPase",
+   "status": "active"
+  }
+ },
+ "interpro": {
+  "IPR001197": {
+   "name": "Large ribosomal subunit protein uL16, eukaryota/archaea",
+   "protein_matches": 6370,
+   "type": "family"
+  },
+  "IPR002313": {
+   "name": "Lysine-tRNA ligase, class II",
+   "protein_matches": 21789,
+   "type": "family"
+  },
+  "IPR002468": {
+   "name": "Peptidase M24A, methionine aminopeptidase, subfamily 2",
+   "protein_matches": 6427,
+   "type": "family"
+  },
+  "IPR003440": {
+   "name": "Glycosyl transferase 48 domain",
+   "protein_matches": 13326,
+   "type": "domain"
+  },
+  "IPR004404": {
+   "name": "Dihydroxy-acid dehydratase",
+   "protein_matches": 22430,
+   "type": "family"
+  },
+  "IPR004554": {
+   "name": "Hydroxymethylglutaryl-CoA reductase, eukaryotic/archaeal type",
+   "protein_matches": 7299,
+   "type": "family"
+  },
+  "IPR005722": {
+   "name": "ATP synthase, F1 complex, beta subunit",
+   "protein_matches": 25849,
+   "type": "family"
+  },
+  "IPR005990": {
+   "name": "Inosine-5'-monophosphate dehydrogenase",
+   "protein_matches": 33283,
+   "type": "family"
+  },
+  "IPR012846": {
+   "name": "Acetolactate synthase, large subunit, biosynthetic",
+   "protein_matches": 21925,
+   "type": "family"
+  },
+  "IPR023333": {
+   "name": "Proteasome B-type subunit",
+   "protein_matches": 48253,
+   "type": "family"
+  },
+  "IPR024936": {
+   "name": "Cyclophilin-type peptidyl-prolyl cis-trans isomerase",
+   "protein_matches": 37516,
+   "type": "family"
+  },
+  "IPR026899": {
+   "name": "1,3-beta-glucan synthase component FKS1-like, domain-1",
+   "protein_matches": 8695,
+   "type": "domain"
+  },
+  "IPR050529": {
+   "name": "Lanosterol 14-alpha demethylase-like",
+   "protein_matches": 12904,
+   "type": "family"
+  },
+  "PF02364": {
+   "integrated": "IPR003440",
+   "name": "1,3-beta-glucan synthase component",
+   "type": "family"
+  },
+  "PF14288": {
+   "integrated": "IPR026899",
+   "name": "1,3-beta-glucan synthase subunit FKS1, domain-1",
+   "type": "family"
+  }
+ },
+ "panel_sha256": "abf8aa4e30c105035be92c4af697a4b172b5184f8512ad9e3d6a707962aeacf3",
+ "panel_version": "1.0.0",
+ "references": {
+  "10.1002/aic.16324": {
+   "crossref": {
+    "title": "Identification of the pyranonigrin A biosynthetic gene cluster by genome mining in Penicillium thymicola IBT 5891",
+    "year": 2018
+   },
+   "doi": "10.1002/aic.16324",
+   "pmid": "31588145",
+   "pubmed": {
+    "doi": "10.1002/aic.16324",
+    "journal": "AIChE J",
+    "pmcid": "PMC6777573",
+    "title": "Identification of the Pyranonigrin A Biosynthetic Gene Cluster by Genome Mining in Penicillium thymicola IBT 5891.",
+    "year": 2018
+   },
+   "searched": "PubMed Central PMC6777573 (abstract and body)",
+   "terms": {
+    "IMPDH": true,
+    "not a self-resistant gene": true,
+    "pyranonigrin": true
+   },
+   "text_characters": 14996,
+   "text_source": "full_text"
+  },
+  "10.1002/anie.201509345": {
+   "crossref": {
+    "title": "Production of New Cladosporin Analogues by Reconstitution of the Polyketide Synthases Responsible for the Biosynthesis of this Antimalarial Agent",
+    "year": 2015
+   },
+   "doi": "10.1002/anie.201509345",
+   "pmid": "26783060",
+   "pubmed": {
+    "doi": "10.1002/anie.201509345",
+    "journal": "Angew Chem Int Ed Engl",
+    "pmcid": "PMC4906947",
+    "title": "Production of New Cladosporin Analogues by Reconstitution of the Polyketide Synthases Responsible for the Biosynthesis of this Antimalarial Agent.",
+    "year": 2016
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "Cladosporium cladosporioides": true,
+    "cladosporin": true,
+    "gene cluster": true,
+    "lysyl-tRNA synthetase resistance gene": true
+   },
+   "text_characters": 1202,
+   "text_source": "abstract"
+  },
+  "10.1021/acs.jafc.4c04244": {
+   "crossref": {
+    "title": "Discovery of a Hybrid Molecule with Phytotoxic Activity by Genome Mining, Heterologous Expression, and OSMAC Strategy",
+    "year": 2024
+   },
+   "doi": "10.1021/acs.jafc.4c04244",
+   "pmid": "39105744",
+   "pubmed": {
+    "doi": "10.1021/acs.jafc.4c04244",
+    "journal": "J Agric Food Chem",
+    "pmcid": null,
+    "title": "Discovery of a Hybrid Molecule with Phytotoxic Activity by Genome Mining, Heterologous Expression, and OSMAC Strategy.",
+    "year": 2024
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "Aspergillus sclerotiorum": true,
+    "biosynthetic gene cluster": true,
+    "restricticin": true
+   },
+   "text_characters": 1911,
+   "text_source": "abstract"
+  },
+  "10.1021/acs.orglett.6b00299": {
+   "crossref": {
+    "title": "Biosynthetic Pathway of the Reduced Polyketide Product Citreoviridin in Aspergillus terreus var. aureus Revealed by Heterologous Expression in Aspergillus nidulans",
+    "year": 2016
+   },
+   "doi": "10.1021/acs.orglett.6b00299",
+   "pmid": "26954888",
+   "pubmed": {
+    "doi": "10.1021/acs.orglett.6b00299",
+    "journal": "Org Lett",
+    "pmcid": "PMC9621685",
+    "title": "Biosynthetic Pathway of the Reduced Polyketide Product Citreoviridin in Aspergillus terreus var. aureus Revealed by Heterologous Expression in Aspergillus nidulans.",
+    "year": 2016
+   },
+   "searched": "PubMed Central PMC9621685 (abstract and body)",
+   "terms": {
+    "ATEG_09616": true,
+    "F1-ATPase": true,
+    "citreoviridin": true,
+    "extra copy": true
+   },
+   "text_characters": 14678,
+   "text_source": "full_text"
+  },
+  "10.1021/acschembio.6b00213": {
+   "crossref": {
+    "title": "Resistance Gene-Guided Genome Mining: Serial Promoter Exchanges in Aspergillus nidulans Reveal the Biosynthetic Pathway for Fellutamide B, a Proteasome Inhibitor",
+    "year": 2016
+   },
+   "doi": "10.1021/acschembio.6b00213",
+   "pmid": "27294372",
+   "pubmed": {
+    "doi": "10.1021/acschembio.6b00213",
+    "journal": "ACS Chem Biol",
+    "pmcid": "PMC6457343",
+    "title": "Resistance Gene-Guided Genome Mining: Serial Promoter Exchanges in Aspergillus nidulans Reveal the Biosynthetic Pathway for Fellutamide B, a Proteasome Inhibitor.",
+    "year": 2016
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "Aspergillus nidulans": true,
+    "fellutamide B": true,
+    "inpE": true,
+    "proteasome": true,
+    "required for resistance": true
+   },
+   "text_characters": 1455,
+   "text_source": "abstract"
+  },
+  "10.1021/ja312503y": {
+   "crossref": {
+    "title": "The Fumagillin Biosynthetic Gene Cluster in Aspergillus fumigatus Encodes a Cryptic Terpene Cyclase Involved in the Formation of β-trans-Bergamotene",
+    "year": 2013
+   },
+   "doi": "10.1021/ja312503y",
+   "pmid": "23488861",
+   "pubmed": {
+    "doi": "10.1021/ja312503y",
+    "journal": "J Am Chem Soc",
+    "pmcid": "PMC3652892",
+    "title": "The fumagillin biosynthetic gene cluster in Aspergillus fumigatus encodes a cryptic terpene cyclase involved in the formation of β-trans-bergamotene.",
+    "year": 2013
+   },
+   "searched": "PubMed Central PMC3652892 (abstract and body)",
+   "terms": {
+    "AFUA_8G00410": true,
+    "MetAP-2": true,
+    "fumagillin": true,
+    "self-resistant": true
+   },
+   "text_characters": 17100,
+   "text_source": "full_text"
+  },
+  "10.1021/jacs.1c01516": {
+   "crossref": {
+    "title": "Targeted Genome Mining Reveals the Biosynthetic Gene Clusters of Natural Product CYP51 Inhibitors",
+    "year": 2021
+   },
+   "doi": "10.1021/jacs.1c01516",
+   "pmid": "33857369",
+   "pubmed": {
+    "doi": "10.1021/jacs.1c01516",
+    "journal": "J Am Chem Soc",
+    "pmcid": "PMC8119659",
+    "title": "Targeted Genome Mining Reveals the Biosynthetic Gene Clusters of Natural Product CYP51 Inhibitors.",
+    "year": 2021
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "CYP51": true,
+    "lanomycin": true,
+    "restricticin": true,
+    "self-resistant": true
+   },
+   "text_characters": 785,
+   "text_source": "abstract"
+  },
+  "10.1021/jacs.5c03802": {
+   "crossref": {
+    "title": "Resistance Gene-Guided Genome Mining Reveals RPL10 as the Target of Ligustrone A",
+    "year": 2025
+   },
+   "doi": "10.1021/jacs.5c03802",
+   "pmid": "40518819",
+   "pubmed": {
+    "doi": "10.1021/jacs.5c03802",
+    "journal": "J Am Chem Soc",
+    "pmcid": "PMC12203571",
+    "title": "Resistance Gene-Guided Genome Mining Reveals RPL10 as the Target of Ligustrone A.",
+    "year": 2025
+   },
+   "searched": "PubMed Central PMC12203571 (abstract and body)",
+   "terms": {
+    "Penicillium paradoxum": true,
+    "RPL10": true,
+    "chemoproteomics": true,
+    "lig biosynthetic gene cluster": true,
+    "ligH": true,
+    "predicted resistance gene": true
+   },
+   "text_characters": 17275,
+   "text_source": "full_text"
+  },
+  "10.1021/jacs.5c16272": {
+   "crossref": {
+    "title": "Resistance Gene-Guided Discovery of a Fungal Spirotetramate as an Acetolactate Synthase Inhibitor",
+    "year": 2025
+   },
+   "doi": "10.1021/jacs.5c16272",
+   "pmid": "41148120",
+   "pubmed": {
+    "doi": "10.1021/jacs.5c16272",
+    "journal": "J Am Chem Soc",
+    "pmcid": "PMC12616698",
+    "title": "Resistance Gene-Guided Discovery of a Fungal Spirotetramate as an Acetolactate Synthase Inhibitor.",
+    "year": 2025
+   },
+   "searched": "PubMed Central PMC12616698 (abstract and body)",
+   "terms": {
+    "Aspergillus pseudoterreus": true,
+    "pts cluster": true,
+    "ptsB": true,
+    "self-resistance gene": true
+   },
+   "text_characters": 34640,
+   "text_source": "full_text"
+  },
+  "10.1038/s41586-018-0319-4": {
+   "crossref": {
+    "title": "Resistance-gene-directed discovery of a natural-product herbicide with a new mode of action",
+    "year": 2018
+   },
+   "doi": "10.1038/s41586-018-0319-4",
+   "pmid": "29995859",
+   "pubmed": {
+    "doi": "10.1038/s41586-018-0319-4",
+    "journal": "Nature",
+    "pmcid": "PMC6097235",
+    "title": "Resistance-gene-directed discovery of a natural-product herbicide with a new mode of action.",
+    "year": 2018
+   },
+   "searched": "PubMed Central PMC6097235 (abstract and body)",
+   "terms": {
+    "Aspergillus terreus": true,
+    "aspterric acid": true,
+    "astD": true,
+    "insensitive": true
+   },
+   "text_characters": 50673,
+   "text_source": "full_text"
+  },
+  "10.1093/jimb/kuad045": {
+   "crossref": {
+    "title": "Computer-aided, resistance gene-guided genome mining for proteasome and HMG-CoA reductase inhibitors",
+    "year": 2023
+   },
+   "doi": "10.1093/jimb/kuad045",
+   "pmid": "38061800",
+   "pubmed": {
+    "doi": "10.1093/jimb/kuad045",
+    "journal": "J Ind Microbiol Biotechnol",
+    "pmcid": "PMC10734572",
+    "title": "Computer-aided, resistance gene-guided genome mining for proteasome and HMG-CoA reductase inhibitors.",
+    "year": 2023
+   },
+   "searched": "PubMed Central PMC10734572 (abstract and body)",
+   "terms": {
+    "Aspergillus terreus": true,
+    "HMGCR allele": true,
+    "lovastatin": true,
+    "lvrA": true
+   },
+   "text_characters": 74297,
+   "text_source": "full_text"
+  },
+  "10.1111/1462-2920.14089": {
+   "crossref": {
+    "title": "Genomics‐driven discovery of a novel self‐resistance mechanism in the echinocandin‐producing fungus Pezicula radicicola",
+    "year": 2018
+   },
+   "doi": "10.1111/1462-2920.14089",
+   "pmid": "29528534",
+   "pubmed": {
+    "doi": "10.1111/1462-2920.14089",
+    "journal": "Environ Microbiol",
+    "pmcid": null,
+    "title": "Genomics-driven discovery of a novel self-resistance mechanism in the echinocandin-producing fungus Pezicula radicicola.",
+    "year": 2018
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "Pezicula radicicola": true,
+    "echinocandin": true,
+    "prfks1a": true,
+    "sensitivity": true
+   },
+   "text_characters": 1629,
+   "text_source": "abstract"
+  },
+  "10.1128/aem.03015-10": {
+   "crossref": {
+    "title": "Molecular Basis for Mycophenolic Acid Biosynthesis in Penicillium brevicompactum",
+    "year": 2011
+   },
+   "doi": "10.1128/aem.03015-10",
+   "pmid": "21398490",
+   "pubmed": {
+    "doi": "10.1128/AEM.03015-10",
+    "journal": "Appl Environ Microbiol",
+    "pmcid": "PMC3126426",
+    "title": "Molecular basis for mycophenolic acid biosynthesis in Penicillium brevicompactum.",
+    "year": 2011
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "IMP dehydrogenase": true,
+    "gene cluster": true,
+    "putative resistance genes": true
+   },
+   "text_characters": 1278,
+   "text_source": "abstract"
+  },
+  "10.1186/1471-2180-11-202": {
+   "crossref": {
+    "title": "A new class of IMP dehydrogenase with a role in self-resistance of mycophenolic acid producing fungi",
+    "year": 2011
+   },
+   "doi": "10.1186/1471-2180-11-202",
+   "pmid": "21923907",
+   "pubmed": {
+    "doi": "10.1186/1471-2180-11-202",
+    "journal": "BMC Microbiol",
+    "pmcid": "PMC3184278",
+    "title": "A new class of IMP dehydrogenase with a role in self-resistance of mycophenolic acid producing fungi.",
+    "year": 2011
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "Penicillium brevicompactum": true,
+    "heterologous expression": true,
+    "mpaF": true,
+    "mycophenolic acid": true
+   },
+   "text_characters": 2034,
+   "text_source": "abstract"
+  },
+  "10.1371/journal.pgen.1003496": {
+   "crossref": {
+    "title": "The Genome of Tolypocladium inflatum: Evolution, Organization, and Expression of the Cyclosporin Biosynthetic Gene Cluster",
+    "year": 2013
+   },
+   "doi": "10.1371/journal.pgen.1003496",
+   "pmid": "23818858",
+   "pubmed": {
+    "doi": "10.1371/journal.pgen.1003496",
+    "journal": "PLoS Genet",
+    "pmcid": "PMC3688495",
+    "title": "The genome of tolypocladium inflatum: evolution, organization, and expression of the cyclosporin biosynthetic gene cluster.",
+    "year": 2013
+   },
+   "searched": "PubMed title and abstract",
+   "terms": {
+    "Tolypocladium inflatum": true,
+    "cyclosporin": true,
+    "gene cluster": true,
+    "gene for a cyclophilin": true
+   },
+   "text_characters": 2201,
+   "text_source": "abstract"
+  }
+ },
+ "resource": "self_resistance_targets",
+ "services": {
+  "crossref": "api.crossref.org works/<doi>",
+  "enzyme": "ExPASy ENZYME files given by --enzyme-dir",
+  "interpro": "www.ebi.ac.uk/interpro/api",
+  "pubmed": "eutils.ncbi.nlm.nih.gov esummary + efetch (pubmed, pmc)",
+  "uniprot": "rest.uniprot.org (housekeeping cases)"
+ },
+ "uniprot": {
+  "A0A0L1JEW4": {
+   "entry_version": 41,
+   "evidence_codes": [
+    "ECO:0000269"
+   ],
+   "function_says_self_resistant": true,
+   "organism": "Aspergillus nomiae NRRL (strain ATCC 15546 / NRRL 13137 / CBS 260.88 / M93)"
+  },
+  "P0DXU9": {
+   "entry_version": 7,
+   "evidence_codes": [
+    "ECO:0000250",
+    "ECO:0000269"
+   ],
+   "function_says_self_resistant": true,
+   "organism": "Aspergillus sclerotiorum"
+  },
+  "P0DXV0": {
+   "entry_version": 6,
+   "evidence_codes": [
+    "ECO:0000269"
+   ],
+   "function_says_self_resistant": true,
+   "organism": "Pyrenophora dematioidea"
+  }
+ }
+}
