@@ -2565,6 +2565,20 @@ gene's level on their own (§5 rule 1, P3). It has three sources, and the report
     it, or neither, is no disagreement. With SignalP not run there is no class, TargetP or not (TargetP is read beside SignalP, never in its place). `metadata.reconciliation.secretion.targetp` counts the genes in agreement and in
     each direction of disagreement, and says `null` (not assessed) when TargetP did not run. §32.8 states the gate rule and the animal track's GPI row.
 
+    **What the user's copy showed (2026-11-05, `targetp-2.0.Linux.tar.gz`, 556,899,939 bytes, sha256 `d99d8390…de3ae1`, run in a
+    `linux/amd64` container with no network).** The archive holds 17 entries: `targetp-2.0/bin/targetp` (an x86-64 ELF), `lib/libtensorflow.so` and
+    `lib/libtensorflow_framework.so` (its readme: keep `bin/` and `lib/` side by side, so the program finds the libraries), `test/example.fsa` with
+    `example_short_summary.targetp2`, `example_long_summary.targetp2` and the long format's per-protein files, and `targetp-2.0.readme`; no licence
+    file (DTU's licence is the separate `targetp-2.0_license.txt`, which the user puts beside `targetp-2.0/`, T668's rule). The readme states
+    the command and options the runner uses (`-fasta -org non-pl -format short -prefix -tmp`), and the program writes `noTP` / `SP` / `mTP`: the
+    first line `# TargetP-2.0<TAB>Organism: Non-Plant<TAB>Timestamp: <yyyymmddhhmmss>`, then `# ID<TAB>Prediction<TAB>noTP<TAB>SP<TAB>mTP<TAB>CS Position`;
+    a `noTP` line ends with an empty cleavage cell. Its own test gives the shipped summary byte for byte but for the timestamp line (3 proteins,
+    4 s under emulation). `-version` prints `TargetP version 2.0 Linux x86_64` and exits 1. On six PHI-base proteins and five edge cases it answered
+    every sequence: an 8-residue peptide (`SP`, `CS pos: ?. Probable protein fragment`, so the command line has no 10-residue minimum), a terminal
+    `*` (the same answer as without it), the letters B, Z, U, O, J, lower case with digits, and 6,000 residues. `targetp.parse_summary` reads both
+    files, the fragment included. Still to be run: the Darwin build (whether it runs natively on Apple silicon) and a whole `localization` run on
+    Linux (the Linux host).
+
 ## 15. The transcription-factor annotator (`transcription_factors`, T276)
 
 The annotator `transcription_factors` (`src/funsuite_bgc_np/bgc_annotate/tf.py`) is a default one (decision 38). It

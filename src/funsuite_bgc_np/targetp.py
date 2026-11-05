@@ -26,9 +26,10 @@ holds the version (Predector's ``get_targetp2_version``: it accepts exit status 
 ``ID, Prediction, <three probabilities>, CS Position`` as DTU's own precomputed proteome predictions
 (``.../TargetP-2.0/predictions/*_summary.targetp2.gz``) write them. The reader below takes the probability columns by the header, accepts both
 spellings of the labels the two sources use (``OTHER`` / ``noTP``, ``MT`` / ``mTP``) and **refuses anything it does not recognise** (a header or a
-label that is neither, a protein with no answer, an answer for a protein not sent, a protein answered twice) instead of reading around it. What a real run of the copy
-shows (the labels it writes, whether it answers every sequence, the residues it accepts, whether it runs natively on Apple silicon) is the first thing to
-check with the user's copy (``docs/bgc_annotate.md`` §14.12).
+label that is neither, a protein with no answer, an answer for a protein not sent, a protein answered twice) instead of reading around it. The user's Linux copy, run on
+2026-11-05 (``docs/bgc_annotate.md`` §14.12), writes ``noTP`` / ``SP`` / ``mTP`` under the header ``# ID<TAB>Prediction<TAB>noTP<TAB>SP<TAB>mTP<TAB>CS Position``,
+answers every sequence it is given (an 8-residue peptide as a probable fragment, a terminal ``*`` as if absent) and prints
+``TargetP version 2.0 Linux x86_64`` for ``-version`` with exit status 1; whether the Darwin build runs natively on Apple silicon is not yet known.
 
 **Where it runs.** In BGC Annotate's ``localization`` annotator, beside SignalP 6, DeepTMHMM2, Phobius and DeepLoc 2.1: one process per runner
 chunk, on the BGC proteins, its summary kept unchanged beside the chunk. Its rows are ``signal_peptide`` rows for the proteins it calls ``SP``; the
