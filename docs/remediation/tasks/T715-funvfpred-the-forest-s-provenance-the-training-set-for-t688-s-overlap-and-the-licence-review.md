@@ -22,6 +22,13 @@ Every row says `training_overlap_unmeasured: true` and `correlated_with: [phibas
 
 About 7 ms a residue on one CPU, from the sequential UniRep recurrence (3 threads gave 1.7 times the speed of 1, so chunks run side by side). A genome-wide scope (a Step 0 input with thousands of genes) is hours of CPU. Upstream calls its UniRep function one protein at a time; batching padded sequences would be faster and would change the numerics (the mean embedding includes the padding unless masked), so T683 did not do it. If the cost matters, measure the batched variant against the 8e-7 agreement T683 holds, before adopting it.
 
+## Decided
+
+The user, 2026-11-05 (board decision 81), on item 1: **A and B, with B as the default.** Keep the authors' file, and retrain a forest from
+the repository's own MIT-licensed feature matrix with its own script; **a run uses the retrained forest**, so the default model is
+licence-clean, while the authors' file stays installed and setup records whether the two agree on the held-out proteins. Option C (ask the
+authors for a licence statement) is put to them as well and changes nothing meanwhile.
+
 ## Not in this card
 
 FungalRV (2011, adhesins) stays the pack's conditional follow-up; its distribution and licence must be verified from a primary source first, and its output would be labelled `adhesin`, never `effector`.

@@ -42,6 +42,7 @@ were already merged). Two lanes after one foundation branch; each lane is in ord
 | V4 | **T685** | Starship cargo position (genes and BGCs) on a Step 0 input | S–M | 0a |
 | V5 | **T686** | Reconciliation P19, the gene `virulence` block, the contract, the exports | M–L | V1–V4 |
 | V6 | **T682**, **T683** | EffectorP 3.0 (plant track) and FunVFPred (animal track), default and host-gated | M + M | V5 |
+| V6b | **T715** | FunVFPred: the forest retrained from the MIT feature matrix as the default model (decision 81), the training set for T688's measurement 3, throughput | M | T683 |
 | V7 | **T687** | Web: the virulence panel | M | V5; your answer on decision 73 |
 | V8 | **T688** | Calibration: five measurements and the release gate | L + compute | V6; your compute approval for measurement 5 |
 | R1 | **T690** | antiSMASH's Resfams `resistance` call as a bacterial AMR model hit at E5 | S | 0a |
