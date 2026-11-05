@@ -1,6 +1,6 @@
 # T706 · TargetP 2.0 on macOS through a linux/amd64 container, its licence file recorded, and a pre-flight that refuses a program that cannot load
 
-**Status:** todo (decision 80, 2026-11-05; follows T681 and its real-package commit on branch `t681b-targetp-real-package-facts`)
+**Status:** done (branch `t706-targetp-container-route-macos`, off `vr-pack-wave7`, one commit; unit tier, ruff and the live checks on this Mac with the user's real Linux build through Docker Desktop below; NOT verified: a native run on a Linux x86-64 host, rootless Podman, a Linux arm64 host, and a macOS where the scratch directory is not shared with the engine)
 
 **Feature:** BGC Annotate (Step 2) · `localization` · the licensed tool TargetP 2.0 (T681, T668's rule)
 
@@ -58,6 +58,47 @@ The user's answer (decision 80): TargetP runs natively on a Linux host **and als
 
 Decision 80 (the user, 2026-11-05): TargetP runs on Linux hosts natively, and "also a container route on macOS".
 
+Taken by the card, inside that decision:
+
+- **The Darwin build is refused everywhere**, at setup (`resolve_source`) and by the pre-flight, from the first four bytes of `bin/targetp` (Mach-O), with the measured reason and the archive to get. The card said "setup says so when it sees a Darwin
+  build"; refusing is the honest form of it (a Darwin copy can never run on either route: the container is Linux). If DTU ever ships a rebuilt Darwin binary that loads, a native macOS route is a small card (`host_route` and `wrong_builds`).
+- **The route is not in the cache key.** The build is the same file (its manifest sha256 is in the key); the container only supplies a Linux userland; DTU's example reproduces byte for byte in it. The route and the image digest are recorded
+  in the run (the summary's `route`, each chunk's `targetp_run.json`, the tool run's `command`) and the summary counts the chunks by route, cache included, so a mixed tree says so. Putting it in the key would rerun TargetP on every tree when a user
+  moves between a Mac and a Linux host for no measured difference. Not measured: native Linux against the container on the same proteins (the EBC commands do it).
+- **The image stays `ubuntu:22.04`** (pinned by the digest of its multi-platform index, `sha256:076e7bf8…b5e11`). `debian:12-slim` (28 MB) and `gcr.io/distroless/cc-debian12` (9 MB, no shell) were checked on 2026-11-05 and ran DTU's example identically
+  under the same flags; ubuntu stays because Docker Hub is the one registry the InterProScan images already need, it is the image the first measurement used and InterProScan's engine helpers (podman's `docker.io/` prefix) work on it unchanged.
+- **Hardening beyond the card:** `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges` (and Docker's `--user <uid>:<gid>` so the files it writes are the caller's); the 11 edge-case proteins gave the same summary as the plain recipe.
+
 ## Outcome
 
-(empty until the card is run)
+**Code.**
+
+- `licensed_tools.py`: `LicensedPackage.wrong_builds` + `executable_format()` (TargetP's `mach-o` refused, `TARGETP_DARWIN_BUILD_WHY`); `beside_licence_files()`: an `only_inner` package copies and records (`licence_files`, sha256, `licence_statement`) a file
+  beside the inner directory whose name holds `licen` and the tool's id; setup's "no licence file" message tells the user where to put DTU's emailed file.
+- `targetp.py`: `TargetPRoute` (native / container, engine, image digest, platform, engine architecture, `emulated`, engine CPUs), `host_route()` (InterProScan's `native_platform_problem`), `resolve_route()` (Docker then Podman, the first that answers AND
+  holds the pinned image), `container_command()`, `run_targetp(route=)` (a timed-out container is removed by name), `probe_version` / `version_problem` / `load_check()` (exit 0 or 1 and `TargetP version 2.0`, else the cause: loader error, signal,
+  engine status, no text, cannot start, over its limit), `check_targetp_health()` now loads the program once, `bootstrap_targetp()` / `setup_engine()` / `pull_image()` (setup only, by digest, verified).
+- `interproscan.py`: `engine_cpus()` beside `engine_memory_bytes`, public alias `engine_image_reference`. `bgc_annotate/localization.py`: the route reaches the run, each chunk keeps `targetp_run.json`, the summary has `route` and `chunks_by_route`, the tool
+  run's `command` is the real one with placeholders. `setup_tools.py`: the `targetp` step calls `bootstrap_targetp`. `cli.py` help.
+- Tests: `tests/test_targetp_container.py` (49: the licence file, the Darwin build, the load check in 8 failure shapes, the route and its facts, the container command, a run/timeout/engine failure, setup's pull and its refusals, the annotator's rows, cache key
+  and route record on both routes); `tests/conftest.py` starts the stand-in program by its path whatever the host and stands `engine_cpus` in; `tests/test_targetp.py` prints the real `-version` text.
+- Docs: `docs/bgc_annotate.md` §14.12 (item 12: the Darwin finding, the route, the load check, the record, the measurements), `docs/linux_host.md` §4.7 (the EBC commands), `README.md`, `CLAUDE.md`, `docs/third_party_licenses.md` §3.8, `NOTICE`.
+
+**Verified live on this Mac (Docker Desktop 29.7.2, arm64 VM so the amd64 image is emulated; the user's real Linux build, `targetp-2.0.Linux.tar.gz`; at most 3 CPUs; every container stopped, `docker ps` empty).**
+
+- Setup's own code installed the build into a scratch root (`$SCRATCH/t706/live-root`) with DTU's emailed licence beside it: 14 files, the licence recorded (`targetp-2.0_license.txt`, sha256 `f889f6a2…27b8c`, 10,739 bytes).
+- The pinned image: removed locally, then `docker pull --platform linux/amd64 ubuntu@sha256:076e7bf8…` by `pull_image` took 3.0 s and was verified; a second call pulls nothing.
+- `funsuite setup --check-only --tools targetp` with the Linux build: `targetp 2.0: ready`, 1.5 s in all (the `-version` in the container prints `TargetP version 2.0 Linux x86_64`, exit 1). With the Darwin build T668's code installed: `NOT ready`, naming the Mach-O build, the
+  measured loader error and the archive to get. (Run natively, that binary prints `dyld[pid]: segment '__DWARF' filesize exceeds vmsize` and exits 134, re-measured today.)
+- `localization` on the 7 proteins of the trimmed Af293 fixture (`tests/fixtures/annotation/localization/`), real TargetP through the container route, 3 CPUs: 6.6 s (TargetP's process 5.6 s), 1 `SP` row (`AFUA_6G14060`, residues 1-19, 0.99557), 1 `mTP`, 5 `noTP`;
+  the chunk's summary equals a direct container run of the same proteins line for line (order aside) and their parsed calls are equal; `chunks_by_route` `{"container": 1}`, `route.emulated` true.
+- The 11 edge-case proteins of the first measurement (8 to 6,000 residues, a terminal `*`) through `run_targetp` under the hardening flags: the same summary as the plain recipe's.
+- A 2 s limit on the real route raised `ToolTimeoutError` after 2.1 s and left no container.
+
+**Gates.** `ruff check src workflow tests`: 0. Unit tier (`-m "not integration"`, 12 min 55 s, other agents running): 11,982 passed, 2 failed (`tests/test_starbase_batch.py`, the two Ctrl-C tests, signal timing under the machine's load); both pass alone (the file: 43 passed in 10 s), and the card touches nothing they run. `tests/test_targetp_container.py` + `tests/test_targetp.py`: 171 passed after the last edit. No workflow, web or contract file changed (no snakefmt, Snakemake dry run, web test or `docs/data_dictionary.md` change).
+
+**Not verified.** A native run on Linux x86-64 (the EBC commands in `docs/linux_host.md` §4.7 give the byte-for-byte check against DTU's shipped summary); rootless Podman and Linux arm64 (the commands are the same shape, `--user` is left out for Podman; no such host here);
+a macOS whose temporary directory is not shared with the engine (Docker Desktop and Podman machine share `/var/folders` by default; the run would end `wrote no summary` with the engine's message); native-vs-container floating-point equality on a large input.
+
+**Commands.** On this Mac, from the extracted Linux archive and DTU's licence: `mkdir -p ~/licensed-targetp && tar -xzf ~/Downloads/targetp-2.0.Linux.tar.gz -C ~/licensed-targetp && cp ~/Downloads/targetp-2.0_license.txt ~/licensed-targetp/ &&
+funsuite setup --tools targetp --licensed targetp --licensed-package targetp=$HOME/licensed-targetp --skip-snakemake-envs` then `funsuite setup --check-only --tools targetp`. On the EBC host: `docs/linux_host.md` §4.7.

@@ -34,7 +34,9 @@ tool run of its own (data dictionary §8.F):
   calls ``SP`` (``TargetP:SP``, residues 1 to the cleavage site, its probability, level hint E4: an ML predictor alone); a protein it calls
   ``mTP`` (a mitochondrial transit peptide) or ``noTP`` has no row, and the summary counts them. The secretion class reads the ``SP`` rows as a second
   opinion beside SignalP 6 (reconciliation, ``targetp_only`` and ``targetp_disagrees_with_signalp``). Not chosen: the tool run says "not chosen at
-  setup" and no row is made.
+  setup" and no row is made. Since T706 (decision 80) the Linux build runs natively on a Linux x86-64 host and in a pinned ``linux/amd64`` container
+  elsewhere (macOS); the pre-flight loads it (``targetp -version``) on that route, each chunk keeps the route that made it (``targetp_run.json``)
+  and the route is not in the cache key (the build is the same file and its output is identical).
 
 Two more kinds of rows are FunSuite's, made from the protein and from the InterProScan run alone (T481, spec §14.9), so they ride
 with the run's rows and follow the protein's digest like them (a change of the rule annotates only the proteins whose rows
@@ -99,8 +101,9 @@ from ..interproscan import (
 )
 from ..defaults import TOOL_DEFAULTS
 from ..licensed_tools import DEEPLOC2, NOT_CHOSEN, TARGETP, is_requested, manifest_sha256, not_chosen_note, package_version
-from ..reporting import TimeLimit
 from ..targetp import (
+    ROUTE_NATIVE,
+    RUN_RECORD_NAME as TARGETP_RUN_RECORD,
     SIGNAL_PEPTIDE_CALL as TARGETP_SP_CALL,
     SUMMARY_SUFFIX as TARGETP_SUMMARY_SUFFIX,
     TARGETP_FORMAT,
@@ -111,10 +114,11 @@ from ..targetp import (
     CALLS as TARGETP_CALLS,
     TargetPCall,
     TargetPError,
+    TargetPRoute,
     check_targetp_health,
+    command_words as targetp_command_words,
     count_calls,
     parse_summary as parse_targetp_summary,
-    probe_version as probe_targetp_version,
     run_targetp,
     targetp_program,
     targetp_root,
@@ -649,11 +653,15 @@ class TargetPSetup:
     version: str | None = None
     manifest_sha256: str | None = None
     version_output: dict[str, Any] | None = None
+    #: How TargetP starts on this host (T706): ``None`` is the native route (a setup made by hand, as the tests do).
+    route: TargetPRoute | None = None
 
 
 def targetp_setup(limit: Any = None) -> TargetPSetup:
     """Whether TargetP 2.0 runs in this sample: a tool the user did not choose at setup gives a setup that says why; one the user chose that is
-    not ready is a ``RuntimeError`` naming what is wrong (the pre-flight stops before this). ``limit`` bounds the ``-version`` probe (``None``: its probe limit)."""
+    not ready (the copy, or the program does not load on its route: T706) is a ``RuntimeError`` naming what is wrong (the pre-flight stops before this).
+    The ``-version`` text the load check read is recorded as ``version_output``, with the route it ran on; ``limit`` is unused (the load check has its own
+    probe limit) and kept for the callers that pass the step's."""
     if not is_requested(TARGETP.tool):
         return TargetPSetup(installed=False, note=not_chosen_note(TARGETP.tool))
     health = check_targetp_health()
@@ -664,13 +672,15 @@ def targetp_setup(limit: Any = None) -> TargetPSetup:
         )
     root = targetp_root()
     program = targetp_program(root)
+    check = health.get("load_check") or {}
     return TargetPSetup(
         installed=True,
         root=root,
         program=program,
         version=package_version(TARGETP.tool, root) or TARGETP_VERSION,
         manifest_sha256=manifest_sha256(TARGETP.tool, root),
-        version_output=probe_targetp_version(program, limit=limit or TimeLimit.probe("targetp -version")),
+        version_output={key: check.get(key) for key in ("text", "returncode", "problem")},
+        route=TargetPRoute.from_record(check.get("route")),
     )
 
 
@@ -1056,7 +1066,11 @@ class Localization(Annotator):
                 else f"DeepLoc 2.1 {NOT_CHOSEN}"
             )
             + "; "
-            + (f"TargetP {targetp.version} (non-plant) on every protein not in the cache" if targetp.installed else f"TargetP 2.0 {NOT_CHOSEN}")
+            + (
+                f"TargetP {targetp.version} (non-plant, {(targetp.route or TargetPRoute(ROUTE_NATIVE)).words}) on every protein not in the cache"
+                if targetp.installed
+                else f"TargetP 2.0 {NOT_CHOSEN}"
+            )
         )
         # What the key holds is what every protein's rows depend on and no change of the scope changes: the run's
         # JSON (rewritten for every scope, T316) and the releases met in it (a member's release is met only while a
@@ -1192,10 +1206,8 @@ class Localization(Annotator):
             # the version the installed directory's name states (targetp-2.0); what `targetp -version` printed is in the summary
             tool_version=targetp.version,
             version_source="pinned",
-            command=(
-                "<targetp>/targetp-2.0/bin/targetp", "-fasta", "<chunk>", "-org", TARGETP_ORGANISM, "-format", TARGETP_FORMAT,
-                "-tmp", "<tmp>", "-prefix", "<prefix>",
-            ),  # fmt: skip
+            # the process as it starts on this host's route (T706): the program by its path, or the container engine's command with the image's digest
+            command=targetp_command_words(targetp.route or TargetPRoute(ROUTE_NATIVE)),
         )
 
     @staticmethod
@@ -1250,10 +1262,13 @@ class Localization(Annotator):
                 limit=context.limit,
                 cpus=context.cpus,
                 log=lambda line: context.log(f"{ANNOTATOR}: {line}"),
+                route=targetp.route,
             )
             elapsed = time.monotonic() - started
             # Upstream's own summary, unchanged, beside the chunk (spec §2.1: raw/<annotator>/<chunk>/); `finish` counts the calls from it.
             (workdir / TARGETP_SUMMARY_FILE).write_text(run.summary, encoding="utf-8")
+            # How it ran (T706): the route is not in the cache key, so the chunk keeps its own and `finish` counts the chunks by route, cache included.
+            (workdir / TARGETP_RUN_RECORD).write_text(json.dumps({"route": run.route.record()}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             for call in run.calls:
                 rows[call.protein].extend(targetp_rows(call, targetp.version or TARGETP_VERSION))
             with self._lock:
@@ -1326,8 +1341,23 @@ class Localization(Annotator):
             except TargetPError as exc:
                 unreadable.append(f"{chunk.name}: {exc}")
         genes = {name: sum(len(context.proteins[call.protein].locus_tags) for call in calls if call.prediction == name) for name in TARGETP_CALLS}
+        by_route: dict[str, int] = {}
+        for chunk in context.chunk_dirs:
+            kept_route = chunk / TARGETP_RUN_RECORD
+            if kept_route.is_file():
+                try:
+                    kind = str(json.loads(kept_route.read_text(encoding="utf-8"))["route"]["kind"])
+                except (OSError, ValueError, KeyError, TypeError):
+                    kind = "unreadable"
+            elif (chunk / TARGETP_SUMMARY_FILE).is_file():
+                kind = "not recorded"  # a chunk made before T706 (the native route, the only one there was)
+            else:
+                continue
+            by_route[kind] = by_route.get(kind, 0) + 1
         return {
             "status": "run",
+            "route": (targetp.route or TargetPRoute(ROUTE_NATIVE)).record(),
+            "chunks_by_route": dict(sorted(by_route.items())),
             "version": targetp.version,
             "method": upstream_method("targetp", targetp.version or TARGETP_VERSION),
             "organism_group": TARGETP_ORGANISM,

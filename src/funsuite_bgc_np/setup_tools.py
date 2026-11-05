@@ -147,7 +147,7 @@ from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
 from .phibase_db import phibase_deep_problems
 from .phobius import check_phobius_health
 from .signalp6 import check_signalp6_health
-from .targetp import check_targetp_health
+from .targetp import bootstrap_targetp, check_targetp_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
@@ -1540,8 +1540,9 @@ def check_tool_health(
         return check_deeploc2_health()
 
     elif name == "targetp":
-        # TargetP 2.0 from the user's licensed copy (T681): the installed copy's manifest, layout (bin/targetp, executable) and file sizes.
-        # Not chosen at setup: "not chosen at setup" (`optional` in the record). Nothing is run.
+        # TargetP 2.0 from the user's licensed copy (T681): the installed copy's manifest, layout (bin/targetp, executable, not the macOS build) and
+        # file sizes, then (T706) the program is loaded: `targetp -version` natively on Linux x86-64, in the pinned container elsewhere.
+        # Not chosen at setup: "not chosen at setup" (`optional` in the record). Nothing else is run.
         return check_targetp_health()
 
     elif name == "catalytic_integrity":
@@ -2167,8 +2168,12 @@ def bootstrap_tool(
     elif name == "gene_evidence":
         bootstrap_gene_evidence(reporter=reporter)
         return True
-    elif name in ("signalp6", "phobius", "targetp"):
+    elif name in ("signalp6", "phobius"):
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
+        return True
+    elif name == "targetp":
+        # TargetP 2.0 (T681, T706): the user's Linux build, and on a host that runs it in a container (macOS) the pinned image.
+        bootstrap_targetp(source_from(name, package), say=lambda message: _say(message, reporter))
         return True
     elif name == "deeploc2":
         bootstrap_deeploc2(source_from(name, package), reporter=reporter)

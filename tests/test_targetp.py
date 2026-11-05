@@ -57,7 +57,7 @@ if log:
     with open(log, "a") as handle:
         handle.write(json.dumps(args) + "\n")
 if args == ["-version"]:
-    print("targetp version 2.0 (a stand-in, not TargetP)")
+    print("TargetP version 2.0 (a stand-in, not TargetP)")
     sys.exit(1)
 options = dict(zip(args[::2], args[1::2]))
 mode = os.environ.get("T681_MODE", "ok")
@@ -379,7 +379,7 @@ class TestRunningTheProgram:
 
     def test_the_version_probe_records_the_text_and_the_status_and_never_judges_them(self, program, tmp_path):
         found = targetp.probe_version(program, limit=fresh_limit())
-        assert found == {"text": "targetp version 2.0 (a stand-in, not TargetP)", "returncode": 1, "problem": None}  # Predector accepts exit status 1
+        assert found == {"text": "TargetP version 2.0 (a stand-in, not TargetP)", "returncode": 1, "problem": None}  # Predector accepts exit status 1
         silent = tmp_path / "silent"
         silent.write_text("#!/bin/sh\nexit 0\n")
         silent.chmod(0o755)
@@ -434,7 +434,7 @@ class TestTheAnnotator:
         assert summary["status"] == "run" and summary["version"] == "2.0" and summary["method"] == "upstream:targetp@2.0"
         assert summary["calls"] == {"noTP": 5, "SP": 1, "mTP": 1} and summary["genes_by_call"] == {"noTP": 5, "SP": 1, "mTP": 1}
         assert (summary["proteins_predicted_now"], summary["proteins_from_cache"], summary["process_runs"], summary["proteins_answered"]) == (7, 0, 1, 7)
-        assert summary["version_output"]["text"].startswith("targetp version 2.0") and summary["unreadable_summaries"] == []
+        assert summary["version_output"]["text"].startswith("TargetP version 2.0") and summary["unreadable_summaries"] == []
         # the mTP call is information the rows do not carry: it is in the summary the chunk keeps, as the program wrote it
         [kept] = list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / "localization").glob("*/targetp_summary.targetp2"))
         assert "\tmTP\t" in kept.read_text() and kept.read_text().startswith("# TargetP-2.0")

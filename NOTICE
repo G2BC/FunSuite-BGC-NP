@@ -304,7 +304,8 @@ licences. FunSuite's licence does not change any of these terms.
   contains nothing of it. See docs/third_party_licenses.md, sections 3.4.1 and 3.8.
 - TargetP 2.0 (DTU Health Tech; Almagro Armenteros et al., Life Sci. Alliance 2019, doi:10.26508/lsa.201900429) is a DTU program under the same academic
   licence as SignalP 6 (personal and internal research use at one site; not to be given to third parties or modified): BGC Annotate's `localization`
-  runs the user's own copy, installed by `funsuite setup --licensed targetp --licensed-package targetp=<dir>` (card T681), as its own process; FunSuite
+  runs the user's own copy of the Linux build, installed by `funsuite setup --licensed targetp --licensed-package targetp=<dir>` (card T681), as its own process, natively
+  on Linux and, on macOS, mounted read-only into a container of the public image ubuntu:22.04 (card T706: never copied into an image); FunSuite
   contains nothing of it. See docs/third_party_licenses.md, section 3.8.
 - The other InterProScan 6.0.3.0 members (T255): InterPro, Pfam, PRINTS and SFLD data are CC0 1.0
   and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0

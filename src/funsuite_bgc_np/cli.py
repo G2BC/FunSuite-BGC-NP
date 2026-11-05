@@ -3654,7 +3654,7 @@ def build_parser() -> argparse.ArgumentParser:
             + ", ".join(LICENSED_TOOLS)
             + ". DIR is the directory you extracted from the licensor's archive (SignalP 6: the one holding "
             "signalp-6-package/; DeepLoc 2.1: deeploc2_package; Phobius 1.01: the one holding phobius/, which "
-            "'tar -zxf phobius101_linux.tgz' makes; TargetP 2.0: the one holding targetp-2.0/, which 'tar -xzf targetp-2.0.Linux.tar.gz' makes). It is copied into third_party/<tool> with a "
+            "'tar -zxf phobius101_linux.tgz' makes; TargetP 2.0: the one holding targetp-2.0/, which 'tar -xzf targetp-2.0.Linux.tar.gz' makes: the Linux build, also on a Mac, where it runs in a container; put DTU's emailed targetp-2.0_license.txt beside targetp-2.0/ to have it recorded). It is copied into third_party/<tool> with a "
             "manifest; never shipped or downloaded by FunSuite. Default: FUNSUITE_<TOOL>_PACKAGE if set. Naming a copy "
             "chooses the tool (the same as --licensed <tool>). A licensed tool you do not choose is 'not chosen at setup' and "
             "setup still succeeds. Name interproscan in --tools too, so that its licensed.conf names the copy."
