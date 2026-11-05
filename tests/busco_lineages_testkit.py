@@ -5,7 +5,8 @@ A dataset here has the layout of a real odb12.2 archive (``dataset.cfg``, ``hmms
 ``hmms/*.hmm`` is a real HMMER3 profile that pyhmmer builds from a four-line alignment (so a dataset can be searched, not just listed). No
 real BUSCO file is in the tests: the datasets are CC BY-ND 4.0 and the pins are the only thing of them the package carries. The pins of a
 synthetic dataset are computed from the archive made here with the module's own functions, so a test of the builder exercises its
-assertions against bytes it did not choose.
+assertions against bytes it did not choose. The pins describe the files a lean install keeps (``busco.is_kept``); ``archive_files`` and
+``archive_bytes`` are the whole archive (T701).
 """
 
 from __future__ import annotations
@@ -26,11 +27,13 @@ SERVER = "https://busco.test/v6/data"
 VERSION = "2026-05-13"
 ODB = "12.2"
 
-#: The lineages of the synthetic set: (name, NCBI taxon, taxid, rank, markers). The fallback is the phylum, as in the real pins.
+#: The lineages of the synthetic set: (name, NCBI taxon, taxid, rank, markers). The fallback is the kingdom, as in the real pins (decision 80, T701).
 LINEAGES: tuple[tuple[str, str, int, str, int], ...] = (
+    ("fungi_odb12.2", "Fungi", 4751, "kingdom", 3),
+    ("ascomycota_odb12.2", "Ascomycota", 4890, "phylum", 3),
     ("eurotiomycetes_odb12.2", "Eurotiomycetes", 147545, "class", 3),
     ("sordariomycetes_odb12.2", "Sordariomycetes", 147550, "class", 4),
-    ("ascomycota_odb12.2", "Ascomycota", 4890, "phylum", 3),
+    ("agaricales_odb12.2", "Agaricales", 5338, "order", 3),
 )
 
 _ALIGNMENT = ("MKVLAAGIVGLLLAQPSEA", "MKVLAAGIVGLLLAQPTEA", "MKILAAGIVGLLMAQPSEA", "MKVLAAGLVGLLLAQPSEA")
@@ -141,7 +144,7 @@ def make_release(
     directory: Path,
     lineages: Sequence[tuple[str, str, int, str, int]] = LINEAGES,
     *,
-    fallback: str = "ascomycota_odb12.2",
+    fallback: str = "fungi_odb12.2",
 ) -> SyntheticRelease:
     """Build the datasets and archives of ``lineages`` under ``directory`` and the pins that describe them (md5, size, sha256 and the tree
     digests computed from the bytes made here)."""
@@ -152,9 +155,11 @@ def make_release(
         dataset = write_dataset(unpacked, name, taxid, markers)
         archive = pack(dataset, directory / "archives")
         md5, sha = busco.file_digests(archive)
-        digests = busco.tree_digests(dataset, content=True)
+        whole = busco.tree_digests(dataset, content=False)
+        digests = busco.tree_digests(dataset, content=True, keep=busco.is_kept)
         pin = busco.LineagePin(
-            name, taxon, taxid, rank, VERSION, md5, archive.stat().st_size, sha, markers, digests.files, digests.bytes, digests.listing_sha256, digests.content_sha256 or ""
+            name, taxon, taxid, rank, VERSION, md5, archive.stat().st_size, sha, markers, whole.files, whole.bytes,
+            digests.files, digests.bytes, digests.listing_sha256, digests.content_sha256 or "",
         )
         pins.append(pin)
         archives[pin.url(SERVER)] = archive

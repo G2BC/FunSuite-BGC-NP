@@ -42,9 +42,11 @@ from ..bgc_annotate.annotator import (
     ANNOTATORS,
     annotators_for_bgc_mining,
     default_annotator_names,
+    tools_left_out_for_input,
     unrequested_licensed_tools,
     with_opt_in,
 )
+from ..captain_words import STEP_0_INPUT
 from ..bgc_annotate.hitec import EcPredictorHitec
 from ..bgc_annotate.contp import Contp
 from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
@@ -1010,7 +1012,7 @@ def virulence_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
 
 
 def resistance_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
-    """The report's own ``metadata.reconciliation.resistance`` (T694, policy P6, ``docs/bgc_annotate.md`` §33.9), copied as written: whether the two-allele test was made (``assessed``) or is undefined for
+    """The report's own ``metadata.reconciliation.resistance`` (T694, policy P6, ``docs/bgc_annotate.md`` §33.10), copied as written: whether the two-allele test was made (``assessed``) or is undefined for
     the input (``not_assessable`` with the annotator's code and reason: undefined is not negative), the state of ``self_resistance`` with its recorded reasons, the counts of genes and BGCs, the panel's readings and
     the contract as applied (the types that set no role). No gene is in it, so the dataset stays small. ``None`` for a report written before the card and when reconciliation did not run."""
     reconciliation = report.metadata.get("reconciliation")
@@ -3227,12 +3229,20 @@ def run_pipeline_worker(
         # stops the job here.
         for tool in unrequested_licensed_tools(parameters[BGC_ANNOTATE]["annotators"]):
             job_manager.append_log(job_id, f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: {not_chosen_note(tool)}")
+        # The job's input decides what is verified (T701, decision 80): a job that runs Gene Prediction hands BGC Mining a single Starship sequence, and an annotator that
+        # reads nothing of an asset for such an input (the two-allele test: BUSCO) leaves it out, as `funsuite bgc-annotate` does when the report says the same.
+        annotate_input = STEP_0_INPUT if gene_prediction is not None else None
+        for tool in tools_left_out_for_input(parameters[BGC_ANNOTATE]["annotators"], annotate_input):
+            job_manager.append_log(
+                job_id,
+                f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: not verified, the input is a Gene Prediction (Step 0) single sequence and no annotator of this job reads it",
+            )
         _preflight(
             job_manager,
             job_id,
             reporter,
             BGC_ANNOTATE,
-            required_tools_for_step(BGC_ANNOTATE, annotators=parameters[BGC_ANNOTATE]["annotators"]),
+            required_tools_for_step(BGC_ANNOTATE, annotators=parameters[BGC_ANNOTATE]["annotators"], input_from_step=annotate_input),
             **({} if deeptmhmm2 else {"deeptmhmm2": False}),  # InterProScan is verified for the run that is made (T655)
         )
         if deeppk:

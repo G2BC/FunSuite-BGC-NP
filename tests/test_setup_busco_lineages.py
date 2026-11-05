@@ -1,5 +1,5 @@
-"""The BUSCO odb12.2 lineage datasets of ``funsuite setup --tools busco_lineages`` (T691): the pins, the installer and its assertions, the
-pre-flight, the lineage selection and the wiring. Synthetic datasets only (``tests/busco_lineages_testkit.py``: three to four markers each,
+"""The BUSCO odb12.2 lineage datasets of ``funsuite setup --tools busco_lineages`` (T691; the eight datasets, the lean install and the kingdom fallback are
+T701, decision 80): the pins, the installer and its assertions, the pre-flight, the lineage selection and the wiring. Synthetic datasets only (``tests/busco_lineages_testkit.py``: three to four markers each,
 real HMMER3 profiles made by pyhmmer), stand-in downloads, well under a second each; the real archives are an integration matter (the live
 check of the card)."""
 
@@ -27,22 +27,30 @@ from funsuite_bgc_np.taxonomy import CURRENT, DELETED, UNKNOWN, Lineage, Resolut
 
 REPO = Path(__file__).resolve().parents[1]
 
-#: What the BUSCO data server's file_versions.tsv gave on 2026-11-04 for the five datasets (version date, md5): the pins must be these.
+#: What the BUSCO data server's file_versions.tsv gave on 2026-11-04 and 2026-11-05 for the eight datasets (version date, md5): the pins must be these.
 SERVER_ROWS = {
+    "fungi_odb12.2": ("2026-05-13", "402c2efcc56ac17bce6c891d7b4d8aa7"),
+    "ascomycota_odb12.2": ("2026-05-13", "523ea0ca03d2d56580206a7f753ecc07"),
+    "basidiomycota_odb12.2": ("2026-05-13", "7153be08b7ab78b1b85d3efa97a65fd1"),
     "eurotiomycetes_odb12.2": ("2026-05-13", "4448c3cac41f38aa41246fb0ee7d61ad"),
     "sordariomycetes_odb12.2": ("2026-05-13", "6d0888ea05379d8cbe0187596113524d"),
     "dothideomycetes_odb12.2": ("2026-05-13", "4a4eb2def82636196ab843d87cbd0fb6"),
     "leotiomycetes_odb12.2": ("2026-05-13", "49532d0a45aa2ba61334eb90de1fb011"),
-    "ascomycota_odb12.2": ("2026-05-13", "523ea0ca03d2d56580206a7f753ecc07"),
+    "agaricales_odb12.2": ("2026-05-13", "99b185119b6be28cfa19f0079d18fff0"),
 }
-#: The marker counts of the card (the BUSCO data server's current list), reproduced from the datasets themselves on 2026-11-04.
+#: The marker counts, reproduced from the datasets themselves (``dataset.cfg`` ``number_of_BUSCOs``, equal to the number of profiles) on 2026-11-04 and 2026-11-05.
 MARKERS = {
+    "fungi_odb12.2": 1019,
     "ascomycota_odb12.2": 2557,
+    "basidiomycota_odb12.2": 1811,
     "eurotiomycetes_odb12.2": 3424,
     "sordariomycetes_odb12.2": 3876,
-    "leotiomycetes_odb12.2": 3933,
     "dothideomycetes_odb12.2": 4064,
+    "leotiomycetes_odb12.2": 3933,
+    "agaricales_odb12.2": 3186,
 }
+#: The rank of each dataset's taxon in the NCBI Taxonomy.
+RANKS = {"fungi_odb12.2": "kingdom", "ascomycota_odb12.2": "phylum", "basidiomycota_odb12.2": "phylum", "agaricales_odb12.2": "order"}
 
 
 @pytest.fixture
@@ -78,37 +86,51 @@ def lineage_of(*nodes: TaxNode, requested: int | None = None) -> Lineage:
 
 
 FUNGI = (node(2759, "domain", "Eukaryota"), node(4751, "kingdom", "Fungi"), node(4890, "phylum", "Ascomycota"))
+KINGDOM = FUNGI[:2]
 EUROTIOMYCETES = (*FUNGI, node(147545, "class", "Eurotiomycetes"), node(5042, "order", "Eurotiales"), node(746128, "species", "Aspergillus fumigatus"))
 DOTHIDEOMYCETES = (*FUNGI, node(147541, "class", "Dothideomycetes"), node(5043, "order", "Capnodiales"))
 SACCHAROMYCETES = (*FUNGI, node(4891, "class", "Saccharomycetes"), node(4892, "order", "Saccharomycetales"), node(4932, "species", "Saccharomyces cerevisiae"))
-BASIDIOMYCOTA = (node(2759, "domain", "Eukaryota"), node(4751, "kingdom", "Fungi"), node(5204, "phylum", "Basidiomycota"), node(5206, "species", "Cryptococcus neoformans"))
+BASIDIOMYCOTA = (*KINGDOM, node(5204, "phylum", "Basidiomycota"), node(5206, "species", "Cryptococcus neoformans"))
+AGARICALES = (*KINGDOM, node(5204, "phylum", "Basidiomycota"), node(155619, "class", "Agaricomycetes"), node(5338, "order", "Agaricales"), node(5341, "species", "Agaricus bisporus"))
+PUCCINIA = (*KINGDOM, node(5204, "phylum", "Basidiomycota"), node(162484, "class", "Pucciniomycetes"), node(5297, "species", "Puccinia graminis"))
+RHIZOPUS = (*KINGDOM, node(1913637, "phylum", "Mucoromycota"), node(4827, "order", "Mucorales"), node(936053, "species", "Rhizopus delemar"))
+ECOLI = (
+    node(131567, "no rank", "cellular organisms"),
+    node(2, "superkingdom", "Bacteria"),
+    node(1224, "phylum", "Pseudomonadota"),
+    node(1236, "class", "Gammaproteobacteria"),
+    node(562, "species", "Escherichia coli"),
+)
 
 
 # --------------------------------------------------------------------------------------------------------------------
 # The real pins
 
 
-def test_the_package_pins_are_the_five_datasets_the_card_names() -> None:
+def test_the_package_pins_are_the_eight_datasets_of_decision_80() -> None:
     pins = busco.load_pins()
-    assert {pin.name for pin in pins.lineages} == set(SERVER_ROWS)
-    assert pins.release == "odb12.2" and pins.fallback == "ascomycota_odb12.2" and pins.fallback_pin.rank == "phylum"
+    assert {pin.name for pin in pins.lineages} == set(SERVER_ROWS) and len(pins.lineages) == 8
+    assert pins.release == "odb12.2" and pins.fallback == "fungi_odb12.2" and pins.fallback_pin.rank == "kingdom" and pins.fallback_pin.taxid == busco.FUNGI_TAXID == 4751
     assert pins.server == "https://busco-data.ezlab.org/v6/data"
-    assert {pin.name: pin.markers for pin in pins.lineages} == MARKERS  # the marker counts the card asserts
+    assert {pin.name: pin.markers for pin in pins.lineages} == MARKERS  # the marker counts the datasets themselves give
     for pin in pins.lineages:
         assert (pin.version, pin.md5) == SERVER_ROWS[pin.name], pin.name  # file_versions.tsv's dated version and md5
         assert pin.archive == f"{pin.name}.{pin.version}.tar.gz"
         assert pin.url(pins.server) == f"https://busco-data.ezlab.org/v6/data/lineages/{pin.archive}"
-        assert pin.rank == ("phylum" if pin.name == pins.fallback else "class")
-        assert pin.size > 0 and pin.files > pin.markers and pin.bytes > pin.size
-    assert len({pin.taxid for pin in pins.lineages}) == 5
+        assert pin.rank == RANKS.get(pin.name, "class"), pin.name
+        # lean: the kept files are the markers' profiles and the four small files; the archive holds a great deal more
+        assert pin.files == pin.markers + 4 and pin.archive_files > pin.files > pin.markers and pin.archive_bytes > pin.bytes > 0
+    assert len({pin.taxid for pin in pins.lineages}) == 8
+    assert sum(pin.size for pin in pins.lineages) == 6_056_026_761  # decision 80's 6.06 GB of archives
 
 
 def test_the_class_level_datasets_hold_more_markers_than_the_phylum_set() -> None:
-    """The reason for the card: FunARTS ships ascomycota_odb10 (1,706 markers); the class-level odb12.2 sets hold two to three times as many."""
+    """The reason for T691: FunARTS ships ascomycota_odb10 (1,706 markers); the class-level odb12.2 sets hold two to three times as many, and the kingdom set fewer."""
     pins = busco.load_pins()
     classes = [pin.markers for pin in pins.lineages if pin.rank == "class"]
-    assert min(classes) > pins.fallback_pin.markers > 1706
-    assert min(classes) / 1706 > 2.0
+    ascomycota = pins.by_name("ascomycota_odb12.2").markers
+    assert min(classes) > ascomycota > 1706 and min(classes) / 1706 > 2.0
+    assert pins.fallback_pin.markers < ascomycota  # the kingdom set is the coarsest, the one a sample with nothing finer uses
 
 
 def test_the_pin_file_is_round_trippable_and_validated() -> None:
@@ -122,9 +144,11 @@ def test_the_pin_file_is_round_trippable_and_validated() -> None:
     with pytest.raises(busco.BuscoLineagesError, match="share a name or a taxid"):
         busco.parse_pins(text.replace(f"taxid: {pins.lineages[1].taxid}", f"taxid: {pins.lineages[0].taxid}", 1))
     with pytest.raises(busco.BuscoLineagesError, match="not one of the pinned"):
-        busco.parse_pins(text.replace("fallback: ascomycota_odb12.2", "fallback: fungi_odb12.2"))
+        busco.parse_pins(text.replace("fallback: fungi_odb12.2", "fallback: ascomycota_odb99.9"))
     with pytest.raises(busco.BuscoLineagesError, match="needs sha256"):
         busco.parse_pins(text.replace("sha256:", "sha257:", 1))
+    with pytest.raises(busco.BuscoLineagesError, match="needs archive_files"):
+        busco.parse_pins(text.replace("archive_files:", "archive_file:", 1))
 
 
 def test_the_licence_and_the_essentiality_caveat_are_recorded() -> None:
@@ -278,7 +302,7 @@ def test_an_install_repairs_only_the_dataset_that_differs(release: SyntheticRele
 
 
 def test_a_wrong_download_is_refused_and_nothing_is_installed(release: SyntheticRelease, root: Path) -> None:
-    pin = release.pins.by_name("eurotiomycetes_odb12.2")
+    pin = release.pins.lineages[0]  # the first to be fetched
     other = release.archives[release.pins.by_name("ascomycota_odb12.2").url(SERVER)]
     swapped = {**release.archives, pin.url(SERVER): other}
     wrong = dataclasses.replace(release, archives=swapped)
@@ -343,6 +367,7 @@ def test_an_archive_member_outside_the_dataset_is_refused(release: SyntheticRele
     dataset = release.directory / "unpacked" / pin.name
     for label, info in {
         "link": _tarinfo(f"{pin.name}/hmms/evil.hmm", tarfile.SYMTYPE, "/etc/passwd"),
+        "link in a member the lean install would leave out": _tarinfo(f"{pin.name}/prfl/evil.prfl", tarfile.SYMTYPE, "/etc/passwd"),
         "traversal": _tarinfo(f"{pin.name}/../escape.txt"),
         "absolute": _tarinfo("/tmp/escape.txt"),
         "other top level": _tarinfo("another_odb12.2/dataset.cfg"),
@@ -399,6 +424,122 @@ def test_bootstrap_installs_once_and_then_keeps_the_installation(release: Synthe
 
 
 # --------------------------------------------------------------------------------------------------------------------
+# The lean install (T701, decision 80)
+
+
+def _files_of(directory: Path) -> list[str]:
+    return sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*") if path.is_file())
+
+
+def test_is_kept_names_exactly_the_members_the_package_reads() -> None:
+    for name in ("dataset.cfg", "scores_cutoff", "lengths_cutoff", "links_to_ODB12.2.txt", "hmms/1000at4890.hmm"):
+        assert busco.is_kept(name), name
+    for name in (
+        "prfl/1000at4890.prfl", "refseq_db.faa.gz", "ancestral", "ancestral_variants", "info/species.info", "info/ogs.id.info",
+        "hmms/sub/1000at4890.hmm", "hmms/1000at4890.txt", "hmms", "other/dataset.cfg", "links_to_ODB12.2.tsv", "links_to_ODB12.2.txt/x", "scores_cutoff.bak",
+    ):
+        assert not busco.is_kept(name), name
+    assert set(busco.LEFT_OUT) == {"prfl/", "refseq_db.faa.gz", "ancestral", "ancestral_variants", "info/"}
+
+
+def test_the_kept_members_are_the_ones_the_annotators_dataset_has(tmp_path: Path) -> None:
+    """``self_resistance_testkit.write_dataset`` writes only what the annotator reads, and the annotator's tests run on it: so what it reads is what ``is_kept`` keeps."""
+    import self_resistance_testkit as kit
+
+    kit.write_dataset(tmp_path, "x_odb12.2", 1, 3)
+    names = _files_of(tmp_path / "lineages" / "x_odb12.2")
+    assert all(busco.is_kept(name) for name in names) and len(names) == 3 + 4  # three profiles, scores_cutoff, lengths_cutoff, the links file, dataset.cfg
+
+
+def test_a_lean_install_keeps_exactly_the_files_the_package_reads_and_writes_them_unchanged(release: SyntheticRelease, root: Path) -> None:
+    installed(release, root)
+    for pin in release.pins.lineages:
+        directory, source = busco.lineage_dir(pin.name, root), release.directory / "unpacked" / pin.name
+        expected = [name for name in _files_of(source) if busco.is_kept(name)]
+        assert _files_of(directory) == expected and len(expected) == pin.files == pin.markers + 4, pin.name
+        for name in expected:  # each kept member is the archive's member, byte for byte
+            assert (directory / name).read_bytes() == (source / name).read_bytes(), name
+        for left_out in ("prfl", "info", "refseq_db.faa.gz", "ancestral", "ancestral_variants"):
+            assert not (directory / left_out).exists(), (pin.name, left_out)
+        on_disk = sum((directory / name).stat().st_size for name in expected)
+        assert on_disk == pin.bytes < pin.archive_bytes and len(_files_of(source)) == pin.archive_files
+    assert busco.installation_problems(root, release.pins, deep=True) == []
+    assert busco.check_busco_lineages_health(release.pins)["ready"] is True
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["builder_version"] == "2" and manifest["kept"]["left_out"] == list(busco.LEFT_OUT) and "hmms/*.hmm" in manifest["kept"]["members"]
+
+
+def test_the_whole_archive_is_checked_before_a_member_is_read_and_what_it_holds_is_pinned(release: SyntheticRelease, root: Path) -> None:
+    pin = release.pins.lineages[0]
+    bent = dataclasses.replace(pin, archive_files=pin.archive_files + 1)
+    pins = dataclasses.replace(release.pins, lineages=(bent, *release.pins.lineages[1:]))
+    with pytest.raises(busco.BuscoLineagesError, match=rf"holds {pin.archive_files} files / {pin.archive_bytes} bytes, the pinned {pin.name} has {pin.archive_files + 1} /"):
+        busco.build_installation(root, pins, opener=release.opener())
+    assert not (root / "manifest.json").exists() and not (root / "lineages" / pin.name).exists()
+    # the digest check comes first: a download that is not the pinned archive never reaches a member
+    other = release.archives[release.pins.by_name("ascomycota_odb12.2").url(SERVER)]
+    wrong = dataclasses.replace(release, archives={**release.archives, pin.url(SERVER): other})
+    with pytest.raises(busco.PinMismatch):
+        busco.build_installation(root.parent / "second", release.pins, opener=wrong.opener())
+    assert not (root.parent / "second" / "lineages").exists()
+
+
+def test_a_whole_dataset_of_the_first_installation_is_kept_and_only_the_new_datasets_are_downloaded(
+    release: SyntheticRelease, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A host that installed T691's datasets whole (builder version 1): the pre-flight asks for setup, setup fetches only what is missing and leaves the rest as it is."""
+    import shutil
+
+    first = ("eurotiomycetes_odb12.2", "sordariomycetes_odb12.2")
+    for name in first:
+        shutil.copytree(release.directory / "unpacked" / name, busco.lineage_dir(name, root))
+    old_rows = [{**release.pins.by_name(name).record(), "files": 999, "bytes": 12345, "read": "2026-11-04"} for name in first]
+    (root / "manifest.json").write_text(
+        json.dumps({"tool": "busco_lineages", "builder_version": "1", "release": "odb12.2", "fallback": "ascomycota_odb12.2", "lineages": old_rows}), encoding="utf-8"
+    )
+    whole_before = {name: busco.tree_digests(busco.lineage_dir(name, root), content=True) for name in first}
+    assert (busco.lineage_dir(first[0], root) / "prfl").is_dir()
+    # the whole datasets already pass the checks of the lean pins (the pins describe the kept members), but the installation is not complete
+    assert busco.installation_problems(root, dataclasses.replace(release.pins, lineages=tuple(release.pins.by_name(n) for n in first)), deep=True) == []
+    health = busco.check_busco_lineages_health(release.pins)
+    assert health["ready"] is False and "funsuite setup --tools busco_lineages" in health["errors"][0] and "installed by builder version 1" in health["errors"][0]
+    messages: list[str] = []
+    monkeypatch.setattr(busco, "load_pins", lambda: release.pins)
+    monkeypatch.setattr(busco, "_say", lambda message, reporter: messages.append(message))
+    requests: list = []
+    busco.bootstrap_busco_lineages(opener=release.opener(requests))
+    missing = [pin for pin in release.pins.lineages if pin.name not in first]
+    assert [request.full_url for request in requests] == [pin.url(SERVER) for pin in missing]  # nothing is fetched for the datasets that are there
+    announcement = next(message for message in messages if "installing the BUSCO" in message)
+    assert f"{len(missing)} of {len(release.pins.lineages)} datasets" in announcement and all(pin.name in announcement for pin in missing)
+    assert not any(name in announcement for name in first)
+    for name in first:  # left as they were: still whole, byte for byte
+        assert busco.tree_digests(busco.lineage_dir(name, root), content=True) == whole_before[name] and (busco.lineage_dir(name, root) / "prfl").is_dir()
+    assert not (busco.lineage_dir(missing[0].name, root) / "prfl").exists()  # the new ones are lean
+    assert busco.check_busco_lineages_health(release.pins)["ready"] is True and busco.deep_problems() == []
+
+
+def test_a_pin_that_moved_is_installed_again_over_a_whole_dataset(release: SyntheticRelease, root: Path) -> None:
+    import shutil
+
+    name = "sordariomycetes_odb12.2"
+    shutil.copytree(release.directory / "unpacked" / name, busco.lineage_dir(name, root))
+    (busco.lineage_dir(name, root) / "scores_cutoff").write_text("1000at147550\t1.0\n", encoding="utf-8")  # the pin has moved under it: a kept file differs
+    requests: list = []
+    busco.build_installation(root, release.pins, opener=release.opener(requests))
+    assert release.pins.by_name(name).url(SERVER) in [request.full_url for request in requests]
+    assert not (busco.lineage_dir(name, root) / "prfl").exists() and busco.installation_problems(root, release.pins, deep=True) == []
+
+
+def test_the_tree_digests_of_a_lean_and_a_whole_tree_agree_on_the_kept_files(release: SyntheticRelease, root: Path) -> None:
+    installed(release, root)
+    name = "agaricales_odb12.2"
+    whole = release.directory / "unpacked" / name
+    assert busco.tree_digests(whole, content=True, keep=busco.is_kept) == busco.tree_digests(busco.lineage_dir(name, root), content=True, keep=busco.is_kept)
+    assert busco.tree_digests(whole, content=False).files == release.pins.by_name(name).archive_files > busco.tree_digests(busco.lineage_dir(name, root), content=False).files
+
+
+# --------------------------------------------------------------------------------------------------------------------
 # The pre-flight: sizes on a run, checksums in setup and --check-only
 
 
@@ -422,10 +563,10 @@ def test_a_wrong_asset_dir_override_is_named_and_never_replaced_by_the_default(r
 @pytest.mark.parametrize(
     ("damage", "expected"),
     [
-        (lambda d: (d / "hmms" / "1000at147545.hmm").write_bytes(b"short"), "files /"),
-        (lambda d: (d / "info" / "species.info").rename(d / "info" / "species.inf0"), "names or sizes of its files differ"),
+        (lambda d: (d / "hmms" / "1000at147545.hmm").write_bytes(b"short"), "of the files this package reads /"),
+        (lambda d: (d / "links_to_ODB12.2.txt").rename(d / "links_to_ODB12.3.txt"), "names or sizes of its files differ"),
         (lambda d: (d / "hmms" / "1000at147545.hmm").unlink(), "holds"),
-        (lambda d: (d / "extra.txt").write_text("x"), "holds"),
+        (lambda d: (d / "hmms" / "extra.hmm").write_text("x"), "holds"),
         (lambda d: (d / "dataset.cfg").write_text((d / "dataset.cfg").read_text().replace("name=eurotiomycetes_odb12.2", "name=eurotiomycetes_odb12.3")), "name="),
     ],
 )
@@ -453,9 +594,9 @@ def test_same_size_corruption_is_found_by_the_sha256_check_of_setup_and_check_on
 def test_a_link_inside_a_dataset_is_a_difference(release: SyntheticRelease, root: Path) -> None:
     installed(release, root)
     directory = busco.lineage_dir("ascomycota_odb12.2", root)
-    victim = directory / "ancestral"
+    victim = directory / "lengths_cutoff"  # a file the package reads
     victim.unlink()
-    victim.symlink_to(directory / "ancestral_variants")
+    victim.symlink_to(directory / "scores_cutoff")
     assert busco.check_busco_lineages_health(release.pins)["ready"] is False
 
 
@@ -466,7 +607,7 @@ def test_a_manifest_of_other_pins_or_another_builder_is_refused(release: Synthet
     assert "installed by builder version 0" in busco.check_busco_lineages_health(release.pins)["errors"][0]
     other = dict(manifest, lineages=[{**manifest["lineages"][0], "md5": "1" * 32}, *manifest["lineages"][1:]])
     path.write_text(json.dumps(other), encoding="utf-8")
-    assert "does not record the pinned eurotiomycetes_odb12.2" in busco.check_busco_lineages_health(release.pins)["errors"][0]
+    assert f"does not record the pinned {manifest['lineages'][0]['name']}" in busco.check_busco_lineages_health(release.pins)["errors"][0]
     path.write_text("{not json", encoding="utf-8")
     assert "cannot be read" in busco.check_busco_lineages_health(release.pins)["errors"][0]
 
@@ -477,13 +618,14 @@ def test_a_manifest_of_other_pins_or_another_builder_is_refused(release: Synthet
 
 def test_a_class_with_an_installed_dataset_selects_it(release: SyntheticRelease) -> None:
     choice = busco.select_lineage(lineage_of(*EUROTIOMYCETES), pins=release.pins)
-    assert choice.dataset == "eurotiomycetes_odb12.2" and choice.status == busco.CLASS_LEVEL and not choice.fallback and choice.in_ascomycota
+    assert choice.dataset == "eurotiomycetes_odb12.2" and choice.status == busco.LINEAGE_MATCH and not choice.fallback and choice.in_fungi
     assert choice.taxid == 147545 and choice.rank == "class" and choice.version == VERSION
     assert choice.sample_taxon == "Aspergillus fumigatus" and choice.sample_taxid == 746128 and choice.matched_taxon == "Eurotiomycetes"
     assert "most specific installed dataset" in choice.reason and "Eurotiomycetes" in choice.reason and "an ancestor of Aspergillus fumigatus" in choice.reason
     assert ("class", "Eurotiomycetes") in choice.ancestors and ("species", "Aspergillus fumigatus") in choice.ancestors
     record = choice.record()
-    assert record["dataset"] == "eurotiomycetes_odb12.2" and record["fallback"] is False and record["status"] == busco.CLASS_LEVEL
+    assert record["dataset"] == "eurotiomycetes_odb12.2" and record["fallback"] is False and record["status"] == busco.LINEAGE_MATCH and record["in_fungi"] is True
+    assert "in_ascomycota" not in record
 
 
 def test_the_sample_may_be_the_class_itself(release: SyntheticRelease) -> None:
@@ -491,30 +633,39 @@ def test_the_sample_may_be_the_class_itself(release: SyntheticRelease) -> None:
     assert choice.dataset == "eurotiomycetes_odb12.2" and "is the sample" in choice.reason
 
 
-def test_a_class_without_an_installed_set_falls_back_to_the_phylum_and_says_so(release: SyntheticRelease) -> None:
+def test_a_class_without_an_installed_set_takes_the_phylum_set_which_is_its_own_lineage_and_no_fallback(release: SyntheticRelease) -> None:
+    """Saccharomycetes has no class set, but its phylum has one: a match of the sample's own lineage (rank phylum), not a fallback."""
     choice = busco.select_lineage(lineage_of(*SACCHAROMYCETES), pins=release.pins)
-    assert choice.dataset == "ascomycota_odb12.2" and choice.status == busco.FALLBACK_NO_CLASS_SET and choice.fallback and choice.in_ascomycota
-    assert "Saccharomycetes" in choice.reason and "fallback" in choice.reason and "Saccharomyces cerevisiae" in choice.reason
-    assert choice.record()["fallback"] is True
+    assert choice.dataset == "ascomycota_odb12.2" and choice.status == busco.LINEAGE_MATCH and not choice.fallback and choice.in_fungi and choice.rank == "phylum"
+    assert "Ascomycota" in choice.reason and "Saccharomyces cerevisiae" in choice.reason
 
 
-def test_a_class_whose_dataset_is_not_installed_falls_back_even_when_pinned(release: SyntheticRelease) -> None:
-    choice = busco.select_lineage(lineage_of(*EUROTIOMYCETES), available={"ascomycota_odb12.2", "sordariomycetes_odb12.2"}, pins=release.pins)
-    assert choice.dataset == "ascomycota_odb12.2" and choice.status == busco.FALLBACK_NO_CLASS_SET and choice.in_ascomycota
+def test_a_class_whose_dataset_is_not_installed_takes_the_next_finer_installed_one(release: SyntheticRelease) -> None:
+    choice = busco.select_lineage(lineage_of(*EUROTIOMYCETES), available={"ascomycota_odb12.2", "sordariomycetes_odb12.2", "fungi_odb12.2"}, pins=release.pins)
+    assert choice.dataset == "ascomycota_odb12.2" and choice.status == busco.LINEAGE_MATCH
+    nothing = busco.select_lineage(lineage_of(*EUROTIOMYCETES), available={"fungi_odb12.2"}, pins=release.pins)
+    assert nothing.dataset == "fungi_odb12.2" and nothing.status == busco.FALLBACK_KINGDOM_SET and nothing.in_fungi
 
 
 def test_the_most_specific_installed_set_wins_and_a_finer_pin_needs_no_code(release: SyntheticRelease) -> None:
-    finer = busco.LineagePin("eurotiales_odb12.2", "Eurotiales", 5042, "order", VERSION, "1" * 32, 1, "2" * 64, 5, 1, 1, "3" * 64, "4" * 64)
+    finer = busco.LineagePin("eurotiales_odb12.2", "Eurotiales", 5042, "order", VERSION, "1" * 32, 1, "2" * 64, 5, 9, 9, 8, 1, "3" * 64, "4" * 64)
     pins = dataclasses.replace(release.pins, lineages=(*release.pins.lineages, finer))
     assert busco.select_lineage(lineage_of(*EUROTIOMYCETES), pins=pins).dataset == "eurotiales_odb12.2"
     assert busco.select_lineage(lineage_of(*EUROTIOMYCETES), available={"eurotiomycetes_odb12.2", "ascomycota_odb12.2"}, pins=pins).dataset == "eurotiomycetes_odb12.2"
-    assert busco.select_lineage(lineage_of(*DOTHIDEOMYCETES), pins=pins).dataset == "ascomycota_odb12.2"
+    assert busco.select_lineage(lineage_of(*DOTHIDEOMYCETES), pins=pins).dataset == "ascomycota_odb12.2"  # dothideomycetes is not in the synthetic set
 
 
-def test_a_sample_outside_ascomycota_uses_the_fallback_out_of_scope(release: SyntheticRelease) -> None:
-    choice = busco.select_lineage(lineage_of(*BASIDIOMYCOTA), pins=release.pins)
-    assert choice.dataset == "ascomycota_odb12.2" and choice.status == busco.FALLBACK_OUTSIDE_ASCOMYCOTA and choice.in_ascomycota is False
-    assert "not in Ascomycota" in choice.reason and "outside the declared scope" in choice.reason
+def test_a_fungus_with_no_finer_set_on_its_lineage_takes_the_kingdom_set_without_naming_a_phylum(release: SyntheticRelease) -> None:
+    choice = busco.select_lineage(lineage_of(*RHIZOPUS), pins=release.pins)
+    assert choice.dataset == "fungi_odb12.2" and choice.status == busco.FALLBACK_KINGDOM_SET and choice.fallback and choice.in_fungi and choice.rank == "kingdom"
+    assert "Mucoromycota" in choice.reason and "fungi_odb12.2" in choice.reason and "ascomycota" not in (choice.reason + choice.status).lower()
+
+
+def test_a_sample_outside_fungi_uses_the_kingdom_set_out_of_scope_and_says_so(release: SyntheticRelease) -> None:
+    choice = busco.select_lineage(lineage_of(*ECOLI), pins=release.pins)
+    assert choice.dataset == "fungi_odb12.2" and choice.status == busco.FALLBACK_OUTSIDE_FUNGI and choice.fallback and choice.in_fungi is False
+    assert "not a fungus" in choice.reason and "outside their declared scope" in choice.reason and "Escherichia coli" in choice.reason
+    assert "ascomycota" not in (choice.reason + choice.status).lower()
 
 
 @pytest.mark.parametrize(
@@ -525,10 +676,10 @@ def test_a_sample_outside_ascomycota_uses_the_fallback_out_of_scope(release: Syn
         (Lineage(Resolution(12345, None, DELETED), ()), "12345) is deleted"),
     ],
 )
-def test_an_unresolved_taxid_uses_the_fallback_and_says_why(release: SyntheticRelease, lineage, words: str) -> None:
+def test_an_unresolved_taxid_uses_the_kingdom_set_and_says_why(release: SyntheticRelease, lineage, words: str) -> None:
     choice = busco.select_lineage(lineage, pins=release.pins)
-    assert choice.dataset == "ascomycota_odb12.2" and choice.status == busco.FALLBACK_NO_LINEAGE and choice.in_ascomycota is False
-    assert words in choice.reason and choice.sample_taxon is None
+    assert choice.dataset == "fungi_odb12.2" and choice.status == busco.FALLBACK_NO_LINEAGE and choice.in_fungi is False
+    assert words in choice.reason and choice.sample_taxon is None and "ascomycota" not in (choice.reason + choice.status).lower()
 
 
 def test_select_lineage_for_taxid_uses_the_given_taxonomy(release: SyntheticRelease) -> None:
@@ -541,16 +692,28 @@ def test_select_lineage_for_taxid_uses_the_given_taxonomy(release: SyntheticRele
     assert busco.select_lineage_for_taxid(None, pins=release.pins).status == busco.FALLBACK_NO_LINEAGE
 
 
-def test_the_real_pins_choose_the_class_datasets_the_card_names() -> None:
+def test_the_real_pins_choose_the_datasets_decision_80_names() -> None:
+    """The nine lineages of the card's live check, against the real pins and fake lineages: the most specific installed dataset of each."""
     cases = {
-        EUROTIOMYCETES: "eurotiomycetes_odb12.2",
-        DOTHIDEOMYCETES: "dothideomycetes_odb12.2",
-        (*FUNGI, node(147550, "class", "Sordariomycetes"), node(5125, "order", "Hypocreales")): "sordariomycetes_odb12.2",
-        (*FUNGI, node(147548, "class", "Leotiomycetes")): "leotiomycetes_odb12.2",
-        SACCHAROMYCETES: "ascomycota_odb12.2",
+        "Aspergillus fumigatus": (EUROTIOMYCETES, "eurotiomycetes_odb12.2", busco.LINEAGE_MATCH),
+        "Dothideomycetes": (DOTHIDEOMYCETES, "dothideomycetes_odb12.2", busco.LINEAGE_MATCH),
+        "Hypocreales": ((*FUNGI, node(147550, "class", "Sordariomycetes"), node(5125, "order", "Hypocreales")), "sordariomycetes_odb12.2", busco.LINEAGE_MATCH),
+        "Leotiomycetes": ((*FUNGI, node(147548, "class", "Leotiomycetes")), "leotiomycetes_odb12.2", busco.LINEAGE_MATCH),
+        "Saccharomyces": (SACCHAROMYCETES, "ascomycota_odb12.2", busco.LINEAGE_MATCH),
+        "Agaricus": (AGARICALES, "agaricales_odb12.2", busco.LINEAGE_MATCH),  # the order beats its phylum
+        "Puccinia": (PUCCINIA, "basidiomycota_odb12.2", busco.LINEAGE_MATCH),
+        "Cryptococcus": (BASIDIOMYCOTA, "basidiomycota_odb12.2", busco.LINEAGE_MATCH),
+        "Rhizopus": (RHIZOPUS, "fungi_odb12.2", busco.FALLBACK_KINGDOM_SET),
+        "Escherichia": (ECOLI, "fungi_odb12.2", busco.FALLBACK_OUTSIDE_FUNGI),
     }
-    for nodes, expected in cases.items():
-        assert busco.select_lineage(lineage_of(*nodes)).dataset == expected, nodes[-1].name
+    for label, (nodes, dataset, status) in cases.items():
+        choice = busco.select_lineage(lineage_of(*nodes))
+        assert (choice.dataset, choice.status) == (dataset, status), label
+        if not any(node.taxid == 4890 for node in nodes):  # no status or reason names Ascomycota for a sample that is not in it
+            assert "ascomycota" not in (choice.reason + choice.status).lower(), label
+    assert busco.select_lineage(None).status == busco.FALLBACK_NO_LINEAGE
+    assert set(busco.FALLBACK_STATUSES) == {busco.FALLBACK_KINGDOM_SET, busco.FALLBACK_OUTSIDE_FUNGI, busco.FALLBACK_NO_LINEAGE}
+    assert not any("ascomycota" in status for status in (busco.LINEAGE_MATCH, *busco.FALLBACK_STATUSES))
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -633,5 +796,11 @@ def test_the_pinned_taxids_are_the_ncbi_taxa_they_name_and_a_real_lineage_select
             found = taxonomy.node(pin.taxid)
             assert found is not None and (found.name, found.rank) == (pin.taxon, pin.rank), pin.name
         assert busco.select_lineage_for_taxid(330879, taxonomy).dataset == "eurotiomycetes_odb12.2"  # Aspergillus fumigatus Af293
-        assert busco.select_lineage_for_taxid(4932, taxonomy).status == busco.FALLBACK_NO_CLASS_SET  # Saccharomyces cerevisiae
-        assert busco.select_lineage_for_taxid(5207, taxonomy).status == busco.FALLBACK_OUTSIDE_ASCOMYCOTA  # Cryptococcus neoformans
+        assert busco.select_lineage_for_taxid(5507, taxonomy).dataset == "sordariomycetes_odb12.2"  # Fusarium
+        assert busco.select_lineage_for_taxid(40559, taxonomy).dataset == "leotiomycetes_odb12.2"  # Botrytis
+        assert busco.select_lineage_for_taxid(1047171, taxonomy).dataset == "dothideomycetes_odb12.2"  # Zymoseptoria tritici
+        assert busco.select_lineage_for_taxid(5341, taxonomy).dataset == "agaricales_odb12.2"  # Agaricus bisporus
+        assert busco.select_lineage_for_taxid(5297, taxonomy).dataset == "basidiomycota_odb12.2"  # Puccinia graminis
+        assert busco.select_lineage_for_taxid(4932, taxonomy).dataset == "ascomycota_odb12.2"  # Saccharomyces cerevisiae
+        assert busco.select_lineage_for_taxid(4842, taxonomy).status == busco.FALLBACK_KINGDOM_SET  # Rhizopus: Fungi, outside Dikarya
+        assert busco.select_lineage_for_taxid(562, taxonomy).status == busco.FALLBACK_OUTSIDE_FUNGI  # Escherichia coli

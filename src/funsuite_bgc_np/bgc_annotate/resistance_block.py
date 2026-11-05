@@ -1,4 +1,4 @@
-"""The resistance track beside the role: policy P6 of BGC Annotate's reconciliation (T694, board decisions 79 and 80; ``docs/bgc_annotate.md`` §6.2 P6 and §33.9).
+"""The resistance track beside the role: policy P6 of BGC Annotate's reconciliation (T694, board decisions 79 and 80; ``docs/bgc_annotate.md`` §6.2 P6 and §33.10).
 
 The rows of the resistance track are evidence about a CLUSTER and sit BESIDE the role (T689 D1 = A): ``bacterial_amr_model_hit`` (R1, a resemblance to a bacterial determinant, E5),
 ``self_resistance_candidate`` (R2, a conserved single-copy BUSCO gene of the BGC with a second allele outside every BGC, E3) and ``bgc_colocation`` (the same gene without a second allele, E4). This

@@ -247,7 +247,7 @@ export interface VirulenceAnnotation {
 }
 
 /**
- * The resistance track beside the role (policy P6, T694, board decisions 79 and 80; `docs/bgc_annotate.md` §33.9, `SelfResistanceAnnotation` and `BgcResistanceCandidates` of `models.py`). The rows of the
+ * The resistance track beside the role (policy P6, T694, board decisions 79 and 80; `docs/bgc_annotate.md` §33.10, `SelfResistanceAnnotation` and `BgcResistanceCandidates` of `models.py`). The rows of the
  * track (R1 `bacterial_amr_model_hit`, R2 `self_resistance_candidate`, the co-location `bgc_colocation`) flag a CLUSTER and set no role: `resistance_immunity` needs a confirmed E1 reference whose own role
  * is resistance. Both blocks are absent (not recorded) in a dataset written before the card, never inferred; `utils/annotationRecord.ts` is the one reader (T695 builds the view).
  */

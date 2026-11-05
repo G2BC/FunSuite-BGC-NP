@@ -695,7 +695,7 @@ class VirulenceAnnotation(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# The resistance track (T694, board decisions 79 and 80, T689 D1 = A; docs/bgc_annotate.md §6.2 P6 and §33.9, docs/data_dictionary.md §8.B4 and §8.E23)
+# The resistance track (T694, board decisions 79 and 80, T689 D1 = A; docs/bgc_annotate.md §6.2 P6 and §33.10, docs/data_dictionary.md §8.B4 and §8.E23)
 #
 # The rows of the resistance track (R1 ``bacterial_amr_model_hit``, R2 ``self_resistance_candidate``, the co-location ``bgc_colocation``) flag a CLUSTER and sit BESIDE the role: nothing below sets a
 # ``role``, ``protein_class``, ``reaction_class``, ``ec`` or ``level`` (policy P6: ``resistance_immunity`` needs a confirmed E1 reference whose own role is resistance). Every field is nullable and the

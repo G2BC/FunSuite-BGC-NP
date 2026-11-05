@@ -56,10 +56,11 @@ class FakeTaxonomy:
 
 @pytest.fixture(scope="session")
 def dataset_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The synthetic datasets, built once (0.3 s): the class set and the phylum fallback, both of twenty markers."""
+    """The synthetic datasets, built once (0.5 s): the class set, the phylum set and the kingdom fallback, each of twenty markers."""
     root = tmp_path_factory.mktemp("busco_synthetic")
     kit.write_dataset(root, kit.DATASET, kit.CLASS_TAXID)
-    kit.write_dataset(root, kit.FALLBACK, kit.PHYLUM_TAXID)
+    kit.write_dataset(root, kit.PHYLUM, kit.PHYLUM_TAXID)
+    kit.write_dataset(root, kit.FALLBACK, kit.KINGDOM_TAXID)
     return root
 
 
@@ -326,7 +327,7 @@ class TestAcceptance:
         assert by_role["outside_bgcs"]["distance_to_row_bgc_bp"] >= 0  # the second allele's distance to the BGC, on the same scaffold
         # the boundary distance of the gene to the BGC's span: the first gene lies EDGE_BP from the start
         assert q["boundary_distance_bp"] == EDGE_BP and q["contexts"][0]["boundary_side"] == "start" and q["contexts"][0]["genes_from_boundary"] == 0
-        assert q["lineage_status"] == "class_level" and q["lineage_fallback"] is False and "never a gene role" in q["essentiality_note"]
+        assert q["lineage_status"] == "lineage_match" and q["lineage_fallback"] is False and "never a gene role" in q["essentiality_note"]
 
     def test_a_single_copy_in_a_bgc_is_a_colocation_at_e4_never_a_candidate(self, tmp_path: Path, world: FakeTaxonomy):
         sample = _tree(tmp_path)
@@ -370,6 +371,87 @@ class TestAcceptance:
         assert not list((sample / "bgc_annotate" / "raw").rglob("hmmsearch_hits.tsv"))  # nothing was searched
 
 
+class TestAStepZeroRunNeedsNoBusco:
+    """T701 (decision 80): a Gene Prediction (Step 0) single-sequence input leaves BUSCO out of the pre-flight on every path, and the annotator opens no BUSCO file."""
+
+    def test_the_shared_function_leaves_busco_and_the_taxonomy_out_of_a_step_0_input_only(self):
+        genome = required_tools_for_step("bgc_annotate", annotators=["self_resistance"])
+        step_0 = required_tools_for_step("bgc_annotate", annotators=["self_resistance"], input_from_step="gene_prediction")
+        assert genome == ["busco_lineages", "taxdump"] and step_0 == []
+        assert annotator_tools(["self_resistance"], "gene_prediction") == [] and annotator_tools(["self_resistance"], None) == genome
+        assert required_tools_for_step("bgc_annotate", annotators=["self_resistance"], input_from_step="another_step") == genome  # only Step 0's output is a single sequence
+        assert ANNOTATORS["self_resistance"].required_tools_for("gene_prediction") == () and ANNOTATORS["self_resistance"].required_tools_for(None) == ANNOTATORS["self_resistance"].required_tools
+
+    def test_the_default_list_differs_between_the_two_inputs_by_the_busco_datasets_alone(self):
+        genome = required_tools_for_step("bgc_annotate")
+        step_0 = required_tools_for_step("bgc_annotate", input_from_step="gene_prediction")
+        assert "busco_lineages" in genome and "busco_lineages" not in step_0
+        assert [tool for tool in genome if tool != "busco_lineages"] == step_0  # the taxonomy stays: reference_homology reads it
+        assert "taxdump" in step_0
+
+    def test_no_other_annotator_loses_a_tool_for_a_step_0_input(self):
+        for name, annotator in ANNOTATORS.items():
+            if name != "self_resistance":
+                assert annotator.required_tools_for("gene_prediction") == annotator.required_tools, name
+
+    def test_what_is_left_out_is_named_once_and_only_when_nothing_else_needs_it(self):
+        from funsuite_bgc_np.bgc_annotate import tools_left_out_for_input
+
+        assert tools_left_out_for_input(["self_resistance"], "gene_prediction") == ["busco_lineages", "taxdump"]
+        assert tools_left_out_for_input(["self_resistance", "reference_homology"], "gene_prediction") == ["busco_lineages"]  # refhits verifies the taxonomy
+        assert tools_left_out_for_input(["self_resistance"], None) == [] and tools_left_out_for_input(None, None) == []
+
+    def test_the_cli_verifies_no_busco_for_a_step_0_report_and_both_datasets_for_a_genome(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+        from types import SimpleNamespace
+
+        from funsuite_bgc_np import cli
+
+        def asked(sample: Path) -> list[str]:
+            tools: list[str] = []
+            monkeypatch.setattr(cli, "ensure_tool_ready", lambda tool, *a, **k: tools.append(tool))
+            monkeypatch.setattr(cli, "run_bgc_annotate", lambda scope, out, annotators, **kw: SimpleNamespace(status="annotated", tool_runs=[], metadata={}, step_status=None))
+            cli.main(["bgc-annotate", str(sample), "--annotators", "self_resistance", "--log-dir", str(sample.parent / "logs")])
+            return tools
+
+        assert asked(_tree(tmp_path / "genome")) == ["busco_lineages", "taxdump"]
+        capsys.readouterr()
+        assert asked(_tree(tmp_path / "step0", step_0=True)) == []
+        assert "busco_lineages: not verified, the input is a Gene Prediction (Step 0) single sequence" in capsys.readouterr().out
+
+    def test_a_host_with_no_busco_dataset_and_no_taxonomy_runs_a_step_0_sample_end_to_end(self, tmp_path: Path):
+        """The real command, nothing stubbed: no FUNSUITE_BUSCO_LINEAGES_DIR (the conftest removes it), no taxonomy, and the pre-flight passes."""
+        from funsuite_bgc_np.cli import main
+
+        sample = _tree(tmp_path, step_0=True)
+        assert main(["bgc-annotate", str(sample), "--annotators", "self_resistance", "--cpus", "1", "--log-dir", str(tmp_path / "logs")]) == 0
+        report = json.loads((sample / step_reports.BGC_ANNOTATE_REPORT).read_text(encoding="utf-8"))
+        (run,) = [r for r in report["tool_runs"] if r["annotator"] == "self_resistance"]
+        assert run["status"] == "not_requested" and run["reason"].startswith("not_assessable: single_sequence_input: ")
+
+    def test_the_annotator_opens_no_busco_file_and_no_taxonomy_for_a_step_0_input(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        def refuse(name: str):
+            def fail(*args: object, **kwargs: object):
+                pytest.fail(f"busco_lineages.{name} was called for a Step 0 input")
+
+            return fail
+
+        for name in ("load_pins", "lineage_dir", "marker_ids", "hmm_path", "read_scores_cutoff", "read_lengths_cutoff", "read_marker_descriptions", "read_dataset_cfg", "sha256_file", "select_lineage_for_taxid", "check_busco_lineages_health"):
+            monkeypatch.setattr(busco, name, refuse(name))
+        monkeypatch.setattr(sr.Taxonomy, "open_installed", classmethod(lambda cls: pytest.fail("the taxonomy was opened for a Step 0 input")))
+        monkeypatch.setenv("FUNSUITE_BUSCO_LINEAGES_DIR", str(tmp_path / "nowhere"))
+        report = _run_self_resistance(_tree(tmp_path, step_0=True))
+        assert _tool_run(report).reason.startswith("not_assessable: single_sequence_input")
+
+    def test_the_snakemake_gate_and_the_web_job_pass_the_same_input_kind(self):
+        repo = Path(__file__).resolve().parents[1]
+        snakefile = (repo / "workflow" / "Snakefile").read_text(encoding="utf-8")
+        assert "input_from_step=STEP_0_INPUT if GENE_PREDICTION_ENABLED else None" in snakefile
+        runner = (repo / "src" / "funsuite_bgc_np" / "server" / "pipeline_runner.py").read_text(encoding="utf-8")
+        assert "annotate_input = STEP_0_INPUT if gene_prediction is not None else None" in runner and "input_from_step=annotate_input" in runner
+        cli_source = (repo / "src" / "funsuite_bgc_np" / "cli.py").read_text(encoding="utf-8")
+        assert "input_from_step=scope.input_from_step" in cli_source
+
+
 class TestNothingToAssess:
     def test_a_sample_with_no_bgc_needs_no_dataset_taxonomy_or_genbank(self, tmp_path: Path):
         """No BGC, no gene to test: nothing is read (the GenBank may not even exist, as the scope reads such a sample), the tool run is done with no row and the summary says so."""
@@ -397,27 +479,38 @@ class TestTheRecord:
         summary = report.metadata["annotator_summaries"]["self_resistance"]
         assert summary["status"] == "assessed" and summary["proteome"]["proteins"] == 6 and summary["proteome"]["source"] == step_reports.BGC_MINING_GENBANK.as_posix()
         assert summary["search"]["markers_searched"] == kit.MARKERS and summary["search"]["proteins_searched"] == 6 and summary["search"]["peak_rss_mb"] is not None
-        assert summary["lineage"]["dataset"] == kit.DATASET and summary["lineage"]["status"] == "class_level" and summary["lineage"]["sample_taxid"] == 330879
+        assert summary["lineage"]["dataset"] == kit.DATASET and summary["lineage"]["status"] == "lineage_match" and summary["lineage"]["sample_taxid"] == 330879
         assert summary["counts"]["candidates"] == 1 and summary["counts"]["colocation"] == 1 and summary["candidates_by_bgc"] == {BGC_1: ["TST_0001"]}
         assert summary["rule"]["method"] == sr.METHOD and summary["rule"]["count_fragmented_matches"] is False and summary["rule"]["min_outside_copies"] == 1
         assert "domain-of-unknown-function" in summary["note"] and "phylogenetic" in summary["note"]  # the decided exclusions travel with the record
 
-    def test_a_sample_whose_class_has_no_dataset_uses_the_phylum_set_and_says_so(self, tmp_path: Path, world: FakeTaxonomy):
+    def test_a_sample_whose_class_has_no_dataset_uses_its_phylum_set_which_is_no_fallback(self, tmp_path: Path, world: FakeTaxonomy):
         world.nodes = (*FUNGI, _node(4891, "class", "Saccharomycetes"))
         sample = _tree(tmp_path)
-        # the synthetic phylum dataset has the phylum's taxid in its marker ids: build the proteins for it
         report = _run_self_resistance(sample)
         summary = report.metadata["annotator_summaries"]["self_resistance"]
-        assert summary["lineage"]["dataset"] == kit.FALLBACK and summary["lineage"]["status"] == "fallback_class_has_no_set" and summary["lineage"]["fallback"] is True
+        assert summary["lineage"]["dataset"] == kit.PHYLUM and summary["lineage"]["status"] == "lineage_match" and summary["lineage"]["fallback"] is False
         for row in _rows(sample):
             q = json.loads(row["qualifiers"])
-            assert q["lineage_status"] == "fallback_class_has_no_set" and q["lineage_fallback"] is True and row["db_name"] == kit.FALLBACK
+            assert q["lineage_status"] == "lineage_match" and q["lineage_fallback"] is False and row["db_name"] == kit.PHYLUM
+
+    def test_a_fungus_outside_the_installed_clades_uses_the_kingdom_set_and_no_status_names_a_phylum(self, tmp_path: Path, world: FakeTaxonomy):
+        world.nodes = (*FUNGI[:2], _node(1913637, "phylum", "Mucoromycota"), _node(4842, "species", "Rhizopus"))
+        sample = _tree(tmp_path)
+        report = _run_self_resistance(sample)
+        summary = report.metadata["annotator_summaries"]["self_resistance"]
+        assert summary["lineage"]["dataset"] == kit.FALLBACK and summary["lineage"]["status"] == "fallback_kingdom_set" and summary["lineage"]["fallback"] is True
+        assert summary["lineage"]["in_fungi"] is True and "ascomycota" not in json.dumps(summary["lineage"]).lower()
+        for row in _rows(sample):
+            q = json.loads(row["qualifiers"])
+            assert q["lineage_status"] == "fallback_kingdom_set" and q["lineage_fallback"] is True and row["db_name"] == kit.FALLBACK
 
     def test_a_sample_with_no_taxid_falls_back_and_records_why(self, tmp_path: Path, world: FakeTaxonomy):
         sample = _tree(tmp_path, taxid=None)
         report = _run_self_resistance(sample)
         lineage = report.metadata["annotator_summaries"]["self_resistance"]["lineage"]
         assert lineage["dataset"] == kit.FALLBACK and lineage["status"] == "fallback_lineage_not_resolved" and "neither an NCBI taxid nor an organism" in lineage["reason"]
+        assert lineage["in_fungi"] is False and "ascomycota" not in json.dumps(lineage).lower()
 
     def test_a_dataset_that_is_not_installed_fails_the_annotator_naming_the_setup_command(self, tmp_path: Path, world: FakeTaxonomy, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setenv("FUNSUITE_BUSCO_LINEAGES_DIR", str(tmp_path / "nowhere"))

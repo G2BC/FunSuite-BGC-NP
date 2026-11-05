@@ -1,6 +1,6 @@
 """T694 (board decisions 79 and 80, T689 D1 = A): policy P6 as the resistance track's contract, the gene ``self_resistance`` block, the BGC ``resistance_candidates`` block and the exports.
 
-``docs/bgc_annotate.md`` §6.2 P6 and §33.9, ``docs/data_dictionary.md`` §8.B4 and §8.E23-E25. The rows of the resistance track (``bacterial_amr_model_hit`` R1, ``self_resistance_candidate`` R2,
+``docs/bgc_annotate.md`` §6.2 P6 and §33.10, ``docs/data_dictionary.md`` §8.B4 and §8.E23-E25. The rows of the resistance track (``bacterial_amr_model_hit`` R1, ``self_resistance_candidate`` R2,
 ``bgc_colocation``) flag a CLUSTER and sit beside the role. The central guarantee, ``TestNoRowOfTheTrackCanGiveAResistanceRole``, is that none of the three can produce
 ``role: resistance_immunity``: it is checked on the rows at their strongest hint, on the data (the loader refuses a policies file or class map that would let one) and by mutants of the data and of the
 module. Small and fast (AGENTS.md): synthetic rows built through the contract's own model, the twenty-marker synthetic BUSCO genome of the ``self_resistance`` tests for the end-to-end cases, and the
