@@ -11,6 +11,7 @@ import {
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun } from './AnnotatorStates';
+import { ResistanceCandidatesSection } from './ResistanceCandidates';
 import { StarshipPositionLine } from './VirulenceAxis';
 
 /**
@@ -308,6 +309,8 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summa
       )}
 
       <StarshipPositionLine view={summary.starshipCargo} />
+
+      <ResistanceCandidatesSection view={summary.resistance} />
 
       {summary.annotatorsRun.length > 0 && (
         <div className="space-y-1.5" data-testid="bgc-annotation-annotators">

@@ -12470,12 +12470,12 @@ describe('A gene shows what the input file names it and no functional annotation
     // T629: the gene table is BGC Annotate's (the old Gene & Domain Features table is merged into it): the gene, its product, role and level in one cell, protein class and integrity in
     // one, localization and secretion in one; nothing of the input file's functional annotation
     // T640: the table of every gene (Gene Prediction) adds one column after the gene, "BGC", drawn only for a table that has the placement of its genes
-    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'BGC', 'Product', 'Role and level', 'Protein class and integrity', 'Virulence', 'Localization and secretion'])) {
+    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'BGC', 'Product', 'Role and level', 'Protein class and integrity', 'Virulence', 'Resistance', 'Localization and secretion'])) {
       found.push(`the gene table has the gene, its product and the merged role, class and localization cells only, got ${JSON.stringify(headers)}`);
     }
     // one cell per column after the gene's own (the one `<td colSpan=...>` is the row a search that matches no gene shows: a filter state, not a column)
-    // T687: the Virulence column (drawn only when some gene has a claim on the axis) is the sixth
-    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 6) found.push('one cell per column after the gene cell: six <td>');
+    // T687: the Virulence column (drawn only when some gene has a claim on the axis) is the sixth; T695: the Resistance column (drawn only when some gene is a candidate or has a bacterial AMR profile) the seventh
+    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 7) found.push('one cell per column after the gene cell: seven <td>');
     if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
     if (/<a\s/.test(code)) found.push('the gene table and its drawer hold no link');
     if (!/placeholder="Search locus tag, gene name, product\.\.\."\s*aria-label="Search locus tag, gene name, product"/.test(code)) {
@@ -13476,7 +13476,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     for (const [name, code] of Object.entries(sources)) {
       for (const part of sentences) if (code.includes(part)) found.push(`${name} spells a sentence of the helper ("${part.slice(0, 40)}..."): import it`);
       for (const word of [...roleWords.filter((w) => w.length > 9), ...levelNames]) if (code.includes(`'${word}'`) || code.includes(`>${word}<`)) found.push(`${name} spells "${word}": the helper words a role and a level`);
-      if (/<a\s/.test(code)) found.push(`${name} holds a link: a row's qualifier link (antiSMASH's logomotif URL ...) is never followed from the page`);
+      // T695: the one exception is a documented configuration's reference (a DOI and a PubMed id the panel verified, the URL built by the helper from them), never a row's qualifier
+      const referenceLinksOnly = name === `${ANNOTATION_DIR}/ResistanceCandidates.tsx` && [...code.matchAll(/<a\s[^>]*>/g)].every((m) => /href=\{reference\.(?:doiUrl|pubmedUrl)\}\s+target="_blank"\s+rel="noopener noreferrer"/.test(m[0]));
+      if (/<a\s/.test(code) && !referenceLinksOnly) found.push(`${name} holds a link: a row's qualifier link (antiSMASH's logomotif URL ...) is never followed from the page`);
       if (/\bsticky\b/.test(code)) found.push(`${name} has a sticky bar (T170 lists the known ones)`);
       if (/dangerouslySetInnerHTML/.test(code)) found.push(`${name} injects markup`);
       if (/\btext-white\b/.test(code)) found.push(`${name} writes white text: a chip takes its ink from readableTextColor`);
@@ -14537,8 +14539,13 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     const headers = ['Cluster', 'Genes per role', 'Genes per evidence level', 'Catalytic integrity', 'Genes of unknown role', 'Transcription-factor families', 'Transporter families \\(TCDB\\)'];
     for (const header of headers) must(found, code, new RegExp(`<th scope="col" className="py-2(?: pr-3)?">${header}</th>`), `a column header "${header.replace(/\\/g, '')}" with scope="col"`);
     must(found, code, /\{showAnnotators && <th scope="col" className="py-2">Failed annotators<\/th>\}/, 'the column of the annotators that FAILED is drawn only when some cluster has one (T630)');
-    if ((code.match(/<th\b/g) ?? []).length !== headers.length + 2) found.push('every th is a column header, the conditional column header or the row header');
-    must(found, code, /<th scope="row" colSpan=\{row\.state === 'annotated' \? 1 : showAnnotators \? 8 : 7\} className="py-2\.5 pr-3 pl-2 text-left font-normal min-w-\[12rem\]">/, 'the cluster is the row header, and spans the row when it has only a note');
+    // T695: the Resistance candidates column is drawn only when some cluster has a candidate; its header carries the standing clarification as a tooltip, and the same words are an sr-only description of the region
+    must(found, code, /\{showResistance && \(\s*<th scope="col" className="py-2 pr-3" title=\{RESISTANCE_CLARIFICATION\} aria-describedby="bgc-annotate-resistance-description">\s*\{RESISTANCE_HEADING\}\s*<\/th>\s*\)\}/, 'the column of the resistance candidates is drawn only when some cluster has one, with the clarification as its tooltip (T695)');
+    must(found, code, /\{showResistance && \(\s*<span id="bgc-annotate-resistance-description" className="sr-only">\s*\{RESISTANCE_CLARIFICATION\}\s*<\/span>\s*\)\}/, 'a screen reader reads the clarification of the resistance column (T695)');
+    must(found, code, /const showResistance = rows\.some\(\(row\) => candidatesOf\(row\)\.length > 0\);/, 'the resistance column is the helper\'s view: some cluster has a candidate (T695)');
+    must(found, code, /\{showResistance && \(\s*<td [^>]*data-testid="bgc-annotate-resistance">\s*\{candidatesOf\(row\)\s*\.map\(\(candidate\) => candidate\.locusTag\)\s*\.join\(', '\)\}\s*<\/td>\s*\)\}/, 'the cell lists the candidate genes of the cluster (T695)');
+    if ((code.match(/<th\b/g) ?? []).length !== headers.length + 3) found.push('every th is a column header, the two conditional column headers or the row header');
+    must(found, code, /<th scope="row" colSpan=\{row\.state === 'annotated' \? 1 : columnCount\} className="py-2\.5 pr-3 pl-2 text-left font-normal min-w-\[12rem\]">/, 'the cluster is the row header, and spans the row when it has only a note');
     must(found, code, /<button\s+type="button"\s+onClick=\{\(\) => onOpen\(row\.bgcId\)\}\s+aria-label=\{`Open \$\{row\.bgcId\} on its \$\{stepTitle\(BGC_ANNOTATE\)\} tab`\}\s+className="inline-flex min-h-\[24px\] items-center gap-1 rounded text-left font-mono font-bold text-cyan-800 dark:text-cyan-300 hover:underline cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"/, 'the cluster id is a button of at least 24 px, named with its visible id, with the ring pair');
     must(found, code, /<span className="min-w-0 \[overflow-wrap:anywhere\]">\{row\.bgcId\}<\/span>\s*<ArrowUpRight className="w-3\.5 h-3\.5 shrink-0" aria-hidden="true" \/>/, 'the id is the button\'s visible text and breaks anywhere; the arrow is decorative');
     must(found, code, /\{row\.state !== 'annotated' && \(\s*<p\s+className="mt-1\.5 w-\[min\(44rem,calc\(100cqw_-_1rem\)\)\] text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]"\s+data-testid="bgc-annotate-row-note"\s*>\s*<span className="font-semibold text-slate-900 dark:text-slate-100">Not computed: <\/span>\s*\{annotationAbsenceNote\(states, row\.state, row\.note\)\}\s*<\/p>\s*\)\}\s*<\/th>\s*\{row\.state === 'annotated' && \(\s*<>/, 'a cluster with no summary says so in a note under its id, as wide as the scroller shows, in the helper\'s words, and shows no count');
@@ -14640,8 +14647,12 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['the caption is gone', tableFindings, mutate(table, '<caption className="sr-only">', '<caption>')],
       ['a header has no scope', tableFindings, mutate(table, '<th scope="col" className="py-2 pr-3">Catalytic integrity</th>', '<th className="py-2 pr-3">Catalytic integrity</th>')],
       ['a column is left out', tableFindings, mutate(table, '          <th scope="col" className="py-2 pr-3">Transporter families (TCDB)</th>\n', '')],
-      ['the cluster is no row header', tableFindings, mutate(table, '<th scope="row" colSpan={row.state === \'annotated\' ? 1 : showAnnotators ? 8 : 7} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">', '<td colSpan={row.state === \'annotated\' ? 1 : showAnnotators ? 8 : 7} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">')],
-      ['a cluster with only a note does not span the row', tableFindings, mutate(table, "colSpan={row.state === 'annotated' ? 1 : showAnnotators ? 8 : 7}", 'colSpan={1}')],
+      ['the resistance column is always drawn', tableFindings, mutate(table, 'const showResistance = rows.some((row) => candidatesOf(row).length > 0);', 'const showResistance = true;')],
+      ['the resistance column loses its tooltip', tableFindings, mutate(table, ' title={RESISTANCE_CLARIFICATION}', '')],
+      ['the resistance column\'s description for a screen reader gone', tableFindings, mutate(table, '<span id="bgc-annotate-resistance-description" className="sr-only">', '<span id="bgc-annotate-resistance-description" hidden>')],
+      ['the resistance cell lists something else', tableFindings, mutate(table, '.map((candidate) => candidate.locusTag)', '.map((candidate) => candidate.buscoModel)')],
+      ['the cluster is no row header', tableFindings, mutate(table, '<th scope="row" colSpan={row.state === \'annotated\' ? 1 : columnCount} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">', '<td colSpan={row.state === \'annotated\' ? 1 : columnCount} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">')],
+      ['a cluster with only a note does not span the row', tableFindings, mutate(table, "colSpan={row.state === 'annotated' ? 1 : columnCount}", 'colSpan={1}')],
       ['the note is wider than the scroller shows', tableFindings, mutate(table, 'w-[min(44rem,calc(100cqw_-_1rem))]', 'w-[44rem]')],
       ['the button has no type', tableFindings, mutate(table, 'type="button"', '')],
       ['the button is named without its id', tableFindings, mutate(table, 'aria-label={`Open ${row.bgcId} on its ${stepTitle(BGC_ANNOTATE)} tab`}', 'aria-label={`Open on its ${stepTitle(BGC_ANNOTATE)} tab`}')],
@@ -15642,10 +15653,13 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
       'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'AllGenesSection.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'OutsideGenesSection.tsx', 'RowsStateNote.tsx',
-      'VirulenceAxis.tsx',
+      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx',
     ]);
     // VirulenceAxis.tsx (T687) draws nothing for a gene or a cluster whose summary carries no block (`geneVirulence` is `not_recorded`, `StarshipCargoView` is `not_recorded`: a report written
     // before T686), nothing in a cell for a gene whose block records no claim, and nothing for a run that records no virulence axis (`virulenceRun` is `not_in_dataset`)
+    // ResistanceCandidates.tsx (T695) draws nothing for a cluster that is not annotated or has no candidate (an assessed cluster with none, a test that is not assessable and a summary that
+    // records no block all write nothing), nothing in a cell for a gene that is not a candidate and has no bacterial AMR profile, and nothing for a run that records no resistance track
+    // (`resistanceRun` is `not_in_dataset`) or whose annotator did not run (an annotator that FAILED is the tab's annotator-failure line)
     // AllGenesSection.tsx (T640): the count line and the table of every gene (GeneRoleTable) draw nothing for a dataset whose input did not come from Gene Prediction, and the
     // annotators' states are the table's own per gene (the same states as OutsideGenesSection's)
     // OutsideGenesSection.tsx (T614) draws nothing for a dataset whose input did not come from Gene Prediction (`not_applicable`), says "not recorded" for a Gene Prediction dataset

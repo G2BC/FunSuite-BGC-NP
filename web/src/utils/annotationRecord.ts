@@ -614,6 +614,8 @@ export interface BgcSummaryView {
   curatedMatch: CuratedMatchView;
   /** Where the cluster lies in its Starship element (T686's `starship_cargo`, T685's row): a position and nothing else; `not_recorded` draws nothing, never "not cargo". */
   starshipCargo: StarshipCargoView;
+  /** The cluster's resistance-candidate block (T694's `resistance_candidates`, policy P6): a statement about the cluster that sets no role; `not_recorded` draws nothing, never "no candidate". */
+  resistance: ResistanceBlockView;
 }
 
 export type BgcAnnotationView =
@@ -1518,6 +1520,7 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       mibigAnalogue: mibigAnalogue(bgc) ?? { state: 'not_recorded', note: MIBIG_ANALOGUE_NOT_RECORDED },
       curatedMatch: curatedMatch(bgc) ?? { state: 'not_recorded', note: CURATED_MATCH_NOT_RECORDED },
       starshipCargo: starshipCargoView(raw.starship_cargo),
+      resistance: resistanceBlockView(raw.resistance_candidates),
     },
   };
 }
@@ -1832,6 +1835,10 @@ export interface GeneSummaryView {
   localizationRecord: GeneLocalizationRecord;
   /** The gene's virulence block as recorded (T686, policy P19), or `null` when the summary carries none; read through `geneVirulence`. */
   virulenceRecord: VirulenceBlockRecord | null;
+  /** The gene's resistance-track block as recorded (T694, policy P6), or `null` when the summary carries none; read through `geneSelfResistance`. */
+  selfResistanceRecord: SelfResistanceRecord | null;
+  /** The cluster's candidate record for this gene (copy counts, distance, documented target), or `null`: the gene's own block does not carry the compound or the species. */
+  clusterCandidate: ResistanceCandidateView | null;
   flags: FlagView[];
   conflicts: ConflictView[];
   /** The reason of the `no_usable_translation` flag: no annotator ran on the gene. */
@@ -1890,7 +1897,7 @@ const LOCALIZATION_KEYS = [
   'secretion_reasons',
 ] as const;
 
-function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], captain?: CaptainWords): GeneSummaryView {
+function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], captain?: CaptainWords, bgcRaw?: Record<string, unknown>): GeneSummaryView {
   const searched = strings(raw.tools_run);
   const role = text(raw.role) ?? '';
   const level = text(raw.level) ?? '';
@@ -1980,6 +1987,8 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
     tmCount,
     localizationRecord,
     virulenceRecord: virulenceBlockRecord(raw.virulence),
+    selfResistanceRecord: selfResistanceRecord(raw.self_resistance),
+    clusterCandidate: bgcRaw === undefined ? null : clusterCandidateOf(bgcRaw, text(raw.locus_tag) ?? ''),
     flags,
     conflicts,
     noTranslation: flags.find((flag) => flag.flag === 'no_usable_translation')?.reason ?? null,
@@ -2016,7 +2025,7 @@ export function geneAnnotation(
   if (bgcRun.length === 0) return { state: 'no_annotator', note: ANNOTATION_NO_ANNOTATOR };
   const raw: unknown = gene.annotation;
   if (!isObject(raw) || !strings(bgcRaw.locus_tags).includes(gene.locus_tag)) return { state: 'not_in_summary', note: GENE_NOT_IN_SUMMARY };
-  return { state: 'annotated', gene: geneSummary(raw, bgcRun, captain) };
+  return { state: 'annotated', gene: geneSummary(raw, bgcRun, captain, bgcRaw) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -3267,6 +3276,427 @@ export function virulenceCountWords(run: VirulenceRunView): string | null {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// The resistance track: self-resistance candidates of a cluster (T694's contract, read since T695; `docs/bgc_annotate.md` §6.2 P6 and §33.10, data dictionary §8.B4, §8.E23-E25, §8.O)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Policy P6 (T694, board decisions 79 and 80) records a statement about the CLUSTER beside the role and never in its place: `BgcAnnotationSummary.resistance_candidates` (the genes that pass the
+ * two-allele test, with their BUSCO marker, copy counts and distance to the boundary, and the documented target family where the curated panel matched), `GeneAnnotation.self_resistance` (the
+ * gene's own block: a candidate, a co-located single-copy gene, a bacterial AMR profile) and the run's record `metadata.reconciliation.resistance`. This section is the ONE reader of the three
+ * (`frontendGuidelines.test.mjs` fails a read of `.self_resistance`, `.resistance_candidates` or `.resistance` anywhere else): a view gets the views below, never the record.
+ *
+ * - THE WORDS of a row are fixed by the card (T695 item 3) and checked against it by `annotationRecord.test.mjs`. A candidate flags the cluster; it is not a function of the gene, and
+ *   nothing here colours a gene, sets a role or says what a protein does. The OrthoDB description of a BUSCO marker is a description of the marker's GROUP, never printed as the gene's function.
+ * - THE DOCUMENTED TARGET is shown only where the panel matched, as a configuration documented elsewhere (compound, species, the kind of evidence in the record's own words, the reference as
+ *   a link), never as this cluster's mode of action (R3 is not computable); the record's own sentence (`documented_words`) and the panel's claim are the family block's tooltip.
+ * - THE STANDING CLARIFICATION, "no resistance candidate" and "not assessable" are NOT sentences of the page (board decision 73; the user's decision 80 for this panel): they are the tooltip
+ *   of the heading and of the run's value (a `title` with the same words in an `sr-only` description) and the About page. The page shows the candidates as data.
+ * - NOT ASSESSABLE IS NOT NEGATIVE: a Gene Prediction single sequence holds no second allele, so the test is undefined for it. The run's value says "not assessable", never `0`.
+ * - THE PHRASES THE CARD FORBIDS (T695 item 4: its four, and the name of a gene for a Resfams hit, which is a resemblance to a bacterial profile) are written nowhere: not in this section, not in a
+ *   component and not in a record the web holds. `annotationRecord.test.mjs` scans every string of every view over the records and `frontendGuidelines.test.mjs` every source file of the web.
+ */
+
+/** The standing clarification, a tested string (T695 item 2): the heading's tooltip and the About page, never a sentence of the page. */
+export const RESISTANCE_CLARIFICATION =
+  "Self-resistance candidates concern a cluster's own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance.";
+
+/** The heading of the section (and of the step page's value). */
+export const RESISTANCE_HEADING = 'Resistance candidates';
+
+/** An assessed cluster with no candidate (a tooltip, never the page): the card's words. */
+export const RESISTANCE_NO_CANDIDATE_WORDS = 'No resistance candidate';
+
+/** The words of a test that is undefined for the input (a tooltip, never the page): the card's words for the code `single_sequence_input`. */
+export const RESISTANCE_NOT_ASSESSABLE_WORDS = 'Not assessable — single-sequence input';
+
+/** The reasons a test can be not assessable, in a few words (the code is the producer's; a code this build does not know is printed as recorded, its underscores read as spaces). */
+const RESISTANCE_NOT_ASSESSABLE_CODES: Readonly<Record<string, string>> = { single_sequence_input: 'single-sequence input' };
+
+/** `Not assessable — single-sequence input`, from the recorded code. */
+export const notAssessableWords = (code: string | null): string =>
+  code === null ? 'Not assessable' : `Not assessable — ${RESISTANCE_NOT_ASSESSABLE_CODES[code] ?? code.split('_').join(' ')}`;
+
+/** The card's wording table (T695 item 3): what the page says for each row of the track. */
+export const RESISTANCE_ROW_WORDS = {
+  self_resistance_candidate: 'Duplicated conserved gene in this cluster (self-resistance candidate)',
+  bgc_colocation: 'Conserved single-copy gene in this cluster',
+} as const;
+export const amrProfileWords = (profile: string): string => `Matches bacterial AMR profile ${profile} (Resfams; bacterial model set)`;
+export const targetFamilyWords = (compound: string, species: string): string => `Configuration documented for ${compound} in ${species}`;
+
+/** The genus and species of an organism string (UniProt's carries the strain), as `binomial` of `self_resistance_panel.py` does: the first two words. */
+export const speciesBinomial = (species: string): string => species.split(/\s+/).filter((word) => word !== '').slice(0, 2).join(' ');
+
+/** What a family of the panel is not: the tooltip of its block holds the record's own sentence and the panel's claim, so a reader of the block is never told it is this cluster's mode of action. */
+export const RESISTANCE_TARGET_BLOCK_LABEL = 'Documented target family';
+
+export type ResistancePanelStatus = 'matched' | 'no_match' | 'not_read';
+const isPanelStatus = (value: unknown): value is ResistancePanelStatus => value === 'matched' || value === 'no_match' || value === 'not_read';
+
+export interface ResistanceReferenceView {
+  doi: string;
+  pmid: string;
+  /** `Liu 2021` */
+  label: string;
+  doiUrl: string;
+  pubmedUrl: string;
+}
+
+export interface ResistanceCaseView {
+  /** `Configuration documented for restricticin in Aspergillus nomiae`: the card's words over the case's compound and the species' genus and species. */
+  words: string;
+  compound: string;
+  species: string;
+  /** The record's own words for the kind of evidence (`resistance shown experimentally`, `inferred from the cluster's content, not tested`). */
+  evidenceWords: string;
+  evidenceType: string;
+  references: ResistanceReferenceView[];
+}
+
+export interface ResistanceFamilyView {
+  family: string;
+  enzyme: string;
+  ec: string[];
+  cases: ResistanceCaseView[];
+  /** The record's own sentence for the family: a configuration documented elsewhere, never this cluster's mode of action (a tooltip). */
+  documentedWords: string;
+}
+
+export interface ResistanceTargetView {
+  families: ResistanceFamilyView[];
+  /** The panel's constant sentence (a tooltip). */
+  claim: string;
+  panelVersion: string;
+}
+
+export interface ResistanceCandidateView {
+  locusTag: string;
+  evidenceId: string;
+  buscoModel: string;
+  buscoDataset: string | null;
+  level: EvidenceLevel | null;
+  levelWords: string | null;
+  copiesTotal: number;
+  copiesInBgc: number;
+  copiesOutside: number;
+  outsideLocusTags: string[];
+  /** `2 copies in the assembly: 1 in this cluster, 1 outside every BGC` */
+  copiesWords: string;
+  distanceBp: number | null;
+  boundarySide: string | null;
+  genesFromBoundary: number | null;
+  /** `20,020 bp from the nearer boundary (end); 7 genes between`; `null` when the record gives no distance. */
+  distanceWords: string | null;
+  inCoreExtent: boolean | null;
+  /** `Inside the core extent` / `Outside the core extent`; `null` when the record does not say. */
+  coreWords: string | null;
+  panelStatus: ResistancePanelStatus | null;
+  /** The documented target family, only where the panel matched. */
+  target: ResistanceTargetView | null;
+  /** The card's words for the row. */
+  statement: string;
+}
+
+export type ResistanceBlockView =
+  /** The summary carries no block (a report written before T694, or `self_resistance` did not run or failed): nothing is drawn, and never "no candidate". */
+  | { state: 'not_recorded' }
+  /** The test is undefined for the input (T689 D5): nothing is drawn on the cluster's card; the words are a tooltip. */
+  | { state: 'not_assessable'; code: string | null; words: string; reason: string | null; titleLines: string[] }
+  | {
+      state: 'assessed';
+      candidates: ResistanceCandidateView[];
+      /** The conserved single-copy genes of the cluster with no second allele: recorded, never a candidate. */
+      colocated: number;
+      /** The tooltip of the heading: the standing clarification, and for a cluster with none, "No resistance candidate". */
+      titleLines: string[];
+    };
+
+function referenceView(raw: unknown): ResistanceReferenceView | null {
+  if (!isObject(raw)) return null;
+  const doi = text(raw.doi);
+  const pmid = text(raw.pmid);
+  if (doi === null || pmid === null) return null;
+  const author = text(raw.first_author);
+  const year = count(raw.year);
+  return {
+    doi,
+    pmid,
+    label: [author, year === null ? null : String(year)].filter((part): part is string => part !== null).join(' ') || `DOI ${doi}`,
+    doiUrl: `https://doi.org/${doi.split('/').map(encodeURIComponent).join('/')}`,
+    pubmedUrl: `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(pmid)}/`,
+  };
+}
+
+function targetView(raw: unknown): ResistanceTargetView | null {
+  if (!isObject(raw)) return null;
+  const families: ResistanceFamilyView[] = (Array.isArray(raw.families) ? raw.families : []).filter(isObject).flatMap((family) => {
+    const name = text(family.family);
+    if (name === null) return [];
+    const cases: ResistanceCaseView[] = (Array.isArray(family.documented_cases) ? family.documented_cases : []).filter(isObject).flatMap((entry) => {
+      const compound = text(entry.compound);
+      const species = text(entry.species);
+      if (compound === null || species === null) return [];
+      return [
+        {
+          words: targetFamilyWords(compound, speciesBinomial(species)),
+          compound,
+          species,
+          evidenceWords: text(entry.evidence_words) ?? '',
+          evidenceType: text(entry.evidence_type) ?? '',
+          references: (Array.isArray(entry.references) ? entry.references : []).map(referenceView).filter((ref): ref is ResistanceReferenceView => ref !== null),
+        },
+      ];
+    });
+    return [{ family: name, enzyme: text(family.enzyme) ?? '', ec: strings(family.ec), cases, documentedWords: text(family.documented_words) ?? '' }];
+  });
+  if (families.length === 0) return null;
+  const claim = text(raw.claim) ?? '';
+  return {
+    families,
+    claim,
+    panelVersion: text(raw.panel_version) ?? '',
+  };
+}
+
+const plural = (n: number, one: string, many: string): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+function candidateView(raw: Record<string, unknown>): ResistanceCandidateView | null {
+  const locusTag = text(raw.locus_tag);
+  const marker = text(raw.busco_model);
+  const total = count(raw.copies_total);
+  const inBgc = count(raw.copies_in_bgc);
+  const outside = count(raw.copies_outside_bgc);
+  if (locusTag === null || marker === null || total === null || inBgc === null || outside === null) return null;
+  const level = isLevel(raw.level) ? raw.level : null;
+  const distance = count(raw.nearest_boundary_distance);
+  const side = text(raw.boundary_side);
+  const between = count(raw.genes_from_boundary);
+  const core = typeof raw.in_core_extent === 'boolean' ? raw.in_core_extent : null;
+  const panel = isPanelStatus(raw.target_panel_status) ? raw.target_panel_status : null;
+  const target = panel === 'matched' ? targetView(raw.predicted_target) : null;
+  return {
+    locusTag,
+    evidenceId: text(raw.evidence_id) ?? '',
+    buscoModel: marker,
+    buscoDataset: text(raw.busco_dataset),
+    level,
+    levelWords: level === null ? null : levelWord(level),
+    copiesTotal: total,
+    copiesInBgc: inBgc,
+    copiesOutside: outside,
+    outsideLocusTags: strings(raw.outside_copy_locus_tags),
+    copiesWords: `${plural(total, 'copy', 'copies')} in the assembly: ${inBgc.toLocaleString('en-US')} in this cluster, ${outside.toLocaleString('en-US')} outside every BGC`,
+    distanceBp: distance,
+    boundarySide: side,
+    genesFromBoundary: between,
+    distanceWords:
+      distance === null
+        ? null
+        : `${distance.toLocaleString('en-US')} bp from the nearer boundary${side === null ? '' : ` (${side})`}${between === null ? '' : `; ${plural(between, 'gene', 'genes')} between`}`,
+    inCoreExtent: core,
+    coreWords: core === null ? null : core ? 'Inside the core extent' : 'Outside the core extent',
+    panelStatus: panel,
+    target,
+    statement: RESISTANCE_ROW_WORDS.self_resistance_candidate,
+  };
+}
+
+/** The cluster's resistance-candidate block (`BgcAnnotationSummary.resistance_candidates`) as the card reads it. */
+function resistanceBlockView(raw: unknown): ResistanceBlockView {
+  if (!isObject(raw)) return { state: 'not_recorded' };
+  if (raw.status === 'not_assessable') {
+    const code = text(raw.not_assessable_reason);
+    const reason = text(raw.reason);
+    const words = notAssessableWords(code);
+    return { state: 'not_assessable', code, words, reason, titleLines: [words, ...(reason === null ? [] : [reason]), RESISTANCE_CLARIFICATION] };
+  }
+  if (raw.status !== 'assessed') return { state: 'not_recorded' };
+  const candidates = (Array.isArray(raw.candidates) ? raw.candidates : []).filter(isObject).map(candidateView).filter((entry): entry is ResistanceCandidateView => entry !== null);
+  return {
+    state: 'assessed',
+    candidates,
+    colocated: count(raw.colocated_gene_count) ?? 0,
+    titleLines: [...(candidates.length === 0 ? [RESISTANCE_NO_CANDIDATE_WORDS] : []), RESISTANCE_CLARIFICATION],
+  };
+}
+
+// --- a gene's block -------------------------------------------------------------------------------------------------
+
+/** A gene's `self_resistance` block as the summary records it, field for field (a view words it; `geneSelfResistance`). */
+export interface SelfResistanceRecord {
+  candidate: boolean | null;
+  buscoModel: string | null;
+  copiesTotal: number | null;
+  copiesOutside: number | null;
+  nearestBoundaryDistance: number | null;
+  targetFamily: string | null;
+  targetPanelStatus: string | null;
+  notAssessableReason: string | null;
+  bacterialAmrProfile: string | null;
+  evidenceIds: string[];
+  summary: string;
+  ruleVersion: string;
+  method: string;
+}
+
+function selfResistanceRecord(raw: unknown): SelfResistanceRecord | null {
+  if (!isObject(raw)) return null;
+  return {
+    candidate: typeof raw.candidate === 'boolean' ? raw.candidate : null,
+    buscoModel: text(raw.busco_model),
+    copiesTotal: count(raw.copies_total),
+    copiesOutside: count(raw.copies_outside_bgc),
+    nearestBoundaryDistance: count(raw.nearest_boundary_distance),
+    targetFamily: text(raw.target_family),
+    targetPanelStatus: text(raw.target_panel_status),
+    notAssessableReason: text(raw.not_assessable_reason),
+    bacterialAmrProfile: text(raw.bacterial_amr_profile),
+    evidenceIds: strings(raw.evidence_ids),
+    summary: text(raw.summary) ?? '',
+    ruleVersion: text(raw.rule_version) ?? '',
+    method: text(raw.method) ?? '',
+  };
+}
+
+/** The candidate of the gene's cluster that has this locus tag, from the summary of the cluster (the gene's own block does not carry the compound or the species). */
+function clusterCandidateOf(bgcRaw: Record<string, unknown>, locusTag: string): ResistanceCandidateView | null {
+  const block = resistanceBlockView(bgcRaw.resistance_candidates);
+  return block.state === 'assessed' ? (block.candidates.find((candidate) => candidate.locusTag === locusTag) ?? null) : null;
+}
+
+export type ResistanceStatementKey = 'self_resistance_candidate' | 'bgc_colocation' | 'bacterial_amr_model_hit' | 'target_family';
+
+export interface ResistanceStatement {
+  key: ResistanceStatementKey;
+  /** The card's words. */
+  words: string;
+}
+
+export type GeneSelfResistanceView =
+  /** The summary carries no block (a report written before T694, or a gene no row of the track reached): nothing is drawn. */
+  | { state: 'not_recorded'; inCell: false; inDrawer: false }
+  | {
+      state: 'block';
+      /** The table cell writes something: a candidate or a bacterial AMR profile. A co-location and a test that is not assessable are the drawer's, not a claim. */
+      inCell: boolean;
+      /** The drawer has a term: the gene has an R2 row (a candidate or a co-location) or an AMR profile. A gene whose only block is "not assessable" (the whole run's state) has none. */
+      inDrawer: boolean;
+      statements: ResistanceStatement[];
+      candidate: boolean | null;
+      buscoModel: string | null;
+      /** The cluster's view of this gene as a candidate (copy counts, distance, documented target), or null. */
+      clusterCandidate: ResistanceCandidateView | null;
+      copiesWords: string | null;
+      distanceWords: string | null;
+      targetFamily: string | null;
+      amrProfile: string | null;
+      notAssessable: string | null;
+      evidenceIds: string[];
+      summary: string;
+      method: string;
+      ruleVersion: string;
+    };
+
+/** A gene's resistance-track statement, as the cell, the drawer and the column decision read it. */
+export function geneSelfResistance(gene: Pick<GeneSummaryView, 'selfResistanceRecord' | 'clusterCandidate'>): GeneSelfResistanceView {
+  const record = gene.selfResistanceRecord;
+  if (record === null) return { state: 'not_recorded', inCell: false, inDrawer: false };
+  const candidate = gene.clusterCandidate;
+  const statements: ResistanceStatement[] = [];
+  if (record.candidate === true) statements.push({ key: 'self_resistance_candidate', words: RESISTANCE_ROW_WORDS.self_resistance_candidate });
+  if (record.candidate === false) statements.push({ key: 'bgc_colocation', words: RESISTANCE_ROW_WORDS.bgc_colocation });
+  if (record.bacterialAmrProfile !== null) statements.push({ key: 'bacterial_amr_model_hit', words: amrProfileWords(record.bacterialAmrProfile) });
+  if (record.targetFamily !== null && record.targetPanelStatus === 'matched') {
+    // the gene's `target_family` names the first family of the panel its protein belongs to; its configurations are the cluster's candidate record's (the gene's block holds the name only)
+    for (const family of (candidate?.target?.families ?? []).filter((entry) => entry.family === record.targetFamily)) {
+      for (const entry of family.cases) statements.push({ key: 'target_family', words: entry.words });
+    }
+  }
+  const copiesWords =
+    record.copiesTotal === null || record.copiesOutside === null
+      ? null
+      : `${plural(record.copiesTotal, 'copy', 'copies')} in the assembly, ${record.copiesOutside.toLocaleString('en-US')} outside every BGC`;
+  const distanceWords = candidate?.distanceWords ?? (record.nearestBoundaryDistance === null ? null : `${record.nearestBoundaryDistance.toLocaleString('en-US')} bp from the nearer boundary`);
+  return {
+    state: 'block',
+    inCell: record.candidate === true || record.bacterialAmrProfile !== null,
+    inDrawer: record.candidate !== null || record.bacterialAmrProfile !== null,
+    statements,
+    candidate: record.candidate,
+    buscoModel: record.buscoModel,
+    clusterCandidate: candidate,
+    copiesWords,
+    distanceWords,
+    targetFamily: record.targetFamily,
+    amrProfile: record.bacterialAmrProfile,
+    notAssessable: record.notAssessableReason === null ? null : notAssessableWords(record.notAssessableReason),
+    evidenceIds: record.evidenceIds,
+    summary: record.summary,
+    method: record.method,
+    ruleVersion: record.ruleVersion,
+  };
+}
+
+// --- the run's record -----------------------------------------------------------------------------------------------
+
+export type ResistanceRunView =
+  /** The dataset carries no record of the track (a report written before T694, or an older server): nothing is drawn. */
+  | { state: 'not_in_dataset' }
+  | {
+      state: 'recorded';
+      /** `assessed`, `not_assessable` (the test is undefined for the input) or `not_recorded` (the annotator did not run or failed: its failure is the annotator line's). */
+      status: 'assessed' | 'not_assessable' | 'not_recorded';
+      /** The value the step page shows: `17 candidate genes in 14 clusters`, `0`, or `not assessable`; `null` for `not_recorded`. */
+      valueWords: string | null;
+      candidateGenes: number;
+      clusters: number;
+      /** The tooltip, a line each: the state in the card's words, the recorded reason, the panel's reading and the standing clarification. */
+      titleLines: string[];
+    };
+
+/**
+ * The run's record of the track (`metadata.reconciliation.resistance` of the dataset: the server copies the report's own, without any gene). The value is the number of candidates (or "not assessable"
+ * when the test is undefined for the input: never `0`); the explanation of an empty or undefined result is the tooltip and the About page (decision 80).
+ */
+export function resistanceRun(metadata?: unknown): ResistanceRunView {
+  const reconciliation = isObject(metadata) ? metadata.reconciliation : undefined;
+  const record = isObject(reconciliation) ? reconciliation.resistance : undefined;
+  if (!isObject(record)) return { state: 'not_in_dataset' };
+  const status = record.status;
+  const genes = count(record.candidate_genes) ?? 0;
+  const clusters = count(record.bgcs_with_candidates) ?? 0;
+  if (status === 'not_assessable') {
+    const code = text(record.not_assessable_reason);
+    const reason = text(record.reason);
+    return {
+      state: 'recorded',
+      status,
+      valueWords: 'not assessable',
+      candidateGenes: 0,
+      clusters: 0,
+      titleLines: [notAssessableWords(code), ...(reason === null ? [] : [reason]), RESISTANCE_CLARIFICATION],
+    };
+  }
+  if (status !== 'assessed') return { state: 'recorded', status: 'not_recorded', valueWords: null, candidateGenes: genes, clusters, titleLines: [] };
+  const withBlock = count(record.bgcs_with_block);
+  const byPanel = isObject(record.candidates_by_target_panel_status) ? record.candidates_by_target_panel_status : {};
+  const notRead = count(byPanel.not_read) ?? 0;
+  const titleLines: string[] = [];
+  if (genes === 0) titleLines.push(RESISTANCE_NO_CANDIDATE_WORDS);
+  else if (withBlock !== null && withBlock > clusters) titleLines.push(`${RESISTANCE_NO_CANDIDATE_WORDS}: ${(withBlock - clusters).toLocaleString('en-US')} of ${withBlock.toLocaleString('en-US')} clusters`);
+  if (notRead > 0) titleLines.push(`Curated target panel not read for ${plural(notRead, 'candidate', 'candidates')}: InterProScan's rows were not available, which is not a finding of no match`);
+  titleLines.push(RESISTANCE_CLARIFICATION);
+  return {
+    state: 'recorded',
+    status,
+    valueWords: genes === 0 ? '0' : `${plural(genes, 'candidate gene', 'candidate genes')} in ${plural(clusters, 'cluster', 'clusters')}`,
+    candidateGenes: genes,
+    clusters,
+    titleLines,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // The gene table's columns: one that no gene has a value for is not drawn (T432)
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -3288,6 +3718,8 @@ export interface GeneColumnsView {
   secretion: GeneColumnState;
   /** The virulence axis (T687): drawn when some gene of the cluster has a claim on it (a candidate, a supported or a tested negative association, or an effector candidate). */
   virulenceColumn: GeneColumnState;
+  /** The resistance track (T695): drawn when some gene of the cluster is a self-resistance candidate or has a bacterial AMR profile. */
+  resistanceColumn: GeneColumnState;
 }
 
 /**
@@ -3330,6 +3762,8 @@ export function geneColumns(bgc: GeneScope, states: AnnotateStatesView = ANNOTAT
     secretion,
     // T687: a gene whose block records no claim (`none`, not assessed, a Starship position alone) writes nothing in the cell; the drawer says what the block holds
     virulenceColumn: column((gene) => geneVirulence(gene).state === 'block' && geneVirulence(gene).inCell),
+    // T695: a gene that is a candidate or has a bacterial AMR profile is a statement; a co-location and a test that is not assessable are the drawer's
+    resistanceColumn: column((gene) => geneSelfResistance(gene).inCell),
   };
 }
 

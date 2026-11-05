@@ -1,6 +1,6 @@
 # T695 · Web: self-resistance and clinical antifungal resistance, told apart in words
 
-**Status:** todo (imported 2026-11-04 from the Claude Science pack as pack id T685, decision 79)
+**Status:** in progress (wip checkpoint on t695-web-resistance-panel: DONE the helper (annotationRecord.ts resistance section), ResistanceCandidates.tsx, the wiring (card, gene table column, drawer, step page value and overview column), the About page rows and card 5, README rows, resistance.records.json (real Af293 + derived), annotationRecord.test.mjs (resistance checks + 41 mutants) and resistanceRender.test.mjs (12 tests), existing pins updated; LEFT: the T695 block of frontendGuidelines.test.mjs (T281 FIELDS, forbidden-phrase scan over web/src, mutants), docs/bgc_annotate.md section, CLAUDE.md note, full web test + build, headless-Chrome render at 1280 and 390 px light and dark, final Status and Outcome)
 
 **Feature:** Web · BGC Annotate step page, BGC panel and the About page
 
