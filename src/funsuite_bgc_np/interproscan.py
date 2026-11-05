@@ -709,6 +709,10 @@ def _engine_image_reference(engine: str, image: str) -> str:
     return f"docker.io/{image}" if engine == "podman" else image
 
 
+#: The same reference under a public name: TargetP's container route (T706, ``targetp.py``) pulls, inspects and runs its pinned image with it.
+engine_image_reference = _engine_image_reference
+
+
 def _pinned_reference(image: str) -> str:
     """``repository@digest`` of the pinned ``image`` (``interpro/hmmer@sha256:...``)."""
     return f"{image.split(':', 1)[0]}@{INTERPROSCAN_IMAGE_DIGESTS[image]}"
@@ -1892,6 +1896,25 @@ def engine_memory_bytes(engine: str) -> int | None:
     if engine not in _NETWORKED_ENGINES:
         return None
     template = "{{.MemTotal}}" if engine == "docker" else "{{.Host.MemTotal}}"
+    try:
+        proc = subprocess.run(
+            [engine, "info", "--format", template], capture_output=True, text=True, check=False, timeout=60
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    try:
+        value = int(proc.stdout.strip())
+    except ValueError:
+        return None
+    return value if proc.returncode == 0 and value > 0 else None
+
+
+def engine_cpus(engine: str) -> int | None:
+    """The CPUs of the VM or host the engine's containers run in (``docker info``'s ``NCPU``, ``podman info``'s ``host.cpus``), or ``None`` (Apptainer and
+    Singularity run on the host, or the value could not be read). An engine refuses ``--cpus`` above it (TargetP's container route, T706, clamps to it)."""
+    if engine not in _NETWORKED_ENGINES:
+        return None
+    template = "{{.NCPU}}" if engine == "docker" else "{{.Host.CPUs}}"
     try:
         proc = subprocess.run(
             [engine, "info", "--format", template], capture_output=True, text=True, check=False, timeout=60
