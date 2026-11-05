@@ -63,6 +63,7 @@ were already merged). Two lanes after one foundation branch; each lane is in ord
 | 3 | **T657** | DeepTMHMM2 without containers on Linux. Required for the next release. | L | none | no: the next release |
 | 4 | **T443** part (d) | Detector tiers (`multi_evidence`, `single_evidence`, `anchor_only`) replace the tool-count tier that every final output writes as `tier` ('High' is unreachable today). | M | none | the final outputs' `tier` |
 | 5 | **PI session** | One session for T348 (class map), T386, T476 (naming tables), T571, T535 item 6, T457 item 2, the `proposed` / `auto` resource files (listed in T348's review note), and the held-out genome list and truth sets T441 and T619 share. | the PI's time | the PI | the roles and names in every output |
+| 5b | **PI review of the two curated tables of the virulence and resistance submodule** | Eight questions with the options and a recommendation each, written out in [`pi_review_virulence_resistance.md`](pi_review_virulence_resistance.md): MEROPS S08 at family level, HsbA, KP4 and CVNH; the panel's two evidence types, its three unread exclusions and its matching basis; and the review of both tables. Every answer is a field of a YAML file. | the PI's time | the PI |
 
 Items 2 and 3: with DeepTMHMM2 off and no Phobius, a run has no transmembrane predictor, so `tm_count` is null, transport roles are withheld or
 flagged `tm_unchecked` and secretion is `topology not assessed`. The running batch is in that state, and the user accepts it for this run (2026-11-04):
