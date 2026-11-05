@@ -33,6 +33,7 @@ from ..consolidation.models import (
     SelfResistanceAnnotation,
 )
 from . import antismash_resfams as resfams
+from . import resistance_calibration as calibration
 
 POLICY = "P6"
 LEVELS = ("E1", "E2", "E3", "E4", "E5")
@@ -73,6 +74,8 @@ class ResistanceRule:
     panel_statuses: tuple[str, ...]
     #: The role P6 guards (``resistance_immunity``).
     role: str
+    #: T696's release gate (``policies.P6.release_gate``): the measurements recorded, those the BGC-level block needs before it is surfaced as a prioritisation signal, and the approval of the error rate.
+    release_gate: Mapping[str, Any]
 
     @property
     def types(self) -> tuple[str, ...]:
@@ -127,6 +130,14 @@ def parse_rule(
     status_qualifier = str(entry.get("panel_status_qualifier") or "")
     statuses = tuple(str(s) for s in entry.get("panel_statuses") or ())
     _require(bool(status_qualifier) and set(statuses) == {"matched", "no_match", "not_read"}, "panel_status_qualifier and the three panel statuses (matched, no_match, not_read) of T693")
+    gate = policy.get("release_gate")
+    _require(isinstance(gate, Mapping), "release_gate is a mapping (T696)")
+    _require(isinstance(gate.get("recorded"), Mapping) and set(gate["recorded"]) <= set(calibration.MEASUREMENTS), "release_gate.recorded records measurements T696 defines")
+    _require(
+        [str(m) for m in gate.get("surface_requires") or ()] == list(calibration.SURFACE_REQUIRES),
+        f"release_gate.surface_requires is {list(calibration.SURFACE_REQUIRES)}: the card's gate (measurements 1, 2 and 3) is not a thing a policies edit weakens",
+    )
+    _require(isinstance(gate.get("error_rate"), Mapping) and str(gate["error_rate"].get("measurement")) == calibration.ERROR_RATE_MEASUREMENT, "release_gate.error_rate names measurement 1 and holds its approval (null until given)")
     prefix = str(entry.get("not_assessable_prefix") or "")
     _require(prefix.startswith("not_assessable"), "not_assessable_prefix starts with not_assessable (the word the annotator's tool run begins its reason with)")
     return ResistanceRule(
@@ -141,6 +152,7 @@ def parse_rule(
         panel_status_qualifier=status_qualifier,
         panel_statuses=statuses,
         role=str(policy["role"]),
+        release_gate=gate,
     )
 
 
@@ -451,6 +463,9 @@ def run_summary(
         "colocated_genes": sum(1 for b in blocks if b.candidate is False),
         "genes_with_bacterial_amr_profile": sum(1 for b in blocks if b.bacterial_amr_profile),
         "candidates_by_target_panel_status": by_panel,
+        # T696: the release gate as the policies state it now (open only when measurements 1, 2 and 3 are recorded AND the error rate of measurement 1 is approved): the web surfaces the BGC-level
+        # block as a prioritisation signal only when it is open. It has no effect on any role, level or class, open or closed.
+        "release_gate": calibration.gate_state(rule.release_gate),
         "contract": {
             "types": {
                 feature_type: {

@@ -192,7 +192,7 @@ export const CuratedMatchBlock: React.FC<{ view: CuratedMatchView }> = ({ view }
  * the summary records one, and the annotators that ran. A value the cluster has none of is not drawn: there is no "none" line, no "not run" line and no sentence
  * about how the summary was decided (a failed annotator is the one short line the panel draws above the card).
  */
-export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summary }) => {
+export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSurfaced: boolean }> = ({ summary, resistanceSurfaced }) => {
   const integrity = summary.integrity;
   const showIntegrity = integrity.state === 'fraction';
   const showUnknown = summary.unknown !== null;
@@ -310,7 +310,7 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summa
 
       <StarshipPositionLine view={summary.starshipCargo} />
 
-      <ResistanceCandidatesSection view={summary.resistanceBlock} />
+      <ResistanceCandidatesSection view={summary.resistanceBlock} surfaced={resistanceSurfaced} />
 
       {summary.annotatorsRun.length > 0 && (
         <div className="space-y-1.5" data-testid="bgc-annotation-annotators">

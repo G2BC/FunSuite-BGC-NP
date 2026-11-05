@@ -1,0 +1,55 @@
+{
+ "format": "1",
+ "method": "funsuite-heuristic:resistance-calibration",
+ "measurement": "6",
+ "measured_on": "2026-11-05",
+ "script": "tests/benchmark/resistance_calibration.py",
+ "criterion": {
+  "sets": {"class": "the Pezizomycotina class set the annotator picks for the genome's lineage", "phylum": "ascomycota_odb12.2"},
+  "membership": "the antiSMASH-only BGCs of measurement 3's trees, unchanged",
+  "recall": "the documented target genes of measurement 2 that are candidates under each set (BGC membership = the antiSMASH regions)"
+ },
+ "source": "the panel genomes with role m6; one extra search per genome with ascomycota_odb12.2 (HMMER 3.4 via pyhmmer)",
+ "panel_sha256": "b3edcdb819fdc1f606bc16c1ec38dc374f938dc4867d4ee0ce7f3456ddd12b59",
+ "tools": {"pyhmmer": "0.12.3", "hmmer": "3.4", "diamond": "diamond version 2.2.8"},
+ "pooled": {
+  "genomes": 1,
+  "class_set_candidates": 20,
+  "ascomycota_set_candidates": 19,
+  "ratio_ascomycota_over_class": 0.95,
+  "jaccard_mean": 0.1471,
+  "markers": {"class_sets": "3,424 to 4,064 (by class)", "ascomycota_odb12.2": 2557}
+ },
+ "by_genome": [
+  {
+   "accession": "GCF_000011425.1",
+   "class_set": "eurotiomycetes_odb12.2",
+   "class_set_markers": 3424,
+   "ascomycota_set_markers": 2557,
+   "class_set_candidates": 20,
+   "ascomycota_set_candidates": 19,
+   "in_both": 5,
+   "only_class_set": 15,
+   "only_ascomycota_set": 14,
+   "jaccard": 0.1471,
+   "class_set_per_megabase": 0.671,
+   "ascomycota_set_per_megabase": 0.637,
+   "class_set_marker_matches": 3357,
+   "ascomycota_set_marker_matches": 2526,
+   "ascomycota_search_seconds": 128.185,
+   "candidate_examples_only_in_ascomycota_set": [{"locus_tag": "ANIA_00044", "marker_description": "DNA repair protein"}, {"locus_tag": "ANIA_01237", "marker_description": "DNA repair protein"}, {"locus_tag": "ANIA_02062", "marker_description": "Heat shock protein"}, {"locus_tag": "ANIA_02545", "marker_description": "L-aminoadipate-semialdehyde dehydrogenase"}, {"locus_tag": "ANIA_02621", "marker_description": "L-aminoadipate-semialdehyde dehydrogenase"}]
+  }
+ ],
+ "recall_of_documented_targets_under_antismash_regions": {
+  "class_set": {
+   "candidates": 1,
+   "targets": 1,
+   "rows": [{"case": "PROTEASOME_BETA/fellutamide B", "locus_tag": "ANIA_03493", "candidate": true}]
+  },
+  "ascomycota_set": {
+   "candidates": 1,
+   "targets": 1,
+   "rows": [{"case": "PROTEASOME_BETA/fellutamide B", "locus_tag": "ANIA_03493", "candidate": true}]
+  }
+ }
+}

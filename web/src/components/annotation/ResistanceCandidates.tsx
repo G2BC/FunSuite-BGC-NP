@@ -124,9 +124,10 @@ const CandidateFacts: React.FC<{ candidate: ResistanceCandidateView }> = ({ cand
  * where the curated panel matched, the documented target family. Drawn only for a cluster with a candidate: an assessed cluster with none, a test that is not assessable for the input and a
  * summary that records no block write nothing here (their words are the run's tooltip and the About page). The heading's tooltip holds the standing clarification.
  */
-export const ResistanceCandidatesSection: React.FC<{ view: ResistanceBlockView }> = ({ view }) => {
+export const ResistanceCandidatesSection: React.FC<{ view: ResistanceBlockView; surfaced: boolean }> = ({ view, surfaced }) => {
   const descriptionId = useId();
-  if (view.state !== 'assessed' || view.candidates.length === 0) return null;
+  // T696: the cluster's block is a prioritisation signal; it is drawn only while the release gate is open
+  if (!surfaced || view.state !== 'assessed' || view.candidates.length === 0) return null;
   return (
     <div className="space-y-1.5" data-testid="bgc-annotation-resistance">
       <h5
@@ -290,7 +291,7 @@ export const ResistanceEvidenceSection: React.FC<{
  */
 export const ResistanceRunLine: React.FC<{ run: ResistanceRunView }> = ({ run }) => {
   const descriptionId = useId();
-  if (run.state !== 'recorded' || run.valueWords === null) return null;
+  if (run.state !== 'recorded' || run.valueWords === null || !run.surfaced) return null;
   return (
     <div data-testid="resistance-run" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       <span

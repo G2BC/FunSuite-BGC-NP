@@ -986,6 +986,20 @@ export interface ResistanceRunRecord {
   colocated_genes: number;
   genes_with_bacterial_amr_profile: number;
   candidates_by_target_panel_status: Record<TargetPanelStatus | 'not_recorded', number>;
+  /**
+   * T696 (policy P6, data dictionary §8.O): the release gate of the track. `open` only when measurements 1, 2 and 3 are recorded and the error rate of measurement 1 is approved
+   * (`surfaced_as_prioritisation`); the web draws the BGC-level block, the step page's value and the overview column only then. Absent from a report written before T696.
+   */
+  release_gate?: {
+    state: 'open' | 'closed';
+    surfaced_as_prioritisation: boolean;
+    requires: string[];
+    recorded: string[];
+    missing_measurements: string[];
+    awaiting: string[];
+    error_rate_approved: boolean;
+    no_role_effect: string;
+  };
   contract: {
     types: Record<string, { max_level: EvidenceLevel; never_informs_level: boolean; capped_at: EvidenceLevel | null; named_by_a_class: boolean }>;
     role_guarded: string;

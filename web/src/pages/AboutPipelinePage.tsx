@@ -270,7 +270,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'Two-allele test: a gene of a cluster that is a conserved single-copy marker with a further copy outside every cluster is a candidate (E3 at most); a curated panel of 12 target families adds the documented configurations of a matched family',
       role: 'Flags a cluster and lists the candidate genes with their marker, copy counts and distance to the cluster\'s boundary. Recorded beside the role: it sets no role, protein class or level. Self-resistance candidates concern a cluster\'s own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance.',
       status: 'heuristic',
-      statusNote: 'funsuite-heuristic:two-allele-core-duplication; the constants are provisional until they are calibrated on held-out genomes, and the panel of target families is proposed, for the PI to review. No horizontal-transfer criterion. A Gene Prediction single sequence holds no second allele: the test is not assessable for it, which is not a negative.',
+      statusNote: 'funsuite-heuristic:two-allele-core-duplication; the constants were measured on three Eurotiomycetes genomes with antiSMASH as the only detector and kept (T696), the cluster-level candidates are shown only while the release gate is open (it is closed until the error rate of the criterion is approved), and the panel of target families is proposed, for the PI to review. No horizontal-transfer criterion. A Gene Prediction single sequence holds no second allele: the test is not assessable for it, which is not a negative.',
       citation: 'Jenkinson et al. (2023) J. Ind. Microbiol. Biotechnol.',
       doi: '10.1093/jimb/kuad045',
     },

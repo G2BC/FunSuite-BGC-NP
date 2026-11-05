@@ -3638,6 +3638,27 @@ export function geneSelfResistance(gene: Pick<GeneSummaryView, 'selfResistanceRe
   };
 }
 
+// --- the release gate (T696) ------------------------------------------------------------------------------------------
+
+/**
+ * The release gate of the resistance track (T696, board decision 79; `policies.P6.release_gate`, written by reconciliation into `metadata.reconciliation.resistance.release_gate`): the BGC-level
+ * resistance-candidate block is surfaced as a PRIORITISATION SIGNAL (the cluster's Resistance candidates, the step page's value and the overview column) only while the gate is `open`: measurements 1, 2 and 3
+ * are recorded AND the error rate of measurement 1 has been approved. A dataset that records no gate (a report written before T696) is `not_recorded` and does not surface it: it could not have been calibrated.
+ * The genes' own cells and drawer rows are evidence rows and are not behind the gate; no role, level or class depends on it.
+ */
+export type ResistanceGateView = { state: 'open' | 'closed' | 'not_recorded'; surfaced: boolean; missing: string[]; awaiting: string[] };
+
+export function resistanceGate(metadata?: unknown): ResistanceGateView {
+  const reconciliation = isObject(metadata) ? metadata.reconciliation : undefined;
+  const record = isObject(reconciliation) ? reconciliation.resistance : undefined;
+  const gate = isObject(record) ? record.release_gate : undefined;
+  if (!isObject(gate) || (gate.state !== 'open' && gate.state !== 'closed')) return { state: 'not_recorded', surfaced: false, missing: [], awaiting: [] };
+  const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
+  // both fields must say open: one that says closed wins, so a half-edited record never surfaces the block
+  const surfaced = gate.state === 'open' && gate.surfaced_as_prioritisation === true;
+  return { state: surfaced ? 'open' : 'closed', surfaced, missing: strings(gate.missing_measurements), awaiting: strings(gate.awaiting) };
+}
+
 // --- the run's record -----------------------------------------------------------------------------------------------
 
 export type ResistanceRunView =
@@ -3653,6 +3674,8 @@ export type ResistanceRunView =
       clusters: number;
       /** The tooltip, a line each: the state in the card's words, the recorded reason, the panel's reading and the standing clarification. */
       titleLines: string[];
+      /** T696: the release gate is open, so the value is a prioritisation signal the page may show; closed (or not recorded), the page draws nothing of it. */
+      surfaced: boolean;
     };
 
 /**
@@ -3664,6 +3687,7 @@ export function resistanceRun(metadata?: unknown): ResistanceRunView {
   const record = isObject(reconciliation) ? reconciliation.resistance : undefined;
   if (!isObject(record)) return { state: 'not_in_dataset' };
   const status = record.status;
+  const surfaced = resistanceGate(metadata).surfaced;
   const genes = count(record.candidate_genes) ?? 0;
   const clusters = count(record.bgcs_with_candidates) ?? 0;
   if (status === 'not_assessable') {
@@ -3676,9 +3700,10 @@ export function resistanceRun(metadata?: unknown): ResistanceRunView {
       candidateGenes: 0,
       clusters: 0,
       titleLines: [notAssessableWords(code), ...(reason === null ? [] : [reason]), RESISTANCE_CLARIFICATION],
+      surfaced,
     };
   }
-  if (status !== 'assessed') return { state: 'recorded', status: 'not_recorded', valueWords: null, candidateGenes: genes, clusters, titleLines: [] };
+  if (status !== 'assessed') return { state: 'recorded', status: 'not_recorded', valueWords: null, candidateGenes: genes, clusters, titleLines: [], surfaced };
   const withBlock = count(record.bgcs_with_block);
   const byPanel = isObject(record.candidates_by_target_panel_status) ? record.candidates_by_target_panel_status : {};
   const notRead = count(byPanel.not_read) ?? 0;
@@ -3694,6 +3719,7 @@ export function resistanceRun(metadata?: unknown): ResistanceRunView {
     candidateGenes: genes,
     clusters,
     titleLines,
+    surfaced,
   };
 }
 

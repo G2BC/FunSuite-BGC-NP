@@ -580,7 +580,8 @@ class TestTheWiring:
 
     def test_the_constants_are_a_fixed_section_and_the_card_s(self):
         assert "self_resistance" in FIXED_SECTIONS
-        assert TOOL_DEFAULTS["self_resistance"] == {"rule_version": "1", "min_outside_copies": 1, "count_fragmented_matches": False}
+        # the three constants of the rule; T696 added `calibration`, the measurement behind each (read by no run; tests/test_resistance_calibration.py keeps it equal to the records)
+        assert {k: v for k, v in TOOL_DEFAULTS["self_resistance"].items() if k != "calibration"} == {"rule_version": "1", "min_outside_copies": 1, "count_fragmented_matches": False}
         assert sr.Rule.from_defaults().record()["method"] == "funsuite-heuristic:two-allele-core-duplication"
 
     def test_no_helper_environment_or_adapter_exists(self):
