@@ -116,6 +116,7 @@ from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .hitec import bootstrap_hitec, check_hitec_health
 from .effectorp import bootstrap_effectorp, check_effectorp_health, effectorp_deep_problems
+from .funvfpred import bootstrap_funvfpred, check_funvfpred_health, funvfpred_deep_problems
 from .contp import bootstrap_contp, check_contp_health
 from .gene_prediction.annevo import (
     annevo_deep_problems,
@@ -448,6 +449,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (weka.jar out of the WEKA zip the repository ships, pinned by size and sha256), in third_party/effectorp (FUNSUITE_EFFECTORP_DIR), and its helper environment
     # funsuite-effectorp (FUNSUITE_EFFECTORP_ENV: python 3.12 and OpenJDK 17, nothing else). GPL-3.0 (CSIRO's licence agreement); run only as its own process.
     SetupStep("effectorp", helpers=("effectorp",)),
+    # BGC Annotate's animal-track virulence classifier (T683, board decision 79, T677 D4: installed unconditionally, small and CPU-only): FunVFPred's code (two files at the pinned
+    # commit of its repository, MIT), its trained random forest (the authors' FunVFPred-GUI repository, no licence stated), TAPE's UniRep babbler-1900 configuration and weights (73 MB, the
+    # files TAPE would download at run time), each checked by size and sha256, in third_party/funvfpred (FUNSUITE_FUNVFPRED_DIR), and its helper environment funsuite-funvfpred
+    # (FUNSUITE_FUNVFPRED_ENV: python 3.12, PyTorch 2.7.0 CPU, scikit-learn 1.6.1, numpy 2.0.2, tape-proteins 0.5). Run only as FunSuite's own driver process.
+    SetupStep("funvfpred", helpers=("funvfpred",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -636,6 +642,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "tcdb",
         "phibase",
         "effectorp",
+        "funvfpred",
         "taxdump",
         "enzyme",
         "go",
@@ -670,6 +677,7 @@ def required_tools_for_step(
     host_models: bool = False,
     starfish: bool = True,
     input_from_step: str | None = None,
+    host_context: str | None = None,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -697,6 +705,9 @@ def required_tools_for_step(
     Prediction (Step 0) single-sequence input, ``None`` for a genome. The one function every path asks (the CLI from the consolidated report's
     ``metadata.input_from_step``, the web job from its Gene Prediction request, the Snakemake gate from ``gene_prediction.enabled``, which decides the input
     kind of the whole run): an annotator that reads no asset for a Step 0 input leaves its tools out (``self_resistance``: ``busco_lineages`` and ``taxdump``).
+    ``host_context`` (T683, decision 79) is the sample's host (``plant``, ``animal``, ``both`` or ``unknown``): the one function every path asks too (the CLI's
+    ``--host-context``, the web job's, the Snakemake gate's ``bgc_annotate.host_context``), so a host-gated annotator that does not run under it leaves its tools out
+    (``effector_predict`` under animal and unknown: ``effectorp``; ``funvfpred`` under plant and unknown: ``funvfpred``); ``None``, the default, names no host and leaves nothing out.
     """
     if step == GENE_PREDICTION:
         # Opt-in Step 0 (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
@@ -708,7 +719,7 @@ def required_tools_for_step(
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
 
-        return annotator_tools(annotators, input_from_step)
+        return annotator_tools(annotators, input_from_step, host_context)
     if step == CHEMICAL_STRUCTURE:
         # PARAS / PARASECT (T243) when the run asks for it, which is the default since T453 (callers pass `paras=False` for
         # `--no-paras`, `chemical_structure.paras.enabled: false`, the launcher's box unticked): an A-domain predictor, under any engine.
@@ -1571,6 +1582,11 @@ def check_tool_health(
         # helper environment's interpreter and its OpenJDK (`java -version`); nothing else runs and nothing is downloaded.
         return check_effectorp_health()
 
+    elif name == "funvfpred":
+        # FunVFPred of BGC Annotate's funvfpred annotator (T683): the pinned files (size; the sha256 of the executed ones, and every one in setup and --check-only), the helper
+        # environment's interpreter, its packages at their pinned versions and the requirements of tape-proteins; nothing runs and nothing is downloaded.
+        return check_funvfpred_health()
+
     elif name == "hitec":
         # HIT-EC of BGC Annotate's ec_predictor_hitec annotator (T471): the pinned checkpoint and code files (size and sha256),
         # the helper environment's interpreter, packages and pinned versions (probed in its interpreter); nothing runs.
@@ -2132,6 +2148,9 @@ def bootstrap_tool(
     elif name == "effectorp":
         bootstrap_effectorp(reporter=reporter)
         return True
+    elif name == "funvfpred":
+        bootstrap_funvfpred(reporter=reporter)
+        return True
     elif name == "contp":
         bootstrap_contp(reporter=reporter)
         return True
@@ -2612,6 +2631,7 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "gene_evidence": evidence_deep_problems,
     "phibase": phibase_deep_problems,
     "effectorp": effectorp_deep_problems,
+    "funvfpred": funvfpred_deep_problems,
     "interproscan": interproscan_deep_problems,
     "busco_lineages": busco_lineages_deep_problems,
 }

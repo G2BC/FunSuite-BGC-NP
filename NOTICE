@@ -407,6 +407,20 @@ licences. FunSuite's licence does not change any of these terms.
   redistributed with FunSuite. EffectorP was trained on plant-pathogen effectors; its output is a prediction
   capped at E4 and never a role.
 
+- FunVFPred, the random-forest virulence-factor classifier for fungal proteins
+  (T683; https://github.com/ekjotkaurm/FunVFPred, commit 1909ded170096a599b9edcbcb90853fbbb0f5e5a, MIT, Copyright (c) 2024 ekjotkaurm;
+  Kaur and Acharya, iScience 29(9):117217, 2026, DOI 10.1016/j.isci.2026.117217), run by `funsuite setup --tools funvfpred`
+  and BGC Annotate's `funvfpred` annotator through FunSuite's own driver in the helper environment `funsuite-funvfpred`.
+  The authors publish the trained random forest `rf_model.joblib` only in their separate FunVFPred-GUI repository
+  (https://github.com/ekjotkaurm/FunVFPred-GUI, commit c3baf5d739553ba7089ce8e769816482dd20cb8c), which states no licence; the
+  UniRep `babbler-1900` weights it needs are the files that TAPE (tape-proteins 0.5, https://github.com/songlab-cal/tape,
+  BSD-3-Clause, Rao et al., NeurIPS 2019) serves from s3.amazonaws.com/songlabdata, with no licence file of their own
+  (the original UniRep repository, churchlab/UniRep, declares none; Alley et al., Nature Methods 16:1315-1322, 2019). All are
+  downloaded at setup into third_party/funvfpred, pinned by size and sha256, after a printed notice, and never redistributed with
+  FunSuite. Flagged for the AGPL-3.0 public-release review (board decision 13, still open). FunVFPred was trained on Candida
+  virulence factors and evaluated outside that genus on one species; its output is a prediction at E5 until it is measured on
+  the Pezizomycotina, and never a role.
+
 - HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
   (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
   Dumontet et al., Nature Communications 17:1146, 2026, DOI 10.1038/s41467-026-68727-3), run by

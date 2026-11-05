@@ -1,0 +1,6 @@
+path	bytes	sha256	url
+code/predict_virulence.py	3563	183f1adbbaa05394b9a8d8d9283ed07a73f250dc3419cf77f1c7b8557cc3674a	https://raw.githubusercontent.com/ekjotkaurm/FunVFPred/1909ded170096a599b9edcbcb90853fbbb0f5e5a/predict_virulence.py
+code/LICENSE	1067	1c38d085bc97c7f1869af4bad8d2011789fe02e6331798d141338985209f14e7	https://raw.githubusercontent.com/ekjotkaurm/FunVFPred/1909ded170096a599b9edcbcb90853fbbb0f5e5a/LICENSE
+model/rf_model.joblib	1343417	f3d642cb99ad4f8f31a4abe6c0bfd622d0fe99d2b40b269367978a873b5f1201	https://raw.githubusercontent.com/ekjotkaurm/FunVFPred-GUI/c3baf5d739553ba7089ce8e769816482dd20cb8c/rf_model.joblib
+unirep/unirep-base-config.json	285	57ff7864ebe4f00069e384222415b6178f296b8425e9371e0dafc4b4253c2334	https://s3.amazonaws.com/songlabdata/proteindata/pytorch-models/unirep-base-config.json
+unirep/unirep-base-pytorch_model.bin	72879855	e0e521440f4eee852ee29b4dcb72a1f73975444946beded0c2a346c598452e55	https://s3.amazonaws.com/songlabdata/proteindata/pytorch-models/unirep-base-pytorch_model.bin

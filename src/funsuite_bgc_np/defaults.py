@@ -672,6 +672,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     "effectorp": {
         "fungal_mode": False,
     },
+    # BGC Annotate's animal-track virulence classifier (T683, board decision 79, spec docs/bgc_annotate.md §32.13): the constants of every `funvfpred` run, a constant of the
+    # code (see FIXED_SECTIONS), recorded in the run and in the cache key. `unirep_max_residues` is upstream's own (`extract_unirep_features` encodes `seq[:1024]`; AAC and DDE use
+    # the whole protein) and is not an option; the forest has no decision threshold of its own (its call is the larger of the two class probabilities).
+    "funvfpred": {
+        "unirep_max_residues": 1024,
+    },
     # The curated BGC reference tables of `funsuite setup --tools curated_bgc` (T596, board decision 68, `docs/data_dictionary.md` section 15), a constant of
     # the code (see FIXED_SECTIONS): the crosswalk between FunBGCs entries and MIBiG entries. A FunBGCs protein is searched with DIAMOND against the MIBiG
     # proteins (every hit: `--max-target-seqs 0`) and a hit counts at `crosswalk_min_identity` percent identity or more with both coverages
@@ -1016,6 +1022,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "tcdb",
         "phibase",
         "effectorp",
+        "funvfpred",
         "curated_bgc",
         "curated_match",
         "curated_join",
@@ -1114,6 +1121,9 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite effectorp` (T682): EffectorP 3.0 on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under
     # bgc_annotate.
     "effectorp": 1440,
+    # `funsuite funvfpred` (T683): FunVFPred's random forest and TAPE's UniRep embedding on a sample's BGC proteins or a FASTA (about 7 ms a residue on one CPU); inside `funsuite bgc-annotate`
+    # (the funvfpred annotator) it runs under bgc_annotate.
+    "funvfpred": 1440,
     # Step 0, Gene Prediction (T549, board decision 65): `gene_prediction` bounds each predictor run of `funsuite gene-prediction`
     # (geneML 14 s on a 60 kb fragment here, 23 s on 6 kb: the limit is a hang guard); `geneml` and `tiberius` bound the standalone `funsuite geneml` and `funsuite tiberius` (Tiberius takes 10-40 s on 6-60 kb here).
     "gene_prediction": 1440,

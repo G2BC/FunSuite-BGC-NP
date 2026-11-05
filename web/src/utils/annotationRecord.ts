@@ -241,7 +241,7 @@ export const EVIDENCE_CLASS_ECO: Readonly<Record<EvidenceClass, { id: string; la
  * is the same (`--no-contp`). `curated_match` (T600) is a default annotator with no switch: a report written before it lists it among the annotators not recorded.
  * `virulence_families` (T680) is the same (no switch; host-gated for its plant track, which it records as a tool run).
  * `phibase` (T679) is the same (no switch; the host context chooses its partitions). `effector_predict` (T682) is the same (no switch; it runs only under host context plant or both and records
- * itself not requested, with the reason, under any other).
+ * itself not requested, with the reason, under any other). `funvfpred` (T683) is the same for the animal track (host context animal or both).
  */
 export const ANNOTATORS: readonly string[] = [
   'antismash_harvest',
@@ -263,6 +263,7 @@ export const ANNOTATORS: readonly string[] = [
   'phibase',
   'virulence_families',
   'effector_predict',
+  'funvfpred',
   'self_resistance',
   'curated_match',
 ];

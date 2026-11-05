@@ -290,7 +290,7 @@ export const BgcDataProvider = ({ children }) => children;`;
       ['Virulence families (annotator virulence_families)', 'heuristic', null],
       ['TargetP 2.0 (tool id targetp)', 'wrapped', '10.26508/lsa.201900429'],
       ['EffectorP 3.0', 'wrapped', '10.1094/MPMI-08-21-0201-R'],
-      ['FunVFPred', 'not integrated', '10.1016/j.isci.2026.117217'],
+      ['FunVFPred', 'wrapped', '10.1016/j.isci.2026.117217'],
       ['Virulence axis (policy P19)', 'heuristic', null],
     ];
     for (const [name, status, doi] of expected) {
@@ -299,11 +299,11 @@ export const BgcDataProvider = ({ children }) => children;`;
       if (doi !== null) assert.ok(row.includes(`href="https://doi.org/${doi}"`), `${name} links ${doi}`);
       else assert.match(row, /FunSuite code; no upstream publication/);
     }
-    // the vocabulary agrees: EffectorP is built (T682), FunVFPred is declared and not built (T683), the two others are annotators
+    // the vocabulary agrees: EffectorP (T682) and FunVFPred (T683) are built, the two others are annotators
     const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
     const built = (annotator) => !new RegExp(`  ${annotator}:\\n    card: T\\d+\\n    default: true\\n    built: false`).test(vocab);
     assert.strictEqual(built('effector_predict'), true); // T682
-    assert.strictEqual(built('funvfpred'), false);
+    assert.strictEqual(built('funvfpred'), true); // T683
     assert.strictEqual(built('phibase'), true);
     assert.strictEqual(built('virulence_families'), true);
     assert.match(t, /4\. Virulence: Two Host Tracks/);
@@ -312,7 +312,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     for (const phrase of FORBIDDEN) assert.ok(!t.toLowerCase().includes(phrase));
     // README.md carries the same statuses (the project keeps the two in sync)
     const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf-8');
-    for (const [name, status] of [['PHI-base (annotator `phibase`', 'wrapped'], ['Virulence families (annotator `virulence_families`', 'heuristic'], ['TargetP 2.0 (tool id `targetp`)', 'licensed, optional'], ['EffectorP (annotator `effector_predict`', 'wrapped'], ['FunVFPred (annotator `funvfpred`', 'not integrated'], ['Virulence axis (policy P19', 'heuristic']]) {
+    for (const [name, status] of [['PHI-base (annotator `phibase`', 'wrapped'], ['Virulence families (annotator `virulence_families`', 'heuristic'], ['TargetP 2.0 (tool id `targetp`)', 'licensed, optional'], ['EffectorP (annotator `effector_predict`', 'wrapped'], ['FunVFPred (annotator `funvfpred`', 'wrapped'], ['Virulence axis (policy P19', 'heuristic']]) {
       const line = readme.split('\n').find((l) => l.startsWith(`| ${name}`));
       assert.ok(line, `README.md lists ${name}`);
       assert.ok(line.includes(status), `README.md says ${name} is ${status}`);

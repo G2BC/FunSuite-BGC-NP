@@ -300,12 +300,21 @@ class Annotator(ABC):
     go_bulk_transfer: ClassVar[bool] = False
 
     @classmethod
-    def required_tools_for(cls, input_from_step: str | None) -> tuple[str, ...]:
+    def required_tools_for(cls, input_from_step: str | None, host_context: str | None = None) -> tuple[str, ...]:
         """The tools the pre-flight verifies for a run whose BGC Mining input came from ``input_from_step`` (``metadata.input_from_step`` of the consolidated
-        report: ``gene_prediction`` for a Step 0 single-sequence input, ``None`` for a genome or a report that records none). :attr:`required_tools` unless the
-        annotator reads nothing of an asset for such an input (T701: ``self_resistance`` records ``not_assessable: single_sequence_input`` and opens no
-        BUSCO file, so a Step 0 run needs none installed). :func:`annotator_tools` asks this, so the CLI, the web job and the Snakemake gate agree."""
+        report: ``gene_prediction`` for a Step 0 single-sequence input, ``None`` for a genome or a report that records none) and whose host context is
+        ``host_context`` (``plant``, ``animal``, ``both`` or ``unknown``; ``None``: the caller names none, so the host narrows nothing). :attr:`required_tools`
+        unless the annotator reads nothing of an asset for such an input (T701: ``self_resistance`` records ``not_assessable: single_sequence_input`` and opens
+        no BUSCO file, so a Step 0 run needs none installed) or does not run under such a host context (T683: ``effector_predict`` runs under plant or both,
+        ``funvfpred`` under animal or both, and each records ``not_requested`` with the reason under any other, so a run that never uses one needs none
+        installed: the curated-Starship batch declares no host). :func:`annotator_tools` asks this, so the CLI, the web job and the Snakemake gate agree."""
         return cls.required_tools
+
+    @classmethod
+    def host_gate_note(cls, host_context: str) -> str | None:
+        """Why this annotator does not run under ``host_context`` (the reason it records itself ``not_requested`` with), or ``None`` when the host context lets it run
+        or it is not host-gated (T683). The pre-flight names it for a tool it leaves out (:func:`tools_left_out_for_host`)."""
+        return None
 
     @abstractmethod
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
@@ -511,15 +520,17 @@ def annotators_for_bgc_mining(bgc_mining_tools: Iterable[str], names: Sequence[s
     ]
 
 
-def annotator_tools(names: Sequence[str] | None, input_from_step: str | None = None) -> list[str]:
+def annotator_tools(names: Sequence[str] | None, input_from_step: str | None = None, host_context: str | None = None) -> list[str]:
     """The tool names the pre-flight verifies for the annotators named (``None``: the defaults), each once, in the
-    order of the annotators: their required tools for this input (:meth:`Annotator.required_tools_for`: ``input_from_step`` is
-    ``gene_prediction`` for a Gene Prediction (Step 0) single-sequence input, which leaves out what an annotator reads of no asset for it, T701),
+    order of the annotators: their required tools for this input and host context (:meth:`Annotator.required_tools_for`: ``input_from_step`` is
+    ``gene_prediction`` for a Gene Prediction (Step 0) single-sequence input, which leaves out what an annotator reads of no asset for it, T701;
+    ``host_context`` leaves out the tools of a host-gated annotator that does not run under it, T683; ``None``, the default, narrows nothing, and every
+    execution path names its own: the CLI's ``--host-context``, the web job's, Snakemake's ``bgc_annotate.host_context``),
     and their optional licensed tools the user chose at setup (a tool
     the user chose must work, T668; one a pre-T668 installation holds a copy of counts as chosen)."""
     tools: list[str] = []
     for annotator in resolve_annotators(names):
-        tools.extend(tool for tool in annotator.required_tools_for(input_from_step) if tool not in tools)
+        tools.extend(tool for tool in annotator.required_tools_for(input_from_step, host_context) if tool not in tools)
         tools.extend(
             tool for tool in annotator.optional_licensed_tools if tool not in tools and is_requested(tool)
         )
@@ -534,6 +545,25 @@ def tools_left_out_for_input(names: Sequence[str] | None, input_from_step: str |
     for annotator in resolve_annotators(names):
         left.extend(tool for tool in annotator.required_tools if tool not in verified and tool not in left)
     return left
+
+
+def tools_left_out_for_host(names: Sequence[str] | None, host_context: str | None, input_from_step: str | None = None) -> list[tuple[str, str]]:
+    """``(tool, why)`` for each tool the pre-flight does not verify because of the host context (T683): the tools of a host-gated annotator
+    (:meth:`Annotator.host_gate_note`) that the host context stops, each once and not counting a tool another annotator of the list still needs. ``why`` is the
+    annotator and the reason it records itself ``not_requested`` with. The CLI, the web job and the Snakemake gate say it where they say a tool was left out for the
+    input (a tool left out because of the input, T701, is :func:`tools_left_out_for_input`'s). ``host_context`` ``None`` (not told) leaves nothing out."""
+    if host_context is None:
+        return []
+    verified = set(annotator_tools(names, input_from_step, host_context))
+    found: dict[str, str] = {}
+    for annotator in resolve_annotators(names):
+        note = annotator.host_gate_note(host_context)
+        if note is None:
+            continue
+        for tool in annotator.required_tools_for(input_from_step, None):
+            if tool not in verified and tool not in found:
+                found[tool] = f"{annotator.name} does not run: {note}"
+    return list(found.items())
 
 
 def unrequested_licensed_tools(names: Sequence[str] | None) -> list[str]:

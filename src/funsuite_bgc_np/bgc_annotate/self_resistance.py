@@ -589,7 +589,7 @@ class SelfResistance(Annotator):
     cpus_per_chunk = None
 
     @classmethod
-    def required_tools_for(cls, input_from_step: str | None) -> tuple[str, ...]:
+    def required_tools_for(cls, input_from_step: str | None, host_context: str | None = None) -> tuple[str, ...]:
         """A Step 0 single-sequence input verifies no BUSCO dataset and no taxonomy (T701, decision 80): :meth:`describe` records ``not_assessable: single_sequence_input``
         before it reads either, so a host that never installed the datasets runs a Starship. A genome input verifies both, as before."""
         return () if input_from_step == STEP_0_INPUT else cls.required_tools

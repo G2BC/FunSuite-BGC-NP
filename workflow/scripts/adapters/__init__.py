@@ -24,6 +24,7 @@ from .geneml import GenemlAdapter
 from .helixer import HelixerAdapter
 from .contp import ContpAdapter
 from .effectorp import EffectorpAdapter
+from .funvfpred import FunvfpredAdapter
 from .hitec import HitecAdapter
 from .icsbgc import IcsBgcAdapter
 from .interproscan import InterProScanAdapter
@@ -64,6 +65,7 @@ __all__ = [
     "GenemlAdapter",
     "ContpAdapter",
     "EffectorpAdapter",
+    "FunvfpredAdapter",
     "HitecAdapter",
     "IcsBgcAdapter",
     "InterProScanAdapter",

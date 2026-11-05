@@ -99,6 +99,7 @@ ROWS: dict[str, Row] = {
     "tcdb": (["{tmp}/results/S1"], _under("results", "S1")),
     "phibase": (["{tmp}/results/S1"], _under("results", "S1")),
     "effectorp": (["{tmp}/results/S1"], _under("results", "S1")),
+    "funvfpred": (["{tmp}/results/S1"], _under("results", "S1")),
     # nothing to be beside: the current directory (setup, bootstrap-*) or each web job's own sample (view)
     "bootstrap-fbgm": ([], lambda tmp: None),
     "bootstrap-icsbgc": ([], lambda tmp: None),
@@ -111,6 +112,7 @@ ROWS: dict[str, Row] = {
     "bootstrap-hitec": ([], lambda tmp: None),
     "bootstrap-contp": ([], lambda tmp: None),
     "bootstrap-effectorp": ([], lambda tmp: None),
+    "bootstrap-funvfpred": ([], lambda tmp: None),
     "bootstrap-tiberius": ([], lambda tmp: None),
     "bootstrap-vipsania": ([], lambda tmp: None),
     "bootstrap-helixer": ([], lambda tmp: None),

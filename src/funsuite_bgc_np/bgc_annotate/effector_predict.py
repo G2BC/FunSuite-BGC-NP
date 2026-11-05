@@ -10,8 +10,9 @@ of a candidate, never a finding, and never a role:
 * **Host-gated (T677 D2).** It runs only under ``host_context`` ``plant`` or ``both``. Under ``animal`` or ``unknown`` it does not run, the
   tool run is ``not_requested`` with :func:`~funsuite_bgc_np.host_context.host_gate_reason`'s words (``host context is animal; EffectorP's
   positive class does not occur in this input``; under ``unknown``: ``host context undeclared (...)``), and no row is written. The sentence
-  is recorded in every such run on purpose: the absence is stated, not silent. The pre-flight still verifies the tool (it is a default
-  annotator, T677 D4), because the host context is a sample parameter the pre-flight does not see.
+  is recorded in every such run on purpose: the absence is stated, not silent. **The pre-flight verifies the tool only under a host context that runs it**
+  (T683: :meth:`EffectorPredict.required_tools_for`, asked by the CLI, the web job and the Snakemake gate with their own host context), so a run that declares
+  none, such as the curated-Starship batch, needs neither EffectorP nor its Java environment installed; the pre-flight log names what it left out and why.
 * **Capped at E4 (T677 D3 = B).** ``level_hint`` is ``E4`` and the vocabulary's ``ml_prediction`` class cannot be higher (P3);
   ``effector_prediction`` is in the policies' ``never_informs_level``. A later calibrated level comes from T688's measured constants and is
   applied by reconciliation (P19), never by this module: a row starts at its cap and the constants are not ours.
@@ -210,6 +211,16 @@ class EffectorPredict(Annotator):
     required_tools = (ef.TOOL,)  # the pinned files of funsuite setup --tools effectorp and its helper environment (python and OpenJDK)
     chunk_size = 1000
     cpus_per_chunk = 1  # EffectorP is single-threaded: chunks run side by side
+
+    @classmethod
+    def required_tools_for(cls, input_from_step: str | None, host_context: str | None = None) -> tuple[str, ...]:
+        """EffectorP's files and Java environment are verified only under a host context that runs it (``plant`` or ``both``); under ``animal`` or ``unknown`` the
+        annotator runs nothing (:func:`gate_reason`), so a host that never installed them runs a sample that declares none (T683). ``None``: the caller names no host."""
+        return () if host_context is not None and gate_reason(host_context) is not None else cls.required_tools
+
+    @classmethod
+    def host_gate_note(cls, host_context: str) -> str | None:
+        return gate_reason(host_context)
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
