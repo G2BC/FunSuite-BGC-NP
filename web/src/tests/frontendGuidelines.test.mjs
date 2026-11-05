@@ -13370,6 +13370,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'genes_outside_bgcs',
     // T687: the virulence axis of a gene (`geneVirulence`), a cluster's Starship position (`starshipCargoView`) and the run's record of the axis (`virulenceRun`, `metadata.reconciliation.virulence`)
     'virulence', 'starship_cargo',
+    // T695: the resistance track's three records (a gene's block, a cluster's block, the run's record) are read by the helper alone
+    'self_resistance', 'resistance_candidates', 'resistance',
   ];
   const files = () =>
     Object.fromEntries(
@@ -13428,6 +13430,11 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     one(withFile('components/annotation/VirulenceAxis.tsx', `${base['components/annotation/VirulenceAxis.tsx']}\nexport const v = (g) => g.virulence;`), 'reads .virulence');
     one(withFile('components/annotation/BgcAnnotationCard.tsx', `${base['components/annotation/BgcAnnotationCard.tsx']}\nexport const c = (s) => s.starship_cargo;`), 'reads .starship_cargo');
     one(withFile('pages/BgcAnnotatePage.tsx', base['pages/BgcAnnotatePage.tsx'].replace('const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const host = report.metadata?.reconciliation?.virulence?.host_context;")), 'reads .virulence');
+    // T695: the resistance track is read by the helper alone
+    one(withFile('components/annotation/ResistanceCandidates.tsx', `${base['components/annotation/ResistanceCandidates.tsx']}\nexport const r = (g) => g.self_resistance;`), 'reads .self_resistance');
+    one(withFile('components/annotation/BgcAnnotationCard.tsx', `${base['components/annotation/BgcAnnotationCard.tsx']}\nexport const c = (s) => s.resistance_candidates;`), 'reads .resistance_candidates');
+    one(withFile('pages/BgcAnnotatePage.tsx', base['pages/BgcAnnotatePage.tsx'].replace('const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const run = report.metadata?.reconciliation?.resistance;")), 'reads .resistance');
+    one(withFile('components/annotation/BgcAnnotateTable.tsx', base['components/annotation/BgcAnnotateTable.tsx'].replace('const Count:', "const rc = ({ resistance_candidates }) => resistance_candidates;\nconst Count:")), 'destructures resistance_candidates');
     // the helper and the types are where the fields are read and declared
     assert.deepStrictEqual(readFindings({ [HELPER]: 'export const f = (g) => g.annotation?.role_counts;', 'types/bgc.ts': 'export interface G { annotation?: unknown; tools_run: string[] }' }), []);
     // a local variable that happens to be called `annotation` is no read of a record
@@ -18230,5 +18237,176 @@ describe('The virulence axis, the Starship position and the host context are dat
     caught(HELPER, "candidate: 'Virulence candidate (prediction only)',", "candidate: 'Virulence candidate',", 'words of a candidate');
     caught(ABOUT, "name: 'EffectorP 3.0',\n      step: BGC_ANNOTATE,\n      category: 'Effector Prediction',\n      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',\n      role: 'Plant track only (host context plant or both), capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',\n      status: 'wrapped',", "name: 'EffectorP 3.0',\n      step: BGC_ANNOTATE,\n      category: 'Effector Prediction',\n      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',\n      role: 'Plant track only (host context plant or both), capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',\n      status: 'not integrated',", 'EffectorP 3.0 is wrapped');
     caught(ABOUT, '4. Virulence: Two Host Tracks', '4. Virulence', 'explains the two host tracks');
+  });
+});
+
+describe('The resistance track is data first, told apart from antifungal susceptibility in a tooltip and the About page, and read from one helper (T695, board decisions 73 and 80)', () => {
+  // T695 (board decision 79; the user's decision 80: decision 73 stands for this panel): a cluster with a candidate lists it on its BGC Annotate tab with the BUSCO marker, the copies, the distance to
+  // the boundary and, where the curated panel matched, the documented target family with its reference as a link; the gene table has a Resistance column (drawn only when some gene is a candidate or has
+  // a bacterial AMR profile), the evidence drawer a Resistance term and the rows behind it, the step page's overview table a column of the candidate genes and the page itself the run's VALUE (a count,
+  // 0, or "not assessable"). "No resistance candidate", the undefined-test state and the standing sentence are a tooltip (and the same words for a screen reader) and the About page, never a sentence
+  // of the page. `utils/annotationRecord.ts` is the one reader (the T281 scan lists `self_resistance`, `resistance_candidates` and `resistance`); `annotationRecord.test.mjs` checks its words against the
+  // card and runs mutants of it, `resistanceRender.test.mjs` renders the components over real and derived records. This block pins the shapes of the components, with mutants of the sources.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/annotationRecord.ts';
+  const RES = 'components/annotation/ResistanceCandidates.tsx';
+  const TABLE = 'components/annotation/GeneRoleTable.tsx';
+  const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
+  const CARD = 'components/annotation/BgcAnnotationCard.tsx';
+  const OVERVIEW = 'components/annotation/BgcAnnotateTable.tsx';
+  const PAGE = 'pages/BgcAnnotatePage.tsx';
+  const ABOUT = 'pages/AboutPipelinePage.tsx';
+  const FILES = [HELPER, RES, TABLE, DRAWER, CARD, OVERVIEW, PAGE, ABOUT];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const FORBIDDEN = ['resistant to', 'antifungal resistance', 'confers resistance', 'mechanism of action', 'resistance gene'];
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    // the cluster's section: candidates only, the standing sentence as the heading's tooltip and description
+    must(RES, /if \(view\.state !== 'assessed' \|\| view\.candidates\.length === 0\) return null;/, 'the section is drawn only for a cluster with a candidate (an empty result, an undefined test and a missing block write nothing)');
+    must(RES, /<h5\s+title=\{view\.titleLines\.join\('\\n'\)\}\s+aria-describedby=\{descriptionId\}/, 'the heading\'s tooltip is the helper\'s lines, described for a screen reader');
+    must(RES, /<span id=\{descriptionId\} className="sr-only">\s*\{view\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words as the tooltip');
+    must(RES, /<ResistanceChip tone="candidate">\{candidate\.statement\}<\/ResistanceChip>/, 'a candidate is the card\'s words');
+    must(RES, /\{candidate\.level !== null && <EvidenceLevelBadge level=\{candidate\.level\} \/>\}/, 'a candidate has its level badge');
+    must(RES, /candidate\.target\?\.families\.map\(\(family\) => <TargetFamily /, 'a documented target is drawn only where the panel matched (the helper gives none otherwise)');
+    // a documented target: the record's sentence is a tooltip, the cases are the card's words, the references are links
+    must(RES, /<div data-testid="resistance-target" title=\{titleLines\.join\('\\n'\)\} aria-describedby=\{descriptionId\}/, 'the record\'s own sentence for a family is its tooltip');
+    must(RES, /<span className="text-slate-900 dark:text-slate-100">\{entry\.words\}<\/span>/, 'a configuration is the card\'s words over the compound and the species');
+    must(RES, /Evidence: \{entry\.evidenceWords\}/, 'the kind of evidence is the record\'s words');
+    must(RES, /<a href=\{reference\.doiUrl\} target="_blank" rel="noopener noreferrer" className=\{LINK\}>/, 'a reference is a link to its DOI, opened in a new tab');
+    must(RES, /<a href=\{reference\.pubmedUrl\} target="_blank" rel="noopener noreferrer" className=\{`font-mono \$\{LINK\}`\}>/, 'a reference is a link to its PubMed record');
+    const links = (all[RES] ?? '').match(/<a\s[^>]*>/g) ?? [];
+    if (links.length !== 2 || links.some((link) => !/href=\{reference\.(?:doiUrl|pubmedUrl)\}/.test(link))) found.push(`${RES}: the only links are the two of a documented configuration's reference`);
+    // the gene table's cell, the drawer's term and the rows
+    must(RES, /if \(view\.state !== 'block' \|\| !view\.inCell\) return null;/, 'the cell writes nothing for a gene that is not a candidate and has no bacterial AMR profile (a co-location is the drawer\'s)');
+    must(RES, /if \(view\.state !== 'block' \|\| !view\.inDrawer\) return null;/, 'the drawer has a term only for a gene with a statement of its own (not for the run\'s state)');
+    must(RES, /<ResistanceChip tone="resemblance">\{statement\.words\}<\/ResistanceChip>/, 'a bacterial AMR profile is the card\'s words, dashed and neutral (it informs no level)');
+    must(RES, /if \(evidenceIds\.length === 0\) return null;/, 'a block with no row draws no rows section');
+    must(RES, /\{ownsState && <RowsStateNote /, 'the state of the rows is drawn once');
+    must(RES, /<EvidenceRowsTable rows=\{rows\.shown\} label=\{`Evidence rows behind the resistance statement of \$\{locusTag\}`\}/, 'the rows are the evidence rows table of the other rows');
+    must(DRAWER, /const resistance = geneSelfResistance\(gene\);/, 'the drawer asks the helper');
+    must(DRAWER, /\{resistance\.state === 'block' && resistance\.inDrawer && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-resistance">\s*<Term>Resistance<\/Term>\s*<Value>\s*<ResistanceDetail view=\{resistance\} \/>/, 'the drawer has the Resistance term');
+    must(DRAWER, /\{resistance\.state === 'block' && resistanceRows !== null && \(\s*<ResistanceEvidenceSection evidenceIds=\{resistance\.evidenceIds\} rows=\{resistanceRows\}/, 'the drawer lists the rows behind the statement');
+    must(TABLE, /const showResistance = columns\.resistanceColumn\.shown;/, 'the Resistance column is the helper\'s decision');
+    must(TABLE, /\{showResistance && <th scope="col" className="py-2 pr-3">Resistance<\/th>\}/, 'the Resistance column is drawn only when some gene is a candidate or has a bacterial AMR profile');
+    must(TABLE, /\{showResistance && \(\s*<td [^>]*>\s*\{view\.state === 'annotated' && <ResistanceCell view=\{geneSelfResistance\(view\.gene\)\} \/>\}/, 'the Resistance cells are drawn only with their column');
+    // the cluster's card and the page's value
+    must(CARD, /<ResistanceCandidatesSection view=\{summary\.resistanceBlock\} \/>/, 'the card lists the cluster\'s candidates');
+    must(PAGE, /const resistance = useMemo\(\(\) => resistanceRun\(report\.metadata\), \[report\.metadata\]\);/, 'the page reads the run\'s record through the helper');
+    must(PAGE, /<ResistanceRunLine run=\{resistance\} \/>/, 'the page shows the run\'s value');
+    must(RES, /if \(run\.state !== 'recorded' \|\| run\.valueWords === null\) return null;/, 'the value is drawn only for a run that records the track and finished (a failed annotator is the tab\'s failure line)');
+    must(RES, /title=\{run\.titleLines\.join\('\\n'\)\}\s+aria-describedby=\{descriptionId\}/, 'the tooltip is the title and the description of the value');
+    must(RES, /<span id=\{descriptionId\} className="sr-only">\s*\{run\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words as the value\'s tooltip');
+    must(RES, /\{RESISTANCE_HEADING\}: \{run\.valueWords\}/, 'the value is the helper\'s: a count, 0 or "not assessable"');
+    // the overview table's column: only when a cluster has a candidate, its header carries the sentence as a tooltip
+    must(OVERVIEW, /const showResistance = rows\.some\(\(row\) => candidatesOf\(row\)\.length > 0\);/, 'the overview column is drawn only when a cluster has a candidate');
+    must(OVERVIEW, /title=\{RESISTANCE_CLARIFICATION\} aria-describedby="bgc-annotate-resistance-description"/, 'the overview column\'s header carries the sentence as a tooltip');
+    // no component spells a sentence the helper owns, or a state of absence: the page shows data (decision 73; the helper holds the tooltips' words)
+    const resCode = stripComments(all[RES] ?? '');
+    if (/No resistance candidate|Not assessable|not assessable|single-sequence|Self-resistance candidates concern|antifungal-susceptibility|Not requested|Not computed|not computed/.test(resCode)) found.push(`${RES}: a component spells a sentence of an absence or the standing clarification (the helper holds the tooltip's words)`);
+    if (/Duplicated conserved gene|Conserved single-copy gene|Matches bacterial AMR profile|Configuration documented for/.test(resCode)) found.push(`${RES}: a component spells a row's words: the helper's are the card's`);
+    mustNot(RES, /dangerouslySetInnerHTML|\btext-white\b|\bopacity-\d|animate-pulse|\bsticky\b|(?<!dark:)text-slate-[45]00(?! dark)|text-\[(?:[0-9]|10)px\]/, 'injected markup, white text, a dimmed element, a sticky bar, a low-contrast class or a size under the floor');
+    // a colour-only cue: the chip's tone is a second cue beside its words
+    mustNot(RES, /role="button"|onClick/, 'a control of its own (the section draws data, not a way to select a gene)');
+    // the helper: the words of the card, the states of the data, the guards
+    must(HELPER, /export const RESISTANCE_CLARIFICATION =\s*"Self-resistance candidates concern a cluster's own product\. They are not antifungal-susceptibility predictions and say nothing about clinical resistance\.";/, 'the standing clarification is the card\'s sentence');
+    must(HELPER, /export const RESISTANCE_NOT_ASSESSABLE_WORDS = 'Not assessable — single-sequence input';/, 'the undefined-test words are the card\'s');
+    must(HELPER, /valueWords: 'not assessable',/, 'an undefined test is never a count');
+    must(HELPER, /const target = panel === 'matched' \? targetView\(raw\.predicted_target\) : null;/, 'a documented target is read only where the panel matched');
+    must(HELPER, /inCell: record\.candidate === true \|\| record\.bacterialAmrProfile !== null,/, 'a co-location is not a statement of the cell');
+    must(HELPER, /resistanceColumn: column\(\(gene\) => geneSelfResistance\(gene\)\.inCell\),/, 'the column follows the cell');
+    must(HELPER, /if \(raw\.status !== 'assessed'\) return \{ state: 'not_recorded' \};/, 'a state the build does not know is not read as assessed');
+    // the About page: the tools with their status, FunARTS not integrated with its reason, and the card that tells a candidate from susceptibility
+    must(ABOUT, /name: 'HMMER 3\.4 \(pyhmmer; annotator self_resistance\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1371\/journal\.pcbi\.1002195',/, 'HMMER 3.4 is wrapped, with its DOI');
+    must(ABOUT, /name: 'BUSCO odb12\.2 lineage datasets \(setup tool busco_lineages\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'heuristic',[\s\S]*?doi: '10\.1093\/nar\/gkae987',/, 'the BUSCO datasets are listed, BUSCO\'s own program not run');
+    must(ABOUT, /name: 'Self-resistance candidates \(annotator self_resistance, policy P6\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'heuristic',[\s\S]*?the panel of target families is proposed, for the PI to review/, 'the rule is a heuristic and the panel is awaiting review');
+    must(ABOUT, /name: 'Resfams \(antiSMASH\\'s resistance models\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1038\/ismej\.2014\.106',/, 'Resfams is wrapped (run by antiSMASH), with its DOI');
+    must(ABOUT, /name: 'FunARTS',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'not integrated',\s+statusNote: 'Not integrated \(board decision 79\): its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\.',/, 'FunARTS is not integrated, with one sentence of reason');
+    must(ABOUT, /5\. Resistance: Self-Resistance Is Not Antifungal Susceptibility/, 'the About page explains what a candidate is not');
+    must(ABOUT, /FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain\./, 'the About page says FunSuite does not annotate how a strain responds to antifungal drugs');
+    if (/clinical[^.]*(coming|planned|will be|soon|future)|T697/i.test(all[ABOUT] ?? '')) found.push(`${ABOUT}: says clinical resistance is coming (it is a separate card that is planned, not built: the page says only that FunSuite does not annotate it)`);
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('writes no phrase the card forbids in any source file of the web or in the resistance records', () => {
+    const files = getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((file) => !file.includes(`${path.sep}tests${path.sep}`));
+    assert.ok(files.length > 150);
+    files.push(path.join(webSrcDir, 'tests', 'resistance.records.json'));
+    for (const file of files) {
+      const lowered = fs.readFileSync(file, 'utf-8').toLowerCase();
+      for (const phrase of FORBIDDEN) assert.ok(!lowered.includes(phrase), `${path.relative(webSrcDir, file)} writes "${phrase}"`);
+    }
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(RES, "if (view.state !== 'assessed' || view.candidates.length === 0) return null;", "if (view.state !== 'assessed') return null;", 'drawn only for a cluster with a candidate');
+    caught(RES, 'title={view.titleLines.join(\'\\n\')}\n        aria-describedby={descriptionId}', 'aria-describedby={descriptionId}', 'heading\'s tooltip is the helper\'s lines');
+    caught(RES, '<span id={descriptionId} className="sr-only">\n        {view.titleLines.join(\' \')}', '<span id={descriptionId} hidden>\n        {view.titleLines.join(\' \')}', 'reads the same words as the tooltip');
+    caught(RES, '{candidate.level !== null && <EvidenceLevelBadge level={candidate.level} />}', '', 'level badge');
+    caught(RES, 'candidate.target?.families.map((family) => <TargetFamily', 'candidate.target?.families.slice(1).map((family) => <TargetFamily', 'drawn only where the panel matched');
+    caught(RES, 'title={titleLines.join(\'\\n\')} aria-describedby={descriptionId}', 'aria-describedby={descriptionId}', 'sentence for a family is its tooltip');
+    caught(RES, 'Evidence: {entry.evidenceWords}', 'Evidence: resistance shown experimentally', 'record\'s words');
+    caught(RES, '<a href={reference.doiUrl} target="_blank" rel="noopener noreferrer" className={LINK}>', '<a href={reference.doiUrl} className={LINK}>', 'link to its DOI');
+    caught(RES, "if (view.state !== 'block' || !view.inCell) return null;", "if (view.state !== 'block') return null;", 'cell writes nothing for a gene that is not a candidate');
+    caught(RES, "if (view.state !== 'block' || !view.inDrawer) return null;", "if (view.state !== 'block') return null;", 'drawer has a term only for a gene with a statement');
+    caught(RES, '<ResistanceChip tone="resemblance">{statement.words}</ResistanceChip>', '<ResistanceChip tone="candidate">{statement.words}</ResistanceChip>', 'dashed and neutral');
+    caught(RES, "if (evidenceIds.length === 0) return null;", '', 'draws no rows section');
+    caught(RES, '{ownsState && <RowsStateNote ', '{<RowsStateNote ', 'drawn once');
+    caught(RES, "if (run.state !== 'recorded' || run.valueWords === null) return null;", "if (run.state !== 'recorded') return null;", 'drawn only for a run that records the track');
+    caught(RES, '{RESISTANCE_HEADING}: {run.valueWords}', '{RESISTANCE_HEADING}: {run.candidateGenes}', 'a count, 0 or "not assessable"');
+    caught(RES, 'const MUTED = ', "const NOTE = 'No resistance candidate';\nconst MUTED = ", 'sentence of an absence');
+    caught(RES, 'const MUTED = ', "const NOTE = 'Not assessable — single-sequence input';\nconst MUTED = ", 'sentence of an absence');
+    caught(RES, 'const MUTED = ', "const NOTE = 'Duplicated conserved gene in this cluster';\nconst MUTED = ", 'spells a row\'s words');
+    caught(RES, 'const MUTED = ', "const LINK2 = <a href=\"https://example.org\">x</a>;\nconst MUTED = ", 'the only links are the two');
+    caught(RES, 'const MUTED = ', "const DIM = 'opacity-60';\nconst MUTED = ", 'a dimmed element');
+    caught(RES, 'const MUTED = ', "const X = <button type=\"button\" onClick={() => {}}>x</button>;\nconst MUTED = ", 'a control of its own');
+    caught(DRAWER, '<Term>Resistance</Term>', '<Term>Resist</Term>', 'drawer has the Resistance term');
+    caught(DRAWER, 'resistanceRows !== null && (', 'false && (', 'lists the rows behind the statement');
+    caught(TABLE, 'const showResistance = columns.resistanceColumn.shown;', 'const showResistance = true;', 'column is the helper\'s decision');
+    caught(TABLE, '{showResistance && <th scope="col" className="py-2 pr-3">Resistance</th>}', '<th scope="col" className="py-2 pr-3">Resistance</th>', 'drawn only when some gene');
+    caught(CARD, '<ResistanceCandidatesSection view={summary.resistanceBlock} />', '', 'lists the cluster\'s candidates');
+    caught(PAGE, '<ResistanceRunLine run={resistance} />', '', 'shows the run\'s value');
+    caught(PAGE, 'const resistance = useMemo(() => resistanceRun(report.metadata), [report.metadata]);', 'const resistance = { state: "not_in_dataset" };', 'through the helper');
+    caught(OVERVIEW, 'const showResistance = rows.some((row) => candidatesOf(row).length > 0);', 'const showResistance = true;', 'only when a cluster has a candidate');
+    caught(OVERVIEW, ' title={RESISTANCE_CLARIFICATION}', '', 'header carries the sentence as a tooltip');
+    caught(HELPER, "valueWords: 'not assessable',", "valueWords: '0',", 'never a count');
+    caught(HELPER, "if (raw.status !== 'assessed') return { state: 'not_recorded' };", '', 'not read as assessed');
+    caught(HELPER, "const target = panel === 'matched' ? targetView(raw.predicted_target) : null;", 'const target = targetView(raw.predicted_target);', 'only where the panel matched');
+    caught(HELPER, 'inCell: record.candidate === true || record.bacterialAmrProfile !== null,', 'inCell: record.candidate !== null || record.bacterialAmrProfile !== null,', 'co-location is not a statement of the cell');
+    caught(ABOUT, "status: 'not integrated',\n      statusNote: 'Not integrated (board decision 79)", "status: 'wrapped',\n      statusNote: 'Not integrated (board decision 79)", 'FunARTS is not integrated');
+    caught(ABOUT, '5. Resistance: Self-Resistance Is Not Antifungal Susceptibility', '5. Resistance', 'explains what a candidate is not');
+    caught(ABOUT, "it calls no CYP51A, FKS1 or other marker of a strain.", "it calls no CYP51A, FKS1 or other marker of a strain; that annotation is coming (T697).", 'says clinical resistance is coming');
+  });
+
+  it('scans the T281 reader for the three fields of the track (mutants)', () => {
+    const files = Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+    const guard = fs.readFileSync(path.join(webSrcDir, 'tests', 'frontendGuidelines.test.mjs'), 'utf-8');
+    assert.match(guard, /'virulence', 'starship_cargo',\s*\/\/ T695[^\n]*\n\s*'self_resistance', 'resistance_candidates', 'resistance',/, 'the T281 scan lists the three fields of the track');
+    assert.ok(files[HELPER].includes('raw.resistance_candidates'));
+    for (const [rel, code] of Object.entries(files)) {
+      if (rel === HELPER || rel === 'types/bgc.ts') continue;
+      assert.ok(!/\.(?:self_resistance|resistance_candidates)\b/.test(code), `${rel} reads a record of the track: ask ${HELPER}`);
+    }
   });
 });

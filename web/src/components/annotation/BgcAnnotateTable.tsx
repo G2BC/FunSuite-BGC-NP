@@ -29,7 +29,7 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
   const failedOf = (row: OverviewRow): string[] => (row.state === 'annotated' ? splitNotRun(states, row.summary.annotatorsNotRun).failed : []);
   const showAnnotators = rows.some((row) => failedOf(row).length > 0);
   // T695: the resistance candidates of each cluster (the genes that pass the two-allele test); the column is drawn only when some cluster has one
-  const candidatesOf = (row: OverviewRow) => (row.state === 'annotated' && row.summary.resistance.state === 'assessed' ? row.summary.resistance.candidates : []);
+  const candidatesOf = (row: OverviewRow) => (row.state === 'annotated' && row.summary.resistanceBlock.state === 'assessed' ? row.summary.resistanceBlock.candidates : []);
   const showResistance = rows.some((row) => candidatesOf(row).length > 0);
   const columnCount = 7 + (showResistance ? 1 : 0) + (showAnnotators ? 1 : 0);
   return (

@@ -615,7 +615,7 @@ export interface BgcSummaryView {
   /** Where the cluster lies in its Starship element (T686's `starship_cargo`, T685's row): a position and nothing else; `not_recorded` draws nothing, never "not cargo". */
   starshipCargo: StarshipCargoView;
   /** The cluster's resistance-candidate block (T694's `resistance_candidates`, policy P6): a statement about the cluster that sets no role; `not_recorded` draws nothing, never "no candidate". */
-  resistance: ResistanceBlockView;
+  resistanceBlock: ResistanceBlockView;
 }
 
 export type BgcAnnotationView =
@@ -1520,7 +1520,7 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       mibigAnalogue: mibigAnalogue(bgc) ?? { state: 'not_recorded', note: MIBIG_ANALOGUE_NOT_RECORDED },
       curatedMatch: curatedMatch(bgc) ?? { state: 'not_recorded', note: CURATED_MATCH_NOT_RECORDED },
       starshipCargo: starshipCargoView(raw.starship_cargo),
-      resistance: resistanceBlockView(raw.resistance_candidates),
+      resistanceBlock: resistanceBlockView(raw.resistance_candidates),
     },
   };
 }

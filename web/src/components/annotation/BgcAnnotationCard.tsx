@@ -310,7 +310,7 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView }> = ({ summa
 
       <StarshipPositionLine view={summary.starshipCargo} />
 
-      <ResistanceCandidatesSection view={summary.resistance} />
+      <ResistanceCandidatesSection view={summary.resistanceBlock} />
 
       {summary.annotatorsRun.length > 0 && (
         <div className="space-y-1.5" data-testid="bgc-annotation-annotators">

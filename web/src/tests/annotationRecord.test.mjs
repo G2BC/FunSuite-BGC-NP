@@ -1934,7 +1934,7 @@ const RESISTANCE = [
   }],
   ['a real cluster with two candidates reads as the producer recorded it: marker, copy counts, distance, level; the panel found no family, so no target is shown', (m) => {
     const bgc = resBgc(R_REAL, R_CANDIDATES);
-    const view = resSummary(m, bgc).resistance;
+    const view = resSummary(m, bgc).resistanceBlock;
     assert.strictEqual(view.state, 'assessed');
     assert.deepStrictEqual(view.candidates.map((c) => c.locusTag), [R_CAND_A, R_CAND_B]);
     assert.strictEqual(view.colocated, 3);
@@ -1956,7 +1956,7 @@ const RESISTANCE = [
   }],
   ['a cluster assessed with no candidate has no candidate to draw: its tooltip says so, and a cluster with none and no co-location reads the same', (m) => {
     for (const [id, colocated] of [[R_COLOCATED, 15], [R_NONE, 0]]) {
-      const view = resSummary(m, resBgc(R_REAL, id)).resistance;
+      const view = resSummary(m, resBgc(R_REAL, id)).resistanceBlock;
       assert.strictEqual(view.state, 'assessed', id);
       assert.deepStrictEqual(view.candidates, [], id);
       assert.strictEqual(view.colocated, colocated, id);
@@ -1985,7 +1985,7 @@ const RESISTANCE = [
   }],
   ['a candidate the curated panel could not read is a candidate all the same, and says nothing about a family', (m) => {
     const bgc = resBgc(R_NOT_READ, R_CANDIDATES);
-    const view = resSummary(m, bgc).resistance;
+    const view = resSummary(m, bgc).resistanceBlock;
     assert.deepStrictEqual(view.candidates.map((c) => [c.panelStatus, c.target]), [['not_read', null], ['not_read', null]]);
     const gene = resOf(m, bgc, R_CAND_A);
     assert.deepStrictEqual(gene.statements.map((s) => s.key), ['self_resistance_candidate'], 'not read is not a finding of no match, and is not a statement of the cell');
@@ -1993,7 +1993,7 @@ const RESISTANCE = [
   }],
   ['a matched family (derived: the panel\'s own match written into the real candidate) is a configuration documented elsewhere: the compound, the species, the kind of evidence in the record\'s words, the reference as a link', (m) => {
     const bgc = resBgc(R_DERIVED, R_CANDIDATES);
-    const view = resSummary(m, bgc).resistance;
+    const view = resSummary(m, bgc).resistanceBlock;
     assert.strictEqual(view.state, 'assessed');
     const matched = view.candidates[0];
     assert.strictEqual(matched.panelStatus, 'matched');
@@ -2029,30 +2029,30 @@ const RESISTANCE = [
     const bgc = resBgc(R_DERIVED, R_CANDIDATES);
     const forged = clone(bgc);
     forged.annotation.resistance_candidates.candidates[0].target_panel_status = 'no_match';
-    assert.strictEqual(resSummary(m, forged).resistance.candidates[0].target, null);
+    assert.strictEqual(resSummary(m, forged).resistanceBlock.candidates[0].target, null);
     forged.annotation.resistance_candidates.candidates[0].target_panel_status = 'a_new_status';
-    const unknown = resSummary(m, forged).resistance.candidates[0];
+    const unknown = resSummary(m, forged).resistanceBlock.candidates[0];
     assert.strictEqual(unknown.panelStatus, null, 'a status this build does not know is not a match');
     assert.strictEqual(unknown.target, null);
     // a family with no case to word is no target
     const hollow = clone(bgc);
     hollow.annotation.resistance_candidates.candidates[0].predicted_target.families = [{ family: 'X' }];
-    const hollowFamily = resSummary(m, hollow).resistance.candidates[0].target;
+    const hollowFamily = resSummary(m, hollow).resistanceBlock.candidates[0].target;
     assert.deepStrictEqual(hollowFamily.families[0].cases, [], 'no case, no configuration line: nothing is invented');
     const none = clone(bgc);
     none.annotation.resistance_candidates.candidates[0].predicted_target.families = [];
-    assert.strictEqual(resSummary(m, none).resistance.candidates[0].target, null);
+    assert.strictEqual(resSummary(m, none).resistanceBlock.candidates[0].target, null);
     // the kind of evidence is the record's words: a case that records none is given none (derived: the field removed from a real case)
     const bare = clone(bgc);
     delete bare.annotation.resistance_candidates.candidates[0].predicted_target.families[0].documented_cases[0].evidence_words;
-    assert.strictEqual(resSummary(m, bare).resistance.candidates[0].target.families[0].cases[0].evidenceWords, '');
+    assert.strictEqual(resSummary(m, bare).resistanceBlock.candidates[0].target.families[0].cases[0].evidenceWords, '');
     // a protein in two families of the panel (derived: the first family copied under another name and compound): the gene's cell lists the configurations of the family its block names, the cluster's record lists both
     const two = clone(bgc);
     const second = clone(two.annotation.resistance_candidates.candidates[0].predicted_target.families[0]);
     second.family = 'Other family';
     second.documented_cases = [{ ...second.documented_cases[0], compound: 'another compound' }];
     two.annotation.resistance_candidates.candidates[0].predicted_target.families.push(second);
-    const twoView = resSummary(m, two).resistance.candidates[0].target.families.map((f) => f.family);
+    const twoView = resSummary(m, two).resistanceBlock.candidates[0].target.families.map((f) => f.family);
     assert.deepStrictEqual(twoView, ['CYP51/ERG11', 'Other family']);
     assert.deepStrictEqual(resOf(m, two, R_CAND_A).statements.map((s) => s.words).filter((w) => w.includes('another compound')), [], 'the gene names the first family, not the second');
     assert.strictEqual(resOf(m, two, R_CAND_A).statements.filter((s) => s.key === 'target_family').length, 3);
@@ -2076,11 +2076,11 @@ const RESISTANCE = [
     const alone = resPatched(resBgc(R_DERIVED, R_CANDIDATES), { candidates: [], candidate_count: 0 });
     for (const gene of alone.genes) if (gene.annotation.self_resistance?.candidate === true) gene.annotation.self_resistance = null;
     assert.strictEqual(m.geneColumns(alone).resistanceColumn.shown, true);
-    assert.deepStrictEqual(resSummary(m, alone).resistance.candidates, []);
+    assert.deepStrictEqual(resSummary(m, alone).resistanceBlock.candidates, []);
   }],
   ['a test that is not assessable (derived: the producer\'s blocks for a Gene Prediction single sequence) is undefined, not negative: no candidate, no column, a tooltip', (m) => {
     const bgc = resBgc(R_STEP0, 'BGC_001_SSB000003.1');
-    const view = resSummary(m, bgc).resistance;
+    const view = resSummary(m, bgc).resistanceBlock;
     assert.strictEqual(view.state, 'not_assessable');
     assert.strictEqual(view.code, 'single_sequence_input');
     assert.strictEqual(view.words, 'Not assessable — single-sequence input');
@@ -2097,11 +2097,11 @@ const RESISTANCE = [
     }
     assert.deepStrictEqual(m.geneColumns(bgc).resistanceColumn, { shown: false, why: 'no_value' });
     // a not-assessable block that records candidates is not trusted either: the producer's validation refuses it, and the reader draws none
-    assert.strictEqual(m.bgcAnnotation(resPatched(bgc, { candidates: [] })).summary.resistance.state, 'not_assessable');
+    assert.strictEqual(m.bgcAnnotation(resPatched(bgc, { candidates: [] })).summary.resistanceBlock.state, 'not_assessable');
   }],
   ['a summary written before T694 records no block: nothing is drawn, nothing is inferred', (m) => {
     const before = bgcOf('BGC_005_NC_007199.1');
-    assert.deepStrictEqual(resSummary(m, before).resistance, { state: 'not_recorded' });
+    assert.deepStrictEqual(resSummary(m, before).resistanceBlock, { state: 'not_recorded' });
     for (const gene of before.genes) {
       const view = m.geneAnnotation(gene, before);
       if (view.state === 'annotated') assert.deepStrictEqual(m.geneSelfResistance(view.gene), { state: 'not_recorded', inCell: false, inDrawer: false }, gene.locus_tag);
@@ -2111,8 +2111,8 @@ const RESISTANCE = [
     assert.deepStrictEqual(m.resistanceRun(undefined), { state: 'not_in_dataset' });
     assert.deepStrictEqual(m.resistanceRun({ reconciliation: { virulence: {} } }), { state: 'not_in_dataset' });
     // a block the annotator never wrote (null: it did not run or failed) is "not recorded", never "no candidate"
-    assert.deepStrictEqual(resSummary(m, resPatched(resBgc(R_REAL, R_CANDIDATES), null)).resistance, { state: 'not_recorded' });
-    assert.deepStrictEqual(resSummary(m, resPatched(resBgc(R_REAL, R_CANDIDATES), { status: 'a_new_state' })).resistance, { state: 'not_recorded' }, 'a state this build does not know is not read as assessed');
+    assert.deepStrictEqual(resSummary(m, resPatched(resBgc(R_REAL, R_CANDIDATES), null)).resistanceBlock, { state: 'not_recorded' });
+    assert.deepStrictEqual(resSummary(m, resPatched(resBgc(R_REAL, R_CANDIDATES), { status: 'a_new_state' })).resistanceBlock, { state: 'not_recorded' }, 'a state this build does not know is not read as assessed');
   }],
   ['the run\'s value on the step page: the candidate count, 0 only for a run that was assessed, "not assessable" for an undefined test, nothing for an annotator that did not finish', (m) => {
     const real = m.resistanceRun(resMetadata(R_REAL));
@@ -2165,7 +2165,7 @@ const RESISTANCE = [
     // no view of the cluster or of the gene carries that description
     const description = row.qualifiers.find((q) => q.key === 'orthodb_group_description').value;
     assert.ok(description.length > 3);
-    assert.ok(!JSON.stringify([resSummary(m, resBgc(R_REAL, R_CANDIDATES)).resistance, block]).includes(description));
+    assert.ok(!JSON.stringify([resSummary(m, resBgc(R_REAL, R_CANDIDATES)).resistanceBlock, block]).includes(description));
     const derived = m.geneEvidenceFromResponse(resRows(R_DERIVED, R_CANDIDATES), R_CANDIDATES);
     const amr = m.geneEvidenceOf(derived, R_AMR, resOf(m, resBgc(R_DERIVED, R_CANDIDATES), R_AMR).evidenceIds);
     assert.strictEqual(amr.state, 'rows');
@@ -2173,25 +2173,25 @@ const RESISTANCE = [
     assert.strictEqual(amr.shown[0].levelHint, 'E5', 'a resemblance to a bacterial profile informs no level');
   }],
   ['the lineage the marker set was chosen on is read from the record, never typed: a candidate names its dataset and nothing else', (m) => {
-    const view = resSummary(m, resBgc(R_REAL, R_CANDIDATES)).resistance;
+    const view = resSummary(m, resBgc(R_REAL, R_CANDIDATES)).resistanceBlock;
     assert.deepStrictEqual([...new Set(view.candidates.map((c) => c.buscoDataset))], ['eurotiomycetes_odb12.2']);
     const nameless = resPatched(resBgc(R_REAL, R_CANDIDATES), null);
     nameless.annotation.resistance_candidates = clone(resBgc(R_REAL, R_CANDIDATES).annotation.resistance_candidates);
     nameless.annotation.resistance_candidates.candidates[0].busco_dataset = null;
-    assert.strictEqual(resSummary(m, nameless).resistance.candidates[0].buscoDataset, null);
+    assert.strictEqual(resSummary(m, nameless).resistanceBlock.candidates[0].buscoDataset, null);
     // a candidate whose record gives no distance says none, and none of its extent: nothing is made up
     const unplaced = clone(resBgc(R_REAL, R_CANDIDATES));
     Object.assign(unplaced.annotation.resistance_candidates.candidates[0], { nearest_boundary_distance: null, boundary_side: null, genes_from_boundary: null, in_core_extent: null });
-    const shown = resSummary(m, unplaced).resistance.candidates[0];
+    const shown = resSummary(m, unplaced).resistanceBlock.candidates[0];
     assert.deepStrictEqual([shown.distanceWords, shown.coreWords], [null, null]);
     Object.assign(unplaced.annotation.resistance_candidates.candidates[0], { nearest_boundary_distance: 0, in_core_extent: false });
-    const touching = resSummary(m, unplaced).resistance.candidates[0];
+    const touching = resSummary(m, unplaced).resistanceBlock.candidates[0];
     assert.deepStrictEqual([touching.distanceWords, touching.coreWords], ['0 bp from the nearer boundary', 'Outside the core extent'], 'a distance of 0 is a distance, not a missing one');
     // a candidate that lacks its marker or its counts is not drawn: nothing is made up
     const broken = clone(resBgc(R_REAL, R_CANDIDATES));
     delete broken.annotation.resistance_candidates.candidates[0].busco_model;
     delete broken.annotation.resistance_candidates.candidates[1].copies_total;
-    assert.deepStrictEqual(resSummary(m, broken).resistance.candidates, []);
+    assert.deepStrictEqual(resSummary(m, broken).resistanceBlock.candidates, []);
   }],
   ['no string this section writes contains a forbidden phrase (card item 4): the helper\'s words, every view over every record, and the records themselves', (m) => {
     const lower = (value) => value.toLowerCase();
@@ -2201,7 +2201,7 @@ const RESISTANCE = [
     for (const [sample, entry] of Object.entries(RES_FIXTURE.samples)) {
       views.push(m.resistanceRun(clone(entry.metadata)));
       for (const bgc of entry.bgcs) {
-        views.push(resSummary(m, clone(bgc)).resistance);
+        views.push(resSummary(m, clone(bgc)).resistanceBlock);
         for (const gene of bgc.genes) {
           const view = m.geneAnnotation(clone(gene), clone(bgc));
           if (view.state === 'annotated') views.push(m.geneSelfResistance(view.gene));

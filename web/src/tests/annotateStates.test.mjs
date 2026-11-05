@@ -420,7 +420,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const html = await page('norecord');
     assert.doesNotMatch(html, /<table/);
     const tabHtml = await render('components/annotation/BgcAnnotationCard.tsx', 'BgcAnnotationCard', {
-      summary: { bgcId: 'B', genes: 1, roles: [], levels: [], tailoring: [], tfFamilies: { state: 'not_run', annotator: 'transcription_factors' }, tcFamilies: { state: 'none' }, integrity: { state: 'not_run' }, unknown: null, annotatorsRun: ['dbcan'], annotatorsNotRun: ['tcdb', 'cupp'], method: 'm', inlineContextRows: null, mibigAnalogue: { state: 'not_recorded', note: 'no analogue recorded' }, curatedMatch: { state: 'not_recorded', note: 'no curated match recorded' }, starshipCargo: { state: 'not_recorded' }, resistance: { state: 'not_recorded' } },
+      summary: { bgcId: 'B', genes: 1, roles: [], levels: [], tailoring: [], tfFamilies: { state: 'not_run', annotator: 'transcription_factors' }, tcFamilies: { state: 'none' }, integrity: { state: 'not_run' }, unknown: null, annotatorsRun: ['dbcan'], annotatorsNotRun: ['tcdb', 'cupp'], method: 'm', inlineContextRows: null, mibigAnalogue: { state: 'not_recorded', note: 'no analogue recorded' }, curatedMatch: { state: 'not_recorded', note: 'no curated match recorded' }, starshipCargo: { state: 'not_recorded' }, resistanceBlock: { state: 'not_recorded' } },
     }, null);
     const t = text(tabHtml);
     assert.doesNotMatch(t, /Not run|did not run|tcdb, cupp|no analogue recorded|no curated match recorded|Decided by reconciliation/);
