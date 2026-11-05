@@ -372,7 +372,7 @@ class TestTheList:
             "hitec_min_probability": 0.4,  # T471, decision 58
             "contp_max_distance": 0.55,  # T540 (the user's answers of 2026-10-29), provisional until T282 / T538
             "contp_substrate_min_probability": 0.034,  # T540: upstream's multi-label threshold
-            "phibase": {"e2_min_identity": 0.50, "e2_min_coverage": 0.80, "e3_min_identity": 0.30, "e3_min_coverage": 0.50, "min_bitscore": 0.0},  # T679 (T270's values, provisional until T688)
+            "phibase": TOOL_DEFAULTS["bgc_annotate"]["phibase"],  # T679, T688: the measured floors, pinned against their record by tests/test_virulence_calibration.py
             "ko_support_min_score_ratio": 0.5,  # T493, decisions 58 and 59
             "ec_consensus_min_families": 2,
             "ec_consensus_min_depth": 3,

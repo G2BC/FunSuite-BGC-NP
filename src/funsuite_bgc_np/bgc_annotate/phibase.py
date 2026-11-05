@@ -26,19 +26,20 @@ of one hit: the interactions of the hit protein on the track's host kingdom that
 ``pubmed`` ...) and every one listed in ``interactions``. The rows of a hit protein therefore never mix "loss of pathogenicity" with
 "unaffected pathogenicity", and the level, the polarity and the genus verdict of a row are about all its interactions alike.
 
-**The level hint** (:func:`level_hint`; the numbers are ``TOOL_DEFAULTS["bgc_annotate"]["phibase"]``, T270's thresholds, PROVISIONAL until
-T688 measures them separately for the plant and animal tracks and for within- and cross-genus transfer). Reconciliation (T686) may cap it,
-never raise it; **no row is E1 at first release** (an E1 is a characterized reference whose *function* is experimentally shown, spec §5; a
-knock-out phenotype shows a contribution to virulence, a different claim):
+**The level hint** (:func:`level_hint`; the floors are ``TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]``, **measured by T688** (measurement 1, 2026-11-05,
+``resources/virulence/phibase_transfer_calibration.json``, spec §32.14), by host track, phenotype class of the reference and relation of its pathogen to the genome's;
+the first release's T270 floors were provisional). Reconciliation (T686) may cap it, never raise it; **no row is E1 at first release** (an E1 is a characterized
+reference whose *function* is experimentally shown, spec §5; a knock-out phenotype shows a contribution to virulence, a different claim):
 
-* ``E2``: ``loss of pathogenicity`` or ``effector (plant avirulence determinant)``, in a pathogen of the **same genus** as the genome, at
-  identity >= ``e2_min_identity`` and both coverages >= ``e2_min_coverage``;
-* ``E3``: those two phenotypes in another genus (or in the genus below the E2 floors), ``reduced virulence`` and
-  ``increased virulence (hypervirulence)`` at any distance, and a **tested negative** (``unaffected pathogenicity``: the gene was assayed and
-  found not to matter), all at identity >= ``e3_min_identity``, both coverages >= ``e3_min_coverage`` and bit score >= ``min_bitscore``;
-* ``E4``: an alignment below those floors, and every phenotype that is not a virulence phenotype (``lethal``, ``chemistry target:
-  ...``, ``enhanced antagonism``, none recorded), which is kept as a row with ``polarity`` ``none`` and ``virulence_phenotype`` false:
-  it makes no virulence claim and a reader counts nothing of it.
+* the **class** of a claim is ``strong`` (``loss of pathogenicity``, ``effector (plant avirulence determinant)``), ``weak`` (``reduced virulence``, ``increased virulence
+  (hypervirulence)``) or ``negative`` (a **tested negative**, ``unaffected pathogenicity``: the gene was assayed and found not to matter);
+* the **relation** is ``near_identical`` for a hit at identity >= 0.95 (the gene, or a copy of it in another record), else ``same_genus`` (the pathogen is of the
+  genome's genus), ``other_genus`` (another genus of Pezizomycotina, or a genus not assessed) or ``outside_pezizomycotina``;
+* the measured floors of that track, class and relation give ``E2`` or ``E3`` when the hit reaches them (identity, the smaller coverage, bit score) and ``E4`` otherwise;
+  a floor that is ``None`` is a level the measurement found no reliable floor for, so it is never reached there: on the animal track no PHI-base hit is E2 or E3, and a
+  tested negative is always E4 (it keeps its row and its ``polarity`` ``negative``);
+* every phenotype that is not a virulence phenotype (``lethal``, ``chemistry target: ...``, ``enhanced antagonism``, none recorded) is kept as a row with ``polarity``
+  ``none`` and ``virulence_phenotype`` false at E4: it makes no virulence claim and a reader counts nothing of it.
 
 A tested negative is **evidence against** a virulence association, never a positive vote: its row has ``polarity`` ``negative`` and
 ``tested_negative`` true. The genus verdict (``same_genus`` true, false or null) is the genome's genus against the pathogen's from the
@@ -77,6 +78,7 @@ from ..host_context import DEFAULT_HOST_CONTEXT, HOST_TRACKS, host_context_of, h
 from ..reporting import TimeLimit, run_process
 from ..taxonomy import TOOL as TAXONOMY_TOOL
 from ..taxonomy import Taxonomy
+from . import virulence_calibration as cal
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -155,37 +157,82 @@ def claim_code(text: Any) -> str:
 
 @dataclass(frozen=True)
 class PhibaseRules:
-    """``TOOL_DEFAULTS["bgc_annotate"]["phibase"]``: the floors of the level hint, T270's values until T688 measures them."""
+    """``TOOL_DEFAULTS["bgc_annotate"]["phibase"]``: the floors of the level hint, measured by T688 (measurement 1): ``floors[track][class][relation]`` is
+    ``{"e2": floors | None, "e3": floors | None}`` and a floors entry is ``{"identity", "coverage", "bitscore"}``."""
 
-    e2_min_identity: float
-    e2_min_coverage: float
-    e3_min_identity: float
-    e3_min_coverage: float
-    min_bitscore: float
+    floors: Mapping[str, Any]
+    measurement: Mapping[str, Any]
 
     @classmethod
     def from_defaults(cls) -> PhibaseRules:
         section = TOOL_DEFAULTS["bgc_annotate"]["phibase"]
-        rules = cls(*(float(section[name]) for name in cls.__dataclass_fields__))
-        if not (0.0 <= rules.e3_min_identity <= rules.e2_min_identity <= 1.0 and 0.0 <= rules.e3_min_coverage <= rules.e2_min_coverage <= 1.0):
-            raise ValueError("TOOL_DEFAULTS['bgc_annotate']['phibase']: the E2 floors must not be below the E3 floors, and all are fractions")
+        rules = cls(floors=section["floors"], measurement=section["measurement"])
+        rules.check()
         return rules
 
-    def record(self) -> dict[str, Any]:
-        return {**{name: getattr(self, name) for name in self.__dataclass_fields__}, "status": "provisional until T688 (separately for the plant and animal tracks, within and across genus)"}
+    def check(self) -> None:
+        """The table is complete, its floors are fractions, a level that has no floor says so with ``None``, E2's floors are not looser than E3's and a tested negative has no E2."""
+        problems = []
+        for track in cal.TRACKS:
+            for klass in cal.CLASSES:
+                for relation in cal.RELATIONS:
+                    try:
+                        entry = self.floors[track][klass][relation]
+                        e2, e3 = entry["e2"], entry["e3"]
+                    except (KeyError, TypeError):
+                        problems.append(f"{track}/{klass}/{relation} is missing")
+                        continue
+                    for level, floor in (("e2", e2), ("e3", e3)):
+                        if floor is None:
+                            continue
+                        values = [floor.get("identity"), floor.get("coverage"), floor.get("bitscore")]
+                        if not all(isinstance(v, (int, float)) for v in values) or not (0.0 <= values[0] <= 1.0 and 0.0 <= values[1] <= 1.0 and values[2] >= 0.0):
+                            problems.append(f"{track}/{klass}/{relation} {level} is not {{identity, coverage, bitscore}} within range")
+                    if e2 is not None and (e3 is None or not cal.floors_from_dict(e2).at_least(cal.floors_from_dict(e3))):
+                        problems.append(f"{track}/{klass}/{relation}: E2's floors are looser than E3's, or E2 has no E3 below it")
+                    if klass == "negative" and e2 is not None:
+                        problems.append(f"{track}/negative/{relation}: a tested negative is never above E3")
+        if problems:
+            raise ValueError("TOOL_DEFAULTS['bgc_annotate']['phibase']['floors']: " + "; ".join(problems))
 
-    def text(self) -> str:
+    def floors_for(self, track: str, klass: str, relation: str) -> tuple[Mapping[str, float] | None, Mapping[str, float] | None]:
+        entry = self.floors[track][klass][relation]
+        return entry["e2"], entry["e3"]
+
+    def record(self) -> dict[str, Any]:
+        return {
+            "floors": self.floors,
+            "measurement": self.measurement,
+            "status": f"measured by T688 measurement {self.measurement.get('id')} on {self.measurement.get('measured_on')} (separately for the plant and animal tracks, by phenotype class and relation)",
+        }
+
+    def text(self, track: str, klass: str, relation: str) -> str:
+        e2, e3 = self.floors_for(track, klass, relation)
+
+        def words(floor: Mapping[str, float] | None) -> str:
+            if floor is None:
+                return "never reached (the measurement found no reliable floor)"
+            return f"identity >= {floor['identity']:g}, both coverages >= {floor['coverage']:g}, bit score >= {floor['bitscore']:g}"
+
         return (
-            f"E2: loss of pathogenicity or an effector phenotype in a pathogen of the genome's genus, identity >= {self.e2_min_identity:g} and both coverages "
-            f">= {self.e2_min_coverage:g}; E3: those phenotypes otherwise, reduced or increased virulence at any distance, and a tested negative (evidence "
-            f"against), at identity >= {self.e3_min_identity:g}, both coverages >= {self.e3_min_coverage:g} and bit score >= {self.min_bitscore:g}; E4: below "
-            "those floors, and a phenotype that is not a virulence phenotype; never E1 (T679)"
+            f"{track}-host track, {klass} phenotype, {relation.replace('_', ' ')}: E2 {words(e2)}; E3 {words(e3)}; E4 below; never E1 "
+            f"(floors measured by T688 measurement {self.measurement.get('id')}, {self.measurement.get('measured_on')})"
         )
+
+
+def level_stratum(phenotype: PhenotypeClass | None, same_genus: bool | None, pathogen_group: Any, identity: float) -> tuple[str, str] | None:
+    """The phenotype class and the relation that choose a claim's floors (``None``: not a virulence phenotype, so E4)."""
+    if phenotype is None:
+        return None
+    klass = "negative" if phenotype.polarity == NEGATIVE else ("strong" if phenotype.strong else "weak")
+    return klass, cal.relation_of_hit(identity, same_genus, pathogen_group)
 
 
 def level_hint(
     phenotype: PhenotypeClass | None,
     same_genus: bool | None,
+    pathogen_group: Any,
+    track: str,
     identity: float,
     q_coverage: float,
     t_coverage: float,
@@ -193,12 +240,18 @@ def level_hint(
     rules: PhibaseRules,
 ) -> str:
     """The level hint of one claim (see the module doc). Never ``E1``."""
-    coverage = min(q_coverage, t_coverage)
-    if phenotype is None or identity < rules.e3_min_identity or coverage < rules.e3_min_coverage or bitscore < rules.min_bitscore:
+    stratum = level_stratum(phenotype, same_genus, pathogen_group, identity)
+    if stratum is None:
         return "E4"
-    if phenotype.strong and same_genus is True and identity >= rules.e2_min_identity and coverage >= rules.e2_min_coverage:
+    coverage = min(q_coverage, t_coverage)
+    e2, e3 = rules.floors_for(track, *stratum)
+
+    def reached(floor: Mapping[str, float] | None) -> bool:
+        return floor is not None and identity >= floor["identity"] - 1e-9 and coverage >= floor["coverage"] - 1e-9 and bitscore >= floor["bitscore"] - 1e-9
+
+    if reached(e2):
         return "E2"
-    return "E3"
+    return "E3" if reached(e3) else "E4"
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -506,8 +559,9 @@ def claim_row(
     q_coverage = round(float(hit["qcovhsp"]) / 100.0, 6)
     t_coverage = round(float(hit["scovhsp"]) / 100.0, 6)
     bitscore = float(hit["bitscore"])
-    level = level_hint(claim.phenotype, claim.same_genus, identity, q_coverage, t_coverage, bitscore, rules)
     representative, verdict = claim.members[0]
+    level = level_hint(claim.phenotype, claim.same_genus, representative.get("pathogen_group"), database.track, identity, q_coverage, t_coverage, bitscore, rules)
+    stratum = level_stratum(claim.phenotype, claim.same_genus, representative.get("pathogen_group"), identity)
     members = [interaction for interaction, _ in claim.members]
     verdicts = [v for _, v in claim.members]
     polarity = claim.phenotype.polarity if claim.phenotype else NO_CLAIM
@@ -553,7 +607,8 @@ def claim_row(
         "q_length": int(hit["qlen"]),
         "s_length": int(hit["slen"]),
         "alignment_length": int(hit["length"]),
-        "level_rule": rules.text(),
+        "level_rule": rules.text(database.track, *stratum) if stratum else "not a virulence phenotype: E4, no claim",
+        "level_stratum": {"track": database.track, "class": stratum[0], "relation": stratum[1]} if stratum else None,
         "level_method": LEVEL_METHOD,
         "level_note": LEVEL_NOTE,
     }

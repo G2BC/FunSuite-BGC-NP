@@ -195,3 +195,8 @@ proteins whose hosts are neither plant nor animal (a fungus, an amoeba) are not 
 host kingdom, grouped by phenotype class and by whether the pathogen is of the genome's genus, give one `phi_hit` row for each group (a claim), with PHI-base's record ids, species,
 hosts, evidence and PubMed ids kept in the row. A hit to a tested negative (`unaffected pathogenicity`) is a row of `polarity` `negative`, evidence against a virulence
 association. See `docs/bgc_annotate.md` §32.9 for the level rule and `docs/data_dictionary.md` §8.J6 for the row.
+
+**The level of a row (T688).** The floors that give a `phi_hit` its level are measured, on PHI-base's own proteins (a leave-one-out search with the query and its >= 95 % neighbours removed; the hits at >= 95 % to
+another record measured apart), by host track, phenotype class and relation of the pathogens: `docs/benchmarks/virulence_calibration.md` is the report, `docs/bgc_annotate.md` §32.14 the specification,
+`resources/virulence/phibase_transfer_calibration.json` the record. In short: on the plant track a strong phenotype is E3 from identity 0.30 and E2 for a copy of the query (>= 0.95); on the animal track and for a
+tested negative no floor is reliable (E4). The numbers of this document's section 5 (24,122 records, 8,643 Pezizomycotina interactions, 4,487 accessions) are the ones the calibration uses.

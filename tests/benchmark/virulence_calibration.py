@@ -1,0 +1,973 @@
+#!/usr/bin/env python
+"""Calibrate the virulence submodule (T688, board decision 79; the T282 pattern). A maintainer script, never run by a pipeline.
+
+Five measurements, one command each; every command writes (with ``--write-record``) the record the package reads and the tests check, under
+``src/funsuite_bgc_np/resources/virulence/``. The rules, the statistics and the layout are ``bgc_annotate/virulence_calibration.py``; this script is the
+input and output. ``docs/benchmarks/virulence_calibration.md`` is the report; ``docs/bgc_annotate.md`` §32.14 the specification.
+
+    PYTHONPATH=<worktree>/src FUNSUITE_MIBIG_BLAST_ENV=~/miniforge3/envs/funsuite-mibig-blast \\
+        FUNSUITE_TAXDUMP_DIR=<main checkout>/third_party/taxdump python tests/benchmark/virulence_calibration.py m1 \\
+        --phibase-root <FUNSUITE_PHIBASE_DIR> --work <dir> [--write-record]
+
+**m1, the PHI-base transfer floors** (no genome). The gold set is PHI-base's own Pezizomycotina proteins: a query on a host track (plant, animal) is
+``positive`` when one of its interactions on that host kingdom shows a virulence phenotype and ``negative`` when they are all ``unaffected pathogenicity``
+(a mutant that was tested and found not to matter). Each query is searched with the annotator's own DIAMOND options (``TOOL_DEFAULTS["phibase"]``, but
+``--max-target-seqs 50``) against that track's partition, with the hold-out of spec §5 rule 5: every target that is the query itself or aligns to it at
+>= 95 % identity is dropped, and the first 25 left are its hits (the >= 95 % hits to ANOTHER record are measured apart, as the ``near_identical`` relation).
+Each hit's interactions on the track's host kingdom are the claims it carries, in a stratum of (track, phenotype class, relation of its pathogen to the query's:
+same genus, another genus of Pezizomycotina, outside Pezizomycotina, near-identical); a query is *called* in a stratum at an identity floor when a hit of the
+stratum reaches it, and the call is right when the query has the stratum's target label. The rule (``virulence_calibration.evaluate_stratum``) picks for every
+stratum the E3 floor (and the E2 floor, which may not be looser) that calls the most queries correctly while the lower end of the precision's Wilson 95 %
+interval stays at the level's target (E3 0.75, E2 0.85) and above the prevalence of the track, confirmed by a cluster bootstrap; a stratum no floor satisfies
+has none (``null``: the level is never reached there). Coverage and bit score are measured (``tightening_at_e3``), not searched.
+
+**m2, EffectorP 3.0 on held-out proteins** (no genome). Positives: Pezizomycotina proteins with an ``effector (plant avirulence determinant)`` interaction on a
+plant host. Negatives: Pezizomycotina proteins whose plant-host interactions are all ``unaffected pathogenicity`` (those within 95 % identity of a positive are
+dropped). EffectorP 3.0 is run as the annotator runs it (``effectorp.run_effectorp``, default mode, one process per chunk); the score is what it printed
+(``effector_score``). Training overlap is declared per protein against EffectorP 3.0's own training and validation sets (``JanaSperschneider/EffectorP-3.0-Data``
+at a pinned commit, plus the negative training sets shipped with the tool) by DIAMOND: ``identical_or_near`` (>= 95 % identity, >= 90 % coverage),
+``homologous`` (>= 40 % identity, >= 60 % coverage) or ``none``. Reported: MCC, PR-AUC (average precision) and precision at fixed recall, never accuracy,
+for all proteins, the held-out stratum (not identical or near), the unseen stratum, EffectorP's own validation proteins and, where UniProt records a
+signal peptide, the secreted ones. The rule (``choose_classifier``) maps the held-out stratum to a level for ``classifier_calibration``.
+
+**m3, FunVFPred on *A. fumigatus*** (T683's score table; the gold set is built here). **m4, the secretome recall penalty** and **m5, the false-positive load**
+read a BGC Annotate results tree and need genomes (the user's compute decision): the commands are in the docstring of each ``cmd_`` function.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+REPO_RESOURCES = Path(__file__).resolve().parents[2] / "src" / "funsuite_bgc_np" / "resources" / "virulence"
+SCRIPT = "tests/benchmark/virulence_calibration.py"
+#: EffectorP 3.0's training and test data (``JanaSperschneider/EffectorP-3.0-Data``, no licence stated: read here, never redistributed or committed).
+EP3_DATA_REPO = "JanaSperschneider/EffectorP-3.0-Data"
+EP3_DATA_COMMIT = "236d5db97f2e20cf59d77be4e5e3361a22a6ae3d"
+EP3_TRAINING_FILES = (
+    "TrainingData/EffectorsApoplastic_noHomology.fasta",
+    "TrainingData/EffectorsCytoplasmic_noHomology.fasta",
+)
+EP3_VALIDATION_FILES = ("TestData/Effectors_Validation.fasta",)
+#: The overlap strata of a protein against EffectorP's training data.
+OVERLAP_NEAR = (95.0, 0.90)  # identity %, coverage of the shorter protein
+OVERLAP_HOMOLOG = (40.0, 0.60)
+UNIPROT_BATCH = 80
+
+
+# --------------------------------------------------------------------------- shared input
+
+
+def say(message: str) -> None:
+    print(message, flush=True)
+
+
+def now() -> str:
+    return date.today().isoformat()
+
+
+def read_fasta(path: Path) -> dict[str, str]:
+    sequences: dict[str, list[str]] = {}
+    current = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith(">"):
+            current = line[1:].split()[0]
+            sequences[current] = []
+        elif current is not None:
+            sequences[current].append(line.strip())
+    return {name: "".join(parts) for name, parts in sequences.items()}
+
+
+def write_fasta(sequences: Mapping[str, str], path: Path) -> Path:
+    path.write_text("".join(f">{name}\n{sequence}\n" for name, sequence in sequences.items()), encoding="utf-8")
+    return path
+
+
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def dump_record(obj: Any, indent: int = 0, expand: int = 3) -> str:
+    """Deterministic JSON: the top levels one entry a line, the rest compact (the grid of a stratum is one line)."""
+    pad = " " * (indent + 1)
+    nested = (dict, list)
+    if isinstance(obj, dict) and obj and expand > 0 and any(isinstance(v, nested) and v for v in obj.values()):
+        items = [f"{pad}{json.dumps(k)}: {dump_record(v, indent + 1, expand - 1)}" for k, v in obj.items()]
+        return "{\n" + ",\n".join(items) + "\n" + " " * indent + "}"
+    if isinstance(obj, list) and obj and expand > 0 and any(isinstance(v, nested) and v for v in obj):
+        items = [f"{pad}{dump_record(v, indent + 1, expand - 1)}" for v in obj]
+        return "[\n" + ",\n".join(items) + "\n" + " " * indent + "]"
+    return json.dumps(obj, separators=(", ", ": "), ensure_ascii=False)
+
+
+def write_record(name: str, record: Mapping[str, Any]) -> Path:
+    REPO_RESOURCES.mkdir(parents=True, exist_ok=True)
+    path = REPO_RESOURCES / name
+    path.write_text(dump_record(dict(record)) + "\n", encoding="utf-8")
+    say(f"record written: {path} ({path.stat().st_size} bytes, sha256 {sha256_of(path)})")
+    return path
+
+
+class PhiBase:
+    """The installed PHI-base asset (``funsuite setup --tools phibase``), read-only: references by accession, the sequences and the manifest."""
+
+    def __init__(self, root: Path):
+        from funsuite_bgc_np import phibase_db as pdb
+
+        self.root = root
+        self.pdb = pdb
+        self.manifest = json.loads((root / pdb.MANIFEST_FILE).read_text(encoding="utf-8"))
+        self.refs: dict[str, dict[str, Any]] = {}
+        with (root / pdb.REFS_FILE).open(encoding="utf-8") as handle:
+            for line in handle:
+                accession, payload = line.rstrip("\n").split("\t", 1)
+                self.refs[accession] = json.loads(payload)
+
+    def partition_fasta(self, track: str) -> Path:
+        return self.root / self.pdb.database_files(track)["faa"]
+
+    def partition_dmnd(self, track: str) -> Path:
+        return self.root / self.pdb.database_files(track)["dmnd"]
+
+    def sequences(self, track: str) -> dict[str, str]:
+        return read_fasta(self.partition_fasta(track))
+
+    def provenance(self) -> dict[str, Any]:
+        built = self.manifest["built_files"]
+        return {
+            "database": "PHI-base",
+            "release": self.manifest.get("release"),
+            "release_tag": self.manifest.get("release_tag"),
+            "builder_version": self.manifest.get("builder_version"),
+            "diamond_version_built_with": self.manifest.get("diamond_version"),
+            "references_sha256": built[self.pdb.REFS_FILE]["sha256"],
+            "partitions": {
+                track: {"proteins": self.manifest["partitions"][track]["proteins"], "fasta_sha256": built[self.pdb.database_files(track)["faa"]]["sha256"]}
+                for track in ("plant", "animal")
+            },
+            "counts": {
+                key: self.manifest["counts"][key]
+                for key in ("csv_interactions", "csv_uniprot_accessions", "fasta_accessions", "interactions_pathogen_Pezizomycotina", "pezizomycotina_uniprot_accessions")
+                if key in self.manifest.get("counts", {})
+            },
+        }
+
+
+def diamond(binary: str, args: Sequence[str], *, quiet: bool = True) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run([binary, *args], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise SystemExit(f"DIAMOND failed ({' '.join(args[:3])}...): {result.stderr.strip()[-400:]}")
+    return result
+
+
+COLUMNS = "qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore qcovhsp scovhsp".split()
+
+
+def blastp(binary: str, db: Path, query: Path, out: Path, threads: int, options: Sequence[str]) -> list[dict[str, Any]]:
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        diamond(
+            binary,
+            ["blastp", "--db", str(db), "--query", str(query), "--out", str(out), "--outfmt", "6", *COLUMNS, *options, "--threads", str(threads), "--tmpdir", tmp, "--compress", "0", "--quiet"],
+        )
+    rows = []
+    for line in out.read_text(encoding="utf-8").splitlines():
+        parts = line.split("\t")
+        row = dict(zip(COLUMNS, parts, strict=True))
+        for key in ("pident", "evalue", "bitscore", "qcovhsp", "scovhsp"):
+            row[key] = float(row[key])
+        rows.append(row)
+    return rows
+
+
+def diamond_version(binary: str) -> str:
+    return diamond(binary, ["version"]).stdout.strip()
+
+
+# --------------------------------------------------------------------------- measurement 1
+
+
+def cmd_m1(args: argparse.Namespace) -> int:
+    """``python tests/benchmark/virulence_calibration.py m1 --phibase-root R --work W [--write-record]`` (3 CPUs, about 2 minutes)."""
+    from funsuite_bgc_np import __version__ as funsuite_version
+    from funsuite_bgc_np import phibase_db as pdb
+    from funsuite_bgc_np import refhits_db as refdb
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+    from funsuite_bgc_np.taxonomy import Taxonomy
+
+    say(f"funsuite_bgc_np from {Path(sys.modules['funsuite_bgc_np'].__file__).resolve()}")
+    args.work.mkdir(parents=True, exist_ok=True)
+    phi = PhiBase(args.phibase_root)
+    binary = pdb.diamond_binary()
+    version = diamond_version(binary)
+    taxonomy = Taxonomy.open_installed()
+    genus_cache: dict[Any, Any] = {}
+
+    def genus_of(taxid: Any) -> Any:
+        if taxid in (None, ""):
+            return None
+        if taxid not in genus_cache:
+            node = taxonomy.genus(taxid)
+            genus_cache[taxid] = None if node is None else node.taxid
+        return genus_cache[taxid]
+
+    def taxid_of(interaction: Mapping[str, Any]) -> Any:
+        current = interaction.get("pathogen_taxid_current")
+        return current if current not in (None, "") else interaction.get("pathogen_taxid")
+
+    section = TOOL_DEFAULTS["phibase"]
+    options = [
+        f"--{section['sensitivity']}",
+        "--evalue", format(float(section["evalue"]), "g"),
+        "--max-target-seqs", str(args.search_targets),
+        "--max-hsps", str(int(section["max_hsps"])),
+        "--query-cover", str(int(section["query_cover"])),
+        "--subject-cover", str(int(section["subject_cover"])),
+    ]  # fmt: skip
+    keep = int(section["max_target_seqs"])
+    leak = refdb.BENCHMARK_NEIGHBOUR_MIN_PIDENT
+
+    gold_record: dict[str, Any] = {}
+    strata_data: dict[str, dict[str, Any]] = {}
+    started = time.monotonic()
+    for track in cal.TRACKS:
+        sequences = phi.sequences(track)
+        queries: dict[str, dict[str, Any]] = {}
+        for accession in sequences:
+            ref = phi.refs[accession]
+            label = cal.gold_label(ref["interactions"], track)
+            if label["label"] is None:
+                continue
+            genera = {genus_of(taxid_of(i)) for i in ref["interactions"] if i.get("pathogen_group") == cal.PEZIZOMYCOTINA}
+            queries[accession] = {**label, "genera": genera - {None}}
+        order = sorted(queries)
+        index = {accession: i for i, accession in enumerate(order)}
+        query_fasta = write_fasta({a: sequences[a] for a in order}, args.work / f"queries_{track}.faa")
+        say(f"{track}: {len(order)} gold queries ({sum(q['label'] == 'positive' for q in queries.values())} positive)")
+        hits = blastp(binary, phi.partition_dmnd(track), query_fasta, args.work / f"hits_{track}.tsv", args.threads, options)
+        by_query: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        near_by_query: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        links: list[tuple[int, int]] = []
+        dropped_self = dropped_near = 0
+        for hit in hits:
+            q, s = hit["qseqid"], hit["sseqid"]
+            coverage = min(hit["qcovhsp"], hit["scovhsp"])
+            if s in index and hit["pident"] >= cal.CLUSTER_IDENTITY and coverage >= cal.CLUSTER_COVERAGE and s != q:
+                links.append((index[q], index[s]))
+            if s == q:
+                dropped_self += 1
+                continue
+            if hit["pident"] >= leak:
+                dropped_near += 1  # out of the hold-out strata; measured apart as the near-identical stratum
+                near_by_query[q].append(hit)
+                continue
+            if len(by_query[q]) < keep:
+                by_query[q].append(hit)
+        clusters = cal.cluster_labels(len(order), links)
+        arrays: dict[tuple[str, str], dict[str, list[float]]] = defaultdict(lambda: {"query": [], "identity": [], "coverage": [], "bitscore": []})
+        seen: set[tuple[str, str, str, str]] = set()
+        for q, query_hits in [*by_query.items(), *near_by_query.items()]:
+            for hit in query_hits:
+                ref = phi.refs[hit["sseqid"]]
+                near = hit["pident"] >= leak
+                for interaction in ref["interactions"]:
+                    if interaction.get("host_kingdom") != track:
+                        continue
+                    klass = cal.claim_class(interaction.get("phenotype"))
+                    if klass is None:
+                        continue
+                    relation = "near_identical" if near else cal.relation_of(interaction.get("pathogen_group"), genus_of(taxid_of(interaction)), queries[q]["genera"])
+                    key = (q, hit["sseqid"], klass, relation)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    target = arrays[(klass, relation)]
+                    target["query"].append(index[q])
+                    target["identity"].append(hit["pident"] / 100.0)
+                    target["coverage"].append(min(hit["qcovhsp"], hit["scovhsp"]) / 100.0)
+                    target["bitscore"].append(hit["bitscore"])
+        positive = np.array([queries[a]["label"] == "positive" for a in order])
+        mammal = np.array([queries[a]["mammal"] for a in order])
+        for klass in cal.CLASSES:
+            for relation in cal.RELATIONS:
+                a = arrays.get((klass, relation)) or {"query": [], "identity": [], "coverage": [], "bitscore": []}
+                strata_data[cal.stratum_key(track, klass, relation)] = {
+                    "track": track,
+                    "class": klass,
+                    "relation": relation,
+                    "mammal": mammal,
+                    "stratum": cal.Stratum(
+                        track,
+                        klass,
+                        relation,
+                        np.array(a["query"], dtype=int),
+                        np.array(a["identity"], dtype=float),
+                        np.array(a["coverage"], dtype=float),
+                        np.array(a["bitscore"], dtype=float),
+                        ~positive if klass == "negative" else positive,
+                        clusters,
+                    ),
+                }
+        gold_record[track] = {
+            "queries": len(order),
+            "positive": int(positive.sum()),
+            "negative": int((~positive).sum()),
+            "strong_positive": int(sum(queries[a]["strong"] for a in order)),
+            "mixed_labelled_positive": int(sum(queries[a]["mixed"] for a in order)),
+            "mammalian_host": {
+                "queries": int(mammal.sum()),
+                "positive": int((mammal & positive).sum()),
+                "negative": int((mammal & ~positive).sum()),
+            },
+            "prevalence_positive": round(float(positive.mean()), 4),
+            "clusters": int(clusters.max()) + 1,
+            "hits_searched": len(hits),
+            "hits_dropped_self": dropped_self,
+            "hits_at_or_above_hold_out_identity_measured_apart": dropped_near,
+            "queries_with_a_remaining_hit": len(by_query),
+        }
+        say(f"{track}: {len(hits)} hits ({dropped_self} self, {dropped_near} >= {leak:g}% dropped), {int(clusters.max()) + 1} clusters, {len(by_query)} queries keep a hit")
+
+    # the rule over every stratum
+    strata_out: list[dict[str, Any]] = []
+    chosen: dict[str, Any] = {}
+    for key, data in strata_data.items():
+        stratum: cal.Stratum = data["stratum"]
+        entry, decisions = cal.evaluate_stratum(stratum, resamples=args.resamples)
+        mammalian = None
+        if stratum.track == "animal" and decisions["e3"].floors is not None:
+            called = stratum.called(decisions["e3"].floors)
+            in_mammal = called & data["mammal"]
+            mammalian = {"queries_called": int(in_mammal.sum()), "target_labelled": int((in_mammal & stratum.target).sum())}
+        entry["mammalian_host_check"] = mammalian
+        strata_out.append(entry)
+        chosen.setdefault(stratum.track, {}).setdefault(stratum.klass, {})[stratum.relation] = {level: choice.record() for level, choice in decisions.items()}
+        e3r, e2r = decisions["e3"].record(), decisions["e2"].record()
+        say(f"{key:46s} prev {entry['prevalence']:.3f}  E3 {e3r['floors']} n={e3r['queries_called']} lb={e3r['bootstrap_lower']}  E2 {e2r['floors']}  [{e3r['reason'][:30]}] [{e2r['reason'][:30]}]")
+
+    record = {
+        "format": cal.RECORD_FORMAT,
+        "method": cal.METHOD,
+        "measurement": cal.M1,
+        "title": "PHI-base transfer floors: identity, coverage and bit score at which a phi_hit earns E2 or E3, by host track, phenotype class and relation of the pathogens",
+        "measured_on": now(),
+        "script": SCRIPT,
+        "funsuite_version": funsuite_version,
+        "criterion": {
+            "text": (
+                "For every stratum (host track, phenotype class of the reference, relation of the reference's pathogen to the query's: same genus, another genus of "
+                "Pezizomycotina, outside Pezizomycotina; plus the near-identical stratum, a hit at >= 95 % identity to ANOTHER record, which the hold-out removes from the "
+                "first three) and level: among the identity floors of the grid (the coverage floor is the search's own 0.50 and there is no bit score floor, because a "
+                "search of all three floors picks the point where noise passes the bar), those that call at least min_queries queries and whose precision (the share of "
+                "the called queries that have the stratum's target label: a virulence phenotype for a strong or weak reference, a tested negative for a negative one) "
+                "has a Wilson 95 % lower bound of at least max(target, prevalence of the track's gold set), take the one that calls the most queries correctly (the sets "
+                "are nested, so the loosest floor that passes); it counts only if the cluster bootstrap (queries joined at >= 40 % identity and 60 % coverage) gives "
+                "a lower bound that reaches the same bar, otherwise the next candidate is tried. E2's floors may not be looser than E3's; a tested negative has no E2. "
+                "A stratum with no such point has floors null: the level is never reached there and the hit is E4. Coverage and bit score are measured, not "
+                "searched: tightening_at_e3 keeps what either would add at the chosen identity."
+            ),
+            "e2_target": cal.E2_TARGET,
+            "e3_target": cal.E3_TARGET,
+            "min_queries": cal.MIN_QUERIES,
+            "bar": "max(target, prevalence of the track's gold set)",
+            "bootstrap": {
+                "resamples": args.resamples,
+                "seed": cal.BOOTSTRAP_SEED,
+                "cluster_identity_percent": cal.CLUSTER_IDENTITY,
+                "cluster_coverage_percent": cal.CLUSTER_COVERAGE,
+                "interval": "2.5th percentile",
+                "candidates_tried_at_most": cal.MAX_CANDIDATES_TRIED,
+            },
+            "alternative_targets": list(cal.ALTERNATIVE_TARGETS),
+        },
+        "source": {
+            "phibase": phi.provenance(),
+            "diamond": {"version": version, "options": options, "kept_targets": keep, "hold_out": f"the query itself and every target at >= {leak:g} % identity are dropped before the first {keep} targets are kept (spec §5 rule 5)"},
+            "taxonomy": taxonomy.provenance(),
+            "queries": (
+                "Pezizomycotina proteins of the track's partition with a virulence-relevant interaction on the track's host kingdom; references are every protein of the "
+                "partition (also those of bacteria and oomycetes), as the annotator searches them"
+            ),
+            "limits": [
+                "queries are Pezizomycotina only: for a query outside Pezizomycotina the strata are the nearest reading and are not measured",
+                "a hit at >= 95 % identity to ANOTHER record is measured apart (the near_identical stratum: the replication of a phenotype between independent records of the same gene); a hit to the query's own record is not measurable, and a genome whose gene IS the reference gets the near_identical floors",
+                "PHI-base is biased towards genes that were published with a phenotype: the prevalence of the positive class is high (see gold), and the bar includes it",
+                "an unaffected-pathogenicity mutant is a tested negative for the conditions of one study; an effector deleted with no phenotype is a negative here",
+            ],
+        },
+        "gold": {"tracks": gold_record},
+        "grid": {
+            "identity": list(cal.IDENTITY_GRID),
+            "coverage": list(cal.COVERAGE_GRID),
+            "bitscore": list(cal.BITSCORE_GRID),
+            "order": "identity-major, then coverage, then bit score",
+            "coverage_floor_note": "the smaller of the query and target coverages; the search keeps both >= 0.50",
+        },
+        "strata": strata_out,
+        "chosen": chosen,
+    }
+    say(f"searched and measured in {time.monotonic() - started:.1f} s")
+    problems = cal_problems_m1(record)
+    if problems:
+        say("PROBLEMS: " + "; ".join(problems))
+        return 1
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M1], record)
+    return 0
+
+
+def cal_problems_m1(record: Mapping[str, Any]) -> list[str]:
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    again = cal.rechoose_phibase(record)
+    table = cal.floors_table_from_record(record)
+    return [] if again == table else ["the rule does not reproduce the chosen floors from the record's own grid"]
+
+
+# --------------------------------------------------------------------------- measurement 2
+
+
+def fetch_ep3_data(work: Path) -> dict[str, Path]:
+    """The training and validation FASTA of EffectorP 3.0 from the data repository at the pinned commit (scratch only: the repository states no licence)."""
+    out: dict[str, Path] = {}
+    for name in (*EP3_TRAINING_FILES, *EP3_VALIDATION_FILES):
+        target = work / "ep3data" / Path(name).name
+        if not target.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            url = f"https://raw.githubusercontent.com/{EP3_DATA_REPO}/{EP3_DATA_COMMIT}/{name}"
+            with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 - a pinned https URL on a maintainer's machine
+                target.write_bytes(response.read())
+        out[name] = target
+    return out
+
+
+def uniprot_signal_peptides(accessions: Sequence[str]) -> dict[str, bool]:
+    """UniProt's ``Signal peptide`` feature for each accession it still knows (``True``: it records one). An accession UniProt no longer lists is absent."""
+    found: dict[str, bool] = {}
+    for start in range(0, len(accessions), UNIPROT_BATCH):
+        batch = accessions[start : start + UNIPROT_BATCH]
+        query = " OR ".join(f"accession:{a}" for a in batch)
+        url = "https://rest.uniprot.org/uniprotkb/search?" + urllib.parse.urlencode({"query": query, "fields": "accession,ft_signal", "format": "tsv", "size": 500})
+        with urllib.request.urlopen(url, timeout=120) as response:  # noqa: S310
+            text = response.read().decode("utf-8")
+        for line in text.splitlines()[1:]:
+            cells = line.split("\t")
+            if cells and cells[0]:
+                found[cells[0]] = len(cells) > 1 and bool(cells[1].strip())
+    return found
+
+
+def overlap_class(hit: Mapping[str, Any] | None) -> str:
+    if hit is None:
+        return "none"
+    coverage = min(hit["qcovhsp"], hit["scovhsp"]) / 100.0
+    if hit["pident"] >= OVERLAP_NEAR[0] and coverage >= OVERLAP_NEAR[1]:
+        return "identical_or_near"
+    if hit["pident"] >= OVERLAP_HOMOLOG[0] and coverage >= OVERLAP_HOMOLOG[1]:
+        return "homologous"
+    return "none"
+
+
+def best_hits(binary: str, subject: Mapping[str, str], queries: Mapping[str, str], work: Path, name: str, threads: int) -> dict[str, dict[str, Any]]:
+    """The best DIAMOND hit (highest bit score) of each query against ``subject`` (a dict of sequences)."""
+    faa = write_fasta(subject, work / f"{name}.faa")
+    db = work / f"{name}.dmnd"
+    diamond(binary, ["makedb", "--in", str(faa), "--db", str(db), "--quiet", "--threads", str(threads)])
+    query = write_fasta(queries, work / f"{name}_queries.faa")
+    rows = blastp(binary, db, query, work / f"{name}_hits.tsv", threads, ["--ultra-sensitive", "--evalue", "1e-3", "--max-target-seqs", "5", "--max-hsps", "1"])
+    best: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if row["qseqid"] not in best or row["bitscore"] > best[row["qseqid"]]["bitscore"]:
+            best[row["qseqid"]] = row
+    return best
+
+
+def cmd_m2(args: argparse.Namespace) -> int:
+    """``FUNSUITE_EFFECTORP_ENV=<env> FUNSUITE_EFFECTORP_DIR=<files> python tests/benchmark/virulence_calibration.py m2 --phibase-root R --effectorp-repo E --work W
+    [--write-record]``: EffectorP 3.0 on about 1,500 proteins (1 CPU a chunk, about 30 seconds a thousand proteins); ``--effectorp-repo`` is the
+    ``EffectorP-3.0`` source tree (its ``TrainingData_*/NEGATIVE_TRAININGSET_*.fasta`` are the negative training sets)."""
+    from funsuite_bgc_np import __version__ as funsuite_version
+    from funsuite_bgc_np import effectorp as ep
+    from funsuite_bgc_np import phibase_db as pdb
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    say(f"funsuite_bgc_np from {Path(sys.modules['funsuite_bgc_np'].__file__).resolve()}")
+    args.work.mkdir(parents=True, exist_ok=True)
+    phi = PhiBase(args.phibase_root)
+    binary = pdb.diamond_binary()
+    sequences = phi.sequences("plant")
+
+    positives: dict[str, str] = {}
+    negatives: dict[str, str] = {}
+    for accession, sequence in sequences.items():
+        interactions = [
+            i for i in phi.refs[accession]["interactions"] if i.get("host_kingdom") == "plant" and i.get("pathogen_group") == cal.PEZIZOMYCOTINA
+        ]
+        phenotypes = {i.get("phenotype") for i in interactions}
+        if cal.EFFECTOR_PHENOTYPE in phenotypes:
+            positives[accession] = sequence
+        elif phenotypes and {cal.claim_class(p) for p in phenotypes} == {"negative"}:
+            negatives[accession] = sequence
+    say(f"gold: {len(positives)} effector positives, {len(negatives)} tested-negative candidates")
+
+    # a negative that is a near copy of a positive is a label conflict
+    conflicts = best_hits(binary, positives, negatives, args.work, "pos_vs_neg", args.threads)
+    conflicted = {a for a, hit in conflicts.items() if hit["pident"] >= 95.0 and min(hit["qcovhsp"], hit["scovhsp"]) >= 90.0}
+    for accession in conflicted:
+        del negatives[accession]
+    say(f"{len(conflicted)} negatives within 95% identity of a positive dropped; {len(negatives)} negatives left")
+
+    proteins = {**positives, **negatives}
+    labels = {a: a in positives for a in proteins}
+
+    # EffectorP 3.0, as the annotator runs it (default mode), and in its fungal mode (-f) for the comparison T710 asks for
+    names = sorted(proteins)
+
+    def run_mode(fungal: bool) -> tuple[dict[str, float], dict[str, str], float, list[str] | None]:
+        scores_: dict[str, float] = {}
+        calls_: dict[str, str] = {}
+        seconds_ = 0.0
+        command_ = None
+        for start in range(0, len(names), args.chunk):
+            chunk = [(a, proteins[a]) for a in names[start : start + args.chunk]]
+            folder = args.work / f"effectorp{'_fungal' if fungal else ''}_{start // args.chunk:03d}"
+            run = ep.run_effectorp(chunk, folder, TimeLimit.start("effectorp", args.timeout_min), fungal_mode=fungal)
+            seconds_ += run.seconds
+            command_ = command_ or [str(c) for c in run.command]
+            for call in run.calls:
+                score = cal.effector_score(call.cytoplasmic, call.apoplastic, call.non_effector)
+                if score is None:
+                    raise SystemExit(f"EffectorP printed no probability for {call.identifier}")
+                scores_[call.identifier] = score
+                calls_[call.identifier] = call.prediction
+            say(f"EffectorP{' -f' if fungal else ''} chunk {start // args.chunk}: {len(chunk)} proteins in {run.seconds:.1f} s")
+        return scores_, calls_, seconds_, command_
+
+    scores, calls, seconds, _command = run_mode(False)
+    fungal_scores, _fungal_calls, fungal_seconds, _fungal_command = run_mode(True)
+
+    # training overlap, declared per protein
+    ep_repo: Path = args.effectorp_repo
+    data = fetch_ep3_data(args.work)
+    training_positive = {}
+    for name in EP3_TRAINING_FILES:
+        training_positive.update({f"{Path(name).stem}:{k}": v for k, v in read_fasta(data[name]).items()})
+    training_negative: dict[str, str] = {}
+    for fasta in sorted(ep_repo.glob("TrainingData_*/NEGATIVE_TRAININGSET_*.fasta")):
+        for k, v in read_fasta(fasta).items():
+            training_negative[f"{fasta.parent.name}/{fasta.stem}:{k}"] = v
+    # identical sequences are one: keep one entry per distinct sequence
+    distinct_negative = {}
+    for k, v in training_negative.items():
+        distinct_negative.setdefault(v, k)
+    training_negative = {k: v for v, k in distinct_negative.items()}
+    validation = {}
+    for name in EP3_VALIDATION_FILES:
+        validation.update({f"{Path(name).stem}:{k}": v for k, v in read_fasta(data[name]).items()})
+    say(f"EffectorP 3.0 data: {len(training_positive)} training effectors, {len(training_negative)} distinct negative training proteins, {len(validation)} validation effectors")
+    ov_pos = best_hits(binary, training_positive, proteins, args.work, "train_pos", args.threads)
+    ov_neg = best_hits(binary, training_negative, proteins, args.work, "train_neg", args.threads)
+    ov_val = best_hits(binary, validation, proteins, args.work, "validation", args.threads)
+
+    secreted: dict[str, bool] = {}
+    secretion_note = "UniProt signal-peptide feature (rest.uniprot.org, fields ft_signal) read on " + now()
+    try:
+        secreted = uniprot_signal_peptides(names)
+    except Exception as exc:  # network is the maintainer's; recorded, never hidden
+        secretion_note = f"not available: {exc}"
+    say(f"UniProt signal peptide: {sum(secreted.values())} of {len(secreted)} known accessions record one")
+
+    table = []
+    for accession in names:
+        stratum = overlap_class(ov_pos.get(accession))
+        negative_stratum = overlap_class(ov_neg.get(accession))
+        rank = {"identical_or_near": 2, "homologous": 1, "none": 0}
+        worst = max((stratum, negative_stratum), key=lambda s: rank[s])
+        table.append(
+            {
+                "accession": accession,
+                "label": labels[accession],
+                "score": scores[accession],
+                "prediction": calls[accession],
+                "overlap": worst,
+                "overlap_with_training_effectors": stratum,
+                "overlap_with_training_negatives": negative_stratum,
+                "in_effectorp_validation_set": overlap_class(ov_val.get(accession)) == "identical_or_near",
+                "signal_peptide_uniprot": secreted.get(accession),
+            }
+        )
+
+    def evaluate(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+        return cal.evaluate_scores({r["accession"]: r["score"] for r in rows}, {r["accession"]: r["label"] for r in rows}, threshold=0.5)
+
+    strata = {
+        "all": table,
+        "held_out_not_identical_or_near": [r for r in table if r["overlap"] != "identical_or_near"],
+        "unseen_no_homolog": [r for r in table if r["overlap"] == "none"],
+        "identical_or_near_training": [r for r in table if r["overlap"] == "identical_or_near"],
+        "effectorp_validation_set": [r for r in table if r["in_effectorp_validation_set"]],
+        "secreted_uniprot_signal_peptide": [r for r in table if r["signal_peptide_uniprot"] is True],
+        "held_out_and_secreted": [r for r in table if r["overlap"] != "identical_or_near" and r["signal_peptide_uniprot"] is True],
+        "not_secreted_uniprot_signal_peptide": [r for r in table if r["signal_peptide_uniprot"] is False],
+    }
+    evaluation = {name: evaluate(rows) for name, rows in strata.items()}
+    held = strata["held_out_not_identical_or_near"]
+    choice = cal.choose_classifier([r["score"] for r in held], [r["label"] for r in held], cap="E4")
+    # the same proteins and strata under -f (the cytoplasmic ensemble trained on fungal effectors only): which mode the plant track keeps
+    fungal_rows = [{**r, "score": fungal_scores[r["accession"]]} for r in table]
+    fungal_by_stratum = {name: [{**r, "score": fungal_scores[r["accession"]]} for r in rows] for name, rows in strata.items()}
+    fungal_evaluation = {name: evaluate(rows) for name, rows in fungal_by_stratum.items() if name in ("all", "held_out_not_identical_or_near", "unseen_no_homolog", "identical_or_near_training", "held_out_and_secreted")}
+    fungal_held = fungal_by_stratum["held_out_not_identical_or_near"]
+    fungal_choice = cal.choose_classifier([r["score"] for r in fungal_held], [r["label"] for r in fungal_held], cap="E4")
+    assert len(fungal_rows) == len(table)
+    held_secreted = strata["held_out_and_secreted"]
+    choice_secreted = cal.choose_classifier([r["score"] for r in held_secreted], [r["label"] for r in held_secreted], cap="E4")
+    for name, result in evaluation.items():
+        point = result.get("at_tool_threshold") or {}
+        say(
+            f"{name:36s} n={result['proteins']:5d} pos={result['positives']:4d} PR-AUC={result['pr_auc_average_precision']} (baseline {result['pr_auc_baseline']}) "
+            f"MCC@0.5={point.get('mcc')} precision@0.5={point.get('precision')} recall@0.5={point.get('recall')}"
+        )
+    say(f"EffectorP ran for {seconds:.1f} s in total (-f: {fungal_seconds:.1f} s)")
+    for name, result in fungal_evaluation.items():
+        point = result.get("at_tool_threshold") or {}
+        say(f"  -f {name:34s} n={result['proteins']:5d} pos={result['positives']:4d} PR-AUC={result['pr_auc_average_precision']} MCC@0.5={point.get('mcc')} precision@0.5={point.get('precision')} recall@0.5={point.get('recall')}")
+    say(f"rule on -f: {fungal_choice.record()}")
+    say(f"rule: {choice.record()}")
+    say(f"rule on the secreted held-out stratum (information only): {choice_secreted.record()}")
+
+    record = {
+        "format": cal.RECORD_FORMAT,
+        "method": cal.METHOD,
+        "measurement": cal.M2,
+        "title": "EffectorP 3.0 on held-out Pezizomycotina proteins: PHI-base effectors against tested negatives, with the training overlap declared per protein",
+        "measured_on": now(),
+        "script": SCRIPT,
+        "funsuite_version": funsuite_version,
+        "criterion": {
+            "text": (
+                "The classifier starts at its cap (E4). It rises to E3 from the lowest score at which, on the held-out stratum (proteins not identical or near to a "
+                "training or negative-training protein of EffectorP 3.0), at least min_queries proteins are called and the lower end of the Wilson 95 % interval of "
+                "the precision reaches max(e3_target, prevalence of the evaluation set); of the thresholds that pass, the one that calls the most true positives. "
+                "Otherwise the cap stands. Reported, never used by the rule: MCC and precision at the tool's own threshold, PR-AUC, precision at fixed recall, and the "
+                "precision projected to the prevalences listed (the evaluation set is far richer in positives than a proteome)."
+            ),
+            "e3_target": cal.CLASSIFIER_E3_TARGET,
+            "min_queries": cal.MIN_QUERIES,
+            "cap": "E4",
+            "raised_level": "E3",
+            "projected_prevalences": list(cal.PROJECTED_PREVALENCES),
+            "fixed_recalls": list(cal.FIXED_RECALLS),
+            "tool_threshold": 0.5,
+        },
+        "source": {
+            "effectorp": {
+                "version": "3.0",
+                "commit": ep.EFFECTORP_COMMIT,
+                "mode": "default (not -f), as the effector_predict annotator runs it",
+                "command": ["python", "EffectorP.py", "-i", "<proteins.faa>", "-o", "<table>"],  # the run's own command has the machine's paths
+                "score": "max(P(cytoplasmic), P(apoplastic)) where EffectorP printed a class, else 1 - P(non-effector) (virulence_calibration.effector_score): nothing is computed that EffectorP did not print",
+                "score_check": "verified on 250 of these proteins (176 of them under the call threshold) against EffectorP's own table printed at threshold 0.0 (a copy of EffectorP.py with EFFECTOR_THRESHOLD = 0.0, upstream's functions unchanged): the largest difference between the reconstructed and the printed score is 0.001, the rounding of its table",
+            },
+            "phibase": phi.provenance(),
+            "training_data": {
+                "positives": {"repo": EP3_DATA_REPO, "commit": EP3_DATA_COMMIT, "files": list(EP3_TRAINING_FILES), "sequences": len(training_positive), "note": "the repository states no licence: read in scratch, never redistributed"},
+                "validation": {"files": list(EP3_VALIDATION_FILES), "sequences": len(validation)},
+                "negatives": {"files": "TrainingData_*/NEGATIVE_TRAININGSET_*.fasta of the EffectorP-3.0 source tree", "distinct_sequences": len(training_negative)},
+                "overlap_rule": {
+                    "identical_or_near": f">= {OVERLAP_NEAR[0]:g} % identity and >= {OVERLAP_NEAR[1]:g} coverage",
+                    "homologous": f">= {OVERLAP_HOMOLOG[0]:g} % identity and >= {OVERLAP_HOMOLOG[1]:g} coverage",
+                    "diamond": "--ultra-sensitive --evalue 1e-3 --max-target-seqs 5 --max-hsps 1, best hit by bit score",
+                },
+                "species_held_out": "not established: the training headers do not record a species for every protein, so the overlap is declared by sequence, not by species",
+            },
+            "secretion": secretion_note,
+            "limits": [
+                "the negatives are tested mutants that showed no phenotype, not proven non-effectors: an effector with a redundant function is a negative here, which lowers the measured precision",
+                "the negatives are not filtered to the secretome (EffectorP is meant for secretomes; the pipeline runs it on every protein), so the unfiltered regime is the one measured; the secreted stratum is reported apart",
+                "PHI-base effectors are the same few hundred confirmed effectors EffectorP trained on: the identical_or_near stratum is inflated and is reported apart",
+            ],
+        },
+        "gold": {
+            "positives": len(positives),
+            "negatives": len(negatives),
+            "negatives_dropped_as_label_conflict": len(conflicted),
+            "training_overlap_counts": {f"{k[0]}/{'positive' if k[1] else 'negative'}": v for k, v in sorted(Counter((r["overlap"], r["label"]) for r in table).items())},
+            "signal_peptide_known": len(secreted),
+        },
+        "evaluation": evaluation,
+        "classifier_choice": choice.record(),
+        "classifier_choice_secreted_held_out_for_information": choice_secreted.record(),
+        "fungal_mode": {
+            "note": "EffectorP's -f: the cytoplasmic ensemble trained on fungal effectors only (T710 item 2). The annotator runs the default mode (TOOL_DEFAULTS['effectorp']['fungal_mode'] false); the rule applied to -f on the same proteins is below",
+            "command": ["python", "EffectorP.py", "-i", "<proteins.faa>", "-o", "<table>", "-f"],
+            "evaluation": fungal_evaluation,
+            "classifier_choice": fungal_choice.record(),
+        },
+        "proteins": {
+            "columns": ["accession", "label", "score", "prediction", "overlap", "overlap_with_training_effectors", "overlap_with_training_negatives", "in_effectorp_validation_set", "signal_peptide_uniprot"],
+            "rows": [[r[c] for c in ("accession", "label", "score", "prediction", "overlap", "overlap_with_training_effectors", "overlap_with_training_negatives", "in_effectorp_validation_set", "signal_peptide_uniprot")] for r in table],
+        },
+    }
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M2], record)
+    return 0
+
+
+# --------------------------------------------------------------------------- measurement 3 to 5 (the harness)
+
+
+def read_scores(path: Path) -> dict[str, float]:
+    """A score table: ``accession<TAB>score`` per line (a header whose second cell is not a number is skipped)."""
+    scores: dict[str, float] = {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        for row in csv.reader(handle, delimiter="\t"):
+            if len(row) < 2:
+                continue
+            try:
+                scores[row[0]] = float(row[1])
+            except ValueError:
+                continue
+    return scores
+
+
+def afumigatus_gold(phi: PhiBase, taxonomy: Any) -> tuple[dict[str, bool], dict[str, Any]]:
+    """Measurement 3's gold set from PHI-base: *Aspergillus fumigatus* proteins (NCBI species 746128 and below) with a mammalian-host interaction: a positive when one shows
+    a virulence phenotype, a tested negative when all are ``unaffected pathogenicity``."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    species = 746128
+    gold: dict[str, bool] = {}
+    total_interactions = positive_interactions = 0
+    for accession, ref in phi.refs.items():
+        interactions = []
+        for interaction in ref["interactions"]:
+            taxid = interaction.get("pathogen_taxid_current") or interaction.get("pathogen_taxid")
+            if taxid in (None, "") or interaction.get("host_class") != cal.MAMMAL_CLASS:
+                continue
+            lineage = taxonomy.lineage(taxid)
+            if not _in_species(lineage, species):
+                continue
+            interactions.append(interaction)
+        classes = [cal.claim_class(i.get("phenotype")) for i in interactions]
+        classes = [c for c in classes if c is not None]
+        if not classes:
+            continue
+        total_interactions += len(classes)
+        positive_interactions += sum(c != "negative" for c in classes)
+        gold[accession] = any(c != "negative" for c in classes)
+    return gold, {
+        "species_taxid": species,
+        "proteins": len(gold),
+        "positives": sum(gold.values()),
+        "negatives": len(gold) - sum(gold.values()),
+        "mammalian_host_interactions": total_interactions,
+        "positive_interactions": positive_interactions,
+    }
+
+
+def _in_species(lineage: Any, species_taxid: int) -> bool:
+    node = lineage.species
+    return node is not None and node.taxid == species_taxid
+
+
+def cmd_m3(args: argparse.Namespace) -> int:
+    """``python tests/benchmark/virulence_calibration.py m3 --phibase-root R --scores funvfpred_scores.tsv [--threshold T] [--write-record]``.
+
+    ``--scores`` is T683's output on the *A. fumigatus* proteome (accession, score) where the accession is the UniProt accession of a PHI-base protein: run T683's
+    ``funsuite funvfpred --fasta <PHI-base A. fumigatus proteins>`` on the proteins ``--list-gold`` writes. Without ``--scores`` only the gold set is built and
+    counted. Training overlap (FunVFPred's *Candida* training proteins) is declared per protein with ``--overlap`` (accession, stratum) when T683 supplies it."""
+    from funsuite_bgc_np import __version__ as funsuite_version
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+    from funsuite_bgc_np.taxonomy import Taxonomy
+
+    phi = PhiBase(args.phibase_root)
+    taxonomy = Taxonomy.open_installed()
+    gold, counts = afumigatus_gold(phi, taxonomy)
+    say(f"gold: {counts}")
+    if args.list_gold:
+        sequences = phi.sequences("animal")
+        args.list_gold.parent.mkdir(parents=True, exist_ok=True)
+        write_fasta({a: sequences[a] for a in sorted(gold) if a in sequences}, args.list_gold)
+        say(f"gold proteins written to {args.list_gold}")
+    if not args.scores:
+        return 0
+    scores = read_scores(args.scores)
+    overlap = {}
+    if args.overlap:
+        overlap = {row[0]: row[1] for row in csv.reader(args.overlap.open(encoding="utf-8"), delimiter="\t") if len(row) >= 2}
+    evaluation = {"all": cal.evaluate_scores(scores, gold, threshold=args.threshold)}
+    if overlap:
+        for stratum in sorted(set(overlap.values())):
+            members = {a for a, s in overlap.items() if s == stratum}
+            evaluation[f"overlap={stratum}"] = cal.evaluate_scores({a: s for a, s in scores.items() if a in members}, {a: g for a, g in gold.items() if a in members}, threshold=args.threshold)
+        held = {a for a, s in overlap.items() if s != "identical_or_near"}
+        labelled = [a for a in gold if a in scores and a in held]
+    else:
+        labelled = [a for a in gold if a in scores]
+    choice = cal.choose_classifier([scores[a] for a in labelled], [gold[a] for a in labelled], cap="E5")
+    say(json.dumps({"evaluation": evaluation, "choice": choice.record()}, indent=1)[:4000])
+    if args.write_record:
+        record = {
+            "format": cal.RECORD_FORMAT,
+            "method": cal.METHOD,
+            "measurement": cal.M3,
+            "title": "FunVFPred on Aspergillus fumigatus: mammalian-host PHI-base proteins against tested negatives",
+            "measured_on": now(),
+            "script": SCRIPT,
+            "funsuite_version": funsuite_version,
+            "criterion": {"text": "as measurement 2 (choose_classifier), cap E5, raised level E3", "e3_target": cal.CLASSIFIER_E3_TARGET, "min_queries": cal.MIN_QUERIES, "cap": "E5", "raised_level": "E3"},
+            "source": {"phibase": phi.provenance(), "scores": str(args.scores), "scores_sha256": sha256_of(args.scores), "gold": counts},
+            "evaluation": evaluation,
+            "classifier_choice": choice.record(),
+        }
+        write_record(cal.RECORD_FILES[cal.M3], record)
+    return 0
+
+
+def read_table(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def cmd_m4(args: argparse.Namespace) -> int:
+    """``python tests/benchmark/virulence_calibration.py m4 --tree <sample results dir> [--min-identity 0.95] [--min-coverage 0.9] [--write-record]`` on a BGC Annotate
+    tree of a benchmark genome whose annotation covers every gene (a Step 0 input, or a run on a proteome): the PHI-base reference proteins the genome holds are
+    the genes with a ``phi_hit`` row of a virulence phenotype at the identity and coverage given (the gene is the reference or a copy of it); the penalty is the
+    share of them whose secretion class (T481) is not one the gate raises for. Needs genomes: the user's compute decision."""
+    import json as _json
+
+    from funsuite_bgc_np import __version__ as funsuite_version
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    tree: Path = args.tree
+    genes = {row["locus_tag"]: row for row in read_table(tree / "bgc_annotate" / "exports" / "fungi_bgc_annotated_genes.tsv")}
+    reference: dict[str, dict[str, Any]] = {}
+    for row in read_table(tree / "bgc_annotate" / "evidence" / "phibase.tsv"):
+        if row["feature_type"] != "phi_hit" or not row["identity"] or not row["locus_tag"]:
+            continue
+        qualifiers = _json.loads(row["qualifiers"] or "{}")
+        if qualifiers.get("polarity") != "positive":
+            continue
+        if float(row["identity"]) >= args.min_identity and min(float(row["q_coverage"] or 0), float(row["t_coverage"] or 0)) >= args.min_coverage:
+            reference[row["locus_tag"]] = {"gene": row["locus_tag"], "secretion_class": genes.get(row["locus_tag"], {}).get("secretion_class") or None, "reference_phenotype": qualifiers.get("phenotype")}
+    result = cal.secretome_penalty(reference.values(), passing_classes=args.passing_classes)
+    say(_json.dumps(result, indent=1))
+    if args.write_record:
+        write_record(
+            cal.RECORD_FILES[cal.M4],
+            {
+                "format": cal.RECORD_FORMAT,
+                "method": cal.METHOD,
+                "measurement": cal.M4,
+                "title": "The secretome recall penalty: PHI-base reference proteins in the benchmark genomes that fail FunSuite's secretome gate",
+                "measured_on": now(),
+                "script": SCRIPT,
+                "funsuite_version": funsuite_version,
+                "criterion": {"text": "share of the PHI-base reference proteins of the genome (phi_hit, positive polarity, identity and coverage at or above the floors) whose secretion class is not one the gate raises for; a gene with no secretion class is not assessed", "min_identity": args.min_identity, "min_coverage": args.min_coverage},
+                "source": {"tree": str(tree), "genes_table_sha256": sha256_of(tree / "bgc_annotate" / "exports" / "fungi_bgc_annotated_genes.tsv")},
+                "result": result,
+            },
+        )
+    return 0
+
+
+def cmd_m5(args: argparse.Namespace) -> int:
+    """``python tests/benchmark/virulence_calibration.py m5 --tree <sample results dir> --genome-length-bp N [--write-record]`` on the same kind of tree as m4: the genes whose
+    virulence block holds a ``supported`` or ``candidate`` association, per megabase of the genome, by association and level. Needs genomes: the user's compute decision."""
+    from funsuite_bgc_np import __version__ as funsuite_version
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    table = tree_genes = read_table(args.tree / "bgc_annotate" / "exports" / "fungi_bgc_annotated_genes.tsv")
+    result = cal.candidates_per_megabase(table, args.genome_length_bp)
+    say(json.dumps(result, indent=1))
+    if args.write_record:
+        write_record(
+            cal.RECORD_FILES[cal.M5],
+            {
+                "format": cal.RECORD_FORMAT,
+                "method": cal.METHOD,
+                "measurement": cal.M5,
+                "title": "The false-positive load at the chosen thresholds, in candidates per megabase",
+                "measured_on": now(),
+                "script": SCRIPT,
+                "funsuite_version": funsuite_version,
+                "criterion": {"text": "genes whose virulence block holds a supported or candidate association, per megabase of the genome", "genome_length_bp": args.genome_length_bp},
+                "source": {"tree": str(args.tree), "genes_table_sha256": sha256_of(args.tree / "bgc_annotate" / "exports" / "fungi_bgc_annotated_genes.tsv"), "genes": len(tree_genes)},
+                "result": result,
+            },
+        )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--write-record", action="store_true", help="write the record under src/funsuite_bgc_np/resources/virulence/")
+
+    m1 = sub.add_parser("m1", parents=[common], help=cmd_m1.__doc__.splitlines()[0])
+    m1.add_argument("--phibase-root", required=True, type=Path)
+    m1.add_argument("--work", required=True, type=Path)
+    m1.add_argument("--threads", type=int, default=3)
+    m1.add_argument("--search-targets", type=int, default=50, help="DIAMOND's --max-target-seqs before the hold-out drops the query's own and near copies")
+    m1.add_argument("--resamples", type=int, default=2000)
+    m1.set_defaults(func=cmd_m1)
+
+    m2 = sub.add_parser("m2", parents=[common], help=cmd_m2.__doc__.splitlines()[0])
+    m2.add_argument("--phibase-root", required=True, type=Path)
+    m2.add_argument("--effectorp-repo", required=True, type=Path, help="the EffectorP-3.0 source tree (its negative training sets)")
+    m2.add_argument("--work", required=True, type=Path)
+    m2.add_argument("--threads", type=int, default=3)
+    m2.add_argument("--chunk", type=int, default=800)
+    m2.add_argument("--timeout-min", type=int, default=60)
+    m2.set_defaults(func=cmd_m2)
+
+    m3 = sub.add_parser("m3", parents=[common], help=cmd_m3.__doc__.splitlines()[0])
+    m3.add_argument("--phibase-root", required=True, type=Path)
+    m3.add_argument("--scores", type=Path)
+    m3.add_argument("--overlap", type=Path)
+    m3.add_argument("--threshold", type=float)
+    m3.add_argument("--list-gold", type=Path, help="write the gold proteins as FASTA (what T683 is run on)")
+    m3.set_defaults(func=cmd_m3)
+
+    m4 = sub.add_parser("m4", parents=[common], help=cmd_m4.__doc__.splitlines()[0])
+    m4.add_argument("--tree", required=True, type=Path)
+    m4.add_argument("--min-identity", type=float, default=0.95)
+    m4.add_argument("--min-coverage", type=float, default=0.90)
+    m4.add_argument("--passing-classes", nargs="+", default=["classical"])
+    m4.set_defaults(func=cmd_m4)
+
+    m5 = sub.add_parser("m5", parents=[common], help=cmd_m5.__doc__.splitlines()[0])
+    m5.add_argument("--tree", required=True, type=Path)
+    m5.add_argument("--genome-length-bp", required=True, type=int)
+    m5.set_defaults(func=cmd_m5)
+
+    args = parser.parse_args(argv)
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("PYTHONHASHSEED", "0")
+    sys.exit(main())
