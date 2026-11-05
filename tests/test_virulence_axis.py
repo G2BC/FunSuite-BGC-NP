@@ -28,6 +28,7 @@ from funsuite_bgc_np.bgc_annotate.export import ANNOTATION_FEATURE_COLUMNS, Anno
 from funsuite_bgc_np.bgc_annotate.reconcile import BgcContext, GeneInput, reconcile
 from funsuite_bgc_np.consolidation.models import (
     BGC_ANNOTATION_EXPORT_FIELDS,
+    BGC_RESISTANCE_EXPORT_FIELDS,
     BGC_STARSHIP_EXPORT_FIELDS,
     GENE_ANNOTATION_EXPORT_FIELDS,
     VIRULENCE_EVIDENCE_KINDS,
@@ -829,7 +830,7 @@ class TestOnARealResultsTree:
         assert '/fs_virulence_association="candidate"' in genbank and '/fs_virulence_evidence_kinds="curated_reference"' in genbank
         with open(exports / "fungi_bgc_annotated.tsv", encoding="utf-8", newline="") as handle:
             header = next(csv.reader(handle, delimiter="\t"))
-        assert header[-4:] == [*BGC_STARSHIP_EXPORT_FIELDS, "annotation_method"]
+        assert header[-7:] == [*BGC_STARSHIP_EXPORT_FIELDS, *BGC_RESISTANCE_EXPORT_FIELDS, "annotation_method"]  # T694 put the resistance-candidate columns after the cargo position
         assert len(after.genes) == len(rows)
 
     def test_without_the_axis_nothing_of_it_is_exported_and_the_older_columns_are_what_they_were(self, af293, registry):

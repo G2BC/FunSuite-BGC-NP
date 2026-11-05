@@ -694,6 +694,255 @@ class VirulenceAnnotation(BaseModel):
         return self
 
 
+# ---------------------------------------------------------------------------
+# The resistance track (T694, board decisions 79 and 80, T689 D1 = A; docs/bgc_annotate.md §6.2 P6 and §33.9, docs/data_dictionary.md §8.B4 and §8.E23)
+#
+# The rows of the resistance track (R1 ``bacterial_amr_model_hit``, R2 ``self_resistance_candidate``, the co-location ``bgc_colocation``) flag a CLUSTER and sit BESIDE the role: nothing below sets a
+# ``role``, ``protein_class``, ``reaction_class``, ``ec`` or ``level`` (policy P6: ``resistance_immunity`` needs a confirmed E1 reference whose own role is resistance). Every field is nullable and the
+# blocks are absent from a report written before the card ("not recorded", never inferred). The virulence axis (:class:`VirulenceAnnotation`) is a separate block beside them.
+# ---------------------------------------------------------------------------
+
+#: Whether the two-allele test (R2) could be made for the BGC: ``assessed`` (the annotator finished; an empty ``candidates`` is then "assessed, none") or ``not_assessable`` (the test is UNDEFINED for the
+#: input, T689 D5: a Gene Prediction single-sequence input holds no second allele; undefined is not negative).
+ResistanceStatus = Literal["assessed", "not_assessable"]
+#: What the curated target panel (T693) said of a candidate's protein: ``matched`` (it belongs to a family the panel lists), ``no_match`` (InterProScan's rows were read and it is in none) or
+#: ``not_read`` (``interproscan_ingest`` did not finish in the run: NOT a finding of no match).
+TargetPanelStatus = Literal["matched", "no_match", "not_read"]
+#: The kind of evidence a documented case of the panel has, strongest first (T693).
+TargetEvidenceType = Literal["experimental_self_resistance", "inferred_from_cluster_content", "target_only"]
+#: The ``method`` of the resistance blocks (policy P6).
+RESISTANCE_CANDIDATES_METHOD = heuristic_method("resistance-candidates")
+
+
+class PanelReference(BaseModel):
+    """One reference of a documented configuration (T693's ``Reference.short()``): ``doi`` and ``pmid`` (both required by the panel), the first author and the year."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    doi: str
+    pmid: str
+    first_author: str
+    year: int
+
+
+class PanelCase(BaseModel):
+    """One documented configuration of a target family (T693's ``Case.record()``): the compound, the species whose cluster carries the copy, the kind of evidence and the references. A CYP51 case names
+    its ``housekeeping_accession`` (T278's table) and the species and gene are read from there."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    compound: str
+    species: str
+    gene: str | None = None
+    evidence_type: TargetEvidenceType
+    evidence_words: str
+    references: list[PanelReference] = Field(default_factory=list)
+    housekeeping_accession: str | None = None
+
+
+class PanelBasis(BaseModel):
+    """Why a protein is in a family of the panel (T693's ``match_basis``): the accession that matched, its kind (``interpro_family`` or ``pfam``) and the InterProScan signatures that carried it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    accession: str
+    kind: str
+    signatures: list[str] = Field(default_factory=list)
+
+
+class PanelCaveat(BaseModel):
+    """What a reader of a family must not conclude (T693), with the references that say so."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    references: list[PanelReference] = Field(default_factory=list)
+
+
+class PredictedTargetFamily(BaseModel):
+    """One family of the curated target panel a candidate's protein belongs to, lifted VERBATIM from the row's ``target_matches`` (T693; T694 adds nothing and rewords nothing).
+
+    ``documented_words`` is the one sentence a view may quote ("A configuration documented elsewhere: a copy of <family> in the cluster of <compound> (<species>; <evidence>) ..."): a configuration
+    documented elsewhere, never this cluster's mode of action (R3 is not computable). ``evidence_type`` is the strongest among the cases and ``evidence_types`` all of them, strongest first: it sits
+    beside every family because half of the panel's cases are only inferred, not tested."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    family: str
+    family_id: str
+    enzyme: str
+    ec: list[str] = Field(default_factory=list)
+    documented_compounds: list[str] = Field(default_factory=list)
+    documented_species: list[str] = Field(default_factory=list)
+    evidence_type: TargetEvidenceType
+    evidence_types: list[TargetEvidenceType] = Field(min_length=1)
+    documented_cases: list[PanelCase] = Field(min_length=1)
+    references: list[PanelReference] = Field(min_length=1)
+    match_basis: list[PanelBasis] = Field(min_length=1)
+    documented_words: str
+    target_note: str | None = None
+    caveats: list[PanelCaveat] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_family(self) -> PredictedTargetFamily:
+        if self.evidence_type != self.evidence_types[0] or len(set(self.evidence_types)) != len(self.evidence_types):
+            raise ValueError("evidence_type is the strongest of evidence_types, which lists each kind once, strongest first (T693)")
+        if not self.documented_words.startswith("A configuration documented elsewhere"):
+            raise ValueError("documented_words is a configuration documented elsewhere, never a mode of action of this cluster (T693, R3 is not computable)")
+        return self
+
+
+class PredictedTarget(BaseModel):
+    """The documented target family or families of a candidate gene (T693's panel, lifted by T694): ``ResistanceCandidate.predicted_target``.
+
+    **A configuration documented elsewhere and nothing more.** ``families`` are the panel's families the candidate's protein belongs to, in the panel's order (the first is the gene's
+    ``target_family``); ``claim`` is the panel's constant sentence (R3, the target of THIS cluster's product, is not computable; it sets no role and does not raise the candidate's level). ``null`` on a
+    candidate whose panel status is ``no_match`` or ``not_read`` (two different statements, kept apart by ``target_panel_status``), never a family inferred from the BUSCO marker."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    families: list[PredictedTargetFamily] = Field(min_length=1)
+    claim: str
+    panel_version: str
+    panel_sha256: str
+    panel_rule_version: str
+
+
+class ResistanceCandidate(BaseModel):
+    """One candidate gene of a BGC (R2, the two-allele duplicated-core-gene test of ``self_resistance``, T692), copied from its ``self_resistance_candidate`` row: ``BgcResistanceCandidates.candidates``.
+
+    A conserved single-copy BUSCO marker of the sample's lineage (``busco_model``) with ``copies_total`` counted copies in the assembly, ``copies_outside_bgc`` of them outside every BGC (at least one:
+    the second allele), and the distance in bp from the gene to the nearer boundary of the BGC's consensus span (``nearest_boundary_distance``; 0 when it touches or overruns it: ARTS found undefined
+    boundaries a principal source of spurious hits). ``level`` is the row's (E3 at most). **The candidate flags the cluster; it sets no role, level or class of the gene** (policy P6). The panel's reading
+    is ``target_panel_status`` and, when ``matched``, ``predicted_target``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    locus_tag: str
+    evidence_id: str
+    busco_model: str
+    busco_dataset: str | None = None
+    level: EvidenceLevel
+    copies_total: int = Field(ge=2)
+    copies_in_bgc: int = Field(ge=1)
+    copies_outside_bgc: int = Field(ge=1)
+    outside_copy_locus_tags: list[str] = Field(default_factory=list)
+    nearest_boundary_distance: int | None = Field(default=None, ge=0)
+    boundary_side: Literal["start", "end"] | None = None
+    genes_from_boundary: int | None = Field(default=None, ge=0)
+    in_core_extent: bool | None = None
+    target_panel_status: TargetPanelStatus | None = None
+    predicted_target: PredictedTarget | None = None
+
+    @model_validator(mode="after")
+    def _check_candidate(self) -> ResistanceCandidate:
+        if not EVIDENCE_ID_PATTERN.match(self.evidence_id):
+            raise ValueError("evidence_id is the id of the self_resistance_candidate row")
+        if not self.locus_tag or not self.busco_model:
+            raise ValueError("a candidate names its gene and its BUSCO model")
+        if self.copies_outside_bgc > self.copies_total:
+            raise ValueError("copies_outside_bgc is part of copies_total")
+        if (self.target_panel_status == "matched") != (self.predicted_target is not None):
+            raise ValueError("predicted_target is set exactly when the panel matched (no_match and not_read have none, and are told apart by target_panel_status)")
+        return self
+
+
+class BgcResistanceCandidates(BaseModel):
+    """The resistance-candidate block of one BGC (policy P6, T694): ``BgcAnnotationSummary.resistance_candidates``.
+
+    **A statement about the CLUSTER that sets no role.** ``status`` says whether the two-allele test could be made: ``assessed`` (``candidates`` may be empty: assessed, none) or ``not_assessable``
+    (the test is undefined for the input, ``not_assessable_reason`` is the code, ``reason`` the recorded sentence: undefined is not negative, T689 D5). ``colocated_gene_count`` counts the conserved
+    single-copy genes of the cluster with no second allele (recorded, never a candidate). ``null`` (the block absent) is "not recorded": a report written before the card, or a run in which
+    ``self_resistance`` did not run or failed. The block copies the rows; it changes no class, tier, detector, role or level."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: ResistanceStatus
+    not_assessable_reason: str | None = None
+    reason: str | None = None
+    candidate_count: int = Field(ge=0)
+    colocated_gene_count: int = Field(default=0, ge=0)
+    candidates: list[ResistanceCandidate] = Field(default_factory=list)
+    summary: str
+    rule_version: str
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_block(self) -> BgcResistanceCandidates:
+        if self.candidate_count != len(self.candidates):
+            raise ValueError("candidate_count is the number of candidates")
+        tags = [candidate.locus_tag for candidate in self.candidates]
+        if len(tags) != len(set(tags)):
+            raise ValueError("a gene is a candidate of the BGC once")
+        if self.status == "not_assessable":
+            if self.candidates or self.colocated_gene_count or not self.not_assessable_reason or not self.reason:
+                raise ValueError("a BGC whose test is not assessable has no candidate and no co-location (undefined is not negative) and says why (code and reason)")
+        elif self.not_assessable_reason is not None or self.reason is not None:
+            raise ValueError("not_assessable_reason and reason belong to a test that is not assessable")
+        if not self.summary:
+            raise ValueError("the resistance-candidate block carries its template text (spec §6.1)")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("the resistance-candidate block is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
+class SelfResistanceAnnotation(BaseModel):
+    """The resistance-track record of one gene (policy P6, T694): ``GeneAnnotation.self_resistance``. A recorded property BESIDE the role; it changes no ``role``, ``protein_class``,
+    ``reaction_class``, ``ec`` or ``level`` of the gene (a contract test asserts it).
+
+    ``candidate``: ``true`` for a ``self_resistance_candidate`` row (a conserved single-copy BUSCO gene of the BGC with a second allele outside every BGC), ``false`` for a ``bgc_colocation`` row (conserved
+    and single-copy, with fewer copies outside every BGC than the rule asks for (none under the default): recorded and never a candidate), ``null`` for a gene with no R2 row. ``busco_model`` is the marker; ``copies_total`` / ``copies_outside_bgc`` the counted copies;
+    ``nearest_boundary_distance`` the bp from the gene to the nearer boundary of the nearest BGC that lists it. ``target_family`` is the first family the curated panel (T693) assigned to a candidate's
+    protein (a configuration documented elsewhere, never this cluster's mode of action); ``target_panel_status`` says ``matched`` / ``no_match`` / ``not_read``. ``not_assessable_reason`` is set, with
+    ``candidate`` ``null``, when the test is UNDEFINED for the input (a Gene Prediction single sequence: the second allele is not in it, T689 D5; undefined is not negative).
+    ``bacterial_amr_profile`` is the name of the bacterial Resfams profile antiSMASH matched (R1: a resemblance that informs no level and sets no role). ``evidence_ids`` are the rows behind the block (none is
+    among the gene's own ``evidence_ids``: these rows decide nothing)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    candidate: bool | None = None
+    busco_model: str | None = None
+    copies_total: int | None = Field(default=None, ge=1)
+    copies_outside_bgc: int | None = Field(default=None, ge=0)
+    nearest_boundary_distance: int | None = Field(default=None, ge=0)
+    target_family: str | None = None
+    target_panel_status: TargetPanelStatus | None = None
+    not_assessable_reason: str | None = None
+    bacterial_amr_profile: str | None = None
+    evidence_ids: list[str] = Field(default_factory=list)
+    summary: str
+    rule_version: str
+    method: MethodLabel
+
+    @model_validator(mode="after")
+    def _check_self_resistance(self) -> SelfResistanceAnnotation:
+        _require_ids(self.evidence_ids, "self_resistance evidence_ids", EVIDENCE_ID_PATTERN)
+        if self.candidate is not None:
+            if not self.busco_model or self.copies_total is None or self.copies_outside_bgc is None:
+                raise ValueError("a gene with an R2 row names its BUSCO model and its copy counts")
+            if self.copies_outside_bgc > self.copies_total:
+                raise ValueError("copies_outside_bgc is part of copies_total")
+            if self.candidate and self.copies_outside_bgc < 1:
+                raise ValueError("a candidate has a second allele outside every BGC (the two-allele test)")
+        elif self.busco_model or self.copies_total is not None or self.copies_outside_bgc is not None or self.nearest_boundary_distance is not None:
+            raise ValueError("a gene with no R2 row carries no BUSCO model, copy count or boundary distance")
+        if self.target_family is not None and self.target_panel_status != "matched":
+            raise ValueError("target_family is set exactly when the panel matched")
+        if self.target_panel_status is not None and self.candidate is not True:
+            raise ValueError("the target panel interprets a candidate and nothing else (T693): a co-location or a gene with no R2 row has no panel status")
+        if self.target_panel_status == "matched" and self.target_family is None:
+            raise ValueError("a matched panel status names the family")
+        if self.not_assessable_reason is not None and self.candidate is not None:
+            raise ValueError("a gene whose test is not assessable has no R2 row (undefined is not negative)")
+        if self.candidate is None and self.not_assessable_reason is None and self.bacterial_amr_profile is None:
+            raise ValueError("a block that says nothing is not written: an R2 row, a reason the test is not assessable, or a bacterial AMR profile")
+        if not self.summary:
+            raise ValueError("the self_resistance block carries its template text (spec §6.1)")
+        if not self.method.startswith("funsuite-heuristic:"):
+            raise ValueError("the self_resistance block is reconciliation's, a FunSuite rule: its method is funsuite-heuristic")
+        return self
+
+
 class GeneAnnotation(BaseModel):
     """The summary of one gene that reconciliation (T279) decided: ``GeneFeature.annotation`` (spec §2.2).
 
@@ -787,6 +1036,9 @@ class GeneAnnotation(BaseModel):
     #: (:class:`VirulenceAnnotation`, policy P19). ``null`` in a report written before the card ("not recorded", never inferred) and for a gene no virulence annotator or cargo row
     #: reached; a block whose ``association`` is ``null`` records the gene's Starship cargo position alone.
     virulence: VirulenceAnnotation | None = None
+    #: T694 (policies 1.37.0, decision 79, T689 D1 = A): the resistance-track record of the gene (:class:`SelfResistanceAnnotation`, policy P6), a property BESIDE the role that changes no role, class,
+    #: reaction class, EC or level. ``null`` in a report written before the card ("not recorded", never inferred) and for a gene the resistance annotators wrote no row for.
+    self_resistance: SelfResistanceAnnotation | None = None
     summary: str
     method: MethodLabel
 
@@ -2385,6 +2637,10 @@ class BgcAnnotationSummary(BaseModel):
     #: T686 (decision 79, T685's ``starship_cargo_bgc`` row): where the BGC lies in its Starship element (:class:`BgcStarshipCargo`), a position that changes no class, tier,
     #: detector or role. ``null``: no row (a genome input is not assessable; a BGC the element does not overlap) or a summary written before the card: never "not cargo".
     starship_cargo: BgcStarshipCargo | None = None
+    #: T694 (policies 1.37.0, decision 79): the BGC's resistance-candidate block (:class:`BgcResistanceCandidates`, policy P6): the genes that pass the two-allele test with their copy counts and boundary
+    #: distance and, where the curated panel matched, the documented target family. A statement about the cluster that sets no role. ``null``: not recorded (a summary written before the card, or
+    #: ``self_resistance`` did not run), never "no candidate".
+    resistance_candidates: BgcResistanceCandidates | None = None
     method: MethodLabel
 
     @model_validator(mode="after")
@@ -2591,6 +2847,16 @@ VIRULENCE_GENE_EXPORT_FIELDS = (
     "fs_effector_candidate",
     "fs_predicted_virulence_role",
 )
+#: The names of a gene's resistance-track record in the GFF3 (``CDS`` line), the GenBank (CDS qualifier) and the final output (T694, policy P6), in this order; the gene table's columns are the same names
+#: without ``fs_`` (``self_resistance_candidate``, ``busco_model``, ``target_family``). ``fs_self_resistance_candidate`` is ``true`` (a candidate: R2), ``false`` (a co-located single-copy gene) or
+#: ``not_assessable`` (the test is undefined for the input: undefined is not negative); a gene with no record writes nothing, never ``false``.
+RESISTANCE_GENE_EXPORT_FIELDS = (
+    "fs_self_resistance_candidate",
+    "fs_busco_model",
+    "fs_target_family",
+)
+#: What ``fs_self_resistance_candidate`` says when the test could not be made for the gene's input.
+SELF_RESISTANCE_NOT_ASSESSABLE = "not_assessable"
 #: The names of a gene's summary in the GFF3 (``CDS`` line) and the GenBank (CDS qualifier), in this order.
 GENE_ANNOTATION_EXPORT_FIELDS = (
     "fs_role",
@@ -2601,6 +2867,7 @@ GENE_ANNOTATION_EXPORT_FIELDS = (
     "fs_ec",
     "fs_ec_support",
     *VIRULENCE_GENE_EXPORT_FIELDS,
+    *RESISTANCE_GENE_EXPORT_FIELDS,
     "fs_method",
 )
 #: What starts the ``Note`` (GFF3) / ``/note`` (GenBank) that carries a gene's template summary.
@@ -2610,6 +2877,11 @@ GENE_ANNOTATION_NOTE_PREFIX = "BGC Annotate: "
 BGC_STARSHIP_EXPORT_FIELDS = ("starship_element", "starship_family", "starship_containment")
 #: The same facts as attributes of a BGC's ``gene_cluster`` line in the annotated GFF3 (the attribute, the column it is read from).
 BGC_STARSHIP_GFF3_FIELDS = tuple((name, name) for name in BGC_STARSHIP_EXPORT_FIELDS)
+#: The columns of a BGC's resistance-candidate block in the BGC table (T694, policy P6): whether the two-allele test could be made (``assessed`` or ``not_assessable``: undefined is not negative; empty =
+#: not recorded), the number of candidate genes and their locus tags (``;``-joined; empty when none). A statement about the cluster that sets no role.
+BGC_RESISTANCE_EXPORT_FIELDS = ("resistance_candidate_state", "resistance_candidate_count", "resistance_candidate_genes")
+#: The same facts as attributes of a BGC's ``gene_cluster`` line in the annotated GFF3.
+BGC_RESISTANCE_GFF3_FIELDS = tuple((name, name) for name in BGC_RESISTANCE_EXPORT_FIELDS)
 #: The columns of a BGC's summary in the BGC table, appended after the consolidated ones: its genes counted per role
 #: and per level (every role and level, ``0`` for none), the two fractions, the tailoring profile, the TF and TC
 #: families, the MIBiG analogue (accession, source, release, one-to-one similarity; T480) and its ``known_cluster`` status, the curated
@@ -2632,6 +2904,7 @@ BGC_ANNOTATION_EXPORT_FIELDS = (
     "annotation_curated_match_known_cluster",
     "annotation_curated_compounds",
     *BGC_STARSHIP_EXPORT_FIELDS,
+    *BGC_RESISTANCE_EXPORT_FIELDS,
     "annotation_method",
 )
 
@@ -2677,6 +2950,7 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
         if support:
             facts["fs_ec_support"] = ",".join(support)
     facts.update(virulence_export_facts(annotation))
+    facts.update(self_resistance_export_facts(annotation))
     facts["fs_method"] = annotation.method
     return facts
 
@@ -2700,6 +2974,26 @@ def virulence_export_facts(annotation: GeneAnnotation | None) -> dict[str, str]:
         facts["fs_effector_candidate"] = str(block.effector_candidate).lower()
     if block.predicted_virulence_role:
         facts["fs_predicted_virulence_role"] = block.predicted_virulence_role
+    return facts
+
+
+def self_resistance_export_facts(annotation: GeneAnnotation | None) -> dict[str, str]:
+    """A gene's resistance-track record as the export values of :data:`RESISTANCE_GENE_EXPORT_FIELDS` (T694, policy P6), in their order.
+
+    Exactly the report's values and only the ones it holds: ``{}`` for a gene with no summary and for a summary written before the card (``self_resistance`` ``null``: "not recorded" writes nothing).
+    ``fs_self_resistance_candidate`` is ``true`` / ``false`` for a gene with an R2 row and :data:`SELF_RESISTANCE_NOT_ASSESSABLE` when the test is undefined for the input (never ``false`` for it)."""
+    block = None if annotation is None else annotation.self_resistance
+    if block is None:
+        return {}
+    facts: dict[str, str] = {}
+    if block.candidate is not None:
+        facts["fs_self_resistance_candidate"] = str(block.candidate).lower()
+    elif block.not_assessable_reason is not None:
+        facts["fs_self_resistance_candidate"] = SELF_RESISTANCE_NOT_ASSESSABLE
+    if block.busco_model:
+        facts["fs_busco_model"] = block.busco_model
+    if block.target_family:
+        facts["fs_target_family"] = block.target_family
     return facts
 
 
@@ -2803,6 +3097,13 @@ def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[st
         if cargo.family:
             facts["starship_family"] = cargo.family
         facts["starship_containment"] = cargo.containment
+    # T694: the BGC's resistance-candidate block (a statement about the cluster, no role): whether the test could be made, how many candidates and which genes; empty for a BGC with no block
+    resistance = summary.resistance_candidates
+    if resistance is not None:
+        facts["resistance_candidate_state"] = resistance.status
+        if resistance.status == "assessed":
+            facts["resistance_candidate_count"] = str(resistance.candidate_count)
+            facts["resistance_candidate_genes"] = ";".join(candidate.locus_tag for candidate in resistance.candidates)
     facts["annotation_method"] = summary.method
     return facts
 

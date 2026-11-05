@@ -13,7 +13,7 @@ more. The web asks for the rows of the one BGC it shows, when it shows them, thr
   as ``{"sample", "bgc_id", "count", "gene_rows": {locus tag: {evidence id: row}}, "tables"}`` (``BgcGeneEvidenceRows``).
   A gene's rows are the ones its summary cites (``evidence_ids``: the rows behind every value, its flags and conflicts
   included, spec section 2.2, then the ``predicted_product_evidence_ids`` that ``evidence_ids`` does not hold, T509, then the
-  ``virulence.evidence_ids`` of the virulence axis, T686: the rows of a PHI-base hit, a family, a classifier call or a Starship cargo position, which decide no value of the gene) that the
+  ``virulence.evidence_ids`` of the virulence axis, T686: the rows of a PHI-base hit, a family, a classifier call or a Starship cargo position, which decide no value of the gene, then the ``self_resistance.evidence_ids`` of the resistance track, T694: a candidate, a co-location or a bacterial AMR profile hit, which decide no value of the gene) that the
   tables hold for the gene, in the summary's order, each validated as the contract
   declares it. The annotators' other rows of the gene
   stay in the tables: the page shows the rows a value rests on, so serving the rest was 94 % of the bytes of the largest BGC
@@ -278,7 +278,17 @@ def gene_evidence_rows(sample_dir: Path, bgc_id: str) -> dict[str, Any]:
             # ``evidence_ids`` (294 of the 745 genes with a predicted name on Af293 cite a row outside it)
             # and the rows behind the virulence axis (T686, P19): a PHI-base hit, a family, a classifier call or a Starship cargo row decides no value of the gene (it is in
             # ``never_informs_level``), so it is in no ``evidence_ids`` either; the block cites its rows itself
-            ids = list(dict.fromkeys([*gene.evidence_ids, *gene.predicted_product_evidence_ids, *(gene.virulence.evidence_ids if gene.virulence is not None else ())]))
+            # and the rows behind the resistance track (T694, P6): an R2 row (a candidate or a co-location) or an R1 bacterial AMR profile hit is in never_informs_level too, so no gene cites it either
+            ids = list(
+                dict.fromkeys(
+                    [
+                        *gene.evidence_ids,
+                        *gene.predicted_product_evidence_ids,
+                        *(gene.virulence.evidence_ids if gene.virulence is not None else ()),
+                        *(gene.self_resistance.evidence_ids if gene.self_resistance is not None else ()),
+                    ]
+                )
+            )
             if ids:
                 cited[tag] = ids
     found: dict[tuple[str, str], AnnotationEvidence] = {}

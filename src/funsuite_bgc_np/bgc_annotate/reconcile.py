@@ -108,6 +108,7 @@ from . import naming
 from . import product_names as pn
 from . import tcdb_transport as tcdb_tr
 from . import reference_class as refclass
+from . import resistance_block as rb
 from . import virulence_axis as vax
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
@@ -403,6 +404,8 @@ class Resources:
     reference_names: refclass.NameTable = field(default_factory=refclass.empty_table)
     #: P19, the virulence axis (card T686, decision 79): the rule as data, the release gate of T688 and the classifier constants it will write.
     virulence: vax.VirulenceRule | None = None
+    #: P6's resistance-candidate block (card T694, decisions 79 and 80): the rule as data and the guarantee that no row of the resistance track can give a role, checked at load.
+    resistance: rb.ResistanceRule | None = None
 
     #: How the run's input words a starfish YR call (T634): ``candidate captain`` for a whole genome, ``captain`` for a Starship sequence
     #: (:meth:`for_input`); the one place the reconciliation's sentences take that word from (``captain_words.captain_words`` decides which).
@@ -865,6 +868,25 @@ def parse_resources(
     except vax.VirulenceRuleError as exc:
         raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
     try:
+        resistance = rb.parse_rule(
+            policies["policies"]["P6"],
+            feature_types=vocab.feature_types,
+            annotators=vocab.annotators,
+            roles=vocab.roles,
+            never_informs_level=(policies.get("never_informs_level") or {}).get("feature_types") or (),
+            caps=policies.get("caps") or (),
+            class_feature_types=_class_feature_types(classes),
+            reference_feature_type=policies["policies"]["P1"]["feature_type"],
+        )
+    except rb.ResistanceRuleError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
+    # decision 80 (T694): antiSMASH's generic rows for a Resfams hit count at E5 like the bacterial_amr_model_hit row; an edit that takes the cap away fails here, loudly
+    for probe in _RESFAMS_GENERIC_ROWS:
+        _require(
+            _apply_caps("E3", probe, _CapsOnly(policies))[0] == "E5",
+            f"{POLICIES_FILE}: caps no longer hold antiSMASH's generic row of a Resfams hit ({probe.feature_type} {probe.feature_id}) at E5 (decision 80, T694)",
+        )
+    try:
         product_policy = pn.parse_policy(policies["policies"]["P18"], vocab, TOOL_DEFAULTS["bgc_annotate"])
         product_rules = pn.parse_rules(product_name_files)
         product_rules.check_classes((entry.id for entry in classes), product_policy.scaffold_classes)
@@ -967,6 +989,7 @@ def parse_resources(
         ec_defining=ec_defining,
         reference_names=reference_names,
         virulence=virulence,
+        resistance=resistance,
     )
 
 
@@ -1128,12 +1151,46 @@ def _apply_caps(level: str, row: Row, res: Resources) -> tuple[str, list[str]]:
             continue
         if cap.get("feature_id_prefixes") and not row.feature_id.startswith(tuple(cap["feature_id_prefixes"])):
             continue
+        if cap.get("feature_ids") and row.feature_id not in set(cap["feature_ids"]):  # T694: an exact id (antiSMASH's gene kind `resistance`), not a prefix
+            continue
         if not _qualifier_matches(row, cap.get("qualifier")):
             continue
         if _rank(cap["max"]) > _rank(level):
             level = cap["max"]
             capped.append(str(cap["policy"]))
     return level, capped
+
+
+@dataclass(frozen=True)
+class _CapsOnly:
+    """The one thing :func:`_apply_caps` reads of the resources, for a check made while the resources are still being loaded."""
+
+    policies: Mapping[str, Any]
+
+
+#: antiSMASH's generic rows for a Resfams hit as ``antismash_harvest`` writes them (T690): the gene function of the ``resist`` tool and the gene kind ``resistance``. Decision 80 (T694) holds both
+#: at E5 like the ``bacterial_amr_model_hit`` row; :func:`parse_resources` probes the caps with these two rows.
+_RESFAMS_GENERIC_ROWS: tuple[Row, ...] = (
+    Row(
+        evidence_id="probe-gene-function", annotator="antismash_harvest", tool="antiSMASH", feature_type="antismash_gene_function", feature_id="resistance", feature_label=None,
+        evidence_class="imported_tool_output", level_hint="E4", qualifiers={"genefunctions_tool": "resist", "function": "resistance"},
+    ),
+    Row(
+        evidence_id="probe-gene-kind", annotator="antismash_harvest", tool="antiSMASH", feature_type="antismash_gene_kind", feature_id="resistance", feature_label=None,
+        evidence_class="imported_tool_output", level_hint="E4",
+    ),
+)
+
+
+def _class_feature_types(classes: Iterable[ProteinClass]) -> frozenset[str]:
+    """Every evidence feature type a class of the class map names through a ``feature`` identifier (P6 asks that none of the resistance track's is among them)."""
+    found: set[str] = set()
+    for entry in classes:
+        for matcher in (entry.any, *entry.all, *([entry.none] if entry.none is not None else [])):
+            found.update(match.type for match in matcher.features)
+        if entry.subclass_from:
+            found.add(entry.subclass_from)
+    return frozenset(found)
 
 
 def row_level(row: Row, res: Resources, values: Mapping[str, Any]) -> tuple[str, list[str]]:
@@ -3403,6 +3460,10 @@ def reconcile(
     kos = res.kos
     axis_rule = res.virulence  # P19 (T686): the virulence axis, a property beside the role that this function never lets touch role, class, reaction class, EC or level
     axis_decisions: dict[str, vax.AxisDecision] = {}
+    # P6 (T694): the resistance track's rows are recorded beside the role in the gene's and the BGC's blocks; nothing below lets them touch a role, class, reaction class, EC or level
+    resistance_rule = res.resistance
+    resistance_state = rb.run_state(resistance_rule, tool_runs) if resistance_rule is not None else None
+    resistance_facts: dict[str, rb.GeneFacts] = {}
 
     def axis_cap(row: Any, level: str) -> str:
         return _apply_caps(level, row, res)[0]
@@ -3563,6 +3624,11 @@ def reconcile(
         )
         if axis is not None:
             axis_decisions[gene.locus_tag] = axis
+        resistance_block = None
+        if resistance_rule is not None:
+            facts = rb.gene_facts(resistance_rule, call.rows, gene.locus_tag)
+            resistance_facts[gene.locus_tag] = facts
+            resistance_block = rb.gene_block(resistance_rule, facts, locus_tag=gene.locus_tag, in_bgc=bool(gene.bgc_ids), state=resistance_state)
         summary = GeneAnnotation(
             locus_tag=gene.locus_tag,
             protein_id=gene.protein_id,
@@ -3593,6 +3659,7 @@ def reconcile(
             evidence_ids=sorted(evidence_ids),
             tools_run=tools_run,
             virulence=axis.block if axis is not None else None,
+            self_resistance=resistance_block,  # T694 (P6): a property beside the role; the summary text below is the function's, unchanged
             # T686: the conjunction of T685 (a cargo row and a virulence claim) is the one sentence the axis adds to the gene's summary; every other gene's summary is what it was
             summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words)
             + (f" {axis.starship_sentence}" if axis is not None and axis.starship_sentence else ""),
@@ -3701,6 +3768,8 @@ def reconcile(
                 curated_match_lookup=curated_lookup,
                 curated_match=curated_match,
                 starship_cargo=vax.bgc_cargo(context.values()),  # T686: T685's position of the BGC in its Starship element, copied; it changes no class, tier, detector or role
+                # T694 (P6): the BGC's resistance-candidate block, copied from the rows of the resistance track; it changes no class, tier, detector, role or level
+                resistance_candidates=rb.bgc_block(resistance_rule, bgc.bgc_id, tags, resistance_facts, resistance_state) if resistance_rule is not None else None,
                 method=ANNOTATION_RECONCILE_METHOD,
             )
         )
@@ -3710,6 +3779,16 @@ def reconcile(
     )
     if axis_rule is not None:
         summary["virulence"] = vax.run_summary(axis_rule, gene_summaries, bgc_summaries, axis_decisions, tool_runs, host_context)
+    if resistance_rule is not None:
+        summary["resistance"] = rb.run_summary(
+            resistance_rule,
+            resistance_state,
+            tool_runs,
+            gene_summaries,
+            bgc_summaries,
+            (res.policies.get("never_informs_level") or {}).get("feature_types") or (),
+            res.policies.get("caps") or (),
+        )
     keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
     with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
     return ReconcileResult(gene_summaries, bgc_summaries, version, summary, len(keys), len(with_evidence - {None}))

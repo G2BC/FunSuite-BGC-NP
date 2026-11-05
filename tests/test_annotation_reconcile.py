@@ -2938,7 +2938,10 @@ class TestP8DbcanCandidate:
         """Each mutant of reconcile.py changes at least one decision the tests above pin."""
         module = mutant_reconcile(monkeypatch, *self.MUTANTS[mutant])
         assert all(scenario(None) == expected for scenario, expected in self.SCENARIOS.values())  # the package passes them all
-        changed = [name for name, (scenario, expected) in self.SCENARIOS.items() if scenario(module) != expected]
+        try:
+            changed = [name for name, (scenario, expected) in self.SCENARIOS.items() if scenario(module) != expected]
+        except ValueError as refused:  # T694: a mutant of the caps is also refused when the resources load (decision 80's probe of the Resfams rows), which catches it before any decision
+            changed = [str(refused)]
         assert changed, f"the mutant {mutant!r} changed no decision"
 
 
@@ -3667,10 +3670,26 @@ class TestP15Bacterial:
         assert gene_of(run([tta])).level == "E5"
         smcog = ev("antismash_harvest", "antismash_smcog", "SMCOG1001", level_hint="E3")
         consensus = ev("antismash_harvest", "antismash_nrps_pks_domain", "consensus:Ala", level_hint="E3")
-        resist = ev("antismash_harvest", "antismash_gene_function", "ABC_efflux", level_hint="E3", qualifiers={"genefunctions_tool": "resist"})
-        for row in (smcog, consensus, resist):
+        for row in (smcog, consensus):
             gene = gene_of(run([row]))
             assert (gene.role, gene.level) == ("unknown_conserved", "E4"), row.feature_type
+
+    def test_antismash_generic_rows_for_a_resfams_hit_count_at_e5_and_the_other_function_rows_stay_at_e4(self):
+        """Decision 80 (T694): the `resist` gene function and the gene kind `resistance` are R1, a resemblance to a bacterial determinant: E5, they inform no level (the `extras` rows keep P15's E4)."""
+        resist = ev("antismash_harvest", "antismash_gene_function", "ABC_efflux", level_hint="E3", qualifiers={"genefunctions_tool": "resist"})
+        kind = ev("antismash_harvest", "antismash_gene_kind", "resistance", level_hint="E4")
+        extras = ev("antismash_harvest", "antismash_gene_function", "something", level_hint="E3", qualifiers={"genefunctions_tool": "extras"})
+        other_kind = ev("antismash_harvest", "antismash_gene_kind", "transport", level_hint="E4")
+        for row in (resist, kind):
+            gene = gene_of(run([row]))
+            assert (gene.role, gene.level) == ("unknown", "E5"), row.feature_type
+        for row in (extras, other_kind):
+            gene = gene_of(run([row]))
+            assert gene.level == "E4", row.feature_type
+        # the cap only lowers: a gene with other evidence at E3 keeps it, and the row is no support item beside it
+        with_family = gene_of(run([resist, kind, pfam("PF00891")]))
+        assert with_family.level == "E3"
+        assert gene_of(run([pfam("PF00891")])).level == "E3"
 
 
 class TestP16E1Gate:
