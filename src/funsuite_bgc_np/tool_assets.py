@@ -23,7 +23,7 @@ The two bases (board decision 23, T131: both stay, and this is the rule that tel
   BGC Annotate's characterized references (``refhits``, T270), its KOfam profiles (``kofamscan``, T492), its dbCAN databases (``dbcan``, T272), the CUPP release of
   its opt-in ``cupp`` annotator (``cupp``, T339: the binaries and library of a Zenodo archive), the HIT-EC checkpoint and code (``hitec``, T471: a
   release asset and four files of a tag archive), its MEROPS database
-  (``merops``, T273), its TCDB database (``tcdb``, T274), the PHI-base 4.19 pathogen-host interaction database (``phibase``, T678), the NCBI Taxonomy index (``taxdump``, T458), the ExPASy ENZYME nomenclature (``enzyme``, T489), the Gene Ontology (``go``, T483), the BUSCO odb12.2 lineage datasets of the resistance submodule (``busco_lineages``, T691), the curated BGC reference tables (``curated_bgc``, T596), and the CASSIS, SMIPS and starfish
+  (``merops``, T273), its TCDB database (``tcdb``, T274), the PHI-base 4.19 pathogen-host interaction database (``phibase``, T678), the NCBI Taxonomy index (``taxdump``, T458), the ExPASy ENZYME nomenclature (``enzyme``, T489), the Gene Ontology (``go``, T483), the eight BUSCO odb12.2 lineage datasets of the resistance submodule, lean (``busco_lineages``, T691, T701), the curated BGC reference tables (``curated_bgc``, T596), and the CASSIS, SMIPS and starfish
   clones).
 * :data:`HOME`, ``~/.funsuite/``: what belongs to the user and is not tied to a checkout, that is
   per-user assets and caches (the ICS BGC assets, starfish's profile HMMs copied from its clone,

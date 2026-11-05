@@ -119,7 +119,8 @@ containers:
 # tool and downloads nothing, has no switch, and writes the plant-track families only under `bgc_annotate.host_context` plant or both), `self_resistance` (T692, board decision 79, the resistance submodule's R2: the
 # two-allele duplicated-core-gene test; HMMER 3.4 through pyhmmer searches the WHOLE proteome of the consolidated GenBank with the profiles and the score cutoffs of the BUSCO odb12.2 dataset of the sample's
 # lineage, and a gene of a BGC with a further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); it flags
-# the cluster and never sets a role; a Step 0 single sequence is `not_assessable`; it needs no BGC Mining tool, the datasets `funsuite setup --tools busco_lineages` installs and the NCBI taxonomy;
+# the cluster and never sets a role; a Step 0 single sequence is `not_assessable` and needs neither the datasets nor the taxonomy installed (T701); a genome needs no BGC Mining tool, the eight datasets
+# `funsuite setup --tools busco_lineages` installs (the kingdom Fungi, Ascomycota, Basidiomycota, four Pezizomycotina classes and Agaricales; the most specific one on the sample's lineage is used) and the NCBI taxonomy;
 # it has no switch: name the annotators here to leave it out) and card T279 adds reconciliation. The opt-in `cupp` (T339:
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
 # numbers of each annotation it marks significant) is not listed: `bgc_annotate.cupp.enabled` below adds it

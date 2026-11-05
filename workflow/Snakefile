@@ -254,10 +254,16 @@ onstart:
     # image in the container engine `funsuite setup` pulled them with, which must answer: a stopped
     # Docker Desktop is named here, before any job, the licensed configuration and Nextflow) and `smips`
     # are gated here.
+    from funsuite_bgc_np.captain_words import STEP_0_INPUT
     from funsuite_bgc_np.setup_tools import required_tools_for_step
 
+    # The input's kind decides what is verified (T701, decision 80): `gene_prediction.enabled` decides it for the whole run (the Snakemake DAG never mixes a
+    # Step 0 sequence and a genome), the same kind `funsuite consolidate --from-gene-prediction` writes into the report that `funsuite bgc-annotate` reads. An
+    # annotator that reads no asset for a single Gene Prediction sequence (the two-allele test: BUSCO) leaves it out, as the command and the web job do.
     bgc_annotate_gate = required_tools_for_step(
-        "bgc_annotate", annotators=list(BGC_ANNOTATE_TOOLS)
+        "bgc_annotate",
+        annotators=list(BGC_ANNOTATE_TOOLS),
+        input_from_step=STEP_0_INPUT if GENE_PREDICTION_ENABLED else None,
     )
     # The Step 0 gate (T552, opt-in): the predictors of `gene_prediction.strategy`, read by the same function the command asks
     # (`required_tools_for_step("gene_prediction", strategy=...)`), only when `gene_prediction.enabled` is true. Each predictor

@@ -2739,8 +2739,24 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
             "funsuite_bgc_np.bgc_annotate.annotator.annotator_tools", return_value=["diamond"]
         ) as tools_of:
             seen = _gate({"tools": _no_bgc_mining(bgc_annotate=["reference_homology"])})
-        tools_of.assert_called_once_with(["reference_homology"])
+        tools_of.assert_called_once_with(["reference_homology"], None)  # the input kind (T701): a genome
         self.assertEqual(seen["tools"]["bgc_annotate"], ["diamond"])
+
+    def test_the_gate_leaves_busco_out_of_a_step_0_run_and_keeps_it_for_a_genome(self):
+        """T701 (decision 80): `gene_prediction.enabled` decides the input kind of the whole run, which Snakemake cannot read from a report at `onstart`."""
+        listed = _no_bgc_mining(bgc_annotate=["self_resistance", "reference_homology"])
+        genome = _gate({"tools": listed})["tools"]["bgc_annotate"]
+        self.assertIn("busco_lineages", genome)
+        with mock.patch("funsuite_bgc_np.starfish.verify_starfish_dependencies"):  # Step 0 verifies starfish's db/ files in the same block
+            step_0 = _gate({"tools": listed, "gene_prediction": {"enabled": True}})["tools"]["bgc_annotate"]
+        self.assertNotIn("busco_lineages", step_0)
+        self.assertEqual([tool for tool in genome if tool != "busco_lineages"], step_0)
+        self.assertIn("taxdump", step_0)  # reference_homology reads the taxonomy
+        with mock.patch("funsuite_bgc_np.bgc_annotate.annotator.annotator_tools", return_value=[]) as tools_of, mock.patch(
+            "funsuite_bgc_np.starfish.verify_starfish_dependencies"
+        ):
+            _gate({"tools": listed, "gene_prediction": {"enabled": True}})
+        tools_of.assert_called_once_with(["self_resistance", "reference_homology"], "gene_prediction")
 
 
 class TestOnstartAntismashProfile(unittest.TestCase):

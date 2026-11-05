@@ -482,11 +482,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_GO_DIR); funsuite_bgc_np.go_ontology reads it. No environment and no helper: the standard library reads it. The
     # annotators that carry GO terms (eggnog_mapper, interproscan_ingest) require it.
     SetupStep("go"),
-    # The BUSCO odb12.2 lineage datasets of the resistance submodule's duplicated-core-gene criterion (T691; the annotator is T692): the class-level datasets of
-    # FunSuite's declared scope (Eurotiomycetes, Sordariomycetes, Dothideomycetes, Leotiomycetes) and Ascomycota (the fallback), each pinned by the dated version
-    # and md5 of the BUSCO data server's file_versions.tsv and by its size and sha256 (4.2 GB downloaded, 8.8 GB unpacked), installed byte for byte (CC BY-ND 4.0)
-    # in third_party/busco_lineages (FUNSUITE_BUSCO_LINEAGES_DIR). No environment and no helper: the profiles are HMMER 3.4 files that pyhmmer, already in the
-    # root environment, reads in process.
+    # The BUSCO odb12.2 lineage datasets of the resistance submodule's duplicated-core-gene criterion (T691; the annotator is T692; decision 80, T701): eight datasets, the
+    # kingdom Fungi (the fallback), the phyla Ascomycota and Basidiomycota, the four Pezizomycotina classes of FunSuite's declared scope (Eurotiomycetes, Sordariomycetes,
+    # Dothideomycetes, Leotiomycetes) and the order Agaricales, each pinned by the dated version and md5 of the BUSCO data server's file_versions.tsv and by its size and
+    # sha256 (6.06 GB downloaded, each archive checked whole). Only the members the package reads are kept on disk, unchanged (CC BY-ND 4.0), in third_party/busco_lineages
+    # (FUNSUITE_BUSCO_LINEAGES_DIR). No environment and no helper: the profiles are HMMER 3.4 files that pyhmmer, already in the root environment, reads in process.
     SetupStep("busco_lineages"),
     # The curated BGC reference tables of the curated-retrieval pack (T596, board decision 68; lane Curated): MIBiG 5.0rc1's entries with everything MIBiG
     # curated (compounds, loci and their evidence, modules, gene functions; retired entries with their reasons, never donors), the FunBGCs entries with
@@ -662,6 +662,7 @@ def required_tools_for_step(
     strategy: str | None = None,
     host_models: bool = False,
     starfish: bool = True,
+    input_from_step: str | None = None,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -685,7 +686,10 @@ def required_tools_for_step(
     MIBiG 5.0rc1 content manifest the MIBiG database was built against and the sha256 of the NCBI Taxonomy archive its
     fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``) and, since T437, a tool of the
     step too: ``reference_homology`` reads the installed taxonomy index at run time (the taxon relation of each hit), so the pre-flight verifies
-    it (``refhits``, ``enzyme``, ``taxdump``).
+    it (``refhits``, ``enzyme``, ``taxdump``). ``input_from_step`` (T701, decision 80) is where BGC Mining's input came from: ``gene_prediction`` for a Gene
+    Prediction (Step 0) single-sequence input, ``None`` for a genome. The one function every path asks (the CLI from the consolidated report's
+    ``metadata.input_from_step``, the web job from its Gene Prediction request, the Snakemake gate from ``gene_prediction.enabled``, which decides the input
+    kind of the whole run): an annotator that reads no asset for a Step 0 input leaves its tools out (``self_resistance``: ``busco_lineages`` and ``taxdump``).
     """
     if step == GENE_PREDICTION:
         # Opt-in Step 0 (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
@@ -697,7 +701,7 @@ def required_tools_for_step(
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
 
-        return annotator_tools(annotators)
+        return annotator_tools(annotators, input_from_step)
     if step == CHEMICAL_STRUCTURE:
         # PARAS / PARASECT (T243) when the run asks for it, which is the default since T453 (callers pass `paras=False` for
         # `--no-paras`, `chemical_structure.paras.enabled: false`, the launcher's box unticked): an A-domain predictor, under any engine.
@@ -1725,9 +1729,9 @@ def check_tool_health(
         return check_go_health()
 
     elif name == "busco_lineages":
-        # The BUSCO odb12.2 lineage datasets (T691): pyhmmer at HMMER 3.4's version, the manifest written by this package's builder for the pinned
-        # datasets and each dataset's tree (file count, bytes, names and sizes, dataset.cfg); nothing runs and nothing is downloaded. funsuite setup
-        # and --check-only add the sha256 of every file (DEEP_SHA256_CHECKS).
+        # The BUSCO odb12.2 lineage datasets (T691, T701): pyhmmer at HMMER 3.4's version, the manifest written by this package's builder for the pinned
+        # datasets and each dataset's kept files (count, bytes, names and sizes, dataset.cfg); nothing runs and nothing is downloaded. funsuite setup
+        # and --check-only add the sha256 of every kept file (DEEP_SHA256_CHECKS).
         from .busco_lineages import check_busco_lineages_health
 
         return check_busco_lineages_health()
