@@ -334,7 +334,7 @@ def test_the_setup_steps_are_licensed_and_need_no_rule_env() -> None:
     # its only helper is the runtime InterProScan's SignalP processes use WITHOUT containers (T656; created only for a native install)
     assert signalp.env is None and signalp.helpers == ("interproscan_signalp",) and signalp.rule_envs == ()
     assert deeploc.env is None and deeploc.helpers == ("deeploc2",) and deeploc.rule_envs == ()
-    assert not any(step.licensed for step in setup_plan() if step.tool not in ("signalp6", "phobius", "deeploc2"))
+    assert not any(step.licensed for step in setup_plan() if step.tool not in ("signalp6", "phobius", "deeploc2", "targetp"))
 
 
 @pytest.fixture

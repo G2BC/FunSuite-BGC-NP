@@ -225,6 +225,30 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   annotators against it and records the release in each row (go_release). Cite the release date
   wherever the checked GO terms are published.
 
+- The BUSCO odb12.2 lineage datasets (T691, the resistance submodule's duplicated-core-gene criterion;
+  https://busco.ezlab.org/, data server https://busco-data.ezlab.org/v6/data/; Tegenfeldt F, Kuznetsov D,
+  Manni M, Berkeley M, Zdobnov EM, Kriventseva EV. OrthoDB and BUSCO update: annotation of orthologs with
+  wider sampling of genomes. Nucleic Acids Research 53(D1):D516-D522 (2025), DOI 10.1093/nar/gkae987;
+  Manni M, Berkeley MR, Seppey M, Simao FA, Zdobnov EM. BUSCO update: novel and streamlined workflows along
+  with broader and deeper phylogenetic coverage for scoring of eukaryotic, prokaryotic, and viral genomes.
+  Molecular Biology and Evolution 38(10):4647-4654 (2021), DOI 10.1093/molbev/msab199): the datasets are
+  licensed under the Creative Commons Attribution-NoDerivatives 4.0 International License (CC BY-ND 4.0,
+  https://creativecommons.org/licenses/by-nd/4.0/; the data server's LICENSE file, busco.ezlab.org and the
+  AWS Open Data registry entry registry.opendata.aws/busco-data, all read 2026-11-04), and the registry asks
+  that "any use of these datasets for analyses in a publication or product must include the citation of the
+  corresponding paper". The software is a separate MIT-licensed work and FunSuite does not use it.
+  `funsuite setup --tools busco_lineages` downloads eight datasets (Fungi, Ascomycota, Basidiomycota,
+  Eurotiomycetes, Sordariomycetes, Dothideomycetes, Leotiomycetes and Agaricales, the version 2026-05-13 of
+  each, pinned by the md5 of the server's file_versions.tsv and by size and sha256, 6.06 GB) into
+  third_party/busco_lineages, checks each archive whole and keeps on the user's disk only the members the
+  package reads (the profiles, the cutoff files, dataset.cfg and the OrthoDB links file; 5.5 GB), each written
+  as the archive holds it: because the licence forbids distributing a modified copy, FunSuite never edits,
+  recombines, repackages or ships them (the package carries the pins only, src/funsuite_bgc_np/resources/busco/;
+  tests use synthetic datasets). Their HMMER3 profiles are read in process by pyhmmer (Larralde M, Zeller G.
+  PyHMMER: a Python library binding to HMMER for efficient sequence analysis. Bioinformatics 39(5):btad214
+  (2023), DOI 10.1093/bioinformatics/btad214), whose bundled HMMER 3.4 is BSD-3-Clause. A BUSCO marker is a
+  conserved single-copy gene, a proxy for essentiality and not essentiality.
+
 - Pfam (https://www.ebi.ac.uk/interpro/; Paysan-Lafosse T et al., "InterPro in 2025: Pfam, the protein
   families database", Nucleic Acids Research 2025, DOI 10.1093/nar/gkae1011). Pfam 38.2 is made available
   under the CC0 1.0 licence ("a 'no copyright' license", relnotes.txt of the release, section 12, read
@@ -278,6 +302,11 @@ licences. FunSuite's licence does not change any of these terms.
   file) is an InterProScan member FunSuite runs only from a user's own copy, installed the same way
   (`funsuite setup --tools phobius,interproscan --licensed-package phobius=<dir>`, card T306): it
   contains nothing of it. See docs/third_party_licenses.md, sections 3.4.1 and 3.8.
+- TargetP 2.0 (DTU Health Tech; Almagro Armenteros et al., Life Sci. Alliance 2019, doi:10.26508/lsa.201900429) is a DTU program under the same academic
+  licence as SignalP 6 (personal and internal research use at one site; not to be given to third parties or modified): BGC Annotate's `localization`
+  runs the user's own copy of the Linux build, installed by `funsuite setup --licensed targetp --licensed-package targetp=<dir>` (card T681), as its own process, natively
+  on Linux and, on macOS, mounted read-only into a container of the public image ubuntu:22.04 (card T706: never copied into an image); FunSuite
+  contains nothing of it. See docs/third_party_licenses.md, section 3.8.
 - The other InterProScan 6.0.3.0 members (T255): InterPro, Pfam, PRINTS and SFLD data are CC0 1.0
   and CATH's CC BY 4.0; the member tools in its images are GPL-2.0 (pftools, idrpred), GPL-3.0
   (cath-tools, TreeGrafter) or BSD (HMMER) (TMbed, Apache-2.0, is not installed or run since card
@@ -367,6 +396,38 @@ licences. FunSuite's licence does not change any of these terms.
   false` or a web job's JSON boolean `contp: false` leave it out. Flagged for the AGPL-3.0 public-release
   review (board decision 13, still open). ESM-2 650M (MIT, facebookresearch/esm) is the language model
   its embedding comes from.
+- EffectorP 3.0, the apoplastic and cytoplasmic effector classifier for fungi and oomycetes
+  (T682; https://github.com/JanaSperschneider/EffectorP-3.0, commit 157a99d54c9ee02101c6b7a4ed5fb55d69193f18;
+  Sperschneider and Dodds, Molecular Plant-Microbe Interactions 35:146-156, 2022, DOI 10.1094/MPMI-08-21-0201-R) and
+  WEKA 3.8.4, which it starts, run by `funsuite setup --tools effectorp` and BGC Annotate's
+  `effector_predict` annotator as separate processes: EffectorP is licensed by CSIRO "on the terms of the GNU General
+  Public License version 3" with the additional warranty and liability terms of its LICENCE.txt ("CSIRO Open Source
+  Software License Agreement (GPLv3)"; the file headers add "or (at your option) any later version"), WEKA under the
+  GNU GPL. Both are downloaded at setup into third_party/effectorp, with their licence files, and never
+  redistributed with FunSuite. EffectorP was trained on plant-pathogen effectors; its output is a prediction
+  capped at E4 and never a role.
+
+- FunVFPred, the random-forest virulence-factor classifier for fungal proteins
+  (T683; https://github.com/ekjotkaurm/FunVFPred, commit 1909ded170096a599b9edcbcb90853fbbb0f5e5a, MIT, Copyright (c) 2024 ekjotkaurm;
+  Kaur and Acharya, iScience 29(9):117217, 2026, DOI 10.1016/j.isci.2026.117217), run by `funsuite setup --tools funvfpred`
+  and BGC Annotate's `funvfpred` annotator through FunSuite's own driver in the helper environment `funsuite-funvfpred`.
+  Since T715 (board decision 81) a run answers with a random forest that FunSuite RETRAINS at setup (scikit-learn, BSD-3-Clause) from
+  the MIT-licensed feature matrix, the authors' split and the training script of that repository (FILES/merged_AAC_DDE_UNIREP.csv.gz,
+  FILES/{train,test,validation}_AAC.csv.gz and Classifier/RF_AAC_DDE_UNIREP.py, DATA/input.fasta and DATA/labels.csv, 15.5 MB, pinned by
+  size and sha256 and downloaded at setup): FunSuite's own artefact, labelled funsuite-heuristic:funvfpred-retrain, MIT like the files
+  it was built from, built on each host and never redistributed. The authors publish their trained random forest `rf_model.joblib` only
+  in their separate FunVFPred-GUI repository
+  (https://github.com/ekjotkaurm/FunVFPred-GUI, commit c3baf5d739553ba7089ce8e769816482dd20cb8c), which states no licence; it is kept
+  installed for comparison (setup records how the two forests agree on the proteins held out of training; `funsuite funvfpred --model
+  authors` answers with it) and no run uses it by default. The
+  UniRep `babbler-1900` weights it needs are the files that TAPE (tape-proteins 0.5, https://github.com/songlab-cal/tape,
+  BSD-3-Clause, Rao et al., NeurIPS 2019) serves from s3.amazonaws.com/songlabdata, with no licence file of their own
+  (the original UniRep repository, churchlab/UniRep, declares none; Alley et al., Nature Methods 16:1315-1322, 2019). All are
+  downloaded at setup into third_party/funvfpred, pinned by size and sha256, after a printed notice, and never redistributed with
+  FunSuite. Flagged for the AGPL-3.0 public-release review (board decision 13, still open). FunVFPred was trained on Candida
+  virulence factors and evaluated outside that genus on one species; its output is a prediction at E5 until it is measured on
+  the Pezizomycotina, and never a role.
+
 - HIT-EC 2.0.0, the hierarchical interpretable transformer for Enzyme Commission number prediction
   (T471; https://github.com/datax-lab/HIT-EC, tag v2.0.0 = c4779b6cbd88b90c92f1c4aeaafeee5c16d95645;
   Dumontet et al., Nature Communications 17:1146, 2026, DOI 10.1038/s41467-026-68727-3), run by
@@ -523,6 +584,20 @@ licences. FunSuite's licence does not change any of these terms.
   tests/fixtures/annotation/tcdb/ holds 91 records of the FASTA and 149 lines of the three tables,
   unchanged, reused under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) with this
   attribution; flagged for the AGPL-3.0 public-release review (board decision 13).
+
+- PHI-base, the pathogen-host interaction database (T678; https://www.phi-base.org/; Urban, M., Cuzick, A.,
+  Seager, J., et al., Nucleic Acids Research 2025, 53(D1): D826-D838, DOI 10.1093/nar/gkae1084; earlier
+  descriptions DOI 10.1093/nar/gkz904 and DOI 10.1093/nar/gkab1037), whose release 4.19 data
+  `funsuite setup --tools phibase` downloads and builds into third_party/phibase: the release file
+  phi-base_v4-19_2026-02-27.csv, PHI-base's protein FASTA phi-base_current.fas and the repository's LICENSE, at
+  commit d1170ed3e2ba59237fc797a3dd506c72b85809a8 (tag PHIbase_release_v4.19) of
+  https://github.com/PHI-base/data, whose LICENSE is the Creative Commons Attribution 4.0 International licence
+  (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; GitHub's licence field says CC-BY-4.0 too; read
+  2026-11-04). The setup also reads protein sequences from UniProt (CC BY 4.0). The built databases and
+  `phibase.refs.tsv` are changed (restructured) copies of that data: the interactions are regrouped by protein,
+  and a pathogen group and a host kingdom and class from the NCBI Taxonomy are added to each. tests/fixtures/phibase/
+  holds 23 interaction records of the release file, 13 records of the FASTA and the UniProt entries read for
+  four proteins, unchanged, reused under CC BY 4.0 with this attribution.
 
 - KEGG (Kanehisa Laboratories; https://www.kegg.jp/). Three package files copy KEGG identifiers, as
   KEGG's REST API answered the queries each file lists on 2026-10-21 and 2026-10-28; nothing else of KEGG is copied.

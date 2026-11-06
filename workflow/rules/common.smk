@@ -466,6 +466,9 @@ TIMEOUT_CONFIG_KEYS = (
     "contp",
     "merops",
     "tcdb",
+    "phibase",
+    "effectorp",
+    "funvfpred",
     "gene_prediction",
     "geneml",
     "tiberius",
@@ -507,7 +510,8 @@ CONSOLIDATION_CONFIG_KEYS = (
 #: of each opt-in annotator (`bgc_annotate.cupp.enabled`, T339) and the off switch of the HIT-EC annotator
 #: (`bgc_annotate.hitec.enabled: false`, T471) and of the ConTP annotator (`bgc_annotate.contp.enabled: false`, T540), and the opt-in
 #: sensitive search of the eggNOG-mapper annotator (`bgc_annotate.eggnog_mapper.sensitive`, T594) and the off switch of DeepTMHMM2 in the
-#: InterProScan run of the interproscan_ingest annotator (`bgc_annotate.deeptmhmm2.enabled: false`, T655).
+#: InterProScan run of the interproscan_ingest annotator (`bgc_annotate.deeptmhmm2.enabled: false`, T655), and the sample's host context
+#: (`bgc_annotate.host_context`, T677 D2: a string, `funsuite bgc-annotate --host-context`).
 BGC_ANNOTATE_CONFIG_KEYS = (
     "strategy",
     "cupp",
@@ -515,6 +519,7 @@ BGC_ANNOTATE_CONFIG_KEYS = (
     "contp",
     "eggnog_mapper",
     "deeptmhmm2",
+    "host_context",
     "threads",
     "mem_mb",
     "time_min",
@@ -531,6 +536,9 @@ BGC_ANNOTATE_EGGNOG_MAPPER_KEYS = ("sensitive",)
 #: Keys of the `bgc_annotate.deeptmhmm2:` section: the switch of DeepTMHMM2 in BGC Annotate's InterProScan run (T655: on by default;
 #: `false` is `funsuite bgc-annotate --no-deeptmhmm2`).
 BGC_ANNOTATE_DEEPTMHMM2_KEYS = ("enabled",)
+#: The values of `bgc_annotate.host_context` (T677 D2, decision 79), the default first: where the host of the organism lives. Kept equal to
+#: `funsuite_bgc_np.host_context.HOST_CONTEXTS` by tests/test_virulence_resistance_foundation.py.
+BGC_ANNOTATE_HOST_CONTEXTS = ("unknown", "plant", "animal", "both")
 #: Keys of the `chemical_structure.paras:` section: the on/off switch (on by default since T453) and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
@@ -963,7 +971,12 @@ BGC_ANNOTATE_STRATEGIES = ("ensemble",)
 #: transcription_factors, T277 catalytic_integrity, T278 p450, T339 the opt-in cupp and T471 ec_predictor_hitec (HIT-EC
 #: 2.0.0, default, `bgc_annotate.hitec.enabled: false` turns it off) and T540 contp (ConTP 1.0.0, a non-commercial licence, default,
 #: `bgc_annotate.contp.enabled: false` turns it off) and T600 curated_match (the curated-match decision S1 to S4, default, no switch: it reads the BGC rows of reference_homology and
-#: context_ingest). Reconciliation (T279) is
+#: context_ingest) and T679 phibase (DIAMOND against the host-track partitions of PHI-base 4.19: a virulence phenotype, default, needs no BGC Mining tool; the host context
+#: `bgc_annotate.host_context` chooses the partition) and T680 virulence_families (the curated effector- and virulence-associated families, default, no switch: it reads the domain, peptidase_family and
+#: cazy_family rows of interproscan_ingest, merops and dbcan of the same job and runs no tool) and T682 effector_predict (EffectorP 3.0 with WEKA 3.8.4, default, no switch: it runs only under
+#: `bgc_annotate.host_context` plant or both, records itself not requested under any other, and writes an effector_prediction row at E4 at most) and T683 funvfpred (FunVFPred, default, no switch: it runs only under
+#: `bgc_annotate.host_context` animal or both, records itself not requested under any other, and writes a virulence_prediction row at E5, not locally calibrated) and T692 self_resistance (the two-allele duplicated-core-gene test of the resistance submodule, default, no switch: it needs the BUSCO odb12.2 datasets and the NCBI taxonomy
+#: `funsuite setup` installs and reads the whole proteome from the consolidated GenBank). Reconciliation (T279) is
 #: no annotator a config lists: it runs last in every BGC Annotate run.
 BGC_ANNOTATE_ANNOTATORS = (
     "antismash_harvest",
@@ -982,6 +995,11 @@ BGC_ANNOTATE_ANNOTATORS = (
     "p450",
     "ec_predictor_hitec",
     "contp",
+    "phibase",
+    "virulence_families",
+    "effector_predict",
+    "funvfpred",
+    "self_resistance",
     "curated_match",
 )
 #: The built annotators the specification runs by default (`bgc_annotate.default_annotator_names()`; a
@@ -994,7 +1012,11 @@ BGC_ANNOTATE_ANNOTATORS = (
 #: run_dbcan on the BGC proteins), merops (T273: DIAMOND against the MEROPS units on the BGC proteins) or
 #: tcdb (T274: DIAMOND against the TCDB proteins on the BGC proteins) or ec_predictor_hitec (T471: HIT-EC 2.0.0 on the
 #: BGC proteins, off with `bgc_annotate.hitec.enabled: false`) or contp (T540: ConTP 1.0.0 on the BGC proteins, off with
-#: `bgc_annotate.contp.enabled: false`) or curated_match (T600: the decision over the BGC rows of reference_homology and context_ingest, needs no BGC Mining tool);
+#: `bgc_annotate.contp.enabled: false`) or curated_match (T600: the decision over the BGC rows of reference_homology and context_ingest, needs no BGC Mining tool) or
+#: virulence_families (T680: a lookup over the rows of interproscan_ingest, merops and dbcan of the same job, which `_check_bgc_annotate` requires interproscan_ingest for);
+#: effector_predict (T682: EffectorP 3.0 on the BGC proteins, needs no BGC Mining tool; host-gated to plant or both);
+#: funvfpred (T683: FunVFPred on the BGC proteins, needs no BGC Mining tool; host-gated to animal or both);
+#: self_resistance (T692: HMMER 3.4 through pyhmmer on the whole proteome of the consolidated GenBank, needs no BGC Mining tool);
 #: localization, transcription_factors, catalytic_integrity and p450 (T278: P450 clades, project groups
 #: with MMseqs2, housekeeping classes and reductase fusions) read its run, so a list that names one of
 #: them names it too (`resolve_annotators` refuses it otherwise, and so does `_check_bgc_annotate`).
@@ -1016,6 +1038,11 @@ BGC_ANNOTATE_DEFAULT_ANNOTATORS = (
     "p450",
     "ec_predictor_hitec",
     "contp",
+    "phibase",
+    "virulence_families",
+    "effector_predict",
+    "funvfpred",
+    "self_resistance",
     "curated_match",
 )
 #: The BGC Mining tools whose output an annotator reads (`Annotator.reads_bgc_mining_tools`, kept equal
@@ -1069,6 +1096,14 @@ def _deeptmhmm2_switched_off():
     return isinstance(deeptmhmm2, dict) and _switched_off(deeptmhmm2.get("enabled"))
 
 
+def _host_context():
+    """The sample's host context, `bgc_annotate.host_context` (T677 D2, decision 79): `unknown` when the key is absent; a value that is not one of
+    `BGC_ANNOTATE_HOST_CONTEXTS` stopped the parse (`_check_bgc_annotate`)."""
+    section = config.get("bgc_annotate") or {}
+    value = section.get("host_context") if isinstance(section, dict) else None
+    return BGC_ANNOTATE_HOST_CONTEXTS[0] if value is None else value
+
+
 def _eggnog_sensitive():
     """Whether `bgc_annotate.eggnog_mapper.sensitive` asks for eggNOG-mapper's sensitive search (T594).
 
@@ -1097,6 +1132,8 @@ BGC_ANNOTATE_READS_RUNS = {
     "transcription_factors": ("interproscan",),
     "catalytic_integrity": ("interproscan",),
     "p450": ("interproscan",),
+    # T680: its domain rows are made by the same maker; merops and dbcan are optional
+    "virulence_families": ("interproscan",),
 }
 
 
@@ -1221,6 +1258,15 @@ def _check_bgc_annotate():
             )
     # The section is a mapping of BGC_ANNOTATE_CONFIG_KEYS only: `_check_config_keys` refused anything else (T367).
     section = config.get("bgc_annotate") or {}
+    host_context = _host_context()
+    if (
+        not isinstance(host_context, str)
+        or host_context not in BGC_ANNOTATE_HOST_CONTEXTS
+    ):
+        raise WorkflowError(
+            f"Unknown host context {host_context!r} (config key 'bgc_annotate.host_context'). "
+            f"Valid choices: [{', '.join(BGC_ANNOTATE_HOST_CONTEXTS)}] (config/README.md)."
+        )
     strategy = section.get("strategy", "ensemble")
     if (
         not isinstance(strategy, str)

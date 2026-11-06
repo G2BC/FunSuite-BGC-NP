@@ -325,7 +325,7 @@ class TestServerEndpoints:
             # The most threads a job may use and its default (T100): the launcher's slider maximum.
             assert data["cpus"] == available_cpus() and data["cpus"] >= 1
             # Which licensed tools this installation uses (T668): none chosen on a fresh checkout, no path in the answer
-            assert [row["tool"] for row in data["licensed_tools"]] == ["signalp6", "deeploc2", "phobius"]
+            assert [row["tool"] for row in data["licensed_tools"]] == ["signalp6", "deeploc2", "phobius", "targetp"]
             assert not any(row["used"] for row in data["licensed_tools"])
             assert all(set(row) == {"tool", "label", "licensor", "used", "choice", "installed", "decided_at"} for row in data["licensed_tools"])
 
@@ -1312,6 +1312,26 @@ class TestAnchorToolsLauncher:
         for value in ("false", 1, 0, None, "no", [False], {}):
             status, data = _request(start, payload={**base, "deeptmhmm2": value})
             assert status == 400 and "deeptmhmm2 must be true or false" in data["error"], value
+        assert len(launched) == count
+
+    def test_pipeline_start_forwards_the_host_context_only_as_one_of_its_four_strings(self, server, launched):
+        """T677 D2 (decision 79): ``host_context`` is ``unknown`` unless the request names ``plant``, ``animal`` or ``both``; a boolean, a number,
+        another spelling or a list is refused (HTTP 400, nothing launched), never coerced, and the other switches are as they were."""
+        base_url, upload_dir, _, _ = server
+        (upload_dir / "S1").mkdir()
+        start = f"{base_url}/api/pipeline/start"
+        base = {"sample_name": "S1", "input_folder": str(upload_dir / "S1"), "tools": "antismash"}
+
+        assert _request(start, payload=base)[0] == 200
+        assert launched[-1]["host_context"] == "unknown" and launched[-1]["deeptmhmm2"] is True
+        for value in ("plant", "animal", "both", "unknown"):
+            assert _request(start, payload={**base, "host_context": value})[0] == 200 and launched[-1]["host_context"] == value
+        assert launched[-1]["hitec"] is True and launched[-1]["contp"] is True
+
+        count = len(launched)
+        for value in ("Plant", "plants", "", "mars", True, False, 1, 0, None, ["plant"], {}):
+            status, data = _request(start, payload={**base, "host_context": value})
+            assert status == 400 and "host_context must be one of unknown, plant, animal, both" in data["error"], value
         assert len(launched) == count
 
     def test_pipeline_start_refuses_smips_interproscan_and_cassis_without_anchors(self, server, launched):

@@ -27,7 +27,9 @@ gene rows (on the genes of the consolidated BGCs, spec §1)
   Starship component the gene is (``component_state`` intact, disrupted, truncated; board decision 72), as evidence and a note, never in a name;
 * ``starship_family_gene`` (T628, board decision 72, D6, D7): a gene of one of starfish's other five families on a Step 0 sequence (DUF3723, FRE,
   MYB, NLR, PLP), one row for each source that calls it (a starfish profile, or a Pfam entry of the family at the domain-coverage floor), E3, with the
-  same component qualifiers; a remnant (no gene) has no row.
+  same component qualifiers; a remnant (no gene) has no row;
+* ``starship_cargo_position`` (T685, board decision 79): where a gene that is not starfish machinery lies in the Starship element it is on, E5, a position that informs
+  no level and no role (``starship_cargo``: on a Step 0 input the input record is the element; a genome input delimits none, so it gets no row and the summary says why).
 
 BGC rows (spec §3.2)
 
@@ -42,7 +44,9 @@ BGC rows (spec §3.2)
   ``known_cluster`` status in the summary;
 * ``funbgcs_similar_bgc``: FunBGCeX's "Similar BGC", an entry of the FunBGCs database (names only), E4;
 * ``captain_proximity``: the BGC's ``mobilome.nearest_captain`` as consolidation recorded it (read, never recomputed;
-  ``boundary_method`` ``not_computed``), E5: context, never a role (P5).
+  ``boundary_method`` ``not_computed``), E5: context, never a role (P5);
+* ``starship_cargo_bgc`` (T685): a consolidated BGC that lies in, or overlaps, the Starship element of a Step 0 input, with its containment (``contained`` or ``partial``
+  with the overlapping fraction), E5, a position and never a detection (``whole_sequence`` marks the BGC a Step 0 run made of the whole sequence).
 
 A source the run did not have is not an error: the report's ``metadata.annotator_summaries.context_ingest`` says, per
 source, what the consolidated report records (ingested, not run, skipped with its reason, failed), so "not run" never
@@ -92,6 +96,7 @@ from ..consolidation.parsers.icsbgc import ICSBGCParser
 from ..consolidation.parsers.smips import SMIPSParser
 from ..consolidation.parsers.starfish import StarfishParser
 from ..step_reports import read_report
+from . import starship_cargo as cargo
 from .annotator import (
     Annotator,
     AnnotatorContext,
@@ -109,7 +114,7 @@ TOOL = "funsuite"
 #: The version of this module's reading of the report: it is in the cache key, so a change ingests every protein again.
 #: 2: FunBGCeX's per-gene core calls (T327). 3: a ``mibig_hit`` row for each tool prediction's rank-1 hit, with the coverage
 #: metrics, the one-to-one similarity, the eligibility and the ``known_cluster`` status (T479).
-INGEST_VERSION = "4"  # 4 (T628): the captain row of a gene outside every BGC, the Starship component qualifiers and the starship_family_gene rows
+INGEST_VERSION = "5"  # 5 (T685): the starship_cargo_position and starship_cargo_bgc rows; 4 (T628): the captain row of a gene outside every BGC, the Starship component qualifiers and the starship_family_gene rows
 
 #: FunBGCeX's class of a RiPP precursor peptide, the one core class it does not name from a profile HMM (``LEVELS``).
 FUNBGCEX_RIPP_PRECURSOR = "RiPP PP"
@@ -157,6 +162,8 @@ LEVELS: dict[str, str] = {
     "mibig_hit": "E4",
     "funbgcs_similar_bgc": "E4",
     "captain_proximity": "E5",
+    "starship_cargo_position": "E5",  # a position in the element, informs no level and no role (T685, decision 79)
+    "starship_cargo_bgc": "E5",
 }
 #: Spec §6.2 P5, written on the starfish rows.
 CAPTAIN_POLICY = "P5: the genes of starfish's six families get starship_machinery (decisions 36 and 72); no element, cargo or position inside one"
@@ -331,13 +338,21 @@ class _Reading:
     summary: dict[str, Any]
     notes: list[str]
     databases: list[AnnotationDatabase]
+    #: What the rows depend on besides the consolidated report (the files of a Step 0 element, T685): part of the annotator's parameters, so of its cache key.
+    parameters: dict[str, Any] = field(default_factory=dict)
+    #: The tree files read besides the consolidated report (relative to the results tree).
+    inputs: tuple[str, ...] = ()
 
 
 class _Reader:
-    """One pass over the consolidated report."""
+    """One pass over the consolidated report. ``sample_dir`` (the results tree) is read only for a Step 0 input's element (T685)."""
 
-    def __init__(self, report: ConsolidatedSampleReport, proteins: Mapping[str, ProteinInput]) -> None:
+    def __init__(self, report: ConsolidatedSampleReport, proteins: Mapping[str, ProteinInput], sample_dir: Path | None = None) -> None:
         self.report = report
+        self.sample_dir = sample_dir
+        self.machinery_with_row: set[str] = set()
+        self.cargo_parameters: dict[str, Any] = {}
+        self.cargo_inputs: tuple[str, ...] = ()
         self.key_of = {tag: key for key, protein in proteins.items() for tag in protein.locus_tags}
         self.notes: list[str] = []
         self.genes = _Facts(self.notes)
@@ -757,6 +772,8 @@ class _Reader:
                     },
                 ),
             )
+        # the genes that have a machinery row (a captain, a Pfam captain candidate at the floor, a family gene): the cargo rows (T685) leave out these and the genes of every family locus
+        self.machinery_with_row = {*on_scope, *on_outside, *pfam_candidates, *(tag for tags in family_genes.values() for tag in tags)}
         ran = STARFISH in self.tools or bool(captains) or bool(self.report.starship_captain_candidates) or bool(self.report.starship_components)
         summary: dict[str, Any] = {
             "starship_pfam_candidates": sorted(pfam_candidates),
@@ -779,6 +796,106 @@ class _Reader:
                 "a captain metaeuk predicted is a gene model the input does not have, so it is no gene of a consolidated BGC "
                 "(spec §1): no starship_captain row"
             )
+        return summary
+
+    # -- Starship cargo position (T685)
+
+    def _machinery_genes(self, called: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+        """Every gene of the sample that is starfish machinery or sits on a machinery locus, with the first reason that holds: a starfish captain (``captain_call``), a Pfam captain-family
+        candidate (``captain_family_domain``), a gene of one of the six family loci in any state and at any domain coverage (``family_component``) or another model overlapping such a locus
+        (``other_model_on_family_locus``). A gene with family evidence below the coverage floor has no machinery row, and is no cargo either: a cargo row says the gene is not machinery."""
+        found: dict[str, str] = {}
+        for captain in (*called, *(c.model_dump(mode="json") for c in self.report.starfish_captains)):
+            if captain.get("gene_origin") == "existing":
+                found.setdefault(str(captain["gene_id"]), "captain_call")
+        for candidate in self.report.starship_captain_candidates:
+            found.setdefault(candidate.locus_tag, "captain_call" if candidate.source == "starfish" else "captain_family_domain")
+        for component in self.report.starship_components or []:
+            if component.locus_tag:
+                found.setdefault(component.locus_tag, "family_component")
+            for other in component.other_models:
+                found.setdefault(other, "other_model_on_family_locus")
+        return found
+
+    def starship_cargo(self) -> dict[str, Any]:
+        """The position of every gene that is not starfish machinery, and of every consolidated BGC, in the Starship element of a Step 0 input (``starship_cargo.py``).
+
+        A genome input delimits no element (starfish needs empty insertion sites in other genomes): no row is written and the summary says why, so the absence of a row is never "not
+        cargo". On a Step 0 input the input record is the element; the distances are to the record's ends and the rows say so. The rows are E5: a position, no role, no level."""
+        reading = cargo.read_input_element(self.sample_dir, self.report.metadata, [c.model_dump(mode="json") for c in self.report.starfish_captains])
+        self.cargo_parameters, self.cargo_inputs = dict(reading.cache_inputs), reading.inputs
+        summary: dict[str, Any] = {"rule": cargo.GENE_METHOD, "bgc_rule": cargo.BGC_METHOD, "rule_version": cargo.RULE_VERSION, "input": reading.kind}
+        element = reading.element
+        if element is None:
+            summary.update(status="not_assessable", why=reading.why_not)
+            if reading.kind == cargo.STEP_0_KIND:  # a Step 0 input whose element cannot be read is a problem of the tree, not a property of the input
+                self.notes.append(f"starship_cargo: {reading.why_not}")
+            return summary
+        captains = [dict(c) for c in reading.captains]
+        machinery = self._machinery_genes(captains)
+        genes: dict[str, tuple[Any, str]] = {}
+        for bgc in self.report.bgcs:
+            for gene in bgc.genes:
+                genes.setdefault(gene.locus_tag, (gene, bgc.scaffold))
+        for gene in self.report.genes_outside_bgcs or []:
+            genes.setdefault(gene.locus_tag, (gene, gene.scaffold))
+        label = f"position in Starship element {element.element_id}" + (f" ({element.family})" if element.family else "")
+        excluded: dict[str, list[str]] = {}
+        off_record: list[str] = []
+        written = 0
+        for tag in sorted(genes, key=lambda t: (genes[t][0].start, t)):
+            gene, scaffold = genes[tag]
+            if tag in machinery:
+                excluded.setdefault(machinery[tag], []).append(tag)
+                continue
+            if scaffold != element.record_id:
+                off_record.append(tag)
+                continue
+            fact = _Fact(
+                "starship_cargo_position",
+                f"cargo:{element.element_id}:{tag}",
+                cargo.GENE_METHOD,
+                LEVELS["starship_cargo_position"],
+                feature_label=label,
+                qualifiers=cargo.gene_qualifiers(element, scaffold, gene.start, gene.end, gene.strand, captains, reading.captains_from),
+            )
+            if self._gene(None, tag, fact):
+                written += 1
+        bgc_rows = 0
+        off_element: list[str] = []
+        whole: list[str] = []
+        for bgc in self.report.bgcs:
+            qualifiers = (
+                cargo.bgc_qualifiers(element, bgc.consolidated_id, bgc.scaffold, bgc.max_start, bgc.max_end, bgc.whole_sequence is not None, captains, reading.captains_from)
+                if bgc.scaffold == element.record_id
+                else None
+            )
+            if qualifiers is None:
+                off_element.append(bgc.consolidated_id)
+                continue
+            bgc_rows += 1
+            if qualifiers["whole_sequence"]:
+                whole.append(bgc.consolidated_id)
+            self.bgcs.add(
+                bgc.consolidated_id,
+                _Fact("starship_cargo_bgc", f"cargo:{element.element_id}", cargo.BGC_METHOD, LEVELS["starship_cargo_bgc"], feature_label=label, qualifiers=qualifiers),
+            )
+        summary.update(
+            status="ingested",
+            element=cargo.element_summary(element),
+            captains=len(captains),
+            captains_from=reading.captains_from,
+            cargo_genes=written,
+            machinery_genes_left_out=dict(sorted((reason, sorted(tags)) for reason, tags in excluded.items())),
+            machinery_evidence_without_a_machinery_row=sorted(set(machinery) & set(genes) - self.machinery_with_row),
+            genes_off_the_input_record=sorted(off_record),
+            bgc_rows=bgc_rows,
+            whole_sequence_bgcs=sorted(whole),
+            bgcs_off_the_element=sorted(off_element),
+            policy=cargo.POSITION_POLICY,
+        )
+        if self.report.genes_outside_bgcs is None:
+            summary["genes_outside_bgcs"] = "not recorded: this Step 0 report predates T614, so only the genes of the BGCs have a cargo row"
         return summary
 
     # -- BiG-SCAPE
@@ -1038,6 +1155,7 @@ class _Reader:
             "mibig": self.mibig(),
             "funbgcs": self.funbgcs(),
             "starfish": self.starfish(),
+            "starship_cargo": self.starship_cargo(),
         }
         if self.no_method:
             summary["not_written_without_a_method"] = {kind: sorted(where) for kind, where in sorted(self.no_method.items())}
@@ -1056,7 +1174,15 @@ class _Reader:
                     source = "pinned" if row["qualifiers"].get("db_version_source") == "pinned" else "live"
                     databases.setdefault((row["db_name"], row["db_version"]), AnnotationDatabase(
                         name=row["db_name"], version=row["db_version"], version_source=source))
-        return _Reading(gene_rows, bgc_rows, summary, self.notes, [databases[k] for k in sorted(databases)])
+        return _Reading(
+            gene_rows,
+            bgc_rows,
+            summary,
+            self.notes,
+            [databases[k] for k in sorted(databases)],
+            {"starship_cargo": self.cargo_parameters} if self.cargo_parameters else {},
+            self.cargo_inputs,
+        )
 
 
 def _ranked_first_hit(prediction: ToolEvidence) -> dict[str, Any] | None:
@@ -1158,9 +1284,9 @@ CORE_CALL_READERS: dict[str, Callable[[ToolEvidence], Iterable[tuple[str, _Fact 
 }
 
 
-def read_context(report: ConsolidatedSampleReport, proteins: Mapping[str, ProteinInput]) -> _Reading:
-    """The rows and the summary of the consolidated ``report`` for the scope's ``proteins`` (by sequence key)."""
-    return _Reader(report, proteins).read()
+def read_context(report: ConsolidatedSampleReport, proteins: Mapping[str, ProteinInput], sample_dir: Path | None = None) -> _Reading:
+    """The rows and the summary of the consolidated ``report`` for the scope's ``proteins`` (by sequence key). ``sample_dir`` is the results tree, read only for the element of a Step 0 input (T685)."""
+    return _Reader(report, proteins, sample_dir).read()
 
 
 def _rows_summary(reading: _Reading, proteins: Mapping[str, ProteinInput]) -> dict[str, Any]:
@@ -1210,7 +1336,7 @@ class ContextIngest(Annotator):
             report = ConsolidatedSampleReport.model_validate(read_report(path))
         except ValueError as exc:  # ReportInputError and pydantic's ValidationError are ValueErrors
             raise ContextReportUnusable(f"{path} is not a BGC Mining report: {exc}") from exc
-        reading = read_context(report, context.proteins)
+        reading = read_context(report, context.proteins, context.sample_dir)
         with self._lock:
             self._reading = reading
         summary = {
@@ -1234,9 +1360,10 @@ class ContextIngest(Annotator):
                 "consolidated_report_sha256": _sha256_file(path),
                 "ingest_version": INGEST_VERSION,
                 "funsuite_version": FUNSUITE_VERSION,
+                **reading.parameters,
             },
             command=(),
-            inputs=(_tree_path(path, context.sample_dir),),
+            inputs=(_tree_path(path, context.sample_dir), *reading.inputs),
             notes=tuple(reading.notes),
             summary=summary,
         )

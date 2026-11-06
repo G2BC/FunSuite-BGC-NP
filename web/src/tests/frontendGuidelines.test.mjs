@@ -1314,7 +1314,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
     // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:setHostContext\(DEFAULT_HOST_CONTEXT\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -12383,7 +12383,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
     // T277: the catalytic-integrity annotator is among them; T270: the characterized-reference search too; T271: eggNOG-mapper;
     // T272: run_dbcan; T273: MEROPS; T274: TCDB; T278: the P450 annotator
-    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), KEGG orthologs at each KO's own score threshold \(KofamScan with the KOfam profiles\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) and EC numbers predicted from the sequence \(HIT-EC 2\.0\.0, run locally, a vote that sets no role and no level\) write evidence tables;/);
+    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), KEGG orthologs at each KO's own score threshold \(KofamScan with the KOfam profiles\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) and EC numbers predicted from the sequence \(HIT-EC 2\.0\.0, run locally, a vote that sets no role and no level\), virulence phenotypes of PHI-base 4\.19 and curated virulence families \(a statement beside the role, for the host context you declare\) write evidence tables;/);
     // T279: reconciliation is built: the card says it gives each gene one role and level, and no longer that none has one
     assert.match(about, /then reconciliation turns that evidence into one role, one evidence level \(E1 to E5\) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate\.json\./);
     assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
@@ -12470,11 +12470,12 @@ describe('A gene shows what the input file names it and no functional annotation
     // T629: the gene table is BGC Annotate's (the old Gene & Domain Features table is merged into it): the gene, its product, role and level in one cell, protein class and integrity in
     // one, localization and secretion in one; nothing of the input file's functional annotation
     // T640: the table of every gene (Gene Prediction) adds one column after the gene, "BGC", drawn only for a table that has the placement of its genes
-    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'BGC', 'Product', 'Role and level', 'Protein class and integrity', 'Localization and secretion'])) {
+    if (JSON.stringify(headers) !== JSON.stringify(['Gene', 'BGC', 'Product', 'Role and level', 'Protein class and integrity', 'Virulence', 'Resistance', 'Localization and secretion'])) {
       found.push(`the gene table has the gene, its product and the merged role, class and localization cells only, got ${JSON.stringify(headers)}`);
     }
     // one cell per column after the gene's own (the one `<td colSpan=...>` is the row a search that matches no gene shows: a filter state, not a column)
-    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 5) found.push('one cell per column after the gene cell: five <td>');
+    // T687: the Virulence column (drawn only when some gene has a claim on the axis) is the sixth; T695: the Resistance column (drawn only when some gene is a candidate or has a bacterial AMR profile) the seventh
+    if ((code.match(/<td (?!colSpan)/g) ?? []).length !== 7) found.push('one cell per column after the gene cell: seven <td>');
     if (ANNOTATION_LINKS.test(code) || ANNOTATION_LINKS.test(stripComments(track))) found.push('no link of a gene to an annotation database');
     if (/<a\s/.test(code)) found.push('the gene table and its drawer hold no link');
     if (!/placeholder="Search locus tag, gene name, product\.\.\."\s*aria-label="Search locus tag, gene name, product"/.test(code)) {
@@ -13129,7 +13130,7 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
     if (!/interproscan_without_deeptmhmm2 = check_tool_health\(INTERPROSCAN_TOOL, deeptmhmm2=False\)/.test(runner) || !/"bgc_annotate_without_deeptmhmm2": \{/.test(runner)) found.push('the server answers with the job pre-flight\'s own check of InterProScan without DeepTMHMM2');
     // the server: a JSON boolean, ON when absent, refused when anything else, passed to BGC Annotate as --no-deeptmhmm2 and to the pre-flight
     if (!/deeptmhmm2 = data\.get\("deeptmhmm2", True\)/.test(app) || !/if not isinstance\(deeptmhmm2, bool\):/.test(app) || !/deeptmhmm2 must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
-    if (!/\n\s+deeptmhmm2=deeptmhmm2,\n\s+job_manager=self\.job_manager,/.test(app)) found.push('the server passes it to the job');
+    if (!/\n\s+deeptmhmm2=deeptmhmm2,\n\s+(?:host_context=host_context,\n\s+)?job_manager=self\.job_manager,/.test(app)) found.push('the server passes it to the job');
     if (!/\*\(\["--no-deeptmhmm2"\] if not deeptmhmm2 else \[\]\),/.test(runner)) found.push('the job passes it to BGC Annotate as --no-deeptmhmm2');
     if (!/ensure_tool_ready\(tool, reporter=reporter, auto_download=False, \*\*\(\{"deeptmhmm2": False\} if not deeptmhmm2 and tool == INTERPROSCAN_TOOL else \{\}\)\)/.test(runner)) found.push('the job\'s pre-flight verifies InterProScan for the run it makes');
     return found;
@@ -13191,6 +13192,124 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
   });
 });
 
+describe('The host context is a labelled list in the launcher, sent only when declared, validated by the server and passed to BGC Annotate (T677 D2, decision 79)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    helper: read('utils/hostContext.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+    python: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/host_context.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+
+  /** Every rule of the host-context list, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, helper, runner, app, python } = src;
+    // the values are the package's, in its order, and the default is the first
+    const listed = helper.match(/HOST_CONTEXTS: readonly HostContext\[\] = \[([^\]]*)\]/);
+    const pyListed = python.match(/HOST_CONTEXTS: tuple\[str, \.\.\.\] = \(([^)]*)\)/);
+    const values = listed ? [...listed[1].matchAll(/'(\w+)'/g)].map((m) => m[1]) : [];
+    const pyValues = pyListed ? [...pyListed[1].matchAll(/"(\w+)"/g)].map((m) => m[1]) : [];
+    if (values.length !== 4 || JSON.stringify(values) !== JSON.stringify(pyValues)) found.push('the four values are host_context.py\'s, in its order');
+    if (values[0] !== 'unknown' || !/DEFAULT_HOST_CONTEXT: HostContext = 'unknown'/.test(helper)) found.push('the default is unknown');
+    if (!/export type HostContext = 'unknown' \| 'plant' \| 'animal' \| 'both';/.test(helper)) found.push('the type is the four values');
+    if (!/animal: 'Animal host \(humans included\)'/.test(helper)) found.push('animal says humans are included');
+    // the state starts at the default
+    if (!/const \[hostContext, setHostContext\] = useState<HostContext>\(DEFAULT_HOST_CONTEXT\)/.test(home)) found.push('starts undeclared');
+    // a real, labelled list
+    const select = findOpeningTags(home, 'select').find((t) => t.attributes.includes('id="host-context-select"'));
+    if (!select) found.push('the launcher renders the host-context list');
+    else {
+      if (!/value=\{hostContext\}/.test(select.attributes) || !/onChange=\{\(e\) => setHostContext\(readHostContext\(e\.target\.value\) \?\? DEFAULT_HOST_CONTEXT\)\}/.test(select.attributes)) found.push('a list bound to hostContext through readHostContext');
+      if (!select.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/border-slate-500 dark:border-slate-400/.test(select.attributes) || !/bg-white dark:bg-dark-900/.test(select.attributes) || !/text-slate-900 dark:text-slate-100/.test(select.attributes)) found.push('the border (3:1 or more on both surfaces: slate-500 on white is 4.8:1, slate-400 on the dark card 7.5:1), fill and text are paired in both themes');
+      if (!/aria-describedby="host-context-status"/.test(select.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="host-context-select" className="block text-xs font-semibold text-slate-900 dark:text-white">/.test(home)) found.push('a programmatic label');
+    if (!/\{HOST_CONTEXTS\.map\(\(value\) => \(\s*<option key=\{value\} value=\{value\}>\s*\{HOST_CONTEXT_WORDS\[value\]\}/.test(home)) found.push('the options are built from the helper, never retyped');
+    if (!/id="host-context-status" role="status" className="text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="host-context-option-heading"/.test(home) || !/<h4 id="host-context-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="host-context-option-heading"');
+    const end = home.indexOf('id="paras-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section || !home.slice(0, start).includes('id="eggnog-option-heading"')) found.push('the section ends BGC Annotate\'s options, after the eggNOG-mapper option and before the Chemical Structure ones');
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the host is never inferred: nothing in the page reads it from the genome, and nothing but the user's choice changes it
+    if ((home.match(/setHostContext\(DEFAULT_HOST_CONTEXT\)/g) || []).length !== 2) found.push('undeclared again on Defaults and on a replaced genome');
+    if (/setHostContext\('(?:plant|animal|both)'\)/.test(home)) found.push('nothing declares a host but the user');
+    // sent only when declared, as one of the four strings, and never anything else
+    if (!/if \(hostContext !== DEFAULT_HOST_CONTEXT\) options\.host_context = hostContext;/.test(home) || !/host_context\?: HostContext;/.test(api)) found.push('sent only when declared, as a host context');
+    if (/host_(?:organism|lifestyle|taxon|species)\??:/.test(home + api)) found.push('no inference of the host from the organism');
+    // the server: a JSON string of the four, refused otherwise, passed on to the job and to BGC Annotate
+    if (!/host_context = data\.get\("host_context", DEFAULT_HOST_CONTEXT\)/.test(app) || !/host_context = check_host_context\(host_context\)/.test(app)) found.push('the server validates it with the package\'s list');
+    if (!/except ValueError as err:\s+self\.send_error_json\(str\(err\), status=400\)/.test(app.slice(app.indexOf('host_context = data.get')))) found.push('the server refuses anything else with HTTP 400');
+    if (!/\n\s+host_context=host_context,\n\s+job_manager=self\.job_manager,/.test(app)) found.push('the server passes it to the job');
+    if (!/\*\(\["--host-context", check_host_context\(host_context\)\] if host_context != DEFAULT_HOST_CONTEXT else \[\]\),/.test(runner)) found.push('the job passes it to BGC Annotate as --host-context, only when declared');
+    if (!/"host_context": check_host_context\(host_context\),/.test(runner)) found.push('the job records it in its parameters');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    some(mutated('helper', "['unknown', 'plant', 'animal', 'both'];", "['plant', 'unknown', 'animal', 'both'];"), 'host_context.py\'s, in its order');
+    some(mutated('helper', "export type HostContext = 'unknown' | 'plant' | 'animal' | 'both';", "export type HostContext = 'unknown' | 'plant' | 'animal' | 'both' | 'fungus';"), 'type is the four values');
+    some(mutated('helper', "animal: 'Animal host (humans included)'", "animal: 'Animal host'"), 'humans are included');
+    some(mutated('python', 'HOST_CONTEXTS: tuple[str, ...] = ("unknown", "plant", "animal", "both")', 'HOST_CONTEXTS: tuple[str, ...] = ("unknown", "plant", "animal")'), 'host_context.py\'s, in its order');
+    some(mutated('home', 'useState<HostContext>(DEFAULT_HOST_CONTEXT)', "useState<HostContext>('plant')"), 'starts undeclared');
+    some(mutated('home', 'id="host-context-select"\n', 'id="host-context-box"\n'), 'renders the host-context list');
+    some(mutated('home', 'value={hostContext}\n', 'value="plant"\n'), 'bound to hostContext');
+    some(mutated('home', 'onChange={(e) => setHostContext(readHostContext(e.target.value) ?? DEFAULT_HOST_CONTEXT)}', 'onChange={(e) => setHostContext(e.target.value as HostContext)}'), 'readHostContext');
+    const selectClass = `aria-describedby="host-context-status"\n                    className="max-w-full bg-white dark:bg-dark-900 border border-slate-500 dark:border-slate-400 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 ${RING}"`;
+    some(mutated('home', selectClass, selectClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', selectClass, selectClass.replace(' dark:border-slate-400', '')), 'paired in both themes');
+    some(mutated('home', selectClass, selectClass.replace('border-slate-500', 'border-slate-300')), 'paired in both themes');
+    some(mutated('home', selectClass, selectClass.replace(' dark:text-slate-100', '')), 'paired in both themes');
+    some(mutated('home', 'aria-describedby="host-context-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="host-context-select" className="block text-xs font-semibold text-slate-900 dark:text-white">', '<span className="block text-xs font-semibold text-slate-900 dark:text-white">'), 'programmatic label');
+    some(mutated('home', '{HOST_CONTEXT_WORDS[value]}', '{value}'), 'built from the helper');
+    some(mutated('home', 'id="host-context-status" role="status" className="text-caption ', 'id="host-context-status" role="status" className="text-[10px] '), '12.33px');
+    some(mutated('home', 'id="host-context-status" role="status"', 'id="host-context-status"'), 'announced');
+    some(mutated('home', '<h4 id="host-context-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">', '<h4 id="host-context-option-heading" className="text-xs font-bold">'), 'titled section');
+    some(mutated('home', '                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);\n                    setHostContext(DEFAULT_HOST_CONTEXT);', '                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);'), 'on Defaults and on a replaced genome');
+    some(mutated('home', '                        setDeeptmhmm2(true);\n                        setHostContext(DEFAULT_HOST_CONTEXT);', '                        setDeeptmhmm2(true);'), 'on Defaults and on a replaced genome');
+    some(mutated('home', 'if (hostContext !== DEFAULT_HOST_CONTEXT) options.host_context = hostContext;', "if (hostContext !== DEFAULT_HOST_CONTEXT) options.host_context = hostContext; setHostContext('plant');"), 'nothing declares a host but the user');
+    some(mutated('home', 'if (hostContext !== DEFAULT_HOST_CONTEXT) options.host_context = hostContext;', 'options.host_context = hostContext;'), 'sent only when declared');
+    some(mutated('api', '  host_context?: HostContext;\n', '  host_context?: string;\n'), 'sent only when declared');
+    some(mutated('api', '  host_context?: HostContext;\n', '  host_context?: HostContext;\n  host_organism?: string;\n'), 'no inference of the host');
+    some(mutated('app', 'host_context = check_host_context(host_context)', 'host_context = str(host_context)'), 'validates it with the package\'s list');
+    some(mutated('app', 'self.send_error_json(str(err), status=400)\n            return\n\n        # Opt-in Step 0', 'return\n\n        # Opt-in Step 0'), 'HTTP 400');
+    some(mutated('app', '            host_context=host_context,\n', ''), 'passes it to the job');
+    some(mutated('runner', '*(["--host-context", check_host_context(host_context)] if host_context != DEFAULT_HOST_CONTEXT else []),', ''), 'as --host-context');
+    some(mutated('runner', '"host_context": check_host_context(host_context),', ''), 'records it in its parameters');
+    // the section ends BGC Annotate's options: moved before the eggNOG option it is out of place
+    const misplaced = (() => {
+      const h = sources.home;
+      const a = h.indexOf('{/* BGC Annotate option (T677');
+      const b = h.indexOf('{/* Chemical Structure option (T243)');
+      const sec = h.slice(a, b);
+      const rest = h.slice(0, a) + h.slice(b);
+      const at = rest.indexOf('{/* BGC Annotate option (T594)');
+      return rest.slice(0, at) + sec + rest.slice(at);
+    })();
+    some({ ...sources, home: misplaced }, 'after the eggNOG-mapper option');
+  });
+});
+
 describe('BGC Annotate runs InterProScan and SMIPS on the BGC proteins in every job; the launcher says whether it can (T316, decision 41)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const home = read('pages/HomePage.tsx');
@@ -13249,6 +13368,10 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'curated_match', 'curated_match_lookup',
     // T614: the genes of a Gene Prediction sequence that no BGC lists are read by `outsideBgcGenes()` alone
     'genes_outside_bgcs',
+    // T687: the virulence axis of a gene (`geneVirulence`), a cluster's Starship position (`starshipCargoView`) and the run's record of the axis (`virulenceRun`, `metadata.reconciliation.virulence`)
+    'virulence', 'starship_cargo',
+    // T695: the resistance track's three records (a gene's block, a cluster's block, the run's record) are read by the helper alone
+    'self_resistance', 'resistance_candidates', 'resistance',
   ];
   const files = () =>
     Object.fromEntries(
@@ -13303,6 +13426,15 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     one(withFile('pages/BgcAnnotatePage.tsx', `${base['pages/BgcAnnotatePage.tsx']}\nexport const k = (b) => b.annotation;`), 'reads .annotation');
     one(withFile('pages/BgcAnnotatePage.tsx', base['pages/BgcAnnotatePage.tsx'].replace('const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const ran = bgcs.map(({ tools_run }) => tools_run);")), 'destructures tools_run');
     one(withFile('components/annotation/BgcAnnotateTable.tsx', base['components/annotation/BgcAnnotateTable.tsx'].replace('row.summary.roles.map((role)', "row.summary['role_counts'].map((role)")), "reads ['role_counts']");
+    // T687: the virulence axis, the Starship position and the run's record are read by the helper alone
+    one(withFile('components/annotation/VirulenceAxis.tsx', `${base['components/annotation/VirulenceAxis.tsx']}\nexport const v = (g) => g.virulence;`), 'reads .virulence');
+    one(withFile('components/annotation/BgcAnnotationCard.tsx', `${base['components/annotation/BgcAnnotationCard.tsx']}\nexport const c = (s) => s.starship_cargo;`), 'reads .starship_cargo');
+    one(withFile('pages/BgcAnnotatePage.tsx', base['pages/BgcAnnotatePage.tsx'].replace('const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const host = report.metadata?.reconciliation?.virulence?.host_context;")), 'reads .virulence');
+    // T695: the resistance track is read by the helper alone
+    one(withFile('components/annotation/ResistanceCandidates.tsx', `${base['components/annotation/ResistanceCandidates.tsx']}\nexport const r = (g) => g.self_resistance;`), 'reads .self_resistance');
+    one(withFile('components/annotation/BgcAnnotationCard.tsx', `${base['components/annotation/BgcAnnotationCard.tsx']}\nexport const c = (s) => s.resistance_candidates;`), 'reads .resistance_candidates');
+    one(withFile('pages/BgcAnnotatePage.tsx', base['pages/BgcAnnotatePage.tsx'].replace('const bgcs = report.bgcs || [];', "const bgcs = report.bgcs || [];\n  const run = report.metadata?.reconciliation?.resistance;")), 'reads .resistance');
+    one(withFile('components/annotation/BgcAnnotateTable.tsx', base['components/annotation/BgcAnnotateTable.tsx'].replace('const Count:', "const rc = ({ resistance_candidates }) => resistance_candidates;\nconst Count:")), 'destructures resistance_candidates');
     // the helper and the types are where the fields are read and declared
     assert.deepStrictEqual(readFindings({ [HELPER]: 'export const f = (g) => g.annotation?.role_counts;', 'types/bgc.ts': 'export interface G { annotation?: unknown; tools_run: string[] }' }), []);
     // a local variable that happens to be called `annotation` is no read of a record
@@ -13337,7 +13469,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     // T350: the rows come from the server, through the hook, for an annotated cluster only
     assert.match(panel, /return <AnnotatedPanel bgc=\{bgc\} summary=\{view\.summary\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>;/);
     assert.match(panel, /const \{ servedSampleId, report \} = useBgcData\(\);\s*const states = useMemo\(\(\) => bgcAnnotateStates\(report\.metadata, servedSampleId !== null\), \[report\.metadata, servedSampleId\]\);\s*const secretion = useMemo\(\(\) => secretionRecord\(report\.metadata\), \[report\.metadata\]\);/);
-    assert.match(panel, /<AnnotatorFailures states=\{states\} \/>[\s\S]*?<BgcAnnotationCard summary=\{summary\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} corefinder=\{corefinder\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
+    assert.match(panel, /<AnnotatorFailures states=\{states\} \/>[\s\S]*?<BgcAnnotationCard summary=\{summary\} resistanceSurfaced=\{resistanceSurfaced\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} corefinder=\{corefinder\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
     assert.doesNotMatch(panel.slice(panel.indexOf('const AnnotatedPanel')), /AnnotatorStatesPanel/, 'the annotated tab has no box of annotators that did not run');
   });
 
@@ -13351,7 +13483,9 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     for (const [name, code] of Object.entries(sources)) {
       for (const part of sentences) if (code.includes(part)) found.push(`${name} spells a sentence of the helper ("${part.slice(0, 40)}..."): import it`);
       for (const word of [...roleWords.filter((w) => w.length > 9), ...levelNames]) if (code.includes(`'${word}'`) || code.includes(`>${word}<`)) found.push(`${name} spells "${word}": the helper words a role and a level`);
-      if (/<a\s/.test(code)) found.push(`${name} holds a link: a row's qualifier link (antiSMASH's logomotif URL ...) is never followed from the page`);
+      // T695: the one exception is a documented configuration's reference (a DOI and a PubMed id the panel verified, the URL built by the helper from them), never a row's qualifier
+      const referenceLinksOnly = name === `${ANNOTATION_DIR}/ResistanceCandidates.tsx` && [...code.matchAll(/<a\s[^>]*>/g)].every((m) => /href=\{reference\.(?:doiUrl|pubmedUrl)\}\s+target="_blank"\s+rel="noopener noreferrer"/.test(m[0]));
+      if (/<a\s/.test(code) && !referenceLinksOnly) found.push(`${name} holds a link: a row's qualifier link (antiSMASH's logomotif URL ...) is never followed from the page`);
       if (/\bsticky\b/.test(code)) found.push(`${name} has a sticky bar (T170 lists the known ones)`);
       if (/dangerouslySetInnerHTML/.test(code)) found.push(`${name} injects markup`);
       if (/\btext-white\b/.test(code)) found.push(`${name} writes white text: a chip takes its ink from readableTextColor`);
@@ -14391,7 +14525,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     must(found, code, /if \(bgcs\.length === 0 && report\.sample_id\) \{\s*return \(\s*<div className="space-y-6">\s*<OrganismPanel \/>\s*<NoBgcNotice navigate=\{navigate\} nothingTo="annotate or list" \/>/, 'a dataset with no BGC says so (NoBgcNotice), not "no dataset"');
     must(found, code, /if \(bgcs\.length === 0\) \{\s*return <NoDatasetScreen navigate=\{navigate\} icon=\{ClipboardList\} to=\{`see \$\{stepTitle\(BGC_ANNOTATE\)\}'s summary of each cluster`\} \/>;/, 'no dataset at all has its own truthful screen');
     must(found, code, /const openBgc = \(bgcId: string\) => \{\s*setSelectedBgcId\(bgcId\);\s*navigate\(bgcRoute\(bgcId, 'annotate'\)\);\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*window\.scrollTo\(\{ top: 0 \}\);\s*\};/, 'a row opens the BGC page on its BGC Annotate tab, at its top (a route change keeps the scroll position)');
-    must(found, code, /\{overview\.state === 'rows' \? \(\s*<>\s*<AnnotatorStatesPanel states=\{states\} heading="Annotators that did not run, or ran without all their tools" as="h3" \/>\s*<BgcAnnotateTable rows=\{overview\.rows\} states=\{states\} onOpen=\{openBgc\} \/>\s*<\/>\s*\) : \(\s*<AnnotationNotComputed note=\{annotationAbsenceNote\(states, overview\.state, overview\.note\)\} command states=\{states\} \/>\s*\)\}/, 'the table only when there are rows; otherwise the not-computed note with the command');
+    must(found, code, /\{overview\.state === 'rows' \? \(\s*<>\s*<AnnotatorStatesPanel states=\{states\} heading="Annotators that did not run, or ran without all their tools" as="h3" \/>\s*<BgcAnnotateTable rows=\{overview\.rows\} states=\{states\} onOpen=\{openBgc\} resistanceSurfaced=\{resistance\.state === 'recorded' && resistance\.surfaced\} \/>\s*<\/>\s*\) : \(\s*<AnnotationNotComputed note=\{annotationAbsenceNote\(states, overview\.state, overview\.note\)\} command states=\{states\} \/>\s*\)\}/, 'the table only when there are rows; otherwise the not-computed note with the command');
     must(found, code, /aria-labelledby="bgc-annotate-page-heading"/, 'the section is named by its heading');
     must(found, code, /<h2 id="bgc-annotate-page-heading" className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h2>/, 'the heading is the catalogue\'s label, in both themes');
     must(found, code, /\{overviewWords\(overview\.counts\)\}/, 'the counts are the helper\'s words');
@@ -14412,8 +14546,13 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     const headers = ['Cluster', 'Genes per role', 'Genes per evidence level', 'Catalytic integrity', 'Genes of unknown role', 'Transcription-factor families', 'Transporter families \\(TCDB\\)'];
     for (const header of headers) must(found, code, new RegExp(`<th scope="col" className="py-2(?: pr-3)?">${header}</th>`), `a column header "${header.replace(/\\/g, '')}" with scope="col"`);
     must(found, code, /\{showAnnotators && <th scope="col" className="py-2">Failed annotators<\/th>\}/, 'the column of the annotators that FAILED is drawn only when some cluster has one (T630)');
-    if ((code.match(/<th\b/g) ?? []).length !== headers.length + 2) found.push('every th is a column header, the conditional column header or the row header');
-    must(found, code, /<th scope="row" colSpan=\{row\.state === 'annotated' \? 1 : showAnnotators \? 8 : 7\} className="py-2\.5 pr-3 pl-2 text-left font-normal min-w-\[12rem\]">/, 'the cluster is the row header, and spans the row when it has only a note');
+    // T695: the Resistance candidates column is drawn only when some cluster has a candidate; its header carries the standing clarification as a tooltip, and the same words are an sr-only description of the region
+    must(found, code, /\{showResistance && \(\s*<th scope="col" className="py-2 pr-3" title=\{RESISTANCE_CLARIFICATION\} aria-describedby="bgc-annotate-resistance-description">\s*\{RESISTANCE_HEADING\}\s*<\/th>\s*\)\}/, 'the column of the resistance candidates is drawn only when some cluster has one, with the clarification as its tooltip (T695)');
+    must(found, code, /\{showResistance && \(\s*<span id="bgc-annotate-resistance-description" className="sr-only">\s*\{RESISTANCE_CLARIFICATION\}\s*<\/span>\s*\)\}/, 'a screen reader reads the clarification of the resistance column (T695)');
+    must(found, code, /const showResistance = resistanceSurfaced && rows\.some\(\(row\) => candidatesOf\(row\)\.length > 0\);/, 'the resistance column is the helper\'s view, behind the release gate (T696): the gate is open and some cluster has a candidate (T695)');
+    must(found, code, /\{showResistance && \(\s*<td [^>]*data-testid="bgc-annotate-resistance">\s*\{candidatesOf\(row\)\s*\.map\(\(candidate\) => candidate\.locusTag\)\s*\.join\(', '\)\}\s*<\/td>\s*\)\}/, 'the cell lists the candidate genes of the cluster (T695)');
+    if ((code.match(/<th\b/g) ?? []).length !== headers.length + 3) found.push('every th is a column header, the two conditional column headers or the row header');
+    must(found, code, /<th scope="row" colSpan=\{row\.state === 'annotated' \? 1 : columnCount\} className="py-2\.5 pr-3 pl-2 text-left font-normal min-w-\[12rem\]">/, 'the cluster is the row header, and spans the row when it has only a note');
     must(found, code, /<button\s+type="button"\s+onClick=\{\(\) => onOpen\(row\.bgcId\)\}\s+aria-label=\{`Open \$\{row\.bgcId\} on its \$\{stepTitle\(BGC_ANNOTATE\)\} tab`\}\s+className="inline-flex min-h-\[24px\] items-center gap-1 rounded text-left font-mono font-bold text-cyan-800 dark:text-cyan-300 hover:underline cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"/, 'the cluster id is a button of at least 24 px, named with its visible id, with the ring pair');
     must(found, code, /<span className="min-w-0 \[overflow-wrap:anywhere\]">\{row\.bgcId\}<\/span>\s*<ArrowUpRight className="w-3\.5 h-3\.5 shrink-0" aria-hidden="true" \/>/, 'the id is the button\'s visible text and breaks anywhere; the arrow is decorative');
     must(found, code, /\{row\.state !== 'annotated' && \(\s*<p\s+className="mt-1\.5 w-\[min\(44rem,calc\(100cqw_-_1rem\)\)\] text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]"\s+data-testid="bgc-annotate-row-note"\s*>\s*<span className="font-semibold text-slate-900 dark:text-slate-100">Not computed: <\/span>\s*\{annotationAbsenceNote\(states, row\.state, row\.note\)\}\s*<\/p>\s*\)\}\s*<\/th>\s*\{row\.state === 'annotated' && \(\s*<>/, 'a cluster with no summary says so in a note under its id, as wide as the scroller shows, in the helper\'s words, and shows no count');
@@ -14515,8 +14654,12 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['the caption is gone', tableFindings, mutate(table, '<caption className="sr-only">', '<caption>')],
       ['a header has no scope', tableFindings, mutate(table, '<th scope="col" className="py-2 pr-3">Catalytic integrity</th>', '<th className="py-2 pr-3">Catalytic integrity</th>')],
       ['a column is left out', tableFindings, mutate(table, '          <th scope="col" className="py-2 pr-3">Transporter families (TCDB)</th>\n', '')],
-      ['the cluster is no row header', tableFindings, mutate(table, '<th scope="row" colSpan={row.state === \'annotated\' ? 1 : showAnnotators ? 8 : 7} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">', '<td colSpan={row.state === \'annotated\' ? 1 : showAnnotators ? 8 : 7} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">')],
-      ['a cluster with only a note does not span the row', tableFindings, mutate(table, "colSpan={row.state === 'annotated' ? 1 : showAnnotators ? 8 : 7}", 'colSpan={1}')],
+      ['the resistance column is always drawn', tableFindings, mutate(table, 'const showResistance = resistanceSurfaced && rows.some((row) => candidatesOf(row).length > 0);', 'const showResistance = true;')],
+      ['the resistance column loses its tooltip', tableFindings, mutate(table, ' title={RESISTANCE_CLARIFICATION}', '')],
+      ['the resistance column\'s description for a screen reader gone', tableFindings, mutate(table, '<span id="bgc-annotate-resistance-description" className="sr-only">', '<span id="bgc-annotate-resistance-description" hidden>')],
+      ['the resistance cell lists something else', tableFindings, mutate(table, '.map((candidate) => candidate.locusTag)', '.map((candidate) => candidate.buscoModel)')],
+      ['the cluster is no row header', tableFindings, mutate(table, '<th scope="row" colSpan={row.state === \'annotated\' ? 1 : columnCount} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">', '<td colSpan={row.state === \'annotated\' ? 1 : columnCount} className="py-2.5 pr-3 pl-2 text-left font-normal min-w-[12rem]">')],
+      ['a cluster with only a note does not span the row', tableFindings, mutate(table, "colSpan={row.state === 'annotated' ? 1 : columnCount}", 'colSpan={1}')],
       ['the note is wider than the scroller shows', tableFindings, mutate(table, 'w-[min(44rem,calc(100cqw_-_1rem))]', 'w-[44rem]')],
       ['the button has no type', tableFindings, mutate(table, 'type="button"', '')],
       ['the button is named without its id', tableFindings, mutate(table, 'aria-label={`Open ${row.bgcId} on its ${stepTitle(BGC_ANNOTATE)} tab`}', 'aria-label={`Open on its ${stepTitle(BGC_ANNOTATE)} tab`}')],
@@ -14629,7 +14772,7 @@ describe('BGC Annotate\'s annotated TSV, GFF3 and GenBank are offered as downloa
     if (page.indexOf('useAnnotationExports(') > page.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
     must(found, page, /<AnnotationExportsCard sampleId=\{servedSampleId\} view=\{annotatedExports\} onRetry=\{retryExports\} \/>/, 'the page draws the section with the listing and the way to ask again');
     must(found, panel, /const \{ exports: annotatedExports \} = useAnnotationExports\(servedSampleId\);/, 'an annotated cluster\'s tab asks for the listing');
-    must(found, panel, /<ClusterGenbankDownload sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{annotatedExports\} \/>\s*<FinalBgcGenbankLink sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{finalOutput\.files\} \/>\s*<BgcAnnotationCard summary=\{summary\} \/>/, 'the tab offers the cluster\'s own GenBank above its summary');
+    must(found, panel, /<ClusterGenbankDownload sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{annotatedExports\} \/>\s*<FinalBgcGenbankLink sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{finalOutput\.files\} \/>\s*<BgcAnnotationCard summary=\{summary\} resistanceSurfaced=\{resistanceSurfaced\} \/>/, 'the tab offers the cluster\'s own GenBank above its summary');
     const hookAt = panel.indexOf('useAnnotationExports(');
     if (hookAt < 0 || hookAt > panel.indexOf('return (', hookAt)) found.push('the hook runs before the tab returns');
     if (/useAnnotationExports\(/.test(panel.slice(panel.indexOf('export const BgcAnnotationPanel')))) found.push('the not-computed tab asks for the listing: only an annotated cluster does');
@@ -15517,7 +15660,13 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
       'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'AllGenesSection.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'OutsideGenesSection.tsx', 'RowsStateNote.tsx',
+      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx',
     ]);
+    // VirulenceAxis.tsx (T687) draws nothing for a gene or a cluster whose summary carries no block (`geneVirulence` is `not_recorded`, `StarshipCargoView` is `not_recorded`: a report written
+    // before T686), nothing in a cell for a gene whose block records no claim, and nothing for a run that records no virulence axis (`virulenceRun` is `not_in_dataset`)
+    // ResistanceCandidates.tsx (T695) draws nothing for a cluster that is not annotated or has no candidate (an assessed cluster with none, a test that is not assessable and a summary that
+    // records no block all write nothing), nothing in a cell for a gene that is not a candidate and has no bacterial AMR profile, and nothing for a run that records no resistance track
+    // (`resistanceRun` is `not_in_dataset`) or whose annotator did not run (an annotator that FAILED is the tab's annotator-failure line)
     // AllGenesSection.tsx (T640): the count line and the table of every gene (GeneRoleTable) draw nothing for a dataset whose input did not come from Gene Prediction, and the
     // annotators' states are the table's own per gene (the same states as OutsideGenesSection's)
     // OutsideGenesSection.tsx (T614) draws nothing for a dataset whose input did not come from Gene Prediction (`not_applicable`), says "not recorded" for a Gene Prediction dataset
@@ -17961,5 +18110,307 @@ describe("CoreFinder's answer for a window of a long sequence and the reason its
     caught('components/inspector/ToolConsensusMatrix.tsx', '{boundary.scope !== undefined ?', "{(p.metadata?.scope === 'window') ?", 'reads the CoreFinder scope');
     caught('utils/annotationRecord.ts', 'listed = runs.filter((run) => Array.isArray(run.windows));', 'listed = [];', 'a run that lists windows says so');
     caught('utils/sequenceGenes.ts', 'geneCorefinderScope(gene, labels)', 'labels.scope', "words a gene's scope through the reader");
+  });
+});
+
+
+describe('The virulence axis, the Starship position and the host context are data first and read from one helper (T687, board decisions 73 and 80)', () => {
+  // T687 (board decision 79; the user's decision 80: decision 73 stands for this panel): the BGC Annotate tab's gene table has a Virulence column and its evidence drawer a
+  // Virulence term and the rows behind it; the cluster's summary card says where it lies in its Starship element; the BGC Annotate page shows the declared host context as a VALUE. Why a tool
+  // that needs a declared host was not requested, the closed release gate and the statement of the two host tracks are a tooltip (with the same words for a screen reader) and the About page,
+  // never a sentence of the page. `utils/annotationRecord.ts` is the one reader (the T281 scan lists `virulence` and `starship_cargo`); `annotationRecord.test.mjs` checks its words against the
+  // card and runs mutants of it, `virulenceRender.test.mjs` renders the components over real records. This block pins the shapes of the components, with mutants of the sources.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/annotationRecord.ts';
+  const AXIS = 'components/annotation/VirulenceAxis.tsx';
+  const TABLE = 'components/annotation/GeneRoleTable.tsx';
+  const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
+  const CARD = 'components/annotation/BgcAnnotationCard.tsx';
+  const PAGE = 'pages/BgcAnnotatePage.tsx';
+  const ABOUT = 'pages/AboutPipelinePage.tsx';
+  const FILES = [HELPER, AXIS, TABLE, DRAWER, CARD, PAGE, ABOUT];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const FORBIDDEN = ['horizontally transferred', 'acquired by horizontal transfer', 'effector cargo'];
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    // the cell: a gene with no claim writes nothing, the chip is the helper's flag, the position only beside a claim, a tested negative as evidence against
+    must(AXIS, /if \(view\.state !== 'block' \|\| !view\.inCell\) return null;/, 'the cell writes nothing for a gene whose block records no claim');
+    must(AXIS, /\{block\.effectorChip && \(\s*<div>\s*<EffectorCandidateChip \/>/, 'the Effector candidate chip is drawn from the helper\'s flag (the plant track\'s)');
+    must(AXIS, /\{block\.claims && block\.cargo !== null && \(\s*<div>\s*<StarshipPositionChip words=\{block\.cargo\.words\} \/>/, 'the Starship position is a chip beside a claim, not in every row of an element');
+    must(AXIS, /\{block\.againstWords !== null && \(\s*<div data-testid="virulence-against"/, 'a tested negative is shown as evidence against');
+    if (((all[AXIS] ?? '').match(/\{block\.alsoTestedNegative && \(/g) ?? []).length !== 2) found.push(`${AXIS}: a tested negative beside a positive row is said in the cell and in the drawer`);
+    // the drawer: the block in full, then the rows
+    must(AXIS, /data-against=\{row\.against \? 'true' : undefined\}/, 'a row that is evidence against is marked');
+    must(AXIS, /<th scope="col" className="py-2 pr-3">Tool and database release<\/th>/, 'the rows table has the tool, version and database release');
+    must(AXIS, /<th scope="col" className="py-2 pr-3">Polarity<\/th>/, 'the rows table has the polarity');
+    must(AXIS, /<th scope="row" className="py-2 pr-3 text-left font-normal min-w-\[12rem\] max-w-\[20rem\]">/, 'the rows table has row headers');
+    must(AXIS, /role="region"\s+aria-label=\{`\$\{label\} \(scrolls sideways on a narrow screen\)`\}\s+tabIndex=\{0\}/, 'the rows table scrolls in a labelled, focusable region');
+    must(AXIS, /if \(block\.evidenceIds\.length === 0\) return null;/, 'a block with no row draws no rows section');
+    must(AXIS, /\{ownsState && <RowsStateNote /, 'the state of the rows is drawn once');
+    must(DRAWER, /\{virulence\.state === 'block' && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-virulence">\s*<Term>Virulence<\/Term>\s*<Value>\s*<VirulenceDetail view=\{virulence\} \/>/, 'the drawer has the Virulence term');
+    must(DRAWER, /\{virulence\.state === 'block' && virulenceRows !== null && \(\s*<VirulenceEvidenceSection block=\{virulence\.block\} rows=\{virulenceRows\}/, 'the drawer lists the rows behind the statement');
+    must(DRAWER, /const virulence = geneVirulence\(gene\);/, 'the drawer asks the helper');
+    // the table: a column drawn when some gene has a claim
+    must(TABLE, /const showVirulence = columns\.virulenceColumn\.shown;/, 'the Virulence column is the helper\'s decision');
+    must(TABLE, /\{showVirulence && <th scope="col" className="py-2 pr-3">Virulence<\/th>\}/, 'the Virulence column is drawn only when some gene has a claim');
+    must(TABLE, /\{showVirulence && \(\s*<td [^>]*>\s*\{view\.state === 'annotated' && <VirulenceCell view=\{geneVirulence\(view\.gene\)\} \/>\}/, 'the Virulence cells are drawn only with their column');
+    // the cluster's card and the page
+    must(CARD, /<StarshipPositionLine view=\{summary\.starshipCargo\} \/>/, 'the card states the cluster\'s Starship position');
+    must(AXIS, /if \(view\.state !== 'cargo'\) return null;/, 'a cluster with no position states none');
+    must(PAGE, /const virulence = useMemo\(\(\) => virulenceRun\(report\.metadata\), \[report\.metadata\]\);/, 'the page reads the run\'s record through the helper');
+    must(PAGE, /<VirulenceRunLine run=\{virulence\} \/>/, 'the page shows the host context');
+    // the host context is a value; why a tool was not requested is a tooltip and a description for a screen reader, not a sentence
+    must(AXIS, /if \(run\.state !== 'recorded'\) return null;/, 'a report that records no axis draws no host context');
+    must(AXIS, /title=\{run\.titleLines\.join\('\\n'\)\}\s+aria-describedby=\{descriptionId\}/, 'the tooltip is the title and the description of the host context');
+    must(AXIS, /<span id=\{descriptionId\} className="sr-only">\s*\{run\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words');
+    must(AXIS, /Host context: \{run\.hostWords\}/, 'the host context is a value in the launcher\'s words');
+    // no sentence of the page says what a tool did not do or why (the helper holds the tooltip's words)
+    const axisCode = (all[AXIS] ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    if (/Not requested|host context undeclared|No validated host-matched|release gate|T688|Not assessed|undeclared/.test(axisCode)) found.push(`${AXIS}: a component spells a sentence of why a tool did not run (the tooltip's words are the helper's)`);
+    mustNot(AXIS, /<a\s|dangerouslySetInnerHTML|\btext-white\b|\bopacity-\d|animate-pulse|\bsticky\b|(?<!dark:)text-slate-[45]00(?! dark)|text-\[(?:[0-9]|10)px\]/, 'a link, injected markup, white text, a dimmed element, a sticky bar, a low-contrast class or a size under the floor');
+    for (const rel of [AXIS, TABLE, DRAWER, CARD, PAGE, ABOUT]) {
+      for (const phrase of FORBIDDEN) if ((all[rel] ?? '').toLowerCase().includes(phrase)) found.push(`${rel}: writes "${phrase}" (T685 forbids the phrasing: a single assembly cannot show it)`);
+    }
+    // the helper: the effector chip is the plant track's, the words are the card's
+    must(HELPER, /const effectorChip = record\.effectorCandidate === true && \(track === 'plant' \|\| track === 'both'\);/, 'the Effector candidate chip is drawn on the plant track only');
+    must(HELPER, /candidate: 'Virulence candidate',/, 'the card\'s words of a candidate (the user, 2026-11-05)');
+    must(HELPER, /words: `Lies within \$\{starshipElementWords\(element, family\)\}, \$\{containmentWords\}\.`,/, 'the cluster\'s position is a position, with the containment word');
+    // the About page: the pack's tools with their status, and the two host tracks
+    must(ABOUT, /name: 'PHI-base 4\.19 \(annotator phibase\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1093\/nar\/gkae1084',/, 'PHI-base is wrapped, with its DOI');
+    must(ABOUT, /name: 'EffectorP 3\.0',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1094\/MPMI-08-21-0201-R',/, 'EffectorP 3.0 is wrapped (T682), with its DOI');
+    must(ABOUT, /name: 'FunVFPred',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1016\/j\.isci\.2026\.117217',/, 'FunVFPred is wrapped (T683), with its DOI');
+    must(ABOUT, /name: 'TargetP 2\.0 \(tool id targetp\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.26508\/lsa\.201900429',/, 'TargetP 2.0 is wrapped (licensed, optional), with its DOI');
+    must(ABOUT, /4\. Virulence: Two Host Tracks/, 'the About page explains the two host tracks');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('writes no forbidden phrasing in any file of the web (the guard T685 set for this card, over the sources and the fixtures)', () => {
+    const files = getAllFiles(webSrcDir, ['.ts', '.tsx', '.json', '.mjs']).filter((file) => !file.endsWith('frontendGuidelines.test.mjs') && !/virulence(Render)?\.test\.mjs$|annotationRecord\.test\.mjs$/.test(file));
+    assert.ok(files.length > 150);
+    for (const file of files) {
+      const lowered = fs.readFileSync(file, 'utf-8').toLowerCase();
+      for (const phrase of FORBIDDEN) assert.ok(!lowered.includes(phrase), `${path.relative(webSrcDir, file)} writes "${phrase}"`);
+    }
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(AXIS, "if (view.state !== 'block' || !view.inCell) return null;", '', 'writes nothing for a gene whose block records no claim');
+    caught(AXIS, '{block.effectorChip && (\n        <div>\n          <EffectorCandidateChip />', '{block.claims && (\n        <div>\n          <EffectorCandidateChip />', 'Effector candidate chip is drawn from the helper');
+    caught(AXIS, '{block.claims && block.cargo !== null && (', '{block.cargo !== null && (', 'not in every row of an element');
+    caught(AXIS, '{block.againstWords !== null && (\n            <div data-testid="virulence-against"', '{false && (\n            <div data-testid="virulence-against"', 'shown as evidence against');
+    caught(AXIS, "data-against={row.against ? 'true' : undefined}", '', 'marked');
+    caught(AXIS, '<th scope="col" className="py-2 pr-3">Polarity</th>', '<th className="py-2 pr-3">Polarity</th>', 'has the polarity');
+    caught(AXIS, "if (block.evidenceIds.length === 0) return null;", '', 'draws no rows section');
+    caught(AXIS, "if (run.state !== 'recorded') return null;", '', 'draws no host context');
+    caught(AXIS, "title={run.titleLines.join('\\n')}\n        aria-describedby={descriptionId}", 'aria-describedby={descriptionId}', 'the title and the description');
+    caught(AXIS, '<span id={descriptionId} className="sr-only">', '<span id={descriptionId} hidden>', 'a screen reader reads the same words');
+    caught(AXIS, 'Host context: {run.hostWords}', 'Host context: {run.hostContext}', 'launcher\'s words');
+    caught(AXIS, "{block.alsoTestedNegative && (\n            <div", '{false && (\n            <div', 'a tested negative beside a positive row is said in the cell');
+    caught(AXIS, 'const MUTED = ', "const NOTE = 'Not requested: host context undeclared';\nconst MUTED = ", 'spells a sentence of why a tool did not run');
+    caught(AXIS, 'const MUTED = ', "const NOTE = 'Effector cargo';\nconst MUTED = ", 'T685 forbids the phrasing');
+    caught(AXIS, 'const MUTED = ', "const LINK = <a href=\"x\">x</a>;\nconst MUTED = ", 'a link, injected markup');
+    caught(TABLE, 'const showVirulence = columns.virulenceColumn.shown;', 'const showVirulence = true;', 'the Virulence column is the helper\'s decision');
+    caught(TABLE, '{showVirulence && <th scope="col" className="py-2 pr-3">Virulence</th>}', '<th scope="col" className="py-2 pr-3">Virulence</th>', 'drawn only when some gene has a claim');
+    caught(DRAWER, '<Term>Virulence</Term>', '<Term>Virulent</Term>', 'the drawer has the Virulence term');
+    caught(DRAWER, 'virulenceRows !== null && (', 'false && (', 'lists the rows behind the statement');
+    caught(CARD, '<StarshipPositionLine view={summary.starshipCargo} />', '', 'states the cluster\'s Starship position');
+    caught(PAGE, '<VirulenceRunLine run={virulence} />', '', 'shows the host context');
+    caught(PAGE, 'const virulence = useMemo(() => virulenceRun(report.metadata), [report.metadata]);', 'const virulence = { state: "not_in_dataset" };', 'through the helper');
+    caught(HELPER, "const effectorChip = record.effectorCandidate === true && (track === 'plant' || track === 'both');", 'const effectorChip = record.effectorCandidate === true;', 'plant track only');
+    caught(HELPER, "candidate: 'Virulence candidate',", "candidate: 'Virulence candidate (prediction only)',", 'words of a candidate');
+    caught(ABOUT, "name: 'EffectorP 3.0',\n      step: BGC_ANNOTATE,\n      category: 'Effector Prediction',\n      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',\n      role: 'Plant track only (host context plant or both), capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',\n      status: 'wrapped',", "name: 'EffectorP 3.0',\n      step: BGC_ANNOTATE,\n      category: 'Effector Prediction',\n      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',\n      role: 'Plant track only (host context plant or both), capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',\n      status: 'not integrated',", 'EffectorP 3.0 is wrapped');
+    caught(ABOUT, "name: 'FunVFPred',\n      step: BGC_ANNOTATE,\n      category: 'Virulence Prediction',\n      methodology: 'UniRep embeddings and a random forest trained on virulence factors of Candida species',\n      role: 'Animal track (host context animal or both), at E5 until calibrated locally. It is the one predictor aimed at that track and was trained on Candida, not on Pezizomycotina. A prediction never sets a role.',\n      status: 'wrapped',", "name: 'FunVFPred',\n      step: BGC_ANNOTATE,\n      category: 'Virulence Prediction',\n      methodology: 'UniRep embeddings and a random forest trained on virulence factors of Candida species',\n      role: 'Animal track (host context animal or both), at E5 until calibrated locally. It is the one predictor aimed at that track and was trained on Candida, not on Pezizomycotina. A prediction never sets a role.',\n      status: 'not integrated',", 'FunVFPred is wrapped');
+    caught(ABOUT, '4. Virulence: Two Host Tracks', '4. Virulence', 'explains the two host tracks');
+  });
+});
+
+describe('The resistance track is data first, told apart from antifungal susceptibility in a tooltip and the About page, and read from one helper (T695, board decisions 73 and 80)', () => {
+  // T695 (board decision 79; the user's decision 80: decision 73 stands for this panel): a cluster with a candidate lists it on its BGC Annotate tab with the BUSCO marker, the copies, the distance to
+  // the boundary and, where the curated panel matched, the documented target family with its reference as a link; the gene table has a Resistance column (drawn only when some gene is a candidate or has
+  // a bacterial AMR profile), the evidence drawer a Resistance term and the rows behind it, the step page's overview table a column of the candidate genes and the page itself the run's VALUE (a count,
+  // 0, or "not assessable"). "No resistance candidate", the undefined-test state and the standing sentence are a tooltip (and the same words for a screen reader) and the About page, never a sentence
+  // of the page. `utils/annotationRecord.ts` is the one reader (the T281 scan lists `self_resistance`, `resistance_candidates` and `resistance`); `annotationRecord.test.mjs` checks its words against the
+  // card and runs mutants of it, `resistanceRender.test.mjs` renders the components over real and derived records. This block pins the shapes of the components, with mutants of the sources.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/annotationRecord.ts';
+  const RES = 'components/annotation/ResistanceCandidates.tsx';
+  const TABLE = 'components/annotation/GeneRoleTable.tsx';
+  const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
+  const CARD = 'components/annotation/BgcAnnotationCard.tsx';
+  const OVERVIEW = 'components/annotation/BgcAnnotateTable.tsx';
+  const PAGE = 'pages/BgcAnnotatePage.tsx';
+  const ABOUT = 'pages/AboutPipelinePage.tsx';
+  const FILES = [HELPER, RES, TABLE, DRAWER, CARD, OVERVIEW, PAGE, ABOUT];
+  const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+  const FORBIDDEN = ['resistant to', 'antifungal resistance', 'confers resistance', 'mechanism of action', 'resistance gene'];
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  function findings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    // the cluster's section: candidates only, the standing sentence as the heading's tooltip and description
+    must(RES, /if \(!surfaced \|\| view\.state !== 'assessed' \|\| view\.candidates\.length === 0\) return null;/, 'the section is drawn only for a cluster with a candidate (an empty result, an undefined test and a missing block write nothing)');
+    must(RES, /<h5\s+title=\{view\.titleLines\.join\('\\n'\)\}\s+aria-describedby=\{descriptionId\}/, 'the heading\'s tooltip is the helper\'s lines, described for a screen reader');
+    must(RES, /<span id=\{descriptionId\} className="sr-only">\s*\{view\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words as the tooltip');
+    must(RES, /<ResistanceChip tone="candidate">\{candidate\.statement\}<\/ResistanceChip>/, 'a candidate is the card\'s words');
+    must(RES, /\{candidate\.level !== null && <EvidenceLevelBadge level=\{candidate\.level\} \/>\}/, 'a candidate has its level badge');
+    must(RES, /candidate\.target\?\.families\.map\(\(family\) => <TargetFamily /, 'a documented target is drawn only where the panel matched (the helper gives none otherwise)');
+    // a documented target: the record's sentence is a tooltip, the cases are the card's words, the references are links
+    must(RES, /<div data-testid="resistance-target" title=\{titleLines\.join\('\\n'\)\} aria-describedby=\{descriptionId\}/, 'the record\'s own sentence for a family is its tooltip');
+    must(RES, /<span className="text-slate-900 dark:text-slate-100">\{entry\.words\}<\/span>/, 'a configuration is the card\'s words over the compound and the species');
+    must(RES, /Evidence: \{entry\.evidenceWords\}/, 'the kind of evidence is the record\'s words');
+    must(RES, /<a href=\{reference\.doiUrl\} target="_blank" rel="noopener noreferrer" className=\{LINK\}>/, 'a reference is a link to its DOI, opened in a new tab');
+    must(RES, /<a href=\{reference\.pubmedUrl\} target="_blank" rel="noopener noreferrer" className=\{`font-mono \$\{LINK\}`\}>/, 'a reference is a link to its PubMed record');
+    const links = (all[RES] ?? '').match(/<a\s[^>]*>/g) ?? [];
+    if (links.length !== 2 || links.some((link) => !/href=\{reference\.(?:doiUrl|pubmedUrl)\}/.test(link))) found.push(`${RES}: the only links are the two of a documented configuration's reference`);
+    // the gene table's cell, the drawer's term and the rows
+    must(RES, /if \(view\.state !== 'block' \|\| !view\.inCell\) return null;/, 'the cell writes nothing for a gene that is not a candidate and has no bacterial AMR profile (a co-location is the drawer\'s)');
+    must(RES, /if \(view\.state !== 'block' \|\| !view\.inDrawer\) return null;/, 'the drawer has a term only for a gene with a statement of its own (not for the run\'s state)');
+    must(RES, /<ResistanceChip tone="resemblance">\{statement\.words\}<\/ResistanceChip>/, 'a bacterial AMR profile is the card\'s words, dashed and neutral (it informs no level)');
+    must(RES, /\{view\.coreWords !== null && <Line label="Core extent" testId="resistance-detail-core">\{view\.coreWords\}<\/Line>\}/, 'the drawer words the candidate\'s place relative to the core extent, only where the record says (T718 item 3: a gene outside the core is the same candidate, never a weaker one)');
+    must(RES, /if \(evidenceIds\.length === 0\) return null;/, 'a block with no row draws no rows section');
+    must(RES, /\{ownsState && <RowsStateNote /, 'the state of the rows is drawn once');
+    must(RES, /<EvidenceRowsTable rows=\{rows\.shown\} label=\{`Evidence rows behind the resistance statement of \$\{locusTag\}`\}/, 'the rows are the evidence rows table of the other rows');
+    must(DRAWER, /const resistance = geneSelfResistance\(gene\);/, 'the drawer asks the helper');
+    must(DRAWER, /\{resistance\.state === 'block' && resistance\.inDrawer && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-resistance">\s*<Term>Resistance<\/Term>\s*<Value>\s*<ResistanceDetail view=\{resistance\} \/>/, 'the drawer has the Resistance term');
+    must(DRAWER, /\{resistance\.state === 'block' && resistanceRows !== null && \(\s*<ResistanceEvidenceSection evidenceIds=\{resistance\.evidenceIds\} rows=\{resistanceRows\}/, 'the drawer lists the rows behind the statement');
+    must(TABLE, /const showResistance = columns\.resistanceColumn\.shown;/, 'the Resistance column is the helper\'s decision');
+    must(TABLE, /\{showResistance && <th scope="col" className="py-2 pr-3">Resistance<\/th>\}/, 'the Resistance column is drawn only when some gene is a candidate or has a bacterial AMR profile');
+    must(TABLE, /\{showResistance && \(\s*<td [^>]*>\s*\{view\.state === 'annotated' && <ResistanceCell view=\{geneSelfResistance\(view\.gene\)\} \/>\}/, 'the Resistance cells are drawn only with their column');
+    // the cluster's card and the page's value
+    must(CARD, /<ResistanceCandidatesSection view=\{summary\.resistanceBlock\} surfaced=\{resistanceSurfaced\} \/>/, 'the card lists the cluster\'s candidates');
+    must(PAGE, /const resistance = useMemo\(\(\) => resistanceRun\(report\.metadata\), \[report\.metadata\]\);/, 'the page reads the run\'s record through the helper');
+    must(PAGE, /<ResistanceRunLine run=\{resistance\} \/>/, 'the page shows the run\'s value');
+    must(RES, /if \(run\.state !== 'recorded' \|\| run\.valueWords === null \|\| !run\.surfaced\) return null;/, 'the value is drawn only for a run that records the track and finished (a failed annotator is the tab\'s failure line)');
+    must(RES, /title=\{run\.titleLines\.join\('\\n'\)\}\s+aria-describedby=\{descriptionId\}/, 'the tooltip is the title and the description of the value');
+    must(RES, /<span id=\{descriptionId\} className="sr-only">\s*\{run\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words as the value\'s tooltip');
+    must(RES, /\{RESISTANCE_HEADING\}: \{run\.valueWords\}/, 'the value is the helper\'s: a count, 0 or "not assessable"');
+    // the overview table's column: only when a cluster has a candidate, its header carries the sentence as a tooltip
+    must(OVERVIEW, /const showResistance = resistanceSurfaced && rows\.some\(\(row\) => candidatesOf\(row\)\.length > 0\);/, 'the overview column is drawn only when a cluster has a candidate');
+    must(OVERVIEW, /title=\{RESISTANCE_CLARIFICATION\} aria-describedby="bgc-annotate-resistance-description"/, 'the overview column\'s header carries the sentence as a tooltip');
+    // no component spells a sentence the helper owns, or a state of absence: the page shows data (decision 73; the helper holds the tooltips' words)
+    const resCode = stripComments(all[RES] ?? '');
+    if (/No resistance candidate|Not assessable|not assessable|single-sequence|Self-resistance candidates concern|antifungal-susceptibility|Not requested|Not computed|not computed/.test(resCode)) found.push(`${RES}: a component spells a sentence of an absence or the standing clarification (the helper holds the tooltip's words)`);
+    if (/Duplicated conserved gene|Conserved single-copy gene|Matches bacterial AMR profile|Configuration documented for/.test(resCode)) found.push(`${RES}: a component spells a row's words: the helper's are the card's`);
+    mustNot(RES, /dangerouslySetInnerHTML|\btext-white\b|\bopacity-\d|animate-pulse|\bsticky\b|(?<!dark:)text-slate-[45]00(?! dark)|text-\[(?:[0-9]|10)px\]/, 'injected markup, white text, a dimmed element, a sticky bar, a low-contrast class or a size under the floor');
+    // a colour-only cue: the chip's tone is a second cue beside its words
+    mustNot(RES, /role="button"|onClick/, 'a control of its own (the section draws data, not a way to select a gene)');
+    // the helper: the words of the card, the states of the data, the guards
+    must(HELPER, /export const RESISTANCE_CLARIFICATION =\s*"Self-resistance candidates concern a cluster's own product\. They are not antifungal-susceptibility predictions and say nothing about clinical resistance\.";/, 'the standing clarification is the card\'s sentence');
+    must(HELPER, /export const RESISTANCE_NOT_ASSESSABLE_WORDS = 'Not assessable — single-sequence input';/, 'the undefined-test words are the card\'s');
+    must(HELPER, /valueWords: 'not assessable',/, 'an undefined test is never a count');
+    must(HELPER, /const target = panel === 'matched' \? targetView\(raw\.predicted_target\) : null;/, 'a documented target is read only where the panel matched');
+    must(HELPER, /inCell: record\.candidate === true \|\| record\.bacterialAmrProfile !== null,/, 'a co-location is not a statement of the cell');
+    must(HELPER, /resistanceColumn: column\(\(gene\) => geneSelfResistance\(gene\)\.inCell\),/, 'the column follows the cell');
+    must(HELPER, /if \(raw\.status !== 'assessed'\) return \{ state: 'not_recorded' \};/, 'a state the build does not know is not read as assessed');
+    // the About page: the tools with their status, FunARTS not integrated with its reason, and the card that tells a candidate from susceptibility
+    must(ABOUT, /name: 'HMMER 3\.4 \(pyhmmer; annotator self_resistance\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1371\/journal\.pcbi\.1002195',/, 'HMMER 3.4 is wrapped, with its DOI');
+    must(ABOUT, /name: 'BUSCO odb12\.2 lineage datasets \(setup tool busco_lineages\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'heuristic',[\s\S]*?doi: '10\.1093\/nar\/gkae987',/, 'the BUSCO datasets are listed, BUSCO\'s own program not run');
+    must(ABOUT, /name: 'Self-resistance candidates \(annotator self_resistance, policy P6\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'heuristic',[\s\S]*?the panel of target families is proposed, for the PI to review/, 'the rule is a heuristic and the panel is awaiting review');
+    must(ABOUT, /name: 'Resfams \(antiSMASH\\'s resistance models\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1038\/ismej\.2014\.106',/, 'Resfams is wrapped (run by antiSMASH), with its DOI');
+    must(ABOUT, /name: 'FunARTS',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'not integrated',\s+statusNote: 'Not integrated \(board decision 79\): its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\.',/, 'FunARTS is not integrated, with one sentence of reason');
+    must(ABOUT, /5\. Resistance: Self-Resistance Is Not Antifungal Susceptibility/, 'the About page explains what a candidate is not');
+    must(ABOUT, /FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain\./, 'the About page says FunSuite does not annotate how a strain responds to antifungal drugs');
+    if (/clinical[^.]*(coming|planned|will be|soon|future)|T697/i.test(all[ABOUT] ?? '')) found.push(`${ABOUT}: says clinical resistance is coming (it is a separate card that is planned, not built: the page says only that FunSuite does not annotate it)`);
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('writes no phrase the card forbids in any source file of the web or in the resistance records', () => {
+    const files = getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((file) => !file.includes(`${path.sep}tests${path.sep}`));
+    assert.ok(files.length > 150);
+    files.push(path.join(webSrcDir, 'tests', 'resistance.records.json'));
+    for (const file of files) {
+      const lowered = fs.readFileSync(file, 'utf-8').toLowerCase();
+      for (const phrase of FORBIDDEN) assert.ok(!lowered.includes(phrase), `${path.relative(webSrcDir, file)} writes "${phrase}"`);
+    }
+  });
+
+  it('is not defeated: mutated sources are caught (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(RES, "if (!surfaced || view.state !== 'assessed' || view.candidates.length === 0) return null;", "if (view.state !== 'assessed') return null;", 'drawn only for a cluster with a candidate');
+    caught(RES, "if (!surfaced || view.state !== 'assessed' || view.candidates.length === 0) return null;", "if (view.state !== 'assessed' || view.candidates.length === 0) return null;", 'drawn only for a cluster with a candidate');
+    caught(RES, 'title={view.titleLines.join(\'\\n\')}\n        aria-describedby={descriptionId}', 'aria-describedby={descriptionId}', 'heading\'s tooltip is the helper\'s lines');
+    caught(RES, '<span id={descriptionId} className="sr-only">\n        {view.titleLines.join(\' \')}', '<span id={descriptionId} hidden>\n        {view.titleLines.join(\' \')}', 'reads the same words as the tooltip');
+    caught(RES, '{candidate.level !== null && <EvidenceLevelBadge level={candidate.level} />}', '', 'level badge');
+    caught(RES, 'candidate.target?.families.map((family) => <TargetFamily', 'candidate.target?.families.slice(1).map((family) => <TargetFamily', 'drawn only where the panel matched');
+    caught(RES, 'title={titleLines.join(\'\\n\')} aria-describedby={descriptionId}', 'aria-describedby={descriptionId}', 'sentence for a family is its tooltip');
+    caught(RES, 'Evidence: {entry.evidenceWords}', 'Evidence: resistance shown experimentally', 'record\'s words');
+    caught(RES, '<a href={reference.doiUrl} target="_blank" rel="noopener noreferrer" className={LINK}>', '<a href={reference.doiUrl} className={LINK}>', 'link to its DOI');
+    caught(RES, "if (view.state !== 'block' || !view.inCell) return null;", "if (view.state !== 'block') return null;", 'cell writes nothing for a gene that is not a candidate');
+    caught(RES, "if (view.state !== 'block' || !view.inDrawer) return null;", "if (view.state !== 'block') return null;", 'drawer has a term only for a gene with a statement');
+    caught(RES, '<ResistanceChip tone="resemblance">{statement.words}</ResistanceChip>', '<ResistanceChip tone="candidate">{statement.words}</ResistanceChip>', 'dashed and neutral');
+    caught(RES, "if (evidenceIds.length === 0) return null;", '', 'draws no rows section');
+    caught(RES, '{ownsState && <RowsStateNote ', '{<RowsStateNote ', 'drawn once');
+    caught(RES, "if (run.state !== 'recorded' || run.valueWords === null || !run.surfaced) return null;", "if (run.state !== 'recorded') return null;", 'drawn only for a run that records the track');
+    caught(RES, "if (run.state !== 'recorded' || run.valueWords === null || !run.surfaced) return null;", "if (run.state !== 'recorded' || run.valueWords === null) return null;", 'drawn only for a run that records the track');
+    caught(RES, '{RESISTANCE_HEADING}: {run.valueWords}', '{RESISTANCE_HEADING}: {run.candidateGenes}', 'a count, 0 or "not assessable"');
+    caught(RES, 'const MUTED = ', "const NOTE = 'No resistance candidate';\nconst MUTED = ", 'sentence of an absence');
+    caught(RES, 'const MUTED = ', "const NOTE = 'Not assessable — single-sequence input';\nconst MUTED = ", 'sentence of an absence');
+    caught(RES, 'const MUTED = ', "const NOTE = 'Duplicated conserved gene in this cluster';\nconst MUTED = ", 'spells a row\'s words');
+    caught(RES, 'const MUTED = ', "const LINK2 = <a href=\"https://example.org\">x</a>;\nconst MUTED = ", 'the only links are the two');
+    caught(RES, 'const MUTED = ', "const DIM = 'opacity-60';\nconst MUTED = ", 'a dimmed element');
+    caught(RES, 'const MUTED = ', "const X = <button type=\"button\" onClick={() => {}}>x</button>;\nconst MUTED = ", 'a control of its own');
+    caught(DRAWER, '<Term>Resistance</Term>', '<Term>Resist</Term>', 'drawer has the Resistance term');
+    caught(DRAWER, 'resistanceRows !== null && (', 'false && (', 'lists the rows behind the statement');
+    caught(TABLE, 'const showResistance = columns.resistanceColumn.shown;', 'const showResistance = true;', 'column is the helper\'s decision');
+    caught(TABLE, '{showResistance && <th scope="col" className="py-2 pr-3">Resistance</th>}', '<th scope="col" className="py-2 pr-3">Resistance</th>', 'drawn only when some gene');
+    caught(CARD, '<ResistanceCandidatesSection view={summary.resistanceBlock} surfaced={resistanceSurfaced} />', '', 'lists the cluster\'s candidates');
+    caught(PAGE, '<ResistanceRunLine run={resistance} />', '', 'shows the run\'s value');
+    caught(PAGE, 'const resistance = useMemo(() => resistanceRun(report.metadata), [report.metadata]);', 'const resistance = { state: "not_in_dataset" };', 'through the helper');
+    caught(OVERVIEW, 'const showResistance = resistanceSurfaced && rows.some((row) => candidatesOf(row).length > 0);', 'const showResistance = true;', 'only when a cluster has a candidate');
+    caught(OVERVIEW, ' title={RESISTANCE_CLARIFICATION}', '', 'header carries the sentence as a tooltip');
+    caught(HELPER, "valueWords: 'not assessable',", "valueWords: '0',", 'never a count');
+    caught(HELPER, "if (raw.status !== 'assessed') return { state: 'not_recorded' };", '', 'not read as assessed');
+    caught(HELPER, "const target = panel === 'matched' ? targetView(raw.predicted_target) : null;", 'const target = targetView(raw.predicted_target);', 'only where the panel matched');
+    caught(HELPER, 'inCell: record.candidate === true || record.bacterialAmrProfile !== null,', 'inCell: record.candidate !== null || record.bacterialAmrProfile !== null,', 'co-location is not a statement of the cell');
+    caught(ABOUT, "status: 'not integrated',\n      statusNote: 'Not integrated (board decision 79)", "status: 'wrapped',\n      statusNote: 'Not integrated (board decision 79)", 'FunARTS is not integrated');
+    caught(ABOUT, '5. Resistance: Self-Resistance Is Not Antifungal Susceptibility', '5. Resistance', 'explains what a candidate is not');
+    caught(ABOUT, "it calls no CYP51A, FKS1 or other marker of a strain.", "it calls no CYP51A, FKS1 or other marker of a strain; that annotation is coming (T697).", 'says clinical resistance is coming');
+  });
+
+  it('scans the T281 reader for the three fields of the track (mutants)', () => {
+    const files = Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+    const guard = fs.readFileSync(path.join(webSrcDir, 'tests', 'frontendGuidelines.test.mjs'), 'utf-8');
+    assert.match(guard, /'virulence', 'starship_cargo',\s*\/\/ T695[^\n]*\n\s*'self_resistance', 'resistance_candidates', 'resistance',/, 'the T281 scan lists the three fields of the track');
+    assert.ok(files[HELPER].includes('raw.resistance_candidates'));
+    for (const [rel, code] of Object.entries(files)) {
+      if (rel === HELPER || rel === 'types/bgc.ts') continue;
+      assert.ok(!/\.(?:self_resistance|resistance_candidates)\b/.test(code), `${rel} reads a record of the track: ask ${HELPER}`);
+    }
   });
 });

@@ -1,8 +1,13 @@
-"""Licensed tools installed from the user's own copies (board decision 40, T293; Phobius: T306, decision 77).
+"""Licensed tools installed from the user's own copies (board decision 40, T293; Phobius: T306, decision 77; TargetP 2.0: T681, decision 79).
 
-SignalP 6.0 (its fast, distilled model) and DeepLoc 2.1 are programs of DTU Health Tech. Their academic
+SignalP 6.0 (its fast, distilled model), DeepLoc 2.1 and TargetP 2.0 are programs of DTU Health Tech. Their academic
 licence lets a licensee use and copy them for internal research at one site and forbids giving them to
-third parties or integrating them into software given to third parties, and modifying their source code.
+third parties or integrating them into software given to third parties, and modifying their source code
+(TargetP 2.0's download page, https://services.healthtech.dtu.dk/cgi-bin/sw_request?software=targetp&version=2.0&packageversion=2.0&platform=Linux,
+read 2026-11-04: the same terms as SignalP 6's: "personal and internal research use at one Site", no giving the program to third
+parties or sublicensing, no modification of its source code without DTU's written consent, no commercialization, no publication of
+benchmark results to third parties without written consent; the GitHub repository the service page links, CC BY-NC-SA, holds the code
+for training and testing TargetP's network, not the distributed program).
 Phobius 1.01 (Käll, Krogh and Sonnhammer 2004) is offered by Stockholm University's Stockholm Bioinformatics Centre
 to "academic users only", under the agreement "to use the obtained software only for private study, education or
 nonprofit research" (https://software.sbc.su.se/phobius.html, read 2026-11-04); its archive holds no licence file.
@@ -14,10 +19,13 @@ user names into the tool's asset root, where FunSuite's runs read it.
 variable ``FUNSUITE_<TOOL>_PACKAGE`` (:func:`package_variable`), names the directory the user extracted
 from the licensor's archive: for SignalP 6 the one that holds ``signalp-6-package/`` (the directory InterProScan's
 ``licensed.conf`` names), for DeepLoc 2.1 the one that holds ``DeepLoc2/`` (``deeploc2_package``), for Phobius the one that holds ``phobius/``
-(``tar -zxf phobius101_linux.tgz`` makes it). Either inner directory is accepted too and read from its parent. A
+(``tar -zxf phobius101_linux.tgz`` makes it), for TargetP 2.0 the one that holds ``targetp-2.0/`` (``tar -xzf targetp-2.0.Linux.tar.gz``
+makes it: ``bin/targetp`` and ``lib/`` inside). Either inner directory is accepted too and read from its parent. A
 ``.tar.gz`` is refused: extract it first. A package whose archive extracts into a shared directory
-(:attr:`LicensedPackage.only_inner`: Phobius's ``phobius/`` lands beside whatever else is in ``~/Downloads``) is copied
-from its inner directory alone, never from the directory that holds it.
+(:attr:`LicensedPackage.only_inner`: Phobius's ``phobius/`` and TargetP's ``targetp-2.0/`` land beside whatever else is in ``~/Downloads``) is copied
+from its inner directory alone, never from the directory that holds it, plus the licence file the licensor sent apart from the archive when the user
+put it beside the inner directory (T706: a file whose name holds ``licen`` and the tool's id, ``targetp-2.0_license.txt``: :func:`beside_licence_files`).
+A build of the wrong platform is refused at setup and by the pre-flight (:attr:`LicensedPackage.wrong_builds`, T706: TargetP's Mach-O ``bin/targetp``).
 
 **What setup does with it** (:func:`install_package`): checks the layout the tool needs, copies every file
 (the macOS and Python droppings of :data:`EXCLUDED_NAMES` left out) into ``third_party/<tool>``
@@ -124,8 +132,10 @@ class LicensedPackage:
     required: tuple[str, ...]
     #: The inner directory of the package: a source given as that directory is read from its parent.
     inner_dir: str
-    #: The file that states the package's version and the pattern of the version in it.
-    version_file: str
+    #: The file that states the package's version and the pattern of the version in it. ``version_file`` ``None``: the package states
+    #: its version only in the name of its inner directory (TargetP's ``targetp-2.0/``; the pattern is then matched against that name,
+    #: because FunSuite has not read the content of any file of the package that would state it).
+    version_file: str | None
     version_pattern: str
     #: The version family FunSuite wraps: a package whose version does not start with it is refused.
     version_prefix: str
@@ -141,6 +151,10 @@ class LicensedPackage:
     required_text: tuple[tuple[str, str], ...] = ()
     #: The release of the package whose files FunSuite's author has read (``None``: not recorded).
     release: PackageRelease | None = None
+    #: ``(file, executable format, why)``: a file that is in that format (:func:`executable_format`: ``mach-o``, ``elf``, ``script``) is not
+    #: the build FunSuite runs and is refused, with ``why`` (T706: TargetP's Darwin build, which cannot load on a current macOS; FunSuite runs
+    #: the Linux build, natively on Linux and in a container on macOS).
+    wrong_builds: tuple[tuple[str, str, str], ...] = ()
 
 
 SIGNALP6 = LicensedPackage(
@@ -239,8 +253,43 @@ PHOBIUS = LicensedPackage(
     release=PHOBIUS_RELEASE,
 )
 
+
+#: Why the Darwin build of TargetP 2.0 is refused (T706, board decision 80; read from the user's ``targetp-2.0.Darwin.tar.gz`` on 2026-11-05):
+#: its ``bin/targetp`` (dated 2019-09-24, minimum macOS 10.14) carries a ``__DWARF`` debug-info segment with a ``vmsize`` of 0 and a ``filesize`` of
+#: 2,450,701 bytes, which today's loader refuses (``dyld[<pid>]: segment '__DWARF' filesize exceeds vmsize``, exit 134, on macOS 27.2, also under
+#: ``arch -x86_64``); DTU's licence forbids modifying the program, so it is not patched, stripped or re-signed.
+TARGETP_DARWIN_BUILD_WHY = (
+    "it is the macOS (Mach-O) build, which FunSuite does not run: DTU's Darwin build of 2019 does not load on a current macOS (measured on "
+    "macOS 27.2: dyld prints \"segment '__DWARF' filesize exceeds vmsize\" and the program aborts, exit 134) and the licence forbids modifying it. FunSuite runs TargetP's "
+    "Linux x86-64 build (targetp-2.0.Linux.tar.gz from the same DTU page): natively on a Linux host and, on macOS, in a linux/amd64 container "
+    "(board decision 80). Extract the Linux archive and give 'funsuite setup' that directory"
+)
+
+#: TargetP 2.0 (Almagro Armenteros et al., *Life Sci. Alliance* 2019, doi:10.26508/lsa.201900429; DTU Health Tech,
+#: https://services.healthtech.dtu.dk/services/TargetP-2.0/), run by FunSuite as its own process (``targetp -fasta ... -org non-pl -format short``,
+#: ``bgc_annotate/localization.py``). The user's archive ``targetp-2.0.Linux.tar.gz`` (a ``Darwin`` build is offered too) extracts into one
+#: directory, ``targetp-2.0/``, that holds ``bin/targetp``, ``lib/libtensorflow.so``, ``lib/libtensorflow_framework.so``, ``test/`` (``example.fsa``,
+#: ``example_short_summary.targetp2``, ``example_long_summary.targetp2`` and the long format's per-protein files) and ``targetp-2.0.readme``, and no
+#: licence file (read from the user's Linux archive on 2026-11-05; DTU emails the licence as ``targetp-2.0_license.txt``, which the user puts beside
+#: ``targetp-2.0/``: ``only_inner`` copies and records a file beside the inner directory whose name holds ``licen`` and the tool's name, T706). The readme asks that ``bin/`` and ``lib/`` stay side by side, so both libraries are required; every other file is left to
+#: the manifest's sizes and sha256. Its version is the one its directory's name states (:attr:`LicensedPackage.version_file` ``None``); the program's own
+#: ``-version`` text is recorded by a run, never decided on. The licence is DTU's academic one, emailed with the download link.
+TARGETP = LicensedPackage(
+    tool="targetp",
+    label="TargetP 2.0",
+    url="https://services.healthtech.dtu.dk/services/TargetP-2.0/",
+    required=("targetp-2.0/bin/targetp", "targetp-2.0/lib/libtensorflow.so", "targetp-2.0/lib/libtensorflow_framework.so"),
+    inner_dir="targetp-2.0",
+    version_file=None,
+    version_pattern=r"^targetp-(\d+(?:\.\d+)+)$",
+    version_prefix="2.0",
+    only_inner=True,
+    executable=("targetp-2.0/bin/targetp",),
+    wrong_builds=(("targetp-2.0/bin/targetp", "mach-o", TARGETP_DARWIN_BUILD_WHY),),
+)
+
 #: Every licensed package ``funsuite setup`` installs from a user's copy, by tool id.
-PACKAGES: dict[str, LicensedPackage] = {spec.tool: spec for spec in (SIGNALP6, DEEPLOC2, PHOBIUS)}
+PACKAGES: dict[str, LicensedPackage] = {spec.tool: spec for spec in (SIGNALP6, DEEPLOC2, PHOBIUS, TARGETP)}
 LICENSED_TOOLS: tuple[str, ...] = tuple(PACKAGES)
 
 
@@ -451,6 +500,11 @@ def layout_problems(tool: str, root: Path) -> list[str]:
     problems = [f"missing {name}" for name in spec.required if not (root / name).is_file()]
     if not problems:
         problems += [f"{name} is not executable" for name in spec.executable if not os.access(root / name, os.X_OK)]
+        problems += [
+            f"{name} is not the build FunSuite runs: {why}"
+            for name, wrong_format, why in spec.wrong_builds
+            if executable_format(root / name) == wrong_format
+        ]
         for name, text in spec.required_text:
             if text not in _read_text(root / name):
                 problems.append(
@@ -459,10 +513,10 @@ def layout_problems(tool: str, root: Path) -> list[str]:
                 )
         version = package_version(tool, root)
         if version is None:
-            problems.append(f"{spec.version_file} states no version (expected {spec.label})")
+            problems.append(f"{_version_source(spec)} states no version (expected {spec.label})")
         elif not version.startswith(spec.version_prefix):
             problems.append(
-                f"{spec.version_file} states version {version}; FunSuite wraps {spec.label} "
+                f"{_version_source(spec)} states version {version}; FunSuite wraps {spec.label} "
                 f"({spec.version_prefix}*)"
             )
     return problems
@@ -476,10 +530,42 @@ def _read_text(path: Path) -> str:
         return ""
 
 
+#: The first bytes of a Mach-O executable, thin or universal, in either byte order (``mach-o/loader.h``, ``mach-o/fat.h``).
+_MACH_O_MAGIC: frozenset[bytes] = frozenset(
+    {bytes.fromhex(magic) for magic in ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca")}
+)
+
+
+def executable_format(path: Path) -> str | None:
+    """What kind of executable ``path`` is, from its first four bytes alone: ``elf`` (a Linux executable), ``mach-o`` (a macOS one), ``script``
+    (``#!``), or ``None`` (unreadable, empty, or none of those). Nothing is run and no other byte is read."""
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(4)
+    except OSError:
+        return None
+    if head == b"\x7fELF":
+        return "elf"
+    if head in _MACH_O_MAGIC:
+        return "mach-o"
+    if head[:2] == b"#!":
+        return "script"
+    return None
+
+
+def _version_source(spec: LicensedPackage) -> str:
+    """Where the package states its version, for a message: its version file, or the name of its inner directory."""
+    return spec.version_file or f"the name of the directory {spec.inner_dir}/"
+
+
 def package_version(tool: str, root: Path) -> str | None:
-    """The version the package states in :attr:`LicensedPackage.version_file`, or ``None``."""
+    """The version the package states in :attr:`LicensedPackage.version_file` (or, with no version file, in the name of its inner directory,
+    which must exist in ``root``), or ``None``."""
     spec = _spec(tool)
-    text = _read_text(root / spec.version_file)
+    if spec.version_file is None:
+        text = spec.inner_dir if (root / spec.inner_dir).is_dir() else ""
+    else:
+        text = _read_text(root / spec.version_file)
     if not text:
         return None
     match = re.search(spec.version_pattern, text, flags=re.MULTILINE)
@@ -694,10 +780,28 @@ def _package_files(spec: LicensedPackage, source: Path) -> tuple[list[str], list
     inner = source / spec.inner_dir
     files, excluded = scan_files(inner)
     prefix = f"{spec.inner_dir}/"
+    # T706: a licence the licensor sends apart from the archive (TargetP's ``targetp-2.0_license.txt``, emailed with the download link) is put by
+    # the user beside the inner directory: the file there whose name holds ``licen`` and the tool's name belongs to the package.
+    beside = beside_licence_files(spec, source)
     return (
-        [prefix + name for name in files],
+        sorted([prefix + name for name in files] + beside),
         [prefix + name for name in excluded],
-        [prefix + name for name in licence_files(inner)],
+        sorted([prefix + name for name in licence_files(inner)] + beside),
+    )
+
+
+def beside_licence_files(spec: LicensedPackage, source: Path) -> list[str]:
+    """The licence files of an :attr:`~LicensedPackage.only_inner` package that sit in ``source`` beside the inner directory (T706): a regular file
+    whose name holds ``licen`` and the tool's id (``targetp-2.0_license.txt``, ``targetp-2.0_license_darwin.txt``), sorted. The names of other
+    tools' licences in the same directory (``signalp-6.0_license.txt`` in ``~/Downloads``) do not hold the tool's id, so they are not taken."""
+    return sorted(
+        child.name
+        for child in source.iterdir()
+        if child.is_file()
+        and not _excluded(child.name)
+        and "licen" in child.name.lower()
+        and spec.tool in child.name.lower()
+        and child.name not in (MANIFEST_NAME, CHOICE_NAME)
     )
 
 
@@ -828,10 +932,16 @@ def install_package(
     if old.exists():
         shutil.rmtree(old)
     if not licences:
+        beside = (
+            f" If the licensor sent its licence apart from the archive, put that file beside {spec.inner_dir}/ in {source} (a name that holds "
+            f"'licen' and '{spec.tool}') and run setup again: it is then copied and recorded."
+            if spec.only_inner
+            else ""
+        )
         say(
             f"{spec.label}: no licence file in the package {source}; the manifest records none and records instead that you "
             "named this package to setup, which states that you hold the licence (FunSuite verifies nothing of it; the licence "
-            "is yours to hold: FunSuite only uses the copy you installed)."
+            f"is yours to hold: FunSuite only uses the copy you installed).{beside}"
         )
     release = manifest.get("release")
     if release is not None:

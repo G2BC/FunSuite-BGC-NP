@@ -1,0 +1,1181 @@
+#!/usr/bin/env python
+"""Calibrate the resistance submodule (T696, board decision 79; the T282 pattern; the twin of ``virulence_calibration.py``). A maintainer script, never run by a pipeline.
+
+Six measurements, one command each; each writes (with ``--write-record``) the record the package reads and the tests check, under ``src/funsuite_bgc_np/resources/resistance/``.
+The statistics, the rules and the layout are ``bgc_annotate/resistance_calibration.py`` (and T688's ``virulence_calibration.py``, imported); this script is the input and output.
+``docs/benchmarks/resistance_calibration.md`` is the report; ``docs/bgc_annotate.md`` §33.12 the specification.
+
+**The panel is proposed** (``resources/resistance/calibration_panel.yaml``, made by ``panel``): the PI owes the held-out list T441 and T619 share and may replace it. Genomes are downloaded
+by pinned accession into ``--work`` (never into a checkout) by ``fetch``; then each genome is mined with **antiSMASH only** at the minimal profile and annotated by ``self_resistance`` alone
+(``batch.sh`` of the run: ``funsuite bgc-mining <genome> --tools antismash --antismash-annotation-profile minimal --skip-bigscape --skip-mibig-blast --skip-corefinder`` and ``funsuite
+bgc-annotate <sample> --annotators self_resistance``). **Every yield below is for that tool set** (one detector, antiSMASH 8.0.4 at ``--hmmdetection-strictness relaxed``, no f-BGM, FunBGCeX,
+CASSIS, ICSBGC or CoreFinder): another detector set gives other BGC spans and other yields.
+
+    PYTHONPATH=<worktree>/src FUNSUITE_BUSCO_LINEAGES_DIR=<lean install> FUNSUITE_TAXDUMP_DIR=<taxdump> FUNSUITE_CURATED_BGC_DIR=<curated_bgc> FUNSUITE_REFHITS_DIR=<refhits> \\
+        FUNSUITE_MIBIG_BLAST_ENV=<env> python tests/benchmark/resistance_calibration.py m3 --work <dir> [--write-record]
+
+``m1`` precision on the fungal decoy set: A, the marker-match half over the 427 Ascomycota MIBiG entries (no genome); B, the whole criterion on the entries whose strain is in the panel,
+with the curated cluster as the BGC. ``m2`` recall on T693's documented pairs, with the stage at which the criterion fired. ``m3`` background yield per genome, by gene family, and the
+rule variants. ``m4`` boundary sensitivity (from M3's rows). ``m5`` separation from the clinical markers of *A. fumigatus* A1163. ``m6`` the lineage-set choice.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+REPO = Path(__file__).resolve().parents[2]
+RESOURCES = REPO / "src" / "funsuite_bgc_np" / "resources" / "resistance"
+SCRIPT = "tests/benchmark/resistance_calibration.py"
+PANEL_PATH = RESOURCES / "calibration_panel.yaml"
+
+#: A curated cluster counts as found in an assembly when at least this share of its proteins has a near-identical copy in it (>= 95 % identity, both coverages >= 90 %).
+LOCUS_MIN_FRACTION = 0.60
+LOCUS_IDENTITY, LOCUS_COVERAGE = 95.0, 90.0
+#: The Swiss-Prot Fungi proteins that stand for the clinical markers of A. fumigatus (measurement 5). The card's eight, then the other subunits of complex II; each is mapped onto A1163's proteome by DIAMOND.
+CLINICAL_REFERENCES: tuple[dict[str, str], ...] = (
+    {"marker": "Cyp51A", "accession": "Q4WNT5", "listed_by_card": "yes", "note": "sterol 14-alpha demethylase A (azole target; TR34/L98H, G54, M220)"},
+    {"marker": "Cyp51B", "accession": "E9QY26", "listed_by_card": "yes", "note": "sterol 14-alpha demethylase B"},
+    {"marker": "Hmg1", "accession": "Q4WHZ1", "listed_by_card": "yes", "note": "HMG-CoA reductase 1 (hmg1 mutations in azole resistance)"},
+    {"marker": "Hmg2", "accession": "Q4WSY2", "listed_by_card": "yes", "note": "HMG-CoA reductase 2"},
+    {"marker": "Fks1", "accession": "P38631", "listed_by_card": "yes", "note": "1,3-beta-glucan synthase catalytic subunit (echinocandin target); S. cerevisiae FKS1 is the Swiss-Prot Fungi reference, A. fumigatus has none reviewed"},
+    {"marker": "SdhB", "accession": "P21801", "listed_by_card": "yes", "note": "succinate dehydrogenase iron-sulfur subunit (SDHI target); S. cerevisiae SDH2, no reviewed A. fumigatus entry"},
+    {"marker": "beta-tubulin", "accession": "Q4WA70", "listed_by_card": "yes", "note": "tubulin beta chain, AFUA_7G00250 (benzimidazole target)"},
+    {"marker": "cytochrome b", "accession": "P56630", "listed_by_card": "yes", "note": "mitochondrial cob (QoI target); a mitochondrial gene, not expected in a nuclear proteome"},
+    {"marker": "SdhA", "accession": "Q00711", "listed_by_card": "no", "note": "complex II flavoprotein (added: the other SDH subunits are SDHI targets too); S. cerevisiae SDH1"},
+    {"marker": "SdhC", "accession": "P33421", "listed_by_card": "no", "note": "complex II subunit (added); S. cerevisiae SDH3"},
+    {"marker": "SdhD", "accession": "P37298", "listed_by_card": "no", "note": "complex II subunit (added); S. cerevisiae SDH4"},
+)
+
+
+def say(message: str) -> None:
+    print(message, flush=True)
+
+
+def today() -> str:
+    return date.today().isoformat()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def read_fasta(path: Path) -> dict[str, str]:
+    sequences: dict[str, list[str]] = {}
+    current = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith(">"):
+            current = line[1:].split()[0]
+            sequences[current] = []
+        elif current is not None:
+            sequences[current].append(line.strip())
+    return {name: "".join(parts) for name, parts in sequences.items()}
+
+
+def write_fasta(sequences: Mapping[str, str], path: Path) -> Path:
+    path.write_text("".join(f">{name}\n{sequence}\n" for name, sequence in sequences.items()), encoding="utf-8")
+    return path
+
+
+def dump_record(obj: Any, indent: int = 0, expand: int = 3) -> str:
+    """Deterministic JSON: the top levels one entry a line, the rest compact."""
+    pad = " " * (indent + 1)
+    nested = (dict, list)
+    if isinstance(obj, dict) and obj and expand > 0 and any(isinstance(v, nested) and v for v in obj.values()):
+        items = [f"{pad}{json.dumps(k)}: {dump_record(v, indent + 1, expand - 1)}" for k, v in obj.items()]
+        return "{\n" + ",\n".join(items) + "\n" + " " * indent + "}"
+    if isinstance(obj, list) and obj and expand > 0 and any(isinstance(v, nested) and v for v in obj):
+        items = [f"{pad}{dump_record(v, indent + 1, expand - 1)}" for v in obj]
+        return "[\n" + ",\n".join(items) + "\n" + " " * indent + "]"
+    return json.dumps(obj, separators=(", ", ": "), ensure_ascii=False)
+
+
+def write_record(name: str, record: Mapping[str, Any]) -> Path:
+    RESOURCES.mkdir(parents=True, exist_ok=True)
+    path = RESOURCES / name
+    path.write_text(dump_record(dict(record)) + "\n", encoding="utf-8")
+    say(f"record written: {path} ({path.stat().st_size} bytes, sha256 {sha256_file(path)})")
+    return path
+
+
+# --------------------------------------------------------------------------- the package pieces (imported late: PYTHONPATH decides which checkout runs)
+
+
+def package() -> dict[str, Any]:
+    import funsuite_bgc_np
+    from funsuite_bgc_np import busco_lineages as busco
+    from funsuite_bgc_np.bgc_annotate import resistance_calibration as cal
+    from funsuite_bgc_np.bgc_annotate import self_resistance as sr
+    from funsuite_bgc_np.taxonomy import Taxonomy
+
+    where = Path(funsuite_bgc_np.__file__).resolve()
+    say(f"funsuite_bgc_np from {where}")
+    return {"busco": busco, "cal": cal, "sr": sr, "Taxonomy": Taxonomy, "where": where}
+
+
+def panel_bytes() -> bytes:
+    return PANEL_PATH.read_bytes()
+
+
+def panel_sha256() -> str:
+    return hashlib.sha256(panel_bytes()).hexdigest()
+
+
+def load_panel() -> list[dict[str, Any]]:
+    return yaml.safe_load(PANEL_PATH.read_text(encoding="utf-8"))["genomes"]
+
+
+def versions() -> dict[str, str]:
+    import pyhmmer
+
+    out = {"pyhmmer": str(pyhmmer.__version__), "hmmer": "3.4"}
+    diamond = diamond_binary()
+    if diamond:
+        out["diamond"] = subprocess.run([diamond, "version"], capture_output=True, text=True, check=False).stdout.strip()
+    return out
+
+
+def diamond_binary() -> str | None:
+    env = os.environ.get("FUNSUITE_MIBIG_BLAST_ENV")
+    if not env:
+        return None
+    path = Path(env) / "bin" / "diamond"
+    return str(path) if path.is_file() else None
+
+
+COLUMNS = "qseqid sseqid pident length qlen slen qstart qend sstart send evalue bitscore qcovhsp scovhsp".split()
+
+
+def blastp(db_fasta: Path, query_fasta: Path, work: Path, threads: int, options: Sequence[str]) -> list[dict[str, Any]]:
+    """DIAMOND ``makedb`` + ``blastp`` through the MIBiG-search environment's binary (the one T270 and T688 use)."""
+    binary = diamond_binary()
+    if binary is None:
+        raise SystemExit("FUNSUITE_MIBIG_BLAST_ENV is not set (or has no bin/diamond): the DIAMOND of funsuite-mibig-blast is the maintainer script's aligner")
+    work.mkdir(parents=True, exist_ok=True)
+    db = work / (db_fasta.stem + ".dmnd")
+    for args in (["makedb", "--in", str(db_fasta), "--db", str(db), "--quiet"],):
+        result = subprocess.run([binary, *args], capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise SystemExit(f"diamond {args[0]} failed: {result.stderr.strip()[-400:]}")
+    out = work / f"{query_fasta.stem}_vs_{db_fasta.stem}.tsv"
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        result = subprocess.run(
+            [binary, "blastp", "--db", str(db), "--query", str(query_fasta), "--out", str(out), "--outfmt", "6", *COLUMNS, *options, "--threads", str(threads), "--tmpdir", tmp, "--quiet"],
+            capture_output=True, text=True, check=False,
+        )
+    if result.returncode != 0:
+        raise SystemExit(f"diamond blastp failed: {result.stderr.strip()[-400:]}")
+    rows = []
+    for line in out.read_text(encoding="utf-8").splitlines():
+        row = dict(zip(COLUMNS, line.split("\t"), strict=True))
+        for key in ("pident", "evalue", "bitscore", "qcovhsp", "scovhsp"):
+            row[key] = float(row[key])
+        rows.append(row)
+    return rows
+
+
+# --------------------------------------------------------------------------- a mined and annotated genome
+
+
+class Tree:
+    """One panel genome as the pipeline left it: the consolidated BGCs, the annotator's kept hits and rows, and the assembly's own gene labels."""
+
+    def __init__(self, work: Path, accession: str, pkg: dict[str, Any]):
+        self.pkg, self.accession, self.work = pkg, accession, work
+        sr, busco = pkg["sr"], pkg["busco"]
+        self.root = work / "runs" / accession
+        report_path = self.root / "c_step1_bgc_mining" / "bgc_mining.json"
+        self.report = json.loads(report_path.read_text(encoding="utf-8"))
+        raw = self.root / "z_work" / "d_step2_bgc_annotate" / "raw" / "self_resistance"
+        chunks = sorted(p for p in raw.iterdir() if p.is_dir())
+        if len(chunks) != 1:
+            raise SystemExit(f"{raw}: expected one chunk of kept hits, found {len(chunks)}")
+        self.raw_dir = chunks[0]
+        self.entries, self.hits, self.search = sr.read_raw(self.raw_dir)
+        self.dataset = self.search["dataset"]
+        self.dataset_dir = busco.lineage_dir(self.dataset)
+        self.lengths = busco.read_lengths_cutoff(self.dataset_dir)
+        self.descriptions = busco.read_marker_descriptions(self.dataset_dir)
+        self.bgcs: dict[str, dict[str, Any]] = {b["consolidated_id"]: b for b in self.report["bgcs"]}
+        self.membership: dict[str, tuple[str, ...]] = {}
+        member: dict[str, list[str]] = defaultdict(list)
+        for bgc_id, bgc in self.bgcs.items():
+            for gene in bgc["genes"]:
+                member[gene["locus_tag"]].append(bgc_id)
+        self.membership = {tag: tuple(ids) for tag, ids in member.items()}
+        core: set[str] = set()
+        for bgc in self.bgcs.values():
+            for run in ((bgc.get("core") or {}).get("runs") or ()):
+                core.update(run.get("genes") or ())
+        self.core_genes = core
+        self._labels: dict[str, dict[str, Any]] | None = None
+        self._matches = sr.assigned_matches(self.hits, self.lengths)
+
+    # ---- the assembly
+    @property
+    def gbff(self) -> Path:
+        return self.work / "genomes" / self.accession / f"{self.accession}.gbff"
+
+    def labels(self) -> dict[str, dict[str, Any]]:
+        """``{locus tag: {product, gene, scaffold}}`` and the genome length, from the assembly's own GenBank file (cached): identity labels, never evidence."""
+        cache = self.work / "cache" / f"{self.accession}.labels.json"
+        if cache.is_file():
+            self._labels = json.loads(cache.read_text(encoding="utf-8"))
+        else:
+            from Bio import SeqIO
+
+            labels: dict[str, Any] = {"_genome_length_bp": 0, "_scaffolds": 0}
+            for record in SeqIO.parse(str(self.gbff), "genbank"):
+                labels["_genome_length_bp"] += len(record.seq)
+                labels["_scaffolds"] += 1
+                for feature in record.features:
+                    if feature.type != "CDS":
+                        continue
+                    q = feature.qualifiers
+                    tag = (q.get("locus_tag") or [None])[0]
+                    if tag and tag not in labels:
+                        labels[tag] = {"product": (q.get("product") or [None])[0], "gene": (q.get("gene") or [None])[0], "scaffold": record.id}
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(json.dumps(labels), encoding="utf-8")
+            self._labels = labels
+        return self._labels
+
+    @property
+    def genome_length(self) -> int:
+        return int(self.labels()["_genome_length_bp"])
+
+    def sequences(self) -> dict[str, str]:
+        """The proteome as the annotator read it (same rules), ``{locus tag: protein}``."""
+        sr = self.pkg["sr"]
+        wanted = {}
+        for bgc in self.bgcs.values():
+            for gene in bgc["genes"]:
+                wanted[gene["locus_tag"]] = (bgc["scaffold"], int(gene["start"]), int(gene["end"]))
+        read, _ = sr.read_proteome(self.root / "c_step1_bgc_mining" / "bgc_mining.gbk", wanted)
+        return {entry.locus_tag: sequence for entry, sequence in read}
+
+    # ---- the criterion
+    def rule(self, **changes: Any):
+        sr = self.pkg["sr"]
+        base = sr.Rule.from_defaults()
+        return sr.Rule(base.version, changes.get("min_outside_copies", base.min_outside_copies), changes.get("count_fragmented_matches", base.count_fragmented_matches))
+
+    def matches(self, top_fraction: float | None = None) -> dict[str, Any]:
+        """The one-marker-per-protein assignment; with ``top_fraction`` BUSCO's last filter too (a match under that share of its marker's best score is dropped)."""
+        if top_fraction is None:
+            return dict(self._matches)
+        best: dict[str, float] = {}
+        for hit, _cls in self._matches.values():
+            best[hit.marker] = max(best.get(hit.marker, 0.0), hit.score)
+        return {tag: (hit, cls) for tag, (hit, cls) in self._matches.items() if hit.score >= top_fraction * best[hit.marker] - 1e-9}
+
+    def calls(self, rule=None, membership: Mapping[str, tuple[str, ...]] | None = None, top_fraction: float | None = None):
+        sr = self.pkg["sr"]
+        return sr.decide(self.entries, self.matches(top_fraction), self.membership if membership is None else membership, rule or self.rule())
+
+    def candidate_tags(self, **kwargs: Any) -> set[str]:
+        sr = self.pkg["sr"]
+        return {call.gene.entry.locus_tag for call in self.calls(**kwargs) if call.feature_type == sr.CANDIDATE}
+
+    def evidence_rows(self) -> list[dict[str, Any]]:
+        """The annotator's own rows (``evidence/self_resistance.tsv``), qualifiers parsed."""
+        import csv
+
+        path = self.root / "d_step2_bgc_annotate" / "evidence" / "self_resistance.tsv"
+        rows = []
+        with path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle, delimiter="\t"):
+                row["qualifiers"] = json.loads(row["qualifiers"])
+                rows.append(row)
+        return rows
+
+    def check_equal_to_annotator(self) -> None:
+        """The script's re-decision from the kept hits equals the rows the annotator wrote (the consistency check every variant stands on)."""
+        sr = self.pkg["sr"]
+        mine = self.candidate_tags()
+        theirs = {r["locus_tag"] for r in self.evidence_rows() if r["feature_type"] == sr.CANDIDATE}
+        co_mine = {c.gene.entry.locus_tag for c in self.calls() if c.feature_type == sr.COLOCATION}
+        co_theirs = {r["locus_tag"] for r in self.evidence_rows() if r["feature_type"] == sr.COLOCATION}
+        if mine != theirs or co_mine != co_theirs:
+            raise SystemExit(f"{self.accession}: the re-decision differs from the annotator's rows ({len(mine ^ theirs)} candidates, {len(co_mine ^ co_theirs)} co-locations)")
+
+
+def trees(work: Path, pkg: dict[str, Any], role: str | None = None) -> dict[str, Tree]:
+    found: dict[str, Tree] = {}
+    for entry in load_panel():
+        if role and role not in entry["roles"]:
+            continue
+        accession = entry["accession"]
+        if not (work / "runs" / accession / "d_step2_bgc_annotate" / "bgc_annotate.json").is_file():
+            say(f"  (no annotated tree for {accession}: left out)")
+            continue
+        found[accession] = Tree(work, accession, pkg)
+        found[accession].check_equal_to_annotator()
+    return found
+
+
+def record_header(pkg: dict[str, Any], measurement: str, criterion: Mapping[str, Any], source: str) -> dict[str, Any]:
+    cal = pkg["cal"]
+    return {
+        "format": cal.RECORD_FORMAT,
+        "method": cal.METHOD,
+        "measurement": measurement,
+        "measured_on": today(),
+        "script": SCRIPT,
+        "criterion": dict(criterion),
+        "source": source,
+        "panel_sha256": panel_sha256(),
+        "tools": versions(),
+    }
+
+
+# --------------------------------------------------------------------------- the panel
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    """``fetch --work W``: download the panel's GenBank files by pinned accession, checked against NCBI's md5, into ``W/genomes/``."""
+    import resistance_genomes as g
+
+    root = args.work / "genomes"
+    found = g.fetch_panel(root, args.accession or None)
+    path = root / "fetch_manifest.json"
+    merged = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    merged.update(found)
+    path.write_text(json.dumps(merged, indent=1, sort_keys=True), encoding="utf-8")
+    return 0
+
+
+def cmd_panel(args: argparse.Namespace) -> int:
+    """``panel --work W --write-record``: write ``resources/resistance/calibration_panel.yaml`` from the fetch manifest, the NCBI reports and the lineage the annotator picks for each genome."""
+    import resistance_genomes as g
+
+    pkg = package()
+    busco, Taxonomy = pkg["busco"], pkg["Taxonomy"]
+    fetched = json.loads((args.work / "genomes" / "fetch_manifest.json").read_text(encoding="utf-8"))
+    taxonomy = Taxonomy.open_installed()
+    pins = busco.load_pins()
+    genomes = []
+    for entry in g.PANEL:
+        info = fetched[entry["accession"]]
+        choice = busco.select_lineage_for_taxid(int(info["taxid"]), taxonomy, pins=pins)
+        lineage = taxonomy.lineage(int(info["taxid"]))
+        class_node = next((n for n in lineage.nodes if n.rank == "class"), None)
+        pin = next(p for p in pins.lineages if p.name == choice.dataset)
+        genomes.append(
+            {
+                "accession": entry["accession"],
+                "assembly_name": info["assembly_name"],
+                "species": info["organism"],
+                "strain": info["strain"],
+                "taxid": int(info["taxid"]),
+                "class": class_node.name if class_node else None,
+                "size_bp": int(info["total_length_bp"]),
+                "contigs": int(info["contigs"]),
+                "assembly_level": info["assembly_level"],
+                "annotation": info["annotation"],
+                "protein_coding_genes": info["protein_coding_genes"],
+                "roles": entry["roles"],
+                "why": entry["why"],
+                "run_in_t696": (args.work / "runs" / entry["accession"] / "d_step2_bgc_annotate" / "bgc_annotate.json").is_file(),
+                "busco_dataset": choice.dataset,
+                "busco_status": choice.status,
+                "busco_markers": pin.markers,
+                "download": {
+                    "url": info["ftp_directory"] + info["file"],
+                    "bytes": info["file_bytes"],
+                    "md5": info["md5"],
+                    "sha256": info["sha256"],
+                    "unpacked_sha256": info["gbff_sha256"],
+                },
+            }
+        )
+    taxonomy.close()
+    document = {
+        "resource": "resistance_calibration_panel",
+        "version": "1.0.0",
+        "curation_status": "proposed",
+        "proposed_on": today(),
+        "note": (
+            "PROPOSED by the T696 card agent (the user asked the card to choose the genomes, 2026-11-05). The PI owes the held-out list that T441 and T619 share and may replace this panel; a record that rests on it "
+            "names its sha256. Rules of the choice: never Af293 (the project's regression fixture); at least one genome of each Pezizomycotina class whose BUSCO set the lean install carries; the documented producers of "
+            "T693's panel where an annotated assembly exists; reference-quality assemblies with the assembly's own gene models (no Step 0 run); medium genomes."
+        ),
+        "not_annotated_producers": list(g.NOT_ANNOTATED),
+        "genomes": genomes,
+    }
+    text = yaml.safe_dump(document, sort_keys=False, width=200, allow_unicode=True)
+    if args.write_record:
+        PANEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+        PANEL_PATH.write_text("# The genome panel of T696's resistance calibration (PROPOSED; see `note`). Made by tests/benchmark/resistance_calibration.py panel; never edited by hand.\n" + text, encoding="utf-8")
+        say(f"panel written: {PANEL_PATH} (sha256 {sha256_file(PANEL_PATH)})")
+    else:
+        print(text)
+    return 0
+
+
+# --------------------------------------------------------------------------- measurement 3 (the background) and 4 (the boundary)
+
+
+def candidate_rows(tree: Tree, pkg: dict[str, Any]) -> list[dict[str, Any]]:
+    """The candidate genes of a tree as the annotator wrote them (one entry per gene), with the family, the assembly's label and the boundary facts."""
+    cal, sr = pkg["cal"], pkg["sr"]
+    labels = tree.labels()
+    out = []
+    for row in tree.evidence_rows():
+        if row["feature_type"] != sr.CANDIDATE:
+            continue
+        q = row["qualifiers"]
+        tag = row["locus_tag"]
+        description = q.get("orthodb_group_description")
+        product = (labels.get(tag) or {}).get("product")
+        fractions = [c["score_fraction_of_top"] for c in q["copies"] if c.get("score_fraction_of_top") is not None]
+        contexts = q.get("contexts") or []
+        out.append(
+            {
+                "genome": tree.accession,
+                "locus_tag": tag,
+                "bgc": row["bgc_ids"],
+                "marker": q["busco_marker"],
+                "marker_description": description,
+                "product_label": product,
+                "family": cal.family_of(description, product),
+                "genome_copy_count": q["genome_copy_count"],
+                "in_bgc_copy_count": q["in_bgc_copy_count"],
+                "out_of_bgc_copy_count": q["out_of_bgc_copy_count"],
+                "length_class": q["length_class"],
+                "boundary_distance_bp": q.get("boundary_distance_bp"),
+                "in_core_extent": (None if not contexts else any(c.get("in_core_extent") for c in contexts) if any(c.get("in_core_extent") is not None for c in contexts) else None),
+                "lowest_copy_score_fraction": min(fractions) if fractions else None,
+                "second_allele_score_fractions": sorted(round(c["score_fraction_of_top"], 4) for c in q["copies"] if c.get("role") == "outside_bgcs" and c.get("score_fraction_of_top") is not None),
+            }
+        )
+    return out
+
+
+VARIANTS: tuple[tuple[str, dict[str, Any], str], ...] = (
+    ("current", {}, "T692's rule: one further counted copy outside every BGC, complete and very large matches count, BUSCO's 85 % filter is not applied"),
+    ("min_outside_copies_2", {"rule": {"min_outside_copies": 2}}, "two further copies outside every BGC"),
+    ("count_fragmented_matches", {"rule": {"count_fragmented_matches": True}}, "a fragmented match counts as a copy"),
+    ("top_fraction_0.85", {"top_fraction": 0.85}, "BUSCO's own last filter applied: a match under 85 % of its marker's best score is dropped, from the in-BGC gene and the second allele alike"),
+)
+
+
+def variant_candidates(tree: Tree, spec: Mapping[str, Any]) -> set[str]:
+    return tree.candidate_tags(rule=tree.rule(**(spec.get("rule") or {})), top_fraction=spec.get("top_fraction"))
+
+
+def cmd_m3(args: argparse.Namespace) -> int:
+    """``m3 --work W [--write-record]``: candidates per genome and per megabase across the panel, by gene family, and what the rule variants do to the count (no new search: the kept hits are re-read)."""
+    pkg = package()
+    cal = pkg["cal"]
+    found = trees(args.work, pkg, "m3")
+    per_genome, all_rows = [], []
+    variant_totals: dict[str, dict[str, int]] = {name: {} for name, _, _ in VARIANTS}
+    sr = pkg["sr"]
+    for accession, tree in found.items():
+        rows = candidate_rows(tree, pkg)
+        all_rows.extend(rows)
+        megabases = tree.genome_length / 1e6
+        colocated = sum(1 for r in tree.evidence_rows() if r["feature_type"] == sr.COLOCATION)
+        genes_in_bgcs = len(tree.membership)
+        per_genome.append(
+            {
+                "accession": accession,
+                "species": next(e["species"] for e in load_panel() if e["accession"] == accession),
+                "class": next(e["class"] for e in load_panel() if e["accession"] == accession),
+                "busco_dataset": tree.dataset,
+                "genome_megabases": round(megabases, 3),
+                "proteins_searched": tree.search["proteins_searched"],
+                "bgcs": len(tree.bgcs),
+                "antismash_regions": tree.report["metadata"]["total_raw_predictions"],
+                "genes_in_bgcs": genes_in_bgcs,
+                "marker_matches": len(tree._matches),
+                "candidate_genes": len(rows),
+                "candidate_markers": len({r["marker"] for r in rows}),
+                "bgcs_with_a_candidate": len({b for r in rows for b in r["bgc"].split(",")}),
+                "colocation_genes": colocated,
+                "candidates_per_megabase": round(len(rows) / megabases, 3),
+                "search_wall_time_s": tree.search["wall_time_s"],
+                "search_peak_rss_mb": tree.search["peak_rss_mb"],
+            }
+        )
+        for name, _, _ in VARIANTS:
+            spec = next(s for n, s, _ in VARIANTS if n == name)
+            variant_totals[name][accession] = len(variant_candidates(tree, spec))
+    families = cal.distribution(r["family"] for r in all_rows)
+    markers = Counter((r["marker"], r["marker_description"]) for r in all_rows)
+    megabases_total = sum(g["genome_megabases"] for g in per_genome)
+    pooled = {
+        "genomes": len(per_genome),
+        "genome_megabases": round(megabases_total, 3),
+        "candidate_genes": len(all_rows),
+        "candidates_per_megabase": round(len(all_rows) / megabases_total, 3) if megabases_total else None,
+        "candidates_per_genome": {"median": median([g["candidate_genes"] for g in per_genome]), "min": min(g["candidate_genes"] for g in per_genome), "max": max(g["candidate_genes"] for g in per_genome)},
+        "bgcs_with_a_candidate_share": round(sum(g["bgcs_with_a_candidate"] for g in per_genome) / max(1, sum(g["bgcs"] for g in per_genome)), 4),
+    }
+    record = {
+        **record_header(
+            pkg,
+            cal.M3,
+            {
+                "rule": "T692's two-allele criterion as the annotator ran it (TOOL_DEFAULTS['self_resistance'])",
+                "tool_set": "BGC Mining with antiSMASH 8.0.4 ONLY (minimal profile, --hmmdetection-strictness relaxed): no f-BGM, FunBGCeX, CASSIS, ICSBGC, CoreFinder, BiG-SCAPE or MIBiG search. The yield is for that tool set.",
+                "bgc_span": "the consolidated BGC's envelope (the antiSMASH region), as BGC Annotate's scope reads it",
+                "families": {"patterns": [list(p) for p in cal.FAMILY_PATTERNS], "texts": "the OrthoDB description of the candidate's BUSCO marker and the assembly's own product label (descriptions, not evidence)"},
+                "dominance": {"review_families": list(cal.REVIEW_FAMILIES), "review_families_share_above": cal.DOMINANCE_SHARE},
+            },
+            "the panel genomes of resources/resistance/calibration_panel.yaml (role m3), mined and annotated by the pipeline",
+        ),
+        "pooled": pooled,
+        "by_genome": per_genome,
+        "families": families,
+        "dominance": cal.dominance(families),
+        "top_markers": [{"marker": m, "description": d, "candidates": n} for (m, d), n in markers.most_common(25)],
+        "rule_variants": [
+            {"name": name, "description": description, "candidates_by_genome": variant_totals[name], "candidates_total": sum(variant_totals[name].values())}
+            for name, _spec, description in VARIANTS
+        ],
+        "candidates": all_rows,
+    }
+    say(json.dumps({k: record[k] for k in ("pooled", "families", "dominance")}, indent=1))
+    say(json.dumps(record["rule_variants"], indent=1)[:1500])
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M3], record)
+    return 0
+
+
+def median(values: Sequence[float]) -> float:
+    ordered = sorted(values)
+    n = len(ordered)
+    return float(ordered[n // 2]) if n % 2 else (ordered[n // 2 - 1] + ordered[n // 2]) / 2
+
+
+def cmd_m4(args: argparse.Namespace) -> int:
+    """``m4 --work W [--write-record]``: the share of candidates near the BGC's boundary and the count without them, from the rows M3 reads (``boundary_distance_bp`` and ``in_core_extent`` of T692)."""
+    pkg = package()
+    cal = pkg["cal"]
+    found = trees(args.work, pkg, "m3")
+    rows = [r for tree in found.values() for r in candidate_rows(tree, pkg)]
+    distances = [r["boundary_distance_bp"] for r in rows]
+    known_core = [r for r in rows if r["in_core_extent"] is not None]
+    in_core = [r for r in known_core if r["in_core_extent"]]
+    per_genome = {a: cal.boundary_sensitivity([r["boundary_distance_bp"] for r in candidate_rows(t, pkg)]) for a, t in found.items()}
+    all_colocations = []
+    for tree in found.values():
+        for row in tree.evidence_rows():
+            if row["feature_type"] == pkg["sr"].COLOCATION:
+                all_colocations.append(row["qualifiers"].get("boundary_distance_bp"))
+    record = {
+        **record_header(
+            pkg,
+            cal.M4,
+            {"grid_bp": list(cal.BOUNDARY_GRID_BP), "distance": "bp from the gene to the nearer boundary of the span of the BGC that lists it (0: the gene touches or overruns it), T692's boundary_distance_bp"},
+            "the candidate rows of the panel genomes (measurement 3's trees); no new search",
+        ),
+        "pooled": cal.boundary_sensitivity(distances),
+        "by_genome": per_genome,
+        "colocation_genes": cal.boundary_sensitivity(all_colocations),
+        "core_extent": {
+            "candidates_with_a_recorded_core": len(known_core),
+            "inside_core_extent": len(in_core),
+            "outside_core_extent": len(known_core) - len(in_core),
+            "share_inside": None if not known_core else round(len(in_core) / len(known_core), 4),
+            "note": "the core extent is the genes at least two detector types agree on, plus the backbone genes (T443 b); with antiSMASH alone it is the antiSMASH protocluster core and the genes antiSMASH's core rule names",
+        },
+        "median_boundary_distance_bp": median([d for d in distances if d is not None]) if any(d is not None for d in distances) else None,
+    }
+    say(json.dumps({k: record[k] for k in ("pooled", "core_extent", "median_boundary_distance_bp")}, indent=1))
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M4], record)
+    return 0
+
+
+# --------------------------------------------------------------------------- shared lookups: MIBiG's proteins, Swiss-Prot Fungi, the taxonomy
+
+
+def refhits_root() -> Path:
+    root = os.environ.get("FUNSUITE_REFHITS_DIR")
+    if not root:
+        raise SystemExit("FUNSUITE_REFHITS_DIR is not set (the installed refhits databases are the maintainer script's MIBiG and Swiss-Prot Fungi sources)")
+    return Path(root)
+
+
+def read_refs(name: str) -> dict[str, dict[str, Any]]:
+    out = {}
+    with (refhits_root() / f"{name}.refs.tsv").open(encoding="utf-8") as handle:
+        for line in handle:
+            key, payload = line.rstrip("\n").split("\t", 1)
+            out[key] = json.loads(payload)
+    return out
+
+
+def mibig_entries_by_accession(refs: Mapping[str, Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    by: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for key, ref in refs.items():
+        by[ref["mibig_accession"]].append({**ref, "reference_id": key})
+    return by
+
+
+ASCOMYCOTA = 4890
+
+
+def is_ascomycota(taxonomy: Any, taxid: Any) -> bool:
+    return ASCOMYCOTA in {n.taxid for n in taxonomy.lineage(int(taxid)).nodes}
+
+
+def search_markers(pkg: dict[str, Any], sequences: Mapping[str, str], dataset: str, cpus: int) -> dict[str, Any]:
+    """BUSCO's matches (one marker per protein, complete or very large or fragmented) of ``sequences`` against the installed ``dataset``: ``{id: (hit, length class)}``."""
+    busco, sr = pkg["busco"], pkg["sr"]
+    directory = busco.lineage_dir(dataset)
+    hits, _ = sr.search_proteome(list(sequences.items()), directory, busco.read_scores_cutoff(directory), cpus=cpus)
+    return sr.assigned_matches(hits, busco.read_lengths_cutoff(directory))
+
+
+# --------------------------------------------------------------------------- measurement 1: precision on the fungal decoy set
+
+
+def map_entries_to_genome(tree: Tree, entry_proteins: Mapping[str, str], work: Path, threads: int) -> dict[str, dict[str, Any]]:
+    """The best near-identical copy (>= 95 % identity, both coverages >= 90 %) in ``tree``'s proteome of each protein in ``entry_proteins`` (``{reference id: sequence}``): ``{reference id: hit row}``."""
+    directory = work / "m1" / tree.accession
+    directory.mkdir(parents=True, exist_ok=True)
+    proteome = write_fasta(tree.sequences(), directory / "proteome.faa")
+    query = write_fasta(entry_proteins, directory / "entries.faa")
+    rows = blastp(proteome, query, directory, threads, ["--sensitive", "--max-target-seqs", "5", "--max-hsps", "1", "--id", str(LOCUS_IDENTITY), "--query-cover", str(LOCUS_COVERAGE), "--subject-cover", str(LOCUS_COVERAGE)])
+    best: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if row["qseqid"] not in best or row["bitscore"] > best[row["qseqid"]]["bitscore"]:
+            best[row["qseqid"]] = row
+    return best
+
+
+def cmd_m1(args: argparse.Namespace) -> int:
+    """``m1 --work W [--write-record]``: precision on the fungal decoy set. A: the marker-match half over the Ascomycota MIBiG entries (no genome). B: the whole criterion on the entries whose strain is in the panel, the curated cluster as the BGC."""
+    pkg = package()
+    cal, sr, busco, Taxonomy = pkg["cal"], pkg["sr"], pkg["busco"], pkg["Taxonomy"]
+    taxonomy = Taxonomy.open_installed()
+    pins = busco.load_pins()
+    refs = read_refs("mibig")
+    sequences = read_fasta(refhits_root() / "mibig.faa")
+    by_entry = mibig_entries_by_accession(refs)
+    asco = {acc: vs for acc, vs in by_entry.items() if is_ascomycota(taxonomy, vs[0]["taxon_id"]) and vs[0]["source_details"].get("mibig_status") == "active"}
+    proteins_total = sum(len(v) for v in asco.values())
+    labelled = {rid: v["mibig_category"] for vs in asco.values() for v in vs for rid in [v["reference_id"]] if v["mibig_category"]}
+
+    # ---- A: the marker-match half, with the dataset of each entry's own lineage
+    by_dataset: dict[str, dict[str, str]] = defaultdict(dict)
+    entry_dataset: dict[str, str] = {}
+    for acc, vs in asco.items():
+        choice = busco.select_lineage_for_taxid(int(vs[0]["taxon_id"]), taxonomy, pins=pins)
+        entry_dataset[acc] = choice.dataset
+        for v in vs:
+            by_dataset[choice.dataset][v["reference_id"]] = sequences[v["reference_id"]]
+    flagged_a, fragmented, per_dataset = [], 0, {}
+    for dataset, seqs in sorted(by_dataset.items()):
+        started = time.monotonic()
+        matches = search_markers(pkg, seqs, dataset, args.threads)
+        per_dataset[dataset] = {"entries": sum(1 for d in entry_dataset.values() if d == dataset), "proteins": len(seqs), "marker_matches": len(matches), "seconds": round(time.monotonic() - started, 1)}
+        for rid, (hit, cls) in matches.items():
+            if cls == sr.FRAGMENTED:
+                fragmented += 1
+                continue
+            flagged_a.append({"reference_id": rid, "mibig_accession": refs[rid]["mibig_accession"], "dataset": dataset, "marker": hit.marker, "length_class": cls, "categories": list(refs[rid]["mibig_category"])})
+        say(f"  A: {dataset}: {len(seqs)} proteins, {len(matches)} marker matches ({per_dataset[dataset]['seconds']} s)")
+    counts_a = cal.decoy_counts(flagged_a)
+    labelled_hits = {r["reference_id"] for r in flagged_a if r["categories"]}
+    biosynthetic_labelled = {rid for rid, cats in labelled.items() if set(cats) & set(cal.BIOSYNTHETIC_CATEGORIES)}
+
+    # ---- B: the whole criterion on the entries whose species has a panel genome
+    found = trees(args.work, pkg, "m1b")
+    flagged_b, entries_b, variant_b = [], [], {name: {"flagged": 0, "errors": 0} for name, _, _ in VARIANTS}
+    species_of = lambda taxid: (taxonomy.species(int(taxid)).taxid if taxonomy.species(int(taxid)) else None)  # noqa: E731
+    for accession, tree in found.items():
+        genome_taxid = next(e["taxid"] for e in load_panel() if e["accession"] == accession)
+        genome_species = species_of(genome_taxid)
+        candidates = {acc: vs for acc, vs in asco.items() if species_of(vs[0]["taxon_id"]) == genome_species}
+        if not candidates:
+            continue
+        say(f"  B: {accession}: {len(candidates)} entries of the species")
+        query = {v["reference_id"]: sequences[v["reference_id"]] for vs in candidates.values() for v in vs}
+        mapped = map_entries_to_genome(tree, query, args.work, args.threads)
+        curated_members: dict[str, dict[str, set[str]]] = {}
+        for acc, vs in candidates.items():
+            hit_ids = [v["reference_id"] for v in vs if v["reference_id"] in mapped]
+            fraction = len(hit_ids) / len(vs)
+            found_locus = fraction >= LOCUS_MIN_FRACTION
+            row = {"genome": accession, "mibig_accession": acc, "compounds": vs[0]["source_details"].get("compounds", [])[:3], "organism": vs[0]["organism"], "proteins": len(vs), "mapped": len(hit_ids), "fraction": round(fraction, 3), "locus_found": found_locus}
+            entries_b.append(row)
+            if found_locus:
+                curated_members[acc] = defaultdict(set)
+                for rid in hit_ids:
+                    curated_members[acc][mapped[rid]["sseqid"]].update(refs[rid]["mibig_category"])
+        membership = {tag: list(ids) for tag, ids in tree.membership.items()}
+        curated_tags: dict[str, set[str]] = defaultdict(set)
+        entry_of: dict[str, list[str]] = defaultdict(list)
+        for acc, genes in curated_members.items():
+            for tag, cats in genes.items():
+                membership.setdefault(tag, [])
+                membership[tag] = [*membership[tag], f"curated:{acc}"]
+                curated_tags[tag].update(cats)
+                entry_of[tag].append(acc)
+        frozen = {tag: tuple(ids) for tag, ids in membership.items()}
+        for name, _, _ in VARIANTS:
+            spec = next(s for n, s, _ in VARIANTS if n == name)
+            tags = tree.candidate_tags(rule=tree.rule(**(spec.get("rule") or {})), membership=frozen, top_fraction=spec.get("top_fraction")) & set(curated_tags)
+            variant_b[name]["flagged"] += len(tags)
+            variant_b[name]["errors"] += sum(1 for t in tags if curated_tags[t] & set(cal.BIOSYNTHETIC_CATEGORIES))
+            if name == "current":
+                labels = tree.labels()
+                for tag in sorted(tags):
+                    call = next(c for c in tree.calls(membership=frozen) if c.gene.entry.locus_tag == tag and c.feature_type == sr.CANDIDATE)
+                    flagged_b.append(
+                        {
+                            "genome": accession, "locus_tag": tag, "mibig_accessions": entry_of[tag], "categories": sorted(curated_tags[tag]), "marker": call.marker,
+                            "marker_description": tree.descriptions.get(call.marker), "product_label": (labels.get(tag) or {}).get("product"),
+                            "genome_copy_count": len(call.copies), "outside_copy_count": len(call.outside),
+                        }
+                    )
+    counts_b = cal.decoy_counts(flagged_b)
+    headline = {**counts_b, "source": "B: the whole criterion (marker match and a second allele outside every BGC) on curated clusters mapped into panel genomes"}
+    taxonomy.close()
+    record = {
+        **record_header(
+            pkg,
+            cal.M1,
+            {
+                "decoy_set": "the active Ascomycota entries of MIBiG 5.0rc1 held by refhits (their proteins and curated gene-function categories)",
+                "errors_by_construction": list(cal.BIOSYNTHETIC_CATEGORIES),
+                "error_rate": "flagged genes curated as one of those, over flagged genes (a FLOOR: only a small share of genes carries a curated function); and over the flagged genes that carry one",
+                "locus_found": f"at least {LOCUS_MIN_FRACTION:.0%} of an entry's proteins have a copy in the assembly at >= {LOCUS_IDENTITY:g} % identity and >= {LOCUS_COVERAGE:g} % coverage of both",
+                "headline": "B (the whole criterion); A is the marker-match half, which needs no genome",
+            },
+            "MIBiG 5.0rc1 entries of refhits (mibig.faa, mibig.refs.tsv); the panel genomes with role m1b",
+        ),
+        "headline": {k: headline[k] for k in ("flagged", "errors", "curated_other", "curated_resistance", "uncurated", "curated", "error_rate_floor", "error_rate_among_curated", "uncurated_share", "source")},
+        "headline_by_rule_variant": variant_b,
+        "a_marker_match_half": {
+            "entries": len(asco),
+            "proteins": proteins_total,
+            "proteins_with_a_curated_function": len(labelled),
+            "proteins_curated_as_biosynthetic": len(biosynthetic_labelled),
+            "datasets": per_dataset,
+            "fragmented_matches_left_out": fragmented,
+            **counts_a,
+            "curated_biosynthetic_proteins_that_are_marker_matches": len(labelled_hits & biosynthetic_labelled),
+            "note": "every marker match inside a BGC is a candidate IF the assembly holds a second allele; this is the largest set the criterion could flag from these entries",
+        },
+        "b_whole_criterion": {"entries_of_panel_species": len(entries_b), "entries_found_in_the_assembly": sum(1 for e in entries_b if e["locus_found"]), "entries": entries_b, **counts_b, "flagged_genes": flagged_b},
+        "mibig_function_categories_of_ascomycota": dict(Counter(c for cats in labelled.values() for c in cats)),
+        "statement": None,
+    }
+    record["statement"] = cal.error_statement(record)
+    say(json.dumps({k: record[k] for k in ("headline", "headline_by_rule_variant", "statement")}, indent=1))
+    say(json.dumps({k: v for k, v in record["a_marker_match_half"].items() if k != "datasets"}, indent=1))
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M1], record)
+    return 0
+
+
+# --------------------------------------------------------------------------- measurement 2: recall on the documented pairs
+
+#: T693's panel cases (14) as the card names them. ``genome``: the panel accession of the producer (None: no annotated assembly, see ``resistance_genomes.NOT_ANNOTATED``); ``entries``: the curated MIBiG
+#: entries that give the cluster's extent; ``target``: how the documented gene is told (``entry_protein``: a protein of the entry, mapped into the assembly; ``locus_tag``: the assembly's own tag;
+#: ``reference``: a Swiss-Prot Fungi protein; ``family``: only the family is known, so the gene's identity is unverified); ``protein``: where a protein of the target can be had for the protein-level check.
+CASES: tuple[dict[str, Any], ...] = (
+    {"id": "IMPDH/mycophenolic acid", "family": "IMPDH", "compound": "mycophenolic acid", "gene": "mpaF", "species": "Penicillium brevicompactum", "genome": "GCF_028827555.1",
+     "entries": ["BGC0000104", "BGC0002619"], "target": {"entry_protein": ["BGC0000104:ADY00133.1", "BGC0002619:AJG44383.1"]}, "evidence_type": "experimental_self_resistance"},
+    {"id": "DHAD/aspterric acid", "family": "DHAD", "compound": "aspterric acid", "gene": "astD", "species": "Aspergillus terreus", "genome": "GCF_000149615.1",
+     "entries": ["BGC0001475"], "target": {"entry_protein": ["BGC0001475:XP_001213593.1"]}, "evidence_type": "experimental_self_resistance"},
+    {"id": "FKS1/echinocandin (sporiofungin)", "family": "FKS1", "compound": "echinocandin (sporiofungin)", "gene": "prfks1a", "species": "Pezicula radicicola", "genome": None,
+     "entries": [], "target": {}, "taxon": "Pezicula radicicola", "evidence_type": "experimental_self_resistance"},
+    {"id": "PROTEASOME_BETA/fellutamide B", "family": "PROTEASOME_BETA", "compound": "fellutamide B", "gene": "inpE", "species": "Aspergillus nidulans", "genome": "GCF_000011425.1",
+     "entries": ["BGC0001399"], "target": {"entry_proteome_label": "proteasome", "entries": ["BGC0001399"]}, "evidence_type": "experimental_self_resistance"},
+    {"id": "CYP51/restricticin (resB, A. nomiae)", "family": "CYP51", "compound": "restricticin", "gene": "rstn2", "species": "Aspergillus nomiae", "genome": "GCF_001204775.2",
+     "entries": [], "target": {"reference": "A0A0L1JEW4"}, "evidence_type": "experimental_self_resistance"},
+    {"id": "CYP51/lanomycin", "family": "CYP51", "compound": "lanomycin", "gene": "ORF1", "species": "Pyrenophora dematioidea", "genome": None,
+     "entries": [], "target": {"reference": "P0DXV0"}, "taxon": "Pyrenophora dematioidea", "evidence_type": "experimental_self_resistance"},
+    {"id": "CYP51/restricticin (resB, A. sclerotiorum)", "family": "CYP51", "compound": "restricticin", "gene": "resB", "species": "Aspergillus sclerotiorum", "genome": None,
+     "entries": [], "target": {"reference": "P0DXU9"}, "taxon": "Aspergillus sclerotiorum", "evidence_type": "inferred_from_cluster_content"},
+    {"id": "RPL10/ligustrone A", "family": "RPL10", "compound": "ligustrone A", "gene": "ligH", "species": "Penicillium paradoxum", "genome": "GCF_028828445.1",
+     "entries": [], "target": {"family_regex": r"ribosomal protein L10|uL10|\bL10\b"}, "evidence_type": "inferred_from_cluster_content"},
+    {"id": "ALS/pterrespiramide A", "family": "ALS", "compound": "pterrespiramide A", "gene": "ptsB", "species": "Aspergillus pseudoterreus", "genome": None,
+     "entries": [], "target": {}, "taxon": "Aspergillus pseudoterreus", "evidence_type": "experimental_self_resistance"},
+    {"id": "METAP2/fumagillin", "family": "METAP2", "compound": "fumagillin", "gene": "fpaII (MetAP-2)", "species": "Aspergillus fumigatus", "genome": "GCA_000150145.1",
+     "entries": ["BGC0001067"], "target": {"entry_protein": ["BGC0001067:EAL85125.1"]}, "evidence_type": "inferred_from_cluster_content"},
+    {"id": "F1_ATPASE_BETA/citreoviridin", "family": "F1_ATPASE_BETA", "compound": "citreoviridin", "gene": "ATEG_09616", "species": "Aspergillus terreus", "genome": "GCF_000149615.1",
+     "entries": ["BGC0001400"], "target": {"entry_protein": ["BGC0001400:EAU29807.1"]}, "evidence_type": "inferred_from_cluster_content"},
+    {"id": "HMGCR/lovastatin", "family": "HMGCR", "compound": "lovastatin", "gene": "lvrA", "species": "Aspergillus terreus", "genome": "GCF_000149615.1",
+     "entries": ["BGC0000088"], "target": {"entry_protein": ["BGC0000088:EAU29414.1"]}, "evidence_type": "inferred_from_cluster_content"},
+    {"id": "LYSRS/cladosporin", "family": "LYSRS", "compound": "cladosporin", "gene": "(not named in the panel)", "species": "Cladosporium cladosporioides", "genome": "GCA_056320455.1",
+     "entries": [], "target": {"family_regex": r"lysyl-tRNA|lysine--tRNA|\blysRS\b"}, "evidence_type": "inferred_from_cluster_content"},
+    {"id": "CYCLOPHILIN/cyclosporin A", "family": "CYCLOPHILIN", "compound": "cyclosporin A", "gene": "(cluster cyclophilin)", "species": "Tolypocladium inflatum", "genome": None,
+     "entries": [], "target": {}, "taxon": "Tolypocladium inflatum", "evidence_type": "inferred_from_cluster_content"},
+)
+
+NO_GENOME_REASONS = {
+    "Pezicula radicicola": "the only assembly of the species has no gene annotation at NCBI (GCA_003008705.1)",
+    "Pyrenophora dematioidea": "no assembly of the lanomycin producer is in the panel (its CYP51 sequence is checked at the protein level)",
+    "Aspergillus sclerotiorum": "the assemblies of the species have no gene annotation at NCBI (GCA_025592505.1, GCA_000530345.1)",
+    "Aspergillus pseudoterreus": "the only assembly of the species has no gene annotation at NCBI (GCA_002927005.1)",
+    "Tolypocladium inflatum": "NRRL 8044's assembly (GCA_000421905.1) has no gene annotation at NCBI, so the cluster's cyclophilin copies cannot be counted",
+}
+
+
+def counted_copies(tree: Tree, marker: str, membership: Mapping[str, tuple[str, ...]], rule: Any, top_fraction: float | None = None) -> tuple[list[str], list[str]]:
+    """The counted copies of ``marker`` as ``decide`` counts them: (inside, outside) locus tags."""
+    sr = tree.pkg["sr"]
+    inside, outside = [], []
+    for tag, (hit, cls) in tree.matches(top_fraction).items():
+        if hit.marker != marker or (cls == sr.FRAGMENTED and not rule.count_fragmented_matches):
+            continue
+        (inside if membership.get(tag) else outside).append(tag)
+    return inside, outside
+
+
+def cmd_m2(args: argparse.Namespace) -> int:
+    """``m2 --work W [--write-record]``: recall on T693's documented pairs, each on its producer's annotated assembly with the curated cluster as the extent, and the stage at which the criterion fired."""
+    pkg = package()
+    cal, sr, busco, Taxonomy = pkg["cal"], pkg["sr"], pkg["busco"], pkg["Taxonomy"]
+    taxonomy = Taxonomy.open_installed()
+    pins = busco.load_pins()
+    refs = read_refs("mibig")
+    mibig_seq = read_fasta(refhits_root() / "mibig.faa")
+    by_entry = mibig_entries_by_accession(refs)
+    sp_seq = read_fasta(refhits_root() / "swissprot_fungi.faa")
+    found = trees(args.work, pkg, "m2")
+    results = []
+    for case in CASES:
+        accession = case["genome"]
+        tree = found.get(accession) if accession else None
+        out: dict[str, Any] = {"case": case["id"], "family": case["family"], "compound": case["compound"], "species": case["species"], "gene": case["gene"], "evidence_type": case["evidence_type"], "genome": accession}
+        protein_ids = list((case["target"].get("entry_protein") or [])) + ([f"swissprot:{case['target']['reference']}"] if case["target"].get("reference") else [])
+        # ---- the protein-level check: does the documented protein itself match a conserved single-copy marker of its lineage?
+        lineage_taxid = None
+        if tree is not None:
+            lineage_taxid = next(e["taxid"] for e in load_panel() if e["accession"] == accession)
+        elif case.get("taxon"):
+            match = taxonomy.find(case["taxon"])
+            lineage_taxid = None if not match.matches else match.matches[0].taxid
+        out["protein_level"] = None
+        if protein_ids and lineage_taxid is not None:
+            choice = busco.select_lineage_for_taxid(int(lineage_taxid), taxonomy, pins=pins)
+            seqs = {pid: (sp_seq[pid.split(":", 1)[1]] if pid.startswith("swissprot:") else mibig_seq[pid]) for pid in protein_ids}
+            matches = search_markers(pkg, seqs, choice.dataset, args.threads)
+            out["protein_level"] = {
+                "dataset": choice.dataset,
+                "proteins": {pid: ({"marker": matches[pid][0].marker, "description": busco.read_marker_descriptions(busco.lineage_dir(choice.dataset)).get(matches[pid][0].marker), "bitscore": round(matches[pid][0].score, 1), "length_class": matches[pid][1]} if pid in matches else None) for pid in seqs},
+            }
+        if tree is None:
+            out["stage"] = cal.NOT_MEASURABLE
+            out["reason"] = NO_GENOME_REASONS.get(case["species"], "no annotated assembly in the panel")
+            results.append(out)
+            continue
+        # ---- the genome: the curated cluster mapped in, the target told, the stage under every rule variant
+        labels = tree.labels()
+        entry_query = {v["reference_id"]: mibig_seq[v["reference_id"]] for acc in case["entries"] for v in by_entry[acc]}
+        target_query = {pid: mibig_seq[pid] for pid in case["target"].get("entry_protein", [])}
+        ref_query = {f"swissprot:{case['target']['reference']}": sp_seq[case["target"]["reference"]]} if case["target"].get("reference") else {}
+        mapped = map_entries_to_genome(tree, {**entry_query, **target_query, **ref_query}, args.work, args.threads) if (entry_query or target_query or ref_query) else {}
+        curated_tags: dict[str, set[str]] = {}
+        entry_fraction = {}
+        for acc in case["entries"]:
+            hit_ids = [v["reference_id"] for v in by_entry[acc] if v["reference_id"] in mapped]
+            entry_fraction[acc] = {"proteins": len(by_entry[acc]), "mapped": len(hit_ids)}
+            if len(hit_ids) / len(by_entry[acc]) >= LOCUS_MIN_FRACTION:
+                for rid in hit_ids:
+                    curated_tags.setdefault(mapped[rid]["sseqid"], set()).add(acc)
+        out["entries"] = entry_fraction
+        locus_found = bool(curated_tags) or not case["entries"]
+        target_tags: list[str] = []
+        identity_unverified = False
+        spec = case["target"]
+        if spec.get("entry_protein"):
+            target_tags = [mapped[pid]["sseqid"] for pid in spec["entry_protein"] if pid in mapped]
+        elif spec.get("reference"):
+            rid = f"swissprot:{spec['reference']}"
+            if rid in mapped:
+                target_tags = [mapped[rid]["sseqid"]]
+        elif spec.get("entry_proteome_label"):
+            target_tags = [t for t in curated_tags if re.search(spec["entry_proteome_label"], (labels.get(t) or {}).get("product") or "", re.I) or re.search(spec["entry_proteome_label"], tree.descriptions.get(tree._matches[t][0].marker, "") if t in tree._matches else "", re.I)]
+        elif spec.get("family_regex"):
+            identity_unverified = True
+            membership_report = tree.membership
+            for tag in sorted(membership_report):
+                text = ((labels.get(tag) or {}).get("product") or "") + " | " + (tree.descriptions.get(tree._matches[tag][0].marker, "") if tag in tree._matches else "")
+                if re.search(spec["family_regex"], text, re.I):
+                    target_tags.append(tag)
+        out["identity_unverified"] = identity_unverified
+        out["target_tags"] = target_tags
+        out["target_products"] = {t: (labels.get(t) or {}).get("product") for t in target_tags}
+        stages: dict[str, dict[str, Any]] = {}
+        for name, _, _ in VARIANTS:
+            vspec = next(s for n, s, _ in VARIANTS if n == name)
+            rule = tree.rule(**(vspec.get("rule") or {}))
+            top = vspec.get("top_fraction")
+            membership = {tag: tuple(ids) for tag, ids in tree.membership.items()}
+            for tag, accs in curated_tags.items():
+                membership[tag] = (*membership.get(tag, ()), *[f"curated:{a}" for a in accs])
+            matches = tree.matches(top)
+            per_target = []
+            for tag in target_tags:
+                in_bgc = bool(membership.get(tag))
+                entry = matches.get(tag)
+                marker = entry[0].marker if entry and not (entry[1] == sr.FRAGMENTED and not rule.count_fragmented_matches) else None
+                inside, outside = counted_copies(tree, marker, membership, rule, top) if marker else ([], [])
+                stage = cal.stage_of(genome=True, locus_found=locus_found, target_found=True, marker=marker is not None and in_bgc, outside_copies=len(outside), min_outside_copies=rule.min_outside_copies)
+                if marker is not None and not in_bgc:
+                    stage = cal.NOT_A_MARKER  # not in any BGC: the criterion is not asked of it; reported as the gene being outside every region
+                per_target.append(
+                    {"locus_tag": tag, "in_a_bgc": in_bgc, "marker": marker, "marker_description": tree.descriptions.get(marker) if marker else None, "bitscore": None if entry is None else round(entry[0].score, 1),
+                     "length_class": None if entry is None else entry[1], "copies_inside": inside, "copies_outside": outside, "stage": stage}
+                )
+            if not target_tags:
+                case_stage = cal.TARGET_NOT_FOUND if locus_found else cal.LOCUS_NOT_FOUND
+            else:
+                order = [cal.CANDIDATE, cal.COLOCATION_ONLY, cal.NOT_A_MARKER]
+                case_stage = min((p["stage"] for p in per_target), key=lambda s: order.index(s) if s in order else 9)
+            stages[name] = {"stage": case_stage, "targets": per_target}
+        # the pipeline's own reading (antiSMASH regions only, no curated extent)
+        pipeline = []
+        for tag in target_tags:
+            rows = [r for r in tree.evidence_rows() if r["locus_tag"] == tag]
+            pipeline.append({"locus_tag": tag, "in_antismash_bgc": bool(tree.membership.get(tag)), "annotator_rows": [r["feature_type"] for r in rows]})
+        out["stages"] = stages
+        out["stage"] = stages["current"]["stage"]
+        out["pipeline"] = pipeline
+        results.append(out)
+        say(f"  {case['id']}: {out['stage']} ({', '.join(target_tags) or 'no target'})")
+    taxonomy.close()
+    current = [r["stage"] for r in results]
+    summary = cal.recall_summary(current)
+    by_variant = {name: cal.recall_summary([(r["stages"][name]["stage"] if "stages" in r else r["stage"]) for r in results]) for name, _, _ in VARIANTS}
+    pipeline_fired = sum(1 for r in results if r.get("pipeline") and any("self_resistance_candidate" in p["annotator_rows"] for p in r["pipeline"]))
+    record = {
+        **record_header(
+            pkg,
+            cal.M2,
+            {
+                "cases": "the 14 documented cases of resources/resistance/self_resistance_targets.yaml (T693)",
+                "extent": "the curated MIBiG entry mapped into the producer's assembly (>= 95 % identity, both coverages >= 90 %) merged with the antiSMASH regions; NO BGC prediction is needed for a case with an entry, so this measures the criterion and not the detectors",
+                "stages": dict(cal.STAGES),
+                "recall": "candidates over the cases the criterion was run on (stage not_a_marker_match, colocation_only or candidate); a case that could not be measured is no miss",
+                "number_to_beat": cal.FUNARTS_STRICT_RECALL,
+            },
+            "T693's panel; MIBiG 5.0rc1 entries and Swiss-Prot Fungi of refhits; the panel genomes with role m2",
+        ),
+        "summary": summary,
+        "summary_by_rule_variant": by_variant,
+        "pipeline_candidates_among_targets": pipeline_fired,
+        "cases": results,
+    }
+    say(json.dumps(summary, indent=1))
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M2], record)
+    return 0
+
+
+# --------------------------------------------------------------------------- measurement 5: separation from the clinical markers
+
+
+def cmd_m5(args: argparse.Namespace) -> int:
+    """``m5 --work W [--write-record]``: where the clinical markers of A. fumigatus (A1163, not Af293) lie in the pipeline's reading: in a BGC or not, a marker match or not, a candidate or not."""
+    pkg = package()
+    cal, sr = pkg["cal"], pkg["sr"]
+    found = trees(args.work, pkg, "m5")
+    (accession, tree), = found.items()
+    sp_seq = read_fasta(refhits_root() / "swissprot_fungi.faa")
+    sp_refs = read_refs("swissprot_fungi")
+    labels = tree.labels()
+    query = {c["accession"]: sp_seq[c["accession"]] for c in CLINICAL_REFERENCES}
+    directory = args.work / "m5"
+    proteome = write_fasta(tree.sequences(), directory.mkdir(parents=True, exist_ok=True) or directory / "proteome.faa")
+    rows = blastp(proteome, write_fasta(query, directory / "refs.faa"), directory, args.threads, ["--sensitive", "--max-target-seqs", "5", "--max-hsps", "1", "--evalue", "1e-10"])
+    best: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if row["qseqid"] not in best or row["bitscore"] > best[row["qseqid"]]["bitscore"]:
+            best[row["qseqid"]] = row
+    candidate_tags = tree.candidate_tags()
+    colocated = {c.gene.entry.locus_tag for c in tree.calls() if c.feature_type == sr.COLOCATION}
+    markers = []
+    for ref in CLINICAL_REFERENCES:
+        hit = best.get(ref["accession"])
+        entry: dict[str, Any] = {"marker": ref["marker"], "reference": ref["accession"], "reference_name": (sp_refs.get(ref["accession"]) or {}).get("name"), "listed_by_card": ref["listed_by_card"], "note": ref["note"]}
+        if hit is None:
+            entry.update({"in_proteome": False, "status": "not_in_proteome", "explanation": "no protein of the assembly aligns to the reference (a mitochondrial gene is not in the nuclear annotation)" if ref["marker"] == "cytochrome b" else "no protein of the assembly aligns to the reference"})
+        else:
+            tag = hit["sseqid"]
+            match = tree._matches.get(tag)
+            in_bgc = bool(tree.membership.get(tag))
+            status = "candidate" if tag in candidate_tags else "colocation" if tag in colocated else "marker_match_outside_bgcs" if match and not in_bgc else "in_bgc_no_marker" if in_bgc else "outside_bgcs_no_marker"
+            entry.update(
+                {
+                    "in_proteome": True, "locus_tag": tag, "identity": round(hit["pident"], 1), "query_coverage": round(hit["qcovhsp"], 1), "subject_coverage": round(hit["scovhsp"], 1), "evalue": hit["evalue"],
+                    "assembly_product_label": (labels.get(tag) or {}).get("product"), "in_antismash_bgc": in_bgc, "bgcs": list(tree.membership.get(tag, ())),
+                    "busco_marker": match[0].marker if match else None, "busco_marker_description": tree.descriptions.get(match[0].marker) if match else None, "status": status,
+                }
+            )
+        markers.append(entry)
+    flagged = [m for m in markers if m["status"] == "candidate"]
+    family_rows = []
+    for row in candidate_rows(tree, pkg):
+        if row["family"] in cal.REVIEW_FAMILIES or row["family"] in ("tubulin",):
+            family_rows.append({k: row[k] for k in ("locus_tag", "bgc", "marker", "marker_description", "product_label", "family")})
+    record = {
+        **record_header(
+            pkg,
+            cal.M5,
+            {"genome": accession, "markers": "Swiss-Prot Fungi proteins mapped onto the A1163 proteome by DIAMOND (best hit, e-value <= 1e-10); the card's eight markers plus the other complex II subunits", "overlap": "a clinical marker gene that the annotator flagged as a self_resistance_candidate"},
+            "A. fumigatus A1163 (NOT Af293), mined with antiSMASH only and annotated by self_resistance alone; Swiss-Prot Fungi of refhits",
+        ),
+        "genome": accession,
+        "candidate_genes": len(candidate_tags),
+        "markers": markers,
+        "overlap": {"markers_flagged_as_candidates": len(flagged), "markers_listed_by_card": sum(1 for m in markers if m["listed_by_card"] == "yes"), "flagged": [m["marker"] for m in flagged]},
+        "colocated_markers": [m["marker"] for m in markers if m["status"] == "colocation"],
+        "candidates_in_clinical_families": family_rows,
+    }
+    say(json.dumps({k: record[k] for k in ("overlap", "colocated_markers", "candidates_in_clinical_families")}, indent=1))
+    for m in markers:
+        say(f"  {m['marker']}: {m.get('status')} {m.get('locus_tag','')} {m.get('assembly_product_label') or ''} | {m.get('busco_marker_description')} | in bgc {m.get('in_antismash_bgc')}")
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M5], record)
+    return 0
+
+
+# --------------------------------------------------------------------------- measurement 6: the lineage-set choice
+
+ASCOMYCOTA_SET = "ascomycota_odb12.2"
+
+
+def cmd_m6(args: argparse.Namespace) -> int:
+    """``m6 --work W [--write-record]``: the same test on each panel genome under ascomycota_odb12.2 instead of the class set (one more search per genome, kept in ``W/m6``), candidate counts and recall."""
+    pkg = package()
+    cal, sr, busco = pkg["cal"], pkg["sr"], pkg["busco"]
+    found = {a: t for a, t in trees(args.work, pkg, "m6").items() if not args.genome or a in args.genome}
+    directory = busco.lineage_dir(ASCOMYCOTA_SET)
+    cutoffs, lengths = busco.read_scores_cutoff(directory), busco.read_lengths_cutoff(directory)
+    descriptions = busco.read_marker_descriptions(directory)
+    m2_path = RESOURCES / cal.RECORD_FILES[cal.M2]
+    m2_cases = json.loads(m2_path.read_text(encoding="utf-8"))["cases"] if m2_path.is_file() else []
+    per_genome, asco_candidates = [], {}
+    for accession, tree in found.items():
+        keep = args.work / "m6" / accession
+        if not (keep / sr.HITS_FILE).is_file():
+            started = time.monotonic()
+            seqs = tree.sequences()
+            hits, stats = sr.search_proteome(list(seqs.items()), directory, cutoffs, cpus=args.threads)
+            sr.write_raw(keep, list(tree.entries.values()), hits, {**stats, "dataset": ASCOMYCOTA_SET})
+            say(f"  {accession}: {ASCOMYCOTA_SET} searched in {time.monotonic() - started:.0f} s")
+        entries, hits, stats = sr.read_raw(keep)
+        matches = sr.assigned_matches(hits, lengths)
+        calls = sr.decide(entries, matches, tree.membership, tree.rule())
+        asco = {c.gene.entry.locus_tag: c for c in calls if c.feature_type == sr.CANDIDATE}
+        cls_set = tree.candidate_tags()
+        asco_candidates[accession] = set(asco)
+        megabases = tree.genome_length / 1e6
+        union = cls_set | set(asco)
+        per_genome.append(
+            {
+                "accession": accession,
+                "class_set": tree.dataset,
+                "class_set_markers": len(busco.read_scores_cutoff(tree.dataset_dir)),
+                "ascomycota_set_markers": len(cutoffs),
+                "class_set_candidates": len(cls_set),
+                "ascomycota_set_candidates": len(asco),
+                "in_both": len(cls_set & set(asco)),
+                "only_class_set": len(cls_set - set(asco)),
+                "only_ascomycota_set": len(set(asco) - cls_set),
+                "jaccard": round(len(cls_set & set(asco)) / len(union), 4) if union else None,
+                "class_set_per_megabase": round(len(cls_set) / megabases, 3),
+                "ascomycota_set_per_megabase": round(len(asco) / megabases, 3),
+                "class_set_marker_matches": len(tree._matches),
+                "ascomycota_set_marker_matches": len(matches),
+                "ascomycota_search_seconds": stats.get("wall_time_s"),
+                "candidate_examples_only_in_ascomycota_set": [{"locus_tag": t, "marker_description": descriptions.get(asco[t].marker)} for t in sorted(set(asco) - cls_set)[:5]],
+            }
+        )
+    # recall: the documented targets that were candidates under each set
+    recall = {"class_set": [], "ascomycota_set": []}
+    for case in m2_cases:
+        accession = case.get("genome")
+        if accession not in found or not case.get("target_tags"):
+            continue
+        tree = found[accession]
+        for tag in case["target_tags"]:
+            recall["class_set"].append({"case": case["case"], "locus_tag": tag, "candidate": tag in tree.candidate_tags() or any(p["stage"] == "candidate" for p in case["stages"]["current"]["targets"] if p["locus_tag"] == tag)})
+            recall["ascomycota_set"].append({"case": case["case"], "locus_tag": tag, "candidate": tag in asco_candidates[accession]})
+    total_class = sum(g["class_set_candidates"] for g in per_genome)
+    total_asco = sum(g["ascomycota_set_candidates"] for g in per_genome)
+    record = {
+        **record_header(
+            pkg,
+            cal.M6,
+            {"sets": {"class": "the Pezizomycotina class set the annotator picks for the genome's lineage", "phylum": ASCOMYCOTA_SET}, "membership": "the antiSMASH-only BGCs of measurement 3's trees, unchanged", "recall": "the documented target genes of measurement 2 that are candidates under each set (BGC membership = the antiSMASH regions)"},
+            "the panel genomes with role m6; one extra search per genome with ascomycota_odb12.2 (HMMER 3.4 via pyhmmer)",
+        ),
+        "pooled": {
+            "genomes": len(per_genome),
+            "class_set_candidates": total_class,
+            "ascomycota_set_candidates": total_asco,
+            "ratio_ascomycota_over_class": None if not total_class else round(total_asco / total_class, 3),
+            "jaccard_mean": round(sum(g["jaccard"] for g in per_genome if g["jaccard"] is not None) / max(1, len([g for g in per_genome if g["jaccard"] is not None])), 4),
+            "markers": {"class_sets": "3,424 to 4,064 (by class)", ASCOMYCOTA_SET: len(cutoffs)},
+        },
+        "by_genome": per_genome,
+        "recall_of_documented_targets_under_antismash_regions": {name: {"candidates": sum(1 for r in rows if r["candidate"]), "targets": len(rows), "rows": rows} for name, rows in recall.items()},
+    }
+    say(json.dumps({"pooled": record["pooled"], "recall": {k: (v["candidates"], v["targets"]) for k, v in record["recall_of_documented_targets_under_antismash_regions"].items()}}, indent=1))
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M6], record)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--work", required=True, type=Path, help="the scratch directory (genomes/, runs/, cache/)")
+    common.add_argument("--write-record", action="store_true", help="write the record under src/funsuite_bgc_np/resources/resistance/")
+    common.add_argument("--threads", type=int, default=3)
+
+    fetch = sub.add_parser("fetch", parents=[common], help=cmd_fetch.__doc__.splitlines()[0])
+    fetch.add_argument("--accession", action="append")
+    fetch.set_defaults(func=cmd_fetch)
+    panel = sub.add_parser("panel", parents=[common], help=cmd_panel.__doc__.splitlines()[0])
+    panel.set_defaults(func=cmd_panel)
+    m6 = sub.add_parser("m6", parents=[common], help=cmd_m6.__doc__.splitlines()[0])
+    m6.add_argument("--genome", action="append", help="restrict to this panel accession (repeatable); default every annotated genome of role m6")
+    m6.set_defaults(func=cmd_m6)
+    for name, func in (("m1", cmd_m1), ("m2", cmd_m2), ("m3", cmd_m3), ("m4", cmd_m4), ("m5", cmd_m5)):
+        p = sub.add_parser(name, parents=[common], help=func.__doc__.splitlines()[0])
+        p.set_defaults(func=func)
+
+    args = parser.parse_args(argv)
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("PYTHONHASHSEED", "0")
+    started = time.monotonic()
+    code = main()
+    say(f"finished in {time.monotonic() - started:.1f} s")
+    sys.exit(code)

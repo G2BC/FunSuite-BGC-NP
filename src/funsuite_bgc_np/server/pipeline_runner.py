@@ -42,12 +42,18 @@ from ..bgc_annotate.annotator import (
     ANNOTATORS,
     annotators_for_bgc_mining,
     default_annotator_names,
+    tools_left_out_for_host,
+    tools_left_out_for_input,
     unrequested_licensed_tools,
     with_opt_in,
 )
+from ..captain_words import STEP_0_INPUT
 from ..bgc_annotate.hitec import EcPredictorHitec
 from ..bgc_annotate.contp import Contp
 from ..bgc_annotate.curated_match import gene_roles_version as curated_gene_roles_version
+from ..bgc_annotate.phibase import tracks_for as phibase_tracks_for
+from ..bgc_annotate.effector_predict import gate_reason as effectorp_gate_reason
+from ..bgc_annotate.funvfpred import gate_reason as funvfpred_gate_reason
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
@@ -89,11 +95,16 @@ from ..eggnog import EGGNOG_DB_VERSION, EMAPPER_COMMIT, EMAPPER_VERSION, SEARCH_
 from ..eggnog_fungi import METHOD as EGGNOG_FUNGI_METHOD, SCOPE_NOTE as EGGNOG_FUNGI_NOTE
 from ..kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from ..kofamscan import KOFAMSCAN_COMMIT, KOFAMSCAN_VERSION
+from ..effectorp import EFFECTORP_COMMIT, EFFECTORP_VERSION, STATED_FALSE_POSITIVE_RATES as EFFECTORP_RATES, WEKA_VERSION as EFFECTORP_WEKA_VERSION
+from ..funvfpred import FUNVFPRED_COMMIT, FUNVFPRED_VERSION, MODEL_LICENCES, selected_model_kind
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
+from ..phibase_db import RELEASE as PHIBASE_RELEASE
+from ..phibase_db import RELEASE_TAG as PHIBASE_RELEASE_TAG
 from ..tcdb_db import FASTA as TCDB_FASTA
 from ..tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
 from ..defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
+from ..host_context import DEFAULT_HOST_CONTEXT, check_host_context
 from ..interproscan import (
     DEEPTMHMM2_LEFT_OUT_REASON,
     INTERPRO_DATA_VERSION,
@@ -864,8 +875,15 @@ def merge_step_reports(
             metadata[BGC_ANNOTATE_STATES_KEY] = bgc_annotate_states(annotate_report, missing_bgcs, missing_genes).model_dump(mode="json")
             # T505: the report's own record of the classical-secretion class, so the page can quote the GPI proxy's calibration and minimum
             secretion = secretion_record(annotate_report)
-            if secretion is not None:
-                metadata[RECONCILIATION_RECORD_KEY] = {"secretion": secretion}
+            # T686: and the record of the virulence axis (policy P19): the host context, what became of each annotator of the axis with the reasons of the ones that did not run, the release gate
+            # and the counts by association, so the page can word an absence from the dataset alone
+            virulence = virulence_record(annotate_report)
+            # T694: and the record of the resistance track (policy P6): whether the two-allele test could be made (assessed, or not assessable for the input: undefined is not negative), the annotator's state
+            # with its recorded reasons, the counts and the contract as applied; no gene is in it
+            resistance = resistance_record(annotate_report)
+            records = {name: record for name, record in (("secretion", secretion), ("virulence", virulence), ("resistance", resistance)) if record is not None}
+            if records:
+                metadata[RECONCILIATION_RECORD_KEY] = records
             if annotate_report.step_status is not None:
                 statuses[BGC_ANNOTATE] = annotate_report.step_status.model_dump(mode="json")
 
@@ -987,6 +1005,24 @@ def secretion_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
     reconciliation = report.metadata.get("reconciliation")
     secretion = reconciliation.get("secretion") if isinstance(reconciliation, dict) else None
     return secretion if isinstance(secretion, dict) else None
+
+
+def virulence_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
+    """The report's own ``metadata.reconciliation.virulence`` (T686, policy P19, ``docs/bgc_annotate.md`` §32.11), copied as written: the run's host context, the state of each annotator of
+    the axis with the reasons of the ones that did not run, T688's release gate (open or not, what it needs, what is recorded), the genes by association and by evidence kind, and the
+    count of classifier rows raised. No gene is in it (a few hundred bytes), so the dataset stays small. ``None`` for a report written before the card and when reconciliation did not run."""
+    reconciliation = report.metadata.get("reconciliation")
+    virulence = reconciliation.get("virulence") if isinstance(reconciliation, dict) else None
+    return virulence if isinstance(virulence, dict) else None
+
+
+def resistance_record(report: BgcAnnotateReport) -> dict[str, Any] | None:
+    """The report's own ``metadata.reconciliation.resistance`` (T694, policy P6, ``docs/bgc_annotate.md`` §33.10), copied as written: whether the two-allele test was made (``assessed``) or is undefined for
+    the input (``not_assessable`` with the annotator's code and reason: undefined is not negative), the state of ``self_resistance`` with its recorded reasons, the counts of genes and BGCs, the panel's readings and
+    the contract as applied (the types that set no role). No gene is in it, so the dataset stays small. ``None`` for a report written before the card and when reconciliation did not run."""
+    reconciliation = report.metadata.get("reconciliation")
+    resistance = reconciliation.get("resistance") if isinstance(reconciliation, dict) else None
+    return resistance if isinstance(resistance, dict) else None
 
 
 def _place_annotation(
@@ -1517,8 +1553,10 @@ def bgc_annotate_command(
     annotators: Sequence[str] = (),
     eggnog_sensitive: bool = False,
     deeptmhmm2: bool = True,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> list[str]:
-    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`). ``eggnog_sensitive``
+    """The ``funsuite bgc-annotate`` call of a web job (T266), run with ``python`` (:func:`bgc_annotate_python`). ``host_context`` (the job's host,
+    T677 D2) adds ``--host-context`` unless it is ``unknown``, the command's default. ``eggnog_sensitive``
     (the launcher's opt-in box, T594) adds ``--eggnog-sensitive``: eggNOG-mapper's DIAMOND search at the sensitive sensitivity, still
     on the Fungi-only database. ``deeptmhmm2`` false (the launcher's DeepTMHMM2 box unticked, T655) adds ``--no-deeptmhmm2``: DeepTMHMM2 is left
     out of the InterProScan run.
@@ -1548,6 +1586,7 @@ def bgc_annotate_command(
         f"--annotators={','.join(annotators)}",
         *(["--eggnog-sensitive"] if eggnog_sensitive else []),
         *(["--no-deeptmhmm2"] if not deeptmhmm2 else []),
+        *(["--host-context", check_host_context(host_context)] if host_context != DEFAULT_HOST_CONTEXT else []),
     ]
 
 
@@ -1599,6 +1638,7 @@ def job_parameters(
     eggnog_sensitive: bool = False,
     gene_prediction: GenePredictionRequest | None = None,
     deeptmhmm2: bool = True,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> dict[str, Any]:
     """The thresholds and switches a web job runs with, the record stored as
     ``metadata["parameters"]`` of its report (T126).
@@ -1705,6 +1745,8 @@ def job_parameters(
         # share of it (decision 39, docs/pipeline_five_steps.md §7 Q4).
         "runs_beside": CHEMICAL_STRUCTURE,
         "cpus": resolve_cpus(cpus),
+        # The host the job was told about (T677 D2, decision 79): plant | animal | both | unknown. An annotator whose positive class needs a declared host reads it.
+        "host_context": check_host_context(host_context),
     }
     if "interproscan_ingest" in annotators:
         # The InterProScan run of the BGC proteins (decision 41, T316): every member the install holds, the deep-learning
@@ -1835,6 +1877,43 @@ def job_parameters(
             "fasta": TCDB_FASTA.url,
             "fasta_sha256": TCDB_FASTA.sha256,
             "options": defaults("tcdb"),
+        }
+    if "phibase" in annotators:
+        # PHI-base (T679): the release searched, the host-track partitions the job's host context allows and the DIAMOND options of every search (a constant of the code,
+        # copied from the table); the floors of the level hint are the `phibase` entry of `thresholds` above.
+        bgc_annotate["phibase"] = {
+            "release": PHIBASE_RELEASE,
+            "release_tag": PHIBASE_RELEASE_TAG,
+            "partitions": list(phibase_tracks_for(check_host_context(host_context))),
+            "options": defaults("phibase"),
+        }
+    if "effector_predict" in annotators:
+        # EffectorP (T682): the release and commit, WEKA's version, whether the job's host context lets it run (a gated job records the reason), the authors' stated
+        # false-positive rates and the constants of every run (copied from the table).
+        effectorp_gate = effectorp_gate_reason(check_host_context(host_context))
+        bgc_annotate["effector_predict"] = {
+            "version": EFFECTORP_VERSION,
+            "commit": EFFECTORP_COMMIT,
+            "weka": EFFECTORP_WEKA_VERSION,
+            "runs": effectorp_gate is None,
+            "host_gate_reason": effectorp_gate,
+            "stated_false_positive_rates": dict(EFFECTORP_RATES),
+            "options": defaults("effectorp"),
+        }
+    if "funvfpred" in annotators:
+        # FunVFPred (T683): the code commit, whether the job's host context lets it run (a gated job records the reason), the level a row starts at (E5, not locally calibrated),
+        # the forest that answers and the constants of every run (copied from the table).
+        funvfpred_gate = funvfpred_gate_reason(check_host_context(host_context))
+        bgc_annotate["funvfpred"] = {
+            "version": FUNVFPRED_VERSION,
+            "commit": FUNVFPRED_COMMIT,
+            "runs": funvfpred_gate is None,
+            "host_gate_reason": funvfpred_gate,
+            "level_hint": "E5",
+            "locally_calibrated": False,
+            # the forest every run of this release answers with (T715): the retrained one, whose licence is the MIT of the files it is built from
+            "model": {"kind": selected_model_kind(), "licence": MODEL_LICENCES[selected_model_kind()]},
+            "options": defaults("funvfpred"),
         }
     if "p450" in annotators:
         # The P450 annotator (T278): the pinned MMseqs2 of its project groups and the housekeeping classes it reads (the
@@ -2214,10 +2293,12 @@ class _AnnotateBranch:
         annotators: Sequence[str] = (),
         eggnog_sensitive: bool = False,
         deeptmhmm2: bool = True,
+        host_context: str = DEFAULT_HOST_CONTEXT,
     ) -> None:
         self.annotators = tuple(annotators)
         self.eggnog_sensitive = eggnog_sensitive
         self.deeptmhmm2 = deeptmhmm2
+        self.host_context = host_context
         self.job_manager = job_manager
         self.job_id = job_id
         self.reporter = reporter
@@ -2265,7 +2346,15 @@ class _AnnotateBranch:
         try:
             self.reporter.stream_command(
                 bgc_annotate_command(
-                    python, self.consolidated_json, self.sample_out_dir, log.parent, self.cpus, self.annotators, self.eggnog_sensitive, self.deeptmhmm2
+                    python,
+                    self.consolidated_json,
+                    self.sample_out_dir,
+                    log.parent,
+                    self.cpus,
+                    self.annotators,
+                    self.eggnog_sensitive,
+                    self.deeptmhmm2,
+                    self.host_context,
                 ),
                 log_file=log,
                 limit=TimeLimit.start(BGC_ANNOTATE, tool=f"{label} with {python}"),
@@ -3001,6 +3090,7 @@ def run_pipeline_worker(
     gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
     deeptmhmm2: bool = True,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> None:
     """The runner of a web job, in a background thread: opt-in Step 0 when the launcher's box was ticked, BGC Mining, then BGC Annotate (``funsuite bgc-annotate``, in a
     thread of its own) beside Chemical Structure, Chemical Classification and Bioactivity & Properties (decision 30, T266),
@@ -3123,6 +3213,7 @@ def run_pipeline_worker(
             eggnog_sensitive=eggnog_sensitive,
             gene_prediction=gene_prediction,
             deeptmhmm2=deeptmhmm2,
+            host_context=host_context,
         )
         bgc_mining_required = [
             *(
@@ -3171,12 +3262,26 @@ def run_pipeline_worker(
         # stops the job here.
         for tool in unrequested_licensed_tools(parameters[BGC_ANNOTATE]["annotators"]):
             job_manager.append_log(job_id, f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: {not_chosen_note(tool)}")
+        # The job's input decides what is verified (T701, decision 80): a job that runs Gene Prediction hands BGC Mining a single Starship sequence, and an annotator that
+        # reads nothing of an asset for such an input (the two-allele test: BUSCO) leaves it out, as `funsuite bgc-annotate` does when the report says the same.
+        annotate_input = STEP_0_INPUT if gene_prediction is not None else None
+        for tool in tools_left_out_for_input(parameters[BGC_ANNOTATE]["annotators"], annotate_input):
+            job_manager.append_log(
+                job_id,
+                f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: not verified, the input is a Gene Prediction (Step 0) single sequence and no annotator of this job reads it",
+            )
+        # The job's host context decides what is verified too (T683, decision 79): a host-gated annotator (EffectorP for plant or both, FunVFPred for animal or both) that does not run under it
+        # records itself not requested and its files and environment are not demanded, as `funsuite bgc-annotate --host-context` does.
+        for tool, why in tools_left_out_for_host(parameters[BGC_ANNOTATE]["annotators"], host_context, annotate_input):
+            job_manager.append_log(job_id, f"Pre-flight verification ({step_position(BGC_ANNOTATE)}): {tool}: not verified, {why}")
         _preflight(
             job_manager,
             job_id,
             reporter,
             BGC_ANNOTATE,
-            required_tools_for_step(BGC_ANNOTATE, annotators=parameters[BGC_ANNOTATE]["annotators"]),
+            required_tools_for_step(
+                BGC_ANNOTATE, annotators=parameters[BGC_ANNOTATE]["annotators"], input_from_step=annotate_input, host_context=host_context
+            ),
             **({} if deeptmhmm2 else {"deeptmhmm2": False}),  # InterProScan is verified for the run that is made (T655)
         )
         if deeppk:
@@ -3454,6 +3559,7 @@ def run_pipeline_worker(
             annotators=parameters[BGC_ANNOTATE]["annotators"],
             eggnog_sensitive=eggnog_sensitive,
             deeptmhmm2=deeptmhmm2,
+            host_context=host_context,
         )
         annotate_thread = threading.Thread(target=annotate.run, name=f"{job_id}-{stage_of(BGC_ANNOTATE)}", daemon=True)
         annotate_thread.start()
@@ -3612,6 +3718,7 @@ def launch_pipeline_async(
     gene_prediction: GenePredictionRequest | None = None,
     job_manager: JobManager = global_job_manager,
     deeptmhmm2: bool = True,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> str:
     """Creates a new Job and spawns background worker thread. ``gene_prediction`` is the Step 0 request of the launcher's box (T553): the job
     record keeps it, and the worker runs Step 0 first.
@@ -3657,6 +3764,7 @@ def launch_pipeline_async(
             "gene_prediction": gene_prediction,
             "job_manager": job_manager,
             "deeptmhmm2": deeptmhmm2,
+            "host_context": host_context,
         },
         daemon=True,
     )

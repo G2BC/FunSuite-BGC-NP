@@ -233,7 +233,7 @@ class TestNoAnnotator:
         # eggNOG 7 data (eggnog); T492's kofamscan runs KofamScan with the KOfam profiles (kofamscan); T272's dbcan runs run_dbcan with the dbCAN databases (dbcan); T273's merops searches the
         # MEROPS units with DIAMOND (merops); T274's tcdb searches the TCDB proteins with DIAMOND (tcdb); T278's p450 reads the
         # same run and groups its P450s with MMseqs2 (mmseqs2); T471's ec_predictor_hitec scores the BGC proteins with HIT-EC 2.0.0
-        # (hitec). T339's cupp is built and opt-in (decision 38's pattern): not a
+        # (hitec); T679's phibase searches the host-track partitions of PHI-base with DIAMOND (phibase) and reads the taxonomy for its genus verdicts. T339's cupp is built and opt-in (decision 38's pattern): not a
         # default, verified only when a run lists it (the CUPP installation, cupp)
         built = [
             "antismash_harvest",
@@ -251,6 +251,11 @@ class TestNoAnnotator:
             "p450",
             "ec_predictor_hitec",
             "contp",
+            "phibase",
+            "virulence_families",
+            "effector_predict",
+            "funvfpred",
+            "self_resistance",
             "curated_match",
         ]
         assert set(ANNOTATORS) == {*built, "cupp"} and default_annotator_names() == built
@@ -262,7 +267,7 @@ class TestNoAnnotator:
         assert resolve_annotators([]) == []
         assert (
             annotator_tools(None)
-            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp"]
+            == ["interproscan", "smips", "go", "refhits", "enzyme", "taxdump", "curated_bgc", "eggnog", "kofamscan", "dbcan", "merops", "tcdb", "tf_known_regulators", "catalytic_integrity", "mmseqs2", "hitec", "contp", "phibase", "effectorp", "funvfpred", "busco_lineages"]
             == required_tools_for_step(BGC_ANNOTATE)
         )
         assert required_tools_for_step(BGC_ANNOTATE, annotators=[]) == []
@@ -274,7 +279,9 @@ class TestNoAnnotator:
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["dbcan"]) == ["dbcan", "enzyme"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["merops"]) == ["merops"]
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["tcdb"]) == ["tcdb"]
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["phibase"]) == ["phibase", "taxdump"]  # T679: the partitions and the taxonomy of the genus verdict
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["curated_match"]) == ["taxdump", "curated_bgc"]  # T600: the taxon relation of each entry and the curated tables
+        assert required_tools_for_step(BGC_ANNOTATE, annotators=["self_resistance"]) == ["busco_lineages", "taxdump"]  # T692: the BUSCO odb12.2 datasets and the NCBI taxonomy that picks the one of the sample's lineage
         assert required_tools_for_step(BGC_ANNOTATE, annotators=["antismash_harvest", "context_ingest"]) == []
         # context_ingest needs no BGC Mining tool (every run has its consolidated report), nor do the InterProScan annotators
         # since decision 41 (T316): interproscan_ingest runs InterProScan itself
@@ -295,6 +302,11 @@ class TestNoAnnotator:
             "p450",
             "ec_predictor_hitec",
             "contp",
+            "phibase",
+            "virulence_families",
+            "effector_predict",
+            "funvfpred",
+            "self_resistance",
             "curated_match",
         ]
         assert annotators_for_bgc_mining(["interproscan", "antismash"]) == built
@@ -1667,6 +1679,11 @@ class TestTheWorkflow:
                     "p450",
                     "ec_predictor_hitec",
                     "contp",
+                    "phibase",
+                    "virulence_families",
+                    "effector_predict",
+                    "funvfpred",
+                    "self_resistance",
                     "curated_match",
                 ],
             ),
@@ -1746,6 +1763,11 @@ class TestTheWorkflow:
                 "p450",
                 "ec_predictor_hitec",
                 "contp",
+                "phibase",
+                "virulence_families",
+                "effector_predict",
+                "funvfpred",
+                "self_resistance",
                 "curated_match",
             ]
             assert config["bgc_annotate"]["strategy"] == "ensemble"

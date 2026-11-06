@@ -11,7 +11,7 @@
 # The first part of the reconciliation version is the sha256 of this file as applied: the file, the values it reads from
 # TOOL_DEFAULTS and the primary-metabolism KO list (§6.1 rule 2; reconcile.reconciliation_version).
 
-version: "1.33.0"  # 1.33.0 (T628, board decision 72, D6 and D7): the role starship_machinery goes to the genes of ALL SIX starfish families on a Starship sequence (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), not the captain alone: P5 reads a `starship_captain` row or a `starship_family_gene` row (feature_types), the class map gains `starship_family_component`, and P18 gains the top rung N0_starship_component (`Starship captain <family> (tyrosine recombinase)`, `Starship FRE (ferric reductase)` ...; rule version 3); a degraded component (disrupted or truncated) keeps its name and says its state in the gene summary (a note), never in the name. 1.32.0 (T621, board decision 70, D-O5): the Starship captain role also comes from a Step 0 Pfam captain-family call (starship_captain row, captain_source pfam, domain coverage at or above TOOL_DEFAULTS bgc_annotate starship_min_domain_coverage, provisional 0.5): E3 from one source, E2 when the Pfam call and starfish agree on the gene; a primary-metabolism KEGG ortholog on such a gene is a recorded P5 conflict (the role stays the captain's), never a housekeeping call on its own; 1.31.0 (T605, board decision 68, curated pack 2026-10-30): the syntenic ortholog relation. A pair of an S1 or S2 curated cluster match (a gene of the BGC and the gene of the reference entry the one-to-one matching paired, in a locus that is complete and keeps the reference's order) is stamped on its ref_hit rows (qualifier syntenic_ortholog) and (a) names the gene by the rung N1b of P18 (rule_version 2: the curated protein name, below an informative input product and below N1, above N2) and (b) gives P1 a role vote of kind syntenic: the MIBiG function categories of the paired reference gene, where the entry records evidence for them, through the vocabulary's role table, at the level E3 of the pair's own ref_hit row, never above a class's or a core call's vote at the same level (it adds a role where no class gives one; where it differs from the winner it is a P1 conflict); no level, class, flag or EC changes, no name table changes status; 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
+version: "1.41.0"  # 1.41.0 (vr-pack-wave11, board decision 82, the user's four answers of 2026-11-05; 1.39.0 of T716 and 1.40.0 of T696 were built side by side from 1.38.0 and are merged here, every addition of both kept): P19.release_gate.judgement_calls.realistic_evaluation.decides is [animal, plant] (T719 option B: measurement 1b decides the plant track as well as the animal one, `decides_set_by` names the user), so TOOL_DEFAULTS bgc_annotate phibase floors equal adopted_floors_table and plant keeps only the near-identical floors (a homologue is phi_hit E4 and the gene a candidate; measurement 1b was run again on 2026-11-06, its date and record sha256 are in measurements); P6.release_gate.error_rate gains `declined` (T718 item 2: the user declined to approve the error rate of measurement 1; `approved` stays null and the gate stays closed); no role, level, class, EC or cap of any gene changes. 1.40.0 (T696, board decision 79; the calibration of the resistance submodule): P6 gains release_gate (data): the six measurements of resources/resistance/ (2026-11-05, three Eurotiomycetes genomes, antiSMASH alone) are recorded with their sha256, and the BGC-level resistance_candidates block may be surfaced as a prioritisation signal only while measurements 1, 2 and 3 are recorded AND the error rate of measurement 1 is approved (null: not yet given, so the gate is closed); no rule, role, level, class or cap changes (reconciliation_version moves with the data). 1.39.0 (T716, the orchestrator's call at the user's instruction of 2026-11-05 to continue with T716; NOT a user or PI decision, every part of it is data the PI may overturn): P19.release_gate gains `judgement_calls`, the four judgement calls behind measurement 1's floors as data with their reasons (the E2 and E3 targets 0.85 and 0.75; the gold set's prevalence as a floor on the bar, kept on both tracks; measurement 1b, the same strata against realistic negatives at a positive rate of 0.05, which decides the animal track; an undeclared host needing the measurements of every other host), and records measurement 1b (2026-11-05) in `measurements` and `names`; 1b earns no floor on either track at the stated rate, so no phi_hit level, floor, `supported` verdict, role, class, level or EC changes and `supported_requires` is unchanged, and reconciliation_version moves with the data. 1.38.0 (T688, board decision 79, T677 D3 = B; the calibration of the virulence submodule): P19's release gate now records measurements 1 (the PHI-base transfer floors, 2026-11-05) and 2 (EffectorP 3.0 on held-out proteins, 2026-11-05), each with its record (resources/virulence/*.json) and the record's sha256, so `supported` may be set under host_context plant (1 and 2) and under no other host until measurement 3 (FunVFPred) exists; classifier_calibration.effector_prediction.plant is the measured level E4, which CONFIRMS the cap (no threshold reaches a Wilson lower bound of 0.75 on the held-out proteins: the best is 0.20), so no classifier row rises; the rule, its caps and the class map are unchanged, and reconciliation_version moves with the data. 1.37.0 (T694, board decisions 79 and 80): P6 states the BGC-level resistance-candidate block and the gene's self_resistance block (data: P6.candidate_block) that record the rows of the resistance track (bacterial_amr_model_hit R1, self_resistance_candidate R2, bgc_colocation) BESIDE the role and never set one; the loader refuses a policies/class-map pair under which one of the three types could raise a level or name a class; and antiSMASH's generic rows for a Resfams hit (the antismash_gene_function row of the `resist` genefunctions tool, and the antismash_gene_kind row `resistance`) are capped at E5 like the bacterial_amr_model_hit row (decision 80: an AMR-profile hit informs no level), so they no longer inform a gene's level at E4 (P15; it moves no gene of Af293, both Resfams genes being E3 by other evidence). 1.36.0 (T686, board decision 79, T677 D1 = A and D3 = B): P19, the virulence axis: GeneAnnotation.virulence is filled from the gene's phi_hit, virulence_family, effector_prediction, virulence_prediction and starship_cargo_position rows (all in never_informs_level) and changes no role, protein_class, reaction_class, ec or level; supported needs one E1-E3 row that is not a classifier AND the release gate of T688 (its measurements are not recorded yet, so a gene that would be supported is a candidate that says so); correlated sources count once; a classifier starts at its cap and rises only to a measured constant of P19.classifier_calibration (none exists), the BGC summary carries the Starship cargo position of T685; 1.35.0 (T681, board decision 79, the virulence and resistance pack): TargetP 2.0 is read as a second opinion beside SignalP 6 (the user's licensed copy, when they chose it at setup): the secretion class gains ONE value, targetp_only (SignalP finds no signal peptide, TargetP calls SP), and ONE reason, targetp_disagrees_with_signalp, recorded whenever the two differ on whether a protein has a signal peptide (the reason of targetp_only, and added to the reasons of a gene with a SignalP signal peptide that TargetP does not call SP, whatever its class); no existing class changes meaning and, with TargetP not run, every class and reason is what it was; metadata.reconciliation.secretion.targetp counts the disagreements. A new section `virulence` states the gate rule the virulence axis follows (T681 item 3): the secretion class gates the STRENGTH of a virulence evidence row (it may raise or lower its level) and NEVER its existence; nothing reads it until P19 (T686) applies it. 1.34.0 (T677 + T689, board decision 79, the virulence and resistance pack): P6 no longer names FunARTS (T288 is superseded: FunARTS is not wrapped) and says that no computed duplication, proximity or AMR-model signal sets resistance_immunity; the feature types of both tracks the vocabulary 1.24.0 declares (phi_hit, virulence_family, effector_prediction, virulence_prediction, starship_cargo_position, starship_cargo_bgc, bacterial_amr_model_hit, self_resistance_candidate, bgc_colocation) are in never_informs_level (an axis beside the role changes no role, class, EC or level of the gene: T686 and T694 read them for their own blocks) and carry their starting caps (virulence_prediction E5, bacterial_amr_model_hit E5, starship_cargo_* E5, self_resistance_candidate E3, bgc_colocation E4; an ml_prediction is E4 at most under P3, so effector_prediction starts at E4): decision 79, T677 D3 = B, lets a classifier rise only to the level T688 measures. No policy P19 yet (T686); 1.33.0 (T628, board decision 72, D6 and D7): the role starship_machinery goes to the genes of ALL SIX starfish families on a Starship sequence (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), not the captain alone: P5 reads a `starship_captain` row or a `starship_family_gene` row (feature_types), the class map gains `starship_family_component`, and P18 gains the top rung N0_starship_component (`Starship captain <family> (tyrosine recombinase)`, `Starship FRE (ferric reductase)` ...; rule version 3); a degraded component (disrupted or truncated) keeps its name and says its state in the gene summary (a note), never in the name. 1.32.0 (T621, board decision 70, D-O5): the Starship captain role also comes from a Step 0 Pfam captain-family call (starship_captain row, captain_source pfam, domain coverage at or above TOOL_DEFAULTS bgc_annotate starship_min_domain_coverage, provisional 0.5): E3 from one source, E2 when the Pfam call and starfish agree on the gene; a primary-metabolism KEGG ortholog on such a gene is a recorded P5 conflict (the role stays the captain's), never a housekeeping call on its own; 1.31.0 (T605, board decision 68, curated pack 2026-10-30): the syntenic ortholog relation. A pair of an S1 or S2 curated cluster match (a gene of the BGC and the gene of the reference entry the one-to-one matching paired, in a locus that is complete and keeps the reference's order) is stamped on its ref_hit rows (qualifier syntenic_ortholog) and (a) names the gene by the rung N1b of P18 (rule_version 2: the curated protein name, below an informative input product and below N1, above N2) and (b) gives P1 a role vote of kind syntenic: the MIBiG function categories of the paired reference gene, where the entry records evidence for them, through the vocabulary's role table, at the level E3 of the pair's own ref_hit row, never above a class's or a core call's vote at the same level (it adds a role where no class gives one; where it differs from the winner it is a P1 conflict); no level, class, flag or EC changes, no name table changes status; 1.30.0 (T534): antiSMASH's active-site finder is integrity evidence for the PKS-type domains (P16 asf: which degraded domains block E1; integrity is no longer
 # "not recorded" for a gene antismash_harvest wrote an integrity row for when catalytic_integrity did not run); and P1 names a class from a characterized reference for a gene that has
 # none (class_from_reference: the EC group that defines a class, or a SIGNED row of resources/refhits/reference_name_to_class.tsv; the unmapped entries are in the report);
 # 1.29.0 (T539, the user's decision of 2026-10-29: options A and B together): a TCDB row counts as a transport VOTE only for the solute-transport subclasses 1.A, 1.B, 2.A and 3.A minus a list of
@@ -124,6 +124,18 @@ never_informs_level:
     - kegg_ko_candidate
     - antismash_tta
     - cyp_project_group
+    # Decision 79 (T677 + T689, vocabulary 1.24.0): the virulence axis and the resistance rows sit BESIDE the role. A row of one of these types is evidence, recorded and exported, and informs no
+    # level of the gene (the gene's level is its functional annotation): the gene `virulence` block (T686, P19) and the BGC resistance-candidate block (T694) read them. A card takes a type off
+    # this list only with a decision of its own.
+    - phi_hit
+    - virulence_family
+    - effector_prediction
+    - virulence_prediction
+    - starship_cargo_position
+    - starship_cargo_bgc
+    - bacterial_amr_model_hit
+    - self_resistance_candidate
+    - bgc_colocation
   feature_ids:
     corefinder_gene_role: [other]
     antismash_gene_kind: [other]
@@ -158,10 +170,23 @@ caps:
   - {policy: P8, feature_type: cazy_family_candidate, max: E4}
   - {policy: P11, feature_type: fsm_family, max: E4}
   - {policy: P15, feature_type: antismash_tta, max: E5}
+  # Decision 79 (T677 D3 = B, T689 D1): the starting caps of the two tracks' rows. effector_prediction is an ml_prediction, so P3 holds it at E4; virulence_prediction starts at E5 (FunVFPred was trained on Candida,
+  # not on the Pezizomycotina it is asked about); a classifier rises only to the level T688's measured constants give, which a later card writes here as data. bacterial_amr_model_hit is antiSMASH's
+  # bacterial-trained call (P15, E5); the Starship cargo rows are a position (P5, E5); a self-resistance candidate is E3 and a co-location E4 (P6): none of them sets a role.
+  - {policy: P3, feature_type: virulence_prediction, max: E5}
+  - {policy: P15, feature_type: bacterial_amr_model_hit, max: E5}
+  - {policy: P5, feature_type: starship_cargo_position, max: E5}
+  - {policy: P5, feature_type: starship_cargo_bgc, max: E5}
+  - {policy: P6, feature_type: self_resistance_candidate, max: E3}
+  - {policy: P6, feature_type: bgc_colocation, max: E4}
   - {policy: P15, feature_type: antismash_smcog, max: E4}
   - {policy: P15, feature_type: antismash_rre, max: E4}
   - {policy: P15, feature_type: antismash_ripp_precursor, max: E4}
   - {policy: P15, feature_type: antismash_gene_function, qualifier: {genefunctions_tool: [resist, extras]}, max: E4}
+  # Decision 80 (T694): antiSMASH's generic rows for a Resfams hit count at E5 like the bacterial_amr_model_hit row (R1: an AMR-profile hit informs no level). The row stays as the harvest wrote it;
+  # only what it counts for changes. The E4 cap above still holds for the other `resist`/`extras` function rows.
+  - {policy: P15, feature_type: antismash_gene_function, qualifier: {genefunctions_tool: [resist]}, max: E5}
+  - {policy: P15, feature_type: antismash_gene_kind, feature_ids: [resistance], max: E5}
   - {policy: P15, feature_type: antismash_nrps_pks_domain, feature_id_prefixes: ["consensus:", "kr_activity:", "kr_stereochem:", "c_activity:", "c_activesite:"], max: E4}
 
 # T493 (decisions 58 and 59, comparison row A08): what is read about a KEGG ortholog row before reconciliation uses it
@@ -290,8 +315,65 @@ policies:
     feature_types: [starship_captain, starship_family_gene]
     role: starship_machinery
   P6:
-    rule: resistance_immunity needs a confirmed E1 reference whose own role is resistance (or FunARTS support, T288, when built).
+    rule: >-
+      resistance_immunity needs a confirmed E1 reference whose own role is resistance. No computational duplication, proximity or AMR-model signal sets this role (decision 79, T689 D1 and D3): such evidence is
+      recorded as rows of bacterial_amr_model_hit (R1, E5), self_resistance_candidate (R2, E3) and bgc_colocation (E4), and populates the BGC-level resistance-candidate block and the gene's self_resistance fields, never
+      the role. FunARTS is not wrapped, so there is no FunARTS support to count.
     role: resistance_immunity
+    # T694 (decisions 79 and 80): the BGC-level resistance-candidate block (BgcAnnotationSummary.resistance_candidates) and the gene's self_resistance block (GeneAnnotation.self_resistance), as data.
+    # bgc_annotate/resistance_block.py reads this entry and the loader REFUSES a policies file / class map under which one of the three types below could raise a level or name a class: each must be
+    # in never_informs_level, capped (the caps) no stronger than its max_level, named by no class of the class map, and never the feature type P1 reads for a reference vote. The blocks copy the rows
+    # (T692's copy counts and boundary distances, T693's panel qualifiers) and decide nothing: no role, level, class, EC, flag or conflict reads them.
+    candidate_block:
+      rule_version: "1"
+      method: funsuite-heuristic:resistance-candidates
+      annotator: self_resistance
+      # the three types of the resistance track and the strongest level each may count for, whatever its hint (R1 / R2 / the co-location)
+      types:
+        bacterial_amr_model_hit: E5
+        self_resistance_candidate: E3
+        bgc_colocation: E4
+      candidate_type: self_resistance_candidate
+      colocation_type: bgc_colocation
+      amr_type: bacterial_amr_model_hit
+      # the tool run of the annotator says the test is undefined for the input (T689 D5): its reason starts with this word and the code after it is the block's not_assessable_reason
+      not_assessable_prefix: "not_assessable: "
+      # the panel T693 applies to a candidate: the qualifier that says whether it matched and the values it takes
+      panel_status_qualifier: target_panel_status
+      panel_statuses: [matched, no_match, not_read]
+    # T696 (board decision 79, 2026-11-05): the release gate of the resistance track, as data (bgc_annotate/resistance_calibration.py, enforced by tests/test_resistance_calibration.py). No resistance call ever contributes
+    # to role reconciliation (the contract above). The BGC-level `resistance_candidates` block is surfaced as a PRIORITISATION SIGNAL in the web (the cluster's Resistance candidates, the step page's value, the overview column)
+    # only while this gate is open: measurements `surface_requires` are in `recorded` below AND the error rate of measurement 1 is approved (`error_rate.approved`, null until the user gives it: {by, date, record_sha256, statement_sha256},
+    # the sha256 of the record and of the statement `resistance_calibration.error_statement` writes from it; a re-measurement closes the gate again until the new statement is approved). The evidence rows and the genes' own
+    # self_resistance blocks are emitted whatever the gate says. `recorded` holds an id -> {date, source, record_sha256} for each measurement made (resources/resistance/*.json); the test keeps it equal to the records.
+    release_gate:
+      recorded:
+        "1": {date: "2026-11-05", source: "resources/resistance/decoy_precision.json", record_sha256: "478db7232f43d9f7e30af17779e23fc49c058aad80ac9f14c27caabbf189735f"}
+        "2": {date: "2026-11-05", source: "resources/resistance/positive_recall.json", record_sha256: "80cedd80b1e44301bd42e037a9fef80b9c7cefe0e9e65767e7b0248ea9709e9f"}
+        "3": {date: "2026-11-05", source: "resources/resistance/background_yield.json", record_sha256: "0495a581775eabf98c36991d806bed159b6e5b3d725dda52d266068a22eececc"}
+        "4": {date: "2026-11-05", source: "resources/resistance/boundary_sensitivity.json", record_sha256: "c7a162f05b167085295e4761ca8dfc75a2015c5620873d45271e457b4abfb9a6"}
+        "5": {date: "2026-11-05", source: "resources/resistance/clinical_marker_separation.json", record_sha256: "95252c71bd5974c252f21814b61c31395408d076e0b10d313d9b195750a3653d"}
+        "6": {date: "2026-11-05", source: "resources/resistance/lineage_set_choice.json", record_sha256: "23a859e863d2d0a11f3f873294ffb2752ed962f49c651cf92aa90628e00c4a6e"}
+      surface_requires: ["1", "2", "3"]
+      error_rate:
+        measurement: "1"
+        approved: null
+        # T718 item 2, decided by the USER on 2026-11-05 (board decision 82): the error rate of measurement 1 is NOT approved for print, and the gate stays closed. `record_sha256` is the record that was declined: a
+        # re-measurement needs a new answer (approved and declined are never both set; tests/test_resistance_calibration.py).
+        declined:
+          by: "the user"
+          date: "2026-11-05"
+          record_sha256: "478db7232f43d9f7e30af17779e23fc49c058aad80ac9f14c27caabbf189735f"
+          reason: >-
+            MIBiG curates a function for only about 4 % of its Ascomycota genes, so measurement 1's error rate is a floor whose interval reaches 28 % (10 genes flagged in curated clusters, none with a curated function: 0 %, Wilson
+            95 % up to 27.8 %), and measurements 3 and 4 say the candidates are mostly flank genes (65 of 66 outside the BGC's core extent). The decoy set cannot bound the rate, so no error rate is printed.
+      names:
+        "1": precision on the fungal decoy set (the 426 Ascomycota MIBiG entries of refhits)
+        "2": recall on T693's documented fungal target-resistance pairs
+        "3": background yield per genome, by gene family
+        "4": boundary sensitivity
+        "5": separation from the clinical antifungal-resistance markers of A. fumigatus
+        "6": effect of the lineage-set choice
   P7:
     rule: >-
       The TC subfamily, the TM count and the ABC domain order must agree; a mismatch is a conflict. A TC row of a membrane
@@ -617,7 +699,10 @@ policies:
     # orthology_cazy).
     same_cazy_family_from: P8
   P15:
-    rule: antiSMASH TTA rows are E5 and never set a role or a level (its TFBS hits, every PWM bacterial, are not ingested, T370); its bacterial-trained predictions are at most E4 and never set a role alone (caps).
+    rule: >-
+      antiSMASH TTA rows are E5 and never set a role or a level (its TFBS hits, every PWM bacterial, are not ingested, T370); its bacterial-trained predictions are at most E4 and never set a role alone (caps).
+      Since T694 (board decision 80) antiSMASH's generic rows for a Resfams hit, the antismash_gene_function row of the `resist` genefunctions tool and the antismash_gene_kind row `resistance`, are capped at E5 like
+      the bacterial_amr_model_hit row they accompany (T690): a match to a profile built from bacterial clinical resistance genes informs no level of a fungal gene (R1 of T689).
   P16:
     rule: >-
       Levels exactly as §5. Since T438 (board decision 56) E1 needs a characterized reference and no destroyed catalytic site, not a positive integrity
@@ -797,6 +882,129 @@ policies:
       - {annotator: transcription_factors, feature_type: tf_dbd_family, feature_id_prefix: PF, template: "protein motif:Pfam:{feature_id}"}
       - {annotator: transcription_factors, feature_type: tf_dbd_family, template: "protein motif:InterPro:{feature_id}"}
 
+  P19:
+    rule: >-
+      The virulence axis (T686, board decision 79, T677 D1 = A and D3 = B). Effector and virulence status is a recorded property of a gene BESIDE its role, never a role: GeneAnnotation.virulence is filled from the
+      gene's rows of the types in `kinds` and changes no role, protein_class, reaction_class, ec or level (every one of those types is in never_informs_level). A positive row is a phi_hit whose `polarity` is positive
+      (a gene whose disruption lowered or raised virulence in a pathogen-host pair), a virulence_family row (its class effector_specific or virulence_associated; its level is read with the gene's secretion class,
+      virulence_family_table.family_level: E2 for an effector_specific family on a classically secreted gene, E3 otherwise) or a classifier row (effector_prediction, virulence_prediction) whose `polarity` is positive.
+      association = supported needs one positive row of the E1-E3 grade that is NOT a classifier, and the release gate of T688: until the measurements it names are recorded in release_gate.measurements a gene that would be supported is a
+      candidate and says so (`association_withheld`). association = candidate when the only positive rows are classifier rows or non-classifier rows weaker than E3 but at least `candidate_floor`; a non-classifier row below the floor (the E5 of a context_only
+      family: a domain that overwhelmingly sits in non-effector proteins) is recorded in evidence_ids and makes no association. association = tested_negative when the only phi_hit rows that make a claim are tested negatives (`polarity` negative: the gene was
+      assayed and found not to matter) and no positive row exists; none when the axis was assessed and holds nothing. Correlated sources are counted once: two positive rows are one independent support when a row names the other's annotator, or the same token, in its
+      `correlated_with` qualifier (the four plant effector classifiers draw their positives from substantially the same few hundred confirmed effectors, so their agreement measures shared training data), or when they hit the same PHI-base protein.
+      Secretion gates strength, never existence (T681): the gene's secretion class lifts an effector_specific family to E2 and never removes a row. A classifier row starts at its cap (P3: E4; virulence_prediction E5, `caps`) and rises, with no further decision,
+      to the level of the measured constant of `classifier_calibration` for its feature type and host track once that constant exists and the measurements `release_gate.classifier_requires` names are recorded; the constant of EffectorP 3.0 on the plant track (T688 measurement 2) is the cap itself,
+      E4, because the measurement confirmed it, so no classifier rises. A classifier never sets a role (P3), and nothing on the axis reads or writes the role (D1).
+    method: funsuite-heuristic:virulence-axis
+    rule_version: "1"
+    # The annotators whose done tool run puts a gene on the axis: a gene reached by none of them (and with no cargo row) has no block, and a block whose axis was not assessed says so (association null).
+    annotators: [phibase, virulence_families, effector_predict, funvfpred]
+    # The evidence kind of each feature type the axis reads (GeneAnnotation.virulence.evidence_kinds). `classifier` is the kind that cannot make a `supported` association; `cargo_position` is a position and is never a virulence claim.
+    kinds:
+      curated_reference: [phi_hit]
+      family: [virulence_family]
+      classifier: [effector_prediction, virulence_prediction]
+      cargo_position: [starship_cargo_position]
+    classifier_kind: classifier
+    # The annotators of the two kinds of non-classifier rows: whether a tested negative could have been found, and whether an effector-specific family could have been, depends on them having run.
+    annotator_of_kind: {curated_reference: phibase, family: virulence_families}
+    # How a row says whether it makes a claim. A phi_hit row (T679) and a classifier row (T682, T683) carry `polarity`: `positive` (a call or a virulence phenotype), `negative` (a tested negative; phi_hit only) or `none` (a row that makes no claim: a PHI-base
+    # phenotype that is no virulence phenotype, or a classifier's non-effector call). A row with no `polarity` makes no claim: nothing is inferred. A virulence_family row is a positive claim of its class.
+    polarity_qualifier: polarity
+    positive_values: [positive]
+    negative_values: [negative]
+    family_class_qualifier: family_class
+    positive_family_classes: [effector_specific, virulence_associated]
+    # The grades: a non-classifier positive row at or above `supported_max_level` (E3: E1-E3) is `supported`'s row; one weaker but at least `candidate_floor` (E4) makes a candidate; weaker than that (E5) makes no association (T680: context_only, E5, informs nothing).
+    supported_max_level: E3
+    candidate_floor: E4
+    # The secretion gate is T681's, in the `virulence.secretion_gate` section of this file, and P19 reads it from there (nothing is typed twice): the classes it `raises` for (`classical`; `targetp_only` raises nothing, a choice open to the PI) are the gene's
+    # secretion classes that add the evidence kind `secretion` to a supported or candidate association, lift an effector_specific family to E2 (virulence_family_table.family_level, which parse_rule checks against the gate's data) and
+    # decide `effector_candidate`. The gate may raise or lower a row's level and never decides whether it exists; P19 raises and lowers nothing else (see release_gate.secretion_lowering_requires).
+    # effector_candidate (plant track only): an effector_specific family row is present, the host track is plant or both, and the secretion class is one the gate raises for. Null on the animal track and under an undeclared host: the concept has no
+    # reference material there (0 of 372 mammalian-host PHI-base interactions are effector-labelled).
+    effector_candidate:
+      family_class: effector_specific
+      host_tracks: [plant, both]
+    correlated_with_qualifier: correlated_with
+    same_reference_qualifier: accession
+    # The host track each classifier is trained for (a row's own `track` qualifier wins).
+    classifier_tracks:
+      effector_prediction: plant
+      virulence_prediction: animal
+    # D3 = B: the measured constants a classifier rises to, by feature type and host track. `null` = no measurement exists (this release). A constant is {level, min_score, measured, source}: `level` the level the measurement supports, `min_score` the row
+    # score from which it holds (null: any), `measured` the date and `source` the T688 measurement. T688 writes them; a constant counts only while the measurements `release_gate.classifier_requires` names are recorded.
+    classifier_calibration:
+      # T688 measurement 2 (2026-11-05): on the held-out PHI-base proteins (153 effectors, 1,378 tested negatives; 91 effectors not identical or near to EffectorP's training data) no score threshold reaches a Wilson lower bound
+      # of 0.75 on the precision (the best is 0.20, with the secreted ones 0.58): the cap stands. The constant is the cap itself, recorded as measured; animal: EffectorP's positive class does not occur there (host-gated), no constant.
+      effector_prediction:
+        plant: {level: E4, min_score: null, measured: "2026-11-05", source: "resources/virulence/effectorp_calibration.json"}
+        animal: null
+      virulence_prediction: {plant: null, animal: null}
+    # T688's release gate. `measurements` holds an id -> {date, source, record_sha256} for each measurement T688 has made and recorded (the record is resources/virulence/<file>.json and tests/test_virulence_calibration.py keeps the entry equal to it: 1 and 2 at this release); `supported_requires` the measurement ids a host context needs before `supported` may be set (the
+    # plant track needs 1 and 2, the animal track 1 and 3; `both` and `unknown` need every one: the evidence may come from either track); `classifier_requires` the ids a classifier needs before it may rise above its cap. `names` says what each is.
+    release_gate:
+      measurements:
+        "1": {date: "2026-11-05", source: "resources/virulence/phibase_transfer_calibration.json", record_sha256: "ccab62a7f3750e5f86b87bb8860064c09487dc3e4c04e88f4c606a2fc62248b3"}
+        "1b": {date: "2026-11-06", source: "resources/virulence/phibase_realistic_calibration.json", record_sha256: "21cbe081b22e9c4c95d4d23b2d64a3d34c6a53959b7f0a7484fdbf903bb3588e"}
+        "2": {date: "2026-11-05", source: "resources/virulence/effectorp_calibration.json", record_sha256: "82ea05677ff1dc7d666964726774f318ea3f72c6acabf4afc7c0c0dad0e3be3c"}
+      supported_requires: {plant: ["1", "2"], animal: ["1", "3"], both: ["1", "2", "3"], unknown: ["1", "2", "3"]}
+      classifier_requires: {effector_prediction: ["1", "2"], virulence_prediction: ["1", "3"]}
+      # T688: "Measurement 4 must exist before the secretion gate is allowed to lower any level". P19 lowers no level at this release (the gate only raises an effector_specific family to E2); a rule that lowers one is written here with this requirement.
+      secretion_lowering_requires: ["4"]
+      # T716 (2026-11-05): the four judgement calls behind measurement 1's floors, as data with their reasons. `bgc_annotate/virulence_calibration.py` reads this block (judgement_calls()), so the targets, the
+      # prior term and the realistic rate are NOT constants of the code: a later measurement or the PI moves one by editing it here and re-running `tests/benchmark/virulence_calibration.py m1` / `m1b --write-record`,
+      # and tests/test_virulence_calibration.py fails until the records, the floors and this block say the same. They were decided by the orchestrator, not by the user or the PI, who may overturn any of them.
+      judgement_calls:
+        decided:
+          by: "the orchestrator, applying its own recommendation at the user's instruction of 2026-11-05 to continue with T716; the user answered none of the card's questions, so this is not a user or PI decision"
+          pi_may_overturn: true
+        targets:
+          e3: 0.75
+          e2: 0.85
+          reason: >-
+            The bar is the lower end of the Wilson 95 % interval of the precision of the call: 0.75 for E3 (at least three called genes in four with 95 % confidence), 0.85 for E2, kept as measured. At the first
+            run's 0.80 and 0.90 a strong phenotype in the genome's genus had no E3 floor on the plant track (lower bound 0.79 on 194 queries, point precision 0.85) while the same precision on 730 queries in another
+            genus passed at 0.30: the stratum with fewer queries was excluded by its sample size, not by a lower precision. Nothing measured argues for moving them (table 3 of the report is the answer at 0.70
+            to 0.90). The bar is the precision of a call among the proteins of the evaluation set it was measured on, which is why measurement 1b exists.
+        prior_term:
+          tracks: [plant, animal]
+          reason: >-
+            A call must also beat the share of positives in the track's gold set, kept binding on BOTH tracks: a hit that does not beat the prior adds nothing ON THAT SET. The animal gold set is 470 positives
+            against 114 tested negatives (0.805), so a rule that always said positive would score about 0.80, and a stratum whose lower bound is 0.75 to 0.79 adds nothing there. Relaxing the term so that the animal
+            track passes would weaken the rule to obtain a result, which this calibration must not do; the evaluation set is what is fixed instead (realistic_evaluation).
+        realistic_evaluation:
+          measurement: "1b"
+          positive_rate: 0.05
+          decides: [animal, plant]
+          # T719 option B, decided by the USER on 2026-11-05 (board decision 82): 1b decides the plant track as well. `decides` was [animal] (the orchestrator's call, T716) until then.
+          decides_set_by: {by: "the user", date: "2026-11-05", decision: "board decision 82, T719 option B: the realistic-negative evaluation decides the plant track as well as the animal one", pi_may_overturn: true}
+          reason: >-
+            Measurement 1's negatives are PHI-base's own tested negatives, which makes its gold set 64 % (plant) and 80 % (animal) positive by construction, far from the share of virulence-associated genes among the
+            proteins a run annotates. Measurement 1b keeps measurement 1's positives and draws the negatives from reviewed Swiss-Prot Fungi proteins of Pezizomycotina outside PHI-base (PHI-base's proteins and their
+            >= 95 % neighbours removed by measurement 1's leakage control), weighted to a stated positive rate. 0.05 is the generous end of what is curated: PHI-base lists a virulence phenotype for 611 genes of
+            Magnaporthe oryzae (about 12,000 genes), 492 of Fusarium graminearum (about 14,000) and 189 of Aspergillus fumigatus (about 9,800), 2 to 5 %, and the effector review's prior for effectors is about 1 %
+            (the gene counts are the published approximate ones, not computed here). The record reports the choice at 0.01, 0.05, 0.10 and 0.20 and at the gold set's own prevalence. `decides` lists the tracks whose
+            floors 1b chooses where it can evaluate the stratum (the strong and weak classes against the three relations that are not copies); measurement 1 chooses the rest (the near-identical hits and the tested negatives).
+            Both tracks are decided by 1b since the user's answer of 2026-11-05 (T719 option B): at 0.05 no plant stratum clears the bar either (lower bounds 0.09 to 0.62), so a `--host-context plant` run reports a PHI-base homologue at E4 and a `candidate`,
+            and `supported` only for a near-identical hit (the genome's own gene or a copy of it). It is an evaluation set: it fits nothing
+            beyond the floors the rule of measurement 1 already chooses on it. The unlabeled proteins are not tested negatives (some are true virulence genes, and many are orthologues of PHI-base genes in fungi that
+            are not pathogens), so 1b's precision is a lower bound; but read against PHI-base's own tested negatives at the same rate the precision is as low or lower (0.03 to 0.44 for the floors that call 30
+            positives or more), so what 1b found does not rest on which negatives are used. At the gold set's own prevalence the two negative sets agree in direction and differ by up to 0.20 in precision.
+        unknown_host:
+          rule: union_of_the_other_hosts
+          reason: >-
+            An undeclared host (`unknown`, the default) means the track of the evidence is not known, so the weakest assumption must hold: `supported_requires.unknown` is every measurement any host context needs
+            (1, 2 and 3), and `both` the same. Relaxing it would let a run that declared nothing make the strongest claim. A test keeps it equal to the union of the plant and animal requirements.
+      names:
+        "1": PHI-base transfer thresholds, by host track and within or across genus
+        "1b": the same PHI-base strata against realistic negatives, at a stated positive rate
+        "2": EffectorP 3.0 precision at fixed recall on held-out species
+        "3": FunVFPred on Aspergillus fumigatus
+        "4": the secretome recall penalty
+        "5": the false-positive load, in candidates per megabase
+
 # What fills GeneAnnotation.integrity (§4.4): the catalytic_integrity rows of the gene, the most severe label first; no row:
 # not_applicable for a class that is no enzyme family, not_assessed otherwise.
 integrity:
@@ -851,8 +1059,51 @@ secretion:
     membrane_call: membrane_type
     extracellular_label: Extracellular
   gpi_proxy_min_ppv: gpi_proxy_min_ppv
+  # T681 (decision 79): TargetP 2.0, the user's licensed copy, run by `localization` (one signal_peptide row, TargetP:SP, for each protein it calls SP). It is a second
+  # opinion beside SignalP 6, never in its place: a protein with no SignalP signal peptide that TargetP calls SP is `only_class` (reason `disagreement_reason`; no TM,
+  # ER-retention or GPI check is made of a signal peptide SignalP did not find, so it is never classical), and a protein with a SignalP signal peptide that TargetP does
+  # not call SP keeps the class the SignalP rules give it and carries the reason too. TargetP not run (not chosen at setup), or SignalP not run: nothing changes.
+  targetp:
+    tool: TargetP
+    signal_peptide: {feature_type: signal_peptide, feature_ids: ["TargetP:SP"]}
+    only_class: targetp_only
+    disagreement_reason: targetp_disagrees_with_signalp
   # Its classes, strongest claim first, and what each means.
-  classes: [classical, sp_retained, topology_not_assessed, gpi_not_assessed, deeploc_extracellular_only, not_secreted]
+  classes: [classical, sp_retained, topology_not_assessed, gpi_not_assessed, targetp_only, deeploc_extracellular_only, not_secreted]
+
+# The virulence axis (decision 79, T677 D1): evidence about whether a gene is a virulence factor or an effector sits BESIDE the role and changes no role, class, EC or
+# level of the gene. P19 (T686) reads this section when it builds the gene's `virulence` block; nothing reads it yet.
+#
+# secretion_gate (T681 item 3, effector_review.md §3.1 and §11.5): the secretion class (GeneAnnotation.secretion_class, T481, with TargetP 2.0 as a second opinion)
+# gates the STRENGTH of a virulence evidence row, never its EXISTENCE. A known 8-16 % of experimentally confirmed effectors fail signal-peptide prediction (Jones et al.
+# 2021, doi:10.1038/s41598-021-99363-0), so a hard secretome filter discards real effectors silently. The class may therefore RAISE or LOWER the level of a row; it may
+# never remove it, hide it, or decide that a protein has none. A protein that is not secreted and carries an effector-specific domain keeps its row, at the level
+# the row has without the secretion class, with the class that set it recorded beside it.
+virulence:
+  secretion_gate:
+    rule: >-
+      The secretion class gates the strength of a virulence evidence row (virulence_family, phi_hit, effector_prediction, virulence_prediction), never its existence:
+      it may raise or lower the row's level, a row exists whatever the class, and the class that set the level is recorded with it. A gene whose secretion_class is
+      None (SignalP did not run) is not assessed, never "not secreted".
+    never_decides_existence: true
+    reads: secretion_class
+    applies_to_feature_types: [virulence_family, phi_hit, effector_prediction, virulence_prediction]
+    # What T680's level rule does today (bgc_annotate/virulence_family_table.family_level): an effector_specific family is E3 and is raised to E2 when the class is
+    # `classical`; every other class (targetp_only included: a signal peptide only one of two tools finds does not raise it) leaves the level the row has without the class.
+    raises: {classes: [classical], feature_type: virulence_family, family_class: effector_specific, from: E3, to: E2}
+    # T682 and T686 decide how the lowering reads for the other feature types; they apply this rule and add their own levels here, never a rule that removes a row.
+    lowers: {decided_by: [T682, T686]}
+    records: the secretion class (and its reasons) that set the level, on the row or the gene's virulence block
+  # GPI anchoring depends on the host track (T681 item 4, effector_review.md §3.2 and §5.7). A GPI-anchored cell-wall protein is a negative for apoplastic-effector
+  # candidacy on the plant track (it stays what the secretion class already says: sp_retained, gpi_anchor_proxy) and POSITIVE evidence on the animal track, where GPI-anchored
+  # cell-wall proteins are a principal adhesin and immune-evasion class: under host_context animal or both a positive GPI proxy also writes the virulence_family row
+  # `gpi_anchored_cell_wall` (class virulence_associated, E3; resources/virulence/virulence_families.yaml), written by the virulence_families annotator from
+  # localization's rows only while the proxy is usable (the PPV floor of `secretion`, unchanged).
+  gpi_track_dependence:
+    plant: negative for apoplastic-effector candidacy; the existing effect on secretion_class only (sp_retained, gpi_anchor_proxy)
+    animal: positive; the virulence_family row gpi_anchored_cell_wall, E3, and the same effect on secretion_class
+    row: {feature_type: virulence_family, feature_id: gpi_anchored_cell_wall, source: gpi_proxy, track: animal, family_class: virulence_associated, level: E3}
+    proxy_usability_gate: secretion.gpi_proxy_min_ppv
 
 # Fused gene models (T484, annotation pack of 2026-10-28, comparison row B21; spec §6.1 rule 3 and §23.13): a protein that holds two
 # enzyme or transport classes on domains that do not overlap may be two genes merged into one gene model, and the class order

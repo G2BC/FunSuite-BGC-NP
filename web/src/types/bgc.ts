@@ -108,7 +108,8 @@ export type AnnotationFlagName =
  * its reasons and the GPI proxy's reading (`docs/bgc_annotate.md` §14.10). `classical`: a SignalP Sec/SPI signal peptide, no
  * transmembrane helix starting after it, no ER-retention signal and no GPI anchor, all assessed. `sp_retained`: a signal peptide and a
  * reason in `secretion_reasons`. `topology_not_assessed` / `gpi_not_assessed`: a signal peptide, no reason against and a part not
- * assessed. `deeploc_extracellular_only`: no signal peptide, DeepLoc called Extracellular (reported apart, never merged).
+ * assessed. `targetp_only` (T681): SignalP found no signal peptide and TargetP 2.0 (the user's licensed copy, when chosen at setup) calls one; a
+ * second opinion, never `classical`. `deeploc_extracellular_only`: no signal peptide, DeepLoc called Extracellular (reported apart, never merged).
  * `not_secreted`: neither. A gene with no class (`null`) is one SignalP was not run on, or a report written before the card.
  */
 export type SecretionClass =
@@ -116,9 +117,11 @@ export type SecretionClass =
   | 'sp_retained'
   | 'topology_not_assessed'
   | 'gpi_not_assessed'
+  | 'targetp_only'
   | 'deeploc_extracellular_only'
   | 'not_secreted';
 
+/** Why a gene's secretion class is what it is. `targetp_disagrees_with_signalp` (T681): TargetP 2.0 and SignalP 6 differ on whether the protein has a signal peptide (the reason of `targetp_only`; also added, last, to a gene with a SignalP signal peptide that TargetP does not call SP). */
 export type SecretionReason =
   | 'tm_helix_after_signal_peptide'
   | 'er_retention_signal'
@@ -126,7 +129,8 @@ export type SecretionReason =
   | 'no_tm_source_run'
   | 'deeptmhmm2_no_full_length_topology'
   | 'deeploc_not_run'
-  | 'gpi_proxy_not_used';
+  | 'gpi_proxy_not_used'
+  | 'targetp_disagrees_with_signalp';
 
 export type GpiProxyReading = 'positive' | 'negative';
 
@@ -205,6 +209,173 @@ export interface EcVote {
 }
 
 /**
+ * The virulence axis of a gene (policy P19, T686, board decision 79; `docs/bgc_annotate.md` §32.11, `VirulenceAnnotation` of `models.py`): a recorded property BESIDE the role,
+ * never a role. It changes no `role`, `protein_class`, `reaction_class`, `ec` or `level` of the gene. `association`: `supported` (a row of the E1-E3 grade that is not a classifier,
+ * and T688's release gate open), `candidate` (a classifier call, an E4 row, or a `supported` the gate withheld: `association_withheld` says so), `tested_negative`, `none` (assessed,
+ * nothing) or `null` (not assessed: no virulence annotator ran, the block then holds the Starship cargo position alone). `association_level` is the level of the strongest positive row
+ * (`null` unless supported or candidate). `effector_candidate` is plant-track only (`null` elsewhere). `cargo_*` is the gene's own Starship cargo row (T685): a position, never a virulence
+ * claim. Absent (not recorded) in a dataset written before the card; `utils/annotationRecord.ts` is the one reader (`geneVirulence`, T687).
+ */
+export type VirulenceAssociation = 'supported' | 'candidate' | 'tested_negative' | 'none';
+export type VirulenceEvidenceKind = 'curated_reference' | 'family' | 'classifier' | 'secretion' | 'cargo_position';
+export type VirulenceHostTrack = 'plant' | 'animal' | 'both' | 'unknown';
+
+export interface VirulenceAnnotation {
+  association: VirulenceAssociation | null;
+  association_level: EvidenceLevel | null;
+  evidence_kinds: VirulenceEvidenceKind[];
+  host_track: VirulenceHostTrack | null;
+  effector_candidate: boolean | null;
+  predicted_virulence_role: string | null;
+  reference_phenotype: string | null;
+  reference_species: string | null;
+  reference_host_kingdom: string | null;
+  reference_pubmed: string | null;
+  conflicts_with_tested_negative: boolean | null;
+  independent_supports: number | null;
+  correlated_evidence_ids: string[];
+  association_withheld: string | null;
+  /** The secretion class that raised the association's level (T681's gate: an effector-specific family on a classically secreted gene is E2, not E3); the class gates strength, never existence. */
+  level_raised_by_secretion: SecretionClass | null;
+  cargo_element_id: string | null;
+  cargo_element_family: string | null;
+  cargo_assembly_accession: string | null;
+  evidence_ids: string[];
+  summary: string;
+  rule_version: string;
+  method: MethodLabel;
+}
+
+/**
+ * The resistance track beside the role (policy P6, T694, board decisions 79 and 80; `docs/bgc_annotate.md` §33.10, `SelfResistanceAnnotation` and `BgcResistanceCandidates` of `models.py`). The rows of the
+ * track (R1 `bacterial_amr_model_hit`, R2 `self_resistance_candidate`, the co-location `bgc_colocation`) flag a CLUSTER and set no role: `resistance_immunity` needs a confirmed E1 reference whose own role
+ * is resistance. Both blocks are absent (not recorded) in a dataset written before the card, never inferred; `utils/annotationRecord.ts` is the one reader (T695 builds the view).
+ */
+export type ResistanceStatus = 'assessed' | 'not_assessable';
+/** What the curated target panel (T693) said of a candidate's protein: `matched`, `no_match` (InterProScan's rows were read and it is in no listed family) or `not_read` (NOT a finding of no match). */
+export type TargetPanelStatus = 'matched' | 'no_match' | 'not_read';
+export type TargetEvidenceType = 'experimental_self_resistance' | 'inferred_from_cluster_content' | 'target_only';
+
+/** A reference of a documented configuration (T693). */
+export interface PanelReference {
+  doi: string;
+  pmid: string;
+  first_author: string;
+  year: number;
+}
+
+export interface PanelCase {
+  compound: string;
+  species: string;
+  gene: string | null;
+  evidence_type: TargetEvidenceType;
+  evidence_words: string;
+  references: PanelReference[];
+  housekeeping_accession?: string | null;
+}
+
+export interface PanelBasis {
+  accession: string;
+  kind: string;
+  signatures: string[];
+}
+
+export interface PanelCaveat {
+  text: string;
+  references: PanelReference[];
+}
+
+/**
+ * One family of the curated target panel a candidate's protein belongs to, lifted verbatim from the row (`PredictedTargetFamily` of `models.py`): a configuration documented elsewhere, never this cluster's
+ * mode of action. `evidence_type` is the strongest among the cases and sits beside every family because half of the cases are only inferred, not tested. `documented_words` is the one sentence a view may quote.
+ */
+export interface PredictedTargetFamily {
+  family: string;
+  family_id: string;
+  enzyme: string;
+  ec: string[];
+  documented_compounds: string[];
+  documented_species: string[];
+  evidence_type: TargetEvidenceType;
+  evidence_types: TargetEvidenceType[];
+  documented_cases: PanelCase[];
+  references: PanelReference[];
+  match_basis: PanelBasis[];
+  documented_words: string;
+  target_note?: string | null;
+  caveats: PanelCaveat[];
+}
+
+/** The documented target families of a candidate (T693's panel, lifted by T694); `claim` is the panel's constant sentence (R3, the target of THIS cluster's product, is not computable). */
+export interface PredictedTarget {
+  families: PredictedTargetFamily[];
+  claim: string;
+  panel_version: string;
+  panel_sha256: string;
+  panel_rule_version: string;
+}
+
+/** One candidate gene of a BGC (R2, the two-allele test), copied from its `self_resistance_candidate` row. It flags the cluster; it sets no role, level or class of the gene. */
+export interface ResistanceCandidate {
+  locus_tag: string;
+  evidence_id: string;
+  busco_model: string;
+  busco_dataset: string | null;
+  level: EvidenceLevel;
+  copies_total: number;
+  copies_in_bgc: number;
+  copies_outside_bgc: number;
+  outside_copy_locus_tags: string[];
+  /** bp from the gene to the nearer boundary of the BGC's consensus span (0: touches or overruns it); `null`: not recorded. */
+  nearest_boundary_distance: number | null;
+  boundary_side: 'start' | 'end' | null;
+  genes_from_boundary: number | null;
+  in_core_extent: boolean | null;
+  /** `null`: the row records none (written before T693); `predicted_target` is set exactly when `matched`. */
+  target_panel_status: TargetPanelStatus | null;
+  predicted_target: PredictedTarget | null;
+}
+
+/**
+ * The resistance-candidate block of a BGC (`BgcAnnotationSummary.resistance_candidates`): `assessed` (an empty `candidates` is "assessed, none") or `not_assessable` (the two-allele test is undefined for the
+ * input, T689 D5: a Gene Prediction single sequence holds no second allele; undefined is not negative, `not_assessable_reason` is the code and `reason` the recorded sentence).
+ */
+export interface BgcResistanceCandidates {
+  status: ResistanceStatus;
+  not_assessable_reason: string | null;
+  reason: string | null;
+  candidate_count: number;
+  colocated_gene_count: number;
+  candidates: ResistanceCandidate[];
+  summary: string;
+  rule_version: string;
+  method: MethodLabel;
+}
+
+/**
+ * The resistance-track record of a gene (`GeneAnnotation.self_resistance`), a property beside the role. `candidate`: `true` (an R2 row), `false` (a co-located single-copy gene: recorded, never a candidate) or
+ * `null` (no R2 row). `not_assessable_reason` is set, with `candidate` `null`, when the test is undefined for the input. `bacterial_amr_profile` is the Resfams profile antiSMASH matched (R1: a resemblance
+ * that informs no level and sets no role). `evidence_ids` are rows no gene cites in its own `evidence_ids`; the gene rows endpoint serves them.
+ */
+export interface SelfResistanceAnnotation {
+  candidate: boolean | null;
+  busco_model: string | null;
+  copies_total: number | null;
+  copies_outside_bgc: number | null;
+  nearest_boundary_distance: number | null;
+  /** Whether the gene is in the BGC's core extent (lifted from the row's contexts, T718); `null`: the report records no core. */
+  in_core_extent: boolean | null;
+  target_family: string | null;
+  target_panel_status: TargetPanelStatus | null;
+  not_assessable_reason: string | null;
+  bacterial_amr_profile: string | null;
+  evidence_ids: string[];
+  summary: string;
+  rule_version: string;
+  method: MethodLabel;
+}
+
+/**
  * BGC Annotate's summary of a gene (spec §2.2): `GeneFeature.annotation`. `tools_run` lists the annotators that
  * searched the gene (listed with no row: searched, no hit; not listed: not run). `integrity` is null when the
  * catalytic-integrity annotator did not run on the gene. `method` is `funsuite-heuristic:annotation-reconcile`.
@@ -271,6 +442,10 @@ export interface GeneAnnotation {
   predicted_product_evidence_ids?: string[];
   predicted_product_rule_version?: string | null;
   predicted_product_inferences?: string[];
+  /** T686 (policy P19): the virulence axis, a property beside the role; absent or `null` in a dataset written before the card, and for a gene no virulence annotator or cargo row reached. */
+  virulence?: VirulenceAnnotation | null;
+  /** T694 (policy P6): the resistance track's record of the gene, a property beside the role; absent or `null` in a dataset written before the card, and for a gene the resistance annotators wrote no row for. */
+  self_resistance?: SelfResistanceAnnotation | null;
   summary: string;
   method: MethodLabel;
 }
@@ -573,6 +748,28 @@ export interface CuratedMatch {
   method: MethodLabel;
 }
 
+/** How a predicted BGC lies in the Starship element it is on (T685): wholly inside it, or overlapping it (with the overlapping fraction). */
+export type StarshipContainment = 'contained' | 'partial';
+
+/**
+ * Where a predicted BGC lies in its Starship element (T686 reads T685's `starship_cargo_bgc` row; `BgcStarshipCargo` of `models.py`): a POSITION and nothing else. It changes no class, tier,
+ * detector or role of the BGC and says nothing about how the cluster arrived or what it does. `family` is the family Starbase's comment gives (`null` without it). `whole_sequence`
+ * is the BGC a Gene Prediction run made of the whole sequence because no tool called one: a unit of analysis, never a detection. `evidence_id` is the BGC-level row.
+ */
+export interface BgcStarshipCargo {
+  element: string;
+  family: string | null;
+  element_source: string | null;
+  containment: StarshipContainment;
+  overlap_fraction: number | null;
+  whole_sequence: boolean;
+  assembly_accession: string | null;
+  assembly_accession_basis: string | null;
+  evidence_id: string;
+  rule_version: string | null;
+  method: MethodLabel;
+}
+
 /**
  * BGC Annotate's summary of a BGC (spec §2.2): `ConsolidatedBGC.annotation`. The counts have every role and level
  * key (0 for none); `integrity_fraction` is competent / assessed genes (null when none was assessed);
@@ -599,6 +796,10 @@ export interface BgcAnnotationSummary {
   /** T600: whether the curated match was looked up for the BGC (decision 52) and the match itself; absent in a summary written before the card, which says nothing. `utils/annotationRecord.ts` `curatedMatch()` is the one reader. */
   curated_match_lookup?: CuratedMatchLookup | null;
   curated_match?: CuratedMatch | null;
+  /** T686: where the BGC lies in its Starship element (T685's row); a position only. Absent or `null` when there is no row (a genome input is not assessable) or in a summary written before the card: never "not cargo". */
+  starship_cargo?: BgcStarshipCargo | null;
+  /** T694 (policy P6): the BGC's resistance-candidate block, a statement about the cluster that sets no role. Absent or `null`: not recorded (written before the card, or `self_resistance` did not run), never "no candidate". */
+  resistance_candidates?: BgcResistanceCandidates | null;
   method: MethodLabel;
 }
 
@@ -739,6 +940,74 @@ export interface SecretionRecord {
     note: string;
   };
   localization: { partial_sequence_min_fraction: number; partial_sequence_genes: number; plastid_only_genes: number };
+}
+
+/**
+ * The part of the report's own `metadata.reconciliation` that holds the virulence axis (T686, policy P19, data dictionary §8.O): copied by the merge into the dataset's
+ * `metadata.reconciliation.virulence`, unchanged and without any gene. `annotators` says what became of each annotator of the axis (`ran`, `failed`, `not_requested` or `not_in_run`) with
+ * the reasons the report records for a tool run that did not finish; `release_gate` is T688's gate; `classifier_calibration.constants` are `null` until T688 records one. `utils/annotationRecord.ts` `virulenceRun` is its one reader (T687); absent for a report written before the card.
+ */
+export interface VirulenceRunRecord {
+  status: 'assessed' | 'not_assessed';
+  method: string;
+  rule_version: string;
+  policy: string;
+  host_context: VirulenceHostTrack;
+  annotators: Record<string, { state: 'ran' | 'failed' | 'not_requested' | 'not_in_run'; not_done: Array<{ tool: string; status: string; reason: string | null }> }>;
+  annotators_ran: string[];
+  not_run: Array<{ annotator: string; state: string; reasons: string[] }>;
+  genes_with_block: number;
+  by_association: Record<VirulenceAssociation | 'not_assessed', number>;
+  by_evidence_kind: Record<VirulenceEvidenceKind, number>;
+  release_gate: { open: boolean; host_track: VirulenceHostTrack; requires: string[]; recorded: string[]; missing: string[]; names: Record<string, string>; supported_withheld_genes: number; note: string };
+  classifier_calibration: { constants: Record<string, Record<string, unknown>>; rows_raised: number; note: string };
+  secretion_gate: { reads: string; raises_for: string[]; rows_raised: number; rows_lowered: number; lowering_allowed: boolean; lowering_requires: string[]; note: string };
+  correlated_sources: { genes_with_correlated_rows: number; rows_counted_once: number };
+  effector_candidates: number;
+  starship: { genes_with_cargo_row: number; genes_with_cargo_and_a_claim: number; bgcs_with_cargo_row: number };
+  note: string;
+}
+
+/**
+ * The part of the report's own `metadata.reconciliation` that holds the resistance track (T694, policy P6, data dictionary §8.O): copied by the merge into the dataset's `metadata.reconciliation.resistance`,
+ * unchanged and without any gene. `status` is `assessed`, `not_assessable` (the test is undefined for the input; `not_assessable_reason` and `reason` say why) or `not_recorded` (the annotator did not run or
+ * failed: its state and reasons are in `annotator`). `contract` states the types that set no role and the guard and cap of each. Absent for a report written before the card.
+ */
+export interface ResistanceRunRecord {
+  status: ResistanceStatus | 'not_recorded';
+  method: string;
+  rule_version: string;
+  policy: string;
+  annotator: { name: string; state: 'ran' | 'failed' | 'not_requested' | 'not_in_run'; reasons: string[] };
+  not_assessable_reason?: string;
+  reason?: string;
+  genes_with_block: number;
+  bgcs_with_block: number;
+  bgcs_with_candidates: number;
+  candidate_genes: number;
+  colocated_genes: number;
+  genes_with_bacterial_amr_profile: number;
+  candidates_by_target_panel_status: Record<TargetPanelStatus | 'not_recorded', number>;
+  /**
+   * T696 (policy P6, data dictionary §8.O): the release gate of the track. `open` only when measurements 1, 2 and 3 are recorded and the error rate of measurement 1 is approved
+   * (`surfaced_as_prioritisation`); the web draws the BGC-level block, the step page's value and the overview column only then. Absent from a report written before T696.
+   */
+  release_gate?: {
+    state: 'open' | 'closed';
+    surfaced_as_prioritisation: boolean;
+    requires: string[];
+    recorded: string[];
+    missing_measurements: string[];
+    awaiting: string[];
+    error_rate_approved: boolean;
+    no_role_effect: string;
+  };
+  contract: {
+    types: Record<string, { max_level: EvidenceLevel; never_informs_level: boolean; capped_at: EvidenceLevel | null; named_by_a_class: boolean }>;
+    role_guarded: string;
+    note: string;
+  };
+  note: string;
 }
 
 /**

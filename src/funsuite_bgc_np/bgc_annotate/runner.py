@@ -91,6 +91,7 @@ from ..consolidation.models import (
     ConsolidatedSampleReport,
 )
 from ..consolidation.ontology import scaffold_version_stem
+from ..host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_OPTION, check_host_context
 from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import TimeLimit
 from ..defaults import TOOL_DEFAULTS
@@ -1243,11 +1244,16 @@ def run_bgc_annotate(
     timeout_min: float | None = None,
     log: Callable[[str], None] | None = None,
     annotator_options: Mapping[str, Mapping[str, Any]] | None = None,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> BgcAnnotateReport:
     """Run ``annotators`` on ``scope`` and write the step's outputs beside ``output_json`` (``bgc_annotate.json``).
 
     ``annotator_options`` are the options asked of an annotator by name (T594: ``{"eggnog_mapper": {"sensitive": True}}``), handed to
-    it as ``AnnotatorContext.options``; an annotator that reads one puts what changes its rows in its cache key.
+    it as ``AnnotatorContext.options``; an annotator that reads one puts what changes its rows in its cache key. ``host_context`` (T677
+    D2, decision 79: ``plant`` | ``animal`` | ``both`` | ``unknown``, :mod:`funsuite_bgc_np.host_context`) is the sample-level input every
+    annotator is handed in those options, under ``host_context``; it is validated before anything runs and recorded in
+    ``metadata.host_context``. The runner itself gates nothing on it: an annotator of the virulence track reads it
+    (:func:`~funsuite_bgc_np.host_context.host_context_of`) and records itself ``not_requested`` when its positive class needs a host.
 
     Each annotator runs as the module says (cache, chunks, ``cpus`` CPUs in all); one that fails is a ``failed``
     tool run and writes no table, the others go on. A built annotator not in ``annotators`` is a ``not_requested``
@@ -1257,6 +1263,7 @@ def run_bgc_annotate(
     run; a reconciliation that fails is a ``failed`` tool run, a warning and no summary. ``timeout_min`` bounds the whole
     step (``timeouts.bgc_annotate``).
     """
+    host_context = check_host_context(host_context)  # before anything is written: a typo is a usage error, never a silent "unknown"
     output_json = Path(output_json).expanduser().resolve()
     output_dir = output_json.parent
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1279,6 +1286,7 @@ def run_bgc_annotate(
         bgcs=scope.bgcs,
         step_dir=output_dir,
         sample_taxon=scope.sample_taxon,
+        input_from_step=scope.input_from_step,
     )
     order = {name: index for index, name in enumerate(vocabulary().annotators)}
     # The runs the annotators of this step run made for the ones after them (T316), by name, and the rows of the ones a
@@ -1310,7 +1318,7 @@ def run_bgc_annotate(
         handed = {name: finished_rows[name] for name in annotator.reads_rows if name in finished_rows}
         handed_bgc = {name: finished_bgc_rows[name] for name in annotator.reads_bgc_rows if name in finished_bgc_rows}
         handed_summaries = {name: finished_summaries[name] for name in annotator.reads_bgc_rows if name in finished_summaries}
-        asked = dict((annotator_options or {}).get(annotator.name) or {})
+        asked = {**dict((annotator_options or {}).get(annotator.name) or {}), HOST_CONTEXT_OPTION: host_context}
         outcome = _AnnotatorRun(
             annotator, scope, output_dir, replace(context, runs=dict(made), rows=handed, bgc_rows=handed_bgc, summaries=handed_summaries, options=asked)
         ).run(cpus)
@@ -1378,7 +1386,16 @@ def run_bgc_annotate(
     below_floor = below_floor_by_bgc(summaries.get("reference_homology", {}).get("mibig_entry_similarity"))
     funbgcs_summary = summaries.get("reference_homology", {}).get("funbgcs_entry_similarity")  # T598: the third source of the analogue
     reconciled = _reconcile(
-        scope, runs, rows_by_key, bgc_rows_by_annotator, bgc_searchers, say, below_floor, funbgcs_floor_by_bgc(funbgcs_summary), funbgcs_rows_derived(funbgcs_summary)
+        scope,
+        runs,
+        rows_by_key,
+        bgc_rows_by_annotator,
+        bgc_searchers,
+        say,
+        below_floor,
+        funbgcs_floor_by_bgc(funbgcs_summary),
+        funbgcs_rows_derived(funbgcs_summary),
+        host_context,
     )
     runs.append(reconciled.run)
     if reconciled.warning:
@@ -1398,6 +1415,8 @@ def run_bgc_annotate(
             "consolidated_report": _tree_path(scope.consolidated_report, scope.sample_dir),
             "annotators": [annotator.name for annotator in sorted(annotators, key=lambda a: order[a.name])],
             "cpus": cpus,
+            # T677 D2: the host the run was told about (`unknown`: nothing declared, so an annotator whose positive class needs a host records why it did not run)
+            HOST_CONTEXT_OPTION: host_context,
             "scope": scope.description(),
             "cache": caches,
             "annotator_summaries": summaries,
@@ -1530,6 +1549,7 @@ def _reconcile(
     mibig_below_floor: Mapping[str, int] | None = None,
     funbgcs_below_floor: Mapping[str, int] | None = None,
     funbgcs_derived: bool = False,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> _Reconciled:
     """Run reconciliation (spec §6, T279) on the rows of the annotators that finished and record its tool run
     (``annotation_reconcile``, ``tool`` ``funsuite``, the package's version, the three resources as its databases;
@@ -1565,6 +1585,7 @@ def _reconcile(
             funbgcs_below_floor=funbgcs_below_floor,
             funbgcs_derived=funbgcs_derived,
             step_0=scope.input_from_step == STEP_0_INPUT,  # T634: a starfish YR call is a captain on a Starship sequence, a candidate captain on a genome
+            host_context=host_context,  # T686: the virulence axis copies it (host_track); it changes no role, class or level
         )
     except Exception as exc:  # recorded in reconciliation's tool run, as an annotator's failure is
         reason = f"reconciliation failed: {type(exc).__name__}: {exc}"

@@ -23,6 +23,8 @@ from .annevo import AnnevoAdapter
 from .geneml import GenemlAdapter
 from .helixer import HelixerAdapter
 from .contp import ContpAdapter
+from .effectorp import EffectorpAdapter
+from .funvfpred import FunvfpredAdapter
 from .hitec import HitecAdapter
 from .icsbgc import IcsBgcAdapter
 from .interproscan import InterProScanAdapter
@@ -33,6 +35,7 @@ from .mibig_blast import MibigBlastAdapter
 from .miniprot import MiniprotAdapter
 from .npclassifier import NPClassifierAdapter
 from .paras import ParasAdapter
+from .phibase import PhibaseAdapter
 from .refhits import RefHitsAdapter
 from .smips import SmipsAdapter
 from .starfish import StarfishAdapter
@@ -61,6 +64,8 @@ __all__ = [
     "FunBgcExAdapter",
     "GenemlAdapter",
     "ContpAdapter",
+    "EffectorpAdapter",
+    "FunvfpredAdapter",
     "HitecAdapter",
     "IcsBgcAdapter",
     "InterProScanAdapter",
@@ -69,6 +74,7 @@ __all__ = [
     "MibigBlastAdapter",
     "NPClassifierAdapter",
     "ParasAdapter",
+    "PhibaseAdapter",
     "RefHitsAdapter",
     "StarfishAdapter",
     "TcdbAdapter",

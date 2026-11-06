@@ -115,6 +115,8 @@ from .licensed_tools import (
 from .maspr import bootstrap_maspr, check_maspr_health
 from .npclassifier import bootstrap_npclassifier, check_npclassifier_health
 from .hitec import bootstrap_hitec, check_hitec_health
+from .effectorp import bootstrap_effectorp, check_effectorp_health, effectorp_deep_problems
+from .funvfpred import bootstrap_funvfpred, check_funvfpred_health, funvfpred_deep_problems
 from .contp import bootstrap_contp, check_contp_health
 from .gene_prediction.annevo import (
     annevo_deep_problems,
@@ -141,9 +143,12 @@ from .gene_prediction.combine_tsebra import check_tsebra_health
 from .gene_prediction.metaeuk import check_metaeuk_health
 from .gene_prediction.minimap2 import check_minimap2_health
 from .gene_prediction.miniprot import check_miniprot_health
+from .busco_lineages import deep_problems as busco_lineages_deep_problems
 from .paras import PARAS_DEFAULT_MODEL, bootstrap_paras, check_paras_health
+from .phibase_db import phibase_deep_problems
 from .phobius import check_phobius_health
 from .signalp6 import check_signalp6_health
+from .targetp import bootstrap_targetp, check_targetp_health
 from .mining import (
     REQUIRED_ANTISMASH_DATABASES,
     antismash_binaries_problem,
@@ -383,6 +388,9 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (container route) or on the host with /usr/bin/perl (native route), from the licensed.conf the `interproscan` step writes.
     SetupStep("phobius", licensed=True),
     SetupStep("deeploc2", helpers=("deeploc2",), licensed=True),
+    # TargetP 2.0 (T681, decision 79): DTU's program, run as its own process by BGC Annotate's `localization` annotator (`targetp -fasta ... -org non-pl`);
+    # no env, no helper, no Snakemake rule of its own and no download: the user's extracted copy is installed like the other licensed tools.
+    SetupStep("targetp", licensed=True),
     # BGC Annotate's transcription-factor annotator (T276): the known regulators of the PI's pack, pinned UniProtKB entries
     # downloaded from UniSave and made into a DIAMOND database with the DIAMOND of funsuite-mibig-blast
     # (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/tf_known_regulators (FUNSUITE_TF_KNOWN_REGULATORS_DIR). The
@@ -429,6 +437,23 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # made into one DIAMOND database and its benchmark copy with the DIAMOND of funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV,
     # its helper), in third_party/tcdb (FUNSUITE_TCDB_DIR).
     SetupStep("tcdb", helpers=("mibig_blast",)),
+    # The PHI-base 4.19 pathogen-host interaction database of the virulence submodule (T678, board decision 79; the annotator that searches it is T679's): the
+    # release CSV, PHI-base's protein FASTA and the repository's licence, each pinned by size and sha256 (git tag PHIbase_release_v4.19, 46 MB from GitHub), the sequences the
+    # FASTA lacks read from UniProt at setup only (the raw answers kept in cache/uniprot/, so a rebuild is offline), and three DIAMOND databases (the whole set and its
+    # plant-host and animal-host partitions) built with the DIAMOND of funsuite-mibig-blast (FUNSUITE_MIBIG_BLAST_ENV, its helper), in third_party/phibase (FUNSUITE_PHIBASE_DIR).
+    # The pathogen and host groups are read from the pinned NCBI Taxonomy, so the taxdump step is installed first. No environment of its own. No annotator lists it in
+    # required_tools_for_step yet.
+    SetupStep("phibase", requires=("taxdump",), helpers=("mibig_blast",)),
+    # BGC Annotate's effector annotator (T682, board decision 79, T677 D4: installed unconditionally, small and CPU-only): EffectorP 3.0 (the source archive of the
+    # pinned commit, 67 MB, checked by size and sha256, of which 14 MB are kept: EffectorP.py, functions.py, its 90 WEKA models and the licences) with WEKA 3.8.4
+    # (weka.jar out of the WEKA zip the repository ships, pinned by size and sha256), in third_party/effectorp (FUNSUITE_EFFECTORP_DIR), and its helper environment
+    # funsuite-effectorp (FUNSUITE_EFFECTORP_ENV: python 3.12 and OpenJDK 17, nothing else). GPL-3.0 (CSIRO's licence agreement); run only as its own process.
+    SetupStep("effectorp", helpers=("effectorp",)),
+    # BGC Annotate's animal-track virulence classifier (T683, board decision 79, T677 D4: installed unconditionally, small and CPU-only): FunVFPred's code (two files at the pinned
+    # commit of its repository, MIT), its trained random forest (the authors' FunVFPred-GUI repository, no licence stated), TAPE's UniRep babbler-1900 configuration and weights (73 MB, the
+    # files TAPE would download at run time), each checked by size and sha256, in third_party/funvfpred (FUNSUITE_FUNVFPRED_DIR), and its helper environment funsuite-funvfpred
+    # (FUNSUITE_FUNVFPRED_ENV: python 3.12, PyTorch 2.7.0 CPU, scikit-learn 1.6.1, numpy 2.0.2, tape-proteins 0.5). Run only as FunSuite's own driver process.
+    SetupStep("funvfpred", helpers=("funvfpred",)),
     # BGC Annotate's catalytic-integrity annotator (T277): the Pfam models its cited residue rules are written on
     # (resources/catalytic_rules.yaml), copied byte for byte from the installed InterProScan's Pfam release
     # (data/pfam/<release>/pfam_a.hmm; nothing is downloaded) and checked against the pinned sha256 of each model, into
@@ -469,6 +494,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_GO_DIR); funsuite_bgc_np.go_ontology reads it. No environment and no helper: the standard library reads it. The
     # annotators that carry GO terms (eggnog_mapper, interproscan_ingest) require it.
     SetupStep("go"),
+    # The BUSCO odb12.2 lineage datasets of the resistance submodule's duplicated-core-gene criterion (T691; the annotator is T692; decision 80, T701): eight datasets, the
+    # kingdom Fungi (the fallback), the phyla Ascomycota and Basidiomycota, the four Pezizomycotina classes of FunSuite's declared scope (Eurotiomycetes, Sordariomycetes,
+    # Dothideomycetes, Leotiomycetes) and the order Agaricales, each pinned by the dated version and md5 of the BUSCO data server's file_versions.tsv and by its size and
+    # sha256 (6.06 GB downloaded, each archive checked whole). Only the members the package reads are kept on disk, unchanged (CC BY-ND 4.0), in third_party/busco_lineages
+    # (FUNSUITE_BUSCO_LINEAGES_DIR). No environment and no helper: the profiles are HMMER 3.4 files that pyhmmer, already in the root environment, reads in process.
+    SetupStep("busco_lineages"),
     # The curated BGC reference tables of the curated-retrieval pack (T596, board decision 68; lane Curated): MIBiG 5.0rc1's entries with everything MIBiG
     # curated (compounds, loci and their evidence, modules, gene functions; retired entries with their reasons, never donors), the FunBGCs entries with
     # their genes and positions (from `ydmatsd/funbgcex-data` at the pinned commit, 800 GenBank files and the spreadsheet, each pinned by size and sha256,
@@ -584,6 +615,7 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "signalp6",
         "phobius",
         "deeploc2",
+        "targetp",
         "tf_known_regulators",
         "catalytic_integrity",
         "mmseqs2",
@@ -608,9 +640,13 @@ KNOWN_TOOLS: frozenset[str] = frozenset(
         "cupp",
         "merops",
         "tcdb",
+        "phibase",
+        "effectorp",
+        "funvfpred",
         "taxdump",
         "enzyme",
         "go",
+        "busco_lineages",
         "pfam",
         "curated_bgc",
     }
@@ -640,6 +676,8 @@ def required_tools_for_step(
     strategy: str | None = None,
     host_models: bool = False,
     starfish: bool = True,
+    input_from_step: str | None = None,
+    host_context: str | None = None,
 ) -> list[str]:
     """Names of the tools a pipeline step will call with the given options.
 
@@ -663,7 +701,13 @@ def required_tools_for_step(
     MIBiG 5.0rc1 content manifest the MIBiG database was built against and the sha256 of the NCBI Taxonomy archive its
     fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``) and, since T437, a tool of the
     step too: ``reference_homology`` reads the installed taxonomy index at run time (the taxon relation of each hit), so the pre-flight verifies
-    it (``refhits``, ``enzyme``, ``taxdump``).
+    it (``refhits``, ``enzyme``, ``taxdump``). ``input_from_step`` (T701, decision 80) is where BGC Mining's input came from: ``gene_prediction`` for a Gene
+    Prediction (Step 0) single-sequence input, ``None`` for a genome. The one function every path asks (the CLI from the consolidated report's
+    ``metadata.input_from_step``, the web job from its Gene Prediction request, the Snakemake gate from ``gene_prediction.enabled``, which decides the input
+    kind of the whole run): an annotator that reads no asset for a Step 0 input leaves its tools out (``self_resistance``: ``busco_lineages`` and ``taxdump``).
+    ``host_context`` (T683, decision 79) is the sample's host (``plant``, ``animal``, ``both`` or ``unknown``): the one function every path asks too (the CLI's
+    ``--host-context``, the web job's, the Snakemake gate's ``bgc_annotate.host_context``), so a host-gated annotator that does not run under it leaves its tools out
+    (``effector_predict`` under animal and unknown: ``effectorp``; ``funvfpred`` under plant and unknown: ``funvfpred``); ``None``, the default, names no host and leaves nothing out.
     """
     if step == GENE_PREDICTION:
         # Opt-in Step 0 (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
@@ -675,7 +719,7 @@ def required_tools_for_step(
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
 
-        return annotator_tools(annotators)
+        return annotator_tools(annotators, input_from_step, host_context)
     if step == CHEMICAL_STRUCTURE:
         # PARAS / PARASECT (T243) when the run asks for it, which is the default since T453 (callers pass `paras=False` for
         # `--no-paras`, `chemical_structure.paras.enabled: false`, the launcher's box unticked): an A-domain predictor, under any engine.
@@ -1506,6 +1550,12 @@ def check_tool_health(
         # pinned versions (probed in its interpreter) and the ESM-1b files in torch's hub cache (sizes).
         return check_deeploc2_health()
 
+    elif name == "targetp":
+        # TargetP 2.0 from the user's licensed copy (T681): the installed copy's manifest, layout (bin/targetp, executable, not the macOS build) and
+        # file sizes, then (T706) the program is loaded: `targetp -version` natively on Linux x86-64, in the pinned container elsewhere.
+        # Not chosen at setup: "not chosen at setup" (`optional` in the record). Nothing else is run.
+        return check_targetp_health()
+
     elif name == "catalytic_integrity":
         # The catalytic-integrity annotator (T277): the rules parse, pyhmmer imports and the installed Pfam models are
         # exactly the pinned ones (version, checksum, sha256); nothing runs.
@@ -1526,6 +1576,16 @@ def check_tool_health(
         from .mmseqs2 import check_mmseqs2_health
 
         return check_mmseqs2_health()
+
+    elif name == "effectorp":
+        # EffectorP 3.0 and WEKA 3.8.4 of BGC Annotate's effector_predict annotator (T682): the pinned files (size; sha256 in setup and --check-only), the
+        # helper environment's interpreter and its OpenJDK (`java -version`); nothing else runs and nothing is downloaded.
+        return check_effectorp_health()
+
+    elif name == "funvfpred":
+        # FunVFPred of BGC Annotate's funvfpred annotator (T683): the pinned files (size; the sha256 of the executed ones, and every one in setup and --check-only), the helper
+        # environment's interpreter, its packages at their pinned versions and the requirements of tape-proteins; nothing runs and nothing is downloaded.
+        return check_funvfpred_health()
 
     elif name == "hitec":
         # HIT-EC of BGC Annotate's ec_predictor_hitec annotator (T471): the pinned checkpoint and code files (size and sha256),
@@ -1650,6 +1710,14 @@ def check_tool_health(
 
         return check_tcdb_health()
 
+    elif name == "phibase":
+        # The PHI-base 4.19 database of the virulence submodule (T678): DIAMOND (funsuite-mibig-blast) and the three databases built from the pinned release files (the
+        # manifest's pins, every file at its recorded size, the NCBI Taxonomy snapshot the groups were read from); funsuite setup and --check-only add every sha256.
+        # Nothing runs and nothing is downloaded. BGC Annotate's phibase annotator lists it, with taxdump, in required_tools_for_step (T679).
+        from .phibase_db import check_phibase_health
+
+        return check_phibase_health()
+
     elif name == "taxdump":
         # The NCBI Taxonomy index (T458): the manifest written by this package's builder from the pinned archive, the index file at
         # the size it records and whose meta table names that archive; nothing runs and nothing is downloaded. No step lists it
@@ -1688,6 +1756,14 @@ def check_tool_health(
         from .go_db import check_go_health
 
         return check_go_health()
+
+    elif name == "busco_lineages":
+        # The BUSCO odb12.2 lineage datasets (T691, T701): pyhmmer at HMMER 3.4's version, the manifest written by this package's builder for the pinned
+        # datasets and each dataset's kept files (count, bytes, names and sizes, dataset.cfg); nothing runs and nothing is downloaded. funsuite setup
+        # and --check-only add the sha256 of every kept file (DEEP_SHA256_CHECKS).
+        from .busco_lineages import check_busco_lineages_health
+
+        return check_busco_lineages_health()
 
     elif name == "tf_known_regulators":
         # The known regulators of the transcription-factor annotator (T276): DIAMOND (funsuite-mibig-blast) and the database
@@ -2069,6 +2145,12 @@ def bootstrap_tool(
     elif name == "hitec":
         bootstrap_hitec(reporter=reporter)
         return True
+    elif name == "effectorp":
+        bootstrap_effectorp(reporter=reporter)
+        return True
+    elif name == "funvfpred":
+        bootstrap_funvfpred(reporter=reporter)
+        return True
     elif name == "contp":
         bootstrap_contp(reporter=reporter)
         return True
@@ -2107,6 +2189,10 @@ def bootstrap_tool(
         return True
     elif name in ("signalp6", "phobius"):
         install_or_verify(name, source_from(name, package), say=lambda message: _say(message, reporter))
+        return True
+    elif name == "targetp":
+        # TargetP 2.0 (T681, T706): the user's Linux build, and on a host that runs it in a container (macOS) the pinned image.
+        bootstrap_targetp(source_from(name, package), say=lambda message: _say(message, reporter))
         return True
     elif name == "deeploc2":
         bootstrap_deeploc2(source_from(name, package), reporter=reporter)
@@ -2154,6 +2240,11 @@ def bootstrap_tool(
 
         bootstrap_tcdb(reporter=reporter)
         return True
+    elif name == "phibase":
+        from .phibase_db import bootstrap_phibase
+
+        bootstrap_phibase(reporter=reporter)
+        return True
     elif name == "taxdump":
         from .taxdump_db import bootstrap_taxdump
 
@@ -2178,6 +2269,11 @@ def bootstrap_tool(
         from .go_db import bootstrap_go
 
         bootstrap_go(reporter=reporter)
+        return True
+    elif name == "busco_lineages":
+        from .busco_lineages import bootstrap_busco_lineages
+
+        bootstrap_busco_lineages(reporter=reporter)
         return True
     elif name == "catalytic_integrity":
         from .catalytic_rules import bootstrap_catalytic_integrity
@@ -2533,7 +2629,11 @@ DEEP_SHA256_CHECKS: dict[str, Callable[[], list[str]]] = {
     "annevo": annevo_deep_problems,
     "orthodb_pezizomycotina": orthodb_deep_problems,
     "gene_evidence": evidence_deep_problems,
+    "phibase": phibase_deep_problems,
+    "effectorp": effectorp_deep_problems,
+    "funvfpred": funvfpred_deep_problems,
     "interproscan": interproscan_deep_problems,
+    "busco_lineages": busco_lineages_deep_problems,
 }
 
 

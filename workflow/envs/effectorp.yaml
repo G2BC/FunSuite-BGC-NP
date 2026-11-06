@@ -1,0 +1,20 @@
+# Helper environment of BGC Annotate's effector annotator (T682, board decision 79): the runtime of EffectorP 3.0
+# (Sperschneider & Dodds, Mol. Plant-Microbe Interact. 35:146-156, 2022, doi:10.1094/MPMI-08-21-0201-R;
+# https://github.com/JanaSperschneider/EffectorP-3.0; GPL-3.0-or-later per the header of EffectorP.py).
+# EffectorP is a python 3 program (standard library only: os, sys, subprocess, getopt) that starts WEKA 3.8.4 (a Java program,
+# weka-3-8-4.zip of the EffectorP distribution, unzipped beside EffectorP.py by `funsuite setup --tools effectorp`) with `java`
+# looked up on PATH: so this environment holds python and an OpenJDK, nothing else. There is no system Java on a clean Mac.
+# Not a rule environment and a spec WITHOUT the funsuite package. BGC Annotate's `effector_predict` annotator and
+# `funsuite effectorp` run `python EffectorP.py` (the pinned copy in third_party/effectorp, FUNSUITE_EFFECTORP_DIR) with this
+# environment's interpreter and `bin/` first on PATH. `funsuite setup --tools effectorp` creates it and stores FUNSUITE_EFFECTORP_ENV
+# (its prefix) in the funsuite environments. By hand:
+#   conda env create -f workflow/envs/effectorp.yaml
+#   export FUNSUITE_EFFECTORP_ENV="$(conda env list | awk '$1=="funsuite-effectorp"{print $NF}')"
+# The pins: python 3.12 (EffectorP.py runs on any python 3), openjdk 17 (WEKA 3.8.4 is Java 8 code; 17 is the long-term-support release
+# conda-forge builds for osx-arm64, osx-64, linux-64 and linux-aarch64, so no Rosetta). A test keeps EFFECTORP_PINNED_VERSIONS equal.
+name: funsuite-effectorp
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - openjdk=17

@@ -204,6 +204,8 @@ def test_tool_envs_match_their_specs() -> None:
         "mmseqs2",
         "hitec",
         "contp",
+        "effectorp",
+        "funvfpred",
         "geneml",
         "tiberius",
         "vipsania",
@@ -362,7 +364,7 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
     # The licensed tools (T293) are not chosen (`--licensed none`, T668): "not chosen at setup",
     # skipped in every phase, their environment included.
     plan = [step.tool for step in setup_plan() if not step.licensed]
-    assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "phobius", "deeploc2"}
+    assert {t for t, o in report.outcomes.items() if o.state == OPTIONAL} == {"signalp6", "phobius", "deeploc2", "targetp"}
     assert [t for k, t in calls if k == "install"] == plan
     assert [t for k, t in calls if k == "verify"] == plan
     assert [t for k, t in calls if k == "env"] == [
@@ -383,6 +385,8 @@ def test_install_runs_envs_then_assets_then_rule_envs_then_verification(phases) 
         "FUNSUITE_MMSEQS2_ENV": "/envs/funsuite-mmseqs2",
         "FUNSUITE_HITEC_ENV": "/envs/funsuite-hitec",
         "FUNSUITE_CONTP_ENV": "/envs/funsuite-contp",
+        "FUNSUITE_EFFECTORP_ENV": "/envs/funsuite-effectorp",
+        "FUNSUITE_FUNVFPRED_ENV": "/envs/funsuite-funvfpred",
         "FUNSUITE_GENEML_ENV": "/envs/funsuite-geneml",
         "FUNSUITE_TIBERIUS_ENV": "/envs/funsuite-tiberius",
         "FUNSUITE_VIPSANIA_ENV": "/envs/funsuite-vipsania",

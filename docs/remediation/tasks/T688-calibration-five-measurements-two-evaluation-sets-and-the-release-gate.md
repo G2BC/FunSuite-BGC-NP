@@ -1,6 +1,6 @@
 # T688 · Calibration: the five measurements, the two evaluation sets, and the release gate
 
-**Status:** todo (imported 2026-11-04 from the Claude Science pack as pack id T678, decision 79)
+**Status:** in progress (branch t688-virulence-calibration-m1-m2; measurements 1 and 2 done and recorded, the harness of 3 to 5 built and tested; 3 waits for T683's annotator, 4 and 5 wait for the user's compute approval of the 3 to 6 genomes. Verified: ruff 0; unit tier 12,203 passed and 3 failed, of which 1 was a data-dictionary key test (fixed, passes) and 2 are the order-dependent ctrl-c tests of tests/test_starbase_batch.py that pass alone (43 of 43) as on the base; web tests 2,699 passed, 0 failed (18 skipped); six mutants of the release gate caught; live: M1 24 s, M2 54 s, the planted PHI-base tree re-annotated under the four host contexts with real DIAMOND; unverified: a browser render (nothing in web/ changed), the Linux host)
 
 **Feature:** BGC Annotate (Step 2) · virulence submodule · benchmark (the T282 pattern)
 
@@ -77,8 +77,35 @@ Measurements 1 to 4 run on PHI-base's own proteins and need no genome. Measureme
 
 ## Decided
 
-(empty until the user decides)
+Nothing was asked of the user. The choices below were taken in the build, within the card and the board import; each is a place the orchestrator or the user can overturn, and **T716** holds the three that are the user's.
+
+* **The unit of measurement 1** is a query protein of PHI-base (Pezizomycotina, positive when one interaction on the track's host kingdom shows a virulence phenotype, negative when all are tested negatives), the hit's claims on the same host kingdom, and the strata (host track x phenotype class x relation of the pathogens, with the near-identical hits measured apart).
+* **The rule searches the identity floor only** (coverage 0.50 and no bit score floor are the search's own; they are measured, not searched), after the first run showed that a search of the three floors picks the point where noise passes the bar.
+* **The targets are E3 0.75 and E2 0.85 on the Wilson lower bound, with the track's prior as a floor on the bar** (T716: the first run's 0.80 / 0.90 and the prior term).
+* **A classifier whose measurement confirms the cap gets a constant at the cap** (`{level: E4}`), so that "measured, and the cap stands" is a recorded state the gate can require.
+* **The default mode of EffectorP** is the one measured and kept (the fungal mode is in the record for comparison, T710 item 2).
 
 ## Outcome
 
-(empty until the card is run)
+**Built.** `bgc_annotate/virulence_calibration.py` (statistics, the rules, the layout of the records, the release-gate checks), `tests/benchmark/virulence_calibration.py` (`m1` to `m5`), the records
+`resources/virulence/phibase_transfer_calibration.json` and `effectorp_calibration.json`, the constants (`TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]` replaces the five flat floors; `PhibaseRules` and `level_hint`
+read it; the rows carry `level_stratum`; policies 1.38.0 record measurements 1 and 2 with the sha256 of their records and EffectorP's constant), `docs/benchmarks/virulence_calibration.md`, `docs/bgc_annotate.md` §32.13,
+`docs/data_dictionary.md` §17, `tests/test_virulence_calibration.py` (57 tests) and the updates to the tests of T679, T686 and the two tests that copy the defaults.
+
+**Measured (2026-11-05, DIAMOND 2.2.8 at 3 CPUs, EffectorP 3.0 at 1 CPU a chunk).** Measurement 1 in 24 s, measurement 2 in 54 s (both EffectorP modes). Plant track: E3 from identity 0.30 for a strong phenotype
+(precision 0.83 to 0.86 against a prior of 0.64), E2 only for a copy of the query (0.95 on 129 queries) and a reference outside Pezizomycotina; a tested negative is never reliable (it predicts a tested negative for
+19 to 60 % of the queries); animal track: no stratum reaches the bar (0.805 prior). EffectorP 3.0: PR-AUC 0.22 against 0.06 on the 91 held-out effectors, MCC 0.25 at its own threshold; 62 of the 153 effectors are
+identical or near to its training data and carry a PR-AUC of 0.94; no threshold reaches the bar, **the cap stands (E4)**. Its continuous score is recoverable from what it prints (checked against its table at threshold
+0.0 on 250 proteins: largest difference 0.001), so T710 item 1 is not needed for ranking; the fungal mode was run on the same proteins, is slightly better (held-out PR-AUC 0.25 against 0.22) and the cap stands in both (T710 item 2); the training sets come from the public
+`EffectorP-3.0-Data` repository and the tool's source tree, declared per protein and not redistributed (T710 item 3).
+
+**The gate.** `supported` can be set under `host_context` plant (1 and 2) and under no other host until measurement 3 exists; a test derives that from the records (supported iff every measurement the host needs has a valid
+record), and six mutants of the gate are each caught. Checked on the planted PHI-base tree (13 proteins, real DIAMOND, previous commit against this branch): under `plant` 6 genes were `candidate` and are `supported`; every
+gene's role and level are identical in all six runs.
+
+**Corrections to the card's numbers.** A. fumigatus mammalian-host gold: 206 proteins, 159 positive and 47 tested negative (208 and 84 are interactions); plant effectors 153 (the pack's 151); the Pezizomycotina counts are T678's.
+
+**Not done.** Measurement 3 (needs T683's annotator and the gold proteins `m3 --list-gold` writes), 4 and 5 (need genomes: the user's compute decision); the web (T687, nothing in `web/` changed); the second T686 live tree
+(Step 0 SSB000003.1) was not re-run because its tables were trimmed. Decisions: T716.
+
+**Commands.** `docs/benchmarks/virulence_calibration.md` §1.

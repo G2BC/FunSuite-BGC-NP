@@ -67,7 +67,7 @@ FINAL_DIR = FOLDERS["final"]
 BGC_SUMMARY_COLUMNS = (
     "sample", "bgc_id", "scaffold", "start", "end", "genes", "consensus_class", "tier", "core_start", "core_end", "core_status", "tools",
     "evidence_tools", "split_from", "whole_sequence", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
-    "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "annotation_role_counts", "annotation_level_counts",
+    "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "starship_element", "starship_family", "starship_containment", "resistance_candidate_state", "resistance_candidates", "annotation_role_counts", "annotation_level_counts",
     "structure_route", "structure_source", "structure_of_record", "structure_of_record_reason", "smiles", "structure_completeness",
     "classyfire_class", "npclassifier_pathway", "mibig_chemical_class", "funsuite_rule_based_class", "molecular_weight", "logp", "qed",
     "antibacterial_score", "antifungal_score", "cytotoxic_anticancer_score",
@@ -75,7 +75,7 @@ BGC_SUMMARY_COLUMNS = (
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
 GENE_COLUMNS = (
     "sample", "bgc_id", "locus_tag", "gene_name", "product", "product_source", "start", "end", "strand", "role", "level", "protein_class",
-    "ec", "localization", "secretion_class", "integrity", "flags", "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
+    "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "flags", "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
 )
 GENOME_COLUMNS = (
     "sample", "organism", "strain", "tax_id", "assembly_id", "bgcs", "tier_multi_evidence", "tier_single_evidence", "tier_anchor_only", "tier_no_detector", "classes",
@@ -124,6 +124,8 @@ def _region_extras(bgc: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]
     """The qualifiers Steps 2-5 add to a BGC's ``region`` feature (empty values left out)."""
     annotation = bgc.get("annotation") or {}
     match = annotation.get("curated_match") or {}
+    cargo = annotation.get("starship_cargo") or {}
+    resistance = annotation.get("resistance_candidates") or {}
     record = entry.get("structure_of_record") or {}
     structure = bgc.get("structure_prediction") or {}
     classification = bgc.get("chemical_classification") or {}
@@ -135,8 +137,17 @@ def _region_extras(bgc: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]
         "structure_smiles": structure.get("predicted_structure_smiles"), "classyfire_class": classification.get("classyfire_class"),
         "npclassifier_pathway": classification.get("npclassifier_pathway"), "molecular_weight": bioactivity.get("molecular_weight"),
         "qed": bioactivity.get("qed"),
+        # T686: where the BGC lies in its Starship element (T685's row): a position, empty for a BGC with no row
+        "starship_element": cargo.get("element"), "starship_family": cargo.get("family"), "starship_containment": cargo.get("containment"),
+        # T694 (policy P6): whether the two-allele test could be made for the BGC and which genes passed it; a statement about the cluster, no role. Empty for a BGC with no block (not recorded)
+        "resistance_candidate_state": resistance.get("status"), "resistance_candidates": _resistance_genes(resistance),
     }
     return {name: str(value) for name, value in extras.items() if value not in (None, "")}
+
+
+def _resistance_genes(block: dict[str, Any]) -> str:
+    """The locus tags of a BGC's resistance candidates, ``;``-joined: empty for a BGC with none, for a test that is not assessable and for a BGC with no block (the state column tells them apart)."""
+    return _join([c.get("locus_tag") for c in block.get("candidates") or [] if isinstance(c, dict)])
 
 
 def write_final_genbank_and_gff3(
@@ -209,6 +220,13 @@ class FinalOutputError(RuntimeError):
     """The final output cannot be made (no merged report); the message names the command that writes it."""
 
 
+def _self_resistance_cell(block: dict[str, Any]) -> str | None:
+    """``true`` / ``false`` for a gene with an R2 row, ``not_assessable`` when the test is undefined for the input (never ``false`` for it), empty for a gene with no record (T694)."""
+    if block.get("candidate") is not None:
+        return str(block["candidate"]).lower()
+    return "not_assessable" if block.get("not_assessable_reason") else None
+
+
 def _join(values: Any) -> str:
     if values is None:
         return ""
@@ -278,6 +296,8 @@ def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -
         annotation = bgc.get("annotation") or {}
         match = annotation.get("curated_match") or {}
         analogue = annotation.get("mibig_analogue") or {}
+        cargo = annotation.get("starship_cargo") or {}
+        resistance = annotation.get("resistance_candidates") or {}
         entry = curated.get(bid) or {}
         record = entry.get("structure_of_record") or {}
         structure = bgc.get("structure_prediction") or {}
@@ -297,6 +317,8 @@ def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -
             "curated_label": match.get("label"), "curated_label_name": match.get("label_name"),
             "curated_record": _get(match, "best", "record_id"), "curated_compounds": _join(record.get("compound_names")),
             "nearest_captain": _get(bgc, "mobilome", "nearest_captain", "gene_id") or _get(bgc, "mobilome", "nearest_captain", "locus_tag"),
+            "starship_element": cargo.get("element"), "starship_family": cargo.get("family"), "starship_containment": cargo.get("containment"),
+            "resistance_candidate_state": resistance.get("status"), "resistance_candidates": _resistance_genes(resistance) or None,
             "annotation_role_counts": _join({k: v for k, v in (annotation.get("role_counts") or {}).items() if v}),
             "annotation_level_counts": _join({k: v for k, v in (annotation.get("level_counts") or {}).items() if v}),
             "structure_route": structure.get("structure_route"), "structure_source": structure.get("structure_source"),
@@ -342,13 +364,19 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
 
     def row(gene: dict[str, Any], bgc_id: str | None) -> dict[str, Any]:
         ann = gene.get("annotation") or {}
+        axis = ann.get("virulence") or {}  # T686 (policy P19): the virulence axis, a property beside the role; empty cells where it was not assessed
+        resistant = ann.get("self_resistance") or {}  # T694 (policy P6): the resistance track's record of the gene, a property beside the role; empty cells where there is none
         cf = facts.get(gene.get("locus_tag")) or {}
         return {
             "sample": sample, "bgc_id": bgc_id, "locus_tag": gene.get("locus_tag"),
             "gene_name": ann.get("gene_name") or gene.get("gene_name"), "product": ann.get("product") or gene.get("product"),
             "product_source": ann.get("product_source"), "start": gene.get("start"), "end": gene.get("end"), "strand": gene.get("strand"),
             "role": ann.get("role"), "level": ann.get("level"), "protein_class": ann.get("protein_class"), "ec": _join(ann.get("ec")),
-            "localization": ann.get("localization"), "secretion_class": ann.get("secretion_class"), "integrity": ann.get("integrity"),
+            "localization": ann.get("localization"), "secretion_class": ann.get("secretion_class"),
+            "virulence_association": axis.get("association"), "virulence_level": axis.get("association_level"), "virulence_evidence_kinds": _join(axis.get("evidence_kinds")),
+            "effector_candidate": None if axis.get("effector_candidate") is None else str(axis["effector_candidate"]).lower(), "predicted_virulence_role": axis.get("predicted_virulence_role"),
+            "self_resistance_candidate": _self_resistance_cell(resistant), "busco_model": resistant.get("busco_model"), "target_family": resistant.get("target_family"),
+            "integrity": ann.get("integrity"),
             "flags": _join([f.get("flag") for f in ann.get("flags") or []]),
             "origins": _join(sorted({o.get("tool") for o in gene.get("origins") or [] if isinstance(o, dict) and o.get("tool")})),
             "in_bgc": "yes" if bgc_id else "no", "corefinder_label": cf.get("label"), "corefinder_status": cf.get("status"), "corefinder_scope": cf.get("scope"),

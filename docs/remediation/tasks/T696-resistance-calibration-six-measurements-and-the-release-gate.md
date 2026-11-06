@@ -1,6 +1,6 @@
 # T696 · Resistance calibration: six measurements, the fungal evaluation set, and the release gate
 
-**Status:** todo (imported 2026-11-04 from the Claude Science pack as pack id T686, decision 79)
+**Status:** done with gaps (branch t696-resistance-calibration; the six measurements run and recorded on 2026-11-05 on THREE of the eleven proposed genomes, Eurotiomycetes only, antiSMASH as the only detector, under the economy limit; the release gate built and enforced by a test and CLOSED; the web reads it; verified: ruff 0, unit tier 12,345 passed and 3 failed (one real, a T692 test that pinned the defaults, fixed and passing; the two ctrl-c tests of test_starbase_batch.py that pass alone, as on the base), web tests 2,865 run / 2,847 passed / 0 failed / 18 skipped, `npm run build` green; not verified: a browser render, Sordariomycetes / Dothideomycetes / Leotiomycetes, nine of the fourteen documented pairs, the Linux host; remainder and two decisions for the user: T718)
 
 **Feature:** BGC Annotate (Step 2) · resistance submodule · benchmark (the T282 pattern)
 
@@ -67,8 +67,22 @@ Measurements 2, 3, 5 and 6 need genome assemblies (the fungal positives, a Peziz
 
 ## Decided
 
-(empty until the user decides)
+The user asked on 2026-11-05 to run the card and to choose the calibration genomes (the orchestrator's panel, verified; every accession checked against NCBI Datasets and md5-checked, none substituted). Nothing else was decided by the user:
+
+* **The panel is proposed** (11 genomes; the PI owes the held-out list T441 and T619 share); under the economy limit of the day three were run (*A. nidulans* FGSC A4, *A. terreus* NIH2624, *A. fumigatus* A1163) and the rest waits (T718 item 1).
+* **The gate has a second condition the code cannot decide**: the error rate of measurement 1 must be approved to be stated in print. It is `null`, so the gate is closed; T718 item 2 asks the user (recommendation: do not approve).
+* **"Dominate" is read as a majority** of the pooled candidates (`DOMINANCE_SHARE` 0.5), a named constant; the four review families are 24 %, so no family-level suppression is built.
+* **Measurement 1 is two measurements**: the marker-match half over the 426 Ascomycota entries (no genome) and the whole criterion on the curated clusters mapped into the panel genomes (the headline): the second allele cannot be read from MIBiG's cluster proteins alone.
 
 ## Outcome
 
-(empty until the card is run)
+See `docs/benchmarks/resistance_calibration.md` (results, constants, gate, what waits) and `docs/bgc_annotate.md` §33.12.
+
+* **Built.** `bgc_annotate/resistance_calibration.py` (statistics of T688 reused; stages, recall, families and dominance, boundary grid, error statement, `gate_state`, `gate_problems`), `tests/benchmark/resistance_calibration.py` and `resistance_genomes.py` (`fetch`, `panel`, `m1` ... `m6`),
+  the six records and the panel in `resources/resistance/`, policies **1.40.0** (`P6.release_gate`; the loader refuses a weakened gate), `resistance_block.run_summary` writes `release_gate`, `TOOL_DEFAULTS["self_resistance"]["calibration"]`, `tests/test_resistance_calibration.py`, the web
+  (`resistanceGate` in `utils/annotationRecord.ts`, `surfaced` on the run view, three components, pins and tests), `docs/`, `README.md`, `CLAUDE.md`.
+* **Measured** (three Eurotiomycetes genomes, 88.4 Mb, antiSMASH alone): M1 no error rate can be stated (10 flagged in curated clusters, none curated; MIBiG curates 152 of 3,934 proteins); M2 strict recall 2 of 5 measurable vs FunARTS 2 of 13; M3 66 candidates, 0.75 a megabase, review families 24 % (no suppression);
+  M4 65 of 66 outside the core extent; M5 beta-tubulin BenA flagged (a flank gene); M6 same count, 5 of 20 genes shared (one genome). Constants kept: `min_outside_copies` 1, `count_fragmented_matches` False; BUSCO's 85 % filter not applied (it removes both documented positives).
+* **The gate is closed.** Measurements 1, 2, 3 are recorded; the approval of the error rate is `null`. Closed: the cluster's Resistance candidates, the step page's value and the overview column are not drawn; the genes' own cell and drawer rows are. A role never depends on it.
+* **Policies version 1.40.0** (T688 left 1.38.0; T716 may take 1.39.0 in parallel).
+* **Follow-up:** T718.

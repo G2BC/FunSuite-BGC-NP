@@ -1,0 +1,193 @@
+{
+ "format": "1",
+ "method": "funsuite-heuristic:resistance-calibration",
+ "measurement": "1",
+ "measured_on": "2026-11-05",
+ "script": "tests/benchmark/resistance_calibration.py",
+ "criterion": {
+  "decoy_set": "the active Ascomycota entries of MIBiG 5.0rc1 held by refhits (their proteins and curated gene-function categories)",
+  "errors_by_construction": ["Scaffold biosynthesis", "Tailoring", "Precursor biosynthesis"],
+  "error_rate": "flagged genes curated as one of those, over flagged genes (a FLOOR: only a small share of genes carries a curated function); and over the flagged genes that carry one",
+  "locus_found": "at least 60% of an entry's proteins have a copy in the assembly at >= 95 % identity and >= 90 % coverage of both",
+  "headline": "B (the whole criterion); A is the marker-match half, which needs no genome"
+ },
+ "source": "MIBiG 5.0rc1 entries of refhits (mibig.faa, mibig.refs.tsv); the panel genomes with role m1b",
+ "panel_sha256": "b3edcdb819fdc1f606bc16c1ec38dc374f938dc4867d4ee0ce7f3456ddd12b59",
+ "tools": {"pyhmmer": "0.12.3", "hmmer": "3.4", "diamond": "diamond version 2.2.8"},
+ "headline": {
+  "flagged": 10,
+  "errors": 0,
+  "curated_other": 0,
+  "curated_resistance": 0,
+  "uncurated": 10,
+  "curated": 0,
+  "error_rate_floor": {
+   "k": 0,
+   "n": 10,
+   "rate": 0.0,
+   "wilson95": [0.0, 0.2775]
+  },
+  "error_rate_among_curated": {
+   "k": 0,
+   "n": 0,
+   "rate": null,
+   "wilson95": [0.0, 1.0]
+  },
+  "uncurated_share": {
+   "k": 10,
+   "n": 10,
+   "rate": 1.0,
+   "wilson95": [0.7225, 1.0]
+  },
+  "source": "B: the whole criterion (marker match and a second allele outside every BGC) on curated clusters mapped into panel genomes"
+ },
+ "headline_by_rule_variant": {
+  "current": {"flagged": 10, "errors": 0},
+  "min_outside_copies_2": {"flagged": 1, "errors": 0},
+  "count_fragmented_matches": {"flagged": 13, "errors": 0},
+  "top_fraction_0.85": {"flagged": 2, "errors": 0}
+ },
+ "a_marker_match_half": {
+  "entries": 426,
+  "proteins": 3934,
+  "proteins_with_a_curated_function": 152,
+  "proteins_curated_as_biosynthetic": 128,
+  "datasets": {
+   "ascomycota_odb12.2": {"entries": 6, "proteins": 40, "marker_matches": 1, "seconds": 1.6},
+   "dothideomycetes_odb12.2": {"entries": 45, "proteins": 381, "marker_matches": 21, "seconds": 11.4},
+   "eurotiomycetes_odb12.2": {"entries": 222, "proteins": 2110, "marker_matches": 100, "seconds": 26.7},
+   "leotiomycetes_odb12.2": {"entries": 7, "proteins": 74, "marker_matches": 7, "seconds": 4.6},
+   "sordariomycetes_odb12.2": {"entries": 146, "proteins": 1329, "marker_matches": 79, "seconds": 34.5}
+  },
+  "fragmented_matches_left_out": 17,
+  "flagged": 191,
+  "errors": 5,
+  "curated_other": 0,
+  "curated_resistance": 0,
+  "uncurated": 186,
+  "curated": 5,
+  "error_rate_floor": {
+   "k": 5,
+   "n": 191,
+   "rate": 0.0262,
+   "wilson95": [0.0112, 0.0598]
+  },
+  "error_rate_among_curated": {
+   "k": 5,
+   "n": 5,
+   "rate": 1.0,
+   "wilson95": [0.5655, 1.0]
+  },
+  "uncurated_share": {
+   "k": 186,
+   "n": 191,
+   "rate": 0.9738,
+   "wilson95": [0.9402, 0.9888]
+  },
+  "curated_biosynthetic_proteins_that_are_marker_matches": 5,
+  "note": "every marker match inside a BGC is a candidate IF the assembly holds a second allele; this is the largest set the criterion could flag from these entries"
+ },
+ "b_whole_criterion": {
+  "entries_of_panel_species": 59,
+  "entries_found_in_the_assembly": 56,
+  "entries": [
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000013", "compounds": ["alternariol"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 2, "mapped": 2, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000022", "compounds": ["asperfuranone"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 11, "mapped": 10, "fraction": 0.909, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000037", "compounds": ["cichorine"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000057", "compounds": ["F9775A", "F9775B", "orsellinic acid"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 10, "mapped": 9, "fraction": 0.9, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000101", "compounds": ["emodin", "monodictyphenone", "shamixanthone"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 12, "mapped": 12, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000107", "compounds": ["naphthopyrone"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000152", "compounds": ["sterigmatocystin"], "organism": "Aspergillus nidulans", "proteins": 17, "mapped": 13, "fraction": 0.765, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000442", "compounds": ["terrequinone A"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000673", "compounds": ["pimara-8(14),15-diene"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 3, "mapped": 3, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000684", "compounds": ["asperthecin"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 7, "mapped": 7, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0000959", "compounds": ["aspyridone A", "aspyridone B"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 9, "mapped": 9, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001238", "compounds": ["biotin"], "organism": "Aspergillus nidulans", "proteins": 3, "mapped": 2, "fraction": 0.667, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001239", "compounds": ["biotin"], "organism": "Aspergillus nidulans", "proteins": 3, "mapped": 3, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001290", "compounds": ["emericellamide A", "emericellamide B"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001371", "compounds": ["echinocandin B"], "organism": "Aspergillus nidulans NRRL 8112", "proteins": 13, "mapped": 0, "fraction": 0.0, "locus_found": false},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001399", "compounds": ["fellutamide B"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 7, "mapped": 7, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001515", "compounds": ["aspercryptins"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 15, "mapped": 15, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001668", "compounds": ["microperfuranone"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 3, "mapped": 3, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001679", "compounds": ["N-Acetyltryptophan"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 3, "mapped": 3, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001699", "compounds": ["nidulanin A"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 4, "mapped": 4, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001722", "compounds": ["aspernidine A"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 6, "mapped": 6, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0001998", "compounds": ["aspernidgulene A1", "aspernidgulene A2", "aspernidgulene B1"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 4, "mapped": 3, "fraction": 0.75, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0002180", "compounds": ["(+)-asperlin", "(2Z,4Z,6E)-octa-2,4,6-trienoic acid"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 9, "mapped": 9, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000011425.1", "mibig_accession": "BGC0002276", "compounds": ["choline"], "organism": "Aspergillus nidulans FGSC A4", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0000045", "compounds": ["dehydrocurvularin"], "organism": "Aspergillus terreus", "proteins": 8, "mapped": 0, "fraction": 0.0, "locus_found": false},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0000088", "compounds": ["lovastatin"], "organism": "Aspergillus terreus", "proteins": 17, "mapped": 17, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0000160", "compounds": ["terreic acid"], "organism": "Aspergillus terreus NIH2624", "proteins": 9, "mapped": 9, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0000161", "compounds": ["isoterrein"], "organism": "Aspergillus terreus NIH2624", "proteins": 11, "mapped": 11, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0000292", "compounds": ["acetylaranotin"], "organism": "Aspergillus terreus NIH2624", "proteins": 10, "mapped": 10, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0000682", "compounds": ["terretonin"], "organism": "Aspergillus terreus NIH2624", "proteins": 10, "mapped": 10, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0001122", "compounds": ["dihydroisoflavipucine", "isoflavipucine"], "organism": "Aspergillus terreus NIH2624", "proteins": 16, "mapped": 16, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0001276", "compounds": ["6-methylsalicyclic acid"], "organism": "Aspergillus terreus", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0001400", "compounds": ["citreoviridin"], "organism": "Aspergillus terreus NIH2624", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0001475", "compounds": ["aspterric acid"], "organism": "Aspergillus terreus NIH2624", "proteins": 4, "mapped": 4, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0001517", "compounds": ["asperphenamate"], "organism": "Aspergillus terreus NIH2624", "proteins": 4, "mapped": 4, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002193", "compounds": ["phenguignardic acid"], "organism": "Aspergillus terreus NIH2624", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002198", "compounds": ["nanangelenin B", "terreazepine"], "organism": "Aspergillus terreus var. terreus", "proteins": 40, "mapped": 24, "fraction": 0.6, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002267", "compounds": ["azasperpyranone A", "azasperpyranone B", "azasperpyranone C"], "organism": "Aspergillus terreus NIH2624", "proteins": 16, "mapped": 16, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002271", "compounds": ["asterriquinone CT5"], "organism": "Aspergillus terreus NIH2624", "proteins": 4, "mapped": 4, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002272", "compounds": ["asterrelenin", "epi-aszonalenin A"], "organism": "Aspergillus terreus NIH2624", "proteins": 6, "mapped": 6, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002273", "compounds": ["butyrolactone III", "butyrolactone I"], "organism": "Aspergillus terreus NIH2624", "proteins": 19, "mapped": 19, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002274", "compounds": ["aspulvinone H", "aspulvinone B1"], "organism": "Aspergillus terreus NIH2624", "proteins": 1, "mapped": 1, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002348", "compounds": ["aspulvinone E"], "organism": "Aspergillus terreus NIH2624", "proteins": 6, "mapped": 5, "fraction": 0.833, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002592", "compounds": ["geodin"], "organism": "Aspergillus terreus NIH2624", "proteins": 12, "mapped": 12, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002734", "compounds": ["2,4-dihydroxy-5,6-dimethyl benzaldehyde"], "organism": "Aspergillus terreus NIH2624", "proteins": 7, "mapped": 7, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0002736", "compounds": ["preaspterpenacid I"], "organism": "Aspergillus terreus NIH2624", "proteins": 2, "mapped": 2, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCF_000149615.1", "mibig_accession": "BGC0003271", "compounds": ["HB-35018"], "organism": "Aspergillus terreus", "proteins": 8, "mapped": 0, "fraction": 0.0, "locus_found": false},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0000129", "compounds": ["pyripyropene A"], "organism": "Aspergillus fumigatus Af293", "proteins": 9, "mapped": 9, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0000355", "compounds": ["fumiquinazoline A", "fumiquinazoline C", "fumiquinazoline D"], "organism": "Aspergillus fumigatus Af293", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0000372", "compounds": ["hexadehydroastechrome", "terezine-D", "astechrome"], "organism": "Aspergillus fumigatus Af293", "proteins": 8, "mapped": 8, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0000686", "compounds": ["helvolic acid"], "organism": "Aspergillus fumigatus Af293", "proteins": 9, "mapped": 9, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0000811", "compounds": ["fumigaclavine C"], "organism": "Aspergillus fumigatus Af293", "proteins": 11, "mapped": 11, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0001037", "compounds": ["pseurotin", "azaspirene"], "organism": "Aspergillus fumigatus Af293", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0001067", "compounds": ["Fumagillin"], "organism": "Aspergillus fumigatus Af293", "proteins": 15, "mapped": 14, "fraction": 0.933, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0001118", "compounds": ["endocrocin"], "organism": "Aspergillus fumigatus Af293", "proteins": 9, "mapped": 9, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0001403", "compounds": ["trypacidin"], "organism": "Aspergillus fumigatus Af293", "proteins": 14, "mapped": 12, "fraction": 0.857, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0002173", "compounds": ["fumihopaside A", "compound 3", "21-β-H-hopane-3beta, 22-diol"], "organism": "Aspergillus fumigatus A1163", "proteins": 4, "mapped": 4, "fraction": 1.0, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0003307", "compounds": ["Gliotoxin"], "organism": "Aspergillus fumigatus Af293", "proteins": 12, "mapped": 10, "fraction": 0.833, "locus_found": true},
+   {"genome": "GCA_000150145.1", "mibig_accession": "BGC0003354", "compounds": ["fumionoceroid C"], "organism": "Aspergillus fumigatus A1163", "proteins": 5, "mapped": 5, "fraction": 1.0, "locus_found": true}
+  ],
+  "flagged": 10,
+  "errors": 0,
+  "curated_other": 0,
+  "curated_resistance": 0,
+  "uncurated": 10,
+  "curated": 0,
+  "error_rate_floor": {
+   "k": 0,
+   "n": 10,
+   "rate": 0.0,
+   "wilson95": [0.0, 0.2775]
+  },
+  "error_rate_among_curated": {
+   "k": 0,
+   "n": 0,
+   "rate": null,
+   "wilson95": [0.0, 1.0]
+  },
+  "uncurated_share": {
+   "k": 10,
+   "n": 10,
+   "rate": 1.0,
+   "wilson95": [0.7225, 1.0]
+  },
+  "flagged_genes": [
+   {"genome": "GCF_000011425.1", "locus_tag": "ANIA_03493", "mibig_accessions": ["BGC0001399"], "categories": [], "marker": "296182at147545", "marker_description": "Proteasome component", "product_label": "proteasome core particle subunit beta-6-like protein", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000011425.1", "locus_tag": "ANIA_03494", "mibig_accessions": ["BGC0001399"], "categories": [], "marker": "318336at147545", "marker_description": "Serine hydrolase", "product_label": "uncharacterized protein", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000011425.1", "locus_tag": "ANIA_07873", "mibig_accessions": ["BGC0001515"], "categories": [], "marker": "313511at147545", "marker_description": "Fatty acid synthase beta subunit", "product_label": "tetrafunctional fatty acid synthase subunit atnM", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000011425.1", "locus_tag": "ANIA_07874", "mibig_accessions": ["BGC0001515"], "categories": [], "marker": "305117at147545", "marker_description": "Thioesterase-like superfamily protein", "product_label": "protein atnL", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000011425.1", "locus_tag": "ANIA_07878", "mibig_accessions": ["BGC0001515"], "categories": [], "marker": "313824at147545", "marker_description": "Branched chain amino acid aminotransferase", "product_label": "uncharacterized protein", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000149615.1", "locus_tag": "ATEG_03562", "mibig_accessions": ["BGC0002348"], "categories": [], "marker": "316270at147545", "marker_description": "putative exo-beta-1,3-glucanase", "product_label": "uncharacterized protein", "genome_copy_count": 4, "outside_copy_count": 3},
+   {"genome": "GCF_000149615.1", "locus_tag": "ATEG_07332", "mibig_accessions": ["BGC0002198"], "categories": [], "marker": "313564at147545", "marker_description": "Phosphofructokinase", "product_label": "ATP-dependent 6-phosphofructokinase", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCF_000149615.1", "locus_tag": "ATEG_09965", "mibig_accessions": ["BGC0000088"], "categories": [], "marker": "100954at147545", "marker_description": "reductase", "product_label": "3-hydroxy-3-methylglutaryl-coenzyme A reductase", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCA_000150145.1", "locus_tag": "AFUB_075750", "mibig_accessions": ["BGC0003307"], "categories": [], "marker": "320901at147545", "marker_description": "Large ribosomal subunit protein uL2", "product_label": "gliotoxin biosynthesis protein GliK", "genome_copy_count": 2, "outside_copy_count": 1},
+   {"genome": "GCA_000150145.1", "locus_tag": "AFUB_086070", "mibig_accessions": ["BGC0001067"], "categories": [], "marker": "273613at147545", "marker_description": "acyl-CoA synthetase", "product_label": "acetate-CoA ligase, putative", "genome_copy_count": 2, "outside_copy_count": 1}
+  ]
+ },
+ "mibig_function_categories_of_ascomycota": {"Tailoring": 78, "Scaffold biosynthesis": 38, "Regulation": 12, "Precursor biosynthesis": 12, "Transport": 10, "Activation / processing": 2},
+ "statement": "Of 10 genes the two-allele criterion flagged in curated fungal BGCs, 0 (0.0 %; 95 % interval 0.0-27.8 %) are curated by MIBiG as scaffold biosynthesis, tailoring or precursor biosynthesis genes, which is an error by construction, and 10 have no curated function, so MIBiG cannot say whether they are errors and the rate is a floor. None of the flagged genes carries a curated function. Of the 191 genes of 426 Ascomycota MIBiG entries that match a conserved single-copy marker, 5 carry a curated function and 5 of those are biosynthesis genes."
+}

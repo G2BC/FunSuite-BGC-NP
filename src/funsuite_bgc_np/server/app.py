@@ -42,6 +42,7 @@ from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
 from ..defaults import available_cpus
+from ..host_context import DEFAULT_HOST_CONTEXT, check_host_context
 from ..licensed_tools import installation_summary
 from ..pipeline_steps import ANALYSIS_STEPS, BGC_ANNOTATE, BGC_MINING, CHEMICAL_STRUCTURE, GENE_PREDICTION, step_title
 from ..setup_envs import env_variables_warning
@@ -1180,6 +1181,16 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(f"deeptmhmm2 must be true or false, not {deeptmhmm2!r}", status=400)
             return
 
+        # The host context (T677 D2, board decision 79): a JSON string, `unknown` unless sent: plant | animal | both | unknown. It is where the host of
+        # the organism lives, never inferred; an annotator whose positive class needs a declared host reads it (`funsuite bgc-annotate --host-context`).
+        # Anything else (a boolean, a number, another spelling) is refused, never coerced. The web job always runs BGC Annotate, so it always applies.
+        host_context = data.get("host_context", DEFAULT_HOST_CONTEXT)
+        try:
+            host_context = check_host_context(host_context)
+        except ValueError as err:
+            self.send_error_json(str(err), status=400)
+            return
+
         # Opt-in Step 0 (T553, board decision 65, T542 D2): the launcher's box, an explicit JSON boolean, off unless sent. Ticked, the job runs
         # `funsuite gene-prediction` before BGC Mining on this staged genome (one small sequence; its guard fails the job with its messages). The
         # strategy must be one that can run (none sent is the decided default `combined`, T559; one that cannot run is refused with the reason, never replaced by a
@@ -1214,6 +1225,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             eggnog_sensitive=eggnog_sensitive,
             gene_prediction=gene_prediction,
             deeptmhmm2=deeptmhmm2,
+            host_context=host_context,
             job_manager=self.job_manager,
         )
         if cpus < requested_cpus:

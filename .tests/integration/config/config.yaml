@@ -47,6 +47,11 @@ tools:
     - "p450"
     - "ec_predictor_hitec"
     - "contp"
+    - "phibase"
+    - "virulence_families"
+    - "effector_predict"
+    - "funvfpred"
+    - "self_resistance"
     - "curated_match"
   chemical_structure:
     - "chemical_structure"

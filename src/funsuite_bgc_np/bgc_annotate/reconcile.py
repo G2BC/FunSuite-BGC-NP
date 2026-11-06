@@ -92,9 +92,11 @@ from ..consolidation.models import (
     CaptainProximity,
     GeneAnnotation,
     SecretionClass,
+    SecretionReason,
 )
 from ..defaults import TOOL_DEFAULTS
 from ..ec_nomenclature import Nomenclature
+from ..host_context import DEFAULT_HOST_CONTEXT
 from .. import taxon_relation as taxrel
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
 from ..go_ontology import TAGS as GO_TAGS
@@ -106,6 +108,8 @@ from . import naming
 from . import product_names as pn
 from . import tcdb_transport as tcdb_tr
 from . import reference_class as refclass
+from . import resistance_block as rb
+from . import virulence_axis as vax
 from .gpi_proxy import GPI_PROXY_METHOD, GpiCalibration, calibration_bytes, parse_calibration, proxy_usability
 from .mibig_entry_similarity import choose_analogue as choose_mibig_analogue
 from .curated_match import ANNOTATOR as CURATED_MATCH_ANNOTATOR
@@ -398,6 +402,10 @@ class Resources:
     #: (``resources/refhits/reference_name_to_class.tsv``): P1's two ways to name a class from a characterized reference (card T534).
     ec_defining: tuple[refclass.DefiningPrefix, ...] = ()
     reference_names: refclass.NameTable = field(default_factory=refclass.empty_table)
+    #: P19, the virulence axis (card T686, decision 79): the rule as data, the release gate of T688 and the classifier constants it will write.
+    virulence: vax.VirulenceRule | None = None
+    #: P6's resistance-candidate block (card T694, decisions 79 and 80): the rule as data and the guarantee that no row of the resistance track can give a role, checked at load.
+    resistance: rb.ResistanceRule | None = None
 
     #: How the run's input words a starfish YR call (T634): ``candidate captain`` for a whole genome, ``captain`` for a Starship sequence
     #: (:meth:`for_input`); the one place the reconciliation's sentences take that word from (``captain_words.captain_words`` decides which).
@@ -550,7 +558,7 @@ def parse_resources(
     _require(isinstance(policies, Mapping) and isinstance(policies.get("policies"), Mapping), f"{POLICIES_FILE}: no policies")
     _require(tuple(policies.get("levels") or ()) == vocab.levels, f"{POLICIES_FILE}: levels must be the vocabulary's")
     named = set(policies["policies"])
-    _require(named == {f"P{n}" for n in range(1, 19)}, f"{POLICIES_FILE}: every policy P1-P18 is data, once ({sorted(named)})")
+    _require(named == {f"P{n}" for n in range(1, 20)}, f"{POLICIES_FILE}: every policy P1-P19 is data, once ({sorted(named)})")
     for name, entry in policies["policies"].items():
         _require(isinstance(entry, Mapping) and bool(entry.get("rule")), f"{POLICIES_FILE}: {name} states its rule")
     _require(policies.get("role_giving_max_level") in vocab.levels, f"{POLICIES_FILE}: role_giving_max_level")
@@ -851,6 +859,34 @@ def parse_resources(
     except ec_con.EcConsensusError as exc:
         raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
     try:
+        virulence = vax.parse_rule(
+            policies["policies"]["P19"],
+            feature_types=vocab.feature_types,
+            annotators=vocab.annotators,
+            secretion_gate=(policies.get("virulence") or {}).get("secretion_gate") or {},  # T681's gate rule, in the same file: P19 applies it and types none of it twice
+        )
+    except vax.VirulenceRuleError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
+    try:
+        resistance = rb.parse_rule(
+            policies["policies"]["P6"],
+            feature_types=vocab.feature_types,
+            annotators=vocab.annotators,
+            roles=vocab.roles,
+            never_informs_level=(policies.get("never_informs_level") or {}).get("feature_types") or (),
+            caps=policies.get("caps") or (),
+            class_feature_types=_class_feature_types(classes),
+            reference_feature_type=policies["policies"]["P1"]["feature_type"],
+        )
+    except rb.ResistanceRuleError as exc:
+        raise ReconciliationResourceError(f"{POLICIES_FILE}: {exc}") from exc
+    # decision 80 (T694): antiSMASH's generic rows for a Resfams hit count at E5 like the bacterial_amr_model_hit row; an edit that takes the cap away fails here, loudly
+    for probe in _RESFAMS_GENERIC_ROWS:
+        _require(
+            _apply_caps("E3", probe, _CapsOnly(policies))[0] == "E5",
+            f"{POLICIES_FILE}: caps no longer hold antiSMASH's generic row of a Resfams hit ({probe.feature_type} {probe.feature_id}) at E5 (decision 80, T694)",
+        )
+    try:
         product_policy = pn.parse_policy(policies["policies"]["P18"], vocab, TOOL_DEFAULTS["bgc_annotate"])
         product_rules = pn.parse_rules(product_name_files)
         product_rules.check_classes((entry.id for entry in classes), product_policy.scaffold_classes)
@@ -888,6 +924,17 @@ def parse_resources(
     _require(
         any(source.get("not_assessed_feature_type") for source in policies["tm_count_sources"]),
         f"{POLICIES_FILE}: no TM source names a not_assessed_feature_type (T501)",
+    )
+    # T681: TargetP 2.0 as a second opinion: its tool, the rows of its signal-peptide call, the one class and the one reason it adds
+    targetp = secretion.get("targetp")
+    _require(isinstance(targetp, Mapping), f"{POLICIES_FILE}: secretion has no targetp section (T681)")
+    _require(
+        targetp["signal_peptide"]["feature_type"] in vocab.feature_types,
+        f"{POLICIES_FILE}: secretion targetp names {targetp['signal_peptide']['feature_type']}, which is no feature type",
+    )
+    _require(
+        targetp["only_class"] in get_args(SecretionClass) and targetp["disagreement_reason"] in get_args(SecretionReason),
+        f"{POLICIES_FILE}: secretion targetp names a class or a reason the model does not know",
     )
     _require(
         list(secretion.get("classes") or ()) == list(get_args(SecretionClass)),
@@ -941,6 +988,8 @@ def parse_resources(
         tc_calls=tcdb_tr.load_rules() if tc_calls_text is None else tcdb_tr.parse_rules(tc_calls_text),
         ec_defining=ec_defining,
         reference_names=reference_names,
+        virulence=virulence,
+        resistance=resistance,
     )
 
 
@@ -1091,6 +1140,59 @@ def _qualifier_matches(row: Row, wanted: Mapping[str, Sequence[Any]] | None) -> 
     return all(row.qualifiers.get(key) in tuple(values) for key, values in (wanted or {}).items())
 
 
+def _apply_caps(level: str, row: Row, res: Resources) -> tuple[str, list[str]]:
+    """``level`` held to the policies' ``caps`` that match ``row`` (P2, P3, P11, P15 ...), and the policies that held it. The one place the caps are applied: a level (of a gene's row, T279; of
+    a row of the virulence axis, T686) never rises above what they say."""
+    capped: list[str] = []
+    for cap in res.policies.get("caps") or ():
+        if cap.get("evidence_class") and row.evidence_class != cap["evidence_class"]:
+            continue
+        if cap.get("feature_type") and row.feature_type != cap["feature_type"]:
+            continue
+        if cap.get("feature_id_prefixes") and not row.feature_id.startswith(tuple(cap["feature_id_prefixes"])):
+            continue
+        if cap.get("feature_ids") and row.feature_id not in set(cap["feature_ids"]):  # T694: an exact id (antiSMASH's gene kind `resistance`), not a prefix
+            continue
+        if not _qualifier_matches(row, cap.get("qualifier")):
+            continue
+        if _rank(cap["max"]) > _rank(level):
+            level = cap["max"]
+            capped.append(str(cap["policy"]))
+    return level, capped
+
+
+@dataclass(frozen=True)
+class _CapsOnly:
+    """The one thing :func:`_apply_caps` reads of the resources, for a check made while the resources are still being loaded."""
+
+    policies: Mapping[str, Any]
+
+
+#: antiSMASH's generic rows for a Resfams hit as ``antismash_harvest`` writes them (T690): the gene function of the ``resist`` tool and the gene kind ``resistance``. Decision 80 (T694) holds both
+#: at E5 like the ``bacterial_amr_model_hit`` row; :func:`parse_resources` probes the caps with these two rows.
+_RESFAMS_GENERIC_ROWS: tuple[Row, ...] = (
+    Row(
+        evidence_id="probe-gene-function", annotator="antismash_harvest", tool="antiSMASH", feature_type="antismash_gene_function", feature_id="resistance", feature_label=None,
+        evidence_class="imported_tool_output", level_hint="E4", qualifiers={"genefunctions_tool": "resist", "function": "resistance"},
+    ),
+    Row(
+        evidence_id="probe-gene-kind", annotator="antismash_harvest", tool="antiSMASH", feature_type="antismash_gene_kind", feature_id="resistance", feature_label=None,
+        evidence_class="imported_tool_output", level_hint="E4",
+    ),
+)
+
+
+def _class_feature_types(classes: Iterable[ProteinClass]) -> frozenset[str]:
+    """Every evidence feature type a class of the class map names through a ``feature`` identifier (P6 asks that none of the resistance track's is among them)."""
+    found: set[str] = set()
+    for entry in classes:
+        for matcher in (entry.any, *entry.all, *([entry.none] if entry.none is not None else [])):
+            found.update(match.type for match in matcher.features)
+        if entry.subclass_from:
+            found.add(entry.subclass_from)
+    return frozenset(found)
+
+
 def row_level(row: Row, res: Resources, values: Mapping[str, Any]) -> tuple[str, list[str]]:
     """The level a row counts for before the gene-level confirmations (E1, E2), and the policies that capped it.
 
@@ -1102,19 +1204,7 @@ def row_level(row: Row, res: Resources, values: Mapping[str, Any]) -> tuple[str,
     if row.feature_type == p1["feature_type"]:
         # §5: a reference that misses E1 is E3 at the E3 identity, E4 below it (the same threshold T270 hints with)
         level = "E3" if (row.identity or 0.0) >= float(values[p1["e3_min_identity"]]) else "E4"
-    capped: list[str] = []
-    for cap in res.policies.get("caps") or ():
-        if cap.get("evidence_class") and row.evidence_class != cap["evidence_class"]:
-            continue
-        if cap.get("feature_type") and row.feature_type != cap["feature_type"]:
-            continue
-        if cap.get("feature_id_prefixes") and not row.feature_id.startswith(tuple(cap["feature_id_prefixes"])):
-            continue
-        if not _qualifier_matches(row, cap.get("qualifier")):
-            continue
-        if _rank(cap["max"]) > _rank(level):
-            level = cap["max"]
-            capped.append(str(cap["policy"]))
+    level, capped = _apply_caps(level, row, res)
     floor = values.get("reconcile_merops_min_unit_coverage")
     if (
         floor is not None
@@ -2985,11 +3075,31 @@ def _secretion(
     no other TM source answered, or no TM source ran; the source is the protein's own, as for ``tm_count``, T501) and has no reason
     against is ``topology_not_assessed``. A protein with no SignalP signal peptide is
     ``deeploc_extracellular_only`` when DeepLoc called Extracellular (definition B, reported and never merged), else
-    ``not_secreted``; with SignalP not run, the class is ``None``."""
+    ``not_secreted``; with SignalP not run, the class is ``None``.
+
+    **TargetP 2.0 as a second opinion (T681, decision 79).** When the user chose TargetP and it ran, it is read beside SignalP and never in its place:
+    a protein with no SignalP signal peptide that TargetP calls ``SP`` is ``targetp_only`` (the reason ``targetp_disagrees_with_signalp``, the TargetP
+    row as its evidence; no transmembrane, ER-retention or GPI check is made of a signal peptide SignalP did not find, so it is never ``classical``), and a protein
+    with a SignalP signal peptide that TargetP does not call ``SP`` (``mTP`` or ``noTP``) keeps the class the SignalP rules give it and carries the same reason.
+    TargetP not run (not chosen, or SignalP not run): nothing here changes, and every class and reason is what it was before the card."""
     policy = res.policies["secretion"]
     sp_cfg = policy["signal_peptide"]
     if (LOCALIZATION_ANNOTATOR, sp_cfg["tool"]) not in tool_runs_done:
         return SecretionCall()
+    targetp = policy["targetp"]
+    targetp_ran = (LOCALIZATION_ANNOTATOR, targetp["tool"]) in tool_runs_done
+    targetp_signal_peptides = (
+        [
+            row
+            for row in rows
+            if row.feature_type == targetp["signal_peptide"]["feature_type"]
+            and row.tool == targetp["tool"]
+            and row.feature_id in set(targetp["signal_peptide"]["feature_ids"])
+        ]
+        if targetp_ran
+        else []
+    )
+    disagreement = [targetp["disagreement_reason"]] if targetp_ran and not targetp_signal_peptides else []
     deeploc = policy["deeploc"]
     loc_rule = res.policies["localization"]
     deeploc_ran = (LOCALIZATION_ANNOTATOR, deeploc["tool"]) in tool_runs_done
@@ -3007,6 +3117,8 @@ def _secretion(
         if row.feature_type == sp_cfg["feature_type"] and row.tool == sp_cfg["tool"] and row.feature_id in set(sp_cfg["feature_ids"])
     ]
     if not signal_peptides:
+        if targetp_signal_peptides:
+            return SecretionCall(targetp["only_class"], [targetp["disagreement_reason"]], None, None, targetp_signal_peptides)
         return SecretionCall("deeploc_extracellular_only" if extracellular else "not_secreted", [], None, None, extracellular)
     signal_end = max(row.q_end or 0 for row in signal_peptides)
     evidence: list[Row] = list(signal_peptides)
@@ -3054,7 +3166,7 @@ def _secretion(
         reasons.append("gpi_anchor_proxy")
         evidence.extend(lipid_rows)
     if reasons:
-        return SecretionCall("sp_retained", reasons, reading, usability, evidence)
+        return SecretionCall("sp_retained", [*reasons, *disagreement], reading, usability, evidence)
 
     unassessed: list[str] = []
     if topology_checks:
@@ -3068,9 +3180,11 @@ def _secretion(
         unassessed.append("gpi_proxy_not_used")
         evidence.extend(lipid_rows)
     if not unassessed:
-        return SecretionCall("classical", [], reading, usability, evidence)
+        return SecretionCall("classical", disagreement, reading, usability, evidence)
     topology = {"no_tm_source_run", "deeptmhmm2_no_full_length_topology"} & set(unassessed)
-    return SecretionCall("topology_not_assessed" if topology else "gpi_not_assessed", unassessed, reading, usability, evidence)
+    return SecretionCall(
+        "topology_not_assessed" if topology else "gpi_not_assessed", [*unassessed, *disagreement], reading, usability, evidence
+    )
 
 
 def _abc_order(rows: Sequence[Row], p7: Mapping[str, Any]) -> tuple[str | None, list[Row]]:
@@ -3275,6 +3389,7 @@ def reconcile(
     funbgcs_below_floor: Mapping[str, int] | None = None,
     funbgcs_derived: bool = False,
     step_0: bool = False,
+    host_context: str = DEFAULT_HOST_CONTEXT,
 ) -> ReconcileResult:
     """Every gene's and every BGC's summary (spec §2.2, §5, §6) from the rows of the annotators that are done.
 
@@ -3286,6 +3401,8 @@ def reconcile(
     count for the FunBGCs entries (``None``: none left out), and ``funbgcs_derived`` says ``reference_homology`` derived the FunBGCs rows in this run (the third source of the analogue ran).
     ``step_0`` (T634, board decision 74) says the run's input was Step 0's output, a Starship sequence: the class label and the sentences then call a starfish YR call a ``captain`` and
     not a ``candidate captain`` (:meth:`Resources.for_input`; only words change, never a role, level or the reconciliation version).
+    ``host_context`` (T677 D2, T686) is the run's declared host (``plant`` | ``animal`` | ``both`` | ``unknown``): the virulence axis (policy P19) copies it onto each gene's block as ``host_track``
+    and reads it for the plant-only ``effector_candidate`` and for T688's release gate; it changes no role, class or level.
     Raises nothing for a gene: a gene with no row is E5/unknown."""
     res = (res or load_resources()).for_input(step_0)
     values = thresholds()
@@ -3341,6 +3458,16 @@ def reconcile(
         if (call := call_of(tag)) is not None and (call.core_rows or call.biosynthetic)
     }
     kos = res.kos
+    axis_rule = res.virulence  # P19 (T686): the virulence axis, a property beside the role that this function never lets touch role, class, reaction class, EC or level
+    axis_decisions: dict[str, vax.AxisDecision] = {}
+    # P6 (T694): the resistance track's rows are recorded beside the role in the gene's and the BGC's blocks; nothing below lets them touch a role, class, reaction class, EC or level
+    resistance_rule = res.resistance
+    resistance_state = rb.run_state(resistance_rule, tool_runs) if resistance_rule is not None else None
+    resistance_facts: dict[str, rb.GeneFacts] = {}
+
+    def axis_cap(row: Any, level: str) -> str:
+        return _apply_caps(level, row, res)[0]
+
     gene_summaries: list[GeneAnnotation] = []
     role_of: dict[str, str] = {}
     level_of: dict[str, str] = {}
@@ -3482,6 +3609,26 @@ def reconcile(
         evidence_ids = set(call.evidence_ids)
         for flag in flag_list:
             evidence_ids.update(flag.evidence_ids)
+        axis = (
+            vax.assess_gene(
+                axis_rule,
+                call.rows,
+                locus_tag=gene.locus_tag,
+                host=host_context,
+                secretion_class=call.secretion_class,
+                tools_done=tools_done,
+                cap=axis_cap,
+            )
+            if axis_rule is not None
+            else None
+        )
+        if axis is not None:
+            axis_decisions[gene.locus_tag] = axis
+        resistance_block = None
+        if resistance_rule is not None:
+            facts = rb.gene_facts(resistance_rule, call.rows, gene.locus_tag)
+            resistance_facts[gene.locus_tag] = facts
+            resistance_block = rb.gene_block(resistance_rule, facts, locus_tag=gene.locus_tag, in_bgc=bool(gene.bgc_ids), state=resistance_state)
         summary = GeneAnnotation(
             locus_tag=gene.locus_tag,
             protein_id=gene.protein_id,
@@ -3511,7 +3658,11 @@ def reconcile(
             conflicts=sorted(call.conflicts, key=lambda c: (int(c.policy[1:]), c.evidence_ids, c.note)),
             evidence_ids=sorted(evidence_ids),
             tools_run=tools_run,
-            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words),
+            virulence=axis.block if axis is not None else None,
+            self_resistance=resistance_block,  # T694 (P6): a property beside the role; the summary text below is the function's, unchanged
+            # T686: the conjunction of T685 (a cargo row and a virulence claim) is the one sentence the axis adds to the gene's summary; every other gene's summary is what it was
+            summary=_summary_text(call, gene, role, flag_list, call.conflicts, tools_run, p4_words)
+            + (f" {axis.starship_sentence}" if axis is not None and axis.starship_sentence else ""),
             method=ANNOTATION_RECONCILE_METHOD,
             **decision.fields(),
         )
@@ -3616,13 +3767,28 @@ def reconcile(
                 mibig_analogue=analogue,
                 curated_match_lookup=curated_lookup,
                 curated_match=curated_match,
+                starship_cargo=vax.bgc_cargo(context.values()),  # T686: T685's position of the BGC in its Starship element, copied; it changes no class, tier, detector or role
+                # T694 (P6): the BGC's resistance-candidate block, copied from the rows of the resistance track; it changes no class, tier, detector, role or level
+                resistance_candidates=rb.bgc_block(resistance_rule, bgc.bgc_id, tags, resistance_facts, resistance_state) if resistance_rule is not None else None,
                 method=ANNOTATION_RECONCILE_METHOD,
             )
         )
 
     summary = _run_summary(
-        gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions
+        gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions, tool_runs_done
     )
+    if axis_rule is not None:
+        summary["virulence"] = vax.run_summary(axis_rule, gene_summaries, bgc_summaries, axis_decisions, tool_runs, host_context)
+    if resistance_rule is not None:
+        summary["resistance"] = rb.run_summary(
+            resistance_rule,
+            resistance_state,
+            tool_runs,
+            gene_summaries,
+            bgc_summaries,
+            (res.policies.get("never_informs_level") or {}).get("feature_types") or (),
+            res.policies.get("caps") or (),
+        )
     keys = {gene.seq_key for gene in genes if gene.seq_key is not None}
     with_evidence = {by_tag[s.locus_tag].seq_key for s in gene_summaries if s.evidence_ids}
     return ReconcileResult(gene_summaries, bgc_summaries, version, summary, len(keys), len(with_evidence - {None}))
@@ -3675,12 +3841,18 @@ def _cazy_summary(res: Resources, calls: Sequence[tuple[GeneInput, ProteinCall |
 
 
 def _secretion_summary(
-    res: Resources, values: Mapping[str, Any], genes: Sequence[GeneAnnotation], calls: Sequence[tuple[GeneInput, ProteinCall | None]]
+    res: Resources,
+    values: Mapping[str, Any],
+    genes: Sequence[GeneAnnotation],
+    calls: Sequence[tuple[GeneInput, ProteinCall | None]],
+    tool_runs_done: frozenset[tuple[str, str]] = frozenset(),
 ) -> dict[str, Any]:
     """``metadata.reconciliation.secretion`` (T481): how the classical-secretion class was decided and what it found: its method and
     hint, the GPI proxy's calibration and whether it was usable (one sentence for each distinct case among the genes), the
     genes per class, per reason and per proxy reading, and the genes whose DeepLoc call rests on under
-    ``localization_partial_min_fraction`` of the sequence or on a Plastid call only."""
+    ``localization_partial_min_fraction`` of the sequence or on a Plastid call only. ``targetp`` (T681) is the recall penalty made visible: whether TargetP 2.0 ran,
+    and how many genes it disagreed with SignalP 6 on, in each direction (a gene with a SignalP signal peptide TargetP does not call ``SP``; a gene TargetP
+    calls ``SP`` that SignalP does not), and how many it agreed on."""
     policy = res.policies["secretion"]
     loc_rule = res.policies["localization"]
     classes = {name: sum(1 for gene in genes if gene.secretion_class == name) for name in policy["classes"]}
@@ -3702,6 +3874,7 @@ def _secretion_summary(
         "genes_by_class": classes,
         "genes_without_class": sum(1 for gene in genes if gene.secretion_class is None),
         "genes_by_reason": dict(sorted(reasons.items())),
+        "targetp": _targetp_secretion_summary(policy, genes, tool_runs_done),
         "gpi_proxy": {
             "method": GPI_PROXY_METHOD,
             "rule": "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type 'Lipid anchor'",
@@ -3736,6 +3909,46 @@ def _secretion_summary(
             "partial_sequence_genes": sum(1 for gene in genes if gene.localization_partial_sequence),
             "plastid_only_genes": sum(1 for _gene, call in calls if call is not None and call.plastid_only),
         },
+    }
+
+
+def _targetp_secretion_summary(
+    policy: Mapping[str, Any], genes: Sequence[GeneAnnotation], tool_runs_done: frozenset[tuple[str, str]]
+) -> dict[str, Any]:
+    """``metadata.reconciliation.secretion.targetp`` (T681): whether TargetP 2.0 ran in this step run, and, over the genes that have a secretion class,
+    how many it agreed with SignalP 6 on (both call a signal peptide, or neither) and how many it disagreed on, by direction. A gene's disagreement is the
+    reason ``targetp_disagrees_with_signalp`` of its ``secretion_reasons``. With TargetP not run every count is ``None``: not assessed, never zero."""
+    cfg = policy["targetp"]
+    ran = (LOCALIZATION_ANNOTATOR, cfg["tool"]) in tool_runs_done
+    reason, only = cfg["disagreement_reason"], cfg["only_class"]
+    base: dict[str, Any] = {
+        "tool": cfg["tool"],
+        "ran": ran,
+        "reason": reason,
+        "class": only,
+        "rule": (
+            "TargetP 2.0 is a second opinion beside SignalP 6: a gene SignalP finds no signal peptide for that TargetP calls SP is targetp_only; "
+            "a gene SignalP gives a signal peptide that TargetP does not call SP keeps its class and carries the reason (docs/bgc_annotate.md §14.12)"
+        ),
+    }
+    if not ran:
+        return {**base, "genes_compared": None, "agree_signal_peptide": None, "agree_none": None, "signalp_only": None, "targetp_only": None, "genes_in_disagreement": None}
+    compared = [gene for gene in genes if gene.secretion_class is not None]
+    targetp_only = [gene for gene in compared if gene.secretion_class == only]
+    signalp_only = [gene for gene in compared if gene.secretion_class != only and reason in gene.secretion_reasons]
+    signal_peptide_classes = {name for name in policy["classes"] if name not in (only, "deeploc_extracellular_only", "not_secreted")}
+    agree_sp = [gene for gene in compared if gene.secretion_class in signal_peptide_classes and reason not in gene.secretion_reasons]
+    agree_none = [gene for gene in compared if gene.secretion_class in ("deeploc_extracellular_only", "not_secreted")]
+    return {
+        **base,
+        "genes_compared": len(compared),
+        "agree_signal_peptide": len(agree_sp),
+        "agree_none": len(agree_none),
+        "signalp_only": len(signalp_only),
+        "targetp_only": len(targetp_only),
+        "genes_in_disagreement": len(signalp_only) + len(targetp_only),
+        "signalp_only_locus_tags": sorted(gene.locus_tag for gene in signalp_only),
+        "targetp_only_locus_tags": sorted(gene.locus_tag for gene in targetp_only),
     }
 
 
@@ -4056,6 +4269,7 @@ def _run_summary(
     calls: Sequence[tuple[GeneInput, ProteinCall | None]] = (),
     tools_done: frozenset[str] = frozenset(),
     decisions: Mapping[str, naming.ProductDecision] | None = None,
+    tool_runs_done: frozenset[tuple[str, str]] = frozenset(),
 ) -> dict[str, Any]:
     """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, P4's KO
     list (its size, maps and KEGG release, card T346; said plainly when it is empty), P7's ABC domain order table
@@ -4119,7 +4333,7 @@ def _run_summary(
             ),
         },
         "cazy_consensus": _cazy_summary(res, calls),
-        "secretion": _secretion_summary(res, values, genes, calls),
+        "secretion": _secretion_summary(res, values, genes, calls, tool_runs_done),
         "ko_evidence": _ko_summary(res, values, genes, calls),
         "ec_consensus": _ec_summary(res, values, calls, tools_done),
         "reference_class": _reference_class_summary(res, calls),

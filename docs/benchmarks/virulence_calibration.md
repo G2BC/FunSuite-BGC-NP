@@ -1,0 +1,324 @@
+# Virulence calibration: the five measurements, the two evaluation sets and the release gate (T688)
+
+**Status.** Measurements 1, 1b and 2 were run on 2026-11-05 and are recorded (1b is T716, §2b: the same strata against realistic negatives; it earned no floor on either track at the stated rate, and **since the user's answer of 2026-11-05 (T719 option B, board decision 82) it decides the plant track as well as the animal one**, so a PHI-base homologue is E4 and a `candidate` on both; 1b was run again on 2026-11-06 to record that, `m1` again with every number identical). The harness for measurements 3, 4 and 5 is built and tested on small tables; their records do not exist (3 waits for T683's
+annotator, 4 and 5 for the 3 to 6 genomes of the calibration budget, which the user has not yet approved). Board decision 79, T677 D3 = B. Specification: `docs/bgc_annotate.md` §32.14.
+Maintainer script: `tests/benchmark/virulence_calibration.py` (pattern of T282 and T538). Tests: `tests/test_virulence_calibration.py`.
+
+**Records** (package resources, quoted here so that a record edited or re-run without this report fails a test):
+
+| measurement | record | sha256 |
+|---|---|---|
+| 1, PHI-base transfer floors | `resources/virulence/phibase_transfer_calibration.json` | `ccab62a7f3750e5f86b87bb8860064c09487dc3e4c04e88f4c606a2fc62248b3` |
+| 1b, the same strata against realistic negatives (T716; run again 2026-11-06 with `decides` animal and plant, T719) | `resources/virulence/phibase_realistic_calibration.json` | `21cbe081b22e9c4c95d4d23b2d64a3d34c6a53959b7f0a7484fdbf903bb3588e` |
+| 2, EffectorP 3.0 on held-out proteins | `resources/virulence/effectorp_calibration.json` | `82ea05677ff1dc7d666964726774f318ea3f72c6acabf4afc7c0c0dad0e3be3c` |
+| 3, FunVFPred on *A. fumigatus* | not run | |
+| 4, the secretome recall penalty | not run | |
+| 5, the false-positive load | not run | |
+
+## 0. What this changes
+
+| constant | before | now |
+|---|---|---|
+| `TOOL_DEFAULTS["bgc_annotate"]["phibase"]` | five flat floors, T270's, provisional | `floors[track][class][relation] = {e2, e3}` (identity, coverage, bit score or `None`), measured |
+| `policies.P19.release_gate.measurements` | empty | measurements 1 and 2 (date, source, sha256 of the record) |
+| `policies.P19.classifier_calibration.effector_prediction.plant` | `null` | `{level: E4, min_score: null, measured: 2026-11-05}`: the measurement confirmed the cap |
+| policies version | 1.37.0 | 1.38.0; 1.39.0 (T716); 1.41.0 (T719 option B, with 1.40.0 of T696) |
+| `policies.P19.release_gate.judgement_calls` (T716) | the targets, the prior term, the realistic rate and the undeclared host were constants of the code or unrecorded | data with a reason each, read by `virulence_calibration.judgement_calls()` |
+| `policies.P19.release_gate.measurements` (T716) | 1 and 2 | 1, 1b and 2; 1 re-run only to record `prior_term_tracks` (every number unchanged) |
+| `policies.P19.release_gate.judgement_calls.realistic_evaluation.decides` (T719, the user, 2026-11-05) | `[animal]` | `[animal, plant]`: `TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]` equals `adopted_floors_table`; the six plant homologue strata have no floor |
+
+In a run: under `--host-context plant` a gene with a `phi_hit` at E2-E3 (or a `virulence_family` at E1-E3) is **`supported`** where it was a `candidate` that said it waited for measurements 1 and 2; under `animal`, `both`
+and `unknown` it stays a `candidate` that names measurement 3 (FunVFPred). `phi_hit` levels move with the floors: animal-host rows and tested negatives are E4, a same-genus strong phenotype is E3 and no longer E2, a
+copy of the query (identity >= 0.95) with a strong phenotype is E2. No gene's role, level, class or EC changes. Checked live on the planted PHI-base tree of T679 and T686 (13 proteins, real DIAMOND 2.2.8 against
+PHI-base 4.19, 3 CPUs, 2 s a run; the tree's code is the previous commit and this branch, the same inputs):
+
+| host context | previous commit | this branch |
+|---|---|---|
+| plant | candidate E3 x6, none x6, tested negative x1 | **supported E2 x2, supported E3 x4**, none x6, tested negative x1 |
+| unknown | candidate E2 x3, E3 x6, E4 x1; none x3 | candidate E2 x2, E3 x4, E4 x4; none x3 |
+| animal | (not run) | candidate E4 x8; none x4; tested negative x1 |
+| both | (not run) | candidate E2 x2, E3 x4, E4 x4; none x3 |
+
+The role and level of every gene are identical in all six runs.
+
+## 1. Reproduce
+
+Everything below runs in the worktree's code (`PYTHONPATH=<worktree>/src`), with the DIAMOND of `funsuite-mibig-blast`. Measurement 1 reads the asset of T678 (`funsuite setup --tools phibase`) and the pinned
+NCBI Taxonomy (`funsuite setup --tools taxdump`); measurement 2 also the EffectorP files and environment of T682 (`funsuite setup --tools effectorp`) and the source tree of EffectorP 3.0
+(`git clone https://github.com/JanaSperschneider/EffectorP-3.0`, commit `157a99d54c9e`, whose `TrainingData_*/NEGATIVE_TRAININGSET_*.fasta` are its negative training sets). The records are byte-identical across runs.
+
+```
+export PYTHONPATH=<worktree>/src FUNSUITE_MIBIG_BLAST_ENV=~/miniforge3/envs/funsuite-mibig-blast FUNSUITE_TAXDUMP_DIR=<third_party>/taxdump
+python tests/benchmark/virulence_calibration.py m1 --phibase-root <FUNSUITE_PHIBASE_DIR> --work <dir> --write-record        # 24 s, 3 CPUs
+export FUNSUITE_EFFECTORP_ENV=<third_party>/../funsuite-effectorp FUNSUITE_EFFECTORP_DIR=<third_party>/effectorp
+python tests/benchmark/virulence_calibration.py m2 --phibase-root <FUNSUITE_PHIBASE_DIR> --effectorp-repo <EffectorP-3.0 clone> --work <dir> --write-record   # 54 s (both modes)
+export FUNSUITE_REFHITS_DIR=<third_party>/refhits
+python tests/benchmark/virulence_calibration.py m1b --phibase-root <FUNSUITE_PHIBASE_DIR> --refhits-dir $FUNSUITE_REFHITS_DIR --work <dir> --write-record   # 225 s, 3 CPUs (T716)
+# measurement 3: build the gold proteins, run T683's FunVFPred on them, score
+python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --list-gold gold.faa
+funsuite funvfpred --fasta gold.faa --output funvfpred/ --cpus 3 --training-overlap all   # T683, T715: writes funvfpred_scores.tsv (accession, score) and funvfpred_training_overlap.tsv (accession, stratum; no header)
+python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --scores funvfpred/funvfpred_scores.tsv --overlap funvfpred/funvfpred_training_overlap.tsv --write-record
+# measurements 4 and 5: on the tree of a benchmark genome whose annotation covers every gene (a Step 0 input, or BGC Annotate over a proteome), --host-context plant or both
+python tests/benchmark/virulence_calibration.py m4 --tree results/<sample> --write-record
+python tests/benchmark/virulence_calibration.py m5 --tree results/<sample> --genome-length-bp <bp> --write-record
+```
+
+After a measurement is run, list it in `policies.P19.release_gate.measurements` (`{date, source, record_sha256}`, as `cal.recorded_measurements()` prints) and, for a classifier, write its constant under
+`classifier_calibration`; `tests/test_virulence_calibration.py` fails until the entry equals the record, and fails if a constant exists while a measurement it needs has no record.
+
+## 2. Measurement 1: the PHI-base transfer floors
+
+**Gold set.** PHI-base 4.19's Pezizomycotina proteins (T678's asset: 24,122 records, Pezizomycotina 8,643 interactions over 4,487 accessions in 130 species; the numbers of the card's pack, 8,523 / 4,447 / 126, are older).
+On a host track a query is *positive* when one of its interactions on that host kingdom shows a virulence phenotype and *negative* when they are all `unaffected pathogenicity` (a mutant tested and found not to matter);
+a protein with only a `lethal` phenotype is not in the set. Plant track: **3,799 queries, 2,415 positive (539 with a strong phenotype), 1,384 negative** (prevalence 0.636; 238 are positive and also have a tested negative).
+Animal track (animal hosts, humans included): **584 queries, 470 positive, 114 negative** (prevalence 0.805), of which 255 are on a mammalian host (208 positive, 47 negative; T678's 258 mammalian-host proteins less 3 with only a
+lethal or chemistry phenotype).
+
+**Hold-out (item 6, §5 rule 5).** Each query is searched with the annotator's own options (`--ultra-sensitive --evalue 1e-5 --max-hsps 1 --query-cover 50 --subject-cover 50`, `--max-target-seqs 50`) against its track's
+partition; the query itself (3,795 + 583 hits) and every target at >= 95 % identity are dropped (843 + 65 hits), and the first 25 left are its hits. No protein finds itself or a copy of itself. The hits at >= 95 % to
+**another record** are measured apart as the *near-identical* relation, because that is the evidence for a genome whose gene is itself in PHI-base (the replication of a phenotype between independent records of one gene).
+The queries are joined into 2,452 and 443 clusters (>= 40 % identity and 60 % coverage, from the search's own hits) for the bootstrap.
+
+**Strata and the rule.** Track (plant, animal) x class of the claim (strong: loss of pathogenicity, effector; weak: reduced or increased virulence; negative: tested negative) x relation of the reference's pathogen to
+the query's (same genus, another genus of Pezizomycotina, outside Pezizomycotina, near-identical). A query is *called* in a stratum at an identity floor when a hit of the stratum reaches it; the call is right when
+the query has the stratum's target label. For each stratum and level, among the identity floors (coverage 0.50 and no bit score floor are the search's own), those that call >= 30 queries and whose Wilson 95 % lower bound
+of the precision is >= `max(target, prevalence)` (**E3 0.75, E2 0.85**), the one that calls the most queries correctly (the loosest), confirmed by the cluster bootstrap's lower bound at the same bar. E2's floors may not
+be looser than E3's; a tested negative has no E2. The targets are stated, not derived; table 3 gives the choice at other targets.
+
+**Disclosure: the rule was changed after the first run.** The first version searched all three floors of a 455-point grid at targets 0.80 and 0.90. It chose a bit score floor of 300 as the E2 floor of two plant strata
+(38 and 40 queries called, all of them correct: a point where noise passed the bar; the best of 455 points is not an unbiased estimate), so the search was restricted to the identity floor, and the coverage and bit score floors are reported (`tightening_at_e3`) and not
+searched. At 0.80 / 0.90 on the identity floor alone, a strong phenotype in the genome's genus has no E3 floor on the plant track (lower bound 0.79 on 194 queries), while the same precision on 730 queries in another genus
+passes at 0.40: the stratum with fewer queries is excluded by its sample size, not by a lower precision (point estimates 0.85 and 0.83). The targets were therefore set to 0.75 (E3, at least three called genes in four
+with 95 % confidence) and 0.85 (E2), which is stricter than E3 elsewhere in the framework (E3 of `ref_hit` is an identity of 0.30). **This is a judgement and the PI's to overturn**: table 3 is the full answer at
+0.70 to 0.90, with and without the prevalence term, and the constants are `E2_TARGET` and `E3_TARGET` of `virulence_calibration.py`.
+
+**Table 1. The floors chosen** (identity; the coverage is 0.50 and there is no bit score floor in every row; `bar` = max(target, prevalence)):
+
+| track | class | relation | gold queries | with a hit | E3 identity | queries called | precision | Wilson lower | bootstrap lower | bar | E2 identity | E2 queries | E2 precision |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| plant | strong | same genus | 3799 | 230 | 0.3 | 194 | 0.85 | 0.79 | 0.79 | 0.750 | none | - | - |
+| plant | strong | other genus | 3799 | 865 | 0.3 | 730 | 0.83 | 0.80 | 0.78 | 0.750 | none | - | - |
+| plant | strong | outside pezizomycotina | 3799 | 300 | 0.3 | 227 | 0.86 | 0.81 | 0.79 | 0.750 | 0.65 | 78 | 0.94 |
+| plant | strong | near identical | 3799 | 129 | 0.95 | 129 | 0.95 | 0.89 | 0.89 | 0.750 | 0.95 | 129 | 0.95 |
+| plant | weak | same genus | 3799 | 836 | 0.55 | 280 | 0.81 | 0.76 | 0.76 | 0.750 | none | - | - |
+| plant | weak | other genus | 3799 | 1847 | 0.35 | 1435 | 0.79 | 0.76 | 0.76 | 0.750 | none | - | - |
+| plant | weak | outside pezizomycotina | 3799 | 539 | 0.6 | 78 | 0.92 | 0.84 | 0.83 | 0.750 | 0.7 | 54 | 0.96 |
+| plant | weak | near identical | 3799 | 252 | 0.95 | 252 | 0.86 | 0.81 | 0.79 | 0.750 | none | - | - |
+| plant | negative | same genus | 3799 | 870 | none | - | - | - | - | 0.750 | none | - | - |
+| plant | negative | other genus | 3799 | 1371 | none | - | - | - | - | 0.750 | none | - | - |
+| plant | negative | outside pezizomycotina | 3799 | 220 | none | - | - | - | - | 0.750 | none | - | - |
+| plant | negative | near identical | 3799 | 113 | none | - | - | - | - | 0.750 | none | - | - |
+| animal | strong | same genus | 584 | 25 | none | - | - | - | - | 0.805 | none | - | - |
+| animal | strong | other genus | 584 | 38 | none | - | - | - | - | 0.805 | none | - | - |
+| animal | strong | outside pezizomycotina | 584 | 80 | none | - | - | - | - | 0.805 | none | - | - |
+| animal | strong | near identical | 584 | 7 | none | - | - | - | - | 0.805 | none | - | - |
+| animal | weak | same genus | 584 | 136 | none | - | - | - | - | 0.805 | none | - | - |
+| animal | weak | other genus | 584 | 167 | none | - | - | - | - | 0.805 | none | - | - |
+| animal | weak | outside pezizomycotina | 584 | 201 | none | - | - | - | - | 0.805 | none | - | - |
+| animal | weak | near identical | 584 | 40 | none | - | - | - | - | 0.805 | none | - | - |
+| animal | negative | same genus | 584 | 80 | none | - | - | - | - | 0.750 | none | - | - |
+| animal | negative | other genus | 584 | 75 | none | - | - | - | - | 0.750 | none | - | - |
+| animal | negative | outside pezizomycotina | 584 | 123 | none | - | - | - | - | 0.750 | none | - | - |
+| animal | negative | near identical | 584 | 14 | none | - | - | - | - | 0.750 | none | - | - |
+
+**Table 2. Why a level has no floor** (`below_bar`: no point reaches the bar; `insufficient_data`: no point calls 30 queries; `not_confirmed`: the bootstrap does not confirm any point the Wilson bound passes; `no_e3`: nothing
+to tighten; `not_applicable`: a tested negative is never above E3):
+
+| track | class | relation | E3 | E2 |
+|---|---|---|---|---|
+| plant | strong | same genus | measured | below_bar |
+| plant | strong | other genus | measured | not_confirmed |
+| plant | weak | same genus | measured | below_bar |
+| plant | weak | other genus | measured | below_bar |
+| plant | weak | near identical | measured | below_bar |
+| plant | negative | same genus | below_bar | not_applicable |
+| plant | negative | other genus | below_bar | not_applicable |
+| plant | negative | outside pezizomycotina | below_bar | not_applicable |
+| plant | negative | near identical | below_bar | not_applicable |
+| animal | strong | same genus | insufficient_data | no_e3 |
+| animal | strong | other genus | below_bar | no_e3 |
+| animal | strong | outside pezizomycotina | below_bar | no_e3 |
+| animal | strong | near identical | insufficient_data | no_e3 |
+| animal | weak | same genus | below_bar | no_e3 |
+| animal | weak | other genus | not_confirmed | no_e3 |
+| animal | weak | outside pezizomycotina | below_bar | no_e3 |
+| animal | weak | near identical | below_bar | no_e3 |
+| animal | negative | same genus | below_bar | not_applicable |
+| animal | negative | other genus | below_bar | not_applicable |
+| animal | negative | outside pezizomycotina | below_bar | not_applicable |
+| animal | negative | near identical | insufficient_data | not_applicable |
+
+**Table 3. The choice at other targets** (Wilson only; identity floor and queries called; with the prevalence term / without it):
+
+| track | class | relation | 0.70 | 0.75 | 0.80 | 0.85 | 0.90 |
+|---|---|---|---|---|---|---|---|
+| plant | strong | same genus | 0.3 (194) / 0.3 (194) | 0.3 (194) / 0.3 (194) | none / none | none / none | none / none |
+| plant | strong | other genus | 0.3 (730) / 0.3 (730) | 0.3 (730) / 0.3 (730) | 0.35 (684) / 0.35 (684) | 0.6 (382) / 0.6 (382) | none / none |
+| plant | strong | outside pezizomycotina | 0.3 (227) / 0.3 (227) | 0.3 (227) / 0.3 (227) | 0.3 (227) / 0.3 (227) | 0.5 (104) / 0.5 (104) | none / none |
+| plant | strong | near identical | 0.95 (129) / 0.95 (129) | 0.95 (129) / 0.95 (129) | 0.95 (129) / 0.95 (129) | 0.95 (129) / 0.95 (129) | none / none |
+| plant | weak | same genus | 0.35 (513) / 0.35 (513) | 0.45 (388) / 0.45 (388) | none / none | none / none | none / none |
+| plant | weak | other genus | 0.3 (1551) / 0.3 (1551) | 0.3 (1551) / 0.3 (1551) | 0.5 (1063) / 0.5 (1063) | none / none | none / none |
+| plant | weak | outside pezizomycotina | 0.3 (412) / 0.3 (412) | 0.5 (140) / 0.5 (140) | 0.6 (78) / 0.6 (78) | 0.7 (54) / 0.7 (54) | none / none |
+| plant | weak | near identical | 0.95 (252) / 0.95 (252) | 0.95 (252) / 0.95 (252) | 0.95 (252) / 0.95 (252) | none / none | none / none |
+| animal | strong | same genus | none / none | none / none | none / none | none / none | none / none |
+| animal | strong | other genus | none / 0.3 (32) | none / 0.3 (32) | none / none | none / none | none / none |
+| animal | strong | outside pezizomycotina | none / 0.3 (63) | none / 0.5 (36) | none / none | none / none | none / none |
+| animal | strong | near identical | none / none | none / none | none / none | none / none | none / none |
+| animal | weak | same genus | none / 0.3 (114) | none / 0.3 (114) | none / none | none / none | none / none |
+| animal | weak | other genus | 0.3 (150) / 0.3 (150) | 0.3 (150) / 0.3 (150) | 0.3 (150) / 0.3 (150) | none / none | none / none |
+| animal | weak | outside pezizomycotina | none / 0.3 (170) | none / 0.65 (36) | none / none | none / none | none / none |
+| animal | weak | near identical | none / 0.95 (40) | none / 0.95 (40) | none / none | none / none | none / none |
+
+**Reading.**
+
+1. *Plant track.* A hit to a strong-phenotype reference is a reliable E3 at any identity from 0.30 (precision 0.83 to 0.86, against a prior of 0.64), whatever the relation; a weak phenotype needs 0.35 (another genus), 0.55 (the
+   same genus) or 0.60 (outside Pezizomycotina), because it is less often reproduced. **E2 is reached only where the evidence is of another kind**: a copy of the query in another record (identity >= 0.95, strong phenotype:
+   0.95 precision on 129 queries) and a reference outside Pezizomycotina (the proteins that PHI-base also records for bacteria and oomycetes are conserved signalling and metabolic genes whose phenotype is reproduced:
+   strong from 0.65, weak from 0.70; 78 and 54 queries). Within Pezizomycotina the precision of a phenotype transfer is about 0.85 at best however close the reference is, because the same gene is often tested in different hosts
+   and conditions: no identity floor makes it E2.
+2. *A tested negative is never a reliable E3.* A hit to a tested negative predicts a tested negative for 19 to 60 % of the queries (the prior is 36 % on the plant track): the best case, the same genus, is 0.60 on 564
+   queries (lower bound 0.56). Two independent records of near-identical proteins disagree: of 113 queries with a near-identical tested-negative hit, 68 % are positive. The rows stay (`polarity` negative, the gene's
+   `conflicts_with_tested_negative`), at E4.
+3. *Animal track.* No stratum reaches the bar. The best lower bounds (0.75 to 0.79) are under the 0.805 prevalence of the gold set, which is 80 % positive after a literature that publishes the genes that matter, and has 114
+   tested negatives (47 on a mammal). Without the prevalence term several strata pass at 0.75 (table 3, the second figure of each pair): weak phenotypes in another genus (150 queries, precision 0.87), the same genus
+   (114, 0.83), outside Pezizomycotina from 0.65 (36), a near-identical copy (40, 0.90), strong ones in another genus (32, 0.91). **Whether that prior should bind** was left to the user; T716 kept it on both tracks (the orchestrator's call, §2b) and added measurement 1b, which finds no floor on the animal track either, so it
+   changes nothing until measurement 3 exists, because the animal gate needs it. Humans are in the animal track (the user's scope note): the 255 mammalian-host queries are the only human-relevant evidence and have no stratum of their own.
+4. *Coverage and bit score.* In 6 of the 8 plant strata with an E3 floor, no coverage or bit score floor at the chosen identity adds 0.03 to the lower bound; the other two (strong outside Pezizomycotina, weak another genus)
+   gain 0.03 and 0.04 and are in the record, not adopted.
+5. *The hold-out is not leaving a species out.* A query of *F. graminearum* finds *F. oxysporum* proteins and the other way round. Whether the floors hold for a genus PHI-base does not hold is not measured: the
+   queries are Pezizomycotina only, and the strata for another clade are the nearest reading.
+
+## 2b. Measurement 1b: the same strata against realistic negatives (T716)
+
+**Why.** Measurement 1's negatives are PHI-base's tested negatives, so its gold set is 64 % (plant) and 80 % (animal) positive by construction. On the animal track that prior is the only reason no stratum reaches the bar
+(a rule that always said "positive" would score 0.80), and the card asked whether to relax it. **It is not relaxed** (`judgement_calls.prior_term`, both tracks): weakening a rule to obtain a result is what this calibration must not do.
+The evaluation set is fixed instead, which is what a run's proteins look like: few of them are virulence genes.
+
+**The set.** Positives: measurement 1's (2,415 plant, 470 animal). Negatives: the 38,451 reviewed Swiss-Prot Fungi proteins (release 2026_03, refhits' FASTA checked against its manifest sha256) of Pezizomycotina (14,384), less the
+625 that are PHI-base accessions, less the 357 that DIAMOND aligns to any PHI-base protein at >= 95 % identity (measurement 1's leakage control, against the whole set, both host tracks and the proteins of neither): **13,402
+negatives, 417 species, 162 genera, 3,801 clusters** (>= 40 % identity and 60 % coverage, from a search of the negatives against themselves). They are weighted so that the positives are `rate` of the proteins
+(`judgement_calls.realistic_evaluation.positive_rate`, **0.05**, the generous end of what is curated: PHI-base lists a virulence phenotype for 611 genes of *Magnaporthe oryzae*, 492 of *Fusarium graminearum* and 189 of
+*Aspergillus fumigatus*, 2 to 5 % of their genes at their published approximate sizes; the effector review's prior for effectors is about 1 %). The record also gives the choice at 0.01, 0.10, 0.20 and the gold set's own prevalence.
+Each negative is searched with the annotator's own options against the track's partition and read in the same strata as a gold query.
+
+**The rule is measurement 1's, nothing is fitted** (`evaluate_realistic_stratum`): the loosest identity floor that calls at least 30 queries in the set drawn at the rate and whose lower bound of the precision reaches
+`max(target, rate)` (E3 0.75, E2 0.85), confirmed by a cluster bootstrap over both groups' clusters. The lower bound puts the Wilson lower bound of the share of positives called and the Wilson upper bound of the share of
+negatives called in Bayes' formula (each a 97.5 % one-sided bound: conservative, never an estimate). Only the strong and weak classes against the three relations that are not copies are evaluated: a protein outside PHI-base
+is untested, not a tested negative, and a protein at >= 95 % identity to a PHI-base protein is that gene (the leakage control removes it). The tracks whose floors 1b chooses are `judgement_calls.realistic_evaluation.decides`
+(**animal and plant**: the user's answer of 2026-11-05, T719 option B; it was animal alone); measurement 1 chooses the strata 1b cannot evaluate (the near-identical hits and the tested negatives).
+
+**Result: no stratum of either track clears the bar at the stated rate.** The best lower bounds are 0.48 to 0.62 on the plant track (strong phenotype: same genus 0.48 at 0.35, another genus 0.49 at 0.85, outside Pezizomycotina
+0.62 at 0.70 on 53 positives and 2 negatives called; weak: 0.28, 0.32, 0.51) and 0.21 to 0.28 on the animal track. The animal table is therefore unchanged (no floor), 1b earns the animal track nothing (**no PHI-base
+hit supports a call for a human or other animal pathogen**) and, since the user's answer of 2026-11-05 (below), the plant homologue floors go too (`adopted_floors_table`). The animal track has no PHI-base floor at the prevalence of its own gold set (m1) or of a proteome (1b). At other rates (Wilson-style bound, the record's `alternatives_lower_bound_only`): at 0.10 plant
+strong x outside Pezizomycotina earns E3 at identity 0.70; at 0.20 plant strong x another genus earns it at 0.75 to 0.85 and weak x outside Pezizomycotina at 0.65 to 0.70; the animal track earns nothing even at 0.20.
+
+**Table 5. Measurement 1's plant E3 floors read at the stated rate (0.05)** (point precision; lower bound; the same hits read against PHI-base's own tested negatives):
+
+| stratum | m1 floor | positives called of 2,415 | negatives called of 13,402 | precision at 0.05 | lower bound | tested negatives |
+|---|---:|---:|---:|---:|---:|---:|
+| strong, same genus | 0.30 | 165 | 34 | 0.59 | 0.47 | 0.15 |
+| strong, another genus | 0.30 | 604 | 1,398 | 0.11 | 0.10 | 0.13 |
+| strong, outside Pezizomycotina | 0.30 | 195 | 202 | 0.22 | 0.18 | 0.16 |
+| weak, same genus | 0.55 | 228 | 173 | 0.28 | 0.23 | 0.12 |
+| weak, another genus | 0.35 | 1,129 | 3,112 | 0.10 | 0.09 | 0.10 |
+| weak, outside Pezizomycotina | 0.60 | 72 | 28 | 0.43 | 0.29 | 0.27 |
+
+**The false-positive load of the plant floors.** Under measurement 1's plant floors **3,725 of the 13,402 negatives (27.8 %) reach E3 or better and 22 (0.16 %) reach E2**; under the animal floors none. That is the share of ordinary
+Swiss-Prot Pezizomycotina proteins a `--host-context plant` run would set `supported`: the floors of measurement 1 clear the bar only against the prior of its gold set, where a hit to a weak-phenotype reference is right 0.79 of
+the time against a prior of 0.64. The floors that would clear both evaluation sets (`if_both_must_clear` in the record) are the near-identical ones alone (strong: E2 and E3 at 0.95, weak: E3 at 0.95; 1b cannot evaluate them).
+**Applied on 2026-11-05, by the user's answer (T719, option B; board decision 82): 1b decides the plant track as well.** The plant floors of measurement 1 are gone from `TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]` for the six strata 1b evaluates; plant keeps only the near-identical floors, which 1b cannot evaluate (strong: E2 and E3 at identity 0.95; weak: E3 at 0.95; the genome's own gene or a copy of it). `adopted_floors_table` is the table and a test fails until the defaults equal it. 1b was run again on 2026-11-06 with `decides: [animal, plant]` (189 s, 3 CPUs, DIAMOND 2.2.8): the record differs from the 2026-11-05 one in its `measured_on` and its `criterion.decides` and in nothing else, which also shows the run reproduces byte for byte; `m1` was run again too, with every number identical (only its date differed, so its record was kept).
+
+**What a `--host-context plant` run reports for a gene with a PHI-base hit, before and after** (the rule is `phibase.level_hint` over the floors; checked on the 8-protein unit fixture, not on a genome):
+
+| the gene's best PHI-base hit | before (measurement 1's floors) | after (T719 option B) |
+|---|---|---|
+| a homologue of a strong-phenotype gene (identity 0.30 to 0.94) | `phi_hit` E3 (E2 outside Pezizomycotina from 0.65), the gene `supported` | `phi_hit` E4, the gene a **`candidate`** ("Virulence candidate") |
+| a homologue of a weak-phenotype gene (identity 0.35 to 0.94, by relation) | `phi_hit` E3 (E2 outside Pezizomycotina from 0.70), `supported` | `phi_hit` E4, a `candidate` |
+| a near-identical hit (identity >= 0.95: the genome's own gene or a copy of it), strong phenotype | E2, `supported` | E2, `supported` (unchanged) |
+| a near-identical hit, weak phenotype | E3, `supported` | E3, `supported` (unchanged) |
+| a tested negative, or a phenotype that is no virulence phenotype | E4, `tested_negative` / no claim | unchanged |
+
+So under `plant` the share of ordinary Swiss-Prot Pezizomycotina proteins that reach E3 or better falls from 27.8 % (3,725 of 13,402) to 0 for homologues. `supported` is withheld from every homologue; it needs a near-identical hit (or a `virulence_family` at E1-E3, which this change does not touch) and the release gate (measurements 1 and 2 for `plant`). Under `animal`, `both` and `unknown` nothing changes. No gene's role, level, class or EC changes.
+
+**It is a lower bound, and it does not rest on the negatives.** The unlabeled proteins include true virulence genes and many orthologues of PHI-base genes in non-pathogens, so the precision is a lower bound. But read
+against PHI-base's own tested negatives at the same rate the same hits give 0.03 to 0.44 for the floors that call 30 positives or more (`tested_negatives` in each stratum). At the gold set's own prevalence the two negative sets
+agree in direction and differ by up to 0.20 in precision (the realistic negatives are hit less often than the tested negatives in the same-genus strata); `gold_rate_check` keeps both.
+
+## 3. Measurement 2: EffectorP 3.0 on held-out proteins
+
+**Gold set.** Positives: the **153** Pezizomycotina proteins with an `effector (plant avirulence determinant)` interaction on a plant host (the pack counts 151 over 33 species by another grouping). Negatives: the **1,378** whose plant-host
+interactions are all `unaffected pathogenicity` and which have no effector or virulence phenotype (none is within 95 % identity of a positive). EffectorP 3.0 (commit `157a99d54c`, default mode, as `effector_predict` runs it) ran on all 1,531
+(9 s for each of two chunks, 1 CPU each; the fungal mode `-f` another 17 s). Its score is what it printed: the higher class probability where it printed a class, else `1 - P(non-effector)`; nothing is computed that EffectorP did not print. **That reconstruction was checked** against EffectorP's own table printed at a call threshold of 0.0 (a copy of `EffectorP.py` with `EFFECTOR_THRESHOLD = 0.0`, upstream's `functions` unchanged, which prints both class probabilities of every protein): on 250 of these proteins, 176 of them under the call threshold, the largest difference is 0.001, the rounding of its table. A driver for the sub-threshold per-class probabilities (T710 item 1) is therefore not needed to rank by the effector score; the two class probabilities of a protein that EffectorP did not call stay unprinted.
+
+**Training overlap, declared per protein** against EffectorP 3.0's own data (`JanaSperschneider/EffectorP-3.0-Data` at commit `236d5db`, which states no licence: read in scratch, not redistributed): the 174 training
+effectors, the 48 validation effectors, and the 19,866 distinct negative training proteins of the tool's source tree. By DIAMOND: `identical_or_near` (>= 95 % identity and >= 0.90 coverage), `homologous` (>= 40 %, >= 0.60),
+`none`. Of the 153 effectors **62 are identical or near, 39 homologous and 52 have none**; of the negatives 25, 135 and 1,218. Six proteins are in EffectorP's validation set (5 effectors). The species of the training
+proteins are not recorded for all of them, so a species held out is not established; the overlap is by sequence. The per-protein table is in the record (`proteins`).
+
+Accuracy is never reported: with 10 % positives (6 % held out) a classifier that calls nothing is 90 % accurate. MCC, PR-AUC (average precision, whose baseline is the share of positives), the precision at a fixed recall and
+the precision projected to a prevalence of 1, 5 and 10 % are.
+
+**Table 4. EffectorP 3.0 by stratum** (negatives: not filtered to the secretome, the pipeline's own regime; "secreted" is a UniProt signal-peptide feature, not FunSuite's secretion class):
+
+| stratum | proteins | effectors | PR-AUC | baseline | MCC at 0.5 | precision at 0.5 | recall at 0.5 | false-positive rate | precision at recall 0.25 / 0.5 / 0.8 | projected precision at prevalence 1 / 5 / 10 % |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| all | 1531 | 153 | 0.43 | 0.10 | 0.36 | 0.28 | 0.75 | 0.21 | 0.49 / 0.39 / 0.27 | 0.03 / 0.16 / 0.28 |
+| held out not identical or near | 1444 | 91 | 0.22 | 0.06 | 0.25 | 0.17 | 0.65 | 0.21 | 0.29 / 0.20 / 0.16 | 0.03 / 0.14 / 0.26 |
+| unseen no homolog | 1270 | 52 | 0.17 | 0.04 | 0.16 | 0.10 | 0.54 | 0.20 | 0.22 / 0.12 / 0.08 | 0.03 / 0.12 / 0.23 |
+| identical or near training | 87 | 62 | 0.94 | 0.71 | 0.51 | 0.85 | 0.89 | 0.40 | 1.00 / 0.94 / 0.93 | 0.02 / 0.10 / 0.20 |
+| effectorp validation set | 6 | 5 | 0.93 | 0.83 | undefined | 0.83 | 1.00 | 1.00 | 1.00 / 1.00 / 0.83 | 0.01 / 0.05 / 0.10 |
+| secreted uniprot signal peptide | 209 | 105 | 0.81 | 0.50 | 0.51 | 0.73 | 0.81 | 0.31 | 0.84 / 0.84 / 0.74 | 0.03 / 0.12 / 0.23 |
+| held out and secreted | 141 | 53 | 0.65 | 0.38 | 0.41 | 0.59 | 0.72 | 0.30 | 0.74 / 0.71 / 0.56 | 0.02 / 0.11 / 0.21 |
+| not secreted uniprot signal peptide | 1322 | 48 | 0.09 | 0.04 | 0.18 | 0.10 | 0.60 | 0.20 | 0.12 / 0.11 / 0.07 | 0.03 / 0.14 / 0.25 |
+
+**The rule** (`choose_classifier`): the classifier rises from its cap (E4) to E3 from the lowest score that calls the most true positives among the thresholds at which at least 30 held-out proteins are called and the Wilson
+lower bound of the precision reaches `max(0.75, prevalence)`. **No threshold does.** On the held-out proteins the best lower bound is 0.20 (score 0.79, 91 proteins called); on the held-out secreted ones, 0.58 (score
+0.755, 35 proteins). **The cap stands: `classifier_calibration.effector_prediction.plant` is `{level: E4, min_score: null}`**, recorded as measured. The animal-track constant stays `null`: EffectorP's positive class does not occur there.
+
+**The fungal mode** (`-f`: the cytoplasmic ensemble trained on fungal effectors only; T710 item 2) was run on the same proteins and is in the record (`fungal_mode`). It is slightly better on every stratum (held out: PR-AUC 0.25 against 0.22, MCC 0.27 against 0.25, precision 0.20 against 0.17 at recall 0.63 against 0.65; the 62 near-identical effectors 0.96 against 0.94; the secreted held-out 0.67 against 0.65) and the rule gives the same answer: the best lower bound of its precision is 0.23 (score 0.84, 70 proteins), so **the cap stands in both modes**. The annotator keeps the default mode, the one whose false-positive rates the authors state (3 % and 8 %); `-f` is a candidate for the plant track once a measurement can tell the two apart (a difference of 0.03 in PR-AUC on 91 effectors is within what a different sample would do).
+
+**Reading.**
+
+1. EffectorP separates effectors from tested negatives well above chance (PR-AUC 0.22 against 0.06 on the held-out proteins; 0.17 against 0.04 on the 52 effectors with no homologue in its training data) and not well enough to
+   be evidence on its own: at its own threshold of 0.5 it calls 340 of 1,444 held-out proteins, 59 of the 91 effectors (recall 0.65) and 281 negatives (false-positive rate 0.21, against the 3 % and 8 % its authors estimate
+   on secretomes), a precision of 0.17. At the prevalence of a proteome (about 1 %) the projected precision is 0.03.
+2. **The overlap is the biggest effect in the table.** On the 62 effectors identical or near to its training data the PR-AUC is 0.94 and the precision at recall 0.5 is 0.94; a benchmark that did not declare the overlap would
+   have reported a PR-AUC of 0.43 for the whole set. PHI-base's effectors are the same few hundred confirmed effectors EffectorP trained on (the review's §4.6).
+3. It is a tool for secretomes, and the table shows why: 86 % of the proteins here are not secreted (UniProt records no signal peptide), they hold 48 of the 153 effectors, and for them the PR-AUC is 0.09; on the secreted
+   proteins it is 0.81 (0.65 held out, MCC 0.41, precision 0.59 at recall 0.72). The pipeline runs it on every protein and lets the secretion class decide the strength (T681, T686), so the unfiltered regime is the one the
+   rule reads; the secreted one is in the record for information and does not reach the bar either.
+4. The negatives are tested mutants with no phenotype, not proven non-effectors (an effector with a redundant function is a negative here), which lowers the measured precision; the same limit applies to every classifier
+   evaluated on PHI-base.
+
+## 4. Measurements 3, 4 and 5 (the harness)
+
+* **3, FunVFPred on *A. fumigatus*.** The gold set is built from PHI-base now: *A. fumigatus* (NCBI species 746128) proteins with a mammalian-host interaction, **206 proteins: 159 positive, 47 tested negative** (292 mammalian-host
+  interactions: 208 positive, 84 tested-negative; the card's "208 distinct proteins" is the number of positive interactions, and its "67 tested negatives" counts neither the 47 proteins nor the 84 interactions). `m3 --list-gold`
+  writes the proteins; the scores come from T683's annotator, and `--overlap` takes the per-protein overlap with FunVFPred's *Candida* training set, which `funsuite funvfpred --training-overlap all|training` declares (T715: the authors' 1,232 proteins or the 862 the forests were fitted on; `identical_or_near` at >= 95 % identity and >= 90 % coverage, as for EffectorP). The forest that scores is the one FunSuite retrains at setup (`--model authors` the unlicensed file). The report is MCC, PR-AUC and precision at fixed recall, the rule
+  `choose_classifier` with cap E5, and `classifier_calibration.virulence_prediction.animal`.
+* **4, the secretome recall penalty.** `m4 --tree` reads a BGC Annotate tree of a benchmark genome whose annotation covers every gene: the PHI-base reference proteins the genome holds are its genes with a positive `phi_hit` at
+  identity >= 0.95 and coverage >= 0.90 (the gene is the reference or a copy of it), and the penalty is the share whose secretion class (T481) is not `classical`; a gene with no class is not assessed. Needs SignalP 6, a
+  licensed copy, on the host. The literature value is 8 to 16 % (Jones et al. 2021, doi:10.1038/s41598-021-99363-0). Measurement 4 must exist before the secretion gate may lower any level
+  (`secretion_lowering_requires`).
+* **5, the false-positive load.** `m5 --tree --genome-length-bp` counts the genes whose virulence block holds `supported` or `candidate` per megabase, by association and level. It needs a run over every gene of the genome
+  (Step 0, or BGC Annotate over a proteome): on a genome input BGC Annotate annotates the BGCs' genes only.
+
+The functions (`secretome_penalty`, `candidates_per_megabase`, `evaluate_scores`) and the two commands are tested on small synthetic tables; the commands were run on the planted tree of T686 for their column formats only, and no result of
+measurements 3 to 5 is recorded.
+
+## 5. Corrections to the card's numbers
+
+| the card | measured here |
+|---|---|
+| 151 effector proteins over 33 species (T678: 24,122 records, 8,643 Pezizomycotina interactions) | 153 proteins with an effector interaction on a plant host, in the sequences of the plant partition |
+| 372 mammalian-host interactions over 258 proteins | 258 proteins; 255 have a virulence-relevant label (208 positive, 47 negative) |
+| *A. fumigatus* 208 positives and 67 tested negatives | 206 proteins: 159 positive, 47 negative (208 and 84 are interactions) |
+
+## 6. Limits and what is open
+
+* The queries are Pezizomycotina; a genome from another clade is read with the nearest stratum, unmeasured.
+* The gold labels are PHI-base's, which reflect what was published: the prevalence of the positive class is high, and the bar includes it. The prevalence term is kept on both tracks (T716, §2b) and measurement 1b, which draws realistic negatives, found no floor on the animal track either.
+* A same-species hit (the genome's own gene in PHI-base) is the near-identical stratum on the plant track and has no animal floor (7 strong, 40 weak queries); the replication in the animal track is too small to say.
+* The E2 and E3 targets (0.85 and 0.75), the prior term, the realistic rate and the undeclared host are data with a reason each (`policies.P19.release_gate.judgement_calls`, T716; decided by the orchestrator at the user's instruction to proceed, not by the user or the PI, who may overturn any of them): edit the data and re-run `m1` and `m1b`. The 30-query minimum and the 0.03 gain are constants of `virulence_calibration.py`.
+* EffectorP's overlap is by sequence, not by species; EffectorP's own validation set has 6 proteins in PHI-base.
+* Measurements 3, 4 and 5 are not run; until 3 exists `supported` cannot be set under `animal`, `both` or `unknown`, which includes the default.

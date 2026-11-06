@@ -8,6 +8,8 @@ import {
   geneProduct,
   geneProductMatches,
   geneSecretion,
+  geneSelfResistance,
+  geneVirulence,
   TM_NOT_ASSESSED_CAPTION,
   type AnnotateStatesView,
   type CorefinderLabels,
@@ -23,6 +25,8 @@ import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { AnnotationRoleChip, EvidenceLevelBadge, SecretionChip } from './AnnotationBadges';
 import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
 import { LocalizationCell } from './LocalizationSecretion';
+import { ResistanceCell } from './ResistanceCandidates';
+import { VirulenceCell } from './VirulenceAxis';
 
 /**
  * Every gene of a BGC with BGC Annotate's summary of it (T281, spec §2.2; T629, board decision 73: the old "Gene & Domain Features" tab is merged into this table).
@@ -95,6 +99,10 @@ export const GeneRoleTable: React.FC<{
   // the merged cells: a column is drawn when some gene has a value in either half of it
   const showClass = columns.proteinClass.shown || columns.integrity.shown;
   const showWhere = columns.localization.shown || columns.secretion.shown;
+  // T687: the virulence column is drawn when some gene has a claim on the axis (a candidate, a supported or a tested negative association, or an effector candidate)
+  const showVirulence = columns.virulenceColumn.shown;
+  // T695: the resistance column is drawn when some gene is a self-resistance candidate or has a bacterial AMR profile (a co-location and a test that is not assessable are the drawer's)
+  const showResistance = columns.resistanceColumn.shown;
   const openTag = selectedGene && genes.some((g) => g.locus_tag === selectedGene.locus_tag) ? selectedGene.locus_tag : null;
   const openGene = openTag ? genes.find((g) => g.locus_tag === openTag) ?? null : null;
   const openView = openGene ? geneAnnotation(openGene, bgc, captain) : null;
@@ -145,7 +153,7 @@ export const GeneRoleTable: React.FC<{
   const term = searchTerm.trim().toLowerCase();
   const shownGenes = term === '' ? genes : genes.filter((g) => g.locus_tag.toLowerCase().includes(term) || (g.gene_name && g.gene_name.toLowerCase().includes(term)) || geneProductMatches(g, term));
   const placement = bgc.placement;
-  const columnCount = 3 + (placement ? 1 : 0) + (showClass ? 1 : 0) + (showWhere ? 1 : 0);
+  const columnCount = 3 + (placement ? 1 : 0) + (showClass ? 1 : 0) + (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showWhere ? 1 : 0);
 
   return (
     <section
@@ -182,7 +190,7 @@ export const GeneRoleTable: React.FC<{
         tabIndex={0}
         className="overflow-auto max-h-[32rem] rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
-        <table className={`w-full text-left text-xs border-collapse ${columnCount > 3 ? 'min-w-[44rem]' : 'min-w-[30rem]'}`}>
+        <table className={`w-full text-left text-xs border-collapse ${columnCount > 3 ? (showVirulence && showResistance ? 'min-w-[68rem]' : showVirulence || showResistance ? 'min-w-[56rem]' : 'min-w-[44rem]') : 'min-w-[30rem]'}`}>
           <caption className="sr-only">{subject.genes} with the product, role, evidence level, protein class, catalytic integrity, localization and classical-secretion class BGC Annotate decided for each</caption>
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
@@ -191,6 +199,8 @@ export const GeneRoleTable: React.FC<{
               <th scope="col" className="py-2 pr-3">Product</th>
               <th scope="col" className="py-2 pr-3">Role and level</th>
               {showClass && <th scope="col" className="py-2 pr-3">Protein class and integrity</th>}
+              {showVirulence && <th scope="col" className="py-2 pr-3">Virulence</th>}
+              {showResistance && <th scope="col" className="py-2 pr-3">Resistance</th>}
               {showWhere && <th scope="col" className="py-2">Localization and secretion</th>}
             </tr>
           </thead>
@@ -292,6 +302,16 @@ export const GeneRoleTable: React.FC<{
                           )}
                         </>
                       )}
+                    </td>
+                  )}
+                  {showVirulence && (
+                    <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                      {view.state === 'annotated' && <VirulenceCell view={geneVirulence(view.gene)} />}
+                    </td>
+                  )}
+                  {showResistance && (
+                    <td className="py-2.5 pr-3 min-w-[12rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                      {view.state === 'annotated' && <ResistanceCell view={geneSelfResistance(view.gene)} />}
                     </td>
                   )}
                   {showWhere && (

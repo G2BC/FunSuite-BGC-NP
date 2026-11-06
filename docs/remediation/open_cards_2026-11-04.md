@@ -38,13 +38,16 @@ were already merged). Two lanes after one foundation branch; each lane is in ord
 | V1 | **T680** | `virulence_families`: curated Pfam / InterPro / MEROPS families read from rows the pipeline already writes | S–M | 0a |
 | V2 | **T679** | `phibase`: virulence-phenotype homology transfer (never function) | M | 0a, T678 |
 | V3 | **T681** | TargetP 2.0 as a licensed tool (T668's rule); the secretion class gates strength, never existence | M | 0a; your TargetP copy for the live check |
+| V3b | **T706** | TargetP on macOS through a linux/amd64 container, the licence file recorded, a pre-flight that refuses a program that cannot load | M | T681 |
 | V4 | **T685** | Starship cargo position (genes and BGCs) on a Step 0 input | S–M | 0a |
 | V5 | **T686** | Reconciliation P19, the gene `virulence` block, the contract, the exports | M–L | V1–V4 |
 | V6 | **T682**, **T683** | EffectorP 3.0 (plant track) and FunVFPred (animal track), default and host-gated | M + M | V5 |
+| V6b | **T715** | FunVFPred: the forest retrained from the MIT feature matrix as the default model (decision 81), the training set for T688's measurement 3, throughput | M | T683 |
 | V7 | **T687** | Web: the virulence panel | M | V5; your answer on decision 73 |
 | V8 | **T688** | Calibration: five measurements and the release gate | L + compute | V6; your compute approval for measurement 5 |
 | R1 | **T690** | antiSMASH's Resfams `resistance` call as a bacterial AMR model hit at E5 | S | 0a |
 | R2 | **T692** | `self_resistance`: the two-allele duplicated-core-gene test | M | 0a, T691 |
+| R2b | **T701** | BUSCO: the eight fungal datasets of decision 80, a lean install, no BUSCO for a Step 0 run | S–M | T692 |
 | R3 | **T693** | The curated fungal self-resistance target panel | M | R2 |
 | R4 | **T694** | P6 in reconciliation, the BGC resistance-candidate block, the contract, the exports | M | R1–R3; after T686 (same contract places) |
 | R5 | **T695** | Web: self-resistance and clinical resistance told apart | S–M | R4; your answer on decision 73 |
@@ -60,6 +63,7 @@ were already merged). Two lanes after one foundation branch; each lane is in ord
 | 3 | **T657** | DeepTMHMM2 without containers on Linux. Required for the next release. | L | none | no: the next release |
 | 4 | **T443** part (d) | Detector tiers (`multi_evidence`, `single_evidence`, `anchor_only`) replace the tool-count tier that every final output writes as `tier` ('High' is unreachable today). | M | none | the final outputs' `tier` |
 | 5 | **PI session** | One session for T348 (class map), T386, T476 (naming tables), T571, T535 item 6, T457 item 2, the `proposed` / `auto` resource files (listed in T348's review note), and the held-out genome list and truth sets T441 and T619 share. | the PI's time | the PI | the roles and names in every output |
+| 5b | **PI review of the two curated tables of the virulence and resistance submodule** | Eight questions with the options and a recommendation each, written out in [`pi_review_virulence_resistance.md`](pi_review_virulence_resistance.md): MEROPS S08 at family level, HsbA, KP4 and CVNH; the panel's two evidence types, its three unread exclusions and its matching basis; and the review of both tables. Every answer is a field of a YAML file. | the PI's time | the PI |
 
 Items 2 and 3: with DeepTMHMM2 off and no Phobius, a run has no transmembrane predictor, so `tm_count` is null, transport roles are withheld or
 flagged `tm_unchecked` and secretion is `topology not assessed`. The running batch is in that state, and the user accepts it for this run (2026-11-04):

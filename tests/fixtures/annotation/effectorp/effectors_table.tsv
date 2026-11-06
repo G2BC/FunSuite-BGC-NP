@@ -1,0 +1,10 @@
+# Identifier	Cytoplasmic effector	Apoplastic effector	Non-effector	Prediction
+AvrM Melampsora lini	Y (1.0)	-	-	Cytoplasmic effector
+Avr1-CO39 Magnaporthe oryzae	Y (0.945)	Y (0.667)	-	Cytoplasmic/apoplastic effector
+ToxA Parastagonospora nodorum	Y (0.551)	Y (0.767)	-	Apoplastic/cytoplasmic effector
+AVR3a Phytophthora infestans	Y (0.985)	-	-	Cytoplasmic effector
+Pit2 Ustilago maydis	Y (0.78)	-	-	Cytoplasmic effector
+Zt6 Zymoseptoria tritici	-	Y (0.944)	-	Apoplastic effector
+INF1 Phytophthora infestans	-	Y (0.837)	-	Apoplastic effector
+Zinc transporter 3 Arabidopsis thaliana	-	-	Y (0.737)	Non-effector
+GPI-anchored protein 13 Candida albicans	-	-	Y (0.708)	Non-effector

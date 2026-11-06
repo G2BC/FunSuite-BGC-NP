@@ -1,0 +1,60 @@
+{
+ "format": "1",
+ "method": "funsuite-heuristic:resistance-calibration",
+ "measurement": "4",
+ "measured_on": "2026-11-05",
+ "script": "tests/benchmark/resistance_calibration.py",
+ "criterion": {
+  "grid_bp": [0, 1000, 5000, 10000, 20000],
+  "distance": "bp from the gene to the nearer boundary of the span of the BGC that lists it (0: the gene touches or overruns it), T692's boundary_distance_bp"
+ },
+ "source": "the candidate rows of the panel genomes (measurement 3's trees); no new search",
+ "panel_sha256": "b3edcdb819fdc1f606bc16c1ec38dc374f938dc4867d4ee0ce7f3456ddd12b59",
+ "tools": {"pyhmmer": "0.12.3", "hmmer": "3.4", "diamond": "diamond version 2.2.8"},
+ "pooled": {
+  "candidates": 66,
+  "with_distance": 66,
+  "without_distance": 0,
+  "grid": [
+   {"within_bp": 0, "near": 11, "share": 0.1667, "wilson95": [0.0957, 0.2743], "remaining_if_excluded": 55},
+   {"within_bp": 1000, "near": 12, "share": 0.1818, "wilson95": [0.1072, 0.2915], "remaining_if_excluded": 54},
+   {"within_bp": 5000, "near": 17, "share": 0.2576, "wilson95": [0.1675, 0.3743], "remaining_if_excluded": 49},
+   {"within_bp": 10000, "near": 28, "share": 0.4242, "wilson95": [0.3124, 0.5444], "remaining_if_excluded": 38},
+   {"within_bp": 20000, "near": 45, "share": 0.6818, "wilson95": [0.5621, 0.7815], "remaining_if_excluded": 21}
+  ]
+ },
+ "by_genome": {
+  "GCF_000011425.1": {
+   "candidates": 20,
+   "with_distance": 20,
+   "without_distance": 0,
+   "grid": [{"within_bp": 0, "near": 3, "share": 0.15, "wilson95": [0.0524, 0.3604], "remaining_if_excluded": 17}, {"within_bp": 1000, "near": 3, "share": 0.15, "wilson95": [0.0524, 0.3604], "remaining_if_excluded": 17}, {"within_bp": 5000, "near": 4, "share": 0.2, "wilson95": [0.0807, 0.416], "remaining_if_excluded": 16}, {"within_bp": 10000, "near": 6, "share": 0.3, "wilson95": [0.1455, 0.519], "remaining_if_excluded": 14}, {"within_bp": 20000, "near": 12, "share": 0.6, "wilson95": [0.3866, 0.7812], "remaining_if_excluded": 8}]
+  },
+  "GCF_000149615.1": {
+   "candidates": 28,
+   "with_distance": 28,
+   "without_distance": 0,
+   "grid": [{"within_bp": 0, "near": 6, "share": 0.2143, "wilson95": [0.1021, 0.3954], "remaining_if_excluded": 22}, {"within_bp": 1000, "near": 7, "share": 0.25, "wilson95": [0.1268, 0.4336], "remaining_if_excluded": 21}, {"within_bp": 5000, "near": 8, "share": 0.2857, "wilson95": [0.1525, 0.4706], "remaining_if_excluded": 20}, {"within_bp": 10000, "near": 12, "share": 0.4286, "wilson95": [0.2651, 0.6093], "remaining_if_excluded": 16}, {"within_bp": 20000, "near": 21, "share": 0.75, "wilson95": [0.5664, 0.8732], "remaining_if_excluded": 7}]
+  },
+  "GCA_000150145.1": {
+   "candidates": 18,
+   "with_distance": 18,
+   "without_distance": 0,
+   "grid": [{"within_bp": 0, "near": 2, "share": 0.1111, "wilson95": [0.031, 0.328], "remaining_if_excluded": 16}, {"within_bp": 1000, "near": 2, "share": 0.1111, "wilson95": [0.031, 0.328], "remaining_if_excluded": 16}, {"within_bp": 5000, "near": 5, "share": 0.2778, "wilson95": [0.125, 0.5087], "remaining_if_excluded": 13}, {"within_bp": 10000, "near": 10, "share": 0.5556, "wilson95": [0.3372, 0.7544], "remaining_if_excluded": 8}, {"within_bp": 20000, "near": 12, "share": 0.6667, "wilson95": [0.4375, 0.8372], "remaining_if_excluded": 6}]
+  }
+ },
+ "colocation_genes": {
+  "candidates": 560,
+  "with_distance": 560,
+  "without_distance": 0,
+  "grid": [
+   {"within_bp": 0, "near": 50, "share": 0.0893, "wilson95": [0.0684, 0.1158], "remaining_if_excluded": 510},
+   {"within_bp": 1000, "near": 76, "share": 0.1357, "wilson95": [0.1098, 0.1666], "remaining_if_excluded": 484},
+   {"within_bp": 5000, "near": 168, "share": 0.3, "wilson95": [0.2635, 0.3392], "remaining_if_excluded": 392},
+   {"within_bp": 10000, "near": 296, "share": 0.5286, "wilson95": [0.4872, 0.5696], "remaining_if_excluded": 264},
+   {"within_bp": 20000, "near": 501, "share": 0.8946, "wilson95": [0.8665, 0.9174], "remaining_if_excluded": 59}
+  ]
+ },
+ "core_extent": {"candidates_with_a_recorded_core": 66, "inside_core_extent": 1, "outside_core_extent": 65, "share_inside": 0.0152, "note": "the core extent is the genes at least two detector types agree on, plus the backbone genes (T443 b); with antiSMASH alone it is the antiSMASH protocluster core and the genes antiSMASH's core rule names"},
+ "median_boundary_distance_bp": 12352.5
+}

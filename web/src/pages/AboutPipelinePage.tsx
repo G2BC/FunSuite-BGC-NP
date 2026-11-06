@@ -172,6 +172,131 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       doi: null,
     },
 
+    // BGC ANNOTATE TOOLS: the virulence axis (T687, board decision 79; docs/bgc_annotate.md section 32)
+    {
+      name: 'PHI-base 4.19 (annotator phibase)',
+      step: BGC_ANNOTATE,
+      category: 'Virulence Phenotypes',
+      methodology: 'DIAMOND blastp (ultra-sensitive) of each BGC protein against the PHI-base 4.19 proteins, kept in a plant-host and an animal-host partition; the host context you declare chooses the partitions',
+      role: 'A hit transfers the virulence phenotype of a mutant in a stated pathogen and host (reduced virulence, loss of pathogenicity, increased virulence, effector, tested negative), never a function. A tested negative is evidence against. Recorded beside the role: it sets no role and no level.',
+      status: 'wrapped',
+      statusNote: 'Upstream DIAMOND runs in funsuite-mibig-blast against the pinned PHI-base release, downloaded by funsuite setup; the levels (E2 to E4, never E1) follow floors measured on the proteins of PHI-base itself, by host track, phenotype class and relation of the pathogens; the levels are FunSuite rules, not a PHI-base assertion.',
+      citation: 'Urban et al. (2025) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkae1084',
+    },
+    {
+      name: 'Virulence families (annotator virulence_families)',
+      step: BGC_ANNOTATE,
+      category: 'Virulence Families',
+      methodology: 'Curated lookup of effector- and virulence-associated Pfam, InterPro and MEROPS families over the domain and peptidase rows the same run already holds; no search of its own',
+      role: 'Says a protein carries a family curated as effector-specific, virulence-associated or context-only, with the family\'s host track. The role of the family is a property of its entry, not a function of the protein. Recorded beside the role.',
+      status: 'heuristic',
+      statusNote: 'FunSuite code over a curated table (funsuite-heuristic) with a primary reference and DOI for each of its entries, in the resource file; it runs no tool and downloads nothing. The table is proposed, for the PI to review.',
+      citation: null,
+      doi: null,
+    },
+    {
+      name: 'TargetP 2.0 (tool id targetp)',
+      step: BGC_ANNOTATE,
+      category: 'Secretion',
+      methodology: 'targetp -org non-pl on the BGC proteins, run by the localization annotator as its own process',
+      role: 'Calls a signal peptide (SP) beside SignalP 6: the secretion class reads both, and the class gates the strength of an effector-specific family, never its existence.',
+      status: 'wrapped',
+      statusNote: 'Licensed and optional: DTU Health Tech\'s academic licence, installed from your own copy only if you choose it at funsuite setup; never shipped or downloaded. Without it every other tool still runs.',
+      citation: 'Almagro Armenteros et al. (2019) Life Sci. Alliance',
+      doi: '10.26508/lsa.201900429',
+    },
+    {
+      name: 'EffectorP 3.0',
+      step: BGC_ANNOTATE,
+      category: 'Effector Prediction',
+      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',
+      role: 'Plant track only (host context plant or both), capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',
+      status: 'wrapped',
+      statusNote: 'EffectorP 3.0 and WEKA 3.8.4 in their own environment, run on every BGC protein when you declare a plant host; under an animal or undeclared host it is not requested.',
+      citation: 'Sperschneider & Dodds (2022) Mol. Plant-Microbe Interact.',
+      doi: '10.1094/MPMI-08-21-0201-R',
+    },
+    {
+      name: 'FunVFPred',
+      step: BGC_ANNOTATE,
+      category: 'Virulence Prediction',
+      methodology: 'UniRep embeddings and a random forest trained on virulence factors of Candida species',
+      role: 'Animal track (host context animal or both), at E5 until calibrated locally. It is the one predictor aimed at that track and was trained on Candida, not on Pezizomycotina. A prediction never sets a role.',
+      status: 'wrapped',
+      statusNote: 'FunVFPred in its own PyTorch environment, run on every BGC protein when you declare an animal or both host; under a plant or undeclared host it is not requested. The licence of its trained forest is not reviewed yet.',
+      citation: 'Kaur et al. (2026) iScience',
+      doi: '10.1016/j.isci.2026.117217',
+    },
+    {
+      name: 'Virulence axis (policy P19)',
+      step: BGC_ANNOTATE,
+      category: 'Reconciliation',
+      methodology: 'Rule over the rows of PHI-base, the virulence families, the classifiers and the Starship position; correlated sources count once',
+      role: 'Writes one statement per gene beside its role: supported, candidate, tested negative or none, with the level and the kinds of evidence, and the plant track\'s Effector candidate. It changes no role, class, EC number or evidence level.',
+      status: 'heuristic',
+      statusNote: 'funsuite-heuristic:virulence-axis. A gene is supported only when a curated row backs it and the release gate (the calibration measurements) is open for the declared host: the PHI-base and EffectorP measurements are recorded, so a plant host can reach it; an animal, both or undeclared host also waits for the FunVFPred measurement, and a gene that would be supported is a candidate and says why.',
+      citation: null,
+      doi: null,
+    },
+
+    // BGC ANNOTATE TOOLS: the resistance submodule (T695, board decision 79; docs/bgc_annotate.md section 33). Self-resistance of a cluster is not antifungal susceptibility of a strain.
+    {
+      name: 'HMMER 3.4 (pyhmmer; annotator self_resistance)',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'hmmsearch of the BUSCO profiles of the sample\'s lineage against the whole proteome of the assembly, in process with pyhmmer; the dataset\'s own per-marker score cutoffs and length rule decide a match',
+      role: 'Finds every copy of a conserved single-copy marker, so a gene of a cluster that has a second copy outside every cluster can be reported as a self-resistance candidate. It names no function.',
+      status: 'wrapped',
+      statusNote: 'HMMER 3.4\'s C code runs unmodified through pyhmmer, in the root environment: no environment of its own and no download of its own. Only the rule around it is FunSuite code.',
+      citation: 'Eddy (2011) PLoS Comput. Biol.',
+      doi: '10.1371/journal.pcbi.1002195',
+    },
+    {
+      name: 'BUSCO odb12.2 lineage datasets (setup tool busco_lineages)',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'Eight datasets of the BUSCO data server (the kingdom Fungi as the fallback, Ascomycota, Basidiomycota, four Pezizomycotina classes and Agaricales), version 2026-05-13; the most specific one on the sample\'s lineage is searched',
+      role: 'Supplies the conserved single-copy markers and their score cutoffs. A marker is a proxy for essentiality, not essentiality, and its OrthoDB description describes the marker\'s group, never the function of a gene.',
+      status: 'heuristic',
+      statusNote: 'BUSCO\'s own program is not run: its profiles and cutoffs are read unchanged (CC BY-ND 4.0, downloaded at funsuite setup, never edited or shipped) and searched with HMMER; the duplicated-gene rule is FunSuite\'s. A Gene Prediction run needs none of them.',
+      citation: 'Tegenfeldt et al. (2025) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkae987',
+    },
+    {
+      name: 'Self-resistance candidates (annotator self_resistance, policy P6)',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'Two-allele test: a gene of a cluster that is a conserved single-copy marker with a further copy outside every cluster is a candidate (E3 at most); a curated panel of 12 target families adds the documented configurations of a matched family',
+      role: 'Flags a cluster and lists the candidate genes with their marker, copy counts and distance to the cluster\'s boundary. Recorded beside the role: it sets no role, protein class or level. Self-resistance candidates concern a cluster\'s own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance.',
+      status: 'heuristic',
+      statusNote: 'funsuite-heuristic:two-allele-core-duplication; the constants were measured on three Eurotiomycetes genomes with antiSMASH as the only detector and kept (T696), the cluster-level candidates are shown only while the release gate is open (it is closed until the error rate of the criterion is approved), and the panel of target families is proposed, for the PI to review. No horizontal-transfer criterion. A Gene Prediction single sequence holds no second allele: the test is not assessable for it, which is not a negative.',
+      citation: 'Jenkinson et al. (2023) J. Ind. Microbiol. Biotechnol.',
+      doi: '10.1093/jimb/kuad045',
+    },
+    {
+      name: 'Resfams (antiSMASH\'s resistance models)',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'The 123 clinical antimicrobial-resistance profiles of Resfams that antiSMASH 8 already runs on every cluster, read from its output',
+      role: 'A hit is recorded as a match to a bacterial AMR profile at E5: a resemblance that informs no level and sets no role. The profile set is bacterial.',
+      status: 'wrapped',
+      statusNote: 'Run by antiSMASH, not by FunSuite; FunSuite reads the hit and caps the generic rows antiSMASH writes for it at E5.',
+      citation: 'Gibson et al. (2015) ISME J.',
+      doi: '10.1038/ismej.2014.106',
+    },
+    {
+      name: 'FunARTS',
+      step: BGC_ANNOTATE,
+      category: 'Resistance Candidates',
+      methodology: 'Target-directed genome mining of fungal genomes: core-gene duplication, proximity to a cluster and known-resistance models',
+      role: 'Not used: FunSuite builds the duplicated-core-gene criterion natively on HMMER 3.4 and the BUSCO odb12.2 datasets and reads the known-resistance models antiSMASH already runs.',
+      status: 'not integrated',
+      statusNote: 'Not integrated (board decision 79): its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6.1.1 in a 6.6 GB linux/amd64-only image whose reference bundle has no published checksum.',
+      citation: 'Yilmaz et al. (2023) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkad386',
+    },
+
     // CHEMICAL STRUCTURE TOOLS
     {
       name: 'Stachelhaus-NN (tool id: stachelhaus_nn)',
@@ -388,7 +513,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Annotates every gene of each consolidated BGC (no flank genes): a role such as scaffold biosynthesis, tailoring, transport or regulation, an evidence level from E1 to E5 and the integrity of its catalytic sites, from the evidence of the mining tools and of annotation tools of its own. It starts after {stepTitle(BGC_MINING)} and runs beside {stepTitle(CHEMICAL_STRUCTURE)}.
               </p>
               <p>
-                <strong className="text-slate-900 dark:text-slate-100">Annotators so far:</strong> every job runs <code className="font-mono">funsuite bgc-annotate</code> beside {stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH harvest, InterProScan 6 with every member installed (GO terms and pathways) and SMIPS on the proteins of the consolidated BGCs only (no genome-wide run), the consolidation context, characterized references (DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs), orthology, KEGG, COG, GO and EC (eggNOG-mapper v3 with eggNOG 7), KEGG orthologs at each KO's own score threshold (KofamScan with the KOfam profiles), CAZyme families and subfamilies (run_dbcan, a family when two of its three methods agree), peptidase families (DIAMOND against MEROPS), transporter classes and substrates (DIAMOND against TCDB), localization, transcription factors, the integrity of catalytic sites (cited residue rules on HMM alignments) and cytochrome P450 groups (PANTHER families, project groups by MMseqs2, CYP51/CYP61 housekeeping classes, P450-reductase fusions) and EC numbers predicted from the sequence (HIT-EC 2.0.0, run locally, a vote that sets no role and no level) write evidence tables; then reconciliation turns that evidence into one role, one evidence level (E1 to E5) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate.json. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
+                <strong className="text-slate-900 dark:text-slate-100">Annotators so far:</strong> every job runs <code className="font-mono">funsuite bgc-annotate</code> beside {stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH harvest, InterProScan 6 with every member installed (GO terms and pathways) and SMIPS on the proteins of the consolidated BGCs only (no genome-wide run), the consolidation context, characterized references (DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs), orthology, KEGG, COG, GO and EC (eggNOG-mapper v3 with eggNOG 7), KEGG orthologs at each KO's own score threshold (KofamScan with the KOfam profiles), CAZyme families and subfamilies (run_dbcan, a family when two of its three methods agree), peptidase families (DIAMOND against MEROPS), transporter classes and substrates (DIAMOND against TCDB), localization, transcription factors, the integrity of catalytic sites (cited residue rules on HMM alignments) and cytochrome P450 groups (PANTHER families, project groups by MMseqs2, CYP51/CYP61 housekeeping classes, P450-reductase fusions) and EC numbers predicted from the sequence (HIT-EC 2.0.0, run locally, a vote that sets no role and no level), virulence phenotypes of PHI-base 4.19 and curated virulence families (a statement beside the role, for the host context you declare) write evidence tables; then reconciliation turns that evidence into one role, one evidence level (E1 to E5) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate.json. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-slate-700 dark:text-slate-300 font-semibold">
@@ -622,7 +747,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       </div>
 
       {/* SCIENTIFIC FOUNDATIONS SECTION */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 pt-4 border-t border-slate-200 dark:border-slate-800">
         <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
           <h3 className="text-sm font-bold text-emerald-700 dark:text-emerald-400">1. Structure Routing</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -641,6 +766,18 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
           <h3 className="text-sm font-bold text-amber-700 dark:text-amber-400">3. Bioactivity: Not Yet Predicted</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
             No bioactivity-propensity predictor is wired. The {stepTitle(BIOACTIVITY_PROPERTIES)} step reports the PIKAChU molecular weight and the ADMET-AI physicochemical/ADMET profile of each predicted structure, plus the Deep-PK endpoints when you opt in (they are sent to an external server); the propensity scores stay <code className="font-mono">null</code> until a real predictor is integrated.
+          </p>
+        </div>
+        <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm">
+          <h3 className="text-sm font-bold text-rose-700 dark:text-rose-400">4. Virulence: Two Host Tracks</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            Virulence is a statement recorded beside a gene&apos;s role, never a role: the gene keeps its role, class, EC numbers and evidence level whatever it says. Plant and animal hosts are different tracks, and the host context of the sample (plant, animal, both, or not declared) is a value you give; FunSuite never infers it from the organism. A tool that needs a declared host is not requested under an undeclared one, and the host context shown on the {stepTitle(BGC_ANNOTATE)} page lists, as a tooltip, the tools that were not requested with the reason the report records. No validated host-matched effector predictor exists for human or animal-pathogenic fungi: on the animal track the evidence shown is curated-reference (PHI-base) and family evidence. A PHI-base hit is the phenotype of a mutant in a stated pathogen and host; a tested negative is evidence against, shown with its species and PubMed id. The Effector candidate chip exists on the plant track only. A Starship position says a gene or cluster lies within an element of the sequence analysed, and nothing about how it got there.
+          </p>
+        </div>
+        <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2 shadow-sm md:col-span-2 xl:col-span-4">
+          <h3 className="text-sm font-bold text-purple-700 dark:text-purple-400">5. Resistance: Self-Resistance Is Not Antifungal Susceptibility</h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            A Resistance candidates list on the {stepTitle(BGC_ANNOTATE)} page is a hypothesis about a cluster: a conserved single-copy gene of the cluster that has a second copy outside every cluster, which is how a cluster can protect its producer from its own product. It is recorded beside the role and sets no role, protein class or evidence level. Self-resistance candidates concern a cluster&apos;s own product. They are not antifungal-susceptibility predictions and say nothing about clinical resistance, and FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain. The test needs the second copy to be in the sequence analysed, so a Gene Prediction single sequence is not assessable: the step page shows &quot;not assessable&quot; where a genome shows a count, because undefined is not negative; a genome with no candidate shows 0. The tooltip of that value, and of the Resistance candidates heading, says so. A BUSCO marker is a proxy for essentiality, not essentiality, and its OrthoDB description describes the marker&apos;s group, never the function of the gene. A documented target family is a configuration documented elsewhere (the compound, the species, the kind of evidence and the reference), never the mode of action of this cluster&apos;s product. A match to a bacterial AMR profile (Resfams) is a resemblance to a bacterial model and informs no level. Efflux pumps are annotated as transport.
           </p>
         </div>
       </div>

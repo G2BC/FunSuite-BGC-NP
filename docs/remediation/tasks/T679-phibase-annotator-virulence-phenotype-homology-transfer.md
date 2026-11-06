@@ -1,6 +1,6 @@
 # T679 · The `phibase` annotator: virulence-phenotype homology transfer, kept apart from function transfer
 
-**Status:** todo (imported 2026-11-04 from the Claude Science pack as pack id T669, decision 79)
+**Status:** done (branch `t679-phibase-annotator`, its tip commit; the annotator `phibase` and `funsuite phibase`: 1 new test file of 41 unit tests (0.8 s) and 1 integration test with the real DIAMOND, the unit tier and the web tests green, a real search of 15 proteins against the installed asset in 2 s; the floors are T270's and provisional until T688, no row is E1; unverified: a full pipeline run with the annotator inside a Snakemake or web job, the Linux host, and the web rendered in a browser (only the annotator list changed))
 
 **Feature:** BGC Annotate (Step 2) · virulence submodule · annotator `phibase` (default)
 
@@ -81,8 +81,28 @@ Imported by the board on 2026-11-04 (decision 79). The pack's provisional ids mo
 
 ## Decided
 
-(empty until the user decides)
+Nothing was asked of the user. The choices below were taken in the build, within the card and the board import; each is a place the orchestrator or the user can overturn.
 
 ## Outcome
 
-(empty until the card is run)
+**Built.** `src/funsuite_bgc_np/bgc_annotate/phibase.py` (the annotator, the standalone `run_phibase`, the search, the rows), registered in `bgc_annotate/__init__.py`, its `built: false` line deleted from `annotation_vocab.yaml` (no vocabulary or policies bump: the types and caps were the foundation's), `TOOL_DEFAULTS["phibase"]` (the DIAMOND options, a `FIXED_SECTIONS` constant, T270's) and `TOOL_DEFAULTS["bgc_annotate"]["phibase"]` (the five floors), `timeouts.phibase`, `funsuite phibase` (`--host-context`, `--organism`, `--tax-id`, `--fasta`/`-o`, `--cpus`, `--timeout-min`), `PhibaseAdapter` and the factory entry, the Snakemake default lists and the shipped configs, the web job's `metadata.parameters.bgc_annotate.phibase` and the web's `ANNOTATORS` list (the only web change). Docs: `docs/bgc_annotate.md` §32.7 (and §4.1, §8, §32.4, §32.6), `docs/data_dictionary.md` §8.J4, `docs/phibase.md` §8, `README.md`, `CLAUDE.md`, `config/README.md`, `CHANGELOG.md`.
+
+**Applied from the orchestrator (T680's hunk, byte for byte).** `reporting.py`: `LOG_NAME_MAX_CHARS = 120` and a cut of `clean_name` in `PipelineReporter.start_tool`: the runner's log name lists every annotator, and with a 17th default annotator it exceeded 255 characters (`OSError: File name too long`); the lanes carry the identical hunk, so they merge cleanly. T680 holds its test.
+
+**Decisions taken in the build**
+
+* *A row is a claim, not a hit and not an interaction.* A PHI-base protein has up to 70 interactions (6,670 of 10,940 have one, 103 have more than ten) and the card's qualifiers are single-valued, so a hit gives one `phi_hit` row for each group of its interactions on the partition's host kingdom that share a phenotype class and a same-genus verdict. The level, the polarity and the genus verdict of a row are then about all its interactions; the representative (closest pathogen, then a Pezizomycotina, then PHI-base's record number) fills the card's scalar qualifiers and `interactions` lists every one. T686 can read "the strongest `phi_hit`" without splitting a row.
+* *A phenotype that is no virulence phenotype is a row at E4 with `polarity` `none`* (`lethal` 184 interactions, `chemistry target: ...` 50, `enhanced antagonism` 4, none recorded 2), not dropped (the card lists no rule for them and a dropped row cannot be counted) and not a positive vote. T686 must read `polarity`, not the level alone, or a lethal-phenotype hit would be a "candidate".
+* *E3's floors.* E2 uses T270's E1 floors (identity 0.50, both coverages 0.80), E3 its E3 identity floor 0.30 plus a coverage floor 0.50 (DIAMOND's own `--query-cover/--subject-cover`, so it changes nothing unless raised) and a bit score floor `min_bitscore` 0 (T270 has none; the card asked for the constant). Everything under the E3 floors is E4, tested negatives included.
+* *`both` and `unknown` search the plant and the animal partition, not the whole-set database.* A host-dual protein is then two rows' sets (one per partition, each reading its own kingdom's interactions). The 79 proteins whose hosts are neither plant nor animal (a fungus, an amoeba) are in `phibase.faa` only and are not searched: a recorded limit.
+* *Hits to bacterial and other non-fungal pathogens are rows like the others* (`pathogen_group` recorded, `same_genus` false). In the live check 19 of 67 claims on 15 proteins are to pathogens outside Pezizomycotina (16 bacterial). Whether they should be capped is T688's measurement.
+* *One tool run per partition* (`DIAMOND (PHI-base plant-host partition)`, `... animal-host partition)`), the one a declared host leaves out `not_requested` with `host_gate_reason`'s words. The web therefore reads `phibase` as `partial` under `plant` or `animal`; it is not a failure.
+* *The host context is not in the cache key, the partitions searched are*: `both` and `unknown` share one cache.
+
+**Checked live** (the installed asset of T678, read-only; the real DIAMOND 2.2.8; at most 3 CPUs): `funsuite phibase --fasta` of 15 proteins (7 planted PHI-base proteins, two of them 70 % and 80 % identical, and 6 real Af293 BGC proteins) with `--organism "Aspergillus fumigatus"`: 67 claims, E2 3, E3 32, E4 32, 2.0 s; plant only 43 claims; the annotator through `run_bgc_annotate` on a 13-protein scope: 2.1 s (plant + animal), a raised E2 floor re-read the kept tables in 0.0 s with no DIAMOND call (E2 3 to 1), `plant` alone 1.1 s. The planted Aspergillus fumigatus loss-of-pathogenicity protein (A3QX02) is E2 at identity 1.00 and, 20 % mutated, E2 at 0.75; the planted *Fusarium* loss-of-pathogenicity protein is E3 (another genus) at 1.00; Af293 GliZ (AFUA_6G09630) hits its own PHI-base record (Q4WMK0, `reduced virulence`, mammal, 4 interactions, R2) at E3; a tested-negative-only protein gives `negative` rows. With `phibase` alone every gene stays E5 (the unit tests reconcile a gene with another annotator's E1 evidence with and without the rows: nothing moves).
+
+**Follow-ups noticed (no card made)**
+
+* E4 rows are 32 of 67 claims in the live check, mostly one promiscuous Af293 gene (AFUA_6G03520, 40 claims at identity 0.24 to 0.35 to enzymes of many pathogens): T688 should decide whether a row under the E3 floors is written at all, or what P19 may do with an E4 `phi_hit` (the card asks for E4 rows; a `candidate` association from E4 rows would be noise).
+* The Starbase batch hosts (EBC) and every host that runs BGC Annotate must run `funsuite setup --tools phibase`: `phibase` and `taxdump` are in the pre-flight of every path now.
+* The `lethal`-style rows (`polarity` `none`) are for T686 and T687 to ignore; the data dictionary says so.

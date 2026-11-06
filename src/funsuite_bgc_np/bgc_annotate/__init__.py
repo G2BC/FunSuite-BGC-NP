@@ -22,6 +22,8 @@ from .annotator import (
     proteins_fasta,
     register_annotator,
     resolve_annotators,
+    tools_left_out_for_host,
+    tools_left_out_for_input,
     unrequested_licensed_tools,
     with_opt_in,
 )
@@ -44,6 +46,11 @@ from . import catalytic  # noqa: E402,F401  (T277)
 from . import p450  # noqa: E402,F401  (T278)
 from . import hitec  # noqa: E402,F401  (T471)
 from . import contp  # noqa: E402,F401  (T540)
+from . import phibase  # noqa: E402,F401  (T679)
+from . import virulence_families  # noqa: E402,F401  (T680)
+from . import effector_predict  # noqa: E402,F401  (T682)
+from . import funvfpred  # noqa: E402,F401  (T683)
+from . import self_resistance  # noqa: E402,F401  (T692)
 from . import curated_match_annotator  # noqa: E402,F401  (T600)
 
 __all__ = [
@@ -57,6 +64,8 @@ __all__ = [
     "ProteinInput",
     "ToolRunDescription",
     "annotator_tools",
+    "tools_left_out_for_host",
+    "tools_left_out_for_input",
     "annotators_for_bgc_mining",
     "cache_key_of",
     "default_annotator_names",

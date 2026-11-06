@@ -182,9 +182,11 @@ CPU_COMMANDS = {
     "cazy": "cpus",
     "cupp": "cpus",
     "hitec": "cpus",
+    "funvfpred": "cpus",
     "contp": "cpus",
     "merops": "cpus",
     "tcdb": "cpus",
+    "phibase": "cpus",
 }
 
 
@@ -432,9 +434,11 @@ class TestAdaptersAndStrategies:
         "cazy": ({}, "--cpus"),
         "cupp": ({}, "--cpus"),
         "hitec": ({}, "--cpus"),
+        "funvfpred": ({}, "--cpus"),
         "contp": ({}, "--cpus"),
         "merops": ({}, "--cpus"),
         "tcdb": ({}, "--cpus"),
+        "phibase": ({}, "--cpus"),
         "geneml": ({}, "--cpus"),
         "tiberius": ({}, "--cpus"),
         "vipsania": ({}, "--cpus"),
@@ -444,7 +448,7 @@ class TestAdaptersAndStrategies:
         "miniprot": ({}, "--cpus"),
     }
     #: No CPU-bound program: FunBGCeX (-w 1, one genome per process, T74) and the REST clients.
-    NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk")
+    NO_CPUS = ("funbgcex", "npclassifier", "classyfire", "deeppk", "effectorp")  # EffectorP starts its 60 WEKA runs one after the other (T682)
 
     def _run(self, tool: str, config: dict, threads, tmp_path: Path) -> list[str]:
         from factory import ToolAdapterFactory

@@ -178,8 +178,8 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
   it('keeps the orders and the mirrors of the producer: the vocabulary\'s annotators, cupp the only opt-in one, three annotators with BGC rows (T480: reference_homology derives some)', () => {
     const vocab = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'annotation_vocab.yaml'), 'utf-8');
     const block = vocab.slice(vocab.indexOf('\nannotators:'), vocab.indexOf('\nfeature_types:'));
-    const entries = [...block.matchAll(/^  (\w+):\n(?:    [^\n]*\n)+/gm)].map((m) => ({ name: m[1], optIn: /default: false/.test(m[0]), reconcile: /reconciliation: true/.test(m[0]) }));
-    assert.deepStrictEqual(entries.filter((e) => !e.reconcile).map((e) => e.name), [...ANNOTATORS]);
+    const entries = [...block.matchAll(/^  (\w+):\n(?:    [^\n]*\n)+/gm)].map((m) => ({ name: m[1], optIn: /default: false/.test(m[0]), reconcile: /reconciliation: true/.test(m[0]), unbuilt: /built: false/.test(m[0]) }));
+    assert.deepStrictEqual(entries.filter((e) => !e.reconcile && !e.unbuilt).map((e) => e.name), [...ANNOTATORS]); // T677: not an annotator declared before it is built
     assert.deepStrictEqual(entries.filter((e) => e.optIn).map((e) => e.name), [...OPT_IN_ANNOTATORS]);
     // the feature types of BGC scope belong to the annotators that write BGC-level rows
     const bgcScope = new Set();
@@ -212,7 +212,7 @@ describe('The reader can fail: mutated copies of utils/annotationRecord.ts disag
   const utils = path.join(here, '..', 'utils');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-annotatestates-'));
   after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const file of ['annotationRecord.ts', 'steps.ts', 'geneProduct.ts', 'syntenyPairs.ts', 'firstDrawableCall.ts']) fs.copyFileSync(path.join(utils, file), path.join(dir, file));
+  for (const file of ['annotationRecord.ts', 'steps.ts', 'geneProduct.ts', 'syntenyPairs.ts', 'firstDrawableCall.ts', 'hostContext.ts']) fs.copyFileSync(path.join(utils, file), path.join(dir, file));
   const source = fs.readFileSync(path.join(utils, 'annotationRecord.ts'), 'utf-8');
   let n = 0;
   const load = async (from, to) => {
@@ -420,7 +420,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const html = await page('norecord');
     assert.doesNotMatch(html, /<table/);
     const tabHtml = await render('components/annotation/BgcAnnotationCard.tsx', 'BgcAnnotationCard', {
-      summary: { bgcId: 'B', genes: 1, roles: [], levels: [], tailoring: [], tfFamilies: { state: 'not_run', annotator: 'transcription_factors' }, tcFamilies: { state: 'none' }, integrity: { state: 'not_run' }, unknown: null, annotatorsRun: ['dbcan'], annotatorsNotRun: ['tcdb', 'cupp'], method: 'm', inlineContextRows: null, mibigAnalogue: { state: 'not_recorded', note: 'no analogue recorded' }, curatedMatch: { state: 'not_recorded', note: 'no curated match recorded' } },
+      summary: { bgcId: 'B', genes: 1, roles: [], levels: [], tailoring: [], tfFamilies: { state: 'not_run', annotator: 'transcription_factors' }, tcFamilies: { state: 'none' }, integrity: { state: 'not_run' }, unknown: null, annotatorsRun: ['dbcan'], annotatorsNotRun: ['tcdb', 'cupp'], method: 'm', inlineContextRows: null, mibigAnalogue: { state: 'not_recorded', note: 'no analogue recorded' }, curatedMatch: { state: 'not_recorded', note: 'no curated match recorded' }, starshipCargo: { state: 'not_recorded' }, resistanceBlock: { state: 'not_recorded' } },
     }, null);
     const t = text(tabHtml);
     assert.doesNotMatch(t, /Not run|did not run|tcdb, cupp|no analogue recorded|no curated match recorded|Decided by reconciliation/);

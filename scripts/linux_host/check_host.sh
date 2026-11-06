@@ -77,6 +77,7 @@ OrthoDB|https://data.orthodb.org/v13/download/odb_data_dump/|Step 0 protein evid
 Gene weights|https://bioinf.uni-greifswald.de/bioinf/tiberius/models/fungi.tar.gz|Tiberius and Vipsania weights (setup)
 EBI FTP|https://ftp.ebi.ac.uk/pub/databases/merops/current_release/|MEROPS, Pfam, InterPro data (setup)
 UniProt|https://ftp.uniprot.org/pub/databases/uniprot/LICENSE|Swiss-Prot Fungi (setup)
+UniProt REST|https://rest.uniprot.org/uniprotkb/P26215.fasta|PHI-base sequences its FASTA lacks, incl. UniParc (setup)
 NCBI FTP|https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump_archive/|NCBI Taxonomy, COG (setup)
 ExPASy|https://ftp.expasy.org/databases/enzyme/enzyme.dat|ENZYME (setup)
 Gene Ontology|https://release.geneontology.org/2026-08-05/ontology/go-basic.obo|GO (setup)

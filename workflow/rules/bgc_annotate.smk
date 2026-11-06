@@ -52,5 +52,8 @@ rule bgc_annotate:
         # `bgc_annotate.deeptmhmm2.enabled: false` (T655): passed as `funsuite bgc-annotate --no-deeptmhmm2`, DeepTMHMM2 left out of the InterProScan run
         # (it is the run's critical path on an engine that emulates its image); the onstart gate then verifies InterProScan without it.
         deeptmhmm2=lambda wildcards: not _deeptmhmm2_switched_off(),
+        # `bgc_annotate.host_context` (T677 D2): passed as `funsuite bgc-annotate --host-context`, the sample's host (plant, animal, both; `unknown` when
+        # undeclared, which names no flag). The annotators whose positive class needs a host read it; the report records it in its metadata.
+        host_context=lambda wildcards: _host_context(),
     script:
         "../scripts/run_bgc_annotate.py"

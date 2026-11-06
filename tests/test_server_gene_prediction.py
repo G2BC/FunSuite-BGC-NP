@@ -416,6 +416,20 @@ class TestTheWorker:
         assert ctx["mining"]["from_gene_prediction"] is True and ctx["mining"]["sample_name"] == SAMPLE
         assert job.stage_durations.get("gene-prediction") is not None and job.running_stages == ["bgc-mining"]  # Step 0 ended, BGC Mining began
 
+    def test_a_ticked_job_leaves_busco_out_of_its_bgc_annotate_pre_flight(self, web_job) -> None:
+        """T701 (decision 80): a job that runs Gene Prediction hands BGC Mining a single sequence, so the two-allele test is not assessable and needs no dataset."""
+        run, ctx = web_job
+        job = run(GenePredictionRequest(strategy=GENEML))
+        (ticked,) = [tools for step, tools in ctx["preflight"] if step == "bgc_annotate"]
+        assert "busco_lineages" not in ticked and "taxdump" in ticked  # the taxonomy is still read by reference_homology
+        assert any("busco_lineages: not verified, the input is a Gene Prediction (Step 0) single sequence" in line for line in job.logs)
+
+    def test_an_unticked_job_verifies_the_busco_datasets(self, web_job) -> None:
+        run, ctx = web_job
+        run(None)
+        (plain,) = [tools for step, tools in ctx["preflight"] if step == "bgc_annotate"]
+        assert "busco_lineages" in plain and "taxdump" in plain
+
     def test_the_cards_say_what_the_report_says(self, web_job) -> None:
         run, ctx = web_job
         job = run(GenePredictionRequest(strategy=GENEML))

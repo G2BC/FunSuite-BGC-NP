@@ -254,6 +254,64 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # Upstream's multi-label rule for the substrate head (script/predict.py, the paper's supplement: "softmax >= 0.034 with an argmax
         # fallback"): a substrate is listed when its probability under softmax(-distance) is at least this value, the top one otherwise.
         "contp_substrate_min_probability": 0.034,
+        # The PHI-base annotator (T679, board decision 79; spec docs/bgc_annotate.md §32): the floors of a `phi_hit` row's level hint, MEASURED by T688 (measurement 1,
+        # 2026-11-05, resources/virulence/phibase_transfer_calibration.json, tests/benchmark/virulence_calibration.py m1; spec §32.14) and kept equal to that record by
+        # tests/test_virulence_calibration.py. By host track (plant, animal), phenotype class of the reference (`strong`: loss of pathogenicity or an effector phenotype;
+        # `weak`: reduced or increased virulence; `negative`: the tested negative, evidence against) and relation of the reference's pathogen to the genome's (`same_genus`,
+        # `other_genus` of Pezizomycotina, `outside_pezizomycotina`, and `near_identical`: a hit at >= 0.95 identity to another record, which the hold-out of the measurement
+        # keeps out of the first three). `e2` / `e3` are the floors of the level (identity, the smaller of the two coverages, bit score); `None` means the measurement found
+        # no floor at which the level is reliable (a lower 95 % bound of the precision of 0.85 for E2, 0.75 for E3 and above the prevalence of the track's gold set; T716's measurement 1b read the same strata
+        # against realistic negatives at a positive rate of 0.05 and found no floor on either track; since 2026-11-05 (board decision 82, the user's answer to T719, option B) 1b decides the plant track as well
+        # as the animal one, so this table is measurement 1's only for the strata 1b cannot evaluate (the near-identical hits and the tested negatives) and 1b's for the rest: plant keeps the near-identical floors alone,
+        # every other homologue is E4 and a `candidate`), so the level is never reached there and the hit is E4: all of the animal track, the plant track's homologues and every tested negative. Coverage 0.50 and no bit score floor are the search's own
+        # (`--query-cover 50 --subject-cover 50`): measured and not adopted (measured on measurement 1's floors, before 1b took the plant track: for 6 of the 8 strata with an E3 floor no coverage or bit score floor adds 0.03 to the lower bound; the other two,
+        # plant strong x outside Pezizomycotina and plant weak x another genus, gain 0.03 and 0.04 and are in the record's `tightening_at_e3`). No row is E1 at first release.
+        # These decide only how DIAMOND's kept tables are read (the reading key), so a new value re-reads the cached chunks and runs no search.
+        "phibase": {
+            "measurement": {"id": "1", "measured_on": "2026-11-05", "record": "resources/virulence/phibase_transfer_calibration.json"},
+            "floors": {
+                "plant": {
+                    "strong": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}, "e3": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}},
+                    },
+                    "weak": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}},
+                    },
+                    "negative": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": None},
+                    },
+                },
+                "animal": {
+                    "strong": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": None},
+                    },
+                    "weak": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": None},
+                    },
+                    "negative": {
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
+                        "near_identical": {"e2": None, "e3": None},
+                    },
+                },
+            },
+        },
         # KO support (T493, decisions 58 and 59, spec §6.2 P4 and §27.9): an eggNOG-mapper KEGG ortholog is supported by a KofamScan row of
         # the same KO whose score is at least this fraction of the KO's own threshold (an assigned row is at 1.0 or more; the R. edulis
         # audit's F20: under one half it is no support). Read by reconciliation (the specificity-flagged, unsupported KOs inform no
@@ -598,6 +656,44 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "max_target_seqs": 10,
         "max_hsps": 1,
     },
+    # BGC Annotate's PHI-base annotator (T679, spec docs/bgc_annotate.md §32): the DIAMOND options of every search of a host-track partition of PHI-base 4.19,
+    # a constant of the code (see FIXED_SECTIONS), T270's characterized-reference search: `diamond blastp --ultra-sensitive --evalue 1e-5 --max-target-seqs 25
+    # --max-hsps 1 --query-cover 50 --subject-cover 50` (query_cover and subject_cover are percentages). The floors of the level hint are in `bgc_annotate` above.
+    "phibase": {
+        "sensitivity": "ultra-sensitive",
+        "evalue": 1e-5,
+        "max_target_seqs": 25,
+        "max_hsps": 1,
+        "query_cover": 50,
+        "subject_cover": 50,
+    },
+    # BGC Annotate's effector annotator (T682, board decision 79, spec docs/bgc_annotate.md §32.12): the constants of every `effector_predict` run, a constant
+    # of the code (see FIXED_SECTIONS). `fungal_mode` is EffectorP's own `-f` (its cytoplasmic ensemble trained on fungal effectors only): off, the mode its README
+    # example and the authors' 3 % / 8 % false-positive rates of the paper (Sperschneider & Dodds 2022) describe; on, the cytoplasmic models drop the oomycete
+    # effectors from training, a mode the paper states no rate for. In the cache key. The call threshold (0.5) is EffectorP's own constant, not an option here.
+    "effectorp": {
+        "fungal_mode": False,
+    },
+    # BGC Annotate's animal-track virulence classifier (T683, board decision 79, spec docs/bgc_annotate.md §32.13): the constants of every `funvfpred` run, a constant of the
+    # code (see FIXED_SECTIONS), recorded in the run and in the cache key. `unirep_max_residues` is upstream's own (`extract_unirep_features` encodes `seq[:1024]`; AAC and DDE use
+    # the whole protein) and is not an option; the forest has no decision threshold of its own (its call is the larger of the two class probabilities). `model` (T715, board
+    # decision 81) is the forest every run answers with: `retrained`, the one FunSuite fits at setup from the MIT-licensed feature matrix of the FunVFPred repository, or `authors`,
+    # the file the authors publish without a licence (kept installed; `funsuite funvfpred --model authors` asks for it); it is in the cache key together with the forest's sha256.
+    # `training_overlap` declares, for T688's measurement 3, whether a protein is identical or close to a protein the forests were trained on (the strata and floors of T688's
+    # measurement 2 for EffectorP: DIAMOND `--ultra-sensitive --evalue 1e-3 --max-target-seqs 5 --max-hsps 1`, identity in percent, coverage of both proteins (the smaller of the two) as a fraction);
+    # it changes no answer, so it is not in the cache key (`bgc_annotate.funvfpred.options`).
+    "funvfpred": {
+        "unirep_max_residues": 1024,
+        "model": "retrained",
+        "training_overlap": {
+            "near_min_identity": 95.0,
+            "near_min_coverage": 0.90,
+            "homologous_min_identity": 40.0,
+            "homologous_min_coverage": 0.60,
+            "evalue": 1e-3,
+            "max_target_seqs": 5,
+        },
+    },
     # The curated BGC reference tables of `funsuite setup --tools curated_bgc` (T596, board decision 68, `docs/data_dictionary.md` section 15), a constant of
     # the code (see FIXED_SECTIONS): the crosswalk between FunBGCs entries and MIBiG entries. A FunBGCs protein is searched with DIAMOND against the MIBiG
     # proteins (every hit: `--max-target-seqs 0`) and a hit counts at `crosswalk_min_identity` percent identity or more with both coverages
@@ -661,6 +757,48 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "supercluster_min_mibig_partners": 2,
         "supercluster_max_label": "S3",
         "s4_listed_max": 3,
+    },
+    # The two-allele duplicated-core-gene test of the resistance submodule (R2 of T689, T692, board decision 79; `bgc_annotate/self_resistance.py`,
+    # `docs/bgc_annotate.md` §33.7): a constant of the code (see FIXED_SECTIONS: no flag, no config key), PROVISIONAL until T696 measures it. `rule_version` moves
+    # with any rule of the test. `min_outside_copies`: the fewest counted copies of a BUSCO marker that must lie outside every BGC of the assembly, beside the copy
+    # inside a BGC, for a `self_resistance_candidate` (the card's "at least one further copy"); fewer gives a `bgc_colocation` row. `count_fragmented_matches`: whether a match
+    # that BUSCO's own length rule calls fragmented (a protein shorter than the lower bound of `lengths_cutoff`: a split or truncated gene model) counts as a copy; BUSCO does not
+    # count it as a duplicate, and neither does the test (False). The score cutoff is BUSCO's own `scores_cutoff` of the dataset, not a constant here.
+    "self_resistance": {
+        "rule_version": "1",
+        "min_outside_copies": 1,
+        "count_fragmented_matches": False,
+        # T696 (board decision 79, 2026-11-05): the measurement behind each constant of the rule and each thing the rule does NOT do, in `resources/resistance/*.json`
+        # (`bgc_annotate/resistance_calibration.py`, `docs/benchmarks/resistance_calibration.md`). MEASURED ON THREE EUROTIOMYCETES GENOMES (A. nidulans FGSC A4, A. terreus NIH2624, A. fumigatus
+        # A1163) with antiSMASH alone as the detector; the panel is proposed and the rest waits. Nothing reads this mapping at run time; a test keeps it equal to the records.
+        "calibration": {
+            "min_outside_copies": {
+                "value": 1,
+                "measurements": ["2", "3"],
+                "finding": "2 further copies cuts the background from 66 to 30 candidates and loses both measurable documented positives (fellutamide inpE, lovastatin HMGCR): kept at 1",
+            },
+            "count_fragmented_matches": {
+                "value": False,
+                "measurements": ["2", "3"],
+                "finding": "counting fragmented matches adds the citreoviridin F1-ATPase beta (recall 2 of 5 to 3 of 5) and 9 background candidates (66 to 75): one case, kept as T692 set it; the PI may switch it",
+            },
+            "top_fraction_filter": {
+                "applied": False,
+                "measurements": ["2", "3"],
+                "finding": "BUSCO's 85 % filter would leave 10 of 66 candidates and both measurable documented positives lost: a diverged second allele is what the test looks for, so it is not applied",
+            },
+            "lineage_set": {
+                "value": "the class set of the genome's lineage (T691)",
+                "measurements": ["6"],
+                "finding": "ascomycota_odb12.2 gives the same number of candidates on A. nidulans (19 against 20) but only 5 genes in common: the set is a material choice; measured on one genome, the class set stands",
+            },
+            "family_suppression": {
+                "built": False,
+                "measurements": ["3"],
+                "finding": "CYP51, SDH, HMG-CoA reductase and the transporter families are 24 % of the 66 candidates, not a majority: no family-level suppression is built",
+            },
+            "measured_on": "2026-11-05",
+        },
     },
     # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1/D-C2, `curated_join.py`, `docs/pipeline_five_steps.md` §5.2): the structure of record of each BGC and the
     # benchmark of the prediction against the curated compounds. `rule_version` moves with any rule of the join (the basis of each label, the architecture check of the curated
@@ -929,10 +1067,14 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "contp",
         "merops",
         "tcdb",
+        "phibase",
+        "effectorp",
+        "funvfpred",
         "curated_bgc",
         "curated_match",
         "curated_join",
         "curated_bioactivity",
+        "self_resistance",
         "gene_prediction",
     }
 )
@@ -1020,6 +1162,15 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite tcdb` (T274): DIAMOND against the TCDB proteins on a sample's BGC proteins or a FASTA; inside `funsuite
     # bgc-annotate` (the tcdb annotator) it runs under bgc_annotate.
     "tcdb": 1440,
+    # `funsuite phibase` (T679): DIAMOND against the PHI-base host-track partitions on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the
+    # phibase annotator) it runs under bgc_annotate.
+    "phibase": 1440,
+    # `funsuite effectorp` (T682): EffectorP 3.0 on a sample's BGC proteins or a FASTA; inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under
+    # bgc_annotate.
+    "effectorp": 1440,
+    # `funsuite funvfpred` (T683): FunVFPred's random forest and TAPE's UniRep embedding on a sample's BGC proteins or a FASTA (about 7 ms a residue on one CPU); inside `funsuite bgc-annotate`
+    # (the funvfpred annotator) it runs under bgc_annotate.
+    "funvfpred": 1440,
     # Step 0, Gene Prediction (T549, board decision 65): `gene_prediction` bounds each predictor run of `funsuite gene-prediction`
     # (geneML 14 s on a 60 kb fragment here, 23 s on 6 kb: the limit is a hang guard); `geneml` and `tiberius` bound the standalone `funsuite geneml` and `funsuite tiberius` (Tiberius takes 10-40 s on 6-60 kb here).
     "gene_prediction": 1440,

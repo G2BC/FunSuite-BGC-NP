@@ -33,7 +33,13 @@ from .bgc_mac_map import (
 )
 from .bgc_annotate import load_scope, resolve_annotators, run_bgc_annotate, with_opt_in
 from .bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
-from .bgc_annotate.annotator import ANNOTATORS, default_annotator_names, unrequested_licensed_tools
+from .bgc_annotate.annotator import (
+    ANNOTATORS,
+    default_annotator_names,
+    tools_left_out_for_host,
+    tools_left_out_for_input,
+    unrequested_licensed_tools,
+)
 from .bgc_annotate.cazy import run_cazy
 from .bgc_annotate.cupp_groups import run_cupp_groups
 from .bgc_annotate.hitec import EcPredictorHitec, run_hitec
@@ -42,6 +48,9 @@ from .bgc_annotate.interproscan_ingest import InterProScanIngest
 from .bgc_annotate.eggnog import run_eggnog
 from .bgc_annotate.kofamscan import run_kofamscan
 from .bgc_annotate.merops import run_merops
+from .bgc_annotate.phibase import run_phibase
+from .bgc_annotate.effector_predict import run_effectorp_command
+from .bgc_annotate.funvfpred import run_funvfpred_command
 from .bgc_annotate.tcdb import run_tcdb
 from .bgc_annotate.refhits import read_query_fasta, run_refhits
 from .bigscape import run_bigscape, stage_sample_inputs
@@ -132,6 +141,7 @@ from .deeploc2 import (
     run_deeploc2,
 )
 from .licensed_tools import LICENSED_TOOLS, not_chosen_note
+from .host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_HOW, HOST_CONTEXT_UNDECLARED_REASON, HOST_CONTEXTS
 from .mining import ANTISMASH_PROFILES, discover_bgcs, prepare_antismash
 from .step_status import MINING_PRODUCER_LABELS
 from .npclassifier import (
@@ -156,6 +166,22 @@ from .merops_db import MEROPS_DIR
 from .merops_db import RELEASE as MEROPS_RELEASE
 from .tcdb_db import SNAPSHOT_DATE as TCDB_SNAPSHOT_DATE
 from .tcdb_db import TCDB_DIR
+from .effectorp import (
+    EFFECTORP_COMMIT,
+    EFFECTORP_VERSION,
+    SAMPLE_DIR as EFFECTORP_SAMPLE_DIR,
+    bootstrap_effectorp,
+)
+from .funvfpred import (
+    FUNVFPRED_COMMIT,
+    FUNVFPRED_VERSION,
+    MODEL_KINDS as FUNVFPRED_MODEL_KINDS,
+    OVERLAP_SCOPES as FUNVFPRED_OVERLAP_SCOPES,
+    SAMPLE_DIR as FUNVFPRED_SAMPLE_DIR,
+    bootstrap_funvfpred,
+)
+from .phibase_db import PHIBASE_DIR
+from .phibase_db import RELEASE as PHIBASE_RELEASE
 from .refhits_db import REFHITS_DIR
 from .refhits_db import SOURCES as REFHITS_SOURCES
 from .paras import (
@@ -508,6 +534,12 @@ LOGS_BESIDE_CONTP_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_MEROPS_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``tcdb`` (T274) takes the same input too.
 LOGS_BESIDE_TCDB_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``phibase`` (T679) takes the same input too.
+LOGS_BESIDE_PHIBASE_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``effectorp`` (T682) takes the same input too.
+LOGS_BESIDE_EFFECTORP_INPUT = LOGS_BESIDE_REFHITS_INPUT
+#: ``funvfpred`` (T683) takes the same input too.
+LOGS_BESIDE_FUNVFPRED_INPUT = LOGS_BESIDE_REFHITS_INPUT
 
 
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
@@ -2042,6 +2074,21 @@ def build_parser() -> argparse.ArgumentParser:
         f"contp (ConTP {CONTP_VERSION}, a non-commercial licence: the nearest TC prototype and the substrates of each protein, called a transporter "
         "within a distance cut-off, a FunSuite rule; a vote of the role transport, never a level; needs 'funsuite setup --tools contp'; "
         "--no-contp turns it off) and "
+        "phibase (T679: DIAMOND against the host-track partitions of PHI-base 4.19, chosen by --host-context: a phi_hit row transfers a virulence "
+        "phenotype of a mutant, never a function, and informs no role or level; needs 'funsuite setup --tools phibase') and "
+        "virulence_families (T680: the curated effector- and virulence-associated Pfam / InterPro / MEROPS families a protein carries, read from the "
+        "domain and peptidase_family rows of interproscan_ingest and merops of the same run; runs no tool and downloads nothing; the plant-track "
+        "families are written only under --host-context plant or both; evidence beside the role, it sets no role, class or level) and "
+        "effector_predict (T682: EffectorP 3.0 on the same proteins, run only under --host-context plant or both: an effector_prediction row is a classifier's call "
+        "trained on plant-pathogen effectors, E4 at most and never a role; under any other host context it records itself not requested, with the reason; "
+        "needs 'funsuite setup --tools effectorp') and "
+        "funvfpred (T683: FunVFPred, a random forest on the composition and the UniRep embedding of each protein, trained on Candida virulence factors, run only under "
+        "--host-context animal or both: a virulence_prediction row is a classifier's call, E5 until it is measured here, and never a role; under any other host context it "
+        "records itself not requested, with the reason; needs 'funsuite setup --tools funvfpred') and "
+        "self_resistance (T692: the two-allele duplicated-core-gene test of the resistance submodule: HMMER 3.4 searches the whole proteome of the "
+        "consolidated GenBank with the profiles and score cutoffs of the BUSCO odb12.2 dataset of the sample's lineage (one of eight: a Pezizomycotina class, the order Agaricales, the phyla Ascomycota or Basidiomycota, else the kingdom Fungi); a gene of a BGC with a further copy of the same "
+        "conserved single-copy marker outside every BGC is a self_resistance_candidate (E3), one with none a bgc_colocation (E4); it flags the cluster and never "
+        "sets a role; not assessable on a Gene Prediction single sequence, which needs no dataset installed; a genome needs 'funsuite setup --tools busco_lineages' and 'taxdump') and "
         "curated_match (T600: what a BGC's match to a curated reference, an entry of MIBiG 5.0rc1 or of FunBGCs, may claim, S1 same_cluster to S4 weak, "
         "one consolidated record per locus; runs no tool, reads the BGC rows of reference_homology and context_ingest and the tables "
         "'funsuite setup --tools curated_bgc' installs; similarity and a label, never an identification or a novelty claim). "
@@ -2079,7 +2126,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated annotators to run (tools.bgc_annotate in config/config.yaml); an empty value runs none. "
         "Default: the built annotators the specification runs by default (antismash_harvest, interproscan_ingest, "
         "context_ingest, reference_homology, eggnog_mapper, kofamscan, dbcan, merops, tcdb, localization, transcription_factors, "
-        "catalytic_integrity, p450, ec_predictor_hitec, contp, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
+        "catalytic_integrity, p450, ec_predictor_hitec, contp, phibase, virulence_families, effector_predict, funvfpred, self_resistance, curated_match). Reconciliation (annotation_reconcile, spec §6) then runs on every run and is never "
         "listed: it gives each gene one role, level and summary and each BGC its counts. An opt-in annotator (cupp) runs "
         "when listed here or asked for by its own flag.",
     )
@@ -2127,6 +2174,17 @@ def build_parser() -> argparse.ArgumentParser:
         "other member took under 10 minutes. Without it no DeepTMHMM2 topology is made: a gene's transmembrane count is not assessed (null) unless "
         "Phobius ran, a TCDB family of a membrane class is capped and flagged tm_unchecked, and its engine-memory floor (8 GB) is not demanded. The "
         "member list is in the cache key, so a tree annotated with it is annotated again. An error when interproscan_ingest is not in --annotators.",
+    )
+    annotate_parser.add_argument(
+        "--host-context",
+        choices=HOST_CONTEXTS,
+        default=DEFAULT_HOST_CONTEXT,
+        help="Where the host of this organism lives (T677 D2, board decision 79; bgc_annotate.host_context in config/config.yaml; the launcher's list): "
+        "plant, animal (humans included), both, or unknown (the default: nothing declared). The host is never inferred from the organism or the genome. "
+        "An annotator whose positive class needs a declared host (the virulence track's EffectorP for plants, FunVFPred for animals) runs "
+        "only under a host it fits, and under unknown records itself not_requested, 'host context undeclared'; its tools are then not verified by the pre-flight either "
+        "(T683: a run that declares no host needs neither installed); the host-agnostic annotators ignore it. "
+        "It is handed to every annotator as AnnotatorContext.options['host_context'] and recorded in the report's metadata.host_context.",
     )
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
@@ -2753,6 +2811,158 @@ def build_parser() -> argparse.ArgumentParser:
         "neighbours, spec docs/bgc_annotate.md §5 rule 5) instead of the full one.",
     )
     _add_log_dir_option(tcdb_parser, LOGS_BESIDE_TCDB_INPUT)
+
+    # PHI-base (T679, board decision 79): virulence-phenotype homology transfer, standalone; BGC Annotate's phibase annotator runs the same search on every
+    # protein of the scope.
+    phibase_parser = subparsers.add_parser(
+        "phibase",
+        help=f"Search proteins against the host-track partitions of PHI-base {PHIBASE_RELEASE} `funsuite setup --tools phibase` installs (the plant-host and the "
+        "animal-host proteins; one DIAMOND database each): diamond blastp --ultra-sensitive --evalue 1e-5 --max-target-seqs 25 --max-hsps 1 --query-cover 50 "
+        "--subject-cover 50, offline. A hit is a virulence PHENOTYPE of a mutant (loss of pathogenicity, reduced or increased virulence, effector, or a tested "
+        "negative: the gene was assayed and did not matter), never a function. Given a sample directory (or its fungi_bgc_consolidated.json) it searches the proteins "
+        f"of the consolidated BGCs, as BGC Annotate's phibase annotator does, and writes {PHIBASE_DIR}/ in the sample; given --fasta, the proteins of the FASTA "
+        "(--organism or --tax-id then names the genome, for the same-genus verdict that earns E2). --host-context chooses the partition: plant, animal, or both "
+        "(also under unknown, the default). Writes phibase.tsv (one line per claim of each hit), phibase.json and DIAMOND's own tables (raw/).",
+    )
+    phibase_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are searched, and its genome taxon gives the genus verdict.",
+    )
+    phibase_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to search instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    phibase_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{PHIBASE_DIR}/.",
+    )
+    phibase_parser.add_argument(
+        "--host-context",
+        choices=HOST_CONTEXTS,
+        default=DEFAULT_HOST_CONTEXT,
+        help="Where the host of this organism lives (T677 D2, as for bgc-annotate): plant searches the plant-host partition only, animal the animal-host partition "
+        "only, both and unknown (the default) both; the partition not searched is said in phibase.json with the reason.",
+    )
+    phibase_parser.add_argument(
+        "--organism",
+        default=None,
+        help="With --fasta: the genome's organism (an NCBI scientific name, e.g. 'Fusarium graminearum'), resolved against the pinned NCBI Taxonomy for the same-genus "
+        "verdict. A sample's taxon is its report's.",
+    )
+    phibase_parser.add_argument(
+        "--tax-id",
+        default=None,
+        help="With --fasta: the genome's NCBI taxid (e.g. 5518), taking precedence over --organism. A sample's taxon is its report's.",
+    )
+    _add_log_dir_option(phibase_parser, LOGS_BESIDE_PHIBASE_INPUT)
+
+    # EffectorP 3.0 (T682, board decision 79): the effector classifier, standalone; BGC Annotate's effector_predict annotator runs it on every protein of the scope
+    # under --host-context plant or both.
+    effectorp_parser = subparsers.add_parser(
+        "effectorp",
+        help=f"Run EffectorP {EFFECTORP_VERSION} (Sperschneider & Dodds 2022; two ensembles of WEKA 3.8.4 classifiers trained on apoplastic and on cytoplasmic effectors of "
+        "plant-pathogenic fungi and oomycetes) on proteins, offline, with the files and the helper environment `funsuite setup --tools effectorp` installs. Given a sample "
+        f"directory (or its fungi_bgc_consolidated.json) it runs on the proteins of the consolidated BGCs, as BGC Annotate's effector_predict annotator does, and writes "
+        f"{EFFECTORP_SAMPLE_DIR}/ in the sample; given --fasta, on the proteins of the FASTA. EffectorP is NOT a secretome predictor: run it on secreted proteins, its "
+        "cytoplasmic ensemble also fires on intracellular ones. It was trained on plant-pathogen effectors, so a call on any other input is uncalibrated; the command "
+        "does not apply the annotator's host gate (host context plant or both) and says so in effectorp.json. Writes effectorp.tsv (the probabilities EffectorP "
+        "prints: a class's only when it reaches 0.5), effectorp.json and EffectorP's own files (raw/).",
+    )
+    effectorp_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are run.",
+    )
+    effectorp_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to run instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    effectorp_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{EFFECTORP_SAMPLE_DIR}/.",
+    )
+    _add_log_dir_option(effectorp_parser, LOGS_BESIDE_EFFECTORP_INPUT)
+
+    bootstrap_effectorp_parser = subparsers.add_parser(
+        "bootstrap-effectorp",
+        help=f"Download the source archive of EffectorP {EFFECTORP_VERSION} at its pinned commit ({EFFECTORP_COMMIT[:10]}, 67 MB) and install EffectorP.py, functions.py, "
+        "its 90 WEKA models, WEKA 3.8.4's weka.jar and the licences (14 MB) into third_party/effectorp, each verified against its pinned size and sha256 "
+        "(installation only; the environment comes from `funsuite setup --tools effectorp`).",
+    )
+    _add_log_dir_option(bootstrap_effectorp_parser, LOGS_IN_CWD)
+
+    # FunVFPred (T683, board decision 79): the animal / human-track virulence classifier, standalone; BGC Annotate's funvfpred annotator runs it on every protein of the scope
+    # under --host-context animal or both.
+    funvfpred_parser = subparsers.add_parser(
+        "funvfpred",
+        help=f"Run FunVFPred {FUNVFPRED_VERSION} (Kaur & Acharya, iScience 2026; a random forest of 100 trees on the amino-acid composition, a dipeptide deviation and the UniRep "
+        "embedding of a protein, trained on virulence factors of eight Candida species) on proteins, offline, with the files and the helper environment `funsuite setup --tools "
+        "funvfpred` installs. Given a sample directory (or its fungi_bgc_consolidated.json) it runs on the proteins of the consolidated BGCs, as BGC Annotate's funvfpred "
+        f"annotator does, and writes {FUNVFPRED_SAMPLE_DIR}/ in the sample; given --fasta, on the proteins of the FASTA. FunVFPred was trained on Candida (Saccharomycotina) and "
+        "evaluated on one Pezizomycotina species, Aspergillus fumigatus, at a 1:1 class ratio: its probability is not a probability at natural prevalence and a call is evidence of "
+        "a candidate, never a finding. The command does not apply the annotator's host gate (host context animal or both) and says so in funvfpred.json. About 7 ms a residue on "
+        "one CPU. Answers with the forest FunSuite retrained at setup from the repository's MIT-licensed feature matrix (--model authors: the file the authors publish without a "
+        "licence). Writes funvfpred.tsv (the forest's label and probabilities), funvfpred_scores.tsv (accession and probability, the table T688's measurement 3 reads with "
+        "--scores), funvfpred.json and the driver's whole answer (raw/).",
+    )
+    funvfpred_parser.add_argument(
+        "sample_dir_or_json",
+        nargs="?",
+        default=None,
+        help="A sample results directory (e.g. results/NC_007199.1) or its consolidated JSON: its BGC proteins are run.",
+    )
+    funvfpred_parser.add_argument(
+        "--fasta",
+        "-f",
+        default=None,
+        help="A protein FASTA to run instead of a sample (the first word of each header is the identifier); needs --output.",
+    )
+    funvfpred_parser.add_argument(
+        "--output",
+        "-o",
+        dest="output_dir",
+        default=None,
+        help=f"Output directory (created). Default for a sample: <sample>/{FUNVFPRED_SAMPLE_DIR}/.",
+    )
+    funvfpred_parser.add_argument(
+        "--model",
+        choices=FUNVFPRED_MODEL_KINDS,
+        default=None,
+        help="The forest that answers: 'retrained' (the default: the forest FunSuite fits at setup from the MIT-licensed feature matrix of the FunVFPred repository, the one the "
+        "pipeline uses) or 'authors' (the rf_model.joblib the authors publish in FunVFPred-GUI, which states no licence; kept installed for comparison). The record, "
+        "funvfpred.json, names the forest, its sha256 and its licence.",
+    )
+    funvfpred_parser.add_argument(
+        "--training-overlap",
+        choices=FUNVFPRED_OVERLAP_SCOPES,
+        default=None,
+        help="Also declare, for each protein, whether it is identical or close to a protein FunVFPred was trained on (stratum identical_or_near: >= 95 %% identity and >= 90 %% "
+        "coverage of both proteins (the smaller of the two); homologous: >= 40 %% and >= 60 %%; none), and write funvfpred_training_overlap.tsv, the table T688's measurement 3 reads with --overlap. "
+        "'all' compares with the authors' 1,232 proteins, 'training' with the 862 the forests were fitted on. Searches with the DIAMOND of funsuite-mibig-blast; needs no download.",
+    )
+    _add_log_dir_option(funvfpred_parser, LOGS_BESIDE_FUNVFPRED_INPUT)
+
+    bootstrap_funvfpred_parser = subparsers.add_parser(
+        "bootstrap-funvfpred",
+        help=f"Download FunVFPred's code (commit {FUNVFPRED_COMMIT[:10]} of its repository), the authors' trained random forest (their FunVFPred-GUI repository), the UniRep "
+        "babbler-1900 files TAPE would otherwise download at run time and the repository's training material (the feature matrix, the authors' split and the training script; "
+        "90 MB in all) into third_party/funvfpred, each verified against its pinned size and sha256, and retrain the forest from the MIT-licensed feature matrix in the helper "
+        "environment (installation only; the environment comes from `funsuite setup --tools funvfpred`).",
+    )
+    _add_log_dir_option(bootstrap_funvfpred_parser, LOGS_IN_CWD)
 
     bootstrap_paras_parser = subparsers.add_parser(
         "bootstrap-paras",
@@ -3525,7 +3735,7 @@ def build_parser() -> argparse.ArgumentParser:
             + ", ".join(LICENSED_TOOLS)
             + ". DIR is the directory you extracted from the licensor's archive (SignalP 6: the one holding "
             "signalp-6-package/; DeepLoc 2.1: deeploc2_package; Phobius 1.01: the one holding phobius/, which "
-            "'tar -zxf phobius101_linux.tgz' makes). It is copied into third_party/<tool> with a "
+            "'tar -zxf phobius101_linux.tgz' makes; TargetP 2.0: the one holding targetp-2.0/, which 'tar -xzf targetp-2.0.Linux.tar.gz' makes: the Linux build, also on a Mac, where it runs in a container; put DTU's emailed targetp-2.0_license.txt beside targetp-2.0/ to have it recorded). It is copied into third_party/<tool> with a "
             "manifest; never shipped or downloaded by FunSuite. Default: FUNSUITE_<TOOL>_PACKAGE if set. Naming a copy "
             "chooses the tool (the same as --licensed <tool>). A licensed tool you do not choose is 'not chosen at setup' and "
             "setup still succeeds. Name interproscan in --tools too, so that its licensed.conf names the copy."
@@ -3629,6 +3839,9 @@ def build_parser() -> argparse.ArgumentParser:
         (contp_parser, "contp", "the ConTP driver run"),
         (merops_parser, "merops", "the DIAMOND search"),
         (tcdb_parser, "tcdb", "the DIAMOND search"),
+        (phibase_parser, "phibase", "the DIAMOND searches"),
+        (effectorp_parser, "effectorp", "the EffectorP run"),
+        (funvfpred_parser, "funvfpred", "the FunVFPred driver run"),
     ):
         _add_timeout_option(command_parser, key, what)
 
@@ -3662,6 +3875,8 @@ def build_parser() -> argparse.ArgumentParser:
         (contp_parser, "for the ConTP driver's torch pools"),
         (merops_parser, "for DIAMOND's --threads"),
         (tcdb_parser, "for DIAMOND's --threads"),
+        (phibase_parser, "for DIAMOND's --threads"),
+        (funvfpred_parser, "for the FunVFPred driver's torch pools (the UniRep recurrence is sequential: 3 threads run 1.7 times as fast as 1)"),
     ):
         _add_cpus_option(command_parser, what)
     _add_cpus_option(deeploc2_parser, "for the DeepLoc 2.1 driver's torch pools", "--threads", "--cpus", dest="threads")
@@ -5126,7 +5341,17 @@ def _main(argv: list[str] | None = None) -> int:
         # downloads during initialization), a licensed tool only when the user chose it at `funsuite setup` (T668: DeepLoc 2.1,
         # SignalP 6, Phobius; a tool chosen must work); one that was not chosen is said so, and the run goes on without it.
         annotator_names = [annotator.name for annotator in annotators]
-        for tool in required_tools_for_step(BGC_ANNOTATE, annotators=annotator_names):
+        # The input's kind decides what is verified (T701, decision 80): a Gene Prediction (Step 0) single-sequence input leaves out the assets an annotator reads nothing of for it.
+        for tool in tools_left_out_for_input(annotator_names, scope.input_from_step):
+            reporter.initialization(f"{tool}: not verified, the input is a Gene Prediction (Step 0) single sequence and no annotator of this run reads it")
+        # The host context decides what is verified too (T683, decision 79): a host-gated annotator (EffectorP for plant or both, FunVFPred for animal or both) that does not run under
+        # it records itself not requested and needs its files and environment installed no more than a tool the run never calls; a host that declares none (the curated-Starship batch)
+        # needs neither.
+        for tool, why in tools_left_out_for_host(annotator_names, args.host_context, scope.input_from_step):
+            reporter.initialization(f"{tool}: not verified, {why}")
+        for tool in required_tools_for_step(
+            BGC_ANNOTATE, annotators=annotator_names, input_from_step=scope.input_from_step, host_context=args.host_context
+        ):
             # InterProScan is verified for the run that is made: without DeepTMHMM2 its data, image and engine-memory floor are not demanded (T655)
             ensure_tool_ready(tool, reporter=reporter, auto_download=False, **({"deeptmhmm2": False} if args.no_deeptmhmm2 and tool == INTERPROSCAN_TOOL else {}))
         for tool in unrequested_licensed_tools(annotator_names):
@@ -5144,6 +5369,15 @@ def _main(argv: list[str] | None = None) -> int:
             "without a usable translation are annotated by no annotator.",
             log_file=log,
         )
+        reporter.progress(
+            f"Host context: {args.host_context}"
+            + (
+                ""
+                if args.host_context != DEFAULT_HOST_CONTEXT
+                else f" ({HOST_CONTEXT_UNDECLARED_REASON}: an annotator whose positive class needs a host records itself not requested; {HOST_CONTEXT_HOW})"
+            ),
+            log_file=log,
+        )
         if not annotators:
             why = (
                 f"none was listed (built: {', '.join(sorted(ANNOTATORS))}; default: {', '.join(default_annotator_names()) or 'none'})"
@@ -5159,6 +5393,7 @@ def _main(argv: list[str] | None = None) -> int:
             timeout_min=args.timeout_min,
             log=lambda line: reporter.progress(line, log_file=log),
             annotator_options=annotator_options,
+            host_context=args.host_context,
         )
         ran = {annotator.name for annotator in annotators}
         reasons: dict[str, str] = {}
@@ -6705,6 +6940,211 @@ def _main(argv: list[str] | None = None) -> int:
         )
         reporter.progress(f"Saved the TCDB transporter classes to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_with_family']} protein(s) with a family, {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "phibase":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        phibase_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        phibase_skipped: list[str] = []
+        phibase_taxon: dict[str, str | None] | None = None
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                phibase_proteins, phibase_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(phibase_proteins)} protein(s) of {args.fasta}"
+            if args.organism or args.tax_id:
+                phibase_taxon = {"tax_id": args.tax_id, "organism": args.organism, "strain": None}
+        else:
+            if args.organism or args.tax_id:
+                parser.error("--organism and --tax-id name the genome of a --fasta search; a sample's taxon is the one its report records")
+            consolidated_json, phibase_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(PHIBASE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            phibase_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            phibase_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            phibase_taxon = dict(scope.sample_taxon)
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else phibase_dir
+            what = f"{len(phibase_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("phibase", reporter=reporter, auto_download=False)
+        if phibase_taxon is not None:
+            ensure_tool_ready("taxdump", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"PHI-base {PHIBASE_RELEASE} (DIAMOND)"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(f"Searching {what} against PHI-base (host context {args.host_context})...", log_file=log)
+        for line in phibase_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_phibase(
+            phibase_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("phibase", args.timeout_min, tool="DIAMOND (funsuite phibase)"),
+            host_context=args.host_context,
+            identities=phibase_identities,
+            sample_taxon=phibase_taxon,
+        )
+        print(
+            f"phibase: {record['rows']} claim(s) on {record['queries_with_hit']} of {record['queries']} protein(s) (DIAMOND {record['tool_version']}, "
+            f"partitions {', '.join(record['partitions_searched'])} of PHI-base {PHIBASE_RELEASE}; level hints {record['level_hints']})"
+        )
+        reporter.progress(f"Saved the PHI-base hits to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['rows']} claim(s), {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "effectorp":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        effectorp_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        effectorp_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                effectorp_proteins, effectorp_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(effectorp_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, effectorp_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(EFFECTORP_SAMPLE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            effectorp_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            effectorp_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else effectorp_dir
+            what = f"{len(effectorp_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        reporter = _reporter(args)
+        ensure_tool_ready("effectorp", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"EffectorP {EFFECTORP_VERSION} (WEKA)"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(
+            f"Running EffectorP on {what} (trained on plant-pathogen effectors and meant for secreted proteins; the host gate of the annotator is not applied here)...",
+            log_file=log,
+        )
+        for line in effectorp_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_effectorp_command(
+            effectorp_proteins,
+            out_dir,
+            TimeLimit.start("effectorp", args.timeout_min, tool="EffectorP (funsuite effectorp)"),
+            identities=effectorp_identities,
+        )
+        print(
+            f"effectorp: {record['queries_called_effector']} of {record['queries']} protein(s) called an effector ({record['by_prediction']}; EffectorP "
+            f"{record['tool_version']}, {record['mode']} mode; level hint {record['level_hint']})"
+        )
+        reporter.progress(f"Saved the EffectorP calls to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_called_effector']} effector call(s), {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "funvfpred":
+        if bool(args.sample_dir_or_json) == bool(args.fasta):
+            parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        funvfpred_identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
+        funvfpred_skipped: list[str] = []
+        if args.fasta:
+            if not args.output_dir:
+                parser.error("--fasta needs --output (the directory the results are written to)")
+            try:
+                funvfpred_proteins, funvfpred_skipped = read_query_fasta(Path(args.fasta).expanduser().resolve())
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            out_dir = Path(args.output_dir).expanduser().resolve()
+            what = f"{len(funvfpred_proteins)} protein(s) of {args.fasta}"
+        else:
+            consolidated_json, funvfpred_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(FUNVFPRED_SAMPLE_DIR))
+            try:
+                scope = load_scope(consolidated_json)
+            except ReportInputError as exc:
+                parser.error(str(exc))
+            funvfpred_proteins = [(key, protein.translation) for key, protein in scope.proteins.items()]
+            funvfpred_identities = {
+                key: (
+                    protein.locus_tags,
+                    tuple(sorted({bgc for tag in protein.locus_tags for bgc in scope.genes[tag].bgc_ids})),
+                )
+                for key, protein in scope.proteins.items()
+            }
+            out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else funvfpred_dir
+            what = f"{len(funvfpred_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        if args.training_overlap:
+            from .phibase_db import diamond_problem
+
+            overlap_problem = diamond_problem()
+            if overlap_problem:
+                parser.error(f"--training-overlap needs DIAMOND, which is not available: {overlap_problem}")
+        reporter = _reporter(args)
+        ensure_tool_ready("funvfpred", reporter=reporter, auto_download=False)
+        reporter.complete_initialization()
+        name = f"FunVFPred {FUNVFPRED_VERSION}"
+        log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
+        reporter.progress(
+            f"Running FunVFPred on {what} (trained on Candida virulence factors; the host gate of the annotator is not applied here; about 7 ms a residue on one CPU)...",
+            log_file=log,
+        )
+        for line in funvfpred_skipped:
+            reporter.progress(f"Skipped {line}", log_file=log)
+        record = run_funvfpred_command(
+            funvfpred_proteins,
+            out_dir,
+            threads=args.cpus,
+            limit=TimeLimit.start("funvfpred", args.timeout_min, tool="FunVFPred (funsuite funvfpred)"),
+            identities=funvfpred_identities,
+            model=args.model,
+            overlap_scope=args.training_overlap,
+        )
+        print(
+            f"funvfpred: {record['queries_called_virulent']} of {record['queries']} protein(s) called virulent ({record['by_prediction']}; FunVFPred "
+            f"{record['tool_version']}, the {record['model']['kind']} forest {record['model']['sha256'][:12]}; level hint {record['level_hint']}, not locally calibrated)"
+        )
+        reporter.progress(f"Saved the FunVFPred calls to: {out_dir}", log_file=log)
+        reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_called_virulent']} virulent call(s), {record['wall_time_s']} s")
+        reporter.close()
+
+    elif args.command == "bootstrap-funvfpred":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap FunVFPred Assets")
+        reporter.progress(
+            "Downloading FunVFPred's code, the authors' forest, the UniRep files and the training material at their pinned commits and checksums, and retraining the forest...",
+            log_file=log,
+        )
+        bootstrap_funvfpred(reporter=reporter)
+        reporter.progress("FunVFPred verified and ready (the retrained forest is installed).", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap FunVFPred Assets")
+        reporter.close()
+
+    elif args.command == "bootstrap-effectorp":
+        reporter = _reporter(args, stage="Installation")
+        reporter.complete_initialization()
+        log = reporter.start_tool(None, 1, 1, "Bootstrap EffectorP Assets")
+        reporter.progress("Downloading EffectorP 3.0 at its pinned commit and installing it with WEKA 3.8.4...", log_file=log)
+        bootstrap_effectorp(reporter=reporter)
+        reporter.progress("EffectorP and WEKA verified and ready.", log_file=log)
+        reporter.complete_tool(None, 1, 1, "Bootstrap EffectorP Assets")
         reporter.close()
 
     elif args.command == "bootstrap-paras":

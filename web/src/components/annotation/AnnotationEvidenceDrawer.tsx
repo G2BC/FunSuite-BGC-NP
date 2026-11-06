@@ -9,6 +9,8 @@ import {
   GENE_PRODUCT_ROWS_TOGETHER,
   TM_NOT_ASSESSED_UNRECORDED_WORDS,
   geneEvidenceOf,
+  geneSelfResistance,
+  geneVirulence,
   type AnnotateStatesView,
   type GeneEvidenceRowsView,
   type GeneProductView,
@@ -23,6 +25,8 @@ import { EvidenceRowsTable } from './EvidenceRowsTable';
 import { LocalizationDetail, SecretionDetail } from './LocalizationSecretion';
 import { GeneProductDetails } from './GeneProductDetails';
 import { RowsStateNote } from './RowsStateNote';
+import { ResistanceDetail, ResistanceEvidenceSection } from './ResistanceCandidates';
+import { VirulenceDetail, VirulenceEvidenceSection } from './VirulenceAxis';
 
 /**
  * The evidence behind one gene's BGC Annotate summary (T281, spec §2.2, §4.5, §5): the template summary as the report wrote it,
@@ -176,6 +180,15 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
   // the rows only the predicted name rests on: the same table as the other rows, asked for by their own ids (T509)
   const predicted = productView.state === 'recorded' ? productView.predicted : null;
   const productRows = predicted ? geneEvidenceOf(evidence, gene.locusTag, predicted.evidenceIds) : null;
+  // the virulence axis (T687, P19): the rows its statement rests on are not among the gene's `evidence_ids` (a PHI-base hit decides no value of the gene), the block lists them itself
+  const virulence = geneVirulence(gene);
+  const virulenceRows = virulence.state === 'block' && virulence.block.evidenceIds.length > 0 ? geneEvidenceOf(evidence, gene.locusTag, virulence.block.evidenceIds) : null;
+  // the section that comes first draws the state of the rows (loading, the server's refusal and its button); the later ones do not repeat it
+  const virulenceOwnsState = gene.evidenceIds.length === 0 && !(predicted && predicted.evidenceIds.length > 0);
+  // the resistance track (T695, P6): the rows of its statement (a candidate, a co-location, a bacterial AMR profile) are not among the gene's `evidence_ids` either; the block lists them itself
+  const resistance = geneSelfResistance(gene);
+  const resistanceRows = resistance.state === 'block' && resistance.inDrawer && resistance.evidenceIds.length > 0 ? geneEvidenceOf(evidence, gene.locusTag, resistance.evidenceIds) : null;
+  const resistanceOwnsState = virulenceOwnsState && !(virulence.state === 'block' && virulence.block.evidenceIds.length > 0);
   return (
     <section
       ref={ref}
@@ -342,6 +355,22 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
             <SecretionDetail gene={gene} states={states} record={secretion} />
           </Value>
         </div>
+        {virulence.state === 'block' && (
+          <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-virulence">
+            <Term>Virulence</Term>
+            <Value>
+              <VirulenceDetail view={virulence} />
+            </Value>
+          </div>
+        )}
+        {resistance.state === 'block' && resistance.inDrawer && (
+          <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-resistance">
+            <Term>Resistance</Term>
+            <Value>
+              <ResistanceDetail view={resistance} />
+            </Value>
+          </div>
+        )}
       </dl>
 
       <div className="space-y-2" data-testid="annotation-gene-flags">
@@ -430,6 +459,14 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           </>
         )}
       </div>
+
+      {virulence.state === 'block' && virulenceRows !== null && (
+        <VirulenceEvidenceSection block={virulence.block} rows={virulenceRows} locusTag={gene.locusTag} ownsState={virulenceOwnsState} onRetry={onRetryEvidence} />
+      )}
+
+      {resistance.state === 'block' && resistanceRows !== null && (
+        <ResistanceEvidenceSection evidenceIds={resistance.evidenceIds} rows={resistanceRows} locusTag={gene.locusTag} ownsState={resistanceOwnsState} onRetry={onRetryEvidence} />
+      )}
 
       {predicted && productRows && (
         <div className="space-y-2" data-testid="annotation-gene-product-evidence">

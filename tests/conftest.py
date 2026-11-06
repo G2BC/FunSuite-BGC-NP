@@ -439,9 +439,19 @@ def _no_host_container_engine_facts(request: pytest.FixtureRequest, monkeypatch:
     keep the host's."""
     if request.node.get_closest_marker("integration") is not None:
         return
-    for probe in ("engine_memory_bytes", "engine_architecture", "host_memory"):  # host_memory: the native route's counterpart (T657)
+    for probe in ("engine_memory_bytes", "engine_architecture", "engine_cpus", "host_memory"):  # host_memory: the native route's counterpart (T657)
         monkeypatch.setattr(f"funsuite_bgc_np.interproscan.{probe}", lambda *args, **kwargs: None)
     monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda *args, **kwargs: None)
+
+
+@pytest.fixture(autouse=True)
+def _targetp_starts_by_its_path(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """TargetP's route (T706) is the host's: native on Linux x86-64, a container elsewhere (macOS). A unit test runs a stand-in program and
+    never a container, so it starts it by its path whatever machine the suite runs on; the tests of the container route set
+    ``targetp.host_route`` and a stand-in engine themselves. Integration tests keep the host's."""
+    if request.node.get_closest_marker("integration") is not None:
+        return
+    monkeypatch.setattr("funsuite_bgc_np.targetp.host_route", lambda: "native")
 
 
 @pytest.fixture(autouse=True)

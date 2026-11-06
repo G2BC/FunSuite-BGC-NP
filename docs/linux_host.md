@@ -24,7 +24,7 @@ Measured: `third_party/` and torch's cache on the development Mac (the same down
 | pip's cache (the CUDA wheels of `funsuite-maspr`) | `<work root>/cache/pip` | 4 GB (`pip cache purge`) |
 | NCBI cache, FunSuite's caches | `<work root>/cache/funsuite` | 2 GB |
 
-So **about 220 GB at the peak and 180 GB after the two cleanings**, and the results of the batch come on top. The environments of a native InterProScan install (T656, T657) are counted apart: `funsuite-interproscan-native` 2.5 GB and `funsuite-interproscan-deeptmhmm2` 4.2 GB (measured 2026-11-04; 2.5 GB of it is that environment's own copy of ESM-2 650M, section 4.6), plus about 1 GB of conda packages in the cache.
+So **about 220 GB at the peak and 180 GB after the two cleanings**, and the results of the batch come on top. (The BUSCO lineage datasets of the resistance submodule, T691 and T701, are not in the table: `third_party/busco_lineages` is **6.06 GB to download and 5.5 GB on disk**, in a plain `funsuite setup`. **The Starship batch needs none of them**: Step 0 hands BGC Annotate a single sequence, the two-allele test is `not_assessable: single_sequence_input` and the pre-flight of such a run does not verify the datasets or the taxonomy for it, so a host whose only job is the batch can name `--tools` without `busco_lineages` and spare the 6 GB; a plain `funsuite setup --check-only` still audits them.) The environments of a native InterProScan install (T656, T657) are counted apart: `funsuite-interproscan-native` 2.5 GB and `funsuite-interproscan-deeptmhmm2` 4.2 GB (measured 2026-11-04; 2.5 GB of it is that environment's own copy of ESM-2 650M, section 4.6), plus about 1 GB of conda packages in the cache.
 
 ## 3. What is different on Linux
 
@@ -80,7 +80,7 @@ bash scripts/linux_host/install_miniforge.sh $W     # pinned Miniforge3 26.9.4-1
 source scripts/linux_host/funsuite-host.sh $W       # in EVERY shell you use for FunSuite; sourcing twice is harmless
 ```
 
-`check_host.sh` reads one byte of a real file from every server (conda channels including `repo.anaconda.com`, which twelve environment specs list as `defaults`, PyPI, CPAN, GitHub, crates.io for HelixerPost's cargo build, Zenodo, the ESM weights, eggNOG, KOfam, dbCAN, OrthoDB, EBI, UniProt, NCBI, ExPASy, GO, TCDB, PubChem, and the run-time services of Steps 0, 4 and 5). A failed line only matters for the tools in its last column. Fix the proxy or the firewall before going on; the EBC inventory did not test `repo.anaconda.com`, `index.crates.io` or `dl.secondarymetabolites.org`.
+`check_host.sh` reads one byte of a real file from every server (conda channels including `repo.anaconda.com`, which twelve environment specs list as `defaults`, PyPI, CPAN, GitHub, crates.io for HelixerPost's cargo build, Zenodo, the ESM weights, eggNOG, KOfam, dbCAN, OrthoDB, EBI, UniProt (its FTP, and its REST API for PHI-base's sequences, T678), NCBI, ExPASy, GO, TCDB, PubChem, and the run-time services of Steps 0, 4 and 5). A failed line only matters for the tools in its last column. Fix the proxy or the firewall before going on; the EBC inventory did not test `repo.anaconda.com`, `index.crates.io` or `dl.secondarymetabolites.org`.
 
 ### 4.3 The root environment, then `funsuite setup`
 
@@ -89,7 +89,7 @@ mamba env create -f environment.yml                # the root environment: the C
 conda activate funsuite-bgc-np
 funsuite setup --skip-snakemake-envs --log-dir $W/logs --licensed signalp6,phobius,deeploc2 \
     --licensed-package signalp6=$W/licensed/signalp6 --licensed-package phobius=$W/licensed/phobius \
-    --licensed-package deeploc2=$W/licensed/deeploc2
+    --licensed-package deeploc2=$W/licensed/deeploc2     # add targetp (the Linux build, run natively here) as section 4.7 says
 ```
 
 - **The licensed tools are your choice, and setup needs it before it installs anything (T668, board decisions 77 and 78).** In tmux setup has a terminal and would ask which of SignalP 6, DeepLoc 2.1 and Phobius to use and, for each one chosen, the directory; the command above gives the whole answer (`--licensed` lists the tools you use, `--licensed none` uses none, `--licensed all` all three) so it never waits and a script can run it. Naming a copy with `--licensed-package` chooses that tool by itself. With no terminal (a script, `nohup`, output piped to a file), no `--licensed` and no choice recorded, `funsuite setup` **stops, exit 2, naming `--licensed`**; a tool you chose with no usable files stops it before anything is installed, exit 1, naming the tool and the command. The answer is recorded in `funsuite_licensed_choice.json` in each tool's directory under `third_party/`, so the later plain `funsuite setup` and `funsuite setup --tools ...` runs keep it, and `funsuite setup --check-only` prints it. A tool you did not choose is "not chosen at setup": no run checks or runs it.
@@ -182,7 +182,44 @@ funsuite setup --tools interproscan --skip-snakemake-envs --log-dir $W/logs --li
 funsuite setup --check-only --tools interproscan --log-dir $W/logs     # interproscan ready; its record lists DeepTMHMM2 and the native checks include dtm2 --help
 ```
 
-### 4.7 Before the batch
+### 4.7 TargetP 2.0, the second opinion of the secretion class (T681, T706)
+
+TargetP 2.0 is the fourth licensed tool of section 4.3 (DTU's academic licence, the same terms as SignalP 6's; `docs/third_party_licenses.md` section 3.8). **It is a platform binary, and FunSuite runs DTU's Linux x86-64 build everywhere** (board
+decision 80): natively on this host (no container, no image), in a pinned `linux/amd64` container on a Mac. The Darwin build is refused at setup, whichever host. Download DTU's Linux archive (`targetp-2.0.Linux.tar.gz`, from the page
+`https://services.healthtech.dtu.dk/services/TargetP-2.0/`: an academic e-mail address; the link and the licence `targetp-2.0_license.txt` are emailed), extract it on the Mac or on the host, put the emailed licence beside `targetp-2.0/` (setup copies
+a file there whose name holds `licen` and `targetp` and records its sha256 in the manifest's `licence_files`) and give setup the directory that holds `targetp-2.0/`:
+
+```bash
+mkdir -p $W/licensed/targetp && tar -xzf ~/Downloads/targetp-2.0.Linux.tar.gz -C $W/licensed/targetp      # makes $W/licensed/targetp/targetp-2.0/bin/targetp
+cp ~/Downloads/targetp-2.0_license.txt $W/licensed/targetp/                                                # DTU's emailed licence, beside targetp-2.0/ (recorded, never published)
+funsuite setup --tools targetp --licensed targetp --licensed-package targetp=$W/licensed/targetp --skip-snakemake-envs --log-dir $W/logs
+funsuite setup --check-only --tools targetp --log-dir $W/logs        # targetp 2.0: ready: bin/targetp is the Linux build, every file's size and sha256, and `targetp -version` loads natively (T706)
+python -c "import json,sys; m=json.load(open(sys.argv[1])); print(m['licence_files'], m['version'])" third_party/targetp/funsuite_licensed_manifest.json     # the licence file recorded
+```
+
+With `--tools targetp` the plan holds TargetP alone, so the choices recorded for the other licensed tools are left as they are (`--licensed` is the whole answer only for the tools in the plan). The directory must not be mounted `noexec`: the pre-flight
+runs `targetp -version` and fails naming the loader error (`error while loading shared libraries ...`, `Permission denied`, a signal) when the program cannot load. **Check the native route against DTU's own run** (three proteins, a few seconds; DTU's
+`test/example_short_summary.targetp2` was made by its native Linux run, and the Mac's container run reproduced it byte for byte but for the timestamp line):
+
+```bash
+T=$W/licensed/targetp/targetp-2.0; D=$(mktemp -d $W/tmp/targetp-check.XXXXXX); mkdir $D/tmp
+$T/bin/targetp -fasta $T/test/example.fsa -org non-pl -format short -prefix $D/example -tmp $D/tmp
+diff <(grep -v '^# TargetP' $D/example_summary.targetp2) <(grep -v '^# TargetP' $T/test/example_short_summary.targetp2) && echo "native run == DTU's shipped summary"
+```
+
+Then the first run with the copy is the check of what was read from other pipelines' code and not from the program (`docs/bgc_annotate.md` §14.12): run `funsuite bgc-annotate` on one small Starship and read `bgc_annotate/raw/localization/*/targetp_summary.targetp2`,
+`targetp_run.json` (`"kind": "native"`) and the tool run `TargetP` of the report (`metadata.annotator_summaries.localization.targetp.route`). A host without Phobius has TargetP as an additional signal-peptide source, not as a transmembrane source: the
+secretion class still needs one.
+
+### 4.8 EffectorP and its Java environment (T682, for the next release)
+
+BGC Annotate's `effector_predict` annotator is a default annotator (decision 79), so the pre-flight of every run now names `effectorp`: the host needs `funsuite setup --tools effectorp` once (67 MB downloaded from `github.com/JanaSperschneider/EffectorP-3.0`, 14 MB kept in `third_party/effectorp`, plus the conda environment `funsuite-effectorp`: python 3.12 and OpenJDK 17, about 170 MB; no system Java is needed). The curated-Starship batch passes no host context, so the annotator records `not_requested`, "host context undeclared", for every Starship and runs no model; since T683 the pre-flight asks for EffectorP only under a host context that runs it (`plant` or `both`), so the batch needs **no** EffectorP installation (a plain `funsuite setup` still installs it). Checked on a `linux/amd64` container of the Mac (Rosetta): the environment solves for linux-64 and builds in 14 s, the JVM is `lib/jvm/bin/java` (`17.0.18-internal`) and EffectorP's own self-test (`Effectors.fasta`, 9 proteins, 60 WEKA runs) took 33 s and wrote a table byte-identical to the one recorded on macOS.
+
+### 4.9 FunVFPred and its PyTorch environment (T683, for the next release)
+
+BGC Annotate's `funvfpred` annotator (the animal / human-track virulence classifier, decision 79) is a default annotator that runs only under `--host-context animal` or `both`. The pre-flight asks for its files and environment only under such a host context, so **the curated-Starship batch (no host declared) needs nothing of it**: it records `not_requested`, "host context undeclared", for every Starship. A plain `funsuite setup` installs it anyway (74 MB downloaded into `third_party/funvfpred`: FunVFPred's code and trained forest and the two UniRep files TAPE would otherwise fetch at run time; plus the conda environment `funsuite-funvfpred`: python 3.12, PyTorch 2.7.0 CPU, scikit-learn 1.6.1 and `tape-proteins` 0.5 installed by `funvfpred.post-deploy.sh`, about 1.5 GB); `funsuite setup --tools funvfpred` installs it alone, and a host that will annotate animal- or human-pathogen genomes needs it. The environment solves for linux-64 (and linux-aarch64); at about 7 ms a residue on one CPU, give `--cpus` to run chunks side by side.
+
+### 4.10 Before the batch
 
 `ulimit -n` must read the hard limit (the profile prints it). Start the server and the batch from a shell that sourced the profile and activated `funsuite-bgc-np` (`scripts/starbase_batch/README.md`).
 

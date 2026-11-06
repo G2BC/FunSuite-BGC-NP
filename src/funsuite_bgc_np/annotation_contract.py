@@ -168,6 +168,12 @@ class AnnotationVocabulary:
     def reconciliation_annotators(self) -> frozenset[str]:
         return frozenset(name for name, entry in self.annotators.items() if entry.get("reconciliation"))
 
+    @property
+    def unbuilt_annotators(self) -> frozenset[str]:
+        """The annotators the vocabulary declares before their card builds them (``built: false``, T677 + T689): their feature types are
+        declared, no annotator is registered for them and no row is written. The card that builds one deletes the key."""
+        return frozenset(name for name, entry in self.annotators.items() if entry.get("built") is False)
+
 
 class VocabularyError(ValueError):
     """``annotation_vocab.yaml`` breaks its own rules (a programming error of the card that edited it)."""
@@ -197,6 +203,9 @@ def parse_vocabulary(raw: Any) -> AnnotationVocabulary:
         _require(re.fullmatch(r"ECO:\d{7}", eco_id) is not None, f"evidence class {name}: {eco_id!r} is not an ECO id")
     annotators = dict(raw.get("annotators") or {})
     _require(bool(annotators), "no annotator")
+    for name, entry in annotators.items():
+        _require("built" not in entry or entry["built"] is False, f"annotator {name}: `built` is `false` for an annotator its card has not built, and absent once it is")
+        _require(not (entry.get("built") is False and entry.get("reconciliation")), f"annotator {name}: reconciliation is part of the step, never `built: false`")
     feature_types: dict[str, FeatureType] = {}
     for name, entry in (raw.get("feature_types") or {}).items():
         scopes = tuple(entry.get("scope") or ())
