@@ -31,7 +31,12 @@ asked about, so its row is *evidence* of a candidate, never a finding, and never
   therefore carries ``correlated_with: [phibase, sscp_features]`` and reconciliation (P19, T686) counts a FunVFPred call and a PHI-base hit on the same protein, or
   a size / cysteine / charge observation, as one support, never two.
 
-**The row.** ``method`` ``upstream:funvfpred@1909ded`` (the commit; the repository has no version), evidence class ``ml_prediction``, ``feature_id``
+**The forest (T715, board decision 81).** A run answers with the forest FunSuite **retrained** at setup from the repository's MIT-licensed feature matrix (``TOOL_DEFAULTS["funvfpred"]["model"]``
+``retrained``: licence-clean), not with the file the authors publish without a licence (``authors``, kept installed, asked for by ``funsuite funvfpred --model authors`` only). Every row and
+the summary say which forest answered (``model_kind``, ``model_sha256``, ``model_licence``, ``model_source``), a retrained answer's ``method`` is ``funsuite-heuristic:funvfpred-retrain``
+(the features are upstream's, the forest is FunSuite's), and the forest's sha256 is in the cache key: a tree annotated with the authors' file is scored again (about 7 ms a residue on one CPU).
+
+**The row.** ``method`` ``upstream:funvfpred@1909ded`` for the authors' forest (the commit; the repository has no version) and ``funsuite-heuristic:funvfpred-retrain`` for the retrained one, evidence class ``ml_prediction``, ``feature_id``
 ``virulent`` / ``non_virulent`` / ``not_assessed``, ``feature_label`` upstream's own label (``Virulent`` / ``Non-Virulent``), ``score`` the forest's probability of
 the **virulent** class whatever the call, ``polarity`` ``positive`` for a virulent call and ``none`` otherwise (the qualifier P19 reads), ``track`` ``animal``,
 and the card's qualifiers: ``training_clade``, ``evaluated_on``, ``locally_calibrated`` and the probabilities of both classes.
@@ -52,6 +57,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from .. import __version__ as FUNSUITE_VERSION
 from .. import funvfpred as fv
 from ..annotation_contract import vocabulary
 from ..consolidation.models import AnnotationDatabase
@@ -72,7 +78,7 @@ ANNOTATOR = "funvfpred"
 TOOL = fv.FUNVFPRED_TOOL
 VIRULENCE_PREDICTION = "virulence_prediction"
 #: The version of the row rules below: in the reading key, so a change re-reads every cached chunk.
-ROWS_VERSION = "1"
+ROWS_VERSION = "2"
 #: The level a row starts at (T677 D3 = B): the cap ``policies.caps`` states for ``virulence_prediction`` (P3, ``max: E5``; a test keeps the two equal), which is also
 #: what :func:`level_cap_problem` holds a row to while it is not locally calibrated.
 STARTING_CAP = "E5"
@@ -108,9 +114,13 @@ def _evidence_class() -> str:
     return next(e.evidence_class for e in vocabulary().feature_types[VIRULENCE_PREDICTION].emitters if e.annotator == ANNOTATOR)
 
 
+#: The constants of ``TOOL_DEFAULTS["funvfpred"]`` that change no answer: they are not in the cache key.
+NOT_IN_THE_CACHE_KEY = frozenset({"training_overlap"})
+
+
 def options() -> dict[str, Any]:
-    """The constants of every run (``TOOL_DEFAULTS["funvfpred"]``, a constant of the code), a copy."""
-    return dict(TOOL_DEFAULTS["funvfpred"])
+    """The constants of every run (``TOOL_DEFAULTS["funvfpred"]``, a constant of the code) that decide what a run answers, a copy: the UniRep length and the forest (``model``)."""
+    return {key: value for key, value in TOOL_DEFAULTS["funvfpred"].items() if key not in NOT_IN_THE_CACHE_KEY}
 
 
 def gate_reason(host_context: str) -> str | None:
@@ -130,8 +140,8 @@ def level_cap_problem(row: Mapping[str, Any]) -> str | None:
     return None
 
 
-def protein_row(call: fv.FunvfpredCall, host_context: str) -> dict[str, Any]:
-    """The ``virulence_prediction`` row of one protein from the driver's answer for it."""
+def protein_row(call: fv.FunvfpredCall, host_context: str, model: fv.ModelRecord) -> dict[str, Any]:
+    """The ``virulence_prediction`` row of one protein from the driver's answer for it, naming the forest (``model``) that answered."""
     if call.skipped is not None:
         key, label, polarity, score = "not_assessed", f"Not assessed: {call.skipped}", "none", None
     elif call.virulent:
@@ -163,14 +173,16 @@ def protein_row(call: fv.FunvfpredCall, host_context: str) -> dict[str, Any]:
         "not_assessed_reason": call.skipped,
         "model": fv.MODEL_NAME,
         "model_version": f"FunVFPred commit {fv.FUNVFPRED_COMMIT[:10]}",
+        **model.qualifiers(),
         "level_rule": LEVEL_RULE,
     }
+    tool, tool_version = row_tool(model)
     row = {
-        "tool": TOOL,
-        "tool_version": fv.FUNVFPRED_VERSION,
-        "method": fv.funvfpred_method(),
+        "tool": tool,
+        "tool_version": tool_version,
+        "method": model.method,
         "db_name": DATABASE_NAME,
-        "db_version": f"code {fv.FUNVFPRED_COMMIT[:10]}; forest FunVFPred-GUI {fv.FUNVFPRED_GUI_COMMIT[:10]}",
+        "db_version": forest_version(model),
         "feature_type": VIRULENCE_PREDICTION,
         "feature_id": FEATURE_IDS[key],
         "feature_label": label,
@@ -192,9 +204,25 @@ def protein_row(call: fv.FunvfpredCall, host_context: str) -> dict[str, Any]:
     return row
 
 
-def rows_from_calls(calls: Sequence[fv.FunvfpredCall], host_context: str) -> dict[str, list[dict[str, Any]]]:
+def row_tool(model: fv.ModelRecord) -> tuple[str, str]:
+    """``(tool, tool_version)`` of a row. The authors' forest is FunVFPred's own answer (``FunVFPred``, the commit, method ``upstream:funvfpred@1909ded``). A row answered by the
+    forest FunSuite retrained is FunSuite's (``funsuite``, its version, method ``funsuite-heuristic:funvfpred-retrain``: the contract allows a ``funsuite-heuristic`` method on a
+    ``funsuite`` row and on no other); the FunVFPred code, its commit and the forest's sha256 are in ``db_version`` and the qualifiers."""
+    if model.kind == fv.MODEL_AUTHORS:
+        return TOOL, fv.FUNVFPRED_VERSION
+    return "funsuite", FUNSUITE_VERSION
+
+
+def forest_version(model: fv.ModelRecord) -> str:
+    """The version string of the forest that answered: the code commit and either the authors' commit or the retrained forest's sha256."""
+    if model.kind == fv.MODEL_AUTHORS:
+        return f"code {fv.FUNVFPRED_COMMIT[:10]}; authors' forest FunVFPred-GUI {fv.FUNVFPRED_GUI_COMMIT[:10]}"
+    return f"code {fv.FUNVFPRED_COMMIT[:10]}; retrained forest {model.sha256[:12]}"
+
+
+def rows_from_calls(calls: Sequence[fv.FunvfpredCall], host_context: str, model: fv.ModelRecord) -> dict[str, list[dict[str, Any]]]:
     """One row per protein, by the identifier the driver answered (the sequence key)."""
-    return {call.identifier: [protein_row(call, host_context)] for call in calls}
+    return {call.identifier: [protein_row(call, host_context, model)] for call in calls}
 
 
 def call_entry(call: fv.FunvfpredCall) -> dict[str, Any]:
@@ -210,24 +238,35 @@ def call_entry(call: fv.FunvfpredCall) -> dict[str, Any]:
     }
 
 
-def database_record() -> AnnotationDatabase:
-    """The models a run records (spec §3.4): the pinned commits and the sha256 of the files table every file of which is pinned in it."""
+#: The format of the answer a chunk keeps (2: it names the forest that answered, T715).
+ANSWER_VERSION = 2
+
+
+def answer_text(calls: Sequence[fv.FunvfpredCall], report: Mapping[str, Any], model: fv.ModelRecord) -> str:
+    """The text of :data:`ANSWER_FILE`: the driver's whole answer for ``calls`` and the forest that gave it."""
+    return json.dumps({"version": ANSWER_VERSION, "report": dict(report), "model": model.as_dict(), "proteins": [call_entry(call) for call in calls]}, sort_keys=True) + "\n"
+
+
+def database_record(model: fv.ModelRecord) -> AnnotationDatabase:
+    """The models a run records (spec §3.4): the pinned commits, the forest that answers and the sha256 of the files table every other file of which is pinned in it."""
+    forest = f"retrained forest {model.sha256[:12]}" if model.kind == fv.MODEL_RETRAINED else f"authors' forest from FunVFPred-GUI {fv.FUNVFPRED_GUI_COMMIT[:10]}"
     return AnnotationDatabase(
         name=DATABASE_NAME,
-        version=f"{fv.FUNVFPRED_VERSION} (code commit {fv.FUNVFPRED_COMMIT[:10]}, forest from FunVFPred-GUI {fv.FUNVFPRED_GUI_COMMIT[:10]})",
+        version=f"{fv.FUNVFPRED_VERSION} (code commit {fv.FUNVFPRED_COMMIT[:10]}, {forest})",
         sha256=fv.files_table_sha256(),
         version_source="pinned",
     )
 
 
 def run_parameters(gate: str | None) -> dict[str, Any]:
-    """What decides the tool run, which makes the cache key: the pinned commits and files (the forest's and the UniRep weights' sha256), the options, and whether the host
-    gate stopped it. The host context itself is not here (an animal and a both run share the same models and the same answers); a gated run is a different key."""
+    """What decides the tool run, which makes the cache key: the pinned commits and files, the forest that answers (its kind, in the options, and its sha256), the UniRep weights'
+    sha256, the options, and whether the host gate stopped it. The host context itself is not here (an animal and a both run share the same models and the same answers); a
+    gated run is a different key and needs no installed file."""
     pinned = fv.pinned_files()
     return {
         **options(),
         "funvfpred_commit": fv.FUNVFPRED_COMMIT,
-        "forest_sha256": pinned[fv.MODEL_FILE][1],
+        "forest_sha256": None if gate is not None else fv.model_record().sha256,
         "unirep_weights_sha256": pinned[fv.UNIREP_WEIGHTS][1],
         "files_table_sha256": fv.files_table_sha256(),
         "host_gate": gate,
@@ -291,35 +330,35 @@ class Funvfpred(Annotator):
         problems = fv.missing_funvfpred_assets()
         if problems:
             raise fv.FunvfpredError(problems[0])
+        model = fv.model_record()
         context.log(
-            f"{ANNOTATOR}: FunVFPred {fv.FUNVFPRED_VERSION} (random forest of 100 trees on AAC + DDE + UniRep), host context {host}; one row for each of the "
-            f"{len(context.proteins)} protein(s), E5 until locally calibrated (trained on Candida, evaluated on A. fumigatus)"
+            f"{ANNOTATOR}: FunVFPred {fv.FUNVFPRED_VERSION} (random forest of 100 trees on AAC + DDE + UniRep; the {model.kind} forest {model.sha256[:12]}, licence: {model.licence}), "
+            f"host context {host}; one row for each of the {len(context.proteins)} protein(s), E5 until locally calibrated (trained on Candida, evaluated on A. fumigatus)"
         )
         return AnnotatorDescription(
             tool_version=fv.FUNVFPRED_VERSION,
             version_source="pinned",
-            databases=(database_record(),),
+            databases=(database_record(model),),
             parameters=run_parameters(None),
             reading_parameters=reading_parameters(host),
             command=(fv.FUNVFPRED_DRIVER_NAME, "<request.json>", "<response.json>"),
-            summary=base_summary(host, None),
+            summary=base_summary(host, None, model),
         )
 
     def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         host = host_context_of(context.options)
         if gate_reason(host) is not None or not proteins:
             return {protein.seq_key: [] for protein in proteins}
-        driver = self.driver_class(threads=context.cpus, time_limit=context.limit, on_line=context.log)
+        model = fv.model_record()
+        driver = self.driver_class(threads=context.cpus, time_limit=context.limit, on_line=context.log, model=model.kind)
         started = time.monotonic()
         calls = driver.predict([(p.seq_key, p.translation) for p in proteins])
-        (workdir / ANSWER_FILE).write_text(
-            json.dumps({"version": 1, "report": driver.report, "proteins": [call_entry(call) for call in calls]}, sort_keys=True) + "\n", encoding="utf-8"
-        )
+        (workdir / ANSWER_FILE).write_text(answer_text(calls, driver.report, model), encoding="utf-8")
         with self._lock:
             self._seconds += time.monotonic() - started
             self._scored += len(proteins)
             self._reports.append(dict(driver.report))
-        rows = rows_from_calls(calls, host)
+        rows = rows_from_calls(calls, host, model)
         return {protein.seq_key: rows[protein.seq_key] for protein in proteins}
 
     def reread(self, proteins: Sequence[ProteinInput], raw_dir: Path, context: AnnotatorContext) -> RowsBySubject:
@@ -328,10 +367,13 @@ class Funvfpred(Annotator):
             return {protein.seq_key: [] for protein in proteins}
         try:
             answer = json.loads((raw_dir / ANSWER_FILE).read_text(encoding="utf-8"))
+            if answer["version"] != ANSWER_VERSION:
+                raise ValueError(f"format version {answer['version']!r}, expected {ANSWER_VERSION}")
+            model = fv.ModelRecord.from_dict(answer["model"])  # the forest that answered, not the one installed now
             calls = [fv.parse_call(entry) for entry in answer["proteins"]]
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise fv.FunvfpredError(f"the kept FunVFPred answer of {raw_dir} is unreadable: {exc}") from exc
-        rows = rows_from_calls(calls, host)
+        rows = rows_from_calls(calls, host, model)
         missing = [p.seq_key for p in proteins if p.seq_key not in rows]
         if missing:
             raise fv.FunvfpredError(f"the kept FunVFPred answer of {raw_dir} has no entry for {len(missing)} protein(s), e.g. {missing[0]}")
@@ -344,7 +386,8 @@ class Funvfpred(Annotator):
         gate = gate_reason(host)
         with self._lock:
             seconds, scored, reports = self._seconds, self._scored, list(self._reports)
-        summary = base_summary(host, gate)
+        model = fv.model_record() if gate is None else None
+        summary = base_summary(host, gate, model)
         if gate is None:
             summary.update(summarize(rows, context.proteins))
             summary["tool"] = {
@@ -363,9 +406,10 @@ class Funvfpred(Annotator):
         return replace(description, summary=summary)
 
 
-def base_summary(host_context: str, gate: str | None) -> dict[str, Any]:
-    """What a run states whether or not FunVFPred ran: the host context, why it did not run, the level and the caveats."""
+def base_summary(host_context: str, gate: str | None, model: fv.ModelRecord | None = None) -> dict[str, Any]:
+    """What a run states whether or not FunVFPred ran: the host context, why it did not run, the level, the caveats and, when it ran, the forest that answered (``model``)."""
     return {
+        "model": None if model is None else model.summary(),
         "host_context": host_context,
         "ran": gate is None,
         "host_gate_reason": gate,
@@ -424,6 +468,10 @@ def summarize(rows: Mapping[str, Sequence[Mapping[str, Any]]], proteins: Mapping
 #: The table `funsuite funvfpred` writes: one line per protein, the query first.
 STANDALONE_TABLE = "funvfpred.tsv"
 STANDALONE_RECORD = "funvfpred.json"
+#: The two-column table T688's measurement 3 reads with ``--scores`` (accession, probability of the virulent class; a protein that was not assessed has no line), and the
+#: table it reads with ``--overlap`` when ``--training-overlap`` is asked for (:func:`~funsuite_bgc_np.funvfpred.write_overlap_table`: no header line).
+SCORES_TABLE = "funvfpred_scores.tsv"
+OVERLAP_TABLE = "funvfpred_training_overlap.tsv"
 STANDALONE_COLUMNS: tuple[str, ...] = (
     "query",
     "locus_tags",
@@ -455,24 +503,30 @@ def run_funvfpred_command(
     limit: Any,
     identities: Mapping[str, tuple[Sequence[str], Sequence[str]]] | None = None,
     driver: fv.FunvfpredDriver | None = None,
+    model: str | None = None,
+    overlap_scope: str | None = None,
 ) -> dict[str, Any]:
-    """``funsuite funvfpred``: score ``proteins`` and write :data:`STANDALONE_TABLE`, :data:`STANDALONE_RECORD` and the driver's whole answer (``raw/``) in ``out_dir``. The values are
-    the annotator's rows; the host gate is the annotator's, not the command's (a person who runs the tool asked for it, and the record says so). ``identities`` maps a query (a
-    sequence key) to its locus tags and BGC ids, for a sample's BGC proteins. Returns the record."""
+    """``funsuite funvfpred``: score ``proteins`` and write :data:`STANDALONE_TABLE`, :data:`SCORES_TABLE`, :data:`STANDALONE_RECORD` and the driver's whole answer (``raw/``) in ``out_dir``.
+    The values are the annotator's rows; the host gate is the annotator's, not the command's (a person who runs the tool asked for it, and the record says so). ``identities`` maps a
+    query (a sequence key) to its locus tags and BGC ids, for a sample's BGC proteins. ``model`` is the forest that answers (:data:`~funsuite_bgc_np.funvfpred.MODEL_KINDS`; ``None``: the
+    retrained one). ``overlap_scope`` (``all`` or ``training``) also declares, for each protein, its overlap with the proteins FunVFPred was trained on and writes
+    :data:`OVERLAP_TABLE` (T715). Returns the record."""
     out_dir.mkdir(parents=True, exist_ok=True)
     raw = out_dir / "raw"
     if raw.exists():
         shutil.rmtree(raw)
     raw.mkdir()
-    driver = driver or fv.FunvfpredDriver(threads=threads, time_limit=limit)
+    driver = driver or fv.FunvfpredDriver(threads=threads, time_limit=limit, model=model)
+    forest = fv.model_record(driver.model)
     started = time.monotonic()
     calls = driver.predict(list(proteins))
     seconds = round(time.monotonic() - started, 3)
-    (raw / ANSWER_FILE).write_text(json.dumps({"version": 1, "report": driver.report, "proteins": [call_entry(call) for call in calls]}, sort_keys=True) + "\n", encoding="utf-8")
+    (raw / ANSWER_FILE).write_text(answer_text(calls, driver.report, forest), encoding="utf-8")
     lines = ["\t".join(STANDALONE_COLUMNS)]
+    scores = ["accession\tscore"]
     counts: dict[str, int] = {}
     for call in calls:
-        row = protein_row(call, DEFAULT_HOST_CONTEXT)
+        row = protein_row(call, DEFAULT_HOST_CONTEXT, forest)
         tags, bgcs = (identities or {}).get(call.identifier, ((), ()))
         values = {
             "query": call.identifier,
@@ -488,11 +542,29 @@ def run_funvfpred_command(
         }
         counts[row["feature_id"]] = counts.get(row["feature_id"], 0) + 1
         lines.append("\t".join(_cell(values[column]) for column in STANDALONE_COLUMNS))
+        if call.probability_virulent is not None:
+            scores.append(f"{call.identifier}\t{call.probability_virulent!r}")
     (out_dir / STANDALONE_TABLE).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out_dir / SCORES_TABLE).write_text("\n".join(scores) + "\n", encoding="utf-8")
+    overlap_record: dict[str, Any] | None = None
+    if overlap_scope is not None:
+        overlaps = fv.training_overlap(dict(proteins), work=out_dir / "raw" / "training_overlap", threads=threads, scope=overlap_scope, limit=limit)
+        fv.write_overlap_table(overlaps, out_dir / OVERLAP_TABLE)
+        strata = {stratum: sum(1 for o in overlaps.values() if o.stratum == stratum) for stratum in fv.OVERLAP_STRATA}
+        overlap_record = {
+            "table": OVERLAP_TABLE,
+            "scope": overlap_scope,
+            "strata": strata,
+            "rule": dict(TOOL_DEFAULTS["funvfpred"]["training_overlap"]),
+            "columns": ["accession", "stratum", "identity_percent", "coverage_of_shorter", "training_protein", "training_label", "training_split"],
+            "header_line": False,
+            "note": "T688's m3 --overlap reads every line of two or more cells as (accession, stratum); the table therefore has no header line",
+        }
     record = {
         "tool": TOOL,
         "tool_version": fv.FUNVFPRED_VERSION,
-        "method": fv.funvfpred_method(),
+        "method": forest.method,
+        "model": forest.summary(),
         "commit": fv.FUNVFPRED_COMMIT,
         "gui_commit": fv.FUNVFPRED_GUI_COMMIT,
         "paper": f"doi:{fv.FUNVFPRED_PAPER_DOI}",
@@ -507,6 +579,7 @@ def run_funvfpred_command(
         "probability_basis": PROBABILITY_BASIS,
         "locally_calibrated": False,
         "training_overlap_unmeasured": True,
+        "training_overlap": overlap_record,
         "correlated_with": list(CORRELATED_WITH),
         "host_gate": "not applied by the standalone command: FunVFPred's positive class occurs in animal- and human-pathogen input (host_context animal or both); "
         "a call on any other input is uncalibrated",
@@ -515,6 +588,7 @@ def run_funvfpred_command(
         "driver": dict(driver.report),
         "wall_time_s": seconds,
         "table": STANDALONE_TABLE,
+        "scores_table": SCORES_TABLE,
     }
     (out_dir / STANDALONE_RECORD).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return record

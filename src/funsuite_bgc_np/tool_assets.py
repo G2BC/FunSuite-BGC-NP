@@ -22,7 +22,7 @@ The two bases (board decision 23, T131: both stay, and this is the rule that tel
   databases, BGC-MAC/BGC-MAP, CoreFinder, f-BGM, InterProScan, MASPR, NP-Classifier, Stachelhaus-NN,
   BGC Annotate's characterized references (``refhits``, T270), its KOfam profiles (``kofamscan``, T492), its dbCAN databases (``dbcan``, T272), the CUPP release of
   its opt-in ``cupp`` annotator (``cupp``, T339: the binaries and library of a Zenodo archive), the HIT-EC checkpoint and code (``hitec``, T471: a
-  release asset and four files of a tag archive), EffectorP 3.0 with WEKA 3.8.4 (``effectorp``, T682: 97 files of a pinned source archive), FunVFPred's code, forest and UniRep weights (``funvfpred``, T683: five files, 74 MB), its MEROPS database
+  release asset and four files of a tag archive), EffectorP 3.0 with WEKA 3.8.4 (``effectorp``, T682: 97 files of a pinned source archive), FunVFPred's code, the authors' forest, the UniRep weights and the training material the forest a run uses is retrained from (``funvfpred``, T683, T715: twelve files, 90 MB, and the retrained forest), its MEROPS database
   (``merops``, T273), its TCDB database (``tcdb``, T274), the PHI-base 4.19 pathogen-host interaction database (``phibase``, T678), the NCBI Taxonomy index (``taxdump``, T458), the ExPASy ENZYME nomenclature (``enzyme``, T489), the Gene Ontology (``go``, T483), the eight BUSCO odb12.2 lineage datasets of the resistance submodule, lean (``busco_lineages``, T691, T701), the curated BGC reference tables (``curated_bgc``, T596), and the CASSIS, SMIPS and starfish
   clones).
 * :data:`HOME`, ``~/.funsuite/``: what belongs to the user and is not tied to a checkout, that is

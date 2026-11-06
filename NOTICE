@@ -411,8 +411,15 @@ licences. FunSuite's licence does not change any of these terms.
   (T683; https://github.com/ekjotkaurm/FunVFPred, commit 1909ded170096a599b9edcbcb90853fbbb0f5e5a, MIT, Copyright (c) 2024 ekjotkaurm;
   Kaur and Acharya, iScience 29(9):117217, 2026, DOI 10.1016/j.isci.2026.117217), run by `funsuite setup --tools funvfpred`
   and BGC Annotate's `funvfpred` annotator through FunSuite's own driver in the helper environment `funsuite-funvfpred`.
-  The authors publish the trained random forest `rf_model.joblib` only in their separate FunVFPred-GUI repository
-  (https://github.com/ekjotkaurm/FunVFPred-GUI, commit c3baf5d739553ba7089ce8e769816482dd20cb8c), which states no licence; the
+  Since T715 (board decision 81) a run answers with a random forest that FunSuite RETRAINS at setup (scikit-learn, BSD-3-Clause) from
+  the MIT-licensed feature matrix, the authors' split and the training script of that repository (FILES/merged_AAC_DDE_UNIREP.csv.gz,
+  FILES/{train,test,validation}_AAC.csv.gz and Classifier/RF_AAC_DDE_UNIREP.py, DATA/input.fasta and DATA/labels.csv, 15.5 MB, pinned by
+  size and sha256 and downloaded at setup): FunSuite's own artefact, labelled funsuite-heuristic:funvfpred-retrain, MIT like the files
+  it was built from, built on each host and never redistributed. The authors publish their trained random forest `rf_model.joblib` only
+  in their separate FunVFPred-GUI repository
+  (https://github.com/ekjotkaurm/FunVFPred-GUI, commit c3baf5d739553ba7089ce8e769816482dd20cb8c), which states no licence; it is kept
+  installed for comparison (setup records how the two forests agree on the proteins held out of training; `funsuite funvfpred --model
+  authors` answers with it) and no run uses it by default. The
   UniRep `babbler-1900` weights it needs are the files that TAPE (tape-proteins 0.5, https://github.com/songlab-cal/tape,
   BSD-3-Clause, Rao et al., NeurIPS 2019) serves from s3.amazonaws.com/songlabdata, with no licence file of their own
   (the original UniRep repository, churchlab/UniRep, declares none; Alley et al., Nature Methods 16:1315-1322, 2019). All are

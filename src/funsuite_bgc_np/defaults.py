@@ -675,9 +675,23 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     },
     # BGC Annotate's animal-track virulence classifier (T683, board decision 79, spec docs/bgc_annotate.md §32.13): the constants of every `funvfpred` run, a constant of the
     # code (see FIXED_SECTIONS), recorded in the run and in the cache key. `unirep_max_residues` is upstream's own (`extract_unirep_features` encodes `seq[:1024]`; AAC and DDE use
-    # the whole protein) and is not an option; the forest has no decision threshold of its own (its call is the larger of the two class probabilities).
+    # the whole protein) and is not an option; the forest has no decision threshold of its own (its call is the larger of the two class probabilities). `model` (T715, board
+    # decision 81) is the forest every run answers with: `retrained`, the one FunSuite fits at setup from the MIT-licensed feature matrix of the FunVFPred repository, or `authors`,
+    # the file the authors publish without a licence (kept installed; `funsuite funvfpred --model authors` asks for it); it is in the cache key together with the forest's sha256.
+    # `training_overlap` declares, for T688's measurement 3, whether a protein is identical or close to a protein the forests were trained on (the strata and floors of T688's
+    # measurement 2 for EffectorP: DIAMOND `--ultra-sensitive --evalue 1e-3 --max-target-seqs 5 --max-hsps 1`, identity in percent, coverage of both proteins (the smaller of the two) as a fraction);
+    # it changes no answer, so it is not in the cache key (`bgc_annotate.funvfpred.options`).
     "funvfpred": {
         "unirep_max_residues": 1024,
+        "model": "retrained",
+        "training_overlap": {
+            "near_min_identity": 95.0,
+            "near_min_coverage": 0.90,
+            "homologous_min_identity": 40.0,
+            "homologous_min_coverage": 0.60,
+            "evalue": 1e-3,
+            "max_target_seqs": 5,
+        },
     },
     # The curated BGC reference tables of `funsuite setup --tools curated_bgc` (T596, board decision 68, `docs/data_dictionary.md` section 15), a constant of
     # the code (see FIXED_SECTIONS): the crosswalk between FunBGCs entries and MIBiG entries. A FunBGCs protein is searched with DIAMOND against the MIBiG

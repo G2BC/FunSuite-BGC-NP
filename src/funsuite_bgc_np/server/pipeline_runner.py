@@ -96,7 +96,7 @@ from ..eggnog_fungi import METHOD as EGGNOG_FUNGI_METHOD, SCOPE_NOTE as EGGNOG_F
 from ..kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from ..kofamscan import KOFAMSCAN_COMMIT, KOFAMSCAN_VERSION
 from ..effectorp import EFFECTORP_COMMIT, EFFECTORP_VERSION, STATED_FALSE_POSITIVE_RATES as EFFECTORP_RATES, WEKA_VERSION as EFFECTORP_WEKA_VERSION
-from ..funvfpred import FUNVFPRED_COMMIT, FUNVFPRED_VERSION
+from ..funvfpred import FUNVFPRED_COMMIT, FUNVFPRED_VERSION, MODEL_LICENCES, selected_model_kind
 from ..merops_db import LIBRARY as MEROPS_LIBRARY
 from ..merops_db import RELEASE as MEROPS_RELEASE
 from ..phibase_db import RELEASE as PHIBASE_RELEASE
@@ -1901,8 +1901,8 @@ def job_parameters(
             "options": defaults("effectorp"),
         }
     if "funvfpred" in annotators:
-        # FunVFPred (T683): the code commit, whether the job's host context lets it run (a gated job records the reason), the level a row starts at (E5, not locally calibrated)
-        # and the constants of every run (copied from the table).
+        # FunVFPred (T683): the code commit, whether the job's host context lets it run (a gated job records the reason), the level a row starts at (E5, not locally calibrated),
+        # the forest that answers and the constants of every run (copied from the table).
         funvfpred_gate = funvfpred_gate_reason(check_host_context(host_context))
         bgc_annotate["funvfpred"] = {
             "version": FUNVFPRED_VERSION,
@@ -1911,6 +1911,8 @@ def job_parameters(
             "host_gate_reason": funvfpred_gate,
             "level_hint": "E5",
             "locally_calibrated": False,
+            # the forest every run of this release answers with (T715): the retrained one, whose licence is the MIT of the files it is built from
+            "model": {"kind": selected_model_kind(), "licence": MODEL_LICENCES[selected_model_kind()]},
             "options": defaults("funvfpred"),
         }
     if "p450" in annotators:

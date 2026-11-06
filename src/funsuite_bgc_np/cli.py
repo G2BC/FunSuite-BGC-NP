@@ -175,6 +175,8 @@ from .effectorp import (
 from .funvfpred import (
     FUNVFPRED_COMMIT,
     FUNVFPRED_VERSION,
+    MODEL_KINDS as FUNVFPRED_MODEL_KINDS,
+    OVERLAP_SCOPES as FUNVFPRED_OVERLAP_SCOPES,
     SAMPLE_DIR as FUNVFPRED_SAMPLE_DIR,
     bootstrap_funvfpred,
 )
@@ -2912,7 +2914,9 @@ def build_parser() -> argparse.ArgumentParser:
         f"annotator does, and writes {FUNVFPRED_SAMPLE_DIR}/ in the sample; given --fasta, on the proteins of the FASTA. FunVFPred was trained on Candida (Saccharomycotina) and "
         "evaluated on one Pezizomycotina species, Aspergillus fumigatus, at a 1:1 class ratio: its probability is not a probability at natural prevalence and a call is evidence of "
         "a candidate, never a finding. The command does not apply the annotator's host gate (host context animal or both) and says so in funvfpred.json. About 7 ms a residue on "
-        "one CPU. Writes funvfpred.tsv (the forest's label and probabilities), funvfpred.json and the driver's whole answer (raw/).",
+        "one CPU. Answers with the forest FunSuite retrained at setup from the repository's MIT-licensed feature matrix (--model authors: the file the authors publish without a "
+        "licence). Writes funvfpred.tsv (the forest's label and probabilities), funvfpred_scores.tsv (accession and probability, the table T688's measurement 3 reads with "
+        "--scores), funvfpred.json and the driver's whole answer (raw/).",
     )
     funvfpred_parser.add_argument(
         "sample_dir_or_json",
@@ -2933,13 +2937,30 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"Output directory (created). Default for a sample: <sample>/{FUNVFPRED_SAMPLE_DIR}/.",
     )
+    funvfpred_parser.add_argument(
+        "--model",
+        choices=FUNVFPRED_MODEL_KINDS,
+        default=None,
+        help="The forest that answers: 'retrained' (the default: the forest FunSuite fits at setup from the MIT-licensed feature matrix of the FunVFPred repository, the one the "
+        "pipeline uses) or 'authors' (the rf_model.joblib the authors publish in FunVFPred-GUI, which states no licence; kept installed for comparison). The record, "
+        "funvfpred.json, names the forest, its sha256 and its licence.",
+    )
+    funvfpred_parser.add_argument(
+        "--training-overlap",
+        choices=FUNVFPRED_OVERLAP_SCOPES,
+        default=None,
+        help="Also declare, for each protein, whether it is identical or close to a protein FunVFPred was trained on (stratum identical_or_near: >= 95 %% identity and >= 90 %% "
+        "coverage of both proteins (the smaller of the two); homologous: >= 40 %% and >= 60 %%; none), and write funvfpred_training_overlap.tsv, the table T688's measurement 3 reads with --overlap. "
+        "'all' compares with the authors' 1,232 proteins, 'training' with the 862 the forests were fitted on. Searches with the DIAMOND of funsuite-mibig-blast; needs no download.",
+    )
     _add_log_dir_option(funvfpred_parser, LOGS_BESIDE_FUNVFPRED_INPUT)
 
     bootstrap_funvfpred_parser = subparsers.add_parser(
         "bootstrap-funvfpred",
-        help=f"Download FunVFPred's code (commit {FUNVFPRED_COMMIT[:10]} of its repository), its trained random forest (the authors' FunVFPred-GUI repository) and the UniRep "
-        "babbler-1900 files TAPE would otherwise download at run time (74 MB in all) into third_party/funvfpred, each verified against its pinned size and sha256 "
-        "(installation only; the environment comes from `funsuite setup --tools funvfpred`).",
+        help=f"Download FunVFPred's code (commit {FUNVFPRED_COMMIT[:10]} of its repository), the authors' trained random forest (their FunVFPred-GUI repository), the UniRep "
+        "babbler-1900 files TAPE would otherwise download at run time and the repository's training material (the feature matrix, the authors' split and the training script; "
+        "90 MB in all) into third_party/funvfpred, each verified against its pinned size and sha256, and retrain the forest from the MIT-licensed feature matrix in the helper "
+        "environment (installation only; the environment comes from `funsuite setup --tools funvfpred`).",
     )
     _add_log_dir_option(bootstrap_funvfpred_parser, LOGS_IN_CWD)
 
@@ -7069,6 +7090,12 @@ def _main(argv: list[str] | None = None) -> int:
             }
             out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else funvfpred_dir
             what = f"{len(funvfpred_proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+        if args.training_overlap:
+            from .phibase_db import diamond_problem
+
+            overlap_problem = diamond_problem()
+            if overlap_problem:
+                parser.error(f"--training-overlap needs DIAMOND, which is not available: {overlap_problem}")
         reporter = _reporter(args)
         ensure_tool_ready("funvfpred", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
@@ -7086,10 +7113,12 @@ def _main(argv: list[str] | None = None) -> int:
             threads=args.cpus,
             limit=TimeLimit.start("funvfpred", args.timeout_min, tool="FunVFPred (funsuite funvfpred)"),
             identities=funvfpred_identities,
+            model=args.model,
+            overlap_scope=args.training_overlap,
         )
         print(
             f"funvfpred: {record['queries_called_virulent']} of {record['queries']} protein(s) called virulent ({record['by_prediction']}; FunVFPred "
-            f"{record['tool_version']}; level hint {record['level_hint']}, not locally calibrated)"
+            f"{record['tool_version']}, the {record['model']['kind']} forest {record['model']['sha256'][:12]}; level hint {record['level_hint']}, not locally calibrated)"
         )
         reporter.progress(f"Saved the FunVFPred calls to: {out_dir}", log_file=log)
         reporter.complete_tool(BGC_ANNOTATE, 1, 1, name, details=f"{record['queries_called_virulent']} virulent call(s), {record['wall_time_s']} s")
@@ -7099,9 +7128,12 @@ def _main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args, stage="Installation")
         reporter.complete_initialization()
         log = reporter.start_tool(None, 1, 1, "Bootstrap FunVFPred Assets")
-        reporter.progress("Downloading FunVFPred's code, its trained forest and the UniRep files at their pinned commits and checksums...", log_file=log)
+        reporter.progress(
+            "Downloading FunVFPred's code, the authors' forest, the UniRep files and the training material at their pinned commits and checksums, and retraining the forest...",
+            log_file=log,
+        )
         bootstrap_funvfpred(reporter=reporter)
-        reporter.progress("FunVFPred verified and ready.", log_file=log)
+        reporter.progress("FunVFPred verified and ready (the retrained forest is installed).", log_file=log)
         reporter.complete_tool(None, 1, 1, "Bootstrap FunVFPred Assets")
         reporter.close()
 
