@@ -7,6 +7,7 @@ import {
   BGC_ANNOTATE_COMMAND,
   annotationAbsenceNote,
   bgcAnnotateStates,
+  resistanceGate,
   bgcAnnotation,
   corefinderLabels,
   secretionRecord,
@@ -92,6 +93,8 @@ const AnnotatedPanel: React.FC<{
   const { servedSampleId, report } = useBgcData();
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   const secretion = useMemo(() => secretionRecord(report.metadata), [report.metadata]);
+  // T696: the cluster's resistance-candidate block is drawn only while the release gate is open
+  const resistanceSurfaced = useMemo(() => resistanceGate(report.metadata).surfaced, [report.metadata]);
   const { rows, retry } = useBgcContextRows(bgc, servedSampleId);
   // with Gene Prediction CoreFinder labels every gene, a gene of a BGC too (T640); a genome's table keeps what it was
   const corefinder = useMemo(() => corefinderLabels(report.metadata, readsStepZeroOutput(report)), [report]);
@@ -102,7 +105,7 @@ const AnnotatedPanel: React.FC<{
       <AnnotatorFailures states={states} />
       <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />
       <FinalBgcGenbankLink sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={finalOutput.files} />
-      <BgcAnnotationCard summary={summary} />
+      <BgcAnnotationCard summary={summary} resistanceSurfaced={resistanceSurfaced} />
       <GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} corefinder={corefinder} />
       <BgcEvidenceRows rows={rows} states={states} onRetry={retry} />
     </div>

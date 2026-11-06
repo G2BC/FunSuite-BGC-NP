@@ -21,7 +21,7 @@ const Count: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{children}</span>
 );
 
-export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateStatesView; onOpen: (bgcId: string) => void }> = ({ rows, states, onOpen }) => {
+export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateStatesView; onOpen: (bgcId: string) => void; resistanceSurfaced: boolean }> = ({ rows, states, onOpen, resistanceSurfaced }) => {
   // A cluster with no summary says so in a note under its id, as wide as the scroller shows (never wider than the page): the scroller is a
   // size container ONLY while such a note exists, as in the assembly table's note (T239), so a table of annotated clusters is as it was.
   const hasNote = rows.some((row) => row.state !== 'annotated');
@@ -30,7 +30,8 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
   const showAnnotators = rows.some((row) => failedOf(row).length > 0);
   // T695: the resistance candidates of each cluster (the genes that pass the two-allele test); the column is drawn only when some cluster has one
   const candidatesOf = (row: OverviewRow) => (row.state === 'annotated' && row.summary.resistanceBlock.state === 'assessed' ? row.summary.resistanceBlock.candidates : []);
-  const showResistance = rows.some((row) => candidatesOf(row).length > 0);
+  // T696: and only while the release gate is open (the column is the cross-cluster comparison the gate is about)
+  const showResistance = resistanceSurfaced && rows.some((row) => candidatesOf(row).length > 0);
   const columnCount = 7 + (showResistance ? 1 : 0) + (showAnnotators ? 1 : 0);
   return (
     <div

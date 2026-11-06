@@ -767,6 +767,37 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "rule_version": "1",
         "min_outside_copies": 1,
         "count_fragmented_matches": False,
+        # T696 (board decision 79, 2026-11-05): the measurement behind each constant of the rule and each thing the rule does NOT do, in `resources/resistance/*.json`
+        # (`bgc_annotate/resistance_calibration.py`, `docs/benchmarks/resistance_calibration.md`). MEASURED ON THREE EUROTIOMYCETES GENOMES (A. nidulans FGSC A4, A. terreus NIH2624, A. fumigatus
+        # A1163) with antiSMASH alone as the detector; the panel is proposed and the rest waits. Nothing reads this mapping at run time; a test keeps it equal to the records.
+        "calibration": {
+            "min_outside_copies": {
+                "value": 1,
+                "measurements": ["2", "3"],
+                "finding": "2 further copies cuts the background from 66 to 30 candidates and loses both measurable documented positives (fellutamide inpE, lovastatin HMGCR): kept at 1",
+            },
+            "count_fragmented_matches": {
+                "value": False,
+                "measurements": ["2", "3"],
+                "finding": "counting fragmented matches adds the citreoviridin F1-ATPase beta (recall 2 of 5 to 3 of 5) and 9 background candidates (66 to 75): one case, kept as T692 set it; the PI may switch it",
+            },
+            "top_fraction_filter": {
+                "applied": False,
+                "measurements": ["2", "3"],
+                "finding": "BUSCO's 85 % filter would leave 10 of 66 candidates and both measurable documented positives lost: a diverged second allele is what the test looks for, so it is not applied",
+            },
+            "lineage_set": {
+                "value": "the class set of the genome's lineage (T691)",
+                "measurements": ["6"],
+                "finding": "ascomycota_odb12.2 gives the same number of candidates on A. nidulans (19 against 20) but only 5 genes in common: the set is a material choice; measured on one genome, the class set stands",
+            },
+            "family_suppression": {
+                "built": False,
+                "measurements": ["3"],
+                "finding": "CYP51, SDH, HMG-CoA reductase and the transporter families are 24 % of the 66 candidates, not a majority: no family-level suppression is built",
+            },
+            "measured_on": "2026-11-05",
+        },
     },
     # The join of Chemical Structure and BGC Annotate (T602, board decision 68 D-C1/D-C2, `curated_join.py`, `docs/pipeline_five_steps.md` §5.2): the structure of record of each BGC and the
     # benchmark of the prediction against the curated compounds. `rule_version` moves with any rule of the join (the basis of each label, the architecture check of the curated

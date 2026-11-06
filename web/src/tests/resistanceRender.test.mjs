@@ -88,7 +88,7 @@ export const BgcDataProvider = ({ children }) => children;`;
   /** The text a person reads: what is drawn, without a tooltip and without the screen-reader-only description. */
   const visible = (html) => text(html.replace(/ title="[^"]*"/g, '').replace(/<span id="[^"]*" class="sr-only">[^<]*<\/span>/g, ''));
   const states = (sample) => record.bgcAnnotateStates(REAL.samples[sample].metadata, true);
-  const card = (bgc) => render('components/annotation/BgcAnnotationCard.tsx', 'BgcAnnotationCard', { summary: record.bgcAnnotation(bgc).summary }, null);
+  const card = (bgc, resistanceSurfaced = true) => render('components/annotation/BgcAnnotationCard.tsx', 'BgcAnnotationCard', { summary: record.bgcAnnotation(bgc).summary, resistanceSurfaced }, null);
   const table = (bgc, sample) =>
     render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', {
       bgc, states: states(sample), captain: captainWords({}), secretion: record.secretionRecord(REAL.samples[sample].metadata), servedSampleId: sample, selectedGene: null, onSelectGene: () => {},
@@ -250,11 +250,21 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  const pageContext = (sample, edit = (report) => report) => {
-    const report = edit({ ...clone(REAL.samples[sample]), taxonomy: [] });
+  /** The release gate (T696) as the producer writes it into `metadata.reconciliation.resistance.release_gate`; the real records of T694 predate it, so the gate is DERIVED here. */
+  const GATE = {
+    open: { state: 'open', surfaced_as_prioritisation: true, requires: ['1', '2', '3'], recorded: ['1', '2', '3', '4', '5', '6'], missing_measurements: [], awaiting: [], error_rate_approved: true, no_role_effect: 'x' },
+    closed: { state: 'closed', surfaced_as_prioritisation: false, requires: ['1', '2', '3'], recorded: ['1', '2', '3', '4', '5', '6'], missing_measurements: [], awaiting: ['approval of the error rate of measurement 1'], error_rate_approved: false, no_role_effect: 'x' },
+  };
+  const withGate = (report, gate) => {
+    const resistance = report.metadata?.reconciliation?.resistance;
+    if (resistance && GATE[gate]) resistance.release_gate = clone(GATE[gate]);
+    return report;
+  };
+  const pageContext = (sample, edit = (report) => report, gate = 'open') => {
+    const report = withGate(edit({ ...clone(REAL.samples[sample]), taxonomy: [] }), gate);
     return { report, availableSamples: [], isLoading: false, servedSampleId: sample, setSelectedBgcId: () => {}, loadSampleById: () => {} };
   };
-  const page = (sample, edit) => render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, pageContext(sample, edit));
+  const page = (sample, edit, gate) => render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, pageContext(sample, edit, gate));
 
   it('shows the run\'s value on the step page, the candidate count, with the standing sentence and the empty clusters as a tooltip, and lists the candidates of each cluster in the overview table', async () => {
     const html = await page(R_REAL, (report) => {
@@ -318,6 +328,38 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(failed, /data-testid="resistance-run"|resistance-run-value/, 'the value is not drawn for an annotator that did not finish: the failure line says why');
   });
 
+  it('draws none of the cluster-level block while the release gate is closed or not recorded, and keeps the genes\' own evidence (T696)', async () => {
+    const closedCard = await card(bgcOf(R_REAL, WITH), false);
+    assert.doesNotMatch(closedCard, /bgc-annotation-resistance|resistance-candidate/);
+    assert.deepStrictEqual(emptyComponents(closedCard), []);
+    for (const gate of ['closed', 'none']) {
+      const html = await page(R_REAL, (report) => report, gate);
+      assert.doesNotMatch(html, /resistance-run|bgc-annotate-resistance/, `the step page's value and the overview column are not drawn (gate ${gate === 'none' ? 'not recorded' : gate})`);
+      assert.deepStrictEqual(emptyComponents(html), []);
+    }
+    // the gene table's Resistance cell is an evidence row of the gene, not a cluster ranking: it is drawn whatever the gate says
+    const bgc = bgcOf(R_REAL, WITH);
+    const t = text(await table(bgc, R_REAL));
+    assert.match(t, /Duplicated conserved gene in this cluster \(self-resistance candidate\)/);
+    // and open, everything is drawn
+    assert.match(await card(bgcOf(R_REAL, WITH), true), /bgc-annotation-resistance/);
+    assert.match(await page(R_REAL, (report) => report, 'open'), /resistance-run-value/);
+  });
+
+  it('reads the gate in one place and treats a half-edited or absent record as closed (T696)', () => {
+    const meta = (gate) => ({ reconciliation: { resistance: { status: 'assessed', release_gate: gate } } });
+    assert.deepStrictEqual(record.resistanceGate(meta(GATE.open)), { state: 'open', surfaced: true, missing: [], awaiting: [] });
+    assert.strictEqual(record.resistanceGate(meta(GATE.closed)).surfaced, false);
+    assert.deepStrictEqual(record.resistanceGate(meta(GATE.closed)).awaiting, ['approval of the error rate of measurement 1']);
+    assert.strictEqual(record.resistanceGate(meta({ ...GATE.open, surfaced_as_prioritisation: false })).surfaced, false);
+    assert.strictEqual(record.resistanceGate(meta({ ...GATE.open, state: 'closed' })).surfaced, false);
+    for (const absent of [undefined, null, {}, meta(undefined), meta('open'), meta({ state: 'maybe' }), { reconciliation: { virulence: {} } }]) {
+      assert.deepStrictEqual(record.resistanceGate(absent), { state: 'not_recorded', surfaced: false, missing: [], awaiting: [] });
+    }
+    assert.strictEqual(record.resistanceRun(meta(GATE.closed)).surfaced, false);
+    assert.strictEqual(record.resistanceRun(meta(GATE.open)).surfaced, true);
+  });
+
   it('lists HMMER 3.4, the BUSCO datasets, the self-resistance rule and Resfams, and records that FunARTS is not integrated, on the About page; the card says what a candidate is not', async () => {
     const html = await render('pages/AboutPipelinePage.tsx', 'AboutPipelinePage', {}, null);
     const t = text(html);
@@ -343,7 +385,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(funarts, /Not integrated \(board decision 79\): its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\./);
     // the panel's review status and the provisional constants are on the page, and the standing sentence
     assert.match(t, /the panel of target families is proposed, for the PI to review/);
-    assert.match(t, /the constants are provisional until they are calibrated on held-out genomes/);
+    assert.match(t, /the constants were measured on three Eurotiomycetes genomes with antiSMASH as the only detector and kept \(T696\)[^.]*release gate is open/);
     assert.ok(t.includes(CLARIFICATION), 'the About page carries the standing sentence');
     assert.match(t, /5\. Resistance: Self-Resistance Is Not Antifungal Susceptibility/);
     assert.match(t, /FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain\./);
@@ -364,6 +406,6 @@ export const BgcDataProvider = ({ children }) => children;`;
     const readmeFunarts = lineOf('FunARTS (**not integrated**)');
     assert.ok(readmeFunarts.includes('not integrated') && readmeFunarts.includes('the bacterial Resfams set, which antiSMASH already runs') && readmeFunarts.includes('10.1093/nar/gkad386'));
     assert.ok(lineOf('BUSCO odb12.2 lineage datasets').includes('no tool runs'));
-    assert.ok(lineOf('Self-resistance candidates (annotator `self_resistance`').includes('provisional until T696'));
+    assert.ok(lineOf('Self-resistance candidates (annotator `self_resistance`').includes('measured on three Eurotiomycetes genomes'));
   });
 });

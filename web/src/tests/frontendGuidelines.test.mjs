@@ -13469,7 +13469,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     // T350: the rows come from the server, through the hook, for an annotated cluster only
     assert.match(panel, /return <AnnotatedPanel bgc=\{bgc\} summary=\{view\.summary\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} \/>;/);
     assert.match(panel, /const \{ servedSampleId, report \} = useBgcData\(\);\s*const states = useMemo\(\(\) => bgcAnnotateStates\(report\.metadata, servedSampleId !== null\), \[report\.metadata, servedSampleId\]\);\s*const secretion = useMemo\(\(\) => secretionRecord\(report\.metadata\), \[report\.metadata\]\);/);
-    assert.match(panel, /<AnnotatorFailures states=\{states\} \/>[\s\S]*?<BgcAnnotationCard summary=\{summary\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} corefinder=\{corefinder\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
+    assert.match(panel, /<AnnotatorFailures states=\{states\} \/>[\s\S]*?<BgcAnnotationCard summary=\{summary\} resistanceSurfaced=\{resistanceSurfaced\} \/>\s*<GeneRoleTable bgc=\{bgc\} states=\{states\} captain=\{captainWords\(report\)\} secretion=\{secretion\} servedSampleId=\{servedSampleId\} selectedGene=\{selectedGene\} onSelectGene=\{onSelectGene\} corefinder=\{corefinder\} \/>\s*<BgcEvidenceRows rows=\{rows\} states=\{states\} onRetry=\{retry\} \/>/);
     assert.doesNotMatch(panel.slice(panel.indexOf('const AnnotatedPanel')), /AnnotatorStatesPanel/, 'the annotated tab has no box of annotators that did not run');
   });
 
@@ -14525,7 +14525,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     must(found, code, /if \(bgcs\.length === 0 && report\.sample_id\) \{\s*return \(\s*<div className="space-y-6">\s*<OrganismPanel \/>\s*<NoBgcNotice navigate=\{navigate\} nothingTo="annotate or list" \/>/, 'a dataset with no BGC says so (NoBgcNotice), not "no dataset"');
     must(found, code, /if \(bgcs\.length === 0\) \{\s*return <NoDatasetScreen navigate=\{navigate\} icon=\{ClipboardList\} to=\{`see \$\{stepTitle\(BGC_ANNOTATE\)\}'s summary of each cluster`\} \/>;/, 'no dataset at all has its own truthful screen');
     must(found, code, /const openBgc = \(bgcId: string\) => \{\s*setSelectedBgcId\(bgcId\);\s*navigate\(bgcRoute\(bgcId, 'annotate'\)\);\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*window\.scrollTo\(\{ top: 0 \}\);\s*\};/, 'a row opens the BGC page on its BGC Annotate tab, at its top (a route change keeps the scroll position)');
-    must(found, code, /\{overview\.state === 'rows' \? \(\s*<>\s*<AnnotatorStatesPanel states=\{states\} heading="Annotators that did not run, or ran without all their tools" as="h3" \/>\s*<BgcAnnotateTable rows=\{overview\.rows\} states=\{states\} onOpen=\{openBgc\} \/>\s*<\/>\s*\) : \(\s*<AnnotationNotComputed note=\{annotationAbsenceNote\(states, overview\.state, overview\.note\)\} command states=\{states\} \/>\s*\)\}/, 'the table only when there are rows; otherwise the not-computed note with the command');
+    must(found, code, /\{overview\.state === 'rows' \? \(\s*<>\s*<AnnotatorStatesPanel states=\{states\} heading="Annotators that did not run, or ran without all their tools" as="h3" \/>\s*<BgcAnnotateTable rows=\{overview\.rows\} states=\{states\} onOpen=\{openBgc\} resistanceSurfaced=\{resistance\.state === 'recorded' && resistance\.surfaced\} \/>\s*<\/>\s*\) : \(\s*<AnnotationNotComputed note=\{annotationAbsenceNote\(states, overview\.state, overview\.note\)\} command states=\{states\} \/>\s*\)\}/, 'the table only when there are rows; otherwise the not-computed note with the command');
     must(found, code, /aria-labelledby="bgc-annotate-page-heading"/, 'the section is named by its heading');
     must(found, code, /<h2 id="bgc-annotate-page-heading" className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h2>/, 'the heading is the catalogue\'s label, in both themes');
     must(found, code, /\{overviewWords\(overview\.counts\)\}/, 'the counts are the helper\'s words');
@@ -14549,7 +14549,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     // T695: the Resistance candidates column is drawn only when some cluster has a candidate; its header carries the standing clarification as a tooltip, and the same words are an sr-only description of the region
     must(found, code, /\{showResistance && \(\s*<th scope="col" className="py-2 pr-3" title=\{RESISTANCE_CLARIFICATION\} aria-describedby="bgc-annotate-resistance-description">\s*\{RESISTANCE_HEADING\}\s*<\/th>\s*\)\}/, 'the column of the resistance candidates is drawn only when some cluster has one, with the clarification as its tooltip (T695)');
     must(found, code, /\{showResistance && \(\s*<span id="bgc-annotate-resistance-description" className="sr-only">\s*\{RESISTANCE_CLARIFICATION\}\s*<\/span>\s*\)\}/, 'a screen reader reads the clarification of the resistance column (T695)');
-    must(found, code, /const showResistance = rows\.some\(\(row\) => candidatesOf\(row\)\.length > 0\);/, 'the resistance column is the helper\'s view: some cluster has a candidate (T695)');
+    must(found, code, /const showResistance = resistanceSurfaced && rows\.some\(\(row\) => candidatesOf\(row\)\.length > 0\);/, 'the resistance column is the helper\'s view, behind the release gate (T696): the gate is open and some cluster has a candidate (T695)');
     must(found, code, /\{showResistance && \(\s*<td [^>]*data-testid="bgc-annotate-resistance">\s*\{candidatesOf\(row\)\s*\.map\(\(candidate\) => candidate\.locusTag\)\s*\.join\(', '\)\}\s*<\/td>\s*\)\}/, 'the cell lists the candidate genes of the cluster (T695)');
     if ((code.match(/<th\b/g) ?? []).length !== headers.length + 3) found.push('every th is a column header, the two conditional column headers or the row header');
     must(found, code, /<th scope="row" colSpan=\{row\.state === 'annotated' \? 1 : columnCount\} className="py-2\.5 pr-3 pl-2 text-left font-normal min-w-\[12rem\]">/, 'the cluster is the row header, and spans the row when it has only a note');
@@ -14654,7 +14654,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['the caption is gone', tableFindings, mutate(table, '<caption className="sr-only">', '<caption>')],
       ['a header has no scope', tableFindings, mutate(table, '<th scope="col" className="py-2 pr-3">Catalytic integrity</th>', '<th className="py-2 pr-3">Catalytic integrity</th>')],
       ['a column is left out', tableFindings, mutate(table, '          <th scope="col" className="py-2 pr-3">Transporter families (TCDB)</th>\n', '')],
-      ['the resistance column is always drawn', tableFindings, mutate(table, 'const showResistance = rows.some((row) => candidatesOf(row).length > 0);', 'const showResistance = true;')],
+      ['the resistance column is always drawn', tableFindings, mutate(table, 'const showResistance = resistanceSurfaced && rows.some((row) => candidatesOf(row).length > 0);', 'const showResistance = true;')],
       ['the resistance column loses its tooltip', tableFindings, mutate(table, ' title={RESISTANCE_CLARIFICATION}', '')],
       ['the resistance column\'s description for a screen reader gone', tableFindings, mutate(table, '<span id="bgc-annotate-resistance-description" className="sr-only">', '<span id="bgc-annotate-resistance-description" hidden>')],
       ['the resistance cell lists something else', tableFindings, mutate(table, '.map((candidate) => candidate.locusTag)', '.map((candidate) => candidate.buscoModel)')],
@@ -14772,7 +14772,7 @@ describe('BGC Annotate\'s annotated TSV, GFF3 and GenBank are offered as downloa
     if (page.indexOf('useAnnotationExports(') > page.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
     must(found, page, /<AnnotationExportsCard sampleId=\{servedSampleId\} view=\{annotatedExports\} onRetry=\{retryExports\} \/>/, 'the page draws the section with the listing and the way to ask again');
     must(found, panel, /const \{ exports: annotatedExports \} = useAnnotationExports\(servedSampleId\);/, 'an annotated cluster\'s tab asks for the listing');
-    must(found, panel, /<ClusterGenbankDownload sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{annotatedExports\} \/>\s*<FinalBgcGenbankLink sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{finalOutput\.files\} \/>\s*<BgcAnnotationCard summary=\{summary\} \/>/, 'the tab offers the cluster\'s own GenBank above its summary');
+    must(found, panel, /<ClusterGenbankDownload sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{annotatedExports\} \/>\s*<FinalBgcGenbankLink sampleId=\{servedSampleId\} bgcId=\{bgc\.consolidated_id\} view=\{finalOutput\.files\} \/>\s*<BgcAnnotationCard summary=\{summary\} resistanceSurfaced=\{resistanceSurfaced\} \/>/, 'the tab offers the cluster\'s own GenBank above its summary');
     const hookAt = panel.indexOf('useAnnotationExports(');
     if (hookAt < 0 || hookAt > panel.indexOf('return (', hookAt)) found.push('the hook runs before the tab returns');
     if (/useAnnotationExports\(/.test(panel.slice(panel.indexOf('export const BgcAnnotationPanel')))) found.push('the not-computed tab asks for the listing: only an annotated cluster does');
@@ -18271,7 +18271,7 @@ describe('The resistance track is data first, told apart from antifungal suscept
       if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
     };
     // the cluster's section: candidates only, the standing sentence as the heading's tooltip and description
-    must(RES, /if \(view\.state !== 'assessed' \|\| view\.candidates\.length === 0\) return null;/, 'the section is drawn only for a cluster with a candidate (an empty result, an undefined test and a missing block write nothing)');
+    must(RES, /if \(!surfaced \|\| view\.state !== 'assessed' \|\| view\.candidates\.length === 0\) return null;/, 'the section is drawn only for a cluster with a candidate (an empty result, an undefined test and a missing block write nothing)');
     must(RES, /<h5\s+title=\{view\.titleLines\.join\('\\n'\)\}\s+aria-describedby=\{descriptionId\}/, 'the heading\'s tooltip is the helper\'s lines, described for a screen reader');
     must(RES, /<span id=\{descriptionId\} className="sr-only">\s*\{view\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words as the tooltip');
     must(RES, /<ResistanceChip tone="candidate">\{candidate\.statement\}<\/ResistanceChip>/, 'a candidate is the card\'s words');
@@ -18299,15 +18299,15 @@ describe('The resistance track is data first, told apart from antifungal suscept
     must(TABLE, /\{showResistance && <th scope="col" className="py-2 pr-3">Resistance<\/th>\}/, 'the Resistance column is drawn only when some gene is a candidate or has a bacterial AMR profile');
     must(TABLE, /\{showResistance && \(\s*<td [^>]*>\s*\{view\.state === 'annotated' && <ResistanceCell view=\{geneSelfResistance\(view\.gene\)\} \/>\}/, 'the Resistance cells are drawn only with their column');
     // the cluster's card and the page's value
-    must(CARD, /<ResistanceCandidatesSection view=\{summary\.resistanceBlock\} \/>/, 'the card lists the cluster\'s candidates');
+    must(CARD, /<ResistanceCandidatesSection view=\{summary\.resistanceBlock\} surfaced=\{resistanceSurfaced\} \/>/, 'the card lists the cluster\'s candidates');
     must(PAGE, /const resistance = useMemo\(\(\) => resistanceRun\(report\.metadata\), \[report\.metadata\]\);/, 'the page reads the run\'s record through the helper');
     must(PAGE, /<ResistanceRunLine run=\{resistance\} \/>/, 'the page shows the run\'s value');
-    must(RES, /if \(run\.state !== 'recorded' \|\| run\.valueWords === null\) return null;/, 'the value is drawn only for a run that records the track and finished (a failed annotator is the tab\'s failure line)');
+    must(RES, /if \(run\.state !== 'recorded' \|\| run\.valueWords === null \|\| !run\.surfaced\) return null;/, 'the value is drawn only for a run that records the track and finished (a failed annotator is the tab\'s failure line)');
     must(RES, /title=\{run\.titleLines\.join\('\\n'\)\}\s+aria-describedby=\{descriptionId\}/, 'the tooltip is the title and the description of the value');
     must(RES, /<span id=\{descriptionId\} className="sr-only">\s*\{run\.titleLines\.join\(' '\)\}\s*<\/span>/, 'a screen reader reads the same words as the value\'s tooltip');
     must(RES, /\{RESISTANCE_HEADING\}: \{run\.valueWords\}/, 'the value is the helper\'s: a count, 0 or "not assessable"');
     // the overview table's column: only when a cluster has a candidate, its header carries the sentence as a tooltip
-    must(OVERVIEW, /const showResistance = rows\.some\(\(row\) => candidatesOf\(row\)\.length > 0\);/, 'the overview column is drawn only when a cluster has a candidate');
+    must(OVERVIEW, /const showResistance = resistanceSurfaced && rows\.some\(\(row\) => candidatesOf\(row\)\.length > 0\);/, 'the overview column is drawn only when a cluster has a candidate');
     must(OVERVIEW, /title=\{RESISTANCE_CLARIFICATION\} aria-describedby="bgc-annotate-resistance-description"/, 'the overview column\'s header carries the sentence as a tooltip');
     // no component spells a sentence the helper owns, or a state of absence: the page shows data (decision 73; the helper holds the tooltips' words)
     const resCode = stripComments(all[RES] ?? '');
@@ -18357,7 +18357,8 @@ describe('The resistance track is data first, told apart from antifungal suscept
       const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
       assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
     };
-    caught(RES, "if (view.state !== 'assessed' || view.candidates.length === 0) return null;", "if (view.state !== 'assessed') return null;", 'drawn only for a cluster with a candidate');
+    caught(RES, "if (!surfaced || view.state !== 'assessed' || view.candidates.length === 0) return null;", "if (view.state !== 'assessed') return null;", 'drawn only for a cluster with a candidate');
+    caught(RES, "if (!surfaced || view.state !== 'assessed' || view.candidates.length === 0) return null;", "if (view.state !== 'assessed' || view.candidates.length === 0) return null;", 'drawn only for a cluster with a candidate');
     caught(RES, 'title={view.titleLines.join(\'\\n\')}\n        aria-describedby={descriptionId}', 'aria-describedby={descriptionId}', 'heading\'s tooltip is the helper\'s lines');
     caught(RES, '<span id={descriptionId} className="sr-only">\n        {view.titleLines.join(\' \')}', '<span id={descriptionId} hidden>\n        {view.titleLines.join(\' \')}', 'reads the same words as the tooltip');
     caught(RES, '{candidate.level !== null && <EvidenceLevelBadge level={candidate.level} />}', '', 'level badge');
@@ -18370,7 +18371,8 @@ describe('The resistance track is data first, told apart from antifungal suscept
     caught(RES, '<ResistanceChip tone="resemblance">{statement.words}</ResistanceChip>', '<ResistanceChip tone="candidate">{statement.words}</ResistanceChip>', 'dashed and neutral');
     caught(RES, "if (evidenceIds.length === 0) return null;", '', 'draws no rows section');
     caught(RES, '{ownsState && <RowsStateNote ', '{<RowsStateNote ', 'drawn once');
-    caught(RES, "if (run.state !== 'recorded' || run.valueWords === null) return null;", "if (run.state !== 'recorded') return null;", 'drawn only for a run that records the track');
+    caught(RES, "if (run.state !== 'recorded' || run.valueWords === null || !run.surfaced) return null;", "if (run.state !== 'recorded') return null;", 'drawn only for a run that records the track');
+    caught(RES, "if (run.state !== 'recorded' || run.valueWords === null || !run.surfaced) return null;", "if (run.state !== 'recorded' || run.valueWords === null) return null;", 'drawn only for a run that records the track');
     caught(RES, '{RESISTANCE_HEADING}: {run.valueWords}', '{RESISTANCE_HEADING}: {run.candidateGenes}', 'a count, 0 or "not assessable"');
     caught(RES, 'const MUTED = ', "const NOTE = 'No resistance candidate';\nconst MUTED = ", 'sentence of an absence');
     caught(RES, 'const MUTED = ', "const NOTE = 'Not assessable — single-sequence input';\nconst MUTED = ", 'sentence of an absence');
@@ -18382,10 +18384,10 @@ describe('The resistance track is data first, told apart from antifungal suscept
     caught(DRAWER, 'resistanceRows !== null && (', 'false && (', 'lists the rows behind the statement');
     caught(TABLE, 'const showResistance = columns.resistanceColumn.shown;', 'const showResistance = true;', 'column is the helper\'s decision');
     caught(TABLE, '{showResistance && <th scope="col" className="py-2 pr-3">Resistance</th>}', '<th scope="col" className="py-2 pr-3">Resistance</th>', 'drawn only when some gene');
-    caught(CARD, '<ResistanceCandidatesSection view={summary.resistanceBlock} />', '', 'lists the cluster\'s candidates');
+    caught(CARD, '<ResistanceCandidatesSection view={summary.resistanceBlock} surfaced={resistanceSurfaced} />', '', 'lists the cluster\'s candidates');
     caught(PAGE, '<ResistanceRunLine run={resistance} />', '', 'shows the run\'s value');
     caught(PAGE, 'const resistance = useMemo(() => resistanceRun(report.metadata), [report.metadata]);', 'const resistance = { state: "not_in_dataset" };', 'through the helper');
-    caught(OVERVIEW, 'const showResistance = rows.some((row) => candidatesOf(row).length > 0);', 'const showResistance = true;', 'only when a cluster has a candidate');
+    caught(OVERVIEW, 'const showResistance = resistanceSurfaced && rows.some((row) => candidatesOf(row).length > 0);', 'const showResistance = true;', 'only when a cluster has a candidate');
     caught(OVERVIEW, ' title={RESISTANCE_CLARIFICATION}', '', 'header carries the sentence as a tooltip');
     caught(HELPER, "valueWords: 'not assessable',", "valueWords: '0',", 'never a count');
     caught(HELPER, "if (raw.status !== 'assessed') return { state: 'not_recorded' };", '', 'not read as assessed');

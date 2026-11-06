@@ -1,0 +1,316 @@
+# The genome panel of T696's resistance calibration (PROPOSED; see `note`). Made by tests/benchmark/resistance_calibration.py panel; never edited by hand.
+resource: resistance_calibration_panel
+version: 1.0.0
+curation_status: proposed
+proposed_on: '2026-11-05'
+note: 'PROPOSED by the T696 card agent (the user asked the card to choose the genomes, 2026-11-05). The PI owes the held-out list that T441 and T619 share and may replace this panel; a record that rests
+  on it names its sha256. Rules of the choice: never Af293 (the project''s regression fixture); at least one genome of each Pezizomycotina class whose BUSCO set the lean install carries; the documented
+  producers of T693''s panel where an annotated assembly exists; reference-quality assemblies with the assembly''s own gene models (no Step 0 run); medium genomes.'
+not_annotated_producers:
+- species: Pezicula radicicola
+  case: FKS1 (prfks1a)
+  assembly: GCA_003008705.1
+  reason: the only assembly of the species has no gene annotation at NCBI
+- species: Aspergillus pseudoterreus
+  case: ALS (ptsB)
+  assembly: GCA_002927005.1
+  reason: the only assembly of the species has no gene annotation at NCBI
+- species: Tolypocladium inflatum
+  case: CYCLOPHILIN
+  assembly: GCA_000421905.1
+  reason: NRRL 8044's assembly (TinflatumV1) has no gene annotation at NCBI; its cyclophilin copies cannot be counted without gene models
+- species: Aspergillus sclerotiorum
+  case: CYP51 (resB, restricticin)
+  assembly: GCA_025592505.1
+  reason: the assemblies of the species have no gene annotation at NCBI
+genomes:
+- accession: GCF_000011425.1
+  assembly_name: ASM1142v1
+  species: Aspergillus nidulans FGSC A4
+  strain: FGSC A4
+  taxid: 227321
+  class: Eurotiomycetes
+  size_bp: 29828291
+  contigs: 82
+  assembly_level: Chromosome
+  annotation: Annotation submitted by Eurofungbase (Eurofung)
+  protein_coding_genes: 10453
+  roles:
+  - m1b
+  - m2
+  - m3
+  - m6
+  why: Eurotiomycetes reference strain; the producer of fellutamide B (T693 case PROTEASOME_BETA, MIBiG BGC0001399) and the strain of 22 curated MIBiG entries
+  run_in_t696: true
+  busco_dataset: eurotiomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3424
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/011/425/GCF_000011425.1_ASM1142v1/GCF_000011425.1_ASM1142v1_genomic.gbff.gz
+    bytes: 18045005
+    md5: 9e00863ea03dace5ec9730d448d56657
+    sha256: 1bc9739e8ecabfbe82851c406681f352fcfff621b120a80460da4d2f18cd45a1
+    unpacked_sha256: 115d7d10b7bbd86aa7a6a953f4cd9e1322e529c6ed77a2d03699a67eb441801e
+- accession: GCF_000149615.1
+  assembly_name: ASM14961v1
+  species: Aspergillus terreus NIH2624
+  strain: NIH2624
+  taxid: 341663
+  class: Eurotiomycetes
+  size_bp: 29331195
+  contigs: 267
+  assembly_level: Scaffold
+  annotation: Annotation submitted by Broad Institute
+  protein_coding_genes: 10401
+  roles:
+  - m1b
+  - m2
+  - m3
+  - m6
+  why: Eurotiomycetes; the documented A. terreus producer of aspterric acid, citreoviridin and lovastatin (T693 cases DHAD, F1_ATPASE_BETA, HMGCR) and the strain of 18 curated MIBiG entries
+  run_in_t696: true
+  busco_dataset: eurotiomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3424
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/149/615/GCF_000149615.1_ASM14961v1/GCF_000149615.1_ASM14961v1_genomic.gbff.gz
+    bytes: 17354567
+    md5: ae769f4e77ace36e303e827b246fdc51
+    sha256: 69277f9d0a6eca02ac728b8708236e23e0aa5e8212bd7159e4b09600ed7521fc
+    unpacked_sha256: 520a51ce5a4d83f95a0800c65a40ae76ff770bd70a4df1b14290e26cb9d2ed7e
+- accession: GCF_000226395.1
+  assembly_name: PenChr_Nov2007
+  species: Penicillium rubens Wisconsin 54-1255
+  strain: Wisconsin 54-1255
+  taxid: 500485
+  class: Eurotiomycetes
+  size_bp: 32223735
+  contigs: 242
+  assembly_level: Scaffold
+  annotation: Annotation submitted by NCBI RefSeq
+  protein_coding_genes: 12791
+  roles:
+  - m1b
+  - m3
+  - m6
+  why: Eurotiomycetes (Penicillium); the strain of 5 curated MIBiG entries; a second genus of the class beside Aspergillus
+  run_in_t696: false
+  busco_dataset: eurotiomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3424
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/226/395/GCF_000226395.1_PenChr_Nov2007/GCF_000226395.1_PenChr_Nov2007_genomic.gbff.gz
+    bytes: 20238516
+    md5: 0d300deb48841d6a1f2f2c5cae2af2c1
+    sha256: 143f272d98e56ee8138b6cea72c6d7ddeb44aae68cd90191d6196768ddd2bd08
+    unpacked_sha256: 474a348a8944b4b2e1228e71ba9f761952fffc6660ddebd1ef249ec066c0fabb
+- accession: GCF_000240135.3
+  assembly_name: ASM24013v3
+  species: Fusarium graminearum PH-1
+  strain: PH-1; NRRL 31084
+  taxid: 229533
+  class: Sordariomycetes
+  size_bp: 36458046
+  contigs: 433
+  assembly_level: Chromosome
+  annotation: Annotation submitted by International Gibberella zeae Genomics Consortium
+  protein_coding_genes: 13312
+  roles:
+  - m1b
+  - m3
+  - m6
+  why: Sordariomycetes reference strain (the only Sordariomycetes class set of the lean install); the strain of 8 curated MIBiG entries
+  run_in_t696: false
+  busco_dataset: sordariomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3876
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/240/135/GCF_000240135.3_ASM24013v3/GCF_000240135.3_ASM24013v3_genomic.gbff.gz
+    bytes: 21007422
+    md5: 31120d400bedfc7cbc2cfb963488d7fc
+    sha256: d242cd92322dc607ce697b674a2af0cba0c67f32e3ea374b49e93d727a9dcd7e
+    unpacked_sha256: 8ade733b6ec3305d32bfefabaf8f43f8617b91ed3a6c0f43a9cad2d0a12a214c
+- accession: GCF_000219625.1
+  assembly_name: MYCGR v2.0
+  species: Zymoseptoria tritici IPO323
+  strain: IPO323
+  taxid: 336722
+  class: Dothideomycetes
+  size_bp: 39686251
+  contigs: 24
+  assembly_level: Chromosome
+  annotation: Annotation submitted by DOE Joint Genome Institute
+  protein_coding_genes: 10941
+  roles:
+  - m3
+  - m6
+  why: Dothideomycetes reference strain at chromosome level (24 contigs); no curated MIBiG entry of its own, so it is a pure background genome
+  run_in_t696: false
+  busco_dataset: dothideomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 4064
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/219/625/GCF_000219625.1_MYCGR_v2.0/GCF_000219625.1_MYCGR_v2.0_genomic.gbff.gz
+    bytes: 21511693
+    md5: c262f8b36cb95727be15d6e01557d794
+    sha256: 04841c1a37f8f85fb21b95eb9a2e349d5a093de4462efb1f851c9021399ade21
+    unpacked_sha256: 3c6622df5bf1d233244359c079877f3e41f7209d6fdb9a1dd4e1e9010f08f620
+- accession: GCF_000143535.2
+  assembly_name: ASM14353v4
+  species: Botrytis cinerea B05.10
+  strain: B05.10
+  taxid: 332648
+  class: Leotiomycetes
+  size_bp: 42630066
+  contigs: 18
+  assembly_level: Complete Genome
+  annotation: Annotation submitted by Syngenta Biotechnology, Inc.
+  protein_coding_genes: 11698
+  roles:
+  - m1b
+  - m3
+  - m6
+  why: Leotiomycetes reference strain at chromosome level (18 contigs); the strain of the botrydial entry of MIBiG
+  run_in_t696: false
+  busco_dataset: leotiomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3933
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/143/535/GCF_000143535.2_ASM14353v4/GCF_000143535.2_ASM14353v4_genomic.gbff.gz
+    bytes: 23594565
+    md5: 05c7712b6b77895a6f0d6e7dedbe9039
+    sha256: 20e45cdfb9d95023bd7e966026b231edde8c7e99f8bce9ee7e45988314c96d3f
+    unpacked_sha256: a3e8dbda2cccee43fbbd3c2e396694af86645deda6a1559be5868c8e93d7a1d3
+- accession: GCA_000150145.1
+  assembly_name: ASM15014v1
+  species: Aspergillus fumigatus A1163
+  strain: A1163
+  taxid: 451804
+  class: Eurotiomycetes
+  size_bp: 29205420
+  contigs: 223
+  assembly_level: Scaffold
+  annotation: Annotation submitted by J. Craig Venter Institute
+  protein_coding_genes: 9929
+  roles:
+  - m1b
+  - m2
+  - m3
+  - m5
+  - m6
+  why: Aspergillus fumigatus A1163 (CEA10), the clinical-marker genome of measurement 5 and the fumagillin producer (T693 case METAP2); NOT Af293, the project's regression fixture. GenBank only (no RefSeq
+    copy)
+  run_in_t696: true
+  busco_dataset: eurotiomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3424
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/150/145/GCA_000150145.1_ASM15014v1/GCA_000150145.1_ASM15014v1_genomic.gbff.gz
+    bytes: 16929271
+    md5: 61a878ea2c935ef589c30bdeedc89ca4
+    sha256: d21b2f300fb29f3fb9c6fc9249d22465708c1285ad42fc69b819b2d98e9c80bf
+    unpacked_sha256: 610e99cc4246cfa82e8ffa6fbb3c892fc8a866701dfee0d18b687c69b2df12ed
+- accession: GCF_028827555.1
+  assembly_name: ASM2882755v1
+  species: Penicillium brevicompactum
+  strain: IBT 35665
+  taxid: 5074
+  class: Eurotiomycetes
+  size_bp: 34726155
+  contigs: 9
+  assembly_level: Contig
+  annotation: GCF_028827555.1-RS_2026_02
+  protein_coding_genes: 12367
+  roles:
+  - m2
+  - m3
+  - m6
+  why: Penicillium brevicompactum, the mycophenolic acid producer (T693 case IMPDH, mpaF; MIBiG BGC0000104); the only annotated assembly with a RefSeq copy
+  run_in_t696: false
+  busco_dataset: eurotiomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3424
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/028/827/555/GCF_028827555.1_ASM2882755v1/GCF_028827555.1_ASM2882755v1_genomic.gbff.gz
+    bytes: 20472249
+    md5: 87d4176fffc8adfbb6ee4906f0f15711
+    sha256: e9c891eceeeef9ea08c1ff2a62d2d3cf1bd75f2fdae0e252970a93fcb6c16943
+    unpacked_sha256: 4a293e1ca67ee7a36d1953fd151a8fec20f4b66c4fa5c5694ecb5d4877e41c94
+- accession: GCF_028828445.1
+  assembly_name: ASM2882844v1
+  species: Penicillium paradoxum
+  strain: IBT 22861
+  taxid: 176176
+  class: Eurotiomycetes
+  size_bp: 28923777
+  contigs: 6
+  assembly_level: Contig
+  annotation: GCF_028828445.1-RS_2026_02
+  protein_coding_genes: 9839
+  roles:
+  - m2
+  - m3
+  - m6
+  why: Penicillium paradoxum, the ligustrone A producer (T693 case RPL10, ligH); RefSeq-annotated, 6 contigs
+  run_in_t696: false
+  busco_dataset: eurotiomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3424
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/028/828/445/GCF_028828445.1_ASM2882844v1/GCF_028828445.1_ASM2882844v1_genomic.gbff.gz
+    bytes: 16946490
+    md5: 3a17e52bf977ad598d0f622a803fe0f9
+    sha256: ca12a8962f79c4c25da3a41c5ee7215382394c7376b4ecb58743f123817856b2
+    unpacked_sha256: 28b3e5ec6aff4339066a3285e3b0c7ba6413677bc9b8718290589f165d928fae
+- accession: GCF_001204775.2
+  assembly_name: ASM120477v2
+  species: Aspergillus nomiae NRRL 13137
+  strain: NRRL 13137
+  taxid: 1509407
+  class: Eurotiomycetes
+  size_bp: 36137300
+  contigs: 1115
+  assembly_level: Contig
+  annotation: Annotation submitted by USDA-ARS-SRRC
+  protein_coding_genes: 11904
+  roles:
+  - m2
+  - m3
+  - m6
+  why: Aspergillus nomiae NRRL 13137, the source of the restricticin-cluster CYP51 of UniProt (T693 case CYP51); the only annotated assembly of a restricticin producer
+  run_in_t696: false
+  busco_dataset: eurotiomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 3424
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/001/204/775/GCF_001204775.2_ASM120477v2/GCF_001204775.2_ASM120477v2_genomic.gbff.gz
+    bytes: 22266154
+    md5: d759401c5a45b8008bcf50068d264c83
+    sha256: 0f24bbc3e00648c5b975b7a127b28b52741918ef7796fa189a67e84bf0b6a37f
+    unpacked_sha256: e2ded01ee1bd1e5528d1eb9015c13a3a0725556e9bb155d0fed331480e0bbb65
+- accession: GCA_056320455.1
+  assembly_name: ASM5632045v1
+  species: Cladosporium cladosporioides
+  strain: EXF-14315
+  taxid: 29917
+  class: Dothideomycetes
+  size_bp: 32514107
+  contigs: 153
+  assembly_level: Scaffold
+  annotation: Annotation submitted by University of Ljubljana, Biotechnical Faculty
+  protein_coding_genes: 11862
+  roles:
+  - m2
+  - m3
+  - m6
+  why: Cladosporium cladosporioides, the cladosporin producer species (T693 case LYSRS); the only annotated assembly of the species, and a second Dothideomycetes genome
+  run_in_t696: false
+  busco_dataset: dothideomycetes_odb12.2
+  busco_status: lineage_match
+  busco_markers: 4064
+  download:
+    url: https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/056/320/455/GCA_056320455.1_ASM5632045v1/GCA_056320455.1_ASM5632045v1_genomic.gbff.gz
+    bytes: 18800749
+    md5: 65fa2757a4c09512274cc1d48119d2fc
+    sha256: 041127c9eb692df7875b11593a7bde087b9e722d6f35bdbf0996ce34a3d10906
+    unpacked_sha256: 5d2749283d243b728bfc89f25f5b6335744a95638ae6c50b3e07a28b1c74ae30

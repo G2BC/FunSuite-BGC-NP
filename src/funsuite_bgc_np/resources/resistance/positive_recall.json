@@ -1,0 +1,198 @@
+{
+ "format": "1",
+ "method": "funsuite-heuristic:resistance-calibration",
+ "measurement": "2",
+ "measured_on": "2026-11-05",
+ "script": "tests/benchmark/resistance_calibration.py",
+ "criterion": {
+  "cases": "the 14 documented cases of resources/resistance/self_resistance_targets.yaml (T693)",
+  "extent": "the curated MIBiG entry mapped into the producer's assembly (>= 95 % identity, both coverages >= 90 %) merged with the antiSMASH regions; NO BGC prediction is needed for a case with an entry, so this measures the criterion and not the detectors",
+  "stages": {"not_measurable": "the producer has no annotated assembly, so the genome cannot be searched", "locus_not_found": "the curated cluster's proteins are not in the assembly (another strain, or not sequenced)", "target_not_found": "the cluster is in the assembly but the documented gene could not be told in it", "not_a_marker_match": "the gene is in the cluster and matches no conserved single-copy BUSCO marker above its cutoff: the criterion cannot reach it", "colocation_only": "the gene is a marker match inside the cluster and the assembly holds no second allele outside every BGC (a co-location, not a candidate)", "candidate": "the gene is a marker match inside the cluster with a second allele outside every BGC: the criterion fires"},
+  "recall": "candidates over the cases the criterion was run on (stage not_a_marker_match, colocation_only or candidate); a case that could not be measured is no miss",
+  "number_to_beat": {"hits": 2, "controls": 13}
+ },
+ "source": "T693's panel; MIBiG 5.0rc1 entries and Swiss-Prot Fungi of refhits; the panel genomes with role m2",
+ "panel_sha256": "b3edcdb819fdc1f606bc16c1ec38dc374f938dc4867d4ee0ce7f3456ddd12b59",
+ "tools": {"pyhmmer": "0.12.3", "hmmer": "3.4", "diamond": "diamond version 2.2.8"},
+ "summary": {
+  "cases": 14,
+  "by_stage": {"not_measurable": 9, "locus_not_found": 0, "target_not_found": 0, "not_a_marker_match": 3, "colocation_only": 0, "candidate": 2},
+  "measured": 5,
+  "strict_recall": {
+   "k": 2,
+   "n": 5,
+   "rate": 0.4,
+   "wilson95": [0.1176, 0.7693]
+  },
+  "reachable_by_markers": {
+   "k": 2,
+   "n": 5,
+   "rate": 0.4,
+   "wilson95": [0.1176, 0.7693]
+  },
+  "fires_given_reachable": {
+   "k": 2,
+   "n": 2,
+   "rate": 1.0,
+   "wilson95": [0.3424, 1.0]
+  },
+  "funarts_strict_recall": {"hits": 2, "controls": 13, "rate": 0.1538}
+ },
+ "summary_by_rule_variant": {
+  "current": {
+   "cases": 14,
+   "by_stage": {"not_measurable": 9, "locus_not_found": 0, "target_not_found": 0, "not_a_marker_match": 3, "colocation_only": 0, "candidate": 2},
+   "measured": 5,
+   "strict_recall": {"k": 2, "n": 5, "rate": 0.4, "wilson95": [0.1176, 0.7693]},
+   "reachable_by_markers": {"k": 2, "n": 5, "rate": 0.4, "wilson95": [0.1176, 0.7693]},
+   "fires_given_reachable": {"k": 2, "n": 2, "rate": 1.0, "wilson95": [0.3424, 1.0]},
+   "funarts_strict_recall": {"hits": 2, "controls": 13, "rate": 0.1538}
+  },
+  "min_outside_copies_2": {
+   "cases": 14,
+   "by_stage": {"not_measurable": 9, "locus_not_found": 0, "target_not_found": 0, "not_a_marker_match": 3, "colocation_only": 2, "candidate": 0},
+   "measured": 5,
+   "strict_recall": {"k": 0, "n": 5, "rate": 0.0, "wilson95": [0.0, 0.4345]},
+   "reachable_by_markers": {"k": 2, "n": 5, "rate": 0.4, "wilson95": [0.1176, 0.7693]},
+   "fires_given_reachable": {"k": 0, "n": 2, "rate": 0.0, "wilson95": [0.0, 0.6576]},
+   "funarts_strict_recall": {"hits": 2, "controls": 13, "rate": 0.1538}
+  },
+  "count_fragmented_matches": {
+   "cases": 14,
+   "by_stage": {"not_measurable": 9, "locus_not_found": 0, "target_not_found": 0, "not_a_marker_match": 2, "colocation_only": 0, "candidate": 3},
+   "measured": 5,
+   "strict_recall": {"k": 3, "n": 5, "rate": 0.6, "wilson95": [0.2307, 0.8824]},
+   "reachable_by_markers": {"k": 3, "n": 5, "rate": 0.6, "wilson95": [0.2307, 0.8824]},
+   "fires_given_reachable": {"k": 3, "n": 3, "rate": 1.0, "wilson95": [0.4385, 1.0]},
+   "funarts_strict_recall": {"hits": 2, "controls": 13, "rate": 0.1538}
+  },
+  "top_fraction_0.85": {
+   "cases": 14,
+   "by_stage": {"not_measurable": 9, "locus_not_found": 0, "target_not_found": 0, "not_a_marker_match": 5, "colocation_only": 0, "candidate": 0},
+   "measured": 5,
+   "strict_recall": {"k": 0, "n": 5, "rate": 0.0, "wilson95": [0.0, 0.4345]},
+   "reachable_by_markers": {"k": 0, "n": 5, "rate": 0.0, "wilson95": [0.0, 0.4345]},
+   "fires_given_reachable": {"k": 0, "n": 0, "rate": null, "wilson95": [0.0, 1.0]},
+   "funarts_strict_recall": {"hits": 2, "controls": 13, "rate": 0.1538}
+  }
+ },
+ "pipeline_candidates_among_targets": 2,
+ "cases": [
+  {"case": "IMPDH/mycophenolic acid", "family": "IMPDH", "compound": "mycophenolic acid", "species": "Penicillium brevicompactum", "gene": "mpaF", "evidence_type": "experimental_self_resistance", "genome": "GCF_028827555.1", "protein_level": null, "stage": "not_measurable", "reason": "no annotated assembly in the panel"},
+  {
+   "case": "DHAD/aspterric acid",
+   "family": "DHAD",
+   "compound": "aspterric acid",
+   "species": "Aspergillus terreus",
+   "gene": "astD",
+   "evidence_type": "experimental_self_resistance",
+   "genome": "GCF_000149615.1",
+   "protein_level": {"dataset": "eurotiomycetes_odb12.2", "proteins": {"BGC0001475:XP_001213593.1": null}},
+   "entries": {"BGC0001475": {"proteins": 4, "mapped": 4}},
+   "identity_unverified": false,
+   "target_tags": ["ATEG_04415"],
+   "target_products": {"ATEG_04415": "dihydroxy-acid dehydratase"},
+   "stages": {"current": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ATEG_04415", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}, "min_outside_copies_2": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ATEG_04415", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}, "count_fragmented_matches": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ATEG_04415", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}, "top_fraction_0.85": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ATEG_04415", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}},
+   "stage": "not_a_marker_match",
+   "pipeline": [{"locus_tag": "ATEG_04415", "in_antismash_bgc": true, "annotator_rows": []}]
+  },
+  {"case": "FKS1/echinocandin (sporiofungin)", "family": "FKS1", "compound": "echinocandin (sporiofungin)", "species": "Pezicula radicicola", "gene": "prfks1a", "evidence_type": "experimental_self_resistance", "genome": null, "protein_level": null, "stage": "not_measurable", "reason": "the only assembly of the species has no gene annotation at NCBI (GCA_003008705.1)"},
+  {
+   "case": "PROTEASOME_BETA/fellutamide B",
+   "family": "PROTEASOME_BETA",
+   "compound": "fellutamide B",
+   "species": "Aspergillus nidulans",
+   "gene": "inpE",
+   "evidence_type": "experimental_self_resistance",
+   "genome": "GCF_000011425.1",
+   "protein_level": null,
+   "entries": {"BGC0001399": {"proteins": 7, "mapped": 7}},
+   "identity_unverified": false,
+   "target_tags": ["ANIA_03493"],
+   "target_products": {"ANIA_03493": "proteasome core particle subunit beta-6-like protein"},
+   "stages": {"current": {"stage": "candidate", "targets": [{"locus_tag": "ANIA_03493", "in_a_bgc": true, "marker": "296182at147545", "marker_description": "Proteasome component", "bitscore": 317.3, "length_class": "complete", "copies_inside": ["ANIA_03493"], "copies_outside": ["ANIA_05784"], "stage": "candidate"}]}, "min_outside_copies_2": {"stage": "colocation_only", "targets": [{"locus_tag": "ANIA_03493", "in_a_bgc": true, "marker": "296182at147545", "marker_description": "Proteasome component", "bitscore": 317.3, "length_class": "complete", "copies_inside": ["ANIA_03493"], "copies_outside": ["ANIA_05784"], "stage": "colocation_only"}]}, "count_fragmented_matches": {"stage": "candidate", "targets": [{"locus_tag": "ANIA_03493", "in_a_bgc": true, "marker": "296182at147545", "marker_description": "Proteasome component", "bitscore": 317.3, "length_class": "complete", "copies_inside": ["ANIA_03493"], "copies_outside": ["ANIA_05784"], "stage": "candidate"}]}, "top_fraction_0.85": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ANIA_03493", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}},
+   "stage": "candidate",
+   "pipeline": [{"locus_tag": "ANIA_03493", "in_antismash_bgc": true, "annotator_rows": ["self_resistance_candidate"]}]
+  },
+  {"case": "CYP51/restricticin (resB, A. nomiae)", "family": "CYP51", "compound": "restricticin", "species": "Aspergillus nomiae", "gene": "rstn2", "evidence_type": "experimental_self_resistance", "genome": "GCF_001204775.2", "protein_level": null, "stage": "not_measurable", "reason": "no annotated assembly in the panel"},
+  {
+   "case": "CYP51/lanomycin",
+   "family": "CYP51",
+   "compound": "lanomycin",
+   "species": "Pyrenophora dematioidea",
+   "gene": "ORF1",
+   "evidence_type": "experimental_self_resistance",
+   "genome": null,
+   "protein_level": {"dataset": "dothideomycetes_odb12.2", "proteins": {"swissprot:P0DXV0": null}},
+   "stage": "not_measurable",
+   "reason": "no assembly of the lanomycin producer is in the panel (its CYP51 sequence is checked at the protein level)"
+  },
+  {
+   "case": "CYP51/restricticin (resB, A. sclerotiorum)",
+   "family": "CYP51",
+   "compound": "restricticin",
+   "species": "Aspergillus sclerotiorum",
+   "gene": "resB",
+   "evidence_type": "inferred_from_cluster_content",
+   "genome": null,
+   "protein_level": {"dataset": "eurotiomycetes_odb12.2", "proteins": {"swissprot:P0DXU9": null}},
+   "stage": "not_measurable",
+   "reason": "the assemblies of the species have no gene annotation at NCBI (GCA_025592505.1, GCA_000530345.1)"
+  },
+  {"case": "RPL10/ligustrone A", "family": "RPL10", "compound": "ligustrone A", "species": "Penicillium paradoxum", "gene": "ligH", "evidence_type": "inferred_from_cluster_content", "genome": "GCF_028828445.1", "protein_level": null, "stage": "not_measurable", "reason": "no annotated assembly in the panel"},
+  {"case": "ALS/pterrespiramide A", "family": "ALS", "compound": "pterrespiramide A", "species": "Aspergillus pseudoterreus", "gene": "ptsB", "evidence_type": "experimental_self_resistance", "genome": null, "protein_level": null, "stage": "not_measurable", "reason": "the only assembly of the species has no gene annotation at NCBI (GCA_002927005.1)"},
+  {
+   "case": "METAP2/fumagillin",
+   "family": "METAP2",
+   "compound": "fumagillin",
+   "species": "Aspergillus fumigatus",
+   "gene": "fpaII (MetAP-2)",
+   "evidence_type": "inferred_from_cluster_content",
+   "genome": "GCA_000150145.1",
+   "protein_level": {"dataset": "eurotiomycetes_odb12.2", "proteins": {"BGC0001067:EAL85125.1": null}},
+   "entries": {"BGC0001067": {"proteins": 15, "mapped": 14}},
+   "identity_unverified": false,
+   "target_tags": ["AFUB_086160"],
+   "target_products": {"AFUB_086160": "methionine aminopeptidase, type II, putative"},
+   "stages": {"current": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "AFUB_086160", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}, "min_outside_copies_2": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "AFUB_086160", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}, "count_fragmented_matches": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "AFUB_086160", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}, "top_fraction_0.85": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "AFUB_086160", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}},
+   "stage": "not_a_marker_match",
+   "pipeline": [{"locus_tag": "AFUB_086160", "in_antismash_bgc": true, "annotator_rows": []}]
+  },
+  {
+   "case": "F1_ATPASE_BETA/citreoviridin",
+   "family": "F1_ATPASE_BETA",
+   "compound": "citreoviridin",
+   "species": "Aspergillus terreus",
+   "gene": "ATEG_09616",
+   "evidence_type": "inferred_from_cluster_content",
+   "genome": "GCF_000149615.1",
+   "protein_level": {"dataset": "eurotiomycetes_odb12.2", "proteins": {"BGC0001400:EAU29807.1": {"marker": "314162at147545", "description": "ATP synthase subunit beta", "bitscore": 783.1, "length_class": "fragmented"}}},
+   "entries": {"BGC0001400": {"proteins": 5, "mapped": 5}},
+   "identity_unverified": false,
+   "target_tags": ["ATEG_09616"],
+   "target_products": {"ATEG_09616": "F0F1 ATP synthase subunit beta"},
+   "stages": {"current": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ATEG_09616", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": 783.1, "length_class": "fragmented", "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}, "min_outside_copies_2": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ATEG_09616", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": 783.1, "length_class": "fragmented", "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}, "count_fragmented_matches": {"stage": "candidate", "targets": [{"locus_tag": "ATEG_09616", "in_a_bgc": true, "marker": "314162at147545", "marker_description": "ATP synthase subunit beta", "bitscore": 783.1, "length_class": "fragmented", "copies_inside": ["ATEG_09616"], "copies_outside": ["ATEG_07609"], "stage": "candidate"}]}, "top_fraction_0.85": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ATEG_09616", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}},
+   "stage": "not_a_marker_match",
+   "pipeline": [{"locus_tag": "ATEG_09616", "in_antismash_bgc": true, "annotator_rows": []}]
+  },
+  {
+   "case": "HMGCR/lovastatin",
+   "family": "HMGCR",
+   "compound": "lovastatin",
+   "species": "Aspergillus terreus",
+   "gene": "lvrA",
+   "evidence_type": "inferred_from_cluster_content",
+   "genome": "GCF_000149615.1",
+   "protein_level": {"dataset": "eurotiomycetes_odb12.2", "proteins": {"BGC0000088:EAU29414.1": {"marker": "100954at147545", "description": "reductase", "bitscore": 1262.1, "length_class": "complete"}}},
+   "entries": {"BGC0000088": {"proteins": 17, "mapped": 17}},
+   "identity_unverified": false,
+   "target_tags": ["ATEG_09965"],
+   "target_products": {"ATEG_09965": "3-hydroxy-3-methylglutaryl-coenzyme A reductase"},
+   "stages": {"current": {"stage": "candidate", "targets": [{"locus_tag": "ATEG_09965", "in_a_bgc": true, "marker": "100954at147545", "marker_description": "reductase", "bitscore": 1262.1, "length_class": "complete", "copies_inside": ["ATEG_09965"], "copies_outside": ["ATEG_09520"], "stage": "candidate"}]}, "min_outside_copies_2": {"stage": "colocation_only", "targets": [{"locus_tag": "ATEG_09965", "in_a_bgc": true, "marker": "100954at147545", "marker_description": "reductase", "bitscore": 1262.1, "length_class": "complete", "copies_inside": ["ATEG_09965"], "copies_outside": ["ATEG_09520"], "stage": "colocation_only"}]}, "count_fragmented_matches": {"stage": "candidate", "targets": [{"locus_tag": "ATEG_09965", "in_a_bgc": true, "marker": "100954at147545", "marker_description": "reductase", "bitscore": 1262.1, "length_class": "complete", "copies_inside": ["ATEG_09965"], "copies_outside": ["ATEG_09520"], "stage": "candidate"}]}, "top_fraction_0.85": {"stage": "not_a_marker_match", "targets": [{"locus_tag": "ATEG_09965", "in_a_bgc": true, "marker": null, "marker_description": null, "bitscore": null, "length_class": null, "copies_inside": [], "copies_outside": [], "stage": "not_a_marker_match"}]}},
+   "stage": "candidate",
+   "pipeline": [{"locus_tag": "ATEG_09965", "in_antismash_bgc": true, "annotator_rows": ["self_resistance_candidate"]}]
+  },
+  {"case": "LYSRS/cladosporin", "family": "LYSRS", "compound": "cladosporin", "species": "Cladosporium cladosporioides", "gene": "(not named in the panel)", "evidence_type": "inferred_from_cluster_content", "genome": "GCA_056320455.1", "protein_level": null, "stage": "not_measurable", "reason": "no annotated assembly in the panel"},
+  {"case": "CYCLOPHILIN/cyclosporin A", "family": "CYCLOPHILIN", "compound": "cyclosporin A", "species": "Tolypocladium inflatum", "gene": "(cluster cyclophilin)", "evidence_type": "inferred_from_cluster_content", "genome": null, "protein_level": null, "stage": "not_measurable", "reason": "NRRL 8044's assembly (GCA_000421905.1) has no gene annotation at NCBI, so the cluster's cyclophilin copies cannot be counted"}
+ ]
+}

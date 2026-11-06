@@ -97,7 +97,7 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
         {overview.state === 'rows' ? (
           <>
             <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h3" />
-            <BgcAnnotateTable rows={overview.rows} states={states} onOpen={openBgc} />
+            <BgcAnnotateTable rows={overview.rows} states={states} onOpen={openBgc} resistanceSurfaced={resistance.state === 'recorded' && resistance.surfaced} />
           </>
         ) : (
           <AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />
