@@ -8,6 +8,11 @@ are run by the maintainer script ``tests/benchmark/virulence_calibration.py`` (n
 * **Measurement 1, the PHI-base transfer floors** (:data:`M1`): ``TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]``, by host track (plant, animal),
   phenotype class (strong, weak, tested negative) and relation of the reference's pathogen to the query's (same genus, another genus of Pezizomycotina,
   outside Pezizomycotina). Rule: :func:`choose` (:func:`bar_for`).
+* **Measurement 1b, the same strata against realistic negatives** (:data:`M1B`, T716): measurement 1's negatives are PHI-base's own tested negatives, which makes its gold set 64 %
+  (plant) and 80 % (animal) positive by construction, far from the share of virulence-associated genes among the proteins a run annotates. 1b keeps measurement 1's positives and
+  replaces the negatives by proteins that are not PHI-base's (reviewed Swiss-Prot Fungi proteins of Pezizomycotina, PHI-base's proteins and their >= 95 % neighbours removed),
+  weighted to a stated positive rate (:func:`realistic_rate`). It is an evaluation set: it chooses nothing beyond what :func:`decide_realistic` (the rule of measurement 1) chooses on
+  it, and it decides the floors of the tracks the policies list (:func:`adopted_floors_table`). Rule: :func:`evaluate_realistic_stratum`.
 * **Measurement 2, EffectorP 3.0 on held-out proteins** (:data:`M2`): ``policies.P19.classifier_calibration.effector_prediction.plant``. Rule:
   :func:`choose_classifier`.
 * Measurements 3 to 5 (FunVFPred on *A. fumigatus*, the secretome recall penalty, the false-positive load) are built as harness functions here and
@@ -20,6 +25,11 @@ are recorded; and every constant the pipeline reads from a record equals the rec
 CONFIRMED it is a constant with a record (EffectorP's level E4 is the cap and is recorded as measured), not a constant without one.
 
 Nothing here runs at annotation time. This module is the statistics, the rules and the layout of the records, so that the script and the tests share them.
+
+**The judgement calls are data (T716).** The targets (E2, E3), the prior term, the realistic positive rate and the tracks 1b decides are not constants of this module but
+``policies.P19.release_gate.judgement_calls`` (:func:`judgement_calls`), each with its reason and who set it, read when first used (the names :data:`E2_TARGET`, :data:`E3_TARGET`,
+:data:`CLASSIFIER_E3_TARGET`, :data:`REALISTIC_RATE` and :data:`PRIOR_TERM_TRACKS` are attributes read from there, so ``cal.E3_TARGET`` still works and the pipeline, which never uses them, pays
+nothing). A later measurement or the PI moves one by editing that data and re-running the measurement; ``tests/test_virulence_calibration.py`` fails until the records say the same.
 
 **What the rule searches.** The grid has three floors (identity, coverage, bit score), but a rule that picks the best of 455 points per stratum picks the point where
 noise happens to pass the bar (the first run did: a bit score floor of 300 that "rescued" a stratum on 55 queries). The rule therefore searches **identity
@@ -36,6 +46,7 @@ recall are (the review's §10.2).
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import math
@@ -45,6 +56,7 @@ from importlib import resources
 from typing import Any
 
 import numpy as np
+import yaml
 
 from ..consolidation.models import heuristic_method
 
@@ -53,9 +65,13 @@ METHOD = heuristic_method("virulence-calibration")
 RECORD_FORMAT = "1"
 #: The five measurements of the card, the order of ``policies.P19.release_gate.names``, and the file each one's record is.
 M1, M2, M3, M4, M5 = "1", "2", "3", "4", "5"
-MEASUREMENTS: tuple[str, ...] = (M1, M2, M3, M4, M5)
+#: Measurement 1b (T716): measurement 1's strata against realistic negatives. Not one of the card's five and not required by any host context (the floors it can change are
+#: measurement 1's, the gate's name for them is "1"); it is recorded like the others and listed in ``release_gate.measurements`` and ``names``.
+M1B = "1b"
+MEASUREMENTS: tuple[str, ...] = (M1, M1B, M2, M3, M4, M5)
 RECORD_FILES: Mapping[str, str] = {
     M1: "phibase_transfer_calibration.json",
+    M1B: "phibase_realistic_calibration.json",
     M2: "effectorp_calibration.json",
     M3: "funvfpred_calibration.json",
     M4: "secretome_penalty.json",
@@ -82,11 +98,12 @@ IDENTITY_GRID: tuple[float, ...] = (*(round(0.30 + 0.05 * i, 2) for i in range(1
 COVERAGE_GRID: tuple[float, ...] = (0.50, 0.60, 0.70, 0.80, 0.90)
 BITSCORE_GRID: tuple[float, ...] = (0.0, 50.0, 75.0, 100.0, 150.0, 200.0, 300.0)
 
-#: The criterion of measurement 1, stated and not derived (the record keeps the whole grid and the choice at other targets, so a reader who wants
-#: another trade-off reads it from there): the lower end of the 95 % interval of the precision of the call must reach the target of the level AND the
-#: prevalence of the track's gold set (a hit that does not beat the prior adds nothing), on at least MIN_QUERIES queries.
-E2_TARGET = 0.85
-E3_TARGET = 0.75
+#: The criterion of measurement 1, stated and not derived (the record keeps the whole grid and the choice at other targets, so a reader who wants another trade-off reads it from
+#: there): the lower end of the 95 % interval of the precision of the call must reach the target of the level AND the prevalence of the track's gold set (a hit that does not
+#: beat the prior adds nothing; the tracks it binds on are ``judgement_calls()["prior_term"]["tracks"]``), on at least MIN_QUERIES queries. THE TARGETS ARE DATA: E2 0.85 and E3 0.75
+#: are ``policies.P19.release_gate.judgement_calls.targets`` (read by :func:`target_e2` / :func:`target_e3`, and as the attributes ``E2_TARGET`` / ``E3_TARGET`` of this module) with
+#: the measurement behind them: at 0.80 / 0.90 a strong phenotype in the genome's genus has no E3 floor on the plant track (Wilson lower bound 0.79 on 194 queries, precision 0.85)
+#: while the same precision on 730 queries in another genus passes, so the stratum with fewer queries was excluded by its sample size and not by a lower precision.
 MIN_QUERIES = 30
 #: A coverage or bit score floor is reported as binding if it would raise the Wilson lower bound of the precision at the chosen identity by at least this much
 #: while keeping MIN_QUERIES queries called (a smaller change is within what a different sample would do).
@@ -101,8 +118,7 @@ MAX_CANDIDATES_TRIED = 60
 #: The targets the record also reports the choice for (Wilson only).
 ALTERNATIVE_TARGETS: tuple[float, ...] = (0.70, 0.75, 0.80, 0.85, 0.90)
 
-#: Measurement 2: the scores' threshold grid is the data's own (every distinct score); the rule below applies the same bar as E3 of measurement 1.
-CLASSIFIER_E3_TARGET = E3_TARGET
+#: Measurement 2: the scores' threshold grid is the data's own (every distinct score); the rule below applies the same bar as E3 of measurement 1 (``CLASSIFIER_E3_TARGET`` is E3's).
 #: The prevalences the record projects a classifier's precision to (the review's §10.2: about 1 % of a proteome are effectors; a secretome about 10 %).
 PROJECTED_PREVALENCES: tuple[float, ...] = (0.01, 0.05, 0.10)
 #: The fixed recalls of measurement 2 and 3.
@@ -111,6 +127,76 @@ FIXED_RECALLS: tuple[float, ...] = (0.25, 0.50, 0.80)
 
 class CalibrationError(ValueError):
     """A calibration record breaks its layout (a maintainer script wrote it wrongly, or it was edited by hand)."""
+
+
+# --------------------------------------------------------------------------- the judgement calls (T716): data, not constants
+
+POLICIES_FILE = "annotation_policies.yaml"
+#: The keys of ``policies.P19.release_gate.judgement_calls`` and what each is read for (the layout :func:`judgement_calls` checks).
+JUDGEMENT_CALLS: tuple[str, ...] = ("targets", "prior_term", "realistic_evaluation", "unknown_host")
+
+
+@functools.cache
+def judgement_calls() -> dict[str, Any]:
+    """``policies.P19.release_gate.judgement_calls`` of the shipped policies, checked: the four calls T716 recorded as data (the E2 and E3 targets; the prior term and the tracks it binds
+    on; measurement 1b's positive rate and the tracks it decides; the weakest-assumption rule for an undeclared host), each with its ``reason`` and who ``set_by``. Read from the YAML
+    directly (this module is imported by every PHI-base run, which needs none of it, so nothing is parsed until a measurement, the script or a test asks)."""
+    node = resources.files("funsuite_bgc_np").joinpath("resources").joinpath(POLICIES_FILE)
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    gate = yaml.load(node.read_bytes(), Loader=loader)["policies"]["P19"]["release_gate"]
+    calls = gate.get("judgement_calls")
+    if not isinstance(calls, dict) or set(calls) != {*JUDGEMENT_CALLS, "decided"}:
+        raise CalibrationError(f"policies.P19.release_gate.judgement_calls must hold {', '.join(JUDGEMENT_CALLS)} and `decided`")
+    for key in JUDGEMENT_CALLS:
+        if not isinstance(calls[key], dict) or not calls[key].get("reason"):
+            raise CalibrationError(f"judgement_calls.{key} must state its reason")
+    if not calls["decided"].get("by") or not calls["decided"].get("pi_may_overturn"):
+        raise CalibrationError("judgement_calls.decided states who decided and that the PI may overturn it")
+    for level in ("e2", "e3"):
+        if not 0.0 < float(calls["targets"][level]) < 1.0:
+            raise CalibrationError(f"judgement_calls.targets.{level} is a probability")
+    if not 0.0 < float(calls["realistic_evaluation"]["positive_rate"]) < 1.0:
+        raise CalibrationError("judgement_calls.realistic_evaluation.positive_rate is a probability")
+    if not set(calls["prior_term"]["tracks"]) <= set(TRACKS) or not set(calls["realistic_evaluation"]["decides"]) <= set(TRACKS):
+        raise CalibrationError("judgement_calls name host tracks of the calibration (plant, animal)")
+    return calls
+
+
+def target_e2() -> float:
+    return float(judgement_calls()["targets"]["e2"])
+
+
+def target_e3() -> float:
+    return float(judgement_calls()["targets"]["e3"])
+
+
+def realistic_rate() -> float:
+    """The positive rate measurement 1b is decided at (``judgement_calls.realistic_evaluation.positive_rate``)."""
+    return float(judgement_calls()["realistic_evaluation"]["positive_rate"])
+
+
+def realistic_decides() -> tuple[str, ...]:
+    """The host tracks whose floors measurement 1b chooses where it can evaluate the stratum (measurement 1 chooses the others')."""
+    return tuple(judgement_calls()["realistic_evaluation"]["decides"])
+
+
+def prior_term_tracks() -> tuple[str, ...]:
+    """The host tracks on which the gold set's prevalence is a floor on the bar of measurement 1 (a track not listed has the target alone)."""
+    return tuple(judgement_calls()["prior_term"]["tracks"])
+
+
+def __getattr__(name: str) -> Any:
+    """``cal.E2_TARGET`` and the other judgement calls as attributes, read from the policies when first asked (PEP 562; code inside this module calls the functions)."""
+    values = {
+        "E2_TARGET": target_e2,
+        "E3_TARGET": target_e3,
+        "CLASSIFIER_E3_TARGET": target_e3,
+        "REALISTIC_RATE": realistic_rate,
+        "PRIOR_TERM_TRACKS": prior_term_tracks,
+    }
+    if name in values:
+        return values[name]()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 # --------------------------------------------------------------------------- statistics
@@ -567,11 +653,14 @@ def choices_for_stratum(
     *,
     e2_allowed: bool,
     near: bool = False,
-    e2_target: float = E2_TARGET,
-    e3_target: float = E3_TARGET,
+    e2_target: float | None = None,
+    e3_target: float | None = None,
 ) -> dict[str, Choice]:
     """E3 first, then E2 among the points at least as strict as E3's on every floor (E2's floors may never be looser than E3's, or a hit would be E2 without
-    being E3). A tested-negative stratum has no E2 (T679: a tested negative is evidence against and is E3 at most)."""
+    being E3). A tested-negative stratum has no E2 (T679: a tested negative is evidence against and is E3 at most). ``prevalence`` is the one the bar uses (0 on a track the prior
+    term does not bind on)."""
+    e2_target = target_e2() if e2_target is None else e2_target
+    e3_target = target_e3() if e3_target is None else e3_target
     cells = identity_axis(cells, near)
     e3 = decide(cells, prevalence, e3_target, confirmed)
     out = {"e3": e3}
@@ -585,15 +674,25 @@ def choices_for_stratum(
 
 
 def evaluate_stratum(
-    stratum: Stratum, *, resamples: int = BOOTSTRAP_RESAMPLES, e2_target: float = E2_TARGET, e3_target: float = E3_TARGET
+    stratum: Stratum,
+    *,
+    resamples: int = BOOTSTRAP_RESAMPLES,
+    e2_target: float | None = None,
+    e3_target: float | None = None,
+    prior_tracks: Sequence[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Choice]]:
     """The rule over one stratum: its record entry (the whole grid, the candidates the rule tried with their bootstrap bounds, the choice at other targets, what
-    tightening a coverage or a bit score floor would add) and its choices (``e3``, ``e2``). The one function the script and the tests share."""
+    tightening a coverage or a bit score floor would add) and its choices (``e3``, ``e2``). The one function the script and the tests share. The targets and the tracks the
+    prior term binds on are the judgement calls (data) unless given."""
+    e2_target = target_e2() if e2_target is None else e2_target
+    e3_target = target_e3() if e3_target is None else e3_target
+    prior_tracks = prior_term_tracks() if prior_tracks is None else tuple(prior_tracks)
     near = stratum.relation == "near_identical"
     n_list, k_list = stratum.grid()
     all_cells = cells_of(n_list, k_list)
     axis = identity_axis(all_cells, near)
-    prevalence = stratum.prevalence
+    # the gold set's prevalence is a floor on the bar only on the tracks the prior term binds on (judgement_calls.prior_term); the entry keeps the true prevalence
+    prevalence = stratum.prevalence if stratum.track in prior_tracks else 0.0
     confirmed: dict[Floors, float] = {}
     log: dict[str, list[dict[str, Any]]] = {"e3": [], "e2": []}
     e3_choice: Choice | None = None
@@ -634,7 +733,8 @@ def evaluate_stratum(
         "target_label": "negative" if stratum.klass == "negative" else "positive",
         "gold_queries": int(stratum.target.size),
         "queries_with_a_hit": int(len(set(stratum.query.tolist()))),
-        "prevalence": round(prevalence, 6),
+        "prevalence": round(stratum.prevalence, 6),
+        "prior_term_binds": stratum.track in prior_tracks,
         "grid": {"n": n_list, "k": k_list},
         "candidates": log,
         "alternatives_wilson_only": alternatives,
@@ -642,6 +742,376 @@ def evaluate_stratum(
         "tightening_at_e3": None if decisions["e3"].floors is None else tightening(all_cells, decisions["e3"].floors),
     }
     return entry, decisions
+
+
+# --------------------------------------------------------------------------- measurement 1b: the same strata against realistic negatives (T716)
+
+#: Measurement 1b evaluates the two classes that make a positive claim (a tested negative is a label PHI-base alone carries: a protein outside PHI-base is untested, not a tested
+#: negative) against the three relations that are not copies (a protein at >= 95 % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives).
+REALISTIC_CLASSES: tuple[str, ...] = ("strong", "weak")
+REALISTIC_RELATIONS: tuple[str, ...] = ("same_genus", "other_genus", "outside_pezizomycotina")
+NOT_EVALUATED = "not_evaluated"
+#: The positive rates the record also reports the choice at (Wilson-style bound only), beside the rate the call is decided at (:func:`realistic_rate`) and the gold set's own prevalence ("gold").
+REALISTIC_RATES: tuple[float, ...] = (0.01, 0.05, 0.10, 0.20)
+GOLD_RATE = "gold"
+REALISTIC_BOOTSTRAP_SEED = 716
+#: The identity floors 1b searches: measurement 1's identity axis below the near-identical point.
+REALISTIC_IDENTITIES: tuple[float, ...] = tuple(i for i in IDENTITY_GRID if i < NEAR_IDENTICAL_MIN - 1e-9)
+
+
+def precision_at_rate(tpr: float, fpr: float, rate: float) -> float | None:
+    """Bayes: the precision of a call that reaches a share ``tpr`` of the positives and ``fpr`` of the negatives where the positives are ``rate`` of the proteins (``None``: it calls nothing)."""
+    hit, false_alarm = rate * tpr, (1 - rate) * fpr
+    return None if hit + false_alarm == 0 else hit / (hit + false_alarm)
+
+
+def precision_lower(tp: int, n_pos: int, fp: int, n_neg: int, rate: float) -> float:
+    """A lower bound of the precision at ``rate``: the Wilson lower bound of the share of positives called and the Wilson upper bound of the share of negatives called, put in
+    :func:`precision_at_rate`. Each bound is a 97.5 % one-sided bound, so the combination holds at 95 % or more (Bonferroni); it is conservative, never an estimate."""
+    tpr_low = wilson_lower(tp, n_pos)
+    fpr_high = wilson_interval(fp, n_neg)[1]
+    value = precision_at_rate(tpr_low, fpr_high, rate)
+    return 0.0 if value is None else value
+
+
+@dataclass(frozen=True)
+class RealisticCell:
+    """One identity floor of a stratum against the positives and the realistic negatives, read at one positive rate. It answers the interface :func:`candidates` and :func:`choose`
+    use (``floors``, ``n``, ``k``, ``lower``): ``k`` is the positives called, ``n`` the queries called in the set as drawn at the rate (each negative stands for :attr:`weight`
+    negatives), ``lower`` :func:`precision_lower`."""
+
+    floors: Floors
+    tp: int
+    fp: int
+    n_pos: int
+    n_neg: int
+    rate: float
+
+    @property
+    def weight(self) -> float:
+        """How many negatives of the drawn set one negative of the evaluation stands for, so that the positives are ``rate`` of it (n_pos (1 - rate) / (n_neg rate))."""
+        return self.n_pos * (1 - self.rate) / (self.n_neg * self.rate) if self.n_neg and self.rate else 0.0
+
+    @property
+    def k(self) -> int:
+        return self.tp
+
+    @property
+    def n(self) -> float:
+        return self.tp + self.weight * self.fp
+
+    @property
+    def precision(self) -> float | None:
+        return precision_at_rate(self.tp / self.n_pos if self.n_pos else 0.0, self.fp / self.n_neg if self.n_neg else 0.0, self.rate)
+
+    @property
+    def lower(self) -> float:
+        return precision_lower(self.tp, self.n_pos, self.fp, self.n_neg, self.rate)
+
+
+def axis_cells(identity: Sequence[float], tp: Sequence[int], fp: Sequence[int], n_pos: int, n_neg: int, rate: float) -> list[RealisticCell]:
+    """The cells of a stratum's identity axis (coverage 0.50 and no bit score floor, the search's own) at one rate: the one constructor the evaluation and the record's re-choice share."""
+    if not (len(identity) == len(tp) == len(fp)):
+        raise CalibrationError("a realistic stratum's axis lists an identity, the positives called and the negatives called for each point")
+    return [RealisticCell(Floors(float(i), COVERAGE_GRID[0], BITSCORE_GRID[0]), int(t), int(f), int(n_pos), int(n_neg), float(rate)) for i, t, f in zip(identity, tp, fp, strict=True)]
+
+
+def bootstrap_lower_realistic(
+    pos_called: np.ndarray,
+    pos_size: np.ndarray,
+    neg_called: np.ndarray,
+    neg_size: np.ndarray,
+    rate: float,
+    *,
+    resamples: int = BOOTSTRAP_RESAMPLES,
+    seed: int = REALISTIC_BOOTSTRAP_SEED,
+    quantile: float = 0.025,
+) -> float | None:
+    """The lower end of the cluster-bootstrap interval of the precision at ``rate``: the positives' clusters and the negatives' clusters are each drawn with replacement (``*_called[c]``
+    of the ``*_size[c]`` queries of cluster ``c`` are called), the share of positives and of negatives called is taken in each draw and put in :func:`precision_at_rate`. ``None``
+    when a draw never calls anything."""
+    pc, ps, nc, ns = (np.asarray(a, dtype=float) for a in (pos_called, pos_size, neg_called, neg_size))
+    if ps.size == 0 or ns.size == 0 or ps.sum() == 0 or ns.sum() == 0:
+        return None
+    rng = np.random.default_rng(seed)
+    wp = rng.multinomial(ps.size, np.full(ps.size, 1.0 / ps.size), size=resamples).astype(float)
+    wn = rng.multinomial(ns.size, np.full(ns.size, 1.0 / ns.size), size=resamples).astype(float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        tpr = (wp @ pc) / np.where(wp @ ps > 0, wp @ ps, np.nan)
+        fpr = (wn @ nc) / np.where(wn @ ns > 0, wn @ ns, np.nan)
+        hit, false_alarm = rate * tpr, (1 - rate) * fpr
+        precision = hit / (hit + false_alarm)
+    precision = precision[~np.isnan(precision)]
+    return None if precision.size == 0 else float(np.quantile(precision, quantile))
+
+
+@dataclass(frozen=True)
+class RealisticStratum:
+    """One (track, class, relation) stratum for measurement 1b: ``positives`` is measurement 1's stratum of the track (its ``target`` is the positive-labelled queries, so the positives
+    called at a floor are ``called & target``) and ``negatives`` the hits of the realistic negatives to the same stratum (every negative's ``target`` is True: ``called`` is the negatives
+    called). ``cluster`` joins queries that are one observation (>= 40 % identity and 60 % coverage), for the bootstrap."""
+
+    track: str
+    klass: str
+    relation: str
+    positives: Stratum
+    negatives: Stratum
+
+    @property
+    def n_pos(self) -> int:
+        return int(self.positives.target.sum())
+
+    @property
+    def n_neg(self) -> int:
+        return int(self.negatives.target.size)
+
+    def counts(self, floors: Floors) -> tuple[int, int]:
+        """(positives called, negatives called) at ``floors``."""
+        return int((self.positives.called(floors) & self.positives.target).sum()), int(self.negatives.called(floors).sum())
+
+    def confirm(self, floors: Floors, rate: float, resamples: int = BOOTSTRAP_RESAMPLES, seed: int = REALISTIC_BOOTSTRAP_SEED) -> float | None:
+        pos_mask = self.positives.target
+        _, pos_inverse = np.unique(self.positives.cluster[pos_mask], return_inverse=True)
+        pos_size = np.bincount(pos_inverse)
+        pos_called = np.bincount(pos_inverse, weights=self.positives.called(floors)[pos_mask].astype(float), minlength=pos_size.size)
+        _, neg_inverse = np.unique(self.negatives.cluster, return_inverse=True)
+        neg_size = np.bincount(neg_inverse)
+        neg_called = np.bincount(neg_inverse, weights=self.negatives.called(floors).astype(float), minlength=neg_size.size)
+        return bootstrap_lower_realistic(pos_called, pos_size, neg_called, neg_size, rate, resamples=resamples, seed=seed)
+
+
+@dataclass(frozen=True)
+class RealisticChoice:
+    """The outcome of the rule for one realistic stratum and one level."""
+
+    floors: Floors | None
+    tp: int
+    fp: int
+    n: float
+    precision: float | None
+    wilson_lower: float | None
+    bootstrap_lower: float | None
+    bar: float
+    reason: str
+
+    def record(self) -> dict[str, Any]:
+        return {
+            "floors": None if self.floors is None else self.floors.as_dict(),
+            "positives_called": self.tp,
+            "negatives_called": self.fp,
+            "queries_called_at_the_rate": round(self.n, 2),
+            "precision_at_the_rate": None if self.precision is None else round(self.precision, 4),
+            "lower_bound": None if self.wilson_lower is None else round(self.wilson_lower, 4),
+            "bootstrap_lower": None if self.bootstrap_lower is None else round(self.bootstrap_lower, 4),
+            "bar": round(self.bar, 4),
+            "reason": self.reason,
+        }
+
+
+def decide_realistic(
+    cells: Sequence[RealisticCell],
+    rate: float,
+    target: float,
+    confirmed: Mapping[Floors, float],
+    *,
+    min_queries: int = MIN_QUERIES,
+    not_below: Floors | None = None,
+) -> RealisticChoice:
+    """:func:`decide` for the cells of measurement 1b: the same rule (the loosest floor whose lower bound reaches ``max(target, rate)`` on at least ``min_queries`` queries, confirmed
+    by the cluster bootstrap, E2 not looser than E3), the lower bound being :func:`precision_lower` and the queries called those of the set drawn at the rate."""
+    bar = bar_for(target, rate)
+    chosen = choose(cells, rate, target, confirmed=confirmed, min_queries=min_queries, not_below=not_below)  # type: ignore[arg-type]
+    if chosen is not None:
+        return RealisticChoice(chosen.floors, chosen.tp, chosen.fp, chosen.n, chosen.precision, chosen.lower, confirmed.get(chosen.floors), bar, "measured")
+    if not any(c.n >= min_queries for c in cells):
+        return RealisticChoice(None, 0, 0, 0.0, None, None, None, bar, f"insufficient_data: no floor calls {min_queries} queries or more in the set drawn at the rate")
+    if not candidates(cells, rate, target, min_queries, not_below):  # type: ignore[arg-type]
+        best = max((c for c in cells if c.n >= min_queries and (not_below is None or c.floors.at_least(not_below))), key=lambda c: c.lower, default=None)
+        top = "" if best is None else f" (the best lower bound is {best.lower:.3f} at identity {best.floors.identity:g}, {best.tp} positives and {best.fp} negatives called)"
+        return RealisticChoice(None, 0, 0, 0.0, None, None, None, bar, f"below_bar: no floor reaches a lower bound of {bar:.3f}{top}")
+    return RealisticChoice(None, 0, 0, 0.0, None, None, None, bar, "not_confirmed: the cluster bootstrap does not confirm any floor that passes the bound")
+
+
+def rate_label(rate: float | str) -> str:
+    return rate if isinstance(rate, str) else f"{rate:g}"
+
+
+def evaluate_realistic_stratum(
+    stratum: RealisticStratum,
+    *,
+    rate: float | None = None,
+    resamples: int = BOOTSTRAP_RESAMPLES,
+    e2_target: float | None = None,
+    e3_target: float | None = None,
+    gold_prevalence: float | None = None,
+    tested_negatives: Mapping[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, RealisticChoice]]:
+    """The rule of measurement 1 over one stratum against the realistic negatives at ``rate``: its record entry (the identity axis with the positives and negatives called, the candidates
+    the rule tried with their bootstrap bounds, the choice at other rates and targets, and the same hits read against PHI-base's own tested negatives at the same rate) and its
+    choices (``e3``, ``e2``). ``gold_prevalence`` is measurement 1's prevalence for the track (the rate "gold" of the alternatives); ``tested_negatives`` is ``{"negatives": N, "called": [..]}``
+    with the tested negatives called at each point of :data:`REALISTIC_IDENTITIES`. Nothing is fitted: the floors are the loosest the rule's bar lets through."""
+    rate = realistic_rate() if rate is None else rate
+    e2_target = target_e2() if e2_target is None else e2_target
+    e3_target = target_e3() if e3_target is None else e3_target
+    n_pos, n_neg = stratum.n_pos, stratum.n_neg
+    counts = [stratum.counts(Floors(i, COVERAGE_GRID[0], BITSCORE_GRID[0])) for i in REALISTIC_IDENTITIES]
+    tp_list, fp_list = [c[0] for c in counts], [c[1] for c in counts]
+    axis = axis_cells(REALISTIC_IDENTITIES, tp_list, fp_list, n_pos, n_neg, rate)
+    confirmed: dict[Floors, float] = {}
+    log: dict[str, list[dict[str, Any]]] = {"e3": [], "e2": []}
+    e3_choice: RealisticChoice | None = None
+    for level, target in (("e3", e3_target), ("e2", e2_target)):
+        not_below = e3_choice.floors if (level == "e2" and e3_choice is not None) else None
+        bar = bar_for(target, rate)
+        if not (level == "e2" and not_below is None):
+            for cell in candidates(axis, rate, target, MIN_QUERIES, not_below)[:MAX_CANDIDATES_TRIED]:  # type: ignore[arg-type]
+                lower = stratum.confirm(cell.floors, rate, resamples)
+                log[level].append(
+                    {
+                        "floors": cell.floors.as_dict(),
+                        "positives_called": cell.tp,
+                        "negatives_called": cell.fp,
+                        "queries_called_at_the_rate": round(cell.n, 2),
+                        "lower_bound": round(cell.lower, 4),
+                        "bootstrap_lower": None if lower is None else round(lower, 4),
+                    }
+                )
+                if lower is not None:
+                    confirmed[cell.floors] = round(lower, 4)
+                if lower is not None and lower >= bar - 1e-12:
+                    break
+        if level == "e3":
+            e3_choice = decide_realistic(axis, rate, target, confirmed)
+    assert e3_choice is not None
+    if e3_choice.floors is None:
+        e2_choice = RealisticChoice(None, 0, 0, 0.0, None, None, None, bar_for(e2_target, rate), "no_e3: there is no E3 floor to tighten")
+    else:
+        e2_choice = decide_realistic(axis, rate, e2_target, confirmed, not_below=e3_choice.floors)
+    decisions = {"e3": e3_choice, "e2": e2_choice}
+    rates: dict[str, float] = {rate_label(r): r for r in REALISTIC_RATES}
+    if gold_prevalence is not None:
+        rates[GOLD_RATE] = float(gold_prevalence)
+    alternatives: dict[str, Any] = {}
+    for label, r in rates.items():
+        at_rate = axis_cells(REALISTIC_IDENTITIES, tp_list, fp_list, n_pos, n_neg, r)
+        for target in ALTERNATIVE_TARGETS:  # the bound only: no bootstrap
+            cell = choose(at_rate, r, target)  # type: ignore[arg-type]
+            alternatives[f"{label}/{target:g}"] = None if cell is None else {"identity": cell.floors.identity, "positives_called": cell.tp, "negatives_called": cell.fp}
+    entry: dict[str, Any] = {
+        "track": stratum.track,
+        "class": stratum.klass,
+        "relation": stratum.relation,
+        "evaluated": True,
+        "positives": n_pos,
+        "negatives": n_neg,
+        "rate": rate,
+        "weight": round(axis[0].weight, 4) if axis else None,
+        "axis": {"identity": list(REALISTIC_IDENTITIES), "positives_called": tp_list, "negatives_called": fp_list},
+        "candidates": log,
+        "alternatives_lower_bound_only": alternatives,
+        "rates_of_the_alternatives": {k: round(v, 6) for k, v in rates.items()},
+    }
+    if tested_negatives is not None:
+        called = [int(c) for c in tested_negatives["called"]]
+        total = int(tested_negatives["negatives"])
+
+        def read(fp_counts: Sequence[int], n_negatives: int, at: float) -> list[float | None]:
+            values = [precision_at_rate(t / n_pos if n_pos else 0.0, c / n_negatives if n_negatives else 0.0, at) for t, c in zip(tp_list, fp_counts, strict=True)]
+            return [None if v is None else round(v, 4) for v in values]
+
+        entry["tested_negatives"] = {"negatives": total, "called": called, "precision_at_the_rate": read(called, total, rate)}
+        if gold_prevalence is not None:  # the check that the negatives are not what moves the result: at the gold set's own prevalence both give measurement 1's precision
+            entry["gold_rate_check"] = {
+                "rate": round(float(gold_prevalence), 6),
+                "realistic_negatives": read(fp_list, n_neg, float(gold_prevalence)),
+                "tested_negatives": read(called, total, float(gold_prevalence)),
+            }
+    return entry, decisions
+
+
+def not_evaluated_choice(reason: str) -> dict[str, Any]:
+    return {"floors": None, "reason": f"{NOT_EVALUATED}: {reason}"}
+
+
+def evaluated(choice: Mapping[str, Any]) -> bool:
+    """True when a record's choice for a level is the rule's answer on the data (a floor, or the reason none passed), False for a stratum 1b cannot evaluate."""
+    return not str(choice.get("reason", "")).startswith(NOT_EVALUATED)
+
+
+def rechoose_realistic(record: Mapping[str, Any]) -> dict[str, Any]:
+    """The floors the rule chooses on measurement 1b's own axis counts, using the bootstrap bounds the record kept for the candidates it tried: the check that the record's ``chosen`` is the
+    rule's choice and nothing hand-edited. Only the strata the record evaluated."""
+    criterion = record["criterion"]
+    rate, e2_target, e3_target, min_queries = float(criterion["rate"]), float(criterion["e2_target"]), float(criterion["e3_target"]), int(criterion["min_queries"])
+    table: dict[str, Any] = {}
+    for entry in record["strata"]:
+        if not entry.get("evaluated"):
+            continue
+        axis = axis_cells(entry["axis"]["identity"], entry["axis"]["positives_called"], entry["axis"]["negatives_called"], entry["positives"], entry["negatives"], rate)
+        tried = {
+            level: {floors_from_dict(c["floors"]): float(c["bootstrap_lower"]) for c in entry["candidates"][level] if c["bootstrap_lower"] is not None} for level in ("e2", "e3")
+        }
+        e3 = decide_realistic(axis, rate, e3_target, tried["e3"], min_queries=min_queries)
+        e2 = None if e3.floors is None else decide_realistic(axis, rate, e2_target, tried["e2"], min_queries=min_queries, not_below=e3.floors).floors
+        table.setdefault(entry["track"], {}).setdefault(entry["class"], {})[entry["relation"]] = {
+            "e2": None if e2 is None else e2.as_dict(),
+            "e3": None if e3.floors is None else e3.floors.as_dict(),
+        }
+    return table
+
+
+def realistic_floors_table(record: Mapping[str, Any]) -> dict[str, Any]:
+    """The floors measurement 1b's record chose, track -> class -> relation -> ``{"e2", "e3"}``, for the strata it evaluated."""
+    table: dict[str, Any] = {}
+    for track, by_class in record["chosen"].items():
+        for klass, by_relation in by_class.items():
+            for relation, levels in by_relation.items():
+                if evaluated(levels["e3"]):
+                    table.setdefault(track, {}).setdefault(klass, {})[relation] = {level: (None if levels[level]["floors"] is None else dict(levels[level]["floors"])) for level in ("e2", "e3")}
+    return table
+
+
+def adopted_floors_table(record1: Mapping[str, Any], record1b: Mapping[str, Any] | None, decides: Iterable[str] | None = None) -> dict[str, Any]:
+    """The floors ``TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]`` must equal: measurement 1's table, and for the host tracks measurement 1b decides
+    (``judgement_calls.realistic_evaluation.decides``) 1b's floors for the strata it evaluated. Measurement 1b evaluates the strong and weak classes against the three relations
+    that are not copies; every other stratum keeps measurement 1's answer."""
+    table = floors_table_from_record(record1)
+    if record1b is None:
+        return table
+    decided = set(realistic_decides() if decides is None else decides)
+    for track, by_class in realistic_floors_table(record1b).items():
+        if track not in decided:
+            continue
+        for klass, by_relation in by_class.items():
+            for relation, levels in by_relation.items():
+                table[track][klass][relation] = levels
+    return table
+
+
+def floors_clearing_both(record1: Mapping[str, Any], record1b: Mapping[str, Any]) -> dict[str, Any]:
+    """The floors that clear BOTH evaluation sets, for the report and the decision it supports: for each stratum 1b evaluated, a level has a floor only when measurement 1 and 1b both chose
+    one (the stricter identity of the two); a stratum 1b cannot evaluate keeps measurement 1's. The table is not what the pipeline reads unless the PI decides it should be."""
+    table = floors_table_from_record(record1)
+    for track, by_class in realistic_floors_table(record1b).items():
+        for klass, by_relation in by_class.items():
+            for relation, levels in by_relation.items():
+                for level in ("e2", "e3"):
+                    first, second = table[track][klass][relation][level], levels[level]
+                    table[track][klass][relation][level] = None if first is None or second is None else {key: max(first[key], second[key]) for key in first}
+    return table
+
+
+def reach_share(strata: Mapping[tuple[str, str], Stratum], floors: Mapping[str, Any], level: str, n_items: int) -> int:
+    """How many of ``n_items`` proteins reach ``level`` ("e2" or "e3") of ``floors`` (``class -> relation -> {"e2", "e3"}`` of one track) in some stratum: ``strata`` is the hits of
+    the proteins by (class, relation), each stratum's ``target`` all True. A level with no floor is reached by no protein."""
+    reached = np.zeros(n_items, dtype=bool)
+    for (klass, relation), stratum in strata.items():
+        if klass == "negative":
+            continue  # a tested negative is evidence against, never a positive row
+        floor = floors[klass][relation][level]
+        if floor is not None:
+            reached |= stratum.called(floors_from_dict(floor))
+    return int(reached.sum())
 
 
 # --------------------------------------------------------------------------- measurement 2: a classifier's level
@@ -677,7 +1147,7 @@ def choose_classifier(
     labels: Sequence[bool],
     cap: str,
     *,
-    target: float = CLASSIFIER_E3_TARGET,
+    target: float | None = None,
     min_queries: int = MIN_QUERIES,
     raised: str = "E3",
 ) -> ClassifierChoice:
@@ -689,6 +1159,7 @@ def choose_classifier(
     and not less than the prevalence of the evaluation set). Of the thresholds that pass, the one that calls the most true positives (then the highest
     score) is chosen. When none passes, the cap stands, and that is a measurement too: the record says the level is the cap *because* it was measured.
     """
+    target = target_e3() if target is None else target
     y = np.asarray(labels, dtype=bool)
     prevalence = float(y.mean()) if y.size else 0.0
     bar = bar_for(target, prevalence)
@@ -877,11 +1348,12 @@ def rechoose_phibase(record: Mapping[str, Any]) -> dict[str, Any]:
     e2_target = float(record["criterion"]["e2_target"])
     e3_target = float(record["criterion"]["e3_target"])
     min_queries = int(record["criterion"]["min_queries"])
+    prior_tracks = record["criterion"].get("prior_term_tracks", list(TRACKS))  # a record written before T716 binds the prior on both tracks
     table: dict[str, Any] = {}
     for stratum in record["strata"]:
         track, klass, relation = stratum["track"], stratum["class"], stratum["relation"]
         cells = identity_axis(cells_of(stratum["grid"]["n"], stratum["grid"]["k"]), relation == "near_identical")
-        prevalence = float(stratum["prevalence"])
+        prevalence = float(stratum["prevalence"]) if track in prior_tracks else 0.0
         tried = {
             level: {floors_from_dict(c["floors"]): float(c["bootstrap_lower"]) for c in stratum["candidates"][level] if c["bootstrap_lower"] is not None}
             for level in ("e2", "e3")

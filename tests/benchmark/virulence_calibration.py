@@ -206,147 +206,173 @@ def diamond_version(binary: str) -> str:
 # --------------------------------------------------------------------------- measurement 1
 
 
+class Context:
+    """What measurements 1 and 1b share: the PHI-base asset, DIAMOND, the taxonomy and the annotator's own search options."""
+
+    def __init__(self, args: argparse.Namespace):
+        from funsuite_bgc_np import phibase_db as pdb
+        from funsuite_bgc_np import refhits_db as refdb
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+        from funsuite_bgc_np.taxonomy import Taxonomy
+
+        say(f"funsuite_bgc_np from {Path(sys.modules['funsuite_bgc_np'].__file__).resolve()}")
+        args.work.mkdir(parents=True, exist_ok=True)
+        self.args = args
+        self.phi = PhiBase(args.phibase_root)
+        self.binary = pdb.diamond_binary()
+        self.version = diamond_version(self.binary)
+        self.taxonomy = Taxonomy.open_installed()
+        self.genus_cache: dict[Any, Any] = {}
+        section = TOOL_DEFAULTS["phibase"]
+        self.options = [
+            f"--{section['sensitivity']}",
+            "--evalue", format(float(section["evalue"]), "g"),
+            "--max-target-seqs", str(args.search_targets),
+            "--max-hsps", str(int(section["max_hsps"])),
+            "--query-cover", str(int(section["query_cover"])),
+            "--subject-cover", str(int(section["subject_cover"])),
+        ]  # fmt: skip
+        self.keep = int(section["max_target_seqs"])
+        self.leak = refdb.BENCHMARK_NEIGHBOUR_MIN_PIDENT
+
+    def genus_of(self, taxid: Any) -> Any:
+        if taxid in (None, ""):
+            return None
+        if taxid not in self.genus_cache:
+            node = self.taxonomy.genus(taxid)
+            self.genus_cache[taxid] = None if node is None else node.taxid
+        return self.genus_cache[taxid]
+
+
+def taxid_of(interaction: Mapping[str, Any]) -> Any:
+    current = interaction.get("pathogen_taxid_current")
+    return current if current not in (None, "") else interaction.get("pathogen_taxid")
+
+
+def claims_of(ref: Mapping[str, Any], track: str) -> list[tuple[str, Mapping[str, Any]]]:
+    """The (class, interaction) claims of a PHI-base reference on a host track: the interactions of that kingdom that make a virulence-relevant claim."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    out = []
+    for interaction in ref["interactions"]:
+        if interaction.get("host_kingdom") != track:
+            continue
+        klass = cal.claim_class(interaction.get("phenotype"))
+        if klass is not None:
+            out.append((klass, interaction))
+    return out
+
+
+def gold_track(ctx: Context, track: str) -> dict[str, Any]:
+    """Measurement 1's gold set of one host track, searched with the hold-out of spec §5 rule 5: the queries, their labels and clusters, and the strata (``(class, relation)`` -> ``Stratum``,
+    target = the stratum's label) of their hits. Shared by m1 and m1b so that both read the same hits."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    phi, leak, keep = ctx.phi, ctx.leak, ctx.keep
+    sequences = phi.sequences(track)
+    queries: dict[str, dict[str, Any]] = {}
+    for accession in sequences:
+        ref = phi.refs[accession]
+        label = cal.gold_label(ref["interactions"], track)
+        if label["label"] is None:
+            continue
+        genera = {ctx.genus_of(taxid_of(i)) for i in ref["interactions"] if i.get("pathogen_group") == cal.PEZIZOMYCOTINA}
+        queries[accession] = {**label, "genera": genera - {None}}
+    order = sorted(queries)
+    index = {accession: i for i, accession in enumerate(order)}
+    query_fasta = write_fasta({a: sequences[a] for a in order}, ctx.args.work / f"queries_{track}.faa")
+    say(f"{track}: {len(order)} gold queries ({sum(q['label'] == 'positive' for q in queries.values())} positive)")
+    hits = blastp(ctx.binary, phi.partition_dmnd(track), query_fasta, ctx.args.work / f"hits_{track}.tsv", ctx.args.threads, ctx.options)
+    by_query: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    near_by_query: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    links: list[tuple[int, int]] = []
+    dropped_self = dropped_near = 0
+    for hit in hits:
+        q, s = hit["qseqid"], hit["sseqid"]
+        coverage = min(hit["qcovhsp"], hit["scovhsp"])
+        if s in index and hit["pident"] >= cal.CLUSTER_IDENTITY and coverage >= cal.CLUSTER_COVERAGE and s != q:
+            links.append((index[q], index[s]))
+        if s == q:
+            dropped_self += 1
+            continue
+        if hit["pident"] >= leak:
+            dropped_near += 1  # out of the hold-out strata; measured apart as the near-identical stratum
+            near_by_query[q].append(hit)
+            continue
+        if len(by_query[q]) < keep:
+            by_query[q].append(hit)
+    clusters = cal.cluster_labels(len(order), links)
+    arrays: dict[tuple[str, str], dict[str, list[float]]] = defaultdict(lambda: {"query": [], "identity": [], "coverage": [], "bitscore": []})
+    seen: set[tuple[str, str, str, str]] = set()
+    for q, query_hits in [*by_query.items(), *near_by_query.items()]:
+        for hit in query_hits:
+            ref = phi.refs[hit["sseqid"]]
+            near = hit["pident"] >= leak
+            for klass, interaction in claims_of(ref, track):
+                relation = "near_identical" if near else cal.relation_of(interaction.get("pathogen_group"), ctx.genus_of(taxid_of(interaction)), queries[q]["genera"])
+                key = (q, hit["sseqid"], klass, relation)
+                if key in seen:
+                    continue
+                seen.add(key)
+                target = arrays[(klass, relation)]
+                target["query"].append(index[q])
+                target["identity"].append(hit["pident"] / 100.0)
+                target["coverage"].append(min(hit["qcovhsp"], hit["scovhsp"]) / 100.0)
+                target["bitscore"].append(hit["bitscore"])
+    positive = np.array([queries[a]["label"] == "positive" for a in order])
+    mammal = np.array([queries[a]["mammal"] for a in order])
+    strata = {}
+    for klass in cal.CLASSES:
+        for relation in cal.RELATIONS:
+            a = arrays.get((klass, relation)) or {"query": [], "identity": [], "coverage": [], "bitscore": []}
+            strata[(klass, relation)] = cal.Stratum(
+                track,
+                klass,
+                relation,
+                np.array(a["query"], dtype=int),
+                np.array(a["identity"], dtype=float),
+                np.array(a["coverage"], dtype=float),
+                np.array(a["bitscore"], dtype=float),
+                ~positive if klass == "negative" else positive,
+                clusters,
+            )
+    record = {
+        "queries": len(order),
+        "positive": int(positive.sum()),
+        "negative": int((~positive).sum()),
+        "strong_positive": int(sum(queries[a]["strong"] for a in order)),
+        "mixed_labelled_positive": int(sum(queries[a]["mixed"] for a in order)),
+        "mammalian_host": {
+            "queries": int(mammal.sum()),
+            "positive": int((mammal & positive).sum()),
+            "negative": int((mammal & ~positive).sum()),
+        },
+        "prevalence_positive": round(float(positive.mean()), 4),
+        "clusters": int(clusters.max()) + 1,
+        "hits_searched": len(hits),
+        "hits_dropped_self": dropped_self,
+        "hits_at_or_above_hold_out_identity_measured_apart": dropped_near,
+        "queries_with_a_remaining_hit": len(by_query),
+    }
+    say(f"{track}: {len(hits)} hits ({dropped_self} self, {dropped_near} >= {leak:g}% dropped), {int(clusters.max()) + 1} clusters, {len(by_query)} queries keep a hit")
+    return {"order": order, "positive": positive, "mammal": mammal, "clusters": clusters, "strata": strata, "record": record}
+
+
 def cmd_m1(args: argparse.Namespace) -> int:
     """``python tests/benchmark/virulence_calibration.py m1 --phibase-root R --work W [--write-record]`` (3 CPUs, about 2 minutes)."""
     from funsuite_bgc_np import __version__ as funsuite_version
-    from funsuite_bgc_np import phibase_db as pdb
-    from funsuite_bgc_np import refhits_db as refdb
     from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
-    from funsuite_bgc_np.defaults import TOOL_DEFAULTS
-    from funsuite_bgc_np.taxonomy import Taxonomy
 
-    say(f"funsuite_bgc_np from {Path(sys.modules['funsuite_bgc_np'].__file__).resolve()}")
-    args.work.mkdir(parents=True, exist_ok=True)
-    phi = PhiBase(args.phibase_root)
-    binary = pdb.diamond_binary()
-    version = diamond_version(binary)
-    taxonomy = Taxonomy.open_installed()
-    genus_cache: dict[Any, Any] = {}
-
-    def genus_of(taxid: Any) -> Any:
-        if taxid in (None, ""):
-            return None
-        if taxid not in genus_cache:
-            node = taxonomy.genus(taxid)
-            genus_cache[taxid] = None if node is None else node.taxid
-        return genus_cache[taxid]
-
-    def taxid_of(interaction: Mapping[str, Any]) -> Any:
-        current = interaction.get("pathogen_taxid_current")
-        return current if current not in (None, "") else interaction.get("pathogen_taxid")
-
-    section = TOOL_DEFAULTS["phibase"]
-    options = [
-        f"--{section['sensitivity']}",
-        "--evalue", format(float(section["evalue"]), "g"),
-        "--max-target-seqs", str(args.search_targets),
-        "--max-hsps", str(int(section["max_hsps"])),
-        "--query-cover", str(int(section["query_cover"])),
-        "--subject-cover", str(int(section["subject_cover"])),
-    ]  # fmt: skip
-    keep = int(section["max_target_seqs"])
-    leak = refdb.BENCHMARK_NEIGHBOUR_MIN_PIDENT
-
+    ctx = Context(args)
+    phi, version, options, keep, leak, taxonomy = ctx.phi, ctx.version, ctx.options, ctx.keep, ctx.leak, ctx.taxonomy
     gold_record: dict[str, Any] = {}
     strata_data: dict[str, dict[str, Any]] = {}
     started = time.monotonic()
     for track in cal.TRACKS:
-        sequences = phi.sequences(track)
-        queries: dict[str, dict[str, Any]] = {}
-        for accession in sequences:
-            ref = phi.refs[accession]
-            label = cal.gold_label(ref["interactions"], track)
-            if label["label"] is None:
-                continue
-            genera = {genus_of(taxid_of(i)) for i in ref["interactions"] if i.get("pathogen_group") == cal.PEZIZOMYCOTINA}
-            queries[accession] = {**label, "genera": genera - {None}}
-        order = sorted(queries)
-        index = {accession: i for i, accession in enumerate(order)}
-        query_fasta = write_fasta({a: sequences[a] for a in order}, args.work / f"queries_{track}.faa")
-        say(f"{track}: {len(order)} gold queries ({sum(q['label'] == 'positive' for q in queries.values())} positive)")
-        hits = blastp(binary, phi.partition_dmnd(track), query_fasta, args.work / f"hits_{track}.tsv", args.threads, options)
-        by_query: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        near_by_query: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        links: list[tuple[int, int]] = []
-        dropped_self = dropped_near = 0
-        for hit in hits:
-            q, s = hit["qseqid"], hit["sseqid"]
-            coverage = min(hit["qcovhsp"], hit["scovhsp"])
-            if s in index and hit["pident"] >= cal.CLUSTER_IDENTITY and coverage >= cal.CLUSTER_COVERAGE and s != q:
-                links.append((index[q], index[s]))
-            if s == q:
-                dropped_self += 1
-                continue
-            if hit["pident"] >= leak:
-                dropped_near += 1  # out of the hold-out strata; measured apart as the near-identical stratum
-                near_by_query[q].append(hit)
-                continue
-            if len(by_query[q]) < keep:
-                by_query[q].append(hit)
-        clusters = cal.cluster_labels(len(order), links)
-        arrays: dict[tuple[str, str], dict[str, list[float]]] = defaultdict(lambda: {"query": [], "identity": [], "coverage": [], "bitscore": []})
-        seen: set[tuple[str, str, str, str]] = set()
-        for q, query_hits in [*by_query.items(), *near_by_query.items()]:
-            for hit in query_hits:
-                ref = phi.refs[hit["sseqid"]]
-                near = hit["pident"] >= leak
-                for interaction in ref["interactions"]:
-                    if interaction.get("host_kingdom") != track:
-                        continue
-                    klass = cal.claim_class(interaction.get("phenotype"))
-                    if klass is None:
-                        continue
-                    relation = "near_identical" if near else cal.relation_of(interaction.get("pathogen_group"), genus_of(taxid_of(interaction)), queries[q]["genera"])
-                    key = (q, hit["sseqid"], klass, relation)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    target = arrays[(klass, relation)]
-                    target["query"].append(index[q])
-                    target["identity"].append(hit["pident"] / 100.0)
-                    target["coverage"].append(min(hit["qcovhsp"], hit["scovhsp"]) / 100.0)
-                    target["bitscore"].append(hit["bitscore"])
-        positive = np.array([queries[a]["label"] == "positive" for a in order])
-        mammal = np.array([queries[a]["mammal"] for a in order])
-        for klass in cal.CLASSES:
-            for relation in cal.RELATIONS:
-                a = arrays.get((klass, relation)) or {"query": [], "identity": [], "coverage": [], "bitscore": []}
-                strata_data[cal.stratum_key(track, klass, relation)] = {
-                    "track": track,
-                    "class": klass,
-                    "relation": relation,
-                    "mammal": mammal,
-                    "stratum": cal.Stratum(
-                        track,
-                        klass,
-                        relation,
-                        np.array(a["query"], dtype=int),
-                        np.array(a["identity"], dtype=float),
-                        np.array(a["coverage"], dtype=float),
-                        np.array(a["bitscore"], dtype=float),
-                        ~positive if klass == "negative" else positive,
-                        clusters,
-                    ),
-                }
-        gold_record[track] = {
-            "queries": len(order),
-            "positive": int(positive.sum()),
-            "negative": int((~positive).sum()),
-            "strong_positive": int(sum(queries[a]["strong"] for a in order)),
-            "mixed_labelled_positive": int(sum(queries[a]["mixed"] for a in order)),
-            "mammalian_host": {
-                "queries": int(mammal.sum()),
-                "positive": int((mammal & positive).sum()),
-                "negative": int((mammal & ~positive).sum()),
-            },
-            "prevalence_positive": round(float(positive.mean()), 4),
-            "clusters": int(clusters.max()) + 1,
-            "hits_searched": len(hits),
-            "hits_dropped_self": dropped_self,
-            "hits_at_or_above_hold_out_identity_measured_apart": dropped_near,
-            "queries_with_a_remaining_hit": len(by_query),
-        }
-        say(f"{track}: {len(hits)} hits ({dropped_self} self, {dropped_near} >= {leak:g}% dropped), {int(clusters.max()) + 1} clusters, {len(by_query)} queries keep a hit")
+        gold = gold_track(ctx, track)
+        gold_record[track] = gold["record"]
+        for (klass, relation), stratum in gold["strata"].items():
+            strata_data[cal.stratum_key(track, klass, relation)] = {"track": track, "class": klass, "relation": relation, "mammal": gold["mammal"], "stratum": stratum}
 
     # the rule over every stratum
     strata_out: list[dict[str, Any]] = []
@@ -386,10 +412,12 @@ def cmd_m1(args: argparse.Namespace) -> int:
                 "A stratum with no such point has floors null: the level is never reached there and the hit is E4. Coverage and bit score are measured, not "
                 "searched: tightening_at_e3 keeps what either would add at the chosen identity."
             ),
-            "e2_target": cal.E2_TARGET,
-            "e3_target": cal.E3_TARGET,
+            "e2_target": cal.target_e2(),
+            "e3_target": cal.target_e3(),
             "min_queries": cal.MIN_QUERIES,
-            "bar": "max(target, prevalence of the track's gold set)",
+            "bar": "max(target, prevalence of the track's gold set) on the tracks prior_term_tracks lists, the target alone on the others",
+            "prior_term_tracks": list(cal.prior_term_tracks()),
+            "judgement_calls": "policies.P19.release_gate.judgement_calls (T716): the targets and the tracks the prior term binds on are data there, with their reasons",
             "bootstrap": {
                 "resamples": args.resamples,
                 "seed": cal.BOOTSTRAP_SEED,
@@ -442,6 +470,269 @@ def cal_problems_m1(record: Mapping[str, Any]) -> list[str]:
     again = cal.rechoose_phibase(record)
     table = cal.floors_table_from_record(record)
     return [] if again == table else ["the rule does not reproduce the chosen floors from the record's own grid"]
+
+
+# --------------------------------------------------------------------------- measurement 1b
+
+
+PEZIZOMYCOTINA_TAXID = 147538
+
+
+def realistic_negatives(ctx: Context, refhits: Path) -> dict[str, Any]:
+    """The negatives of measurement 1b: reviewed Swiss-Prot Fungi proteins of Pezizomycotina (NCBI 147538) that are not PHI-base's. Leakage control, measurement 1's: a protein that is a PHI-base
+    accession, or that DIAMOND aligns to ANY PHI-base protein (the whole set, both host tracks and the proteins of neither) at >= 95 % identity with the annotator's coverage floors, is that gene
+    or a copy of it and is removed. The negatives are untested, not tested negatives: some are true virulence genes (the record says so). Clusters (>= 40 % identity and 60 % coverage, from a
+    search of the negatives against themselves) are for the bootstrap."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    manifest = json.loads((refhits / "manifest.json").read_text(encoding="utf-8"))
+    database = manifest["databases"]["swissprot_fungi"]
+    fasta = refhits / "swissprot_fungi.faa"
+    fasta_sha = sha256_of(fasta)
+    if fasta_sha != database["fasta_sha256"]:
+        raise SystemExit(f"{fasta} is not the FASTA the refhits manifest records ({fasta_sha} against {database['fasta_sha256']}): run `funsuite setup --tools refhits`")
+    taxonomy = ctx.taxonomy
+    node = taxonomy.node(PEZIZOMYCOTINA_TAXID)
+    if node is None or node.name != "Pezizomycotina":
+        raise SystemExit("the installed NCBI Taxonomy does not name 147538 Pezizomycotina: not NCBI's")
+    sequences = read_fasta(fasta)
+    candidates: dict[str, dict[str, Any]] = {}
+    entries = pezizomycotina = in_phibase = 0
+    with (refhits / "swissprot_fungi.refs.tsv").open(encoding="utf-8") as handle:
+        for line in handle:
+            accession, payload = line.rstrip("\n").split("\t", 1)
+            entries += 1
+            data = json.loads(payload)
+            lineage = taxonomy.lineage(data["taxon_id"]) if data.get("taxon_id") not in (None, "") else None
+            if lineage is None or not any(n.taxid == PEZIZOMYCOTINA_TAXID for n in lineage.nodes):
+                continue
+            pezizomycotina += 1
+            if accession in ctx.phi.refs:
+                in_phibase += 1
+                continue
+            genus = lineage.genus
+            species = lineage.species
+            candidates[accession] = {"genus": None if genus is None else genus.taxid, "species": None if species is None else species.taxid}
+    say(f"negatives: {entries} Swiss-Prot Fungi entries, {pezizomycotina} of Pezizomycotina, {in_phibase} are PHI-base accessions, {len(candidates)} candidates")
+    candidate_fasta = write_fasta({a: sequences[a] for a in candidates}, ctx.args.work / "negative_candidates.faa")
+    whole = blastp(ctx.binary, ctx.phi.partition_dmnd("all"), candidate_fasta, ctx.args.work / "hits_leakage.tsv", ctx.args.threads, ctx.options)
+    copies = {h["qseqid"] for h in whole if h["pident"] >= ctx.leak}
+    kept = sorted(a for a in candidates if a not in copies)
+    say(f"negatives: {len(copies)} align to a PHI-base protein at >= {ctx.leak:g} % identity and are removed, {len(kept)} stay")
+    fasta_path = write_fasta({a: sequences[a] for a in kept}, ctx.args.work / "negatives.faa")
+    # clusters among the negatives, for the bootstrap
+    index = {a: i for i, a in enumerate(kept)}
+    db = ctx.args.work / "negatives"
+    diamond(ctx.binary, ["makedb", "--in", str(fasta_path), "--db", str(db), "--threads", str(ctx.args.threads), "--quiet"])
+    self_rows = blastp(ctx.binary, db.with_suffix(".dmnd"), fasta_path, ctx.args.work / "hits_negatives_self.tsv", ctx.args.threads, ctx.options)
+    links = [
+        (index[h["qseqid"]], index[h["sseqid"]])
+        for h in self_rows
+        if h["qseqid"] != h["sseqid"] and h["pident"] >= cal.CLUSTER_IDENTITY and min(h["qcovhsp"], h["scovhsp"]) >= cal.CLUSTER_COVERAGE
+    ]
+    clusters = cal.cluster_labels(len(kept), links)
+    genera = {candidates[a]["genus"] for a in kept}
+    record = {
+        "database": "Swiss-Prot Fungi",
+        "release": database["release"],
+        "fasta_sha256": fasta_sha,
+        "refs_sha256": database["refs_sha256"],
+        "route": database.get("route"),
+        "entries": entries,
+        "pezizomycotina_entries": pezizomycotina,
+        "removed_as_phibase_accessions": in_phibase,
+        "candidates": len(candidates),
+        "removed_as_phibase_copies": len(copies),
+        "copy_rule": f"DIAMOND aligns the protein to any protein of the whole PHI-base set (both host tracks and the proteins of neither) at >= {ctx.leak:g} % identity with the annotator's coverage floors (--query-cover 50 --subject-cover 50)",
+        "negatives": len(kept),
+        "species": len({candidates[a]["species"] for a in kept}),
+        "genera": len(genera - {None}),
+        "genus_not_resolved": sum(1 for a in kept if candidates[a]["genus"] is None),
+        "clusters": int(clusters.max()) + 1,
+        "cluster_rule": f"connected components of the pairs aligned at >= {cal.CLUSTER_IDENTITY:g} % identity and {cal.CLUSTER_COVERAGE:g} % coverage in a search of the negatives against themselves",
+    }
+    say(f"negatives: {record['species']} species, {record['genera']} genera, {record['clusters']} clusters")
+    return {"ids": kept, "info": candidates, "clusters": clusters, "fasta": fasta_path, "record": record}
+
+
+def negative_strata(ctx: Context, negatives: Mapping[str, Any], track: str) -> dict[tuple[str, str], Any]:
+    """The hits of the realistic negatives to a host track's partition as strata ``(class, relation)`` (``target`` all True: a negative is *called* when a hit of the stratum reaches the floor)."""
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    ids, info = negatives["ids"], negatives["info"]
+    index = {a: i for i, a in enumerate(ids)}
+    hits = blastp(ctx.binary, ctx.phi.partition_dmnd(track), negatives["fasta"], ctx.args.work / f"hits_negatives_{track}.tsv", ctx.args.threads, ctx.options)
+    by_query: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for hit in hits:
+        if len(by_query[hit["qseqid"]]) < ctx.keep:
+            by_query[hit["qseqid"]].append(hit)
+    arrays: dict[tuple[str, str], dict[str, list[float]]] = defaultdict(lambda: {"query": [], "identity": [], "coverage": [], "bitscore": []})
+    seen: set[tuple[str, str, str, str]] = set()
+    for q, query_hits in by_query.items():
+        genera = {info[q]["genus"]} - {None}
+        for hit in query_hits:
+            for klass, interaction in claims_of(ctx.phi.refs[hit["sseqid"]], track):
+                relation = cal.relation_of(interaction.get("pathogen_group"), ctx.genus_of(taxid_of(interaction)), genera)
+                key = (q, hit["sseqid"], klass, relation)
+                if key in seen:
+                    continue
+                seen.add(key)
+                target = arrays[(klass, relation)]
+                target["query"].append(index[q])
+                target["identity"].append(hit["pident"] / 100.0)
+                target["coverage"].append(min(hit["qcovhsp"], hit["scovhsp"]) / 100.0)
+                target["bitscore"].append(hit["bitscore"])
+    say(f"{track}: {len(hits)} hits of the {len(ids)} realistic negatives, {len(by_query)} keep a hit")
+    everyone = np.ones(len(ids), dtype=bool)
+    strata = {}
+    for klass in cal.CLASSES:
+        for relation in cal.RELATIONS:
+            a = arrays.get((klass, relation)) or {"query": [], "identity": [], "coverage": [], "bitscore": []}
+            strata[(klass, relation)] = cal.Stratum(
+                track,
+                klass,
+                relation,
+                np.array(a["query"], dtype=int),
+                np.array(a["identity"], dtype=float),
+                np.array(a["coverage"], dtype=float),
+                np.array(a["bitscore"], dtype=float),
+                everyone,
+                negatives["clusters"],
+            )
+    return strata
+
+
+def cmd_m1b(args: argparse.Namespace) -> int:
+    """``python tests/benchmark/virulence_calibration.py m1b --phibase-root R --refhits-dir H --work W [--write-record]`` (3 CPUs, about 3 minutes): measurement 1's strata against realistic negatives."""
+    from funsuite_bgc_np import __version__ as funsuite_version
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    ctx = Context(args)
+    record1 = cal.load_record(cal.M1)
+    if record1 is None:
+        raise SystemExit("measurement 1 has no record: run `m1 --write-record` first (1b reads its floors and records its sha256)")
+    if record1["criterion"].get("e3_target") != cal.target_e3() or record1["criterion"].get("e2_target") != cal.target_e2():
+        raise SystemExit("measurement 1's record was measured at other targets than the judgement calls say: run `m1 --write-record` again")
+    started = time.monotonic()
+    rate = args.rate if args.rate is not None else cal.realistic_rate()
+    negatives = realistic_negatives(ctx, args.refhits_dir)
+    n_neg = len(negatives["ids"])
+    gold_record: dict[str, Any] = {}
+    strata_out: list[dict[str, Any]] = []
+    chosen: dict[str, Any] = {}
+    load: dict[str, Any] = {}
+    for track in cal.TRACKS:
+        gold = gold_track(ctx, track)
+        negs = negative_strata(ctx, negatives, track)
+        positive = gold["positive"]
+        gold_record[track] = {
+            "positives": int(positive.sum()),
+            "tested_negatives": int((~positive).sum()),
+            "prevalence_positive": round(float(positive.mean()), 4),
+            "clusters": gold["record"]["clusters"],
+            "realistic_negatives": n_neg,
+        }
+        for klass in cal.CLASSES:
+            for relation in cal.RELATIONS:
+                if klass in cal.REALISTIC_CLASSES and relation in cal.REALISTIC_RELATIONS:
+                    stratum = gold["strata"][(klass, relation)]
+                    tested = {"negatives": int((~positive).sum()), "called": [int((stratum.called(cal.Floors(i, 0.5, 0.0)) & ~stratum.target).sum()) for i in cal.REALISTIC_IDENTITIES]}
+                    realistic = cal.RealisticStratum(track, klass, relation, stratum, negs[(klass, relation)])
+                    entry, decisions = cal.evaluate_realistic_stratum(realistic, rate=rate, resamples=args.resamples, gold_prevalence=float(positive.mean()), tested_negatives=tested)
+                    chosen.setdefault(track, {}).setdefault(klass, {})[relation] = {level: choice.record() for level, choice in decisions.items()}
+                    e3r = decisions["e3"].record()
+                    say(f"{track}/{klass}/{relation:24s} E3 {e3r['floors']} [{e3r['reason'][:60]}]")
+                else:
+                    why = (
+                        "a protein outside PHI-base is untested, not a tested negative: the label belongs to PHI-base alone"
+                        if klass == "negative"
+                        else f"a protein at >= {cal.NEAR_IDENTICAL_MIN * 100:g} % identity to a PHI-base protein is that gene, and the leakage control removes it from the negatives"
+                    )
+                    entry = {"track": track, "class": klass, "relation": relation, "evaluated": False, "reason": why}
+                    chosen.setdefault(track, {}).setdefault(klass, {})[relation] = {level: cal.not_evaluated_choice(why) for level in ("e2", "e3")}
+                strata_out.append(entry)
+        table = cal.floors_table_from_record(record1)[track]
+        load[track] = {
+            "floors": "measurement 1's floors (what the pipeline reads at this release)",
+            "negatives": n_neg,
+            "reach_e3_or_better": cal.reach_share(negs, table, "e3", n_neg),
+            "reach_e2": cal.reach_share(negs, table, "e2", n_neg),
+        }
+        load[track]["share_e3_or_better"] = round(load[track]["reach_e3_or_better"] / n_neg, 4)
+        load[track]["share_e2"] = round(load[track]["reach_e2"] / n_neg, 4)
+        say(f"{track}: of the {n_neg} realistic negatives {load[track]['reach_e3_or_better']} reach E3 or better and {load[track]['reach_e2']} E2 under measurement 1's floors")
+    record = {
+        "format": cal.RECORD_FORMAT,
+        "method": cal.METHOD,
+        "measurement": cal.M1B,
+        "title": "PHI-base strata against realistic negatives: measurement 1's positives, negatives drawn from Swiss-Prot Fungi outside PHI-base, at a stated positive rate",
+        "measured_on": now(),
+        "script": SCRIPT,
+        "funsuite_version": funsuite_version,
+        "criterion": {
+            "text": (
+                "Measurement 1's rule over measurement 1's positives (the track's gold queries with a virulence phenotype) and realistic negatives (reviewed Swiss-Prot Fungi proteins of "
+                "Pezizomycotina that are not PHI-base's, PHI-base's proteins and their >= 95 % neighbours removed), the negatives weighted so that the positives are `rate` of the proteins "
+                "(each negative stands for n_pos (1 - rate) / (n_neg rate) negatives). For each stratum of the strong and weak classes against the three relations that are not copies and "
+                "each level: among the identity floors (coverage 0.50 and no bit score floor), those that call at least min_queries queries in the set so drawn and whose lower bound of the "
+                "precision reaches max(target, rate) take the one that calls the most positives (the loosest); it counts only if the cluster bootstrap (the positives' clusters and the "
+                "negatives' clusters drawn each with replacement) gives a lower bound that reaches the same bar, otherwise the next candidate is tried. The lower bound is the Wilson 95 % lower "
+                "bound of the share of positives called and the Wilson 95 % upper bound of the share of negatives called, put in Bayes' formula at the rate (each a 97.5 % one-sided bound, so "
+                "the combination holds at 95 % or more: conservative, never an estimate). E2's floors may not be looser than E3's. Nothing is fitted: this is an evaluation set, and 1b chooses "
+                "only what the rule of measurement 1 chooses on it. The tested-negative classes and the near-identical relation are not evaluated (see strata)."
+            ),
+            "rate": rate,
+            "e2_target": cal.target_e2(),
+            "e3_target": cal.target_e3(),
+            "min_queries": cal.MIN_QUERIES,
+            "bar": "max(target, rate)",
+            "rates_of_the_alternatives": [*cal.REALISTIC_RATES, cal.GOLD_RATE],
+            "alternative_targets": list(cal.ALTERNATIVE_TARGETS),
+            "decides": list(cal.realistic_decides()),
+            "judgement_calls": "policies.P19.release_gate.judgement_calls (T716): the rate, the targets and the tracks 1b decides are data there, with their reasons",
+            "bootstrap": {"resamples": args.resamples, "seed": cal.REALISTIC_BOOTSTRAP_SEED, "interval": "2.5th percentile", "candidates_tried_at_most": cal.MAX_CANDIDATES_TRIED},
+        },
+        "inputs": {"measurement_1": {"record": f"resources/virulence/{cal.RECORD_FILES[cal.M1]}", "sha256": cal.record_sha256(cal.M1)}},
+        "source": {
+            "phibase": ctx.phi.provenance(),
+            "diamond": {
+                "version": ctx.version,
+                "options": ctx.options,
+                "kept_targets": ctx.keep,
+                "hold_out": f"the gold queries as in measurement 1; the negatives are not PHI-base proteins, and those that align to one at >= {ctx.leak:g} % identity were removed before the search",
+            },
+            "taxonomy": ctx.taxonomy.provenance(),
+            "negatives": negatives["record"],
+            "limits": [
+                "the negatives are untested, not tested negatives: some are true virulence genes, and many are orthologues of PHI-base genes in fungi that are not pathogens, so the precision is a lower bound",
+                "the rate is stated, not measured (judgement_calls.realistic_evaluation); the record reports the choice at other rates",
+                "the negatives are reviewed Swiss-Prot Fungi proteins of Pezizomycotina: well-studied model organisms and pathogens, not a random sample of a genome",
+                "the strata for another clade than Pezizomycotina are the nearest reading and are not measured",
+            ],
+        },
+        "gold": {"tracks": gold_record},
+        "strata": strata_out,
+        "chosen": chosen,
+        "false_positive_load": load,
+    }
+    record["if_both_must_clear"] = cal.floors_clearing_both(record1, record)
+    say(f"searched and measured in {time.monotonic() - started:.1f} s")
+    problems = cal_problems_m1b(record)
+    if problems:
+        say("PROBLEMS: " + "; ".join(problems))
+        return 1
+    if args.write_record:
+        write_record(cal.RECORD_FILES[cal.M1B], record)
+    return 0
+
+
+def cal_problems_m1b(record: Mapping[str, Any]) -> list[str]:
+    from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+
+    problems = []
+    if cal.rechoose_realistic(record) != cal.realistic_floors_table(record):
+        problems.append("the rule does not reproduce the chosen floors from the record's own axis")
+    return problems
 
 
 # --------------------------------------------------------------------------- measurement 2
@@ -673,7 +964,7 @@ def cmd_m2(args: argparse.Namespace) -> int:
                 "Otherwise the cap stands. Reported, never used by the rule: MCC and precision at the tool's own threshold, PR-AUC, precision at fixed recall, and the "
                 "precision projected to the prevalences listed (the evaluation set is far richer in positives than a proteome)."
             ),
-            "e3_target": cal.CLASSIFIER_E3_TARGET,
+            "e3_target": cal.target_e3(),
             "min_queries": cal.MIN_QUERIES,
             "cap": "E4",
             "raised_level": "E3",
@@ -837,7 +1128,7 @@ def cmd_m3(args: argparse.Namespace) -> int:
             "measured_on": now(),
             "script": SCRIPT,
             "funsuite_version": funsuite_version,
-            "criterion": {"text": "as measurement 2 (choose_classifier), cap E5, raised level E3", "e3_target": cal.CLASSIFIER_E3_TARGET, "min_queries": cal.MIN_QUERIES, "cap": "E5", "raised_level": "E3"},
+            "criterion": {"text": "as measurement 2 (choose_classifier), cap E5, raised level E3", "e3_target": cal.target_e3(), "min_queries": cal.MIN_QUERIES, "cap": "E5", "raised_level": "E3"},
             "source": {"phibase": phi.provenance(), "scores": str(args.scores), "scores_sha256": sha256_of(args.scores), "gold": counts},
             "evaluation": evaluation,
             "classifier_choice": choice.record(),
@@ -934,6 +1225,16 @@ def main(argv: list[str] | None = None) -> int:
     m1.add_argument("--search-targets", type=int, default=50, help="DIAMOND's --max-target-seqs before the hold-out drops the query's own and near copies")
     m1.add_argument("--resamples", type=int, default=2000)
     m1.set_defaults(func=cmd_m1)
+
+    m1b = sub.add_parser("m1b", parents=[common], help=cmd_m1b.__doc__.splitlines()[0])
+    m1b.add_argument("--phibase-root", required=True, type=Path)
+    m1b.add_argument("--refhits-dir", required=True, type=Path, help="the installed refhits databases (FUNSUITE_REFHITS_DIR): Swiss-Prot Fungi's FASTA and references")
+    m1b.add_argument("--work", required=True, type=Path)
+    m1b.add_argument("--threads", type=int, default=3)
+    m1b.add_argument("--search-targets", type=int, default=50, help="DIAMOND's --max-target-seqs, as in m1")
+    m1b.add_argument("--resamples", type=int, default=2000)
+    m1b.add_argument("--rate", type=float, default=None, help="the positive rate the call is decided at (default: policies.P19.release_gate.judgement_calls.realistic_evaluation.positive_rate)")
+    m1b.set_defaults(func=cmd_m1b)
 
     m2 = sub.add_parser("m2", parents=[common], help=cmd_m2.__doc__.splitlines()[0])
     m2.add_argument("--phibase-root", required=True, type=Path)

@@ -1,6 +1,6 @@
 # T716 · Decision: the bar of T688's measurement 1 (the E2 and E3 targets, the prior term, and the animal track)
 
-**Status:** todo (split from T688, 2026-11-05; a decision for the user; no board row)
+**Status:** done (t716-calibration-targets; the orchestrator's recommendation applied at the user's instruction to proceed, not a user or PI decision; measurement 1b run and recorded; the plant-floors finding is the decision card T719; unit tier run once)
 
 **Feature:** BGC Annotate (Step 2) · virulence submodule · calibration (T688)
 
@@ -29,3 +29,20 @@ are the only human-relevant evidence).
 
 The default host context is `unknown`, so until measurement 3 exists no run with the default context can set `supported`. T686 chose this because the evidence may come from either track; the PI may relax
 `policies.P19.release_gate.supported_requires.unknown` to the plant pair (1 and 2) or to 1 alone. Decide with 1 and 2.
+
+
+## Decided
+
+On 2026-11-05 the user said only "continue with T716" and answered none of the questions above. **This is the orchestrator's call, applied at the user's instruction to proceed, and the PI may overturn each part.** All four parts are data with a reason in `policies.P19.release_gate.judgement_calls` (policies 1.39.0), read by `virulence_calibration.judgement_calls()`; to move one, edit the block and re-run `m1` and `m1b`:
+
+1. **Targets kept as measured** (E3 0.75, E2 0.85): nothing measured argues for moving them.
+2. **The gold-set prior kept binding on both tracks.** Not relaxed so that the animal track passes (that would weaken the rule to obtain a result). The animal track is decided by the evaluation set instead.
+3. **Measurement 1b added** (`m1b`, `phibase_realistic_calibration.json`): measurement 1's positives against 13,402 reviewed Swiss-Prot Fungi Pezizomycotina proteins outside PHI-base (PHI-base's proteins and their >= 95 % neighbours removed), weighted to a positive rate of 0.05; it decides the animal track (`decides: [animal]`); nothing is fitted.
+4. **`supported_requires.unknown` unchanged** (1, 2, 3 = the union of the other hosts; a test keeps it so).
+
+## Outcome
+
+* **Measurement 1b found no floor on either track at 0.05.** Best lower bounds: plant 0.28 to 0.62, animal 0.21 to 0.28. So the animal track stays without PHI-base floors (a human or animal pathogen gene never gets E2/E3 from a PHI-base hit), `supported` cannot come from PHI-base homology under `animal`, and no floors table entry, `supported_requires` or run output changed (`--host-context plant` and `animal` report for a gene with a PHI-base hit exactly what they did; the floors table is byte for byte the same).
+* **The finding the card did not ask for:** measurement 1's plant floors do not hold at that rate either. Read at 0.05 they give a precision of 0.10 to 0.59 (against PHI-base's own tested negatives 0.10 to 0.27), and under them 3,725 of the 13,402 ordinary proteins (27.8 %) reach E3 or better. They clear the bar only against the 0.64 prior of the gold set. This is **not applied** (the recommendation was to keep measurement 1's floors); it is the decision card **T719**.
+* 1b is a lower bound (the unlabeled proteins include true virulence genes) but it does not rest on the negatives: against tested negatives the precision is as low or lower. At the gold prevalence the two negative sets differ by up to 0.20.
+* Verified: `m1` re-run (numbers identical; only `prior_term_tracks` and `prior_term_binds` added), `m1b` run once for real (225 s, 3 CPUs, DIAMOND 2.2.8), unit tests of the rule and the records. Not verified: a second `m1b` run for byte-identity (economy mode), a live `bgc-annotate` run before/after (the floors table did not change, so the output cannot).

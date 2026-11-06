@@ -7097,6 +7097,16 @@ defaults) are each caught.
 phenotype is E3 and no longer E2); no gene's role, level, class or EC changes (the axis is beside the role, and a test compares them). Checked on the planted PHI-base tree of T679 and T686 (13 proteins, real DIAMOND,
 3 CPUs) against the previous commit: under `plant` 6 genes were candidates and are supported; the roles are identical in every run.
 
+**The judgement calls and measurement 1b (T716, policies 1.39.0).** The four calls behind measurement 1's floors are data with a reason each, `policies.P19.release_gate.judgement_calls`, read by
+`virulence_calibration.judgement_calls()` (so `cal.E3_TARGET` and the other names are attributes read from there, and the pipeline pays nothing): the targets stay E3 0.75 and E2 0.85; the gold set's prevalence stays a floor
+on the bar on **both** tracks (relaxing it to let the animal track pass would weaken the rule); an undeclared host still needs every measurement any host needs (`unknown` = the union, a test keeps it so); and the
+evaluation set is what changes: **measurement 1b** (`m1b`, record `phibase_realistic_calibration.json`) keeps measurement 1's positives and draws the negatives from the 13,402 reviewed Swiss-Prot Fungi proteins of
+Pezizomycotina that are not PHI-base's (PHI-base's proteins and their >= 95 % neighbours removed), weighted to a positive rate of 0.05, and applies measurement 1's rule (`evaluate_realistic_stratum`). The tracks 1b
+decides (`decides`: animal) take its floors where it can evaluate the stratum (`adopted_floors_table`; the defaults must equal it). **Result: no stratum of either track clears the bar at the stated rate, so no floor,
+level or `supported` verdict changes** (plant is still `supported` for the floors of measurement 1; animal, `both` and `unknown` still wait for measurement 3 and would have no PHI-base floor if it existed). The finding that
+matters: measurement 1's plant floors do not hold at that rate (precision 0.10 to 0.59; 27.8 % of ordinary Pezizomycotina proteins reach E3 or better under them), which is the decision card T719. A run of
+`--host-context plant` or `animal` reports for a gene with a PHI-base hit exactly what it did (the floors table is byte for byte the same).
+
 **Commands.** In the report, `docs/benchmarks/virulence_calibration.md`.
 
 ### 32.15 The `funvfpred` annotator (T683)

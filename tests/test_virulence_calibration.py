@@ -10,6 +10,9 @@
   measurements and the classifier constant measurement 2 chose;
 * **the release gate (item 7 of the card)**: ``association: supported`` can be set under a host context only when the measurements that context needs have a record in the package, a
   classifier constant exists only while the measurements it needs are recorded, and a policies file that lists a measurement with no record, or a constant with no measurement, fails here;
+* **measurement 1b (T716)**: the same strata against realistic negatives at a stated positive rate (the statistics, the rule, the adoption of its floors by the tracks the policies list, the record and
+  what it found), and **the four judgement calls as data** (``policies.P19.release_gate.judgement_calls``: the targets, the prior term, the realistic rate, the undeclared host), which the records,
+  the constants and the policies must agree on;
 * the harness of measurements 3 to 5 (the gold set's labels, the evaluation of a score table, the secretome penalty and the candidates per megabase) on small tables.
 """
 
@@ -419,9 +422,9 @@ def record2():
 
 
 class TestTheRecords:
-    def test_measurements_one_and_two_have_records_and_three_to_five_do_not_yet(self):
+    def test_measurements_one_one_b_and_two_have_records_and_three_to_five_do_not_yet(self):
         found = cal.recorded_measurements()
-        assert sorted(found) == ["1", "2"], "a record of measurement 3, 4 or 5 appeared: record it in policies.P19.release_gate.measurements and update this test"
+        assert sorted(found) == ["1", "1b", "2"], "a record of measurement 3, 4 or 5 appeared: record it in policies.P19.release_gate.measurements and update this test"
         for m, entry in found.items():
             record = cal.load_record(m)
             assert record["measured_on"] == entry["date"] == "2026-11-05" and record["script"] == "tests/benchmark/virulence_calibration.py"
@@ -446,7 +449,8 @@ class TestTheRecords:
     def test_measurement_one_the_defaults_hold_exactly_the_floors_the_rule_chose_on_the_records_own_grid(self):
         record = record1()
         defaults = TOOL_DEFAULTS["bgc_annotate"]["phibase"]
-        assert cal.rechoose_phibase(record) == cal.floors_table_from_record(record) == defaults["floors"]
+        assert cal.rechoose_phibase(record) == cal.floors_table_from_record(record)
+        assert defaults["floors"] == cal.adopted_floors_table(record, cal.load_record(cal.M1B)), "the defaults hold measurement 1's floors, with 1b's for the tracks the policies say it decides"
         assert defaults["measurement"] == {"id": "1", "measured_on": record["measured_on"], "record": f"resources/virulence/{cal.RECORD_FILES[cal.M1]}"}
         PhibaseRules.from_defaults()  # and the table is complete and coherent
         assert record["criterion"]["e2_target"] == cal.E2_TARGET and record["criterion"]["e3_target"] == cal.E3_TARGET and record["criterion"]["min_queries"] == cal.MIN_QUERIES
@@ -616,7 +620,7 @@ class TestTheReleaseGate:
         assert dict(gate.classifier_requires) == {"effector_prediction": ("1", "2"), "virulence_prediction": ("1", "3")} and gate.secretion_lowering_requires == ("4",)
         assert set(gate.names) == set(cal.MEASUREMENTS)
 
-    def test_what_the_gate_changes_in_a_run_t688_records_two_measurements(self):
+    def test_what_the_gate_changes_in_a_run_t688_records_two_measurements_and_t716_a_third(self):
         """The effect on a run's output, stated: under ``plant`` a gene with a phi_hit at E3 is ``supported`` with no withheld sentence; under every other host it stays a candidate
         that names the measurement it waits for; the gene's role, level and class are what they were (the axis is beside the role)."""
         shipped = rc.load_resources()
@@ -626,8 +630,251 @@ class TestTheReleaseGate:
             held = vtest.block(vtest.axis_run([vtest.phi(level="E3")], host=host, res=shipped))
             assert held.association == "candidate" and "3 (FunVFPred on Aspergillus fumigatus)" in held.association_withheld, host
         run = vtest.axis_run([vtest.phi(level="E3")], host="plant", res=shipped)
-        assert run.summary["virulence"]["release_gate"]["open"] is True and run.summary["virulence"]["release_gate"]["recorded"] == ["1", "2"]
+        assert run.summary["virulence"]["release_gate"]["open"] is True and run.summary["virulence"]["release_gate"]["recorded"] == ["1", "1b", "2"]
         assert vtest.axis_run([vtest.phi(level="E3")], host="animal", res=shipped).summary["virulence"]["release_gate"]["missing"] == ["3"]
+
+
+# --------------------------------------------------------------------------- measurement 1b: the same strata against realistic negatives (T716)
+
+
+def make_realistic(*, positives=300, tested=100, negatives=3000, pos_hits=None, neg_hits=None, klass="weak", relation="other_genus", track="plant"):
+    """A synthetic ``RealisticStratum``: ``positives`` + ``tested`` gold queries (the first ``positives`` are positive) and ``negatives`` realistic negatives; ``pos_hits`` / ``neg_hits`` are
+    ``(count, identity)`` groups: that many queries (the first ones) have one hit of that identity. Each query is its own cluster."""
+
+    def side(total, target, groups):
+        queries, identities, start = [], [], 0
+        for count, identity in groups or ():
+            queries += list(range(start, start + count))
+            identities += [identity] * count
+            start += count
+        return cal.Stratum(track, klass, relation, np.array(queries, dtype=int), np.array(identities, dtype=float), np.full(len(queries), 0.9), np.full(len(queries), 200.0), target, np.arange(total))
+
+    gold = positives + tested
+    pos = side(gold, np.array([i < positives for i in range(gold)]), pos_hits)
+    neg = side(negatives, np.ones(negatives, dtype=bool), neg_hits)
+    return cal.RealisticStratum(track, klass, relation, pos, neg)
+
+
+class TestMeasurementOneB:
+    """T716: the rule of measurement 1 over measurement 1's positives and negatives drawn from outside PHI-base, weighted to a stated positive rate. Synthetic strata only."""
+
+    def test_the_precision_at_a_rate_is_bayes_and_its_lower_bound_combines_two_one_sided_bounds(self):
+        assert cal.precision_at_rate(0.5, 0.01, 0.05) == pytest.approx(0.05 * 0.5 / (0.05 * 0.5 + 0.95 * 0.01))
+        assert cal.precision_at_rate(0.0, 0.0, 0.05) is None  # a call that reaches nothing has no precision
+        assert cal.precision_at_rate(0.4, 0.4, 0.05) == pytest.approx(0.05)  # a call that reaches positives and negatives alike is the prior
+        low = cal.precision_lower(80, 100, 1, 1000, 0.05)
+        assert low == pytest.approx(cal.precision_at_rate(cal.wilson_lower(80, 100), cal.wilson_interval(1, 1000)[1], 0.05))
+        assert cal.precision_lower(80, 100, 2, 1000, 0.05) < low < cal.precision_lower(90, 100, 1, 1000, 0.05)  # more negatives called lowers it, more positives raises it
+        assert cal.precision_lower(80, 100, 1, 1000, 0.05) < cal.precision_lower(80, 100, 1, 1000, 0.20)  # a higher rate raises it
+        assert cal.precision_lower(0, 100, 0, 1000, 0.05) == pytest.approx(0.0, abs=1e-9) and low < cal.precision_at_rate(0.8, 0.001, 0.05)  # a bound, never the estimate
+
+    def test_a_cell_is_the_set_drawn_at_the_rate(self):
+        cell = cal.RealisticCell(cal.Floors(0.3, 0.5, 0.0), tp=40, fp=10, n_pos=400, n_neg=2000, rate=0.05)
+        assert cell.weight == pytest.approx(400 * 0.95 / (2000 * 0.05)) == pytest.approx(3.8)  # a set with 400 positives at 5 % holds 7,600 negatives
+        assert cell.n == pytest.approx(40 + 3.8 * 10) and cell.k == 40
+        assert cell.precision == pytest.approx(40 / cell.n)  # at the rate, the share of the called queries that are positive is the Bayes precision
+        assert cal.RealisticCell(cal.Floors(0.3, 0.5, 0.0), 1, 1, 10, 0, 0.05).weight == 0.0  # no negatives: no weight, not a division by zero
+        with pytest.raises(cal.CalibrationError, match="axis"):
+            cal.axis_cells([0.3, 0.4], [1], [1, 2], 10, 10, 0.05)
+
+    def test_the_rule_picks_the_loosest_floor_whose_lower_bound_reaches_the_bar(self):
+        # at 0.70 half of the positives and 3 of 3,000 negatives are called; at 0.40 five sixths and 60 of 3,000
+        stratum = make_realistic(pos_hits=[(150, 0.70), (100, 0.40)], neg_hits=[(3, 0.70), (57, 0.40)])
+        entry, decisions = cal.evaluate_realistic_stratum(stratum, rate=0.05, resamples=300)
+        assert decisions["e3"].floors == cal.Floors(0.45, 0.5, 0.0) and decisions["e3"].reason == "measured" and decisions["e3"].bar == 0.75  # the loosest floor that leaves the 0.40 hits out
+        assert decisions["e3"].precision > 0.95 and decisions["e3"].wilson_lower >= 0.75 and decisions["e3"].bootstrap_lower >= 0.75 - 1e-9
+        assert decisions["e2"].floors == cal.Floors(0.45, 0.5, 0.0)  # it clears E2's 0.85 too, and E2 may not be looser than E3
+        axis = {i: (t, f) for i, t, f in zip(entry["axis"]["identity"], entry["axis"]["positives_called"], entry["axis"]["negatives_called"], strict=True)}
+        assert axis[0.7] == (150, 3) and axis[0.4] == (250, 60) and axis[0.3] == (250, 60)  # nested: a looser floor calls a superset
+        # the loose floors fail the bar at this rate: 60 of 3,000 negatives is 2 % against 83 % of the positives, a precision of 0.69
+        assert cal.precision_at_rate(250 / 300, 60 / 3000, 0.05) < 0.75
+        assert entry["candidates"]["e3"] and entry["candidates"]["e3"][-1]["floors"]["identity"] == 0.45  # the candidates the rule tried are listed; the last is the one it kept
+        assert entry["negatives"] == 3000 and entry["positives"] == 300 and entry["rate"] == 0.05 and entry["evaluated"] is True
+
+    def test_what_the_gold_set_passes_the_realistic_set_can_fail_and_the_rate_decides(self):
+        # 40 % of the positives and 2.5 % of the negatives are called at one floor
+        stratum = make_realistic(pos_hits=[(120, 0.5)], neg_hits=[(75, 0.5)])
+        at_gold, _ = cal.evaluate_realistic_stratum(stratum, rate=0.636, resamples=200, gold_prevalence=0.636)
+        _, low = cal.evaluate_realistic_stratum(stratum, rate=0.05, resamples=200)
+        _, high = cal.evaluate_realistic_stratum(stratum, rate=0.20, resamples=200)
+        assert low["e3"].floors is None and low["e3"].reason.startswith("below_bar") and "best lower bound" in low["e3"].reason
+        assert low["e2"].floors is None and low["e2"].reason.startswith("no_e3")
+        assert at_gold["alternatives_lower_bound_only"]["gold/0.75"] is not None  # at the gold set's own prevalence the same hits pass
+        assert at_gold["alternatives_lower_bound_only"]["0.05/0.75"] is None and at_gold["alternatives_lower_bound_only"]["0.2/0.75"] is None
+        assert high["e3"].floors is None  # and a rate of 0.20 is still not enough: the rate is what the call is read at, stated in the record
+        assert at_gold["rates_of_the_alternatives"]["gold"] == 0.636
+
+    def test_the_prior_term_is_the_rate_here(self):
+        stratum = make_realistic(pos_hits=[(250, 0.5)], neg_hits=[(0, 0.5)])
+        assert cal.bar_for(0.75, 0.05) == 0.75 and cal.bar_for(0.75, 0.9) == 0.9
+        _, easy = cal.evaluate_realistic_stratum(stratum, rate=0.05, resamples=100)
+        _, prior = cal.evaluate_realistic_stratum(stratum, rate=0.95, resamples=100)  # a set that is 95 % positive: the hit must beat 0.95
+        assert easy["e3"].bar == 0.75 and prior["e3"].bar == 0.95
+
+    def test_a_stratum_too_small_has_no_floor(self):
+        stratum = make_realistic(positives=40, tested=10, negatives=5000, pos_hits=[(20, 0.9)], neg_hits=[])
+        _, decisions = cal.evaluate_realistic_stratum(stratum, rate=0.05, resamples=100)
+        assert decisions["e3"].floors is None and decisions["e3"].reason.startswith("insufficient_data")  # 20 positives + no negatives: 20 queries in the set drawn at the rate? under 30
+
+    def test_the_bootstrap_counts_clusters_not_queries(self):
+        stratum = make_realistic(pos_hits=[(150, 0.70)], neg_hits=[(3, 0.70)])
+        independent = stratum.confirm(cal.Floors(0.70, 0.5, 0.0), 0.05, 300)
+        one_family = cal.RealisticStratum(
+            "plant", "weak", "other_genus",
+            cal.Stratum("plant", "weak", "other_genus", stratum.positives.query, stratum.positives.identity, stratum.positives.coverage, stratum.positives.bitscore, stratum.positives.target, np.arange(400) // 20),
+            stratum.negatives,
+        )  # the 150 called positives are in 8 families of 20: eight observations of phenotype conservation, not 150
+        assert one_family.confirm(cal.Floors(0.70, 0.5, 0.0), 0.05, 300) < independent
+        assert independent == stratum.confirm(cal.Floors(0.70, 0.5, 0.0), 0.05, 300)  # seeded
+        assert cal.bootstrap_lower_realistic(np.zeros(3), np.ones(3), np.zeros(3), np.ones(3), 0.05) is None  # nothing called, no precision to bound
+        assert cal.bootstrap_lower_realistic(np.array([]), np.array([]), np.ones(2), np.ones(2), 0.05) is None
+
+    def test_the_tested_negatives_are_read_at_the_same_rate_and_the_gold_rate_check_is_recorded(self):
+        stratum = make_realistic(pos_hits=[(150, 0.70)], neg_hits=[(3, 0.70)])
+        tested = {"negatives": 100, "called": [20] * len(cal.REALISTIC_IDENTITIES)}
+        entry, _ = cal.evaluate_realistic_stratum(stratum, rate=0.05, resamples=100, gold_prevalence=0.75, tested_negatives=tested)
+        assert entry["tested_negatives"]["negatives"] == 100 and len(entry["tested_negatives"]["precision_at_the_rate"]) == len(cal.REALISTIC_IDENTITIES)
+        i = entry["axis"]["identity"].index(0.7)
+        assert entry["tested_negatives"]["precision_at_the_rate"][i] == round(cal.precision_at_rate(0.5, 0.2, 0.05), 4)
+        assert entry["gold_rate_check"]["rate"] == 0.75 and entry["gold_rate_check"]["tested_negatives"][i] == round(cal.precision_at_rate(0.5, 0.2, 0.75), 4)
+
+    def test_a_record_entry_is_reproduced_by_the_rule_from_its_own_axis(self):
+        stratum = make_realistic(pos_hits=[(150, 0.70), (100, 0.40)], neg_hits=[(3, 0.70), (57, 0.40)])
+        entry, decisions = cal.evaluate_realistic_stratum(stratum, rate=0.05, resamples=200)
+        record = {"criterion": {"rate": 0.05, "e2_target": cal.E2_TARGET, "e3_target": cal.E3_TARGET, "min_queries": cal.MIN_QUERIES}, "strata": [entry, {"track": "plant", "class": "negative", "relation": "same_genus", "evaluated": False}]}
+        again = cal.rechoose_realistic(record)
+        assert again == {"plant": {"weak": {"other_genus": {"e2": decisions["e2"].floors.as_dict(), "e3": decisions["e3"].floors.as_dict()}}}}
+        # a record whose choice was edited by hand does not survive the check
+        chosen = {"plant": {"weak": {"other_genus": {lv: decisions[lv].record() for lv in ("e2", "e3")}}}}
+        assert cal.realistic_floors_table({"chosen": chosen}) == again
+        chosen["plant"]["weak"]["other_genus"]["e3"]["floors"]["identity"] = 0.30
+        assert cal.realistic_floors_table({"chosen": chosen}) != again
+
+    def test_a_stratum_it_cannot_evaluate_is_said_so_and_keeps_measurement_ones_floors(self):
+        choice = cal.not_evaluated_choice("untested, not a tested negative")
+        assert choice["floors"] is None and not cal.evaluated(choice) and cal.evaluated({"floors": None, "reason": "below_bar: ..."})
+        rec1 = record1()
+        one_b = {"chosen": {"animal": {"strong": {"near_identical": {"e2": choice, "e3": choice}}}}}
+        assert cal.realistic_floors_table(one_b) == {}  # nothing evaluated, nothing decided
+        assert cal.adopted_floors_table(rec1, one_b, decides=["animal"]) == cal.floors_table_from_record(rec1)
+
+    def test_the_tracks_1b_decides_take_its_floors_and_the_others_keep_measurement_ones(self):
+        rec1 = record1()
+        e3 = {"floors": {"identity": 0.90, "coverage": 0.5, "bitscore": 0.0}, "reason": "measured"}
+        none = {"floors": None, "reason": "below_bar: ..."}
+        one_b = {"chosen": {"animal": {"weak": {"other_genus": {"e2": none, "e3": e3}}}, "plant": {"weak": {"other_genus": {"e2": none, "e3": e3}}}}}
+        shipped = cal.floors_table_from_record(rec1)
+        adopted = cal.adopted_floors_table(rec1, one_b, decides=["animal"])
+        assert adopted["animal"]["weak"]["other_genus"] == {"e2": None, "e3": {"identity": 0.90, "coverage": 0.5, "bitscore": 0.0}}  # 1b decides the animal track
+        assert adopted["plant"] == shipped["plant"]  # and measurement 1 the plant track's, whatever 1b found there
+        assert cal.adopted_floors_table(rec1, one_b, decides=[]) == shipped and cal.adopted_floors_table(rec1, None) == shipped
+        both = cal.adopted_floors_table(rec1, one_b, decides=["animal", "plant"])
+        assert both["plant"]["weak"]["other_genus"]["e3"]["identity"] == 0.90 and both["plant"]["weak"]["same_genus"] == shipped["plant"]["weak"]["same_genus"]
+
+    def test_floors_that_clear_both_sets_are_the_stricter_and_none_where_either_has_none(self):
+        rec1 = record1()
+        shipped = cal.floors_table_from_record(rec1)
+        first = shipped["plant"]["strong"]["other_genus"]["e3"]  # 0.30 in measurement 1
+        stricter = {"floors": {"identity": 0.70, "coverage": 0.5, "bitscore": 0.0}, "reason": "measured"}
+        none = {"floors": None, "reason": "below_bar: ..."}
+        one_b = {"chosen": {"plant": {"strong": {"other_genus": {"e2": none, "e3": stricter}, "same_genus": {"e2": none, "e3": none}}}}}
+        both = cal.floors_clearing_both(rec1, one_b)
+        assert first["identity"] == 0.30 and both["plant"]["strong"]["other_genus"]["e3"]["identity"] == 0.70
+        assert both["plant"]["strong"]["same_genus"] == {"e2": None, "e3": None}  # measurement 1 has an E3 floor there; 1b has none
+        assert both["plant"]["weak"] == shipped["plant"]["weak"]  # not evaluated by 1b here: measurement 1's
+
+    def test_the_share_of_proteins_that_reach_a_level_is_counted_over_the_strata_not_summed(self):
+        table = {"strong": {"same_genus": {"e2": None, "e3": {"identity": 0.5, "coverage": 0.5, "bitscore": 0.0}}, "other_genus": {"e2": None, "e3": {"identity": 0.5, "coverage": 0.5, "bitscore": 0.0}}}}
+        strata = {
+            ("strong", "same_genus"): cal.Stratum("plant", "strong", "same_genus", np.array([0, 1]), np.array([0.6, 0.4]), np.full(2, 0.9), np.full(2, 100.0), np.ones(5, dtype=bool), np.arange(5)),
+            ("strong", "other_genus"): cal.Stratum("plant", "strong", "other_genus", np.array([0, 2]), np.array([0.7, 0.9]), np.full(2, 0.9), np.full(2, 100.0), np.ones(5, dtype=bool), np.arange(5)),
+            ("negative", "same_genus"): cal.Stratum("plant", "negative", "same_genus", np.array([4]), np.array([0.99]), np.full(1, 0.9), np.full(1, 100.0), np.ones(5, dtype=bool), np.arange(5)),
+        }
+        assert cal.reach_share(strata, table, "e3", 5) == 2  # proteins 0 (both strata) and 2; protein 4's hit is to a tested negative
+        assert cal.reach_share(strata, table, "e2", 5) == 0  # no floor, never reached
+
+    def test_the_prior_term_binds_only_on_the_tracks_the_judgement_calls_list(self):
+        n = 200
+        target = np.array([i < 180 for i in range(n)])  # 90 % positive
+        queries = np.arange(n)
+        identity = np.full(n, 0.6)
+        called = np.array([*range(112), *range(180, 188)])  # 120 queries called, 112 of them positive: precision 0.93, lower bound 0.87, over 0.75 and under the prevalence 0.90
+        hit = lambda track: cal.Stratum(track, "weak", "other_genus", queries[called], identity[called], np.full(120, 0.9), np.full(120, 200.0), target, np.arange(n))  # noqa: E731
+        entry_on, on = cal.evaluate_stratum(hit("animal"), resamples=100, prior_tracks=["plant", "animal"])
+        entry_off, off = cal.evaluate_stratum(hit("animal"), resamples=100, prior_tracks=["plant"])
+        assert entry_on["prior_term_binds"] is True and entry_off["prior_term_binds"] is False and entry_on["prevalence"] == entry_off["prevalence"] == 0.9
+        assert on["e3"].bar == 0.9 and off["e3"].bar == 0.75
+        assert off["e3"].floors is not None and on["e3"].floors is None  # the same hits: a floor without the term, none with it
+        record = {"criterion": {"e2_target": 0.85, "e3_target": 0.75, "min_queries": 30, "prior_term_tracks": ["plant"]}, "strata": [entry_off]}
+        assert cal.rechoose_phibase(record)["animal"]["weak"]["other_genus"]["e3"] == off["e3"].floors.as_dict()
+        old_record = {"criterion": {"e2_target": 0.85, "e3_target": 0.75, "min_queries": 30}, "strata": [entry_on]}  # written before T716: the term binds on both tracks
+        assert cal.rechoose_phibase(old_record)["animal"]["weak"]["other_genus"]["e3"] is None
+
+
+class TestMeasurementOneBRecordAndJudgementCalls:
+    def test_the_judgement_calls_are_data_with_their_reasons_and_the_module_reads_them(self):
+        calls = cal.judgement_calls()
+        assert (cal.E2_TARGET, cal.E3_TARGET, cal.CLASSIFIER_E3_TARGET) == (0.85, 0.75, 0.75) == (calls["targets"]["e2"], calls["targets"]["e3"], calls["targets"]["e3"])
+        assert cal.REALISTIC_RATE == calls["realistic_evaluation"]["positive_rate"] == 0.05 and cal.realistic_decides() == ("animal",)
+        assert cal.PRIOR_TERM_TRACKS == tuple(calls["prior_term"]["tracks"]) == ("plant", "animal")
+        assert all(calls[k]["reason"] for k in cal.JUDGEMENT_CALLS) and calls["decided"]["pi_may_overturn"] is True and "orchestrator" in calls["decided"]["by"] and "not a user or PI decision" in calls["decided"]["by"]
+        with pytest.raises(AttributeError):
+            cal.NO_SUCH_CALL  # noqa: B018
+
+    def test_an_undeclared_host_needs_every_measurement_any_host_needs(self):
+        needs = rc.load_resources().virulence.gate.supported_requires
+        assert set(needs["unknown"]) == set(needs["both"]) == set(needs["plant"]) | set(needs["animal"]) and cal.judgement_calls()["unknown_host"]["rule"] == "union_of_the_other_hosts"
+        assert "1b" not in {m for ids in needs.values() for m in ids}  # 1b refines measurement 1's floors; no host waits for it
+
+    def test_the_records_were_measured_at_the_judgement_calls(self):
+        calls = cal.judgement_calls()
+        one, one_b = record1(), cal.load_record(cal.M1B)
+        assert one["criterion"]["prior_term_tracks"] == list(calls["prior_term"]["tracks"]) and all(s["prior_term_binds"] for s in one["strata"])
+        for record in (one, one_b):
+            assert (record["criterion"]["e2_target"], record["criterion"]["e3_target"]) == (calls["targets"]["e2"], calls["targets"]["e3"])
+        assert one_b["criterion"]["rate"] == calls["realistic_evaluation"]["positive_rate"] and one_b["criterion"]["decides"] == list(calls["realistic_evaluation"]["decides"])
+        assert one_b["inputs"]["measurement_1"]["sha256"] == cal.record_sha256(cal.M1), "measurement 1 was measured again: run m1b again"
+
+    def test_measurement_one_b_is_reproduced_by_the_rule_and_says_what_it_did_and_did_not_evaluate(self):
+        record = cal.load_record(cal.M1B)
+        assert cal.rechoose_realistic(record) == cal.realistic_floors_table(record)
+        assert len(record["strata"]) == 24 and sum(s["evaluated"] for s in record["strata"]) == 12
+        for entry in record["strata"]:
+            levels = record["chosen"][entry["track"]][entry["class"]][entry["relation"]]
+            if entry["evaluated"]:
+                assert entry["class"] in cal.REALISTIC_CLASSES and entry["relation"] in cal.REALISTIC_RELATIONS and entry["negatives"] == record["source"]["negatives"]["negatives"]
+                assert all(a <= b for a, b in zip(entry["axis"]["positives_called"][1:], entry["axis"]["positives_called"], strict=False)), "nested: a stricter floor calls a subset"
+            else:
+                assert entry["class"] == "negative" or entry["relation"] == "near_identical"
+                assert not cal.evaluated(levels["e3"]) and entry["reason"]
+        negatives = record["source"]["negatives"]
+        assert negatives["pezizomycotina_entries"] - negatives["removed_as_phibase_accessions"] == negatives["candidates"]
+        assert negatives["candidates"] - negatives["removed_as_phibase_copies"] == negatives["negatives"] == 13402
+        assert record["gold"]["tracks"]["plant"]["positives"] == 2415 and record["gold"]["tracks"]["animal"]["positives"] == 470
+
+    def test_at_the_stated_rate_no_stratum_of_either_track_clears_the_bar_so_the_floors_are_unchanged(self):
+        """What 1b found: against realistic negatives at 0.05 no floor reaches a lower bound of 0.75 on either track, so it earns the animal track nothing and the defaults are measurement 1's."""
+        record = cal.load_record(cal.M1B)
+        table = cal.realistic_floors_table(record)
+        assert all(levels[lv] is None for by_class in table.values() for by_rel in by_class.values() for levels in by_rel.values() for lv in ("e2", "e3"))
+        assert cal.adopted_floors_table(record1(), record) == cal.floors_table_from_record(record1()) == TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]
+        # measurement 1's plant floors do not clear it either: that is the finding the decision card T719 carries, and the floors that would clear both sets are the near-identical ones
+        both = record["if_both_must_clear"]
+        assert [(k, r) for k in ("strong", "weak") for r in cal.REALISTIC_RELATIONS if both["plant"][k][r]["e3"] is not None] == []
+        assert both["plant"]["strong"]["near_identical"]["e3"] is not None and both["animal"]["weak"]["other_genus"] == {"e2": None, "e3": None}
+        load = record["false_positive_load"]
+        assert load["plant"]["share_e3_or_better"] > 0.2 and load["animal"]["reach_e3_or_better"] == 0
+
+    def test_the_tested_negatives_give_a_precision_as_low_at_the_same_rate(self):
+        record = cal.load_record(cal.M1B)
+        points = [
+            p
+            for e in record["strata"]
+            if e["evaluated"]
+            for called, p in zip(e["axis"]["positives_called"], e["tested_negatives"]["precision_at_the_rate"], strict=True)
+            if called >= cal.MIN_QUERIES and p is not None
+        ]
+        assert points and max(points) < 0.5, "against PHI-base's own tested negatives no floor with 30 positives called reaches half at a rate of 0.05"
 
 
 # --------------------------------------------------------------------------- the report
@@ -638,6 +885,6 @@ class TestTheReport:
         text = REPORT.read_text(encoding="utf-8")
         for m, entry in cal.recorded_measurements().items():
             assert entry["record_sha256"] in text and entry["source"] in text, f"the report does not quote the record of measurement {m}"
-        for needle in ("Measurement 1:", "Measurement 2:", "Measurements 3, 4 and 5", "FunVFPred", "secretome recall penalty", "false-positive load", "tests/benchmark/virulence_calibration.py"):
+        for needle in ("Measurement 1:", "Measurement 1b:", "Measurement 2:", "Measurements 3, 4 and 5", "FunVFPred", "secretome recall penalty", "false-positive load", "tests/benchmark/virulence_calibration.py"):
             assert needle in text, needle
         assert "accuracy is never reported" in text.lower()  # an imbalanced task: MCC, PR-AUC and the precision at a fixed recall

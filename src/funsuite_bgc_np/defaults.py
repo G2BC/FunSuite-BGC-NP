@@ -260,7 +260,8 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # `weak`: reduced or increased virulence; `negative`: the tested negative, evidence against) and relation of the reference's pathogen to the genome's (`same_genus`,
         # `other_genus` of Pezizomycotina, `outside_pezizomycotina`, and `near_identical`: a hit at >= 0.95 identity to another record, which the hold-out of the measurement
         # keeps out of the first three). `e2` / `e3` are the floors of the level (identity, the smaller of the two coverages, bit score); `None` means the measurement found
-        # no floor at which the level is reliable (a lower 95 % bound of the precision of 0.85 for E2, 0.75 for E3 and above the prevalence of the track's gold set), so the
+        # no floor at which the level is reliable (a lower 95 % bound of the precision of 0.85 for E2, 0.75 for E3 and above the prevalence of the track's gold set; T716's measurement 1b read the same strata
+        # against realistic negatives at a positive rate of 0.05, decides the animal track and found no floor on either track, so this table is measurement 1's: its plant floors do NOT hold at that rate, card T719), so the
         # level is never reached there and the hit is E4: all of the animal track and every tested negative. Coverage 0.50 and no bit score floor are the search's own
         # (`--query-cover 50 --subject-cover 50`): measured and not adopted (for 6 of the 8 strata with an E3 floor no coverage or bit score floor adds 0.03 to the lower bound; the other two,
         # plant strong x outside Pezizomycotina and plant weak x another genus, gain 0.03 and 0.04 and are in the record's `tightening_at_e3`). No row is E1 at first release.
