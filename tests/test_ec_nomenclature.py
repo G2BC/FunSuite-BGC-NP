@@ -17,6 +17,7 @@ import pytest
 
 import funsuite_bgc_np.ec_nomenclature as ecn
 import funsuite_bgc_np.enzyme_db as enzyme_db
+import funsuite_bgc_np.pinned_data_record as pinned_data_record
 from funsuite_bgc_np.bgc_annotate import reconcile
 from funsuite_bgc_np.ec_nomenclature import (
     EcCheck,
@@ -560,6 +561,73 @@ class TestSetup:
         with pytest.raises(PinMismatch, match=r"serves release 01-Dec-2026 now, this package pins 02-Sep-2026.*Refresh the pin"):
             enzyme_db.build_installation(root, fetch=moved)
         assert not (root / "manifest.json").exists() and not (root / "enzyme.dat").exists()  # nothing half installed
+        assert [p.name for p in root.iterdir()] == []
+
+    @staticmethod
+    def _record_and_fetch(monkeypatch: pytest.MonkeyPatch, served: Path, expasy: dict[str, bytes | Exception]):
+        """The Zenodo record holding the synthetic release by its bytes (T673), and a download in which ExPASy answers ``expasy[name]`` (bytes, or the
+        error it raises; a name not listed is the pinned file) and the record serves the pinned files."""
+        import hashlib
+
+        monkeypatch.setattr(pinned_data_record, "FILES", {pin.name: pin.sha256 for pin in enzyme_db.FILES})
+        asked: list[str] = []
+
+        def fetch(url: str, target: Path) -> tuple[int, str]:
+            asked.append(url)
+            if url.startswith("https://zenodo.org/"):
+                data = (served / url.split("/files/", 1)[1].split("?", 1)[0]).read_bytes()
+            else:
+                name = url.rsplit("/", 1)[1]
+                answer = expasy.get(name, (served / name).read_bytes())
+                if isinstance(answer, Exception):
+                    raise answer
+                data = answer
+            target.write_bytes(data)
+            return len(data), hashlib.sha256(data).hexdigest()
+
+        return fetch, asked
+
+    def test_a_release_expasy_no_longer_serves_is_read_from_the_zenodo_record(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, synthetic_pins, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """T673: ExPASy serves a later release of enzyme.dat and fails on enzclass.txt; the record serves the pinned bytes, the installation is the pinned
+        release, and the manifest says the record served both while its pins (what the pre-flight compares) are unchanged."""
+        served, _fetch, _ = synthetic_pins
+        newer = (served / "enzyme.dat").read_text(encoding="utf-8").replace("02-Sep-2026", "01-Dec-2026").encode()
+        fetch, asked = self._record_and_fetch(monkeypatch, served, {"enzyme.dat": newer, "enzclass.txt": RuntimeError("Failed to download enzclass.txt: <urlopen error timed out>")})
+        root = tmp_path / "enzyme"
+        monkeypatch.setenv("FUNSUITE_ENZYME_DIR", str(root))
+        manifest = enzyme_db.build_installation(root, fetch=fetch)
+        assert [(item["name"], item["source"], item["url"]) for item in manifest["downloaded"]] == [
+            ("enzyme.dat", pinned_data_record.SOURCE, pinned_data_record.file_url("enzyme.dat")),
+            ("enzclass.txt", pinned_data_record.SOURCE, pinned_data_record.file_url("enzclass.txt")),
+        ]
+        assert asked == [enzyme_db.ENTRIES.url, pinned_data_record.file_url("enzyme.dat"), enzyme_db.CLASSES.url, pinned_data_record.file_url("enzclass.txt")]
+        assert manifest["files"] == [enzyme_db.source_record(pin) for pin in enzyme_db.FILES] and manifest["release"] == RELEASE
+        assert enzyme_db.check_enzyme_health()["ready"] is True
+        out = capsys.readouterr().out
+        assert "ftp.expasy.org did not serve the pinned file" in out and "serves release 01-Dec-2026 now" in out and "urlopen error timed out" in out
+
+    def test_expasy_serving_the_pin_is_recorded_and_the_record_is_not_asked(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, synthetic_pins) -> None:
+        served, _fetch, _ = synthetic_pins
+        fetch, asked = self._record_and_fetch(monkeypatch, served, {})
+        manifest = enzyme_db.build_installation(tmp_path / "enzyme", fetch=fetch)
+        assert asked == [pin.url for pin in enzyme_db.FILES]
+        assert [(item["name"], item["source"]) for item in manifest["downloaded"]] == [("enzyme.dat", "ftp.expasy.org"), ("enzclass.txt", "ftp.expasy.org")]
+
+    def test_neither_expasy_nor_the_record_serving_the_pin_installs_nothing_and_names_both(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, synthetic_pins
+    ) -> None:
+        served, _fetch, _ = synthetic_pins
+        newer = (served / "enzyme.dat").read_text(encoding="utf-8").replace("02-Sep-2026", "01-Dec-2026").encode()
+        fetch, _asked = self._record_and_fetch(monkeypatch, served, {"enzyme.dat": newer})
+        (served / "enzyme.dat").write_bytes(newer)  # the record does not hold the pinned bytes either
+        root = tmp_path / "enzyme"
+        with pytest.raises(PinMismatch) as caught:
+            enzyme_db.build_installation(root, fetch=fetch)
+        message = str(caught.value)
+        assert f"neither {enzyme_db.ENTRIES.url} nor the Zenodo record {pinned_data_record.DOI}" in message
+        assert pinned_data_record.file_url("enzyme.dat") in message and "serves release 01-Dec-2026 now" in message
         assert [p.name for p in root.iterdir()] == []
 
     def test_a_header_that_no_longer_states_the_licence_is_refused(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, synthetic_pins) -> None:

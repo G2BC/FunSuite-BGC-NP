@@ -24,8 +24,9 @@ on 2026-10-21: two downloads minutes apart, the same lines). Each pin therefore 
 (:class:`TcdbPin`): the file's bytes (the FASTA), its lines sorted (the two tables: the order is not data), or the
 class and subclass names read from the page (the page also lists every family, which ``families.py`` pins already). When
 TCDB changes what FunSuite reads, the digest no longer matches and setup fails saying so: an update is a card (T665 renewed the
-pins on 2026-11-04). The four files as pinned are kept, unmodified, for a Zenodo record that setup is to read when tcdb.org no
-longer serves them (card T673).
+pins on 2026-11-04). The four files as pinned are kept, unmodified, in the Zenodo record of the pinned data (``10.5281/zenodo.23954803``,
+:mod:`~funsuite_bgc_np.pinned_data_record`): when tcdb.org fails or serves other bytes, setup reads the same file from the record and checks
+it against the same pin (card T673), and the manifest's ``downloaded`` says which source served each file.
 
 Licence: tcdb.org states one, in the footer of every page: "The text of this website is available for modification and
 reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation
@@ -84,6 +85,7 @@ from .refhits_db import (
     parse_hits,
     read_references,
 )
+from . import pinned_data_record
 from .reporting import PipelineReporter, TimeLimit, run_process
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir, unset_variable_note
@@ -137,13 +139,16 @@ CLASS_NAMES = "class_and_subclass_names"
 class TcdbPin:
     """One pinned download: its name in the build, its URL and the size and sha256 of its ``digest_of`` form (the file's
     bytes; its lines sorted; or the class and subclass names read from the TC-System page, one ``<id>\\t<name>`` line
-    each, sorted)."""
+    each, sorted). ``fallback_url``: the same raw download in the Zenodo record of the pinned data (T673), read only when tcdb.org
+    fails or serves other bytes, and checked against the same pin; it is not part of :meth:`record`, so an installation made
+    before the record existed keeps its manifest."""
 
     name: str
     url: str
     digest_of: str
     size: int
     sha256: str
+    fallback_url: str | None = None
 
     def record(self) -> dict[str, Any]:
         return {"name": self.name, "url": self.url, "digest_of": self.digest_of, "size": self.size, "sha256": self.sha256}
@@ -151,7 +156,14 @@ class TcdbPin:
 
 _SITE = "https://www.tcdb.org"
 #: Every protein of TCDB with its accession and TC number.
-FASTA = TcdbPin("tcdb.fasta", f"{_SITE}/public/tcdb", BYTES, 13590695, "b0c74f910da3ab4b80180561ef6878ea471dbd4afcb497c1d6fe24dd0b30b360")
+FASTA = TcdbPin(
+    "tcdb.fasta",
+    f"{_SITE}/public/tcdb",
+    BYTES,
+    13590695,
+    "b0c74f910da3ab4b80180561ef6878ea471dbd4afcb497c1d6fe24dd0b30b360",
+    pinned_data_record.file_url("tcdb.fasta"),
+)
 #: Each family's name (``<family>\\t<name>``).
 FAMILIES = TcdbPin(
     "families.tsv",
@@ -159,6 +171,7 @@ FAMILIES = TcdbPin(
     SORTED_LINES,
     142267,
     "8fa8d4c66615dde4264f4efc8f3936cbf6b24a68e0628018721ab4b571cea74b",
+    pinned_data_record.file_url("families.tsv"),
 )
 #: Each TC system's substrates (``<system>\\tCHEBI:<n>;<name>|...``).
 SUBSTRATES = TcdbPin(
@@ -167,6 +180,7 @@ SUBSTRATES = TcdbPin(
     SORTED_LINES,
     449841,
     "df89b16789fb49b77efe7527bbde0ac45c9eff77d220c4e1395e6edaf3ded3c1",
+    pinned_data_record.file_url("substrates.tsv"),
 )
 #: The TC-System page, for the names of the classes and subclasses.
 SYSTEM_PAGE = TcdbPin(
@@ -175,6 +189,7 @@ SYSTEM_PAGE = TcdbPin(
     CLASS_NAMES,
     2915,
     "d512fd90835c500460a74374b32907d8b3c16aded76bdb514cd813f75c42300f",
+    pinned_data_record.file_url("browse.html"),
 )
 PINNED_FILES: tuple[TcdbPin, ...] = (FASTA, FAMILIES, SUBSTRATES, SYSTEM_PAGE)
 #: The files a build installs, by role (the benchmark copy shares the metadata).
@@ -427,21 +442,30 @@ def digest_form(pin: TcdbPin, data: bytes) -> bytes:
     raise ValueError(f"unknown digest form {pin.digest_of!r}")
 
 
-def fetch_pin(pin: TcdbPin, directory: Path, fetch: Callable[[str, Path], tuple[int, str]] = download) -> tuple[Path, dict[str, Any]]:
+def fetch_pin(
+    pin: TcdbPin, directory: Path, fetch: Callable[[str, Path], tuple[int, str]] = download, reporter: PipelineReporter | None = None
+) -> tuple[Path, dict[str, Any]]:
     """The pinned download in ``directory``, refused (deleted, :class:`PinMismatch`) when the size and sha256 of its
-    digest form are not the pinned ones. Returns the file and what was downloaded (its own size and sha256)."""
+    digest form are not the pinned ones. tcdb.org first; when it fails or serves other bytes, the same file of the Zenodo
+    record of the pinned data (``pin.fallback_url``, T673), checked against the same pin. Returns the file and what was
+    downloaded (its own size and sha256, and the source and URL that served it)."""
     target = directory / pin.name
-    size, digest = fetch(pin.url, target)
-    data = target.read_bytes()
-    form = digest_form(pin, data)
-    found = (len(form), hashlib.sha256(form).hexdigest())
-    if found != (pin.size, pin.sha256):
-        target.unlink(missing_ok=True)
-        raise PinMismatch(
-            f"{pin.url}: the {pin.digest_of} of the download has size {found[0]} and sha256 {found[1]}, pinned {pin.size} "
-            f"{pin.sha256} (TCDB changed since {SNAPSHOT_DATE}; updating the pins is a card)"
-        )
-    return target, {"name": pin.name, "downloaded_size": size, "downloaded_sha256": digest}
+
+    def attempt(url: str) -> tuple[int, str]:
+        size, digest = fetch(url, target)
+        data = target.read_bytes()
+        form = digest_form(pin, data)
+        found = (len(form), hashlib.sha256(form).hexdigest())
+        if found != (pin.size, pin.sha256):
+            target.unlink(missing_ok=True)
+            raise PinMismatch(
+                f"{url}: the {pin.digest_of} of the download has size {found[0]} and sha256 {found[1]}, pinned {pin.size} "
+                f"{pin.sha256} (TCDB changed since {SNAPSHOT_DATE}; updating the pins is a card)"
+            )
+        return size, digest
+
+    downloaded = pinned_data_record.fetch_with_fallback(pin.name, pin.url, "tcdb.org", pin.fallback_url, attempt, lambda m: _say(f"{TOOL}: {m}", reporter))
+    return target, downloaded
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -772,7 +796,7 @@ def build_database(
         downloads = staging / "downloads"
         downloads.mkdir()
         _say(f"{TOOL}: TCDB as pinned on {SNAPSHOT_DATE}: downloading " + ", ".join(p.url for p in PINNED_FILES), reporter)
-        fetched = {pin.name: fetch_pin(pin, downloads, fetch) for pin in PINNED_FILES}
+        fetched = {pin.name: fetch_pin(pin, downloads, fetch, reporter) for pin in PINNED_FILES}
         names = parse_class_names(fetched[SYSTEM_PAGE.name][0].read_text(encoding="utf-8"))
         with fetched[FAMILIES.name][0].open(encoding="utf-8") as handle:
             families = parse_families(handle)
@@ -842,6 +866,9 @@ def bootstrap_tcdb(reporter: PipelineReporter | None = None) -> Path:
         f"{TOOL}: {manifest['entries']} TCDB proteins of {manifest['families']} families in {root} (DIAMOND {manifest['diamond_version']})",
         reporter,
     )
+    archived = [item["name"] for item in manifest["downloaded"] if item.get("source") == pinned_data_record.SOURCE]
+    if archived:
+        _say(f"{TOOL}: {', '.join(archived)} came from the Zenodo record {pinned_data_record.DOI}: tcdb.org no longer serves them as pinned", reporter)
     return root
 
 

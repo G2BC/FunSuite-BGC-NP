@@ -17,6 +17,7 @@ tier runs no DIAMOND: the build's ``makedb`` is a stand-in, and the search answe
 from __future__ import annotations
 
 import csv
+import dataclasses
 import hashlib
 import json
 import random
@@ -28,7 +29,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
-from funsuite_bgc_np import step_reports
+from funsuite_bgc_np import pinned_data_record, step_reports
 from funsuite_bgc_np import tcdb_db as tdb
 from funsuite_bgc_np.annotation_contract import sequence_key
 from funsuite_bgc_np.bgc_annotate import (
@@ -540,6 +541,64 @@ class TestSetup:
 
         with pytest.raises(tdb.PinMismatch, match="TCDB changed since 2026-11-04"):
             tdb.build_database(root, fetch=changed, threads=2)
+        assert sorted(p.name for p in root.iterdir()) == ["keep.txt"]
+
+    @staticmethod
+    def _with_record(monkeypatch, fake_diamond, record_bytes=None):
+        """The fixture's pins with a stand-in Zenodo URL each (T673) and a download in which tcdb.org answers 404 for the FASTA and other
+        bytes for the family table (a family TCDB added, as on 2026-11-06), while the record serves the pinned bytes (or ``record_bytes``)."""
+        pins = tuple(dataclasses.replace(pin, fallback_url=f"https://zenodo.invalid/{pin.name}") for pin in tdb.PINNED_FILES)
+        for attribute, pin in zip(("FASTA", "FAMILIES", "SUBSTRATES", "SYSTEM_PAGE"), pins, strict=True):
+            monkeypatch.setattr(tdb, attribute, pin)
+        monkeypatch.setattr(tdb, "PINNED_FILES", pins)
+        archived = {pin.fallback_url: pin.url for pin in pins}
+        asked: list[str] = []
+
+        def served(url: str, target: Path) -> tuple[int, str]:
+            asked.append(url)
+            if url in archived:
+                if record_bytes is not None:
+                    target.write_bytes(record_bytes)
+                    return len(record_bytes), hashlib.sha256(record_bytes).hexdigest()
+                return fake_diamond(archived[url], target)
+            if target.name == "tcdb.fasta":
+                raise RuntimeError(f"Failed to download {url}: HTTP Error 404: Not Found")
+            size, digest = fake_diamond(url, target)
+            if target.name == "families.tsv":
+                target.write_bytes(target.read_bytes() + b"1.D.423\tA family TCDB added\n")
+            return size, digest
+
+        return pins, served, asked
+
+    def test_a_file_tcdb_org_no_longer_serves_as_pinned_is_read_from_the_zenodo_record(self, tmp_path, monkeypatch, fake_diamond, capsys):
+        """T673: the record serves the pinned bytes, the build succeeds, the manifest says which source served each file, and its pins are unchanged."""
+        pins, served, asked = self._with_record(monkeypatch, fake_diamond)
+        root = tmp_path / "tcdb"
+        manifest = tdb.build_database(root, fetch=served, threads=2)
+        assert manifest["entries"] == 89 and sorted(p.name for p in root.iterdir()) == INSTALLED
+        sources = {item["name"]: (item["source"], item["url"]) for item in manifest["downloaded"]}
+        assert sources == {
+            "tcdb.fasta": (pinned_data_record.SOURCE, "https://zenodo.invalid/tcdb.fasta"),
+            "families.tsv": (pinned_data_record.SOURCE, "https://zenodo.invalid/families.tsv"),
+            "substrates.tsv": ("tcdb.org", tdb.SUBSTRATES.url),
+            "browse.html": ("tcdb.org", tdb.SYSTEM_PAGE.url),
+        }
+        assert asked == [pins[0].url, pins[0].fallback_url, pins[1].url, pins[1].fallback_url, pins[2].url, pins[3].url]
+        assert manifest["files"] == [pin.record() for pin in pins]  # what the pre-flight compares: the pins, never the source
+        out = capsys.readouterr().out
+        assert out.count("tcdb.org did not serve the pinned file") == 2 and "HTTP Error 404" in out and "TCDB changed since 2026-11-04" in out
+
+    def test_neither_tcdb_org_nor_the_record_serving_the_pinned_bytes_installs_nothing_and_names_both(self, tmp_path, monkeypatch, fake_diamond):
+        _pins, served, _asked = self._with_record(monkeypatch, fake_diamond, record_bytes=b"not the pinned snapshot\n")
+        root = tmp_path / "tcdb"
+        root.mkdir()
+        (root / "keep.txt").write_text("the user's")
+        with pytest.raises(RuntimeError) as caught:
+            tdb.build_database(root, fetch=served, threads=2)
+        message = str(caught.value)
+        assert isinstance(caught.value, tdb.PinMismatch)
+        assert "neither https://example.invalid/tcdb.fasta nor the Zenodo record" in message and "https://zenodo.invalid/tcdb.fasta" in message
+        assert "HTTP Error 404" in message and pinned_data_record.DOI in message
         assert sorted(p.name for p in root.iterdir()) == ["keep.txt"]
 
     def test_tables_in_another_order_or_a_page_with_other_families_are_the_pinned_snapshot(self, tmp_path, monkeypatch, fake_diamond):
