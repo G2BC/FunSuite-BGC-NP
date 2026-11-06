@@ -24,9 +24,10 @@ working (its manifest and sha256 are the pinned ones). Reports on disk name the 
 **Checked again on 2026-11-04 (T495 part 1, decision 78):** ExPASy still serves the release of 02-Sep-2026 (``Last-Modified:
 Wed, 02 Sep 2026 14:00:00 GMT`` on both files, ``Release of 02-Sep-2026`` in both headers, the ENZYME home page "Release of
 02-Sep-26 (6980 active entries)"), byte for byte the pinned files, so the pin did not move. The two files, unmodified, are
-prepared with their source, date and licence for a Zenodo record that the maintainers publish; setup will fall back to it once
-ExPASy serves a later release (card T673). A later release is a new pin *and* a new record version: the old record keeps the
-bytes of the old pin.
+kept with their source, date and licence in the Zenodo record of the pinned data (``10.5281/zenodo.23954803``,
+:mod:`~funsuite_bgc_np.pinned_data_record`): when ExPASy fails or serves a later release, setup reads the same file from the record
+and checks it against the same pin (card T673), and the manifest's ``downloaded`` says which source served each file. A later
+release is a new pin *and* a new record version: the old record keeps the bytes of the old pin.
 
 **Refreshing the pin** (a newer ENZYME; never on its own, because every EC a report records names the release that checked it):
 
@@ -38,8 +39,8 @@ bytes of the old pin.
    command) and ``tests/test_ec_nomenclature.py`` keeps the pins and the URL layout consistent.
 5. Re-running ``funsuite bgc-annotate`` normalises the ECs again, from the cache, against the new release (no tool runs: the
    normalisation is a function of the cached answer and the release).
-6. Add the two files to the Zenodo record of the pinned data as they were downloaded (``enzyme/``, ``DOWNLOAD_RECORD.tsv``, the
-   README section and ``SHA256SUMS``) and pin the record's URL beside the ExPASy one (T673).
+6. Add the two files, as they were downloaded, to a new version of the Zenodo record of the pinned data (with the README section and
+   ``SHA256SUMS``), and point :mod:`~funsuite_bgc_np.pinned_data_record` at that version (its ``RECORD_ID``, ``DOI`` and ``FILES``; T673).
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ from .ec_nomenclature import (
     Nomenclature,
     enzyme_root,
 )
+from . import pinned_data_record
 from .refhits_db import PinMismatch, PinnedFile, download
 from .reporting import PipelineReporter
 from .tool_assets import asset_root_hint
@@ -131,21 +133,31 @@ def _served_release(path: Path) -> str:
     return "of no stated release"
 
 
-def fetch_pinned(pin: PinnedFile, directory: Path, fetch: Callable[[str, Path], tuple[int, str]]) -> Path:
-    """The pinned file in ``directory``, downloaded and refused when its size or sha256 is not the pinned one. A mismatch of
-    ``enzyme.dat`` says which release ExPASy serves now (the files are replaced in place at each release) and where the
-    refresh procedure is."""
+def fetch_pinned(
+    pin: PinnedFile, directory: Path, fetch: Callable[[str, Path], tuple[int, str]], reporter: PipelineReporter | None = None
+) -> tuple[Path, dict[str, Any]]:
+    """The pinned file in ``directory``, downloaded and refused when its size or sha256 is not the pinned one. ExPASy first; when
+    it fails or serves other bytes, the file of the Zenodo record of the pinned data that has the pinned sha256 (T673), checked
+    against the same pin. A mismatch of ``enzyme.dat`` says which release ExPASy serves now (the files are replaced in place at
+    each release) and where the refresh procedure is. Returns the file and what was downloaded (its size and sha256, the source
+    and URL that served it)."""
     target = directory / pin.name
-    size, digest = fetch(pin.url, target)
-    if size != pin.size or digest != pin.sha256:
-        served = _served_release(target) if pin is ENTRIES else "not checked"
-        target.unlink(missing_ok=True)
-        raise PinMismatch(
-            f"{pin.url}: size {size} sha256 {digest}, pinned {pin.size} {pin.sha256}. ExPASy replaces ENZYME in place at each "
-            f"release: it serves release {served} now, this package pins {RELEASE_LABEL}. Refresh the pin as "
-            "funsuite_bgc_np/enzyme_db.py describes."
-        )
-    return target
+
+    def attempt(url: str) -> tuple[int, str]:
+        size, digest = fetch(url, target)
+        if size != pin.size or digest != pin.sha256:
+            served = _served_release(target) if pin is ENTRIES else "not checked"
+            target.unlink(missing_ok=True)
+            raise PinMismatch(
+                f"{url}: size {size} sha256 {digest}, pinned {pin.size} {pin.sha256}. ExPASy replaces ENZYME in place at each "
+                f"release: it serves release {served} now, this package pins {RELEASE_LABEL}. Refresh the pin as "
+                "funsuite_bgc_np/enzyme_db.py describes."
+            )
+        return size, digest
+
+    fallback = pinned_data_record.url_for_sha256(pin.sha256)
+    downloaded = pinned_data_record.fetch_with_fallback(pin.name, pin.url, "ftp.expasy.org", fallback, attempt, lambda m: _say(f"{TOOL}: {m}", reporter))
+    return target, downloaded
 
 
 def installation_problems(root: Path) -> list[str]:
@@ -174,9 +186,10 @@ def build_installation(
     started = time.monotonic()
     with tempfile.TemporaryDirectory(dir=root, prefix=".build-") as tmp:
         staging = Path(tmp)
+        downloaded = []
         for pin in FILES:
             _say(f"{TOOL}: ENZYME release {RELEASE_LABEL}: downloading {pin.name} ({max(1, pin.size // 1000)} kB)", reporter)
-            fetch_pinned(pin, staging, fetch)
+            downloaded.append(fetch_pinned(pin, staging, fetch, reporter)[1])
         entries_text = (staging / ENTRIES_FILE).read_text(encoding="utf-8")
         if LICENCE_STATEMENT not in entries_text[:4096]:
             raise EnzymeError(f"the header of {ENTRIES_FILE} no longer states the licence ({LICENCE_STATEMENT!r}); read it and decide before installing")
@@ -190,6 +203,8 @@ def build_installation(
             "release": RELEASE,
             "release_label": RELEASE_LABEL,
             "files": [source_record(pin) for pin in FILES],
+            # T673: which source served each file (ExPASy or the Zenodo record); never inside ``files``, which manifest_problems compares with the pins
+            "downloaded": downloaded,
             "licence": LICENCE,
             "citation": CITATION,
             "counts": {**nomenclature.counts(), "entries": len(nomenclature), "classes": nomenclature.class_count},
