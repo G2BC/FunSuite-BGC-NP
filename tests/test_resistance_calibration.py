@@ -253,6 +253,7 @@ class TestTheReleaseGate:
 
     def test_a_current_approval_opens_it_and_a_stale_one_is_refused(self, gate, records):
         approved = copy.deepcopy(gate)
+        del approved["error_rate"]["declined"]  # a new answer replaces the decline: both are never set
         approved["error_rate"]["approved"] = {
             "by": "the PI", "date": "2026-11-06", "record_sha256": cal.record_sha256(cal.M1), "statement_sha256": cal.error_statement_sha256(records[cal.M1]),
         }
