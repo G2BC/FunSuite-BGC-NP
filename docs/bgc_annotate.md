@@ -7219,7 +7219,9 @@ The evidence model collapses if the three share one class. A co-located single-c
   (35,792 rows, 95 species, 59.9 % negative confidence scores, Pezizomycotina 6.9 %) and ChroQueTas v1.0.1 are CC BY-NC-ND 4.0, which blocks vendoring in
   an AGPL distribution; MARDy and AFRbase are unverified as maintained, licensed, downloadable assets.
 - **D5 = A:** on a Step 0 single-sequence input the second allele is not in the input, so the two-allele test is **undefined, not negative**: R2 records
-  `not_assessable: single_sequence_input` and emits no candidate. Card **T698** plans the test against the host assembly when Step 0 found one.
+  `not_assessable: single_sequence_input` and emits no candidate. Card **T698** plans the test against the host assembly when Step 0 found one. **Narrowed by the
+  user on 2026-11-06 (T698):** an element whose BGC genes carry no marker copy is `assessed` (the test cannot fire whatever the host holds); only an element whose BGC genes
+  carry one stays `not_assessable` (§33.7).
 
 ### 33.3 What the foundation changed in the code
 
@@ -7262,8 +7264,8 @@ domain-of-unknown-function mode (FunARTS's 369 MB of models producing candidates
 
 ### 33.7 The `self_resistance` annotator: the two-allele duplicated-core-gene test (T692)
 
-`bgc_annotate/self_resistance.py`; default, no switch (`--annotators` / `tools.bgc_annotate` can leave it out); tools verified by the pre-flight **of a genome input**: `busco_lineages` (pyhmmer
-at HMMER 3.4's version, the manifest and the datasets of T691 and T701) and `taxdump` (the NCBI taxonomy that chooses the dataset); a Step 0 input verifies neither (§33.9). **No helper environment, adapter or Snakemake rule of its
+`bgc_annotate/self_resistance.py`; default, no switch (`--annotators` / `tools.bgc_annotate` can leave it out); tools verified by the pre-flight: `busco_lineages` (pyhmmer
+at HMMER 3.4's version, the manifest and the datasets of T691 and T701) and `taxdump` (the NCBI taxonomy that chooses the dataset), for a genome and, since T698's narrowing, a Step 0 input alike (§33.9). **No helper environment, adapter or Snakemake rule of its
 own** (T691 chose pyhmmer in the root environment, where the `bgc_annotate` rule runs): the card's `workflow/envs/self_resistance.yaml` and `workflow/scripts/adapters/self_resistance.py`
 are not made, and a test says so.
 
@@ -7308,10 +7310,19 @@ A fallback to the kingdom set `fungi_odb12.2` (`fallback_kingdom_set`, `fallback
 
 **A sample with no consolidated BGC** has no gene to test: nothing is read (not the dataset, the taxonomy or the GenBank, which such a sample may lack), the tool run is `done` with no row and the summary says `nothing_to_assess`.
 
-**A Step 0 single-sequence input is not assessable (T689 D5 = A).** When `metadata.input_from_step` of the consolidated report is `gene_prediction` the second allele is not in the input: nothing is searched
-(no dataset, taxonomy or proteome is read, and **the pre-flight does not verify the datasets or the taxonomy for such a run either**, §33.9), no row is written, the tool run is `not_requested` with the reason `not_assessable: single_sequence_input: the input is a single Gene Prediction (Step 0) sequence, so the
-second allele of a conserved gene is not in it: the two-allele test is undefined for it, not negative ...`, and the annotator summary says `status: not_assessable`. **Undefined is not negative**: no view may word it as
-"no self-resistance candidate". Card T698 plans the test against the host assembly.
+**A Step 0 single-sequence input (T689 D5 = A, narrowed by the user on 2026-11-06, card T698).** When `metadata.input_from_step` of the consolidated report is `gene_prediction` the
+element's own proteome is searched as a genome's is (the dataset of its lineage, the taxonomy, the GenBank; so **the pre-flight verifies the datasets and the taxonomy for such a run**, §33.9). The test needs
+a copy of a marker in a gene of a BGC before it looks for a second one, so the outcome depends on the element alone:
+
+- **No gene of a BGC carries a marker copy** (a complete or very large match): the test cannot fire whatever the host assembly holds. The element is **assessed**, as a genome with no such gene is: the
+  tool run is `done`, no row is written, the summary says `status: assessed` with `single_sequence_rule` and `single_sequence_note`, and T694's block is `assessed` with no candidate.
+- **A gene of a BGC carries one**: its second allele would be in the host assembly, which is not in the input, so the test is **undefined, not negative** (D5's reason). No candidate and no co-location is
+  written (a second copy elsewhere in the same element does not make a candidate: the element is not the assembly), the tool run is `not_requested` with the reason `not_assessable: single_sequence_input:
+  the input is a single Gene Prediction (Step 0) sequence and a gene of its BGCs carries a copy of a conserved single-copy BUSCO marker, whose second allele would be in the host assembly ...`, and the
+  summary says `status: not_assessable` with `marker_carriers` (each gene, its marker, length class and BGCs), the dataset and the search. **Undefined is not negative**: no view may word it as
+  "no self-resistance candidate". Card T698 holds the test against the host assembly for these elements.
+
+Measured on the Mac batch of the curated Starships (2026-11-06, with `fungi_odb12.2` for every element, not each element's own dataset): 3 of the 48 elements whose host Step 0 placed with a genome package carry a marker copy at all. With its own lineage's set an element can carry fewer or more (SSB000013.1 carries a `fungi_odb12.2` marker and no `dothideomycetes_odb12.2` one; SSB002305.1 carries a `sordariomycetes_odb12.2` one).
 
 **Decided exclusions (T692 items 7 and 8, T689 evidence 5).** No horizontal-gene-transfer or phylogenetic-incongruence criterion (FunARTS does not implement one; in Pezizomycotina, and especially in Starship-bearing
 genomes, incongruence indicates mobility rather than resistance; it would add RAxML, MAFFT, trimAl, ASTRAL and RANGER-DTL to the dependency surface for a signal with no fungal validation) and no
@@ -7341,10 +7352,10 @@ candidate's second allele on the same chromosome (65 kb to 1.3 Mb from the BGC).
 **Constants** (`TOOL_DEFAULTS["self_resistance"]`, a `FIXED_SECTIONS` entry: no flag, no config key; measured and kept by T696, §33.12): `rule_version` `"1"`, `min_outside_copies` 1, `count_fragmented_matches` False. The score
 cutoff and the length rule are BUSCO's own, from the dataset.
 
-**Tests** (`tests/test_annotation_self_resistance.py`, 41 tests since T701 added the Step 0 pre-flight class and the kingdom fallback, about 2 s, with `tests/self_resistance_testkit.py`: a twenty-marker synthetic dataset whose profiles are real HMMER3 profiles pyhmmer builds, 90-residue
+**Tests** (`tests/test_annotation_self_resistance.py`, 40 tests since T698 replaced T701's Step 0 pre-flight class, about 2 s, with `tests/self_resistance_testkit.py`: a twenty-marker synthetic dataset whose profiles are real HMMER3 profiles pyhmmer builds, 90-residue
 proteins, a fake taxonomy): BUSCO's length rule and assignment, the decision, the boundary context, the proteome rules, the search at and below the cutoff, the card's acceptance (one marker twice gives one E3 row with both
-copies, the counts and the boundary distance and the gene's role is unchanged; the second copy removed gives an E4 co-location; a Step 0 input gives neither and the tool run says `not_assessable: single_sequence_input`),
-the lineage choice and its fallbacks (a phylum match, the kingdom set for a fungus outside the installed clades, an unresolved taxon), the cache and the re-read, and (T701) a Step 0 run that verifies and opens no BUSCO dataset on the CLI, the web job and the Snakemake gate.
+copies, the counts and the boundary distance and the gene's role is unchanged; the second copy removed gives an E4 co-location; a Step 0 element whose BGC genes carry a marker copy gives neither and the tool run says `not_assessable: single_sequence_input`, and one whose BGC genes carry none is assessed with no row (T698)),
+the lineage choice and its fallbacks (a phylum match, the kingdom set for a fungus outside the installed clades, an unresolved taxon), the cache and the re-read, and (T698) a Step 0 run that verifies the BUSCO datasets and the taxonomy as a genome's does on the CLI, the web job and the Snakemake gate.
 
 ### 33.8 The curated target panel: interpretation, not detection (T693)
 
@@ -7403,9 +7414,9 @@ python src/funsuite_bgc_np/resources/resistance/build_self_resistance_targets.py
 
 **Tests** (`tests/test_annotation_self_resistance_targets.py`, offline, 30 tests, about 2 s with the synthetic BUSCO dataset of `tests/self_resistance_testkit.py`): the panel's shape (a DOI, a PubMed id and an evidence type on every case; refusals of each broken edit), the CYP51 cases as references of the housekeeping table (and the refusals of a role, an accession or a PubMed id that does not hold), the agreement with the pack's bibliography, the check record (its sha256 is the panel's, every term found, every InterPro accession, EC number and housekeeping entry), the script's logic against stubbed answers, the matching, the wording, the card's acceptance (a two-allele candidate whose protein matches CYP51 gains `target_family: CYP51/ERG11` with the restricticin and lanomycin references and the same E3 row; a panel match without a second allele produces nothing; no gene's role, level, class, flags, conflicts or summary changes), `no_match` against `not_read`, and the cache.
 
-### 33.9 The BUSCO datasets: eight, lean, and none for a Step 0 run (T701, decision 80)
+### 33.9 The BUSCO datasets: eight and lean (T701, decision 80)
 
-The user's decision 80 of 2026-11-05 ("follow recommendation + basidiomycota + ascomycota + agaricales") changed T691's asset and T692's pre-flight in three ways.
+The user's decision 80 of 2026-11-05 ("follow recommendation + basidiomycota + ascomycota + agaricales") changed T691's asset and T692's pre-flight in three ways; the third (no BUSCO check for a Step 0 run) was undone by T698 on 2026-11-06.
 
 **Eight datasets** (`resources/busco/lineages.yaml`, BUSCO odb12.2, the dated version 2026-05-13 of each; the marker count is `dataset.cfg`'s `number_of_BUSCOs`, equal to the number of profiles; archives measured by HEAD request on 2026-11-05 and checked by download):
 
@@ -7446,12 +7457,11 @@ setup downloads **the three new archives only, `fungi_odb12.2`, `basidiomycota_o
 reads at its pinned sha256`) and rewrites `manifest.json`. A dataset whose kept files differ from the pin (a pin that moved, a damaged file) is installed again, lean. The disk is then 8.85 + 1.28 GB; to take back the 4.65 GB of
 members nothing reads, remove a whole dataset's directory and rerun setup (it downloads that archive again).
 
-**No BUSCO check for a Step 0 run.** `Annotator.required_tools_for(input_from_step)` (default: `required_tools`) is asked by `annotator_tools(names, input_from_step)`, which `required_tools_for_step("bgc_annotate",
-..., input_from_step=)` calls; `SelfResistance.required_tools_for("gene_prediction")` is `()`, because `describe()` records `not_assessable: single_sequence_input` before it opens a dataset or the taxonomy. The three paths
-ask the one function: `funsuite bgc-annotate` with the consolidated report's `metadata.input_from_step` (`AnnotationScope.input_from_step`), a web job with whether it runs Gene Prediction, and the Snakemake `onstart` gate with
-`gene_prediction.enabled`, which decides the input kind of the whole run (Snakemake cannot read a report that does not exist yet). Each says what it left out (`busco_lineages: not verified, the input is a Gene Prediction
-(Step 0) single sequence ...`, in the terminal and in the job log); `taxdump` stays when another annotator needs it (`reference_homology`). A genome input still verifies both. The curated-Starship batch therefore
-needs no BUSCO dataset (`docs/linux_host.md`); a plain `funsuite setup` installs them all the same, and a plain `funsuite setup --check-only` still audits them.
+**A Step 0 run verifies the BUSCO datasets too (T698, 2026-11-06; T701 had exempted it).** `Annotator.required_tools_for(input_from_step)` (default: `required_tools`) is still asked by
+`annotator_tools(names, input_from_step)`, which `required_tools_for_step("bgc_annotate", ..., input_from_step=)` calls on the three paths (`funsuite bgc-annotate` with the consolidated report's
+`metadata.input_from_step`, a web job with whether it runs Gene Prediction, the Snakemake `onstart` gate with `gene_prediction.enabled`), but no annotator leaves a tool out for a Step 0 input any more:
+`self_resistance` searches the element's proteome to tell an element with no marker copy (assessed) from one with a copy (not assessable), so it reads the dataset and the taxonomy. The curated-Starship
+batch therefore needs the BUSCO datasets installed; a plain `funsuite setup` installs them, and a host that skipped them gets the pre-flight's message naming `funsuite setup --tools busco_lineages`.
 
 ### 33.10 The resistance-candidate blocks, the contract and the exports (T694, policy P6, policies 1.37.0, board decisions 79 and 80)
 
@@ -7467,7 +7477,7 @@ T692 writes the rows of the resistance track and T693 interprets a candidate; T6
 |---|---|---|
 | `assessed`, with candidates | the annotator finished and these genes pass the two-allele test | `candidates[]`: the gene, the BUSCO model, the copy counts (`copies_total`, `copies_in_bgc`, `copies_outside_bgc`, the outside copies' locus tags), the distance in bp to the nearer boundary of THIS BGC and which boundary, how many genes lie between, whether the gene is in the core extent, the level (E3), `target_panel_status` and `predicted_target` |
 | `assessed`, none | the annotator finished and no gene passes | `candidates: []`, `colocated_gene_count` counts the conserved single-copy genes with no second allele |
-| `not_assessable` | the test is **undefined** for the input (T689 D5 = A: a Gene Prediction single sequence holds no second allele; card T698 plans the test against the host assembly) | `not_assessable_reason` (`single_sequence_input`) and `reason` (the annotator's own sentence), no candidate: **undefined is not negative** |
+| `not_assessable` | the test is **undefined** for the input (T689 D5 = A, narrowed by T698: a Gene Prediction single sequence whose BGC genes carry a marker copy, whose second allele would be in the host assembly; card T698 holds the test against it) | `not_assessable_reason` (`single_sequence_input`) and `reason` (the annotator's own sentence), no candidate: **undefined is not negative** |
 | `null` | not recorded: a report written before the card, or `self_resistance` did not run or failed | the BGC page's annotator states (T432) say which |
 
 The state is read from the annotator's tool run (`resistance_block.run_state`): `done` is `assessed`, a `not_requested` run whose reason begins `not_assessable: <code>: <sentence>` is `not_assessable` (T692 writes exactly that), any other run is not recorded.

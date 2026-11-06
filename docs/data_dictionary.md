@@ -1849,7 +1849,7 @@ The gene's **resistance-track record** (policy P6, policies 1.37.0, board decisi
 (R1 `bacterial_amr_model_hit`, E5; R2 `self_resistance_candidate`, E3; `bgc_colocation`, E4) are in `never_informs_level`, are capped, and are named by no class of the class map, so **none can raise a level, name a class or give
 `resistance_immunity`**, which needs a confirmed E1 reference whose own role is resistance; the loader of the policies refuses a policies file or class map under which one could, and `tests/test_resistance_block.py` proves it on
 the rows at their strongest hint. The block copies T692's row qualifiers and T693's panel reading (`bgc_annotate/resistance_block.py`); it decides nothing. Every field is nullable; the block is `null` in a report written before the card and
-for a gene with nothing to record. A block exists for (a) a gene with an R2 row, (b) a gene of a BGC when the two-allele test is **not assessable** for the input (a Gene Prediction single sequence holds no second allele, T689 D5:
+for a gene with nothing to record. A block exists for (a) a gene with an R2 row, (b) a gene of a BGC when the two-allele test is **not assessable** for the input (a Gene Prediction single sequence whose BGC genes carry a marker copy: its second allele would be in the host assembly, T689 D5 as narrowed by T698:
 undefined is not negative) and (c) a gene with a bacterial AMR profile (R1). An assessed gene with none of these has no block: the BGC's block (§8.E23) says the test ran.
 
 | Field | Type | Required | Description |
@@ -2249,7 +2249,7 @@ with the curated panel's reading (T693, §33.8). **A statement about the cluster
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `status` | `string` | Yes | `assessed` (the annotator finished; an empty `candidates` is "assessed, none") or `not_assessable` (the test is **undefined** for the input, T689 D5: a Gene Prediction single-sequence input holds no second allele; undefined is not negative; card T698 plans the test against the host assembly). |
+| `status` | `string` | Yes | `assessed` (the annotator finished; an empty `candidates` is "assessed, none") or `not_assessable` (the test is **undefined** for the input, T689 D5: a Gene Prediction single-sequence input whose BGC genes carry a marker copy holds no second allele; undefined is not negative; card T698 plans the test against the host assembly). |
 | `not_assessable_reason` | `string \| null` | No | The annotator's code (`single_sequence_input`); with `not_assessable` only. |
 | `reason` | `string \| null` | No | The annotator's own sentence for it, copied from its tool run; with `not_assessable` only. |
 | `candidate_count` | `integer` | Yes | `len(candidates)`. |
@@ -2405,7 +2405,7 @@ The machine-readable vocabulary of spec §4 and §5 (`src/funsuite_bgc_np/annota
 | `virulence_families` | T680 | yes (host-gated for its plant-track part; §8.J4) | evidence rows |
 | `effector_predict` | T682 | yes (built by T682; host-gated to `host_context` `plant` or `both`: under any other it records itself `not_requested` with the reason and writes no row, §8.J7) | evidence rows |
 | `funvfpred` | T683 | yes (built by T683; host-gated to `host_context` `animal` or `both`: under any other it records itself `not_requested` with the reason and writes no row, §8.J8) | evidence rows |
-| `self_resistance` | T692 | yes (built by T692; not assessable on a Step 0 single-sequence input) | evidence rows |
+| `self_resistance` | T692 | yes (built by T692; on a Step 0 single-sequence input assessed when no BGC gene carries a marker copy, else not assessable: T698) | evidence rows |
 | `annotation_reconcile` | T279 | yes | the summaries (no evidence row) |
 
 **Feature types** (spec §4.1): the scope of the rows (`gene`, `BGC`), and for each card allowed to emit the type, the annotator it builds and the evidence class of its rows. Where one row of the spec names two types, every column applies to both, so `promoter_motif_hit` and `tf_motif` are BGC scope (T289 may change it as a contract change).
@@ -2654,8 +2654,9 @@ lists each of those genes.
 
 The annotator's summary (`metadata.annotator_summaries.self_resistance`) has `status` (`assessed`, `nothing_to_assess` or `not_assessable`), `rule`, `lineage` (the choice, its reason and the sample's taxon), `dataset`,
 `proteome` (the proteins searched, the CDS seen, the sequences, what was left out by reason and the source file), `search` (pyhmmer's and HMMER's versions, profiles and proteins searched, hits at the cutoff, CPUs, wall
-time and peak memory) and `counts` (candidate and co-location genes and markers, BGCs with a candidate) with `candidates_by_bgc`. A Step 0 single-sequence input records `status: not_assessable`, `not_assessable:
-single_sequence_input` and its reason, and the tool run is `not_requested` with `not_assessable: single_sequence_input: ...` as its reason: the test is undefined, not negative.
+time and peak memory) and `counts` (candidate and co-location genes and markers, BGCs with a candidate) with `candidates_by_bgc`. A Step 0 single-sequence input (T698's narrowing of T689 D5) is searched like a genome: when no gene of a BGC carries a marker copy it records `status: assessed` with `single_sequence_rule` and
+`single_sequence_note` and no row; when one does it records `status: not_assessable`, `not_assessable: single_sequence_input`, the reason, `marker_carriers` (`locus_tag`, `busco_marker`, `length_class`,
+`bgc_ids` of each gene), `lineage`, `dataset`, `proteome` and `search`, and the tool run is `not_requested` with `not_assessable: single_sequence_input: ...` as its reason: the test is undefined, not negative.
 
 ### J5a. The curated target panel and the qualifiers it adds to a `self_resistance_candidate` row (T693)
 

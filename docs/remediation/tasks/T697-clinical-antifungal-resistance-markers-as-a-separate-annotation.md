@@ -1,6 +1,6 @@
 # T697 · Clinical antifungal-resistance markers as a separate annotation, apart from BGC self-resistance
 
-**Status:** todo (planning card from decision 79, T689 D4; opens on the user's go)
+**Status:** parked (2026-11-06, the user: option (c) of question 1, the track is not built now; reopens on the user's go)
 
 **Feature:** BGC Annotate (Step 2) or a later step · a separate annotation track, never the resistance submodule (T689–T696)
 
@@ -53,7 +53,27 @@ To be named when the questions are answered.
 
 ## Decided
 
-(empty until the user decides)
+2026-11-06, the user ("follow recommendations"): **question 1, option (c): the track is not built now.** Questions 2 and 3 stay open until the card reopens. Option (a), asking the
+FungAMR authors for a licence grant, stays open to the user and costs nothing; it is the user's to send (the only address FungAMR's README gives, `fungamr.db@gmail.com`, is for submitting
+new mutations, not for licensing).
+
+Why, from what was read on 2026-11-06 (below): the screening tool to wrap cannot see the main *A. fumigatus* azole marker, the track gives nothing for the curated-Starship batch (*cyp51A*
+and *FKS1* are not cargo genes), and both the tool and its formatted database are CC BY-NC-ND 4.0.
+
+## Read on 2026-11-06 (for the card's reopening)
+
+From the README and `LICENSE` of `nmquijada/ChroQueTas` and the README and `LICENSE.txt` of `Landrylab/FungAMR`:
+
+- **ChroQueTas** (the authors' screening tool; wrapping it, never re-implementing an allele call, is the project's rule) takes a genome FASTA (`-g`, GenBank also accepted) or a proteome
+  (`-p`), with `-s` the species, and runs miniprot (0.14-r265), BLASTP (2.14.1+) and MAFFT (7.525). Installed from the author's conda channel (`conda install -c nmquijada chroquetas=1.0`),
+  not from Bioconda; the README is for release v1.0.1 (8 May 2026), its instructions for v1.0.0.
+- **It detects amino-acid changes only.** Its Limitations section lists gene duplication or loss, disruption, translocation and aneuploidy as "not considered YET", and promoter events are not
+  mentioned: **TR34/TR46 in the *cyp51A* promoter would not be reported**, so question 3's promoter need is not met by the tool.
+- It screens **8,285 of FungAMR's 35,792 mutations in 57 of its 95 species**; the README lists no species (`ChroQueTas.sh --list_species`), so *A. fumigatus* support is not confirmed.
+- Licences: ChroQueTas and FungAMR are both **CC BY-NC-ND 4.0** (the `LICENSE` files' first line, "Attribution-NonCommercial-NoDerivatives 4.0 International"); ChroQueTas ships its own
+  formatted FungAMR copy (`FungAMR_db/db-v20250811.tgz`) under the same terms. Neither page says anything more about local processing or redistribution.
+- Option (b) would rest on the same footing as ANNEVO, KOfam and ConTP (a non-commercial notice at `funsuite setup`, nothing in the repository): CC BY-NC-ND 4.0 lets a user produce adapted
+  material for non-commercial use as long as it is not shared, the reading BUSCO's lean install relied on (T701). This is a reading of the licence text, not legal advice.
 
 ## Outcome
 
