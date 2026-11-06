@@ -3958,6 +3958,15 @@ class CuratedStructure(BaseModel):
     svg_method: MethodLabel | None = None  # ``upstream:pikachu-chem@<version>``: who drew it; ``None`` with ``svg``
     svg_error: str | None = None  # why no drawing was made (a wildcard atom, T113; a SMILES PIKAChU cannot parse or draw; PIKAChU not importable); ``None`` when drawn
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_embedded_drawing(cls, data: Any) -> Any:
+        """``svg_content`` is not in the report: the server's merge embeds the text of the ``svg`` file into the merged dataset (T618, ``_embed_curated_svgs``), and a merged dataset
+        read back (``funsuite export``) is validated with this model (T721). It is dropped here, so every other unknown key is still refused."""
+        if isinstance(data, dict) and "svg_content" in data:
+            data = {key: value for key, value in data.items() if key != "svg_content"}
+        return data
+
 
 class StructureOfRecord(BaseModel):
     """The structure of record of one BGC and why (T602): ``basis`` is one of :data:`STRUCTURE_OF_RECORD_BASES`, ``reason`` the sentence that says why (never empty: a basis other than
