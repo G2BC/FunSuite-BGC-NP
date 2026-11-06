@@ -1,6 +1,6 @@
 # T715 · FunVFPred: the forest's provenance, the training set for T688's overlap, and the licence review
 
-**Status:** done (t715-funvfpred-retrained-forest; items 1 and 2 built and checked live on macOS arm64 and in a linux/amd64 container; item 3 measured, not optimised; the licence query to the authors is drafted in `docs/third_party_licenses.md` 7.7 and NOT sent; unverified: the real EBC host and a web job end to end)
+**Status:** done (t715-funvfpred-retrained-forest; the per-host record decided by the user on 2026-11-05, decision 82; items 1 and 2 built and checked live on macOS arm64 and in a linux/amd64 container; item 3 measured, not optimised; the licence query to the authors is drafted in `docs/third_party_licenses.md` 7.7 and NOT sent; unverified: the real EBC host and a web job end to end)
 
 **Feature:** BGC Annotate (Step 2) · virulence submodule · annotator `funvfpred` (T683)
 
@@ -28,6 +28,8 @@ The user, 2026-11-05 (board decision 81), on item 1: **A and B, with B as the de
 the repository's own MIT-licensed feature matrix with its own script; **a run uses the retrained forest**, so the default model is
 licence-clean, while the authors' file stays installed and setup records whether the two agree on the held-out proteins. Option C (ask the
 authors for a licence statement) is put to them as well and changes nothing meanwhile.
+
+The user, 2026-11-05 (board decision 82), on the question the outcome left open (the retrained forest's bytes differ between arm64 and x86_64 in 2 of its 100 trees): **record per host.** The forest's sha256 stays recorded in each host's manifest and on every row, with its agreement against the authors' file; setup pins no hash and does not fail on a new platform. No code change: this is what the card built; `docs/bgc_annotate.md` §32.15 item 1 (*Reproducibility*) says so.
 
 ## Not in this card
 

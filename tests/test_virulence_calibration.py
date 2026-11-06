@@ -427,7 +427,7 @@ class TestTheRecords:
         assert sorted(found) == ["1", "1b", "2"], "a record of measurement 3, 4 or 5 appeared: record it in policies.P19.release_gate.measurements and update this test"
         for m, entry in found.items():
             record = cal.load_record(m)
-            assert record["measured_on"] == entry["date"] == "2026-11-05" and record["script"] == "tests/benchmark/virulence_calibration.py"
+            assert record["measured_on"] == entry["date"] == {"1": "2026-11-05", "1b": "2026-11-06", "2": "2026-11-05"}[m] and record["script"] == "tests/benchmark/virulence_calibration.py"
             assert entry["source"] == f"resources/virulence/{cal.RECORD_FILES[m]}" and re.fullmatch(r"[0-9a-f]{64}", entry["record_sha256"])
         assert cal.load_record(cal.M3) is None and cal.record_sha256(cal.M5) is None
 
@@ -815,7 +815,8 @@ class TestMeasurementOneBRecordAndJudgementCalls:
     def test_the_judgement_calls_are_data_with_their_reasons_and_the_module_reads_them(self):
         calls = cal.judgement_calls()
         assert (cal.E2_TARGET, cal.E3_TARGET, cal.CLASSIFIER_E3_TARGET) == (0.85, 0.75, 0.75) == (calls["targets"]["e2"], calls["targets"]["e3"], calls["targets"]["e3"])
-        assert cal.REALISTIC_RATE == calls["realistic_evaluation"]["positive_rate"] == 0.05 and cal.realistic_decides() == ("animal",)
+        assert cal.REALISTIC_RATE == calls["realistic_evaluation"]["positive_rate"] == 0.05 and cal.realistic_decides() == ("animal", "plant")
+        assert calls["realistic_evaluation"]["decides_set_by"]["by"] == "the user" and calls["realistic_evaluation"]["decides_set_by"]["date"] == "2026-11-05"  # T719 option B, board decision 82
         assert cal.PRIOR_TERM_TRACKS == tuple(calls["prior_term"]["tracks"]) == ("plant", "animal")
         assert all(calls[k]["reason"] for k in cal.JUDGEMENT_CALLS) and calls["decided"]["pi_may_overturn"] is True and "orchestrator" in calls["decided"]["by"] and "not a user or PI decision" in calls["decided"]["by"]
         with pytest.raises(AttributeError):
@@ -852,13 +853,21 @@ class TestMeasurementOneBRecordAndJudgementCalls:
         assert negatives["candidates"] - negatives["removed_as_phibase_copies"] == negatives["negatives"] == 13402
         assert record["gold"]["tracks"]["plant"]["positives"] == 2415 and record["gold"]["tracks"]["animal"]["positives"] == 470
 
-    def test_at_the_stated_rate_no_stratum_of_either_track_clears_the_bar_so_the_floors_are_unchanged(self):
-        """What 1b found: against realistic negatives at 0.05 no floor reaches a lower bound of 0.75 on either track, so it earns the animal track nothing and the defaults are measurement 1's."""
+    def test_at_the_stated_rate_no_stratum_of_either_track_clears_the_bar_and_1b_decides_both_tracks(self):
+        """What 1b found: against realistic negatives at 0.05 no floor reaches a lower bound of 0.75 on either track. The user decided on 2026-11-05 (T719 option B) that 1b decides the plant track as well, so the
+        plant homologue floors are gone from the defaults (E4 and a candidate) and only the near-identical floors, which 1b cannot evaluate and measurement 1 chose, are left."""
         record = cal.load_record(cal.M1B)
         table = cal.realistic_floors_table(record)
         assert all(levels[lv] is None for by_class in table.values() for by_rel in by_class.values() for levels in by_rel.values() for lv in ("e2", "e3"))
-        assert cal.adopted_floors_table(record1(), record) == cal.floors_table_from_record(record1()) == TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]
-        # measurement 1's plant floors do not clear it either: that is the finding the decision card T719 carries, and the floors that would clear both sets are the near-identical ones
+        adopted, first = cal.adopted_floors_table(record1(), record), cal.floors_table_from_record(record1())
+        assert adopted == TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"] != first
+        assert adopted["animal"] == first["animal"], "the animal track had no floor before and has none now"
+        for klass in ("strong", "weak"):
+            assert all(adopted["plant"][klass][r] == {"e2": None, "e3": None} for r in cal.REALISTIC_RELATIONS), "a plant homologue is E4 and a candidate"
+            assert adopted["plant"][klass]["near_identical"] == first["plant"][klass]["near_identical"]
+        assert adopted["plant"]["negative"] == first["plant"]["negative"]
+        assert adopted["plant"]["strong"]["near_identical"] == {"e2": {"identity": 0.95, "coverage": 0.5, "bitscore": 0.0}, "e3": {"identity": 0.95, "coverage": 0.5, "bitscore": 0.0}}
+        # measurement 1's plant floors do not clear it either (T719, decided): the floors that clear both sets are the near-identical ones
         both = record["if_both_must_clear"]
         assert [(k, r) for k in ("strong", "weak") for r in cal.REALISTIC_RELATIONS if both["plant"][k][r]["e3"] is not None] == []
         assert both["plant"]["strong"]["near_identical"]["e3"] is not None and both["animal"]["weak"]["other_genus"] == {"e2": None, "e3": None}

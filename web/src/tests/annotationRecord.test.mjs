@@ -1954,6 +1954,25 @@ const RESISTANCE = [
     assert.strictEqual(view.candidates[1].distanceWords, '5,600 bp from the nearer boundary (end); 2 genes between');
     assert.deepStrictEqual(view.titleLines, [m.RESISTANCE_CLARIFICATION], 'the heading\'s tooltip is the clarification, and nothing about an empty result');
   }],
+  ['a candidate gene outside the core extent reads as such and stays a candidate at E3; the gene block carries the position too (T718 item 3, DERIVED from the real candidate: no real tree records a core)', (m) => {
+    const rawGene = (bgc, tag) => bgc.genes.find((g) => g.locus_tag === tag);
+    for (const [core, words] of [[true, 'Inside the core extent'], [false, 'Outside the core extent'], [null, null]]) {
+      const bgc = clone(resBgc(R_REAL, R_CANDIDATES));
+      bgc.annotation.resistance_candidates.candidates[0].in_core_extent = core;
+      rawGene(bgc, R_CAND_A).annotation.self_resistance.in_core_extent = core;
+      const cluster = resSummary(m, bgc).resistanceBlock.candidates[0];
+      assert.deepStrictEqual([cluster.inCoreExtent, cluster.coreWords, cluster.level], [core, words, 'E3'], 'the cluster candidate: the position as recorded, the level unchanged');
+      const gene = resOf(m, bgc, R_CAND_A);
+      assert.strictEqual(gene.coreWords, words, 'the drawer reads the same words');
+      assert.strictEqual(gene.candidate, true, 'a gene outside the core is a candidate, never a weaker one');
+    }
+    // with no cluster candidate the gene block alone gives the words, and a block that records none (a report written before T718) says nothing
+    const alone = resPatched(resBgc(R_REAL, R_CANDIDATES), null);
+    rawGene(alone, R_CAND_A).annotation.self_resistance.in_core_extent = false;
+    assert.strictEqual(resOf(m, alone, R_CAND_A).coreWords, 'Outside the core extent');
+    delete rawGene(alone, R_CAND_A).annotation.self_resistance.in_core_extent;
+    assert.strictEqual(resOf(m, alone, R_CAND_A).coreWords, null);
+  }],
   ['a cluster assessed with no candidate has no candidate to draw: its tooltip says so, and a cluster with none and no co-location reads the same', (m) => {
     for (const [id, colocated] of [[R_COLOCATED, 15], [R_NONE, 0]]) {
       const view = resSummary(m, resBgc(R_REAL, id)).resistanceBlock;

@@ -363,6 +363,8 @@ export interface SelfResistanceAnnotation {
   copies_total: number | null;
   copies_outside_bgc: number | null;
   nearest_boundary_distance: number | null;
+  /** Whether the gene is in the BGC's core extent (lifted from the row's contexts, T718); `null`: the report records no core. */
+  in_core_extent: boolean | null;
   target_family: string | null;
   target_panel_status: TargetPanelStatus | null;
   not_assessable_reason: string | null;

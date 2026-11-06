@@ -222,6 +222,7 @@ export const ResistanceDetail: React.FC<{ view: GeneSelfResistanceView }> = ({ v
       )}
       {view.copiesWords !== null && <Line label="Copies" testId="resistance-detail-copies">{view.copiesWords}</Line>}
       {view.distanceWords !== null && <Line label="Position" testId="resistance-detail-distance">{view.distanceWords}</Line>}
+      {view.coreWords !== null && <Line label="Core extent" testId="resistance-detail-core">{view.coreWords}</Line>}
       {candidate?.target?.families.map((family) => <TargetFamily key={family.family} family={family} claim={candidate.target?.claim ?? ''} />)}
       {view.summary !== '' && (
         // the producer's own sentence: what the block says and that it sets no role, level or class

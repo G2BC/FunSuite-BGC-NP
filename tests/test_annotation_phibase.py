@@ -321,11 +321,11 @@ class TestTheRule:
         rules = PhibaseRules.from_defaults()
         assert rules.measurement["id"] == "1" and rules.measurement["measured_on"] == "2026-11-05"
         assert "measured by T688" in rules.record()["status"]
-        # plant track, a strong phenotype in the genome's genus: E3 from identity 0.30 (the search's own coverage floor), E2 never
-        e2, e3 = rules.floors_for("plant", "strong", "same_genus")
-        assert e2 is None and e3 == {"identity": 0.30, "coverage": 0.50, "bitscore": 0.0}
-        # a copy of the query in another record: E2 for a strong phenotype
+        # plant track, a homologue (T719 option B, the user's answer of 2026-11-05: measurement 1b decides the plant track too): no level is reliable, so every homologue is E4 and a candidate
+        assert all(rules.floors_for("plant", klass, relation) == (None, None) for klass in ("strong", "weak") for relation in ("same_genus", "other_genus", "outside_pezizomycotina"))
+        # a copy of the query in another record (1b cannot evaluate it, measurement 1 chose it): E2 and E3 for a strong phenotype at 0.95, E3 alone for a weak one
         assert rules.floors_for("plant", "strong", "near_identical")[0]["identity"] == 0.95
+        assert rules.floors_for("plant", "weak", "near_identical") == (None, {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0})
         # the animal track and every tested negative have no floor: the measurement found none that is reliable
         assert all(rules.floors_for("animal", klass, relation) == (None, None) for klass in ("strong", "weak", "negative") for relation in cal.RELATIONS)
         assert all(rules.floors_for("plant", "negative", relation) == (None, None) for relation in cal.RELATIONS)
@@ -356,23 +356,22 @@ class TestTheRule:
     @pytest.mark.parametrize(
         ("track", "phenotype", "same_genus", "group", "identity", "coverage", "bits", "expected"),
         [
-            # plant track, the measured floors (T688 measurement 1)
+            # plant track (T688 measurement 1 for the near-identical hits; T716's 1b decides the rest, T719 option B: every homologue is E4)
             ("plant", LOP, True, "Pezizomycotina", 0.97, 0.95, 400.0, "E2"),  # a copy of the query in another record: E2 for a strong phenotype
             ("plant", EFF, True, "Pezizomycotina", 0.95, 0.50, 0.0, "E2"),  # the floors are inclusive
-            ("plant", LOP, True, "Pezizomycotina", 0.94, 0.95, 400.0, "E3"),  # under the near-identical identity: the genus floors (E3 from 0.30, E2 never)
-            ("plant", LOP, True, "Pezizomycotina", 0.30, 0.50, 0.0, "E3"),
-            ("plant", LOP, True, "Pezizomycotina", 0.29, 0.99, 900.0, "E4"),  # under the E3 identity floor
-            ("plant", LOP, True, "Pezizomycotina", 0.92, 0.49, 900.0, "E4"),  # under the coverage floor
+            ("plant", LOP, True, "Pezizomycotina", 0.94, 0.95, 400.0, "E4"),  # under the near-identical identity: a homologue, E4 whatever its genus
+            ("plant", LOP, True, "Pezizomycotina", 0.30, 0.50, 0.0, "E4"),  # measurement 1 alone would have said E3 from 0.30
+            ("plant", LOP, True, "Pezizomycotina", 0.29, 0.99, 900.0, "E4"),
+            ("plant", LOP, True, "Pezizomycotina", 0.92, 0.49, 900.0, "E4"),
             ("plant", LOP, False, "Pezizomycotina", 0.99, 0.99, 900.0, "E2"),  # a copy is a copy whatever the genus verdict
-            ("plant", LOP, False, "Pezizomycotina", 0.50, 0.99, 900.0, "E3"),  # another genus: E3 from 0.30
-            ("plant", LOP, None, "Pezizomycotina", 0.50, 0.99, 900.0, "E3"),  # an unassessed genus is read as another genus
-            ("plant", LOP, False, "Bacteria", 0.64, 0.99, 900.0, "E3"),  # outside Pezizomycotina: E2 needs 0.65
-            ("plant", LOP, False, "Bacteria", 0.65, 0.99, 900.0, "E2"),
-            ("plant", RED, True, "Pezizomycotina", 0.54, 0.99, 900.0, "E4"),  # a weak phenotype in the genome's genus needs 0.55
-            ("plant", RED, True, "Pezizomycotina", 0.55, 0.99, 900.0, "E3"),
-            ("plant", RED, False, "Pezizomycotina", 0.35, 0.60, 50.0, "E3"),  # another genus needs 0.35
-            ("plant", RED, False, "Pezizomycotina", 0.34, 0.60, 50.0, "E4"),
-            ("plant", RED, True, "Pezizomycotina", 0.99, 0.99, 900.0, "E3"),  # a weak phenotype is E3 at most in the genus, even for a copy: E2 has no floor there
+            ("plant", LOP, False, "Pezizomycotina", 0.50, 0.99, 900.0, "E4"),  # another genus: no floor
+            ("plant", LOP, None, "Pezizomycotina", 0.50, 0.99, 900.0, "E4"),  # an unassessed genus is read as another genus
+            ("plant", LOP, False, "Bacteria", 0.64, 0.99, 900.0, "E4"),  # outside Pezizomycotina: no floor
+            ("plant", LOP, False, "Bacteria", 0.65, 0.99, 900.0, "E4"),
+            ("plant", RED, True, "Pezizomycotina", 0.55, 0.99, 900.0, "E4"),
+            ("plant", RED, False, "Pezizomycotina", 0.35, 0.60, 50.0, "E4"),
+            ("plant", RED, True, "Pezizomycotina", 0.99, 0.99, 900.0, "E3"),  # a weak phenotype is E3 at most, and only for a copy: E2 has no floor there
+            ("plant", RED, True, "Pezizomycotina", 0.94, 0.99, 900.0, "E4"),
             ("plant", NEG, True, "Pezizomycotina", 0.99, 0.99, 900.0, "E4"),  # a tested negative: the measurement found no reliable floor
             ("plant", LETHAL, True, "Pezizomycotina", 0.99, 0.99, 900.0, "E4"),  # not a virulence phenotype
             ("plant", None, True, "Pezizomycotina", 0.99, 0.99, 900.0, "E4"),
@@ -439,11 +438,11 @@ class TestTheRows:
         # SYN_001 hits P00001 (same genus) and P00002 (another order): one row per phenotype claim of each hit
         assert _claims(sample, "SYN_001") == sorted(
             [
-                ("plant", "loss_of_pathogenicity", "same_genus", "E3"),  # T688: no E2 below 0.95 identity (the measurement found no reliable floor)
-                ("plant", "reduced_virulence", "same_genus", "E3"),
+                ("plant", "loss_of_pathogenicity", "same_genus", "E4"),  # T719 option B: a homologue is E4 whatever the genus (no reliable floor below 0.95 identity)
+                ("plant", "reduced_virulence", "same_genus", "E4"),
                 ("plant", "tested_negative", "same_genus", "E4"),  # T688: a tested negative is E4 (no reliable floor), still a row with polarity negative
-                ("plant", "loss_of_pathogenicity", "other_genus", "E3"),
-                ("plant", "effector", "other_genus", "E3"),
+                ("plant", "loss_of_pathogenicity", "other_genus", "E4"),
+                ("plant", "effector", "other_genus", "E4"),
             ]
         )
         first = _row(sample, "SYN_001", "phibase_plant:P00001:loss_of_pathogenicity:same_genus")
@@ -487,21 +486,21 @@ class TestTheRows:
         sample, _ = annotated
         by_gene = {tag: sorted({r["level_hint"] for r in _rows(sample, tag)}) for tag in GENES}
         assert by_gene == {
-            "SYN_001": ["E3", "E4"],
-            "SYN_002": ["E3", "E4"],  # plant: an effector of the genus, E3; animal: the measurement found no floor on the animal track, E4
+            "SYN_001": ["E4"],
+            "SYN_002": ["E4"],  # plant: an effector of the genus, a homologue, E4; animal: the measurement found no floor on the animal track, E4
             "SYN_003": ["E4"],
-            "SYN_004": ["E3"],
+            "SYN_004": ["E4"],
             "SYN_005": ["E4"],
             "SYN_006": ["E2"],  # a copy of the query in another record (identity 0.97): E2 for a strong phenotype whatever the genus
             "SYN_007": [],
-            "SYN_008": ["E3", "E4"],
+            "SYN_008": ["E4"],
         }
         assert {r["level_hint"] for r in _table(sample)} <= {"E2", "E3", "E4"}, "no row is E1 at first release"
-        # T688: the cross-genus and the within-genus loss of pathogenicity are both E3 on the plant track (the measured floors are 0.30 for both)
-        assert ("plant", "loss_of_pathogenicity", "other_genus", "E3") in _claims(sample, "SYN_001")
-        assert ("plant", "loss_of_pathogenicity", "same_genus", "E3") in _claims(sample, "SYN_001")
-        # SYN_008: identity 0.55, query coverage 0.70, target coverage 0.60: both coverages are over the search's own 0.50
-        assert ("plant", "loss_of_pathogenicity", "same_genus", "E3") in _claims(sample, "SYN_008")
+        # T719 option B: the cross-genus and the within-genus loss of pathogenicity are both E4 on the plant track (1b found no floor; only a copy is E2)
+        assert ("plant", "loss_of_pathogenicity", "other_genus", "E4") in _claims(sample, "SYN_001")
+        assert ("plant", "loss_of_pathogenicity", "same_genus", "E4") in _claims(sample, "SYN_001")
+        # SYN_008: identity 0.55, query coverage 0.70, target coverage 0.60: both coverages are over the search's own 0.50, and a homologue is E4 all the same
+        assert ("plant", "loss_of_pathogenicity", "same_genus", "E4") in _claims(sample, "SYN_008")
         # under the E3 identity floor, E4 whatever the phenotype
         assert {level for *_, level in _claims(sample, "SYN_005")} == {"E4"}
 
@@ -517,7 +516,7 @@ class TestTheRows:
         rows = _rows(sample, "SYN_002")
         assert sorted((r["qualifiers"]["track"], r["qualifiers"]["phenotype_class"], r["level_hint"], r["qualifiers"]["host_class"]) for r in rows) == [
             ("animal", "reduced_virulence", "E4", "Mammalia"),  # T688: the animal track has no reliable floor
-            ("plant", "effector", "E3", "Liliopsida"),
+            ("plant", "effector", "E4", "Liliopsida"),
         ]
         assert all(r["qualifiers"]["host_dual"] is True and r["qualifiers"]["accession"] == "P00003" for r in rows)
         assert {r["tool"] for r in rows} == {"DIAMOND (PHI-base plant-host partition)", "DIAMOND (PHI-base animal-host partition)"}
@@ -527,7 +526,7 @@ class TestTheRows:
         sample, _ = annotated
         (unresolved,) = _rows(sample, "SYN_004")
         q = unresolved["qualifiers"]
-        assert (q["same_genus"], q["same_genus_basis"], q["taxon_relation"], unresolved["level_hint"]) == (None, "pathogen_taxon_unresolved", "not_assessed", "E3")
+        assert (q["same_genus"], q["same_genus_basis"], q["taxon_relation"], unresolved["level_hint"]) == (None, "pathogen_taxon_unresolved", "not_assessed", "E4")
         assert unresolved["feature_id"].endswith(":genus_not_assessed")
         # the genome's own species: the same genus, flagged non_independent (decision 56), E2
         (own,) = _rows(sample, "SYN_006")
@@ -646,19 +645,19 @@ class TestTheReadingKey:
         assert "reading_key" in first and set(first["reading_parameters"]) == {"rules", "phenotypes", "rows_version", "vocabulary_version", "refs_sha256", "taxon_relation"}
         assert "rules" not in first["parameters"] and set(first["parameters"]) == {"diamond_options", "partitions", "builder_version"}
         table = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
-        assert ("plant", "loss_of_pathogenicity", "same_genus", "E3") in _claims(sample, "SYN_001")
-        # the PI raises the E3 identity floor of a strong phenotype in the genome's genus above SYN_001's 0.92
+        assert ("plant", "loss_of_pathogenicity", "same_genus", "E4") in _claims(sample, "SYN_001")
+        # the PI (or a later measurement) gives a strong phenotype in the genome's genus an E3 floor of 0.30, under SYN_001's 0.92
         import copy
 
         section = dict(TOOL_DEFAULTS["bgc_annotate"])
         floors = copy.deepcopy(section["phibase"]["floors"])
-        floors["plant"]["strong"]["same_genus"]["e3"]["identity"] = 0.95
+        floors["plant"]["strong"]["same_genus"]["e3"] = {"identity": 0.30, "coverage": 0.50, "bitscore": 0.0}
         monkeypatch.setitem(TOOL_DEFAULTS, "bgc_annotate", {**section, "phibase": {**section["phibase"], "floors": floors}})
         report = _run(sample)
         again = manifest()
         assert installed.calls == [("plant", "animal")], "DIAMOND ran again"
         assert again["cache_key"] == first["cache_key"] and again["reading_key"] != first["reading_key"]
-        assert ("plant", "loss_of_pathogenicity", "same_genus", "E4") in _claims(sample, "SYN_001")
+        assert ("plant", "loss_of_pathogenicity", "same_genus", "E3") in _claims(sample, "SYN_001")
         cache = report.metadata["cache"][ANNOTATOR]
         assert (cache["chunks_reread"], cache["chunks_run"], cache["proteins_reread"]) == (1, 0, 8)
         # and back: the same floors give the same bytes
@@ -701,14 +700,14 @@ class TestKeptApartFromFunction:
         assert Phibase.required_tools == ("phibase", "taxdump") and annotator_tools([ANNOTATOR]) == ["phibase", "taxdump"]
 
     def test_a_gene_keeps_its_role_level_class_ec_and_product_when_phi_hit_rows_are_added(self, annotated):
-        """The rows the annotator really wrote (E2 and E3, positive and negative) are added to a gene that has a characterized-reference E1 hit with an EC: nothing
+        """The rows the annotator really wrote (E2 and E4, positive and negative) are added to a gene that has a characterized-reference E1 hit with an EC: nothing
         of its functional annotation moves."""
         sample, _ = annotated
         phi = [
             ev(ANNOTATOR, "phi_hit", row["feature_id"], "G1", level_hint=row["level_hint"], qualifiers=row["qualifiers"], identity=float(row["identity"]))
-            for row in _rows(sample, "SYN_001")
+            for row in [*_rows(sample, "SYN_001"), *_rows(sample, "SYN_006")]
         ]
-        assert {r.level_hint for r in phi} == {"E3", "E4"}
+        assert {r.level_hint for r in phi} == {"E2", "E4"}
         function = [
             ev(
                 "reference_homology", "ref_hit", "swissprot_fungi:Q00001", "G1", level_hint="E1", identity=0.9, q_coverage=0.95, t_coverage=0.95,
@@ -757,12 +756,12 @@ class TestTheStandaloneCommand:
         proteins = [(KEYS[tag], PROTEINS[tag]) for tag in ("SYN_001", "SYN_002", "SYN_007")]
         record = run_phibase(proteins, out, 2, LIMIT, host_context="plant", identities={KEYS["SYN_001"]: (("SYN_001",), ("BGC_A",))}, sample_taxon=GENOME, search=installed())
         assert record["partitions_searched"] == ["plant"] and record["partitions_not_searched"]["animal"].startswith("host context is plant;")
-        assert record["queries"] == 3 and record["queries_with_hit"] == 2 and record["rows"] == 6 and record["level_hints"] == {"E3": 5, "E4": 1}
+        assert record["queries"] == 3 and record["queries_with_hit"] == 2 and record["rows"] == 6 and record["level_hints"] == {"E4": 6}
         assert record["genome_taxon"]["taxid"] == 20 and record["databases"][0]["release_tag"] == RELEASE_TAG
         assert installed.calls == [("plant",)]
         with open(out / "phibase.tsv", encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle, delimiter="\t"))
-        assert len(rows) == 6 and rows[0]["locus_tags"] == "SYN_001" and rows[0]["bgc_ids"] == "BGC_A" and rows[0]["level_hint"] == "E3"
+        assert len(rows) == 6 and rows[0]["locus_tags"] == "SYN_001" and rows[0]["bgc_ids"] == "BGC_A" and rows[0]["level_hint"] == "E4"
         assert rows[0]["polarity"] == "positive" and rows[0]["partition"] == "phibase_plant" and rows[0]["release"] == RELEASE_TAG
         assert (out / "raw" / "diamond_phibase_plant.tsv").is_file() and not (out / "raw" / "diamond_phibase_animal.tsv").exists()
         assert json.loads((out / "phibase.json").read_text(encoding="utf-8")) == record

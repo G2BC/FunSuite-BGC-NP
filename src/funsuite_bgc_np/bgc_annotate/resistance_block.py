@@ -312,7 +312,14 @@ def gene_block(rule: ResistanceRule, facts: GeneFacts, *, locus_tag: str, in_bgc
         nearest = _distance(contexts)
         marker, total, outside = str(row.feature_id), _count(row, "genome_copy_count"), _count(row, "out_of_bgc_copy_count")
         assert total is not None and outside is not None, "a self_resistance row records its copy counts (T692)"
-        fields.update(candidate=is_candidate, busco_model=marker, copies_total=total, copies_outside_bgc=outside, nearest_boundary_distance=None if nearest is None else int(nearest["boundary_distance_bp"]))
+        fields.update(
+            candidate=is_candidate,
+            busco_model=marker,
+            copies_total=total,
+            copies_outside_bgc=outside,
+            nearest_boundary_distance=None if nearest is None else int(nearest["boundary_distance_bp"]),
+            in_core_extent=None if nearest is None else nearest.get("in_core_extent"),
+        )
         evidence_ids.add(row.evidence_id)
         if is_candidate:
             status = panel_status(rule, row)

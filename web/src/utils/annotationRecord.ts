@@ -3530,6 +3530,8 @@ export interface SelfResistanceRecord {
   copiesTotal: number | null;
   copiesOutside: number | null;
   nearestBoundaryDistance: number | null;
+  /** The gene's place relative to the BGC's core extent, as the block records it; `null`: not recorded (never "outside"). */
+  inCoreExtent: boolean | null;
   targetFamily: string | null;
   targetPanelStatus: string | null;
   notAssessableReason: string | null;
@@ -3548,6 +3550,7 @@ function selfResistanceRecord(raw: unknown): SelfResistanceRecord | null {
     copiesTotal: count(raw.copies_total),
     copiesOutside: count(raw.copies_outside_bgc),
     nearestBoundaryDistance: count(raw.nearest_boundary_distance),
+    inCoreExtent: typeof raw.in_core_extent === 'boolean' ? raw.in_core_extent : null,
     targetFamily: text(raw.target_family),
     targetPanelStatus: text(raw.target_panel_status),
     notAssessableReason: text(raw.not_assessable_reason),
@@ -3589,6 +3592,8 @@ export type GeneSelfResistanceView =
       clusterCandidate: ResistanceCandidateView | null;
       copiesWords: string | null;
       distanceWords: string | null;
+      /** `Inside the core extent` / `Outside the core extent`; `null` when the record does not say. A gene outside the core is the same candidate at the same level. */
+      coreWords: string | null;
       targetFamily: string | null;
       amrProfile: string | null;
       notAssessable: string | null;
@@ -3628,6 +3633,7 @@ export function geneSelfResistance(gene: Pick<GeneSummaryView, 'selfResistanceRe
     clusterCandidate: candidate,
     copiesWords,
     distanceWords,
+    coreWords: candidate?.coreWords ?? (record.inCoreExtent === null ? null : record.inCoreExtent ? 'Inside the core extent' : 'Outside the core extent'),
     targetFamily: record.targetFamily,
     amrProfile: record.bacterialAmrProfile,
     notAssessable: record.notAssessableReason === null ? null : notAssessableWords(record.notAssessableReason),

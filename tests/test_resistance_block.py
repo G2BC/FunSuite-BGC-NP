@@ -427,6 +427,15 @@ class TestACandidate:
         assert (by_bgc["BGC_A"].nearest_boundary_distance, by_bgc["BGC_A"].boundary_side, by_bgc["BGC_A"].in_core_extent) == (100, "end", True)
         assert (by_bgc["BGC_B"].nearest_boundary_distance, by_bgc["BGC_B"].boundary_side, by_bgc["BGC_B"].in_core_extent) == (40, "start", False)
         assert block_of(result).nearest_boundary_distance == 40
+        assert block_of(result).in_core_extent is False, "the gene's block carries the core position of the nearest context, lifted and not recomputed (T718 item 3)"
+
+    def test_a_gene_outside_the_core_extent_is_the_same_candidate_at_the_same_level(self):
+        inside = block_run([r2_row(contexts=[{"bgc_id": BGC, "locus_tag": "G1", "boundary_distance_bp": 100, "boundary_side": "end", "genes_from_boundary": 2, "in_core_extent": True}])])
+        outside = block_run([r2_row(contexts=[{"bgc_id": BGC, "locus_tag": "G1", "boundary_distance_bp": 26400, "boundary_side": "end", "genes_from_boundary": 9, "in_core_extent": False}])])
+        unknown = block_run([r2_row(contexts=[{"bgc_id": BGC, "locus_tag": "G1", "boundary_distance_bp": 100, "boundary_side": "end", "genes_from_boundary": 2, "in_core_extent": None}])])
+        shown = [(block_of(r).in_core_extent, r.bgcs[0].resistance_candidates.candidates[0].in_core_extent, r.bgcs[0].resistance_candidates.candidates[0].level, block_of(r).candidate) for r in (inside, outside, unknown)]
+        assert shown == [(True, True, "E3", True), (False, False, "E3", True), (None, None, "E3", True)], "a gene outside the core is a candidate at E3 like one inside; no core recorded is null, never outside"
+        assert gene_of(inside).role == gene_of(outside).role and gene_of(inside).level == gene_of(outside).level
 
     def test_a_row_whose_contexts_do_not_list_the_gene_gives_the_gene_nothing_and_no_distance_is_invented(self):
         row = r2_row("G1", contexts=[{"bgc_id": BGC, "locus_tag": "OTHER", "boundary_distance_bp": 5, "boundary_side": "start", "genes_from_boundary": 0, "in_core_extent": None}])

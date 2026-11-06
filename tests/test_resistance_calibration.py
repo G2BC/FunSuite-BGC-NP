@@ -268,6 +268,22 @@ class TestTheReleaseGate:
         del anonymous["error_rate"]["approved"]["by"]
         assert any("has no by" in p for p in cal.gate_problems(anonymous, error_rate_record=records[cal.M1]))
 
+    def test_the_users_decline_of_2026_11_05_is_recorded_and_leaves_the_gate_closed(self, gate, records):
+        declined = gate["error_rate"]["declined"]
+        assert (declined["by"], declined["date"]) == ("the user", "2026-11-05") and declined["reason"]
+        assert gate["error_rate"]["approved"] is None and declined["record_sha256"] == cal.record_sha256(cal.M1)
+        assert cal.gate_state(gate)["state"] == "closed" and cal.gate_state(gate)["error_rate_approved"] is False
+        assert cal.gate_problems(gate, error_rate_record=records[cal.M1]) == []
+        stale = copy.deepcopy(gate)
+        stale["error_rate"]["declined"]["record_sha256"] = "0" * 64
+        assert any("declined names a record" in p for p in cal.gate_problems(stale, error_rate_record=records[cal.M1]))
+        anonymous = copy.deepcopy(gate)
+        del anonymous["error_rate"]["declined"]["reason"]
+        assert any("declined has no reason" in p for p in cal.gate_problems(anonymous, error_rate_record=records[cal.M1]))
+        both = copy.deepcopy(gate)
+        both["error_rate"]["approved"] = {"by": "x", "date": "d", "record_sha256": cal.record_sha256(cal.M1), "statement_sha256": cal.error_statement_sha256(records[cal.M1])}
+        assert any("both approved and declined" in p for p in cal.gate_problems(both, error_rate_record=records[cal.M1]))
+
     def test_an_approval_without_measurement_1_is_refused(self, gate, records):
         changed = copy.deepcopy(gate)
         del changed["recorded"]["1"]

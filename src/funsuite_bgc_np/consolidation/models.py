@@ -892,7 +892,7 @@ class SelfResistanceAnnotation(BaseModel):
 
     ``candidate``: ``true`` for a ``self_resistance_candidate`` row (a conserved single-copy BUSCO gene of the BGC with a second allele outside every BGC), ``false`` for a ``bgc_colocation`` row (conserved
     and single-copy, with fewer copies outside every BGC than the rule asks for (none under the default): recorded and never a candidate), ``null`` for a gene with no R2 row. ``busco_model`` is the marker; ``copies_total`` / ``copies_outside_bgc`` the counted copies;
-    ``nearest_boundary_distance`` the bp from the gene to the nearer boundary of the nearest BGC that lists it. ``target_family`` is the first family the curated panel (T693) assigned to a candidate's
+    ``nearest_boundary_distance`` the bp from the gene to the nearer boundary of the nearest BGC that lists it and ``in_core_extent`` whether the gene lies inside that BGC's core extent (T718 item 3, board decision 82: lifted from the row's contexts, never recomputed; ``null``: the report records no core, which is not "outside"; a gene outside the core is the same candidate at the same level, not a weaker one). ``target_family`` is the first family the curated panel (T693) assigned to a candidate's
     protein (a configuration documented elsewhere, never this cluster's mode of action); ``target_panel_status`` says ``matched`` / ``no_match`` / ``not_read``. ``not_assessable_reason`` is set, with
     ``candidate`` ``null``, when the test is UNDEFINED for the input (a Gene Prediction single sequence: the second allele is not in it, T689 D5; undefined is not negative).
     ``bacterial_amr_profile`` is the name of the bacterial Resfams profile antiSMASH matched (R1: a resemblance that informs no level and sets no role). ``evidence_ids`` are the rows behind the block (none is
@@ -905,6 +905,7 @@ class SelfResistanceAnnotation(BaseModel):
     copies_total: int | None = Field(default=None, ge=1)
     copies_outside_bgc: int | None = Field(default=None, ge=0)
     nearest_boundary_distance: int | None = Field(default=None, ge=0)
+    in_core_extent: bool | None = None
     target_family: str | None = None
     target_panel_status: TargetPanelStatus | None = None
     not_assessable_reason: str | None = None
@@ -924,8 +925,8 @@ class SelfResistanceAnnotation(BaseModel):
                 raise ValueError("copies_outside_bgc is part of copies_total")
             if self.candidate and self.copies_outside_bgc < 1:
                 raise ValueError("a candidate has a second allele outside every BGC (the two-allele test)")
-        elif self.busco_model or self.copies_total is not None or self.copies_outside_bgc is not None or self.nearest_boundary_distance is not None:
-            raise ValueError("a gene with no R2 row carries no BUSCO model, copy count or boundary distance")
+        elif self.busco_model or self.copies_total is not None or self.copies_outside_bgc is not None or self.nearest_boundary_distance is not None or self.in_core_extent is not None:
+            raise ValueError("a gene with no R2 row carries no BUSCO model, copy count, boundary distance or core position")
         if self.target_family is not None and self.target_panel_status != "matched":
             raise ValueError("target_family is set exactly when the panel matched")
         if self.target_panel_status is not None and self.candidate is not True:

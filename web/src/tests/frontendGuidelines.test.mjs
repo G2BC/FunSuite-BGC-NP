@@ -18289,6 +18289,7 @@ describe('The resistance track is data first, told apart from antifungal suscept
     must(RES, /if \(view\.state !== 'block' \|\| !view\.inCell\) return null;/, 'the cell writes nothing for a gene that is not a candidate and has no bacterial AMR profile (a co-location is the drawer\'s)');
     must(RES, /if \(view\.state !== 'block' \|\| !view\.inDrawer\) return null;/, 'the drawer has a term only for a gene with a statement of its own (not for the run\'s state)');
     must(RES, /<ResistanceChip tone="resemblance">\{statement\.words\}<\/ResistanceChip>/, 'a bacterial AMR profile is the card\'s words, dashed and neutral (it informs no level)');
+    must(RES, /\{view\.coreWords !== null && <Line label="Core extent" testId="resistance-detail-core">\{view\.coreWords\}<\/Line>\}/, 'the drawer words the candidate\'s place relative to the core extent, only where the record says (T718 item 3: a gene outside the core is the same candidate, never a weaker one)');
     must(RES, /if \(evidenceIds\.length === 0\) return null;/, 'a block with no row draws no rows section');
     must(RES, /\{ownsState && <RowsStateNote /, 'the state of the rows is drawn once');
     must(RES, /<EvidenceRowsTable rows=\{rows\.shown\} label=\{`Evidence rows behind the resistance statement of \$\{locusTag\}`\}/, 'the rows are the evidence rows table of the other rows');

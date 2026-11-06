@@ -261,9 +261,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # `other_genus` of Pezizomycotina, `outside_pezizomycotina`, and `near_identical`: a hit at >= 0.95 identity to another record, which the hold-out of the measurement
         # keeps out of the first three). `e2` / `e3` are the floors of the level (identity, the smaller of the two coverages, bit score); `None` means the measurement found
         # no floor at which the level is reliable (a lower 95 % bound of the precision of 0.85 for E2, 0.75 for E3 and above the prevalence of the track's gold set; T716's measurement 1b read the same strata
-        # against realistic negatives at a positive rate of 0.05, decides the animal track and found no floor on either track, so this table is measurement 1's: its plant floors do NOT hold at that rate, card T719), so the
-        # level is never reached there and the hit is E4: all of the animal track and every tested negative. Coverage 0.50 and no bit score floor are the search's own
-        # (`--query-cover 50 --subject-cover 50`): measured and not adopted (for 6 of the 8 strata with an E3 floor no coverage or bit score floor adds 0.03 to the lower bound; the other two,
+        # against realistic negatives at a positive rate of 0.05 and found no floor on either track; since 2026-11-05 (board decision 82, the user's answer to T719, option B) 1b decides the plant track as well
+        # as the animal one, so this table is measurement 1's only for the strata 1b cannot evaluate (the near-identical hits and the tested negatives) and 1b's for the rest: plant keeps the near-identical floors alone,
+        # every other homologue is E4 and a `candidate`), so the level is never reached there and the hit is E4: all of the animal track, the plant track's homologues and every tested negative. Coverage 0.50 and no bit score floor are the search's own
+        # (`--query-cover 50 --subject-cover 50`): measured and not adopted (measured on measurement 1's floors, before 1b took the plant track: for 6 of the 8 strata with an E3 floor no coverage or bit score floor adds 0.03 to the lower bound; the other two,
         # plant strong x outside Pezizomycotina and plant weak x another genus, gain 0.03 and 0.04 and are in the record's `tightening_at_e3`). No row is E1 at first release.
         # These decide only how DIAMOND's kept tables are read (the reading key), so a new value re-reads the cached chunks and runs no search.
         "phibase": {
@@ -271,15 +272,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "floors": {
                 "plant": {
                     "strong": {
-                        "same_genus": {"e2": None, "e3": {"identity": 0.30, "coverage": 0.50, "bitscore": 0.0}},
-                        "other_genus": {"e2": None, "e3": {"identity": 0.30, "coverage": 0.50, "bitscore": 0.0}},
-                        "outside_pezizomycotina": {"e2": {"identity": 0.65, "coverage": 0.50, "bitscore": 0.0}, "e3": {"identity": 0.30, "coverage": 0.50, "bitscore": 0.0}},
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
                         "near_identical": {"e2": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}, "e3": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}},
                     },
                     "weak": {
-                        "same_genus": {"e2": None, "e3": {"identity": 0.55, "coverage": 0.50, "bitscore": 0.0}},
-                        "other_genus": {"e2": None, "e3": {"identity": 0.35, "coverage": 0.50, "bitscore": 0.0}},
-                        "outside_pezizomycotina": {"e2": {"identity": 0.70, "coverage": 0.50, "bitscore": 0.0}, "e3": {"identity": 0.60, "coverage": 0.50, "bitscore": 0.0}},
+                        "same_genus": {"e2": None, "e3": None},
+                        "other_genus": {"e2": None, "e3": None},
+                        "outside_pezizomycotina": {"e2": None, "e3": None},
                         "near_identical": {"e2": None, "e3": {"identity": 0.95, "coverage": 0.50, "bitscore": 0.0}},
                     },
                     "negative": {

@@ -369,7 +369,9 @@ def gate_problems(
     * a measurement listed as recorded has a valid record in the package whose date, source and sha256 are the ones the entry names;
     * ``surface_requires`` names measurements this module defines, and the error rate is approved only if measurement 1 is recorded;
     * an approval names the sha256 of the statement it approved (:func:`error_statement_sha256`) and the sha256 of the record, and both equal the package's NOW: a re-measured rate is not approved by an
-      old approval, and the gate is open only if the approval is current.
+      old approval, and the gate is open only if the approval is current;
+    * a decline (``error_rate.declined``, the user's answer of 2026-11-05, board decision 82) names who, when, why and the sha256 of the record it declined, is never set beside an approval, and goes stale
+      with a new measurement exactly as an approval does. A declined rate leaves the gate closed (``approved`` stays ``null``): the decline is a record, not a state.
     """
     found = recorded_measurements() if records is None else dict(records)
     problems: list[str] = []
@@ -398,6 +400,16 @@ def gate_problems(
                 problems.append("error_rate.approved names a record that is not the current record of measurement 1: a new measurement needs a new approval")
             if error_rate_record is not None and approval.get("statement_sha256") != error_statement_sha256(error_rate_record):
                 problems.append("error_rate.approved names a statement that is not the one measurement 1's record gives now")
+    declined = (gate.get("error_rate") or {}).get("declined")
+    if declined is not None:
+        for key in ("by", "date", "record_sha256", "reason"):
+            if not declined.get(key):
+                problems.append(f"error_rate.declined has no {key}")
+        if approval is not None:
+            problems.append("the error rate is both approved and declined")
+        record = found.get(ERROR_RATE_MEASUREMENT)
+        if record is not None and declined.get("record_sha256") != record["record_sha256"]:
+            problems.append("error_rate.declined names a record that is not the current record of measurement 1: a new measurement needs a new answer")
     state = gate_state(gate)
     for measurement in state["missing_measurements"]:
         if state["state"] == "open":

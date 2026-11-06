@@ -56,7 +56,11 @@ keeps it equal to the records and refuses a policies file that weakens it.
   biosynthesis genes, which is an error by construction, and 10 have no curated function, so MIBiG cannot say whether they are errors and the rate is a floor. None of the flagged genes carries a curated
   function. Of the 191 genes of 426 Ascomycota MIBiG entries that match a conserved single-copy marker, 5 carry a curated function and 5 of those are biosynthesis genes." **The recommendation is not to
   approve it:** it is a floor with an interval to 28 %, and measurements 3 and 4 say the flagged genes are mostly flank genes. Approval is `error_rate.approved: {by, date, record_sha256, statement_sha256}`;
-  a re-measurement closes the gate again.
+  a re-measurement closes the gate again. **Decided by the user on 2026-11-05 (board decision 82, T718 item 2): the error rate is NOT approved**, for exactly that reason; `error_rate.approved` stays `null`, the gate stays closed and
+  `error_rate.declined` records the decline.
+* **Where a candidate lies (T718 item 3, the user's answer of 2026-11-05: option C).** Measurement 4's 65 of 66 flank candidates include both documented positives (fellutamide `inpE` 26.4 kb and lovastatin's HMG-CoA reductase 44.5 kb from
+  the nearer boundary of the region), so the two-allele test is NOT restricted to the core extent (no rule change, `rule_version` unchanged) and the position is written instead: `in_core_extent` on the cluster's candidate and on the
+  gene's `self_resistance` block, worded in the web as "Inside / Outside the core extent"; a gene outside the core is the same candidate at E3.
 * **What a user sees.** Closed (this release, and a dataset written before it): the genes' own Resistance cell and drawer rows (evidence rows) are drawn as before; the cluster's "Resistance candidates"
   block, the step page's "Resistance candidates" value and the overview table's column are **not drawn**. Open: all of them. The About page states the gate.
 

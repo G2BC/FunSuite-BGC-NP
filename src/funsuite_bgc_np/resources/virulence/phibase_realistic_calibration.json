@@ -3,7 +3,7 @@
  "method": "funsuite-heuristic:virulence-calibration",
  "measurement": "1b",
  "title": "PHI-base strata against realistic negatives: measurement 1's positives, negatives drawn from Swiss-Prot Fungi outside PHI-base, at a stated positive rate",
- "measured_on": "2026-11-05",
+ "measured_on": "2026-11-06",
  "script": "tests/benchmark/virulence_calibration.py",
  "funsuite_version": "0.2.0",
  "criterion": {
@@ -15,7 +15,7 @@
   "bar": "max(target, rate)",
   "rates_of_the_alternatives": [0.01, 0.05, 0.1, 0.2, "gold"],
   "alternative_targets": [0.7, 0.75, 0.8, 0.85, 0.9],
-  "decides": ["animal"],
+  "decides": ["animal", "plant"],
   "judgement_calls": "policies.P19.release_gate.judgement_calls (T716): the rate, the targets and the tracks 1b decides are data there, with their reasons",
   "bootstrap": {"resamples": 2000, "seed": 716, "interval": "2.5th percentile", "candidates_tried_at_most": 60}
  },
