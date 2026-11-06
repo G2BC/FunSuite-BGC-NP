@@ -73,6 +73,16 @@ release 04-Nov-2026** (`Last-Modified: Wed, 04 Nov 2026 15:00:00 GMT`, two hours
 20,805), so both ENZYME files came from the record and the installation is the pinned 02-Sep-2026 release; with ExPASy forced to fail, the same. Before this
 card both builds failed on a fresh host. An installation made before (this Mac's ENZYME of 02-Sep-2026) is unaffected.
 
+**Version 2 of the record** (the user's, `10.5281/zenodo.24010963`, published 2026-11-06, concept `10.5281/zenodo.23954802`): the folder prepared
+on 2026-11-06 (`~/funsuite-zenodo-pinned-data-2026-11-06` on the maintainer's Mac): TCDB as tcdb.org served it at 12:34 UTC (only `families.tsv` differs
+from version 1, by family `1.D.423`; the FASTA is the same file and the substrate table and TC-System page give the same pinned forms) and ENZYME release
+04-Nov-2026 (31 new active ECs, EC 2.1.1.55 deleted, three accepted names changed), at the top level with `tcdb_DOWNLOAD_RECORD.tsv` and
+`enzyme_DOWNLOAD_RECORD.tsv` (the TCDB record version 1 lacks), `README.md` and `SHA256SUMS`. Checked against the folder on 2026-11-06: the ten files,
+their names, sizes and md5, are the folder's. Two defects of the published README, harmless to setup (which reads only the six data files): `SHA256SUMS`
+was written before the README was edited, so `shasum -c SHA256SUMS` fails on `README.md` alone (listed `4b0a324a...`, published `3f12f1af...`); and the
+edit left the opening sentence without its separator ("...2026-11-06)**Version 1 holds..."). A later version can carry the fixed README and checksum.
+Setup does not read version 2: `pinned_data_record.DOI` stays version 1's until a re-pin card moves TCDB's and ENZYME's pins to it.
+
 **Not done, for a card of its own:** moving the ENZYME pin to release 04-Nov-2026 (every EC a report records names the release that checked it, and a new
 release is a new record version too); the acceptance's live run on the Linux host.
 

@@ -12,6 +12,10 @@ third-party databases", published 2026-11-04): TCDB as pinned on 2026-11-04 (``t
 version of the record, and the old version keeps the bytes of the old pin. The record's licence field is CC BY 4.0; each file keeps the
 licence its owner states (TCDB's text: CC BY-SA 3.0 Unported and the GNU FDL; ENZYME: CC BY 4.0), as the record's README and
 ``docs/third_party_licenses.md`` say.
+
+**Version 2** (``10.5281/zenodo.24010963``, published 2026-11-06) archives the state both owners served on 2026-11-06: TCDB with one family
+added to ``families.tsv`` (``1.D.423``; the other three files give the pinned forms of version 1) and ENZYME release 04-Nov-2026. Setup does
+not read it: :data:`DOI` stays version 1's until a re-pin moves the pins (TCDB's ``SNAPSHOT_DATE``, ENZYME's ``RELEASE``) and this module together.
 """
 
 from __future__ import annotations
