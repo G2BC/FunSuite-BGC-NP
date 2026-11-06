@@ -4,6 +4,14 @@ All notable changes to FunSuite-BGC-NP are listed here. The format follows [Keep
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-06 (linux-x86_64)
+
+v0.2.0 with one fix, found by the curated Starbase batch on the EBC workstation, the machine of v0.2.0 (`scripts/starbase_batch/ENVIRONMENT-linux-x86_64.md`: nothing was installed or set up again). No result of the pipeline changes: the fix only lets the final output be written. Everything `main` holds after v0.2.0 (the virulence and resistance submodule among it) is not in this release.
+
+### Fixed
+
+- **`funsuite export` writes the final output of a sample with a drawn curated structure (T721).** The server's merge embeds the drawing of each curated structure in the merged dataset as `svg_content`, which `CuratedStructure` refused, so the export stopped (`extra_forbidden`) before writing the GenBank and GFF3 of every sample with an S1 or S2 curated match whose structure PIKAChU drew. In the batch of v0.2.0 these were SSB002279.1 and SSB001884.1. The model now drops the key when it reads a merged dataset; every other unknown key is still refused, and the join's report is unchanged.
+
 ## [0.2.0] - 2026-11-04 (linux-x86_64)
 
 Set up and tested on the EBC workstation: Ubuntu 22.04.5 LTS, glibc 2.35, two Intel Xeon Gold 6126 (48 logical CPUs, AVX-512), 503 GiB, without root and with no container engine (InterProScan's member tools run natively). The record is `scripts/starbase_batch/ENVIRONMENT-linux-x86_64.md`, written there at commit 8a49cc30; this release adds to that commit only its version, the record and this entry. It reruns the 368 curated Starbase Starships there, twelve at a time with four threads each (all 48 threads), with DeepTMHMM2 left out as in v0.1.0.
