@@ -1,6 +1,6 @@
 # Starbase curated Starship batch
 
-This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the EBC workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Step 0) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
+This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the EBC workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below); v0.2.1, v0.2.0 with the one fix T721, runs the two Starships whose final output v0.2.0 could not write. Each Starship's genes are predicted (Step 0) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
 
 A Starship that fails is recorded with its reason, and the batch moves on to the next one. Failures are revisited by hand at the end.
 
@@ -76,7 +76,7 @@ v0.2.0 (linux-x86_64) was set up on the Linux workstation below, where the batch
 | Memory | 503 GiB |
 | Container engine | None: InterProScan's member tools run natively (T656) |
 | Conda | conda 26.9.4 (Miniforge, installed under the work disk by `scripts/linux_host/install_miniforge.sh`); 37 FunSuite conda environments: the root `funsuite-bgc-np` and one for each tool |
-| FunSuite-BGC-NP | v0.2.0 |
+| FunSuite-BGC-NP | v0.2.0; v0.2.1 (v0.2.0 with the export fix T721) for SSB002279.1 and SSB001884.1 |
 
 The batch uses all 48 threads: twelve Starships at a time, four threads each (decided on 2026-11-04; a Starship of a few dozen genes spends most of its time loading models and databases, which more threads barely shorten, and the 490 GiB of page cache hold those databases once for every worker). The machine is shared, so other users' jobs slow it down. Home and `/tmp` are on a full disk there, so `scripts/linux_host/funsuite-host.sh` puts every cache and temporary file on the work disk (`docs/linux_host.md`). SignalP 6 and DeepLoc 2.1 are the user's licensed copies, installed from the Mac's.
 
