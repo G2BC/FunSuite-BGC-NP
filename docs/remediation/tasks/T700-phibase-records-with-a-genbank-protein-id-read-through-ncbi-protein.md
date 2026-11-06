@@ -1,6 +1,6 @@
 # T700 · PHI-base records with a GenBank or EMBL protein id: read their sequences through NCBI Protein
 
-**Status:** todo (split off T678, 2026-11-04; no board row)
+**Status:** todo, deferred (2026-11-06, the user: run it with the next PHI-base release pin, not alone)
 
 **Feature:** setup (`phibase_db.py`) · virulence submodule · Python · effort S · depends on: T678
 
@@ -37,3 +37,20 @@ T678 builds the PHI-base 4.19 database from the records that name a UniProtKB ac
 
 `funsuite setup --tools phibase` on a tree built by T678 reads the cached UniProt answers, fetches the 382 identifiers, adds their records to the databases and the metadata, and lists what NCBI could not
 give; a second run opens no connection; the unit tests use a stand-in server and well under a second.
+
+## Decided
+
+2026-11-06, the user ("follow recommendations"):
+
+- **When:** together with the next PHI-base release pin, not on its own. Alone it moves `BUILDER_VERSION` to 2, which makes every installation re-run `funsuite setup --tools phibase`
+  and searches every cached `phibase` chunk again, for about 61 fungal proteins (below).
+- **Item 4:** yes to both. A protein read through NCBI Protein enters the same host-track partitions as a UniProt one (its interactions carry the same host and phenotype fields), and T679's
+  `same_genus` reads its records' taxids like the others.
+- **When it runs:** re-run T688's measurement 1 (24 s): `phibase_transfer_calibration.json` records the checksums of the builder-1 partitions (`source.phibase.partitions.*.fasta_sha256`), so
+  its floors were measured on a database without these proteins.
+
+## Measured (2026-11-06)
+
+On the installed asset (`third_party/phibase`, builder 1) and the pinned CSV `phi-base_v4-19_2026-02-27.csv`: of the 3,119 records `phibase.skipped.tsv` lists as `no data found`, 692 have a
+`GeneLocusID` of the form `AAA00000[.n]` typed `Genbank` or `EMBL` (the card's 702 counted a few other protein shapes). By `pathogen_group`: **Bacteria 596 records (311 distinct ids),
+Pezizomycotina 84 (61), other Fungi 6 (3), Oomycota 6 (2).** So the card adds at most about 61 Pezizomycotina proteins to the 8,643 Pezizomycotina records the database already reads.

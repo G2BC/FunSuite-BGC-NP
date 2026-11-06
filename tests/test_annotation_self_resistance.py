@@ -3,7 +3,8 @@
 Fast and small (AGENTS.md's rule): a twenty-marker synthetic BUSCO dataset whose profiles are real HMMER3 profiles built by pyhmmer, a handful of proteins of 90 residues, a fake
 taxonomy. Nothing is installed, downloaded or read from the host. The acceptance of the card is ``TestAcceptance``: one marker present twice, once inside a BGC and once outside,
 gives exactly one ``self_resistance_candidate`` row at E3 with both copy coordinates, the copy count and the boundary distance, and the gene's role is unchanged; with the second
-copy removed a ``bgc_colocation`` row at E4 is written instead; on a single-sequence Step 0 input neither is written and the run records ``not_assessable: single_sequence_input``.
+copy removed a ``bgc_colocation`` row at E4 is written instead. On a single-sequence Step 0 input (T698's narrowing of T689 D5) an element whose BGC genes carry no marker copy is
+``assessed`` with no row, and one whose BGC genes carry one writes neither row and records ``not_assessable: single_sequence_input``.
 """
 
 from __future__ import annotations
@@ -359,49 +360,71 @@ class TestAcceptance:
         assert _gene_view(with_rows) == _gene_view(without)
         assert [gene.role for gene in with_rows.genes] and "resistance_immunity" not in {gene.role for gene in with_rows.genes}
 
-    def test_a_step_0_single_sequence_input_is_not_assessable_not_negative(self, tmp_path: Path):
-        """No dataset, no taxonomy and no search are needed: the test is undefined, the tool run says so and no row is written."""
+    def test_a_step_0_sequence_whose_bgc_genes_carry_a_marker_is_not_assessable_not_negative(self, tmp_path: Path, world: FakeTaxonomy):
+        """T698: the search runs; TST_0001 and TST_0002 of the BGC carry a marker copy, whose second allele would be in the host assembly, so the test is undefined: no row, and the
+        tool run says so (a second copy of marker 0 outside the BGC in the same sequence does not make it a candidate: the input is not the assembly)."""
         sample = _tree(tmp_path, step_0=True)
         report = _run_self_resistance(sample)
         run = _tool_run(report)
         assert run.status == "not_requested" and run.reason.startswith("not_assessable: single_sequence_input: ") and "undefined" in run.reason and "not negative" in run.reason
+        assert "host assembly" in run.reason and [db.name for db in run.databases] == [kit.DATASET]
         assert _rows(sample) == []
         summary = report.metadata["annotator_summaries"]["self_resistance"]
         assert summary["status"] == "not_assessable" and summary["not_assessable"] == "single_sequence_input" and summary["counts"] == {"candidates": 0, "colocation": 0}
-        assert not list((sample / "bgc_annotate" / "raw").rglob("hmmsearch_hits.tsv"))  # nothing was searched
+        assert [(g["locus_tag"], g["busco_marker"]) for g in summary["marker_carriers"]] == [("TST_0001", kit.marker_id(0)), ("TST_0002", kit.marker_id(1))]
+        assert summary["single_sequence_rule"] == sr.SINGLE_SEQUENCE_RULE and summary["dataset"]["name"] == kit.DATASET and summary["search"]["proteins_searched"] == 6
+        assert list((sample / "bgc_annotate" / "raw").rglob("hmmsearch_hits.tsv"))  # the element's own proteome was searched
+        # reconciliation's resistance block (T694) reads the tool run: the run and the BGC are not assessable, never "none"
+        assert report.metadata["reconciliation"]["resistance"]["status"] == "not_assessable"
+        (bgc,) = report.bgcs
+        assert bgc.resistance_candidates.status == "not_assessable" and bgc.resistance_candidates.not_assessable_reason == "single_sequence_input"
+
+    def test_a_step_0_sequence_whose_bgc_genes_carry_no_marker_is_assessed_with_no_candidate(self, tmp_path: Path, world: FakeTaxonomy):
+        """T698: the test needs a marker copy in a BGC gene before it asks for a second one, so with none (marker 0's two copies lie outside the BGC here) it cannot fire whatever
+        the host holds: assessed, no row, as a genome with no such gene is."""
+        sample = _tree(tmp_path, bgcs={BGC_1: ["TST_0003"]}, step_0=True)
+        report = _run_self_resistance(sample)
+        run = _tool_run(report)
+        assert run.status == "done" and run.reason is None and _rows(sample) == []
+        summary = report.metadata["annotator_summaries"]["self_resistance"]
+        assert summary["status"] == "assessed" and summary["counts"]["candidates"] == 0 and summary["counts"]["colocation"] == 0
+        assert summary["single_sequence_rule"] == sr.SINGLE_SEQUENCE_RULE and summary["single_sequence_note"] == sr.SINGLE_SEQUENCE_ASSESSED_NOTE
+        (bgc,) = report.bgcs
+        assert bgc.resistance_candidates.status == "assessed" and bgc.resistance_candidates.candidate_count == 0 and bgc.resistance_candidates.not_assessable_reason is None
+        assert report.metadata["reconciliation"]["resistance"]["status"] == "assessed"
+
+    def test_a_genome_with_the_same_bgcs_records_no_step_0_rule_and_keeps_its_reading_key(self, tmp_path: Path, world: FakeTaxonomy):
+        """The narrowing is a Step 0 rule: a genome input's summary and reading key carry nothing of it, so a genome annotated before T698 is not read again for it."""
+        genome = _run_self_resistance(_tree(tmp_path / "genome", bgcs={BGC_1: ["TST_0003"]}))
+        summary = genome.metadata["annotator_summaries"]["self_resistance"]
+        assert "single_sequence_rule" not in summary and "single_sequence_note" not in summary
+        manifest = json.loads(next((tmp_path / "genome" / SAMPLE / "bgc_annotate" / "cache" / "self_resistance").rglob("manifest.json")).read_text(encoding="utf-8"))
+        assert "single_sequence_rule" not in json.dumps(manifest)
 
 
-class TestAStepZeroRunNeedsNoBusco:
-    """T701 (decision 80): a Gene Prediction (Step 0) single-sequence input leaves BUSCO out of the pre-flight on every path, and the annotator opens no BUSCO file."""
+class TestAStepZeroRunVerifiesBusco:
+    """T698 (the user's narrowing of T689 D5, 2026-11-06): a Gene Prediction (Step 0) single sequence is searched like a genome, so its pre-flight verifies the BUSCO datasets and the
+    taxonomy on every path; T701's exemption for it is gone."""
 
-    def test_the_shared_function_leaves_busco_and_the_taxonomy_out_of_a_step_0_input_only(self):
+    def test_the_shared_function_asks_the_same_tools_for_both_inputs(self):
         genome = required_tools_for_step("bgc_annotate", annotators=["self_resistance"])
         step_0 = required_tools_for_step("bgc_annotate", annotators=["self_resistance"], input_from_step="gene_prediction")
-        assert genome == ["busco_lineages", "taxdump"] and step_0 == []
-        assert annotator_tools(["self_resistance"], "gene_prediction") == [] and annotator_tools(["self_resistance"], None) == genome
-        assert required_tools_for_step("bgc_annotate", annotators=["self_resistance"], input_from_step="another_step") == genome  # only Step 0's output is a single sequence
-        assert ANNOTATORS["self_resistance"].required_tools_for("gene_prediction") == () and ANNOTATORS["self_resistance"].required_tools_for(None) == ANNOTATORS["self_resistance"].required_tools
+        assert genome == step_0 == ["busco_lineages", "taxdump"]
+        assert annotator_tools(["self_resistance"], "gene_prediction") == annotator_tools(["self_resistance"], None) == genome
+        assert ANNOTATORS["self_resistance"].required_tools_for("gene_prediction") == ANNOTATORS["self_resistance"].required_tools
 
-    def test_the_default_list_differs_between_the_two_inputs_by_the_busco_datasets_alone(self):
-        genome = required_tools_for_step("bgc_annotate")
-        step_0 = required_tools_for_step("bgc_annotate", input_from_step="gene_prediction")
-        assert "busco_lineages" in genome and "busco_lineages" not in step_0
-        assert [tool for tool in genome if tool != "busco_lineages"] == step_0  # the taxonomy stays: reference_homology reads it
-        assert "taxdump" in step_0
+    def test_the_default_list_is_the_same_for_both_inputs(self):
+        assert required_tools_for_step("bgc_annotate", input_from_step="gene_prediction") == required_tools_for_step("bgc_annotate")
+        assert "busco_lineages" in required_tools_for_step("bgc_annotate", input_from_step="gene_prediction")
 
-    def test_no_other_annotator_loses_a_tool_for_a_step_0_input(self):
-        for name, annotator in ANNOTATORS.items():
-            if name != "self_resistance":
-                assert annotator.required_tools_for("gene_prediction") == annotator.required_tools, name
-
-    def test_what_is_left_out_is_named_once_and_only_when_nothing_else_needs_it(self):
+    def test_no_annotator_leaves_a_tool_out_for_a_step_0_input(self):
         from funsuite_bgc_np.bgc_annotate import tools_left_out_for_input
 
-        assert tools_left_out_for_input(["self_resistance"], "gene_prediction") == ["busco_lineages", "taxdump"]
-        assert tools_left_out_for_input(["self_resistance", "reference_homology"], "gene_prediction") == ["busco_lineages"]  # refhits verifies the taxonomy
-        assert tools_left_out_for_input(["self_resistance"], None) == [] and tools_left_out_for_input(None, None) == []
+        for name, annotator in ANNOTATORS.items():
+            assert annotator.required_tools_for("gene_prediction") == annotator.required_tools, name
+        assert tools_left_out_for_input(["self_resistance"], "gene_prediction") == [] and tools_left_out_for_input(None, "gene_prediction") == []
 
-    def test_the_cli_verifies_no_busco_for_a_step_0_report_and_both_datasets_for_a_genome(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    def test_the_cli_verifies_both_datasets_for_a_step_0_report_as_for_a_genome(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
         from types import SimpleNamespace
 
         from funsuite_bgc_np import cli
@@ -414,33 +437,8 @@ class TestAStepZeroRunNeedsNoBusco:
             return tools
 
         assert asked(_tree(tmp_path / "genome")) == ["busco_lineages", "taxdump"]
-        capsys.readouterr()
-        assert asked(_tree(tmp_path / "step0", step_0=True)) == []
-        assert "busco_lineages: not verified, the input is a Gene Prediction (Step 0) single sequence" in capsys.readouterr().out
-
-    def test_a_host_with_no_busco_dataset_and_no_taxonomy_runs_a_step_0_sample_end_to_end(self, tmp_path: Path):
-        """The real command, nothing stubbed: no FUNSUITE_BUSCO_LINEAGES_DIR (the conftest removes it), no taxonomy, and the pre-flight passes."""
-        from funsuite_bgc_np.cli import main
-
-        sample = _tree(tmp_path, step_0=True)
-        assert main(["bgc-annotate", str(sample), "--annotators", "self_resistance", "--cpus", "1", "--log-dir", str(tmp_path / "logs")]) == 0
-        report = json.loads((sample / step_reports.BGC_ANNOTATE_REPORT).read_text(encoding="utf-8"))
-        (run,) = [r for r in report["tool_runs"] if r["annotator"] == "self_resistance"]
-        assert run["status"] == "not_requested" and run["reason"].startswith("not_assessable: single_sequence_input: ")
-
-    def test_the_annotator_opens_no_busco_file_and_no_taxonomy_for_a_step_0_input(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-        def refuse(name: str):
-            def fail(*args: object, **kwargs: object):
-                pytest.fail(f"busco_lineages.{name} was called for a Step 0 input")
-
-            return fail
-
-        for name in ("load_pins", "lineage_dir", "marker_ids", "hmm_path", "read_scores_cutoff", "read_lengths_cutoff", "read_marker_descriptions", "read_dataset_cfg", "sha256_file", "select_lineage_for_taxid", "check_busco_lineages_health"):
-            monkeypatch.setattr(busco, name, refuse(name))
-        monkeypatch.setattr(sr.Taxonomy, "open_installed", classmethod(lambda cls: pytest.fail("the taxonomy was opened for a Step 0 input")))
-        monkeypatch.setenv("FUNSUITE_BUSCO_LINEAGES_DIR", str(tmp_path / "nowhere"))
-        report = _run_self_resistance(_tree(tmp_path, step_0=True))
-        assert _tool_run(report).reason.startswith("not_assessable: single_sequence_input")
+        assert asked(_tree(tmp_path / "step0", step_0=True)) == ["busco_lineages", "taxdump"]
+        assert "not verified, the input is a Gene Prediction (Step 0) single sequence" not in capsys.readouterr().out
 
     def test_the_snakemake_gate_and_the_web_job_pass_the_same_input_kind(self):
         repo = Path(__file__).resolve().parents[1]

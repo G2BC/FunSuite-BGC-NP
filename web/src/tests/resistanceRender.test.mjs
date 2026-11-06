@@ -389,7 +389,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.ok(t.includes(CLARIFICATION), 'the About page carries the standing sentence');
     assert.match(t, /5\. Resistance: Self-Resistance Is Not Antifungal Susceptibility/);
     assert.match(t, /FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain\./);
-    assert.match(t, /a Gene Prediction single sequence is not assessable: the step page shows "not assessable" where a genome shows a count, because undefined is not negative; a genome with no candidate shows 0\./);
+    assert.match(t, /a Gene Prediction single sequence whose clusters hold a copy of such a gene is not assessable, because the second copy would be in the host genome: the step page shows "not assessable" where a genome shows a count, because undefined is not negative\./);
+    // T698: a single sequence with no copy is assessed, and the page says it shows 0 for it
+    assert.match(t, /A genome with no candidate shows 0, and so does a single sequence whose clusters hold no copy of such a gene, since the test cannot fire on it whatever the host genome holds\./);
     // clinical resistance is a separate, unbuilt annotation: the page says FunSuite does not annotate it and never that it is coming
     assert.doesNotMatch(t, /clinical[^.]*(coming|planned|will be|soon|future)|(coming|planned|soon)[^.]*clinical/i);
     assert.doesNotMatch(t, /T697/);

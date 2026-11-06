@@ -3292,7 +3292,8 @@ export function virulenceCountWords(run: VirulenceRunView): string | null {
  *   a link), never as this cluster's mode of action (R3 is not computable); the record's own sentence (`documented_words`) and the panel's claim are the family block's tooltip.
  * - THE STANDING CLARIFICATION, "no resistance candidate" and "not assessable" are NOT sentences of the page (board decision 73; the user's decision 80 for this panel): they are the tooltip
  *   of the heading and of the run's value (a `title` with the same words in an `sr-only` description) and the About page. The page shows the candidates as data.
- * - NOT ASSESSABLE IS NOT NEGATIVE: a Gene Prediction single sequence holds no second allele, so the test is undefined for it. The run's value says "not assessable", never `0`.
+ * - NOT ASSESSABLE IS NOT NEGATIVE: a Gene Prediction single sequence whose clusters hold a marker copy holds no second allele, so the test is undefined for it (T698: one whose clusters hold
+ *   none is assessed). The run's value says "not assessable", never `0`.
  * - THE PHRASES THE CARD FORBIDS (T695 item 4: its four, and the name of a gene for a Resfams hit, which is a resemblance to a bacterial profile) are written nowhere: not in this section, not in a
  *   component and not in a record the web holds. `annotationRecord.test.mjs` scans every string of every view over the records and `frontendGuidelines.test.mjs` every source file of the web.
  */

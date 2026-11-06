@@ -304,8 +304,8 @@ class Annotator(ABC):
         """The tools the pre-flight verifies for a run whose BGC Mining input came from ``input_from_step`` (``metadata.input_from_step`` of the consolidated
         report: ``gene_prediction`` for a Step 0 single-sequence input, ``None`` for a genome or a report that records none) and whose host context is
         ``host_context`` (``plant``, ``animal``, ``both`` or ``unknown``; ``None``: the caller names none, so the host narrows nothing). :attr:`required_tools`
-        unless the annotator reads nothing of an asset for such an input (T701: ``self_resistance`` records ``not_assessable: single_sequence_input`` and opens
-        no BUSCO file, so a Step 0 run needs none installed) or does not run under such a host context (T683: ``effector_predict`` runs under plant or both,
+        unless the annotator reads nothing of an asset for such an input (T701 made ``self_resistance`` the one such annotator; since T698 it searches a Step 0 element's
+        own proteome, so no annotator leaves a tool out for a Step 0 input today) or does not run under such a host context (T683: ``effector_predict`` runs under plant or both,
         ``funvfpred`` under animal or both, and each records ``not_requested`` with the reason under any other, so a run that never uses one needs none
         installed: the curated-Starship batch declares no host). :func:`annotator_tools` asks this, so the CLI, the web job and the Snakemake gate agree."""
         return cls.required_tools

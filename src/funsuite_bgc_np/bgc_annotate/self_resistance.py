@@ -36,9 +36,12 @@ proteins of the assembly are read from ``consolidated/fungi_bgc_consolidated.gbk
 the sequence when the input has none, none for a pseudogene or a translation with an internal stop; the first CDS of a locus tag, so alternative isoforms of one gene are not
 copies). Its size and source are recorded in the tool run (``command``, ``inputs``) and in ``metadata.annotator_summaries.self_resistance.proteome``.
 
-**A Step 0 single-sequence input is not assessable (T689 D5 = A).** The second allele is not in a Starship's sequence, so the test is *undefined*, not negative: nothing is
-searched, no row is written, and the tool run says ``not_assessable: single_sequence_input`` (card T698 plans the test against the host assembly). It reads no BUSCO file and
-no taxonomy for such an input, so **the pre-flight of a Step 0 run does not verify them either** (:meth:`required_tools_for`, T701, decision 80); a genome input does.
+**A Step 0 single-sequence input (T689 D5, narrowed by the user on 2026-11-06, card T698).** The element's own proteome is searched as a genome's is. The test needs a copy of a
+marker in a gene of a BGC before it looks for a second one, so **when no gene of a BGC carries a copy the test cannot fire whatever the host assembly holds: the element is
+``assessed``** with no row, as a genome with no such gene is. **When one does, its second allele would be in the host assembly, which is not in the input: the test is
+*undefined*, not negative** (D5's reason): no candidate and no co-location is written and the tool run says ``not_assessable: single_sequence_input`` with the genes that carry a
+copy in the summary (card T698 holds the test against the host assembly). Either way the datasets and the taxonomy are read, so the pre-flight of a Step 0 run verifies them as a
+genome's does (T701's exemption is gone).
 
 **The curated target panel (T693, ``docs/bgc_annotate.md`` §33.8).** A candidate whose protein belongs to a family of ``resources/resistance/self_resistance_targets.yaml`` (assigned from the
 ``domain`` rows of ``interproscan_ingest`` of the same step run: ``Annotator.reads_rows``, no new scan) gains ``target_family`` and the configurations documented elsewhere for it (compound, species,
@@ -99,11 +102,21 @@ TOOL = "funsuite"  # a FunSuite rule: HMMER's hits are an input, the decision is
 METHOD = "funsuite-heuristic:two-allele-core-duplication"
 CANDIDATE = "self_resistance_candidate"
 COLOCATION = "bgc_colocation"
-#: The reason a Step 0 single-sequence input records (T689 D5 = A); the tool run's reason is ``not_assessable: <this key>: <sentence>``.
+#: The code a Step 0 single-sequence input records when a gene of a BGC carries a marker copy (T689 D5, narrowed by T698); the tool run's reason is ``not_assessable: <this key>: <sentence>``.
 NOT_ASSESSABLE = "single_sequence_input"
 NOT_ASSESSABLE_SENTENCE = (
-    "the input is a single Gene Prediction (Step 0) sequence, so the second allele of a conserved gene is not in it: the two-allele test is undefined for it, "
-    "not negative; no candidate and no co-location is written, and a test against the host assembly is not built yet"
+    "the input is a single Gene Prediction (Step 0) sequence and a gene of its BGCs carries a copy of a conserved single-copy BUSCO marker, whose second allele would be in the host "
+    "assembly, which is not in the input: the two-allele test is undefined for it, not negative; no candidate and no co-location is written, and a test against the host assembly "
+    "is not built yet (card T698)"
+)
+#: The rule of a Step 0 input, recorded in its summary and reading key (the user's narrowing of T689 D5 on 2026-11-06, card T698).
+SINGLE_SEQUENCE_RULE = (
+    "T698 (the user's narrowing of T689 D5, 2026-11-06): a Gene Prediction (Step 0) single sequence is assessed when no gene of its BGCs carries a marker copy (the test cannot fire "
+    "whatever the host assembly holds) and not assessable when one does (the second allele would be in the host assembly)"
+)
+#: What the summary of an assessed Step 0 input says.
+SINGLE_SEQUENCE_ASSESSED_NOTE = (
+    "No gene of a BGC of this Gene Prediction (Step 0) sequence carries a copy of a marker, so the two-allele test cannot fire on it whatever its host assembly holds: assessed, no candidate."
 )
 #: What the rows and the summary say a marker is (never "essential").
 ESSENTIALITY_NOTE = "A BUSCO marker is a conserved single-copy gene, a proxy for essentiality and not essentiality; a duplicated one in a BGC is a hypothesis about the cluster, never a gene role."
@@ -559,8 +572,8 @@ def read_raw(directory: Path) -> tuple[dict[str, ProteomeEntry], list[MarkerHit]
 class _Run:
     """What :meth:`SelfResistance.describe` decided and :meth:`annotate` / :meth:`finish` need (one annotator instance serves one run)."""
 
-    not_assessable: str | None = None
     no_bgcs: bool = False
+    single_sequence: bool = False  # a Gene Prediction (Step 0) input: T698's narrowed rule
     rule: Rule = field(default_factory=Rule.from_defaults)
     choice: busco.LineageChoice | None = None
     pin: busco.LineagePin | None = None
@@ -588,12 +601,6 @@ class SelfResistance(Annotator):
     chunk_size = 10_000_000  # the rows are a function of the whole proteome: one chunk, and one search
     cpus_per_chunk = None
 
-    @classmethod
-    def required_tools_for(cls, input_from_step: str | None, host_context: str | None = None) -> tuple[str, ...]:
-        """A Step 0 single-sequence input verifies no BUSCO dataset and no taxonomy (T701, decision 80): :meth:`describe` records ``not_assessable: single_sequence_input``
-        before it reads either, so a host that never installed the datasets runs a Starship. A genome input verifies both, as before."""
-        return () if input_from_step == STEP_0_INPUT else cls.required_tools
-
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._run = _Run()
@@ -603,18 +610,6 @@ class SelfResistance(Annotator):
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
         rule = Rule.from_defaults()
-        if context.input_from_step == STEP_0_INPUT:
-            with self._lock:
-                self._run = _Run(not_assessable=NOT_ASSESSABLE, rule=rule)
-                self._searched = None
-            reason = f"not_assessable: {NOT_ASSESSABLE}: {NOT_ASSESSABLE_SENTENCE}"
-            context.log(f"{ANNOTATOR}: {reason}")
-            return AnnotatorDescription(
-                tool_version=FUNSUITE_VERSION,
-                version_source="live",
-                parameters={"not_assessable": NOT_ASSESSABLE, "rule_version": rule.version, "raw_version": RAW_VERSION},
-                tool_runs=(ToolRunDescription(tool=TOOL, tool_version=FUNSUITE_VERSION, version_source="live", not_run_reason=reason),),
-            )
         if not context.bgcs:
             # a sample with no BGC has no gene to test (and, as the scope reads it, may have no GenBank): nothing is read, searched or written, and the run says so
             with self._lock:
@@ -655,6 +650,7 @@ class SelfResistance(Annotator):
             genbank=genbank,
             source=source,
             sample_taxon=taxon.record(),
+            single_sequence=context.input_from_step == STEP_0_INPUT,
         )
         with self._lock:
             self._run = state
@@ -695,6 +691,9 @@ class SelfResistance(Annotator):
             "scope_sha256": hashlib.sha256("\n".join(sorted(context.proteins)).encode("utf-8")).hexdigest(),
             "feature_types": [CANDIDATE, COLOCATION],
         }
+        if state.single_sequence:
+            reading["single_sequence_rule"] = SINGLE_SEQUENCE_RULE  # a genome's reading key is unchanged
+            context.log(f"{ANNOTATOR}: Gene Prediction (Step 0) single sequence: {SINGLE_SEQUENCE_RULE}")
         return AnnotatorDescription(
             tool_version=FUNSUITE_VERSION,
             version_source="live",
@@ -710,7 +709,7 @@ class SelfResistance(Annotator):
     def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         with self._lock:
             state = self._run
-        if state.not_assessable or state.no_bgcs:
+        if state.no_bgcs:
             return {protein.seq_key: [] for protein in proteins}
         assert state.dataset is not None and state.genbank is not None, "annotate() before describe()"
         with self._lock:
@@ -738,19 +737,28 @@ class SelfResistance(Annotator):
     def reread(self, proteins: Sequence[ProteinInput], raw_dir: Path, context: AnnotatorContext) -> RowsBySubject:
         with self._lock:
             state = self._run
-        if state.not_assessable or state.no_bgcs:
+        if state.no_bgcs:
             return {protein.seq_key: [] for protein in proteins}
         return self._rows(raw_dir, proteins, context, state)
 
-    def _rows(self, raw_dir: Path, proteins: Sequence[ProteinInput], context: AnnotatorContext, state: _Run) -> RowsBySubject:
+    @staticmethod
+    def _calls(raw_dir: Path, context: AnnotatorContext, state: _Run) -> list[Call]:
+        """The test's calls from the kept hits: one per gene of a BGC that carries a marker copy (:func:`decide`)."""
         entries, hits, _ = read_raw(raw_dir)
         matches = assigned_matches(hits, state.lengths)
-        bgcs = {bgc.bgc_id: bgc for bgc in context.bgcs}
         membership: dict[str, list[str]] = defaultdict(list)
         for bgc in context.bgcs:
             for tag in bgc.locus_tags:
                 membership[tag].append(bgc.bgc_id)
-        calls = decide(entries, matches, {tag: tuple(ids) for tag, ids in membership.items()}, state.rule)
+        return decide(entries, matches, {tag: tuple(ids) for tag, ids in membership.items()}, state.rule)
+
+    def _rows(self, raw_dir: Path, proteins: Sequence[ProteinInput], context: AnnotatorContext, state: _Run) -> RowsBySubject:
+        calls = self._calls(raw_dir, context, state)
+        if state.single_sequence and calls:
+            # T698: a gene of a BGC of a Step 0 sequence carries a marker copy, so its second allele would be in the host assembly: the test is undefined for the input and
+            # nothing is written (finish() records the genes and the not-assessable tool run).
+            return {protein.seq_key: [] for protein in proteins}
+        bgcs = {bgc.bgc_id: bgc for bgc in context.bgcs}
         evidence_class = next(e.evidence_class for e in vocabulary().feature_types[CANDIDATE].emitters if e.annotator == ANNOTATOR)
         by_key: dict[tuple[str, str, str], list[Call]] = defaultdict(list)
         for call in calls:
@@ -838,16 +846,6 @@ class SelfResistance(Annotator):
         with self._lock:
             state = self._run
         rule = state.rule.record()
-        if state.not_assessable:
-            summary = {
-                "status": "not_assessable",
-                "not_assessable": state.not_assessable,
-                "reason": NOT_ASSESSABLE_SENTENCE,
-                "rule": rule,
-                "claim": CLAIM,
-                "counts": {"candidates": 0, "colocation": 0},
-            }
-            return replace(description, summary=summary)
         if state.no_bgcs:
             summary = {
                 "status": "nothing_to_assess",
@@ -863,6 +861,11 @@ class SelfResistance(Annotator):
                 stats = json.loads((directory / SEARCH_FILE).read_text(encoding="utf-8"))
                 break
         assert state.choice is not None and state.pin is not None
+        if state.single_sequence and stats is not None:
+            searched = next(directory for directory in context.chunk_dirs if (directory / SEARCH_FILE).is_file())
+            carriers = self._calls(searched, context, state)
+            if carriers:
+                return self._not_assessable(description, carriers, state, stats, rule, context)
         tags_of = {key: protein.locus_tags for key, protein in context.proteins.items()}
         bgc_of: dict[str, list[str]] = defaultdict(list)
         for bgc in context.bgcs:
@@ -912,6 +915,7 @@ class SelfResistance(Annotator):
                 "bgcs": len(context.bgcs),
             },
             "candidates_by_bgc": {bgc_id: sorted(set(item[CANDIDATE])) for bgc_id, item in sorted(by_bgc.items()) if item[CANDIDATE]},
+            **({"single_sequence_rule": SINGLE_SEQUENCE_RULE, "single_sequence_note": SINGLE_SEQUENCE_ASSESSED_NOTE} if state.single_sequence else {}),
             "note": (
                 "A candidate is a gene of a BGC that matches a conserved single-copy BUSCO marker of the sample's lineage above the marker's score cutoff with a further copy outside every BGC; "
                 "it flags the cluster and is never a role, a level or a class. Duplication is background in fungi: the family (the marker), every copy and the distance to the BGC boundary are "
@@ -934,6 +938,38 @@ class SelfResistance(Annotator):
             + (f"; proteome left out: {left_out}" if left_out else "")
         )
         return replace(description, summary=summary, command=command, notes=tuple(notes))
+
+    def _not_assessable(
+        self, description: AnnotatorDescription, carriers: Sequence[Call], state: _Run, stats: Mapping[str, Any], rule: Mapping[str, Any], context: AnnotatorContext
+    ) -> AnnotatorDescription:
+        """A Step 0 sequence whose BGC genes carry a marker copy (T698): the search ran, the test is undefined. The tool run is ``not_requested`` with
+        ``not_assessable: single_sequence_input: ...`` (what T694's block and the web read) and the summary names the genes and their markers."""
+        assert state.choice is not None and state.pin is not None
+        reason = f"not_assessable: {NOT_ASSESSABLE}: {NOT_ASSESSABLE_SENTENCE}"
+        genes = [
+            {"locus_tag": call.gene.entry.locus_tag, "busco_marker": call.marker, "length_class": call.gene.length_class, "bgc_ids": list(call.gene.bgc_ids)}
+            for call in sorted(carriers, key=lambda call: (call.gene.entry.locus_tag, call.marker))
+        ]
+        summary = {
+            "status": "not_assessable",
+            "not_assessable": NOT_ASSESSABLE,
+            "reason": NOT_ASSESSABLE_SENTENCE,
+            "rule": rule,
+            "claim": CLAIM,
+            "single_sequence_rule": SINGLE_SEQUENCE_RULE,
+            "marker_carriers": genes,
+            "lineage": {**state.choice.record(), "ancestors": [list(pair) for pair in state.choice.ancestors]},
+            "sample_taxon": state.sample_taxon,
+            "dataset": {"name": state.pin.name, "release": state.release, "version": state.pin.version, "md5": state.pin.md5, "markers": state.pin.markers},
+            "proteome": stats.get("proteome"),
+            "search": {key: value for key, value in stats.items() if key != "proteome"},
+            "counts": {"candidates": 0, "colocation": 0},
+        }
+        context.log(f"{ANNOTATOR}: {reason} ({len(genes)} gene(s): " + ", ".join(f"{g['locus_tag']} {g['busco_marker']}" for g in genes) + ")")
+        run = ToolRunDescription(
+            tool=TOOL, tool_version=FUNSUITE_VERSION, version_source="live", databases=description.databases, inputs=description.inputs, not_run_reason=reason
+        )
+        return replace(description, summary=summary, tool_runs=(run,))
 
 
 def _label(marker: str, description: str | None) -> str:
