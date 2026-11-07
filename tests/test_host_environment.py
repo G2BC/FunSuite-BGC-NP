@@ -35,6 +35,7 @@ NOT_LOCATIONS = {
     "CONDA_PREFIX": "names the environment this session runs in (workflow/scripts/adapters/base.py)",
     "CONDA_DEFAULT_ENV": "names the environment this session runs in (workflow/scripts/adapters/base.py)",
     "CONDA_EXE": "the conda binary `funsuite setup` drives (setup_envs.py); tests never install",
+    "CONDA_SUBDIR": "the conda platform (`osx-64` under Rosetta 2), which names the pin of a spec (setup_envs.native_subdir, T450); a platform, not a location, and the pin tests patch it",
     "CPATH": "the compiler's include path: a post-deploy script that compiles perl modules on Linux gets a one-line header put in front of what the host had (setup_envs.perl_xs_build_environment, T658)",
 }
 

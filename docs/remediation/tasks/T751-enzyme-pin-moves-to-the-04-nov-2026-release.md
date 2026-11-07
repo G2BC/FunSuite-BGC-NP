@@ -1,6 +1,6 @@
 # T751 · The ENZYME pin moves to ExPASy's release of 04-Nov-2026
 
-**Status:** done (t751-t450-enzyme-repin-and-locked-envs; ExPASy and version 2 of the Zenodo record give the same bytes, both builds (ExPASy, and the record with ExPASy forced to fail) run live into scratch roots; the kept Af293 tree changes nothing; the unit tier and the gates are in the branch's last commit; not run: a whole-tree base-versus-branch reconciliation, `funsuite setup` itself, any Starship tree)
+**Status:** done (t751-t450-enzyme-repin-and-locked-envs; ExPASy and version 2 of the Zenodo record give the same bytes, both builds (ExPASy, and the record with ExPASy forced to fail) run live into scratch roots; the kept Af293 tree changes nothing; ruff 0; unit tier `pytest -m "not integration"` on the branch (with T450): 13,088 passed, 231 deselected, 3 failed = 1 real (an undeclared `CONDA_SUBDIR` read, fixed in the last commit) and the 2 Ctrl-C tests of `tests/test_starbase_batch.py` that fail only when pytest runs as a background job and pass in the foreground; not run: a whole-tree base-versus-branch reconciliation, `funsuite setup` itself, any Starship tree)
 
 **Feature:** setup (ENZYME `enzyme_db.py`, `pinned_data_record.py`) · follow-up of T495 part 1 and T673 (board decision 84: "ENZYME pin: Move new files")
 
