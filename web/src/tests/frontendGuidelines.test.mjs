@@ -9935,8 +9935,9 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the base's fixed 500 x 280 canvas, its padding and its hand-placed offsets are gone: the margins and the texts come from the helper
     assert.doesNotMatch(scatter, /const width = 500|const height = 280|\bpadding\b|height - 5\b|-height \/ 2|y=\{14\}|padding\.left - 8|\+ 16\b/, 'the base build\'s margins and offsets, in drawing units, are gone');
     // (T202: one function places the plot for a canvas and a pair of text sizes, the live figure's and the export's reference one)
-    assert.match(scatter, /const area = scatterPlotArea\(cvs, tick, title, POINT_RING_REACH\);/);
+    assert.match(scatter, /const area = scatterPlotArea\(cvs, tick, title, POINT_RING_REACH, TICK_LABEL_GAP\);/);
     assert.match(scatter, /texts: placeScatterTexts\(\s*cvs,\s*area,\s*tick,\s*title,/);
+    assert.deepStrictEqual(scatterTickFindings(scatter), []); // T211: the x ticks reach the axis' end and the labels keep clear of a point on an axis
     assert.match(scatter, /const frame = frameAt\(canvas, tickMetrics, titleMetrics\);/);
     assert.match(scatter, /\{texts\.xTicks\.map\(/);
     assert.match(scatter, /\{texts\.xTitle && \(/);
@@ -9964,6 +9965,38 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // useElementWidth takes the dependencies that mount the element (the scatter has no SVG while no point can be plotted)
     assert.match(read('utils', 'useElementWidth.ts'), /deps: DependencyList = \[\]\): number \| null/);
     assert.match(read('utils', 'useElementWidth.ts'), /\}, \[ref, \.\.\.deps\]\);/);
+  });
+
+  // T211 (board decision 84): the x ticks run to the axis' end (mwTickValues, no constant list that stops at 800 Da) and the tick labels are drawn
+  // clear of a point centred on an axis ("margin": the gap is the biggest point's grown reach and a little more; the axis still starts at 0).
+  function scatterTickFindings(scatter) {
+    const found = [];
+    if (!/const area = scatterPlotArea\(cvs, tick, title, POINT_RING_REACH, TICK_LABEL_GAP\);/.test(scatter)) found.push('the plot area is made with the tick labels\' gap');
+    if (!/mwTickValues\(maxMw\)\.map\(\(mw\) => \(\{ label: String\(mw\), at: toX\(mw\) \}\)\),\s*Y_TICKS\.map\(\(qed\) => \(\{ label: qed\.toFixed\(1\), at: toY\(qed\) \}\)\),\s*TICK_LABEL_GAP,\s*\),/.test(scatter)) found.push('the x ticks come from mwTickValues(maxMw) and the gap is passed to the texts');
+    if (/const X_TICKS\b|X_TICKS\.map/.test(scatter)) found.push('no fixed list of molecular-weight ticks that stops at 800 Da');
+    if (!/const MAX_POINT_REACH = MAX_POINT_RADIUS \* FOCUS_SCALE \+ POINT_STROKE_PX \/ 2;\s*const TICK_LABEL_GAP = axisGapFor\(MAX_POINT_REACH\);/.test(scatter)) found.push('the gap is the grown biggest point\'s reach');
+    if (!/strokeWidth=\{POINT_STROKE_PX\}/.test(scatter)) found.push('the point is drawn with the stroke the gap counts');
+    if (/minMw = -|minQed = -/.test(scatter) || !/const minMw = 0;/.test(scatter) || !/const minQed = 0;/.test(scatter)) found.push('the axes still start at 0: room for the labels is margin, not a domain that starts under 0');
+    return found;
+  }
+
+  it('fails a scatter whose ticks stop at 800 Da again, whose labels sit 7 px from the axis, or whose axis starts under 0 (T211 mutants)', () => {
+    const scatter = read(...scatterFile.split('/'));
+    const mutated = (from, to) => {
+      assert.ok(scatter.includes(from), `mutation anchor missing: ${from} (ChemicalSpaceScatter.tsx no longer has this shape)`);
+      return scatterTickFindings(scatter.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    assert.deepStrictEqual(scatterTickFindings(scatter), []);
+    only(mutated('mwTickValues(maxMw).map(', '[0, 200, 400, 600, 800].map('), 'mwTickValues(maxMw)');
+    only(mutated('const area = scatterPlotArea(cvs, tick, title, POINT_RING_REACH, TICK_LABEL_GAP);', 'const area = scatterPlotArea(cvs, tick, title, POINT_RING_REACH, 7);'), 'the tick labels\' gap');
+    only(mutated('        TICK_LABEL_GAP,\n      ),', '        7,\n      ),'), 'the gap is passed to the texts');
+    only(mutated('const TICK_LABEL_GAP = axisGapFor(MAX_POINT_REACH);', 'const TICK_LABEL_GAP = axisGapFor(0);'), 'grown biggest point');
+    only(mutated('const MAX_POINT_REACH = MAX_POINT_RADIUS * FOCUS_SCALE + POINT_STROKE_PX / 2;', 'const MAX_POINT_REACH = MAX_POINT_RADIUS;'), 'grown biggest point');
+    only(mutated('strokeWidth={POINT_STROKE_PX}', 'strokeWidth="1.5"'), 'stroke the gap counts');
+    only(mutated('const minQed = 0;', 'const minQed = -0.08;'), 'start at 0');
+    only(mutated('const minMw = 0;', 'const minMw = -30;'), 'start at 0');
+    assert.ok(scatterTickFindings(`${scatter}\nconst X_TICKS = [0, 200, 400, 600, 800];`).some((f) => f.includes('no fixed list')));
   });
 
   // ---- the labels' placement in the GCF network -----------------------------------------------------------------------------
