@@ -662,7 +662,7 @@ def read_join(sample_dir: Path, *, check: bool = True) -> StructureOfRecordRepor
 
 
 def ensure_join(sample_dir: Path, *, log: Any = None) -> StructureOfRecordReport | None:
-    """The join of a sample, made now when it is due: what Steps 4 and 5 call before they read the structures (they wait for BGC Annotate, ``docs/pipeline_five_steps.md`` §5.2).
+    """The join of a sample, made now when it is due: what Chemical Classification and Bioactivity & Properties call before they read the structures (they wait for BGC Annotate, ``docs/pipeline_five_steps.md`` §5.2).
 
     ``None`` when the tree holds no BGC Annotate report or no Chemical Structure report (no curated match was decided: nothing is superseded and the prediction is the structure). When both
     exist and ``structure_of_record.json`` is missing or was made from other reports (:class:`StaleJoinError`) the join is made again (no tool runs: two JSON reports are read and the
@@ -710,7 +710,7 @@ def superseded_by_curated(sample_dir: Path, *, check: bool = True) -> dict[str, 
 
 
 def structure_of_record_by_bgc(sample_dir: Path, *, check: bool = True) -> dict[str, StructureOfRecordEntry]:
-    """``{bgc_id: entry}`` for every BGC of the join (empty when no join was made): what Steps 4 and 5 record of each BGC's structure of record."""
+    """``{bgc_id: entry}`` for every BGC of the join (empty when no join was made): what Chemical Classification and Bioactivity & Properties record of each BGC's structure of record."""
     report = read_join(sample_dir, check=check)
     return {e.bgc_id: e for e in report.entries} if report is not None else {}
 

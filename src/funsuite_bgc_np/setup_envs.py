@@ -7,7 +7,7 @@ here from the pinned specs in ``workflow/envs/``:
 - the named tool environments of the CLI and web paths (:data:`TOOL_ENVS`): every third-party
   tool is installed in one of them, never in the root environment. The tools whose wrapper runs
   inside them (RAIChU, icsbgc; the web runner reaches RAIChU's through ``FUNSUITE_RAICHU_ENV``
-  and runs Step 2 there), and the environments a wrapper reaches through a
+  and runs Chemical Structure there), and the environments a wrapper reaches through a
   ``FUNSUITE_<TOOL>_ENV`` variable from any funsuite environment: antiSMASH, DIAMOND
   (KnownClusterBlast), BiG-SCAPE, f-BGM, the perl of ``cassis.pl`` and that of ``smips.pl``
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
@@ -123,7 +123,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 #: The variable the CASSIS wrappers read for the MEME Suite ``bin/`` (``cassis.meme_bin_dir``).
 MEME_DIR_VAR = "FUNSUITE_MEME_DIR"
 
-#: RAIChU's environment, where Step 2 runs (T87): the web runner, which runs in the root
+#: RAIChU's environment, where Chemical Structure runs (T87): the web runner, which runs in the root
 #: environment, launches ``funsuite chemical-structure`` with its interpreter (``setup_tools.chemical_structure_python``).
 RAICHU_ENV_FILE = "workflow/envs/raichu.yaml"
 RAICHU_ENV_NAME = "funsuite-raichu"
@@ -232,7 +232,7 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         variable=MASPR_ENV_VAR,
     ),
     # The runtime of upstream NP-Classifier (T191): TensorFlow 2.10 and the RDKit 2021.03.5 its
-    # models' fingerprints need, which the batch driver of Step 3 imports upstream's app.py in.
+    # models' fingerprints need, which the batch driver of Chemical Classification imports upstream's app.py in.
     CondaEnvSpec(
         "npclassifier",
         NPCLASSIFIER_ENV_FILE,
@@ -540,12 +540,12 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         "corefinder", COREFINDER_ENV_FILE, COREFINDER_ENV_NAME, variable=COREFINDER_ENV_VAR
     ),
     CondaEnvSpec("admet_ai", ADMET_AI_ENV_FILE, ADMET_AI_ENV_NAME, variable=ADMET_AI_ENV_VAR),
-    # BGC-MAC / BGC-MAP (T85): Steps 2 and 3 run their batch driver with this interpreter, so
+    # BGC-MAC / BGC-MAP (T85): Chemical Structure and Chemical Classification run their batch driver with this interpreter, so
     # torch stays out of the root environment and of funsuite-raichu.
     CondaEnvSpec(
         "bgc_mac_map", BGC_MAC_MAP_ENV_FILE, BGC_MAC_MAP_ENV_NAME, variable=BGC_MAC_MAP_ENV_VAR
     ),
-    # RAIChU runs inside its environment (imported in-process by Step 2); the variable lets the
+    # RAIChU runs inside its environment (imported in-process by Chemical Structure); the variable lets the
     # web runner launch `funsuite chemical-structure` there from the root environment (T87).
     CondaEnvSpec("raichu", RAICHU_ENV_FILE, RAICHU_ENV_NAME, variable=RAICHU_ENV_VAR),
     CondaEnvSpec("icsbgc", "workflow/envs/icsbgc.yaml", "funsuite-icsbgc"),
@@ -1097,7 +1097,7 @@ def check_tool_health_in_env(tool: str, spec: CondaEnvSpec) -> dict[str, Any]:
 def check_tools_health_with(python: Path, tools: Sequence[str]) -> dict[str, dict[str, Any]]:
     """``check_tool_health`` of each of ``tools`` evaluated by the interpreter ``python``, in one
     subprocess: with the funsuite package, the Python packages and the assets that interpreter
-    sees, as a step it runs would see them (T87: the web runner's Step 2 in ``funsuite-raichu``).
+    sees, as a step it runs would see them (T87: the web runner's Chemical Structure in ``funsuite-raichu``).
 
     The probe runs with ``python``'s ``bin/`` first on ``PATH`` and without ``PYTHONPATH``
     (:func:`tool_envs.tool_subprocess_env`), like the tool commands; the current variables (the

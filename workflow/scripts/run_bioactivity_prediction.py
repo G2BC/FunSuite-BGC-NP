@@ -1,4 +1,4 @@
-"""Step 4 Bioactivity and Properties Prediction runner using StrategyFactory.
+"""Bioactivity & Properties prediction runner using StrategyFactory.
 
 The rule's ``threads`` become ``funsuite bioactivity-properties --cpus``: ADMET-AI's ``admet_predict`` runs
 with its torch/OpenMP/BLAS pools at that count (the Deep-PK web service and PIKAChU use none;
@@ -42,7 +42,7 @@ def main_snakemake(smk: object) -> None:
     deeppk_cfg = _param(params, "deeppk", {}) or {}
 
     strategy = StrategyFactory.get_bioactivity_strategy(model)
-    logger.info(f"Executing Step 4 Bioactivity Prediction with strategy: {strategy.name}")
+    logger.info(f"Executing Bioactivity & Properties with strategy: {strategy.name}")
     strategy.predict_bioactivity(
         structures_json=structures_json,
         classification_json=classification_json,
@@ -59,15 +59,15 @@ def main_snakemake(smk: object) -> None:
 
 
 def main_cli() -> None:
-    parser = argparse.ArgumentParser(description="Run Step 4 Bioactivity and Properties Prediction.")
-    parser.add_argument("structures_json", type=Path, help="Input Step 2 structures JSON")
-    parser.add_argument("--classification", type=Path, required=True, help="Input Step 3 classification JSON")
+    parser = argparse.ArgumentParser(description="Run Bioactivity & Properties.")
+    parser.add_argument("structures_json", type=Path, help="Input Chemical Structure report (structures JSON)")
+    parser.add_argument("--classification", type=Path, required=True, help="Input Chemical Classification report (classification JSON)")
     parser.add_argument("--output", type=Path, required=True, help="Output JSON path")
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
     parser.add_argument("--model", default="ensemble", choices=StrategyFactory.list_bioactivity_strategies(), help="Prediction model")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bioactivity-properties --cpus; default: every available CPU)")
-    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 4 past this many minutes (timeouts.bioactivity_properties; default: funsuite bioactivity-properties's own)")
+    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Bioactivity & Properties past this many minutes (timeouts.bioactivity_properties; default: funsuite bioactivity-properties's own)")
     parser.add_argument(
         "--skip-admet-ai",
         action="store_true",

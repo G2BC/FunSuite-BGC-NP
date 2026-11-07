@@ -1,13 +1,13 @@
-"""CHAMOIS wrapper: ChemOnt classes of a BGC predicted from its genes (Step 3, T51).
+"""CHAMOIS wrapper: ChemOnt classes of a BGC predicted from its genes (Chemical Classification, T51).
 
 CHAMOIS (*Chemical Hierarchy Approximation for secondary Metabolism clusters Obtained In
 Silico*; Larralde & Zeller, bioRxiv 2025, doi:10.1101/2025.03.13.642868; source
 https://github.com/zellerlab/CHAMOIS, tag ``v0.2.2`` = commit
 ``aabd6250df21934d870fcd3f6b49b08270441d1d``; licence GPL-3.0-or-later) predicts, for each BGC
 record, the probability of each of 539 ChemOnt classes (the ClassyFire ontology) from the Pfam
-domains of its genes. It needs no predicted structure, so it classifies BGCs that Step 2 gave
+domains of its genes. It needs no predicted structure, so it classifies BGCs that Chemical Structure gave
 no SMILES; ClassyFire (``classyfire.py``) stays the separate producer of the classes of the
-Step 2 SMILES. This module only *runs* the upstream ``chamois predict`` command in a subprocess
+Chemical Structure SMILES. This module only *runs* the upstream ``chamois predict`` command in a subprocess
 and converts the AnnData file it writes: no model, domain annotation or class propagation is
 reimplemented, and every probability comes from CHAMOIS. FunSuite never imports ``chamois``.
 
@@ -53,7 +53,7 @@ Environment: ``chamois`` and its stack live only in ``workflow/envs/chamois.yaml
 ``funsuite-chamois``, a helper environment without the funsuite package). ``funsuite setup``
 stores its prefix as ``FUNSUITE_CHAMOIS_ENV``; when it is set, ``chamois`` is taken from that
 environment's ``bin/`` only and the AnnData file is read with its interpreter, so the root
-environment (``funsuite chemical-classification``, ``funsuite chamois``) and the Step 3 rule run CHAMOIS.
+environment (``funsuite chemical-classification``, ``funsuite chamois``) and the Chemical Classification rule run CHAMOIS.
 Unset, the running environment must carry it.
 """
 
@@ -480,7 +480,7 @@ def run_chamois_predict(
     ``jobs`` is the job's CPU allocation (``None``: every available CPU, T100): ``chamois --jobs``
     (the threads of its HMMER search) and the command's OpenMP/BLAS pools.
     ``time_limit`` bounds both commands (default: a fresh ``TOOL_TIMEOUTS_MIN["chamois"]``
-    budget; Step 3 passes its own): past it the process group is killed and
+    budget; Chemical Classification passes its own): past it the process group is killed and
     ``ToolTimeoutError`` is raised (T88). A missing binary raises
     :class:`ChamoisUnavailableError`; a non-zero exit or an output that does not follow the
     verified layout raises :class:`ChamoisError`. An empty ``inputs`` is a caller error

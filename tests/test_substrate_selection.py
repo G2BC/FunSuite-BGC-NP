@@ -173,7 +173,7 @@ class TestPlausibilityIsAMarkerNeverAVeto:
         flagged = [call(AS, "dHpg", 0.8, 1, implausible_for_taxon=True), call(NN, "Ala", 0.5, 2, implausible_for_taxon=False)]
         chosen = sel.select_substrate(flagged, later, PARAMS)
         assert chosen.called is not None and chosen.called.substrate == "dHpg" and chosen.called.implausible_for_taxon is True
-        assert chosen.drawn is not None and chosen.drawn.substrate == "Ala"  # dHpg has no RAIChU name in Step 2's mapping: the order, not the flag
+        assert chosen.drawn is not None and chosen.drawn.substrate == "Ala"  # dHpg has no RAIChU name in Chemical Structure's mapping: the order, not the flag
         assert "implausible_for_taxon" in chosen.basis.warnings
         plain = sel.select_substrate([c.model_copy(update={"implausible_for_taxon": None}) for c in flagged], later, PARAMS)
         assert [c.tool for c in plain.ordered] == [c.tool for c in chosen.ordered]  # the order is the same with and without the flag

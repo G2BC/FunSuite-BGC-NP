@@ -1224,7 +1224,7 @@ def test_discover_bgcs_reads_every_tool_directory_present_when_it_consolidates(t
 
 
 # ------------------------------------------------------------------------------
-# T104: every option discover_bgcs takes belongs to a Step 1 tool or the consolidation, and
+# T104: every option discover_bgcs takes belongs to a BGC Mining tool or the consolidation, and
 # the consolidation gets each keyword once (the `funsuite bgc-mining` regression found in T98).
 # ------------------------------------------------------------------------------
 
@@ -1287,7 +1287,7 @@ def test_mine_reaches_the_consolidation_with_each_option_once(
 def test_mine_timeout_min_reaches_every_tool_and_the_consolidation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], expected: float | None
 ) -> None:
-    """T117: `funsuite bgc-mining --timeout-min N` is one limit per tool run: the Step 1 tools and the
+    """T117: `funsuite bgc-mining --timeout-min N` is one limit per tool run: the BGC Mining tools and the
     consolidation all get N; left out, `None` reaches them and each keeps its own
     TOOL_TIMEOUTS_MIN limit (antiSMASH 2880, f-BGM 1440, ...), as before the option existed."""
     from funsuite_bgc_np import cli
@@ -1340,7 +1340,7 @@ def test_mine_timeout_min_is_validated_and_says_what_it_bounds(capsys: pytest.Ca
         parser.parse_args(["bgc-mining", "--help"])
     help_text = " ".join(capsys.readouterr().out.split())
     assert "--timeout-min" in help_text
-    assert "each Step 1 tool run" in help_text and "not one limit for the whole command" in help_text
+    assert "each BGC Mining tool run" in help_text and "not one limit for the whole command" in help_text
     assert "default: each tool's own limit" in help_text
 
 
@@ -1474,7 +1474,7 @@ def test_discover_bgcs_refuses_contradicting_switches_before_any_tool_runs(tmp_p
 
 
 def test_every_bgc_mining_tool_declares_the_options_its_run_takes() -> None:
-    """Each Step 1 tool names the options it picks out of discover_bgcs's shared bag; a picked
+    """Each BGC Mining tool names the options it picks out of discover_bgcs's shared bag; a picked
     name is one its run function takes, and every run takes the time limit (T88)."""
     from funsuite_bgc_np import cassis, corefinder, fbgm, funbgcex, icsbgc, mining, starfish
     from funsuite_bgc_np.base import TOOL_RUN_ARGUMENTS, registry

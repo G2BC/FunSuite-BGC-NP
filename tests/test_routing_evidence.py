@@ -1,4 +1,4 @@
-"""T227: the per-core routing evidence Step 2 reads from the files Step 1 already wrote.
+"""T227: the per-core routing evidence Chemical Structure reads from the files BGC Mining already wrote.
 
 The fixtures (``tests/fixtures/routing/``, README there) are trimmed real excerpts: antiSMASH 8.0.4 region GenBank
 features, a FunBGCeX 1.0.1 ``<genome>_analysis.csv``, the antiSMASH ``active_site_finder`` module, and the real

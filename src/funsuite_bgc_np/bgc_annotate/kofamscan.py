@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): KEGG orthologs under KO-specific adaptive thresholds with KofamScan (T492; spec
+"""BGC Annotate: KEGG orthologs under KO-specific adaptive thresholds with KofamScan (T492; spec
 ``docs/bgc_annotate.md`` §3, §4.1, §5, §7, §8, §9 and §27, "The KofamScan annotator").
 
 The annotator ``kofamscan`` runs KofamScan 1.3.0 with the KOfam profile HMMs of its pinned release

@@ -31,10 +31,10 @@ the funsuite package, so the driver is a file run by path that imports nothing o
 JSON in, JSON out, the model loaded once per process, every query answered by calling upstream's
 route function in that process. There is no HTTP port, no ``uvicorn``, no thread. A sample takes
 **one** such process (T194): a query carries the follow-up queries that the driver asks only when
-its own answer does not match what Step 2 expects (:class:`MasprQuery`).
+its own answer does not match what Chemical Structure expects (:class:`MasprQuery`).
 
 What FunSuite adds is plumbing only: launching that process, choosing which slice of a protein
-to send, and aligning the answers to Step 2's domain records
+to send, and aligning the answers to Chemical Structure's domain records
 (``chemical_structure.MasprRunner``). Nothing is downloaded at run time:
 :func:`bootstrap_maspr` (``funsuite setup`` / ``funsuite bootstrap-maspr``) clones the
 repository, checks out the pinned commit and prefetches the ESM-2 files into the torch hub
@@ -644,7 +644,7 @@ QueryAnswer = list[list[str]] | str
 class MasprQuery:
     """One protein for the driver, and the follow-up slices of it to ask only if upstream's answer does not match.
 
-    ``expect`` is the number of A-domains Step 2 isolated in the protein. The driver asks the
+    ``expect`` is the number of A-domains Chemical Structure isolated in the protein. The driver asks the
     ``then`` sequences only when upstream's answer for ``sequence`` is a refusal or ranks a number
     of A-domains other than ``expect`` (:func:`funsuite_bgc_np.maspr_driver.matches`); otherwise they
     are not asked, and a sample whose genes mostly match costs no query it did not need. A query with

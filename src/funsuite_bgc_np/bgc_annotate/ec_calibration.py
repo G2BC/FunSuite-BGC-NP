@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the calibration hook of the EC consensus, policy P17 (T474, task 6; the measurements are T441's and T282's).
+"""BGC Annotate: the calibration hook of the EC consensus, policy P17 (T474, task 6; the measurements are T441's and T282's).
 
 The numbers of P17 (``ec_consensus_min_families``, ``ec_consensus_min_depth``, ``ec_ml_min_probability``, ``ec_ref_min_coverage``,
 the depth table ``ec_depth_by_relation``) are provisional. This module is the code path that measures them and the structure of

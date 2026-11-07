@@ -1,9 +1,9 @@
-"""T245: antiSMASH's core structure (``hint_smiles``) drawn by PIKAChU in Step 2, embedded by the server, never used.
+"""T245: antiSMASH's core structure (``hint_smiles``) drawn by PIKAChU in Chemical Structure, embedded by the server, never used.
 
 Decided on 2026-10-19 (task file): the hints are drawn, as antiSMASH's own HTML draws its predicted core structure, in the
 hint block only. The drawing is upstream's: :mod:`funsuite_bgc_np.structure_drawing` wraps PIKAChU's
 ``pikachu.general.svg_from_smiles`` (pikachu-chem is in the root env and in ``funsuite-raichu``, so these tests run real
-PIKAChU in the unit tier). Step 2 draws each distinct SMILES once, writes ``chemical_structure/hints/<bgc>_hint_<n>.svg`` beside
+PIKAChU in the unit tier). Chemical Structure draws each distinct SMILES once, writes ``chemical_structure/hints/<bgc>_hint_<n>.svg`` beside
 the report, records it on the hint relative to the results tree (T138) and says why when it cannot; the server embeds the
 file as ``svg_content`` for the web page. The fixtures are the trimmed real excerpts of ``tests/fixtures/routing/``.
 """
@@ -48,7 +48,7 @@ WILDCARD_LABEL = ">*</tspan>"
 
 
 def sample_dir(tmp_path: Path, sample: str) -> Path:
-    """A results tree of ``sample`` (the consolidated excerpt and its antiSMASH files), as Step 2 reads it."""
+    """A results tree of ``sample`` (the consolidated excerpt and its antiSMASH files), as Chemical Structure reads it."""
     root = tmp_path / sample
     (root / "consolidated").mkdir(parents=True)
     excerpt = json.loads((FIXTURES / sample / "consolidated_excerpt.json").read_text(encoding="utf-8"))

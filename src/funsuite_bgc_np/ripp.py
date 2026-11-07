@@ -23,7 +23,7 @@ Three components:
 3. :func:`predict_ripp_from_genbank` — standalone facade over the two above.
 
 Failures are never swallowed (T115). A GenBank file that cannot be read raises
-:class:`RippInputError` (the caller decides: Step 2 records it on the BGC, ``funsuite ripp`` stops);
+:class:`RippInputError` (the caller decides: Chemical Structure records it on the BGC, ``funsuite ripp`` stops);
 an ORF with a codon that is not DNA, or a record without sequence, is skipped and named in the
 hunter's ``warnings``; a RAIChU failure is returned in ``error`` (the assembly) or ``svg_error``
 (the drawing) of the result.
@@ -71,7 +71,7 @@ class RaichuUnavailableError(RuntimeError):
 class RippInputError(ValueError):
     """The GenBank file handed to the precursor hunter cannot be read (T115).
 
-    The message names the file and the reason. Callers choose what to do: Step 2 records it on the
+    The message names the file and the reason. Callers choose what to do: Chemical Structure records it on the
     BGC's prediction and in the report, ``funsuite ripp`` stops with it.
     """
 
@@ -195,7 +195,7 @@ class FungalRippPrecursorHunter:
         Every candidate has a ``strand``: ``1`` / ``-1`` for the strand a smORF was found on, and for
         an annotated CDS the strand of its location, or ``None`` (not recorded) when the CDS has no
         single strand, as a ``join`` of parts on both strands has none (T183). The strand is never
-        read as forward, and nothing in Step 2 or the ``funsuite ripp`` output depends on it: the
+        read as forward, and nothing in Chemical Structure or the ``funsuite ripp`` output depends on it: the
         candidate is its declared translation.
 
         Raises:
@@ -463,7 +463,7 @@ class RaichuRippRunner:
                 "RAIChU/PIKAChU are not importable, so no RiPP structure can be "
                 f"assembled ({exc}). Nothing is installed at run time: create and use the "
                 "'funsuite-raichu' environment (workflow/envs/raichu.yaml) or run "
-                "'funsuite setup', then retry. Pass --skip-raichu to run Step 2 without "
+                "'funsuite setup', then retry. Pass --skip-raichu to run Chemical Structure without "
                 "structure synthesis."
             ) from exc
 

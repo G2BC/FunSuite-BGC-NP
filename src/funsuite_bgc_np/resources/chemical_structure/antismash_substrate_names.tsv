@@ -1,0 +1,283 @@
+long	short	norine
+(2S,3R)-2-amino-3-hydroxy-4-(4-nitrophenyl)butanoic acid	n-oh-nitropheBut	X
+(2S,6R)-diamino-(5R,7)-dihydroxy-heptanoic acid	dn-dohHep	X
+(4S)-5,5,5-trichloroleucine	3clLeu	X
+(E)-4-methylhex-2-enoic acid	meHex	X
+(S,E)-2-amino-4-decenoic acid	nDece	X
+1-(1,1-dimethylallyl)-tryptophan	dmeaTrp	X
+1-aminocyclopropane-1-carboxylic acid	Acc	X
+1-pyrroline-5-carboxylic acid	Pyr	X
+2,3-diamino-3-methylpropanoic acid	dnmeProp	X
+2,3-diaminopropionic acid	Dpr	Dpr
+2,3-dihydroxy-para-aminobenzoic acid	2,3-doh-4-nBza	X
+2,3-dihydroxybenzoic acid	2,3-dohBza	diOH-Bz
+2,3-dihydroxyhexadecanoic acid	2,3-dohHda	X
+2,4-diaminobutyric acid	Dab	Dab
+2,4-dihydroxypentanoic acid	dohPen	X
+2-(1-methylcyclopropyl)-D-glycine	Cyc-D-Gly	X
+2-amino-3,5-dimethyl-4-hexenoic Acid	ndmHex	X
+2-amino-3-hydroxycyclopent-2-enone	nHcp	X
+2-amino-6-hydroxy-4-methyl-8-oxodecanoic acid	nohme-oxoDec	X
+2-aminoadipic acid	Aad	Aad
+2-aminobutyric acid	Abu	Abu
+2-aminoisobutyric acid	Aib	Aib
+2-carboxy-6-hydroxyoctahydroindole	cohOhi	X
+2-chloro-3,5-dihydroxy-4-methylphenylglycine	cl-me-dHpg	X
+2-chlorobenzoic acid	2clBza	X
+2-hydroxy-4-methylpentanoic acid	2-oh-4-mePen	4Me-Hva
+2-hydroxypent-4-enoic acid	Hpea	X
+2-ketoglutaric acid	Kga	X
+2-ketoisocaproic acid	Kic	X
+2-ketoisovaleric acid	Kiv	X
+2-methylserine	meSer	X
+2-sulfamoylacetic acid	Sma	X
+2R-hydroxy-3-methylpentanoic acid	2R-oh-3-mePen	Hmp
+2R-hydroxyisovaleric acid	2R-Hiv	D-Hiv
+2S,3S-diaminobutyric acid	3Dab	L-Dbu
+2S-4-amino-2-hydroxybutyrate	AHBA	X
+2S-amino-8-oxodecanoic acid	n-oxoDec	X
+2S-amino-9,10-epoxy-8-oxodecanoic acid	n-epox-oxoDec	C10:0-NH2(2)-Ep(9)-oxo(8)
+2S-aminodecanoic acid	nDec	X
+2S-aminododecanoic acid	nDodec	X
+2S-aminooctanoic acid	nOct	X
+2S-hydroxyisocaproic acid	2S-Hic	X
+2S-hydroxyisovaleric acid	2S-Hiv	Hiv
+2S-methyl-3-oxobutyrine	me-oxoBut	X
+3,4-dehydrolysine	dhLys	X
+3,4-dihydroxybenzoic acid	3,4-dohBza	X
+3,5-dichloro-4-hydroxybenzoylformic acid	dclohBfa	X
+3,5-dichloro-4-hydroxyphenylglycine	dclHpg	Cl2-Hpg
+3,5-dihydroxyphenylglycine	dHpg	Dhpg
+3-(2-nitrocyclopropyl)alanine	niCpa	X
+3-(3-pyridyl)-alanine	pyrAla	X
+3-amino-2,4-dihydroxybenzoic acid	2,4-doh-3-nBza	X
+3-amino-4-hydroxybenzoic acid	nohBza	X
+3-amino-6-hydroxy-2-piperidone	Ahp	Ahp
+3-aminoisobutyric acid	Ibu	X
+3-chlorotyrosine	clTyr	Cl-Tyr
+3-hydroxy-4-methylproline	3-oh-4-mePro	X
+3-hydroxy-O-methyl-5-methyltyrosine	ohdmTyr	X
+3-hydroxy-O-methyltyrosine	ohmeTyr	X
+3-hydroxy-para-aminobenzoic acid	ohnBza	X
+3-hydroxyasparagine	ohAsn	OH-Asn
+3-hydroxyaspartic acid	ohAsp	OH-Asp
+3-hydroxyglutamine	ohGln	bOH-Gln
+3-hydroxykynurenine	ohKyn	X
+3-hydroxyleucine	3-ohLeu	3OH-Leu
+3-hydroxypicolinic acid	Hpa	Hpa
+3-hydroxyquinaldic acid	Hqa	X
+3-hydroxytyrosine	3-ohTyr	X
+3-hydroxyvaline	3-ohVal	bOH-Val
+3-methoxyanthranilic acid	mxAnt	X
+3-methoxyaspartic acid	mxAsp	OMe-Asp
+3-methylasparagine	meAsn	bMe-Asn
+3-methylaspartic acid	meAsp	bMe-Asp
+3-methylglutamic acid	meGlu	3Me-Glu
+3-nitrotyrosine	nitroTyr	3NO2-Tyr
+3R-chloroproline	clPro	X
+3R-hydroxy-2,4-diaminobutyric acid	ohDab	X
+3R-hydroxyasparagine	3R-ohAsn	OH-Asn
+3R-hydroxyaspartic acid	3R-ohAsp	OH-Asp
+3R-hydroxyhomotyrosine	ohHty	X
+3R-hydroxyleucine	3R-ohLeu	3OH-Leu
+3R-methyl-D-aspartic acid branched	branched-D-3R-meAsp	bMe-Asp
+3R-methylbeta-alanine	me-bAla	X
+3R-methylglutamic acid	3R-meGlu	3Me-Glu
+3S,4R-dichloroproline	dclPro	Cl2-Pro
+3S,4S-dihydroxyhomotyrosine	dohHty	X
+3S-aminobutyric acid	3S-Abu	X
+3S-cyclohex-2-enylalanine	cycHexAla	X
+3S-hydroxy-4S-methylproline	3S-oh-4S-mePro	X
+3S-hydroxy-6-chlorohistidine	hclHis	X
+3S-hydroxyasparagine	3S-ohAsn	OH-Asn
+3S-hydroxyleucine	3S-ohLeu	3OH-Leu
+3S-hydroxypipecolic acid	ohPip	X
+3S-hydroxyproline	3S-ohPro	3OH-Pro
+3S-methyl-D-aspartic acid branched	branched-D-3S-meAsp	D-bMe-Asp
+3S-methylaspartic acid	3S-meAsp	bMe-Asp
+3S-methylleucine	meLeu	X
+3S-methylproline	3S-mePro	3Me-Pro
+4,5-dehydroarginine	4,5-dhArg	X
+4,5-dihydroxyornithine	dhOrn	X
+4-acetamidopyrrole-2-carboxylic acid	nacPca	X
+4-amino-2-hydroxy-3-isopropoxybenzoic acid	noh-isopox-Bza	X
+4-aminobutyric acid	4-Abu	X
+4-aminophenylalanine	nPhe	X
+4-chlorobenzoic acid	4clBza	X
+4-hydroxy-3-nitrobenzoic acid	oh-nitroBza	X
+4-hydroxy-D-kynurenine	oh-D-Kyn	X
+4-hydroxybenzoic acid	4-ohBza	pOH-Bz
+4-hydroxyglutamine	4-ohGln	X
+4-hydroxyphenylglycine	Hpg	Hpg
+4-hydroxyphenylpyruvic acid	4-ohPpa	X
+4-methoxytryptophan	4-mxTrp	X
+4-methylproline	4mePro	4Me-Pro
+4-nitrotryptophan	nitroTrp	X
+4R-E-butenyl-4R-methylthreonine	Bmt	Bmt
+4R-hydroxyproline	4R-ohPro	4OH-Pro
+4R-methylproline	4R-mePro	4Me-Pro
+4R-propylproline	proPro	X
+4S-acetyl-5S-methylproline	ac-mePro	X
+4S-hydroxylysine	4S-ohLys	X
+4S-methylazetidine-2S-carboxylic acid	meAze	X
+4S-methylproline	4S-mePro	4Me-Pro
+4S-propenylproline	pPro	X
+5,5-dimethylpipecolic acid	dmePip	X
+5-aminolevulinic acid	nLev	X
+5-chloroanthranilic acid	clAnt	X
+5-chlorotryptophan	5-clTrp	X
+5-hydroxy-2-aminopentanoic acid	ohPen	X
+5-methoxytyrosine	5-mxTyr	X
+5-methylorsellinic acid	meOrs	X
+5S-methylproline	5S-mePro	5Me-Pro
+6,7-dichlorotryptophan	dclTrp	X
+6-chloro-4-hydroxy-1-methyl-indole-3-carboxylic acid	me-clHic	X
+6-chloro-4-hydroxyindole-3-carboxylic acid	clHic	X
+6-chlorotryptophan	6-clTrp	X
+6-hydroxy-tetrahydro-isoquinoline-3-carboxylic acid	Htia	X
+6-methylsalicylic acid	meSal	X
+6S-methyl-pipecolic acid	mePip	X
+An acid hydrazine polyene (intermediate 14)	HyzPoly	X
+Compound 4 (formed by the decarboxylative condensation of L-Phe and succinyl-CoA)	PheSuc	X
+D-alanine	D-Ala	D-Ala
+D-aspartic acid branched	branched-D-Asp	D-Asp
+D-glutamic acid branched	branched-D-Glu	D-Glu
+D-leucine	D-Leu	D-Leu
+D-lysergic acid	D-Lya	X
+D-phenylalanine	D-Phe	D-Phe
+D-phenyllactic acid	D-pheLac	D-Ph-Lac
+D-pipecolic acid	D-Pip	D-Hpr
+N-(1-methyl)-tryptophan	1-meTrp	1Me-Trp
+N-(1-propargyl)-tryptophan	parTrp	X
+N-formylglycine	foGly	X
+N-hydroxyvaline	N-ohVal	X
+N1-methoxytryptophan	1-mxTrp	OMe-Trp
+N5-acetyl-N5-hydroxyornithine	acohOrn	Ac-OH-Orn
+N5-cis-anhydromevalonyl-N5-hydroxyornithine	Z-ahmohOrn	X
+N5-formyl-N5-hydroxyornithine	fohOrn	Fo-OH-Orn
+N5-hydroxyornithine	ohOrn	OH-Orn
+N5-trans-anhydromevalonyl-N5-hydroxyornithine	E-ahmohOrn	X
+N6-hydroxylysine	N6-ohLys	X
+NH2	NH2	X
+O-methylthreonine	omeThr	X
+O-methyltyrosine	omeTyr	X
+R-3-hydroxy-3-methylproline	3R-oh-3-mePro	X
+R-aza-beta-tyrosine	aza-bTyr	X
+R-beta-hydroxyphenylalanine	R-bohPhe	X
+R-beta-hydroxytyrosine	R-ohTyr	bOH-Tyr
+R-beta-methylphenylalanine	mePhe	bMe-Phe
+R-beta-methyltryptophan	R-bmeTrp	X
+R-beta-phenylalanine	R-bPhe	bPhe
+R-beta-tyrosine	R-bTyr	bTyr
+S-adenosylmethionine	Sam	X
+S-beta-hydroxycyclohex-2S-enylalanine	Hch	X
+S-beta-hydroxyenduracididine	ohEnd	X
+S-beta-hydroxyphenylalanine	S-bohPhe	X
+S-beta-tyrosine	S-bTyr	bTyr
+Z-dehydroaminobutyric acid	dhAbu	dhAbu
+Z-dehydrotyrosine	dhTyr	X
+acetic acid	Ac	X
+acetyl-CoA	AcCoA	X
+alanine	Ala	Ala
+alaninol	Aol	X
+allo-isoleucine	aIle	aIle
+allo-threonine	aThr	aThr
+anthranilic acid	Ant	X
+arginine	Arg	Arg
+asparagine	Asn	Asn
+aspartic acid	Asp	Asp
+aspartic acid branched	branchedAsp	Asp
+azetidine-2-carboxylic acid	Aze	X
+benzoic acid	Bza	Bz
+benzoxazolinate	Boz	X
+beta-alanine	bAla	bAla
+beta-hydroxy-3-hydroxy-O-methyl-5-methyltyrosine	dohmTyr	X
+beta-hydroxyarginine	ohArg	X
+beta-hydroxyphenylalanine	bohPhe	Ph-Ser
+beta-hydroxytyrosine	ohTyr	bOH-Tyr
+beta-lysine	bLys	bLys
+betaine	Bet	X
+butyric acid	But	C4:0
+capreomycidine	Cap	Cap
+cinnamic acid	Cin	X
+citrulline	Cit	Cit
+coumaric acid	Cou	X
+cysteic acid	Cya	CysA
+cysteine	Cys	Cys
+cysteine branched	branchedCys	Cys
+dehydroarginine	dhArg	X
+dehydrophenylalanine	dhPhe	X
+dehydrotryptophan	dhTrp	dh-Trp
+dehydrovaline	dhVal	X
+dimethylsulfoniopropionic acid	dmesulf-Pra	X
+double-bonded ethylmalonyl-CoA	ccemal	ccemal
+double-bonded malonyl-CoA	ccmal	ccmal
+double-bonded methoxymalonyl-CoA	ccmxmal	ccmxmal
+double-bonded methylmalonyl-CoA	me-ccmal	me-ccmal
+enduracididine	End	End
+ethylmalonyl-CoA	emal	emal
+fatty acid	fa	X
+glutamic acid	Glu	Glu
+glutamine	Gln	Gln
+glycine	Gly	Gly
+glycolic acid	Glyca	X
+graminine	Gram	X
+guanidinoacetic acid	Gua	X
+histidine	His	His
+homophenylalanine	Hph	Hph
+homoserine	Hse	Hse
+homotyrosine	Hty	Hty
+hydroxy-ethylmalonyl-CoA	ohemal	ohemal
+hydroxy-malonyl-CoA	ohmal	ohmal
+hydroxy-methoxymalonyl-CoA	ohmxmal	ohmxmal
+hydroxy-methylmalonyl-CoA	me-ohmal	me-ohmal
+hydroxyproline	ohPro	X
+isoleucine	Ile	Ile
+isovaline	Iva	Ival
+kynurenine	Kyn	Kyn
+lactic acid	Lac	Lac
+leucine	Leu	Leu
+linoleic acid	Lin	X
+lysine	Lys	Lys
+malic acid	MalAc	X
+malonyl-CoA	mal	mal
+meta-tyrosine	mTyr	X
+methionine	Met	Met
+methoxymalonyl-CoA	mxmal	mxmal
+methylmalonyl-CoA	me-mal	me-mal
+nicotinic acid	Nic	X
+norcoronamic acid	meAcc	norCMA
+ornithine	Orn	Orn
+p-hydroxymandelate	ohMan	X
+para-aminobenzoic acid	nBza	pNH2-Bz
+pentanoic acid	Pen	X
+phenazine-1,6-dicarboxylic acid	dcPhz	X
+phenylalanine	Phe	Phe
+phenylglycine	Pgl	Ph-Gly
+phenylpyruvic acid	Ppa	X
+pipecolic acid	Pip	Hpr
+piperazic acid	Piz	X
+polyketide end 1	pks-end1	pks-end1
+polyketide end 2	pks-end2	pks-end2
+polyketide starter 1	pks-start1	pks-start1
+proline	Pro	Pro
+pyrrole-2-carboxylic acid	Pca	X
+pyruvic acid	Pyv	X
+reduced ethylmalonyl-CoA	redemal	redemal
+reduced malonyl-CoA	redmal	redmal
+reduced methoxymalonyl-CoA	redmxmal	redmxmal
+reduced methylmalonyl-CoA	me-redmal	me-redmal
+quinoxaline-2-carboxylic acid	Qui	COOH-Qui
+salicylic acid	Sal	X
+serine	Ser	Ser
+shikimic acid	Shi	X
+succinic semialdehyde	Suc	X
+succinyl-hydrazinoacetic acid	SucHyzAc	X
+threonine	Thr	Thr
+trans-2-crotylglycine	croGly	X
+tryptophan	Trp	Trp
+tyrosine	Tyr	Tyr
+unknown amino acid	Nrp	X
+unknown ketide	Pk	pk
+valine	Val	Val
+valinol	Valol	Valol

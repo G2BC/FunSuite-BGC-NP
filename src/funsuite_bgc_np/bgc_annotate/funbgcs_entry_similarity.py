@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): a BGC's similarity to the entries of FunBGCs, from the ``ref_hit`` rows that ``reference_homology`` already writes, one to one,
+"""BGC Annotate: a BGC's similarity to the entries of FunBGCs, from the ``ref_hit`` rows that ``reference_homology`` already writes, one to one,
 for each BGC or part of a split BGC, beside T480's similarity to the fungal MIBiG entries (T598; curated retrieval pack of 2026-10-30, board decision 68;
 spec ``docs/bgc_annotate.md`` §17 item 16).
 
@@ -38,7 +38,7 @@ percents and bit score, in the order of the BGC. ``collinearity`` (``funsuite-he
 well those pairs keep the BGC's gene order: the Kendall tau, the inversions, the collinear blocks and the BGC's genes inside the matched span with no pair.
 
 **FunBGCeX's call** is recorded beside each row as ``funbgcex_similar_bgc`` (the BGC's own call as the consolidated report records it: accession, metabolite, score, method, and the
-FunBGCeX cluster it was shared from for a part of a split BGC) and ``funbgcex_call_is_this_entry``; the summary compares the two for every BGC. Step 1's output is unchanged and nothing here
+FunBGCeX cluster it was shared from for a part of a split BGC) and ``funbgcex_call_is_this_entry``; the summary compares the two for every BGC. BGC Mining's output is unchanged and nothing here
 recomputes FunBGCeX's score.
 
 **The analogue** takes these rows as candidates (:func:`~funsuite_bgc_np.bgc_annotate.mibig_entry_similarity.choose_analogue`, source ``funbgcs_entry``); the analogue field keeps its name.
@@ -526,7 +526,7 @@ def derive_rows(
         "non_independent": {"rule": NON_INDEPENDENT_REASON, "rows_by_independence": independence},
         "funbgcex_comparison": {
             "note": (
-                "FunBGCeX's own 'Similar BGC' of each BGC (Step 1's output, unchanged and not recomputed) beside the BGC's best funbgcs_entry_similarity row. FunBGCeX's score is the mean "
+                "FunBGCeX's own 'Similar BGC' of each BGC (BGC Mining's output, unchanged and not recomputed) beside the BGC's best funbgcs_entry_similarity row. FunBGCeX's score is the mean "
                 "identity of the reference genes it hit times the share of the reference's genes hit, one call per FunBGCeX cluster (a part of a split BGC takes the call of the cluster "
                 "that holds its anchor, shared_with_other_parts_from); the row is a one-to-one matching over this BGC's own genes."
             ),

@@ -595,7 +595,7 @@ class TestInsideTheStrategy:
         assert sum(1 for f in genbank.features if f.type == "CDS") == 3
         gff = [line.split("\t") for line in (tmp_path / "out" / "S.gff3").read_text().splitlines() if not line.startswith("#")]
         assert [r[2] for r in gff].count("protein_hmm_match") == 1 and [r[2] for r in gff].count("gene") == 3
-        # Step 1's readers see the three genes and nothing else
+        # BGC Mining's readers see the three genes and nothing else
         records, _, _ = load_or_synthesize_genome_records(GenomeSources(sample_name="s", gbk_path=tmp_path / "out" / "S.gbk"))
         assert sum(1 for f in records["SSB000001.1"].features if f.type == "CDS") == 3
         # the domain loci of the scan agree: the same locus is uncurated there

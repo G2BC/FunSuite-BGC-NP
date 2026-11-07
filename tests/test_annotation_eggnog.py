@@ -207,6 +207,31 @@ def annotated(tmp_path: Path, fixture_run) -> tuple[Path, BgcAnnotateReport]:
 # The pins
 
 
+class TestThePreReleaseLabel:
+    """eggNOG-mapper 3.0.0-beta6 is a pre-release by upstream's own word and is labelled where its version is shown or recorded, as MIBiG 5.0rc1 is (T457, audit C18)."""
+
+    def test_the_pinned_version_is_labelled_and_any_other_is_not(self):
+        assert eg.EMAPPER_PRE_RELEASE is True
+        assert eg.release_label() == eg.release_label(eg.EMAPPER_VERSION) == "3.0.0-beta6 (pre-release)"
+        assert eg.release_label("2.1.15") == "2.1.15" and eg.release_label("3.0.0") == "3.0.0"  # a release that is not the pinned beta is not called one
+
+    def test_the_label_is_not_in_what_the_cache_and_the_rows_are_made_of(self):
+        from funsuite_bgc_np.bgc_annotate.annotator import AnnotatorDescription
+        from funsuite_bgc_np.bgc_annotate.runner import cache_key_of
+
+        plain = AnnotatorDescription(tool_version="3.0.0-beta6", version_source="live")
+        labelled = replace(plain, tool_version_label=eg.release_label("3.0.0-beta6"))
+        assert (plain.recorded_version, labelled.recorded_version) == ("3.0.0-beta6", "3.0.0-beta6 (pre-release)")
+        assert cache_key_of(EggnogMapper(), plain) == cache_key_of(EggnogMapper(), labelled)  # a tree searched before is served, not searched again
+        assert annotator.upstream_method(eg.METHOD_TOOL, "3.0.0-beta6") == "upstream:eggnog-mapper@3.0.0-beta6"
+
+    def test_the_standalone_and_the_help_say_it(self):
+        from funsuite_bgc_np.cli import build_parser
+
+        subparsers = next(a for a in build_parser()._actions if a.__class__.__name__ == "_SubParsersAction")
+        assert "eggNOG-mapper 3.0.0-beta6 (pre-release)" in " ".join(subparsers.choices["eggnog"].format_help().split())
+
+
 class TestThePins:
     def test_the_release_is_the_newest_tag_pinned_in_the_env_and_its_post_deploy_script(self):
         assert (eg.EMAPPER_VERSION, eg.EMAPPER_DISTRIBUTION_VERSION, eg.EMAPPER_TAG) == ("3.0.0-beta6", "3.0.0b6", "v3.0.0-beta6")
@@ -454,7 +479,7 @@ class TestSetup:
         assert manifest[fungi.MANIFEST_KEY]["source"] == {name: {"size": pins[name][0], "sha256": pins[name][1]} for name in fungi.SOURCE_FILES}
         health = eg.check_eggnog_health()
         assert health["ready"] is True, health["errors"]
-        assert health["versions"] == {"eggNOG-mapper": "3.0.0-beta6", "DIAMOND": eg.DIAMOND_VERSION}
+        assert health["versions"] == {"eggNOG-mapper": "3.0.0-beta6 (pre-release)", "DIAMOND": eg.DIAMOND_VERSION}  # T457: upstream's own word, as MIBiG 5.0rc1 is labelled
         # complete: a second setup downloads and derives nothing
         assert eg.bootstrap_eggnog() == root and len(calls) == 1 and len(fake_cog) == 2 and len(fake_fungi) == 1
 
@@ -768,7 +793,9 @@ class TestTheRows:
         sample, report = annotated
         table = _table(sample)
         run = next(r for r in report.tool_runs if r.annotator == ANNOTATOR)
-        assert (run.status, run.tool, run.tool_version, run.version_source) == ("done", "eggNOG-mapper", "3.0.0-beta6", "live")
+        # T457: the run record says the release is a pre-release; the rows keep the bare version, which their method names and their evidence id hashes
+        assert (run.status, run.tool, run.tool_version, run.version_source) == ("done", "eggNOG-mapper", "3.0.0-beta6 (pre-release)", "live")
+        assert {row["tool_version"] for row in table} == {"3.0.0-beta6"} and {row["method"] for row in table} == {"upstream:eggnog-mapper@3.0.0-beta6"}
         assert [(db.name, db.version, db.version_source) for db in run.databases] == [
             ("eggNOG", "7.0.0", "live"),
             ("eggNOG proteins (DIAMOND, Fungi only, eggnog_proteins.fungi.dmnd)", "7.0.0", "pinned"),  # T594: the only protein database searched
@@ -919,6 +946,7 @@ class TestTheRows:
         assert summary["genes_no_cog_assigned"] == 8 and summary["genes_with"]["cog_category"] == 11  # eight of the eleven say 'S'
         assert summary["narrowest_group_level"]["4751 Fungi"] == 7
         assert summary["eggnog_mapper"]["version"] == "3.0.0-beta6" and summary["eggnog_mapper"]["options"] == TOOL_DEFAULTS["eggnog_mapper"]
+        assert summary["eggnog_mapper"]["version_label"] == "3.0.0-beta6 (pre-release)"  # T457: beside the bare version
         assert set(summary["columns_not_rows"]) == {"PFAMs", "KEGG_Module", "KEGG_Reaction", "KEGG_rclass", "BRITE", "KEGG_TC", "BiGG_Reaction"}
 
     def test_the_summary_says_the_seed_identity_beside_the_ko_and_p4_statistics(self, annotated):
@@ -1098,7 +1126,7 @@ class TestTheOptInSensitiveSearchIsWiredInEveryPath:
         parser = build_parser()
         subparsers = next(a for a in parser._actions if a.__class__.__name__ == "_SubParsersAction")
         for command in ("bgc-annotate", "eggnog"):
-            text = " ".join(subparsers.choices[command].format_help().split())
+            text = " ".join(subparsers.choices[command].format_help().split()).replace("non- fungal", "non-fungal")  # argparse breaks a line after a hyphen
             assert "Fungi-only" in text and "non-fungal ortholog is not found" in text and "E-value is that of the smaller database" in text, command
 
     def test_the_standalone_command_passes_it_to_the_search_and_records_it(self, tmp_path, fixture_run):

@@ -1,11 +1,11 @@
-"""Adapter for CHAMOIS (Larralde & Zeller 2025), Step 3 (T51).
+"""Adapter for CHAMOIS (Larralde & Zeller 2025), Chemical Classification (T51).
 
 Shells out to ``funsuite chamois``, which writes the region GenBank records into one file under
 unique names, runs the upstream ``chamois predict --cds`` command (chamois-tool 0.2.2, whose
 model and Pfam HMMs ship inside the package: nothing is downloaded) and converts the AnnData
 file it writes. Every probability is CHAMOIS' own: the output JSON lists, per record, the ChemOnt
 classes above upstream's 0.5 call with the record's information content; a record whose CDS
-lack a ``/translation`` is listed under ``failures``, never submitted. Step 3 itself
+lack a ``/translation`` is listed under ``failures``, never submitted. Chemical Classification itself
 (``funsuite chemical-classification``) runs the same command in-process; this adapter is the standalone tool
 for any region GenBank files. ``chamois`` is reached through ``FUNSUITE_CHAMOIS_ENV`` (conda env
 ``funsuite-chamois``, ``workflow/envs/chamois.yaml``). See ``src/funsuite_bgc_np/chamois.py``
@@ -20,7 +20,7 @@ from typing import Any
 from .base import ToolAdapter
 
 #: Flag ``funsuite chemical-classification`` takes when ``chemical_classification.chamois.enabled`` is true (opt-in, T101): without
-#: it Step 3 runs no CHAMOIS.
+#: it Chemical Classification runs no CHAMOIS.
 CHAMOIS_ENABLE_FLAG = "--chamois"
 
 

@@ -1,6 +1,6 @@
 # T300 · Five steps: the words that still say a step by its old number or command
 
-**Status:** todo
+**Status:** done (t300-five-steps-words, this commit; `tests/test_step_words.py` scan + mutant green; unit tier 12,938 collected, all green (run in three pieces because a Ctrl-C test of `test_starbase_batch.py` killed the first run at 80 %; its 2 Ctrl-C flakes under load pass alone), ruff 0, snakefmt and `snakemake -n` clean, `npm --prefix web test` 3,177 pass / 0 fail; `Step 0` prose, test identifiers and the rule-env comments left on purpose, listed below)
 
 **Feature:** Five steps
 
@@ -74,3 +74,40 @@ Commit: `docs(pipeline): name the steps by function in the package's, workflow's
 ## Board review (2026-11-04)
 
 Still present, and now misleading because 'Step 2' means BGC Annotate: `chemical_classification.py` ('Executing Step 3 ...'), `bioactivity_properties.py` ('Executing Step 4 ...'), `cli.py` ('Step 2 Complete' for Chemical Structure; help texts 'Step 2 predictions JSON'). Item 5 (web) is done. The three env comments (`chamois.yaml`, `classyfire.yaml`, `npclassifier.yaml`) change only with a real spec change (T450). Run it last, after the other cards merge.
+
+
+## Outcome
+
+**What changed (one pass per sentence, from the old number to the step's title, never a chain of substitutions).** 1. Package
+(`src/`, 90 files, 550 lines): log lines and help texts now name the step with `step_title()` (`Executing Chemical Classification
+for sample: ...`, `Saved Chemical Structure report to ...`, `Chemical Structure complete: 9 BGC(s) evaluated.`,
+`Bioactivity & Properties aborted: ...`, the `BGC Mining, Tool: ...` / `BGC Mining: ...` help titles of the tool commands); the
+other messages, docstrings and comments say the title (`a Chemical Structure report`, `the BGC Mining tools`), and a list of
+numbers ("Steps 2-4", "Steps 3 and 4") became the list of titles. The `BGC Annotate (Step 2): ...` header of every
+`bgc_annotate/` module and of `annotation_*` is now `BGC Annotate: ...`. One output text moved: the GenBank `/note` the
+consolidation writes on a region (`BGC Mining Consensus <class> BGC (<tier> tier) supported by ...`, was `Step 1 Consensus ...`).
+2. Workflow (`workflow/` without `envs/`, 19 files, 64 lines): rule comments, adapter and strategy docstrings, `factory.py`
+comments and the `run_*.py` log lines, help texts and descriptions. 3. Tests (40 files, 277 lines): docstrings, comments and the
+messages they assert (the `... complete:` and `Executing ...` lines; the two `"STEP 2" not in logs` guards now ask for
+`step_heading("bgc_annotate")`). 4. Also `NOTICE` (three attributions), `docs/chemical_structure.md`, `docs/chemical_classification.md`,
+`docs/bioactivity_properties.md`, `docs/results_layout.md` and `docs/pipeline_five_steps.md` (the quoted log lines), `CLAUDE.md` (one
+sentence). 5. The `annotation_vocab.yaml` / `antismash_module_map.yaml` comments and three `source:` notes changed (text only, no
+version or hash involved).
+
+**The scan.** `tests/test_step_words.py` fails a capital `Step 1` to `Step 5` / `STEP N` in `src/`, `workflow/` and `tests/` and a
+retired command (`funsuite mine|structure|classify|classify-chemical|bioactivity|predict*|annotate|step1-4`) in those, `config/`,
+`README.md`, `CLAUDE.md` and `AGENTS.md`; the allow-list holds `pipeline_steps.py` (the one place a number lives),
+`test_pipeline_steps.py`, a verbatim quote of the user's answer in `core_extent.py` and upstream's own "Step 3" in `icsbgc.py`; the
+`Step N/5` heading, lower-case "step N" (upstream programs' and cards' steps), `workflow/envs/` and `tests/fixtures/` are out of
+the scan; a planted `Step 2` in a temporary module is found (the mutant) and a stale allow-list entry fails.
+
+**Left on purpose.** (a) `workflow/envs/*.yaml` and `*.post-deploy.sh` (a comment-only edit renames the Snakemake env; change them
+with the next real spec change of each env, T450): numbers in `admet_ai.yaml:5`, `bgc_mac_map.yaml:4,12`, `classyfire.yaml:3`,
+`npclassifier.yaml:10`, `raichu.yaml:3`, `starfish_toolkit.yaml:3`; retired commands in `admet_ai.yaml:6`, `antismash.yaml:4`,
+`chamois.yaml:4`, `classyfire.yaml:4`, `fbgm.yaml:5`, `maspr.yaml:13`, `npclassifier.yaml:9`, `raichu.yaml:2`. (b) `Step 0`
+(about 700 lines of `src/`, 120 of `workflow/`, 330 of `tests/`): Gene Prediction was never renumbered and the user's decisions
+name it "Step 0"; replacing it by "Gene Prediction" is a separate sweep if wanted. (c) Test function names and a helper that carry a
+number (`_run_steps_3_and_4`, `test_steps_2_to_4_...`): identifiers, not sentences; renaming them would move pytest ids. (d) Docs
+that are history (task cards, `docs/pipeline_five_steps.md`'s renaming record, the routing errata) and `docs/bgc_annotate.md`'s own
+numbers (approved as written, decision 39). (e) Web comments and tests that mention the old command (`web/src/tests/frontendGuidelines.test.mjs`
+L10393, `index.css` comment): T253's area, a comment each.

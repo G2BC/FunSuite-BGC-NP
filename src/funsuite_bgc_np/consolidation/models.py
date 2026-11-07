@@ -32,6 +32,7 @@ from ..annotation_contract import (
     evidence_id_for,
 )
 from ..annotation_contract import vocabulary as annotation_vocabulary
+from ..toolchain import TOOLCHAIN_METHOD
 
 # ---------------------------------------------------------------------------
 # Provenance (`method`) vocabulary
@@ -121,7 +122,7 @@ class ToolEvidence(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# BGC Annotate (Step 2): the evidence row and the per-gene summary (T263)
+# BGC Annotate: the evidence row and the per-gene summary (T263)
 #
 # docs/bgc_annotate.md §2-§5 and docs/data_dictionary.md §8. The vocabulary (feature types and the annotator that
 # owns each, evidence classes, roles, integrity values, flags, levels) is ``annotation_vocab.yaml``, read through
@@ -1762,7 +1763,7 @@ class StarshipCaptainCandidate(BaseModel):
     is the share of the family model the gene's protein covers (Step 0's own value); ``pfam_hits`` are the Pfam hits inside the gene (genome coordinates, 1-based inclusive),
     ``split_across_frames`` (no longer written since T628, board decision 72: a six-frame scan crosses introns by nature, so it measured introns and not damage; the Starship component's state is the
     measure of damage) stays an optional field so a report written before loads. ``method`` is the Pfam scan's (``upstream:pyhmmer@<version>``).
-    The Step 2 role ``starship_machinery`` reads it (``context_ingest``): a candidate with ``domain_coverage`` at or above ``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``.
+    The BGC Annotate role ``starship_machinery`` reads it (``context_ingest``): a candidate with ``domain_coverage`` at or above ``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -3363,7 +3364,7 @@ StructureScope = Literal["core_scaffold", "tailored_product"]
 class StructureCompleteness(BaseModel):
     """FunSuite's own check of whether a predicted SMILES is a whole molecule (T113, decision 19).
 
-    Step 2 keeps RAIChU's ``**Unknown**`` / ``WILDCARD`` sentinel for a module no predictor
+    Chemical Structure keeps RAIChU's ``**Unknown**`` / ``WILDCARD`` sentinel for a module no predictor
     called, and RAIChU draws a wildcard (dummy) atom, ``[*]``, there: the SMILES is a fragment,
     not a compound. ``status`` is ``partial`` when the SMILES has at least one atom of atomic
     number 0 (counted by ``toolkit``, never by looking for ``*`` in the string) and ``complete``
@@ -3374,7 +3375,7 @@ class StructureCompleteness(BaseModel):
     each consumer's record says so under ``metadata["withheld"]``. ``unassigned_modules`` holds
     the ``module_index`` of the ``raichu_details.modules`` whose substrate stayed a sentinel;
     it is empty when the flag was set by a consumer that sees only the SMILES (an older report,
-    Step 3 or Step 4 reading a report without the flag).
+    Chemical Classification or Bioactivity & Properties reading a report without the flag).
 
     ``complete`` says ONLY that the SMILES has no wildcard atom, never that it is the whole natural product: a structure RAIChU assembled models no tailoring (``TierAStructurePrediction.structure_scope``,
     T454). ``wildcard_status`` (T454, board decision 56 Q9.2) is ``status`` in that precise word, ``no_wildcards`` or ``has_wildcards``; ``status`` is kept for older readers until the next minor version. A flag written
@@ -3545,7 +3546,7 @@ class CoreIntegrity(BaseModel):
     checks: list[CoreIntegrityCheck] = Field(default_factory=list)
 
 
-#: The six structure routes (T228, ``docs/chemical_structure_routing.md`` section 3): what Step 2 does with a core
+#: The six structure routes (T228, ``docs/chemical_structure_routing.md`` section 3): what Chemical Structure does with a core
 #: enzyme and, rolled up, with a BGC. The interface says them in plain words (Assembled, Partial, Homology analog,
 #: Class only, Needs review, Skipped); the code values are fixed by decision D3.
 StructureRoute = Literal["A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP"]
@@ -3594,7 +3595,7 @@ class CoreEvidence(BaseModel):
     """The routing evidence of one core protein of a BGC (``TierAStructurePrediction.cores``, T227), and its route (T228).
 
     A core is a protein that at least one routing tool nominated (antiSMASH, FunBGCeX, f-BGM: the union rule; a
-    tool's silence is not a conflict). Everything here is read from the files Step 1 already wrote, by Step 2,
+    tool's silence is not a conflict). Everything here is read from the files BGC Mining already wrote, by Chemical Structure,
     when it starts (``routing_evidence.py``): no tool is run and nothing is downloaded. ``start`` / ``end`` / ``strand``
     are the consolidated gene's (1-based inclusive; ``0`` for a strand nobody recorded, never forward). A source
     that is not there leaves its fields empty: ``region_file`` and ``contig_edge`` are ``None`` for a BGC with no
@@ -3644,7 +3645,7 @@ class CoreEvidence(BaseModel):
 
 
 class RoutingProvenance(BaseModel):
-    """Which table and which parameters routed a Step 2 report (``ChemicalStructureReport.routing``, T228).
+    """Which table and which parameters routed a Chemical Structure report (``ChemicalStructureReport.routing``, T228).
 
     ``mapping_sha256`` and ``iterative_list_sha256`` are digests of the code data that classified the labels
     (``routing_mapping.MAPPING_SHA256``) and of the iterative-NRPS lists of gate G3
@@ -3740,7 +3741,7 @@ class HintSmiles(BaseModel):
     depiction of FunSuite's), drawn once per distinct SMILES of the BGC beside the report and recorded as a POSIX path
     relative to the sample's results tree (the parent of the report's directory: ``chemical_structure/hints/<bgc>_hint_<n>.svg``,
     T138); ``svg_method`` is ``upstream:pikachu-chem@<version>``. Both are ``None`` when the drawing failed (the reason is
-    a ``routing-evidence`` entry of ``chemical_structure_warnings``), when Step 2 wrote no report to draw beside, and in a report
+    a ``routing-evidence`` entry of ``chemical_structure_warnings``), when Chemical Structure wrote no report to draw beside, and in a report
     written before T245 (where the keys are absent). Drawing is not scoring: the hint stays withheld from every consumer.
     """
 
@@ -3931,7 +3932,7 @@ class StructureAlternative(BaseModel):
 
 
 class AlternativesSearch(BaseModel):
-    """What Step 2 did about the A domains whose predictors disagree (``alternatives_search``, T234, decision D17).
+    """What Chemical Structure did about the A domains whose predictors disagree (``alternatives_search``, T234, decision D17).
 
     ``None`` on a record that has no assembly to vary: every route but ``A_ASSEMBLE``, an assembly skipped (``--skip-raichu``,
     ``--engine maspr|antismash``) or RAIChU not having assembled the headline, and in a report written before T234. A record
@@ -4992,6 +4993,58 @@ class StepProvenance(BaseModel):
     funsuite_dirty_files: int | None = Field(default=None, ge=0)
 
 
+class ToolchainEnvironment(BaseModel):
+    """One helper environment a tool ran in (T745): the variable that names it, the prefix it named when the step's pre-flight ran and the spec fingerprint ``funsuite setup`` recorded in it.
+
+    ``prefix`` is ``None`` where the variable was not set (the tool then ran in the running environment); ``spec_sha256`` and ``spec_file`` are ``None`` for an environment created before
+    setup recorded fingerprints. Read at the pre-flight from the variable and ``<prefix>/share/funsuite/env-spec.sha256`` (``toolchain.environment_records``), never probed again."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    variable: str
+    prefix: str | None = None
+    spec_sha256: str | None = None
+    spec_file: str | None = None
+
+
+class ToolchainDatabase(BaseModel):
+    """One database (or model set) a tool read (T745): its asset root, manifest file, the manifest's sha256 and the release / version values the manifest states.
+
+    ``manifest_sha256`` is ``None`` where the manifest could not be read; ``versions`` holds only keys the manifest states, verbatim (``{}``: it states none of the keys looked for)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    root: str
+    manifest: str
+    manifest_sha256: str | None = None
+    versions: dict[str, str | int | float | bool] = Field(default_factory=dict)
+
+
+class ToolchainTool(BaseModel):
+    """What the pre-flight of one tool verified (T745): the environments it runs in, the databases it reads and the versions its health check probed (``None``: it probed none).
+
+    ``problems`` names a read that failed (never a failed pre-flight)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    environments: list[ToolchainEnvironment] = Field(default_factory=list)
+    databases: list[ToolchainDatabase] = Field(default_factory=list)
+    versions: dict[str, str] | None = None
+    problems: list[str] = Field(default_factory=list)
+
+
+class StepToolchain(BaseModel):
+    """The environments and databases a step's tools ran with (T745): the record a step stamps in the ``metadata`` of its report (``toolchain.stamp_step_toolchain``) and the merge copies
+    into ``metadata.step_toolchain`` of the dataset, by step id. A report written before T745 has none ("not recorded", never inferred)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: MethodLabel = TOOLCHAIN_METHOD
+    tools: list[ToolchainTool]
+
+
 class BigscapeMetadata(BaseModel):
     """``ConsolidatedSampleReport.metadata["bigscape"]``: the consolidation's BiG-SCAPE run.
 
@@ -5402,7 +5455,7 @@ class AnnotationWarning(BaseModel):
 
 
 class BgcAnnotateReport(BaseModel):
-    """The report of BGC Annotate (Step 2), ``bgc_annotate/bgc_annotate.json`` (spec §2.1).
+    """The report of BGC Annotate, ``bgc_annotate/bgc_annotate.json`` (spec §2.1).
 
     It carries the per-gene and per-BGC summaries (spec §2.2), the tool runs (§3.4), the vocabulary and
     reconciliation versions (§6.1) and the step's warnings. The evidence rows are the tables under
@@ -5538,7 +5591,7 @@ class BgcAnnotateStates(BaseModel):
 
 
 class ChemicalStructureReport(BaseModel):
-    """Top-level database container for Step 2 Structure Prediction results."""
+    """Top-level database container for Chemical Structure results."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -5570,7 +5623,7 @@ class ChamoisPrediction(BaseModel):
 
     CHAMOIS (Larralde & Zeller 2025) predicts ChemOnt classes from the genes of a BGC, so it
     needs no predicted structure; it is a producer separate from ClassyFire, which classifies
-    the Step 2 SMILES. ``classes`` holds every class whose probability is above
+    the Chemical Structure SMILES. ``classes`` holds every class whose probability is above
     ``probability_threshold`` (upstream's own positive call, ``p > 0.5``), in the order of the
     model's classes; ``information_content`` is upstream's ``ic`` of those classes. The whole
     probability matrix stays in the run's HDF5 file (``metadata.chamois`` of the report).
@@ -5664,7 +5717,7 @@ PREDICTED_BENCHMARK_NOTE = (
 
 
 class ChemicalClassification(BaseModel):
-    """Step 3: per-BGC class labels (BGC-MAC, CHAMOIS, MIBiG hit, FunSuite rule) and taxonomy slots.
+    """Chemical Classification: per-BGC class labels (BGC-MAC, CHAMOIS, MIBiG hit, FunSuite rule) and taxonomy slots.
 
     The ``classyfire_*`` and ``npclassifier_*`` slots are only ever filled by the tool's own answer
     (upstream NP-Classifier run locally, T38/T191, and the ClassyFire REST adapter, T39); FunSuite
@@ -5703,18 +5756,18 @@ class ChemicalClassification(BaseModel):
     nothing of it. The web shows none of the five (older reports that carry them load unchanged).
 
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles``, copied from
-    the Step 2 record or, when that record has none (a report older than T113), set by Step 3's own
+    the Chemical Structure record or, when that record has none (a report older than T113), set by Chemical Classification's own
     check of the SMILES. For a ``partial`` structure (a wildcard atom: an unassigned module) neither
     tool is asked: the ``classyfire_*`` and ``npclassifier_*`` slots stay ``None`` and
     ``metadata["withheld"]["classyfire"|"npclassifier"]`` holds the reason; ``bgc_mac_*`` and
     ``chamois`` read the region GenBank file, not the SMILES, and are unaffected.
 
-    ``structure_scope`` (T454) is the Step 2 record's, copied (``tool_scope.carried_route``): ``core_scaffold`` says the classes below are of the predicted core scaffold (no tailoring is modelled), not of the final
-    metabolite; ``None`` for a record with no SMILES and for a Step 2 report written before T454.
+    ``structure_scope`` (T454) is the Chemical Structure record's, copied (``tool_scope.carried_route``): ``core_scaffold`` says the classes below are of the predicted core scaffold (no tailoring is modelled), not of the final
+    metabolite; ``None`` for a record with no SMILES and for a Chemical Structure report written before T454.
 
-    ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2 record's, **copied,
+    ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Chemical Structure record's, **copied,
     not judged** (``tool_scope.carried_route``): its locus route, where its SMILES came from and the reason that decided
-    the route (T240: the first of its ``route_reasons`` that explains the route). All three are ``None`` for a Step 2 report written before the route existed (T228, T233): a
+    the route (T240: the first of its ``route_reasons`` that explains the route). All three are ``None`` for a Chemical Structure report written before the route existed (T228, T233): a
     route is never inferred from a missing one. A record whose route is known and is not ``A_ASSEMBLE`` holds no SMILES,
     so NP-Classifier and ClassyFire were not asked: the ``classyfire_*`` and ``npclassifier_*`` slots are ``None`` and
     ``metadata["withheld"]["classyfire"|"npclassifier"]`` holds ``route <name>: no structure is predicted for this
@@ -5727,10 +5780,10 @@ class ChemicalClassification(BaseModel):
     bgc_id: str
     predicted_structure_smiles: str | None = None
     structure_completeness: StructureCompleteness | None = None
-    structure_route: StructureRoute | None = None  # Step 2's locus route (T230); None = a Step 2 report written before it
-    structure_source: Literal["assembled", "none"] | None = None  # Step 2's structure_source (T230); None = idem
-    structure_route_reason: RouteReason | None = None  # the Step 2 route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
-    structure_scope: StructureScope | None = None  # Step 2's structure_scope (T454): the classes below are of a core scaffold, not of the final metabolite; None = no SMILES or a Step 2 report written before it
+    structure_route: StructureRoute | None = None  # Chemical Structure's locus route (T230); None = a Chemical Structure report written before it
+    structure_source: Literal["assembled", "none"] | None = None  # Chemical Structure's structure_source (T230); None = idem
+    structure_route_reason: RouteReason | None = None  # the Chemical Structure route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
+    structure_scope: StructureScope | None = None  # Chemical Structure's structure_scope (T454): the classes below are of a core scaffold, not of the final metabolite; None = no SMILES or a Chemical Structure report written before it
     classyfire_kingdom: str | None = None
     classyfire_superclass: str | None = None
     classyfire_class: str | None = None
@@ -5757,7 +5810,7 @@ class ChemicalClassification(BaseModel):
 
 
 class ChemicalClassificationReport(BaseModel):
-    """Top-level database container for Step 3 Chemical Classification results."""
+    """Top-level database container for Chemical Classification results."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -5915,7 +5968,7 @@ class PredictedProfileBenchmark(BaseModel):
 
 
 class BioactivityProperties(BaseModel):
-    """Step 4 record for one BGC.
+    """Bioactivity & Properties record for one BGC.
 
     ``molecular_weight`` comes from PIKAChU (average mass of the predicted SMILES,
     ``upstream:pikachu-chem@<version>``); ``logp``, ``tpsa``, ``hbd``, ``hba``, ``qed`` and
@@ -5930,21 +5983,21 @@ class BioactivityProperties(BaseModel):
     ``metadata["admet_ai_error"]`` when ADMET-AI could not profile the SMILES or (T429) when the run
     skipped it (``skipped (--skip-admet-ai / ...)``, written on each record that would have reached it).
     ``structure_completeness`` (T113) is the flag of ``predicted_structure_smiles`` (copied from the
-    record Step 4 reads, or set by Step 4's own check when it has none). For a ``partial``
+    record Bioactivity & Properties reads, or set by Bioactivity & Properties' own check when it has none). For a ``partial``
     structure (a wildcard atom: an unassigned module) the molecular weight, the ADMET-AI fields and
     ``deeppk`` stay ``None`` and ``metadata["withheld"]["molecular_weight"|"admet_ai"|"deeppk"]``
     holds the reason: a mass, a QED or a toxicity endpoint of a fragment is not a property of any
     compound, and nothing is sent to Deep-PK for it.
-    ``structure_scope`` (T454) is the Step 2 record's, copied through the Step 3 record when that is the report Step 4 reads: ``core_scaffold`` says the molecular weight, logP, TPSA, QED and every ADMET-AI and Deep-PK value
+    ``structure_scope`` (T454) is the Chemical Structure record's, copied through the Chemical Classification record when that is the report Bioactivity & Properties reads: ``core_scaffold`` says the molecular weight, logP, TPSA, QED and every ADMET-AI and Deep-PK value
     are of the predicted core scaffold, not of the final metabolite; ``None`` for a record with no SMILES and for a report written before T454.
 
-    ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2 record's, **copied, not
-    judged** (``tool_scope.carried_route``), through the Step 3 record when that is the report Step 4 reads: its locus
+    ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Chemical Structure record's, **copied, not
+    judged** (``tool_scope.carried_route``), through the Chemical Classification record when that is the report Bioactivity & Properties reads: its locus
     route, where its SMILES came from and the reason that decided the route (T240: the first of its ``route_reasons`` that
     explains the route); ``None`` for a report written before the
     route existed. A record whose route is known and is not ``A_ASSEMBLE`` holds no SMILES, so the molecular weight, the
     ADMET-AI fields and ``deeppk`` stay ``None`` and ``metadata["withheld"]["molecular_weight"|"admet_ai"|"deeppk"]``
-    holds ``route <name>: no structure is predicted for this route``. Step 4 has no BGC-level tool today.
+    holds ``route <name>: no structure is predicted for this route``. Bioactivity & Properties has no BGC-level tool today.
     ``rotatable_bonds``, the five bioactivity scores and
     ``predicted_targets`` stay ``None`` / empty and are declared ``not_computed`` in
     ``metadata["provenance"]``, as are the ADMET-AI fields when it is skipped or cannot
@@ -5958,10 +6011,10 @@ class BioactivityProperties(BaseModel):
     bgc_id: str
     predicted_structure_smiles: str | None = None
     structure_completeness: StructureCompleteness | None = None
-    structure_route: StructureRoute | None = None  # Step 2's locus route (T230); None = a report written before it
-    structure_source: Literal["assembled", "none"] | None = None  # Step 2's structure_source (T230); None = idem
-    structure_route_reason: RouteReason | None = None  # the Step 2 route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
-    structure_scope: StructureScope | None = None  # Step 2's structure_scope (T454): the values below are of a core scaffold, not of the final metabolite; None = no SMILES or a Step 2 report written before it
+    structure_route: StructureRoute | None = None  # Chemical Structure's locus route (T230); None = a report written before it
+    structure_source: Literal["assembled", "none"] | None = None  # Chemical Structure's structure_source (T230); None = idem
+    structure_route_reason: RouteReason | None = None  # the Chemical Structure route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
+    structure_scope: StructureScope | None = None  # Chemical Structure's structure_scope (T454): the values below are of a core scaffold, not of the final metabolite; None = no SMILES or a Chemical Structure report written before it
     # Physicochemical & drug-likeness properties
     molecular_weight: float | None = None
     logp: float | None = None
@@ -5981,7 +6034,7 @@ class BioactivityProperties(BaseModel):
     # Deep-PK pharmacokinetic and toxicity endpoints (T91), kept apart from ADMET-AI's fields
     deeppk: DeepPKProfile | None = None
     # T604 (board decision 68 D-C1, D-C6): a BGC whose structure of record is curated has one profile per curated compound; its own physchem and Deep-PK fields above are then null
-    # (the prediction is superseded) and what Step 5 computed locally for the predicted scaffold is in ``predicted_benchmark``. ``None`` = a report written before T604 or a BGC without a curated structure.
+    # (the prediction is superseded) and what Bioactivity & Properties computed locally for the predicted scaffold is in ``predicted_benchmark``. ``None`` = a report written before T604 or a BGC without a curated structure.
     curated_compounds: list[CuratedCompoundProfile] | None = None
     predicted_benchmark: PredictedProfileBenchmark | None = None
     method: MethodLabel | None = None
@@ -5989,7 +6042,7 @@ class BioactivityProperties(BaseModel):
 
 
 class BioactivityPropertiesReport(BaseModel):
-    """Top-level database container for Step 4 Bioactivity and Properties results."""
+    """Top-level database container for Bioactivity & Properties results."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -6770,10 +6823,10 @@ class StarfishFamilyLocus(BaseModel):
 
 class StarfishStepRecord(BaseModel):
     """What starfish did in Step 0 (``GenePredictionReport.starfish``, T569, spec §5a, data dictionary §14.AA): the single-genome run directory
-    (``<run_dir>/funsuite_starfish_run.json`` and the files Step 1's own ``StarfishParser`` reads), the family loci, the captain calls and the
+    (``<run_dir>/funsuite_starfish_run.json`` and the files BGC Mining's own ``StarfishParser`` reads), the family loci, the captain calls and the
     toolkit that made them.
 
-    BGC Mining reads this record to skip starfish: Step 1 ran on the same input when ``input_file_sha256`` / ``input_sequence_sha256`` equal the sample's
+    BGC Mining reads this record to skip starfish: BGC Mining ran on the same input when ``input_file_sha256`` / ``input_sequence_sha256`` equal the sample's
     and ``manifest_sha256`` is the manifest it reads. ``families`` counts the loci of all six families (a family with none has ``0``); ``loci`` lists them.
     ``captains`` is how many candidate captains the calls produced (also ``GenePredictionReport.starfish_captains``). ``tool_version`` is what the chain's
     programs reported. ``scope`` is ``single-genome``: no Starship element is delimited (``boundaries`` stays ``None``). ``models_written`` is ``0``: no
@@ -6921,7 +6974,7 @@ FamilyChoiceOutcome = Literal["kept", "replaced", "adopted", "left_empty"]
 #: How an uncurated domain feature was found (T570): a Pfam 38.2 hit of a starfish family (``pfam_domain``) or a starfish YR call with no DUF3435 hit over it (``starfish_yr_call``).
 UncuratedDomainKind = Literal["pfam_domain", "starfish_yr_call"]
 #: The state of a registered feature's captain family (T570): ``starfish_family`` (starfish's YR protein at the locus has a family at E <= 0.001), ``no_family_hit`` (there is no starfish YR
-#: call, or no profile hit at E <= 0.001: ``captain_family`` is null, as Step 1 labels a captain with no family), ``starfish_not_run`` (the run did not ask for starfish) or ``not_applicable`` (a family
+#: call, or no profile hit at E <= 0.001: ``captain_family`` is null, as BGC Mining labels a captain with no family), ``starfish_not_run`` (the run did not ask for starfish) or ``not_applicable`` (a family
 #: other than the YR / captain one).
 CaptainFamilyState = Literal["starfish_family", "no_family_hit", "starfish_not_run", "not_applicable"]
 
@@ -7017,8 +7070,8 @@ class UncuratedDomain(BaseModel):
 
     ``kind`` ``pfam_domain``: one Pfam 38.2 hit (``accession``, ``name``, envelope ``start``-``end``, ``frame``, ``bitscore``, ``i_evalue``) of a starfish family, in a family locus no kept gene
     overlaps on its strand; ``starfish_yr_call``: a starfish YR call (starfish's own profiles) with no DUF3435 hit over it, written over its span with the family profile as its domain.
-    ``captain_family`` / ``family_evalue`` / ``family_bitscore`` are Step 1's own family search on starfish's YR protein at the locus (T569), null with ``captain_family_state``
-    ``no_family_hit`` (as Step 1 labels a captain with no family). ``genbank_key`` / ``gff3_type`` are the feature key and the Sequence Ontology term it is written with."""
+    ``captain_family`` / ``family_evalue`` / ``family_bitscore`` are BGC Mining's own family search on starfish's YR protein at the locus (T569), null with ``captain_family_state``
+    ``no_family_hit`` (as BGC Mining labels a captain with no family). ``genbank_key`` / ``gff3_type`` are the feature key and the Sequence Ontology term it is written with."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -7146,7 +7199,7 @@ class StarshipComponent(BaseModel):
     (1-based inclusive) and ``strand``; ``profiles`` are the profiles that hit it. ``locus_tag`` is the kept gene that overlaps the locus on its strand (``None``: no gene model, a ``remnant``;
     ``other_models`` are further kept genes that overlap it), ``domain_coverage`` the share of the family HMM its protein covers (``coverage_profile`` the best HMM; hmmsearch ``--max`` at a fixed Z, T570's
     measure) and ``coverage_floor`` the floor the ``truncated`` test used (``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``, one number for Step 0 and BGC Annotate).
-    For ``tyr`` the captain call is phase 2's (``captain_call``; ``captain_family`` is Step 1's family search on the protein, ``None`` with ``captain_call`` ``called`` = no family at E <= 0.001).
+    For ``tyr`` the captain call is phase 2's (``captain_call``; ``captain_family`` is BGC Mining's family search on the protein, ``None`` with ``captain_call`` ``called`` = no family at E <= 0.001).
 
     ``state`` is the ordered rule ``funsuite-heuristic:starship-component-state`` (rule version 1): ``remnant``, then ``disrupted``, then ``truncated``, else ``intact``; ``state_reasons`` say why in
     words and ids and ``lesions`` list the called lesions that decided ``disrupted``. ``lesions_assessed`` is false when no protein-evidence lesion calls exist (the run's miniprot did not answer): a

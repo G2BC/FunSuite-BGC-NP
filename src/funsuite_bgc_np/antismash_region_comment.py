@@ -6,7 +6,7 @@ numbers are a Biopython location, so they carry its fuzzy markers: a region grow
 at a partial gene feature and says ``Orig. start :: <2273972`` (``NC_007199.1.region004`` of *A. fumigatus*
 Af293). The marker is not part of the number. ``int("<2273972")`` raised, a reader that swallowed that error
 took the file as having no origin and read its domains and CDS relative to the file (16 of the 43 Af293 region
-files). Every reader of the comment (Step 1 consolidation, Step 2 region selection and harvest, the routing
+files). Every reader of the comment (BGC Mining consolidation, Chemical Structure region selection and harvest, the routing
 evidence) goes through :func:`read_region_bounds`.
 
 A comment that is there and cannot be read raises :class:`AntismashRegionCommentError` naming the file; nothing

@@ -1,4 +1,4 @@
-"""Step 3 Chemical Classification strategies."""
+"""Chemical Classification strategies."""
 
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 class BgcMacClassificationStrategy(ChemicalClassificationStrategy):
-    """Step 3 via ``funsuite chemical-classification``: MIBiG-hit class, FunSuite class rule, upstream NP-Classifier
-    (run locally, T191), the ClassyFire REST answers per unique Step 2 SMILES and, only when asked for (opt-in), the
+    """Chemical Classification via ``funsuite chemical-classification``: MIBiG-hit class, FunSuite class rule, upstream NP-Classifier
+    (run locally, T191), the ClassyFire REST answers per unique Chemical Structure SMILES and, only when asked for (opt-in), the
     BGC-MAC secondary opinion and the CHAMOIS ChemOnt classes per region.
 
     The strategy keeps its registered name ``bgc_mac`` (``chemical_classification.method``): the name predates decision 55

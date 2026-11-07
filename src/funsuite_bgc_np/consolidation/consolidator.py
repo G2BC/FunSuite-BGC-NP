@@ -1,6 +1,6 @@
 """FunSuite consensus sweep: pure functional interval sweeping and captain proximity.
 
-This module provides pure, testable, and memory-optimized functional units for Step 1
+This module provides pure, testable, and memory-optimized functional units for BGC Mining
 consensus merging of fungal Biosynthetic Gene Cluster (BGC) predictions across an
 ensemble of mining tools (antiSMASH, f-BGM, Starfish, CoreFinder, FunBGCeX, CASSIS, SMIPS,
 ICSBGC).

@@ -46,7 +46,7 @@ def merged_file(consolidated: Path) -> Path:
 
 
 class TestExtensionValidation:
-    """Test strict Step 1 upload file extension validation."""
+    """Test strict BGC Mining upload file extension validation."""
 
     def test_allowed_extensions(self):
         valid = [
@@ -260,7 +260,7 @@ class TestJobManager:
         jm.update_tool_status("job-f", "antismash", "completed")
         jm.update_tool_status("job-f", "bigscape", "running")
         job.tools["bigscape"].start_time -= 65
-        jm.update_tool_status("job-f", "raichu", "running")  # Step 2: its cards share the stage's time
+        jm.update_tool_status("job-f", "raichu", "running")  # Chemical Structure: its cards share the stage's time
         jm.fail_job("job-f", "BiG-SCAPE exited with status 1")
         assert (job.tools["bigscape"].status, job.tools["bigscape"].duration) == ("failed", "1m 05s")
         assert job.tools["bigscape"].log_snippet == INTERRUPTED_SNIPPET
@@ -429,7 +429,7 @@ class TestServerEndpoints:
 
     def test_results_serve_the_chemical_classification_and_bioactivity_properties_files_the_cli_writes(self, server):
         """A sample laid out by `funsuite chemical-classification` + `funsuite bioactivity-properties` (the paths the Snakemake
-        rules declare too) is served with its Step 3 and Step 4 records, no file renamed (T84)."""
+        rules declare too) is served with its Chemical Classification and Bioactivity & Properties records, no file renamed (T84)."""
         from funsuite_bgc_np.chemical_classification import ChemicalClassifier
         from funsuite_bgc_np.bioactivity_properties import BioactivityPropertiesPredictor
 
@@ -501,7 +501,7 @@ class TestServerEndpoints:
             output_dir=str(results_dir / "sample_zip_test"),
         )
         jm.append_log("job-zip-test", "Pipeline initialized")
-        jm.append_log("job-zip-test", "Step 1 complete")
+        jm.append_log("job-zip-test", "BGC Mining complete")
         jm.complete_job("job-zip-test", results_path=str(sample_path / "fungi_bgc_consolidated.json"))
 
         url = f"{base_url}/api/results/download?sample=sample_zip_test&job_id=job-zip-test"
@@ -592,7 +592,7 @@ class TestServerEndpoints:
                 assert zf.namelist() == ["S3/a.txt"]
 
     def test_download_zip_carries_the_chemical_structure_outputs_including_the_routes_table(self, server):
-        """T235: the results ZIP archives every file of the sample, so `chemical_structure/structure_routes.tsv` (a file the Step 2
+        """T235: the results ZIP archives every file of the sample, so `chemical_structure/structure_routes.tsv` (a file the Chemical Structure
         run wrote beside its report, with no list anywhere naming it) is in it, byte for byte."""
         from funsuite_bgc_np.structure_routing import ROUTES_TSV_NAME
 
@@ -696,7 +696,7 @@ class TestServerEndpoints:
         base_url, _, jm, _ = server
         jm.create_job("job-live", "TestLive", "/in", "/out")
         jm.start_job("job-live")
-        jm.append_log("job-live", "Step 1 started")
+        jm.append_log("job-live", "BGC Mining started")
 
         with urllib.request.urlopen(f"{base_url}/api/pipeline/status?job_id=job-live") as resp:
             assert resp.status == 200
@@ -708,7 +708,7 @@ class TestServerEndpoints:
         with urllib.request.urlopen(f"{base_url}/api/pipeline/logs?job_id=job-live&offset=0") as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))
-            assert any("Step 1 started" in l for l in data["lines"])
+            assert any("BGC Mining started" in l for l in data["lines"])
 
     def test_pipeline_tools_endpoint_is_the_list_every_job_is_built_from(self, server):
         """T122: the progress page shows its cards before a job exists from this list, so it can not
@@ -835,7 +835,7 @@ class TestServerEndpoints:
 
 
 class TestEnrichmentAndEmptyServe:
-    """Test clean empty serve initialization and Step 2-4 JSON enrichment."""
+    """Test clean empty serve initialization and Chemical Structure, Chemical Classification and Bioactivity & Properties JSON enrichment."""
 
     def test_write_merged_dataset_with_chemical_structure_chemical_classification_bioactivity_properties(self, tmp_path):
         sample_dir = tmp_path / "results" / "test_fungus"
@@ -843,7 +843,7 @@ class TestEnrichmentAndEmptyServe:
         cons_dir.mkdir(parents=True)
         cons_file = cons_dir / "fungi_bgc_consolidated.json"
 
-        # Step 1 base data with consolidated_id
+        # BGC Mining base data with consolidated_id
         cons_data = {
             "sample_id": "test_fungus",
             "total_consolidated_bgcs": 1,
@@ -863,7 +863,7 @@ class TestEnrichmentAndEmptyServe:
         }
         cons_file.write_text(json.dumps(cons_data), encoding="utf-8")
 
-        # Step 2 structure prediction
+        # Chemical Structure structure prediction
         struct_dir = sample_dir / "chemical_structure"
         svg_dir = struct_dir / "raichu"
         svg_dir.mkdir(parents=True)
@@ -887,7 +887,7 @@ class TestEnrichmentAndEmptyServe:
         }
         chemical_structure_file.write_text(json.dumps(chemical_structure_data), encoding="utf-8")
 
-        # Step 3 chemical classification
+        # Chemical Classification chemical classification
         class_dir = sample_dir / "chemical_classification"
         class_dir.mkdir(parents=True)
         chemical_classification_file = class_dir / "chemical_classification.json"
@@ -906,7 +906,7 @@ class TestEnrichmentAndEmptyServe:
         }
         chemical_classification_file.write_text(json.dumps(chemical_classification_data), encoding="utf-8")
 
-        # Step 4 bioactivity
+        # Bioactivity & Properties bioactivity
         bio_dir = sample_dir / "bioactivity_properties"
         bio_dir.mkdir(parents=True)
         bioactivity_properties_file = bio_dir / "bioactivity_properties.json"
@@ -1551,7 +1551,7 @@ class TestLauncherAvailabilityCache:
 
 
 class TestWorkerAnchorTools:
-    """The web runner's Step 1 pre-flight and forwarding for SMIPS and CASSIS (T70)."""
+    """The web runner's BGC Mining pre-flight and forwarding for SMIPS and CASSIS (T70)."""
 
     @pytest.fixture
     def worker(self, tmp_path, monkeypatch):
@@ -1568,13 +1568,13 @@ class TestWorkerAnchorTools:
 
         def fake_discover(genomes, **kwargs):
             record["discover"].append(kwargs)
-            # T104: every option the runner passes is one a Step 1 tool or the consolidation takes.
+            # T104: every option the runner passes is one a BGC Mining tool or the consolidation takes.
             from funsuite_bgc_np import mining
 
             options = inspect.signature(mining.discover_bgcs).bind(genomes, **kwargs).arguments
             mining.register_bgc_mining_tools()
             mining.check_bgc_mining_options(options.get("kwargs", {}))
-            raise RuntimeError("stopped after the Step 1 dispatch")
+            raise RuntimeError("stopped after the BGC Mining dispatch")
 
         monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
         jm = JobManager()
@@ -2052,7 +2052,7 @@ def test_the_corefinder_card_links_the_run_consolidation_integrated(tmp_path, mo
 
     def preflight(jm, jid, rep, step, tools, **kwargs):
         if step == "chemical_structure":
-            raise RuntimeError("stopped before Step 2")
+            raise RuntimeError("stopped before Chemical Structure")
 
     monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
     monkeypatch.setattr(pipeline_runner, "_preflight", preflight)
@@ -2062,7 +2062,7 @@ def test_the_corefinder_card_links_the_run_consolidation_integrated(tmp_path, mo
         "j-cf", "S1", tmp_path, out_root, skip_corefinder=False, skip_bigscape=True, skip_mibig_blast=True, paras=False, job_manager=jm
     )  # PARAS is on by default (T453): its pre-flight would stop the job before BGC Mining, and this test is about CoreFinder
     job = jm.get_job("j-cf")
-    assert job.status == "failed" and "stopped before Step 2" in job.error_message
+    assert job.status == "failed" and "stopped before Chemical Structure" in job.error_message
     card = job.tools["corefinder"]
     assert (card.status, card.output_artifact) == ("completed", str(own / "S1_corefinder_summary.tsv"))
 
@@ -2329,7 +2329,7 @@ STEP_REPORTS = {
 
 
 def _sample_tree(root: Path, sample: str = "S1") -> tuple[Path, Path]:
-    """``(sample dir, consolidated JSON)`` of a sample with one BGC and its three Step 2-4 reports."""
+    """``(sample dir, consolidated JSON)`` of a sample with one BGC and its three Chemical Structure, Chemical Classification and Bioactivity & Properties reports."""
     sample_dir = root / sample
     consolidated = sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
     consolidated.parent.mkdir(parents=True)
@@ -2342,7 +2342,7 @@ def _sample_tree(root: Path, sample: str = "S1") -> tuple[Path, Path]:
 
 class TestEnrichmentIsNeverSilent:
     """``write_merged_dataset`` (the one write of the merged dataset: a web job, ``funsuite merge-reports``, the Snakemake rule) used to log a
-    failed merge at WARNING and write the dataset anyway, so a job whose Step 2-4 results never
+    failed merge at WARNING and write the dataset anyway, so a job whose Chemical Structure, Chemical Classification and Bioactivity & Properties results never
     reached it finished as "completed". The merge itself, which ``GET /api/results`` runs without
     writing, is covered in ``TestOpeningASampleWritesNothing``."""
 
@@ -2368,7 +2368,7 @@ class TestEnrichmentIsNeverSilent:
         assert len(enrichment.failures) == 1
         assert enrichment.failures[0].startswith(f"{label} report {sample_dir / report} exists but cannot be merged")
         assert reason in enrichment.failures[0]
-        # No half-merged dataset: nothing is written (the consolidated report is what Step 1 wrote), and no temporary file is left.
+        # No half-merged dataset: nothing is written (the consolidated report is what BGC Mining wrote), and no temporary file is left.
         assert consolidated.read_bytes() == before
         assert [p.name for p in consolidated.parent.iterdir()] == [consolidated.name]
         assert not merged_file(consolidated).parent.exists()
@@ -3244,10 +3244,10 @@ class TestListenBacklog:
 
 
 class TestOpeningASampleWritesNothing:
-    """T151: ``GET /api/results`` merged the Step 2-4 reports into ``fungi_bgc_consolidated.json`` and
-    wrote it back, so the input of Snakemake's Steps 2-4 became newer than their outputs, the Step 1
+    """T151: ``GET /api/results`` merged the Chemical Structure, Chemical Classification and Bioactivity & Properties reports into ``fungi_bgc_consolidated.json`` and
+    wrote it back, so the input of Snakemake's Chemical Structure, Chemical Classification and Bioactivity & Properties became newer than their outputs, the BGC Mining
     product depended on who had opened it, and a read-only tree logged a save that was never needed.
-    The merge is now in memory; the web job alone writes the dataset, once, after Step 4."""
+    The merge is now in memory; the web job alone writes the dataset, once, after Bioactivity & Properties."""
 
     server = TestServerEndpoints.server
 

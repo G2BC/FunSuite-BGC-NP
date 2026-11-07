@@ -1,7 +1,7 @@
 """starfish's six gene families in Step 0 and BGC Mining's skip of starfish (T569, ``docs/gene_prediction.md`` §4.9).
 
 Step 0 runs one upstream ``starfish annotate`` per family on its one sequence (``funsuite gene-prediction --starfish``), names the candidate captains on its
-own genes with Step 1's search and parser, and BGC Mining then skips starfish and reads that run. The unit tier runs no tool: ``tests/starfish_step0_testkit.py``
+own genes with BGC Mining's search and parser, and BGC Mining then skips starfish and reads that run. The unit tier runs no tool: ``tests/starfish_step0_testkit.py``
 answers the chain with the files the real tool writes. The Step 0 trees are made by the step's own writer (``finish_step``) on a synthetic sequence.
 """
 
@@ -131,7 +131,7 @@ class TestTheSixFamilies:
         assert [family.key for family in STARFISH_FAMILIES if family.captain] == ["tyr"]
         files = {name for family in STARFISH_FAMILIES for name in (family.profile_file, family.protein_file)}
         assert files == set(STARFISH_ALL_ASSETS) == set(STARFISH_ALL_ASSET_SHA256)  # nothing a family reads is unpinned, and nothing pinned is unread
-        assert set(REQUIRED_STARFISH_ASSETS) == {FAMILY_BY_KEY["tyr"].profile_file, FAMILY_BY_KEY["tyr"].protein_file}  # Step 1 still reads the YR pair alone
+        assert set(REQUIRED_STARFISH_ASSETS) == {FAMILY_BY_KEY["tyr"].profile_file, FAMILY_BY_KEY["tyr"].protein_file}  # BGC Mining still reads the YR pair alone
         assert set(STARFISH_ASSET_SHA256) | set(STARFISH_FAMILY_ASSET_SHA256) == set(STARFISH_ALL_ASSET_SHA256)
         assert all(len(digest) == 64 for digest in STARFISH_ALL_ASSET_SHA256.values())
 
@@ -343,7 +343,7 @@ class TestCaptains:
         (captain,) = report.starfish_captains
         assert (hit.profile, hit.evalue, hit.bitscore) == (captain.captain_family, captain.family_evalue, captain.family_bitscore)
         assert hit.profile == "prometheusFam"  # the worse hit written first is not chosen
-        # the family search is Step 1's: its command and options
+        # the family search is BGC Mining's: its command and options
         (search,) = step.fake.steps("hmmsearch")
         assert search[1:6] == ["--noali", "--notextw", "-E", "0.001", "--max"] and search[search.index("--tblout") + 1].endswith("_tyr_vs_YRsuperfams.out")
         assert search[-2].endswith("YRsuperfams.p1-512.hmm")
@@ -354,7 +354,7 @@ class TestCaptains:
         run = step.directory / "starfish"
         by_step_1_parser = [StarfishCaptain.model_validate(c.model_dump()) for c in StarfishParser().parse_candidate_captains(run, SAMPLE, {"SSB000001.1"})]
         assert by_step_1_parser == report.starfish_captains == read_captains(run, SAMPLE, {"SSB000001.1"})
-        assert StarfishParser().can_parse(run)  # the layout of a Step 1 run, one manifest of scope single-genome
+        assert StarfishParser().can_parse(run)  # the layout of a BGC Mining run, one manifest of scope single-genome
 
     def test_sketch_is_asked_for_the_captains_with_step_1s_merge_distance(self, tmp_path, monkeypatch):
         from funsuite_bgc_np.starfish import STARFISH_DEFAULT_SKETCH_MERGE_BP

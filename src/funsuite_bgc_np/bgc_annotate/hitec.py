@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): EC numbers predicted by HIT-EC 2.0.0 (T471; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9
+"""BGC Annotate: EC numbers predicted by HIT-EC 2.0.0 (T471; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9
 and §26, "The EC-predictor annotator"; board decision 58, the user's answer U2).
 
 The annotator ``ec_predictor_hitec`` scores every protein of the consolidated BGCs (spec §1; decision 41: the BGC proteins of

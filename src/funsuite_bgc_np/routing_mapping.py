@@ -1,4 +1,4 @@
-"""Step 2 structure routing: the approved mapping of tool labels to core-enzyme classes, and the G3 lists (T228).
+"""Chemical Structure structure routing: the approved mapping of tool labels to core-enzyme classes, and the G3 lists (T228).
 
 This module is **data**: the tables the user approved on 2026-10-08 (card T226, the 29 answers; decision D8) in
 ``docs/chemical_structure_routing_mapping.md``, which stays the authority for the class names and the route of every
@@ -16,7 +16,7 @@ family against it (the D8 test). Nothing here reads a file, runs a tool or opens
 by :mod:`funsuite_bgc_np.structure_routing`; it imports nothing from the package.
 
 The two digests, :data:`MAPPING_SHA256` and :data:`ITERATIVE_LIST_SHA256`, are over a canonical JSON form of the
-tables, and a Step 2 report records them (``routing``), so a report says which table classified it.
+tables, and a Chemical Structure report records them (``routing``), so a report says which table classified it.
 """
 
 from __future__ import annotations

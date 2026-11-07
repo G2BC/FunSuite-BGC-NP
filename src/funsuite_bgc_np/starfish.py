@@ -10,7 +10,7 @@ in the image of ``workflow/containers/starfish.def``.
 **The toolkit is the latest MetaEuk, HMMER and bedtools (T569, board decision 65, U28: "try to
 use the latest version always, step 0 and 1"):** MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1,
 for Step 0 (Gene Prediction, which runs the same chain on a Starship, see
-``gene_prediction/starfish_families.py``) and for Step 1. The package pins the older three
+``gene_prediction/starfish_families.py``) and for BGC Mining. The package pins the older three
 (6.a5d39d9, 3.3.2, 2.30.0) exactly, so on every platform the helper env installs the package's
 other run requirements with the latest three, and a post-deploy script replays the package
 recipe's ``build.sh`` on the commit it packages (``37a0544``): ``starfish_toolkit.yaml`` and
@@ -142,7 +142,7 @@ STARFISH_CITATION = (
 
 STARFISH_YR_HMM = "YRsuperfams.p1-512.hmm"
 STARFISH_YR_REFS = "YRsuperfamRefs.faa"
-#: Assets Step 1's chain reads (``annotate -p/-P`` and the family ``hmmsearch``): the YR profiles and references. The
+#: Assets BGC Mining's chain reads (``annotate -p/-P`` and the family ``hmmsearch``): the YR profiles and references. The
 #: other files of the upstream ``db/`` (the duf3723, fre, myb, nlr and plp profiles and references) are Step 0's
 #: (:data:`STARFISH_FAMILY_ASSETS`, T569): ``funsuite setup`` copies them all and pins them all.
 REQUIRED_STARFISH_ASSETS: tuple[str, ...] = (STARFISH_YR_HMM, STARFISH_YR_REFS)
@@ -389,7 +389,7 @@ def _sha256(path: Path) -> str:
 def starfish_asset_checksum_problems(db_dir: Path, names: Iterable[str] | None = None) -> list[str]:
     """Assets of ``db_dir`` that are missing or differ from their pins (:data:`STARFISH_ALL_ASSET_SHA256`).
 
-    ``names`` are the files to check; ``None`` checks the two YR files Step 1 reads (:data:`REQUIRED_STARFISH_ASSETS`),
+    ``names`` are the files to check; ``None`` checks the two YR files BGC Mining reads (:data:`REQUIRED_STARFISH_ASSETS`),
     :data:`STARFISH_ALL_ASSETS` every pinned file (what ``funsuite setup`` installs and Step 0's gene families read).
     """
     problems = []
@@ -408,7 +408,7 @@ def starfish_asset_checksum_problems(db_dir: Path, names: Iterable[str] | None =
 
 
 def check_starfish_assets(families: bool = False) -> bool:
-    """Whether the YR profiles and references (``families=False``, Step 1) or every pinned file of ``db/`` (``families=True``, Step 0's
+    """Whether the YR profiles and references (``families=False``, BGC Mining) or every pinned file of ``db/`` (``families=True``, Step 0's
     six gene families) are present and non-empty."""
     db_dir = get_starfish_db_dir()
     if not db_dir.is_dir():
@@ -525,7 +525,7 @@ def bootstrap_starfish(
     Clones the upstream repository into :func:`starfish_clone_dir` (``third_party/starfish``
     unless ``FUNSUITE_STARFISH_CLONE_DIR`` names another) when it is missing and copies
     its ``db/`` files into ``<assets>/db`` (:func:`starfish_assets_dir` unless ``assets_dir`` is
-    given). Every asset pinned in :data:`STARFISH_ALL_ASSET_SHA256` (the two YR files Step 1 reads
+    given). Every asset pinned in :data:`STARFISH_ALL_ASSET_SHA256` (the two YR files BGC Mining reads
     and, since T569, the ten files of the five other gene families Step 0 reads) must have the
     sha256 of clone ``37a0544``, in the clone and in ``<assets>/db``: a copy there with
     another checksum is replaced from the clone, and a clone that fails or holds other files

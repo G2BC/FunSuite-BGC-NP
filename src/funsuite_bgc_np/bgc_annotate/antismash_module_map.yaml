@@ -4,7 +4,7 @@
 # record's keys, the module names of `records[].modules`, the feature types of `records[].features` and the qualifiers
 # of their CDS features. Every key is either harvested into a feature type of `annotation_vocab.yaml` (the level hint
 # of its rows is written here, spec §5), read and not ingested with the reason written here (its entries are counted in
-# the run's summary), declared as something that is not evidence (the input's own data, Step 1's catalogue, a
+# the run's summary), declared as something that is not evidence (the input's own data, BGC Mining's catalogue, a
 # projection of a module harvested elsewhere, run metadata), or, when the map does not know it, kept as
 # `antismash_other` rows with the raw path and a snippet of at most 2 KB, and a warning. Nothing is dropped unseen.
 #
@@ -138,7 +138,7 @@ modules:
   antismash.detection.cassis:
     option: --cassis
     status: harvested
-    reads: the motif and site facts of each CASSIS prediction (the borders are Step 1's, consolidation's cassis_boundaries); its `promoters` are the promoter sequences CASSIS searched, counted and not ingested
+    reads: the motif and site facts of each CASSIS prediction (the borders are BGC Mining's, consolidation's cassis_boundaries); its `promoters` are the promoter sequences CASSIS searched, counted and not ingested
     parts:
       prediction: {feature_type: cassis_motif, level_hint: E4}
   antismash.modules.clusterblast:

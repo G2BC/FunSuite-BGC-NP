@@ -1,4 +1,4 @@
-"""Step 1 BGC Mining strategies."""
+"""BGC Mining strategies."""
 
 from __future__ import annotations
 
@@ -48,8 +48,8 @@ _METADATA_OPTIONS: dict[str, str] = {
 class ConsensusMiningStrategy(MiningStrategy):
     """Consensus consolidation of the mining tools' outputs, run through ``funsuite consolidate``.
 
-    The default Step 1 strategy (``consolidation.strategy: consensus``): the ``bgc_consolidation``
-    rule reaches the package through this class, the way Steps 2-4 do through theirs, so the
+    The default BGC Mining strategy (``consolidation.strategy: consensus``): the ``bgc_consolidation``
+    rule reaches the package through this class, the way Chemical Structure, Chemical Classification and Bioactivity & Properties do through theirs, so the
     rule's log, the process-group time limit and the command line are the same for both.
 
     ``mine`` runs ``funsuite consolidate <sample_dir> --output-dir <output_dir>`` and forwards

@@ -1,4 +1,4 @@
-"""Step 2 Chemical Structure Prediction strategies."""
+"""Chemical Structure prediction strategies."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _is_false(value: Any) -> bool:
 
 
 def paras_enabled(config: dict[str, Any] | None) -> bool:
-    """Whether ``chemical_structure.paras.enabled`` asks Step 2 for PARAS: **on by default** (T453, board decision 56), off only
+    """Whether ``chemical_structure.paras.enabled`` asks Chemical Structure for PARAS: **on by default** (T453, board decision 56), off only
     for ``false`` or one of the strings ``"0"``, ``"false"``, ``"no"`` and ``"off"`` (case and surrounding space ignored:
     ``snakemake --config`` gives a string); a missing key, ``null`` and every other value mean on.
     The ``onstart`` gate reads the switch with ``setup_tools.chemical_structure_paras_from_config``, which a test keeps equal to this.
@@ -63,7 +63,7 @@ def paras_cli_options(config: dict[str, Any] | None) -> list[str]:
 
 
 class EnsembleStructureStrategy(StructurePredictionStrategy):
-    """Default Step 2: antiSMASH harvest, Stachelhaus-NN for uncalled A domains, RAIChU, BGC-MAP.
+    """Default Chemical Structure: antiSMASH harvest, Stachelhaus-NN for uncalled A domains, RAIChU, BGC-MAP.
 
     MASPR is not part of the ensemble run itself; its calls enter it through
     ``funsuite chemical-structure --maspr-output <funsuite maspr JSON>`` (see the ``maspr`` strategy). PARAS joins any of the three

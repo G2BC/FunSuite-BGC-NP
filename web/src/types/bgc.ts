@@ -3191,7 +3191,7 @@ export interface ToolRun {
  * of bp a `mobilome.nearest_captain` was kept under, whichever path ran the consolidation (CLI,
  * Snakemake, web); absent in a report written before T192.
  */
-export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null; step_provenance?: StepProvenanceRecord | null; gene_prediction?: GenePredictionSummary | null };
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null; step_provenance?: StepProvenanceRecord | null; step_toolchain?: StepToolchainRecord | null; gene_prediction?: GenePredictionSummary | null };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Step status levels (T452, audit C19, Claude Science Q9.4): ONE word for each step, written by the step in its own report
@@ -3283,6 +3283,41 @@ export interface StepProvenance {
 }
 
 export type StepProvenanceRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'curated_join' | 'chemical_classification' | 'bioactivity_properties', StepProvenance>>;
+
+/**
+ * The environments and databases the tools of a step ran with (T745; `StepToolchain` and its parts in `models.py`, data dictionary §16.P.2 to §16.P.5): captured at the step's pre-flight,
+ * stamped in the `metadata.toolchain` of its own report and copied by the server's merge into `ReportMetadata.step_toolchain` by step id. A step whose report predates T745 has no entry (not
+ * recorded, never inferred). No view reads it (decision 73: the page shows data, and this is provenance); the manifest's `run` block lists each environment and database once.
+ */
+export interface ToolchainEnvironment {
+  variable: string;
+  prefix: string | null;
+  spec_sha256: string | null;
+  spec_file: string | null;
+}
+
+export interface ToolchainDatabase {
+  name: string;
+  root: string;
+  manifest: string;
+  manifest_sha256: string | null;
+  versions: Record<string, string | number | boolean>;
+}
+
+export interface ToolchainTool {
+  tool: string;
+  environments: ToolchainEnvironment[];
+  databases: ToolchainDatabase[];
+  versions: Record<string, string> | null;
+  problems: string[];
+}
+
+export interface StepToolchain {
+  method: string;
+  tools: ToolchainTool[];
+}
+
+export type StepToolchainRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepToolchain>>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Gene Prediction (T547, board decision 65, `docs/gene_prediction.md` §7, data dictionary §14): the report of the opt-in step that

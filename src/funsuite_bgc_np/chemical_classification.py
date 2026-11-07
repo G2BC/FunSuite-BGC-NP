@@ -1,8 +1,8 @@
-"""Step 3: Chemical Classification.
+"""Chemical Classification.
 
-Consumes the Step 2 predictions (``chemical_structure/chemical_structure.json``) or the Step 1
-consolidated report and writes one ``ChemicalClassification`` record per BGC. A Step 1 report is a
-fall-back, not a silent one: with no Step 2 report in the sample the run logs a WARNING naming the
+Consumes the Chemical Structure predictions (``chemical_structure/chemical_structure.json``) or the BGC Mining
+consolidated report and writes one ``ChemicalClassification`` record per BGC. A BGC Mining report is a
+fall-back, not a silent one: with no Chemical Structure report in the sample the run logs a WARNING naming the
 file it read, the report that is missing, the command that writes it, and what stays null. A
 sample with no report, a file that is not JSON and JSON of another shape raise
 :class:`~funsuite_bgc_np.step_reports.ReportInputError` (``funsuite chemical-classification`` answers them with
@@ -70,28 +70,28 @@ a usage error, exit status 2; T136):
   ``mibig_chemical_class`` is MIBiG's ``class:subclass`` of the S1/S2 donor (empty, with the reason, for an S3/S4 or FunBGCs-only donor)
   and KnownClusterBlast's ``cluster_type`` is ``kcb_cluster_type``. A run with no join keeps the T106 meaning below, said by
   ``metadata.mibig_chemical_class_source``.
-* ``mibig_chemical_class`` of a run with no join: the ``cluster_type`` of the Step 1 MIBiG top hit, copied verbatim
+* ``mibig_chemical_class`` of a run with no join: the ``cluster_type`` of the BGC Mining MIBiG top hit, copied verbatim
   (T106). It is MIBiG's *biosynthetic* class as KnownClusterBlast's ``clusters.txt`` writes it
   (``PKS``, ``NRPS:Type I``, ``terpene``, ``ribosomal:RiPP``, ...), not a ChemOnt or
   NPClassifier class, and no table maps it to one, so nothing is mapped or inferred. ``None``
   when the hit may not name the BGC (T503, board decision 56: the consolidation's
   ``label_eligible`` is ``false``, the reason lists the checks it failed; a hit that records no
   eligibility keeps its class), when the BGC has no MIBiG hit (FunBGCeX's own "Similar BGC" is an entry of the FunBGCs
-  database, kept by Step 1 in ``funbgcs_similar_bgc`` since T134 and never read here; a report
+  database, kept by BGC Mining in ``funbgcs_similar_bgc`` since T134 and never read here; a report
   written before T134 holds it in ``mibig_top_hit``, and it is recognised by its ``FBGC#####`` /
   ``FPROT#####`` accession and gives no class), when the hit carries no ``cluster_type`` or, for
-  a Step 2 input, when the sample's Step 1 report cannot supply the hit; each record's
+  a Chemical Structure input, when the sample's BGC Mining report cannot supply the hit; each record's
   ``metadata.mibig_chemical_class_reason`` says which, and a hit that could not be read is one
-  entry of the report's ``metadata.mibig_chemical_class_warnings``. A Step 2 report names its
+  entry of the report's ``metadata.mibig_chemical_class_warnings``. A Chemical Structure report names its
   BGCs only by id, so their hits are read from ``consolidated/fungi_bgc_consolidated.json``.
-* ``funsuite_rule_based_class``: a FunSuite string rule that rewrites the Step 1 consensus
+* ``funsuite_rule_based_class``: a FunSuite string rule that rewrites the BGC Mining consensus
   class into the MIBiG-style vocabulary (``NRP``, ``Polyketide``, ``Polyketide+NRP``,
   ``Terpene``, ``Alkaloid``). It is labelled ``method: funsuite-heuristic:class-rule`` and is
   not a chemical classification of a structure.
 * ``npclassifier_pathway`` / ``_superclass`` / ``_class``: the answer of upstream NP-Classifier
   (Kim et al. 2021), run locally by ``NPClassifierDriver`` in ``npclassifier.py`` (one process of
   the ``funsuite-npclassifier`` environment for the whole sample, T191: upstream's own
-  ``_process_full_classification`` on each unique Step 2 ``predicted_structure_smiles``; no
+  ``_process_full_classification`` on each unique Chemical Structure ``predicted_structure_smiles``; no
   service, no network). Provenance ``method: upstream:npclassifier@<commit>-zenodo-5068687`` (the
   pinned upstream commit and the model record) in ``metadata.provenance.npclassifier``
   and the verbatim lists plus ``isglycoside``, the commit, the model files and the TensorFlow
@@ -101,7 +101,7 @@ a usage error, exit status 2; T136):
   level. Never derived from the consensus class.
 * ``classyfire_kingdom`` / ``_superclass`` / ``_class`` / ``_subclass``: the ChemOnt labels
   the ClassyFire REST service (Djoumbou Feunang et al. 2016; ``ClassyFireClient`` in
-  ``classyfire.py``) holds for the RDKit InChIKey of the Step 2 ``predicted_structure_smiles``
+  ``classyfire.py``) holds for the RDKit InChIKey of the Chemical Structure ``predicted_structure_smiles``
   (lookup on the Fiehn HTTPS mirror, then on the Wishart origin, then a query submission that
   is polled), one lookup per unique SMILES, cached on disk. Provenance
   ``method: upstream:classyfire@<classification_version>`` in ``metadata.provenance.classyfire``
@@ -116,8 +116,8 @@ a usage error, exit status 2; T136):
   and the count in the report's ``metadata.classyfire_stereo_free``; a record written before T462 has no ``matched_on`` (not recorded).
 * ``scaffold_family`` and ``confidence``: always ``None`` and declared ``not_computed`` in
   ``metadata.provenance``; no tool produces them.
-* ``structure_completeness`` and ``metadata.withheld`` (T113, decision 19): Step 2 flags a SMILES
-  with a wildcard atom (an unassigned module) as ``partial``. Step 3 copies that flag, or, for a
+* ``structure_completeness`` and ``metadata.withheld`` (T113, decision 19): Chemical Structure flags a SMILES
+  with a wildcard atom (an unassigned module) as ``partial``. Chemical Classification copies that flag, or, for a
   record without one (a report older than T113) or with a ``complete`` one, checks the SMILES
   itself with RDKit (:func:`~funsuite_bgc_np.structure_completeness.completeness_from_record`), so
   a wildcard SMILES is never sent retroactively. A partial structure keeps its SMILES in the
@@ -127,15 +127,15 @@ a usage error, exit status 2; T136):
   it and it is counted in neither ``*_unique_smiles`` nor ``*_warnings``; the report counts them in
   ``structures_partial`` / ``npclassifier_withheld`` / ``classyfire_withheld``. BGC-MAC and CHAMOIS
   read the region GenBank file, not the SMILES, and are unaffected.
-* ``structure_scope`` (T454, board decision 56 Q9.2): the Step 2 record's, copied with the route (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`) and written to the record, the benchmark and the TSV
+* ``structure_scope`` (T454, board decision 56 Q9.2): the Chemical Structure record's, copied with the route (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`) and written to the record, the benchmark and the TSV
   (``wildcard_status`` and ``structure_scope``, the last two columns). ``core_scaffold`` says the NP-Classifier and ClassyFire classes of the record are of the predicted core scaffold (no tailoring is
-  modelled), not of the final metabolite; ``structure_completeness`` still says only whether the SMILES has a wildcard atom. ``None`` / ``N/A`` for a record that holds no SMILES and for a Step 2 report written
+  modelled), not of the final metabolite; ``structure_completeness`` still says only whether the SMILES has a wildcard atom. ``None`` / ``N/A`` for a record that holds no SMILES and for a Chemical Structure report written
   before T454: the scope is never inferred. The BGC-level classes (BGC-MAC, CHAMOIS, the MIBiG class, the rule-based class) are not of the SMILES and carry no scope.
 * ``structure_route`` / ``structure_source`` / ``structure_route_reason`` and the route-withheld reason (T230,
-  decisions D1 and D14; :mod:`~funsuite_bgc_np.tool_scope`): the Step 2 record's locus route, where its SMILES came
+  decisions D1 and D14; :mod:`~funsuite_bgc_np.tool_scope`): the Chemical Structure record's locus route, where its SMILES came
   from and the reason that decided the route (T240: the first of its ``route_reasons`` that explains the route), copied
   (not judged) into the record and the TSV (the reason only in the record); ``None`` / ``N/A`` for a
-  Step 2 report written before the route existed, never an inferred route. Since T233 only an ``A_ASSEMBLE`` locus holds
+  Chemical Structure report written before the route existed, never an inferred route. Since T233 only an ``A_ASSEMBLE`` locus holds
   a SMILES, so on every other route NPClassifier and ClassyFire are not asked, their slots stay ``None`` and
   ``metadata.withheld.npclassifier`` / ``.classyfire`` hold ``route <name>: no structure is predicted for this route``
   (for a service the run did not skip; not repeated in ``metadata.<service>_error``, as for a partial structure; counted
@@ -257,8 +257,8 @@ BENCHMARK_ONLY_WITHHELD = (
 #: Provenance label of ``funsuite_rule_based_class`` (see ``rule_based_class``).
 CLASS_RULE_METHOD = heuristic_method("class-rule")
 
-#: The Step 1 report of a sample, relative to its directory: the scaffold, span and tool
-#: evidence of each BGC a Step 2 report names only by id.
+#: The BGC Mining report of a sample, relative to its directory: the scaffold, span and tool
+#: evidence of each BGC a Chemical Structure report names only by id.
 CONSOLIDATED_REPORT = BGC_MINING_REPORT
 
 #: Where consolidation writes the sliced GenBank of each BGC (``<id>.gbk``, T108), relative to
@@ -373,7 +373,7 @@ def setup_logger(log_file: Path | None = None) -> logging.Logger:
 def mibig_class_of_hit(
     mibig_hit: dict[str, Any] | None, unread: str | None = None
 ) -> tuple[str | None, str | None]:
-    """``(class, None)`` or ``(None, why there is none)`` for a Step 1 MIBiG top hit (T106).
+    """``(class, None)`` or ``(None, why there is none)`` for a BGC Mining MIBiG top hit (T106).
 
     The class is the hit's ``cluster_type``, unchanged: the fourth column of KnownClusterBlast's
     ``clusters.txt`` (antiSMASH's own record and ``mibig_blast.py``'s both carry it). It is a
@@ -381,7 +381,7 @@ def mibig_class_of_hit(
     so no mapping is written here. No other key of the hit is read (before T106 this looked for
     two keys no producer writes, so the field was ``null`` everywhere), and a hit without
     ``cluster_type`` yields no class: nothing is inferred from its accession or description.
-    ``unread`` is why the hit could not be read at all (Step 2 input without a usable Step 1
+    ``unread`` is why the hit could not be read at all (Chemical Structure input without a usable BGC Mining
     report); it is returned as the reason.
 
     Since T134 ``mibig_top_hit`` holds MIBiG hits only, so a BGC FunBGCeX matched to an entry of
@@ -425,7 +425,7 @@ def mibig_class_of_hit(
 
 
 def rule_based_class(consensus_class: str | None) -> str | None:
-    """Rewrite a Step 1 consensus class into the MIBiG-style biosynthetic class vocabulary.
+    """Rewrite a BGC Mining consensus class into the MIBiG-style biosynthetic class vocabulary.
 
     This is a string rule over the antiSMASH-style consensus label only (``NRPS``,
     ``T1PKS``, ``HR-PKS``, ``Hybrid PKS-NRPS``, ``Terpene``, ``Indole`` ...). It never looks at
@@ -450,20 +450,20 @@ def rule_based_class(consensus_class: str | None) -> str | None:
 
 @dataclass(frozen=True)
 class ChemicalClassificationInput:
-    """The report Step 3 reads (:meth:`ChemicalClassifier.read_input`)."""
+    """The report Chemical Classification reads (:meth:`ChemicalClassifier.read_input`)."""
 
     #: The JSON file that was read.
     source_json: Path
-    #: The sample directory the output goes into and the Step 1 / region files are looked up in.
+    #: The sample directory the output goes into and the BGC Mining / region files are looked up in.
     sample_dir: Path
     #: One dict per BGC (:meth:`ChemicalClassifier._record_inputs`).
     records: list[dict[str, Any]]
-    #: ``True`` when the records come from a Step 1 (``bgcs``) report, not a Step 2 one.
+    #: ``True`` when the records come from a BGC Mining (``bgcs``) report, not a Chemical Structure one.
     from_bgc_mining: bool
 
 
 class ChemicalClassifier:
-    """Step 3 orchestrator: NPClassifier and ClassyFire answers plus MIBiG-hit and rule-based labels and,
+    """Chemical Classification orchestrator: NPClassifier and ClassyFire answers plus MIBiG-hit and rule-based labels and,
     only when asked for (opt-in), the BGC-MAC secondary opinion and CHAMOIS."""
 
     def __init__(
@@ -512,11 +512,11 @@ class ChemicalClassifier:
         structure_route_reason: RouteReason | None = None,
         structure_scope: str | None = None,
     ) -> ChemicalClassification:
-        """Build the Step 3 record for one BGC.
+        """Build the Chemical Classification record for one BGC.
 
         Six sources fill the record: the BGC-MAC prediction and the CHAMOIS prediction
         (``chamois``, from ``chamois.run_chamois_predict``) passed in by the caller, the
-        chemical class of the Step 1 MIBiG top hit, ``funsuite_rule_based_class`` from
+        chemical class of the BGC Mining MIBiG top hit, ``funsuite_rule_based_class`` from
         ``rule_based_class``, the NPClassifier answer for ``smiles`` (``npclassifier``,
         obtained by the caller from ``NPClassifierDriver``) and the ClassyFire answer for the
         same SMILES (``classyfire``, from ``ClassyFireClient``); each service answer is ``None``
@@ -544,10 +544,10 @@ class ChemicalClassifier:
         record has no answer from that service, with the ``*_http_status`` of the failure when it
         had one; they are written into ``metadata`` only when the service gave no answer, so a
         record never holds both.
-        ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2
+        ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Chemical Structure
         record's, written into the record as they are (``tool_scope.carried_route``): they change
         no value; ``withheld`` is where a route that holds no structure says so.
-        ``structure_scope`` (T454) is the Step 2 record's too (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`): ``core_scaffold`` says the NP-Classifier and ClassyFire
+        ``structure_scope`` (T454) is the Chemical Structure record's too (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`): ``core_scaffold`` says the NP-Classifier and ClassyFire
         classes are of the predicted core scaffold, not of the final metabolite; it changes no value.
         """
         monomers = monomers or []
@@ -731,7 +731,7 @@ class ChemicalClassifier:
 
     @staticmethod
     def _bgc_mining_entries(sample_dir: Path) -> tuple[dict[str, Any] | None, str | None]:
-        """``({consolidated_id: entry}, None)`` of the sample's Step 1 report, or ``(None, why not)``."""
+        """``({consolidated_id: entry}, None)`` of the sample's BGC Mining report, or ``(None, why not)``."""
         try:
             with open(locate(sample_dir, CONSOLIDATED_REPORT), encoding="utf-8") as fh:
                 bgc_mining_data = json.load(fh)
@@ -747,10 +747,10 @@ class ChemicalClassifier:
 
     @classmethod
     def _join_mibig_hits(cls, records: list[dict[str, Any]], sample_dir: Path) -> None:
-        """Give each record of a Step 2 report its Step 1 MIBiG top hit (T106).
+        """Give each record of a Chemical Structure report its BGC Mining MIBiG top hit (T106).
 
-        A Step 2 report holds no MIBiG field and names its BGCs only by id, so the hit is read from
-        the sample's Step 1 report by ``consolidated_id``, as :meth:`_consolidated_records` reads
+        A Chemical Structure report holds no MIBiG field and names its BGCs only by id, so the hit is read from
+        the sample's BGC Mining report by ``consolidated_id``, as :meth:`_consolidated_records` reads
         it for the region lookup. A record read from a consolidated report already carries its own
         hit and is left alone. A report that is absent or unreadable, or holds no entry for the
         BGC, is written into the record as ``mibig_hit_unread`` (the reason ``mibig_class_of_hit``
@@ -783,8 +783,8 @@ class ChemicalClassifier:
         """Each record's ``ConsolidatedBGC`` (scaffold, span, tool evidence), or why it has none.
 
         A record read from a consolidated report (with or without structures) carries its own
-        entry; a Step 2 report names its BGCs only by id, so they are looked up in the sample's
-        Step 1 report (``consolidated/fungi_bgc_consolidated.json``). An entry that does not
+        entry; a Chemical Structure report names its BGCs only by id, so they are looked up in the sample's
+        BGC Mining report (``consolidated/fungi_bgc_consolidated.json``). An entry that does not
         validate as a ``ConsolidatedBGC`` is a reason, not an error: only the region lookup
         needs it.
         """
@@ -1071,7 +1071,7 @@ class ChemicalClassifier:
 
     @staticmethod
     def _record_inputs(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
-        """Per-BGC inputs of ``classify_bgc`` from a Step 2 report or a Step 1 consolidated report.
+        """Per-BGC inputs of ``classify_bgc`` from a Chemical Structure report or a BGC Mining consolidated report.
 
         A document of another shape raises :class:`~funsuite_bgc_np.step_reports.ReportInputError`.
         """
@@ -1080,18 +1080,18 @@ class ChemicalClassifier:
             raw_data,
             ("predictions", "bgcs"),
             source_json,
-            reports="a Step 2 report with a `predictions` list or a Step 1 report with a `bgcs` list",
+            reports="a Chemical Structure report with a `predictions` list or a BGC Mining report with a `bgcs` list",
         )
         if kind == "predictions":
-            # Case 1: Step 2 structure report.
+            # Case 1: Chemical Structure structure report.
             for pred in raw_data["predictions"]:
                 records.append(
                     {
                         "bgc_id": pred.get("bgc_id", "unknown"),
                         "consensus_class": pred.get("consensus_class", "Unknown"),
                         "monomers": pred.get("predicted_monomer_sequence", []),
-                        # A Step 2 report has no MIBiG field: process_sample joins the hit from
-                        # the Step 1 report (_join_mibig_hits).
+                        # A Chemical Structure report has no MIBiG field: process_sample joins the hit from
+                        # the BGC Mining report (_join_mibig_hits).
                         "mibig_hit": None,
                         "smiles": pred.get("predicted_structure_smiles"),
                         "cyclic_smiles": pred.get("predicted_structure_cyclic_smiles", []),
@@ -1101,7 +1101,7 @@ class ChemicalClassifier:
                     }
                 )
         else:
-            # Case 2: Step 1 consolidated report (optionally augmented with structures).
+            # Case 2: BGC Mining consolidated report (optionally augmented with structures).
             for bgc in raw_data["bgcs"]:
                 struct_pred = bgc.get("structure_prediction") or {}
                 records.append(
@@ -1128,7 +1128,7 @@ class ChemicalClassifier:
         A directory gives ``chemical_structure/chemical_structure.json``, else
         ``chemical_structure/fungi_bgc_consolidated_with_structures.json``, else
         ``consolidated/fungi_bgc_consolidated.json``. A missing report, an unreadable file and a
-        document that is not a Step 2 or Step 1 report raise
+        document that is not a Chemical Structure or BGC Mining report raise
         :class:`~funsuite_bgc_np.step_reports.ReportInputError`, each naming the file or
         directory (and, for a missing report, the command that writes it). A tree written before the five-step
         renumbering (its structure report under the old name only) raises
@@ -1142,7 +1142,7 @@ class ChemicalClassifier:
                 sample_dir,
                 (CHEMICAL_STRUCTURE_REPORT, BGC_MINING_WITH_STRUCTURES_REPORT, BGC_MINING_REPORT),
                 next_command=(
-                    f"Run `funsuite chemical-structure {sample_dir}` first (Step 2 writes the report Step 3 reads; "
+                    f"Run `funsuite chemical-structure {sample_dir}` first (Chemical Structure writes the report Chemical Classification reads; "
                     f"its own input, {BGC_MINING_REPORT.as_posix()}, is written by `funsuite bgc-mining` or `funsuite consolidate`)."
                 ),
             )
@@ -1155,7 +1155,7 @@ class ChemicalClassifier:
                 require_five_step_layout(tree, (CHEMICAL_STRUCTURE,))
         raw_data = read_report(source_json)
         records = cls._record_inputs(raw_data, source_json)
-        # `_record_inputs` prefers a `predictions` list (Step 2) and otherwise reads `bgcs` (Step 1).
+        # `_record_inputs` prefers a `predictions` list and otherwise reads `bgcs`.
         return ChemicalClassificationInput(source_json, sample_dir, records, from_bgc_mining=not isinstance(raw_data.get("predictions"), list))
 
     def process_sample(
@@ -1172,7 +1172,7 @@ class ChemicalClassifier:
         classyfire_client: ClassyFireClient | None = None,
         chamois: bool = False,
     ) -> ChemicalClassificationReport:
-        """Process a sample results directory or JSON file through Step 3 Chemical Classification.
+        """Process a sample results directory or JSON file through Chemical Classification.
 
         ``bgc_mac`` (opt-in, off by default; decision 55, T455) runs BGC-MAC, one batch-driver run over the distinct
         region GenBank files of the sample, and logs its measured correctness
@@ -1209,13 +1209,13 @@ class ChemicalClassifier:
         out_json = output_path or write_path(sample_dir, CHEMICAL_CLASSIFICATION_REPORT)
         out_tsv = output_tsv or out_dir / "chemical_classification.tsv"
 
-        log.info("Executing Step 3 Chemical Classification for sample: %s", sample_id)
+        log.info("Executing %s for sample: %s", step_title(CHEMICAL_CLASSIFICATION), sample_id)
         log.info("Reading input data from: %s", source_json)
         if step_input.from_bgc_mining and not locate(sample_dir, CHEMICAL_STRUCTURE_REPORT).is_file():
-            # A Step 1 report with no Step 2 report beside it (T136): the run goes on, and says so.
+            # A BGC Mining report with no Chemical Structure report beside it (T136): the run goes on, and says so.
             with_structure = sum(1 for rec in records if rec.get("smiles"))
             log.warning(
-                "Step 3 read %s, a Step 1 report: %s is missing (run `funsuite chemical-structure %s` to write it). "
+                "Chemical Classification read %s, a BGC Mining report: %s is missing (run `funsuite chemical-structure %s` to write it). "
                 "%d of %d BGC(s) carry a predicted structure in it; the NPClassifier and ClassyFire fields "
                 "(they classify a structure) stay null for the other %d. The MIBiG-hit class, the "
                 "FunSuite rule class (and BGC-MAC, when asked for) do not need one.",
@@ -1297,7 +1297,7 @@ class ChemicalClassifier:
                     records, regions, Path(out_json).parent / "chamois", chamois_warnings, log, log_file, chamois_no_region
                 )
 
-        # NP-Classifier (T38, T191): upstream's classifier on every unique Step 2 SMILES, one
+        # NP-Classifier (T38, T191): upstream's classifier on every unique Chemical Structure SMILES, one
         # driver process of funsuite-npclassifier. A failed or skipped call leaves the
         # npclassifier_* fields None; the reason is recorded, never hidden.
         np_results: dict[str, NPClassifierResult] = {}
@@ -1305,7 +1305,7 @@ class ChemicalClassifier:
         np_driver: NPClassifierDriver | None = None
 
         # Partial structures (T113): a SMILES with a wildcard atom is a fragment and is sent to no
-        # service. The flag Step 2 wrote is honoured; a record without it, or with "complete", is
+        # service. The flag Chemical Structure wrote is honoured; a record without it, or with "complete", is
         # checked here against its SMILES (so an older report is never scored retroactively). The
         # check is only needed when a service would be asked.
         check_structures = not (skip_npclassifier and skip_classyfire)
@@ -1562,7 +1562,7 @@ class ChemicalClassifier:
                     classification.predicted_benchmark = predicted_benchmark(smiles.strip(), completeness, benchmark_np, withheld, route.scope)
             classifications.append(classification)
 
-        # A Step 2 input whose Step 1 hit could not be read: one warning per BGC, as BGC-MAC does.
+        # A Chemical Structure input whose BGC Mining hit could not be read: one warning per BGC, as BGC-MAC does.
         mibig_warnings = [
             {"stage": "mibig-class", "bgc_id": rec["bgc_id"], "message": rec["mibig_hit_unread"]}
             for rec in records
@@ -1603,8 +1603,8 @@ class ChemicalClassifier:
                     for c in classifications
                     if is_partial(c.structure_completeness) and CONSUMER_CLASSYFIRE in c.metadata.get(WITHHELD_KEY, {})
                 ),
-                # The Step 2 route of each BGC as the input carried it (T230): a count per route, and
-                # `not_recorded` for a Step 2 report written before the route existed. A route that holds
+                # The Chemical Structure route of each BGC as the input carried it (T230): a count per route, and
+                # `not_recorded` for a Chemical Structure report written before the route existed. A route that holds
                 # no structure withholds the compound-level services (`metadata.withheld`): the number
                 # of records per service, apart from the partial structures counted above.
                 "route_counts": route_counts,
@@ -1685,7 +1685,7 @@ class ChemicalClassifier:
 
         # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
         report.step_status = classification_status(report)
-        provenance.stamp_step(report.metadata)  # T651: the code that wrote this report
+        provenance.stamp_step(report.metadata, CHEMICAL_CLASSIFICATION)  # T651: the code that wrote this report; T745: and what its pre-flight verified
         log.log(
             logging.INFO if report.step_status.level == "complete" else logging.WARNING,
             "Chemical Classification %s: %s", report.step_status.level, report.step_status.summary,
@@ -1694,11 +1694,11 @@ class ChemicalClassifier:
         # Write JSON report
         with open(out_json, "w", encoding="utf-8") as f:
             json.dump(report.model_dump(), f, indent=2)
-        log.info("Saved Step 3 classification JSON to: %s", out_json)
+        log.info("Saved %s JSON to: %s", step_title(CHEMICAL_CLASSIFICATION), out_json)
 
         # Write TSV report
         self.export_tsv(classifications, out_tsv)
-        log.info("Saved Step 3 classification TSV to: %s", out_tsv)
+        log.info("Saved %s TSV to: %s", step_title(CHEMICAL_CLASSIFICATION), out_tsv)
 
         return report
 
@@ -1719,8 +1719,8 @@ class ChemicalClassifier:
         ``classyfire_*`` and ``npclassifier_*`` columns are then ``N/A`` because nothing was asked,
         the reason is in the JSON record's ``metadata.withheld``) or ``N/A`` (no SMILES, or not
         assessed). The last two columns, ``structure_route`` and ``structure_source`` (T230), are the
-        Step 2 record's, copied: the route (``A_ASSEMBLE`` ... ``SKIP``) and where the SMILES came from
-        (``assembled`` or ``none``), each ``N/A`` for a Step 2 report written before the route existed.
+        Chemical Structure record's, copied: the route (``A_ASSEMBLE`` ... ``SKIP``) and where the SMILES came from
+        (``assembled`` or ``none``), each ``N/A`` for a Chemical Structure report written before the route existed.
         Appended after the columns of earlier versions, which keep their place and name. ``bgc_mac_top_probability`` and
         ``bgc_mac_role`` (T455) are BGC-MAC's secondary-opinion fields (``N/A`` when BGC-MAC was not run: it is opt-in). The last column,
         ``classyfire_matched_on`` (T462), says how ClassyFire's answer was matched: ``exact_inchikey`` or ``stereo_free_inchikey`` (the

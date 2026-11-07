@@ -1,4 +1,4 @@
-"""Deep-PK REST adapter: pharmacokinetic and toxicity predictions per SMILES (Step 4, T91).
+"""Deep-PK REST adapter: pharmacokinetic and toxicity predictions per SMILES (Bioactivity & Properties, T91).
 
 Deep-PK (Myung, de Sá & Ascher 2024, *Nucleic Acids Res.* 52(W1): W469-W475,
 DOI 10.1093/nar/gkae254) predicts 73 endpoints, 64 ADMET and 9 general properties, with graph
@@ -90,7 +90,7 @@ from .step_status import rest_response
 from .structure_completeness import split_wildcard
 from .tool_assets import HOME, default_asset_root
 
-#: A child of Step 4's logger (T119): its records (the job id of a submission, a retry, a withheld
+#: A child of Bioactivity & Properties' logger (T119): its records (the job id of a submission, a retry, a withheld
 #: SMILES) reach the terminal and the log file ``funsuite.bioactivity_properties`` writes, which a logger of its own
 #: name without a handler never did. ``funsuite deeppk`` alone configures no handler: its answer
 #: lists each molecule's job id.

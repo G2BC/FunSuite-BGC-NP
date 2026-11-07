@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): what a KEGG ortholog says about a protein, and what supports it (T493; spec
+"""BGC Annotate: what a KEGG ortholog says about a protein, and what supports it (T493; spec
 ``docs/bgc_annotate.md`` §6.2 P4, §18.8 and §27.9; board decisions 58 and 59, comparison rows A08 and A09).
 
 eggNOG-mapper transfers a KEGG ortholog (KO) from the seed ortholog's group, with no score of the KO's own, so a

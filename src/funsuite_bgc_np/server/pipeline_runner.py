@@ -36,7 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
-from .. import provenance
+from .. import provenance, toolchain
 from ..results_layout import FOLDERS, locate, write_path
 from ..run_record import WEB_SOURCE, recorded_tool_methods
 from ..bgc_annotate.annotator import (
@@ -83,6 +83,7 @@ from ..consolidation.models import (
     ChemicalStructureReport,
     GenePredictionReport,
     StepProvenance,
+    StepToolchain,
     StepStatus,
 )
 from ..deeppk import DeepPKConfig
@@ -221,10 +222,10 @@ from .job_manager import CANCELLED_REASON, CANCELLED_SNIPPET, JobManager, global
 
 logger = logging.getLogger(__name__)
 
-# Step 2-4 outputs inside <results>/<sample>/, named as `funsuite chemical-structure`, `funsuite chemical-classification`,
+# Chemical Structure, Chemical Classification and Bioactivity & Properties outputs inside <results>/<sample>/, named as `funsuite chemical-structure`, `funsuite chemical-classification`,
 # `funsuite bioactivity-properties` and the Snakemake rules write them (the names of `step_reports`, T252). The web runner
 # writes these and `merge_step_reports` looks up only these (T84), so a sample produced by any of the three
-# paths opens in the web with its Step 2-4 data.
+# paths opens in the web with its Chemical Structure, Chemical Classification and Bioactivity & Properties data.
 CHEMICAL_STRUCTURE_JSON = CHEMICAL_STRUCTURE_REPORT
 #: The BGC Annotate report (T263): `merge_step_reports` puts its per-gene and per-BGC summaries into the dataset as
 #: `GeneFeature.annotation` and `ConsolidatedBGC.annotation`. BGC Annotate never writes the consolidated report itself,
@@ -243,12 +244,12 @@ CHEMICAL_STRUCTURE_ROUTES_TSV = CHEMICAL_STRUCTURE_DIR / ROUTES_TSV_NAME
 STRUCTURE_OF_RECORD_JSON = STRUCTURE_OF_RECORD_REPORT
 CURATED_VS_PREDICTED_TSV = CURATED_VS_PREDICTED_TABLE
 CHEMICAL_STRUCTURE_SVG_DIR = CHEMICAL_STRUCTURE_DIR / "raichu"
-#: The web tool cards of Step 2 (job_manager), all filled from the Step 2 report (T87).
+#: The web tool cards of Chemical Structure (job_manager), all filled from the Chemical Structure report (T87).
 CHEMICAL_STRUCTURE_TOOL_CARDS = ("tractability", "stachelhaus_nn", "ripp", "raichu", "bgcmap")
-#: The PARAS card of Step 2 (T243; on by default since T453): `bypassed` from the start when the launcher's box was unticked, else
+#: The PARAS card of Chemical Structure (T243; on by default since T453): `bypassed` from the start when the launcher's box was unticked, else
 #: filled from the report's `metadata.paras` like the others.
 CHEMICAL_STRUCTURE_PARAS_CARD = "paras"
-#: The Step 1 cards of the mining tools `discover_bgcs` runs one after another. The consolidation's
+#: The BGC Mining cards of the mining tools `discover_bgcs` runs one after another. The consolidation's
 #: own cards (`mibig_blast`, `bigscape`, `consensus`, `corefinder`) turn running and completed from the
 #: reporter calls `consolidate_sample` makes around each stage (`consolidation.etl.ConsolidationStages`,
 #: T153, T168); what the runner does with them after `discover_bgcs` is their final summary line and
@@ -337,7 +338,7 @@ class JobPipelineReporter(PipelineReporter):
 
     def _map_tool_id(self, name: str) -> str | None:
         # A tool's label is what precedes its "(sample)" or "(command)" suffix: a sample called
-        # "antismash_test" must not credit every Step 1 tool to the antiSMASH card (T122).
+        # "antismash_test" must not credit every BGC Mining tool to the antiSMASH card (T122).
         n = name.split(" (", 1)[0].lower()
         # BGC Annotate's runner (T266), first: its label is the step's title. Gene Prediction's (T553) the same.
         if n == step_title(BGC_ANNOTATE).lower():
@@ -483,7 +484,7 @@ class Enrichment:
     :func:`write_merged_dataset` (the one write of the same dataset: a web job, ``funsuite merge-reports``, the Snakemake rule
     ``merged_dataset``).
 
-    ``data`` is the dataset with every Step 2-4 report that could be merged. ``failures`` lists
+    ``data`` is the dataset with every Chemical Structure, Chemical Classification and Bioactivity & Properties report that could be merged. ``failures`` lists
     the reports that exist but could not be merged (unreadable, not JSON, not the expected shape):
     the dataset then lacks that step's results, so a job is ``failed`` and ``GET /api/results``
     answers 500, each with these reasons. ``warnings`` lists optional parts that exist and could
@@ -502,7 +503,7 @@ class Enrichment:
 
 
 def _read_step_records(report: Path, key: str) -> list[dict[str, Any]]:
-    """The records of a Step 2-4 report: ``report[key]``, or the whole file when it is a list.
+    """The records of a Chemical Structure, Chemical Classification and Bioactivity & Properties report: ``report[key]``, or the whole file when it is a list.
 
     ``OSError`` for a file that cannot be read; ``ValueError`` (``json.JSONDecodeError`` and
     ``UnicodeDecodeError`` included) for text that is not JSON or not the shape the writers give:
@@ -608,14 +609,14 @@ def _read_tree_svg(svg: Path, tree: Path, what: str, bgc_id: str, warnings: list
 def _embed_svgs(
     prediction: dict[str, Any], bgc_id: str, svg_dir: Path | None, tree: Path, warnings: list[str]
 ) -> None:
-    """Embed the product and pathway SVGs of a Step 2 prediction as ``raichu_*_svg_content``.
+    """Embed the product and pathway SVGs of a Chemical Structure prediction as ``raichu_*_svg_content``.
 
     A prediction that records no structure gets none (T204, T233): one whose structure route is not ``A_ASSEMBLE`` (a
     ``Partial`` record holds building blocks, never a SMILES), and, for a report written before the route existed, a
     ``Bypassed`` one (the alias ``tractability_tier``).
     A diagram of that BGC id in the folder is a leftover of an earlier run that did draw one (a cluster the route
     now keeps from RAIChU, e.g. an iterative PKS or an NRPS-like enzyme, keeps its old ``<id>_raichu_*.svg`` when
-    Step 2 reruns in the same results directory), which the page would otherwise show beside "no structure". A
+    Chemical Structure reruns in the same results directory), which the page would otherwise show beside "no structure". A
     report written before T233 has no route and is judged by its tier alone.
 
     Where the text comes from (T248), in this order: the diagram the record already carries inline
@@ -665,7 +666,7 @@ def _embed_svgs(
 def _embed_hint_svgs(prediction: dict[str, Any], tree: Path, warnings: list[str]) -> None:
     """Embed PIKAChU's drawing of each antiSMASH core structure hint as ``hint_smiles[].svg_content`` (T245).
 
-    ``hint_smiles[].svg`` is the drawing Step 2 wrote beside its report, relative to the sample's results tree ``tree``
+    ``hint_smiles[].svg`` is the drawing Chemical Structure wrote beside its report, relative to the sample's results tree ``tree``
     (the parent of the report's directory, T138); the page shows it in the hint block only, never on the structure
     canvas, and whatever the route (a hint is recorded on every record that has one). Only a relative path that
     :func:`_svg_inside_tree` allows is read (the rule RAIChU's diagrams follow too, T248): the report names a file of
@@ -716,7 +717,7 @@ def sample_dir_of(consolidated_json_path: Path) -> Path:
 
 
 def read_consolidated_dataset(consolidated_json_path: Path) -> dict[str, Any]:
-    """The consolidated dataset as Step 1 wrote it: a JSON object whose ``bgcs`` is a list.
+    """The consolidated dataset as BGC Mining wrote it: a JSON object whose ``bgcs`` is a list.
 
     Raises ``EnrichmentError`` naming the file and the reason when it cannot be read, is not JSON
     or is not a BGC report (nothing can be merged into it or served from it then).
@@ -776,12 +777,12 @@ def merge_step_reports(
 
     ``data`` is the dataset of :func:`read_consolidated_dataset`; it is merged in place and
     returned as ``Enrichment.data``. **No file is written** (T151): the dataset on disk stays what
-    Step 1 wrote, so opening a sample never changes the input that Snakemake's Steps 2-4 depend
+    BGC Mining wrote, so opening a sample never changes the input that Snakemake's Chemical Structure, Chemical Classification and Bioactivity & Properties depend
     on. A report path not given is looked up under ``sample_dir`` by the output-contract name only
     (``CHEMICAL_STRUCTURE_JSON``, ``CHEMICAL_CLASSIFICATION_JSON``, ``BIOACTIVITY_PROPERTIES_JSON``); the
     names web runs wrote before T84 (``step3_chemical_classifications.json``,
     ``step4_bioactivity_properties.json``) are not read. A payload already embedded in ``data``
-    is kept when no report is found, so a finished older web run still shows its Step 3/4 data.
+    is kept when no report is found, so a finished older web run still shows its Chemical Classification and Bioactivity & Properties data.
 
     Nothing is skipped silently (T116). A report that does not exist is skipped (that step has
     not run). A report that exists and cannot be merged is an entry of ``Enrichment.failures``
@@ -804,7 +805,7 @@ def merge_step_reports(
             if cid:
                 bgc_map[str(cid)] = b
 
-    # Auto-discover Step 2, 3, 4 files from the sample folder if not explicitly provided
+    # Auto-discover the Chemical Structure, Chemical Classification and Bioactivity & Properties files from the sample folder if not explicitly provided
     if not chemical_structure_json_path:
         cand2 = locate(sample_dir, CHEMICAL_STRUCTURE_JSON)
         if cand2.is_file():
@@ -841,6 +842,8 @@ def merge_step_reports(
     statuses: dict[str, dict[str, Any]] = {}
     # The code that wrote each step's report (T651), by step id; a report written before it has no entry ("not recorded").
     provenances: dict[str, dict[str, Any]] = {}
+    # The environments and databases each step's tools ran with (T745), by step id; a report written before it has no entry ("not recorded").
+    toolchains: dict[str, dict[str, Any]] = {}
 
     if gene_prediction_json_path and Path(gene_prediction_json_path).is_file():
         label = step_title(GENE_PREDICTION)
@@ -858,12 +861,12 @@ def merge_step_reports(
             ).model_dump(mode="json")
             if gene_prediction_report.step_status is not None:
                 statuses[GENE_PREDICTION] = gene_prediction_report.step_status.model_dump(mode="json")
-            _record_step_provenance(provenances, GENE_PREDICTION, gene_prediction_report.metadata, label, warnings)
+            _record_step_provenance(provenances, GENE_PREDICTION, gene_prediction_report.metadata, label, warnings, toolchains)
 
     mining_status = _validated_step_status(data.get("step_status"), step_title(BGC_MINING), warnings)
     if mining_status is not None:
         statuses[BGC_MINING] = mining_status
-    _record_step_provenance(provenances, BGC_MINING, data.get("metadata"), step_title(BGC_MINING), warnings)
+    _record_step_provenance(provenances, BGC_MINING, data.get("metadata"), step_title(BGC_MINING), warnings, toolchains)
 
     if bgc_annotate_json_path and Path(bgc_annotate_json_path).is_file():
         label = step_title(BGC_ANNOTATE)
@@ -893,7 +896,7 @@ def merge_step_reports(
                 metadata[RECONCILIATION_RECORD_KEY] = records
             if annotate_report.step_status is not None:
                 statuses[BGC_ANNOTATE] = annotate_report.step_status.model_dump(mode="json")
-            _record_step_provenance(provenances, BGC_ANNOTATE, annotate_report.metadata, label, warnings)
+            _record_step_provenance(provenances, BGC_ANNOTATE, annotate_report.metadata, label, warnings, toolchains)
 
     # (label, report path, list key in the report, field of the BGC it fills)
     reports = (
@@ -914,8 +917,8 @@ def merge_step_reports(
         recorded = _validated_step_status(header_status, label, warnings)
         if recorded is not None:
             statuses[_STEP_OF_BGC_FIELD[bgc_field]] = recorded
-        _record_step_provenance(provenances, _STEP_OF_BGC_FIELD[bgc_field], header_metadata, label, warnings)
-        # The sample's results tree, as the report sees it: the parent of its directory (T138). A drawing the Step 2
+        _record_step_provenance(provenances, _STEP_OF_BGC_FIELD[bgc_field], header_metadata, label, warnings, toolchains)
+        # The sample's results tree, as the report sees it: the parent of its directory (T138). A drawing the Chemical Structure
         # report names is read only inside it (T245, T248).
         tree = Path(report).parent.parent
         for record in records:
@@ -958,6 +961,11 @@ def merge_step_reports(
         if not isinstance(metadata, dict):
             metadata = data["metadata"] = {}
         metadata[provenance.STEP_PROVENANCE_KEY] = provenances
+    if toolchains:
+        metadata = data.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = data["metadata"] = {}
+        metadata[toolchain.STEP_TOOLCHAIN_KEY] = toolchains
     return Enrichment(data=data, failures=failures, warnings=warnings)
 
 
@@ -1000,17 +1008,24 @@ def _read_report_header(report: Path) -> tuple[Any, Any]:
 CURATED_JOIN_PROVENANCE_KEY = "curated_join"
 
 
-def _record_step_provenance(provenances: dict[str, dict[str, Any]], step: str, metadata: Any, label: str, warnings: list[str]) -> None:
+def _record_step_provenance(
+    provenances: dict[str, dict[str, Any]], step: str, metadata: Any, label: str, warnings: list[str], toolchains: dict[str, dict[str, Any]] | None = None
+) -> None:
     """Put the code that wrote ``step``'s report (T651: ``funsuite_commit``, ``funsuite_dirty``, ``funsuite_dirty_files`` of its ``metadata``) in ``provenances``,
-    checked against :class:`StepProvenance`. A report written before it records none and gets no entry ("not recorded", never inferred); one that breaks
-    the contract is a warning and is not merged."""
+    checked against :class:`StepProvenance`, and, when ``toolchains`` is given, the environments and databases its tools ran with (T745: ``metadata.toolchain``), checked against
+    :class:`StepToolchain`. A report written before either records none and gets no entry ("not recorded", never inferred); one that breaks the contract is a warning and is not merged."""
     raw = provenance.step_provenance_of(metadata)
-    if raw is None:
-        return
-    try:
-        provenances[step] = StepProvenance.model_validate(raw).model_dump(mode="json")
-    except ValueError as err:
-        warnings.append(f"{label}: the FunSuite code it records does not follow the contract and is not merged: {err}")
+    if raw is not None:
+        try:
+            provenances[step] = StepProvenance.model_validate(raw).model_dump(mode="json")
+        except ValueError as err:
+            warnings.append(f"{label}: the FunSuite code it records does not follow the contract and is not merged: {err}")
+    recorded = toolchain.step_toolchain_of(metadata)
+    if toolchains is not None and recorded is not None:
+        try:
+            toolchains[step] = StepToolchain.model_validate(recorded).model_dump(mode="json")
+        except ValueError as err:
+            warnings.append(f"{label}: the environments and databases it records do not follow the contract and are not merged: {err}")
 
 
 def _validated_step_status(raw: Any, label: str, warnings: list[str]) -> dict[str, Any] | None:
@@ -1166,7 +1181,7 @@ def load_merged_dataset(
     bgc_annotate_json_path: Path | None = None,
 ) -> Enrichment:
     """The dataset ``GET /api/results`` serves: ``consolidated_json_path`` read and merged with the
-    Step 2-4 reports of its sample in memory (:func:`merge_step_reports`). **Writes nothing** (T151).
+    Chemical Structure, Chemical Classification and Bioactivity & Properties reports of its sample in memory (:func:`merge_step_reports`). **Writes nothing** (T151).
 
     ``Enrichment.data`` is empty when ``consolidated_json_path`` is no file. Raises
     ``EnrichmentError`` when the dataset itself cannot be read as a JSON object with a ``bgcs``
@@ -1280,11 +1295,11 @@ def _with_recorded_message(snippet: str, warnings: Any) -> str:
 def _report_npclassifier_status(
     job_manager: JobManager, job_id: str, meta: dict[str, Any], chemical_classification_json: Path | None = None
 ) -> None:
-    """Tool card of the local NP-Classifier run from the Step 3 report metadata (T38, T191).
+    """Tool card of the local NP-Classifier run from the Chemical Classification report metadata (T38, T191).
 
     ``bypassed`` when no SMILES was available or the run was skipped, ``failed`` when every
     SMILES failed, otherwise ``completed`` with the number of failures shown. The artifact of a
-    card that ran NP-Classifier is the Step 3 report (``chemical_classification_json``), whose ``npclassifier_*``
+    card that ran NP-Classifier is the Chemical Classification report (``chemical_classification_json``), whose ``npclassifier_*``
     fields hold the answers and the warnings (T122).
     """
     artifact = str(chemical_classification_json) if chemical_classification_json else ""
@@ -1330,11 +1345,11 @@ def _report_npclassifier_status(
 def _report_classyfire_status(
     job_manager: JobManager, job_id: str, meta: dict[str, Any], chemical_classification_json: Path | None = None
 ) -> None:
-    """Tool card of the ClassyFire REST lookups from the Step 3 report metadata (T39).
+    """Tool card of the ClassyFire REST lookups from the Chemical Classification report metadata (T39).
 
     ``bypassed`` when no SMILES was available or the call was skipped, ``failed`` when every
     SMILES failed or was unclassified, otherwise ``completed`` with the misses shown. The artifact
-    of a card that called the service is the Step 3 report (``chemical_classification_json``), as for NPClassifier.
+    of a card that called the service is the Chemical Classification report (``chemical_classification_json``), as for NPClassifier.
     """
     artifact = str(chemical_classification_json) if chemical_classification_json else ""
     unique = int(meta.get("classyfire_unique_smiles", 0) or 0)
@@ -1383,10 +1398,10 @@ def _report_classyfire_status(
 def _report_admet_ai_status(
     job_manager: JobManager, job_id: str, meta: dict[str, Any], bioactivity_properties_json: Path | None = None
 ) -> None:
-    """Tool card of ADMET-AI (T40) from the Step 4 report metadata: run, no SMILES, or skipped.
+    """Tool card of ADMET-AI (T40) from the Bioactivity & Properties report metadata: run, no SMILES, or skipped.
 
     The artifact is the CSV the upstream ``admet_predict`` wrote when the report names one, else
-    the Step 4 report (``bioactivity_properties_json``) that holds the profiles (T122).
+    the Bioactivity & Properties report (``bioactivity_properties_json``) that holds the profiles (T122).
     """
     info = meta.get("admet_ai") or {}
     submitted = int(info.get("smiles_submitted") or 0)
@@ -1419,7 +1434,7 @@ def _report_admet_ai_status(
 def _report_deeppk_status(
     job_manager: JobManager, job_id: str, meta: dict[str, Any], bioactivity_properties_json: Path
 ) -> None:
-    """Tool card of Deep-PK (T95) from the Step 4 report metadata.
+    """Tool card of Deep-PK (T95) from the Bioactivity & Properties report metadata.
 
     ``bypassed`` when the job did not ask for it (nothing was sent) or there was no predicted
     SMILES, ``failed`` when the service could not be used (``metadata.deeppk.error``: unreachable, a persistent
@@ -1427,7 +1442,7 @@ def _report_deeppk_status(
     reason, otherwise ``completed`` with "N of M SMILES predicted, K cached, job <id> in S s" and the failures
     named. A failed Deep-PK does not fail the job: the step has written its report with the PIKAChU and ADMET-AI
     values, and each record says why it has no Deep-PK answer (``metadata.deeppk_error``). The artifact is the
-    Step 4 report, the file whose ``deeppk`` blocks hold the answers.
+    Bioactivity & Properties report, the file whose ``deeppk`` blocks hold the answers.
     """
     info = meta.get("deeppk") or {}
     if not info.get("enabled"):
@@ -1478,14 +1493,14 @@ def _report_deeppk_status(
 def _report_chamois_status(
     job_manager: JobManager, job_id: str, meta: dict[str, Any], chemical_classification_json: Path
 ) -> None:
-    """Tool card of CHAMOIS (T101) from the Step 3 report metadata.
+    """Tool card of CHAMOIS (T101) from the Chemical Classification report metadata.
 
     ``bypassed`` when the job did not ask for it (no run happened), when it asked and no BGC of the
     sample has an antiSMASH region (T631: CHAMOIS was not started) or there was no BGC,
     ``failed`` when it was requested but predicted nothing (the whole run failed, or no BGC had a
     usable region GenBank file), otherwise ``completed`` with "N BGC(s) predicted from K region
     file(s)", the misses counted and the BGCs antiSMASH did not predict (skipped, no miss) named.
-    The artifact is the Step 3 report, the file whose ``chamois`` blocks hold the answers.
+    The artifact is the Chemical Classification report, the file whose ``chamois`` blocks hold the answers.
     """
     if meta.get("chamois_skipped"):
         no_region = meta.get("chamois_reason") == CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON
@@ -1562,7 +1577,7 @@ def chemical_structure_command(
 
 
 def _chemical_structure_env(cpus: int | None = None) -> dict[str, str]:
-    """Environment of the Step 2 subprocess: with ``FUNSUITE_RAICHU_ENV`` its ``bin/`` first on
+    """Environment of the Chemical Structure subprocess: with ``FUNSUITE_RAICHU_ENV`` its ``bin/`` first on
     ``PATH`` and no ``PYTHONPATH`` (``tool_subprocess_env``), else this one; unbuffered, so each
     line reaches the job log when it is printed. The OpenMP/BLAS pools follow the job's ``cpus``
     (``None``: every available CPU, T100)."""
@@ -1684,7 +1699,7 @@ def job_parameters(
     ``KCB_*``, ``BIGSCAPE_*_SEED``, ``ClassyFireConfig()`` ...) and the
     arguments this runner passes (``starfish_sketch_merge_bp``, the skip switches, ``cpus``). A
     stage the job skips or did not ask for says so and carries no number: none is in force. An
-    unusable ``FUNSUITE_BGC_MAC_MAP_ESM_MB`` raises here, naming the variable, before Step 1.
+    unusable ``FUNSUITE_BGC_MAC_MAP_ESM_MB`` raises here, naming the variable, before BGC Mining.
     """
 
     def defaults(section: str) -> dict[str, Any]:
@@ -1979,7 +1994,7 @@ def job_parameters(
             "skipped": list(CHEMICAL_STRUCTURE_SKIPPED),
             "bgc_map": {"esm_working_set_mb": esm_mb},
             # The structure routing's two constants (T228, T235; no option anywhere, so the job runs these): copied from the
-            # table, with every key it has, never retyped. The mapping's own digests are the Step 2 report's `routing`.
+            # table, with every key it has, never retyped. The mapping's own digests are the Chemical Structure report's `routing`.
             "routing": defaults("structure_routing"),
             # PARAS (on by default, T243, T453): asked or not and, asked, which model, record and code answer (the constants of paras.py).
             "paras": {"requested": bool(paras), **(_paras_parameters() if paras else {})},
@@ -2063,7 +2078,7 @@ def record_job_parameters(consolidated_json: Path, data: dict[str, Any], paramet
     """Write ``parameters`` into ``data["metadata"]["parameters"]`` and ``data`` back to
     ``consolidated_json`` (atomically), with the ``tool_methods`` the dataset already records.
 
-    ``data`` is the dataset Step 1 just wrote, already read and checked by the caller; nothing else
+    ``data`` is the dataset BGC Mining just wrote, already read and checked by the caller; nothing else
     of it changes. Raises ``OSError`` when it cannot be written: a report that silently lacks the
     record is worse than a failed job.
     """
@@ -2098,7 +2113,7 @@ def _report_chemical_structure_status(
     svg_dir: Path,
     routes_tsv: Path | None = None,
 ) -> None:
-    """The five Step 2 tool cards, from the report ``funsuite chemical-structure`` wrote (T87): every
+    """The five Chemical Structure tool cards, from the report ``funsuite chemical-structure`` wrote (T87): every
     figure is counted in ``report``, none is assumed.
 
     The first card (id ``tractability``, named for the structure routing since T235) says the routes in plain words, the
@@ -2419,7 +2434,7 @@ def _preflight(
     """Verify every tool a step will call before it starts; a failure fails the job. ``deeptmhmm2`` false (T655) verifies InterProScan for the
     run that leaves DeepTMHMM2 out: its data, image and engine-memory floor are not demanded.
 
-    ``python``: the interpreter the step runs with when it runs in another environment (Step 2
+    ``python``: the interpreter the step runs with when it runs in another environment (Chemical Structure
     in ``funsuite-raichu``, T87); its tools are then checked with that interpreter, and a
     failure ends with ``hint``. No downloads happen here: a tool that is not ready raises
     ``RuntimeError`` with the ``funsuite setup`` instruction, which the worker records via
@@ -2608,7 +2623,7 @@ def _mark_cards_that_will_not_run(
     paras: bool = True,
     gene_prediction: GenePredictionRequest | None = None,
 ) -> None:
-    """Turn the card of every tool this job will not run to ``bypassed``, before Step 1 starts (T122).
+    """Turn the card of every tool this job will not run to ``bypassed``, before BGC Mining starts (T122).
 
     The job's options already say which mining tools were not selected, whether the MIBiG search,
     BiG-SCAPE and CoreFinder are skipped and whether the opt-in tools (CHAMOIS, Deep-PK) were asked
@@ -2835,7 +2850,7 @@ def _run_chemical_steps(
     """Chemical Structure, then, once BGC Annotate has ended too, the join of the two, then Chemical Classification, then Bioactivity & Properties: the branch
     of a web job that runs beside BGC Annotate once BGC Mining has ended (decision 30, T266).
 
-    **Steps 4 and 5 wait for BGC Annotate (T602, the user's decision of 2026-10-31, "join after both").** Chemical Structure keeps predicting beside BGC Annotate, unchanged; when its
+    **Chemical Classification and Bioactivity & Properties wait for BGC Annotate (T602, the user's decision of 2026-10-31, "join after both").** Chemical Structure keeps predicting beside BGC Annotate, unchanged; when its
     subprocess has ended this branch waits for ``annotate_thread`` (the BGC Annotate branch), then runs the join (``curated_join.run_curated_join``: the structure of record of each BGC and the
     benchmark, in this server's process, no tool) and only then starts Chemical Classification, so the predicted scaffold of a curated BGC is never sent to an external service. Without
     ``annotate_thread`` (a caller that has no BGC Annotate branch) nothing is waited for and the join is made from the reports on disk when both exist.
@@ -2933,7 +2948,7 @@ def _run_chemical_steps(
         return False
 
     # -------------------------------------------------------------
-    # THE JOIN, AFTER BOTH (T602): Steps 4 and 5 run on the structure of record, which needs BGC Annotate's curated match
+    # THE JOIN, AFTER BOTH (T602): Chemical Classification and Bioactivity & Properties run on the structure of record, which needs BGC Annotate's curated match
     # -------------------------------------------------------------
     if annotate_thread is not None:
         if annotate_thread.is_alive():
@@ -3124,14 +3139,14 @@ def run_pipeline_worker(
     server may use, T100): BGC Mining's tools and consolidation searches, the ``--cpus`` of BGC Annotate and of Chemical
     Structure (each gets the whole allocation while the two run at the same time: decision 39), and the torch/BLAS pools of
     Chemical Classification and Bioactivity & Properties. ``deeppk`` (the launcher's Deep-PK box, off by default;
-    decision 15, T95) sends the unique predicted SMILES to the Deep-PK server in Step 4, is
-    verified before Step 1 starts, and fails the job when the service cannot be reached; without
+    decision 15, T95) sends the unique predicted SMILES to the Deep-PK server in Bioactivity & Properties, is
+    verified before BGC Mining starts, and fails the job when the service cannot be reached; without
     it nothing is sent and the Deep-PK card is ``bypassed``. ``chamois`` (the launcher's CHAMOIS
-    box, off by default; decision 15, T101) runs CHAMOIS in Step 3 (in-process, through its own
-    conda env, ``FUNSUITE_CHAMOIS_ENV``; nothing is sent anywhere) and verifies it before Step 1
+    box, off by default; decision 15, T101) runs CHAMOIS in Chemical Classification (in-process, through its own
+    conda env, ``FUNSUITE_CHAMOIS_ENV``; nothing is sent anywhere) and verifies it before BGC Mining
     starts; without it no CHAMOIS run happens and its card is ``bypassed``. ``paras`` (the launcher's PARAS box, ticked by
-    default since T453, board decision 56) asks PARAS's standard model about the A domains of Step 2 (``--paras``, in the
-    ``funsuite-paras`` env, nothing sent anywhere), verified with the Step 2 interpreter before Step 1 starts; unticked
+    default since T453, board decision 56) asks PARAS's standard model about the A domains of Chemical Structure (``--paras``, in the
+    ``funsuite-paras`` env, nothing sent anywhere), verified with the Chemical Structure interpreter before BGC Mining starts; unticked
     (``--no-paras``) its card is ``bypassed``. ``cupp`` (the job's opt-in CUPP option, off by default; T339) adds BGC Annotate's cupp annotator
     (CUPP 4.0.0 with its 2023.1 library, local), verified with the other annotators' tools before BGC Mining starts; without
     it the report records cupp ``not_requested``. ``hitec`` (the job's HIT-EC switch, ON unless false; T471, decision 58) keeps BGC Annotate's
@@ -3149,7 +3164,7 @@ def run_pipeline_worker(
     T552), exactly as ``funsuite bgc-mining --from-gene-prediction`` does. Without it Step 0 does not run, its cards are ``bypassed`` and nothing else changes.
 
     The job sets no threshold (decision 21): every tool runs on its documented default. The values
-    in force are logged once the pre-flight has passed and written into the dataset Step 1
+    in force are logged once the pre-flight has passed and written into the dataset BGC Mining
     produces, as ``metadata["parameters"]`` (:func:`job_parameters`, T126).
     """
     if plain_name(sample_name) is None:
@@ -3207,7 +3222,10 @@ def run_pipeline_worker(
         mining_tools_list = [t for t in tool_list if t in mining_candidates] or ["antismash"]
         sanitized_tools = ",".join(mining_tools_list)
 
-        # Pre-flight: every Step 1 tool this job will call, before anything is marked running.
+        # What an earlier job of this server process verified is not this job's (T745): the pre-flights below record the environments and databases
+        # each step's report will carry, and the server runs one job at a time.
+        toolchain.reset()
+        # Pre-flight: every BGC Mining tool this job will call, before anything is marked running.
         # icsBGC's anchor scan alone needs no CASSIS stack: prepare_icsbgc below verifies the
         # PF05141 assets, as `funsuite bgc-mining --icsbgc-skip-cassis` does. Without the toggle icsbgc's
         # gate requires cassis.pl, perl and MEME, and the job fails here when they are missing.
@@ -3215,7 +3233,7 @@ def run_pipeline_worker(
         # The thresholds this job runs with (T126): the launcher sets none, so they are the documented
         # defaults the steps below read themselves. Built before anything runs (an unusable
         # FUNSUITE_BGC_MAC_MAP_ESM_MB fails here, naming it), logged once the pre-flight has passed
-        # and written into the dataset Step 1 produces.
+        # and written into the dataset BGC Mining produces.
         parameters = job_parameters(
             mining_tools=mining_tools_list,
             cpus=cpus,
@@ -3347,7 +3365,7 @@ def run_pipeline_worker(
             job_manager.append_log(job_id, f"[parameters] {line}")
 
         # A card turns `running` when its tool really starts (the reporter's start_tool): the mining
-        # tools run one after another, so marking them all running here gave each the whole Step 1
+        # tools run one after another, so marking them all running here gave each the whole BGC Mining
         # time as its own and showed the later ones running while they waited (T122). The cards of
         # what this job will not run say so from the start instead of waiting as "pending".
         _mark_cards_that_will_not_run(
@@ -3391,11 +3409,11 @@ def run_pipeline_worker(
             _begin_bgc_mining(job_manager, job_id)
 
         # Only the dataset this job's consolidation writes is accepted: snapshot any older
-        # one so an unchanged file left by a previous run is refused after Step 1.
+        # one so an unchanged file left by a previous run is refused after BGC Mining.
         consolidated_json = write_path(sample_out_dir, BGC_MINING_REPORT)
         stale_signature = _file_signature(consolidated_json)
 
-        # Execute Step 1 discovery & consolidation; a consolidation failure raises here.
+        # Execute BGC Mining discovery & consolidation; a consolidation failure raises here.
         discover_bgcs(
             [str(input_p)],
             output_dir=out_root,
@@ -3425,7 +3443,7 @@ def run_pipeline_worker(
                 "an older or another sample's dataset is never used in its place."
             )
 
-        # Mark the Step 1 tools this job ran as completed (the unselected ones are bypassed since the
+        # Mark the BGC Mining tools this job ran as completed (the unselected ones are bypassed since the
         # start; a card keeps the duration its tool's own start and end gave it).
         for t in MINING_CARDS:
             if t not in mining_tools_list:
@@ -3452,7 +3470,7 @@ def run_pipeline_worker(
             raise RuntimeError(f"{step_title(BGC_MINING)} wrote a consolidated dataset whose 'metadata' is not an object: {consolidated_json}")
 
         # The dataset says which thresholds produced it, from here on: a job that fails in a later step
-        # leaves this Step 1 dataset behind, and it must not look like the product of other settings.
+        # leaves this BGC Mining dataset behind, and it must not look like the product of other settings.
         try:
             record_job_parameters(consolidated_json, consolidated_data, parameters)
         except OSError as err:

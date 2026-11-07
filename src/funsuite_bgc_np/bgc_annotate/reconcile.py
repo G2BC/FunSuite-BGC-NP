@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): reconciliation, one role, level and summary per gene and per BGC (T279).
+"""BGC Annotate: reconciliation, one role, level and summary per gene and per BGC (T279).
 
 ``docs/bgc_annotate.md`` §5 (levels), §6 (policies P1-P17), §7 (declared overlaps) and §2.2 (the summary blocks) are the
 specification. Every annotator emits evidence rows and never a role or a final level (§3.3); this module is the one place

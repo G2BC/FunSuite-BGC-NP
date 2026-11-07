@@ -628,7 +628,7 @@ def run_funbgcex(
 
 
 class FunBGCeXTool(BaseTool):
-    """Step 1 tool wrapper for FunBGCeX."""
+    """BGC Mining tool wrapper for FunBGCeX."""
 
     name = "funbgcex"
     step = BGC_MINING

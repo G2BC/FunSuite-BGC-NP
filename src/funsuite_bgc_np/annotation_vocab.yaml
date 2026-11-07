@@ -1,4 +1,4 @@
-# The BGC Annotate vocabulary (Step 2): docs/bgc_annotate.md §4 and §5, written by T263.
+# The BGC Annotate vocabulary: docs/bgc_annotate.md §4 and §5, written by T263.
 #
 # The machine-readable copy of the spec's terms. `annotation_contract.py` reads it; the models of
 # `consolidation/models.py` validate every evidence row against it (a feature type must be listed here
@@ -285,7 +285,7 @@ feature_types:
       - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
   cassis_motif:
     scope: [bgc]
-    source: --cassis motifs and sites (the borders are Step 1's)
+    source: --cassis motifs and sites (the borders are BGC Mining's)
     emitters:
       - {card: T267, annotator: antismash_harvest, evidence_class: genomic_context}
   antismash_bgc_prediction:
@@ -305,7 +305,7 @@ feature_types:
       - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
   miner_core_call:
     scope: [gene]
-    source: a core gene named by a Step 1 miner (antiSMASH cores, SMIPS anchors, the per-gene core calls of the consolidated report)
+    source: a core gene named by a BGC Mining miner (antiSMASH cores, SMIPS anchors, the per-gene core calls of the consolidated report)
     emitters:
       - {card: T267, annotator: antismash_harvest, evidence_class: imported_tool_output}
       - {card: T268, annotator: interproscan_ingest, evidence_class: imported_tool_output}
@@ -569,7 +569,7 @@ feature_types:
       - {card: T283, annotator: null, evidence_class: sequence_model_match}
   core_subtype:
     scope: [gene]
-    source: core-enzyme sub-annotation Step 3 lacks (opt-in)
+    source: core-enzyme sub-annotation Chemical Structure lacks (opt-in)
     emitters:
       - {card: T284, annotator: null, evidence_class: rule_based_inference}
   structure_hit:

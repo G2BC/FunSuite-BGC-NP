@@ -195,14 +195,14 @@ class TestHintSmilesFromTheAntismashJson:
 
         monkeypatch.setattr(routing_evidence, "assess_structure", spy)
         hints_of(DEMO, "BGC_009")
-        assert seen == [(DEMO_REGION_6_SMILES, "pikachu")]  # Step 2's toolkit: funsuite-raichu has no RDKit
+        assert seen == [(DEMO_REGION_6_SMILES, "pikachu")]  # Chemical Structure's toolkit: funsuite-raichu has no RDKit
         for module in ("routing_evidence.py", "structure_routing.py"):
             source = (SRC / module).read_text(encoding="utf-8")
             assert not re.search(r"""['"]\*['"]\s+in\b|\.count\(\s*['"]\*['"]""", source), f"{module} must not search a string for '*'"
 
     def test_a_missing_pikachu_keeps_the_hint_and_is_said_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def missing(*args: Any, **kwargs: Any) -> Any:
-            raise RuntimeError("The wildcard check of Step 2 needs PIKAChU")
+            raise RuntimeError("The wildcard check of Chemical Structure needs PIKAChU")
 
         monkeypatch.setattr(routing_evidence, "assess_structure", missing)
         harvest = harvest_core_evidence(bgc_of(DEMO, "BGC_007"), sources_of(DEMO))  # two hints, one problem
@@ -475,8 +475,8 @@ class TestNeitherReachesAConsumer:
         """No scorer, service, exporter or CLI module mentions ``hint_smiles``: it cannot reach one.
 
         T245 adds one reader, the web server's ``_embed_hint_svgs`` (``server/pipeline_runner.py``), which reads the drawing
-        Step 2 recorded on each hint and embeds it for the hint block: it names the field once, in that function, and hands
-        the hint to nothing else (Steps 3 and 4 read their inputs from the Step 2 report, ``test_chemical_classification_and_bioactivity_properties_...``).
+        Chemical Structure recorded on each hint and embeds it for the hint block: it names the field once, in that function, and hands
+        the hint to nothing else (Chemical Classification and Bioactivity & Properties read their inputs from the Chemical Structure report, ``test_chemical_classification_and_bioactivity_properties_...``).
         """
         named = sorted(
             path.relative_to(SRC).as_posix()
@@ -497,7 +497,7 @@ class TestNeitherReachesAConsumer:
         assert not re.search(r"_queue_bgc_map\([^)]*(?:hints|analog)", source)
 
     def test_only_the_route_helper_reads_them_in_the_web(self) -> None:
-        # T236: the Step 2 tab shows the analog hit (by name) and the hint (as text), through one helper that hands the components views
+        # T236: the Chemical Structure tab shows the analog hit (by name) and the hint (as text), through one helper that hands the components views
         web = Path(__file__).resolve().parent.parent / "web" / "src"
         readers = [
             path.relative_to(web).as_posix()

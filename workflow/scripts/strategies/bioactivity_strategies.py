@@ -1,4 +1,4 @@
-"""Step 4 Bioactivity and Properties Prediction strategies."""
+"""Bioactivity & Properties prediction strategies."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class EnsembleBioactivityStrategy(BioactivityPredictionStrategy):
-    """Step 4 via ``funsuite bioactivity-properties``: ADMET-AI physicochemical/ADMET profile, Deep-PK
+    """Bioactivity & Properties via ``funsuite bioactivity-properties``: ADMET-AI physicochemical/ADMET profile, Deep-PK
     endpoints and PIKAChU molecular weight per predicted SMILES.
 
     ``config["admet_ai"]`` (the ``bioactivity_properties.admet_ai:`` section of ``config/config.yaml``) is

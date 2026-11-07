@@ -6,7 +6,7 @@ Two layers:
 * Unit tests that need neither the upstream clone, the weights nor torch (paths, pre-flight in
   the interpreter of ``FUNSUITE_BGC_MAC_MAP_ENV``, md5 gate, bootstrap and the pinned commit of
   the clone (T297, against a local bare repository: no network), upstream CSV parsing,
-  SMILES canonicalisation, the batch driver and its client, warning bookkeeping in Steps 2
+  SMILES canonicalisation, the batch driver and its client, warning bookkeeping in Chemical Structure
   and 3, the workflow adapter, the subprocess command).
 * Ground-truth tests, skipped unless ``funsuite setup`` installed the assets on this host,
   that run BGC-MAC / BGC-MAP on ``tests/fixtures/bgc_mac/KV441386.1.region001.gbk`` (through
@@ -617,7 +617,7 @@ def test_esm_memory_law_covers_every_measured_peak_and_is_not_loose() -> None:
         assert estimate >= measured, (proteins, residues)  # never under-estimates a measured peak
         if measured >= 2:
             assert estimate <= 1.25 * measured, (proteins, residues)  # and stays near it
-    # What made Step 3 swap a 32 GB Mac: 15 proteins padded to a 3839-aa one (T102/T112).
+    # What made Chemical Classification swap a 32 GB Mac: 15 proteins padded to a 3839-aa one (T102/T112).
     assert 45 < esm_batch_bytes(15, 3841) / GB < 52
     # Quadratic in the padded length, linear in the number of proteins.
     assert esm_batch_bytes(2, 1000) == 2 * esm_batch_bytes(1, 1000)
@@ -1421,7 +1421,7 @@ def test_driver_equals_upstream_predict_new_csvs() -> None:
 
 
 # ---------------------------------------------------------------------------------------------
-# Steps 2 and 3 record every miss as a warning; nothing is skipped at debug level
+# Chemical Structure and Chemical Classification record every miss as a warning; nothing is skipped at debug level
 # ---------------------------------------------------------------------------------------------
 
 READY = {"ready": True, "errors": [], "packages": {}, "assets": {}}
@@ -1490,7 +1490,7 @@ def test_chemical_classification_scores_the_whole_sample_in_one_driver_run_and_r
         "3": "scaffold.BGC_004.region001.gbk",
     }
     by_id = {w["bgc_id"]: w["message"] for w in report.metadata["bgc_mac_warnings"]}
-    # No Step 1 report here: only files named after a BGC are used, never a scaffold's region
+    # No BGC Mining report here: only files named after a BGC are used, never a scaffold's region
     # (the coordinate lookup of a multi-region scaffold is in tests/test_chemical_classification.py, T102).
     assert by_id["BGC_002"].startswith(
         "no region GenBank file: no consolidated record (consolidated/fungi_bgc_consolidated.json not found)"

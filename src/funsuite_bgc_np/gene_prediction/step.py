@@ -210,7 +210,7 @@ def finish_step(
 
     ``starfish`` (T569) is the result of starfish's family finder (:func:`~funsuite_bgc_np.gene_prediction.starfish_families.run_starfish_families`, phase 1,
     run before the genes exist): its member and run record join the report, and once the genes are final and written this step runs phase 2
-    (:func:`~funsuite_bgc_np.gene_prediction.starfish_families.call_starfish_captains`) on them, with Step 1's own search and parser, and records the
+    (:func:`~funsuite_bgc_np.gene_prediction.starfish_families.call_starfish_captains`) on them, with BGC Mining's own search and parser, and records the
     ``starfish`` block and ``starfish_captains``. No starfish model is ever written as a gene. A phase 2 that fails turns the starfish run into a failed one (the
     step is degraded: starfish is never required); with no gene file (no predictor answered) there are no captain calls. Without it, the starfish files an
     earlier run left are removed with the other outputs.

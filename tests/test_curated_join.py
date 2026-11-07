@@ -229,7 +229,7 @@ def write_join_tree(
     sample_dir: Path, curated: dict[str, str], *, smiles: str | None | dict[str, str | None] = "CCN", structures: dict[str, list[Any]] | None = None
 ) -> Path:
     """A results tree with Chemical Structure's report (one BGC per key of ``curated``), a placeholder BGC Annotate report and a fresh join whose entries have the given bases
-    (``curated``, ``curated_analogue``, ``predicted``): what Steps 4 and 5 read (they hash the two reports and never open BGC Annotate's)."""
+    (``curated``, ``curated_analogue``, ``predicted``): what Chemical Classification and Bioactivity & Properties read (they hash the two reports and never open BGC Annotate's)."""
     structure_path = sample_dir / step_reports.CHEMICAL_STRUCTURE_REPORT
     annotate_path = sample_dir / step_reports.BGC_ANNOTATE_REPORT
     structure_path.parent.mkdir(parents=True, exist_ok=True)
@@ -369,7 +369,7 @@ class TestChemicalStructuresReportIsUnchanged:
 
 
 class TestTheOrderOfTheSteps:
-    """The new edge of card T349 is deliberate: Steps 4 and 5 wait for BGC Annotate, through the join (the user's decision of 2026-10-31)."""
+    """The new edge of card T349 is deliberate: Chemical Classification and Bioactivity & Properties wait for BGC Annotate, through the join (the user's decision of 2026-10-31)."""
 
     def test_the_command_exists_and_names_both_steps(self) -> None:
         from funsuite_bgc_np.cli import build_parser
@@ -408,7 +408,7 @@ class TestTheOrderOfTheSteps:
         text = (REPO_ROOT / "src" / "funsuite_bgc_np" / "server" / "pipeline_runner.py").read_text(encoding="utf-8")
         body = text.split("def _run_chemical_steps(", 1)[1].split("def _begin_bgc_mining", 1)[0]
         order = [body.index(marker) for marker in ("annotate_thread.join()", "run_curated_join(sample_out_dir)", "# CHEMICAL CLASSIFICATION", "# BIOACTIVITY & PROPERTIES PREDICTION")]
-        assert order == sorted(order), "Chemical Structure, then the wait for BGC Annotate, the join, Step 4, Step 5"
+        assert order == sorted(order), "Chemical Structure, then the wait for BGC Annotate, the join, Chemical Classification, Bioactivity & Properties"
         assert re.search(r"annotate=annotate,\s+annotate_thread=annotate_thread", text), "the worker hands the BGC Annotate branch to the Chemical Structure branch"
 
 

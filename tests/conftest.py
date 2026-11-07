@@ -471,6 +471,16 @@ def _no_host_git_provenance(request: pytest.FixtureRequest, monkeypatch: pytest.
     monkeypatch.setattr(provenance, "current_provenance", lambda: unavailable)
 
 
+@pytest.fixture(autouse=True)
+def _no_inherited_preflight() -> None:
+    """What the pre-flight verified in this process (T745: ``toolchain.note_verified``) is stamped in the next step report; a test starts from nothing and leaves nothing for the next."""
+    from funsuite_bgc_np import toolchain
+
+    toolchain.reset()
+    yield
+    toolchain.reset()
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> pytest.TestReport:
     report = yield

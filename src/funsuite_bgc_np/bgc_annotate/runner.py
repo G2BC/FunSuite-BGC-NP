@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the runner every annotator plugs into (T265; ``docs/bgc_annotate.md`` §1-§3, §8).
+"""BGC Annotate: the runner every annotator plugs into (T265; ``docs/bgc_annotate.md`` §1-§3, §8).
 
 The runner reads the scope from the consolidated report BGC Mining wrote (§1: the genes of every consolidated BGC and
 no others), the translations of those genes from the GenBank BGC Mining wrote beside it (through
@@ -1097,7 +1097,7 @@ class _AnnotatorRun:
                 AnnotationToolRun(
                     annotator=self.name,
                     tool=self.annotator.tool,
-                    tool_version=description.tool_version,
+                    tool_version=description.recorded_version,
                     version_source=description.version_source,
                     databases=list(description.databases),
                     command=list(description.command),
@@ -1230,7 +1230,7 @@ class _AnnotatorRun:
             run = AnnotationToolRun(
                 annotator=self.name,
                 tool=self.annotator.tool,
-                tool_version=description.tool_version if description else None,
+                tool_version=description.recorded_version if description else None,
                 version_source=description.version_source if description else None,
                 databases=list(description.databases) if description else [],
                 command=list(description.command) if description else [],
@@ -1479,7 +1479,7 @@ def run_bgc_annotate(
             "cache": caches,
             "annotator_summaries": summaries,
             "reconciliation": result.summary if result else {"status": "failed", "reason": reconciled.warning},
-            **provenance.step_record(),  # T651: the code that wrote this report
+            **provenance.step_record(BGC_ANNOTATE),  # T651: the code that wrote this report; T745: and what its pre-flight verified
         },
     )
     report = _export(report, scope, output_dir / EXPORTS_DIR_NAME, say)

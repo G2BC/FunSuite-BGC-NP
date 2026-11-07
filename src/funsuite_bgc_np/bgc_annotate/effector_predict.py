@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the effector classifier EffectorP 3.0, default but host-gated, capped at E4 (T682; spec ``docs/bgc_annotate.md``
+"""BGC Annotate: the effector classifier EffectorP 3.0, default but host-gated, capped at E4 (T682; spec ``docs/bgc_annotate.md``
 §3, §5, §8 and §32.12; board decision 79, T677 D2, D3 = B and D4).
 
 The annotator ``effector_predict`` runs EffectorP 3.0 (Sperschneider & Dodds, *Mol. Plant-Microbe Interact.* 35:146-156, 2022,

@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): peptidase families from MEROPS with DIAMOND (T273; spec ``docs/bgc_annotate.md`` §3, §4.1,
+"""BGC Annotate: peptidase families from MEROPS with DIAMOND (T273; spec ``docs/bgc_annotate.md`` §3, §4.1,
 §5, §7, §8, §9 and §20, "The MEROPS annotator").
 
 The annotator ``merops`` searches every protein of the consolidated BGCs (spec §1; decision 41: the BGC proteins of every

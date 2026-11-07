@@ -1,7 +1,7 @@
-"""PIKAChU's own SVG drawing of a SMILES: the picture of antiSMASH's core structure on the Step 2 tab (T245).
+"""PIKAChU's own SVG drawing of a SMILES: the picture of antiSMASH's core structure on the Chemical Structure tab (T245).
 
 antiSMASH's HTML output draws the core structure it predicts for an NRPS/PKS region; FunSuite records that SMILES as a
-hint (T229, decision D15) and, since T245, draws it once in Step 2 so that the web page can show it as a picture. The
+hint (T229, decision D15) and, since T245, draws it once in Chemical Structure so that the web page can show it as a picture. The
 drawing is upstream's, never FunSuite's: this module wraps **one call**, PIKAChU's
 ``pikachu.general.svg_from_smiles(smiles, svg_out)`` (pikachu-chem 1.1.6, ``pikachu/general.py``; documented in the
 PIKAChU wiki, "Getting started", section "Drawing SMILES strings": ``svg_from_smiles(smiles, 'benzene.svg')`` "save[s]
@@ -67,7 +67,7 @@ def draw_smiles_svg(smiles: str, out_file: Path | str) -> str:
     os.environ.setdefault("MPLBACKEND", "Agg")  # PIKAChU's drawing module imports pyplot; nothing opens a window
     try:
         from pikachu.general import read_smiles, svg_from_smiles
-    except ImportError as exc:  # pragma: no cover - guarded by the pre-flight of the Step 2 environment
+    except ImportError as exc:  # pragma: no cover - guarded by the pre-flight of the Chemical Structure environment
         raise StructureDrawingUnavailable(
             f"the drawing needs PIKAChU (`{DRAWING_TOOL}`, {DRAWING_CALL}); it comes with the `structure` extra in "
             f"workflow/envs/raichu.yaml and environment.yml. Nothing is installed at run time ({exc})"

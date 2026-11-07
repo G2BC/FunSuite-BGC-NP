@@ -1,12 +1,12 @@
-"""Step 1 BGC Consensus Consolidation runner using StrategyFactory.
+"""BGC Mining consensus consolidation runner using StrategyFactory.
 
-Runs the Step 1 strategy named by ``consolidation.strategy`` in ``config/config.yaml``
+Runs the BGC Mining strategy named by ``consolidation.strategy`` in ``config/config.yaml``
 (``consensus``, the only one registered) and writes the authoritative
 ``fungi_bgc_consolidated.json`` artifact. Supports both Snakemake rule execution and standalone
 CLI invocation (``--strategy``), which go through the same ``StrategyFactory`` path, so a rule
 run can be reproduced from the command line. The strategy runs ``funsuite consolidate`` (this
 script never imports the package), so the rule's log and the ``timeouts.consolidation`` limit
-apply to it as they do to Steps 2-4.
+apply to it as they do to Chemical Structure, Chemical Classification and Bioactivity & Properties.
 
 The thresholds come from the rule's params (the `consolidation:`, `bigscape:` and
 `mibig_blast:` config values) or the CLI flags. A value that is not set (``None``) is not
@@ -77,7 +77,7 @@ def run_consolidation_job(
     sample_input: Path | None = None,
     asked_tools: list[str] | None = None,
 ) -> Path:
-    """Run the configured Step 1 strategy on one sample and return the output JSON path.
+    """Run the configured BGC Mining strategy on one sample and return the output JSON path.
 
     ``strategy`` is the ``consolidation.strategy`` name resolved by ``StrategyFactory``; an
     unknown one raises ``ValueError`` naming the key and the valid choices. Every option left
@@ -224,7 +224,7 @@ def main_snakemake(smk: object) -> None:
 
 
 def main_cli() -> int:
-    parser = argparse.ArgumentParser(description="Run Step 1 BGC Consensus Consolidation.")
+    parser = argparse.ArgumentParser(description="Run the BGC Mining consensus consolidation.")
     parser.add_argument("sample_dir", type=Path, help="Path to sample results directory")
     parser.add_argument("--output-dir", type=Path, default=None, help="Target directory")
     parser.add_argument("--assembly", type=Path, default=None, help="Genome assembly file")
@@ -233,7 +233,7 @@ def main_cli() -> int:
         "--strategy",
         default="consensus",
         choices=StrategyFactory.list_mining_strategies(),
-        help="Step 1 strategy (consolidation.strategy in config/config.yaml)",
+        help="BGC Mining strategy (consolidation.strategy in config/config.yaml)",
     )
     # Every option below is passed only when given; `funsuite consolidate` supplies the default.
     parser.add_argument("--min-overlap-bp", type=int, default=None, help="Min overlap bp")

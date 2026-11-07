@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (T271,
+"""BGC Annotate: orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (T271,
 decision 33; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §18, "The eggNOG-mapper annotator").
 
 The annotator ``eggnog_mapper`` runs eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data (:mod:`funsuite_bgc_np.eggnog`:
@@ -458,13 +458,14 @@ class EggnogMapper(Annotator):
             ),
         )
         context.log(
-            f"{ANNOTATOR}: eggNOG-mapper {version} (DIAMOND {dmnd}) with the eggNOG {db_version} data of release "
+            f"{ANNOTATOR}: eggNOG-mapper {eg.release_label(version)} (DIAMOND {dmnd}) with the eggNOG {db_version} data of release "
             f"emapper-{eg.DATA_RELEASE} in {root}; search: DIAMOND {settings['dmnd_sensmode']} sensitivity"
             f"{' (--sensitive, the opt-in)' if mode == 'sensitive' else ''}, iterated, on the Fungi-only database "
             f"({database['proteins']:,} of {database['whole_database_proteins']:,} proteins). {fungi.SCOPE_NOTE}"
         )
         return AnnotatorDescription(
             tool_version=version,
+            tool_version_label=eg.release_label(version),  # T457: the run record says it is a pre-release; the cache key and the rows keep the bare version
             version_source="live",
             databases=records,
             parameters={
@@ -514,6 +515,7 @@ class EggnogMapper(Annotator):
         summary = summarize(rows, context.proteins, seeds, dropped)
         summary["eggnog_mapper"] = {
             "version": description.tool_version,
+            "version_label": description.recorded_version,  # T457: beside the bare version, which the rows' method names
             "commit": eg.EMAPPER_COMMIT,
             "data_release": eg.DATA_RELEASE,
             "database_release": next((db.version for db in description.databases if db.name == DB_NAME), None),
@@ -851,6 +853,7 @@ def run_eggnog(
     record = {
         "tool": eg.TOOL_NAME,
         "tool_version": version,
+        "tool_version_label": eg.release_label(version),  # T457
         "method": upstream_method(eg.METHOD_TOOL, version),
         "commit": eg.EMAPPER_COMMIT,
         "diamond_version": dmnd,

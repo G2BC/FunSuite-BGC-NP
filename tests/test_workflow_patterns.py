@@ -66,7 +66,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             self.assertEqual(adapter.name, tool)
 
     def test_no_adapter_duplicates_a_pipeline_stage_strategy(self):
-        """Step 2 is a Strategy, not a tool adapter: no 'raichu' adapter may reappear."""
+        """Chemical Structure is a Strategy, not a tool adapter: no 'raichu' adapter may reappear."""
         self.assertNotIn("raichu", ToolAdapterFactory.list_adapters())
         self.assertEqual(
             StrategyFactory.get_structure_strategy("raichu").name, "raichu"
@@ -85,7 +85,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             ToolAdapterFactory.get_adapter("toucan")
 
     def test_strategy_factory_mining(self):
-        """Verify Step 1 mining strategies."""
+        """Verify BGC Mining mining strategies."""
         strat_consensus = StrategyFactory.get_mining_strategy("consensus")
         self.assertIsInstance(strat_consensus, MiningStrategy)
         self.assertEqual(strat_consensus.name, "consensus")
@@ -99,7 +99,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             self.assertIn("consolidation.strategy", str(ctx.exception))  # T96: the key to fix
 
     def test_strategy_factory_structure(self):
-        """Verify Step 2 structure prediction strategies."""
+        """Verify Chemical Structure structure prediction strategies."""
         for engine in ["ensemble", "raichu", "maspr"]:
             strat = StrategyFactory.get_structure_strategy(engine)
             self.assertIsInstance(strat, StructurePredictionStrategy)
@@ -214,7 +214,7 @@ class TestWorkflowPatterns(unittest.TestCase):
             execute.assert_not_called()
 
     def test_strategy_factory_classification(self):
-        """Verify Step 3 chemical classification strategies."""
+        """Verify Chemical Classification chemical classification strategies."""
         strat = StrategyFactory.get_classification_strategy("bgc_mac")
         self.assertIsInstance(strat, ChemicalClassificationStrategy)
         self.assertEqual(strat.name, "bgc_mac")
@@ -396,7 +396,7 @@ class TestWorkflowPatterns(unittest.TestCase):
         self.assertIn('"bgc_mac": {"enabled": args.bgc_mac}', text)
 
     def test_strategy_factory_bioactivity(self):
-        """Verify Step 4 bioactivity prediction strategies."""
+        """Verify Bioactivity & Properties bioactivity prediction strategies."""
         strat = StrategyFactory.get_bioactivity_strategy("ensemble")
         self.assertIsInstance(strat, BioactivityPredictionStrategy)
         self.assertEqual(strat.name, "ensemble")
@@ -484,7 +484,7 @@ def _parse_rule_blocks(smk_path: Path) -> dict[str, str]:
 
 
 def _load_bgc_mining_input_functions(config: dict):
-    """Execute the Step 1 producer helpers and parse-time checks of common.smk against a config."""
+    """Execute the BGC Mining producer helpers and parse-time checks of common.smk against a config."""
     text = (RULES_DIR / "common.smk").read_text(encoding="utf-8")
     start = text.index("BGC_MINING_MINING_TOOLS = [")
     namespace = {"config": config, "WorkflowError": _FakeWorkflowError}
@@ -499,7 +499,7 @@ PIP_EDITABLE_RE = re.compile(r"^-e \.\./\.\.(?:\[([a-z,]+)\])?$")
 #: to a binary needs no extra; the ML and chemoinformatics stacks are extras so that the
 #: base install (and `funsuite --help`) stays light.
 EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
-    # T40: Step 4 runs here (admet-ai from pip, PIKAChU molecular weight via the structure extra).
+    # T40: Bioactivity & Properties runs here (admet-ai from pip, PIKAChU molecular weight via the structure extra).
     "admet_ai.yaml": {"structure"},
     "antismash.yaml": set(),
     "bgc_mac_map.yaml": {"ml", "bgcmac"},
@@ -755,7 +755,7 @@ class TestEnvFilesInstallFunsuite(unittest.TestCase):
         deps = env["dependencies"]
         conda_specs = [d for d in deps if isinstance(d, str)]
         # rdkit is a conda-forge package of the root env itself (decision 11, T85): ClassyFire
-        # runs in-process in Step 3 there and keys each SMILES by its RDKit InChIKey.
+        # runs in-process in Chemical Classification there and keys each SMILES by its RDKit InChIKey.
         for required in ("python>=3.11", "biopython=1.81", "pyhmmer>=0.12", "matplotlib-base>=3.7", "rdkit>=2024.3"):
             self.assertIn(required, conda_specs)
         pip_lines = [str(line) for d in deps if isinstance(d, dict) for line in d.get("pip", [])]
@@ -843,7 +843,7 @@ class TestSnakemakeRuleWiring(unittest.TestCase):
         self.assertEqual(CONDA_RE.search(block).group(1), ROOT_ENV_NAME, "bgc_consolidation")
         _smk, block = self.rules["chemical_structure"]
         self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "raichu.yaml")
-        # T40: Step 4 needs the upstream admet_predict command, which lives only in admet_ai.yaml.
+        # T40: Bioactivity & Properties needs the upstream admet_predict command, which lives only in admet_ai.yaml.
         _smk, block = self.rules["bioactivity_properties"]
         self.assertEqual(Path(CONDA_RE.search(block).group(1)).name, "admet_ai.yaml")
 
@@ -1128,7 +1128,7 @@ class TestAdapterSubprocessEnvironment(unittest.TestCase):
 
 
 class TestConsolidationStrategyWiring(unittest.TestCase):
-    """T96: the bgc_consolidation rule runs the configured Step 1 strategy through StrategyFactory,
+    """T96: the bgc_consolidation rule runs the configured BGC Mining strategy through StrategyFactory,
     which shells out to `funsuite consolidate`. Every flag it emits must be one that command's real
     parser accepts (the check that pinned `consolidate_sample`'s keyword names, T03, now that the
     workflow reaches the package only through the command), and the package's own paths (`funsuite
@@ -1682,7 +1682,7 @@ class TestConsolidationConfigKeys(unittest.TestCase):
 
 
 class TestConsolidationStrategyConfig(unittest.TestCase):
-    """`consolidation.strategy` selects the Step 1 strategy; an unknown value stops the workflow
+    """`consolidation.strategy` selects the BGC Mining strategy; an unknown value stops the workflow
     when it is parsed, naming the key (T96)."""
 
     def _check(self, config: dict):
@@ -2242,7 +2242,7 @@ def _run_onstart(config: dict) -> None:
 
 
 class TestOnstartChemicalStructureGate(unittest.TestCase):
-    """T93: the Snakemake `onstart` gate checks the Step 2 tools with the interpreter Step 2 runs
+    """T93: the Snakemake `onstart` gate checks the Chemical Structure tools with the interpreter Chemical Structure runs
     in (`chemical_structure_python()`, FUNSUITE_RAICHU_ENV), as the web runner does (T87); the other steps
     and the container gate (T81) stay with `preflight_check_tools` in Snakemake's environment."""
 
@@ -2405,7 +2405,7 @@ class TestDeepPKOptIn(unittest.TestCase):
 
 
 class TestOnstartBioactivityPropertiesFlags(unittest.TestCase):
-    """T152: the Step 4 gate verifies the tools the rule will use, reading `bioactivity_properties.admet_ai.enabled`
+    """T152: the Bioactivity & Properties gate verifies the tools the rule will use, reading `bioactivity_properties.admet_ai.enabled`
     and `deeppk.enabled` with the spellings the rule's adapters read them with (`_is_false`,
     `deeppk_enabled`), by one function that a test keeps equal to them. Snakemake's
     `--config 'deeppk={enabled: true}'` gives the string "true": the adapter enables Deep-PK (the
@@ -2418,7 +2418,7 @@ class TestOnstartBioactivityPropertiesFlags(unittest.TestCase):
         1, 0, "", "enabled", [], {},
     ]
 
-    #: Step 4 settings as a config can spell them.
+    #: Bioactivity & Properties settings as a config can spell them.
     SETTINGS = [
         {},
         {"deeppk": {"enabled": True}},
@@ -2592,7 +2592,7 @@ class TestChamoisOptIn(unittest.TestCase):
                       {"chamois": {"enabled": "no"}}, {"chamois": {"enabled": 1}}):
             with self.subTest(chemical_classification=chemical_classification):
                 config = {"tools": self.NO_OTHER_STEPS, **({"chemical_classification": chemical_classification} if chemical_classification is not None else {})}
-                # Step 3 without CHAMOIS: what the composite `chemical_classification` gate covered (T118 lists its tools).
+                # Chemical Classification without CHAMOIS: what the composite `chemical_classification` gate covered (T118 lists its tools).
                 self.assertEqual(self._chemical_classification_gate(config), ["npclassifier", "classyfire"])
 
     def test_the_composite_classify_gate_holds_no_chamois(self):
@@ -2664,7 +2664,7 @@ def _gate(
 
     ``preflight_check_tools`` is a stand-in that records the ``tools`` it was given and the value of
     each of ``variables`` *at that moment*, which is what the real gate would read (``probe``, when
-    given, is called then too and its answer kept as ``seen["probe"]``); the Step 2 probe, the SMIPS
+    given, is called then too and its answer kept as ``seen["probe"]``); the Chemical Structure probe, the SMIPS
     and icsBGC-scan-only preparations are stand-ins as well. The environment is restored.
     """
     seen: dict = {}
@@ -2996,10 +2996,10 @@ class TestOnstartMemeDirectory(unittest.TestCase):
 
 
 class TestOnstartChemicalClassificationFlags(unittest.TestCase):
-    """T118 (22): the Step 3 gate verifies the services the rule will use (`--skip-npclassifier`,
+    """T118 (22): the Chemical Classification gate verifies the services the rule will use (`--skip-npclassifier`,
     `--skip-classyfire`, `--chamois`, `--bgc-mac`), read by one function, and a test keeps it equal to the strategy."""
 
-    #: Step 3 settings as a config can spell them, including the values that are not a literal false/true.
+    #: Chemical Classification settings as a config can spell them, including the values that are not a literal false/true.
     SETTINGS = [
         {},
         {"npclassifier": {"enabled": False}},
@@ -3373,7 +3373,7 @@ class TestNPClassifierIsLocalInTheWorkflow(unittest.TestCase):
                 self.assertEqual(set(section), {"enabled"})
 
     def test_the_rule_declares_the_conda_env_that_only_launches_the_driver(self):
-        """The Step 3 rule keeps bgc_mac_map.yaml (BGC-MAC, RDKit for the wildcard rule); NP-Classifier's
+        """The Chemical Classification rule keeps bgc_mac_map.yaml (BGC-MAC, RDKit for the wildcard rule); NP-Classifier's
         own environment is reached through FUNSUITE_NPCLASSIFIER_ENV, which `funsuite setup` stores."""
         rule = (REPO_ROOT / "workflow" / "rules" / "chemical_classification.smk").read_text(encoding="utf-8")
         self.assertIn('"../envs/bgc_mac_map.yaml"', rule)
@@ -3886,7 +3886,7 @@ _THRESHOLD_ADAPTERS = {
     "bigscape": ("bigscape", "bigscape"),
 }
 
-# The package modules whose signatures hold the Step 1 thresholds (T97).
+# The package modules whose signatures hold the BGC Mining thresholds (T97).
 _THRESHOLD_MODULES = (
     "bigscape",
     "fbgm",
@@ -4250,7 +4250,7 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
                 engine.run_and_integrate_corefinder(None, {}, Path(tmp), Path(tmp), "s1", bigscape_cores=2)
 
     def test_discover_bgcs_forwards_only_the_consolidation_options(self):
-        """`discover_bgcs` gets every Step 1 tool's options in one **kwargs; the consolidation
+        """`discover_bgcs` gets every BGC Mining tool's options in one **kwargs; the consolidation
         receives the ones it names (with their values) and none of the others."""
         from funsuite_bgc_np.consolidation.etl import CONSOLIDATE_SAMPLE_OPTIONS
         from funsuite_bgc_np.consolidation.etl import consolidate_sample as real_consolidate_sample
@@ -4553,7 +4553,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             }
         }
 
-        # Step 1 tools: the adapter gets timeouts.<tool> and Snakemake's threads.
+        # BGC Mining tools: the adapter gets timeouts.<tool> and Snakemake's threads.
         smk = types.SimpleNamespace(
             input=["data/genomes/s1"],
             output=["results/s1/funbgcex"],
@@ -4604,7 +4604,7 @@ class TestTimeLimitsDefinedOnce(unittest.TestCase):
             parser.parse_args(_cmd[1:]).timeout_min, TOOL_TIMEOUTS_MIN["consolidation"]
         )
 
-        # Steps 2-4: the strategy gets timeout_min in its config (None when unset).
+        # Chemical Structure, Chemical Classification and Bioactivity & Properties: the strategy gets timeout_min in its config (None when unset).
         for module, key, inputs, outputs, factory in (
             (run_structure_prediction, "chemical_structure", {"consolidated_json": "c.json"},
              {"predictions_json": "p.json", "predictions_tsv": "p.tsv", "routes_tsv": "structure_routes.tsv"},

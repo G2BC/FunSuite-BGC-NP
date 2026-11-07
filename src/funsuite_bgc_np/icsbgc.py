@@ -2225,7 +2225,7 @@ def icsbgc_options_from_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
 
 
 class ICSBGCTool(BaseTool):
-    """Step 1 tool wrapper: PF05141 anchor scan + cassis.pl borders for ICS BGCs (Fungal_ICSBGCs)."""
+    """BGC Mining tool wrapper: PF05141 anchor scan + cassis.pl borders for ICS BGCs (Fungal_ICSBGCs)."""
 
     name = "icsbgc"
     step = BGC_MINING

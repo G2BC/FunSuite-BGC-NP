@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the curated fungal self-resistance target panel and the rules that read it (T693, board decision 79; ``docs/bgc_annotate.md`` §33.8).
+"""BGC Annotate: the curated fungal self-resistance target panel and the rules that read it (T693, board decision 79; ``docs/bgc_annotate.md`` §33.8).
 
 The panel ``resources/resistance/self_resistance_targets.yaml`` is an INTERPRETATION layer for the rows of ``self_resistance`` (T692), not a detector. The annotator finds a
 ``self_resistance_candidate`` by the two-allele test (a BUSCO marker in a BGC with a further copy outside every BGC) and the panel then adds to that row, when the gene's

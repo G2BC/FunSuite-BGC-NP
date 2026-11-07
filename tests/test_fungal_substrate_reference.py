@@ -228,7 +228,7 @@ class TestTheCardsAcceptance:
         both = sel.FungalSubstrateReference.combined([committed(), sel.FungalSubstrateReference.from_stachelhaus_rows(stachelhaus_rows(), to_raichu, "t")])
         assert both.judge("4-chlorobenzoic acid") is False and both.judge("2-chlorobenzoic acid") is False  # fungal entries name them
         assert both.judge("3,5-dichlorobenzoic acid") is None  # named nowhere: nothing is said
-        assert both.judge("4clBza") is None  # antiSMASH's short code is another spelling: the marker stays silent (card T733)
+        assert both.judge("4clBza") is False  # antiSMASH's short code for 4-chlorobenzoic acid is the same substrate (card T733; it was null before)
 
     def test_a_substrate_only_other_taxa_name_stays_marked(self) -> None:
         both = sel.FungalSubstrateReference.combined([committed(), sel.FungalSubstrateReference.from_stachelhaus_rows(stachelhaus_rows(), to_raichu, "t")])

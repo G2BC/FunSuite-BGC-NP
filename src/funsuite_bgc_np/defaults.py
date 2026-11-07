@@ -1,4 +1,4 @@
-"""Default thresholds of the Step 1 tools (T62), time limits of every tool (T88) and the CPU count
+"""Default thresholds of the BGC Mining tools (T62), time limits of every tool (T88) and the CPU count
 every command defaults to (T100): the tables and helpers every entry point reads.
 
 A value flows config -> CLI flag -> adapter/rule -> package. ``config/config.yaml`` states
@@ -107,7 +107,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # anchor gene or a cassis.pl window and nothing else, "never above the lowest tier" (decision 56). The rule's own version
     # (`consolidation.evidence_tier.TIER_RULE_VERSION`) and these values make `evidence_tier_version`, recorded with every BGC.
     "evidence_tier": {"multi_evidence_min_types": 2, "anchor_only_types": ["anchor", "promoter"]},
-    # Step 2 structure routing (T228, decisions D7 and D17, answer 8 of 2026-10-08): two constants of the code, not
+    # Chemical Structure structure routing (T228, decisions D7 and D17, answer 8 of 2026-10-08): two constants of the code, not
     # options (see FIXED_SECTIONS). `min_at_modules`: the fewest A-T modules, the initiation module counted, an NRPS
     # assembly line must have for gate G1. `assembly_cap`: the most RAIChU assemblies one BGC may cost where its
     # predictors disagree about a substrate, the top (headline) assembly included (T234): up to it every combination of
@@ -120,7 +120,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # outranks the real references, measured on Af293); it is left out and said so in the manifest. The largest entry of
     # antiSMASH's released 4.0 data has 115 proteins and the largest other NCBI-route entry of 5.0rc1 has 84.
     "kcb_mibig5": {"max_entry_genes": 250},
-    # Step 2 substrate selection (T453, board decision 56, answer Q7): which of an A domain's predictor calls the structure uses.
+    # Chemical Structure substrate selection (T453, board decision 56, answer Q7): which of an A domain's predictor calls the structure uses.
     # Constants of the code, not options (see FIXED_SECTIONS), PROVISIONAL until T441's precision-against-vote-fraction curve
     # replaces `paras_vote_fraction_floor` (the lowest bin whose precision is 0.80 or more); `version` changes whenever a number
     # or the order does, and the report records both. `order`: the predictors' order of preference, PARAS first (antiSMASH's
@@ -822,7 +822,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     "curated_join": {
         "rule_version": "5",  # 5 (T617): and the curated re-assembly of a matched architecture, a ranked alternative (`curated_reassembly`); 4 (T618): and the methods that establish its structure and the drawing of it; 2 (T603): the join also records each curated compound's MIBiG classes and the MIBiG class of the S1/S2 donor; 3 (T604): and its curated bioactivities
     },
-    # T604 (board decision 68 D-C6 A): Step 5 shows MIBiG's curated bioactivities of each curated compound as observations beside its predicted properties and flags a predicted
+    # T604 (board decision 68 D-C6 A): Bioactivity & Properties shows MIBiG's curated bioactivities of each curated compound as observations beside its predicted properties and flags a predicted
     # activity that contradicts one. `contradiction_rules` is the whole mapping between a MIBiG bioactivity name and a Deep-PK endpoint, each rule
     # {"curated_name": <MIBiG name, case-insensitive>, "source": "deeppk", "endpoint": <Deep-PK endpoint name>, "expected_when_observed": [<predictions that agree with an observed activity>]}:
     # an observed activity whose endpoint is predicted outside the list contradicts it, a tested-and-absent one (observed false) whose endpoint is predicted inside it contradicts it. It is EMPTY:
@@ -915,7 +915,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # T569 (policy 1.11.0): starfish's six gene families in Step 0 (`gene_prediction/starfish_families.py`, `docs/gene_prediction.md` §4.10; T568 S1-S7).
     # `starfish_captain_link` holds the one number Step 0 owns: `min_overlap_bp`, the shortest overlap on a YR locus' strand with which a kept Step 0 model is that locus' gene
     # (1: any overlap, bedtools intersect's rule, which `starfish annotate -g` uses to put an existing gene's name on a YR model). The captain calls take
-    # everything else from Step 1 (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`, `STARFISH_FAMILY_HMMSEARCH_OPTIONS`, the parser's 0.001 family E-value), never retyped.
+    # everything else from BGC Mining (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`, `STARFISH_FAMILY_HMMSEARCH_OPTIONS`, the parser's 0.001 family E-value), never retyped.
     #
     # T559 (policy 1.12.0; 1.11.0 is T569's): `combined` is the default strategy of Step 0 (`gene_prediction/strategies.py`, `docs/gene_prediction.md` §4.11) and `combined_evm` its EVM twin.
     # `combined.predictors` is the order the five ab initio predictors run in and their gene sets are handed to the consensus. `combined.tsebra` is TSEBRA v1.1.2.5's own `config/default.cfg`
@@ -1070,7 +1070,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
 #: flag and no adapter option reads them (nothing to set, by decision), so the tests that tie every section to a
-#: config key and a flag leave them out. They are still recorded: in the Step 2 report (``routing``) and, for a web
+#: config key and a flag leave them out. They are still recorded: in the Chemical Structure report (``routing``) and, for a web
 #: job, in ``metadata["parameters"]`` (T235).
 FIXED_SECTIONS: frozenset[str] = frozenset(
     {
@@ -1127,7 +1127,7 @@ SETTABLE_KEYS_OF_FIXED_SECTIONS: dict[str, tuple[str, ...]] = {
 # `bgc_annotate` every annotator run by `funsuite bgc-annotate`, T265; the keys are the steps' names, T250). Past it the program's whole process group
 # is killed and the run fails naming the tool, the limit and this key. The values are hang
 # guards, far above the slowest runs measured (antiSMASH, cassis.pl ~40 min per anchor
-# upstream, BGC-MAC ~1 h and Step 2 ~1 h on a 30-BGC genome).
+# upstream, BGC-MAC ~1 h and Chemical Structure ~1 h on a 30-BGC genome).
 TOOL_TIMEOUTS_MIN: dict[str, int] = {
     "antismash": 2880,
     "fbgm": 1440,

@@ -15,7 +15,7 @@ from typing import Any
 from .base import ToolAdapter
 
 #: Flag ``funsuite chemical-classification`` takes when ``chemical_classification.bgc_mac.enabled`` is true (opt-in since
-#: decision 55, T455): without it Step 3 runs no BGC-MAC. The standalone ``funsuite bgc-mac`` of the adapter below is
+#: decision 55, T455): without it Chemical Classification runs no BGC-MAC. The standalone ``funsuite bgc-mac`` of the adapter below is
 #: unchanged.
 BGC_MAC_ENABLE_FLAG = "--bgc-mac"
 

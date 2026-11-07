@@ -1,11 +1,11 @@
 """Unit tests for the web worker ``run_pipeline_worker``.
 
 The worker must fail the job when consolidation fails, and must only carry the
-consolidated JSON this job wrote into Steps 2-4: never an older run's dataset for
-the same sample, nor another sample's newer one. Its Step 2-4 files carry the names
-the CLI and the Snakemake rules write (T84). Step 2 runs as ``funsuite chemical-structure``
+consolidated JSON this job wrote into Chemical Structure, Chemical Classification and Bioactivity & Properties: never an older run's dataset for
+the same sample, nor another sample's newer one. Its Chemical Structure, Chemical Classification and Bioactivity & Properties files carry the names
+the CLI and the Snakemake rules write (T84). Chemical Structure runs as ``funsuite chemical-structure``
 with the interpreter of ``FUNSUITE_RAICHU_ENV``, pre-flighted with that interpreter,
-and Steps 3 and 4 read the Step 2 and Step 3 reports, as the CLI and Snakemake do (T87).
+and Chemical Classification and Bioactivity & Properties read the Chemical Structure and Chemical Classification reports, as the CLI and Snakemake do (T87).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ OLD_MTIME = 1_600_000_000  # an earlier run, well before any job starts
 REAL_PREFLIGHT = pipeline_runner._preflight
 REAL_STREAM_COMMAND = pipeline_runner.JobPipelineReporter.stream_command
 
-#: A Step 2 report as `funsuite chemical-structure` writes it: three BGCs, one Assembled (an NRPS whose
+#: A Chemical Structure report as `funsuite chemical-structure` writes it: three BGCs, one Assembled (an NRPS whose
 #: three A domains are two Stachelhaus-NN tries and one antiSMASH call), one Partial (a RiPP the
 #: hunter searched without a core peptide) and one Class only (a terpene); RAIChU drew one
 #: structure, BGC-MAP scored it.
@@ -84,15 +84,15 @@ CHEMICAL_STRUCTURE_REPORT = {
 
 
 class ChemicalStructureReached(Exception):
-    """Raised by the Step 2 stub: the worker accepted a Step 1 dataset."""
+    """Raised by the Chemical Structure stub: the worker accepted a BGC Mining dataset."""
 
 
 class ChemicalClassificationReached(Exception):
-    """Raised by the Step 3 stub: Step 2 completed."""
+    """Raised by the Chemical Classification stub: Chemical Structure completed."""
 
 
 def _chemical_structure_preflight_only(jm, jid, rep, step, tools, python=None, hint=None):
-    """The real pre-flight for Step 2 only (Step 1 would check this host's mining tools)."""
+    """The real pre-flight for Chemical Structure only (BGC Mining would check this host's mining tools)."""
     if step == "chemical_structure":
         REAL_PREFLIGHT(jm, jid, rep, step, tools, python=python, hint=hint)
 
@@ -181,7 +181,7 @@ def worker(tmp_path, monkeypatch):
         return out
 
     def chemical_structure_stub(self, command, **kwargs):
-        raise ChemicalStructureReached("Step 2 started")
+        raise ChemicalStructureReached("Chemical Structure started")
 
     monkeypatch.setattr(AntiSMASHTool, "run", fake_antismash_run)
     monkeypatch.setattr(pipeline_runner.JobPipelineReporter, "stream_command", _streams(chemical_structure_stub))
@@ -244,7 +244,7 @@ def test_a_jobs_host_context_decides_which_host_gated_classifier_the_pre_flight_
 
 
 def test_the_log_does_not_say_the_preflight_passed_before_it_ran(worker, monkeypatch):
-    """A job whose Step 1 pre-flight refuses used to log "All pre-flight checks passed" first."""
+    """A job whose BGC Mining pre-flight refuses used to log "All pre-flight checks passed" first."""
     run, _results = worker
 
     def refuse(jm, jid, reporter, step, tools, **kwargs):
@@ -342,7 +342,7 @@ def test_dataset_written_by_this_job_is_accepted(worker, monkeypatch):
 
     assert written == [results / SAMPLE / CONSOLIDATED]
     assert job.status == "failed"
-    assert job.error_message == "Step 2 started"
+    assert job.error_message == "Chemical Structure started"
 
 
 def _run_steps_3_and_4(
@@ -357,12 +357,12 @@ def _run_steps_3_and_4(
     hooks=None,
     **options,
 ):
-    """Run a job through Steps 3 and 4 with stub classifier and predictor (Step 1-2 stubbed).
+    """Run a job through Chemical Classification and Bioactivity & Properties with stub classifier and predictor (BGC Mining and Chemical Structure stubbed).
 
     Returns ``(job, sample_dir, written, constructed, called)``: what each step read and wrote,
     the keyword arguments it was constructed with and the ones ``process_sample`` got.
     ``chemical_classification_report`` is what the stub classifier returns (default: a report of no BGC);
-    ``chemical_structure_report`` is what the Step 2 stub writes (default: :data:`CHEMICAL_STRUCTURE_REPORT`); ``corrupt``
+    ``chemical_structure_report`` is what the Chemical Structure stub writes (default: :data:`CHEMICAL_STRUCTURE_REPORT`); ``corrupt``
     maps a step (3 or 4) to the text its stub writes to its output file in place of the records; ``bgc_annotate`` stands
     in for the `funsuite bgc-annotate` subprocess that runs beside Chemical Structure (T266); ``hooks`` maps
     ``"chemical_structure"`` (called as the stub is: the reporter, the command, the keyword arguments) and a step (3 or 4)
@@ -434,9 +434,9 @@ def _run_steps_3_and_4(
 
 def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, monkeypatch):
     """The web runner writes `funsuite chemical-classification` / `funsuite bioactivity-properties`'s file names and the
-    final enrichment reads them back into the consolidated JSON. Step 3 reads the Step 2 report
-    and Step 4 the Step 3 report, as the CLI and Snakemake chain them: the consolidated JSON
-    holds no Step 2 SMILES before that enrichment (T87)."""
+    final enrichment reads them back into the consolidated JSON. Chemical Classification reads the Chemical Structure report
+    and Bioactivity & Properties the Chemical Classification report, as the CLI and Snakemake chain them: the consolidated JSON
+    holds no Chemical Structure SMILES before that enrichment (T87)."""
     job, sample_dir, written, constructed, called = _run_steps_3_and_4(
         worker, monkeypatch, SimpleNamespace(predictions=[], metadata={})
     )
@@ -450,12 +450,12 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
         sample_dir / "bioactivity_properties" / "bioactivity_properties.json",
         sample_dir / "bioactivity_properties" / "bioactivity_predictions.tsv",
     )
-    # Deep-PK is opt-in (decision 15, T95): a job that did not tick the launcher's box builds Step 4
+    # Deep-PK is opt-in (decision 15, T95): a job that did not tick the launcher's box builds Bioactivity & Properties
     # with it off, so nothing leaves the machine. The job's cpus reach the classifier and the
     # predictor (T100): their BGC-MAC/CHAMOIS and ADMET-AI runs use that many threads.
     assert constructed[4] == {"deeppk": False, "cpus": 1}
     assert constructed[3] == {"cpus": 1}
-    # Nor CHAMOIS (opt-in, decision 15, T101): a job that did not tick its box runs Step 3 without it.
+    # Nor CHAMOIS (opt-in, decision 15, T101): a job that did not tick its box runs Chemical Classification without it.
     assert called[3]["chamois"] is False
     bgc = json.loads((sample_dir / MERGED).read_text())["bgcs"][0]
     assert bgc["structure_prediction"]["predicted_structure_smiles"] == "CC(C)C(N)C(=O)O"
@@ -470,7 +470,7 @@ def test_steps_3_and_4_write_and_enrich_from_the_output_contract_names(worker, m
 
 def test_a_job_writes_its_dataset_twice_the_thresholds_after_bgc_mining_and_the_merged_one_at_the_end(worker, monkeypatch):
     """T151: opening a sample no longer writes the dataset (the server merges in memory), so the web
-    job's two writes of it are the only ones: the thresholds record right after Step 1 (T126) into the
+    job's two writes of it are the only ones: the thresholds record right after BGC Mining (T126) into the
     consolidated report, before any later step's payload exists, and (T368, board decision 51) the one final
     write, to the merged dataset beside it (`merged/fungi_bgc_merged.json`: `funsuite merge-reports` and the Snakemake
     rule write the same file), which embeds the other steps and keeps that record. `consolidated/` is not written again."""
@@ -510,9 +510,9 @@ def test_a_jobs_merged_dataset_is_the_file_the_command_writes_for_the_same_tree(
 
 def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(worker, monkeypatch):
     """T136: `funsuite chemical-classification` / `bioactivity-properties` now refuse a sample with no report, and the runner
-    calls the same `process_sample` methods. A Step 1 report of no BGC gives a Step 2 report of no
-    prediction: Steps 3 and 4 (the real classes, nothing stubbed but the host checks) read it and the
-    Step 3 report, write their empty reports and the job still completes, as before."""
+    calls the same `process_sample` methods. A BGC Mining report of no BGC gives a Chemical Structure report of no
+    prediction: Chemical Classification and Bioactivity & Properties (the real classes, nothing stubbed but the host checks) read it and the
+    Chemical Classification report, write their empty reports and the job still completes, as before."""
     run, results = worker
     sample_dir = results / SAMPLE
     empty_chemical_structure = {
@@ -563,7 +563,7 @@ def test_a_genome_with_no_bgc_runs_the_real_steps_3_and_4_and_completes_the_job(
 def test_a_step_output_that_cannot_be_merged_fails_the_job_and_never_says_completed(
     worker, monkeypatch, step, report, label
 ):
-    """Step 3 or 4's report exists but is cut: the web app would show that step empty. The job used
+    """Chemical Classification or 4's report exists but is cut: the web app would show that step empty. The job used
     to log a warning to the server log, write the dataset and finish with "All 4 pipeline steps
     completed successfully!"."""
     job, sample_dir, *_ = _run_steps_3_and_4(
@@ -580,7 +580,7 @@ def test_a_step_output_that_cannot_be_merged_fails_the_job_and_never_says_comple
     log = "\n".join(job.logs)
     assert "completed successfully" not in log and "Pipeline successfully completed" not in log
     assert "ERROR: Pipeline execution failed" in log and report in log
-    # No half-merged dataset: none is written (BGC Mining's report has no Step 3-5 data either).
+    # No half-merged dataset: none is written (BGC Mining's report has no Chemical Structure, Chemical Classification and Bioactivity & Properties data either).
     bgc = json.loads((sample_dir / CONSOLIDATED).read_text())["bgcs"][0]
     assert "structure_prediction" not in bgc and "chemical_classification" not in bgc
     assert not (sample_dir / MERGED).exists()
@@ -592,7 +592,7 @@ def test_a_merge_that_cannot_be_saved_fails_the_job(worker, monkeypatch):
 
     def refuse(src, dst):
         # Only the final merge (the file that holds the other steps' records): the thresholds record
-        # of Step 1 is written through the same call and has its own test.
+        # of BGC Mining is written through the same call and has its own test.
         if "structure_prediction" not in Path(src).read_text(encoding="utf-8"):
             return real_replace(src, dst)
         raise PermissionError(13, "Permission denied", str(dst))
@@ -631,7 +631,7 @@ def test_a_dataset_bgc_mining_wrote_that_cannot_be_read_fails_the_job_before_che
 
     assert job.status == "failed"
     assert f"BGC Mining wrote a consolidated dataset that cannot be read: {results / SAMPLE / CONSOLIDATED}" in job.error_message
-    assert "STEP 2" not in "\n".join(job.logs)
+    assert step_heading("bgc_annotate").upper() not in "\n".join(job.logs)  # no step after BGC Mining started
 
 
 def test_a_diagram_that_cannot_be_read_is_a_job_warning_not_a_failure_and_not_a_clean_success(worker, monkeypatch, tmp_path):
@@ -810,7 +810,7 @@ def test_deeppk_ticked_runs_bioactivity_properties_with_it_and_reports_what_happ
         "2 of 3 SMILES predicted by Deep-PK, 1 cached, job admet_1790618056 in 128 s; "
         "1 refused by the service (metadata.deeppk.failures)"
     )
-    # The artifact is the file the runner really wrote: the Step 4 report that holds the answers.
+    # The artifact is the file the runner really wrote: the Bioactivity & Properties report that holds the answers.
     assert artifact == str(sample_dir / "bioactivity_properties" / "bioactivity_properties.json")
     assert Path(artifact).is_file()
 
@@ -889,7 +889,7 @@ def _paras_card(job) -> tuple[str, str, str]:
     return card.status, card.log_snippet, card.output_artifact
 
 
-#: What `funsuite chemical-structure --paras` writes into the Step 2 report (T243), as the PARAS card reads it.
+#: What `funsuite chemical-structure --paras` writes into the Chemical Structure report (T243), as the PARAS card reads it.
 CHEMICAL_STRUCTURE_PARAS_METADATA = {
     "tool": "PARAS",
     "model": "paras",
@@ -905,7 +905,7 @@ CHEMICAL_STRUCTURE_PARAS_METADATA = {
 
 
 def _chemical_structure_commands(monkeypatch) -> list[list[str]]:
-    """The `funsuite chemical-structure` commands a job runs (the Step 2 stub of `_run_steps_3_and_4` is wrapped)."""
+    """The `funsuite chemical-structure` commands a job runs (the Chemical Structure stub of `_run_steps_3_and_4` is wrapped)."""
     commands: list[list[str]] = []
     real = pipeline_runner.chemical_structure_command
     monkeypatch.setattr(pipeline_runner, "chemical_structure_command", lambda *a, **k: commands.append(real(*a, **k)) or commands[-1])
@@ -1027,7 +1027,7 @@ def test_chamois_card_is_bypassed_as_not_requested_by_default(worker, monkeypatc
     assert status == "bypassed" and snippet.startswith("Not requested") and "did not run" in snippet
     assert artifact == ""
     assert not any("CHAMOIS was requested" in line for line in job.logs)
-    # Step 3 verifies its own tools without CHAMOIS, and nothing verifies it before Step 1. BGC-MAC is no web tool (decision 55,
+    # Chemical Classification verifies its own tools without CHAMOIS, and nothing verifies it before BGC Mining. BGC-MAC is no web tool (decision 55,
     # T455): the job never asks for it, so its assets are not a pre-flight requirement of a web job either.
     assert ("chemical_classification", ["npclassifier", "classyfire"]) in checked
     assert called[3]["bgc_mac"] is False
@@ -1060,7 +1060,7 @@ def test_chamois_ticked_runs_chemical_classification_with_it_and_reports_what_ha
     status, snippet, artifact = _chamois_card(job)
     assert status == "completed"
     assert snippet == "3 BGC(s) predicted from 2 region file(s) by CHAMOIS 0.2.2; 1 miss(es), blocks left null (metadata.chamois_warnings)"
-    # The artifact is the file the runner really wrote: the Step 3 report whose chamois blocks hold the answers.
+    # The artifact is the file the runner really wrote: the Chemical Classification report whose chamois blocks hold the answers.
     assert artifact == str(sample_dir / "chemical_classification" / "chemical_classification.json")
     assert Path(artifact).is_file()
 
@@ -1099,7 +1099,7 @@ def test_chamois_ticked_with_no_bgc_says_so(worker, monkeypatch):
 
 @pytest.fixture
 def chemical_structure_job(worker, monkeypatch):
-    """A job whose Step 1 writes a dataset and whose Step 3 stops the run: Step 2 runs for real,
+    """A job whose BGC Mining writes a dataset and whose Chemical Classification stops the run: Chemical Structure runs for real,
     against the environment ``FUNSUITE_RAICHU_ENV`` names."""
     run, results = worker
 
@@ -1113,7 +1113,7 @@ def chemical_structure_job(worker, monkeypatch):
             pass
 
         def process_sample(self, **kwargs):
-            raise ChemicalClassificationReached("Step 3 started")
+            raise ChemicalClassificationReached("Chemical Classification started")
 
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
     monkeypatch.setattr(pipeline_runner, "_preflight", _chemical_structure_preflight_only)
@@ -1139,7 +1139,7 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
 
     job = run()
 
-    assert job.status == "failed" and job.error_message == "Step 3 started"  # Step 2 completed
+    assert job.status == "failed" and job.error_message == "Chemical Classification started"  # Chemical Structure completed
     argv = (prefix / "argv.txt").read_text(encoding="utf-8").splitlines()
     log_dir = Path(argv[argv.index("--log-dir") + 1])
     assert argv == [
@@ -1158,7 +1158,7 @@ def test_chemical_structure_runs_funsuite_chemical_structure_with_the_raichu_env
     env = dict(line.split("=", 1) for line in (prefix / "env.txt").read_text().splitlines() if "=" in line)
     assert env["PATH"].split(os.pathsep)[0] == str(python.parent)
     assert "PYTHONPATH" not in env and env["PYTHONUNBUFFERED"] == "1"
-    # The OpenMP/BLAS pools of the Step 2 process follow the job's cpus (T100).
+    # The OpenMP/BLAS pools of the Chemical Structure process follow the job's cpus (T100).
     assert env["OMP_NUM_THREADS"] == env["MKL_NUM_THREADS"] == env["OPENBLAS_NUM_THREADS"] == "1"
     # The pre-flight ran with that interpreter, and the output reached the job log line by line.
     assert any(
@@ -1235,7 +1235,7 @@ def test_a_chemical_structure_past_its_time_limit_fails_the_job_and_stops_its_pr
             break
         time.sleep(0.05)
     else:
-        pytest.fail("the Step 2 worker outlived the time limit")
+        pytest.fail("the Chemical Structure worker outlived the time limit")
 
 
 def test_chemical_structure_preflight_fails_without_the_raichu_interpreter(chemical_structure_job, tmp_path, monkeypatch):
@@ -1311,7 +1311,7 @@ def test_the_ripp_card_counts_the_hunts_that_had_no_region_genbank():
 
 
 def test_the_routing_card_says_the_routes_in_plain_words_and_names_the_routes_table(tmp_path):
-    """T235 (decision D3): the first Step 2 card says Assembled / Partial / ... and how many records carry a structure, never
+    """T235 (decision D3): the first Chemical Structure card says Assembled / Partial / ... and how many records carry a structure, never
     "Tier A" or a route code; its artifact is `structure_routes.tsv` once the run wrote it, else the report."""
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
@@ -1499,7 +1499,7 @@ def test_chemical_structure_cards_are_the_job_manager_chemical_structure_stages(
 
 def test_every_card_that_ran_names_a_file_or_folder_the_runner_wrote():
     """T122: the artifact of a finished card is a real path (the stage's report, or the tool's own
-    output), never an invented name. The Step 3 and 4 cards that call one in-process step all
+    output), never an invented name. The Chemical Classification and 4 cards that call one in-process step all
     point at that step's report; bypassed cards name nothing."""
     jm = JobManager()
     jm.create_job(job_id="j", sample_name=SAMPLE, input_path="in", output_dir="out")
@@ -1577,7 +1577,7 @@ def test_an_opt_in_tool_that_was_asked_for_is_not_bypassed_up_front(worker, monk
 
 def test_a_mining_card_keeps_the_time_its_own_tool_run_gave_it(worker, monkeypatch):
     """T122: every mining tool used to be marked running at once and re-marked completed at the end
-    of Step 1, so each card showed the whole of Step 1 as its own time. Now the card is timed by its
+    of BGC Mining, so each card showed the whole of BGC Mining as its own time. Now the card is timed by its
     tool's own start and end, and the runner's closing update of the card leaves that time alone."""
     run, _results = worker
 
@@ -1731,9 +1731,9 @@ def real_consolidation(worker, monkeypatch, tmp_path):
 
 
 def test_the_consolidation_cards_run_one_after_another_and_keep_their_own_time(real_consolidation):
-    """T153: the consensus merge, BiG-SCAPE and CoreFinder cards used to read "waiting" until Step 1 ended
+    """T153: the consensus merge, BiG-SCAPE and CoreFinder cards used to read "waiting" until BGC Mining ended
     (BiG-SCAPE and CoreFinder run for minutes to hours); T168: so did the MIBiG search, which had no card,
-    so between the last mining tool and BiG-SCAPE no Step 1 card was running. Each is `running` only while
+    so between the last mining tool and BiG-SCAPE no BGC Mining card was running. Each is `running` only while
     its stage runs, in the order the consolidation runs them, and is `completed` with the time of that stage."""
     run, _results, seen = real_consolidation
     job = run(skip_corefinder=False)
@@ -1760,7 +1760,7 @@ def test_the_consolidation_cards_run_one_after_another_and_keep_their_own_time(r
     assert seen["corefinder"]["corefinder"] == ("running", "")
 
     # The runner's closing summary of each card keeps the time its stage gave it.
-    assert job.error_message == "Step 2 started"  # Step 1 itself went through
+    assert job.error_message == "Chemical Structure started"  # BGC Mining itself went through
     assert {c: job.tools[c].status for c in CONSOLIDATION_CARDS} == dict.fromkeys(CONSOLIDATION_CARDS, "completed")
     assert job.tools["mibig_blast"].duration == "30s"
     assert job.tools["bigscape"].duration == "1m 40s"
@@ -1771,7 +1771,7 @@ def test_the_consolidation_cards_run_one_after_another_and_keep_their_own_time(r
     # The search's card names the summary table the search wrote (the card's Output line).
     assert job.tools["mibig_blast"].output_artifact.endswith(f"consolidated/{SAMPLE}_mibig_blast.tsv")
     assert job.tools["mibig_blast"].log_snippet == "MIBiG DIAMOND search (KnownClusterBlast scoring) completed"
-    # The log numbers the tools of Step 1 continuously: the mining tool, then the consolidation's stages (T168).
+    # The log numbers the tools of BGC Mining continuously: the mining tool, then the consolidation's stages (T168).
     log = "\n".join(job.logs)
     assert "Started Tool: ANTISMASH (Step 1/5, Tool 1/1)" in log
     assert "Started Tool: MIBiG DIAMOND search (KnownClusterBlast scoring) (Step 1/5, Tool 2/5)" in log
@@ -1812,7 +1812,7 @@ def test_a_skipped_search_stays_bypassed_from_the_start_and_is_never_running(rea
 
 
 def test_a_skipped_mibig_search_has_its_card_bypassed_from_the_start_and_never_running(real_consolidation, monkeypatch):
-    """T168: `skip_mibig_blast` turns the card `bypassed` before Step 1 starts and nothing ever makes it
+    """T168: `skip_mibig_blast` turns the card `bypassed` before BGC Mining starts and nothing ever makes it
     `running` (the search is not made); the cards behind it still run."""
     from funsuite_bgc_np.server.job_manager import JobManager
 
@@ -1847,7 +1847,7 @@ def test_a_consolidation_with_no_candidate_leaves_the_mibig_card_bypassed_with_t
     monkeypatch.setattr(AntiSMASHTool, "run", finds_nothing)
     job = run()
 
-    assert job.error_message == "Step 2 started" and seen == {}  # no program ran
+    assert job.error_message == "Chemical Structure started" and seen == {}  # no program ran
     card = job.tools["mibig_blast"]
     assert (card.status, card.duration) == ("bypassed", "")
     assert card.log_snippet == f"{pipeline_runner.MIBIG_SEARCH_SKIPPED}: no candidate BGC to search"
@@ -1899,7 +1899,7 @@ def test_a_failed_bigscape_run_leaves_its_card_failed_not_running(real_consolida
 def test_the_names_a_consolidation_reports_reach_the_cards_of_those_tools():
     """The reporter finds a card by its tool's name (T122): every name `consolidate_sample` reports (the
     `STAGE_*` constants) reaches the card of that tool, so a stage added to the consolidation without its
-    card fails here (T168: the MIBiG search had none, and no Step 1 card ran while it searched)."""
+    card fails here (T168: the MIBiG search had none, and no BGC Mining card ran while it searched)."""
     from funsuite_bgc_np.consolidation import etl
     from funsuite_bgc_np.server.job_manager import ALL_PIPELINE_TOOLS
 
@@ -1929,7 +1929,7 @@ def test_a_sample_named_like_a_tool_does_not_move_other_tools_to_that_tools_card
 
 
 def test_runner_file_names_are_the_snakemake_rule_paths():
-    """One set of Step 2-4 names: every file the runner writes is a path the Snakemake rules declare."""
+    """One set of Chemical Structure, Chemical Classification and Bioactivity & Properties names: every file the runner writes is a path the Snakemake rules declare."""
     rules = "".join(
         p.read_text(encoding="utf-8")
         for p in (
@@ -2016,7 +2016,7 @@ def test_the_job_runs_icsbgc_in_the_mode_asked_and_reports_its_loci(worker, monk
 
     job = run(tools="antismash,icsbgc", icsbgc_skip_cassis=True)
 
-    assert job.error_message == "Step 2 started"  # Step 1 finished
+    assert job.error_message == "Chemical Structure started"  # BGC Mining finished
     assert seen[0]["icsbgc_skip_cassis"] is True
     assert [kw["skip_cassis"] for kw in prepared] == [True]
     card = job.tools["icsbgc"]
@@ -2262,7 +2262,7 @@ def test_chemical_structure_options_are_the_ones_the_command_passes(tmp_path):
 
 def test_the_routing_constants_are_recorded_from_the_table_and_have_no_option(monkeypatch):
     """T235 (answer 8, decision 21): `min_at_modules` and `assembly_cap` are constants of TOOL_DEFAULTS that a web job runs and
-    records as `chemical_structure.routing`, copied from the table (never retyped) and equal to what the Step 2 report says it routed with."""
+    records as `chemical_structure.routing`, copied from the table (never retyped) and equal to what the Chemical Structure report says it routed with."""
     from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
     from funsuite_bgc_np.structure_routing import RoutingParameters
 
@@ -2276,7 +2276,7 @@ def test_the_routing_constants_are_recorded_from_the_table_and_have_no_option(mo
     monkeypatch.setitem(TOOL_DEFAULTS["structure_routing"], "a_future_constant", 1)
     assert _parameters()["chemical_structure"]["routing"] == {"min_at_modules": 2, "assembly_cap": 5, "a_future_constant": 1}
     monkeypatch.undo()
-    # the same two numbers the Step 2 report records as `routing` (RoutingProvenance) and the router reads
+    # the same two numbers the Chemical Structure report records as `routing` (RoutingProvenance) and the router reads
     parameters = RoutingParameters.from_defaults()
     assert (parameters.min_at_modules, parameters.assembly_cap) == tuple(TOOL_DEFAULTS["structure_routing"].values())
     # a constant of the code: no `funsuite` flag of any command sets it, and the web command passes none
@@ -2374,7 +2374,7 @@ def test_a_job_records_its_thresholds_in_the_dataset_bgc_mining_wrote_and_change
     monkeypatch.setattr("funsuite_bgc_np.consolidation.consolidate_sample", consolidate)
     job = run(skip_bigscape=False, skip_mibig_blast=False, cpus=1)
 
-    assert job.error_message == "Step 2 started"  # Step 1 finished, as before
+    assert job.error_message == "Chemical Structure started"  # BGC Mining finished, as before
     data = json.loads((results / SAMPLE / CONSOLIDATED).read_text())
     parameters = data["metadata"].pop("parameters")
     assert data == produced  # the record is the only change
@@ -2443,7 +2443,7 @@ def test_a_dataset_without_metadata_gets_the_record_and_the_job_goes_on(worker, 
     )
     job = run()
 
-    assert job.error_message == "Step 2 started"
+    assert job.error_message == "Chemical Structure started"
     assert list(json.loads((results / SAMPLE / CONSOLIDATED).read_text())["metadata"]) == ["parameters"]
 
 
@@ -2462,7 +2462,7 @@ def test_a_record_that_cannot_be_written_fails_the_job_before_chemical_structure
 
     assert job.status == "failed"
     assert f"The thresholds this job ran with could not be recorded in {results / SAMPLE / CONSOLIDATED}" in job.error_message
-    assert "STEP 2" not in "\n".join(job.logs)
+    assert step_heading("bgc_annotate").upper() not in "\n".join(job.logs)  # no step after BGC Mining started
     assert not list((results / SAMPLE / "consolidated").glob("*.tmp"))  # the partial file is removed
 
 
@@ -2532,14 +2532,14 @@ def _diagram_tree(root: Path, name: str = "S1") -> Path:
 
 
 def _point(tree: Path, **fields: Any) -> None:
-    """Write the tree's Step 2 report with one Assembled record carrying ``fields``."""
+    """Write the tree's Chemical Structure report with one Assembled record carrying ``fields``."""
     record = {"bgc_id": "BGC_1", "structure_route": "A_ASSEMBLE", "predicted_structure_smiles": "CC(=O)O", **fields}
     report = tree / "chemical_structure" / "chemical_structure.json"
     report.write_text(json.dumps({"predictions": [record]}), encoding="utf-8")
 
 
 def _merged(runner: Any, tree: Path) -> tuple[dict[str, Any], list[str]]:
-    """The merged Step 2 record of BGC_1 as `GET /api/results` builds it, and the merge's warnings."""
+    """The merged Chemical Structure record of BGC_1 as `GET /api/results` builds it, and the merge's warnings."""
     enrichment = runner.merge_step_reports(runner.read_consolidated_dataset(tree / CONSOLIDATED), tree)
     assert enrichment.failures == []
     assert SECRET not in json.dumps(enrichment.data), "the dataset carries a file the report pointed out of its tree"
@@ -3266,7 +3266,7 @@ def test_a_chemical_structure_failure_stops_bgc_annotate_and_fails_the_job(chemi
 
 
 def test_a_bgc_annotate_failure_while_the_branch_waits_fails_the_job_and_steps_4_and_5_never_start(worker, monkeypatch):
-    """T602: Chemical Classification waits for BGC Annotate, so BGC Annotate's failure fails the job with its reason before Step 4 starts: nothing runs on a structure
+    """T602: Chemical Classification waits for BGC Annotate, so BGC Annotate's failure fails the job with its reason before Chemical Classification starts: nothing runs on a structure
     of record that was never decided, and no join is made."""
     import subprocess
 
@@ -3348,7 +3348,7 @@ def test_a_cancel_while_both_run_stops_both_subprocesses_and_starts_nothing_afte
     assert "Stopping the job's 2 running subprocess(es) now, with the tools they started" in log
     assert "BGC Annotate was stopped: the job was cancelled." in log
     assert "Chemical Structure was stopped: the job was cancelled." in log
-    assert "Step 3 started" not in log
+    assert "Chemical Classification started" not in log
     for tool_log in ("bgc_annotate/tool_01_*.log", "chemical_structure/tool_01_*.log"):
         assert "Stopped: the job was cancelled" in next((results / SAMPLE / "logs").rglob(tool_log)).read_text()
     # Neither wrote a report, and the dataset is what BGC Mining wrote.
@@ -3359,7 +3359,7 @@ def test_a_cancel_while_both_run_stops_both_subprocesses_and_starts_nothing_afte
 
 def test_a_cancel_while_both_run_stops_bgc_annotate_at_once_and_steps_4_and_5_never_start(worker, tmp_path, monkeypatch):
     """T305, T602: a cancel made while the two subprocesses run terminates BGC Annotate's at once (the switch the cancel threw is not taken for BGC Annotate's failure); Chemical
-    Structure's stand-in ends, and the job stops there: it neither waits for BGC Annotate nor joins, and Chemical Classification never starts (Steps 4 and 5 run on the join)."""
+    Structure's stand-in ends, and the job stops there: it neither waits for BGC Annotate nor joins, and Chemical Classification never starts (Chemical Classification and Bioactivity & Properties run on the join)."""
     from funsuite_bgc_np.server.job_manager import CANCELLED_SNIPPET
 
     annotate_pid = tmp_path / "annotate-worker.pid"

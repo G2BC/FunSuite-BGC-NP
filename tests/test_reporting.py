@@ -674,7 +674,7 @@ def test_no_file_drops_the_previous_file_handler(step_logger_name: str, tmp_path
 
 
 def test_a_child_logger_reaches_the_step_handlers_once(step_logger_name: str, tmp_path: Path) -> None:
-    """Deep-PK's logger is `funsuite.bioactivity_properties.deeppk`: its records use the file and terminal of Step 4."""
+    """Deep-PK's logger is `funsuite.bioactivity_properties.deeppk`: its records use the file and terminal of Bioactivity & Properties."""
     log_file = tmp_path / "step.log"
     parent = configure_step_logger(step_logger_name, "Step 9", log_file)
     terminal = _terminal(parent)
