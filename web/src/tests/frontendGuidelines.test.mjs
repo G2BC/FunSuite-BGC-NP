@@ -5390,7 +5390,8 @@ describe('The About page says the web app sets no threshold and where each job r
     assert.match(section, /metadata\.parameters/);
     assert.match(section, /results\/&lt;sample&gt;\/consolidated\/fungi_bgc_consolidated\.json/);
     assert.match(section, /\[parameters\]/);
-    // Results of the CLI, of Snakemake and from before the record do not have it, and the page says so.
+    // Results from before the record do not have it, and those of the CLI and Snakemake have the shorter BGC Mining record (T448): the page says both.
+    assert.match(section, /carry a shorter record of what their consolidation was asked/);
     assert.match(section, /do not carry it/);
     assert.match(section, /funsuite bgc-mining data\/genomes\/&lt;sample&gt; --bigscape-cutoff 0\.5 --mibig-evalue 1e-10 --output-dir results/);
     assert.match(section, /funsuite view results/);

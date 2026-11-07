@@ -115,7 +115,7 @@ def _tree(tmp_path: Path, mining_tools: list[str] | None) -> Path:
     path = sample / step_reports.BGC_MINING_REPORT
     report = json.loads(path.read_text(encoding="utf-8"))
     if mining_tools is not None:
-        report["metadata"] = {"parameters": {"bgc_mining": {"mining_tools": mining_tools}}}
+        report["metadata"] = {"parameters": {"source": "funsuite-web", "bgc_mining": {"mining_tools": mining_tools}}}
     path.write_text(json.dumps(report), encoding="utf-8")
     return sample
 
@@ -142,6 +142,17 @@ class TestTheMiningInput:
         reasons = _reasons(_tree(tmp_path, None))
         assert reasons["antismash_harvest"] == NOT_REQUESTED_REASON
         assert load_scope(tmp_path / "NC_TEST.1" / step_reports.BGC_MINING_REPORT).bgc_mining_tools is None
+
+    @pytest.mark.parametrize("source", ["funsuite-cli", "funsuite-snakemake"])
+    def test_a_cli_or_snakemake_record_of_the_tools_keeps_the_generic_reason(self, tmp_path, source):
+        """T448: those commands record `mining_tools` too, but the sentence built from it names a web job, so only a `funsuite-web` record is read."""
+        sample = _tree(tmp_path, ["fbgm", "funbgcex"])
+        path = sample / step_reports.BGC_MINING_REPORT
+        report = json.loads(path.read_text(encoding="utf-8"))
+        report["metadata"]["parameters"]["source"] = source
+        path.write_text(json.dumps(report), encoding="utf-8")
+        assert load_scope(path).bgc_mining_tools is None
+        assert _reasons(sample)["antismash_harvest"] == NOT_REQUESTED_REASON
 
     def test_a_job_that_ran_no_tool_says_none(self, tmp_path):
         assert "(none)" in _reasons(_tree(tmp_path, []))["antismash_harvest"]
