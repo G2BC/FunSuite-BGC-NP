@@ -87,6 +87,12 @@ In this order, each on the integrated branch of the lanes it touches:
 | Zenodo record version 2 (not carded) | Its README was edited after `SHA256SUMS`, so `shasum -c` fails on `README.md` alone; fix it in a later version. Setup reads version 1 and is not affected. | |
 | EBC (your side) | Re-run SSB002279.1 and SSB001884.1 with v0.2.1, and check T673's fallback once on the Linux host. | |
 
+## Decided on 2026-11-07 (board decision 83)
+
+T726's retry is said in the log only; the whole-sequence BGC stays a BGC for the two-allele test (T698); a shared record id is a self-match (T731
+item 3); curated entries of the genome's own strain are retrieved when their genes are near-identical, other strains within the similarity thresholds
+(new card **T737**, lane A, after T731); the benchmark hold-out also removes KnownClusterBlast hits (T731 item 4, lane A).
+
 ## Waits for the PI
 
 T348 (class map; gates T282's role metrics), T386, T476 (the naming tables), T571, T535 item 6, T457 item 2, T282 (the gold set, with T441),
@@ -105,4 +111,4 @@ T283, T287, T289, T290, T324, T697 (clinical antifungal-resistance markers), T70
 - `workflow/envs/*`: T450 and T300's three comments, in one batch.
 - `CLAUDE.md` and `docs/data_dictionary.md`: most cards; integrate the lanes on one branch.
 
-Next free card id: **T726** (T723, T724 and T725 are reserved for split cards of the three lanes; each later agent gets the next id).
+Next free card id: **T738** (T723-T736 were taken or reserved by the lanes and T726; T737 is the curated-retrieval rule of decision 83).
