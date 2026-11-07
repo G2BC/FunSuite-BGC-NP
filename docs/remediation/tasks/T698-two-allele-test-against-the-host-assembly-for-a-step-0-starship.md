@@ -2,7 +2,7 @@
 
 **Status:** in progress (2026-11-06: D5 narrowed and built, see Outcome; the host-assembly part is held until the class-level BUSCO sets are installed and the count of
 marker-carrying elements is redone; 2026-11-07: the count is redone on the 368-Starship batch, see "Recount on the 368-Starship batch (2026-11-07)" in Outcome: 234 assessed, 134
-carriers, 29 of them on a placed host whose genome package was fetched; the user decides whether the host-assembly part is built or parked)
+carriers, 29 of them on a placed host whose genome package was fetched; the user decides whether the host-assembly part is built or parked; the user's answer of 2026-11-07: the whole-sequence BGC stays a BGC, so every gene of a Step 0 Starship counts as a BGC gene)
 
 **Feature:** BGC Annotate (Step 2) · resistance submodule · `self_resistance` (T692) extended
 
@@ -175,3 +175,8 @@ dataset count on the same Mac trees is the 26 above.
 - Without the host part the test already gives a result for every element: 234 `assessed` (no candidate), 134 `not_assessable`.
 - Not measured here: how many of the 67 marker genes have another copy in their host. A BUSCO marker is a conserved single-copy gene of the lineage, so its core copy is expected
   in the host genome whatever the element carries; the host part would have to separate that expectation from a duplicated allele, which T696's calibration would measure.
+
+**The user's answer (2026-11-07).** Asked whether the two-allele test should count the whole-sequence BGC (the one BGC of a Step 0 Starship no
+detector called, T589) as a BGC at all, given that it holds 129 of the 134 carriers, the user answered: "every gene of the Starship counts as a
+BGC gene". The rule stays as built: no change to `self_resistance`, its reading key or `rule_version`, and an element whose genes carry a marker
+copy stays `not_assessable: single_sequence_input`. Whether the host-assembly part is built or parked is still open.
