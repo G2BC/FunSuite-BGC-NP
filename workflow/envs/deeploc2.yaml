@@ -23,7 +23,8 @@
 #   imports (transformers' ProtT5 classes and sentencepiece serve only the Accurate model, which FunSuite
 #   refuses; onnxruntime is imported and unused); 2024 releases, the year of the package.
 # - setuptools 75.8.2: upstream reads its model files with pkg_resources.resource_filename, which
-#   setuptools >= 81 no longer ships.
+#   setuptools >= 82 no longer ships (80.9.0 and 81.0.0 still ship pkg_resources, 82.0.0 does not: the boundary is
+#   82, not 81; T488, T450). The pin is unchanged.
 # Platforms: solved for osx-arm64 (built and run), linux-64 and osx-64 (solved only), 2026-10-19; every
 # package has a native osx-arm64 build, so no Rosetta.
 name: funsuite-deeploc2

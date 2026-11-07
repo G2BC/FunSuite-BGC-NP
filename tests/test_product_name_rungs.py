@@ -543,6 +543,13 @@ class TestN1TheEnzymeName:
         partial = gene_of(run([egg_ec("3.5.1.-"), hitec_ec("3.5.1.-")]))
         assert partial.ec == ["EC:3.5.1.-"] and partial.predicted_product is None  # the class name goes in the vote, not in a product name
 
+    def test_an_entry_still_marked_as_a_draft_by_enzyme_gives_no_enzyme_name_t751(self):
+        # ExPASy's release of 04-Nov-2026 writes EC 1.2.8.2 as "TEMPLATE: aldehyde dehydrogenase (FAD-independent)": a drafting marker, not a name
+        assert NOM.status("1.2.8.2").kind == "active" and NOM.accepted_name("1.2.8.2").startswith("TEMPLATE:")
+        gene = gene_of(run([egg_ec("1.2.8.2"), hitec_ec("1.2.8.2")]))
+        assert gene.ec == ["EC:1.2.8.2"] and gene.predicted_product_source != "funsuite:N1_enzyme_name"
+        assert "TEMPLATE" not in (gene.predicted_product or "") and "TEMPLATE" not in gene.summary
+
     def test_one_family_alone_is_no_accepted_ec_and_gives_no_name(self):
         assert named([egg_ec("3.2.1.15")]) == (None, None)
 

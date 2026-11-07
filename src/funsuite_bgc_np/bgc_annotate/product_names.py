@@ -62,6 +62,8 @@ PRODUCT_NAME_METHOD = heuristic_method("product-name")
 CLEANING_METHOD = heuristic_method("product-name-cleaning")
 ARCHITECTURE_METHOD = heuristic_method("core-architecture-name")
 TEMPLATE_METHOD = heuristic_method("family-name-template")
+#: What a ``DE`` line of ENZYME begins with when the entry is a draft ("TEMPLATE: aldehyde dehydrogenase (FAD-independent)", the release of 04-Nov-2026): not a name.
+ENZYME_DRAFT_MARKER = "TEMPLATE:"
 COMPOUND_STEMS_METHOD = heuristic_method("compound-stems")
 STARSHIP_NAMES_METHOD = heuristic_method("starship-component-name")
 
@@ -937,6 +939,8 @@ def _enzyme_name(ctx: _Context) -> PredictedProduct | None:
                 return None  # an EC the definition of a pathway-specific KEGG ortholog lists names a compound's enzyme
         if not str(vote.enzyme_name).isascii():
             return None  # ENZYME's names are ASCII; anything else is not "as written"
+        if str(vote.enzyme_name).startswith(ENZYME_DRAFT_MARKER):
+            return None  # an entry whose DE line still carries ENZYME's drafting marker (EC 1.2.8.2 in the release of 04-Nov-2026) has no accepted name yet (T751)
     ordered = _in_domain_order(votes, ctx.rows_by_id)
     names = list(dict.fromkeys(v.enzyme_name for v in ordered))
     name = names[0] if len(names) == 1 else "bifunctional " + "/".join(names)

@@ -5,8 +5,11 @@
 # funsuite environment through FUNSUITE_MIBIG_BLAST_ENV, which `funsuite setup` stores after
 # creating it, against the KnownClusterBlast proteins.dmnd of the antiSMASH databases
 # (third_party/antismash/databases, found here too). The health gate requires `diamond` (NCBI
-# blastp is only reported, not sufficient). diamond >= 2.1.21 is the bound the root environment
-# carried before it moved here. Only the base funsuite package is needed (no extras).
+# blastp is only reported, not sufficient). diamond is pinned EXACTLY (T487, T450): the DIAMOND databases of `refhits`,
+# `merops`, `tcdb` and `tf_known_regulators` are searched only by the DIAMOND that built them (their pre-flight, `diamond_build_problem`,
+# refuses a manifest of another version), so two installs must not resolve two releases. 2.2.8 was bioconda's newest linux-64 build on
+# 2026-11-03 and is what the Mac had installed. eggNOG-mapper's DIAMOND 2.1.24 stays a recorded exception (docs/bgc_annotate.md, section 18 item 2).
+# Only the base funsuite package is needed (no extras).
 # `-e ../..` installs the funsuite package (editable) from the repository root. conda runs
 # the pip section from this file's directory (workflow/envs/) and Snakemake copies the file
 # into <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root.
@@ -17,7 +20,7 @@ channels:
   - defaults
 dependencies:
   - python>=3.10
-  - diamond>=2.1.21
+  - diamond==2.2.8
   - biopython>=1.78,<1.82
   - pip
   - pip:

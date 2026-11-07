@@ -162,7 +162,7 @@ FASTA = TcdbPin(
     BYTES,
     13590695,
     "b0c74f910da3ab4b80180561ef6878ea471dbd4afcb497c1d6fe24dd0b30b360",
-    pinned_data_record.file_url("tcdb.fasta"),
+    pinned_data_record.TCDB.file_url("tcdb.fasta"),
 )
 #: Each family's name (``<family>\\t<name>``).
 FAMILIES = TcdbPin(
@@ -171,7 +171,7 @@ FAMILIES = TcdbPin(
     SORTED_LINES,
     142267,
     "8fa8d4c66615dde4264f4efc8f3936cbf6b24a68e0628018721ab4b571cea74b",
-    pinned_data_record.file_url("families.tsv"),
+    pinned_data_record.TCDB.file_url("families.tsv"),
 )
 #: Each TC system's substrates (``<system>\\tCHEBI:<n>;<name>|...``).
 SUBSTRATES = TcdbPin(
@@ -180,7 +180,7 @@ SUBSTRATES = TcdbPin(
     SORTED_LINES,
     449841,
     "df89b16789fb49b77efe7527bbde0ac45c9eff77d220c4e1395e6edaf3ded3c1",
-    pinned_data_record.file_url("substrates.tsv"),
+    pinned_data_record.TCDB.file_url("substrates.tsv"),
 )
 #: The TC-System page, for the names of the classes and subclasses.
 SYSTEM_PAGE = TcdbPin(
@@ -189,7 +189,7 @@ SYSTEM_PAGE = TcdbPin(
     CLASS_NAMES,
     2915,
     "d512fd90835c500460a74374b32907d8b3c16aded76bdb514cd813f75c42300f",
-    pinned_data_record.file_url("browse.html"),
+    pinned_data_record.TCDB.file_url("browse.html"),
 )
 PINNED_FILES: tuple[TcdbPin, ...] = (FASTA, FAMILIES, SUBSTRATES, SYSTEM_PAGE)
 #: The files a build installs, by role (the benchmark copy shares the metadata).
@@ -464,7 +464,7 @@ def fetch_pin(
             )
         return size, digest
 
-    downloaded = pinned_data_record.fetch_with_fallback(pin.name, pin.url, "tcdb.org", pin.fallback_url, attempt, lambda m: _say(f"{TOOL}: {m}", reporter))
+    downloaded = pinned_data_record.fetch_with_fallback(pinned_data_record.TCDB, pin.name, pin.url, "tcdb.org", pin.fallback_url, attempt, lambda m: _say(f"{TOOL}: {m}", reporter))
     return target, downloaded
 
 
@@ -866,9 +866,9 @@ def bootstrap_tcdb(reporter: PipelineReporter | None = None) -> Path:
         f"{TOOL}: {manifest['entries']} TCDB proteins of {manifest['families']} families in {root} (DIAMOND {manifest['diamond_version']})",
         reporter,
     )
-    archived = [item["name"] for item in manifest["downloaded"] if item.get("source") == pinned_data_record.SOURCE]
+    archived = [item["name"] for item in manifest["downloaded"] if item.get("source") == pinned_data_record.TCDB.source]
     if archived:
-        _say(f"{TOOL}: {', '.join(archived)} came from the Zenodo record {pinned_data_record.DOI}: tcdb.org no longer serves them as pinned", reporter)
+        _say(f"{TOOL}: {', '.join(archived)} came from the Zenodo record {pinned_data_record.TCDB.doi}: tcdb.org no longer serves them as pinned", reporter)
     return root
 
 

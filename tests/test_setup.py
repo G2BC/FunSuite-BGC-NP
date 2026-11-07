@@ -44,6 +44,13 @@ RULES_DIR = REPO_ROOT / "workflow" / "rules"
 CONDA_RE = re.compile(r'^\s+conda:\s*\n\s+(?:rule_env_file\()?"([^"]+)"', re.MULTILINE)
 
 
+@pytest.fixture(autouse=True)
+def _no_pins(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tests here drive the real specs through ``ensure_tool_env`` and must not depend on which pins (T450) the checkout holds for the platform of the machine
+    that runs them: no spec has a pin in this module. The pin path is tested in ``tests/test_env_pins.py``, on specs written for the test."""
+    monkeypatch.setattr(setup_envs, "pin_file", lambda spec: None)
+
+
 def _ready(name: str) -> dict:
     return {"name": name, "ready": True, "binaries": {}, "packages": {}, "assets": {}, "errors": []}
 

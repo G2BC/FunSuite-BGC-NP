@@ -1,7 +1,7 @@
 # Environment of the standalone `classyfire` tool adapter (`funsuite classyfire`, T39): RDKit
 # computes the standard InChIKey of each SMILES and the client talks to the ClassyFire REST
-# services with the standard library (no HTTP client package is needed). Step 3 itself
-# (`funsuite classify`) runs in bgc_mac_map.yaml, whose `bgcmac` extra already provides rdkit.
+# services with the standard library (no HTTP client package is needed). Chemical Classification itself
+# (`funsuite chemical-classification`) runs in bgc_mac_map.yaml, whose `bgcmac` extra already provides rdkit.
 # `-e ../..` installs the funsuite package (editable) from the repository root; conda runs the
 # pip section from this file's directory (workflow/envs/) and Snakemake copies the file into
 # <workdir>/.snakemake/conda/ before creating the env, so both resolve to the root. Nothing is

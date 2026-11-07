@@ -47,6 +47,7 @@ BGC = "BGC_001_NC_TEST.1"
 EXTRA_ENTRIES = (
     ("1.1.1.100", ("3-oxoacyl-[acyl-carrier-protein] reductase.",)),
     ("1.14.14.1", ("unspecific monooxygenase.",)),
+    ("1.2.8.2", ("TEMPLATE: aldehyde dehydrogenase (FAD-independent).",)),  # as ENZYME's release of 04-Nov-2026 writes it (T751): a drafting marker
     ("2.3.1.85", ("fatty-acid synthase system.",)),
     ("2.3.1.86", ("fatty-acyl-CoA synthase system.",)),
     ("2.3.1.99", ("Deleted entry.",)),
