@@ -73,7 +73,6 @@ In this order, each on the integrated branch of the lanes it touches:
 | Card | What is needed | The card's recommendation |
 | --- | --- | --- |
 | T450 | Your go: locked environments in one batch make every host (the Mac and EBC) run `funsuite setup` once; the batch it waited for has ended. | after the two v0.2.1 re-runs |
-| T698 host part | The recount on the 368 batch: four files per Starship tree from EBC (`results_manifest.json`, `b_step0_gene_prediction/gene_prediction.json`, `c_step1_bgc_mining/bgc_mining.json` and `.gbk`). | park, if the 368 look like the Mac's 138 |
 | T718 item 1, T688 measurements 4–5, T441 (b)(c), T619, T647 | Compute approval (and, for T441 and T619, the PI's genome list and truth sets). | run them on the same held-out genomes |
 | T588 | You run the three Step 0 goldens on the Linux host. | |
 | T217 | A GenBank writer subclass, or keep Biopython's wrap and document it. | open |
@@ -101,7 +100,7 @@ genome list with signed truth sets for T441 and T619.
 
 ## Parked, until you say go
 
-T283, T287, T289, T290, T324, T697 (clinical antifungal-resistance markers), T700 (with the next PHI-base pin), T537 items 2–3.
+T283, T287, T289, T290, T324, T697 (clinical antifungal-resistance markers), T698's host-assembly part (parked 2026-11-07 after the recount), T700 (with the next PHI-base pin), T537 items 2–3.
 
 ## Files several cards touch
 
