@@ -2864,6 +2864,7 @@ GENE_ANNOTATION_EXPORT_FIELDS = (
     "fs_class",
     "fs_subclass",
     "fs_level",
+    "fs_level_independent",
     "fs_integrity",
     "fs_ec",
     "fs_ec_support",
@@ -2884,12 +2885,14 @@ BGC_RESISTANCE_EXPORT_FIELDS = ("resistance_candidate_state", "resistance_candid
 #: The same facts as attributes of a BGC's ``gene_cluster`` line in the annotated GFF3.
 BGC_RESISTANCE_GFF3_FIELDS = tuple((name, name) for name in BGC_RESISTANCE_EXPORT_FIELDS)
 #: The columns of a BGC's summary in the BGC table, appended after the consolidated ones: its genes counted per role
-#: and per level (every role and level, ``0`` for none), the two fractions, the tailoring profile, the TF and TC
+#: and per level (every role and level, ``0`` for none) and, since T535, per level without the hits to references of the same strain or species (``annotation_level_independent_<level>``,
+#: empty when any gene of the BGC is not assessed), the two fractions, the tailoring profile, the TF and TC
 #: families, the MIBiG analogue (accession, source, release, one-to-one similarity; T480) and its ``known_cluster`` status, the curated
 #: match (T600: the best record's id, its label S1 to S4 and the ``known_cluster`` status that follows the label), and the method.
 BGC_ANNOTATION_EXPORT_FIELDS = (
     *(f"annotation_role_{role}" for role in ANNOTATION_ROLES),
     *(f"annotation_level_{level}" for level in EVIDENCE_LEVELS),
+    *(f"annotation_level_independent_{level}" for level in EVIDENCE_LEVELS),
     "annotation_integrity_fraction",
     "annotation_unknown_fraction",
     "annotation_tailoring_profile",
@@ -2941,6 +2944,10 @@ def gene_annotation_export_facts(annotation: GeneAnnotation | None) -> dict[str,
     if annotation.subclass is not None:
         facts["fs_subclass"] = annotation.subclass
     facts["fs_level"] = annotation.level
+    if annotation.level_independent is not None:
+        # T535: the level without the hits to references of the same strain or species (T437, decision 56: both numbers are shown); "not assessed" and a report written before
+        # T437 (``null``) write nothing, never a level equal to ``fs_level``
+        facts["fs_level_independent"] = annotation.level_independent
     if annotation.integrity is not None:
         facts["fs_integrity"] = annotation.integrity
     if annotation.ec and annotation.ec_rule_version is not None:
@@ -3061,6 +3068,9 @@ def bgc_annotation_export_facts(summary: BgcAnnotationSummary | None) -> dict[st
         return {}
     facts = {f"annotation_role_{role}": str(summary.role_counts[role]) for role in ANNOTATION_ROLES}
     facts.update({f"annotation_level_{level}": str(summary.level_counts[level]) for level in EVIDENCE_LEVELS})
+    if summary.level_counts_independent is not None:
+        # T535: the same counts without the hits to references of the same strain or species (T437); empty cells when any gene of the BGC is not assessed, never a copy of the counts above
+        facts.update({f"annotation_level_independent_{level}": str(summary.level_counts_independent[level]) for level in EVIDENCE_LEVELS})
     if summary.integrity_fraction is not None:
         facts["annotation_integrity_fraction"] = str(summary.integrity_fraction)
     if summary.unknown_fraction is not None:

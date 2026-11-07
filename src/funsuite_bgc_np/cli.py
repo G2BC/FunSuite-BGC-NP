@@ -2574,8 +2574,11 @@ def build_parser() -> argparse.ArgumentParser:
         dest="tax_id",
         default=None,
         metavar="TAXID",
-        help="With --fasta and --holdout: the NCBI taxid of the genome the proteins come from (e.g. 330879 or taxon:330879), the taxon --holdout species|genus tells the genome's own "
-        "references by. A sample directory records its own taxon, so --tax-id is for --fasta only.",
+        help="With --fasta: the NCBI taxid of the genome the proteins come from (e.g. 330879 or taxon:330879). It gives every hit the taxon relation of its reference to that genome "
+        "(taxon_relation R0 to R5, taxon_relation_name, taxon_relation_basis, non_independent, ref_taxid, ref_taxid_source and ref_taxon_name columns of refhits.tsv, and taxon_relation in "
+        "refhits.json; needs 'funsuite setup --tools taxdump', and a taxid the pinned NCBI taxonomy does not know is refused) and is the taxon --holdout species|genus tells the genome's own "
+        "references by. Without it a FASTA has no genome and those columns are empty. A sample directory records its own taxon (its report's tax_id, else its organism), which gives the same "
+        "columns, so --tax-id is for --fasta only.",
     )
     _add_log_dir_option(refhits_parser, LOGS_BESIDE_REFHITS_INPUT)
 
@@ -6555,15 +6558,23 @@ def _main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args)
         ensure_tool_ready("refhits", reporter=reporter, auto_download=False)
         refhits_filter: HoldoutFilter | None = None
-        if refhits_holdout.active:
-            # the hold-out is read against the genome's taxon and the pinned taxonomy: verified here, never downloaded (T441 a)
+        refhits_relations: taxrel.RelationContext | None = None
+        refhits_taxonomy: Taxonomy | None = None
+        if refhits_holdout.active or any(refhits_taxon.get(key) for key in ("tax_id", "organism")):
+            # The relation of each reference to the genome (T535 item 5, as the annotator gives it) and the hold-out (T441 a) are read against the genome's taxon and the pinned taxonomy:
+            # verified here, never downloaded. A genome that records no taxon has no relation to give: the columns are empty and the record says so.
             ensure_tool_ready(TAXONOMY_TOOL, reporter=reporter, auto_download=False)
-            taxonomy = Taxonomy.open_installed()
-            try:
-                refhits_filter = HoldoutFilter(refhits_holdout, taxrel.RelationContext.build(taxonomy, refhits_taxon), taxonomy)
-            except HoldoutError as exc:
-                taxonomy.close()
-                parser.error(str(exc))
+            refhits_taxonomy = Taxonomy.open_installed()
+            refhits_relations = taxrel.RelationContext.build(refhits_taxonomy, refhits_taxon)
+            if args.tax_id is not None and not refhits_relations.sample.resolved:
+                refhits_taxonomy.close()
+                parser.error(f"--tax-id {args.tax_id}: {refhits_relations.sample.reason}")
+            if refhits_holdout.active:
+                try:
+                    refhits_filter = HoldoutFilter(refhits_holdout, refhits_relations, refhits_taxonomy)
+                except HoldoutError as exc:
+                    refhits_taxonomy.close()
+                    parser.error(str(exc))
         reporter.complete_initialization()
         name = "Characterized references (DIAMOND: " + ", ".join(source.title for source in REFHITS_SOURCES) + ")"
         log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
@@ -6580,9 +6591,11 @@ def _main(argv: list[str] | None = None) -> int:
             benchmark=args.benchmark,
             identities=identities,
             holdout=refhits_filter,
+            relations=refhits_relations,
         )
+        if refhits_taxonomy is not None:
+            refhits_taxonomy.close()
         if refhits_filter is not None:
-            refhits_filter.taxonomy.close()
             held = record["holdout"]["tally"]
             reporter.progress(
                 f"Hold-out {refhits_holdout.mode}: {held['hits_removed']} of {held['hits_read']} hit(s) left out ({held['hits_removed_by_reason']}); the tables in raw/ are whole.",

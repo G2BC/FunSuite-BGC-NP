@@ -923,7 +923,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const gene = models.match(/GENE_ANNOTATION_EXPORT_FIELDS = \(([^)]*)\)/);
     assert.ok(gene, 'models.py must define GENE_ANNOTATION_EXPORT_FIELDS');
     const names = [...gene[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
+    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_level_independent', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
     for (const name of names) {
       assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document ${name}`);
     }
@@ -937,7 +937,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // the consolidation's 17 + the captain's five, then the annotation's, and only when the report carries summaries
     // (the core extent's six columns, T443 b, come between: the captain's five, then the core's, then T503's one `mibig_known_cluster`, then the annotation's)
     assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+with_core = any\(b\.core is not None for b in report\.bgcs\)\n\s+if with_core:\n\s+headers\.extend\(CORE_EXPORT_FIELDS\)\n\s+with_tier = any\(b\.tier_basis is not None for b in report\.bgcs\)\n\s+if with_tier:\n\s+headers\.extend\(TIER_EXPORT_FIELDS\)\n\s+with_known = any\(hit_known_cluster\(b\.mibig_top_hit\) for b in report\.bgcs\)\n\s+if with_known:\n\s+headers\.append\(KNOWN_CLUSTER_EXPORT_FIELD\)\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
-    for (const name of ['annotation_role_<role>', 'annotation_level_<level>', 'annotation_integrity_fraction', 'annotation_unknown_fraction', 'annotation_tailoring_profile', 'annotation_tf_families', 'annotation_tc_families', 'annotation_method']) {
+    for (const name of ['annotation_role_<role>', 'annotation_level_<level>', 'annotation_level_independent_<level>', 'annotation_integrity_fraction', 'annotation_unknown_fraction', 'annotation_tailoring_profile', 'annotation_tf_families', 'annotation_tc_families', 'annotation_method']) {
       assert.ok(section.includes(`\`${name}\``), `data dictionary 8.K must name the BGC column ${name}`);
     }
   });

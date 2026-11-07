@@ -771,6 +771,17 @@ def summarize(
 #: The table `funsuite refhits` writes: one line per hit, the query first.
 STANDALONE_TABLE = "refhits.tsv"
 STANDALONE_RECORD = "refhits.json"
+#: The columns of the standalone table that are the taxon relation of a hit (the ``ref_hit`` qualifiers of :meth:`~funsuite_bgc_np.taxon_relation.RelationContext.qualifiers`, T437), appended after
+#: the others: the relation (``R0`` to ``R5`` or ``not_assessed``), its name and basis, ``non_independent``, and the reference's taxid, how it was resolved and its name.
+RELATION_COLUMNS: tuple[str, ...] = (
+    "taxon_relation",
+    "taxon_relation_name",
+    "taxon_relation_basis",
+    "non_independent",
+    "ref_taxid",
+    "ref_taxid_source",
+    "ref_taxon_name",
+)
 STANDALONE_COLUMNS: tuple[str, ...] = (
     "query",
     "locus_tags",
@@ -803,6 +814,8 @@ STANDALONE_COLUMNS: tuple[str, ...] = (
     "mibig_category",
     "mite_accession",
     "mite_reaction",
+    # T535 item 5: the taxon relation of the reference's organism to the genome (a sample's taxon, or --tax-id of a FASTA); empty cells where no genome taxon is known (not recorded)
+    *RELATION_COLUMNS,
 )
 
 
@@ -846,6 +859,32 @@ def _cell(value: Any) -> str:
     return str(value).replace("\t", " ").replace("\n", " ")
 
 
+def _taxon_relation_record(relations: taxrel.RelationContext | None, rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, Any]:
+    """``taxon_relation`` of ``refhits.json`` (T535 item 5): the genome's taxon, the taxonomy, the synonym table and the rules (:meth:`~funsuite_bgc_np.taxon_relation.RelationContext.record`) and
+    the hits written by relation and by independence; or, with no genome taxon (a FASTA without ``--tax-id``), ``assessed`` false and why: the relation columns are then empty, not ``R5``."""
+    if relations is None:
+        return {
+            "assessed": False,
+            "reason": "the proteins come from a FASTA and no genome taxon was given (--tax-id): the relation columns of refhits.tsv are empty (not recorded)",
+            "method": taxrel.RELATION_METHOD,
+        }
+    by_relation: dict[str, int] = {}
+    non_independent = 0
+    for hits in rows.values():
+        for row in hits:
+            qualifiers = row["qualifiers"]
+            code = str(qualifiers.get("taxon_relation") or "not_recorded")
+            by_relation[code] = by_relation.get(code, 0) + 1
+            non_independent += 1 if qualifiers.get("non_independent") is True else 0
+    return {
+        "assessed": relations.sample.resolved,
+        **relations.record(),
+        "hits_by_relation": dict(sorted(by_relation.items())),
+        "hits_non_independent": non_independent,
+        "method": taxrel.RELATION_METHOD,
+    }
+
+
 def run_refhits(
     proteins: Sequence[tuple[str, str]],
     out_dir: Path,
@@ -855,12 +894,15 @@ def run_refhits(
     identities: Mapping[str, tuple[Sequence[str], Sequence[str]]] | None = None,
     search: refdb.ReferenceSearch | None = None,
     holdout: holdout_mod.HoldoutFilter | None = None,
+    relations: taxrel.RelationContext | None = None,
 ) -> dict[str, Any]:
     """``funsuite refhits``: search ``proteins`` against the four databases (``benchmark``: their benchmark copies) and
     write :data:`STANDALONE_TABLE`, :data:`STANDALONE_RECORD` and DIAMOND's tables (``raw/``, whole) in ``out_dir``. The
     rows and level hints are the annotator's. ``identities`` maps a query (a sequence key) to its locus tags and BGC
     ids, for a sample's BGC proteins. ``holdout`` (T441 part (a), ``--holdout`` / ``--exclude-reference-taxon``) leaves out of the table the hits a hold-out mode removes, as the annotator
-    does, and the record says what it removed; ``None`` is production. Returns the record."""
+    does, and the record says what it removed; ``None`` is production. ``relations`` (T535 item 5) gives every hit the taxon relation of its reference to the genome the proteins come from
+    (a sample's taxon, or ``--tax-id`` of a FASTA: :class:`~funsuite_bgc_np.taxon_relation.RelationContext`), written in the table's relation columns and in the record's
+    ``taxon_relation``; ``None`` (a FASTA with no genome taxon) writes none, and the record says so. A hold-out's own relations are the same object. Returns the record."""
     out_dir.mkdir(parents=True, exist_ok=True)
     raw = out_dir / "raw"
     if raw.exists():
@@ -870,7 +912,9 @@ def run_refhits(
     version = search.version(limit)
     started = time.monotonic()
     tally = holdout_mod.HoldoutTally() if holdout is not None else None
-    rows, hits, commands = search_rows(search, list(proteins), raw, threads, limit, version, holdout.relations if holdout is not None else None, holdout, tally)
+    if relations is None and holdout is not None:
+        relations = holdout.relations
+    rows, hits, commands = search_rows(search, list(proteins), raw, threads, limit, version, relations, holdout, tally)
     seconds = round(time.monotonic() - started, 3)
     if tally is not None:
         hits -= tally.hits_removed  # `hits` is the hits that stay (the table's lines); DIAMOND's own count is `holdout.tally.hits_read`
@@ -902,6 +946,7 @@ def run_refhits(
                 "experimental_activity": qualifiers.get("experimental_activity"),
                 "ec_transferable": qualifiers.get("ec_transferable"),
                 **{key: qualifiers.get(key) for key in STANDALONE_COLUMNS if key in refdb.METADATA_KEYS},
+                **{key: qualifiers.get(key) for key in RELATION_COLUMNS},
             }
             lines.append("\t".join(_cell(values[column]) for column in STANDALONE_COLUMNS))
     (out_dir / STANDALONE_TABLE).write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -924,6 +969,7 @@ def run_refhits(
         "level_hints": dict(sorted(levels.items())),
         "wall_time_s": seconds,
         "table": STANDALONE_TABLE,
+        "taxon_relation": _taxon_relation_record(relations, rows),
         **({"holdout": holdout.record(tally)} if holdout is not None else {}),
     }
     (out_dir / STANDALONE_RECORD).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")

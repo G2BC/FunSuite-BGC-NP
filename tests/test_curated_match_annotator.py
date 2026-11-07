@@ -10,6 +10,7 @@ older report holds (nothing).
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +60,7 @@ class _Genome:
 
 class _FakeRelationContext:
     sample = _Genome()
+    provenance = {"snapshot_date": "2000-01-01"}
 
     def record(self) -> dict[str, Any]:
         return {"genome_taxon": {"taxid": 1000}}
@@ -320,3 +322,78 @@ def _report_summary_dict() -> dict[str, Any]:
         "curated_match": summary.model_dump(),
         "method": "funsuite-heuristic:annotation-reconcile",
     }
+
+
+# --------------------------------------------------------------------------- T535 item 2: the MIBiG entry a KnownClusterBlast hit names gets its taxon relation
+
+
+def _kcb_row_fields(accession: str) -> dict[str, Any]:
+    """The BGC row ``context_ingest`` writes for a KnownClusterBlast hit (``mibig_hit``), as the consolidated report's hit becomes it."""
+    return {
+        "tool": "antismash",
+        "tool_version": "8.0.4",
+        "method": "upstream:antismash@8.0.4",
+        "db_name": "MIBiG",
+        "db_version": kit.RELEASE_MIBIG,
+        "feature_type": "mibig_hit",
+        "feature_id": f"MIBiG:{accession.partition('.')[0]}",
+        "feature_label": "testoxin",
+        "score": 100.0,
+        "score_kind": "kcb_similarity_percent",
+        "evidence_class": "imported_tool_output",
+        "level_hint": "E4",
+        "qualifiers": {"accession": accession, "label_eligible": True, "similarity_one_to_one": 100, "ref_genes_total": 3, "ref_genes_matched": 3, "top_hit": True},
+    }
+
+
+class StandInKcbIngest(StandInContextIngest):
+    """``context_ingest`` with one KnownClusterBlast row on the first BGC (to the entry of the synthetic catalog) and one to an entry the catalog does not hold."""
+
+    def annotate_bgcs(self, bgcs, workdir, context):
+        return {bgc.bgc_id: ([_kcb_row_fields("BGC9000001.1"), _kcb_row_fields("BGC9000099.2")] if bgc.bgc_id == BGC_1 else []) for bgc in bgcs}
+
+
+class TestTheKnownClusterBlastRowsGetTheirEntrysTaxon:
+    def _providers(self, registry) -> list[Annotator]:
+        providers = _provide(registry)
+        registry["context_ingest"] = StandInKcbIngest
+        return [StandInKcbIngest(), *providers[1:]]
+
+    def test_the_rows_the_table_and_the_analogue_carry_the_relation_and_the_summary_counts_it(self, sample: Path, registry, fake_world) -> None:
+        report = _run(sample, self._providers(registry))
+        table = sample / "bgc_annotate" / "evidence" / "context_ingest.bgc.tsv"
+        with table.open(encoding="utf-8") as handle:
+            rows = {r["feature_id"]: r for r in csv.DictReader(handle, delimiter="\t")}
+        known = json.loads(rows["MIBiG:BGC9000001"]["qualifiers"])
+        # the synthetic catalog's entry is of taxid 1000, which the fake taxonomy calls R2 (the genome's species): non-independent, conspecific, not the genome's own taxid
+        assert (known["taxon_relation"], known["non_independent"], known["self_match"], known["conspecific_match"], known["entry_taxid"]) == ("R2", True, False, True, 1000)
+        assert known["taxon_relation_method"] == "funsuite-heuristic:taxon-relation" and known["taxonomy_snapshot"] == "2000-01-01" and known["entry_taxid_source"] == "curated_mibig_entry"
+        unknown = json.loads(rows["MIBiG:BGC9000099"]["qualifiers"])
+        assert (unknown["taxon_relation"], unknown["taxon_relation_basis"], unknown["non_independent"], unknown["self_match"]) == ("not_assessed", "entry_not_in_curated_table", None, None)
+        summary = report.metadata["annotator_summaries"]["context_ingest"]["mibig_hit_taxon_relation"]
+        assert summary["stamped"] is True and summary["rows"] == 2 and summary["rows_by_relation"] == {"R2": 1, "not_assessed": 1}
+        assert summary["rows_non_independent"] == 1 and summary["rows_conspecific_match"] == 1 and summary["entries_not_in_curated_table"] == ["BGC9000099"]
+        # reconciliation chose the analogue from the same rows: KnownClusterBlast's hit carries the relation (the entry of the catalog is eligible; the other row is not)
+        first = next(bgc for bgc in report.bgcs if bgc.bgc_id == BGC_1)
+        hits = [first.mibig_analogue.analogue, *first.mibig_analogue.alternatives]
+        (kcb_hit,) = [hit for hit in hits if hit.source == "knownclusterblast" and hit.accession == "BGC9000001.1"]
+        assert (kcb_hit.taxon_relation, kcb_hit.non_independent) == ("R2", True)
+
+    def test_without_curated_match_the_rows_are_left_as_they_were_and_the_summary_says_why(self, sample: Path, registry, fake_world) -> None:
+        registry["context_ingest"] = StandInKcbIngest
+        report = _run(sample, [StandInKcbIngest()])
+        with (sample / "bgc_annotate" / "evidence" / "context_ingest.bgc.tsv").open(encoding="utf-8") as handle:
+            qualifiers = [r["qualifiers"] for r in csv.DictReader(handle, delimiter="\t")]
+        assert qualifiers and not any("taxon_relation" in q for q in qualifiers)
+        summary = report.metadata["annotator_summaries"]["context_ingest"]["mibig_hit_taxon_relation"]
+        assert summary["stamped"] is False and "curated_match did not finish" in summary["reason"]
+
+    def test_a_cached_run_is_stamped_again_and_the_cache_holds_what_the_annotator_wrote(self, sample: Path, registry, fake_world) -> None:
+        _run(sample, self._providers(registry))
+        report = _run(sample, self._providers(registry))  # the second run is served from the caches of the annotators that cache
+        with (sample / "bgc_annotate" / "evidence" / "context_ingest.bgc.tsv").open(encoding="utf-8") as handle:
+            assert sum("taxon_relation" in r["qualifiers"] for r in csv.DictReader(handle, delimiter="\t")) == 2
+        assert report.metadata["annotator_summaries"]["context_ingest"]["mibig_hit_taxon_relation"]["rows"] == 2
+        chunks = sorted((sample / "bgc_annotate" / "cache" / "context_ingest").rglob("*.json"))
+        assert chunks and not any("taxon_relation" in path.read_text(encoding="utf-8") for path in chunks)  # never in a cache
+

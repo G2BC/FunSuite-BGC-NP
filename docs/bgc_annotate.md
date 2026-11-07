@@ -138,7 +138,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
      `fungi_bgc_annotated.tsv` (the consolidation's BGC table with each BGC's counts, fractions, tailoring profile, TF
      and TC families after its columns), `fungi_bgc_annotated.gff3` (the consolidation's GFF3 with each gene's
-     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_integrity`, `fs_method` and `Note` on its
+     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_level_independent` (T535), `fs_integrity`, `fs_method` and `Note` on its
      `CDS` line), `fungi_bgc_annotated_genes.tsv` (the gene table) and `clusters/<consolidated_id>.gbk` (one GenBank
      per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers, a
      `/product` and a `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The product is the input's own when
@@ -2145,7 +2145,7 @@ outputs consolidation recorded.
    | `captain_proximity` (**BGC**) | E5 (P5: context, never a role) | `mobilome.nearest_captain` | one per BGC with a captain within the report's `captain_max_distance_bp`: `feature_id` `captain:<gene>`, every field of the record as consolidation wrote it (distance, side, the captain's and the first gene's strands, `strand_relation`), the threshold in force, `boundary_method` `not_computed`. Read, never recomputed; `tool` `funsuite` (the method is `funsuite-heuristic:captain-proximity`) |
    | `starship_cargo_bgc` (**BGC**) | E5 (a position) | the same, with each BGC's envelope (`max_start`, `max_end`) and `whole_sequence` | **T685.** On a Step 0 input, one per consolidated BGC that shares a base with the element: `feature_id` `cargo:<element id>`, `method` `funsuite-heuristic:starship-cargo-bgc`, `containment` `contained` or `partial` with `overlap_fraction`, the distances, the place against every captain, `whole_sequence`. Never a detection |
    | `gcf_membership` (**BGC**) | E4 | the BGC's `tool_predictions[].metadata.gcf_id` and `metadata.bigscape` | one per BiG-SCAPE family a record of the BGC was put in (`feature_id` the family, `FAM_00001`): the records in it (`<tool>_<scaffold>_<id>`, as staged), the other consolidated BGCs with a record in the family, whether it is the BGC's `gcf_id`, the run's below-cutoff edges that touch the records, and the run's label, cutoff, classify mode and `mix` |
-   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` and each tool prediction's `metadata.mibig_hits[0]` | one per BGC for each accession it was ranked first for (T479, comparison row C16; until then only the top hit): `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes) and, written by the consolidation beside antiSMASH's unchanged score, the coverage metrics, the one-to-one similarity and `label_eligible` / `label_reason` / `label_failed` / `label_flags` / `known_cluster` (§13.9; data dictionary §5, read, never recomputed), `top_hit` (whether this is the BGC's `mibig_top_hit`), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first (`tool_predictions_ranked_first`: an antiSMASH prediction records its first hit since T479). A hit that pairs no gene of the BGC (the prediction spans another part of a split BGC) is no row. Names only, never a structure (D4) |
+   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` and each tool prediction's `metadata.mibig_hits[0]` | one per BGC for each accession it was ranked first for (T479, comparison row C16; until then only the top hit): `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes) and, written by the consolidation beside antiSMASH's unchanged score, the coverage metrics, the one-to-one similarity and `label_eligible` / `label_reason` / `label_failed` / `label_flags` / `known_cluster` (§13.9; data dictionary §5, read, never recomputed), `top_hit` (whether this is the BGC's `mibig_top_hit`), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first (`tool_predictions_ranked_first`: an antiSMASH prediction records its first hit since T479). A hit that pairs no gene of the BGC (the prediction spans another part of a split BGC) is no row. Since T535 the runner also stamps, in place and never in the cache, the taxon relation of the entry the hit names (`entry_taxid`, `taxon_relation`, `non_independent`, `self_match`, `conspecific_match`; §17 item 15) when `curated_match` ran. Names only, never a structure (D4) |
    | `funbgcs_similar_bgc` (**BGC**) | E4 | `funbgcs_similar_bgc` | one per BGC with FunBGCeX's "Similar BGC": `feature_id` `FunBGCs:<accession>`, the metabolite, the similarity score (`funbgcex_similarity_score`), `db` FunBGCs `funbgcex-<version>` (pinned: the database FunBGCeX's package ships). Names only |
 
    **With Step 0 (T614)** CoreFinder reads each whole sequence (`docs/bgc_mining.md` §2.3), so its labels reach every gene of it: the genes of the
@@ -3291,8 +3291,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    no run of another annotator is read, so every Snakemake run, CLI run and web job has it (`annotators_for_bgc_mining`);
    `refhits` is pre-flighted before BGC Mining in a web job. The standalone `funsuite refhits` (Snakemake adapter
    `refhits`, `timeouts.refhits`) searches a sample's BGC proteins, writing `<sample>/refhits/` (`refhits.tsv`: one line
-   per hit with the query, its locus tags and BGCs, the reference's metadata and the level hint; `refhits.json`; DIAMOND's
-   tables in `raw/`), or the proteins of `--fasta` into `--output`, `--benchmark` on the benchmark databases.
+   per hit with the query, its locus tags and BGCs, the reference's metadata, the level hint and, since T535, the taxon relation of the
+   reference to the genome (item 15); `refhits.json`; DIAMOND's tables in `raw/`), or the proteins of `--fasta` into `--output`, `--benchmark`
+   on the benchmark databases.
 8. **The legacy MIBiG search** (card step 5). Consolidation's MIBiG search (`mibig_blast`) also runs DIAMOND against
    MIBiG proteins, but it is antiSMASH's KnownClusterBlast scoring of a whole BGC against antiSMASH's MIBiG data: it ranks
    MIBiG clusters (`mibig_top_hit`, read by Chemical Classification, Chemical Structure's analog hit and
@@ -3664,7 +3665,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     ("not assessed", never read as equal to `level`) for a gene with a hit that can inform a level whose relation is not assessed, for a run without a reference search
     and for a report written before T437; the run's summary says why none could be assessed. The first number is unchanged: **no level, role, class or flag moves**. The
     annotator's summary counts the E1 candidates the same way (`taxon_relation.e1_candidate_genes_with_independent_donor` and `..._only_non_independent_donors`).
-    The standalone `funsuite refhits` on a FASTA has no genome and writes no relation.
+    The standalone `funsuite refhits` gives its hits the relation too since T535 (below): a sample's own taxon, or `--tax-id` for a FASTA.
 
     **Measured** (2026-10-29, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes, genome taxid 330879 from its report; base main `6d5bba36` and branch on copies of
     the same tree, every other annotator from its cache and DIAMOND not run: the three cached chunks were re-read from their kept tables, 71 s for the whole step).
@@ -3680,9 +3681,41 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     classes, flags, conflicts byte for byte). The 392 BGC-level MIBiG 5.0rc1 rows: 23 non-independent (BGC0003307, Af293's gliotoxin cluster, is R0 on BGC_044; BGC0003354
     of *A. fumigatus* A1163 is R2), 369 of another species; the analogues are unchanged.
 
-    **Not done** (card T535): the per-hit `self_match` / `conspecific_match` of KnownClusterBlast's MIBiG 4.0 hits (T444), `--exclude-reference-taxon <taxid>` for
-    benchmarks, `fs_level_independent` in the GFF3 and GenBank exports, and the web's dashboard counts of both numbers (the gene table and the evidence drawer show
-    the lower level in words).
+    **The follow-ups of T437 (card T535, 2026-11-07).** Item 1 of the card, `--exclude-reference-taxon`, is item 17 below (T441 part (a)). The other four:
+    - **The MIBiG entry a KnownClusterBlast hit names has its relation** (`bgc_annotate/kcb_entry_taxon.py`; item 2 of the card, the audit's `self_match` / `conspecific_match`). T437 gave
+      the relation to `reference_homology`'s hits and left `MibigAnalogueHit.taxon_relation` / `non_independent` `null` for the KnownClusterBlast source, so the gliotoxin cluster BGC0003307 of
+      Af293, named by antiSMASH, looked like any other reference. KnownClusterBlast's data records no organism, so the entry's NCBI taxid is the curated MIBiG table's
+      (`mibig_entries.jsonl` of `funsuite setup --tools curated_bgc`: the entry's `taxonomy.ncbiTaxId`, followed to its current taxid), related to the genome's taxon by the same function as
+      every other source (`taxon_relation.relate`, pinned NCBI taxonomy). Each `mibig_hit` row gains `entry_taxid`, `entry_organism`, `entry_taxid_source` (`curated_mibig_entry`), `taxon_relation`
+      (`R0` to `R5` or `not_assessed`: a KnownClusterBlast hit has no per-hit identity, so a hit to the genome's own strain is `R1`, never `R0`), `taxon_relation_name`, `taxon_relation_basis`,
+      `non_independent` (`R0` to `R2`; `null` when not assessed), **`self_match`** (the entry carries the genome's own NCBI taxid) and **`conspecific_match`** (the entry is of the genome's
+      species: `R0` to `R2`; every `self_match` is one) and `taxon_relation_method` / `taxonomy_snapshot`; the two flags are `null`, never `false`, when the relation was not assessed (no genome
+      taxon, an entry that records no taxid, an entry the curated table does not hold: basis `genome_taxon_not_recorded`, `entry_records_no_taxid`, `entry_not_in_curated_table`). The audit's other
+      half of `self_match`, "the same assembly or BioSample", is not computed: no entry records the assembly it was curated on. The reconciliation's analogue reads the qualifiers from the row,
+      so `MibigAnalogue.analogue.taxon_relation` and `non_independent` are filled for this source too, and the web's analogue words (`sameStrainOrSpecies`) follow. **Where it is made:** by the runner,
+      in place, once every annotator is done (`runner._stamp_kcb_entry_taxa`, the pattern of T493's KO evidence and T605's syntenic orthologues), with the curated table and the genome's taxon that
+      `curated_match` already opened; `context_ingest` reads the consolidated report alone, needs no taxonomy and its cache is untouched (**no reading key or cache key moves**, no search or
+      tool is run, and the rows of the cache stay what the annotator wrote). A run without `curated_match` leaves the rows as they were ("not recorded", read as not assessed) and
+      `metadata.annotator_summaries.context_ingest.mibig_hit_taxon_relation` says so with the reason; a run that stamped them records `rows`, `rows_by_relation`, `rows_non_independent`,
+      `rows_self_match`, `rows_conspecific_match` and the entries the table does not hold. The relation changes no level, role, class, EC or name (no module reads it for a gene), and the
+      `known_cluster` status is unchanged: a hit to the genome's own cluster still counts, flagged. BGC Mining's consolidated report and its MIBiG search are not changed. The hold-out of
+      item 17 still does not touch these hits (`not_held_out`); that the rows now carry the relation is what a later card needs to leave them out.
+    - **`fs_level_independent` and `annotation_level_independent_E1..E5` in the exports** (item 3 of the card; data dictionary §8.K): the GFF3 `CDS` line and the cluster GenBank of a gene
+      carry `fs_level_independent` beside `fs_level` (`GeneAnnotation.level_independent`), written only for a gene that has one ("not assessed" and a report written before T437 write
+      nothing, never a copy of `fs_level`), and the BGC table has the five count columns right after `annotation_level_E5` (`BgcAnnotationSummary.level_counts_independent`; empty cells when any
+      gene of the BGC is not assessed). The gene table (`fungi_bgc_annotated_genes.tsv`) and the final output's summaries are unchanged (card T731).
+    - **The web shows both numbers** (item 4; `utils/annotationRecord.ts` `donorIndependence` / `bgcAnnotation().levelsWithoutDonors`, `components/annotation/DonorIndependence.tsx`): the dashboard's
+      BGC Annotate card and the BGC Annotate page print one line, "E1: 77 · 33 without same-strain or same-species donors" (+ "· 1 not assessed" where the relation of a gene's
+      references could not all be assessed), from `metadata.reconciliation.donor_independence`; "E1 ... without same-strain or same-species donors: not assessed" when the run could assess no
+      gene (the reason the report records is the tooltip) and "...: not recorded" for a report written before T437. The page's table lists a cluster's levels without those donors under its own
+      (from `level_counts_independent`; nothing for a cluster whose summary records none). The definition of the second number is the line's tooltip, never a sentence of the page (board decision 73).
+      The line counts every annotated gene of the run (a Step 0 input's genes outside the clusters included).
+    - **`funsuite refhits` gives its hits the relation** (item 5; `--tax-id`, the help of the command): a sample's table, and a FASTA's with `--tax-id <taxid>`, end with the columns
+      `taxon_relation`, `taxon_relation_name`, `taxon_relation_basis`, `non_independent`, `ref_taxid`, `ref_taxid_source` and `ref_taxon_name` (the `ref_hit` qualifiers of data dictionary §8.J3), and
+      `refhits.json` holds `taxon_relation` (the genome's taxon and how it was resolved, the taxonomy, the synonym table and the rules, the hits by relation and the non-independent ones). The
+      command needs `funsuite setup --tools taxdump` only when a genome taxon is known (a sample records its `tax_id` or organism; a FASTA is given `--tax-id`); a taxid the pinned taxonomy
+      does not know is refused (exit 2), never run as `not_assessed`; a FASTA with no `--tax-id` has no genome, its relation columns are empty ("not recorded") and the record says why. The
+      header always holds the seven columns, so a table without a genome differs from the earlier one by empty trailing cells. The Snakemake adapter passes `config["tax_id"]` for a FASTA.
 
 16. **BGC-level similarity to the entries of FunBGCs, from the same rows and the curated FunBGCs table (T598, the curated retrieval pack of 2026-10-30, board decision 68;
     `bgc_annotate/funbgcs_entry_similarity.py`; vocabulary 1.20.0).** FunBGCs reached a BGC only through FunBGCeX's "Similar BGC" (`funbgcs_similar_bgc`, §13 item 9), which

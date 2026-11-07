@@ -13372,6 +13372,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'virulence', 'starship_cargo',
     // T695: the resistance track's three records (a gene's block, a cluster's block, the run's record) are read by the helper alone
     'self_resistance', 'resistance_candidates', 'resistance',
+    // T535: the run's record of the genes that rest on references of the genome's own strain or species (`metadata.reconciliation.donor_independence`) is read by `donorIndependence` alone
+    'donor_independence',
   ];
   const files = () =>
     Object.fromEntries(
@@ -15660,8 +15662,10 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
       'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'AllGenesSection.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'OutsideGenesSection.tsx', 'RowsStateNote.tsx',
-      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx',
+      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx', 'DonorIndependence.tsx',
     ]);
+    // DonorIndependence.tsx (T535) draws the run's two numbers (the E1 genes and those that stay E1 without the same-strain and same-species donors), "not assessed" with the recorded reason as
+    // its tooltip, or "not recorded" for a report written before T437 (the card asks for the word); and, in the step page's table, nothing for a cluster whose summary records no counts
     // VirulenceAxis.tsx (T687) draws nothing for a gene or a cluster whose summary carries no block (`geneVirulence` is `not_recorded`, `StarshipCargoView` is `not_recorded`: a report written
     // before T686), nothing in a cell for a gene whose block records no claim, and nothing for a run that records no virulence axis (`virulenceRun` is `not_in_dataset`)
     // ResistanceCandidates.tsx (T695) draws nothing for a cluster that is not annotated or has no candidate (an assessed cluster with none, a test that is not assessable and a summary that
@@ -18412,5 +18416,76 @@ describe('The resistance track is data first, told apart from antifungal suscept
       if (rel === HELPER || rel === 'types/bgc.ts') continue;
       assert.ok(!/\.(?:self_resistance|resistance_candidates)\b/.test(code), `${rel} reads a record of the track: ask ${HELPER}`);
     }
+  });
+});
+
+describe('The run\'s two numbers for the genes that rest on references of the genome\'s own strain or species are drawn as data (T535 item 4, T437, board decisions 56 and 73)', () => {
+  // The helper reads `metadata.reconciliation.donor_independence` and `level_counts_independent` (the T281 scan above lists both names); a component only draws the views. The line is data: the
+  // definition of the second number and the reason a run could not assess it are a tooltip (and the same words for a screen reader), never a sentence of the page.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const COMPONENT = 'components/annotation/DonorIndependence.tsx';
+  const TABLE = 'components/annotation/BgcAnnotateTable.tsx';
+  const PAGE = 'pages/BgcAnnotatePage.tsx';
+  const CARD = 'components/dashboard/BgcAnnotateCard.tsx';
+  const HELPER = 'utils/annotationRecord.ts';
+  const sources = () => Object.fromEntries([COMPONENT, TABLE, PAGE, CARD, HELPER].map((rel) => [rel, read(rel)]));
+
+  function findings(files) {
+    const found = [];
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(files[rel] ?? '')) found.push(`${rel}: ${what}`);
+    };
+    // (a comment may name the record: only the code is judged)
+    const code = (rel) => (files[rel] ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    // the line: words from the helper, the explanation as a tooltip with the same words for assistive technology, a dual-theme text colour, no record of its own
+    must(COMPONENT, /const line = donorIndependenceLine\(view\);\s*if \(line === null\) return null;/, 'the line is the helper\'s view, and nothing is drawn when it has none');
+    must(COMPONENT, /<span title=\{line\.title\} aria-describedby=\{descriptionId\} className="[^"]*text-slate-800 dark:text-slate-200[^"]*">\s*\{line\.words\}\s*<\/span>/, 'the words are the visible text, the explanation their tooltip, in both themes');
+    must(COMPONENT, /<span id=\{descriptionId\} className="sr-only">\s*\{line\.title\}\s*<\/span>/, 'a screen reader gets the same explanation through aria-describedby');
+    must(COMPONENT, /data-testid=\{testId\} data-state=\{view\.state\}/, 'the line says its state to the tests');
+    must(COMPONENT, /const levels = summary\.levelsWithoutDonors\?\.filter\(\(level\) => level\.count > 0\) \?\? \[\];\s*if \(levels\.length === 0\) return null;/, 'a cluster whose summary records no counts draws nothing');
+    must(COMPONENT, /<EvidenceLevelBadge level=\{level\.key\} \/>/, 'a level is the badge of every other list of levels');
+    mustNot(COMPONENT, /\.annotation\b|level_counts_independent|donor_independence|metadata|dangerouslySetInnerHTML|<a\s|opacity-\d|animate-pulse|\btext-white\b/, 'reads a record, injects markup, links, dims or uses white text');
+    mustNot(COMPONENT, /text-slate-[45]00(?!\s)/, 'a bare low-contrast text colour');
+    // the wiring: the helper's reader on the dataset's metadata, once per page, before the early returns
+    must(PAGE, /const donors = useMemo\(\(\) => donorIndependence\(report\.metadata\), \[report\.metadata\]\);/, 'the page reads the run\'s record through the helper');
+    must(PAGE, /<DonorIndependenceLine view=\{donors\} testId="bgc-annotate-donors" \/>/, 'the page draws the line');
+    must(CARD, /const donors = useMemo\(\(\) => donorIndependence\(report\.metadata\), \[report\.metadata\]\);/, 'the card reads the run\'s record through the helper');
+    must(CARD, /<DonorIndependenceLine view=\{donors\} testId="dashboard-annotate-donors" \/>/, 'the card draws the line');
+    must(TABLE, /<\/ul>\s*\)\}\s*\{\/\* T535:[^\n]*\*\/\}\s*<LevelsWithoutDonors summary=\{row\.summary\} \/>\s*<\/td>/, 'the table puts a cluster\'s levels without the donors under its own levels');
+    // the helper: the views the components draw
+    must(HELPER, /export function donorIndependence\(metadata\?: unknown\): DonorIndependenceView \{/, 'the run\'s reader');
+    must(HELPER, /levelsWithoutDonors: CountView<EvidenceLevel>\[\] \| null;/, 'a cluster\'s counts are a view that may be null');
+    for (const rel of [PAGE, CARD, TABLE]) mustNot(rel, /donor_independence|level_counts_independent|without same-strain|same-species donors/, 'spells the record or the words of the line itself');
+    return found;
+  }
+
+  it('draws the line from the helper\'s view, with the explanation as its tooltip, in both themes, and the wiring in place', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('runs the scan over mutated sources (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(COMPONENT, ' aria-describedby={descriptionId}', '', 'the explanation their tooltip');
+    caught(COMPONENT, 'className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]"', 'className="text-xs text-slate-800 [overflow-wrap:anywhere]"', 'both themes');
+    caught(COMPONENT, '<span id={descriptionId} className="sr-only">', '<span id={descriptionId}>', 'screen reader gets the same explanation');
+    caught(COMPONENT, 'if (levels.length === 0) return null;', '', 'records no counts draws nothing');
+    caught(COMPONENT, 'if (line === null) return null;', '', 'nothing is drawn when it has none');
+    caught(COMPONENT, 'data-state={view.state}', '', 'says its state');
+    caught(COMPONENT, '<EvidenceLevelBadge level={level.key} />', '<b>{level.key}</b>', 'badge of every other list');
+    caught(COMPONENT, 'export const DonorIndependenceLine', 'const strong = (m) => m.annotation;\nexport const DonorIndependenceLine', 'reads a record');
+    caught(PAGE, '<DonorIndependenceLine view={donors} testId="bgc-annotate-donors" />', '', 'the page draws the line');
+    caught(PAGE, 'donorIndependence(report.metadata)', 'report.metadata', 'reads the run\'s record through the helper');
+    caught(CARD, '<DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />', '', 'the card draws the line');
+    caught(CARD, '    <DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />', "    <p>E1 without same-strain or same-species donors</p>\n    <DonorIndependenceLine view={donors} testId=\"dashboard-annotate-donors\" />", 'spells the record or the words');
+    caught(TABLE, '<LevelsWithoutDonors summary={row.summary} />', '', 'under its own levels');
+    caught(HELPER, 'levelsWithoutDonors: CountView<EvidenceLevel>[] | null;', 'levelsWithoutDonors: CountView<EvidenceLevel>[];', 'may be null');
   });
 });

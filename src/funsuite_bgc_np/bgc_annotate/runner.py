@@ -112,6 +112,8 @@ from . import ko_evidence as ko_ev
 from .export import EXPORTS_DIR_NAME, write_annotation_exports
 from .funbgcs_entry_similarity import summary_derived as funbgcs_rows_derived
 from .funbgcs_entry_similarity import summary_floor_by_bgc as funbgcs_floor_by_bgc
+from .kcb_entry_taxon import SOURCE_ANNOTATOR as KCB_SOURCE_ANNOTATOR
+from .kcb_entry_taxon import not_stamped as kcb_taxon_not_stamped
 from .mibig_entry_similarity import below_floor_by_bgc
 from .syntenic_ortholog import stamp_rows as stamp_syntenic_rows
 from .syntenic_ortholog import syntenic_genes
@@ -1364,6 +1366,8 @@ def run_bgc_annotate(
     _stamp_ko_evidence(completed, runs, say)
     # T605: the ref_hit rows that are a pair of an S1 or S2 curated match get the syntenic_ortholog qualifier, after every annotator is done (the match is made from the rows of two of them).
     _stamp_syntenic_evidence(completed, scope, say)
+    # T535: the KnownClusterBlast rows of context_ingest get the taxon relation of the MIBiG entry they name, once curated_match (which holds the curated MIBiG table and the genome's taxon) is done
+    _stamp_kcb_entry_taxa(completed, summaries, say)
     for annotator, outcome in completed:
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
@@ -1498,6 +1502,38 @@ def _stamp_syntenic_evidence(completed: Sequence[tuple[Annotator, _Outcome]], sc
         return
     if pairs:
         say(f"syntenic_ortholog: {pairs} pair(s) of S1 and S2 curated matches, {stamped} ref_hit row(s) stamped")
+
+
+def _stamp_kcb_entry_taxa(completed: Sequence[tuple[Annotator, _Outcome]], summaries: dict[str, Any], say: Callable[[str], None]) -> None:
+    """Write the taxon relation of the MIBiG entry on the KnownClusterBlast rows (``mibig_hit``) of ``context_ingest`` (T535 item 2, :mod:`.kcb_entry_taxon`): in place, on the rows that are about
+    to be written, never in an annotator's cache. ``curated_match`` makes it (it holds the curated MIBiG table and the genome's taxon); a run without it leaves the rows as they were. Reconciliation
+    reads the qualifiers from the same rows when it chooses the BGC's analogue, so a stamp that fails leaves the analogue's relation "not recorded" and the step's summary says why.
+    ``context_ingest``'s summary records what was done (``mibig_hit_taxon_relation``)."""
+    by_name = {annotator.name: (annotator, outcome) for annotator, outcome in completed}
+    ingest = by_name.get(KCB_SOURCE_ANNOTATOR)
+    if ingest is None or ingest[1].bgc_rows is None:
+        return
+    curated = by_name.get(CURATED_MATCH_NAME)
+    stamp = getattr(curated[0], "stamp_kcb_hit_taxa", None) if curated is not None else None
+    if stamp is None:
+        record = kcb_taxon_not_stamped(
+            f"{CURATED_MATCH_NAME} did not finish in this step run: the taxon relation of a KnownClusterBlast hit's entry is made where the curated MIBiG table and the genome's taxon are "
+            "held, so it is not recorded"
+        )
+    else:
+        try:
+            tally = stamp(ingest[1].bgc_rows)
+        except Exception as exc:  # the stamp is an account of the rows, not the rows: never fail the step on it
+            say(f"taxon relation of the KnownClusterBlast hits not written: {type(exc).__name__}: {exc}")
+            record = kcb_taxon_not_stamped(f"{type(exc).__name__}: {exc}")
+        else:
+            record = tally.record()
+            if tally.rows:
+                say(
+                    f"KnownClusterBlast hits: {tally.rows} row(s) given the taxon relation of their MIBiG entry "
+                    f"({', '.join(f'{code} {n}' for code, n in sorted(tally.by_relation.items()))}; {tally.non_independent} non-independent)"
+                )
+    summaries[KCB_SOURCE_ANNOTATOR] = {**summaries.get(KCB_SOURCE_ANNOTATOR, {}), "mibig_hit_taxon_relation": record}
 
 
 def _export(
