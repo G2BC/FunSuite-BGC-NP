@@ -28,6 +28,13 @@ parts S4, while MIBiG keeps BGC0001067 and BGC0001037 apart. A FunBGCs entry the
 MIBiG entry covers whose name joins several compounds (T597's ``slash_separated`` and ``several_compounds`` rules), is a ``supercluster_reference``: the finer MIBiG entries decide, and the
 entry itself is judged on the contiguous sub-span of its genes the BGC matches, with a label of at most S3.
 
+**A supercluster is cut along its MIBiG entries (T750; the user's rule of 2026-11-07, board decision 84).** An entry the crosswalk puts over two or more active MIBiG entries is split:
+each ``part`` is the entry's genes that pair, through the BGC's own genes, with ONE of those MIBiG entries (:func:`split_supercluster`), judged as its own reference by the same rule
+(S1 under the own-strain rule when near-identical, else the thresholds) with NO cap, attached to that MIBiG entry's record, and its compounds are that MIBiG entry's (the joined name of
+the supercluster is no compound). What cannot be cut keeps the cap of S3 and says why in ``supercluster.split``: an entry whose name joins compounds no MIBiG entry covers
+(``not_split``), one none of whose MIBiG entries pairs a gene of the BGC (``not_split``) and the genes of an entry that none of its MIBiG entries pairs, when there are at least the
+reference floor's (``remainder``). The three-gene reference floor and the matched-backbone check stand for a part like for any entry.
+
 **One consolidated record per locus.** A MIBiG entry and the FunBGCs entry the crosswalk puts at the same locus (``same_locus`` or ``overlapping_locus``) are ONE record with both
 ``source_records``, never two votes: the databases share literature and f-BGM was trained on FunBGCs. Its label is the better of the DECIDING sources' labels and both labels are
 kept; the compound sets are merged by InChIKey (T597); a compound-name difference between the two is the flag ``compound_name_disagreement``.
@@ -40,7 +47,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -101,6 +108,14 @@ LOCUS_RELATIONS = (RELATION_SAME_LOCUS, RELATION_OVERLAPPING_LOCUS)
 #: The names of the two supercluster reasons.
 SUPERCLUSTER_CROSSWALK = "crosswalk_overlaps_several_mibig_entries"
 SUPERCLUSTER_NAME = "name_joins_several_compounds"
+#: ``supercluster.split.state`` (T750): a ``part`` (the genes of the entry that pair with one of its MIBiG entries: judged uncapped), a ``remainder`` (its genes that none of its MIBiG entries
+#: pairs: capped) or ``not_split`` (the entry could not be cut along MIBiG entries: capped, with the reason).
+SPLIT_PART = "part"
+SPLIT_REMAINDER = "remainder"
+SPLIT_NOT_SPLIT = "not_split"
+#: How a part's genes are known (``supercluster.split.basis``): the BGC's gene paired with the entry's gene is also paired with a gene of the MIBiG entry (the crosswalk's tables record how many
+#: genes two entries share and not which, so the pairs of the BGC, which are recorded, say which).
+SPLIT_BASIS = "entry_genes_paired_with_the_mibig_entry_through_the_bgc_genes"
 #: T597's name rules that say a name joins several compounds.
 JOINED_NAME_RULES = ("slash_separated", "several_compounds")
 NOT_ASSESSED = taxrel.NOT_ASSESSED
@@ -159,6 +174,7 @@ class MatchRule:
     missing_counts_as_tailoring: frozenset[str]
     supercluster_min_mibig_partners: int
     supercluster_max_label: str
+    supercluster_split: bool
     s4_listed_max: int
     min_reference_genes: int
     tau_min_pairs: int
@@ -230,6 +246,7 @@ class MatchRule:
             missing_counts_as_tailoring=frozenset(counted),
             supercluster_min_mibig_partners=whole("supercluster_min_mibig_partners", 2),
             supercluster_max_label=label("supercluster_max_label"),
+            supercluster_split=switch("supercluster_split"),
             s4_listed_max=whole("s4_listed_max"),
             min_reference_genes=int(reference_floor),
             tau_min_pairs=min_pairs(),
@@ -270,7 +287,14 @@ class MatchRule:
             "backbone_identity": self.backbone_identity,
             "min_reference_genes": self.min_reference_genes,
             "missing_counts_as_tailoring": sorted(self.missing_counts_as_tailoring),
-            "supercluster": {"min_mibig_partners": self.supercluster_min_mibig_partners, "max_label": self.supercluster_max_label},
+            "supercluster": {
+                "min_mibig_partners": self.supercluster_min_mibig_partners,
+                "max_label": self.supercluster_max_label,
+                # T750: the cut along the MIBiG entries; the cap applies to what is not cut
+                "split_along_mibig_entries": self.supercluster_split,
+                "split_basis": SPLIT_BASIS,
+                "split_keeps": ["reference_genes_below_minimum", "backbone_not_matched"],
+            },
             "s4_listed_max": self.s4_listed_max,
             "locus_evidence_and_quality": "recorded and shown, never change the label (board decision 68 D-C7)",
             "retired_entries": "never decide a label (board decision 68 D-C3)",
@@ -618,6 +642,8 @@ class EntryCandidate:
     unmatched: tuple[str, ...] = ()
     #: The entry's biosynthetic classes as the row records them (T510, ``entry_class``: MIBiG's ``biosynthesis.classes[].class``); ``()``: the row records none (a FunBGCs entry, or a row written before T510).
     entry_classes: tuple[str, ...] = ()
+    #: T750: a FunBGCs row's pairs in the shared synteny pair schema (T599: the BGC's gene and the entry's gene with its place), kept so that a part of a supercluster entry has an order of its own.
+    pair_records: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -722,6 +748,7 @@ def entry_candidates(rows: Iterable[Any]) -> list[EntryCandidate]:
                     rank=_integer(q.get("rank")),
                     row_taxid=_taxid(q.get("entry_taxid_genbank_current") if q.get("entry_taxid_genbank_current") is not None else q.get("entry_taxid_genbank")),
                     unmatched=tuple(str(g.get("reference")) for g in q.get("ref_genes_unmatched") or [] if isinstance(g, Mapping) and g.get("reference")),
+                    pair_records=tuple(p for p in q.get("pairs") or [] if isinstance(p, Mapping) and p.get("source_locus") and (p.get("target_id") or p.get("target_locus"))),
                 )
             )
     return [candidate for candidate in found if candidate.accession]
@@ -896,6 +923,88 @@ def supercluster_of(catalog: ReferenceCatalog, rule: MatchRule, fbgc_id: str) ->
     return None
 
 
+@dataclass(frozen=True)
+class SuperclusterPiece:
+    """One piece of a supercluster FunBGCs entry as one BGC meets it (T750): ``candidate`` is the entry's row restricted to the piece's pairs, ``split`` what
+    ``CuratedMatchSourceRecord.supercluster["split"]`` records (``state`` ``part``, ``remainder`` or ``not_split``, and why), ``foreign`` the entry's genes that the OTHER parts match
+    (they are not this piece's missing genes)."""
+
+    candidate: EntryCandidate
+    split: dict[str, Any]
+    foreign: frozenset[str] = frozenset()
+
+
+def _pair_key(pair: MatchedPair) -> tuple[str, str]:
+    return pair.query, pair.reference
+
+
+def restricted(candidate: EntryCandidate, pairs: Sequence[MatchedPair]) -> EntryCandidate:
+    """``candidate`` with only ``pairs`` (and the matching records of the shared pair schema)."""
+    keep = {_pair_key(pair) for pair in pairs}
+    records = tuple(r for r in candidate.pair_records if (str(r.get("source_locus")), str(r.get("target_id") or r.get("target_locus"))) in keep)
+    return replace(candidate, pairs=tuple(pairs), pair_records=records)
+
+
+def split_supercluster(candidate: EntryCandidate, supercluster: Mapping[str, Any], mibig: Mapping[str, EntryCandidate], rule: MatchRule) -> list[SuperclusterPiece]:
+    """The pieces a supercluster FunBGCs entry is judged as in one BGC (T750; the user's rule of 2026-11-07, board decision 84): **cut along the MIBiG entries the crosswalk puts inside it**.
+
+    A **part** is the entry's pairs whose gene of the BGC is also paired with a gene of ONE of those MIBiG entries (``mibig``: the BGC's judged MIBiG entries by accession), judged as its own
+    reference with no cap and attached to that MIBiG entry's record. The parts are a PARTITION of the entry's pairs: a gene that pairs with several of those MIBiG entries (MIBiG describing one
+    locus more than once, as it does the aflatoxin cluster) goes to the entry that pairs most of the entry's genes (then the accession), so such an entry is ONE part, the entry it is one cluster
+    with, and not several clusters. The entry's pairs that no part holds are a **remainder** when
+    there are at least ``rule.min_reference_genes`` of them (capped like the whole entry was: no MIBiG entry the crosswalk puts inside it pairs them, so their compound has none), else they are
+    listed on the parts and judged by nobody. An entry that cannot be cut is ONE ``not_split`` piece, capped, with the reason: its name joins compounds no MIBiG entry covers, the cut is turned
+    off (``rule.supercluster_split``), or none of its MIBiG entries pairs a gene of the BGC."""
+    if supercluster.get("reason") != SUPERCLUSTER_CROSSWALK:
+        return [SuperclusterPiece(candidate, {"state": SPLIT_NOT_SPLIT, "reason": "no MIBiG entry covers a compound of this entry, so it cannot be cut along MIBiG entries and stays capped"})]
+    if not rule.supercluster_split:
+        return [SuperclusterPiece(candidate, {"state": SPLIT_NOT_SPLIT, "reason": "cutting a supercluster along its MIBiG entries is turned off (TOOL_DEFAULTS['curated_match']['supercluster_split'])"})]
+    partners = [str(entry) for entry in supercluster.get("mibig_entries") or []]
+    reach: dict[str, list[MatchedPair]] = {}
+    for entry in partners:
+        held = mibig.get(entry)
+        if held is not None:
+            queries = {pair.query for pair in held.pairs}
+            reach[entry] = [pair for pair in candidate.pairs if pair.query in queries]
+    parts: list[tuple[str, list[MatchedPair]]] = []
+    taken: set[tuple[str, str]] = set()
+    for entry in sorted(reach, key=lambda e: (-len(reach[e]), e)):  # the MIBiG entry that pairs most of the entry's genes takes the genes it shares with the others
+        pairs = [pair for pair in reach[entry] if _pair_key(pair) not in taken]
+        if pairs:
+            parts.append((entry, pairs))
+            taken |= {_pair_key(pair) for pair in pairs}
+    if not parts:
+        return [
+            SuperclusterPiece(
+                candidate,
+                {"state": SPLIT_NOT_SPLIT, "reason": f"none of the MIBiG entries the crosswalk puts inside it ({', '.join(partners)}) shares a paired gene of this cluster with the entry, so there is nothing to cut it along; it stays capped"},
+            )
+        ]
+    claimed = {_pair_key(pair) for _, pairs in parts for pair in pairs}
+    rest = [pair for pair in candidate.pairs if _pair_key(pair) not in claimed]
+    outside = sorted({pair.reference for pair in rest})
+    pieces: list[SuperclusterPiece] = []
+    for entry, pairs in parts:
+        mine = {pair.reference for pair in pairs}
+        foreign = frozenset(pair.reference for _, other in parts for pair in other) - mine
+        split = {
+            "state": SPLIT_PART,
+            "mibig_entry": entry,
+            "mibig_entries": partners,
+            "basis": SPLIT_BASIS,
+            "pairs": len(pairs),
+            "entry_genes_outside_parts": outside,
+        }
+        pieces.append(SuperclusterPiece(restricted(candidate, pairs), split, foreign))
+    if len(rest) >= rule.min_reference_genes:
+        why = (
+            f"{len(rest)} genes of the entry are paired in this cluster and none of its MIBiG entries ({', '.join(partners)}) pairs them, so their compound has no MIBiG entry here: "
+            f"they stay capped at {rule.supercluster_max_label}"
+        )
+        pieces.append(SuperclusterPiece(restricted(candidate, rest), {"state": SPLIT_REMAINDER, "reason": why, "mibig_entries": partners, "pairs": len(rest)}))
+    return pieces
+
+
 def _role_counts(genes: Iterable[CuratedReferenceGene]) -> dict[str, int]:
     counts: dict[str, int] = {}
     for gene in genes:
@@ -954,9 +1063,16 @@ def judge_source(
     rule: MatchRule,
     relations: TaxonRelations,
     kcb: Sequence[KcbHit] = (),
+    split: Mapping[str, Any] | None = None,
+    foreign: frozenset[str] = frozenset(),
 ) -> Judged:
-    """The :class:`CuratedMatchSourceRecord` of one entry: its status, taxon, coverage, identity, backbone, missing genes with roles, order, and the label it earns alone."""
+    """The :class:`CuratedMatchSourceRecord` of one entry: its status, taxon, coverage, identity, backbone, missing genes with roles, order, and the label it earns alone.
+
+    ``split`` (T750) is what :func:`split_supercluster` decided of a supercluster entry (``state`` ``part``, ``remainder`` or ``not_split``), written into ``supercluster["split"]``; a **part** is judged as
+    its own reference with no cap, over the contiguous sub-span of the entry's genes that its pairs reach less the genes in ``foreign`` (the genes the entry's other parts match: they are not
+    this part's missing genes), with an order made from the part's own pairs. Without ``split`` a supercluster entry is judged whole on its sub-span and capped, as before T750."""
     source, accession = candidate.source, candidate.accession
+    state = (split or {}).get("state")
     genes = catalog.reference_genes(source, accession)
     status, decides, not_deciding = _entry_status(source, accession, catalog)
     listed = genes if genes is not None else []
@@ -971,9 +1087,13 @@ def judge_source(
         orders = [gene.order for gene in matched_genes if gene is not None and gene.order is not None]
         if orders:
             low, high = min(orders), max(orders)
-            scope = [gene for gene in listed if gene.order is not None and low <= gene.order <= high]
+            scope = [gene for gene in listed if gene.order is not None and low <= gene.order <= high and gene.reference not in foreign]
             note = {"sub_span_orders": [low, high], "sub_span_genes": len(scope), "entry_genes": len(listed)}
         supercluster = {**supercluster, **(note or {"sub_span_orders": None})}
+        if split is not None:
+            supercluster["split"] = dict(split)
+            if state == SPLIT_PART:
+                supercluster["max_label"] = None  # a part is judged as its own reference: no cap applies
     total = len(scope) if supercluster is not None and scope else candidate.reference_genes
     list_complete = genes is not None and (supercluster is not None or candidate.reference_genes is None or len(listed) == candidate.reference_genes)
     scope_references = {gene.reference for gene in scope}
@@ -1021,7 +1141,9 @@ def judge_source(
     query_genes = [(tag, (bgc.gene_coordinates.get(tag) or (None, None, None))[2]) for tag in bgc.locus_tags]
     order_record: Mapping[str, Any] | None = None
     order_basis = "not_available"
-    if source == "funbgcs" and candidate.collinearity is not None:
+    if source == "funbgcs" and state in (SPLIT_PART, SPLIT_REMAINDER) and candidate.pair_records:
+        order_record, order_basis = make_collinearity(candidate.pair_records, query_genes), "funbgcs_pairs"  # T750: the order of the piece's own pairs, not of the whole entry's
+    elif source == "funbgcs" and candidate.collinearity is not None:
         order_record, order_basis = candidate.collinearity, "funbgcs_pairs"
     elif source == "mibig":
         hit_kcb = next((h for h in kcb if h.bare_accession == accession), None)
@@ -1035,7 +1157,7 @@ def judge_source(
     tau = _fraction(order_record.get("kendall_tau_abs")) if order_record is not None else None
     taxon = relations.relation(_entry_taxid(source, accession, catalog, candidate), _entry_organism(source, accession, catalog))
 
-    cap = rule.supercluster_max_label if supercluster is not None else None
+    cap = rule.supercluster_max_label if supercluster is not None and state != SPLIT_PART else None
     measures = Measures(
         reference_genes=total or 0,
         coverage=coverage,
@@ -1139,6 +1261,12 @@ def _entry_organism(source: str, accession: str, catalog: ReferenceCatalog) -> s
 # ---------------------------------------------------------------------------------------------------------------------
 
 
+def split_state_of(record: CuratedMatchSourceRecord) -> str | None:
+    """``supercluster.split.state`` of a source record (``part``, ``remainder``, ``not_split``), ``None`` for a record that is no supercluster reference or was made before T750."""
+    split = (record.supercluster or {}).get("split")
+    return str(split.get("state")) if isinstance(split, Mapping) and split.get("state") else None
+
+
 def merge_compounds(sources: Sequence[CuratedMatchSourceRecord], catalog: ReferenceCatalog) -> tuple[list[CuratedMatchCompound], str]:
     """``(compounds, name agreement)``: the compounds the entries name merged by InChIKey (T597; a compound with no structure by its ``compound_key``), each with every curated field
     (T601: :func:`~funsuite_bgc_np.bgc_annotate.curated_match_facts.compound_of`; the label's :func:`shape_compounds` decides what a record stores), and how the two sources' names
@@ -1148,12 +1276,15 @@ def merge_compounds(sources: Sequence[CuratedMatchSourceRecord], catalog: Refere
     names: dict[str, set[str]] = {"mibig": set(), "funbgcs": set()}
     keys: dict[str, set[str]] = {"mibig": set(), "funbgcs": set()}
     for record in sources:
+        part = split_state_of(record) == SPLIT_PART
         for compound in catalog.compounds_of(record.source, record.accession):
             identity = compound.inchikey or f"name:{compound.compound_key}"
+            names[record.source].add(name_key(compound.name))
+            if part:
+                continue  # T750: the compounds of a part are its MIBiG entry's; the supercluster's joined name ("fumagillin/pseurotin") is no compound of this locus, only a name to compare
             built = compound_of(compound, entries_of_compound(compound, catalog))
             entry = merged.get(identity)
             merged[identity] = built if entry is None else merge_into(entry, built)
-            names[record.source].add(name_key(compound.name))
             keys[record.source].add(identity)
     present = {record.source for record in sources}
     if present != {"mibig", "funbgcs"}:
@@ -1173,24 +1304,36 @@ def consolidate(judged: Sequence[Judged], catalog: ReferenceCatalog, rule: Match
     """The records of one BGC: a MIBiG entry and the FunBGCs entry the crosswalk puts at its locus are ONE record; every other entry has a record of its own.
 
     A FunBGCs entry attaches to the MIBiG entry among the BGC's own that shares most genes with it in the crosswalk (``same_locus`` or ``overlapping_locus``; a supercluster reference
-    attaches to one only), so no entry is in two records."""
+    that is not cut attaches to one only), so no whole entry is in two records. **A part of a supercluster entry (T750) attaches to the MIBiG entry it was cut along**, so one entry is in
+    as many records as it has parts, once in each; the remainder of a supercluster entry is a record of its own.
+    """
     mibig = {j.record.accession: j for j in judged if j.record.source == "mibig"}
-    funbgcs = {j.record.accession: j for j in judged if j.record.source == "funbgcs"}
-    attached: dict[str, tuple[str, CrosswalkRow]] = {}
-    for fbgc in sorted(funbgcs):
+    funbgcs = sorted((j for j in judged if j.record.source == "funbgcs"), key=lambda j: (j.record.accession, (j.record.supercluster or {}).get("split", {}).get("mibig_entry") or ""))
+    attached: dict[int, tuple[str, CrosswalkRow]] = {}
+    for index, item in enumerate(funbgcs):
+        fbgc = item.record.accession
+        split = (item.record.supercluster or {}).get("split") or {}
+        state = split.get("state")
+        if state == SPLIT_REMAINDER:
+            continue  # the genes no MIBiG entry pairs: a record of their own
+        if state == SPLIT_PART:
+            row = next((r for r in catalog.locus_partners_of_funbgcs(fbgc) if r.mibig_entry == split.get("mibig_entry")), None)
+            if row is not None and row.mibig_entry in mibig:
+                attached[index] = (row.mibig_entry, row)
+                continue
         options = [row for row in catalog.locus_partners_of_funbgcs(fbgc) if row.mibig_entry in mibig]
         if options:
             best = sorted(options, key=lambda row: (-row.shared_genes, -row.fraction_of_mibig, row.mibig_entry))[0]
-            attached[fbgc] = (best.mibig_entry, best)
+            attached[index] = (best.mibig_entry, best)
     records: list[CuratedMatchRecord] = []
     by_mibig: dict[str, list[tuple[Judged, CrosswalkRow]]] = defaultdict(list)
-    for fbgc, (m_acc, row) in attached.items():
-        by_mibig[m_acc].append((funbgcs[fbgc], row))
+    for index, (m_acc, row) in attached.items():
+        by_mibig[m_acc].append((funbgcs[index], row))
     for m_acc, item in sorted(mibig.items()):
         partners = by_mibig.get(m_acc, [])
         records.append(_record([item, *[p for p, _ in partners]], [row for _, row in partners], catalog, rule, roles_version))
-    for fbgc, item in sorted(funbgcs.items()):
-        if fbgc not in attached:
+    for index, item in enumerate(funbgcs):
+        if index not in attached:
             records.append(_record([item], [], catalog, rule, roles_version))
     records.sort(key=_record_order)
     return records
@@ -1232,8 +1375,11 @@ def _record(items: Sequence[Judged], crosswalk: Sequence[CrosswalkRow], catalog:
     flags: list[str] = []
     if agreement == "differ":
         flags.append("compound_name_disagreement")
-    if any(r.supercluster is not None for r in sources):
+    states = [split_state_of(r) for r in sources if r.supercluster is not None]
+    if any(state != SPLIT_PART for state in states):
         flags.append("supercluster_reference")
+    if any(state == SPLIT_PART for state in states):
+        flags.append("supercluster_part")
     if decider is not None:
         if decider.taxon.non_independent:
             flags.append("non_independent")
@@ -1317,7 +1463,16 @@ def decide_bgc(
         }
         candidates = [c for c in candidates if (c.source, c.accession) not in left_out]
         kcb = [k for k in kcb if ("mibig", k.bare_accession) not in left_out]
-    judged = [judge_source(candidate, bgc=bgc, catalog=catalog, rule=rule, relations=relations, kcb=kcb) for candidate in candidates]
+    mibig = {c.accession: c for c in candidates if c.source == "mibig"}
+    judged: list[Judged] = []
+    for candidate in candidates:
+        supercluster = supercluster_of(catalog, rule, candidate.accession) if candidate.source == "funbgcs" else None
+        if supercluster is None:
+            judged.append(judge_source(candidate, bgc=bgc, catalog=catalog, rule=rule, relations=relations, kcb=kcb))
+            continue
+        # T750: a supercluster entry is judged in the pieces split_supercluster cuts it into
+        for piece in split_supercluster(candidate, supercluster, mibig, rule):
+            judged.append(judge_source(piece.candidate, bgc=bgc, catalog=catalog, rule=rule, relations=relations, kcb=kcb, split=piece.split, foreign=piece.foreign))
     return consolidate(judged, catalog, rule, catalog.roles.version)
 
 
@@ -1526,6 +1681,10 @@ __all__ = [
     "EntryCandidate",
     "Judged",
     "KcbHit",
+    "SPLIT_NOT_SPLIT",
+    "SPLIT_PART",
+    "SPLIT_REMAINDER",
+    "SuperclusterPiece",
     "MATCH_METHOD",
     "MatchRule",
     "MatchedPair",
@@ -1547,6 +1706,8 @@ __all__ = [
     "load_catalog",
     "lookup_of",
     "mibig_gene_roles",
+    "split_state_of",
+    "split_supercluster",
     "summary_of",
     "supercluster_of",
 ]

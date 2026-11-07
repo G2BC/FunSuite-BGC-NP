@@ -16,6 +16,7 @@ import pytest
 
 import curated_match_testkit as kit
 from funsuite_bgc_np.bgc_annotate import curated_match as cm
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
 RULE = cm.MatchRule.from_defaults()
 
@@ -46,25 +47,71 @@ def scenarios() -> dict[str, Any]:
     out["retired_alone"] = [alone.label, alone.label_source, alone.deciding_sources, alone.claim, alone.flags, alone.source_records[0].decides]
     (beside,) = _decide(retired, [kit.mibig_row("BGC9000001", kit.all_pairs(6), 6), kit.funbgcs_row("FBGC90001", kit.all_pairs(6, skip=(2,)), 6)])
     out["retired_beside"] = [beside.label, beside.label_source, beside.deciding_sources]
-    # (c) a supercluster: each part gets S1 from its own MIBiG entry, the supercluster entry is capped and judged on its sub-span
+    # (c) a supercluster is cut along its MIBiG entries, each part its own reference and uncapped (T750); what cannot be cut stays capped and says why
     a, b = [kit.PKS, kit.OMT, kit.P450, kit.OMT], [kit.PKS2, kit.OMT, kit.P450, kit.OMT]
     cluster = kit.catalog(
         mibig=[kit.mibig_entry("BGC9000001", a), kit.mibig_entry("BGC9000002", b)],
         funbgcs=[kit.funbgcs_cluster("FBGC90001", a + b, metabolite="a/b")],
         crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001", relation="overlapping_locus", shared=4, funbgcs_genes=8, mibig_genes=4), kit.crosswalk_row("FBGC90001", "BGC9000002", relation="overlapping_locus", shared=3, funbgcs_genes=8, mibig_genes=4, rank=2)],
+        compounds=[
+            kit.compound("a", inchikey="AAAAAAAAAAAAAA-BBBBBBBBBB-N", sources=["mibig:BGC9000001"]),
+            kit.compound("b", inchikey="CCCCCCCCCCCCCC-DDDDDDDDDD-N", sources=["mibig:BGC9000002"]),
+            kit.compound("a/b", inchikey=None, sources=["funbgcs:FBGC90001"]),
+        ],
     )
-    part = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)]
+
+    def pieces(rows: list[dict[str, Any]], bgc: Any, catalog: Any = cluster, rule: Any = RULE) -> list[Any]:
+        return cm.decide_bgc(bgc, rows, catalog=catalog, rule=rule, relations=kit.FixedRelations())
+
+    def funbgcs_of(record: Any) -> Any:
+        return next(r for r in record.source_records if r.source == "funbgcs")
+
+    part = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8, collinearity={"kendall_tau_abs": 0.1})]
     (rec,) = _decide(cluster, part, kit.bgc(4))
-    funbgcs = next(r for r in rec.source_records if r.source == "funbgcs")
-    out["super_part"] = [rec.mibig, rec.funbgcs, rec.label, funbgcs.label, funbgcs.reference_genes, funbgcs.reference_coverage, funbgcs.missing_by_role, rec.flags]
+    funbgcs = funbgcs_of(rec)
+    out["super_part"] = [
+        rec.mibig, rec.funbgcs, rec.label, rec.label_source, funbgcs.label, funbgcs.reference_genes, funbgcs.reference_coverage, funbgcs.missing_by_role, rec.flags,
+        funbgcs.supercluster["max_label"], funbgcs.supercluster["split"]["state"], funbgcs.collinearity["pairs"], funbgcs.collinearity["kendall_tau_abs"], [c.name for c in rec.compounds],
+    ]
     whole = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.mibig_row("BGC9000002", [(f"G{i + 4}", i, 0.99) for i in range(1, 5)], 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(8), 8)]
     out["super_whole"] = sorted((r.mibig, r.funbgcs, r.label) for r in _decide(cluster, whole, kit.bgc(8, core=("G1", "G5"))))
-    # the same two attachments the other way: the FunBGCs entry joins the entry that shares most genes with it
-    flipped = [kit.mibig_row("BGC9000002", [(f"G{i}", i, 0.99) for i in range(1, 5)], 4), kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(8), 8)]
-    out["attach_most_shared"] = sorted((r.mibig, r.funbgcs) for r in _decide(cluster, flipped, kit.bgc(8, core=("G1", "G5"))))
+    # the genes two MIBiG entries both pair go to the entry that pairs most of the entry's genes; a tie goes to the accession
+    redundant = [kit.mibig_row("BGC9000002", kit.all_pairs(4), 4), kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)]
+    out["super_redundant"] = sorted((r.mibig, r.funbgcs) for r in _decide(cluster, redundant, kit.bgc(4)))
+    most = [kit.mibig_row("BGC9000002", kit.all_pairs(4), 4), kit.mibig_row("BGC9000001", kit.all_pairs(2), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)]
+    out["super_most_pairs"] = sorted((r.mibig, r.funbgcs) for r in _decide(cluster, most, kit.bgc(4)))
+    # what no MIBiG entry pairs is a capped remainder from the reference floor's three genes, and is left out below it
+    def remainder(n: int) -> list[Any]:
+        rows = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4 + n), 8)]
+        found = [(r.mibig, r.funbgcs, r.label, funbgcs_of(r).supercluster["split"]["state"], funbgcs_of(r).supercluster["split"].get("pairs"), funbgcs_of(r).collinearity["pairs"]) for r in _decide(cluster, rows, kit.bgc(4 + n, core=("G1",)))]
+        return sorted(found, key=lambda item: tuple(str(x) for x in item))
+    out["super_remainder"] = {n: remainder(n) for n in (2, 3, 4)}
+    # an entry no MIBiG entry pairs, an entry whose name joins compounds, and the cut turned off
+    (alone,) = _decide(cluster, [kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)], kit.bgc(4))
+    out["super_not_split"] = [alone.label, alone.flags, funbgcs_of(alone).supercluster["split"]]
+    off = cm.MatchRule.from_defaults({**TOOL_DEFAULTS["curated_match"], "supercluster_split": False})
+    (capped,) = pieces(part, kit.bgc(4), rule=off)
+    out["super_off"] = [capped.label, capped.label_source, funbgcs_of(capped).label, capped.flags, funbgcs_of(capped).supercluster["split"], [c.name for c in capped.compounds]]
+    # with the cut off the whole entry attaches to the MIBiG entry that shares most genes with it in the crosswalk
+    whole_off = pieces(whole, kit.bgc(8, core=("G1", "G5")), rule=off)
+    out["super_off_whole"] = sorted((r.mibig, r.funbgcs, r.label) for r in whole_off)
+    # the genes the entry's other part matches are not this part's missing genes
+    c0 = kit.catalog(
+        mibig=[kit.mibig_entry("BGC9000001", a), kit.mibig_entry("BGC9000002", b)],
+        funbgcs=[kit.funbgcs_cluster("FBGC90001", [kit.PKS, kit.OMT, kit.P450, kit.OMT, kit.PKS2, kit.OMT, kit.P450, kit.OMT], metabolite="a/b")],
+        crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001", relation="overlapping_locus", shared=3, funbgcs_genes=8, mibig_genes=4), kit.crosswalk_row("FBGC90001", "BGC9000002", relation="overlapping_locus", shared=5, funbgcs_genes=8, mibig_genes=4, rank=2)],
+    )
+    interleaved = [
+        kit.mibig_row("BGC9000001", [("G1", 1, 0.99), ("G2", 2, 0.99), ("G3", 3, 0.99)], 4),
+        kit.mibig_row("BGC9000002", [("G4", 1, 0.99), ("G5", 2, 0.99), ("G6", 3, 0.99), ("G7", 4, 0.99)], 4),
+        kit.funbgcs_row("FBGC90001", [("G1", 1, 0.99), ("G2", 3, 0.99), ("G3", 4, 0.99), ("G4", 2, 0.99), ("G5", 5, 0.99), ("G6", 6, 0.99), ("G7", 7, 0.99), ("G8", 8, 0.99)], 8),
+    ]
+    mine = {r.mibig: funbgcs_of(r) for r in _decide(c0, interleaved, kit.bgc(8, core=("G1", "G5")))}
+    out["super_foreign"] = [(acc, mine[acc].label, mine[acc].reference_genes, mine[acc].missing_by_role) for acc in sorted(mine) if acc]
     # (d) a name that joins compounds with no MIBiG entry, and one a MIBiG entry covers
     joined = kit.catalog(funbgcs=[kit.funbgcs_cluster("FBGC90001", six, metabolite="a/b")])
-    out["joined"] = [cm.supercluster_of(joined, RULE, "FBGC90001") is not None, _decide(joined, [kit.funbgcs_row("FBGC90001", kit.all_pairs(6), 6)])[0].label]
+    (joined_record,) = _decide(joined, [kit.funbgcs_row("FBGC90001", kit.all_pairs(6), 6)])
+    out["joined"] = [cm.supercluster_of(joined, RULE, "FBGC90001") is not None, joined_record.label, joined_record.source_records[0].supercluster["split"]["state"], joined_record.source_records[0].supercluster["split"]["reason"]]
     covered = kit.catalog(mibig=[kit.mibig_entry("BGC9000001", six)], funbgcs=[kit.funbgcs_cluster("FBGC90001", six, metabolite="a/b")], crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001")])
     out["joined_covered"] = cm.supercluster_of(covered, RULE, "FBGC90001") is None
     two = kit.catalog(mibig=[kit.mibig_entry("BGC9000001", six), kit.mibig_entry("BGC9000002", six)], funbgcs=[kit.funbgcs_cluster("FBGC90001", six)], crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001", relation="overlapping_locus"), kit.crosswalk_row("FBGC90001", "BGC9000002", relation="partial_overlap", rank=2)])
@@ -124,17 +171,37 @@ MUTANTS: list[tuple[str, str, str]] = [
     ("_record", 'label_source = "both" if len(winners) == 2 else winners[0]', "label_source = winners[0]"),
     ("_record", 'claim = {"S1": "curated_compound_set", "S2": rule.s2_claim, "S3": "analog_of", "S4": "none"}[label]', 'claim = {"S1": "curated_compound_set", "S2": "analog_of", "S3": "analog_of", "S4": "none"}[label]'),
     ("_record", 'if any(tag.startswith("mibig_retired:") for compound in compounds for tag in compound.sources):', "if False:"),
-    ("_record", "if any(r.supercluster is not None for r in sources):", "if False:"),
+    ("_record", "if any(state != SPLIT_PART for state in states):", "if False:"),
+    ("_record", "if any(state == SPLIT_PART for state in states):", "if False:"),
     ("_best_decider", "deciding = [r for r in records if r.decides]", "deciding = list(records)"),
     ("consolidate", "best = sorted(options, key=lambda row: (-row.shared_genes, -row.fraction_of_mibig, row.mibig_entry))[0]", "best = sorted(options, key=lambda row: (row.shared_genes, -row.fraction_of_mibig, row.mibig_entry))[0]"),
     ("consolidate", "options = [row for row in catalog.locus_partners_of_funbgcs(fbgc) if row.mibig_entry in mibig]", "options = []"),
     ("supercluster_of", "if len(entries) >= rule.supercluster_min_mibig_partners:", "if len(entries) > rule.supercluster_min_mibig_partners:"),
     ("supercluster_of", "if not entries and cluster is not None and is_joined_name(", "if cluster is not None and is_joined_name("),
     ("ReferenceCatalog.locus_partners_of_funbgcs", "return [row for row in self.partners_of_funbgcs(fbgc_id) if row.relation in LOCUS_RELATIONS and row.mibig_status == STATUS_ACTIVE]", "return list(self.partners_of_funbgcs(fbgc_id))"),
-    ("judge_source", "scope = [gene for gene in listed if gene.order is not None and low <= gene.order <= high]", "scope = listed"),
+    ("judge_source", "scope = [gene for gene in listed if gene.order is not None and low <= gene.order <= high and gene.reference not in foreign]", "scope = listed"),
+    ("judge_source", "scope = [gene for gene in listed if gene.order is not None and low <= gene.order <= high and gene.reference not in foreign]", "scope = [gene for gene in listed if gene.order is not None and low <= gene.order <= high]"),
+    ("judge_source", 'supercluster["max_label"] = None', 'supercluster["max_label"] = rule.supercluster_max_label'),
+    ("judge_source", 'order_record, order_basis = make_collinearity(candidate.pair_records, query_genes), "funbgcs_pairs"', 'order_record, order_basis = candidate.collinearity, "funbgcs_pairs"'),
+    ("judge_source", "if source == \"funbgcs\" and state in (SPLIT_PART, SPLIT_REMAINDER) and candidate.pair_records:", "if False:"),
     ("judge_source", "assessable_missing = [gene for gene in missing if gene.searchable]", "assessable_missing = list(missing)"),
     ("judge_source", 'if gene.role in rule.missing_counts_as_tailoring and gene.role != "backbone")', 'if gene.role == "tailoring")'),
-    ("judge_source", "cap = rule.supercluster_max_label if supercluster is not None else None", "cap = None"),
+    ("judge_source", "cap = rule.supercluster_max_label if supercluster is not None and state != SPLIT_PART else None", "cap = None"),
+    ("judge_source", "cap = rule.supercluster_max_label if supercluster is not None and state != SPLIT_PART else None", "cap = rule.supercluster_max_label if supercluster is not None else None"),
+    ("split_supercluster", 'if supercluster.get("reason") != SUPERCLUSTER_CROSSWALK:', "if False:"),
+    ("split_supercluster", "if not rule.supercluster_split:", "if False:"),
+    ("split_supercluster", "for entry in sorted(reach, key=lambda e: (-len(reach[e]), e)):", "for entry in sorted(reach):"),
+    ("split_supercluster", "for entry in sorted(reach, key=lambda e: (-len(reach[e]), e)):", "for entry in sorted(reach, key=lambda e: (len(reach[e]), e)):"),
+    ("split_supercluster", "pairs = [pair for pair in reach[entry] if _pair_key(pair) not in taken]", "pairs = list(reach[entry])"),
+    ("split_supercluster", "if len(rest) >= rule.min_reference_genes:", "if len(rest) > rule.min_reference_genes:"),
+    ("split_supercluster", "if len(rest) >= rule.min_reference_genes:", "if rest:"),
+    ("split_supercluster", "foreign = frozenset(pair.reference for _, other in parts for pair in other) - mine", "foreign = frozenset()"),
+    ("split_supercluster", "reach[entry] = [pair for pair in candidate.pairs if pair.query in queries]", "reach[entry] = list(candidate.pairs)"),
+    ("restricted", "records = tuple(r for r in candidate.pair_records if (str(r.get(\"source_locus\")), str(r.get(\"target_id\") or r.get(\"target_locus\"))) in keep)", "records = candidate.pair_records"),
+    ("consolidate", "if state == SPLIT_REMAINDER:\n            continue", "if False:\n            continue"),
+    ("consolidate", "if state == SPLIT_PART:", "if False:"),
+    ("consolidate", "if row is not None and row.mibig_entry in mibig:\n                attached[index] = (row.mibig_entry, row)\n                continue", "pass"),
+    ("merge_compounds", "if part:\n                continue", "if False:\n                continue"),
     ("judge_source", "matched_backbone = [pair for pair in in_scope_pairs if pair.query in core]", "matched_backbone = []"),
     ("judge_source", "coverage = (len(matched_in_scope) / total) if total else None", "coverage = (len(matched_in_scope) / len(listed)) if listed else None"),
     ("judge_source", "tau = _fraction(order_record.get(\"kendall_tau_abs\")) if order_record is not None else None", "tau = None"),
@@ -171,8 +238,17 @@ class TestTheScenarios:
     def test_the_baseline_says_what_the_card_says(self) -> None:
         assert BASELINE["both"][:3] == ["BGC9000001+FBGC90001", "S1", "mibig"]
         assert BASELINE["retired_alone"][:4] == ["S4", "none", [], "none"]
-        assert BASELINE["super_part"][:4] == ["BGC9000001", "FBGC90001", "S1", "S3"]
-        assert BASELINE["joined"] == [True, "S3"] and BASELINE["joined_covered"] and BASELINE["one_partner_is_no_supercluster"]
+        assert BASELINE["super_part"][:6] == ["BGC9000001", "FBGC90001", "S1", "both", "S1", 4]  # T750: the part is S1 from FunBGCs too, uncapped
+        assert BASELINE["super_part"][9:13] == [None, "part", 4, 1.0] and BASELINE["super_part"][13] == ["a"]
+        assert BASELINE["super_whole"] == [("BGC9000001", "FBGC90001", "S1"), ("BGC9000002", "FBGC90001", "S1")]
+        assert BASELINE["super_redundant"] == [("BGC9000001", "FBGC90001"), ("BGC9000002", None)] and BASELINE["super_most_pairs"] == [("BGC9000001", None), ("BGC9000002", "FBGC90001")]
+        assert BASELINE["super_remainder"][2] == [("BGC9000001", "FBGC90001", "S1", "part", 4, 4)]
+        assert BASELINE["super_remainder"][3] == [("BGC9000001", "FBGC90001", "S1", "part", 4, 4), (None, "FBGC90001", "S3", "remainder", 3, 3)]  # a part keeps the order of its own pairs
+        assert BASELINE["super_not_split"][0] == "S3" and BASELINE["super_not_split"][2]["state"] == "not_split"
+        assert BASELINE["super_off_whole"] == [("BGC9000001", "FBGC90001", "S1"), ("BGC9000002", None, "S1")]
+        assert BASELINE["super_off"][:3] == ["S1", "mibig", "S3"] and BASELINE["super_off"][4]["state"] == "not_split" and BASELINE["super_off"][5] == ["a", "a/b"]
+        assert BASELINE["super_foreign"][0][:3] == ("BGC9000001", "S1", 3) and BASELINE["super_foreign"][0][3] == {}
+        assert BASELINE["joined"][:3] == [True, "S3", "not_split"] and "no MIBiG entry covers a compound" in BASELINE["joined"][3] and BASELINE["joined_covered"] and BASELINE["one_partner_is_no_supercluster"]
         assert BASELINE["missing_roles"] == {2: "S2", 7: "S1", 8: "S1", 10: "S2"}  # a missing transporter or regulator costs nothing, a tailoring or unknown gene costs S1
         assert BASELINE["identity_floor"] == ["S1", "S2"] and BASELINE["core_stands_in"] == ["S1", "S4"] and BASELINE["no_taxid"] == "S3"
         assert BASELINE["listing"] == [5, 2] and BASELINE["known"] == ["curated_match", "curated_match", "weak_similarity", "weak_similarity", "no_reference_match", "weak_similarity", None]

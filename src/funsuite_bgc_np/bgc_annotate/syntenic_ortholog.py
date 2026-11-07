@@ -119,8 +119,10 @@ def syntenic_genes(rows: Iterable[Any], bgc_id: str, *, min_identity: float) -> 
                 continue
             collinearity = source_record.collinearity or {}
             tau = collinearity.get("kendall_tau_abs") if isinstance(collinearity, Mapping) else None
+            # T750: a part of a supercluster FunBGCs entry is the entry's genes that pair with ONE MIBiG entry; the row holds all the entry's pairs, the source record the BGC's genes of this part
+            in_record = set(source_record.query_genes_paired)
             for pair in candidate.pairs:
-                if pair.identity is None or pair.identity < min_identity:
+                if pair.identity is None or pair.identity < min_identity or pair.query not in in_record:
                     continue
                 key = (source_record.source, source_record.accession, pair.reference if source_record.source == "funbgcs" else _bare(pair.reference))
                 function = by_gene.get(key)

@@ -89,6 +89,14 @@ class TestThePairsOfARecord:
         found = so.syntenic_genes(_rows(record, self.pairs), "BGC_001", min_identity=FLOOR)
         assert {p.source for p in found} == {"mibig"}
 
+    def test_a_part_of_a_supercluster_entry_adds_only_the_pairs_of_its_own_part(self) -> None:
+        # T750: the FunBGCs row holds all the entry's pairs; the source record of a part names the BGC's genes of that part, and only those are the record's syntenic genes
+        sources = [sr.model_copy(update={"query_genes_paired": ["G1", "G2", "G3"]}) if sr.source == "funbgcs" else sr for sr in self.record.source_records]
+        record = self.record.model_copy(update={"source_records": sources})
+        found = so.syntenic_genes(_rows(record, self.pairs), "BGC_001", min_identity=FLOOR)
+        assert sorted(p.locus_tag for p in found if p.source == "funbgcs") == ["G1", "G2", "G3"]
+        assert sorted(p.locus_tag for p in found if p.source == "mibig") == [f"G{i}" for i in range(1, 7)]
+
     def test_an_entry_that_does_not_decide_adds_no_pair(self) -> None:
         sources = [sr.model_copy(update={"decides": False, "entry_status": "retired", "not_deciding_reason": "retired"}) if sr.source == "mibig" else sr for sr in self.record.source_records]
         record = self.record.model_copy(update={"source_records": sources})

@@ -32,6 +32,7 @@ from test_gene_prediction_combiners import Recorder, limit, ok_run  # noqa: E402
 from test_host_models_ncbi import (  # noqa: E402
     CONTIG, CONTIG_ONLY_ROW, FIXTURES as NCBI_FIXTURES, HOST, PLACED_END, PLACED_START, RECORDED_PAF, FakeNcbi, guard_of, run as run_host_step, stand_in_programs, starbase_genbank,
 )
+from test_host_models_ncbi import recorded_taxonomy, recorded_taxonomy_dir  # noqa: E402, F401 - fixtures: T587's host check resolves the species of the recorded host
 
 PARAMS = cu.CurationParameters.from_defaults()
 RESCUE = rs.RescueParameters.from_defaults()
