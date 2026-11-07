@@ -10067,6 +10067,8 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     need(/\{\[\.\.\.messageLines, \.\.\.detailLines\]\.map\(\(line, k\) => \(\s*<text\s+key=\{`message-\$\{k\}`\}\s+x=\{canvasWidth \/ 2\}\s+y=\{trackY \+ 4 \+ k \* TRACK_LINE\}/, 'each line of the message is centred and a TRACK_LINE under the one before');
     // (6) the counts of the captains out of view, and the island's caption in two wordings
     need(/const counterBoxes = placeEdgeCounters\(/, 'the counts of the captains out of view are placed by placeEdgeCounters');
+    // T746: the first two lines of the message stand on the two rows a count can take, so placeEdgeCounters is given where they are (the same lines that are drawn, centred by the same advance)
+    need(/\{ canvasWidth, margin: COUNTER_MARGIN, clearance: COUNTER_CLEARANCE \},\s*messageRowSpans\(\[\.\.\.messageLines, \.\.\.detailLines\], canvasWidth, metrics\.charWidth\)\s*\);/, 'the counts keep off the first two lines of Track 2\'s message (T746): placeEdgeCounters gets messageRowSpans of the lines that are drawn');
     need(/const COUNTER_MARGIN = 12;\s*const COUNTER_CLEARANCE = 2;/, 'a count is drawn 12 from its edge, where it always was, and keeps 2 px from a marker or a label (not more: a count beside a marker 7-10 px away stays)');
     need(/x=\{counterBoxes\[0\]\.x1\}\s+y=\{counterY\(counterBoxes\[0\]\.row\)\}/, 'the left count is drawn from its box');
     need(/x=\{counterBoxes\[1\]\.x2\}\s+y=\{counterY\(counterBoxes\[1\]\.row\)\}/, 'the right count is drawn from its box');
@@ -10119,6 +10121,9 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     only(mutated('const messageLines = captainWords.message ? wrapLines(captainWords.message, messageRoom, textMetrics.charWidth) : [];', 'const messageLines = captainWords.message ? [captainWords.message] : [];'), 'message is wrapped');
     only(mutated('y={trackY + 4 + k * TRACK_LINE}', 'y={trackY + 4}'), 'a TRACK_LINE under');
     only(mutated('const counterBoxes = placeEdgeCounters(', 'const counterBoxes = placeEdgeCountersOld('), 'placeEdgeCounters');
+    only(mutated('messageRowSpans([...messageLines, ...detailLines], canvasWidth, metrics.charWidth)', '{ marker: [], label: [] }'), 'keep off the first two lines');
+    only(mutated('messageRowSpans([...messageLines, ...detailLines], canvasWidth, metrics.charWidth)', 'messageRowSpans(messageLines, canvasWidth, metrics.charWidth)'), 'keep off the first two lines');
+    only(mutated('messageRowSpans([...messageLines, ...detailLines], canvasWidth, metrics.charWidth)', 'messageRowSpans([...messageLines, ...detailLines], canvasWidth, 6)'), 'keep off the first two lines');
     only(mutated('{lower > 0 && counterBoxes[0] && (', '{lower > 0 && ('), 'a count with no box');
     only(mutated('`CASSIS island [${islandSize}]`', '`CASSIS [${islandSize}]`'), 'full and a short wording');
     only(mutated('y={toolTrackStartY - 14 - (titleLines[2].length - 1 - k) * TRACK_LINE}', 'y={toolTrackStartY - 14}'), 'last line of title 3');
