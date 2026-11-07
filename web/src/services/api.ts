@@ -63,7 +63,7 @@ export interface PipelineStartOptions {
   // or path.
   hitec?: boolean;
   // ConTP (T540, the user's answers of 2026-10-29): BGC Annotate's `contp` annotator (ConTP 1.0.0, a non-commercial licence, run locally:
-  // nothing is sent anywhere). ON when absent; a JSON boolean only, never a model, environment or path. The launcher has no box for it yet.
+  // nothing is sent anywhere). ON when absent, so the launcher sends `false` when its box is unticked (T541); a JSON boolean only, never a model, environment or path.
   contp?: boolean;
   // DeepTMHMM2 in BGC Annotate's InterProScan run (T655, the user's decision of 2026-11-01): `false` leaves it out of the run (it is the run's critical path on an engine that
   // emulates its image). ON when absent, so the launcher sends `false` when its box is unticked; a JSON boolean only, never a member list, image or path.

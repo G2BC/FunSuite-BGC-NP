@@ -140,15 +140,15 @@ function findOpeningTags(code, tagName) {
 // with `flex-shrink: 1`, so the row's long text squeezed it: the icsBGC anchor-scan, CHAMOIS and Deep-PK boxes measured 13 x 16 px at
 // 390 and 320 px while the PARAS and CUPP boxes, which carry `shrink-0`, stayed 16 x 16 (headless Chrome 155, the launcher with a
 // genome staged). `w-4 h-4` sets the size at rest and `shrink-0` keeps it in a row that runs out of room. Returns the problems found
-// in HomePage's source (empty when all hold): each of the launcher checkboxes is rendered (T497 added the HIT-EC one, T655 the DeepTMHMM2 one), and every checkbox the page renders,
+// in HomePage's source (empty when all hold): each of the launcher checkboxes is rendered (T497 added the HIT-EC one, T541 the ConTP one, T655 the DeepTMHMM2 one), and every checkbox the page renders,
 // a new one included, spells all three classes in a plain `className="..."` string (a template literal cannot be read: it fails).
 // T408 (AGENTS.md rule 3, WCAG 2.5.8): the label that wraps a checkbox is its click target, so it is at least 24 px tall BY CLASS too.
-// An option row (the icsBGC, HIT-EC, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
+// An option row (the icsBGC, HIT-EC, ConTP, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
 // icsBGC row was 20 px high at 1280 px, where its text is one line, and 100 and 140 px at 390 and 320 px, so only a minimum height
 // holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
 // The Navbar's declaration of its step tabs (T553: opt-in Gene Prediction's tab only for a dataset that records it), as the mutants below anchor on it.
 const STEP_ITEMS_DECLARATION = 'const dashboardItems = stepsWithPages()\n    .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n    .map(';
-const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'deeptmhmm2-opt-in', 'cupp-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'contp-opt-in', 'deeptmhmm2-opt-in', 'cupp-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
 }
@@ -1313,8 +1313,8 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
   it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
-    // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:setHostContext\(DEFAULT_HOST_CONTEXT\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
+    // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's, T541: and the ConTP box (on by default too) after HIT-EC's
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setContp\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:setHostContext\(DEFAULT_HOST_CONTEXT\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1921,8 +1921,8 @@ describe('eggNOG-mapper\'s opt-in sensitive search is a launcher box: always the
     some(mutated('home', 'id="eggnog-sensitive-status" role="status"', 'id="eggnog-sensitive-status"'), 'announced');
     some(mutated('home', 'an E-value is that of the smaller database.', 'results are the same.'), 'cost of the Fungi-only database');
     some(mutated('home', 'Either way the whole eggNOG database is not searched', 'The whole eggNOG database can be searched'), 'whole database is not offered');
-    some(mutated('home', '                    setHitec(true);\n                    setEggnogSensitive(false);', '                    setHitec(true);'), 'replaced genome');
-    some(mutated('home', '                        setHitec(true);\n                        setEggnogSensitive(false);', '                        setHitec(true);'), 'Defaults');
+    some(mutated('home', '                    setContp(true);\n                    setEggnogSensitive(false);', '                    setContp(true);'), 'replaced genome');
+    some(mutated('home', '                        setContp(true);\n                        setEggnogSensitive(false);', '                        setContp(true);'), 'Defaults');
     some(mutated('home', 'if (eggnogSensitive) options.eggnog_sensitive = true;', 'options.eggnog_sensitive = eggnogSensitive;'), 'only when ticked');
     some(mutated('home', 'if (eggnogSensitive) options.eggnog_sensitive = true;', 'if (eggnogSensitive) options.eggnog_sensitive = true; setEggnogSensitive(true);'), 'nothing ticks it');
     some(mutated('api', '  eggnog_sensitive?: boolean;\n', '  eggnog_sensitive?: boolean;\n  eggnog_db?: string;\n'), 'no database or location');
@@ -1967,9 +1967,9 @@ describe('HIT-EC is on by default in the launcher: its box, its readiness from t
     if (!/id="hitec-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
     if (!/<section\s+aria-labelledby="hitec-option-heading"/.test(home) || !/<h4 id="hitec-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
     const start = home.indexOf('id="hitec-option-heading"');
-    const end = home.indexOf('id="cupp-option-heading"');
+    const end = home.indexOf('id="contp-option-heading"');
     const section = start < 0 || end < start ? '' : home.slice(start, end);
-    if (!section) found.push('the section sits between the InterProScan status and the CUPP option, in the order of BGC Annotate\'s options');
+    if (!section) found.push('the section sits between the InterProScan status and the ConTP option, in the order of BGC Annotate\'s options');
     if (!home.slice(0, start).includes('id="bgc-annotate-interproscan-heading"')) found.push('the section follows the InterProScan and SMIPS status of the same step');
     for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-700 dark:text-slate-300', 'text-slate-600 dark:text-slate-400']) {
       if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
@@ -2044,18 +2044,158 @@ describe('HIT-EC is on by default in the launcher: its box, its readiness from t
     some(mutated('home', `Untick "Predict EC numbers with HIT-EC" or run 'funsuite setup --tools hitec' on the server.`, 'Untick "Predict EC numbers with HIT-EC" or run funsuite setup on the server.'), 'naming the setup command');
     some(mutated('runner', 'hitec = check_tool_health("hitec")', 'hitec = {"ready": True, "errors": []}'), 'pre-flight\'s own check');
     some(mutated('app', 'if not isinstance(hitec, bool):', 'if False:'), 'JSON boolean');
-    // the box sits where its step is, after BGC Annotate's InterProScan status and before the CUPP option
+    // the box sits where its step is, after BGC Annotate's InterProScan status and before the ConTP option (T541's box follows it, then CUPP's)
     some({ ...sources, home: sources.home.replace('id="hitec-option-heading"', 'id="hitec-option-heading-x"') }, 'its own titled section');
     const misplaced = (() => {
       const h = sources.home;
       const a = h.indexOf('{/* BGC Annotate option (T497');
+      const b = h.indexOf('{/* BGC Annotate option (T541');
+      const sec = h.slice(a, b);
+      const rest = h.slice(0, a) + h.slice(b);
+      const at = rest.indexOf('{/* Chemical Structure option (T243)');
+      return rest.slice(0, at) + sec + rest.slice(at);
+    })();
+    some({ ...sources, home: misplaced }, 'between the InterProScan status and the ConTP option');
+  });
+});
+
+describe('ConTP is on by default in the launcher: its box, its licence line, its readiness from the server and the request it sends (T541)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    reasons: read('utils/availabilityReasons.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+  const LABEL = 'Vote for transporters with ConTP (on by default; runs locally, sends nothing anywhere; non-commercial licence)';
+
+  /** Every rule of the ConTP launcher box, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, reasons, runner, app } = src;
+    // the box: a labelled, focusable checkbox, ticked by default, with its status, inside its own titled section
+    if (!/const \[contp, setContp\] = useState<boolean>\(true\)/.test(home)) found.push('ticked by default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="contp-opt-in"'));
+    if (!box) found.push('the launcher renders the ConTP checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{contp\}/.test(box.attributes)) found.push('a checkbox bound to contp');
+      if (!/onChange=\{\(e\) => setContp\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to contp');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="contp-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="contp-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!home.includes(`<span>${LABEL}</span>`)) found.push('the label says what it does, that nothing leaves the machine and what it costs');
+    if (!/id="contp-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="contp-option-heading"/.test(home) || !/<h4 id="contp-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="contp-option-heading"');
+    const end = home.indexOf('id="cupp-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section) found.push('the section sits between the HIT-EC option and the CUPP option, in the order of BGC Annotate\'s options');
+    if (!home.slice(0, start).includes('id="hitec-option-heading"')) found.push('the section follows the ConTP option of the same step');
+    for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-700 dark:text-slate-300', 'text-slate-600 dark:text-slate-400']) {
+      if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
+    }
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the four states of the status, the failure text from the server's own list, and the sentence that a ticked box stops the job
+    for (const text of ['availability.contp.ready', 'availability.contp.errors[0]', 'Checking whether ConTP can run on this server', "Could not check this server&apos;s ConTP installation", "the job would stop at its pre-flight", "funsuite setup --tools contp"]) {
+      if (!section.includes(text)) found.push(`the status shows ${text}`);
+    }
+    // the unticked state says what the job records: the annotator is not requested, and the consensus has one family fewer
+    if (!section.includes('Unticked: ConTP does not run for this job') || !section.includes('contp')) found.push('an unticked box says the annotator does not run and names it');
+    // what it does: one vote beside TCDB and a Pfam family, never a role or a level; and the licence in the words of NOTICE
+    const flat = section.replace(/\s+/g, ' ');
+    if (!/A call is a vote for the role transport beside a TCDB call and a Pfam transporter family: it never sets a level, never creates a role/.test(flat)) found.push('the box says a ConTP call is one vote that sets no level and creates no role');
+    if (!flat.includes('&quot;ConTP Research and Non-Commercial License&quot;') || !/permits research, teaching and internal evaluation and does not permit commercial use without the written authorisation of the copyright holder/.test(flat)) found.push('the box states the licence in the words of NOTICE');
+    // reset with the other boxes (ticked again), sent only as `false`, and never a location
+    if ((home.match(/setContp\(true\)/g) || []).length !== 2) found.push('ticked again on Defaults and on a replaced genome');
+    if (/setContp\(false\)/.test(home)) found.push('nothing unticks it but the user');
+    if (!/if \(!contp\) options\.contp = false;/.test(home) || !/contp\?: boolean;/.test(api)) found.push('sent only as false, as a boolean');
+    if (/options\.contp = (?:contp|true)/.test(home)) found.push('an unticked box is the only thing sent');
+    if (/contp_(?:env|dir|path|checkpoint|model)|FUNSUITE_HITEC|model\.ckpt/i.test(home + api)) found.push('no ConTP location from the client');
+    // readiness from the server (its own record, shortened like the others' when the banner explains the server), and a
+    // ticked box that would fail its pre-flight blocks the launch
+    if (!/contp: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether ConTP can run');
+    if (!reasons.includes('contp: { ...availability.contp, errors: brief(availability.contp.errors) },')) found.push('the first sentence of its error when the banner explains the server');
+    if (!/contp && availability && !availability\.contp\.ready/.test(home) || !/ConTP: this server cannot run it:[^`]*run 'funsuite setup --tools contp' on the server\./.test(home)) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
+    if (!/contp = check_tool_health\("contp"\)/.test(runner) || !/"contp": \{"ready": bool\(contp\["ready"\]\), "errors": list\(contp\["errors"\]\)\},/.test(runner)) found.push('the server answers with the job pre-flight\'s own check of contp');
+    if (!/if not isinstance\(contp, bool\):/.test(app) || !/contp must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('says the licence in the words of NOTICE, and does not claim more than the licence grants', () => {
+    const notice = fs.readFileSync(path.join(repoRoot, 'NOTICE'), 'utf-8').replace(/\s+/g, ' ');
+    const home = sources.home.replace(/\s+/g, ' ');
+    for (const phrase of ['"ConTP Research and Non-Commercial License"', 'permits research, teaching and internal evaluation and does NOT permit Commercial Use', 'without the written authorisation of the copyright holder']) {
+      assert.ok(notice.includes(phrase), `NOTICE says: ${phrase}`);
+    }
+    assert.ok(home.includes('&quot;ConTP Research and Non-Commercial License&quot;: it permits research, teaching and internal evaluation and does not permit commercial use without the written authorisation of the copyright holder'));
+    assert.doesNotMatch(home, /ConTP[^.]{0,80}(?:free for commercial|open source|MIT licen)/i);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    // anchored on the ConTP box's own attribute: the icsBGC, CUPP and PARAS boxes spell the same class string
+    const boxClass = `aria-describedby="contp-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    some(mutated('home', 'const [contp, setContp] = useState<boolean>(true)', 'const [contp, setContp] = useState<boolean>(false)'), 'ticked by default');
+    some(mutated('home', 'id="contp-opt-in"\n', 'id="contp-box"\n'), 'renders the ConTP checkbox');
+    some(mutated('home', 'checked={contp}', 'checked={true}'), 'bound to contp');
+    some(mutated('home', 'onChange={(e) => setContp(e.target.checked)}', 'onChange={() => setContp(false)}'), 'bound to contp');
+    some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
+    some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="contp-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="contp-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="contp-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', LABEL, 'Vote for transporters with ConTP'), 'what it costs');
+    some(mutated('home', 'id="contp-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="contp-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
+    some(mutated('home', 'id="contp-status" role="status"', 'id="contp-status"'), 'announced');
+    some(mutated('home', 'Checking whether ConTP can run on this server…</p>', 'Checking whether ConTP can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
+    some(mutated('home', "availability.contp.errors[0] ?? 'ConTP pre-flight failed.'", "'ConTP pre-flight failed.'"), 'availability.contp.errors[0]');
+    some(mutated('home', 'availability.contp.ready ? (', "navigator.platform === 'MacIntel' ? ("), 'availability.contp.ready');
+    some(mutated('home', " Ticked, the job would stop at its pre-flight: untick the box or run 'funsuite setup --tools contp'", " Untick the box or run 'funsuite setup --tools contp'"), 'the job would stop at its pre-flight');
+    some(mutated('home', 'Unticked: ConTP does not run for this job', 'Unticked: ConTP runs'), 'unticked box says');
+    some(mutated('home', 'it never sets a level, never creates a role', 'it sets the level and the role'), 'one vote that sets no level');
+    some(mutated('home', 'does\n                      not permit commercial use without the written authorisation of the copyright holder', 'does\n                      permit commercial use'), 'licence in the words of NOTICE');
+    some(mutated('home', '&quot;ConTP Research and Non-Commercial License&quot;', '&quot;the ConTP licence&quot;'), 'licence in the words of NOTICE');
+    some(mutated('home', '                    setHitec(true);\n                    setContp(true);', '                    setHitec(true);'), 'replaced genome');
+    some(mutated('home', '                        setHitec(true);\n                        setContp(true);', '                        setHitec(true);'), 'Defaults');
+    some(mutated('home', 'if (!contp) options.contp = false;', 'options.contp = contp;'), 'sent only as false');
+    some(mutated('home', 'if (!contp) options.contp = false;', 'if (!contp) options.contp = false; setContp(false);'), 'nothing unticks it');
+    some(mutated('home', 'if (!contp) options.contp = false;', 'if (!contp) options.contp = false; options.contp_dir = "x";'), 'no ConTP location');
+    some(mutated('api', '  contp?: boolean;\n', '  contp?: boolean;\n  contp_checkpoint?: string;\n'), 'no ConTP location');
+    some(mutated('api', '  contp: { ready: boolean; errors: string[] };\n', ''), 'says whether ConTP can run');
+    some(mutated('reasons', 'contp: { ...availability.contp, errors: brief(availability.contp.errors) },', 'contp: availability.contp,'), 'first sentence');
+    some(mutated('home', 'contp && availability && !availability.contp.ready', 'false'), 'blocks the launch');
+    some(mutated('home', `Untick "Vote for transporters with ConTP" or run 'funsuite setup --tools contp' on the server.`, 'Untick "Vote for transporters with ConTP" or run funsuite setup on the server.'), 'naming the setup command');
+    some(mutated('runner', 'contp = check_tool_health("contp")', 'contp = {"ready": True, "errors": []}'), 'pre-flight\'s own check');
+    some(mutated('app', 'if not isinstance(contp, bool):', 'if False:'), 'JSON boolean');
+    // the box sits where its step is, after the HIT-EC option and before the CUPP option
+    some({ ...sources, home: sources.home.replace('id="contp-option-heading"', 'id="contp-option-heading-x"') }, 'its own titled section');
+    const misplaced = (() => {
+      const h = sources.home;
+      const a = h.indexOf('{/* BGC Annotate option (T541');
       const b = h.indexOf('{/* BGC Annotate option (T394');
       const sec = h.slice(a, b);
       const rest = h.slice(0, a) + h.slice(b);
       const at = rest.indexOf('{/* Chemical Structure option (T243)');
       return rest.slice(0, at) + sec + rest.slice(at);
     })();
-    some({ ...sources, home: misplaced }, 'between the InterProScan status and the CUPP option');
+    some({ ...sources, home: misplaced }, 'between the HIT-EC option and the CUPP option');
   });
 });
 
@@ -4483,6 +4623,199 @@ describe("The genomic track's key handler is scoped to the track's card and leav
   });
 });
 
+describe('The genomic track pans by pointer: the mouse, a finger and a pen share one drag, and the browser keeps a vertical drag and the page zoom (T209)', () => {
+  // Until T209 the pan listened to mouse events only: a finger drag emits no `mousemove` while it moves, so on a phone the drag scrolled the page. The
+  // box now listens to Pointer Events and decides nothing about a pointer itself (utils/trackPointer `trackPointerAction`, with its oracle and mutants in
+  // trackPointer.test.mjs; where the view goes is utils/trackLayout `panView`, one canvas px for one px dragged, T197), and says what the browser keeps for
+  // itself with `touch-action: pan-y pinch-zoom` (`touch-pan-y touch-pinch-zoom`): a vertical drag still scrolls the page and the page's own pinch-zoom
+  // still works (WCAG 2.2 SC 1.4.4), so only a horizontal finger drag reaches the handlers. The pointer is not captured by hand: a touch pointer is
+  // captured by the element it landed on, and capturing the box would send the `click` of a tap on a gene arrow to the box (the tap would not select).
+  const track = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+
+  function pointerFindings(source) {
+    const found = [];
+    const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+    if (!/import \{ trackPointerAction \} from '\.\.\/\.\.\/utils\/trackPointer';/.test(code)) found.push('trackPointerAction is imported from utils/trackPointer');
+    const layoutImport = code.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
+    if (!/\bpanView\b/.test(layoutImport)) found.push('panView is imported from utils/trackLayout');
+    // The box: the element that holds `ref={canvasBoxRef}`.
+    const box = code.match(/<div\s+ref=\{canvasBoxRef\}[\s\S]*?\n\s*>/)?.[0] ?? '';
+    if (!box) {
+      found.push('the canvas box is a `<div ref={canvasBoxRef}` element');
+      return found;
+    }
+    for (const part of [
+      'onPointerDown={handlePointerDown}',
+      'onPointerMove={handlePointerMove}',
+      "onPointerUp={handlePointerEnd('up')}",
+      "onPointerCancel={handlePointerEnd('cancel')}",
+      "onPointerLeave={handlePointerEnd('leave')}",
+      'onMouseMove={handleMouseMove}',
+    ]) {
+      if (!box.includes(part)) found.push(`the box carries \`${part}\``);
+    }
+    if (/onMouse(?:Down|Up|Leave)=/.test(box)) found.push('the drag is not driven by mouse down / up / leave events any more: the pointer events carry the mouse, a finger and a pen');
+    const classes = box.match(/className=\{`([^`]*)`/)?.[1] ?? '';
+    if (!/(?:^|\s)touch-pan-y(?:\s|$)/.test(classes)) found.push('the box has `touch-pan-y`: a vertical finger drag scrolls the page, a horizontal one pans the track');
+    if (!/(?:^|\s)touch-pinch-zoom(?:\s|$)/.test(classes)) found.push('the box has `touch-pinch-zoom`: the page\'s own pinch-zoom still works over the track (SC 1.4.4)');
+    if (/(?:^|\s)touch-(?:none|pan-x|pan-left|pan-right|manipulation|auto)(?:\s|$)/.test(classes)) found.push('the box never takes the page\'s vertical scroll or the pinch-zoom away (touch-none, touch-pan-x ...)');
+    if (!/cursor-grab\b/.test(classes) || !/isDragging \? 'cursor-grabbing'/.test(classes)) found.push('the box keeps its grab / grabbing cursor');
+    // The handlers.
+    const section = code.slice(code.indexOf('const handleMouseMove'), code.indexOf('Anchor-only evidence') > 0 ? code.indexOf('Anchor-only evidence') : undefined);
+    const pointerAction = section.match(/const pointerAction = \(phase: [^)]*\) =>\s*trackPointerAction\(\{([\s\S]*?)\}\);/)?.[1] ?? '';
+    if (!pointerAction) found.push('one function asks `trackPointerAction({ ... })` what a pointer event means and nothing else decides');
+    else {
+      for (const part of ['phase,', 'pointerType: e.pointerType,', 'pointerId: e.pointerId,', 'activeId: activePointerRef.current']) {
+        if (!pointerAction.includes(part)) found.push(`the call passes \`${part}\``);
+      }
+    }
+    const rest = section.replace(pointerAction, '');
+    if ((rest.match(/\be\.(?:pointerType|pointerId|button|buttons|isPrimary|pressure|width|height)\b/g) ?? []).length !== 1) {
+      found.push('the handlers read the pointer in one place only: e.pointerId, when a drag starts (the type and the id go through the one call)');
+    }
+    if (/setPointerCapture|releasePointerCapture|onGotPointerCapture|onLostPointerCapture/.test(code)) found.push('the box does not capture the pointer by hand: a touch pointer is captured by the element it landed on, and capturing the box sends a tap on a gene arrow to the box (no selection)');
+    if (/preventDefault|stopPropagation/.test(section)) found.push('the pointer handlers never prevent the default (that would take the page scroll or the click of a tap away) nor stop propagation');
+    const move = section.match(/const handlePointerMove = \(e: React\.PointerEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!move) found.push('handlePointerMove is `const handlePointerMove = (e: React.PointerEvent) => {`');
+    else {
+      if (!/if \(pointerAction\('move', e\) !== 'pan'\) return;/.test(move)) found.push("a move pans only when the rule says 'pan'");
+      if (!/setViewport\(panView\(dragStartView, clientX - dragStartX, canvasWidth\)\);/.test(move)) found.push('the pan is `setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth))`: the drag from where it began, one canvas px for one px');
+      if (!/requestAnimationFrame\(/.test(move)) found.push('the pan is requestAnimationFrame-throttled');
+      if (/bpDelta|Math\.round|dragStartView\.(?:start|end)/.test(move)) found.push('the view is computed by utils/trackLayout panView, not a second copy in the handler');
+    }
+    const down = section.match(/const handlePointerDown = \(e: React\.PointerEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/if \(action === 'start'\) \{\s*activePointerRef\.current = e\.pointerId;\s*setIsDragging\(true\);\s*setDragStartX\(e\.clientX\);\s*setDragStartView\(\{ start: viewport\.start, end: viewport\.end \}\);\s*\} else if \(action === 'end'\) \{\s*endDrag\(\);\s*\}/.test(down)) {
+      found.push("a pointer-down 'start' records the holder, the start x and the start view; an 'end' (a second finger) ends the drag");
+    }
+    const end = section.match(/const endDrag = \(\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/activePointerRef\.current = null;\s*setIsDragging\(false\);\s*if \(rafIdRef\.current !== null\) \{\s*cancelAnimationFrame\(rafIdRef\.current\);\s*rafIdRef\.current = null;\s*\}/.test(end)) {
+      found.push('ending the drag frees the holder, clears the dragging state and cancels the pending frame');
+    }
+    if (!/const handlePointerEnd = \(phase: 'up' \| 'cancel' \| 'leave'\) => \(e: React\.PointerEvent\) => \{\s*if \(pointerAction\(phase, e\) === 'end'\) endDrag\(\);\s*\};/.test(section)) {
+      found.push("up, cancel and leave end the drag only when the rule says 'end'");
+    }
+    // The mouse position of the hover popover stays a mouse event of its own (a tap on a gene sends the compatibility mouse events).
+    const mouseMove = section.match(/const handleMouseMove = \(e: React\.MouseEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/setMousePos\(/.test(mouseMove) || /setViewport|isDragging|dragStart/.test(mouseMove)) found.push('handleMouseMove only places the hover popover (setMousePos) and pans nothing');
+    return found;
+  }
+
+  it('drives the pan with Pointer Events through trackPointerAction and panView, and leaves the vertical drag and the page zoom to the browser', () => {
+    assert.deepStrictEqual(pointerFindings(track), []);
+  });
+
+  it('has no mouse-only drag handler left (handleMouseDown, handleMouseUp)', () => {
+    assert.ok(!/handleMouseDown|handleMouseUp/.test(track));
+  });
+
+  it('flags a box that loses a pointer handler or its touch-action, captures the pointer, prevents a default, copies the pan or pans from a mouse event (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return pointerFindings(track.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    only(mutated('        onPointerDown={handlePointerDown}\n', ''), 'onPointerDown={handlePointerDown}');
+    only(mutated('        onPointerMove={handlePointerMove}\n', ''), 'onPointerMove={handlePointerMove}');
+    only(mutated("        onPointerUp={handlePointerEnd('up')}\n", ''), "onPointerUp={handlePointerEnd('up')}");
+    only(mutated("        onPointerCancel={handlePointerEnd('cancel')}\n", ''), "onPointerCancel={handlePointerEnd('cancel')}");
+    only(mutated("        onPointerLeave={handlePointerEnd('leave')}\n", ''), "onPointerLeave={handlePointerEnd('leave')}");
+    only(mutated('        onMouseMove={handleMouseMove}\n', ''), 'onMouseMove={handleMouseMove}');
+    only(mutated('        onPointerDown={handlePointerDown}\n', '        onPointerDown={handlePointerDown}\n        onMouseDown={handlePointerDown}\n'), 'mouse down / up / leave events');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pinch-zoom '), 'touch-pan-y');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pan-y '), 'touch-pinch-zoom');
+    assert.ok(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-none ').some((f) => f.includes('touch-none')), 'touch-none takes the page scroll away');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pan-y touch-pinch-zoom touch-pan-x '), 'touch-none');
+    only(mutated(' cursor-grab touch-pan-y', ' touch-pan-y'), 'grab / grabbing cursor');
+    only(mutated("import { trackPointerAction } from '../../utils/trackPointer';\n", ''), 'trackPointerAction is imported');
+    only(mutated('  panView,\n', ''), 'panView is imported');
+    only(mutated('pointerType: e.pointerType,', 'pointerType: "mouse",'), 'pointerType: e.pointerType');
+    only(mutated('activeId: activePointerRef.current', 'activeId: null'), 'activeId: activePointerRef.current');
+    only(mutated('pointerId: e.pointerId,', 'pointerId: 1,'), 'pointerId: e.pointerId');
+    // a second read of the pointer in the handlers breaks two statements of the rule: it reads the type outside the call and no longer matches the shape
+    const typeRead = mutated("    if (action === 'start') {\n      activePointerRef.current = e.pointerId;", "    if (e.pointerType === 'touch') {\n      activePointerRef.current = e.pointerId;");
+    assert.ok(typeRead.some((f) => f.includes('one place only')), JSON.stringify(typeRead));
+    only(mutated("    if (pointerAction('move', e) !== 'pan') return;", ''), "pans only when the rule says 'pan'");
+    only(mutated('setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));', 'setViewport(panView(dragStartView, (clientX - dragStartX) / 2, canvasWidth));'), 'one canvas px for one px');
+    only(mutated('setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));', 'const bpDelta = 0;\n      setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));'), 'second copy in the handler');
+    only(mutated('    rafIdRef.current = requestAnimationFrame(() => {\n      setViewport(panView', '    rafIdRef.current = 0;\n    ((fn) => fn())(() => {\n      setViewport(panView'), 'requestAnimationFrame-throttled');
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    has(mutated('      activePointerRef.current = e.pointerId;\n', ''), 'records the holder');
+    has(mutated('    } else if (action === \'end\') {\n      endDrag();\n    }', '    }'), 'records the holder');
+    only(mutated('    activePointerRef.current = null;\n    setIsDragging(false);', '    setIsDragging(false);'), 'frees the holder');
+    only(mutated("if (pointerAction(phase, e) === 'end') endDrag();", "endDrag();"), "only when the rule says 'end'");
+    only(mutated("    if (pointerAction(phase, e) === 'end') endDrag();", "    if (pointerAction(phase, e) !== 'ignore') endDrag();"), "only when the rule says 'end'");
+    has(mutated('  const activePointerRef = useRef<number | null>(null);\n', '  const activePointerRef = useRef<number | null>(null);\n  const grab = (e: React.PointerEvent) => e.currentTarget.setPointerCapture(e.pointerId);\n'), 'capture the pointer by hand');
+    only(mutated("    if (action === 'start') {\n", "    e.preventDefault();\n    if (action === 'start') {\n"), 'never prevent the default');
+    only(mutated('    const clientX = e.clientX;\n    rafIdRef.current', '    e.stopPropagation();\n    const clientX = e.clientX;\n    rafIdRef.current'), 'never prevent the default');
+    only(mutated('      setMousePos({\n        x: e.clientX - canvasRect.left,\n        y: e.clientY - canvasRect.top,\n      });\n    }\n  };\n\n  // Drag pan', '      setMousePos({\n        x: e.clientX - canvasRect.left,\n        y: e.clientY - canvasRect.top,\n      });\n      setViewport(panView(dragStartView, 0, canvasWidth));\n    }\n  };\n\n  // Drag pan'), 'only places the hover popover');
+  });
+});
+
+describe("Track 3's tool names stand above their rows on a narrow canvas, and nowhere else (T208)", () => {
+  // T197 made the canvas as wide as its card, so on a phone the names' gutter (94 units for `antiSMASH`) was 30 % of a 314-unit canvas and 38 % of a 244-unit one
+  // and the genes of a cluster were drawn across 195 and 133 px (the demo's 37 genes, median arrow 4.2 px). Below the width where the gutter passes a quarter of
+  // the canvas (376 units) each name stands on its own line above its row's marks and the data area is the whole canvas (utils/trackLayout `toolGutter`: the
+  // canvas decides nothing itself; `toolRowLayout` the row's rows, `anchorLabelsMinX` the limit of the anchor-only words; web/src/tests/trackLayout.test.mjs holds
+  // their oracles and mutants). The export draws the reference canvas (980 units, T202), which never stacks, so the file is the desktop layout from any window.
+  const track = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+
+  function stackedFindings(source) {
+    const found = [];
+    const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+    const imported = code.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
+    for (const name of ['toolGutter', 'toolRowLayout', 'anchorLabelsMinX']) if (!new RegExp(`\\b${name}\\b`).test(imported)) found.push(`${name} is imported from utils/trackLayout`);
+    if (/\btoolDataStart\b/.test(code)) found.push('the gutter is utils/trackLayout toolGutter (which stacks the names on a narrow canvas), not toolDataStart');
+    // the default view of a canvas says whether its names are stacked, from the same gutter that places its marks
+    if (!/const gutter = toolGutter\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}, width\);/.test(code)) found.push('the default view asks toolGutter for the gutter at the canvas width it is drawn at');
+    if (!/stackedNames: gutter\.stacked,/.test(code)) found.push('the default view carries stackedNames from the gutter');
+    // the frame: the rows are the row layout's, for the live canvas and the reference one alike
+    if (!/const defaultAtWidth = defaultViewAt\(canvasWidth, textMetrics\);\s*const toolRows = toolRowLayout\(defaultAtWidth\.stackedNames, toolRowHeight, toolBarHeight\);/.test(code)) found.push('the frame lays Track 3 out with toolRowLayout(stackedNames, toolRowHeight, toolBarHeight)');
+    if (!/toolDataMinX: defaultAtWidth\.toolDataMinX,\s*stackedNames: defaultAtWidth\.stackedNames,\s*toolRows,/.test(code)) found.push('the frame carries toolDataMinX, stackedNames and toolRows from the one default view');
+    if (/toolRowHeight\s*\n?\s*\)\s*;\s*\n\s*\n\s*\/\/ Where a locus tag/.test(code) || !/toolRows\.rowHeight\s*\);/.test(code)) found.push('trackRows is given the row pitch of the layout (a stacked row is a line higher), not the constant');
+    // the track draws the rows from the layout, never a typed offset
+    const body = code.slice(code.indexOf('const ToolEvidenceTrack'), code.indexOf('ToolEvidenceTrack.displayName'));
+    if (!/const rowTop = trackStartY \+ tIdx \* rowLayout\.rowHeight;\s*const ty = rowTop \+ rowLayout\.barTop;/.test(body)) found.push('a row starts at trackStartY + tIdx * rowLayout.rowHeight and its bars at rowTop + rowLayout.barTop');
+    if (!/<text\s+x=\{TOOL_NAME_X\}\s+y=\{rowTop \+ rowLayout\.nameBaseline\}/.test(body)) found.push('the tool name is drawn at rowTop + rowLayout.nameBaseline');
+    if (/tIdx \* rowHeight|\+ 6;|barHeight \/ 2 \+ 4\}\s*fontSize=\{metrics\.fontSize\}\s*className="fill-slate-700 dark:fill-slate-300 font-mono font-semibold"/.test(body)) found.push('no row offset typed in the track: the layout owns the bar top and the name baseline');
+    if (!/minX: anchorLabelsMinX\(stacked, toolName,/.test(body)) found.push('the anchor-only words keep off the name only where the name is beside them (anchorLabelsMinX)');
+    const render = code.slice(code.indexOf('<ToolEvidenceTrack'), code.indexOf('</svg>', code.indexOf('<ToolEvidenceTrack')));
+    for (const part of ['rowLayout={toolRows}', 'stacked={stackedNames}', 'dataMinX={toolDataMinX}']) if (!render.includes(part)) found.push(`the track gets \`${part}\``);
+    if (!/height=\{uniqueTools\.length \* toolRows\.rowHeight\}/.test(code)) found.push('the clip path of Track 3 covers every row at the layout\'s pitch');
+    // nothing but toolGutter decides it: no width compared with a number in the track
+    if (/\b(?:const|let)\s+(?:stacked|stackedNames)\s*=/.test(code) || /canvasWidth\s*<\s*\d{3}\b/.test(code)) found.push('whether the names are stacked is decided by toolGutter alone: no canvas width compared with a number in the component');
+    return found;
+  }
+
+  it('asks utils/trackLayout whether the names are stacked, lays the rows out from its row layout and keeps the anchor words off a name only beside it', () => {
+    assert.deepStrictEqual(stackedFindings(track), []);
+  });
+
+  it('flags a track that falls back to toolDataStart, types a row offset, decides the stacking itself or loses a prop (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return stackedFindings(track.replace(from, to));
+    };
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    has(mutated('  toolGutter,\n', ''), 'toolGutter is imported');
+    has(mutated('  toolRowLayout,\n', ''), 'toolRowLayout is imported');
+    has(mutated('  anchorLabelsMinX,\n', ''), 'anchorLabelsMinX is imported');
+    has(mutated('const gutter = toolGutter(uniqueTools,', 'const gutter = toolDataStart(uniqueTools,'), 'toolGutter');
+    has(mutated('}, width);\n    const leftBufferBpValue', '}, 980);\n    const leftBufferBpValue'), 'at the canvas width it is drawn at');
+    has(mutated('stackedNames: gutter.stacked,', 'stackedNames: false,'), 'carries stackedNames');
+    has(mutated('toolRowLayout(defaultAtWidth.stackedNames, toolRowHeight, toolBarHeight)', 'toolRowLayout(false, toolRowHeight, toolBarHeight)'), 'toolRowLayout(stackedNames');
+    has(mutated('      toolRows,\n', '      toolRows: toolRowLayout(false),\n'), 'carries toolDataMinX, stackedNames and toolRows');
+    has(mutated('      toolRows.rowHeight\n    );', '      toolRowHeight\n    );'), 'row pitch of the layout');
+    has(mutated('const rowTop = trackStartY + tIdx * rowLayout.rowHeight;', 'const rowTop = trackStartY + tIdx * 24;'), 'rowTop');
+    has(mutated('const ty = rowTop + rowLayout.barTop;', 'const ty = rowTop + 6;'), 'rowLayout.barTop');
+    has(mutated('y={rowTop + rowLayout.nameBaseline}', 'y={rowTop + 18}'), 'nameBaseline');
+    has(mutated('minX: anchorLabelsMinX(stacked, toolName,', 'minX: anchorLabelsMinX(false, toolName,'), 'anchorLabelsMinX');
+    has(mutated('rowLayout={toolRows}', 'rowLayout={toolRowLayout(false)}'), 'rowLayout={toolRows}');
+    has(mutated('stacked={stackedNames}', 'stacked={false}'), 'stacked={stackedNames}');
+    has(mutated('height={uniqueTools.length * toolRows.rowHeight}', 'height={uniqueTools.length * toolRowHeight}'), 'clip path of Track 3');
+    has(mutated('  const defaultViewAt = (width: number, text: SvgTextMetrics) => {\n', '  const defaultViewAt = (width: number, text: SvgTextMetrics) => {\n    const stacked = width < 376;\n'), 'toolGutter alone');
+  });
+});
+
 describe('Anchor-only evidence, tool scores and the GCF network are labelled and operable truthfully (T125)', () => {
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
@@ -4770,7 +5103,8 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // data area); only an anchor-only one asks for a label.
     assert.match(body, /const x2 = x1 \+ Math\.max\(anchorOnly \? 10 : 4, bpToX\(p\.end\) - x1\);/);
     assert.match(body, /labelled: mark\.anchorOnly/);
-    assert.match(body, /minX: TOOL_NAME_X \+ toolName\.length \* metrics\.charWidth \+ TOOL_NAME_CLEARANCE/);
+    // (T208: the limit is utils/trackLayout `anchorLabelsMinX`: right of the row's own name beside the marks, the canvas's text margin when the names stand above their rows)
+    assert.match(body, /minX: anchorLabelsMinX\(stacked, toolName, \{ nameX: TOOL_NAME_X, charWidth: metrics\.charWidth, gap: TOOL_NAME_BAR_GAP \}, TOOL_NAME_CLEARANCE, CANVAS_TEXT_MARGIN\),/);
     assert.match(body, /maxX: canvasWidth/);
     assert.match(body, /width: anchorLabelWidth/);
     assert.match(body, /<text\s+x=\{TOOL_NAME_X\}/, 'the tool name is drawn where the placement thinks it ends');
@@ -4798,15 +5132,16 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     const body = track.slice(track.indexOf('const ToolEvidenceTrack'), track.indexOf('ToolEvidenceTrack.displayName'));
     const imported = track.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/);
     assert.ok(imported, 'the canvas imports its placement rules from utils/trackLayout');
-    for (const name of ['islandGeometry', 'leftBufferBp', 'placeBarText', 'placeFirstCaption', 'toolDataStart', 'visibleSpan']) {
+    for (const name of ['anchorLabelsMinX', 'islandGeometry', 'leftBufferBp', 'placeBarText', 'placeFirstCaption', 'toolGutter', 'toolRowLayout', 'visibleSpan']) {
       assert.ok(imported[1].includes(name), `${name} is imported`);
     }
     // (1) The names own the left of Track 3: the data area starts right of the longest name, the marks are cut there and at
     // the canvas edge, and the default view leaves that room on the left so nothing is cut in it.
     // (T202: one function gives the default view of a canvas, for the live canvas and for the export's reference one)
-    assert.match(track, /const dataMinX = toolDataStart\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}\);/);
-    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, dataMinX, width\);/);
-    assert.match(track, /return \{ toolDataMinX: dataMinX, start: Math\.max\(0, clusterStart - leftBufferBpValue\), end: clusterEnd \+ bufferBp \};/);
+    // (T208: on a narrow canvas the names stand above their rows and the gutter is 0: utils/trackLayout `toolGutter` decides, with the same gap)
+    assert.match(track, /const gutter = toolGutter\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}, width\);/);
+    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, gutter\.dataStart, width\);/);
+    assert.match(track, /return \{ toolDataMinX: gutter\.dataStart, stackedNames: gutter\.stacked, start: Math\.max\(0, clusterStart - leftBufferBpValue\), end: clusterEnd \+ bufferBp \};/);
     assert.match(track, /const defaultView = defaultViewAt\(canvasWidth, textMetrics\);\s*const totalStart = defaultView\.start;\s*const totalEnd = defaultView\.end;/);
     assert.match(track, /dataMinX=\{toolDataMinX\}/);
     assert.match(track, /clipId=\{toolClipId\}/);
@@ -4814,7 +5149,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // The clip path is declared in the canvas's own <defs>, a direct child of the svg: the exporter copies those once and skips them
     // in the figure's body (a <defs> nested in a group would be copied twice, with a duplicate id).
     // (T518: the rectangle's x and width come from utils/trackLayout `dataAreaRect`, whose width is never negative.)
-    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}\s+height=\{uniqueTools\.length \* toolRowHeight\}/);
+    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}\s+height=\{uniqueTools\.length \* toolRows\.rowHeight\}/);
     assert.doesNotMatch(body, /<defs>|<clipPath/, 'no <defs> nested in the track group');
     assert.match(read('utils', 'exportUtils.ts'), /const defs = src\.querySelector\('defs'\);/, 'the exporter copies the first <defs> of the figure');
     // Both kinds of mark (the filled bar, the dashed anchor marker and its diamond) are drawn only inside the clip group.
@@ -9712,7 +10047,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     need(/const TRACK_TEXT_PX = 12 \+ 4 \/ 3;/, 'TRACK_TEXT_PX is --fs-xs, calc(12px + 1pt)');
     if (/fontSize="|fontSize=\{\d|MONO_CHAR_WIDTH|LOCUS_TAG_FONT_SIZE/.test(code)) found.push('no size typed in a <text>: every one is <metrics>.fontSize');
     // (3) the rows are stacked by trackRows from what the texts need
-    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*captainTrack,\s*\},\s*toolRowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message, and whether Track 2 is drawn (T431)');
+    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*captainTrack,\s*\},\s*toolRows\.rowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message, and whether Track 2 is drawn (T431)');
     if (/const (rulerY|consensusTrackY|captainTrackY|toolTrackStartY) = \d|isZoomedIn \? 195|isZoomedIn \? 272/.test(code)) found.push('no row typed in the component: trackRows owns them');
     // (4) the titles: wrapped to the canvas by the estimate of their face, last line fixed, one <text> a line
     need(/const titleChar = TITLE_CHAR_EM \* textMetrics\.fontSize;\s*const room = canvasWidth - TITLE_X - TITLE_MARGIN;/, 'a title is wrapped inside the canvas less its margins, by the estimate TITLE_CHAR_EM of its face');
@@ -13316,7 +13651,7 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
     some(mutated('home', 'id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
     some(mutated('home', 'id="deeptmhmm2-status" role="status"', 'id="deeptmhmm2-status"'), 'announced');
     some(mutated('home', 'Unticked: the job runs every other InterProScan member', 'Unticked: the job runs'), 'unticked box says');
-    some(mutated('home', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setEggnogSensitive(false);'), 'replaced genome');
+    some(mutated('home', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setContp(true);\n                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setContp(true);\n                    setEggnogSensitive(false);'), 'replaced genome');
     some(mutated('home', '                        setEggnogSensitive(false);\n                        setDeeptmhmm2(true);', '                        setEggnogSensitive(false);'), 'Defaults');
     some(mutated('home', 'if (!deeptmhmm2) options.deeptmhmm2 = false;', 'options.deeptmhmm2 = deeptmhmm2;'), 'sent only as false');
     some(mutated('home', 'if (!deeptmhmm2) options.deeptmhmm2 = false;', 'if (!deeptmhmm2) options.deeptmhmm2 = false; setDeeptmhmm2(false);'), 'nothing unticks it');
