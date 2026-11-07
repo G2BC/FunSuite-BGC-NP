@@ -379,6 +379,10 @@ export function buildPublicationSvgDocument(
   doc.setAttribute('width', String(totalWidth));
   doc.setAttribute('height', String(totalHeight));
   doc.setAttribute('viewBox', `0 0 ${totalWidth} ${totalHeight}`);
+  // Glyph outlines at the exact size, never hinted advances (T224): the PNG draws this sheet through an <img> at 4x, and without it the header's
+  // title came out in one of two spacings, which one depending on the load of the browser process (measured in Chrome 157: the first PNG export of
+  // a fresh process under load differed in 3 of 9 tracks and 2 of 6 scatters; with this attribute 21 of 21 of each were one file).
+  doc.setAttribute('text-rendering', 'geometricPrecision');
 
   // Embedded font style
   const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');

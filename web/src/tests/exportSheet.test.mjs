@@ -729,6 +729,30 @@ function strippingBattery(strip, helpers) {
   return wrong;
 }
 
+describe('the sheet is rasterised with exact glyph outlines, so the PNG of one sheet is one file (T224)', () => {
+  // T224: the PNG draws the sheet through an <img> at 4x. Measured in headless Chrome 157 (fresh processes started in parallel beside two CPU
+  // burners, each making its FIRST PNG export of the Track and of the scatter): without `text-rendering="geometricPrecision"` on the sheet
+  // 3 of 9 Track PNGs and 2 of 6 scatter PNGs were a second file whose only difference was the title's glyph spacing (rows 165 to 248 of the
+  // 4x image, 1,410 and 4,659 pixels, largest channel difference 85 and 92); with it, 21 of 21 PNGs of each figure were one file.
+  const code = src('utils/exportUtils.ts');
+  const body = code.slice(code.indexOf('export function buildPublicationSvgDocument('), code.indexOf('// 5. '));
+
+  it('puts text-rendering="geometricPrecision" on the root of the sheet, once, for the SVG and the PNG alike', () => {
+    assert.strictEqual((body.match(/doc\.setAttribute\('text-rendering', 'geometricPrecision'\);/g) ?? []).length, 1);
+    assert.match(body, /doc\.setAttribute\('viewBox', `0 0 \$\{totalWidth\} \$\{totalHeight\}`\);\s*(?:\/\/[^\n]*\n\s*)*doc\.setAttribute\('text-rendering', 'geometricPrecision'\);/);
+    assert.match(code, /serializeSheet\(publicationDoc\)/);
+    // a text of the sheet never turns it off for itself
+    assert.doesNotMatch(code, /setAttribute\('text-rendering', '(?:optimizeSpeed|optimizeLegibility|auto)'\)/);
+  });
+
+  it('flags a sheet without the attribute or with another value (the scan itself)', () => {
+    const has = (text) => /doc\.setAttribute\('text-rendering', 'geometricPrecision'\);/.test(text);
+    assert.strictEqual(has(body), true);
+    assert.strictEqual(has(body.replace("'geometricPrecision'", "'optimizeLegibility'")), false);
+    assert.strictEqual(has(body.replace("doc.setAttribute('text-rendering', 'geometricPrecision');", '')), false);
+  });
+});
+
 describe('the exporter strips the page\'s tab stops, button roles, hit circles and interaction classes from the clone (T223)', () => {
   it('does so on the clone, keeping the text alternatives and the painted figure', () => {
     assert.deepStrictEqual(strippingBattery(stripInteractiveScaffolding, { isHitTarget, isInteractionClass, withoutInteractionClasses }), []);
