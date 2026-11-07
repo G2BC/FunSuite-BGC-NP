@@ -2849,7 +2849,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const roles = [...models.match(/CURATED_GENE_ROLES = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
     assert.match(types, new RegExp(`export type CuratedGeneRole = ${roles.map((r) => `'${r}'`).join(' \\| ')};`));
     // the rule's numbers are a constant of the code, recorded with their version; the dictionary says where they are
-    assert.match(defaults, /"curated_match": \{\n\s+"rule_version": "1",/);
+    assert.match(defaults, /"curated_match": \{\n\s+"rule_version": "2",/); // 2 (T510): the RiPP exemption of the backbone check
     assert.ok(dictionary.includes('`TOOL_DEFAULTS["curated_match"]`') && dictionary.includes('`resources/curated_match/reference_gene_roles.yaml`'));
     // the export columns the annotated BGC table gains are documented
     for (const column of ['annotation_curated_match', 'annotation_curated_match_label', 'annotation_curated_match_known_cluster', 'annotation_curated_compounds']) {
