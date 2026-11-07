@@ -21,8 +21,10 @@ from __future__ import annotations
 import copy
 import csv
 import json
+import re
 import shutil
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -287,19 +289,20 @@ class TestThePeroxisomalSignalRules:
     @pytest.mark.parametrize(
         ("sequence", "expected"),
         [
-            ("MAAAAASKL", [("PTS1:SKL", 7, 9, True)]),
-            ("MAAAAACRL", [("PTS1:CRL", 7, 9, True)]),
-            ("MAAAAAAHM", [("PTS1:AHM", 7, 9, False)]),  # Met: the rule's extension of Gould et al.'s consensus
+            ("MAAAAASKL", [("PTS1:SKL", 7, 9)]),
+            ("MAAAAACRL", [("PTS1:CRL", 7, 9)]),
+            ("MAAAAAAHM", []),  # Met at the last position: the extension T275 added, no verified source: not written (T330, option B)
             ("MAAAASKLA", []),  # not C-terminal
             ("MAAAAATKL", []),  # Thr at -3: Gould et al. (1989) found it inactive
             ("MAAAAASKI", []),  # Ile at -1: inactive in the same paper
         ],
     )
-    def test_pts1_is_the_c_terminal_tripeptide(self, sequence, expected):
+    def test_pts1_is_the_c_terminal_tripeptide_of_the_classical_consensus(self, sequence, expected):
         rows = peroxisomal_signal_rows(sequence)
-        assert [(r["feature_id"], r["q_start"], r["q_end"], r["qualifiers"]["classical_consensus"]) for r in rows] == expected
+        assert [(r["feature_id"], r["q_start"], r["q_end"]) for r in rows] == expected
         for row in rows:
             assert (row["tool"], row["method"], row["evidence_class"], row["level_hint"]) == ("funsuite", PTS1_METHOD, "rule_based_inference", "E4")
+            assert "classical_consensus" not in row["qualifiers"] and row["qualifiers"]["rule"] == "C-terminal tripeptide [SAC][KRH]L"
 
     def test_pts2_lies_wholly_within_the_first_30_residues(self):
         motif = "RLQVVLGHL"  # rat thiolase B's PTS2 (Swinkels et al. 1991)
@@ -307,19 +310,49 @@ class TestThePeroxisomalSignalRules:
         outside = "M" * 22 + motif + "A" * 20  # residues 23-31: past the window
         [row] = peroxisomal_signal_rows(inside)
         assert (row["feature_id"], row["q_start"], row["q_end"], row["method"]) == (f"PTS2:{motif}", 22, 30, PTS2_METHOD)
-        assert row["qualifiers"]["classical_consensus"] is True and row["qualifiers"]["window"] == 30
+        assert row["qualifiers"]["window"] == 30 and "classical_consensus" not in row["qualifiers"]
+        assert row["qualifiers"]["rule"] == "nonapeptide [RK][LVI].{5}[HQ][LA] wholly within the first 30 residues"
         assert peroxisomal_signal_rows(outside) == []
-        [extended] = peroxisomal_signal_rows("M" + "KIAAAAAQF" + "A" * 30)  # Phe last: beyond the canonical (L/A)
-        assert extended["qualifiers"]["classical_consensus"] is False
+        assert peroxisomal_signal_rows("M" + "KIAAAAAQF" + "A" * 30) == []  # Phe last: beyond the canonical (L/A), not written (T330, option B)
         assert len(peroxisomal_signal_rows("RLAAAAAHLRLAAAAAHL" + "A" * 30)) == 2  # two motifs, two rows
 
     def test_the_real_genes_with_a_signal(self, annotated):
-        sample, _report = annotated
+        sample, report = annotated
         [pts1] = _rows(sample, "AFUA_6G03540", "peroxisomal_signal")
-        assert pts1["feature_id"] == "PTS1:SKL" and pts1["qualifiers"]["classical_consensus"] is True
+        assert pts1["feature_id"] == "PTS1:SKL" and "classical_consensus" not in pts1["qualifiers"]
         [pts2] = _rows(sample, "AFUA_6G03480", "peroxisomal_signal")
         assert pts2["feature_id"].startswith("PTS2:") and int(pts2["q_end"]) <= 30
         assert {row["locus_tag"] for row in _rows(sample, feature_type="peroxisomal_signal")} == {"AFUA_6G03540", "AFUA_6G03480"}
+        signals = _summary(report)["peroxisomal_signals"]
+        assert (signals["PTS1"]["genes"], signals["PTS1"]["rows"], signals["PTS2"]["rows"]) == (["AFUA_6G03540"], 1, 1)
+        assert signals["rules"] == {"PTS1": "C-terminal tripeptide [SAC][KRH]L", "PTS2": "nonapeptide [RK][LVI].{5}[HQ][LA] wholly within the first 30 residues"}
+
+    def test_the_rules_are_the_reading_and_not_the_tool_run(self, tmp_path):
+        # T330: the rules are in the reading key, so a new rule re-reads the cached chunks (`reread`) and runs neither DeepLoc nor TargetP
+        sample = _tree(tmp_path)
+        report = _run(sample)
+        cache = report.metadata["cache"][ANNOTATOR]
+        manifest = json.loads((sample / step_reports.BGC_ANNOTATE_CACHE_DIR / ANNOTATOR / "manifest.json").read_text(encoding="utf-8"))
+        assert set(manifest["reading_parameters"]) == {"pts_rules", "pts_rows_version"} and manifest["reading_parameters"]["pts_rows_version"] == localization.PTS_ROWS_VERSION
+        assert "pts_rules" not in manifest["parameters"] and manifest["reading_key"] == cache["reading_key"]
+        assert "classical_consensus" not in json.dumps(manifest)
+        for chunk in (sample / step_reports.BGC_ANNOTATE_CACHE_DIR / ANNOTATOR / "chunks").glob("*.json"):
+            assert json.loads(chunk.read_text(encoding="utf-8"))["reading_key"] == cache["reading_key"]
+
+
+def _as_before_t330(patch: pytest.MonkeyPatch) -> None:
+    """``localization`` as it was before card T330: the extended rules (PTS1 ``[SAC][KRH][LM]``, PTS2 ``...[HQ][LAF]``) and one cache key that
+    holds the rules' texts among the parameters, so the runner writes the cache main wrote (no reading key)."""
+    patch.setattr(localization, "PTS1_RULE", re.compile(r"[SAC][KRH][LM]$"))
+    patch.setattr(localization, "PTS2_RULE", re.compile(r"(?=([RK][LVI].{5}[HQ][LAF]))"))
+    describe = Localization.describe
+
+    def one_key(self, context):
+        description = describe(self, context)
+        before = {"PTS1": "C-terminal tripeptide [SAC][KRH][LM]", "PTS2": "nonapeptide [RK][LVI].{5}[HQ][LAF] wholly within the first 30 residues"}
+        return replace(description, parameters={**description.parameters, "pts_rules": before}, reading_parameters={})
+
+    patch.setattr(Localization, "describe", one_key)
 
 
 # --------------------------------------------------------------------------- the InterProScan members
@@ -606,9 +639,9 @@ class TestTheContainerAndTheTopologyCheck:
         assert gone["status"] == "not_recorded" and "is missing or unreadable" in gone["chunks"][0]["reason"]
 
 
-def _with_protein(tag: str, sequence: str) -> dict[str, Any]:
-    """The fixture's run with one more protein, SYNTHETIC and with no match: InterProScan answers a result for it."""
-    data = _json()
+def _with_protein(tag: str, sequence: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The fixture's run (``data``: or this run) with one more protein, SYNTHETIC and with no match: InterProScan answers a result for it."""
+    data = data if data is not None else _json()
     result = copy.deepcopy(data["results"][0])
     result.update(sequence=sequence, md5=interproscan.sequence_md5(sequence), xref=[{"name": tag, "id": tag}], matches=[])
     data["results"].append(result)
@@ -1057,6 +1090,81 @@ out.mkdir(parents=True)
 Path(sys.argv[2]).write_text(json.dumps({"version": 1, "model": "Fast", "results_csv": "results_20260101-000000.csv",
                                          "versions": {"torch": "2.5.1"}, "torch_threads": request["threads"]}))
 '''
+
+
+class TestARuleChangeRereadsTheCacheAndRunsNoDeepLoc:
+    """T330 (option B): a tree annotated under the extended PTS rules is read again under the classical ones from the files its chunks kept,
+    never by running DeepLoc again."""
+
+    MET = ("ZZ_MET", "MKT" + "A" * 40 + "AHM")  # PTS1 Met: a row under the extended rule only
+    PHE = ("ZZ_PHE", "M" + "KIAAAAAQF" + "A" * 30)  # PTS2 Phe: the same
+    TREE = {MET[0]: MET[1], PHE[0]: PHE[1]}
+
+    def _data(self) -> dict[str, Any]:
+        data = _with_protein(*self.MET)
+        return _with_protein(*self.PHE, data=data)
+
+    def _stored(self, sample: Path) -> dict[str, dict[str, Any]]:
+        chunks = sample / step_reports.BGC_ANNOTATE_CACHE_DIR / ANNOTATOR / "chunks"
+        return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in sorted(chunks.glob("*.json"))}
+
+    def test_a_cache_stored_under_the_extended_rules_is_re_read_with_no_deeploc_process(self, tmp_path, installed):
+        sample = _tree(tmp_path / "tree", extra_genes=self.TREE)
+        with pytest.MonkeyPatch.context() as before:
+            _as_before_t330(before)
+            first = _run(sample, fake=_fake(self._data()))
+        assert [r["feature_id"] for r in _rows(sample, self.MET[0], "peroxisomal_signal")] == ["PTS1:AHM"]
+        assert [r["feature_id"] for r in _rows(sample, self.PHE[0], "peroxisomal_signal")] == ["PTS2:KIAAAAAQF"]
+        manifest = sample / step_reports.BGC_ANNOTATE_CACHE_DIR / ANNOTATOR / "manifest.json"
+        assert "reading_key" not in json.loads(manifest.read_text(encoding="utf-8")) and "pts_rules" in json.loads(manifest.read_text(encoding="utf-8"))["parameters"]
+        old_ids, old_raw = set(self._stored(sample)), {p.name for p in (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).iterdir()}
+        calls = len(installed.calls)
+        assert calls == 1
+        second = _run(sample, fake=_fake(self._data()))
+        assert len(installed.calls) == calls  # DeepLoc ran for nobody
+        cache = second.metadata["cache"][ANNOTATOR]
+        assert cache["cache_key"] != first.metadata["cache"][ANNOTATOR]["cache_key"] and cache["reading_key"]
+        assert (cache["chunks_run"], cache["chunks_reused"], cache["chunks_reread"], cache["proteins_reread"], cache["proteins_searched_now"]) == (0, 0, 1, 9, 0)
+        assert _rows(sample, self.MET[0], "peroxisomal_signal") == [] and _rows(sample, self.PHE[0], "peroxisomal_signal") == []
+        assert [r["feature_id"] for r in _rows(sample, "AFUA_6G03540", "peroxisomal_signal")] == ["PTS1:SKL"]  # the classical signals stay
+        assert _summary(second)["deeploc"]["proteins_predicted_now"] == 0
+        # peroxisomal_signal informs no level (never_informs_level): the rows that went change no gene's role, class, level or flag
+        def facts(report: BgcAnnotateReport) -> dict[str, tuple[Any, ...]]:
+            return {g.locus_tag: (g.role, g.protein_class, g.level, g.integrity, tuple(g.flags)) for g in report.genes}
+
+        assert facts(second) == facts(first) and self.MET[0] in facts(first) and self.PHE[0] in facts(first)
+        # the cache is the new reading's: chunk files and raw files moved under the ids of this cache key, then served
+        stored = self._stored(sample)
+        assert not set(stored) & old_ids and all(c["cache_key"] == cache["cache_key"] and c["reading_key"] == cache["reading_key"] for c in stored.values())
+        assert {p.name for p in (sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).iterdir()} == set(stored) and not set(stored) & old_raw
+        # the rows are those of a run on the new rules from nothing (which does run DeepLoc), byte for byte
+        fresh = _tree(tmp_path / "fresh", extra_genes=self.TREE)
+        _run(fresh, fake=_fake(self._data()))
+        assert len(installed.calls) == calls + 1
+        assert (fresh / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
+        third = _run(sample, fake=_fake(self._data())).metadata["cache"][ANNOTATOR]
+        assert (third["chunks_reused"], third["chunks_reread"]) == (1, 0) and len(installed.calls) == calls + 1
+
+    def test_a_new_rule_version_re_reads_the_chunks_of_the_same_tool_run(self, tmp_path, installed, monkeypatch):
+        sample = _tree(tmp_path)
+        first = _run(sample)
+        before = (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes()
+        monkeypatch.setattr(localization, "PTS_ROWS_VERSION", "3")
+        second = _run(sample).metadata["cache"][ANNOTATOR]
+        assert len(installed.calls) == 1 and second["cache_key"] == first.metadata["cache"][ANNOTATOR]["cache_key"]
+        assert second["reading_key"] != first.metadata["cache"][ANNOTATOR]["reading_key"] and (second["chunks_reread"], second["chunks_run"]) == (1, 0)
+        assert (sample / step_reports.bgc_annotate_evidence_table(ANNOTATOR)).read_bytes() == before
+
+    def test_a_chunk_that_lost_its_deeploc_table_is_not_re_read_and_keeps_its_files(self, tmp_path, installed, monkeypatch):
+        sample = _tree(tmp_path)
+        _run(sample)
+        [table] = list((sample / step_reports.BGC_ANNOTATE_RAW_DIR / ANNOTATOR).glob("*/deeploc2_results.csv"))
+        table.unlink()
+        monkeypatch.setattr(localization, "PTS_ROWS_VERSION", "3")
+        report = _run(sample)
+        run = _runs(report)["DeepLoc"]
+        assert run.status == "failed" and "could not be re-read from its raw files" in run.reason and "deeploc2_results.csv is not in the chunk" in run.reason
+        assert len(installed.calls) == 1 and table.parent.is_dir()  # nothing was run instead, the chunk is kept for the next run
 
 
 def test_the_real_driver_class_runs_a_stand_in_driver_process(tmp_path, monkeypatch):

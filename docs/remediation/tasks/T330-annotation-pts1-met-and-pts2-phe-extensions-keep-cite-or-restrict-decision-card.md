@@ -1,6 +1,6 @@
 # T330 · Annotation: the PTS1 Met and PTS2 Phe extensions are not in the papers the spec cited: keep them with a source, or restrict the rules to the classical consensus (decision card)
 
-**Status:** todo (decided 2026-10-21, decision 42: option C, keep both rules as built until T282's benchmark, then A or B)
+**Status:** done (t330-t217-t470-t748-backend-follow-ups, commit `T330` of this branch; option B built: the PTS rules write the classical consensus alone; the rules moved from the cache key to the reading key (`PTS_ROWS_VERSION` 2, `Localization.reread`), so a tree annotated before is re-read from its kept files and neither DeepLoc nor TargetP runs again; verified with the stand-in DeepLoc and TargetP of the unit tests over the trimmed real InterProScan run of seven Af293 BGC genes, no role, class, level or flag moves; not run on a real DeepLoc or TargetP install or on a full kept Af293 tree)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -16,6 +16,19 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, `docs
   (`classical_consensus: false`) carry signal; then A (keep them with a verified source, e.g. Petriv et al. 2004 / Kechasov et
   al. 2020) or B (restrict to the classical consensus) follows from it, as the card's recommendation says. A note under T282's
   status names this measurement.
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+- "B". Restrict the rules to the classical consensus (`[SAC][KRH]L`, `[RK][LVI].{5}[HQ][LA]`): the Met of PTS1 and the Phe of PTS2 are no longer written, and `classical_consensus` is gone. T282's gold set carries no peroxisomal labels (the 2026-11-04 board review), so decision 42's wait for a measurement could not be met.
+
+## Outcome
+
+- `bgc_annotate/localization.py`: `PTS1_RULE` `[SAC][KRH]L$` and `PTS2_RULE` `[RK][LVI].{5}[HQ][LA]` (texts, `PTS_CONSENSUS_NOTE` and the module docstring follow; the summary's `peroxisomal_signals` gives `genes` and `rows` for each kind instead of `classical_rows` / `extended_rows`).
+- **Which version moved:** not `LOCALIZATION_VERSION` (it is in the cache key: a bump would have run DeepLoc and TargetP again on every protein). The rule texts left `parameters` (the cache key) for `reading_parameters` with the new `PTS_ROWS_VERSION` = `"2"` (`"1"` wrote the extended rules), as `interproscan_ingest`, `dbcan` and `eggnog_mapper` do (T333). `Localization.reread` makes a cached chunk's rows again from the chunk's kept files (the protein sequences for the rules, `deeploc2_results.csv`, TargetP's summary; the rows from the InterProScan run as ever): no DeepLoc, TargetP or InterProScan process. A cache stored before this card (the rules in its key, no reading key) is found by the runner's `_legacy_key` and re-read; the first run after the change renames its chunk and raw files. A chunk whose DeepLoc table or TargetP summary is gone raises, and the runner keeps the chunk and names the directory.
+- The cache key of `localization` therefore changes once (the rules are out of it): `tests/fixtures/annotation/secretion/golden_without_targetp.json` `_localization_default_run` holds the new key and table hash (the rows' qualifiers lost `classical_consensus`; 51 rows as before).
+- An old report loads unchanged (`classical_consensus` was a free qualifier, the summary a free dictionary; nothing in `src/` or `web/` reads either).
+- Docs: `docs/bgc_annotate.md` §9 (PTS row) and §14 item 2, `CLAUDE.md`.
+- Tests: `tests/test_annotation_localization.py` (the rules, the reading key, a cache made under the extended rules re-read with no DeepLoc process and byte-equal to a run from nothing, no gene's role / class / level / integrity / flags moves, a chunk that lost its DeepLoc table), `tests/test_targetp.py` (the kept TargetP summary re-read, no second process).
 
 ## Why this card exists
 
