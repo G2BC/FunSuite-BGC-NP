@@ -4611,6 +4611,71 @@ describe('The genomic track pans by pointer: the mouse, a finger and a pen share
   });
 });
 
+describe("Track 3's tool names stand above their rows on a narrow canvas, and nowhere else (T208)", () => {
+  // T197 made the canvas as wide as its card, so on a phone the names' gutter (94 units for `antiSMASH`) was 30 % of a 314-unit canvas and 38 % of a 244-unit one
+  // and the genes of a cluster were drawn across 195 and 133 px (the demo's 37 genes, median arrow 4.2 px). Below the width where the gutter passes a quarter of
+  // the canvas (376 units) each name stands on its own line above its row's marks and the data area is the whole canvas (utils/trackLayout `toolGutter`: the
+  // canvas decides nothing itself; `toolRowLayout` the row's rows, `anchorLabelsMinX` the limit of the anchor-only words; web/src/tests/trackLayout.test.mjs holds
+  // their oracles and mutants). The export draws the reference canvas (980 units, T202), which never stacks, so the file is the desktop layout from any window.
+  const track = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+
+  function stackedFindings(source) {
+    const found = [];
+    const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+    const imported = code.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
+    for (const name of ['toolGutter', 'toolRowLayout', 'anchorLabelsMinX']) if (!new RegExp(`\\b${name}\\b`).test(imported)) found.push(`${name} is imported from utils/trackLayout`);
+    if (/\btoolDataStart\b/.test(code)) found.push('the gutter is utils/trackLayout toolGutter (which stacks the names on a narrow canvas), not toolDataStart');
+    // the default view of a canvas says whether its names are stacked, from the same gutter that places its marks
+    if (!/const gutter = toolGutter\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}, width\);/.test(code)) found.push('the default view asks toolGutter for the gutter at the canvas width it is drawn at');
+    if (!/stackedNames: gutter\.stacked,/.test(code)) found.push('the default view carries stackedNames from the gutter');
+    // the frame: the rows are the row layout's, for the live canvas and the reference one alike
+    if (!/const defaultAtWidth = defaultViewAt\(canvasWidth, textMetrics\);\s*const toolRows = toolRowLayout\(defaultAtWidth\.stackedNames, toolRowHeight, toolBarHeight\);/.test(code)) found.push('the frame lays Track 3 out with toolRowLayout(stackedNames, toolRowHeight, toolBarHeight)');
+    if (!/toolDataMinX: defaultAtWidth\.toolDataMinX,\s*stackedNames: defaultAtWidth\.stackedNames,\s*toolRows,/.test(code)) found.push('the frame carries toolDataMinX, stackedNames and toolRows from the one default view');
+    if (/toolRowHeight\s*\n?\s*\)\s*;\s*\n\s*\n\s*\/\/ Where a locus tag/.test(code) || !/toolRows\.rowHeight\s*\);/.test(code)) found.push('trackRows is given the row pitch of the layout (a stacked row is a line higher), not the constant');
+    // the track draws the rows from the layout, never a typed offset
+    const body = code.slice(code.indexOf('const ToolEvidenceTrack'), code.indexOf('ToolEvidenceTrack.displayName'));
+    if (!/const rowTop = trackStartY \+ tIdx \* rowLayout\.rowHeight;\s*const ty = rowTop \+ rowLayout\.barTop;/.test(body)) found.push('a row starts at trackStartY + tIdx * rowLayout.rowHeight and its bars at rowTop + rowLayout.barTop');
+    if (!/<text\s+x=\{TOOL_NAME_X\}\s+y=\{rowTop \+ rowLayout\.nameBaseline\}/.test(body)) found.push('the tool name is drawn at rowTop + rowLayout.nameBaseline');
+    if (/tIdx \* rowHeight|\+ 6;|barHeight \/ 2 \+ 4\}\s*fontSize=\{metrics\.fontSize\}\s*className="fill-slate-700 dark:fill-slate-300 font-mono font-semibold"/.test(body)) found.push('no row offset typed in the track: the layout owns the bar top and the name baseline');
+    if (!/minX: anchorLabelsMinX\(stacked, toolName,/.test(body)) found.push('the anchor-only words keep off the name only where the name is beside them (anchorLabelsMinX)');
+    const render = code.slice(code.indexOf('<ToolEvidenceTrack'), code.indexOf('</svg>', code.indexOf('<ToolEvidenceTrack')));
+    for (const part of ['rowLayout={toolRows}', 'stacked={stackedNames}', 'dataMinX={toolDataMinX}']) if (!render.includes(part)) found.push(`the track gets \`${part}\``);
+    if (!/height=\{uniqueTools\.length \* toolRows\.rowHeight\}/.test(code)) found.push('the clip path of Track 3 covers every row at the layout\'s pitch');
+    // nothing but toolGutter decides it: no width compared with a number in the track
+    if (/\b(?:const|let)\s+(?:stacked|stackedNames)\s*=/.test(code) || /canvasWidth\s*<\s*\d{3}\b/.test(code)) found.push('whether the names are stacked is decided by toolGutter alone: no canvas width compared with a number in the component');
+    return found;
+  }
+
+  it('asks utils/trackLayout whether the names are stacked, lays the rows out from its row layout and keeps the anchor words off a name only beside it', () => {
+    assert.deepStrictEqual(stackedFindings(track), []);
+  });
+
+  it('flags a track that falls back to toolDataStart, types a row offset, decides the stacking itself or loses a prop (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return stackedFindings(track.replace(from, to));
+    };
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    has(mutated('  toolGutter,\n', ''), 'toolGutter is imported');
+    has(mutated('  toolRowLayout,\n', ''), 'toolRowLayout is imported');
+    has(mutated('  anchorLabelsMinX,\n', ''), 'anchorLabelsMinX is imported');
+    has(mutated('const gutter = toolGutter(uniqueTools,', 'const gutter = toolDataStart(uniqueTools,'), 'toolGutter');
+    has(mutated('}, width);\n    const leftBufferBpValue', '}, 980);\n    const leftBufferBpValue'), 'at the canvas width it is drawn at');
+    has(mutated('stackedNames: gutter.stacked,', 'stackedNames: false,'), 'carries stackedNames');
+    has(mutated('toolRowLayout(defaultAtWidth.stackedNames, toolRowHeight, toolBarHeight)', 'toolRowLayout(false, toolRowHeight, toolBarHeight)'), 'toolRowLayout(stackedNames');
+    has(mutated('      toolRows,\n', '      toolRows: toolRowLayout(false),\n'), 'carries toolDataMinX, stackedNames and toolRows');
+    has(mutated('      toolRows.rowHeight\n    );', '      toolRowHeight\n    );'), 'row pitch of the layout');
+    has(mutated('const rowTop = trackStartY + tIdx * rowLayout.rowHeight;', 'const rowTop = trackStartY + tIdx * 24;'), 'rowTop');
+    has(mutated('const ty = rowTop + rowLayout.barTop;', 'const ty = rowTop + 6;'), 'rowLayout.barTop');
+    has(mutated('y={rowTop + rowLayout.nameBaseline}', 'y={rowTop + 18}'), 'nameBaseline');
+    has(mutated('minX: anchorLabelsMinX(stacked, toolName,', 'minX: anchorLabelsMinX(false, toolName,'), 'anchorLabelsMinX');
+    has(mutated('rowLayout={toolRows}', 'rowLayout={toolRowLayout(false)}'), 'rowLayout={toolRows}');
+    has(mutated('stacked={stackedNames}', 'stacked={false}'), 'stacked={stackedNames}');
+    has(mutated('height={uniqueTools.length * toolRows.rowHeight}', 'height={uniqueTools.length * toolRowHeight}'), 'clip path of Track 3');
+    has(mutated('  const defaultViewAt = (width: number, text: SvgTextMetrics) => {\n', '  const defaultViewAt = (width: number, text: SvgTextMetrics) => {\n    const stacked = width < 376;\n'), 'toolGutter alone');
+  });
+});
+
 describe('Anchor-only evidence, tool scores and the GCF network are labelled and operable truthfully (T125)', () => {
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
@@ -4898,7 +4963,8 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // data area); only an anchor-only one asks for a label.
     assert.match(body, /const x2 = x1 \+ Math\.max\(anchorOnly \? 10 : 4, bpToX\(p\.end\) - x1\);/);
     assert.match(body, /labelled: mark\.anchorOnly/);
-    assert.match(body, /minX: TOOL_NAME_X \+ toolName\.length \* metrics\.charWidth \+ TOOL_NAME_CLEARANCE/);
+    // (T208: the limit is utils/trackLayout `anchorLabelsMinX`: right of the row's own name beside the marks, the canvas's text margin when the names stand above their rows)
+    assert.match(body, /minX: anchorLabelsMinX\(stacked, toolName, \{ nameX: TOOL_NAME_X, charWidth: metrics\.charWidth, gap: TOOL_NAME_BAR_GAP \}, TOOL_NAME_CLEARANCE, CANVAS_TEXT_MARGIN\),/);
     assert.match(body, /maxX: canvasWidth/);
     assert.match(body, /width: anchorLabelWidth/);
     assert.match(body, /<text\s+x=\{TOOL_NAME_X\}/, 'the tool name is drawn where the placement thinks it ends');
@@ -4926,15 +4992,16 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     const body = track.slice(track.indexOf('const ToolEvidenceTrack'), track.indexOf('ToolEvidenceTrack.displayName'));
     const imported = track.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/);
     assert.ok(imported, 'the canvas imports its placement rules from utils/trackLayout');
-    for (const name of ['islandGeometry', 'leftBufferBp', 'placeBarText', 'placeFirstCaption', 'toolDataStart', 'visibleSpan']) {
+    for (const name of ['anchorLabelsMinX', 'islandGeometry', 'leftBufferBp', 'placeBarText', 'placeFirstCaption', 'toolGutter', 'toolRowLayout', 'visibleSpan']) {
       assert.ok(imported[1].includes(name), `${name} is imported`);
     }
     // (1) The names own the left of Track 3: the data area starts right of the longest name, the marks are cut there and at
     // the canvas edge, and the default view leaves that room on the left so nothing is cut in it.
     // (T202: one function gives the default view of a canvas, for the live canvas and for the export's reference one)
-    assert.match(track, /const dataMinX = toolDataStart\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}\);/);
-    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, dataMinX, width\);/);
-    assert.match(track, /return \{ toolDataMinX: dataMinX, start: Math\.max\(0, clusterStart - leftBufferBpValue\), end: clusterEnd \+ bufferBp \};/);
+    // (T208: on a narrow canvas the names stand above their rows and the gutter is 0: utils/trackLayout `toolGutter` decides, with the same gap)
+    assert.match(track, /const gutter = toolGutter\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}, width\);/);
+    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, gutter\.dataStart, width\);/);
+    assert.match(track, /return \{ toolDataMinX: gutter\.dataStart, stackedNames: gutter\.stacked, start: Math\.max\(0, clusterStart - leftBufferBpValue\), end: clusterEnd \+ bufferBp \};/);
     assert.match(track, /const defaultView = defaultViewAt\(canvasWidth, textMetrics\);\s*const totalStart = defaultView\.start;\s*const totalEnd = defaultView\.end;/);
     assert.match(track, /dataMinX=\{toolDataMinX\}/);
     assert.match(track, /clipId=\{toolClipId\}/);
@@ -4942,7 +5009,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // The clip path is declared in the canvas's own <defs>, a direct child of the svg: the exporter copies those once and skips them
     // in the figure's body (a <defs> nested in a group would be copied twice, with a duplicate id).
     // (T518: the rectangle's x and width come from utils/trackLayout `dataAreaRect`, whose width is never negative.)
-    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}\s+height=\{uniqueTools\.length \* toolRowHeight\}/);
+    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}\s+height=\{uniqueTools\.length \* toolRows\.rowHeight\}/);
     assert.doesNotMatch(body, /<defs>|<clipPath/, 'no <defs> nested in the track group');
     assert.match(read('utils', 'exportUtils.ts'), /const defs = src\.querySelector\('defs'\);/, 'the exporter copies the first <defs> of the figure');
     // Both kinds of mark (the filled bar, the dashed anchor marker and its diamond) are drawn only inside the clip group.
@@ -9840,7 +9907,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     need(/const TRACK_TEXT_PX = 12 \+ 4 \/ 3;/, 'TRACK_TEXT_PX is --fs-xs, calc(12px + 1pt)');
     if (/fontSize="|fontSize=\{\d|MONO_CHAR_WIDTH|LOCUS_TAG_FONT_SIZE/.test(code)) found.push('no size typed in a <text>: every one is <metrics>.fontSize');
     // (3) the rows are stacked by trackRows from what the texts need
-    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*captainTrack,\s*\},\s*toolRowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message, and whether Track 2 is drawn (T431)');
+    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*captainTrack,\s*\},\s*toolRows\.rowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message, and whether Track 2 is drawn (T431)');
     if (/const (rulerY|consensusTrackY|captainTrackY|toolTrackStartY) = \d|isZoomedIn \? 195|isZoomedIn \? 272/.test(code)) found.push('no row typed in the component: trackRows owns them');
     // (4) the titles: wrapped to the canvas by the estimate of their face, last line fixed, one <text> a line
     need(/const titleChar = TITLE_CHAR_EM \* textMetrics\.fontSize;\s*const room = canvasWidth - TITLE_X - TITLE_MARGIN;/, 'a title is wrapped inside the canvas less its margins, by the estimate TITLE_CHAR_EM of its face');

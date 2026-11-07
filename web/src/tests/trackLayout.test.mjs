@@ -9,6 +9,7 @@
 // T197 adds the width the canvas is drawn at, the lines of a text that does not fit it, the rows that stack them, the island's
 // caption in two wordings and the counts of the captains out of view.
 // T209 adds the view a drag gives (panView: the mouse's pan and a finger's).
+// T208 adds the tool names that stand above their rows on a narrow canvas (toolNamesStacked, toolGutter, toolRowLayout, anchorLabelsMinX).
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -24,7 +25,11 @@ import {
   TAG_MIN_ROOM,
   TAG_MIN_SHOWN_ROOM,
   TAG_MIN_SQUEEZED_ROOM,
+  TOOL_NAME_LINE,
   TRACK_LINE,
+  TRACK_REFERENCE_WIDTH,
+  STACKED_NAMES_GUTTER_SHARE,
+  anchorLabelsMinX,
   canvasWidthFor,
   dataAreaRect,
   islandGeometry,
@@ -46,6 +51,9 @@ import {
   visibleSpan,
   wrapLines,
   zoomKeepingGene,
+  toolGutter,
+  toolNamesStacked,
+  toolRowLayout,
   zoomView,
 } from '../utils/trackLayout.ts';
 import { LABEL_CLEARANCE } from '../utils/trackLabels.ts';
@@ -1615,6 +1623,160 @@ describe('The oracle of panView can fail: mutated copies of panView disagree wit
     it(`fails when ${name}`, async () => {
       const mutant = await load(from, to);
       assert.ok(wrong(mutant.panView) > 0, `the cases did not notice: ${name}`);
+    });
+  }
+});
+
+describe('the tool names stand above their rows on a narrow canvas (T208)', () => {
+  const METRICS = { nameX: 14, charWidth: 8, gap: 8 };
+  const NAMES = ['antiSMASH', 'FunBGCeX', 'f-BGM'];
+
+  it('stacks when the gutter takes more than a quarter of the canvas: a 94-unit gutter stacks below 376 units', () => {
+    assert.strictEqual(STACKED_NAMES_GUTTER_SHARE, 0.25);
+    assert.strictEqual(toolNamesStacked(94, 375), true);
+    assert.strictEqual(toolNamesStacked(94, 376), false, '94 is exactly a quarter of 376: not more');
+    assert.strictEqual(toolNamesStacked(94, 377), false);
+    assert.strictEqual(toolNamesStacked(94, 244), true, 'a 320 px window');
+    assert.strictEqual(toolNamesStacked(94, 308), true, 'a 390 px window');
+    assert.strictEqual(toolNamesStacked(94, 670), false, 'a 768 px window');
+    assert.strictEqual(toolNamesStacked(94, 980), false);
+    assert.strictEqual(toolNamesStacked(0, 244), false, 'no row, no gutter, nothing to stack');
+    assert.strictEqual(toolNamesStacked(0, 0), false);
+  });
+
+  it('gives no gutter when the names are stacked, and the one gutter of T169 otherwise', () => {
+    assert.deepStrictEqual(toolGutter(NAMES, METRICS, 980), { stacked: false, dataStart: 94 });
+    assert.deepStrictEqual(toolGutter(NAMES, METRICS, 670), { stacked: false, dataStart: 94 });
+    assert.deepStrictEqual(toolGutter(NAMES, METRICS, 376), { stacked: false, dataStart: 94 });
+    assert.deepStrictEqual(toolGutter(NAMES, METRICS, 375), { stacked: true, dataStart: 0 });
+    assert.deepStrictEqual(toolGutter(NAMES, METRICS, 308), { stacked: true, dataStart: 0 });
+    assert.deepStrictEqual(toolGutter(NAMES, METRICS, 244), { stacked: true, dataStart: 0 });
+    assert.deepStrictEqual(toolGutter([], METRICS, 244), { stacked: false, dataStart: 0 }, 'no tool, no row');
+  });
+
+  it('is decided by the longest name: a short list keeps its gutter on a canvas where a long name stacks', () => {
+    assert.deepStrictEqual(toolGutter(['f-BGM'], METRICS, 308), { stacked: false, dataStart: 62 }, '62 of 308 is under a quarter');
+    assert.deepStrictEqual(toolGutter(['f-BGM'], METRICS, 244), { stacked: true, dataStart: 0 }, '62 of 244 is over a quarter');
+    assert.deepStrictEqual(toolGutter(['CoreFinder'], METRICS, 400), { stacked: true, dataStart: 0 }, '102 of 400 is over a quarter');
+    assert.deepStrictEqual(toolGutter(['CoreFinder'], METRICS, 408), { stacked: false, dataStart: 102 });
+  });
+
+  it('never stacks the export\'s reference canvas: the file is the desktop layout whatever the window (T202)', () => {
+    for (const name of ['antiSMASH', 'CoreFinder', 'FunBGCeX', 'f-BGM', 'SMIPS', 'CASSIS', 'ICSBGC', 'starfish']) {
+      assert.deepStrictEqual(toolGutter([name], METRICS, TRACK_REFERENCE_WIDTH).stacked, false, name);
+    }
+  });
+
+  it('leaves the default view its own buffer when there is no gutter', () => {
+    assert.strictEqual(leftBufferBp(100000, 5000, toolGutter(NAMES, METRICS, 244).dataStart, 244), 5000);
+    assert.ok(leftBufferBp(100000, 5000, toolGutter(NAMES, METRICS, 980).dataStart, 980) > 5000, 'beside the marks the buffer grows to hold the names');
+  });
+
+  it('lays a row out as it always was beside the marks, and one name line higher with the name above the bar', () => {
+    assert.strictEqual(TOOL_NAME_LINE, 18);
+    assert.deepStrictEqual(toolRowLayout(false), { rowHeight: 24, barTop: 6, nameBaseline: 18 }, 'the numbers the figure always had');
+    assert.deepStrictEqual(toolRowLayout(true), { rowHeight: 42, barTop: 24, nameBaseline: 18 });
+    assert.deepStrictEqual(toolRowLayout(false, 30, 20), { rowHeight: 30, barTop: 6, nameBaseline: 20 }, 'the name is centred on a bar of any height');
+    assert.deepStrictEqual(toolRowLayout(true, 30, 20), { rowHeight: 48, barTop: 24, nameBaseline: 20 });
+  });
+
+  it('keeps the space under a bar, and puts the bar below the name\'s line box, so no text of a stacked row meets another', () => {
+    for (const [rowHeight, barHeight] of [[24, 16], [30, 20], [28, 12]]) {
+      const beside = toolRowLayout(false, rowHeight, barHeight);
+      const stacked = toolRowLayout(true, rowHeight, barHeight);
+      assert.strictEqual(stacked.rowHeight - stacked.barTop - barHeight, beside.rowHeight - beside.barTop - barHeight, 'the room under a bar is the same');
+      assert.strictEqual(stacked.barTop - beside.barTop, stacked.rowHeight - beside.rowHeight, 'the bar goes down by the line the row gained');
+      assert.ok(stacked.barTop - beside.barTop >= TOOL_NAME_LINE, 'one name line');
+      assert.strictEqual(stacked.nameBaseline, beside.nameBaseline, 'the name keeps its baseline');
+    }
+    // the bar's own text (baseline 12 under the bar's top at the track's face) starts a name line under the name's baseline, so the boxes of the two do not meet
+    const row = toolRowLayout(true);
+    assert.ok(row.barTop + 12 - row.nameBaseline >= TOOL_NAME_LINE);
+  });
+
+  it('keeps the "anchor gene only" words off the row\'s own name beside the marks and off nothing when the name is above them', () => {
+    assert.strictEqual(anchorLabelsMinX(false, 'antiSMASH', METRICS, 12, 4), 14 + 9 * 8 + 12);
+    assert.strictEqual(anchorLabelsMinX(false, 'f-BGM', METRICS, 12, 4), 14 + 5 * 8 + 12);
+    assert.strictEqual(anchorLabelsMinX(true, 'antiSMASH', METRICS, 12, 4), 4);
+    assert.strictEqual(anchorLabelsMinX(true, 'f-BGM', METRICS, 12, 4), 4);
+  });
+
+  it('stacks monotonically: once a canvas is wide enough, every wider one is too (500 random names and canvases)', () => {
+    let state = 11;
+    const next = () => {
+      state = (state * 1664525 + 1013904223) % 4294967296;
+      return state / 4294967296;
+    };
+    for (let trial = 0; trial < 500; trial += 1) {
+      const names = Array.from({ length: 1 + Math.floor(next() * 4) }, () => 'x'.repeat(1 + Math.floor(next() * 14)));
+      const narrow = 160 + next() * 400;
+      const wide = narrow + next() * 600;
+      const a = toolGutter(names, METRICS, narrow);
+      const b = toolGutter(names, METRICS, wide);
+      if (!a.stacked) assert.strictEqual(b.stacked, false, `${names} at ${narrow} then ${wide}`);
+      assert.strictEqual(a.dataStart, a.stacked ? 0 : toolGutter(names, METRICS, 1e9).dataStart);
+    }
+  });
+});
+
+describe('The oracles of the stacked tool names can fail: mutated copies of utils/trackLayout.ts disagree with them (T208)', () => {
+  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils', 'trackLayout.ts'), 'utf-8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-stackednames-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const METRICS = { nameX: 14, charWidth: 8, gap: 8 };
+  const NAMES = ['antiSMASH', 'FunBGCeX', 'f-BGM'];
+  /** What is wrong with a copy of the module: empty when nothing is. */
+  const findings = (mod) => {
+    const found = [];
+    const check = (what, actual, expected) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) found.push(`${what}: ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+    };
+    check('375', mod.toolNamesStacked(94, 375), true);
+    check('376', mod.toolNamesStacked(94, 376), false);
+    check('phone', mod.toolNamesStacked(94, 244), true);
+    check('desktop', mod.toolNamesStacked(94, 980), false);
+    check('no gutter', mod.toolNamesStacked(0, 244), false);
+    check('wide', mod.toolGutter(NAMES, METRICS, 980), { stacked: false, dataStart: 94 });
+    check('narrow', mod.toolGutter(NAMES, METRICS, 308), { stacked: true, dataStart: 0 });
+    check('no rows', mod.toolGutter([], METRICS, 244), { stacked: false, dataStart: 0 });
+    check('short list', mod.toolGutter(['f-BGM'], METRICS, 308), { stacked: false, dataStart: 62 });
+    check('long name', mod.toolGutter(['CoreFinder'], METRICS, 400), { stacked: true, dataStart: 0 });
+    check('beside', mod.toolRowLayout(false), { rowHeight: 24, barTop: 6, nameBaseline: 18 });
+    check('stacked', mod.toolRowLayout(true), { rowHeight: 42, barTop: 24, nameBaseline: 18 });
+    check('tall bar', mod.toolRowLayout(true, 30, 20), { rowHeight: 48, barTop: 24, nameBaseline: 20 });
+    check('words beside', mod.anchorLabelsMinX(false, 'antiSMASH', METRICS, 12, 4), 98);
+    check('words above', mod.anchorLabelsMinX(true, 'antiSMASH', METRICS, 12, 4), 4);
+    return found;
+  };
+  const MUTANTS = [
+    ['the share is a third', 'export const STACKED_NAMES_GUTTER_SHARE = 0.25;', 'export const STACKED_NAMES_GUTTER_SHARE = 0.33;'],
+    ['the share is a fifth', 'export const STACKED_NAMES_GUTTER_SHARE = 0.25;', 'export const STACKED_NAMES_GUTTER_SHARE = 0.2;'],
+    ['a gutter of exactly the share stacks', 'return gutter > 0 && gutter > canvasWidth * STACKED_NAMES_GUTTER_SHARE;', 'return gutter > 0 && gutter >= canvasWidth * STACKED_NAMES_GUTTER_SHARE;'],
+    ['a wider canvas stacks', 'return gutter > 0 && gutter > canvasWidth * STACKED_NAMES_GUTTER_SHARE;', 'return gutter > 0 && gutter < canvasWidth * STACKED_NAMES_GUTTER_SHARE;'],
+    ['the names never stack', 'return gutter > 0 && gutter > canvasWidth * STACKED_NAMES_GUTTER_SHARE;', 'return false;'],
+    ['the names always stack', 'return gutter > 0 && gutter > canvasWidth * STACKED_NAMES_GUTTER_SHARE;', 'return true;'],
+    ['stacked names keep the gutter', 'return { stacked, dataStart: stacked ? 0 : gutter };', 'return { stacked, dataStart: gutter };'],
+    ['names beside the marks lose the gutter', 'return { stacked, dataStart: stacked ? 0 : gutter };', 'return { stacked, dataStart: 0 };'],
+    ['the gutter is not the longest name\'s', 'const gutter = toolDataStart(names, metrics);\n  const stacked', 'const gutter = toolDataStart(names.slice(-1), metrics);\n  const stacked'],
+    ['a stacked row is not taller', 'rowHeight: rowHeight + line,', 'rowHeight,'],
+    ['a stacked bar does not go down', 'barTop: top + line,', 'barTop: top,'],
+    ['a stacked bar goes down by a different line', 'const line = stacked ? TOOL_NAME_LINE : 0;', 'const line = stacked ? TOOL_NAME_LINE - 1 : 0;'],
+    ['the name moves with the bar', 'nameBaseline: top + barHeight / 2 + 4', 'nameBaseline: top + line + barHeight / 2 + 4'],
+    ['the name is not centred on the bar beside it', 'nameBaseline: top + barHeight / 2 + 4', 'nameBaseline: top + 4'],
+    ['the words keep off a name that is above them', 'return stacked ? margin : metrics.nameX + name.length * metrics.charWidth + clearance;', 'return metrics.nameX + name.length * metrics.charWidth + clearance;'],
+    ['the words keep off nothing beside the name', 'return stacked ? margin : metrics.nameX + name.length * metrics.charWidth + clearance;', 'return margin;'],
+    ['the clearance is forgotten', 'return stacked ? margin : metrics.nameX + name.length * metrics.charWidth + clearance;', 'return stacked ? margin : metrics.nameX + name.length * metrics.charWidth;'],
+  ];
+  it('agrees with the cases', () => assert.deepStrictEqual(findings({ toolNamesStacked, toolGutter, toolRowLayout, anchorLabelsMinX }), []));
+  for (const [name, from, to] of MUTANTS) {
+    it(`notices: ${name}`, async () => {
+      assert.ok(source.includes(from), `mutation anchor missing: ${from}`);
+      const file = path.join(dir, `mutant-${n++}.ts`);
+      // the module imports its neighbours by relative path, so the copy keeps their absolute location
+      fs.writeFileSync(file, source.replaceAll("from './", `from '${pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils')).href}/`).replace(from, to));
+      const mod = await import(pathToFileURL(file).href);
+      assert.ok(findings(mod).length > 0, `the mutant "${name}" passed every check`);
     });
   }
 });

@@ -82,6 +82,72 @@ export function leftBufferBp(spanBp: number, bufferBp: number, dataStartPx: numb
 }
 
 // ---------------------------------------------------------------------------------------------
+// The tool names above their rows on a narrow canvas (T208)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A tool's name stands on its own line above its row's marks, and the data area starts at the canvas's left edge, when the gutter that
+ * keeps the names off the marks (`toolDataStart`) takes more than this share of the canvas. T197 made the canvas as wide as its card, so
+ * on a phone the same 94 units of gutter (the demo's longest name, `antiSMASH`) were 30 % of a 314-unit canvas and 38 % of a 244-unit one, and the
+ * 37 genes of a cluster were drawn across 138 px where the card could give them 244 (median arrow 4.2 px). A quarter is the width the gutter
+ * passes at 376 units for that name: no desktop and no tablet canvas stacks (a 768 px window's is about 670), a phone's does.
+ */
+export const STACKED_NAMES_GUTTER_SHARE = 0.25;
+
+/** Whether the names go above their rows: the gutter they would take is more than `STACKED_NAMES_GUTTER_SHARE` of the canvas. Never when there is no gutter (no row). */
+export function toolNamesStacked(gutter: number, canvasWidth: number): boolean {
+  return gutter > 0 && gutter > canvasWidth * STACKED_NAMES_GUTTER_SHARE;
+}
+
+export interface ToolGutter {
+  /** The names stand above their rows. */
+  stacked: boolean;
+  /** Where Track 3's data area starts: right of the longest name, or 0 when the names are stacked (the marks then own the canvas's width). */
+  dataStart: number;
+}
+
+/** The gutter of Track 3 on a canvas `canvasWidth` units wide: `toolDataStart`, or none when the names are stacked above their rows. */
+export function toolGutter(names: ReadonlyArray<string>, metrics: NameMetrics, canvasWidth: number): ToolGutter {
+  const gutter = toolDataStart(names, metrics);
+  const stacked = toolNamesStacked(gutter, canvasWidth);
+  return { stacked, dataStart: stacked ? 0 : gutter };
+}
+
+/**
+ * The height of the line a stacked tool name takes: the bounding box of the track's 13.33 px monospace `<text>` is 18 px high (measured in Chrome: the
+ * pitch of two lines of one wrapped text, `TRACK_LINE`, is 17, which lets two boxes touch by a pixel), so a bar's own text, which sits below the name, never
+ * has a box that meets the name's.
+ */
+export const TOOL_NAME_LINE = 18;
+
+export interface ToolRowLayout {
+  /** The pitch of two rows of Track 3. */
+  rowHeight: number;
+  /** The top of a row's bars, from the top of the row. */
+  barTop: number;
+  /** The baseline of the row's tool name, from the top of the row. */
+  nameBaseline: number;
+}
+
+/**
+ * The vertical layout of a Track 3 row. Beside its marks (the layout the figure always had) the name is centred on the bar; stacked, it keeps
+ * that baseline and the bar goes down one name line (`TOOL_NAME_LINE`), so the row is a line higher and the name sits right above the bar it names.
+ */
+export function toolRowLayout(stacked: boolean, rowHeight: number = 24, barHeight: number = 16): ToolRowLayout {
+  const top = 6;
+  const line = stacked ? TOOL_NAME_LINE : 0;
+  return { rowHeight: rowHeight + line, barTop: top + line, nameBaseline: top + barHeight / 2 + 4 };
+}
+
+/**
+ * The left limit of the "anchor gene only" words of a row: right of the row's own name plus `clearance` when the name stands beside the
+ * marks, the canvas's text `margin` when it is stacked above them (the name is then on a line of its own and the words are kept off nothing).
+ */
+export function anchorLabelsMinX(stacked: boolean, name: string, metrics: NameMetrics, clearance: number, margin: number): number {
+  return stacked ? margin : metrics.nameX + name.length * metrics.charWidth + clearance;
+}
+
+// ---------------------------------------------------------------------------------------------
 // The text on a bar
 // ---------------------------------------------------------------------------------------------
 
