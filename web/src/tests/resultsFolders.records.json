@@ -11,7 +11,7 @@
         "sample_count": 4,
         "samples": [
           {
-            "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 5 validation errors for BgcAnnotateReport not Extra inputs are not permitted [type=extra_forbidden, input_value='a BGC Annotate report', input_type=str]",
+            "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 1 validation error for BgcAnnotateReport Input should be an object [type=model_type, input_value=[], input_type=list]",
             "folder": "b47c4a1e0001",
             "folder_path": "/data/batch",
             "id": "b47c4a1e0001/BROKEN_GENOME",
@@ -115,7 +115,7 @@
       "sample_count": 4,
       "samples": [
         {
-          "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 5 validation errors for BgcAnnotateReport not Extra inputs are not permitted [type=extra_forbidden, input_value='a BGC Annotate report', input_type=str]",
+          "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 1 validation error for BgcAnnotateReport Input should be an object [type=model_type, input_value=[], input_type=list]",
           "folder": "b47c4a1e0001",
           "folder_path": "/data/batch",
           "id": "b47c4a1e0001/BROKEN_GENOME",
@@ -188,7 +188,7 @@
   "samples": {
     "samples": [
       {
-        "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 5 validation errors for BgcAnnotateReport not Extra inputs are not permitted [type=extra_forbidden, input_value='a BGC Annotate report', input_type=str]",
+        "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 1 validation error for BgcAnnotateReport Input should be an object [type=model_type, input_value=[], input_type=list]",
         "folder": "b47c4a1e0001",
         "folder_path": "/data/batch",
         "id": "b47c4a1e0001/BROKEN_GENOME",

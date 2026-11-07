@@ -88,10 +88,13 @@ def pre_five_step(root: Path, name: str) -> Path:
 
 
 def broken_annotate(root: Path, name: str) -> Path:
-    """A tree whose BGC Annotate report breaks the current data contract."""
+    """A tree whose BGC Annotate report breaks the current data contract.
+
+    A JSON list, not an object: pydantic gives one error for it, worded the same by every pydantic release the environments
+    carry, so the reason the web fixture records does not depend on the order in which a release lists several errors."""
     sample = layout1(root, name)
     (sample / "bgc_annotate").mkdir()
-    (sample / step_reports.BGC_ANNOTATE_REPORT).write_text(json.dumps({"not": "a BGC Annotate report"}), encoding="utf-8")
+    (sample / step_reports.BGC_ANNOTATE_REPORT).write_text("[]", encoding="utf-8")
     return sample
 
 
