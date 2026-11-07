@@ -1,6 +1,6 @@
 # T652 · Step 0: `_host_of_site` reads the first host in a site's listing, not the host model the site outweighed; `gated` changes type inside `run_combined_strategy`
 
-**Status:** todo (follow-up of T635, noticed while fixing it; low priority, no failing run known)
+**Status:** in progress (t495-t652-t667-small-follow-ups: the fix is in `strategies.py` (`_host_of_site` reads `SiteResult.host`, `_host_conflict_seed`, `gated` renamed in the adoption loop); the tests in `tests/test_combined_strategy_host_conflict.py` are not written yet)
 
 **Feature:** Step 0 · Gene Prediction (`gene_prediction/strategies.py`, T565 host-model curation, T570 family-domain choice)
 
