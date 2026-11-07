@@ -52,6 +52,7 @@ from .annotator import (
     Annotator,
     AnnotatorContext,
     AnnotatorDescription,
+    AnnotatorSwitch,
     ProteinInput,
     RowsBySubject,
     register_annotator,
@@ -270,6 +271,12 @@ class Contp(Annotator):
     name = ANNOTATOR
     tool = TOOL
     required_tools = (cp.TOOL,)  # the files, helper environment and ESM-2 weights of funsuite setup --tools contp
+    #: T527: the runner words these in the annotator's ``not_requested`` reason.
+    switch = AnnotatorSwitch(
+        cli="funsuite bgc-annotate --no-contp",
+        config="bgc_annotate.contp.enabled: false",
+        web="a web job's contp: false (the launcher's \"Vote for transporters with ConTP\" box)",
+    )
     chunk_size = 250
     cpus_per_chunk = None
     #: The launcher of the driver (a test replaces it).

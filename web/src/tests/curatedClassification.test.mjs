@@ -80,6 +80,18 @@ describe('the curated classification view (T603)', () => {
     assert.strictEqual(curatedClassificationView({ ...RECORD, predicted_benchmark: null }).benchmark, null);
   });
 
+  it('reads what the superseded prediction is OF through the one reader (T730, T454): the classes of a core scaffold, and nothing where the record has no scope', () => {
+    assert.strictEqual(curatedClassificationView(RECORD).benchmark.scope, null, 'a benchmark that records no scope (a report written before T454) has none: nothing is inferred');
+    const scoped = (value) => curatedClassificationView({ ...RECORD, predicted_benchmark: { ...RECORD.predicted_benchmark, structure_scope: value } }).benchmark.scope;
+    assert.deepStrictEqual(scoped('core_scaffold'), {
+      scope: 'core_scaffold',
+      label: 'Core scaffold',
+      meaning: 'These classes are of the predicted core scaffold: no tailoring reaction is modelled, so it is not the final metabolite.',
+    });
+    assert.strictEqual(scoped('tailored_product').label, 'Tailored product');
+    for (const value of [undefined, null, 'whole_metabolite', '', 3]) assert.strictEqual(scoped(value), null, String(value));
+  });
+
   it('words the MIBiG class tile by where the class comes from', () => {
     assert.strictEqual(mibigClassLabel(RECORD), 'MIBiG Biosynthetic Class (curated donor entry)');
     assert.strictEqual(mibigClassLabel({ bgc_id: 'B', metadata: { mibig_chemical_class_source: 'kcb_cluster_type' } }), 'MIBiG Biosynthetic Class (KnownClusterBlast)');

@@ -81,7 +81,7 @@ from ..consolidation.genome_io import (
     feature_is_pseudo,
 )
 from .. import __version__ as FUNSUITE_VERSION
-from .. import ec_nomenclature, go_ontology
+from .. import ec_nomenclature, go_ontology, provenance
 from ..consolidation.models import (
     AnnotationEvidence,
     AnnotationToolRun,
@@ -98,6 +98,7 @@ from ..reporting import TimeLimit
 from ..defaults import TOOL_DEFAULTS
 from ..step_status import annotate_status
 from ..results_layout import FOLDERS, ResultsLayout, work_dir
+from ..run_record import WEB_SOURCE
 from ..step_reports import (
     BGC_ANNOTATE_CACHE_DIR,
     BGC_ANNOTATE_EVIDENCE_DIR,
@@ -160,12 +161,31 @@ OPT_IN_NOT_REQUESTED_REASON = (
 )
 
 
-def not_requested_reason(name: str) -> str:
-    """Why the built annotator ``name`` has a ``not_requested`` tool run: an opt-in one was not asked for, a default one
-    was left out of the run's list."""
-    if vocabulary().annotators.get(name, {}).get("default"):
-        return NOT_REQUESTED_REASON
-    return OPT_IN_NOT_REQUESTED_REASON.format(name=name)
+#: A default annotator's switch, worded after the generic reason (T527): the three execution paths arrive here as one annotator list, so the reason names all three.
+SWITCH_NOT_REQUESTED_REASON = "{generic}, or switched off with {switches}"
+#: The reason of a default annotator that reads a BGC Mining tool the job did not run (T436 item 2): the web job's record names the tools it ran, so the reason is exact.
+MINING_INPUT_NOT_REQUESTED_REASON = (
+    "{generic}; it reads the output of BGC Mining's {tools}, which is not among this job's BGC Mining tools ({run}), and a web job lists it only when {tools} ran"
+)
+
+
+def not_requested_reason(name: str, bgc_mining_tools: Sequence[str] | None = None) -> str:
+    """Why the built annotator ``name`` has a ``not_requested`` tool run: an opt-in one was not asked for; a default one was left out of the run's
+    list (:data:`NOT_REQUESTED_REASON`), and, when it has a switch of its own (``Annotator.switch``: ``ec_predictor_hitec``, ``contp``), the reason
+    names it too (T527). A default annotator that reads a BGC Mining tool (``reads_bgc_mining_tools``: ``antismash_harvest``) says so when
+    ``bgc_mining_tools``, the tools the web job's record (``metadata.parameters.bgc_mining.mining_tools``) says it ran, lack that tool (T436 item 2);
+    ``None``, a report that records no tools (the CLI, Snakemake), keeps the generic reason. The producer decides; the web prints it unchanged."""
+    if not vocabulary().annotators.get(name, {}).get("default"):
+        return OPT_IN_NOT_REQUESTED_REASON.format(name=name)
+    annotator = ANNOTATORS.get(name)
+    if annotator is not None and bgc_mining_tools is not None:
+        ran = {str(tool).strip().lower() for tool in bgc_mining_tools}
+        missing = [tool for tool in annotator.reads_bgc_mining_tools if tool not in ran]
+        if missing:
+            return MINING_INPUT_NOT_REQUESTED_REASON.format(generic=NOT_REQUESTED_REASON, tools=", ".join(missing), run=", ".join(sorted(ran)) or "none")
+    if annotator is not None and annotator.switch is not None:
+        return SWITCH_NOT_REQUESTED_REASON.format(generic=NOT_REQUESTED_REASON, switches=annotator.switch.words())
+    return NOT_REQUESTED_REASON
 
 
 @dataclass(frozen=True)
@@ -211,6 +231,9 @@ class AnnotationScope:
     genes_outside_bgcs: int | None = None
     #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Step 0 input), when it records one.
     input_from_step: str | None = None
+    #: The BGC Mining tools a web job ran, as it recorded them (``metadata.parameters.bgc_mining.mining_tools`` of the consolidated report); ``None``: the report records
+    #: none (the command line and Snakemake write no job parameters). Read only to word the ``not_requested`` reason of an annotator that reads a tool not among them (T436 item 2).
+    bgc_mining_tools: tuple[str, ...] | None = None
 
     def description(self) -> dict[str, Any]:
         """The scope as the report's ``metadata.scope`` records it. A Step 0 input adds ``input_from_step``, ``genes_in_bgcs`` and ``genes_outside_bgcs`` (T614; an input
@@ -416,7 +439,24 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
         sample_taxon={"tax_id": report.tax_id, "organism": report.organism, "strain": report.strain},
         genes_outside_bgcs=None if report.genes_outside_bgcs is None else len(report.genes_outside_bgcs),
         input_from_step=str(step_0) if step_0 else None,
+        bgc_mining_tools=_recorded_mining_tools(report.metadata),
     )
+
+
+def _recorded_mining_tools(metadata: Mapping[str, Any] | None) -> tuple[str, ...] | None:
+    """``metadata.parameters.bgc_mining.mining_tools`` (the web job's record, T126), or ``None`` when the report holds no such list.
+
+    A CLI or Snakemake consolidation records the same list since T448 (``source`` ``funsuite-cli`` / ``funsuite-snakemake``), but the reason built from it names
+    the web job, and the CLI's and Snakemake's annotator lists are their own: only the web job's record is read here, so their reports keep the generic reason.
+    """
+    parameters = (metadata or {}).get("parameters")
+    if not isinstance(parameters, Mapping) or parameters.get("source") != WEB_SOURCE:
+        return None
+    mining = parameters.get("bgc_mining") if isinstance(parameters, Mapping) else None
+    tools = mining.get("mining_tools") if isinstance(mining, Mapping) else None
+    if not isinstance(tools, (list, tuple)) or not all(isinstance(tool, str) for tool in tools):
+        return None
+    return tuple(tools)
 
 
 # --------------------------------------------------------------------------- the cache
@@ -1387,7 +1427,7 @@ def run_bgc_annotate(
             _remove(output_dir / str(cls.provides_run))  # not made in this step run: nothing stale stays to be read
     ran = {annotator.name for annotator in annotators}
     for name in sorted(set(ANNOTATORS) - ran, key=order.__getitem__):
-        runs.append(AnnotationToolRun(annotator=name, tool=ANNOTATORS[name].tool, status="not_requested", reason=not_requested_reason(name)))
+        runs.append(AnnotationToolRun(annotator=name, tool=ANNOTATORS[name].tool, status="not_requested", reason=not_requested_reason(name, scope.bgc_mining_tools)))
     runs.sort(key=lambda run: order[run.annotator])  # stable: an annotator's tool runs keep its own order
     if evidence_dir.is_dir():
         for stale in evidence_dir.iterdir():
@@ -1439,6 +1479,7 @@ def run_bgc_annotate(
             "cache": caches,
             "annotator_summaries": summaries,
             "reconciliation": result.summary if result else {"status": "failed", "reason": reconciled.warning},
+            **provenance.step_record(),  # T651: the code that wrote this report
         },
     )
     report = _export(report, scope, output_dir / EXPORTS_DIR_NAME, say)

@@ -13,8 +13,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .. import provenance
 from ..base import NON_MINING_RESULT_DIRS, declared_directories, extract_sample_name
 from ..bigscape import (
+    BIGSCAPE_HASH_SEED,
+    BIGSCAPE_NUMPY_SEED,
     CANDIDATES_LABEL,
     GCF_MIN_GENOMES,
     MIBIG_REFERENCE_SET,
@@ -28,10 +31,20 @@ from ..bigscape import (
     staged_record_stem,
 )
 from ..defaults import TOOL_DEFAULTS
-from ..mibig_blast import KCB_METHOD, annotate_raw_bgcs_with_mibig, describe_mibig_search, mibig_summary_paths
+from ..mibig_blast import (
+    KCB_METHOD,
+    KCB_MIN_PERC_IDENTITY,
+    KCB_MIN_QUERY_HITS,
+    KCB_MIN_SEQ_COVERAGE,
+    MIN_QUERY_PROTEIN_LENGTH,
+    annotate_raw_bgcs_with_mibig,
+    describe_mibig_search,
+    mibig_summary_paths,
+)
 from ..pipeline_steps import BGC_MINING
 from ..reporting import PipelineReporter, TimeLimit
 from ..results_layout import FOLDERS, TOOLS_DIR, ResultsLayout, write_input_record, write_path
+from ..run_record import agreed_cpus, command_parameters, recorded_tool_methods
 from .core_extent import core_extent_metadata
 from .detector_support import gene_support_metadata
 from .evidence_tier import evidence_tier_metadata, tier_summary
@@ -1248,6 +1261,20 @@ class ConsolidationEngine:
         # The step's status level (T452): complete, degraded or failed, from the tool runs and the records of the MIBiG search,
         # BiG-SCAPE and CoreFinder above.
         report.step_status = mining_status(report, asked_tools)
+        provenance.stamp_step(report.metadata)  # T651: the code that wrote this report
+        # What this command was asked for, in the shape of a web job's record (T448); a web job replaces it with its own, written right after BGC Mining.
+        report.metadata["parameters"] = self._command_parameters(
+            report,
+            asked_tools=asked_tools,
+            mibig_run=run_mibig_blast and not skip_mibig_blast,
+            mibig_evalue=mibig_evalue,
+            bigscape_run=bigscape_runs,
+            bigscape_cutoff=bigscape_cutoff,
+            bigscape_classify=bigscape_classify,
+            corefinder_run=run_corefinder and not skip_corefinder,
+            step_0=step_0,
+            cpus=agreed_cpus(mibig_threads, bigscape_cores, corefinder_threads),
+        )
         if reporter:
             note = getattr(reporter, "note_status", None)  # the step's end line says it (PipelineReporter.complete_step)
             if note is not None:
@@ -1286,6 +1313,63 @@ class ConsolidationEngine:
             )
 
         return report
+
+    def _command_parameters(
+        self,
+        report: ConsolidatedSampleReport,
+        *,
+        asked_tools: Sequence[str] | None,
+        mibig_run: bool,
+        mibig_evalue: float,
+        bigscape_run: bool,
+        bigscape_cutoff: float,
+        bigscape_classify: str,
+        corefinder_run: bool,
+        step_0: bool,
+        cpus: int | None,
+    ) -> dict[str, Any]:
+        """``metadata.parameters`` of a CLI or Snakemake consolidation (T448): the keys of a web job's ``bgc_mining`` section for what this command knows, with the values it ran with.
+
+        A stage it did not run says so and carries no number (none was in force), as the web job's record does; an input that came from Step 0 never runs BiG-SCAPE
+        and always runs CoreFinder over each whole sequence (T616, T614), and the record says that too.
+        """
+        mibig: dict[str, Any] = {"run": mibig_run}
+        if mibig_run:
+            mibig.update(
+                evalue=mibig_evalue,
+                min_perc_identity_exclusive=KCB_MIN_PERC_IDENTITY,
+                min_seq_coverage_exclusive=KCB_MIN_SEQ_COVERAGE,
+                min_query_hits_multi_gene_reference=KCB_MIN_QUERY_HITS,
+                min_query_protein_length=MIN_QUERY_PROTEIN_LENGTH,
+            )
+        bigscape: dict[str, Any] = {"run": bigscape_run}
+        if step_0:
+            bigscape = {"run": False, "skipped_with_step_0": True, "reason": BIGSCAPE_STEP_0_REASON}
+        elif bigscape_run:
+            bigscape.update(
+                cutoff=bigscape_cutoff,
+                classify=bigscape_classify,
+                hash_seed=BIGSCAPE_HASH_SEED,
+                numpy_seed=BIGSCAPE_NUMPY_SEED,
+                mibig_version=MIBIG_VERSION,
+                gcf_min_genomes=GCF_MIN_GENOMES,
+            )
+        corefinder: dict[str, Any] = {"run": corefinder_run}
+        if step_0:
+            corefinder = {"run": True, "always_with_step_0": True, "scope": "sequence", "max_cds_per_input": window_cds_max()}
+        return command_parameters(
+            mining_tools=None if asked_tools is None else [str(tool) for tool in asked_tools],
+            consolidation={
+                "min_overlap_bp": self.merger.min_overlap_bp,
+                "min_overlap_fraction": self.merger.min_overlap_fraction,
+                "captain_max_distance_bp": self.merger.captain_max_distance_bp,
+            },
+            mibig_blast=mibig,
+            bigscape=bigscape,
+            corefinder=corefinder,
+            cpus=cpus,
+            tool_methods=recorded_tool_methods(report.bgcs, report.metadata),
+        )
 
     @staticmethod
     def _only_names(

@@ -45,6 +45,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 import { scenarios } from './miningScenarios.mjs';
 import { knownCluster } from '../utils/knownCluster.ts';
 const kinds = (name) => Object.fromEntries(miningStates(scenarios[name]).map((s) => [s.tool, s.kind]));
+const kinds_of = (report) => Object.fromEntries(miningStates(report).map((s) => [s.tool, s.kind]));
+const cliRecords = JSON.parse(fs.readFileSync(path.join(here, 'miningStates.cli.records.json'), 'utf-8'));
 const state = (name, tool) => miningToolState(scenarios[name], tool);
 
 describe('the nine BGC Mining tools of a dataset, each in one of seven states (T431)', () => {
@@ -127,6 +129,28 @@ describe('the nine BGC Mining tools of a dataset, each in one of seven states (T
     const ran = structuredClone(scenarios.webjob);
     ran.metadata.parameters.bgc_mining.mining_tools = ['antismash'];
     assert.strictEqual(miningToolState(ran, 'funbgcex').kind, 'ran');
+  });
+
+  // T448: a CLI or Snakemake consolidation records the tools it was told were asked for and its search / BiG-SCAPE / CoreFinder flags in the web job's shape, so the same reader
+  // gives "not requested" and "no output" for its report. `miningStates.cli.records.json` holds the records the real `funsuite consolidate` writes (kept equal by
+  // `tests/test_run_record.py`); they are laid over the twotools dataset (antiSMASH and FunBGCeX ran), the way the web job's are.
+  it('reads the parameters a CLI or Snakemake run records like a web job\'s, and says "cannot tell" for a command that was not told its tools', () => {
+    for (const source of ['cli', 'snakemake']) {
+      const report = structuredClone(scenarios.twotools);
+      report.metadata.parameters = cliRecords[source];
+      const asked = kinds_of(report);
+      // the command was told f-BGM and starfish: absent from the dataset, they are asked for and missing; antiSMASH and FunBGCeX ran and were not in the list
+      assert.deepStrictEqual([asked.fbgm, asked.starfish, asked.antismash, asked.funbgcex], ['not_found', 'not_found', 'ran', 'ran'], source);
+      assert.deepStrictEqual([asked.cassis, asked.icsbgc], ['not_requested', 'not_requested'], source);
+      assert.strictEqual(miningToolState(report, 'fbgm').reason, MINING_NOT_FOUND_TEXT);
+      assert.strictEqual(miningToolState(report, 'cassis').reason, MINING_NOT_REQUESTED_TEXT);
+    }
+    const untold = structuredClone(scenarios.minimal);
+    untold.metadata.parameters = cliRecords.untold;
+    assert.strictEqual(miningToolState(untold, 'starfish').kind, 'not_in_report');
+    assert.strictEqual(miningToolState(untold, 'cassis').reason, MINING_NOT_IN_REPORT_TEXT);
+    assert.strictEqual(cliRecords.untold.bgc_mining.mining_tools, undefined);
+    assert.deepStrictEqual([cliRecords.cli.source, cliRecords.snakemake.source], ['funsuite-cli', 'funsuite-snakemake']);
   });
 
   it('reads the search and BiG-SCAPE of a job whose report holds no record of them from the job\'s parameters', () => {

@@ -13,6 +13,7 @@
  * Pure (types only imported): `curatedProfile.test.mjs` runs it without a browser.
  */
 import type { BioactivityProperties, CuratedCompoundProfile } from '../types/bgc';
+import { structureScope, type StructureScopeView } from './structureCompleteness.ts';
 
 /** The label of every observation, as the producer writes it. */
 export const OBSERVED_LABEL = 'observed (curated)';
@@ -45,8 +46,8 @@ export interface CompoundProfileView {
 
 export interface CuratedProfileView {
   compounds: CompoundProfileView[];
-  /** The producer's sentence and the local values of the superseded prediction; `null` when the prediction is not superseded. */
-  benchmark: { note: string; values: string[]; why: string | null } | null;
+  /** The producer's sentence, the local values of the superseded prediction and what that structure is OF (T730: the Core scaffold chip, read by `structureScope` alone); `null` when the prediction is not superseded. */
+  benchmark: { note: string; values: string[]; why: string | null; scope: StructureScopeView | null } | null;
 }
 
 function text(value: unknown): string | null {
@@ -124,6 +125,8 @@ export function curatedProfileView(bioactivity: BioactivityProperties | null | u
   }
   return {
     compounds: compounds.map(compoundView),
-    benchmark: benchmark ? { note: benchmark.note, values, why: values.length ? null : (text(benchmark.withheld?.molecular_weight) ?? null) } : null,
+    benchmark: benchmark
+      ? { note: benchmark.note, values, why: values.length ? null : (text(benchmark.withheld?.molecular_weight) ?? null), scope: structureScope(benchmark, 'properties') }
+      : null,
   };
 }

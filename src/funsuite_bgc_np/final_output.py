@@ -448,10 +448,11 @@ def _readme(sample: str, present: set[str], notes: list[str] | None = None) -> s
     return "\n".join(lines) + "\n"
 
 
-def _readme_with_provenance(readme: str, code: provenance.Provenance) -> str:
-    """The README with the code provenance (T645) right under its title line, a dirty tree's warning included."""
+def _readme_with_provenance(readme: str, code: provenance.Provenance, steps: dict[str, Any] | None = None) -> str:
+    """The README with the code provenance (T645) right under its title line, a dirty tree's warning included, and, when the steps of the tree were written by
+    different commits or with uncommitted changes, which (T651)."""
     title, _, rest = readme.partition("\n")
-    return f"{title}\n{code.readme_text()}{rest}"
+    return f"{title}\n{code.readme_text()}{provenance.steps_readme_text(steps)}{rest}"
 
 
 def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
@@ -514,7 +515,9 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
             _write_tsv(out / name, STARSHIP_COMPONENT_COLUMNS, rows)
             written.append({"name": name, "role": "starship_components", "bytes": (out / name).stat().st_size, "sha256": _sha256(out / name), "rows": len(rows)})
     notes = [*readme_lines(data), *coverage_readme_lines(coverage), *detection_readme_lines()]
-    (out / "README.txt").write_text(_readme_with_provenance(_readme(sample, {entry["name"] for entry in written}, notes), code), encoding="utf-8")
+    step_code = (data.get("metadata") or {}).get(provenance.STEP_PROVENANCE_KEY)  # T651: the code that wrote each step's report, as the merge copied it
+    step_code = step_code if isinstance(step_code, dict) else None
+    (out / "README.txt").write_text(_readme_with_provenance(_readme(sample, {entry["name"] for entry in written}, notes), code, step_code), encoding="utf-8")
     written.append({"name": "README.txt", "role": "readme", "bytes": (out / "README.txt").stat().st_size, "sha256": _sha256(out / "README.txt")})
 
     final_report = {
@@ -523,6 +526,9 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         "step_status": (data.get("metadata") or {}).get("step_status") or data.get("step_status") or {}, "files": written,
     }
     final_report.update(code.record())  # T645: the commit that made the output, and whether the tree had uncommitted changes
+    if step_code is not None:  # T651: which code wrote each step, whether more than one commit did, and which steps were written with uncommitted changes; absent: no step recorded it
+        final_report["step_provenance"] = step_code
+        final_report.update(provenance.commits_summary(step_code))
     final_report["no_bgc_detected"] = no_bgc_detected(data)  # T644: true exactly when no BGC Mining detector called a BGC (the whole-sequence BGC and evidence-only predictions do not count)
     if coverage is not None:  # a Step 0 input only (T638); the key is absent for any other input and in a report written before it
         final_report["gene_coverage"] = coverage
@@ -537,7 +543,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         writer.writerow(("file", "role", "bytes", "sha256"))
         for entry in [*written, {"name": f"{sample}.json", "role": "json", "bytes": (out / f"{sample}.json").stat().st_size, "sha256": _sha256(out / f"{sample}.json")}]:
             writer.writerow((entry["name"], entry["role"], entry["bytes"], entry["sha256"]))
-    refresh_manifest(sample_dir)  # the end of a run: the tree's own manifest (a layout-2 tree only)
+    refresh_manifest(sample_dir, data)  # the end of a run: the tree's own manifest, its `run` block read from the merged report held here (a layout-2 tree only)
     return final_report
 
 

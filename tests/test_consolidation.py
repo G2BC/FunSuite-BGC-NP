@@ -1095,6 +1095,10 @@ class TestStarfishCaptainReport:
         assert set(raw) == set(ConsolidatedSampleReport.model_fields) - {"genes_outside_bgcs"}  # written only for a Gene Prediction input (T614)
         expected = StarfishParser().parse_candidate_captains(STARFISH_FIXTURES, self.SAMPLE)
         assert expected, "the T31 fixture holds candidate captains"
+        # T448: the command records what it was asked for (tests/test_run_record.py reads it); the rest of the metadata is what it was
+        assert raw["metadata"].pop("parameters")["source"] == "funsuite-cli"
+        # T651: and the code that wrote the report (tests/test_step_provenance.py reads it; the conftest makes it `not_available`)
+        assert [raw["metadata"].pop(key) for key in ("funsuite_commit", "funsuite_dirty", "funsuite_dirty_files")] == ["not_available", None, None]
         # T141: starfish ran and called no BGC (its normal result); the note says what it did read.
         assert raw["metadata"] == {
             "total_raw_predictions": 2,

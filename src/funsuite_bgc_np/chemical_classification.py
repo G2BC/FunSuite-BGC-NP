@@ -190,6 +190,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from . import provenance
 from .bgc_mac_map import BGC_MAC_CORRECTNESS_NOTE, BGC_MAC_ROLE, ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAC
 from .classyfire import MATCH_STEREO_FREE, ClassyFireClient, ClassyFireConfig, ClassyFireResult
 from .consolidation.genome_io import CLUSTERS_DIR, cluster_slice_mismatch
@@ -1684,6 +1685,7 @@ class ChemicalClassifier:
 
         # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
         report.step_status = classification_status(report)
+        provenance.stamp_step(report.metadata)  # T651: the code that wrote this report
         log.log(
             logging.INFO if report.step_status.level == "complete" else logging.WARNING,
             "Chemical Classification %s: %s", report.step_status.level, report.step_status.summary,

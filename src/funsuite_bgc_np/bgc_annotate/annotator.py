@@ -240,6 +240,22 @@ class AnnotatorContext:
     input_from_step: str | None = None
 
 
+@dataclass(frozen=True)
+class AnnotatorSwitch:
+    """The switches that leave a default annotator out of a run, on each of the three execution paths (T527, with T436 item 2): ``cli`` is the
+    command-line flag, ``config`` the Snakemake key, ``web`` the web job's option with the launcher's box. The runner words them in the annotator's
+    ``not_requested`` reason (:func:`~funsuite_bgc_np.bgc_annotate.runner.not_requested_reason`), because the three paths arrive at the runner as one
+    annotator list and it cannot tell them apart: the reason names all three, and the person who used one finds theirs. A test keeps each equal to the
+    option, the config key and the job argument it names."""
+
+    cli: str
+    config: str
+    web: str
+
+    def words(self) -> str:
+        return f"{self.cli}, {self.config} in the config, or {self.web}"
+
+
 class Annotator(ABC):
     """One annotator of BGC Annotate (spec §8).
 
@@ -287,6 +303,8 @@ class Annotator(ABC):
     required_tools: ClassVar[tuple[str, ...]] = ()
     optional_licensed_tools: ClassVar[tuple[str, ...]] = ()
     reads_bgc_mining_tools: ClassVar[tuple[str, ...]] = ()
+    #: T527: the switches of a default annotator that has its own (``ec_predictor_hitec``, ``contp``); ``None``: only the annotator list leaves it out.
+    switch: ClassVar[AnnotatorSwitch | None] = None
     provides_run: ClassVar[str | None] = None
     reads_runs: ClassVar[tuple[str, ...]] = ()
     reads_rows: ClassVar[tuple[str, ...]] = ()

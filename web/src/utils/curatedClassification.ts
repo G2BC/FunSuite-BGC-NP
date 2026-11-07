@@ -13,6 +13,7 @@
  * Pure (types only imported): `curatedClassification.test.mjs` runs it without a browser.
  */
 import type { ChemicalClassification, CuratedCompoundClassification } from '../types/bgc';
+import { structureScope, type StructureScopeView } from './structureCompleteness.ts';
 
 /** What the page says of the superseded prediction's classes (the producer's own sentence is `PREDICTED_BENCHMARK_NOTE`, shown beside them). */
 export const BENCHMARK_HEADING = 'Benchmark of the structure engine';
@@ -49,8 +50,8 @@ export interface CuratedClassificationView {
   classSet: Array<{ vocabulary: string; labels: string[] }>;
   disagreement: boolean;
   disagreementIn: string[];
-  /** The producer's sentence about the benchmark, and its NP-Classifier labels; `null` when the prediction is not superseded. */
-  benchmark: { note: string; labels: string | null; why: string | null } | null;
+  /** The producer's sentence about the benchmark, its NP-Classifier labels and what the predicted structure is OF (T730: the Core scaffold chip, read by `structureScope` alone); `null` when the prediction is not superseded. */
+  benchmark: { note: string; labels: string | null; why: string | null; scope: StructureScopeView | null } | null;
   /** KnownClusterBlast's class of the top hit, kept as evidence. */
   kcbClusterType: string | null;
 }
@@ -99,6 +100,7 @@ export function curatedClassificationView(classification: ChemicalClassification
           note: benchmark.note,
           labels: benchmarkLabel || null,
           why: benchmarkLabel ? null : text(benchmark.withheld?.npclassifier) ?? null,
+          scope: structureScope(benchmark, 'classes'),
         }
       : null,
     kcbClusterType: text(classification.kcb_cluster_type),

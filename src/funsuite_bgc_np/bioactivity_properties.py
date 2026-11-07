@@ -125,6 +125,7 @@ from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any
 
+from . import provenance
 from .admet_ai import AdmetAiPrediction, AdmetAiRun, run_admet_predict
 from .consolidation.models import (
     METHOD_NOT_COMPUTED,
@@ -1007,6 +1008,7 @@ class BioactivityPropertiesPredictor:
 
         # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
         report.step_status = bioactivity_status(report)
+        provenance.stamp_step(report.metadata)  # T651: the code that wrote this report
         log.log(
             logging.INFO if report.step_status.level == "complete" else logging.WARNING,
             "Bioactivity & Properties %s: %s", report.step_status.level, report.step_status.summary,

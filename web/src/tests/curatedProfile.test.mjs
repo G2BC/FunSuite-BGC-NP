@@ -82,7 +82,19 @@ describe('the curated profile view (T604)', () => {
   it('prints no benchmark when the prediction is not superseded and says why a benchmark has no value', () => {
     assert.strictEqual(curatedProfileView({ curated_compounds: [compound('a')] }).benchmark, null);
     const view = curatedProfileView({ curated_compounds: [compound('a')], predicted_benchmark: { smiles: 'C', withheld: { molecular_weight: 'no parse' }, note: 'n' } });
-    assert.deepStrictEqual(view.benchmark, { note: 'n', values: [], why: 'no parse' });
+    assert.deepStrictEqual(view.benchmark, { note: 'n', values: [], why: 'no parse', scope: null }, 'a benchmark that records no scope (a report written before T454) has none: nothing is inferred');
+  });
+
+  it('reads what the superseded prediction is OF through the one reader (T730, T454): the properties of a core scaffold', () => {
+    const benchmark = (extra) => ({ curated_compounds: [compound('a')], predicted_benchmark: { smiles: 'C', molecular_weight: 16.04, note: 'n', ...extra } });
+    const scoped = curatedProfileView(benchmark({ structure_scope: 'core_scaffold' })).benchmark.scope;
+    assert.deepStrictEqual(scoped, {
+      scope: 'core_scaffold',
+      label: 'Core scaffold',
+      meaning: 'These properties are of the predicted core scaffold: no tailoring reaction is modelled, so it is not the final metabolite.',
+    });
+    assert.strictEqual(curatedProfileView(benchmark({ structure_scope: 'tailored_product' })).benchmark.scope.label, 'Tailored product');
+    for (const value of [undefined, null, 'whole_metabolite', '', 3]) assert.strictEqual(curatedProfileView(benchmark({ structure_scope: value })).benchmark.scope, null, String(value));
   });
 
   it('never draws a zero for a missing value', () => {

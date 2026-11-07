@@ -5390,7 +5390,8 @@ describe('The About page says the web app sets no threshold and where each job r
     assert.match(section, /metadata\.parameters/);
     assert.match(section, /results\/&lt;sample&gt;\/consolidated\/fungi_bgc_consolidated\.json/);
     assert.match(section, /\[parameters\]/);
-    // Results of the CLI, of Snakemake and from before the record do not have it, and the page says so.
+    // Results from before the record do not have it, and those of the CLI and Snakemake have the shorter BGC Mining record (T448): the page says both.
+    assert.match(section, /carry a shorter record of what their consolidation was asked/);
     assert.match(section, /do not carry it/);
     assert.match(section, /funsuite bgc-mining data\/genomes\/&lt;sample&gt; --bigscape-cutoff 0\.5 --mibig-evalue 1e-10 --output-dir results/);
     assert.match(section, /funsuite view results/);
@@ -19265,6 +19266,10 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
     ['components/bioactivity/LipinskiAuditCard.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
     ['components/bioactivity/DeepPkProfileCard.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
     ['components/discovery/MoleculeGallery.tsx', '<StructureScopeChip key={view.scope} view={view} />'],
+    // T730 part 1: the benchmark of the superseded prediction on the curated blocks (the scope comes through the two curated readers, which ask `structureScope`), and the Explorer's Structure cell
+    ['components/classification/CuratedCompoundClasses.tsx', '<StructureScopeChip view={view.benchmark.scope} />'],
+    ['components/bioactivity/CuratedCompoundProfiles.tsx', '<StructureScopeChip view={view.benchmark.scope} />'],
+    ['components/explorer/BgcDataGrid.tsx', "<StructureScopeChip view={structureScope(bgc.structure_prediction, 'structure')} />"],
   ];
   const allRels = () => {
     const out = [];
@@ -19315,6 +19320,11 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
       if (!(all[rel] ?? '').includes(call)) found.push(`${rel}: draws the chip as ${call}`);
     }
     must('components/discovery/MoleculeGallery.tsx', /bgcStructureScope\(b, 'structures'\)/, 'the gallery asks the BGC reader, for its structures');
+    must('utils/curatedClassification.ts', /scope: structureScope\(benchmark, 'classes'\),/, 'the benchmark of the classes asks the one reader, for classes (T730)');
+    must('utils/curatedProfile.ts', /scope: structureScope\(benchmark, 'properties'\)/, 'the benchmark of the properties asks the one reader, for properties (T730)');
+    must('utils/curatedClassification.ts', /import \{ structureScope, type StructureScopeView \} from '\.\/structureCompleteness\.ts';/, 'the classes reader imports the one reader (T730)');
+    must('utils/curatedProfile.ts', /import \{ structureScope, type StructureScopeView \} from '\.\/structureCompleteness\.ts';/, 'the properties reader imports the one reader (T730)');
+    must('components/explorer/BgcDataGrid.tsx', /<\/span>\s*\)\}\s*\{\/\* T730:[^\n]*\*\/\}\s*<StructureScopeChip view=\{structureScope\(bgc\.structure_prediction, 'structure'\)\} \/>\s*<\/div>/, 'the chip follows the model badge in the Structure cell, inside its own row (T730)');
     must(CHIP, /if \(!view\) return null;/, 'a record with no scope draws nothing');
     must(CHIP, /data-testid="structure-scope-chip"/, 'the chip has its test id');
     must(CHIP, /title=\{view\.meaning\}/, 'the sentence is the tooltip');
@@ -19340,7 +19350,7 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
     assert.deepStrictEqual(readerFindings(sources()), []);
   });
 
-  it('draws the chip on the structure card, the chemotaxonomy card, the three properties cards and the gallery', () => {
+  it('draws the chip on the structure card, the chemotaxonomy card, the three properties cards, the gallery, the two curated benchmark blocks and the Explorer\'s Structure cell', () => {
     const all = sources();
     for (const rel of [HELPER, CHIP, ...SITES.map(([rel]) => rel)]) assert.ok(all[rel], `${rel} exists`);
     assert.deepStrictEqual(wiringFindings(all), []);
@@ -19363,6 +19373,13 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
     };
     for (const [rel, call] of SITES) caught(drop(rel, call), `draws the chip as ${call}`);
     caught(drop('components/discovery/MoleculeGallery.tsx', "bgcStructureScope(b, 'structures')", "bgcStructureScope(b, 'structure')"), 'the gallery asks the BGC reader');
+    // T730 part 1: the curated readers hand the scope on through the one reader (a reader that wrote the words, or asked for the wrong subject, is noticed), and the Explorer keeps the chip in its cell
+    caught(drop('utils/curatedClassification.ts', "scope: structureScope(benchmark, 'classes'),", "scope: structureScope(benchmark, 'properties'),"), 'the benchmark of the classes asks the one reader');
+    caught(drop('utils/curatedProfile.ts', "scope: structureScope(benchmark, 'properties')", "scope: structureScope(benchmark, 'classes')"), 'the benchmark of the properties asks the one reader');
+    caught(drop('utils/curatedClassification.ts', "scope: structureScope(benchmark, 'classes'),", 'scope: null,'), 'the benchmark of the classes asks the one reader');
+    caught(drop('components/explorer/BgcDataGrid.tsx', "<StructureScopeChip view={structureScope(bgc.structure_prediction, 'structure')} />", "<StructureScopeChip view={structureScope(bgc.chemical_classification, 'classes')} />"), 'draws the chip as');
+    caught(drop('components/explorer/BgcDataGrid.tsx', '{/* T730: what the structure is OF (T454), the same chip as the structure card; nothing for a record that holds no scope */}', ''), 'the chip follows the model badge in the Structure cell');
+    caught(readerFindings({ ...all, 'utils/curatedProfile.ts': all['utils/curatedProfile.ts'].replace("scope: structureScope(benchmark, 'properties')", 'scope: benchmark.structure_scope') }), 'reads .structure_scope');
     caught(drop(CHIP, 'if (!view) return null;'), 'a record with no scope draws nothing');
     caught(drop(CHIP, 'title={view.meaning}'), 'the sentence is the tooltip');
     caught(drop(CHIP, '<span className="sr-only">: {view.meaning}</span>'), 'also read by a screen reader');
@@ -19812,5 +19829,50 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       assert.ok(wiringFindings(mutated('utils/openBgc.ts', "behavior: 'instant'", "behavior: 'smooth'")).some((w) => /instant/.test(w)));
       assert.ok(wiringFindings(mutated('utils/openBgc.ts', 'href: bgcRoute(bgcId, tab),', "href: `#/bgcs/${bgcId}`,")).some((w) => /two calls/.test(w)));
     });
+  });
+});
+
+describe('The web prints an annotator\'s recorded not-requested reason unchanged and spells no switch of its own (T527, T436 item 2)', () => {
+  // The reason a default annotator is `not_requested` is the producer's sentence (`bgc_annotate/runner.py` `not_requested_reason`): it names the switch that left the
+  // annotator out (`--no-hitec`, `bgc_annotate.hitec.enabled: false`, a web job's `hitec: false` with the launcher's box, and the ConTP twins) and, for an annotator whose
+  // BGC Mining input the job did not run, that input. The page only quotes `reason` (T125, T432): a source that words a switch itself would be a second, drifting copy, and
+  // would tell the person what the page guessed. Strings, template text and JSX text are read; a comment may name a flag (annotationRecord.ts does).
+  const ts = createRequire(import.meta.url)('typescript');
+  const SWITCH_WORDS = ['--no-hitec', '--no-contp', 'hitec.enabled', 'contp.enabled', 'switched off with', 'is not among this job'];
+  const sourceFiles = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function switchWordFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node) => {
+        let text = null;
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) text = node.text ?? '';
+        if (text !== null) {
+          for (const word of SWITCH_WORDS) {
+            if (text.includes(word)) found.push(`${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} words "${word}" itself: print the report's reason (T527)`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return found;
+  }
+
+  it('no source of the running app words a switch of an annotator or a missing BGC Mining input', () => {
+    assert.deepStrictEqual(switchWordFindings(sourceFiles()), []);
+  });
+
+  it('the scan itself: a string, a template and a JSX text are caught, a comment is not', () => {
+    const base = { 'components/Other.tsx': 'export const A = () => null;' };
+    const one = (code) => switchWordFindings({ ...base, 'components/Other.tsx': code });
+    assert.strictEqual(one("export const a = 'Left out: use --no-hitec';").length, 1);
+    assert.strictEqual(one('export const a = `Left out: ${x} bgc_annotate.contp.enabled: false`;').length, 1);
+    assert.strictEqual(one('export const A = () => <p>switched off with a flag</p>;').length, 1);
+    assert.strictEqual(one("export const a = (w: string) => `${w} --no-contp`;").length, 1);
+    assert.strictEqual(one("export const a = 'The job lists it, but antismash is not among this job\\'s tools';").length, 1);
+    assert.deepStrictEqual(one('// the launcher\'s --no-hitec box\nexport const a = 1; /* --no-contp */'), []);
+    assert.deepStrictEqual(one("export const a = 'The reason the report records';"), []);
   });
 });

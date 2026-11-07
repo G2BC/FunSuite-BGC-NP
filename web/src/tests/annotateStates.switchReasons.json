@@ -1,0 +1,5 @@
+{
+  "ec_predictor_hitec": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI), or switched off with funsuite bgc-annotate --no-hitec, bgc_annotate.hitec.enabled: false in the config, or a web job's hitec: false (the launcher's \"Predict EC numbers with HIT-EC\" box)",
+  "contp": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI), or switched off with funsuite bgc-annotate --no-contp, bgc_annotate.contp.enabled: false in the config, or a web job's contp: false (the launcher's \"Vote for transporters with ConTP\" box)",
+  "antismash_harvest_without_antismash": "not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI); it reads the output of BGC Mining's antismash, which is not among this job's BGC Mining tools (fbgm, funbgcex), and a web job lists it only when antismash ran"
+}

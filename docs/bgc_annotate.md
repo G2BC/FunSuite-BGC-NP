@@ -6032,8 +6032,16 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    written before the check (no `ec_status`) is read as written. It is a reading of the rows reconciliation always reads: no tool runs and no
    cached row is read again. A/B: no (reference, class) decision changes on the Af293 tree (6,816 `ref_hit` rows with an EC against the 44
    classes of the class map, stamped with the pinned release) or on 40 of the Starship trees of the curated batch, because no reference EC
-   in them is transferred or deleted; the unit tests plant the three cases. The reaction class that P1 prints (`_reaction_class`) still
-   reads `ec_transferable` as written (card T736).
+   in them is transferred or deleted; the unit tests plant the three cases. **The reaction class that P1 prints reads them the same way (T736,
+   policies 1.43.0):** `reconcile._reaction_class` cuts the reference's `ec_transferable` ECs as the release normalised them (through the same
+   `ec_consensus.row_checks`), so the class check, P17's REF family and the reaction class of one reference agree: a transferred EC shows its single
+   target (written `3.1.1.1`, followed to `2.1.1.4`: `EC 2.1.1.4`), an EC the release dropped states none (a reference whose only ECs were dropped has no
+   reaction class), and the gene's summary says so (`The reaction class of <reference> reads its EC numbers as ENZYME release <release> normalised
+   them: the release follows 3.1.1.1 to 2.1.1.4 and drops ... (P1, card T736).`, written only when the release changed or dropped an EC); a row written
+   before the check is read as written. Reconciliation only: no tool runs, no cached row is read again. A/B on the 6,816 Swiss-Prot Fungi `ref_hit` rows
+   with an EC of the kept Af293 tree (stamped with the pinned release, every EC set to transfer: the tree predates T468's `ec_transferable`): 0 rows have
+   an EC the release changed or dropped, the 6,816 reaction classes are identical and no note is written; the unit tests plant the transferred, the dropped
+   (deleted, unknown, ambiguous transfer), the survivor-beside-a-dropped, the cut and the unstamped case, each shown to fail on the base.
 5. **Measured on Af293** (`GCF_000002655.1`, 1,065 proteins, the tree of 23 October re-run from its cache with no tool searching:
    0 proteins searched, InterProScan not run; ENZYME of 2 September 2026): the 445 `ec_number` rows (274 distinct ECs) are all
    `active`, so `GeneAnnotation.ec` is unchanged on all 1,066 genes (332 with an EC); dbCAN-sub's 7 distinct ECs are active; CUPP's 18
@@ -6191,9 +6199,18 @@ level or role (§5 rule 3).
    ran (13 and 14) and `tools_run`, and a BGC summary's `tools_run`.
 9. **Done since, and not done.** The EC consensus reads these rows (T474, P17, built); the ENZYME status of the numbers is checked
    by the runner (T489, built since T474); the launcher box and its readiness notice (T497, item 6) and the macOS environment
-   with Accelerate (T497, item 3) are built. Not done: the release's native-Intel-Mac speed (the osx-64 figures are Rosetta 2's),
-   and the not-requested reason, which for a default annotator left out names the list and the CLI option but not the launcher's
-   box or `--no-hitec` (card T527).
+   with Accelerate (T497, item 3) are built, and so is the not-requested reason (T527, with T436 item 2): `runner.not_requested_reason`
+   words the generic sentence (`not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)`) and, for a default
+   annotator that has a switch of its own (`Annotator.switch`: `ec_predictor_hitec` and `contp`), continues `, or switched off with funsuite
+   bgc-annotate --no-hitec, bgc_annotate.hitec.enabled: false in the config, or a web job's hitec: false (the launcher's "Predict EC numbers with
+   HIT-EC" box)`, because the CLI, Snakemake and a web job reach the runner as one annotator list and it cannot tell them apart, so it names all three;
+   a default annotator that reads a BGC Mining tool (`antismash_harvest` reads `antismash`) says, when the web job's record
+   (`metadata.parameters.bgc_mining.mining_tools`) lacks that tool, `; it reads the output of BGC Mining's antismash, which is not among this job's
+   BGC Mining tools (fbgm, funbgcex), and a web job lists it only when antismash ran` (a report that records no tools keeps the generic sentence, and so does one whose
+   `metadata.parameters.source` is not `funsuite-web`: since T448 a CLI or Snakemake consolidation records its tools list too, but the sentence names a web job and the annotator list of those
+   runs is their own). The reasons of every other annotator, the opt-in `cupp`'s and a host-gated annotator's own `host_gate_reason` (T677) are
+   unchanged; the web prints the recorded reason as it is (`frontendGuidelines.test.mjs` fails a source that words a switch itself). Not done: the
+   release's native-Intel-Mac speed (the osx-64 figures are Rosetta 2's).
 
 ## 27. The KofamScan annotator (`kofamscan`, T492)
 

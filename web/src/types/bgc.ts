@@ -3138,9 +3138,11 @@ export interface CorefinderEvidenceOnly {
 export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' | 'assembly_cap'>;
 
 /**
- * `ConsolidatedSampleReport.metadata.parameters`: the thresholds a web job ran with (T126, decision 21;
- * data dictionary §1.C). Written by the web runner only: absent in reports from `funsuite bgc-mining`, from
- * Snakemake and from before T126. No view reads it yet; the type names its fields so one that does can.
+ * `ConsolidatedSampleReport.metadata.parameters`: what a run was asked for (data dictionary §1.C). A web job writes the thresholds it ran with
+ * (T126, decision 21; `source` `funsuite-web`) with a section for every step; a CLI or Snakemake consolidation writes the shorter record of
+ * what it knew (T448; `source` `funsuite-cli` / `funsuite-snakemake`): `bgc_mining` only, and `mining_tools` absent when the command was not told the
+ * tools. Absent in reports from before T126 (web) and T448 (CLI, Snakemake). `utils/toolStates.ts` reads `bgc_mining.mining_tools` and the
+ * `run` flags, `utils/genePrediction.ts` `gene_prediction` and `utils/hostContext.ts` `bgc_annotate.host_context`; the type names the rest so one that reads it can.
  * `bgc_mining`, `chemical_structure`, `chemical_classification` and `bioactivity_properties` (keyed by the step id since
  * T252) hold one object per tool or stage (`fbgm`, `bigscape`, `npclassifier`, ...), copied from the defaults the steps
  * read (`TOOL_DEFAULTS` and the constants and settings classes beside it); `chemical_structure.routing` (T235) is the
@@ -3148,21 +3150,23 @@ export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' | 'a
  * is built), the step it ran beside (`chemical_structure`) and the CPUs it was given (the job's whole allocation).
  */
 export interface JobParameters {
-  /** `funsuite-web`. */
+  /** `funsuite-web` (the web runner), `funsuite-cli` or `funsuite-snakemake` (T448: the consolidation of a command). */
   source: string;
-  /** Says what the values are: the documented defaults in force when the job started. */
+  /** Says what the values are: a web job's documented defaults in force when it started, a command's the values it knew when it consolidated. */
   basis: string;
-  cpus: number;
+  /** The job's CPU allocation; `null` for a command that used every available CPU or whose thread counts differ (T448). */
+  cpus: number | null;
   /**
    * Opt-in Gene Prediction (T553): `{ requested: false }` for a job whose box was not ticked; asked, the request (`strategy`, `host_models`, `offline`,
    * `host_models_file`, `max_sequence_bp`, `policy_version`). Absent in a dataset written before T553. Read by `utils/genePrediction.ts` only.
    */
   gene_prediction?: JsonObject;
   bgc_mining: JsonObject;
-  bgc_annotate: JsonObject;
-  chemical_structure: JsonObject & { routing?: JobRoutingParameters };
-  chemical_classification: JsonObject;
-  bioactivity_properties: JsonObject;
+  /** The sections of the later steps: a web job's record only (T448: a command records its own in each step's report). */
+  bgc_annotate?: JsonObject;
+  chemical_structure?: JsonObject & { routing?: JobRoutingParameters };
+  chemical_classification?: JsonObject;
+  bioactivity_properties?: JsonObject;
   /** `method` labels the dataset already records, by tool name; a tool without one is absent. */
   tool_methods: Record<string, string[]>;
 }
@@ -3187,7 +3191,7 @@ export interface ToolRun {
  * of bp a `mobilome.nearest_captain` was kept under, whichever path ran the consolidation (CLI,
  * Snakemake, web); absent in a report written before T192.
  */
-export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null; gene_prediction?: GenePredictionSummary | null };
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null; step_provenance?: StepProvenanceRecord | null; gene_prediction?: GenePredictionSummary | null };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Step status levels (T452, audit C19, Claude Science Q9.4): ONE word for each step, written by the step in its own report
@@ -3265,6 +3269,20 @@ export interface StepStatus {
 
 // `metadata.step_status` of the dataset: the status each step recorded, by snake_case step id; a step without an entry recorded none.
 export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;
+
+/**
+ * The FunSuite code that wrote one step's report (T651; `StepProvenance` of `models.py`, data dictionary §16.P.1): the three keys a step stamps in the `metadata` of its own
+ * report, copied by the server's merge into `ReportMetadata.step_provenance` by step id. `funsuite_commit` is the 40 (or 64) hex digits of the checkout's HEAD or `not_available`;
+ * `funsuite_dirty` / `funsuite_dirty_files` are `null` where git could not say. A step whose report predates T651 has no entry (not recorded, never inferred). No view reads it yet;
+ * `final_report` of the final output and the manifest's `run` block name a tree whose steps ran at different commits.
+ */
+export interface StepProvenance {
+  funsuite_commit: string;
+  funsuite_dirty: boolean | null;
+  funsuite_dirty_files: number | null;
+}
+
+export type StepProvenanceRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'curated_join' | 'chemical_classification' | 'bioactivity_properties', StepProvenance>>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Gene Prediction (T547, board decision 65, `docs/gene_prediction.md` §7, data dictionary §14): the report of the opt-in step that
