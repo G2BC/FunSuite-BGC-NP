@@ -932,7 +932,8 @@ export const CURATED_LABEL_WORDS: Readonly<Record<CuratedMatchLabel, { name: str
 /** The notes of a record that change no label (`CuratedMatchRecord.flags`), in the producer's order of meaning; a flag the helper does not know is printed as recorded. */
 export const CURATED_FLAG_WORDS: Readonly<Record<string, string>> = {
   compound_name_disagreement: "the two databases name different compounds for this locus (a family name against a compound, as a rule)",
-  supercluster_reference: 'a FunBGCs entry that holds more than one cluster: judged on the part of it this cluster matches, at most S3',
+  supercluster_reference: 'a FunBGCs entry that holds more than one cluster and could not be cut along MIBiG entries here: judged on the part of it this cluster matches, at most S3',
+  supercluster_part: "the FunBGCs side is a part of an entry that holds more than one cluster: the genes of the entry that pair with this MIBiG entry, judged as a reference of their own",
   non_independent: "the reference is of this genome's strain or species (it counts, and is flagged)",
   collinearity_low: 'the matched genes do not keep the gene order of the reference',
   collinearity_not_assessed: 'no gene order could be judged for the deciding entry (fewer than three positioned pairs, or the database has no positions)',
@@ -1102,14 +1103,28 @@ function curatedSourceView(raw: unknown): CuratedSourceView | null {
     missing,
     orderWords,
     whyNotBetter: checks.map((check) => CURATED_CHECK_WORDS[check] ?? check),
-    supercluster:
-      supercluster === null
-        ? null
-        : text(supercluster.reason) === 'crosswalk_overlaps_several_mibig_entries'
-          ? `a supercluster: the crosswalk puts it at the locus of ${strings(supercluster.mibig_entries).join(' and ')}; judged on the genes this cluster matches, at most S3`
-          : 'a supercluster: its name joins several compounds; judged on the genes this cluster matches, at most S3',
+    supercluster: superclusterWords(supercluster, accession),
     unpairedGenes: strings(raw.query_genes_unpaired),
   };
+}
+
+/**
+ * The sentence for a supercluster FunBGCs entry (`CuratedMatchSourceRecord.supercluster`, T750): a part is cut along one of its MIBiG entries and judged as a reference of its own; a remainder or an
+ * entry that could not be cut is capped, and the producer's reason (`split.reason`) says why. A record written before T750 has no `split` and keeps the words it had.
+ */
+function superclusterWords(supercluster: Record<string, unknown> | null, accession: string): string | null {
+  if (supercluster === null) return null;
+  const split = isObject(supercluster.split) ? supercluster.split : null;
+  const state = split === null ? null : text(split.state);
+  const entries = strings(supercluster.mibig_entries).join(' and ');
+  if (state === 'part') {
+    return `a part of a supercluster: the genes of ${accession} that pair with ${text(split?.mibig_entry) ?? 'one of its MIBiG entries'} (the crosswalk puts the entry at the locus of ${entries}); judged as a reference of its own, with no cap`;
+  }
+  const capped = 'judged on the genes this cluster matches, at most S3';
+  const why = split === null ? null : text(split.reason);
+  if (state === 'remainder') return `a supercluster: ${why ?? 'genes of the entry that none of its MIBiG entries pair'}; ${capped}`;
+  const lead = text(supercluster.reason) === 'crosswalk_overlaps_several_mibig_entries' ? `a supercluster: the crosswalk puts it at the locus of ${entries}` : 'a supercluster: its name joins several compounds';
+  return why === null ? `${lead}; ${capped}` : `${lead}; ${capped} (${why})`;
 }
 
 function curatedRecordView(raw: unknown): CuratedRecordView | null {

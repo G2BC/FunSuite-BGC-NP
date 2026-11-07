@@ -2985,7 +2985,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const roles = [...models.match(/CURATED_GENE_ROLES = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
     assert.match(types, new RegExp(`export type CuratedGeneRole = ${roles.map((r) => `'${r}'`).join(' \\| ')};`));
     // the rule's numbers are a constant of the code, recorded with their version; the dictionary says where they are
-    assert.match(defaults, /"curated_match": \{\n\s+"rule_version": "3",/); // 3 (T737): the own-strain rule; 2 (T510): the RiPP exemption of the backbone check
+    assert.match(defaults, /"curated_match": \{\n\s+"rule_version": "4",/); // 4 (T750): a supercluster is cut along its MIBiG entries; 3 (T737): the own-strain rule; 2 (T510): the RiPP exemption of the backbone check
     assert.ok(dictionary.includes('`TOOL_DEFAULTS["curated_match"]`') && dictionary.includes('`resources/curated_match/reference_gene_roles.yaml`'));
     // the export columns the annotated BGC table gains are documented
     for (const column of ['annotation_curated_match', 'annotation_curated_match_label', 'annotation_curated_match_known_cluster', 'annotation_curated_compounds']) {
@@ -3778,6 +3778,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'HostFetch', 'HostModelsRecord', 'HostPlacement', 'CurationRecord', 'GenePredictionSummary', 'GenePredictorSummary',
     // T564: the host lookup, the annotation NCBI states and the validation of the lifted GFF3
     'HostLookupAttempt', 'HostAnnotation', 'HostValidation',
+    // T587: the check of a host assembly's species and strain (a lookup attempt carries it)
+    'HostIdentityCheck',
     // T566: the related-species projection (the protein a projected gene comes from, the NCBI fallbacks, the record of the stage)
     'ProjectedFrom', 'RelatedSpeciesFallback', 'RelatedSpeciesRecord',
     // T569: starfish's six gene families in Step 0 (the captains on Step 0's genes are the StarfishCaptain of BGC Mining's report)
@@ -3900,6 +3902,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
         if (report.host_models.placement !== null) exact(report.host_models.placement, 'HostPlacement', `${name}.host_models.placement`);
         each(report.host_models.fetches, 'HostFetch', `${name}.host_models.fetches`);
         each(report.host_models.lookup, 'HostLookupAttempt', `${name}.host_models.lookup`);
+        for (const attempt of report.host_models.lookup) if (attempt.identity !== null) exact(attempt.identity, 'HostIdentityCheck', `${name}.host_models.lookup.identity`);
         if (report.host_models.annotation !== null) exact(report.host_models.annotation, 'HostAnnotation', `${name}.host_models.annotation`);
         if (report.host_models.validation !== null) exact(report.host_models.validation, 'HostValidation', `${name}.host_models.validation`);
         // T564: every status, lookup source and outcome the record uses is a word of the vocabulary

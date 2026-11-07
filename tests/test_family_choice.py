@@ -156,7 +156,7 @@ class TestThePick:
 
     def test_the_numbers_are_the_decided_ones(self):
         s = TOOL_DEFAULTS["gene_prediction"]["family_choice"]
-        assert s["coverage_tolerance"] == 0.05 and s["hmm_evalue"] == 0.001 and TOOL_DEFAULTS["gene_prediction"]["policy_version"] == "1.18.0"
+        assert s["coverage_tolerance"] == 0.05 and s["hmm_evalue"] == 0.001 and tuple(int(part) for part in TOOL_DEFAULTS["gene_prediction"]["policy_version"].split(".")) >= (1, 18, 0)  # T570 took 1.17.0; T628 1.18.0; later cards move it on
 
 
 # ---------------------------------------------------------------------------------------------

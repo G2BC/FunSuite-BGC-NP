@@ -34,6 +34,7 @@ from funsuite_bgc_np.consolidation.models import (
     GenePredictorRun,
     HostAnnotation,
     HostFetch,
+    HostIdentityCheck,
     HostLookupAttempt,
     HostModelsRecord,
     HostPlacement,
@@ -247,7 +248,15 @@ def complete_report() -> GenePredictionReport:
             requested="GCF_000000000.1", identified_by="dblink",
             lookup=[
                 HostLookupAttempt(source="option", outcome="not_given", reason="nothing named"),
-                HostLookupAttempt(source="dblink", value="GCF_000000000.1", outcome="used", reason="placed by the contig route at identity 0.9980"),
+                HostLookupAttempt(
+                    source="dblink", value="GCF_000000000.1", outcome="used", reason="placed by the contig route at identity 0.9980",
+                    identity=HostIdentityCheck(
+                        verdict="same_species_and_strain",
+                        reason="Synthetica fungus SYN 1 (taxon 1000001) is of the input's species (taxon 1000000) and its strain 'SYN 1' is the input's 'SYN 1'",
+                        input_organism="Synthetica fungus", input_taxon_id=1000000, input_taxon_source="record", input_species_taxid=1000000, input_strain="SYN 1",
+                        assembly_organism="Synthetica fungus SYN 1", assembly_taxon_id=1000001, assembly_species_taxid=1000000, assembly_strains=["SYN 1"], matched_strain="SYN 1",
+                    ),
+                ),
             ],
             annotation=HostAnnotation(
                 source="refseq", assembly_accession="GCF_000000000.1", assembly_name="Syn1", organism="Synthetica fungus", strain="SYN 1",

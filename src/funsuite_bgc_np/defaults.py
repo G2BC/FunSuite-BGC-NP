@@ -742,10 +742,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # A reference entry the curated table does not hold as `active` (retired, pending: D-C3) never decides a label. A taxon relation that is not assessed (no
     # NCBI taxid on the reference, or on the genome) is in neither relation list, so the label is at most S3. A reference that is a supercluster (the crosswalk shows a
     # FunBGCs entry overlapping at least `supercluster_min_mibig_partners` MIBiG entries, or an entry no MIBiG entry covers whose name joins several compounds)
-    # is judged on the contiguous matched sub-span of its genes and its label is at most `supercluster_max_label`. The BGC-level rows list every S1-S3 record and
-    # the best `s4_listed_max` S4 records of a BGC (the rest are counted, never silently dropped).
+    # is judged on the contiguous matched sub-span of its genes and its label is at most `supercluster_max_label`, EXCEPT (T750, `supercluster_split`) that an entry the crosswalk puts
+    # over two or more MIBiG entries is cut along them: each part is the entry's genes that pair, through the BGC's genes, with ONE of those MIBiG entries, judged as its own reference with
+    # no cap. The BGC-level rows list every S1-S3 record and the best `s4_listed_max` S4 records of a BGC (the rest are counted, never silently dropped).
     "curated_match": {
-        "rule_version": "3",  # 3 (T737): the own-strain rule below. 2 (T510): a RiPP entry whose precursor no gene paired is not judged on its backbone (backbone.ripp_exempt), as T479 waives its core-gene check
+        "rule_version": "4",  # 4 (T750): a supercluster entry is cut along its MIBiG entries, each part uncapped. 3 (T737): the own-strain rule below. 2 (T510): a RiPP entry whose precursor no gene paired is not judged on its backbone (backbone.ripp_exempt), as T479 waives its core-gene check
         "s1_taxon_relations": ["R0", "R1", "R2"],
         "s1_min_reference_coverage": 0.90,
         "s1_min_mean_identity": 0.95,
@@ -771,6 +772,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "missing_counts_as_tailoring": ["tailoring", "unknown"],
         "supercluster_min_mibig_partners": 2,
         "supercluster_max_label": "S3",
+        # T750 (the user's rule of 2026-11-07, board decision 84): a supercluster FunBGCs entry that the crosswalk puts over two or more active MIBiG entries is split along them (True), each
+        # part judged as its own reference by the rule above and the cap of `supercluster_max_label` kept for what cannot be split (an entry whose name joins compounds no MIBiG entry covers, and
+        # the genes of an entry that none of its MIBiG entries pairs). False restores the T600 behaviour: the whole entry, judged on its sub-span, capped.
+        "supercluster_split": True,
         "s4_listed_max": 3,
     },
     # The two-allele duplicated-core-gene test of the resistance submodule (R2 of T689, T692, board decision 79; `bgc_annotate/self_resistance.py`,
@@ -838,7 +843,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
     # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
-    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag; 1.13.0: T565's host-model curation, 1.11.0 and 1.12.0 being earlier cards; 1.14.0: T566's related-species projection; 1.15.0: T595's exact taxon-name lookup; 1.16.0: T567's Pfam domain scan; 1.17.0: T570's family-domain choice and uncurated starfish-family domains). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
+    # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag; 1.13.0: T565's host-model curation, 1.11.0 and 1.12.0 being earlier cards; 1.14.0: T566's related-species projection; 1.15.0: T595's exact taxon-name lookup; 1.16.0: T567's Pfam domain scan; 1.17.0: T570's family-domain choice and uncurated starfish-family domains; 1.18.0: T628's Starship components; 1.19.0: T587's host check, an assembly is a host only if it is of the same species AND the same strain as the input). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
     # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
     #
@@ -937,7 +942,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # (`gene_prediction/starship_components.py`: `intact`, `disrupted`, `truncated` or `remnant`, one ordered rule whose coverage floor is `TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]`,
     # the one number Step 0 and BGC Annotate share) and the intact-model gate flags `lesion_in_intron` a kept gene that holds a called frameshift or stop inside one of its own introns.
     "gene_prediction": {
-        "policy_version": "1.18.0",
+        "policy_version": "1.19.0",
         "starfish_captain_link": {"min_overlap_bp": 1},
         # T567 (policy 1.16.0), the Pfam domain scan of the DNA (decision 65; decision 67: per locus): the stop-to-stop six-frame segments of at least `min_segment_aa` residues are searched
         # against Pfam-A 38.2 with pyhmmer's hmmsearch at each family's gathering thresholds (`bit_cutoffs`), and the hits of one family on one strand merge into one domain locus when

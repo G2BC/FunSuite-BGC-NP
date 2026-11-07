@@ -259,13 +259,19 @@ def choose_annotation(fetcher: NcbiFetcher, accession: str) -> AnnotatedAssembly
 _LEVEL_RANK = {"complete genome": 0, "chromosome": 1, "scaffold": 2, "contig": 3}
 
 
-def strain_names(report: Mapping[str, Any]) -> set[str]:
+def strain_strings(report: Mapping[str, Any]) -> list[str]:
+    """Every strain, isolate and culture-collection name an assembly report and its BioSample state, verbatim, in the order read and without repeats."""
     organism = report.get("organism") or {}
     infraspecific = organism.get("infraspecific_names") or {}
     biosample = (report.get("assembly_info") or {}).get("biosample") or {}
     names = [infraspecific.get("strain"), infraspecific.get("isolate"), biosample.get("strain"), biosample.get("isolate_name_alias")]
     names += [attribute.get("value") for attribute in biosample.get("attributes") or [] if attribute.get("name") in ("strain", "isolate", "culture_collection")]
-    return {normalise_name(name) for name in names if name}
+    return list(dict.fromkeys(str(name).strip() for name in names if name and str(name).strip()))
+
+
+def strain_names(report: Mapping[str, Any]) -> set[str]:
+    """The names of :func:`strain_strings` through :func:`normalise_name`, the one function that compares strains (T587: the lookup's ranking and the host check agree)."""
+    return {normalise_name(name) for name in strain_strings(report)} - {""}
 
 
 def rank_taxon_reports(reports: Sequence[Mapping[str, Any]], *, strain: str | None, limit: int) -> list[Mapping[str, Any]]:

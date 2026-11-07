@@ -79,6 +79,30 @@ def recorded_routes() -> dict[str, Path]:
     return {json.loads(meta.read_text())["url"]: meta.with_name(meta.name[: -len(".meta.json")]) for meta in FIXTURES.rglob("*.meta.json")}
 
 
+#: The taxa of the recorded fixtures, added to the synthetic NCBI Taxonomy every unit test reads (``tests/taxon_testkit.py``) as ``(taxid, parent, rank, scientific name)``: the species and strains
+#: the pinned 2026-10-01 snapshot places in one species each (read on 2026-11-07: taxon 1073090 is a strain of species 41063, as is the input's name). T587's host check resolves the species of
+#: the input and of each assembly in this index through the real taxonomy code.
+RECORDED_TAXA = (
+    (41063, 17, "species", "Penicilliopsis zonata"),
+    (1073090, 41063, "strain", "Penicilliopsis zonata CBS 506.65"),
+    (254877, 17, "species", "Penicillium flavigenum"),
+    (5082, 17, "species", "Penicillium roqueforti"),
+)
+
+
+@pytest.fixture(scope="module")
+def recorded_taxonomy_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    from taxon_testkit import write_taxonomy
+
+    return write_taxonomy(tmp_path_factory.mktemp("recorded_taxdump"), RECORDED_TAXA)
+
+
+@pytest.fixture(autouse=True)
+def recorded_taxonomy(monkeypatch: pytest.MonkeyPatch, recorded_taxonomy_dir: Path) -> None:
+    """Every run of this module resolves species in the synthetic index above, never an installed taxdump."""
+    monkeypatch.setenv("FUNSUITE_TAXDUMP_DIR", str(recorded_taxonomy_dir))
+
+
 class FakeResponse(io.BytesIO):
     def __enter__(self) -> FakeResponse:
         return self
@@ -892,6 +916,14 @@ class TestHostModelsFile:
 class TestCommand:
     """`funsuite host-models`, replayed offline from the recorded cache: no network, the stand-in programs only."""
 
+    @pytest.fixture(autouse=True)
+    def taxdump_is_ready(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The command verifies the taxonomy (T587) as it verifies minimap2; the synthetic index has no pinned manifest, so only that verification is stood in for (the lookups read the index itself)."""
+        from funsuite_bgc_np import cli
+
+        real = cli.ensure_tool_ready
+        monkeypatch.setattr(cli, "ensure_tool_ready", lambda tool, *args, **kwargs: None if tool == "taxdump" else real(tool, *args, **kwargs))
+
     def argv(self, tmp_path: Path, gbk: Path, *extra: str) -> list[str]:
         return ["host-models", "--assembly", str(gbk), "--output-dir", str(tmp_path / "result"), "--log-dir", str(tmp_path / "logs"), "--cpus", "1", *extra]
 
@@ -954,8 +986,10 @@ class TestSetupAndNames:
         from funsuite_bgc_np.setup_tools import SETUP_STEP_BY_TOOL, required_tools_for_step
 
         assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml", "starfish"]
-        assert required_tools_for_step("gene_prediction", strategy="geneml", host_models=True) == ["geneml", "minimap2", "starfish"]
-        assert required_tools_for_step("gene_prediction", host_models=True) == ["minimap2"]
+        assert required_tools_for_step("gene_prediction", strategy="geneml", host_models=True) == ["geneml", "minimap2", "taxdump", "starfish"]  # T587: the host check resolves the species in the pinned taxonomy
+        assert required_tools_for_step("gene_prediction", host_models=True) == ["minimap2", "taxdump"]
+        combined = required_tools_for_step("gene_prediction", strategy="combined", host_models=True)
+        assert combined.count("taxdump") == 1 and combined.count("minimap2") == 1  # the combining strategies list the taxonomy already (the related-species projection)
         assert SETUP_STEP_BY_TOOL["minimap2"].helpers == ("minimap2",)
         assert tuple(int(part) for part in TOOL_DEFAULTS["gene_prediction"]["policy_version"].split(".")) >= (1, 4, 0)  # T564 took 1.4.0 (T563: 1.3.0)
         assert TOOL_DEFAULTS["gene_prediction"]["host_models"]["min_identity"] == 0.99
@@ -1044,3 +1078,173 @@ class TestNoSequencedHost:
         for status in ("unavailable", "no_annotation", "no_host"):
             record = self.record(("organism_name", "GCF_2.1")).model_copy(update={"status": status})
             assert not record.no_sequenced_host()
+
+
+# --------------------------------------------------------------------------------------------------------------------
+class TestSameSpeciesAndStrain:
+    """T587 (board decision 84, the user's rule of 2026-11-07): Step 0 uses a host assembly's gene models only when the assembly is of the same species AND the same strain as the input;
+    any other assembly, and one whose species or strain is not shown, is no host assembly found (the run is ``answered``, the step is not degraded). The evidence check against the consensus
+    models is unchanged. The species is the NCBI taxon at the species rank of the pinned taxonomy (here the synthetic index plus the taxa of the recorded fixtures), never a name against a name when
+    a taxon id exists; the strain goes through ONE normalising function and a culture-collection synonym matches only where a record states it."""
+
+    @staticmethod
+    def hints(**fields: Any):
+        from funsuite_bgc_np.gene_prediction.host_lookup import HostHints
+
+        return HostHints(**{"organism": "Penicilliopsis zonata", "strain": "CBS 506.65", **fields})
+
+    @staticmethod
+    def report(**changes: Any) -> dict[str, Any]:
+        report = recorded_report(HOST)
+        for key, value in changes.items():
+            if key == "taxon":
+                report["organism"]["tax_id"] = value
+            elif key == "strains":
+                report["organism"]["infraspecific_names"] = {"strain": value[0]} if value else {}
+                biosample = report["assembly_info"]["biosample"]
+                biosample["strain"] = value[0] if value else None
+                biosample["attributes"] = [{"name": "strain", "value": v} for v in value]
+            elif key == "alias":
+                report["assembly_info"]["biosample"]["isolate_name_alias"] = value
+        return report
+
+    def verdict(self, hints: Any, report: dict[str, Any]) -> Any:
+        from funsuite_bgc_np.gene_prediction.host_identity import check_host_identity
+
+        return check_host_identity(hints, report)
+
+    def test_the_recorded_host_is_of_the_inputs_species_and_strain(self) -> None:
+        check = self.verdict(self.hints(), self.report())
+        assert check.verdict == "same_species_and_strain" and check.matched_strain == "CBS 506.65"
+        # the input records no taxon id, so its organism name names the taxon (T595's exact lookup); the assembly's taxon is a strain of the same species
+        assert (check.input_taxon_id, check.input_taxon_source, check.input_species_taxid) == (41063, "name_lookup", 41063)
+        assert (check.assembly_taxon_id, check.assembly_species_taxid, check.assembly_organism) == (1073090, 41063, "Penicilliopsis zonata CBS 506.65")
+        assert check.assembly_strains == ["CBS 506.65", "CBS:506.65"] and check.input_strain == "CBS 506.65" and check.method == "funsuite-heuristic:host-same-strain"
+
+    def test_a_recorded_taxon_id_decides_the_species_and_a_strain_level_taxon_is_its_species(self) -> None:
+        check = self.verdict(self.hints(organism="a name that matches nothing", tax_id="taxon:41063"), self.report())
+        assert check.verdict == "same_species_and_strain" and (check.input_taxon_source, check.input_taxon_id) == ("record", 41063)
+        strain_level = self.verdict(self.hints(tax_id="taxon:1073090"), self.report(taxon=41063))
+        assert strain_level.verdict == "same_species_and_strain"  # a strain-level taxon on one side, its species on the other
+
+    @pytest.mark.parametrize("written", ["cbs 506.65", "CBS506.65", "CBS:506.65", "  CBS   506.65 ", "cbs-506.65"])
+    def test_the_strain_is_compared_through_one_normalising_function(self, written: str) -> None:
+        assert self.verdict(self.hints(strain=written), self.report()).verdict == "same_species_and_strain"
+
+    def test_a_different_strain_of_the_same_species_is_not_a_host(self) -> None:
+        check = self.verdict(self.hints(strain="CBS 999.99"), self.report())
+        assert check.verdict == "different_strain" and check.matched_strain is None and check.assembly_strains == ["CBS 506.65", "CBS:506.65"]
+        assert "'CBS 999.99'" in check.reason and "'CBS 506.65'" in check.reason  # both strings are in the sentence
+
+    def test_a_culture_collection_synonym_matches_only_where_a_record_states_it(self) -> None:
+        report = self.report(strains=["A1163"])
+        assert self.verdict(self.hints(strain="CEA10"), report).verdict == "different_strain"
+        stated = self.report(strains=["A1163"], alias="CEA10")
+        check = self.verdict(self.hints(strain="CEA10"), stated)
+        assert check.verdict == "same_species_and_strain" and check.matched_strain == "CEA10"
+
+    def test_another_species_is_not_a_host_whatever_the_strain(self) -> None:
+        check = self.verdict(self.hints(organism="Penicillium roqueforti"), self.report())
+        assert check.verdict == "different_species" and (check.input_species_taxid, check.assembly_species_taxid) == (5082, 41063)
+
+    @pytest.mark.parametrize(
+        ("hints", "report", "side"),
+        [
+            ({"organism": "A name no taxon has"}, {}, "the input's species is not known"),
+            ({"organism": None, "tax_id": None}, {}, "the input's species is not known"),
+            ({"tax_id": "taxon:17"}, {}, "has no species in its lineage"),  # a genus
+            ({"tax_id": "taxon:41063"}, {"taxon": 987654321}, "the assembly's species is not known"),
+        ],
+    )
+    def test_a_species_the_taxonomy_cannot_show_is_not_the_same_species(self, hints: dict[str, Any], report: dict[str, Any], side: str) -> None:
+        check = self.verdict(self.hints(**hints), self.report(**report))
+        assert check.verdict == "species_not_assessed" and side in check.reason
+
+    @pytest.mark.parametrize(
+        ("strain", "assembly_strains", "missing"),
+        [(None, ["CBS 506.65"], ["input"]), ("CBS 506.65", [], ["assembly"]), (None, [], ["input", "assembly"]), ("...", ["CBS 506.65"], ["input"])],
+    )
+    def test_a_strain_recorded_on_one_side_only_or_on_neither_shows_nothing(self, strain: str | None, assembly_strains: list[str], missing: list[str]) -> None:
+        report = self.report(strains=assembly_strains)
+        report["assembly_info"]["biosample"].pop("isolate_name_alias", None)
+        check = self.verdict(self.hints(strain=strain), report)
+        assert check.verdict == "strain_not_recorded" and check.strain_missing_on == missing
+
+    def test_the_contract_refuses_a_verdict_without_what_it_rests_on(self) -> None:
+        from funsuite_bgc_np.consolidation.models import HostIdentityCheck, HostLookupAttempt
+
+        with pytest.raises(ValueError, match="names the strain that matched"):
+            HostIdentityCheck(verdict="same_species_and_strain", reason="x")
+        with pytest.raises(ValueError, match="on which side"):
+            HostIdentityCheck(verdict="strain_not_recorded", reason="x")
+        assert HostLookupAttempt(source="dblink", value=HOST, outcome="used").identity is None  # a record written before T587 loads
+
+    # ---- the lookup
+
+    def input(self, tmp_path: Path, starship: str, **fields: Any):
+        return guard_of(starbase_genbank(tmp_path / "in" / "SSB000003.1.gbk", starship, **{"dblink": HOST, "elements": CONTIG_ONLY_ROW, **fields}))
+
+    def test_the_host_that_is_used_carries_the_check_that_let_it_through(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, starship: str) -> None:
+        stand_in_programs(tmp_path, monkeypatch, RECORDED_PAF)
+        result = run(tmp_path, self.input(tmp_path, starship), opener=FakeNcbi())
+        used = next(a for a in result.record.lookup if a.outcome == "used")
+        assert used.source == "dblink" and used.identity is not None and used.identity.verdict == "same_species_and_strain" and used.identity.matched_strain == "CBS 506.65"
+
+    def test_a_host_of_another_strain_is_no_host_assembly_found_and_is_never_placed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, starship: str) -> None:
+        argv = stand_in_programs(tmp_path, monkeypatch, RECORDED_PAF)
+        opener = FakeNcbi()
+        result = run(tmp_path, self.input(tmp_path, starship, strain="CBS 999.99"), opener=opener)
+        assert result.record.status == "no_host" and result.candidates == () and result.record.placement is None and result.record.models_intact is None
+        dblink = next(a for a in result.record.lookup if a.source == "dblink")
+        assert dblink.outcome == "not_same_strain" and dblink.identity is not None and dblink.identity.verdict == "different_strain"
+        assert "'CBS 999.99'" in (dblink.reason or "") and "dblink: not used: " in (result.record.reason or "")  # the status reason carries the check's sentence
+        # an answer, not a failure: the step stays complete and the genes come from the predictors alone (T653's case)
+        assert result.run.state == "answered" and result.run.note.startswith("no host-genome models were used (no_host: ")
+        assert not argv.exists()  # minimap2 never ran
+        assert not any("efetch" in url for url, _ in opener.requests)  # and no sequence was fetched
+
+    def test_a_strain_recorded_on_one_side_only_is_no_host_assembly_found(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, starship: str) -> None:
+        stand_in_programs(tmp_path, monkeypatch, RECORDED_PAF)
+        result = run(tmp_path, self.input(tmp_path, starship, strain=""), opener=FakeNcbi())
+        dblink = next(a for a in result.record.lookup if a.source == "dblink")
+        assert result.record.status == "no_host" and dblink.outcome == "not_same_strain" and result.run.state == "answered"
+        assert dblink.identity is not None and (dblink.identity.verdict, dblink.identity.strain_missing_on, dblink.identity.input_strain) == ("strain_not_recorded", ["input"], None)
+
+    def test_an_explicit_host_of_another_strain_is_final_and_a_failure(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, starship: str) -> None:
+        stand_in_programs(tmp_path, monkeypatch, RECORDED_PAF)
+        result = run(tmp_path, self.input(tmp_path, starship, strain="CBS 999.99"), opener=FakeNcbi(), host_assembly=HOST)
+        assert [(a.source, a.outcome) for a in result.record.lookup] == [("option", "not_same_strain")]  # the DBLINK is not tried instead of a host the person named
+        assert result.record.status == "no_host" and result.run.state == "failed"
+
+    def test_a_rejected_dblink_host_does_not_stop_the_lookup_and_a_rejected_candidate_costs_no_request(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, starship: str) -> None:
+        stand_in_programs(tmp_path, monkeypatch, RECORDED_PAF)
+        opener = FakeNcbi()
+        guard = self.input(tmp_path, starship, organism="Penicillium flavigenum", strain="OTHER 1")
+        result = run(tmp_path, guard, opener=opener)
+        sources = [(a.source, a.outcome) for a in result.record.lookup if a.value]
+        assert sources == [("dblink", "not_same_strain"), ("starbase_comment", "not_given"), ("organism_name", "not_same_strain")]  # the comment names the same assembly: not fetched again
+        by_name = next(a for a in result.record.lookup if a.source == "organism_name")
+        assert by_name.value == "GCA_002072365.1" and by_name.identity is not None and by_name.identity.assembly_strains[0] == "IBT 14082"
+        assert result.record.status == "no_host" and result.run.state == "answered"
+        assert not any("GCA_002072365.1" in url and "dataset_report" in url for url, _ in opener.requests)  # the listing held the report: the rejected candidate was not fetched again
+
+    def test_the_candidate_of_the_inputs_strain_found_by_name_is_not_turned_away(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, starship: str) -> None:
+        stand_in_programs(tmp_path, monkeypatch, RECORDED_PAF)
+        guard = self.input(tmp_path, starship, dblink=None, elements={}, organism="Penicillium flavigenum", strain="IBT 14082")
+        result = run(tmp_path, guard, opener=FakeNcbi())
+        by_name = next(a for a in result.record.lookup if a.source == "organism_name")
+        assert by_name.value == "GCA_002072365.1" and by_name.outcome != "not_same_strain"  # it goes on to be placed (and, with these recordings, to fail there)
+
+    def test_an_assembly_turned_away_is_not_a_named_host_that_failed_to_place(self) -> None:
+        from funsuite_bgc_np.consolidation.models import HostLookupAttempt
+        from funsuite_bgc_np.gene_prediction.host_step import _run_record, no_sequenced_host_note
+
+        lookup = [
+            HostLookupAttempt(source="dblink", value="GCA_1.1", outcome="not_same_strain", reason="not used: another strain"),
+            HostLookupAttempt(source="organism_name", value="GCF_2.1", outcome="not_same_strain", reason="not used: another strain"),
+            HostLookupAttempt(source="organism_name", value="GCF_3.1", outcome="placement_failed", reason="the input did not place"),
+        ]
+        record = HostModelsRecord(source="ncbi", status="placement_failed", reason="organism_name GCF_3.1: the input did not place", lookup=lookup)
+        assert record.no_sequenced_host()
+        assert _run_record(record, [], False, []).state == "answered"
+        assert "the 1 assembly of its organism found by name (GCF_3.1)" in no_sequenced_host_note(record)  # only the assembly that was placed and failed

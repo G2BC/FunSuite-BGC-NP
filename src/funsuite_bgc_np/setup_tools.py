@@ -690,7 +690,7 @@ def required_tools_for_step(
     ``ensure_tool_ready``.
 
     ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius``, ``vipsania``, ``helixer``, ``annevo`` or ``combined``; ``None``: none; ``combined`` leaves ANNEVO out for a user who opted out of it) and, with
-    ``host_models`` (T564: the run asks for the host-genome models), ``minimap2`` (minimap2 and GenomeTools in their helper environment) and, with
+    ``host_models`` (T564: the run asks for the host-genome models; T587 adds ``taxdump``, which decides whether an assembly is of the input's species), ``minimap2`` (minimap2 and GenomeTools in their helper environment) and, with
     ``starfish`` (``True`` by default since T628, board decision 72: Step 0 ALWAYS runs starfish's six gene families, so a run that names a strategy verifies it; only the standalone single-predictor commands,
     which run no step, pass ``False``), ``starfish`` (the toolkit and the YR pair; the other families' files are checked by Step 0's own pre-flight, ``starfish.verify_starfish_dependencies(families=True)``).
 
@@ -716,7 +716,10 @@ def required_tools_for_step(
         # caller names no strategy (a guard-only `--check-input` run), so there is nothing to verify; an unknown strategy is a ValueError.
         from .gene_prediction import strategy_tools
 
-        return [*strategy_tools(strategy), *(["minimap2"] if host_models else []), *(["starfish"] if starfish and strategy is not None else [])]
+        chosen = strategy_tools(strategy)
+        # T587: the host check (same species AND same strain as the input) resolves both taxa in the pinned NCBI Taxonomy; `combined` lists it already (the related-species projection)
+        host = [*(["minimap2"] if host_models else []), *(["taxdump"] if host_models and "taxdump" not in chosen else [])]
+        return [*chosen, *host, *(["starfish"] if starfish and strategy is not None else [])]
     if step == BGC_ANNOTATE:
         from .bgc_annotate.annotator import annotator_tools
 

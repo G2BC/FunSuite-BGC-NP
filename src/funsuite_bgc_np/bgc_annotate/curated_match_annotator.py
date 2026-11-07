@@ -29,6 +29,9 @@ from .curated_match import (
     CURATED_MATCH_LABELS,
     FEATURE_TYPE,
     INPUT_ANNOTATORS,
+    SPLIT_NOT_SPLIT,
+    SPLIT_PART,
+    SPLIT_REMAINDER,
     MatchRule,
     ReferenceCatalog,
     TaxonomyRelations,
@@ -37,6 +40,7 @@ from .curated_match import (
     listing_of,
     load_catalog,
     row_of,
+    split_state_of,
 )
 
 
@@ -150,6 +154,13 @@ class CuratedMatchAnnotator(Annotator):
                 "best": records[0].record_id if records else None,
                 "label": records[0].label if records else None,
                 "own_strain": [record.record_id for record in records if record.label_basis == BASIS_OWN_STRAIN],  # T737: the records the own-strain rule labelled S1
+                # T750: the supercluster FunBGCs entries this BGC meets, by what became of each (a part cut along a MIBiG entry, a capped remainder, an entry that could not be cut)
+                "supercluster": [
+                    {"entry": source.accession, "state": split_state_of(source) or "not_recorded", "mibig_entry": ((source.supercluster or {}).get("split") or {}).get("mibig_entry"), "label": source.label}
+                    for record in records
+                    for source in record.source_records
+                    if source.supercluster is not None
+                ],
             }
         with self._lock:
             self._summary = {
@@ -180,6 +191,11 @@ class CuratedMatchAnnotator(Annotator):
                     BASIS_OWN_STRAIN: sum(len(item["own_strain"]) for item in by_bgc.values()),
                 },
                 "own_strain_records_by_bgc": {bgc_id: item["own_strain"] for bgc_id, item in sorted(by_bgc.items()) if item["own_strain"]},
+                # T750: the supercluster FunBGCs entries (a source record each) by what became of them, and by BGC
+                "supercluster_sources_by_split": {
+                    state: sum(1 for item in by_bgc.values() for entry in item["supercluster"] if entry["state"] == state) for state in (SPLIT_PART, SPLIT_REMAINDER, SPLIT_NOT_SPLIT, "not_recorded")
+                },
+                "supercluster_sources_by_bgc": {bgc_id: item["supercluster"] for bgc_id, item in sorted(by_bgc.items()) if item["supercluster"]},
                 "genes_outside_bgcs": (
                     "a gene that no BGC lists has no locus to match: no curated match is made for it (T614: BGC Annotate annotates it, a curated match is a BGC's)"
                 ),

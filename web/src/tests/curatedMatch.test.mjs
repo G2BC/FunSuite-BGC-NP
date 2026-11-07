@@ -169,6 +169,35 @@ describe('known_cluster follows the label (T600, T503)', () => {
   });
 });
 
+describe('A supercluster FunBGCs entry is worded by what the decision did to it (T750)', () => {
+  const entry = (supercluster) => {
+    const b = bgc('gliotoxin_both_sources_s1');
+    b.annotation.curated_match.best.source_records[1].supercluster = supercluster;
+    return curatedMatch(b).best.sources[1].supercluster;
+  };
+  const base = { reason: 'crosswalk_overlaps_several_mibig_entries', mibig_entries: ['BGC0001037', 'BGC0001067'], max_label: 'S3', sub_span_orders: [1, 15] };
+
+  it('a part says which MIBiG entry it was cut along and that no cap applies', () => {
+    const words = entry({ ...base, max_label: null, split: { state: 'part', mibig_entry: 'BGC0001067', mibig_entries: base.mibig_entries, pairs: 14 } });
+    assert.strictEqual(words, 'a part of a supercluster: the genes of FBGC00058 that pair with BGC0001067 (the crosswalk puts the entry at the locus of BGC0001037 and BGC0001067); judged as a reference of its own, with no cap');
+    assert.ok(!/at most S3/.test(words));
+  });
+
+  it('a remainder and an entry that could not be cut say the producer\'s reason and the cap', () => {
+    const remainder = entry({ ...base, split: { state: 'remainder', reason: '4 genes of the entry are paired in this cluster and none of its MIBiG entries pairs them', pairs: 4 } });
+    assert.strictEqual(remainder, 'a supercluster: 4 genes of the entry are paired in this cluster and none of its MIBiG entries pairs them; judged on the genes this cluster matches, at most S3');
+    const named = entry({ reason: 'name_joins_several_compounds', max_label: 'S3', split: { state: 'not_split', reason: 'no MIBiG entry covers a compound of this entry' } });
+    assert.strictEqual(named, 'a supercluster: its name joins several compounds; judged on the genes this cluster matches, at most S3 (no MIBiG entry covers a compound of this entry)');
+    const crosswalk = entry({ ...base, split: { state: 'not_split', reason: 'none of the MIBiG entries pairs a gene of this cluster' } });
+    assert.ok(crosswalk.startsWith('a supercluster: the crosswalk puts it at the locus of BGC0001037 and BGC0001067; judged on the genes this cluster matches, at most S3 (none of'));
+  });
+
+  it('a record written before T750 has no split and keeps the words it had', () => {
+    assert.strictEqual(entry(base), 'a supercluster: the crosswalk puts it at the locus of BGC0001037 and BGC0001067; judged on the genes this cluster matches, at most S3');
+    assert.strictEqual(entry({ reason: 'name_joins_several_compounds', max_label: 'S3' }), 'a supercluster: its name joins several compounds; judged on the genes this cluster matches, at most S3');
+  });
+});
+
 describe('The words are the producer\'s (T600)', () => {
   it('the labels and their names are models.py\'s', () => {
     const names = Object.fromEntries([...models.match(/CURATED_MATCH_LABEL_NAMES = \{([^}]*)\}/)[1].matchAll(/"(S\d)": "(\w+)"/g)].map((m) => [m[1], m[2]]));

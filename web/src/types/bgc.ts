@@ -3354,7 +3354,9 @@ export type GenePredictionReportFlag = 'no_gene_predicted';
 export type HostModelsSource = 'ncbi' | 'file' | 'none';
 export type HostModelsStatus = 'used' | 'not_requested' | 'no_host' | 'no_annotation' | 'unavailable' | 'placement_failed';
 export type HostLookupSource = 'option' | 'sample_sheet' | 'dblink' | 'starbase_comment' | 'organism_name' | 'file';
-export type HostLookupOutcome = 'used' | 'not_given' | 'not_an_accession' | 'not_found' | 'no_annotation' | 'placement_failed' | 'unavailable';
+export type HostLookupOutcome = 'used' | 'not_given' | 'not_an_accession' | 'not_found' | 'no_annotation' | 'placement_failed' | 'unavailable' | 'not_same_strain';
+// T587: what the check of a host assembly's species and strain found; only `same_species_and_strain` lets an assembly be a host.
+export type HostIdentityVerdict = 'same_species_and_strain' | 'different_species' | 'species_not_assessed' | 'different_strain' | 'strain_not_recorded';
 export type HostAnnotationSource = 'refseq' | 'genbank' | 'user_supplied';
 export type CurationKind = 'host_recovered' | 'host_corrected' | 'host_confirmed' | 'host_model_conflict' | 'host_model_defect' | 'single_source' | 'supported_rescue' | 'homology_projected' | 'family_domain_choice';
 // The related-species projection (T566; data dictionary §14.AB). How close a related species is to the input's organism (`unknown`: the input records no taxon, every organism is
@@ -3566,12 +3568,31 @@ export interface HostPlacement {
   deleted_bp: number | null;
 }
 
-// One step of the host lookup: where a host was looked for, what was found there and what came of it.
+// The check of an assembly against the input's species (the NCBI taxon at the species rank) and strain (T587): both sides' taxon ids and strings and the verdict.
+export interface HostIdentityCheck {
+  verdict: HostIdentityVerdict;
+  reason: string;
+  input_organism: string | null;
+  input_taxon_id: number | null;
+  input_taxon_source: 'record' | 'name_lookup' | null;
+  input_species_taxid: number | null;
+  input_strain: string | null;
+  assembly_organism: string | null;
+  assembly_taxon_id: number | null;
+  assembly_species_taxid: number | null;
+  assembly_strains: string[];
+  matched_strain: string | null;
+  strain_missing_on: Array<'input' | 'assembly'>;
+  method: MethodLabel;
+}
+
+// One step of the host lookup: where a host was looked for, what was found there and what came of it. `identity` (T587) is the species-and-strain check of the assembly examined (null before T587).
 export interface HostLookupAttempt {
   source: HostLookupSource;
   value: string | null;
   outcome: HostLookupOutcome;
   reason: string | null;
+  identity: HostIdentityCheck | null;
 }
 
 // The annotation the host models come from, as NCBI states it (verbatim; null = NCBI gives none).

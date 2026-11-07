@@ -95,7 +95,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.18.0",
+    "policy_version": "1.19.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -631,13 +631,32 @@
           "source": "option",
           "value": null,
           "outcome": "not_given",
-          "reason": "nothing named"
+          "reason": "nothing named",
+          "identity": null
         },
         {
           "source": "dblink",
           "value": "GCF_000000000.1",
           "outcome": "used",
-          "reason": "placed by the contig route at identity 0.9980"
+          "reason": "placed by the contig route at identity 0.9980",
+          "identity": {
+            "verdict": "same_species_and_strain",
+            "reason": "Synthetica fungus SYN 1 (taxon 1000001) is of the input's species (taxon 1000000) and its strain 'SYN 1' is the input's 'SYN 1'",
+            "input_organism": "Synthetica fungus",
+            "input_taxon_id": 1000000,
+            "input_taxon_source": "record",
+            "input_species_taxid": 1000000,
+            "input_strain": "SYN 1",
+            "assembly_organism": "Synthetica fungus SYN 1",
+            "assembly_taxon_id": 1000001,
+            "assembly_species_taxid": 1000000,
+            "assembly_strains": [
+              "SYN 1"
+            ],
+            "matched_strain": "SYN 1",
+            "strain_missing_on": [],
+            "method": "funsuite-heuristic:host-same-strain"
+          }
         }
       ],
       "annotation": {
@@ -1385,7 +1404,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.18.0",
+    "policy_version": "1.19.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1557,7 +1576,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.18.0",
+    "policy_version": "1.19.0",
     "predictors": [
       {
         "tool": "geneml",
@@ -1655,7 +1674,7 @@
         "opted_out": false
       }
     ],
-    "policy_version": "1.18.0",
+    "policy_version": "1.19.0",
     "predictors": [
       {
         "tool": "tiberius",

@@ -407,7 +407,7 @@ class TestTheWorker:
         assert job.error_message == "BGC Mining started"
         steps = [step for step, _ in ctx["preflight"]]
         assert steps[0] == "gene_prediction" and steps.index("bgc_mining") > 0  # verified before anything runs, with the others
-        assert ctx["preflight"][0][1] == ["geneml", "minimap2", "starfish"]  # the predictor of the strategy, minimap2 for the host models and starfish, which always runs (T628)
+        assert ctx["preflight"][0][1] == ["geneml", "minimap2", "taxdump", "starfish"]  # the predictor of the strategy, minimap2 and the taxonomy (T587: the species check) for the host models and starfish, which always runs (T628)
         argv, kwargs = ctx["commands"][0]
         assert argv[3] == "gene-prediction" and argv[argv.index("--strategy") + 1] == GENEML and "--use-host-models" in argv
         assert argv[argv.index("--output-dir") + 1] == str(ctx["results"] / SAMPLE / "gene_prediction")
