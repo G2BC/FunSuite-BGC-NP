@@ -29,6 +29,7 @@ from funsuite_bgc_np import taxon_relation as taxrel
 from funsuite_bgc_np import taxonomy as tx
 from funsuite_bgc_np.bgc_annotate import kcb_entry_taxon as kcb
 from funsuite_bgc_np.bgc_annotate import refhits
+from funsuite_bgc_np.bgc_annotate.export import ANNOTATION_FEATURE_COLUMNS
 from funsuite_bgc_np.bgc_annotate.curated_match import TaxonomyRelations
 from funsuite_bgc_np.bgc_annotate.mibig_entry_similarity import choose_analogue
 from funsuite_bgc_np.bgc_annotate.refhits import read_query_fasta, run_refhits
@@ -42,6 +43,7 @@ from funsuite_bgc_np.consolidation.models import (
 )
 from funsuite_bgc_np.reporting import TimeLimit
 from test_annotation_export import (
+    ANNOTATED_GENES_TSV,
     ANNOTATED_GFF3,
     ANNOTATED_TSV,
     BGC_1,
@@ -165,10 +167,11 @@ class TestTheStampOfAKnownClusterBlastRow:
             "rows_by_relation": {"R1": 1, "R2": 1, "R3": 1, "R5": 1, "not_assessed": 2},
             "rows_non_independent": 2,
             "rows_self_match": 1,
+            "rows_self_match_same_locus_record": 0,
             "rows_conspecific_match": 2,
             "entries_not_in_curated_table": ["BGC9999999"],
             "method": "funsuite-heuristic:taxon-relation",
-            "rule_version": "1",
+            "rule_version": "2",
         }
 
     def test_a_genome_with_no_taxon_gives_every_row_not_assessed_never_a_false_flag(self, taxonomy):
@@ -189,6 +192,15 @@ class TestTheStampOfAKnownClusterBlastRow:
         assert (analogue.analogue.source, analogue.analogue.taxon_relation, analogue.analogue.non_independent) == ("knownclusterblast", "R1", True)
         by_accession = {hit.accession: (hit.taxon_relation, hit.non_independent) for hit in analogue.alternatives}
         assert by_accession == {"BGC0000003.1": ("R5", False), "BGC0000002.3": (None, None)}  # the row with no stamp is "not recorded", read as not assessed
+
+    def test_the_taxid_half_of_self_match_names_its_basis(self, taxonomy):
+        row = _kcb("BGC0000001.5")
+        kcb.stamp_rows([row], kit.catalog(mibig=_entries()), TaxonomyRelations(context(taxonomy)), None)
+        q = row.qualifiers
+        assert (q["self_match"], q["self_match_basis"], q["same_locus_record"], q["taxon_relation_by_taxa"]) == (True, "same_taxid", None, None)  # no record ids given: not checked
+        sister = _kcb("BGC0000002.3")
+        kcb.stamp_rows([sister], kit.catalog(mibig=_entries()), TaxonomyRelations(context(taxonomy)), None, ["scaf1"])
+        assert (sister.qualifiers["self_match"], sister.qualifiers["self_match_basis"], sister.qualifiers["same_locus_record"]) == (False, None, [])  # checked, none shared
 
     def test_bare_accession_takes_the_entry_version_off(self):
         assert [kcb.bare_accession(a) for a in ("BGC0000355.5", "BGC0000355", "BGC0000355.12")] == ["BGC0000355"] * 3
@@ -269,6 +281,21 @@ class TestTheExports:
         qualifiers = {f.qualifiers["locus_tag"][0]: f.qualifiers for f in record.features if f.type == "CDS"}
         assert qualifiers["TST_0003"]["fs_level"] == ["E1"] and qualifiers["TST_0003"]["fs_level_independent"] == ["E2"]
         assert "fs_level_independent" not in SeqIO.read(str(exports / "clusters" / f"{BGC_2}.gbk"), "genbank").features[-1].qualifiers
+
+    def test_the_gene_table_carries_the_independent_level_right_after_the_level_t731(self, tmp_path: Path):
+        sample = _write_tree(tmp_path / "results")
+        exports, _ = _export(sample, _independent_report())
+        rows = _tsv(exports / ANNOTATED_GENES_TSV)
+        header = rows[0]
+        assert header[header.index("level") + 1] == "level_independent" and list(header) == list(ANNOTATION_FEATURE_COLUMNS)
+        cells = {(row[header.index("bgc_id")], row[header.index("locus_tag")]): row for row in rows[1:]}
+        pick = lambda key: (cells[key][header.index("level")], cells[key][header.index("level_independent")])  # noqa: E731
+        assert pick((BGC_1, "TST_0001")) == ("E3", "E3") and pick((BGC_1, "TST_0003")) == ("E1", "E2") and pick((BGC_1, "TST_0002"))[1] == "E5"
+        assert pick((BGC_2, "TST_0004"))[1] == ""  # not assessed: an empty cell, never a copy of the level
+        # a report from before T437 has no value in any row
+        older, _ = _export(_write_tree(tmp_path / "older"))
+        old_rows = _tsv(older / ANNOTATED_GENES_TSV)
+        assert {row[old_rows[0].index("level_independent")] for row in old_rows[1:]} == {""}
 
     def test_a_report_with_no_independent_level_writes_none_of_it_into_a_gene(self, tmp_path: Path):
         sample = _write_tree(tmp_path / "results")
@@ -453,3 +480,67 @@ class TestTheCommandLine:
         adapter.run(tmp_path / "S1", tmp_path / "out", config={"tax_id": 330879})  # a sample records its own taxon: --tax-id is for a FASTA
         assert seen[0][:6] == ["funsuite", "refhits", "--fasta", str(tmp_path / "p.faa"), "--tax-id", "330879"]
         assert "--tax-id" not in seen[1]
+
+
+class TestAHitToAnEntryOnTheGenomesOwnRecordT731:
+    """T731 item 3 (board decision 83, the user's decision of 2026-11-07: the same assembly counts as a self-match): an entry whose locus accession is one of the genome's own record ids, the version suffix taken
+    off, is the genome's own cluster whatever its taxid says; the relation is R0 (T437's own record; the user confirmed it, "Keep R0", 2026-11-07, board decision 83). Another contig of the same assembly,
+    or another assembly of the same BioSample, needs an NCBI assembly lookup at setup and is not built."""
+
+    @staticmethod
+    def _catalog():
+        return kit.catalog(
+            mibig=[
+                kit.mibig_entry("BGC0000011", [kit.PKS, kit.OMT], taxid=SPECIES_GAMMA, locus="AY838877.1"),  # curated under another species, on a record of the genome
+                kit.mibig_entry("BGC0000012", [kit.PKS, kit.OMT], taxid=STRAIN_X1, locus="CM000169.1"),  # the genome's strain, on a record the genome does not hold
+            ]
+        )
+
+    def test_a_shared_record_makes_the_hit_the_genomes_own_whatever_the_taxid_says(self, taxonomy):
+        ctx = context(taxonomy)
+        shared, other = _kcb("BGC0000011.2"), _kcb("BGC0000012.1")
+        tally = kcb.stamp_rows([shared, other], self._catalog(), TaxonomyRelations(ctx), "2000-01-01", ["AY838877.1", "NC_000001.1"])
+        q = shared.qualifiers
+        assert (q["taxon_relation"], q["taxon_relation_name"], q["taxon_relation_basis"], q["non_independent"]) == ("R0", "own_record", "same_locus_record", True)
+        assert (q["self_match"], q["self_match_basis"], q["conspecific_match"]) == (True, "same_locus_record", True)
+        assert q["same_locus_record"] == [{"entry_locus": "AY838877.1", "genome_record": "AY838877.1"}]
+        assert q["taxon_relation_by_taxa"] == {"relation": "R5", "basis": "other_order"}  # what the taxa said stays
+        assert q["entry_taxid"] == SPECIES_GAMMA  # the entry's own taxid is recorded as it is
+        o = other.qualifiers  # the same strain by taxid, but the entry is not on a record of the genome: the taxid half only
+        assert (o["taxon_relation"], o["self_match_basis"], o["same_locus_record"], o["taxon_relation_by_taxa"]) == ("R1", "same_taxid", [], None)
+        record = tally.record()
+        assert record["rows_self_match"] == 2 and record["rows_self_match_same_locus_record"] == 1 and record["rows_by_relation"] == {"R0": 1, "R1": 1} and record["rule_version"] == "2"
+
+    def test_the_version_suffix_is_taken_off_on_both_sides(self, taxonomy):
+        for entry_locus, genome_record in (("AY838877.1", "AY838877.2"), ("AY838877", "AY838877.1"), ("AY838877.3", "AY838877")):
+            catalog = kit.catalog(mibig=[kit.mibig_entry("BGC0000011", [kit.PKS, kit.OMT], taxid=SPECIES_GAMMA, locus=entry_locus)])
+            row = _kcb("BGC0000011.1")
+            kcb.stamp_rows([row], catalog, TaxonomyRelations(context(taxonomy)), None, [genome_record])
+            assert row.qualifiers["same_locus_record"] == [{"entry_locus": entry_locus, "genome_record": genome_record}], (entry_locus, genome_record)
+        near = kit.catalog(mibig=[kit.mibig_entry("BGC0000011", [kit.PKS, kit.OMT], taxid=SPECIES_GAMMA, locus="AY838878.1")])  # the next accession is another record
+        row = _kcb("BGC0000011.1")
+        kcb.stamp_rows([row], near, TaxonomyRelations(context(taxonomy)), None, ["AY838877.1"])
+        assert row.qualifiers["same_locus_record"] == [] and row.qualifiers["taxon_relation"] == "R5"
+
+    def test_a_shared_record_needs_no_taxonomy_and_a_genome_with_no_taxon_is_r0_too(self, taxonomy):
+        row = _kcb("BGC0000011.2")
+        kcb.stamp_rows([row], self._catalog(), TaxonomyRelations(context(taxonomy, None)), None, ["AY838877.1"])
+        q = row.qualifiers
+        assert (q["taxon_relation"], q["taxon_relation_basis"], q["self_match"]) == ("R0", "same_locus_record", True)
+        assert q["taxon_relation_by_taxa"] == {"relation": "not_assessed", "basis": "genome_taxon_not_recorded"}
+
+    def test_an_entry_the_table_does_not_hold_is_never_matched_and_the_analogue_reads_r0(self, taxonomy):
+        ctx = context(taxonomy)
+        missing = _kcb("BGC9999999.1")
+        kcb.stamp_rows([missing], self._catalog(), TaxonomyRelations(ctx), None, ["AY838877.1"])
+        assert missing.qualifiers["same_locus_record"] is None and missing.qualifiers["taxon_relation"] == "not_assessed"
+        shared = _kcb("BGC0000011.2", similarity_one_to_one=95)
+        kcb.stamp_rows([shared], self._catalog(), TaxonomyRelations(ctx), None, ["AY838877.1"])
+        analogue = choose_analogue([shared], {"knownclusterblast": True})
+        assert (analogue.analogue.taxon_relation, analogue.analogue.non_independent) == ("R0", True)
+
+    def test_the_helper_compares_bare_record_ids_and_keeps_both_spellings(self):
+        assert kcb.bare_record("NC_007201.1") == "NC_007201" and kcb.bare_record(" AY838877 ") == "AY838877"
+        assert kcb.locus_record_matches(["A.1", "B.2", ""], ["B.9", "C.1", ""]) == [{"entry_locus": "B.2", "genome_record": "B.9"}]
+        assert kcb.locus_record_matches(["A.1"], []) == [] and kcb.locus_record_matches([], ["A.1"]) == []
+        assert taxrel.match_flags("R0", "same_locus_record") == (True, True) and "same_locus_record" in taxrel.SELF_MATCH_BASES

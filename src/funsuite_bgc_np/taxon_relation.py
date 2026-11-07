@@ -417,8 +417,11 @@ def relate(
     return Relation(code, basis, code in rules.non_independent)
 
 
-#: The ``basis`` values of :func:`relate` that mean the genome and the reference carry the SAME NCBI taxid (``self_match``, T535 item 2: the audit's "same NCBI taxid").
-SELF_MATCH_BASES: frozenset[str] = frozenset({"same_taxid_own_record", "same_taxid", "same_taxid_species_level"})
+#: The ``basis`` of a relation that is not the taxonomy's: the MIBiG entry's locus is on one of the genome's own records (T731 item 3, board decision 83, the user's decision of 2026-11-07: a shared record id counts
+#: as the audit's "same assembly"). It makes the relation ``R0`` whatever the entry's taxid says; the KnownClusterBlast stamp (:mod:`funsuite_bgc_np.bgc_annotate.kcb_entry_taxon`) is the only writer.
+BASIS_SAME_LOCUS_RECORD = "same_locus_record"
+#: The ``basis`` values that mean the genome and the reference carry the SAME NCBI taxid (``self_match``, T535 item 2: the audit's "same NCBI taxid") or the same record (T731 item 3).
+SELF_MATCH_BASES: frozenset[str] = frozenset({"same_taxid_own_record", "same_taxid", "same_taxid_species_level", BASIS_SAME_LOCUS_RECORD})
 #: The relations whose organisms are of the SAME SPECIES (``conspecific_match``): the three tiers at or below the species. It is a fact of the tiers, not a setting; whether such a
 #: hit counts as independent evidence is ``reference_non_independent_relations``, which may be edited and is read separately.
 CONSPECIFIC_RELATIONS: frozenset[str] = frozenset({R0, R1, R2})
@@ -426,8 +429,9 @@ CONSPECIFIC_RELATIONS: frozenset[str] = frozenset({R0, R1, R2})
 
 def match_flags(code: str, basis: str | None) -> tuple[bool | None, bool | None]:
     """``(self_match, conspecific_match)`` of a relation (T535 item 2, the audit's flags for a MIBiG hit): ``self_match`` is true when the reference's organism has the genome's own NCBI taxid
-    (``basis`` ``same_taxid*``), ``conspecific_match`` when it is of the genome's species (R0, R1, R2: ``self_match`` implies it). ``(None, None)`` for a relation that was not assessed:
-    nothing is said, never ``False``. The audit's other half of ``self_match``, "same assembly / BioSample", is not computed: no entry records the assembly it was curated on."""
+    (``basis`` ``same_taxid*``) or lies on one of the genome's own records (``same_locus_record``, T731), ``conspecific_match`` when it is of the genome's species (R0, R1, R2:
+    ``self_match`` implies it). ``(None, None)`` for a relation that was not assessed: nothing is said, never ``False``. The audit's other half of ``self_match``, "the same assembly /
+    BioSample", is computed only as a shared record id: another contig of the same assembly, or another assembly of the same BioSample, needs an NCBI assembly lookup at setup and is not built."""
     if code == NOT_ASSESSED or code not in RELATIONS:
         return None, None
     return basis in SELF_MATCH_BASES, code in CONSPECIFIC_RELATIONS

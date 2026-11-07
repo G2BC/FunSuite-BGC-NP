@@ -379,6 +379,27 @@ class TestTheKnownClusterBlastRowsGetTheirEntrysTaxon:
         (kcb_hit,) = [hit for hit in hits if hit.source == "knownclusterblast" and hit.accession == "BGC9000001.1"]
         assert (kcb_hit.taxon_relation, kcb_hit.non_independent) == ("R2", True)
 
+    def test_an_entry_curated_on_a_record_of_the_genome_is_its_own_cluster_t731(self, sample: Path, registry, fake_world, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The runner hands the stamp the scaffolds of the scope's BGCs (``NC_TEST.1`` here): an entry whose locus is that record, version aside, is R0 and a self-match."""
+        own = kit.catalog(
+            mibig=[kit.mibig_entry("BGC9000001", [kit.PKS, kit.OMT, kit.OMT], locus="NC_TEST.2")],
+            funbgcs=[kit.funbgcs_cluster("FBGC90001", [kit.PKS, kit.OMT, kit.OMT])],
+            crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001", shared=3, funbgcs_genes=3, mibig_genes=3)],
+            compounds=[kit.compound("testoxin", inchikey="AAAAAAAAAAAAAA-BBBBBBBBBB-N", sources=["mibig:BGC9000001", "funbgcs:FBGC90001"])],
+        )
+        monkeypatch.setattr(cma, "load_catalog", lambda *a, **k: own)
+        report = _run(sample, self._providers(registry))
+        with (sample / "bgc_annotate" / "evidence" / "context_ingest.bgc.tsv").open(encoding="utf-8") as handle:
+            rows = {r["feature_id"]: r for r in csv.DictReader(handle, delimiter="\t")}
+        known = json.loads(rows["MIBiG:BGC9000001"]["qualifiers"])
+        assert (known["taxon_relation"], known["taxon_relation_basis"], known["non_independent"], known["self_match"], known["self_match_basis"]) == ("R0", "same_locus_record", True, True, "same_locus_record")
+        assert known["same_locus_record"] == [{"entry_locus": "NC_TEST.2", "genome_record": "NC_TEST.1"}] and known["taxon_relation_by_taxa"]["relation"] == "R2"
+        summary = report.metadata["annotator_summaries"]["context_ingest"]["mibig_hit_taxon_relation"]
+        assert summary["rows_self_match"] == 1 and summary["rows_self_match_same_locus_record"] == 1 and summary["rule_version"] == "2"
+        first = next(bgc for bgc in report.bgcs if bgc.bgc_id == BGC_1)
+        (kcb_hit,) = [h for h in [first.mibig_analogue.analogue, *first.mibig_analogue.alternatives] if h.source == "knownclusterblast" and h.accession == "BGC9000001.1"]
+        assert (kcb_hit.taxon_relation, kcb_hit.non_independent) == ("R0", True)
+
     def test_without_curated_match_the_rows_are_left_as_they_were_and_the_summary_says_why(self, sample: Path, registry, fake_world) -> None:
         registry["context_ingest"] = StandInKcbIngest
         report = _run(sample, [StandInKcbIngest()])

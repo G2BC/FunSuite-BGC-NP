@@ -72,6 +72,7 @@ def mibig_entry(
     compounds: Sequence[str] = ("testoxin",),
     evidence: Sequence[str] = (),
     retirement_reasons: Sequence[str] = (),
+    locus: str = "TEST0001.1",
 ) -> MibigEntry:
     """A MIBiG entry: ``genes`` are ``(product, role)`` pairs in the entry's order (the role is the expected one, not stored); proteins are ``<accession>:P<n>``."""
     annotations = []
@@ -92,7 +93,7 @@ def mibig_entry(
             "completeness": "unknown",
             "quality": "questionable",
             "retirement_reasons": list(retirement_reasons),
-            "loci": [{"accession": "TEST0001.1", "evidence": [{"method": method, "references": []} for method in evidence]}],
+            "loci": [{"accession": locus, "evidence": [{"method": method, "references": []} for method in evidence]}],
             "biosynthesis": {
                 "modules": [{"genes": [f"P{i}" for i in module_genes]}] if module_genes else [],
                 "classes": [{"class": "terpene", "synthases": [f"P{i}" for i in synthases]}] if synthases else [],

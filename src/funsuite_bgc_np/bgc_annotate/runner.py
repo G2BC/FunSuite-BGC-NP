@@ -1367,7 +1367,7 @@ def run_bgc_annotate(
     # T605: the ref_hit rows that are a pair of an S1 or S2 curated match get the syntenic_ortholog qualifier, after every annotator is done (the match is made from the rows of two of them).
     _stamp_syntenic_evidence(completed, scope, say)
     # T535: the KnownClusterBlast rows of context_ingest get the taxon relation of the MIBiG entry they name, once curated_match (which holds the curated MIBiG table and the genome's taxon) is done
-    _stamp_kcb_entry_taxa(completed, summaries, say)
+    _stamp_kcb_entry_taxa(completed, summaries, say, scope)
     for annotator, outcome in completed:
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
@@ -1504,11 +1504,12 @@ def _stamp_syntenic_evidence(completed: Sequence[tuple[Annotator, _Outcome]], sc
         say(f"syntenic_ortholog: {pairs} pair(s) of S1 and S2 curated matches, {stamped} ref_hit row(s) stamped")
 
 
-def _stamp_kcb_entry_taxa(completed: Sequence[tuple[Annotator, _Outcome]], summaries: dict[str, Any], say: Callable[[str], None]) -> None:
+def _stamp_kcb_entry_taxa(completed: Sequence[tuple[Annotator, _Outcome]], summaries: dict[str, Any], say: Callable[[str], None], scope: AnnotationScope | None = None) -> None:
     """Write the taxon relation of the MIBiG entry on the KnownClusterBlast rows (``mibig_hit``) of ``context_ingest`` (T535 item 2, :mod:`.kcb_entry_taxon`): in place, on the rows that are about
     to be written, never in an annotator's cache. ``curated_match`` makes it (it holds the curated MIBiG table and the genome's taxon); a run without it leaves the rows as they were. Reconciliation
     reads the qualifiers from the same rows when it chooses the BGC's analogue, so a stamp that fails leaves the analogue's relation "not recorded" and the step's summary says why.
-    ``context_ingest``'s summary records what was done (``mibig_hit_taxon_relation``)."""
+    ``context_ingest``'s summary records what was done (``mibig_hit_taxon_relation``). The genome's own record ids (T731 item 3) are the scaffolds of the scope's BGCs: a hit to an entry curated
+    on one of them is the genome's own cluster (``R0``, ``same_locus_record``)."""
     by_name = {annotator.name: (annotator, outcome) for annotator, outcome in completed}
     ingest = by_name.get(KCB_SOURCE_ANNOTATOR)
     if ingest is None or ingest[1].bgc_rows is None:
@@ -1522,7 +1523,7 @@ def _stamp_kcb_entry_taxa(completed: Sequence[tuple[Annotator, _Outcome]], summa
         )
     else:
         try:
-            tally = stamp(ingest[1].bgc_rows)
+            tally = stamp(ingest[1].bgc_rows, None if scope is None else sorted({bgc.scaffold for bgc in scope.bgcs if bgc.scaffold}))
         except Exception as exc:  # the stamp is an account of the rows, not the rows: never fail the step on it
             say(f"taxon relation of the KnownClusterBlast hits not written: {type(exc).__name__}: {exc}")
             record = kcb_taxon_not_stamped(f"{type(exc).__name__}: {exc}")

@@ -7,7 +7,7 @@ and registers it, so that importing the decision (reconciliation does) never reg
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -163,14 +163,14 @@ class CuratedMatchAnnotator(Annotator):
             }
         return out
 
-    def stamp_kcb_hit_taxa(self, rows: Iterable[Any]) -> StampTally:
+    def stamp_kcb_hit_taxa(self, rows: Iterable[Any], genome_records: Collection[str] | None = None) -> StampTally:
         """Write the taxon relation of the MIBiG entry on each KnownClusterBlast row (``mibig_hit``) of ``rows``, in place (T535 item 2, :mod:`.kcb_entry_taxon`): the runner calls it once every
-        annotator is done, with ``context_ingest``'s BGC rows. It uses the curated MIBiG table and the genome's taxon this annotator opened in :meth:`describe`, so a run without ``curated_match``
-        stamps nothing."""
+        annotator is done, with ``context_ingest``'s BGC rows and (T731) the genome's own record ids, which make a hit to an entry curated on one of them ``R0``. It uses the curated MIBiG table and
+        the genome's taxon this annotator opened in :meth:`describe`, so a run without ``curated_match`` stamps nothing."""
         with self._lock:
             catalog, relations = self._catalog, self._relations
         assert catalog is not None and relations is not None, "stamp_kcb_hit_taxa() before describe()"
-        return stamp_rows(rows, catalog, TaxonomyRelations(relations), relations.provenance.get("snapshot_date"))
+        return stamp_rows(rows, catalog, TaxonomyRelations(relations), relations.provenance.get("snapshot_date"), genome_records)
 
     def finish(self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext) -> AnnotatorDescription:
         with self._lock:

@@ -67,14 +67,14 @@ FINAL_DIR = FOLDERS["final"]
 BGC_SUMMARY_COLUMNS = (
     "sample", "bgc_id", "scaffold", "start", "end", "genes", "consensus_class", "tier", "core_start", "core_end", "core_status", "tools",
     "evidence_tools", "split_from", "whole_sequence", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
-    "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "starship_element", "starship_family", "starship_containment", "resistance_candidate_state", "resistance_candidates", "annotation_role_counts", "annotation_level_counts",
+    "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "starship_element", "starship_family", "starship_containment", "resistance_candidate_state", "resistance_candidates", "annotation_role_counts", "annotation_level_counts", "annotation_level_counts_independent",
     "structure_route", "structure_source", "structure_of_record", "structure_of_record_reason", "smiles", "structure_completeness",
     "classyfire_class", "npclassifier_pathway", "mibig_chemical_class", "funsuite_rule_based_class", "molecular_weight", "logp", "qed",
     "antibacterial_score", "antifungal_score", "cytotoxic_anticancer_score",
 )
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
 GENE_COLUMNS = (
-    "sample", "bgc_id", "locus_tag", "gene_name", "product", "product_source", "start", "end", "strand", "role", "level", "protein_class",
+    "sample", "bgc_id", "locus_tag", "gene_name", "product", "product_source", "start", "end", "strand", "role", "level", "level_independent", "protein_class",
     "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "flags", "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
 )
 GENOME_COLUMNS = (
@@ -321,6 +321,8 @@ def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -
             "resistance_candidate_state": resistance.get("status"), "resistance_candidates": _resistance_genes(resistance) or None,
             "annotation_role_counts": _join({k: v for k, v in (annotation.get("role_counts") or {}).items() if v}),
             "annotation_level_counts": _join({k: v for k, v in (annotation.get("level_counts") or {}).items() if v}),
+            # T731 (T437, T535): the same counts over each gene's level without the hits to references of the same strain or species; empty = not assessed (the BGC has a gene that was not), never a copy
+            "annotation_level_counts_independent": _join({k: v for k, v in (annotation.get("level_counts_independent") or {}).items() if v}) if annotation.get("level_counts_independent") is not None else None,
             "structure_route": structure.get("structure_route"), "structure_source": structure.get("structure_source"),
             "structure_of_record": record.get("basis"), "structure_of_record_reason": record.get("reason"),
             "smiles": structure.get("predicted_structure_smiles"), "structure_completeness": _get(structure, "structure_completeness", "status"),
@@ -371,7 +373,7 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
             "sample": sample, "bgc_id": bgc_id, "locus_tag": gene.get("locus_tag"),
             "gene_name": ann.get("gene_name") or gene.get("gene_name"), "product": ann.get("product") or gene.get("product"),
             "product_source": ann.get("product_source"), "start": gene.get("start"), "end": gene.get("end"), "strand": gene.get("strand"),
-            "role": ann.get("role"), "level": ann.get("level"), "protein_class": ann.get("protein_class"), "ec": _join(ann.get("ec")),
+            "role": ann.get("role"), "level": ann.get("level"), "level_independent": ann.get("level_independent"), "protein_class": ann.get("protein_class"), "ec": _join(ann.get("ec")),
             "localization": ann.get("localization"), "secretion_class": ann.get("secretion_class"),
             "virulence_association": axis.get("association"), "virulence_level": axis.get("association_level"), "virulence_evidence_kinds": _join(axis.get("evidence_kinds")),
             "effector_candidate": None if axis.get("effector_candidate") is None else str(axis["effector_candidate"]).lower(), "predicted_virulence_role": axis.get("predicted_virulence_role"),

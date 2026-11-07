@@ -3691,11 +3691,11 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       Af293, named by antiSMASH, looked like any other reference. KnownClusterBlast's data records no organism, so the entry's NCBI taxid is the curated MIBiG table's
       (`mibig_entries.jsonl` of `funsuite setup --tools curated_bgc`: the entry's `taxonomy.ncbiTaxId`, followed to its current taxid), related to the genome's taxon by the same function as
       every other source (`taxon_relation.relate`, pinned NCBI taxonomy). Each `mibig_hit` row gains `entry_taxid`, `entry_organism`, `entry_taxid_source` (`curated_mibig_entry`), `taxon_relation`
-      (`R0` to `R5` or `not_assessed`: a KnownClusterBlast hit has no per-hit identity, so a hit to the genome's own strain is `R1`, never `R0`), `taxon_relation_name`, `taxon_relation_basis`,
+      (`R0` to `R5` or `not_assessed`: a KnownClusterBlast hit has no per-hit identity, so a hit to the genome's own strain is `R1`; `R0` only through a shared record, below), `taxon_relation_name`, `taxon_relation_basis`,
       `non_independent` (`R0` to `R2`; `null` when not assessed), **`self_match`** (the entry carries the genome's own NCBI taxid) and **`conspecific_match`** (the entry is of the genome's
       species: `R0` to `R2`; every `self_match` is one) and `taxon_relation_method` / `taxonomy_snapshot`; the two flags are `null`, never `false`, when the relation was not assessed (no genome
       taxon, an entry that records no taxid, an entry the curated table does not hold: basis `genome_taxon_not_recorded`, `entry_records_no_taxid`, `entry_not_in_curated_table`). The audit's other
-      half of `self_match`, "the same assembly or BioSample", is not computed: no entry records the assembly it was curated on. The reconciliation's analogue reads the qualifiers from the row,
+      half of `self_match`, "the same assembly or BioSample", is built since T731 for the offline case only, see the next bullet. The reconciliation's analogue reads the qualifiers from the row,
       so `MibigAnalogue.analogue.taxon_relation` and `non_independent` are filled for this source too, and the web's analogue words (`sameStrainOrSpecies`) follow. **Where it is made:** by the runner,
       in place, once every annotator is done (`runner._stamp_kcb_entry_taxa`, the pattern of T493's KO evidence and T605's syntenic orthologues), with the curated table and the genome's taxon that
       `curated_match` already opened; `context_ingest` reads the consolidated report alone, needs no taxonomy and its cache is untouched (**no reading key or cache key moves**, no search or
@@ -3704,10 +3704,20 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       `rows_self_match`, `rows_conspecific_match` and the entries the table does not hold. The relation changes no level, role, class, EC or name (no module reads it for a gene), and the
       `known_cluster` status is unchanged: a hit to the genome's own cluster still counts, flagged. BGC Mining's consolidated report and its MIBiG search are not changed. The hold-out of
       item 17 still does not touch these hits (`not_held_out`); that the rows now carry the relation is what a later card needs to leave them out.
+    - **A hit to an entry curated on the genome's own record is `R0` (T731 item 3, board decision 83, the user's decision of 2026-11-07: "same assembly / BioSample" counts as a self-match, and "Keep R0").**
+      The curated table records each entry's locus accession (`loci[].accession`); the genome's own record ids are the scaffolds of its BGCs. When the two are one record (version suffix taken off
+      on both sides: `AY838877.1` is `AY838877.2`) the hit names the genome's own cluster whatever the entry's taxid says (an entry curated under a species name only): the row's
+      `taxon_relation` is `R0` (`own_record`), `taxon_relation_basis` `same_locus_record`, `non_independent` true, `self_match` true with the new `self_match_basis` (`same_taxid` | `same_locus_record`),
+      `same_locus_record` lists the matched loci (`[]`: checked, none; `null`: not checked, an entry the table does not hold) and `taxon_relation_by_taxa` keeps the relation the taxa gave. No taxonomy is
+      needed for it. The summary counts `rows_self_match_same_locus_record` and `rule_version` is 2. **What remains:** another contig of the same assembly, or another assembly of the same BioSample,
+      needs an NCBI assembly lookup at setup (the assembly's records, the BioSample's assemblies) and is not built; an entry curated on a different record of the genome (or one the BGCs' scaffolds do not
+      hold) is not matched. Gliotoxin's entry BGC0003307 is curated on `AY838877.1`, so Af293's RefSeq record ids (`NC_007194.1` ...) do not match it: its relation stays the taxa's `R1`. The
+      change is a stamp on rows the runner writes: no search, no cache key, no reading key moves.
     - **`fs_level_independent` and `annotation_level_independent_E1..E5` in the exports** (item 3 of the card; data dictionary §8.K): the GFF3 `CDS` line and the cluster GenBank of a gene
       carry `fs_level_independent` beside `fs_level` (`GeneAnnotation.level_independent`), written only for a gene that has one ("not assessed" and a report written before T437 write
       nothing, never a copy of `fs_level`), and the BGC table has the five count columns right after `annotation_level_E5` (`BgcAnnotationSummary.level_counts_independent`; empty cells when any
-      gene of the BGC is not assessed). The gene table (`fungi_bgc_annotated_genes.tsv`) and the final output's summaries are unchanged (card T731).
+      gene of the BGC is not assessed). **Since T731 item 1** the gene table (`fungi_bgc_annotated_genes.tsv`: `AnnotationFeature.level_independent`, right after `level`; an empty cell is not assessed) and the
+      final output (`<sample>.genes.tsv` `level_independent` after `level`, `<sample>.bgc_summary.tsv` `annotation_level_counts_independent` after `annotation_level_counts`) carry the second number too.
     - **The web shows both numbers** (item 4; `utils/annotationRecord.ts` `donorIndependence` / `bgcAnnotation().levelsWithoutDonors`, `components/annotation/DonorIndependence.tsx`): the dashboard's
       BGC Annotate card and the BGC Annotate page print one line, "E1: 77 · 33 without same-strain or same-species donors" (+ "· 1 not assessed" where the relation of a gene's
       references could not all be assessed), from `metadata.reconciliation.donor_independence`; "E1 ... without same-strain or same-species donors: not assessed" when the run could assess no

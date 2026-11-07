@@ -1,6 +1,6 @@
 # T731 · What T535 left of the taxon relation: `level_independent` in the gene table and the final output, "same assembly" for `self_match`, KnownClusterBlast hits under the hold-out
 
-**Status:** todo (split off T535 on 2026-11-07, which built its items 2-5; nothing here is built; no decision is needed to start the first two items, the third and fourth are the user's to confirm)
+**Status:** items 1 and 3 done (branch t512-t507-t510-reference-reading-small-follow-ups, commit `T731` of this branch; item 3 is the offline half, a shared record id: the user's decision of 2026-11-07, board decision 83, "same assembly / BioSample counts as a self-match" and "Keep R0"); items 2 and 4 open (item 4 waits for the user); what remains of item 3 is another contig of the same assembly or another assembly of the same BioSample, which needs an NCBI assembly lookup at setup and is not built
 
 **Feature:** BGC Annotate · exports, `kcb_entry_taxon`, hold-out · scientific audit C03 · decisions 56 and 57
 
@@ -24,7 +24,7 @@ hits and on the standalone `funsuite refhits` table. Four things next to them we
 3. **`self_match` is the taxid half of the audit's flag.** The audit defines it as "the same NCBI taxid or the same assembly / BioSample". The entry's locus accession is in the curated MIBiG table (`loci[].accession`,
    `third_party/curated_bgc/mibig_entries.jsonl`) and the genome's record ids are in the consolidated report; a KnownClusterBlast hit to an entry whose locus lies on the genome's own record is the genome's own cluster
    whatever the entry's taxid says (an entry curated under a species name only). Compare the two (version suffix taken off) in `kcb_entry_taxon.entry_taxon_qualifiers` and set `self_match` true with the basis
-   `same_locus_record`. **The user confirms** that a shared record id counts, and whether it makes the relation `R0` or leaves the relation to the taxa.
+   `same_locus_record`. **The user confirms** that a shared record id counts, and whether it makes the relation `R0` or leaves the relation to the taxa. *(Decided 2026-11-07, board decision 83: it counts, and the relation is `R0`; see the Outcome.)*
 4. **KnownClusterBlast hits are not held out.** T441 part (a) lists them in `not_held_out`: `consolidation`'s `mibig_top_hit`, `context_ingest`'s `mibig_hit` rows and the analogue reconciliation picks. They carry the relation now,
    so `--holdout species|genus` (and `--exclude-reference-taxon`) can leave out the rows of an excluded relation or taxon before the analogue is chosen, as T607's rule does for the curated entries. Chemical Structure's analog hit
    reads `mibig_top_hit` of BGC Mining and cannot be held out from BGC Annotate; say so in the record, or take the user's decision on whether the hold-out stops at BGC Annotate's rows.
@@ -35,4 +35,21 @@ hits and on the standalone `funsuite refhits` table. Four things next to them we
 
 ## Outcome
 
-*Written by the session that runs this card.*
+*Items 1 and 3, 2026-11-07.*
+
+**Item 1 (done).** `level_independent` is in the gene table (`AnnotationFeature.level_independent` and `ANNOTATION_FEATURE_COLUMNS`, right after `level`; `exports/fungi_bgc_annotated_genes.tsv`) and in the final output:
+`<sample>.genes.tsv` (`GENE_COLUMNS`, after `level`) and `<sample>.bgc_summary.tsv` (`annotation_level_counts_independent`, after `annotation_level_counts`: `E1=n;E3=n` for the levels with a gene, the same form; empty when any gene of the BGC was not
+assessed). An empty cell is "not assessed" or a report from before T437, never a copy of `level`. The final GenBank and GFF3 carry `fs_level_independent` since T535. The contract needs no change (the fields exist in `models.py`,
+`bgc.ts` and the dictionary); `docs/data_dictionary.md` §8.K and §16 and `docs/bgc_annotate.md` (the T535 bullet) are updated. The tests that pin the column lists compare with the constants and move with them.
+
+**Item 3 (done, the offline half; user's decision of 2026-11-07, board decision 83).** The user decided that "same assembly / BioSample" counts as a self-match, and confirmed that the relation is `R0` ("Keep R0": T437 defines R0 as the genome's own record).
+`kcb_entry_taxon.entry_taxon_qualifiers` compares the entry's locus accessions (`loci[].accession` of the curated MIBiG table) with the genome's own record ids, the scaffolds of the BGCs in the run's scope
+(`runner._stamp_kcb_entry_taxa` passes them to `CuratedMatchAnnotator.stamp_kcb_hit_taxa`), the version suffix taken off on both sides. A shared record gives `taxon_relation` `R0` (`own_record`), `taxon_relation_basis` `same_locus_record`,
+`non_independent` true, `self_match` true with the new `self_match_basis`, `same_locus_record` (the matched loci) and `taxon_relation_by_taxa` (what the taxa said); it needs no taxonomy, so a genome with no taxon is `R0` too. The summary
+`mibig_hit_taxon_relation` counts `rows_self_match_same_locus_record` and its `rule_version` is 2. `taxon_relation.BASIS_SAME_LOCUS_RECORD` joins `SELF_MATCH_BASES`. A change of a stamp on the rows the runner writes: no search, no cache key or reading key moves.
+On Af293 it changes nothing today: the gliotoxin entry BGC0003307 is curated on `AY838877.1` and the RefSeq records are `NC_0071xx`, so its relation stays the taxa's `R1`.
+
+*What remains of item 3:* another contig of the same assembly, or another assembly of the same BioSample, is not matched. It needs an NCBI assembly lookup at setup (the assembly's records and the BioSample's assemblies, pinned by content like T609's retired
+entries) and a lookup of each entry's locus accession against them; it is not built, and a card for it needs the user's go because it adds a setup-time download.
+
+**Items 2 and 4 stay open.** Item 4 (KnownClusterBlast hits under the hold-out) waits for the user's decision on whether the hold-out stops at BGC Annotate's rows.
