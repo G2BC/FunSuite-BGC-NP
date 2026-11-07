@@ -4483,6 +4483,134 @@ describe("The genomic track's key handler is scoped to the track's card and leav
   });
 });
 
+describe('The genomic track pans by pointer: the mouse, a finger and a pen share one drag, and the browser keeps a vertical drag and the page zoom (T209)', () => {
+  // Until T209 the pan listened to mouse events only: a finger drag emits no `mousemove` while it moves, so on a phone the drag scrolled the page. The
+  // box now listens to Pointer Events and decides nothing about a pointer itself (utils/trackPointer `trackPointerAction`, with its oracle and mutants in
+  // trackPointer.test.mjs; where the view goes is utils/trackLayout `panView`, one canvas px for one px dragged, T197), and says what the browser keeps for
+  // itself with `touch-action: pan-y pinch-zoom` (`touch-pan-y touch-pinch-zoom`): a vertical drag still scrolls the page and the page's own pinch-zoom
+  // still works (WCAG 2.2 SC 1.4.4), so only a horizontal finger drag reaches the handlers. The pointer is not captured by hand: a touch pointer is
+  // captured by the element it landed on, and capturing the box would send the `click` of a tap on a gene arrow to the box (the tap would not select).
+  const track = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+
+  function pointerFindings(source) {
+    const found = [];
+    const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+    if (!/import \{ trackPointerAction \} from '\.\.\/\.\.\/utils\/trackPointer';/.test(code)) found.push('trackPointerAction is imported from utils/trackPointer');
+    const layoutImport = code.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
+    if (!/\bpanView\b/.test(layoutImport)) found.push('panView is imported from utils/trackLayout');
+    // The box: the element that holds `ref={canvasBoxRef}`.
+    const box = code.match(/<div\s+ref=\{canvasBoxRef\}[\s\S]*?\n\s*>/)?.[0] ?? '';
+    if (!box) {
+      found.push('the canvas box is a `<div ref={canvasBoxRef}` element');
+      return found;
+    }
+    for (const part of [
+      'onPointerDown={handlePointerDown}',
+      'onPointerMove={handlePointerMove}',
+      "onPointerUp={handlePointerEnd('up')}",
+      "onPointerCancel={handlePointerEnd('cancel')}",
+      "onPointerLeave={handlePointerEnd('leave')}",
+      'onMouseMove={handleMouseMove}',
+    ]) {
+      if (!box.includes(part)) found.push(`the box carries \`${part}\``);
+    }
+    if (/onMouse(?:Down|Up|Leave)=/.test(box)) found.push('the drag is not driven by mouse down / up / leave events any more: the pointer events carry the mouse, a finger and a pen');
+    const classes = box.match(/className=\{`([^`]*)`/)?.[1] ?? '';
+    if (!/(?:^|\s)touch-pan-y(?:\s|$)/.test(classes)) found.push('the box has `touch-pan-y`: a vertical finger drag scrolls the page, a horizontal one pans the track');
+    if (!/(?:^|\s)touch-pinch-zoom(?:\s|$)/.test(classes)) found.push('the box has `touch-pinch-zoom`: the page\'s own pinch-zoom still works over the track (SC 1.4.4)');
+    if (/(?:^|\s)touch-(?:none|pan-x|pan-left|pan-right|manipulation|auto)(?:\s|$)/.test(classes)) found.push('the box never takes the page\'s vertical scroll or the pinch-zoom away (touch-none, touch-pan-x ...)');
+    if (!/cursor-grab\b/.test(classes) || !/isDragging \? 'cursor-grabbing'/.test(classes)) found.push('the box keeps its grab / grabbing cursor');
+    // The handlers.
+    const section = code.slice(code.indexOf('const handleMouseMove'), code.indexOf('Anchor-only evidence') > 0 ? code.indexOf('Anchor-only evidence') : undefined);
+    const pointerAction = section.match(/const pointerAction = \(phase: [^)]*\) =>\s*trackPointerAction\(\{([\s\S]*?)\}\);/)?.[1] ?? '';
+    if (!pointerAction) found.push('one function asks `trackPointerAction({ ... })` what a pointer event means and nothing else decides');
+    else {
+      for (const part of ['phase,', 'pointerType: e.pointerType,', 'pointerId: e.pointerId,', 'activeId: activePointerRef.current']) {
+        if (!pointerAction.includes(part)) found.push(`the call passes \`${part}\``);
+      }
+    }
+    const rest = section.replace(pointerAction, '');
+    if ((rest.match(/\be\.(?:pointerType|pointerId|button|buttons|isPrimary|pressure|width|height)\b/g) ?? []).length !== 1) {
+      found.push('the handlers read the pointer in one place only: e.pointerId, when a drag starts (the type and the id go through the one call)');
+    }
+    if (/setPointerCapture|releasePointerCapture|onGotPointerCapture|onLostPointerCapture/.test(code)) found.push('the box does not capture the pointer by hand: a touch pointer is captured by the element it landed on, and capturing the box sends a tap on a gene arrow to the box (no selection)');
+    if (/preventDefault|stopPropagation/.test(section)) found.push('the pointer handlers never prevent the default (that would take the page scroll or the click of a tap away) nor stop propagation');
+    const move = section.match(/const handlePointerMove = \(e: React\.PointerEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!move) found.push('handlePointerMove is `const handlePointerMove = (e: React.PointerEvent) => {`');
+    else {
+      if (!/if \(pointerAction\('move', e\) !== 'pan'\) return;/.test(move)) found.push("a move pans only when the rule says 'pan'");
+      if (!/setViewport\(panView\(dragStartView, clientX - dragStartX, canvasWidth\)\);/.test(move)) found.push('the pan is `setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth))`: the drag from where it began, one canvas px for one px');
+      if (!/requestAnimationFrame\(/.test(move)) found.push('the pan is requestAnimationFrame-throttled');
+      if (/bpDelta|Math\.round|dragStartView\.(?:start|end)/.test(move)) found.push('the view is computed by utils/trackLayout panView, not a second copy in the handler');
+    }
+    const down = section.match(/const handlePointerDown = \(e: React\.PointerEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/if \(action === 'start'\) \{\s*activePointerRef\.current = e\.pointerId;\s*setIsDragging\(true\);\s*setDragStartX\(e\.clientX\);\s*setDragStartView\(\{ start: viewport\.start, end: viewport\.end \}\);\s*\} else if \(action === 'end'\) \{\s*endDrag\(\);\s*\}/.test(down)) {
+      found.push("a pointer-down 'start' records the holder, the start x and the start view; an 'end' (a second finger) ends the drag");
+    }
+    const end = section.match(/const endDrag = \(\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/activePointerRef\.current = null;\s*setIsDragging\(false\);\s*if \(rafIdRef\.current !== null\) \{\s*cancelAnimationFrame\(rafIdRef\.current\);\s*rafIdRef\.current = null;\s*\}/.test(end)) {
+      found.push('ending the drag frees the holder, clears the dragging state and cancels the pending frame');
+    }
+    if (!/const handlePointerEnd = \(phase: 'up' \| 'cancel' \| 'leave'\) => \(e: React\.PointerEvent\) => \{\s*if \(pointerAction\(phase, e\) === 'end'\) endDrag\(\);\s*\};/.test(section)) {
+      found.push("up, cancel and leave end the drag only when the rule says 'end'");
+    }
+    // The mouse position of the hover popover stays a mouse event of its own (a tap on a gene sends the compatibility mouse events).
+    const mouseMove = section.match(/const handleMouseMove = \(e: React\.MouseEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/setMousePos\(/.test(mouseMove) || /setViewport|isDragging|dragStart/.test(mouseMove)) found.push('handleMouseMove only places the hover popover (setMousePos) and pans nothing');
+    return found;
+  }
+
+  it('drives the pan with Pointer Events through trackPointerAction and panView, and leaves the vertical drag and the page zoom to the browser', () => {
+    assert.deepStrictEqual(pointerFindings(track), []);
+  });
+
+  it('has no mouse-only drag handler left (handleMouseDown, handleMouseUp)', () => {
+    assert.ok(!/handleMouseDown|handleMouseUp/.test(track));
+  });
+
+  it('flags a box that loses a pointer handler or its touch-action, captures the pointer, prevents a default, copies the pan or pans from a mouse event (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return pointerFindings(track.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    only(mutated('        onPointerDown={handlePointerDown}\n', ''), 'onPointerDown={handlePointerDown}');
+    only(mutated('        onPointerMove={handlePointerMove}\n', ''), 'onPointerMove={handlePointerMove}');
+    only(mutated("        onPointerUp={handlePointerEnd('up')}\n", ''), "onPointerUp={handlePointerEnd('up')}");
+    only(mutated("        onPointerCancel={handlePointerEnd('cancel')}\n", ''), "onPointerCancel={handlePointerEnd('cancel')}");
+    only(mutated("        onPointerLeave={handlePointerEnd('leave')}\n", ''), "onPointerLeave={handlePointerEnd('leave')}");
+    only(mutated('        onMouseMove={handleMouseMove}\n', ''), 'onMouseMove={handleMouseMove}');
+    only(mutated('        onPointerDown={handlePointerDown}\n', '        onPointerDown={handlePointerDown}\n        onMouseDown={handlePointerDown}\n'), 'mouse down / up / leave events');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pinch-zoom '), 'touch-pan-y');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pan-y '), 'touch-pinch-zoom');
+    assert.ok(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-none ').some((f) => f.includes('touch-none')), 'touch-none takes the page scroll away');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pan-y touch-pinch-zoom touch-pan-x '), 'touch-none');
+    only(mutated(' cursor-grab touch-pan-y', ' touch-pan-y'), 'grab / grabbing cursor');
+    only(mutated("import { trackPointerAction } from '../../utils/trackPointer';\n", ''), 'trackPointerAction is imported');
+    only(mutated('  panView,\n', ''), 'panView is imported');
+    only(mutated('pointerType: e.pointerType,', 'pointerType: "mouse",'), 'pointerType: e.pointerType');
+    only(mutated('activeId: activePointerRef.current', 'activeId: null'), 'activeId: activePointerRef.current');
+    only(mutated('pointerId: e.pointerId,', 'pointerId: 1,'), 'pointerId: e.pointerId');
+    // a second read of the pointer in the handlers breaks two statements of the rule: it reads the type outside the call and no longer matches the shape
+    const typeRead = mutated("    if (action === 'start') {\n      activePointerRef.current = e.pointerId;", "    if (e.pointerType === 'touch') {\n      activePointerRef.current = e.pointerId;");
+    assert.ok(typeRead.some((f) => f.includes('one place only')), JSON.stringify(typeRead));
+    only(mutated("    if (pointerAction('move', e) !== 'pan') return;", ''), "pans only when the rule says 'pan'");
+    only(mutated('setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));', 'setViewport(panView(dragStartView, (clientX - dragStartX) / 2, canvasWidth));'), 'one canvas px for one px');
+    only(mutated('setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));', 'const bpDelta = 0;\n      setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));'), 'second copy in the handler');
+    only(mutated('    rafIdRef.current = requestAnimationFrame(() => {\n      setViewport(panView', '    rafIdRef.current = 0;\n    ((fn) => fn())(() => {\n      setViewport(panView'), 'requestAnimationFrame-throttled');
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    has(mutated('      activePointerRef.current = e.pointerId;\n', ''), 'records the holder');
+    has(mutated('    } else if (action === \'end\') {\n      endDrag();\n    }', '    }'), 'records the holder');
+    only(mutated('    activePointerRef.current = null;\n    setIsDragging(false);', '    setIsDragging(false);'), 'frees the holder');
+    only(mutated("if (pointerAction(phase, e) === 'end') endDrag();", "endDrag();"), "only when the rule says 'end'");
+    only(mutated("    if (pointerAction(phase, e) === 'end') endDrag();", "    if (pointerAction(phase, e) !== 'ignore') endDrag();"), "only when the rule says 'end'");
+    has(mutated('  const activePointerRef = useRef<number | null>(null);\n', '  const activePointerRef = useRef<number | null>(null);\n  const grab = (e: React.PointerEvent) => e.currentTarget.setPointerCapture(e.pointerId);\n'), 'capture the pointer by hand');
+    only(mutated("    if (action === 'start') {\n", "    e.preventDefault();\n    if (action === 'start') {\n"), 'never prevent the default');
+    only(mutated('    const clientX = e.clientX;\n    rafIdRef.current', '    e.stopPropagation();\n    const clientX = e.clientX;\n    rafIdRef.current'), 'never prevent the default');
+    only(mutated('      setMousePos({\n        x: e.clientX - canvasRect.left,\n        y: e.clientY - canvasRect.top,\n      });\n    }\n  };\n\n  // Drag pan', '      setMousePos({\n        x: e.clientX - canvasRect.left,\n        y: e.clientY - canvasRect.top,\n      });\n      setViewport(panView(dragStartView, 0, canvasWidth));\n    }\n  };\n\n  // Drag pan'), 'only places the hover popover');
+  });
+});
+
 describe('Anchor-only evidence, tool scores and the GCF network are labelled and operable truthfully (T125)', () => {
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');

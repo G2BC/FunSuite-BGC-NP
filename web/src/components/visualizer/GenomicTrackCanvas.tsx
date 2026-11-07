@@ -51,6 +51,7 @@ import {
   trackRows,
   visibleSpan,
   wrapLines,
+  panView,
   zoomKeepingGene,
   zoomView,
 } from '../../utils/trackLayout';
@@ -74,6 +75,7 @@ import { starfishRunStateText } from '../../utils/toolStates';
 import { FOCUS_RING_HALF_WIDTH_PX, SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
 import { REFERENCE_PX_PER_UNIT, referenceView } from '../../utils/exportFrame';
 import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';
+import { trackPointerAction } from '../../utils/trackPointer';
 import { SvgTextMetrics, svgTextMetrics } from '../../utils/svgText';
 import { useElementWidth } from '../../utils/useElementWidth';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
@@ -1048,13 +1050,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleZoom, handleResetZoom, onPrevBgc, onNextBgc]);
 
-  // Mouse pan handlers with requestAnimationFrame throttling
-  const handleMouseDown = (e: React.MouseEvent) => {
-    setIsDragging(true);
-    setDragStartX(e.clientX);
-    setDragStartView({ start: viewport.start, end: viewport.end });
-  };
-
+  // The mouse position the hover popover is placed from. A mouse event of its own, not a pointer event: the browser's compatibility mouse events
+  // after a tap on a gene (a finger) place the popover too.
   const handleMouseMove = (e: React.MouseEvent) => {
     const canvasRect = canvasBoxRef.current?.getBoundingClientRect();
     if (canvasRect) {
@@ -1063,8 +1060,39 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         y: e.clientY - canvasRect.top,
       });
     }
+  };
 
-    if (!isDragging) return;
+  // Drag pan with Pointer Events (T209: the mouse, a finger and a pen), requestAnimationFrame-throttled. Which pointer holds the drag and when it ends is
+  // utils/trackPointer `trackPointerAction`; where the view goes is utils/trackLayout `panView` (one canvas px for one px dragged, T197). The box's
+  // `touch-action` (pan-y pinch-zoom) leaves a vertical drag and the page's pinch-zoom to the browser, so only a horizontal finger drag arrives here;
+  // the pointer is NOT captured by hand: a touch pointer is captured by the element it landed on, and capturing the box would send the `click` of a tap on
+  // a gene arrow to the box, so a tap would no longer select the gene.
+  const activePointerRef = useRef<number | null>(null);
+  const endDrag = () => {
+    activePointerRef.current = null;
+    setIsDragging(false);
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+  };
+  const pointerAction = (phase: 'down' | 'move' | 'up' | 'cancel' | 'leave', e: React.PointerEvent) =>
+    trackPointerAction({ phase, pointerType: e.pointerType, pointerId: e.pointerId, activeId: activePointerRef.current });
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    const action = pointerAction('down', e);
+    if (action === 'start') {
+      activePointerRef.current = e.pointerId;
+      setIsDragging(true);
+      setDragStartX(e.clientX);
+      setDragStartView({ start: viewport.start, end: viewport.end });
+    } else if (action === 'end') {
+      endDrag();
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (pointerAction('move', e) !== 'pan') return;
 
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
@@ -1072,21 +1100,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
     const clientX = e.clientX;
     rafIdRef.current = requestAnimationFrame(() => {
-      const dx = clientX - dragStartX;
-      const currentSpan = dragStartView.end - dragStartView.start;
-      const bpDelta = (dx / canvasWidth) * currentSpan;
-      const newStart = Math.max(0, Math.round(dragStartView.start - bpDelta));
-      const newEnd = Math.round(newStart + currentSpan);
-      setViewport({ start: newStart, end: newEnd });
+      setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));
     });
   };
 
-  const handleMouseUp = () => {
-    setIsDragging(false);
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
+  const handlePointerEnd = (phase: 'up' | 'cancel' | 'leave') => (e: React.PointerEvent) => {
+    if (pointerAction(phase, e) === 'end') endDrag();
   };
 
   // Anchor-only evidence (T125): drawn as markers, and named in the legend only when present.
@@ -1651,13 +1670,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       {/* Main Interactive SVG Canvas */}
       <div
         ref={canvasBoxRef}
-        className={`relative rounded-xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800/80 cursor-grab ${
+        className={`relative rounded-xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800/80 cursor-grab touch-pan-y touch-pinch-zoom ${
           isDragging ? 'cursor-grabbing' : ''
         }`}
-        onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd('up')}
+        onPointerCancel={handlePointerEnd('cancel')}
+        onPointerLeave={handlePointerEnd('leave')}
       >
         {renderCanvas(frame, 'live')}
 

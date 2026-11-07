@@ -8,6 +8,7 @@
 // T207: a selected, hovered or focused gene whose arrow has no room for its locus tag has none (it was squeezed over its neighbours).
 // T197 adds the width the canvas is drawn at, the lines of a text that does not fit it, the rows that stack them, the island's
 // caption in two wordings and the counts of the captains out of view.
+// T209 adds the view a drag gives (panView: the mouse's pan and a finger's).
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -35,6 +36,7 @@ import {
   placeEdgeCounters,
   placeFirstCaption,
   placeIslandCaption,
+  panView,
   placeLocusTag,
   revealGene,
   revealGeneInCanvas,
@@ -1543,6 +1545,76 @@ describe('The battery can fail: mutated copies of dataAreaRect disagree with it 
       const mod = await import(pathToFileURL(file).href);
       assert.deepStrictEqual(findings(await import('../utils/trackLayout.ts')), [], 'the real module passes');
       assert.ok(findings(mod).length > 0, `the mutant "${name}" passed every check`);
+    });
+  }
+});
+
+describe('The view a drag gives (T209: panView, one canvas px for one px dragged, as the mouse pan was since T197)', () => {
+  const view = { start: 100000, end: 200000 };
+  it('moves the content with the pointer: a drag to the left shows what lies after, to the right what lies before', () => {
+    assert.deepStrictEqual(panView(view, -100, 1000), { start: 110000, end: 210000 }, '100 px of a 1000 px canvas is a tenth of the span');
+    assert.deepStrictEqual(panView(view, 100, 1000), { start: 90000, end: 190000 });
+    assert.deepStrictEqual(panView(view, 0, 1000), view);
+  });
+  it('is one for one at the canvas\'s own scale: a canvas of 314 px shows 100,000 bp, so 100 px are 31,847 bp', () => {
+    assert.deepStrictEqual(panView(view, -100, 314), { start: 131847, end: 231847 });
+  });
+  it('keeps the span and never starts before 0: a drag past the start stops at 0 with the same span', () => {
+    assert.deepStrictEqual(panView(view, 5000, 1000), { start: 0, end: 100000 });
+    assert.deepStrictEqual(panView({ start: 0, end: 5000 }, 40, 100), { start: 0, end: 5000 });
+  });
+  it('rounds to whole bp, the start first and the end from the rounded start', () => {
+    const got = panView({ start: 1001, end: 2002 }, -1, 3);
+    assert.strictEqual(got.start, Math.round(1001 + 1001 / 3));
+    assert.strictEqual(got.end, Math.round(got.start + 1001));
+    assert.ok(Number.isInteger(got.start) && Number.isInteger(got.end));
+  });
+  it('is the drag from where it began: the same distance from the same start gives the same view (no accumulation)', () => {
+    assert.deepStrictEqual(panView(view, -37, 800), panView(view, -37, 800));
+    assert.notDeepStrictEqual(panView(view, -37, 800), panView(panView(view, -37, 800), -37, 800));
+  });
+  it('does not move a canvas that has no width, and never returns NaN', () => {
+    for (const w of [0, -5, NaN]) {
+      const got = panView(view, 50, w);
+      assert.deepStrictEqual(got, view, `width ${w}`);
+    }
+  });
+});
+
+describe('The oracle of panView can fail: mutated copies of panView disagree with it (T209)', () => {
+  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils', 'trackLayout.ts'), 'utf-8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-panview-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const load = async (from, to) => {
+    assert.ok(source.includes(from), `mutation anchor missing: ${from}`);
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    // the module imports its neighbours by relative path, so the copy keeps their absolute location
+    fs.writeFileSync(file, source.replaceAll("from './", `from '${pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils')).href}/`).replace(from, to));
+    return import(pathToFileURL(file).href);
+  };
+  const CASES = [
+    [{ start: 100000, end: 200000 }, -100, 1000, { start: 110000, end: 210000 }],
+    [{ start: 100000, end: 200000 }, 100, 1000, { start: 90000, end: 190000 }],
+    [{ start: 100000, end: 200000 }, -100, 314, { start: 131847, end: 231847 }],
+    [{ start: 100000, end: 200000 }, 5000, 1000, { start: 0, end: 100000 }],
+    [{ start: 100000, end: 200000 }, 50, 0, { start: 100000, end: 200000 }],
+    [{ start: 1001, end: 2002 }, -1, 3, { start: 1335, end: 2336 }],
+  ];
+  const wrong = (fn) => CASES.filter(([view, dx, w, want]) => JSON.stringify(fn(view, dx, w)) !== JSON.stringify(want)).length;
+  it('agrees with the cases', () => assert.strictEqual(wrong(panView), 0));
+  const MUTANTS = [
+    ['the content follows the pointer the other way', 'Math.round(start.start - bpDelta)', 'Math.round(start.start + bpDelta)'],
+    ['the drag is not scaled by the canvas width', '(dxPx / canvasWidth) * span', 'dxPx * span / 1000'],
+    ['the view may start before 0', 'const newStart = Math.max(0, Math.round(start.start - bpDelta));', 'const newStart = Math.round(start.start - bpDelta);'],
+    ['the span grows with the drag', 'return { start: newStart, end: Math.round(newStart + span) };', 'return { start: newStart, end: Math.round(start.end - bpDelta) };'],
+    ['the start is not rounded', 'const newStart = Math.max(0, Math.round(start.start - bpDelta));', 'const newStart = Math.max(0, start.start - bpDelta);'],
+    ['a canvas with no width moves the view', 'const bpDelta = canvasWidth > 0 ? (dxPx / canvasWidth) * span : 0;', 'const bpDelta = (dxPx / canvasWidth) * span;'],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`fails when ${name}`, async () => {
+      const mutant = await load(from, to);
+      assert.ok(wrong(mutant.panView) > 0, `the cases did not notice: ${name}`);
     });
   }
 });

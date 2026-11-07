@@ -673,6 +673,19 @@ export function zoomView(view: GenomeView, factor: number, limits: ZoomLimits): 
 }
 
 /**
+ * The view a drag of `dxPx` canvas px gives, from the view `start` the drag began with (T209; the mouse's pan, T197's one-for-one, and now a finger's):
+ * the content follows the pointer, so a drag to the right (positive `dxPx`) shows what lies before `start` and the view moves by `dxPx / canvasWidth` of
+ * its span, the span itself never changing. The start is a whole bp and never before 0, and the end is the start plus the span rounded; the view of a
+ * canvas with no width does not move.
+ */
+export function panView(start: GenomeView, dxPx: number, canvasWidth: number): GenomeView {
+  const span = start.end - start.start;
+  const bpDelta = canvasWidth > 0 ? (dxPx / canvasWidth) * span : 0;
+  const newStart = Math.max(0, Math.round(start.start - bpDelta));
+  return { start: newStart, end: Math.round(newStart + span) };
+}
+
+/**
  * The view a zoom key gives while `gene` holds the keyboard focus: the view `zoomView` gives, panned by the least that keeps the
  * gene in it (`revealGeneInCanvas`, with the room the focus handler uses), never by more and never changing the span. A zoom about the
  * midpoint carries a gene that is off the midpoint toward an end of the view, and the track's clip path draws nothing beyond it, so
