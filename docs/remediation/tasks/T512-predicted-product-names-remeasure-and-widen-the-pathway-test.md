@@ -1,6 +1,6 @@
 # T512 · Predicted product names: re-measure under T437 and T441, widen the pathway-specific test
 
-**Status:** todo
+**Status:** done, part 2 only (branch t512-t507-t510-reference-reading-small-follow-ups, commit `T512` of this branch; the compound list is widened from the curated tables and measured on names and kept trees; part 1 is T441's; three of the five named intermediates are not in any curated table and are card T735)
 
 **Feature:** BGC Annotate · naming · split off T476 (annotation pack 2026-10-28, lane Naming)
 
@@ -26,3 +26,19 @@ compound or intermediate name outside N1's scaffold rule and N3 at R0.
 ## Board review (2026-11-04)
 
 T437's relation is built (`product_ref_min_identity_by_relation`). Part 1 (re-measure under a hold-out mode) moves to T441; part 2 (widen `mibig_compound_stems.yaml`) can be done now, alone.
+
+## Outcome (part 2, 2026-11-07)
+
+`mibig_compound_stems.yaml` is version 1.1.0: **828 stems** (404 before, none lost) from 1,842 compound names, written by `build_compound_stems.py` through the typed reader of `curated_bgc` (the
+installed `compounds.tsv` and `mibig_entries.jsonl`, whose sha256 the file records, with the builder version and the FunBGCs data commit). The names are the name and synonyms of every
+`compounds.tsv` row (MIBiG active and retired fungal entries, FunBGCs: 1,537), of the compounds of the fungal entries of every status, pending ones included (1,356), and of the
+products of their `biosynthesis.paths` (46). `antibiotic` joins the generic words. The file stays `curation_status: auto`.
+
+* The card asked for KEGG COMPOUND or NPAtlas as the second source; the instruction of this run was the installed curated tables, so those are the sources. Of the five intermediates the
+  card names, **fumitremorgin (FunBGCs) and chanoclavine (the pending entry BGC0003161) are in; tryprostatin, versiconal and fumagillol are not**: no curated table names them (MIBiG lists
+  the final compounds and a few pathway products). That, and the acceptance line "no predicted name of the Af293 evaluation carries an intermediate's name", stay open as T735.
+* Measured without a pipeline run (`docs/bgc_annotate.md` §29 item 14): the pathway test refuses 74 of ENZYME's 6,939 accepted names (34 before), 197 of the 28,453 KOfam definitions (125) and 467 of the
+  38,451 Swiss-Prot Fungi names (276). The Af293 tree of 2026-10-23 re-read with the current code changes no predicted name, and none of the 1,205 names of 138 Starship trees carries a
+  new stem. Both kept trees lack the rows rungs N3 and N5 need (Af293) or hold no pathway genes (Starships): the real effect on a complete Af293 set of rows is T441's evaluation.
+* `reconciliation_version`: its first part (the policies as applied, which hold the naming tables' sha256) moves; the class map and the vocabulary do not. A reading-only change: no annotator
+  tool runs and no cache key changes (the tables are read by reconciliation).

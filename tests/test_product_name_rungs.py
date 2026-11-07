@@ -275,10 +275,121 @@ class TestTheTables:
                 "2,4-dihydroxy-5,6-dimethyl benzaldehyde": {"BGC5"},
                 "choline": {"BGC6"},  # ordinary vocabulary
                 "AF-toxin": {"BGC7"},
+                "Antibiotic C": {"BGC8"},  # a designation, not a compound (T512)
             }
         )
         assert set(stems) == {"gliotoxin", "fumitremorgin", "orsellinic"}
-        assert {"lovastatin", "gliotoxin", "aflatoxin"} <= RULES.compounds.stems and not {"choline", "biotin"} & RULES.compounds.stems
+        assert {"lovastatin", "gliotoxin", "aflatoxin"} <= RULES.compounds.stems and not {"choline", "biotin", "antibiotic"} & RULES.compounds.stems
+
+    def test_the_widened_list_keeps_the_first_list_and_adds_the_intermediates_the_curated_tables_name(self):
+        """T512: version 1.1.0 reads the curated tables (MIBiG 5.0rc1 fungal entries of every status, FunBGCs) and not only the active entries' ``mibig.refs.tsv``."""
+        stems = RULES.compounds.stems
+        assert {"gliotoxin", "lovastatin", "aflatoxin", "xanthocillin", "fumagillin", "abscisic", "emodin"} <= stems  # the 404 of version 1.0.0
+        assert {"fumitremorgin", "chanoclavine", "atrochrysone", "trichothecene", "echinulin", "aculeatusquinone"} <= stems  # FunBGCs, a pending entry, a pathway product
+        assert len(stems) > 800 and RULES.compounds.version == "1.1.0" and RULES.compounds.curation_status == "auto"
+        assert "FunBGCs" in RULES.compounds.database and RULES.compounds.database.startswith("MIBiG ")
+        for name in ("chanoclavine-I dehydrogenase", "fumitremorgin C synthase", "atrochrysone 6-O-methyltransferase"):
+            assert CLEAN.pathway_reason(name, stems), name
+        for name in ("antibiotic biosynthesis monooxygenase", "choline kinase", "biotin carboxylase", "farnesyl diphosphate synthase", "squalene monooxygenase"):
+            assert CLEAN.pathway_reason(name, stems) is None, name  # ordinary vocabulary stays allowed
+        assert CLEAN.pathway_reason("versiconal hemiacetal acetate reductase", stems) is None  # the gap: no curated table names versiconal, tryprostatin or fumagillol (card T735)
+
+    def test_the_committed_list_records_the_tables_it_was_built_from(self):
+        document = yaml.safe_load((NAMING / "mibig_compound_stems.yaml").read_text())
+        source = document["source"]
+        assert set(source["tables"]) == {"compounds.tsv", "mibig_entries.jsonl"}
+        assert all(re.fullmatch(r"[0-9a-f]{64}", t["sha256"]) and t["bytes"] > 0 for t in source["tables"].values())
+        assert set(source["by_source"]) == set(build_module().SOURCES)
+        assert source["compound_names"] > len(document["stems"]) and all(source["by_source"][k]["names"] > 0 for k in source["by_source"])
+        assert set(source["excluded_generic"]) == set(build_module().GENERIC) and not set(source["excluded_generic"]) & set(document["stems"])
+
+    def test_no_name_a_table_writes_carries_a_compound_name(self):
+        """A stem that is also a word of the tables' own names (the class map's, the family templates', the architecture names) would refuse the name P18 itself writes."""
+        res = rc.load_resources()
+        for name in RULES.table_names(k.product_name for k in res.classes if k.product_name):
+            assert not CLEAN.pathway_reason(name, RULES.compounds.stems), name
+
+    def test_the_names_come_from_the_compounds_the_fungal_entries_and_their_pathway_products(self):
+        build = build_module()
+        from funsuite_bgc_np.curated_bgc import CuratedCompound, MibigEntry
+
+        compounds = [
+            CuratedCompound(compound_key="a", name="fumitremorgin A"),
+            CuratedCompound(compound_key="b", name="15-acetyldeoxynivalenol", synonyms=("15-ADON", "Dormin")),
+        ]
+
+        def entry(accession: str, status: str, fungal: bool, names: list[str], products: list[str]) -> MibigEntry:
+            return MibigEntry.from_dict(
+                {
+                    "accession": accession,
+                    "version": "1",
+                    "status": status,
+                    "taxon": {"name": "x", "taxid": 1, "taxid_current": 1, "fungal": fungal},
+                    "compounds": [{"name": n, "synonyms": ["Chanoclavine II"] if n == "ergine" else []} for n in names],
+                    "biosynthesis": {"paths": [{"products": [{"name": p} for p in products]}]},
+                }
+            )
+
+        entries = [
+            entry("BGC1", "pending", True, ["ergine", "Antibiotic C"], ["decarboxylated triketide monomer", ""]),
+            entry("BGC2", "retired", True, ["melanin"], []),
+            entry("BGC3", "active", False, ["streptomycin"], ["actinorhodin"]),  # not fungal: not read
+        ]
+        names = build.names_of(compounds, entries)
+        assert names["fumitremorgin A"] == {build.SOURCE_COMPOUNDS} and names["Dormin"] == {build.SOURCE_COMPOUNDS}
+        assert names["ergine"] == {build.SOURCE_ENTRY_COMPOUND} and names["Chanoclavine II"] == {build.SOURCE_ENTRY_COMPOUND}
+        assert names["decarboxylated triketide monomer"] == {build.SOURCE_PATH_PRODUCT} and "streptomycin" not in names and "actinorhodin" not in names
+        stems = build.stems_of(names)
+        assert {"fumitremorgin", "dormin", "chanoclavine", "ergine", "melanin"} <= set(stems) and "antibiotic" not in stems
+        accounts = build.accounts(names, stems)
+        assert accounts[build.SOURCE_PATH_PRODUCT] == {"names": 1, "stems": 0, "stems_only_here": 0}  # a long descriptive name is no stem
+        assert accounts[build.SOURCE_COMPOUNDS]["stems"] == 2 and accounts[build.SOURCE_ENTRY_COMPOUND]["stems_only_here"] == 3
+
+    def test_the_script_builds_the_list_from_an_installation_and_refuses_a_table_the_manifest_does_not_record(self, tmp_path, monkeypatch, capsys):
+        build = build_module()
+        import hashlib
+        import json
+
+        from funsuite_bgc_np.curated_bgc import COMPOUND_COLUMNS, CuratedCompound
+
+        root = tmp_path / "curated_bgc"
+        root.mkdir()
+        rows = [CuratedCompound(compound_key="gliotoxin", name="gliotoxin"), CuratedCompound(compound_key="fumitremorgin a", name="fumitremorgin A", sources=("funbgcs:FBGC00043",))]
+        lines = ["\t".join(COMPOUND_COLUMNS), *("\t".join(row.to_row()[column] for column in COMPOUND_COLUMNS) for row in rows)]
+        (root / "compounds.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        entry = {"accession": "BGC1", "version": "1", "status": "pending", "taxon": {"name": "x", "taxid": 1, "taxid_current": 1, "fungal": True}, "compounds": [{"name": "chanoclavine I"}]}
+        (root / "mibig_entries.jsonl").write_text(json.dumps(entry) + "\n", encoding="utf-8")
+        outputs = {n: {"sha256": hashlib.sha256((root / n).read_bytes()).hexdigest()} for n in ("compounds.tsv", "mibig_entries.jsonl")}
+        manifest = {
+            "builder_version": "4",
+            "outputs": outputs,
+            "sources": {"mibig": {"release": "5.0rc1 (pre-release)"}, "funbgcs": {"data_repo": {"repository": "ydmatsd/funbgcex-data", "commit": "8f01b43", "licence": "MIT"}}},
+        }
+        (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        target = tmp_path / "stems.yaml"
+        target.write_text(yaml.safe_dump({"stems": {"gliotoxin": ["gliotoxin"], "lost": ["lost A"]}}), encoding="utf-8")
+        monkeypatch.setattr(build, "OUTPUT", target)
+
+        assert build.main(["build_compound_stems.py", str(root)]) == 0
+        written = yaml.safe_load(target.read_text())
+        assert sorted(written["stems"]) == ["chanoclavine", "fumitremorgin", "gliotoxin"] and written["version"] == build.VERSION
+        assert written["source"]["tables"]["compounds.tsv"]["sha256"] == outputs["compounds.tsv"]["sha256"]
+        assert written["source"]["database"].startswith("MIBiG 5.0rc1 (pre-release) and FunBGCs") and written["source"]["funbgcs_data_commit"] == "8f01b43"
+        out = capsys.readouterr().out
+        assert "previous list: 2 stems; kept 1, added 2, lost ['lost']" in out  # a stem the new tables no longer give is said
+        parsed = product_names.parse_compound_stems(target.read_text())
+        assert parsed.stems == {"chanoclavine", "fumitremorgin", "gliotoxin"}  # the reader accepts what the script writes
+
+        (root / "compounds.tsv").write_text((root / "compounds.tsv").read_text() + "x\n", encoding="utf-8")
+        assert build.main(["build_compound_stems.py", str(root)]) == 1  # not the file the manifest records: nothing is written
+        assert "run funsuite setup --tools curated_bgc again" in capsys.readouterr().out
+
+
+def build_module():
+    from funsuite_bgc_np.resources.naming import build_compound_stems
+
+    return build_compound_stems
+
 
 
 # ---------------------------------------------------------------------------------------------------------- cleaning
@@ -375,7 +486,7 @@ class TestTheCleaningRules:
         stems = RULES.compounds.stems
         assert CLEAN.pathway_reason("gliotoxin biosynthesis protein", stems)
         assert "gliotoxin" in CLEAN.pathway_reason("gliotoxin methyltransferase", stems)
-        assert CLEAN.pathway_reason("tryprostatin B 6-hydroxylase", stems) is None  # MIBiG's fungal compounds do not list every intermediate
+        assert CLEAN.pathway_reason("tryprostatin B 6-hydroxylase", stems) is None  # neither MIBiG nor FunBGCs names tryprostatin itself (only spirotryprostatin, cyclotryprostatin): card T735
         assert CLEAN.pathway_reason("aflatoxin cluster protein", stems)
         assert CLEAN.pathway_reason("gliotoxin-induced protein", stems)  # a part of a hyphenated word counts
         assert CLEAN.family_reason("xanthocillin biosynthesis-associated", stems)

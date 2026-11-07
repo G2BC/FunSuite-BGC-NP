@@ -6441,11 +6441,17 @@ uninformative input that no rung names stays `hypothetical protein`.
    `product_name` on every class (43: 34 names and 9 `null` with their reason: the starship captain, the transposable-element class, the transcription factor,
    the secondary transporter, the two CAZy classes and the three TCDB-only classes, T485's class 9 one included at merge), in the style of the Guidelines and of NCBI's PGAP names ("SDR family
    oxidoreductase", "zinc-binding alcohol dehydrogenase family protein"). (d) `name_rules.yaml`: the cleaning rules (below). (e)
-   `mibig_compound_stems.yaml`: 404 trivial compound names of MIBiG 5.0rc1's fungal entries (T491; `build_compound_stems.py` reads the `mibig.refs.tsv` that
-   `funsuite setup --tools refhits` builds; CC BY 4.0, `NOTICE`). **The compound test is as good as MIBiG's list**: tryprostatin, fumitremorgin,
-   chanoclavine, versiconal and fumagillol are not in it, which is why N1 also refuses the ECs of pathway-specific KEGG orthologs and N5 refuses the
-   flagged ones. `tests/test_product_name_rungs.py` holds every name any table writes to the QC of the cleaning rules and checks each is a fixed point of the
-   cleaning. The four tables are part of `reconciliation_version` and the reconciliation tool run's databases.
+   `mibig_compound_stems.yaml` (version 1.1.0, T512): **828 trivial compound names** (a first word such as `gliotoxin`) of the fungal entries of MIBiG 5.0rc1 and of FunBGCs,
+   written by `build_compound_stems.py` from the curated BGC tables `funsuite setup --tools curated_bgc` installs and read through `funsuite_bgc_np.curated_bgc`:
+   `compounds.tsv` (T597: MIBiG's active and retired fungal entries and FunBGCs, each name and synonym), `mibig_entries.jsonl` (the fungal entries of every status,
+   **pending ones included**: a pending entry donates no label, but its compound is still a compound's name; each compound and synonym, and the names of the products of
+   `biosynthesis.paths`, the pathway products MIBiG's curators named), the file's sha256 of both tables in its `source`; MIBiG CC BY 4.0 and FunBGCs' data repository MIT
+   (`NOTICE`). Version 1.0.0 read the 828 compound names of the active entries in `mibig.refs.tsv` (404 stems, T491); all 404 are kept. `antibiotic` is excluded with the
+   other ordinary words (MIBiG's "Antibiotic C" is a designation). **The compound test is as good as the tables' names**: fumitremorgin (FunBGCs) and chanoclavine (a
+   pending MIBiG entry) are in since T512, but tryprostatin, versiconal and fumagillol are not, because no curated table names them (card T735 asks for a pinned second
+   source), which is why N1 also refuses the ECs of pathway-specific KEGG orthologs and N5 refuses the flagged ones. `tests/test_product_name_rungs.py` holds every name any
+   table writes to the QC of the cleaning rules, checks each is a fixed point of the cleaning and carries no stem. The five tables are part of `reconciliation_version` and the
+   reconciliation tool run's databases.
 8. **The cleaning rules follow the Guidelines** (EMBL-EBI, NCBI, PIR, SIB; INSDC recommends them since 2018; github.com/ncbi/International-Protein-Nomenclature-Guidelines,
    `internatprot_nomenguide.md`, last updated 07-AUG-2025, sha256 `581d9417...f1e80`, read 2026-10-29): section 2.A American spelling, no diacritics; 2.B
    symbols (a name carries no gene symbol: the card's rule, stricter than the Guidelines, which let a eukaryotic name carry one); 2.C punctuation (no
@@ -6484,7 +6490,7 @@ uninformative input that no rung names stays `hypothetical protein`.
     `n1_specific_ecs`, and an N3 name at R0 keeps one ("tryprostatin B 6-hydroxylase" for ftmC, correct for Af293's own record).
     `resources/naming/evaluate_product_names.py <results/sample>` prints these figures from a tree.
 11. **Not done.** T441 (leave-own-species-out calibration) is not built; T437 (the taxon relation of a reference hit) is (§17 item 15): a hit takes the
-    floor of its relation (R0 and R1 0.80, R2 and R3 0.70, R4 and R5 no name) and `not_assessed` the 0.80 row; card T512 re-measures with it. N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
+    floor of its relation (R0 and R1 0.80, R2 and R3 0.70, R4 and R5 no name) and `not_assessed` the 0.80 row; card T512 part 1 moved to T441 (the hold-out mode); T512 part 2 widened the compound list (item 14). N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
     the class's architecture and no substrate; the integrity of a gene is not read (a `degraded` hydrolase is named like a competent one; the Guidelines'
     "inactive" is not used because the loss of activity is a prediction).
 12. **T475's own measurement** (before P18 named anything): `GCF_000002655.1`, 1,066 genes of 53 BGCs, the tree of 29 October re-run on its caches, no tool searching but
@@ -6509,6 +6515,18 @@ uninformative input that no rung names stays `hypothetical protein`.
    product (a dataset written before T475) shows the input's label as the views always did and nothing beside it. The searches (the gene table's, the BGC
    Explorer's) find a gene by the input's label, the final product and the predicted name. The track's popover and arrow names carry the product and its
    source.
+
+14. **The compound list widened (T512 part 2; list version 1.1.0, 404 to 828 stems, none lost).** Measured without a pipeline run, on the names each rung can draw and on kept
+    trees. The names a rung could emit that the pathway test now refuses: ENZYME's 6,939 accepted names (rung N1) 34 by the first list, 74 by this one (`chanoclavine-I
+    dehydrogenase`, `fumitremorgin C synthase`, `atrochrysone 6-O-methyltransferase`, `geraniol 8-hydroxylase`); the 28,453 KOfam KO definitions (N5) 125 and 197; the 38,451
+    Swiss-Prot Fungi reference names (N3 away from R0) 276 and 467 (`Echinulin prenyltransferase 1`, `Satratoxin biosynthesis SC1 cluster protein 4`, `Pestheic acid cluster
+    transcriptional regulator 2`). No new stem is a word of more than 42 names of any of the three corpora (`atrochrysone`, all of them atrochrysone enzymes), so none is ordinary
+    vocabulary of the kind `choline` (11 ENZYME names) is. On kept trees the list moves no gene: the Af293 tree of 2026-10-23 (1,066 genes) re-read with the current code under both lists differs in
+    no predicted name (that tree predates the rows N3 and N5 need, `experimental_activity` and KofamScan, so it exercised N1 11, N2 63, N4 350 and N6 280 genes only), and none of the
+    1,205 predicted names of the 138 Starship trees of the Mac batch (N0 369, N1 28, N2 1, N4 273, N5 46, N6 488) carries a stem of the new list, which is the exact test for a name
+    chosen by the ladder (an earlier rung that refused a name has already given way to the one chosen). **`reconciliation_version`**: the first part (the policies as applied,
+    which hold the naming tables' sha256) moves; the class map and the vocabulary do not. Not measured: Af293 under a complete set of rows, which is T441's evaluation, and the
+    acceptance that no name carries an intermediate, which needs the intermediates (T735).
 
 ## 30. The transporter annotator (`contp`, T540)
 
