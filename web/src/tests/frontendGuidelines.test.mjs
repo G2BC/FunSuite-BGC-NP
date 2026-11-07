@@ -11024,10 +11024,14 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
       found.push('placeLocusTag returns null under TAG_MIN_ROOM, before the thresholds that `forced` relaxes, on the room of the part of the body in the canvas (the body itself when it is not cut), forced or not');
     }
     if (/Math\.max\(TAG_MIN_ROOM/.test(code)) found.push('no room is raised to TAG_MIN_ROOM: that is how T178 kept a tag no arrow had room for');
-    // `forced` decides only whether a tag with little room is kept; the two thresholds are the only places it is read.
+    // `forced` decides only whether a tag that fits is kept under 14 px: it is read in the signature and at that one threshold. A tag that
+    // has to be squeezed needs 20 px, selected, hovered or focused or not (T221, board decision 84, option B).
     const reads = (fn.match(/\bforced\b/g) ?? []).length;
-    if (reads !== 3 || !/room < TAG_MIN_SHOWN_ROOM && !forced\) return null;/.test(fn) || !/squeezed && room < TAG_MIN_SQUEEZED_ROOM && !forced\) return null;/.test(fn)) {
-      found.push('placeLocusTag reads `forced` in its signature and the two thresholds only (a forced gene never skips the least room)');
+    if (reads !== 2 || !/room < TAG_MIN_SHOWN_ROOM && !forced\) return null;/.test(fn)) {
+      found.push('placeLocusTag reads `forced` in its signature and the 14 px threshold only (a forced gene never skips the least room, nor the 20 px of a squeezed tag)');
+    }
+    if (!/const squeezed = natural > room;\s*if \(squeezed && room < TAG_MIN_SQUEEZED_ROOM\) return null;/.test(fn)) {
+      found.push('a tag that has to be squeezed is drawn only with TAG_MIN_SQUEEZED_ROOM of room, forced or not');
     }
 
     // The component: one <text> draws a tag, from the placement; the rule is not repeated in it.
@@ -11095,6 +11099,10 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     some(mutate('layout', 'const room = cut ? visible.x2 - visible.x1 : body.room;', 'const room = cut ? Math.max(TAG_MIN_ROOM, visible.x2 - visible.x1) : body.room;'), 'forced or not');
     only(mutate('layout', 'const region = { x1: body.centre - body.room / 2, x2: body.centre + body.room / 2 };', 'const region = { x1: body.centre - Math.max(TAG_MIN_ROOM, body.room) / 2, x2: body.centre + Math.max(TAG_MIN_ROOM, body.room) / 2 };'), 'no room is raised');
     some(mutate('layout', 'if (room < TAG_MIN_SHOWN_ROOM && !forced) return null;', 'if (room < TAG_MIN_SHOWN_ROOM) return null;'), '`forced`');
+    // T221: a selected gene's tag squeezed under 20 px comes back
+    some(mutate('layout', 'if (squeezed && room < TAG_MIN_SQUEEZED_ROOM) return null;', 'if (squeezed && room < TAG_MIN_SQUEEZED_ROOM && !forced) return null;'), 'squeezed');
+    some(mutate('layout', 'if (squeezed && room < TAG_MIN_SQUEEZED_ROOM) return null;', 'if (squeezed && room < TAG_MIN_ROOM) return null;'), 'squeezed');
+    some(mutate('layout', 'if (squeezed && room < TAG_MIN_SQUEEZED_ROOM) return null;', ''), 'squeezed');
     some(mutate('layout', 'if (room < TAG_MIN_SHOWN_ROOM && !forced) return null;', 'if (room < TAG_MIN_SHOWN_ROOM && !forced && natural > 0) return null;'), '`forced`');
     only(mutate('layout', 'export const TAG_MIN_ROOM = 8;', 'export const TAG_MIN_ROOM = 0;'), 'TAG_MIN_ROOM is 8');
     only(mutate('layout', 'export const TAG_BODY_PADDING = 4;', 'export const TAG_BODY_PADDING = 0;'), 'TAG_BODY_PADDING is 4');

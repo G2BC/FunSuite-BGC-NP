@@ -1,6 +1,6 @@
 # T221 · Web: the locus tag of a selected, hovered or focused gene with 8 to 20 px of room is squeezed to a smear that nobody can read (found in T207; a proposal that needs the user's yes)
 
-**Status:** todo
+**Status:** done (t213-t220-t221-t211-t466-t467-t436-t222-web-follow-ups, this commit; `npm --prefix web test` and `run build` green, in headless Chrome at 1280 px on three real Af293 BGCs (119 genes selected in turn) no squeezed tag is narrower than 20.9 px and the selected narrow genes have none; at 390 px no tag is drawn)
 
 **Feature:** Genomic track
 
@@ -40,3 +40,11 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 822
 Done when: a selected, hovered or focused gene shows no tag squeezed to less than a readable width (or the user chose A), the oracle and the scan cover the choice, and the render check was done.
 
 Commit: `fix(web): a selected gene's locus tag is not squeezed under 20 px`
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+"B": a squeezed locus tag is drawn only with `TAG_MIN_SQUEEZED_ROOM` (20 px) of room, selected or not; a selected gene whose whole tag fits unsqueezed keeps it.
+
+## Outcome
+
+`placeLocusTag` (`web/src/utils/trackLayout.ts`) now reads `forced` in its signature and at the 14 px floor only: `if (squeezed && room < TAG_MIN_SQUEEZED_ROOM) return null;` applies to every gene. A selected gene with 8 to 19.99 px of body and a tag wider than that has none (it is still told apart by its outline and ring, its popover, accessible name and the gene panel); one whose whole tag fits (a tag of at most the room, 8 px or more) keeps it. `trackLayout.test.mjs`: the T207 cases at 8 px are rewritten, a new `20 px` case, and the 8,000-arrow and 30,000-row oracles recompute the rule independently (`droppedSqueezed`, `forcedSqueezedLeftOut` must be exercised); `frontendGuidelines.test.mjs` pins the two reads of `forced` and the squeezed line, with three mutants. Docs: `README.md`, `docs/bgc_mining.md` (Track 1), CLAUDE.md's Track paragraph.
