@@ -396,11 +396,11 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(t, /clinical[^.]*(coming|planned|will be|soon|future)|(coming|planned|soon)[^.]*clinical/i);
     assert.doesNotMatch(t, /T697/);
     noForbidden(t);
-    // README.md carries the same statuses and the same sentence about FunARTS (the project keeps the two in sync)
-    const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf-8');
+    // docs/tools.md carries the same statuses and the same sentence about FunARTS (the project keeps the two in sync)
+    const readme = fs.readFileSync(path.join(repoRoot, 'docs', 'tools.md'), 'utf-8');
     const lineOf = (prefix) => {
       const line = readme.split('\n').find((l) => l.startsWith(`| ${prefix}`));
-      assert.ok(line, `README.md lists ${prefix}`);
+      assert.ok(line, `docs/tools.md lists ${prefix}`);
       return line;
     };
     assert.ok(lineOf('HMMER 3.4 (via pyhmmer').includes('wrapped'));

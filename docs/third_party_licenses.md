@@ -113,7 +113,7 @@ version must do (the repository is the source of the unmodified version only).
 | `workflow/containers/starfish.def` | AGPL-3.0-or-later (starfish `37a0544`) | **B3**: AGPL-3.0-or-later covers it; notice added |
 | ~~One loop of `bgc_mac_map.py` (a line-by-line copy of the ESM-2 loop of `generate_embedding`)~~ | EvoCatalysis/BGC_annotation `d611981`: **no licence** (no LICENSE file; GitHub API `license: null`) | **removed in T132 (decision 24)**: `bgc_mac_map.py` now calls upstream's own `data_preparation.esm2_emb_cal.generate_embedding` (imported from the clone in the `funsuite-bgc-mac-map` environment) and only decides which proteins go into which call, so no FunSuite file reproduces an upstream function; the licence request to its authors is drafted in section 7 |
 | Formats, file layouts and command lines described in docstrings, README and parsers (with upstream line references) | facts about the upstream programs, not copies of their code | no issue |
-| Starfish tutorial command lines quoted in `README.md` and `starfish.py` | starfish wiki (AGPL repository) | a few command lines; de minimis |
+| Starfish tutorial command lines quoted in `docs/tool_notes.md` and `starfish.py` | starfish wiki (AGPL repository) | a few command lines; de minimis |
 | `src/funsuite_bgc_np/data/starfish/*` (7 files + README) | AGPL-3.0-or-later | **removed in T65** |
 | `src/funsuite_bgc_np/data/cassis/smips_domains.json` (+ README) | GPL-3.0-or-later | **removed in T65** |
 | `src/funsuite_bgc_np/data/pfam_biosynthetic.txt` (byte-identical to upstream) | no licence (gnick18/Fungal_ICSBGCs; GitHub API `license: null`) | **removed in T65**, downloaded at setup |

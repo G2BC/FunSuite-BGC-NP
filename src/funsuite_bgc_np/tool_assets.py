@@ -38,7 +38,7 @@ the default comes from here: the Pfam file (``FUNSUITE_PFAM_PATH``), BiG-SCAPE's
 directory (``FUNSUITE_BIGSCAPE_REFERENCE_DIR``), the KnownClusterBlast directory
 (``FUNSUITE_MIBIG_DIR``) and the REST caches (``--cache-dir``). Torch's own cache, where the ESM-2
 weights are looked for (``TORCH_HOME``, else ``XDG_CACHE_HOME``, else ``~/.cache/torch``), follows
-torch and is not a FunSuite base. The tables of the final locations are in ``README.md``
+torch and is not a FunSuite base. The tables of the final locations are in ``docs/setup_assets.md``
 (*Where the assets go*) and ``CLAUDE.md``; ``tests/test_tools.py`` keeps them in step with the
 callers of :func:`tool_asset_root`.
 

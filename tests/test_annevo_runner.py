@@ -144,9 +144,9 @@ class TestTheRegistries:
         assert an.annevo_root() == (tmp_path / "elsewhere").resolve()
         assert "FUNSUITE_ANNEVO_DIR names this directory" in an.annevo_asset_problems()[0]
 
-    def test_the_variables_have_their_rows_in_the_readme_and_claude_md(self):
-        for document in ("README.md", "CLAUDE.md"):
-            text = (REPO_ROOT / document).read_text(encoding="utf-8")
+    def test_the_variables_have_their_rows_in_the_docs_and_claude_md(self):
+        for document in (("docs/installation.md", "docs/setup_assets.md"), ("CLAUDE.md",)):
+            text = "".join((REPO_ROOT / name).read_text(encoding="utf-8") for name in document)
             for variable in ("FUNSUITE_ANNEVO_DIR", "FUNSUITE_ANNEVO_ENV"):
                 assert variable in text, (document, variable)
 

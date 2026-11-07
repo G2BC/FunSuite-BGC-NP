@@ -246,11 +246,11 @@ def test_the_documented_pins_equal_the_code() -> None:
     for filename, (size, digest) in paras.PARAS_FILES.items():
         row = next((line for line in guide.splitlines() if line.lstrip().startswith(f"| `{filename}`")), "")
         assert digest in row and f"{size:,}" in row, filename
-    for document in ("README.md", "CLAUDE.md"):
-        text = (REPO_ROOT / document).read_text(encoding="utf-8")
+    for document in (("docs/installation.md", "docs/setup_assets.md"), ("CLAUDE.md",)):
+        text = "".join((REPO_ROOT / name).read_text(encoding="utf-8") for name in document)
         assert f"`{paras.PARAS_DIR_VAR}`" in text and f"`{paras.PARAS_ENV_VAR}`" in text, document
     assert "`funsuite paras`" in (REPO_ROOT / "config/README.md").read_text(encoding="utf-8")
-    assert "timeouts.paras" in (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "timeouts.paras" in (REPO_ROOT / "docs/snakemake.md").read_text(encoding="utf-8")
 
 
 def test_nothing_downloads_or_trains_at_run_time() -> None:
