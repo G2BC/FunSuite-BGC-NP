@@ -1,6 +1,6 @@
 # T753 · Local CI: run `.github/workflows/ci.yml` on this machine
 
-**Status:** in progress (t753-local-ci-runner; the runner and its tests are written, the first full local run is being made)
+**Status:** done (t753-local-ci-runner, commits 54d09079 and 55d5ffbf; `tests/test_local_ci.py` 29 passed; the runner itself run end to end: on its own branch all three jobs green after the fix it found, and on `integrate-decision84-wave1` dfe8f24e every blocking step green: python 13,022 passed, python310 12,742 passed, web 3,276 pass / 0 fail, ruff, snakefmt and both dry runs; the advisory `ruff --isolated` reports 1,415 findings against main's 1,404)
 
 **Feature:** Development (verification)
 
@@ -28,3 +28,11 @@ plans the real workflow and pins the refusals, so a `ci.yml` edit the runner can
 python -m pytest -m "not integration" -q tests/test_local_ci.py
 python scripts/local_ci.py --ref t753-local-ci-runner
 ```
+
+## Outcome (2026-11-07)
+
+The first run found a bug the long-lived root environment had hidden: three Nextflow stand-ins of the tests counted their calls with `wc -l`, whose BSD form pads the
+count with blanks, so the T726 retry test read `log of call        1` on macOS (the root environment's GNU coreutils come first on its PATH; GitHub runs GNU). Fixed in
+the three tests (`tr -d "[:space:]"`). The environments are built from `environment.yml` in about a minute when conda's package cache holds the packages
+(`~/.cache/funsuite-local-ci/envs/`), and a full run of the three jobs takes about 20 minutes on this Mac. Not reproduced: GitHub's platform (the runs are darwin-arm64),
+a login shell's profile, and the jobs' concurrency (they run one after the other).
