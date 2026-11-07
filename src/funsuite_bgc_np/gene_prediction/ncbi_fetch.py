@@ -1,4 +1,4 @@
-"""Step 0's retrieval of host-genome data from NCBI at run time: cached, recorded, loud on failure (T564, board decision 65, U14, T561 N1).
+"""Gene Prediction's retrieval of host-genome data from NCBI at run time: cached, recorded, loud on failure (T564, board decision 65, U14, T561 N1).
 
 **This is the one decided exception to the project rule "no download or configuration at run time"** (the user, 2026-10-29: host-genome models
 come from NCBI at run time, "most reliable"; the rule stands for everything else, and every program is installed by ``funsuite setup``). The
@@ -48,7 +48,7 @@ NCBI_CACHE_DIR_VAR = "FUNSUITE_NCBI_CACHE_DIR"
 DATASETS_URL = "https://api.ncbi.nlm.nih.gov/datasets/v2"
 #: The page size of a Datasets report listing (the API's maximum).
 PAGE_SIZE = 1000
-#: What the genome package of an assembly holds for Step 0: the genome FASTA, the GFF3 and the proteins.
+#: What the genome package of an assembly holds for Gene Prediction: the genome FASTA, the GFF3 and the proteins.
 PACKAGE_ANNOTATION_TYPES: tuple[str, ...] = ("GENOME_FASTA", "GENOME_GFF", "PROT_FASTA")
 #: A page of a listing is followed at most this many times (a taxon of 10 pages is 10,000 assemblies: far past a host search).
 MAX_PAGES = 10

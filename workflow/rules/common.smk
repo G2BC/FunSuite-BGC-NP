@@ -313,7 +313,7 @@ def gate_container_images(use_apptainer):
     images = {}
     for tool in CONTAINERIZED_TOOLS:
         if tool == "starfish" and GENE_PREDICTION_STARFISH:
-            continue  # starfish runs in Step 0, not in BGC Mining's rule (T569)
+            continue  # starfish runs in Gene Prediction, not in BGC Mining's rule (T569)
         if tool in _active_bgc_mining_tools():
             image = get_container(tool)
             if image:
@@ -481,9 +481,9 @@ TIMEOUT_CONFIG_KEYS = (
 #: Keys that every rule's own section takes besides its tool's settings: `threads`, the optional
 #: override `rule_cpus` reads (T100), and `mem_mb` / `time_min`, the rule's `resources:`.
 RULE_CONFIG_KEYS = ("threads", "mem_mb", "time_min")
-#: Keys of the `gene_prediction:` section (Step 0, opt-in; T552): exactly what the gene_prediction rule, the parse-time checks and the
-#: onstart gate read. `enabled` puts Step 0 before BGC Mining (default false), `strategy` is the Step 0 strategy (default `combined`, T559) and `max_sequence_bp` the longest sequence
-#: the input guard accepts (unset: the command's own default, `TOOL_DEFAULTS["gene_prediction"]`), and `starfish` (T569, default false) asks Step 0 for starfish's six gene
+#: Keys of the `gene_prediction:` section (Gene Prediction, opt-in; T552): exactly what the gene_prediction rule, the parse-time checks and the
+#: onstart gate read. `enabled` puts Gene Prediction before BGC Mining (default false), `strategy` is the Gene Prediction strategy (default `combined`, T559) and `max_sequence_bp` the longest sequence
+#: the input guard accepts (unset: the command's own default, `TOOL_DEFAULTS["gene_prediction"]`), and `starfish` (T569, default false) asks Gene Prediction for starfish's six gene
 #: families and the captain calls on its genes, after which BGC Mining skips starfish and reads that result. T564 adds `offline`, `host_assembly_column`
 #: and `host_models_column` with the code that reads them; a key nothing reads is not listed here.
 GENE_PREDICTION_CONFIG_KEYS = (
@@ -1342,14 +1342,14 @@ _check_bgc_annotate()
 
 
 # ------------------------------------------------------------------------------
-# Step 0, Gene Prediction (T552, board decision 65): opt-in, before BGC Mining
+# Gene Prediction (T552, board decision 65): opt-in, before BGC Mining
 # ------------------------------------------------------------------------------
 # `gene_prediction.enabled: true` runs the rule `gene_prediction` (gene_prediction.smk) on every sample and gives BGC Mining its
 # annotated GenBank, `results/<sample>/gene_prediction/<sample>.gbk` (the directory is the mining tools' input, the file the consolidation's), as the input of every mining tool and as the assembly of the
 # consolidation (`get_mining_input`, `get_gene_prediction_dir`, `get_gene_prediction_sample_input`). The file is named, never found. With the key absent or false nothing
-# below changes a job, an input or a target: the default run plans exactly what it planned before Step 0 existed.
-#: The Step 0 strategies that can run: `StrategyFactory.list_gene_prediction_strategies()` (workflow/scripts/factory.py, sorted), which
-#: tests/test_workflow_config.py keeps equal to this tuple and to `funsuite_bgc_np.gene_prediction.STRATEGY_TOOLS`. `combined` is the decided default of Step 0
+# below changes a job, an input or a target: the default run plans exactly what it planned before Gene Prediction existed.
+#: The Gene Prediction strategies that can run: `StrategyFactory.list_gene_prediction_strategies()` (workflow/scripts/factory.py, sorted), which
+#: tests/test_workflow_config.py keeps equal to this tuple and to `funsuite_bgc_np.gene_prediction.STRATEGY_TOOLS`. `combined` is the decided default of Gene Prediction
 #: (the user's answer U9 of 2026-10-29: the five predictors, the protein evidence, TSEBRA and the rescue; built by T559) and `combined_evm` its twin with
 #: EVidenceModeler as the consensus; the single-predictor strategies exist for tests and comparison.
 GENE_PREDICTION_STRATEGIES = (
@@ -1361,15 +1361,15 @@ GENE_PREDICTION_STRATEGIES = (
     "tiberius",
     "vipsania",
 )
-#: The least memory (MB) Step 0 is given (T543): its predictors run one after the other, and Vipsania peaked at 13.9 GB in benchmark v1.
+#: The least memory (MB) Gene Prediction is given (T543): its predictors run one after the other, and Vipsania peaked at 13.9 GB in benchmark v1.
 GENE_PREDICTION_MIN_MEM_MB = 16000
-#: The value of `sample sheet` `format` that only Step 0 takes (T542 D5): a sequence with no gene models. BGC Mining without Step 0 keeps
+#: The value of `sample sheet` `format` that only Gene Prediction takes (T542 D5): a sequence with no gene models. BGC Mining without Gene Prediction keeps
 #: refusing a FASTA without its GFF3 (`fasta_gff`).
 GENE_PREDICTION_SEQUENCE_FORMAT = "fasta"
 
 
 def _gene_prediction_enabled():
-    """Whether `gene_prediction.enabled` asks for Step 0, as an opt-in switch is read everywhere (`_opt_in_enabled`: `true`, or the string
+    """Whether `gene_prediction.enabled` asks for Gene Prediction, as an opt-in switch is read everywhere (`_opt_in_enabled`: `true`, or the string
     `"1"`, `"true"`, `"yes"` or `"on"`, which `snakemake --config` hands over for a YAML true). A section that is not a mapping was
     refused by `_check_config_keys`."""
     section = config.get("gene_prediction") or {}
@@ -1380,9 +1380,9 @@ GENE_PREDICTION_ENABLED = _gene_prediction_enabled()
 
 
 def _gene_prediction_starfish():
-    """Whether Step 0 runs starfish: always, with Step 0 enabled (T628, board decision 72, D1: `gene_prediction.starfish` is implied by `gene_prediction.enabled`, as CoreFinder
-    always runs with Step 0). Starfish's six gene families and the captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample
-    (`get_primary_mining_dirs`, the targets and the gate of the Snakefile): the consolidation reads Step 0's run instead (`--from-gene-prediction`). `gene_prediction.starfish: false`
+    """Whether Gene Prediction runs starfish: always, with Gene Prediction enabled (T628, board decision 72, D1: `gene_prediction.starfish` is implied by `gene_prediction.enabled`, as CoreFinder
+    always runs with Gene Prediction). Starfish's six gene families and the captain calls run there, and BGC Mining's `starfish_mining` is not planned for any sample
+    (`get_primary_mining_dirs`, the targets and the gate of the Snakefile): the consolidation reads Gene Prediction's run instead (`--from-gene-prediction`). `gene_prediction.starfish: false`
     beside `enabled: true` is refused when the workflow is parsed (`_check_gene_prediction`).
     """
     return GENE_PREDICTION_ENABLED
@@ -1391,7 +1391,7 @@ def _gene_prediction_starfish():
 GENE_PREDICTION_STARFISH = _gene_prediction_starfish()
 
 #: The BGC Mining tools the config asks for, as the tokens `funsuite bgc-mining --tools` takes (T627): `tools.bgc_mining` without the
-#: consolidation's own entries (`consolidate`, `corefinder`, `mibig_blast`, `bigscape`) and, with `gene_prediction.enabled`, without starfish (Step 0
+#: consolidation's own entries (`consolidate`, `corefinder`, `mibig_blast`, `bigscape`) and, with `gene_prediction.enabled`, without starfish (Gene Prediction
 #: ran it, T569). `funsuite consolidate --asked-tools` records them, so the three entry points write the same `detectors_asked`.
 ASKED_MINING_TOOLS = [
     tool
@@ -1402,7 +1402,7 @@ ASKED_MINING_TOOLS = [
 
 
 def _check_gene_prediction():
-    """Step 0 (T552): `gene_prediction.strategy` is a known strategy; `max_sequence_bp` a positive whole number of bp; `mem_mb` at least
+    """Gene Prediction (T552): `gene_prediction.strategy` is a known strategy; `max_sequence_bp` a positive whole number of bp; `mem_mb` at least
     GENE_PREDICTION_MIN_MEM_MB. Anything else stops the workflow when it is parsed, naming the key, instead of a job that fails after BGC
     Mining's inputs were made. The section holds only GENE_PREDICTION_CONFIG_KEYS (`_check_config_keys`).
     """
@@ -1413,31 +1413,31 @@ def _check_gene_prediction():
     name = strategy.lower().strip() if isinstance(strategy, str) else None
     if name not in GENE_PREDICTION_STRATEGIES:
         raise WorkflowError(
-            f"Unknown Step 0 strategy {strategy!r} (config key 'gene_prediction.strategy'). Valid choices: "
+            f"Unknown Gene Prediction strategy {strategy!r} (config key 'gene_prediction.strategy'). Valid choices: "
             f"[{', '.join(GENE_PREDICTION_STRATEGIES)}] (config/README.md)."
         )
     if _opt_in_enabled(section.get("starfish")) and not GENE_PREDICTION_ENABLED:
         raise WorkflowError(
-            "'gene_prediction.starfish' is true but Step 0 is not enabled: starfish's gene families run inside Step 0. Set gene_prediction.enabled: true, or "
+            "'gene_prediction.starfish' is true but Gene Prediction is not enabled: starfish's gene families run inside Gene Prediction. Set gene_prediction.enabled: true, or "
             "leave starfish to BGC Mining (tools.bgc_mining: [starfish]) by dropping gene_prediction.starfish (config/README.md)."
         )
-    # starfish always runs with Step 0 (T628, board decision 72, D1): the Starship components of every Step 0 sequence come from it, and BGC Mining then skips starfish
+    # starfish always runs with Gene Prediction (T628, board decision 72, D1): the Starship components of every Gene Prediction sequence come from it, and BGC Mining then skips starfish
     if (
         GENE_PREDICTION_ENABLED
         and section.get("starfish") is not None
         and not _opt_in_enabled(section.get("starfish"))
     ):
         raise WorkflowError(
-            "'gene_prediction.starfish' is false but Step 0 is enabled: starfish's six gene families always run with Step 0 (they give the Starship components of the sequence, and "
+            "'gene_prediction.starfish' is false but Gene Prediction is enabled: starfish's six gene families always run with Gene Prediction (they give the Starship components of the sequence, and "
             "BGC Mining then skips starfish and reads that run). Drop gene_prediction.starfish (it is implied by gene_prediction.enabled), or disable gene_prediction (config/README.md)."
         )
-    # CoreFinder always runs with Step 0 (T614, decided 2026-10-31): the consolidation reads each whole sequence with it, so BGC Annotate annotates
+    # CoreFinder always runs with Gene Prediction (T614, decided 2026-10-31): the consolidation reads each whole sequence with it, so BGC Annotate annotates
     # every protein with CoreFinder's label; it needs no antiSMASH region files (that is the `corefinder_annotation` rule's input, a different run)
     if GENE_PREDICTION_ENABLED and _opt_in_enabled(
         (config.get("consolidation") or {}).get("skip_corefinder")
     ):
         raise WorkflowError(
-            "'consolidation.skip_corefinder' is true but Step 0 is enabled: CoreFinder always runs with Step 0 (it labels every protein Step 0 kept, which "
+            "'consolidation.skip_corefinder' is true but Gene Prediction is enabled: CoreFinder always runs with Gene Prediction (it labels every protein Gene Prediction kept, which "
             "BGC Annotate then annotates; a sequence with more than 127 CDS is skipped with the reason recorded). Drop consolidation.skip_corefinder, "
             "or disable gene_prediction (config/README.md)."
         )
@@ -1455,7 +1455,7 @@ def _check_gene_prediction():
         or memory < GENE_PREDICTION_MIN_MEM_MB
     ):
         raise WorkflowError(
-            f"'gene_prediction.mem_mb' must be a number of MB, {GENE_PREDICTION_MIN_MEM_MB} or more: Step 0 runs its predictors one after "
+            f"'gene_prediction.mem_mb' must be a number of MB, {GENE_PREDICTION_MIN_MEM_MB} or more: Gene Prediction runs its predictors one after "
             f"the other and needs 16 GB or more (Vipsania peaked at 13.9 GB in benchmark v1); got {memory!r} (config/README.md)."
         )
 
@@ -1465,7 +1465,7 @@ _check_gene_prediction()
 
 def _check_gene_prediction_sample_formats():
     """A sample-sheet row with `format: fasta` (a sequence with no gene models) is refused unless `gene_prediction.enabled` is true (T542 D5):
-    only Step 0 takes it, and BGC Mining without Step 0 keeps refusing a FASTA without its GFF3 (`format: fasta_gff`). The sheet is read at the top
+    only Gene Prediction takes it, and BGC Mining without Gene Prediction keeps refusing a FASTA without its GFF3 (`format: fasta_gff`). The sheet is read at the top
     of this file (`SAMPLES_DF`; None without a sheet); the harnesses that execute only the part below it have none, and this check has nothing to
     read there."""
     samples = globals().get("SAMPLES_DF")
@@ -1480,7 +1480,7 @@ def _check_gene_prediction_sample_formats():
     if rows:
         raise WorkflowError(
             f"Sample sheet {globals().get('samples_file')}: sample(s) {', '.join(rows)} have format {GENE_PREDICTION_SEQUENCE_FORMAT!r}, a "
-            "sequence with no gene models, which only Step 0 (Gene Prediction) takes. Set gene_prediction.enabled: true in the config, or "
+            "sequence with no gene models, which only Gene Prediction takes. Set gene_prediction.enabled: true in the config, or "
             "give BGC Mining a GenBank file or a FASTA with its GFF3 (format genbank or fasta_gff) (config/README.md)."
         )
 
@@ -1489,9 +1489,9 @@ _check_gene_prediction_sample_formats()
 
 
 def get_mining_input(wildcards):
-    """What every BGC Mining tool reads for a sample: Step 0's directory, `results/<sample>/gene_prediction`, when `gene_prediction.enabled` is
+    """What every BGC Mining tool reads for a sample: Gene Prediction's directory, `results/<sample>/gene_prediction`, when `gene_prediction.enabled` is
     true (the rule `gene_prediction` makes it, so the mining jobs wait for it), else the sample's own input (`get_genome_input`). The mining
-    tools take a genome folder: this one holds Step 0's annotated GenBank `<sample>.gbk` and no other sequence file, and the consolidation
+    tools take a genome folder: this one holds Gene Prediction's annotated GenBank `<sample>.gbk` and no other sequence file, and the consolidation
     is given the GenBank itself by name (`--from-gene-prediction`), never found (T552).
     """
     if GENE_PREDICTION_ENABLED:
@@ -1500,8 +1500,8 @@ def get_mining_input(wildcards):
 
 
 def get_gene_prediction_dir(wildcards):
-    """Step 0's directory of a sample when Step 0 is enabled, else nothing: the `gene_prediction` input of the `bgc_consolidation` rule, whose
-    script then passes `--from-gene-prediction`. An empty list adds no input, so a job of a run without Step 0 is what it was.
+    """Gene Prediction's directory of a sample when Gene Prediction is enabled, else nothing: the `gene_prediction` input of the `bgc_consolidation` rule, whose
+    script then passes `--from-gene-prediction`. An empty list adds no input, so a job of a run without Gene Prediction is what it was.
     """
     if GENE_PREDICTION_ENABLED:
         return [L(f"results/{wildcards.sample}/gene_prediction")]
@@ -1509,8 +1509,8 @@ def get_gene_prediction_dir(wildcards):
 
 
 def get_gene_prediction_sample_input(wildcards):
-    """The sample's own input (what Step 0 read) when Step 0 is enabled, else nothing: the `sample_input` input of the `bgc_consolidation`
-    rule, whose script passes it as `--sample-input` so that the consolidation compares it with the input Step 0's report recorded.
+    """The sample's own input (what Gene Prediction read) when Gene Prediction is enabled, else nothing: the `sample_input` input of the `bgc_consolidation`
+    rule, whose script passes it as `--sample-input` so that the consolidation compares it with the input Gene Prediction's report recorded.
     """
     if GENE_PREDICTION_ENABLED:
         return [get_genome_input(wildcards)]
@@ -1573,7 +1573,7 @@ def get_primary_mining_dirs(wildcards):
     deps = [
         L(f"results/{wildcards.sample}/{t}")
         for t in BGC_MINING_MINING_TOOLS
-        # starfish ran in Step 0 (always with gene_prediction.enabled since T628, T569): BGC Mining skips it and the consolidation reads Step 0's run
+        # starfish ran in Gene Prediction (always with gene_prediction.enabled since T628, T569): BGC Mining skips it and the consolidation reads Gene Prediction's run
         if t in tools and not (t == "starfish" and GENE_PREDICTION_STARFISH)
     ]
     if not deps:
@@ -1591,7 +1591,7 @@ def get_sample_mining_dirs(wildcards):
     deps.extend(
         L(f"results/{wildcards.sample}/{t}")
         for t in BGC_MINING_ANNOTATION_TOOLS
-        # With Step 0 (gene_prediction.enabled) BiG-SCAPE is never run (T616, decided 2026-10-31): the consolidation records it as skipped
+        # With Gene Prediction (gene_prediction.enabled) BiG-SCAPE is never run (T616, decided 2026-10-31): the consolidation records it as skipped
         # (`--from-gene-prediction`), so no `bigscape_clustering` job is planned, whatever tools.bgc_mining lists (as for starfish, T569)
         if t in tools and not (t == "bigscape" and GENE_PREDICTION_ENABLED)
     )

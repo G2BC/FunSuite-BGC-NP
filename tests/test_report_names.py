@@ -91,7 +91,7 @@ class TestTheResultsTreeIsNamedByFunction:
         # BGC Mining's report keeps its name (§3.6): the consolidation output.
         assert step_reports.BGC_MINING_REPORT == Path("consolidated") / "fungi_bgc_consolidated.json"
         assert step_reports.BGC_MINING_WITH_STRUCTURES_REPORT == Path(CHEMICAL_STRUCTURE) / "fungi_bgc_consolidated_with_structures.json"
-        # opt-in Step 0 (T547): its directory and report are named after the step too
+        # opt-in Gene Prediction (T547): its directory and report are named after the step too
         assert step_reports.GENE_PREDICTION_REPORT == Path(GENE_PREDICTION) / f"{GENE_PREDICTION}.json"
         assert step_reports.REPORT_DIRECTORIES == {"consolidated", GENE_PREDICTION, *(s for s in ANALYSIS_STEP_IDS if s != BGC_MINING)}
 
@@ -177,7 +177,7 @@ class TestTheReportFieldsAreNamedByFunction:
             mining_tools=["antismash"], cpus=1, skip_corefinder=True, skip_bigscape=True, skip_mibig_blast=True,
             starfish_sketch_merge_bp=1, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
         )
-        # BGC Annotate's too since its web runner (T266); and Step 0's, which says `{"requested": false}` when the launcher's box was not ticked (T553)
+        # BGC Annotate's too since its web runner (T266); and Gene Prediction's, which says `{"requested": false}` when the launcher's box was not ticked (T553)
         assert set(record) == {"source", "basis", "cpus", *ANALYSIS_STEP_IDS, GENE_PREDICTION}
         assert record[GENE_PREDICTION] == {"requested": False}
         assert "routing" in record[CHEMICAL_STRUCTURE] and "paras" in record[CHEMICAL_STRUCTURE]

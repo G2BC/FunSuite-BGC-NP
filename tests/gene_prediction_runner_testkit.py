@@ -1,4 +1,4 @@
-"""Stand-ins for the Step 0 predictor runners' unit tests (T549, T550): the one process they replace is the predictor's own.
+"""Stand-ins for the Gene Prediction predictor runners' unit tests (T549, T550): the one process they replace is the predictor's own.
 
 **The tools' outputs here are written by hand, in the formats the real tools write** (read from real runs of geneML 1.3.2 and Tiberius v2.0.9 on
 2026-10-29): a fake ``geneml`` or ``tiberius`` command in a fake helper environment writes the files a test prepared, so the unit tier exercises
@@ -24,7 +24,7 @@ from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
 
 def policy_at_least(*version: int) -> bool:
-    """The Step 0 policy version is moved by every card that changes a number or a rule: a test reads it as 'at least' (T551's pattern), never as an exact pin."""
+    """The Gene Prediction policy version is moved by every card that changes a number or a rule: a test reads it as 'at least' (T551's pattern), never as an exact pin."""
     return tuple(int(part) for part in TOOL_DEFAULTS["gene_prediction"]["policy_version"].split(".")) >= version
 
 

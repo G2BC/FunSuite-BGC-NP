@@ -12,12 +12,21 @@ The scan reads ``src/``, ``workflow/`` and ``tests/`` for ``Step N`` / ``Steps N
 and the retired commands in those and in ``config/``, ``README.md``, ``CLAUDE.md`` and ``AGENTS.md``. Left out on purpose:
 
 * ``Step N/5`` (the stage-order heading the reporter prints, built by ``pipeline_steps.step_position``);
-* ``Step 0``: opt-in Gene Prediction keeps its number in the user's own words (board decision 65) and was never renumbered;
+* ``Step 0``: scanned by its own test below (T752, board decision 84), not by this pattern; see the paragraph at the end;
 * a lower-case "step N" (the step of an upstream program or of a task card, never one of the five);
 * ``workflow/envs/*.yaml`` and ``*.post-deploy.sh`` (a comment-only edit renames the environment Snakemake builds and
   forces every host to rerun ``funsuite setup``: they change with the next real spec change of each env, T450);
 * ``tests/fixtures/`` (real tool outputs and recorded files, never edited);
 * the entries of :data:`ALLOWED`, each with the reason it stays.
+
+**"Step 0" (T752, board decision 84).** Opt-in Gene Prediction is named by its function in prose like the five (T300), so a sentence
+that says "Step 0" for it (a comment, a docstring, a log line, an error message, a report sentence, the README, CLAUDE.md, the docs,
+the web's source) fails :func:`test_no_prose_names_gene_prediction_by_its_number`. Kept on purpose, each in :data:`ZERO_ALLOWED`,
+:data:`ZERO_VERBATIM` or the quoted-label rule: the number where the steps show theirs (``pipeline_steps.py``, the ``Step 0/5``
+heading, the web's badge ``"Step 0"``, a guide's title and a table that numbers every step); identifiers (``step0``, ``from_step_0``,
+``BIGSCAPE_STEP_0_REASON``: they are not prose and a rename would move pytest ids and contracts); the user's verbatim words; the
+resource files whose bytes are hashed into a version (``reconciliation_version``, the Pfam lists, the calibration panel); history
+(``docs/remediation/``, ``docs/pipeline_five_steps.md``, ``CHANGELOG.md``); ``workflow/envs/*`` (T450) and recorded tool outputs.
 """
 
 from __future__ import annotations
@@ -39,6 +48,17 @@ SKIPPED_PREFIXES = (
     "workflow/envs/",  # T450: a comment-only edit renames the env Snakemake builds
     "tests/fixtures/",  # recorded tool outputs
     "tests/test_step_words.py",  # this file spells the patterns
+)
+
+#: The trees scanned for "Step 0" in prose (T752): the three above and everything else a person reads.
+ZERO_ROOTS = (*NUMBER_ROOTS, "config", "README.md", "CLAUDE.md", "AGENTS.md", "NOTICE", "docs", "scripts", ".github", ".tests", "web/src")
+ZERO_SUFFIXES = TEXT_SUFFIXES | {".ts", ".tsx", ".mjs", ".json", ".sh", ".def", ".css"}
+ZERO_SKIPPED_PREFIXES = (
+    "workflow/envs/",  # T450: a comment-only edit renames the env Snakemake builds
+    "tests/test_step_words.py",  # this file spells the patterns
+    "docs/remediation/",  # the task board: history
+    "docs/pipeline_five_steps.md",  # the renaming record
+    "CHANGELOG.md",  # history
 )
 
 #: ``Step 3`` / ``Steps 2-4`` / ``STEP 2`` (capital S): an old step number. ``Step 3/5`` is the stage-order heading.
@@ -63,6 +83,50 @@ ALLOWED: dict[str, list[tuple[str | None, str]]] = {
     ],
     "src/funsuite_bgc_np/icsbgc.py": [
         ("``ReproducipleScripts.md`` Step 3", "the third step of the upstream Fungal_ICSBGCs reproduction guide, not one of ours")
+    ],
+}
+
+
+#: "Step 0" (or "step 0", "Steps 0", "STEP 0") not followed by ``/5`` (the stage-order heading).
+STEP_ZERO = re.compile(r"\b(?:[Ss]teps?|STEPS?) 0\b(?!/)")
+
+#: A quoted label that IS the number display: the web's badge ``"Step 0"``, written in double or single quotes or backticks (not ``'Step 0's``).
+QUOTED_LABEL = re.compile(r"""(?<=")Step 0(?=")|(?<=')Step 0(?='(?!s\b))|(?<=`)Step 0(?=`)""")
+
+#: Fragments that are the user's own words (quoted verbatim, any capitalisation) or another program's / card's numbering, which "Step 0" may stay in.
+ZERO_VERBATIM: tuple[tuple[str, str], ...] = (
+    (r"when execute step 0, always skip big-scape", "the user's instruction of 2026-10-31 (T616), quoted verbatim"),
+    (r"if execute step 0, all predicted proteins must be annotated in step 2, including corefinder", "the user's request of 2026-10-31 (T614), quoted verbatim"),
+    (r"for starships that run step 0, even if no BGC can be predicted for the starship", "the user's rule of 2026-10-30 (T589), quoted verbatim"),
+    (r"step 1 run starfish for this task and step 0 should do the same", "the user's decision of 2026-10-29 (T568), quoted verbatim"),
+    (r"use the latest version always, step 0 and 1", "the user's decision on the starfish toolkit (T569), quoted verbatim"),
+    (r"always, step 0 and 1", "the same quotation, wrapped across two lines"),
+)
+
+#: ``{path: [(text that must be on the line, reason)]}``: the legitimate uses of "Step 0" in prose (``None``: every line of the file).
+ZERO_ALLOWED: dict[str, list[tuple[str | None, str]]] = {
+    "src/funsuite_bgc_np/pipeline_steps.py": [(None, "the registry: the one place a step's number lives")],
+    "tests/test_pipeline_steps.py": [(None, "asserts the registry's numbers, badges and headings")],
+    "README.md": [
+        ("run through steps 0\u20133 (settings, annotation, sequence, promoters)", "the steps of the upstream cassis.pl program, not of ours"),
+        ("| **Step 0 \u2014 Gene Prediction** (opt-in; being built", "the table that numbers every step: the other rows read Step 1 to Step 5"),
+        ("gene_prediction.md           # Step 0 \u2014 Gene Prediction (opt-in; specification)", "the guide's title, as the file tree shows it"),
+    ],
+    "docs/gene_prediction.md": [("# Step 0 \u2014 Gene Prediction: specification", "a guide's title is the only place it states its number (T254)")],
+    "scripts/starbase_batch/README.md": [("| Step 0 \u00b7 Gene Prediction | Predicts the genes", "the table that numbers every step: the other rows read Step 1 to Step 5")],
+    "web/src/tests/genePredictionPage.test.mjs": [("'Step 0: Gene Prediction',", "the heading the page renders: the web's step label is its badge and its title")],
+    "web/src/tests/frontendGuidelines.test.mjs": [("'Not run with Step 0: BGC Mining always skips BiG-SCAPE'", "a planted mutant: the guard must catch a step number typed in the launcher's note")],
+    "src/funsuite_bgc_np/consolidation/models.py": [("For Starships that run Step 0, even if no BGC", "the user's rule of 2026-10-30 (T589), quoted")],
+    "src/funsuite_bgc_np/cassis.py": [("(steps 0-3,", "the steps of the upstream cassis.pl program, not of ours")],
+    "tests/test_cassis.py": [("steps 0-3", "the steps of the upstream cassis.pl program, not of ours")],
+    "tests/test_annotation_antismash_harvest.py": [("(card step 0-2)", "the steps of one task card, not one of the five")],
+    "src/funsuite_bgc_np/resources/annotation_policies.yaml": [(None, "its sha256 is part of reconciliation_version: a prose edit moves every annotation's version (change it with the next real policies version)")],
+    "src/funsuite_bgc_np/resources/annotation_class_map.yaml": [(None, "its sha256 is part of reconciliation_version (change it with the next real class-map version)")],
+    "src/funsuite_bgc_np/resources/naming/starship_component_names.yaml": [(None, "its sha256 is part of reconciliation_version (and it quotes the user)")],
+    "src/funsuite_bgc_np/resources/resistance/calibration_panel.yaml": [(None, "its sha256 (panel_sha256) is recorded in the calibration records")],
+    "src/funsuite_bgc_np/resources/gene_prediction/build_pfam_lists.py": [
+        ("Step 0's Pfam domain scan class `mobile_element_like`", "the HEADER it writes is the committed list's first line, whose sha256 the Gene Prediction report records"),
+        ("a new Step 0 policy version", "the same HEADER"),
     ],
 }
 
@@ -99,6 +163,48 @@ def number_findings(files: list[Path]) -> list[str]:
     return found
 
 
+def _zero_files() -> list[Path]:
+    found: list[Path] = []
+    for root in ZERO_ROOTS:
+        base = REPO_ROOT / root
+        paths = [base] if base.is_file() else sorted(p for p in base.rglob("*") if p.is_file())
+        for path in paths:
+            rel = path.relative_to(REPO_ROOT).as_posix()
+            if "__pycache__" in path.parts or "node_modules" in path.parts or rel.startswith(ZERO_SKIPPED_PREFIXES):
+                continue
+            if rel.startswith("tests/fixtures/") and path.suffix not in {".md", ".py"}:
+                continue  # recorded tool outputs and synthetic inputs are never edited
+            if path.suffix in ZERO_SUFFIXES or path.name in TEXT_NAMES:
+                found.append(path)
+    return found
+
+
+def _without_kept_fragments(line: str) -> str:
+    """The line with the quoted number labels and the verbatim fragments cut out: what is left is prose."""
+    line = QUOTED_LABEL.sub("", line)
+    for pattern, _reason in ZERO_VERBATIM:
+        line = re.sub(pattern, "", line, flags=re.IGNORECASE)
+    return line
+
+
+def step_zero_findings(files: list[Path]) -> list[str]:
+    """``path:line: text`` for every line that names Gene Prediction by its number and is not kept (:data:`ZERO_ALLOWED`)."""
+    found: list[str] = []
+    for path in files:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if "tep 0" not in text and "TEP 0" not in text:
+            continue
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        for number, line in enumerate(text.splitlines(), start=1):
+            if STEP_ZERO.search(_without_kept_fragments(line)) and not _zero_allowed(rel, line):
+                found.append(f"{rel}:{number}: {line.strip()[:140]}")
+    return found
+
+
+def _zero_allowed(rel: str, line: str) -> bool:
+    return any(text is None or text in line for text, _reason in ZERO_ALLOWED.get(rel, []))
+
+
 def command_findings(files: list[Path]) -> list[str]:
     """``path:line: text`` for every line that tells a reader to run a command T251 removed."""
     found: list[str] = []
@@ -120,6 +226,12 @@ def test_no_sentence_tells_a_reader_to_run_a_retired_command() -> None:
     """Done when (T300): ``funsuite mine``, ``structure``, ``classify``, ``bioactivity``, ``step1``-``step4``, ``predict*``
     and ``annotate`` appear nowhere a user reads (T251 turned them into argparse ``invalid choice``s)."""
     assert command_findings(_files(COMMAND_ROOTS)) == []
+
+
+def test_no_prose_names_gene_prediction_by_its_number() -> None:
+    """Done when (T752, board decision 84): no comment, docstring, log line, error message, report sentence, README, CLAUDE.md, doc or
+    web source says "Step 0" for Gene Prediction: the step's function names it ("a Gene Prediction input", "Gene Prediction's output")."""
+    assert step_zero_findings(_zero_files()) == []
 
 
 # ---------------------------------------------------------------------------------------------------- the scan itself
@@ -202,3 +314,75 @@ def test_every_allowed_entry_still_matches_a_line() -> None:
         text = (REPO_ROOT / rel).read_text(encoding="utf-8")
         for needle, reason in entries:
             assert needle is None and STEP_NUMBER.search(text) or (needle is not None and needle in text), (rel, reason)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "# a Step 0 input is one sequence",
+        'log.info("Saved Step 0 report to %s", path)',
+        "BGC Mining reads Step 0's GenBank",
+        "so the Step 0 guard accepts it",
+        "opt-in step 0 runs first",
+        "the reports of Steps 0, 4 and 5",
+        "STEP 0 RUNNER",
+        "'Step 0's report is missing'",
+    ],
+)
+def test_the_step_zero_scan_sees_gene_prediction_named_by_its_number(line: str) -> None:
+    assert STEP_ZERO.search(_without_kept_fragments(line)), line
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Step 0/5 \u2014 Gene Prediction",
+        '"badge": "Step 0",',
+        "['gene-prediction', 'Step 0', true]",
+        'assert step_badge(GENE_PREDICTION) == "Step 0"',
+        "the badge `Step 0` of the tab",
+        'the user\'s instruction: "when execute step 0, always skip big-scape"',
+        'the user\'s rule: "For Starships that run step 0, even if no BGC can be predicted for the starship, the downstream analysis"',
+        "the BGC Mining ones (Step 1 is not this scan's)",
+        "opt-in Gene Prediction runs first",
+        "from_step_0 and BIGSCAPE_STEP_0_REASON are identifiers",
+        "class Step0: a test helper",
+    ],
+)
+def test_the_step_zero_scan_leaves_the_number_display_the_quotes_and_identifiers(line: str) -> None:
+    assert not STEP_ZERO.search(_without_kept_fragments(line)), line
+
+
+def test_a_planted_step_zero_in_a_scanned_file_is_found_and_the_kept_ones_are_not(tmp_path: Path, monkeypatch) -> None:
+    """The mutant: the scan reports a planted "Step 0" in a module, a doc and the web's source, and lets the registry and the table row through."""
+    monkeypatch.setitem(globals(), "REPO_ROOT", tmp_path)
+    module = tmp_path / "src" / "funsuite_bgc_np" / "toy.py"
+    module.parent.mkdir(parents=True)
+    module.write_text('"""Toy."""\nlog.info("Saved Step 0 report to %s", path)\nlog.info("Step 0/5 complete")\n', encoding="utf-8")
+    registry = tmp_path / "src" / "funsuite_bgc_np" / "pipeline_steps.py"
+    registry.write_text("#: opt-in Step 0, then the five analysis steps\n", encoding="utf-8")
+    doc = tmp_path / "docs" / "toy.md"
+    doc.parent.mkdir()
+    doc.write_text("A Step 0 input is one sequence.\n", encoding="utf-8")
+    readme = tmp_path / "README.md"
+    readme.write_text("| **Step 0 \u2014 Gene Prediction** (opt-in; being built: T546) | Predict\n| **Step 1 \u2014 BGC Mining** |\n", encoding="utf-8")
+    web = tmp_path / "web" / "src" / "utils" / "toy.ts"
+    web.parent.mkdir(parents=True)
+    web.write_text("// opt-in Step 0's tab is drawn only for a dataset that records it\nconst badge = 'Step 0';\n", encoding="utf-8")
+    files = [module, registry, doc, readme, web]
+    assert step_zero_findings(files) == [
+        'src/funsuite_bgc_np/toy.py:2: log.info("Saved Step 0 report to %s", path)',
+        "docs/toy.md:1: A Step 0 input is one sequence.",
+        "web/src/utils/toy.ts:1: // opt-in Step 0's tab is drawn only for a dataset that records it",
+    ]
+
+
+def test_every_zero_allowed_entry_and_verbatim_fragment_still_matches_a_line() -> None:
+    """An allow-list entry whose text is gone is a stale entry: drop it (the list shrinks, never rots)."""
+    for rel, entries in ZERO_ALLOWED.items():
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        for needle, reason in entries:
+            assert (needle is None and STEP_ZERO.search(text)) or (needle is not None and needle in text), (rel, reason)
+    texts = [path.read_text(encoding="utf-8", errors="replace").lower() for path in _zero_files() if "step" in path.read_text(encoding="utf-8", errors="replace").lower()]
+    for pattern, reason in ZERO_VERBATIM:
+        assert any(re.search(pattern, text, re.IGNORECASE) for text in texts), (pattern, reason)

@@ -1,8 +1,8 @@
-"""The files Step 0 writes for the genes it kept (T551, ``docs/gene_prediction.md`` §6): the annotated GenBank, the GFF3, the proteins and the
+"""The files Gene Prediction writes for the genes it kept (T551, ``docs/gene_prediction.md`` §6): the annotated GenBank, the GFF3, the proteins and the
 gate's rejections. BGC Mining reads the GenBank (or the input FASTA and this GFF3); both routes give the same genes (the identity round trip,
 ``tests/test_gene_prediction_identity_roundtrip.py``).
 
-Decision 34: the identity of a gene is its locus tag, its coordinates, its gene model and its translation, and Step 0 writes nothing else of it.
+Decision 34: the identity of a gene is its locus tag, its coordinates, its gene model and its translation, and Gene Prediction writes nothing else of it.
 No ``/note``, ``/product``, ``/gene``, ``/function``, ``/EC_number``, ``/db_xref`` or ``Name``: functional annotation is BGC Annotate's.
 ``/inference`` (and the GFF3 ``inference`` attribute of the ``CDS``) names the predictor, as INSDC asks for a prediction; the identity cut
 of the input readers drops it, as designed. A kept model is never ``/pseudo``, and every ``/translation`` is the protein
@@ -45,7 +45,7 @@ from .gate import GateModel, implied_phases
 from .host_models import HOST_TOOL
 from .input_guard import GuardResult
 
-#: GFF3 column 2 of every line Step 0 writes.
+#: GFF3 column 2 of every line Gene Prediction writes.
 GFF3_SOURCE = "FunSuite-GenePrediction"
 #: The INSDC ``/inference`` type of a model a predictor proposed from the sequence alone.
 INFERENCE_AB_INITIO = "ab initio prediction"

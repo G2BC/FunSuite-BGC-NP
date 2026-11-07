@@ -1,8 +1,8 @@
-"""An f-BGM call that nothing supports is evidence, not a BGC, on a Gene Prediction (Step 0) Starship (T641).
+"""An f-BGM call that nothing supports is evidence, not a BGC, on a Gene Prediction Starship (T641).
 
-The user's decision of 2026-11-01, "Rule now, calibrate later": for an input that came from Step 0, an f-BGM call that no other BGC Mining detector supports and that
+The user's decision of 2026-11-01, "Rule now, calibrate later": for an input that came from Gene Prediction, an f-BGM call that no other BGC Mining detector supports and that
 holds no putative core enzyme is kept as evidence in ``metadata.fbgm_evidence_only`` and is not made a BGC; f-BGM itself and every genome input are unchanged
-(``consolidation/fbgm_evidence.py``). The real consolidation runs on the Step 0 trees the step's own writer makes (a synthetic sequence of two genes, no predictor) and
+(``consolidation/fbgm_evidence.py``). The real consolidation runs on the Gene Prediction trees the step's own writer makes (a synthetic sequence of two genes, no predictor) and
 on an f-BGM ``putative_BGC.csv`` read by the real parser; another detector's call is added to the raw predictions in the one place a test may (``extract_predictions``).
 The cases of SSB000352.1 and SSB000034.1 of the review no longer exist as trees: the lone ankyrin-peptide call and the "no f-BGM call" case are these synthetic ones.
 """

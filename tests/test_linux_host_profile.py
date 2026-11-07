@@ -34,7 +34,7 @@ REQUIRED = {
     "TORCH_HOME": "the ESM-2 weights (about 10 GB)",
     "HF_HOME": "CoreFinder's Hugging Face cache",
     "NXF_HOME": "Nextflow's framework and plugin cache",
-    "FUNSUITE_NCBI_CACHE_DIR": "Step 0's NCBI retrieval cache",
+    "FUNSUITE_NCBI_CACHE_DIR": "Gene Prediction's NCBI retrieval cache",
 }
 
 

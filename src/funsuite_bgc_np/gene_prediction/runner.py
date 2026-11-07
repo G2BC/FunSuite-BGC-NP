@@ -1,4 +1,4 @@
-"""The shape of a Step 0 predictor runner: what geneML (T549) and Tiberius (T550) share (``docs/gene_prediction.md`` §4.2).
+"""The shape of a Gene Prediction predictor runner: what geneML (T549) and Tiberius (T550) share (``docs/gene_prediction.md`` §4.2).
 
 A predictor runs **as its own process** in its helper environment (never imported: geneML is GPL-3.0), on the guard's single
 uppercased sequence, under the step's time limit, and leaves this layout in the step's output directory::

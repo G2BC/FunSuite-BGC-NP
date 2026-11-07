@@ -1,4 +1,4 @@
-# Recorded NCBI responses for Step 0's host-genome models (T564)
+# Recorded NCBI responses for Gene Prediction's host-genome models (T564)
 
 Genuine answers, not a hand-written approximation: the files NCBI's services returned when `funsuite host-models` looked up the host of the Starbase
 exports **SSB000003.1** (*Penicilliopsis zonata* CBS 506.65, host `GCF_001890105.1`), **SSB000004.1** (*P. roqueforti* CBS 147310, `GCA_023141305.1`)

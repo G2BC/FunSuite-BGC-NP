@@ -1,7 +1,7 @@
-"""What the final output says about each gene beyond BGC Annotate's summary: CoreFinder's label, its status and scope (T636), and the gene coverage check of a Step 0 run (T638).
+"""What the final output says about each gene beyond BGC Annotate's summary: CoreFinder's label, its status and scope (T636), and the gene coverage check of a Gene Prediction run (T638).
 
 Read from the merged report and never inferred: CoreFinder's per-gene label is ``GeneFeature.annotations["corefinder_function"]`` (``biosynthetic``, ``biosynthetic-additional``,
-``other``, ``regulatory``, ``transport``: BGC-Finder's own words, written by ``etl.apply_corefinder_labels`` on the genes of the BGCs and, with Step 0, on the genes no BGC lists), and
+``other``, ``regulatory``, ``transport``: BGC-Finder's own words, written by ``etl.apply_corefinder_labels`` on the genes of the BGCs and, with Gene Prediction, on the genes no BGC lists), and
 what became of a gene it did not label is ``metadata.corefinder`` (``scope``, ``sequences[]``, ``status``). ``final_output`` imports this module; nothing here writes a file.
 """
 
@@ -20,7 +20,7 @@ COREFINDER_LABEL_KEY = "corefinder_function"
 #: The GenBank qualifier and GFF3 attribute of the label, beside the ``fs_*`` values of BGC Annotate (``GENE_ANNOTATION_EXPORT_FIELDS``).
 COREFINDER_QUALIFIER = "fs_corefinder_label"
 #: ``corefinder_scope`` of the label of a gene is the scope the report records for CoreFinder's run (``metadata.corefinder.scope``), printed as written: ``sequence`` (the whole Gene Prediction
-#: (Step 0) sequence, T614); a run that records none is the per-BGC run (a genome input, or a report written before T614): ``bgc``. A gene a window of a longer sequence labelled
+#: sequence, T614); a run that records none is the per-BGC run (a genome input, or a report written before T614): ``bgc``. A gene a window of a longer sequence labelled
 #: (T637: ``annotations.corefinder_window``, the window's index) is ``window`` (``COREFINDER_WINDOW_SCOPE``), whatever the run's scope.
 SCOPE_BGC = "bgc"
 STATUS_LABELLED = "labelled"
@@ -28,7 +28,7 @@ STATUS_LABELLED = "labelled"
 
 def _why_not_labelled(corefinder: dict[str, Any], sequence: dict[str, Any] | None, step0: bool) -> str:
     """``<state>: <reason>`` for a gene CoreFinder gave no label, from what the report records (never a guess). A genome input whose report records no CoreFinder run says nothing (CoreFinder is
-    opt-in there); a Step 0 input always runs it, so the same absence is ``not_run``."""
+    opt-in there); a Gene Prediction input always runs it, so the same absence is ``not_run``."""
     if not corefinder:
         return "not_run: the report records no CoreFinder run" if step0 else ""
     if corefinder.get("status") == "failed":
@@ -70,10 +70,10 @@ def readme_lines(data: dict[str, Any]) -> list[str]:
     """The lines of ``README.txt`` about the genes: which genes the final output lists, what the CoreFinder columns and the ``fs_corefinder_label`` qualifier are, and, for a report that
     records no genes outside the BGCs, that it exports the genes of the BGCs alone (T636)."""
     lines = [
-        "genes: one row per gene of a BGC (a gene two BGCs list has a row in each) and, for a Step 0 sequence, one row per gene no BGC lists (bgc_id empty, in_bgc no). "
+        "genes: one row per gene of a BGC (a gene two BGCs list has a row in each) and, for a Gene Prediction sequence, one row per gene no BGC lists (bgc_id empty, in_bgc no). "
         "corefinder_label is BGC-Finder's label of the gene (biosynthetic, biosynthetic-additional, other, regulatory or transport), empty when CoreFinder gave the gene none; "
-        "corefinder_status is 'labelled' or '<state>: <reason>' (not_run, failed, skipped, not_labelled); corefinder_scope is what CoreFinder's input was: 'sequence' (the whole Step 0 sequence), "
-        "'window' (one of the non-overlapping windows of a Step 0 sequence of more than 127 CDS) or 'bgc' (one input per BGC), empty without a label.",
+        "corefinder_status is 'labelled' or '<state>: <reason>' (not_run, failed, skipped, not_labelled); corefinder_scope is what CoreFinder's input was: 'sequence' (the whole Gene Prediction sequence), "
+        "'window' (one of the non-overlapping windows of a Gene Prediction sequence of more than 127 CDS) or 'bgc' (one input per BGC), empty without a label.",
         f"GenBank and GFF3: every annotated gene, in a BGC or not, carries BGC Annotate's fs_* qualifiers and attributes (fs_role, fs_class, fs_level, fs_integrity, fs_method ...), its product and, "
         f"when CoreFinder labelled it, {COREFINDER_QUALIFIER}; bgc=<ids> only on a gene of a BGC.",
     ]
@@ -81,14 +81,14 @@ def readme_lines(data: dict[str, Any]) -> list[str]:
         from_step0 = (data.get("metadata") or {}).get("input_from_step") == "gene_prediction"
         lines.append(
             "This report records no genes outside the BGCs"
-            + (" (a Step 0 report written before T614)" if from_step0 else " (the input is a genome: BGC Annotate annotates the genes of the BGCs)")
+            + (" (a Gene Prediction report written before T614)" if from_step0 else " (the input is a genome: BGC Annotate annotates the genes of the BGCs)")
             + ": genes.tsv, the GenBank and the GFF3 carry the annotation of the genes of the BGCs only."
         )
     return lines
 
 
 # ---------------------------------------------------------------------------
-# T638: every gene Step 0 kept is annotated (BGC Annotate and CoreFinder) and exported
+# T638: every gene Gene Prediction kept is annotated (BGC Annotate and CoreFinder) and exported
 # ---------------------------------------------------------------------------
 
 GENE_COVERAGE_METHOD = "funsuite-heuristic:gene-coverage"
@@ -98,7 +98,7 @@ GENE_COVERAGE_RULE_VERSION = "1"
 #: The one word to change if the decision changes. ``failed`` already makes ``funsuite export`` exit 1 (after writing every file); Snakemake's ``final_output`` rule would then also have to keep the
 #: files, because Snakemake removes the declared output of a job that fails: that is not built.
 GENE_COVERAGE_SHORTFALL_LEVEL = "degraded"
-#: The coverage columns of ``genome_summary.tsv`` and ``starship_summary.tsv`` (the latter already has ``genes_kept``, Step 0's count): empty for an input that did not come from Step 0.
+#: The coverage columns of ``genome_summary.tsv`` and ``starship_summary.tsv`` (the latter already has ``genes_kept``, Gene Prediction's count): empty for an input that did not come from Gene Prediction.
 GENE_COVERAGE_COLUMNS = ("genes_kept", "genes_annotated", "genes_corefinder_labelled", "gene_coverage_complete")
 #: How many locus tags of a count's shortfall the one-sentence summary names; the whole list is ``missing`` of the record.
 SUMMARY_NAMED_TAGS = 8
@@ -111,7 +111,7 @@ def is_step0_input(data: dict[str, Any]) -> bool:
 
 
 def step0_kept_genes(sample_dir: Path) -> list[str] | None:
-    """The locus tags Step 0 kept, from its own report (``gene_prediction.json`` ``genes``); ``None`` when the report is not in the tree or cannot be read."""
+    """The locus tags Gene Prediction kept, from its own report (``gene_prediction.json`` ``genes``); ``None`` when the report is not in the tree or cannot be read."""
     path = ResultsLayout(sample_dir).locate(GENE_PREDICTION_REPORT)
     if not path.is_file():
         return None
@@ -158,11 +158,11 @@ def _named(tags: list[str]) -> str:
 def gene_coverage(
     data: dict[str, Any], kept: list[str] | None, rows: list[dict[str, Any]], gbk: Path | None, gff3: Path | None
 ) -> dict[str, Any] | None:
-    """The record of ``final_report.gene_coverage`` (T638): how many of Step 0's kept genes (``kept``, from :func:`step0_kept_genes`) BGC Annotate annotated, CoreFinder labelled, ``genes.tsv``
-    lists (``rows``) and the written GenBank and GFF3 carry annotated, each with the locus tags that lack it. ``None`` for an input that did not come from Step 0 (not applicable).
+    """The record of ``final_report.gene_coverage`` (T638): how many of Gene Prediction's kept genes (``kept``, from :func:`step0_kept_genes`) BGC Annotate annotated, CoreFinder labelled, ``genes.tsv``
+    lists (``rows``) and the written GenBank and GFF3 carry annotated, each with the locus tags that lack it. ``None`` for an input that did not come from Gene Prediction (not applicable).
 
     Nothing is inferred: the annotation is the report's ``GeneAnnotation`` with a role, the label is :func:`corefinder_facts`', and the two files are read back (a CDS counts as
-    annotated when it carries ``fs_role`` and, for a gene CoreFinder labelled, ``fs_corefinder_label``). ``kept`` ``None`` (Step 0's report is not in the tree) is not complete.
+    annotated when it carries ``fs_role`` and, for a gene CoreFinder labelled, ``fs_corefinder_label``). ``kept`` ``None`` (Gene Prediction's report is not in the tree) is not complete.
     """
     if not is_step0_input(data):
         return None
@@ -192,9 +192,9 @@ def gene_coverage(
     record["complete"] = complete
     record["status"] = "complete" if complete else GENE_COVERAGE_SHORTFALL_LEVEL
     if kept is None:
-        record["summary"] = "Gene coverage cannot be checked: Step 0's report (gene_prediction.json) is not in the tree, so the genes cannot be counted against the genes Step 0 kept."
+        record["summary"] = "Gene coverage cannot be checked: Gene Prediction's report (gene_prediction.json) is not in the tree, so the genes cannot be counted against the genes Gene Prediction kept."
     elif complete:
-        record["summary"] = f"Gene coverage complete: all {len(expected)} gene(s) Step 0 kept have a BGC Annotate summary and a CoreFinder label and are in genes.tsv, the GenBank and the GFF3."
+        record["summary"] = f"Gene coverage complete: all {len(expected)} gene(s) Gene Prediction kept have a BGC Annotate summary and a CoreFinder label and are in genes.tsv, the GenBank and the GFF3."
     else:
         parts = [f"{record[name]} {words}" for name, words in (
             ("step2_annotated", "annotated by BGC Annotate"), ("corefinder_labelled", "labelled by CoreFinder"), ("genes_tsv", "in genes.tsv"), ("gbk_annotated", "annotated in the GenBank"),
@@ -205,12 +205,12 @@ def gene_coverage(
                 grouped.setdefault(tuple(tags), []).append(name)
         lacking = "; ".join(f"{', '.join(names)}: {_named(list(tags))}" for tags, names in grouped.items())
         why = " CoreFinder: " + "; ".join(f"{r['reason']} ({r['genes']} gene(s))" for r in record["corefinder_reasons"]) + "." if record["corefinder_reasons"] else ""
-        record["summary"] = f"Gene coverage incomplete: of the {len(expected)} gene(s) Step 0 kept, {', '.join(parts)}. Missing: {lacking}.{why}"
+        record["summary"] = f"Gene coverage incomplete: of the {len(expected)} gene(s) Gene Prediction kept, {', '.join(parts)}. Missing: {lacking}.{why}"
     return record
 
 
 def coverage_cells(coverage: dict[str, Any] | None) -> dict[str, Any]:
-    """The cells of :data:`GENE_COVERAGE_COLUMNS` for a summary row (empty for an input that did not come from Step 0)."""
+    """The cells of :data:`GENE_COVERAGE_COLUMNS` for a summary row (empty for an input that did not come from Gene Prediction)."""
     if coverage is None:
         return {}
     return {
@@ -221,9 +221,9 @@ def coverage_cells(coverage: dict[str, Any] | None) -> dict[str, Any]:
 
 def coverage_readme_lines(coverage: dict[str, Any] | None) -> list[str]:
     if coverage is None:
-        return ["gene_coverage: not applicable (the input did not come from Step 0); genome_summary and starship_summary leave genes_annotated, genes_corefinder_labelled and gene_coverage_complete empty."]
+        return ["gene_coverage: not applicable (the input did not come from Gene Prediction); genome_summary and starship_summary leave genes_annotated, genes_corefinder_labelled and gene_coverage_complete empty."]
     return [
-        "gene_coverage (final_report.gene_coverage of the .json; genes_kept, genes_annotated, genes_corefinder_labelled and gene_coverage_complete in genome_summary and starship_summary): the genes Step 0 kept, "
+        "gene_coverage (final_report.gene_coverage of the .json; genes_kept, genes_annotated, genes_corefinder_labelled and gene_coverage_complete in genome_summary and starship_summary): the genes Gene Prediction kept, "
         "and how many of them BGC Annotate annotated, CoreFinder labelled, genes.tsv lists and the GenBank and the GFF3 carry annotated (fs_role, and fs_corefinder_label for a labelled gene), "
         "with the locus tags that lack each; complete when every count equals the genes kept, else the final output is " + GENE_COVERAGE_SHORTFALL_LEVEL + ".",
         "This run: " + coverage["summary"],

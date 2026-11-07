@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: ANNEVO's licence notice, installation, opt-out, pre-flight and runner, ``funsuite annevo`` and the strategy ``annevo`` (T557, ``docs/gene_prediction.md`` §4.6).
+"""Gene Prediction: ANNEVO's licence notice, installation, opt-out, pre-flight and runner, ``funsuite annevo`` and the strategy ``annevo`` (T557, ``docs/gene_prediction.md`` §4.6).
 
 ANNEVO is under the ANNEVO Non-Commercial License v1.0 (academic institutions and non-profit organizations, non-commercial research). The user decided (2026-10-29, board decision 65
 U8 and U18) that it is installed by default, as KOfam is: ``funsuite setup`` prints the licence's grant and commercial-use sentences **before any download**, and
@@ -53,7 +53,7 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
-# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+# Gene Prediction always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("starfish_stand_in")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -85,7 +85,7 @@ class TestThePinsAgreeWithTheSpec:
         for dist, wanted in an.ANNEVO_PINNED_VERSIONS.items():
             assert pins.get(aliases.get(dist, dist)) == wanted, dist
         dependencies = yaml.safe_load((ENVS / "annevo.yaml").read_text(encoding="utf-8"))["dependencies"]
-        assert pins["python"] == "3.10.22" and "pytorch=2.1.0=cpu_generic_py310*" in dependencies  # the CPU build: Step 0 is CPU only (decision T543 D4)
+        assert pins["python"] == "3.10.22" and "pytorch=2.1.0=cpu_generic_py310*" in dependencies  # the CPU build: Gene Prediction is CPU only (decision T543 D4)
         assert set(an.ANNEVO_PACKAGES) == set(an.ANNEVO_PINNED_VERSIONS)
         assert not (ENVS / "annevo.post-deploy.sh").exists()  # ANNEVO is not a package: its files are fetched by setup
 

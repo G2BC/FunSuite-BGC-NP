@@ -287,7 +287,7 @@ class AnnotationEvidence(BaseModel):
     bgc_id: str | None = None  # a BGC row's BGC (§3.2); null on a gene row
     locus_tag: str | None = None  # a gene row's identity; null on a BGC row
     protein_id: str | None = None
-    #: The BGCs that list the gene (a BGC row: its own id). ``[]`` on the row of a gene no BGC lists: with Step 0 BGC Annotate also annotates the
+    #: The BGCs that list the gene (a BGC row: its own id). ``[]`` on the row of a gene no BGC lists: with Gene Prediction BGC Annotate also annotates the
     #: genes outside every BGC (T614).
     bgc_ids: list[str] = Field(default_factory=list)
     evidence_id: str
@@ -338,7 +338,7 @@ class AnnotationEvidence(BaseModel):
                 raise ValueError("a gene row needs its locus_tag (spec §3.1)")
             if self.seq_key is None or not SEQUENCE_KEY_PATTERN.match(self.seq_key):
                 raise ValueError("a gene row needs its seq_key, the 64-digit sha256 of spec §1.5")
-            # the BGCs that list the gene: empty for a gene of a Step 0 sequence that no BGC lists (T614)
+            # the BGCs that list the gene: empty for a gene of a Gene Prediction sequence that no BGC lists (T614)
             _require_ids(self.bgc_ids, "bgc_ids")
             if self.qualifiers.get("coord_system") == "genome":
                 raise ValueError("a gene row's positions are on the protein, not the genome")
@@ -958,8 +958,8 @@ class GeneAnnotation(BaseModel):
 
     locus_tag: str
     protein_id: str | None = None
-    #: The BGCs that list the gene. ``[]`` for a gene of a Gene Prediction (Step 0) sequence that no BGC lists (T614: with Step 0 BGC Annotate annotates every protein
-    #: Step 0 kept, so such a gene has a summary like any other, with no BGC context).
+    #: The BGCs that list the gene. ``[]`` for a gene of a Gene Prediction sequence that no BGC lists (T614: with Gene Prediction BGC Annotate annotates every protein
+    #: Gene Prediction kept, so such a gene has a summary like any other, with no BGC context).
     bgc_ids: list[str]
     role: AnnotationRole
     protein_class: str | None = None
@@ -1097,7 +1097,7 @@ class GeneAnnotation(BaseModel):
     def _check_gene(self) -> GeneAnnotation:
         if not self.locus_tag:
             raise ValueError("a gene summary needs its locus_tag")
-        # the BGCs that list the gene (spec §1.1): empty for a gene of a Step 0 sequence that no BGC lists (T614)
+        # the BGCs that list the gene (spec §1.1): empty for a gene of a Gene Prediction sequence that no BGC lists (T614)
         _require_ids(self.bgc_ids, "bgc_ids")
         _require_ids(self.evidence_ids, "evidence_ids", EVIDENCE_ID_PATTERN)
         _require_annotators(self.tools_run, "tools_run")
@@ -1414,7 +1414,7 @@ class CoreExtentMetadata(BaseModel):
 #: The tiers of a BGC a detector called (``ConsolidatedBGC.consensus_tier``), by the detector types that support the genes of its core:
 #: ``multi_evidence`` (two or more types, counted as a tier counts them: CASSIS folded into antiSMASH), ``single_evidence`` (one type),
 #: ``anchor_only`` (every type is an anchor or a promoter one: the BGC is a located anchor gene or a CASSIS window and nothing else), and
-#: ``no_detector`` (no detector type is recorded for it: the whole-sequence BGC of a Step 0 Starship, which no tool called; not a tier,
+#: ``no_detector`` (no detector type is recorded for it: the whole-sequence BGC of a Gene Prediction Starship, which no tool called; not a tier,
 #: and never a detection). The meanings are :data:`funsuite_bgc_np.consolidation.evidence_tier.TIER_MEANINGS`. The tool-count words an
 #: older report holds (``High`` / ``Medium`` / ``Low``) are :data:`LEGACY_TIER_WORDS`: they load, and are drawn as recorded.
 EvidenceTier = Literal["multi_evidence", "single_evidence", "anchor_only", "no_detector"]
@@ -1697,9 +1697,9 @@ class GeneFeature(BaseModel):
 
 
 class OutsideBgcGene(GeneFeature):
-    """A gene of a Gene Prediction (Step 0) sequence that no consolidated BGC lists (T614, ``ConsolidatedSampleReport.genes_outside_bgcs``).
+    """A gene of a Gene Prediction sequence that no consolidated BGC lists (T614, ``ConsolidatedSampleReport.genes_outside_bgcs``).
 
-    With Step 0 BGC Annotate annotates **every protein Step 0 kept**, the BGC genes and the rest. A BGC lists its genes (``ConsolidatedBGC.genes``); the genes
+    With Gene Prediction BGC Annotate annotates **every protein Gene Prediction kept**, the BGC genes and the rest. A BGC lists its genes (``ConsolidatedBGC.genes``); the genes
     no BGC lists are recorded here, once, each with the same identity as a gene of a BGC (locus tag, the input's ``gene_name`` / ``product`` labels,
     1-based inclusive coordinates, strand) and the ``scaffold`` (record) it lies on. ``annotations`` holds CoreFinder's labels (``corefinder_role``,
     ``corefinder_function``), ``function`` / ``is_core`` / ``is_tailoring`` the gene kind they give (``other`` when it labelled none), exactly as for a gene of
@@ -1757,10 +1757,10 @@ class StarfishCaptain(BaseModel):
 
 
 class StarshipCaptainCandidate(BaseModel):
-    """A ``tyr``-family gene of a Gene Prediction (Step 0) sequence with its evidence (T621, board decision 70, D-O5): a captain *candidate*, never a captain call.
+    """A ``tyr``-family gene of a Gene Prediction sequence with its evidence (T621, board decision 70, D-O5): a captain *candidate*, never a captain call.
 
     ``source`` is ``family_domain`` (a Pfam domain at the gathering cut-off, DUF3435 or another YR family), ``starfish`` (starfish's YR profiles) or ``both``. ``domain_coverage``
-    is the share of the family model the gene's protein covers (Step 0's own value); ``pfam_hits`` are the Pfam hits inside the gene (genome coordinates, 1-based inclusive),
+    is the share of the family model the gene's protein covers (Gene Prediction's own value); ``pfam_hits`` are the Pfam hits inside the gene (genome coordinates, 1-based inclusive),
     ``split_across_frames`` (no longer written since T628, board decision 72: a six-frame scan crosses introns by nature, so it measured introns and not damage; the Starship component's state is the
     measure of damage) stays an optional field so a report written before loads. ``method`` is the Pfam scan's (``upstream:pyhmmer@<version>``).
     The BGC Annotate role ``starship_machinery`` reads it (``context_ingest``): a candidate with ``domain_coverage`` at or above ``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``.
@@ -2586,7 +2586,7 @@ class BgcStarshipCargo(BaseModel):
     A POSITION and nothing else, so the BGC page can state it: it changes no class, tier, detector or role of the BGC, and says nothing about how the cluster arrived or what it does
     (``docs/bgc_annotate.md`` §13.10, §32.8). ``element`` is Starbase's accession from the input's ``##Starbase-Data##`` comment, else the input record (``element_source``);
     ``family`` is the comment's family (``null`` without it; starfish's captain profile is never written as the element's family). ``containment`` is ``contained`` (all of the
-    BGC's envelope lies in the element) or ``partial`` with ``overlap_fraction``; it is reported and never rounded to "inside". ``whole_sequence`` is true for the BGC a Step 0 run made of the
+    BGC's envelope lies in the element) or ``partial`` with ``overlap_fraction``; it is reported and never rounded to "inside". ``whole_sequence`` is true for the BGC a Gene Prediction run made of the
     whole sequence because no tool called one: a unit of analysis, never a detection. ``assembly_accession`` is the sequence analysed (``assembly_accession_basis`` ``input_record``; the
     assembly a Starship was cut from is Starbase's ``host_assembly``, not analysed). ``evidence_id`` is the BGC-level row, in ``context_rows``.
     """
@@ -2747,7 +2747,7 @@ class BgcContextRows(BaseModel):
         return self
 
 
-#: The ``bgc`` a request names to ask for the rows behind the genes no BGC lists (T614: with Step 0 BGC Annotate annotates every protein Step 0 kept, and those genes
+#: The ``bgc`` a request names to ask for the rows behind the genes no BGC lists (T614: with Gene Prediction BGC Annotate annotates every protein Gene Prediction kept, and those genes
 #: have no BGC): ``GET /api/results/annotation-evidence?sample=<s>&bgc=outside-bgcs`` (``server/annotation_rows.py``). A reserved key, never an id a BGC can have (ids are
 #: ``BGC_<number>...``); ``web/src/utils/annotationRecord.ts`` ``OUTSIDE_BGCS_ID`` is the same string.
 OUTSIDE_BGCS_KEY = "outside-bgcs"
@@ -2834,7 +2834,7 @@ class AnnotationExports(BaseModel):
 
 
 class GenePredictionFile(BaseModel):
-    """One file of Step 0 the web offers as a download (``GenePredictionFiles.files``, T553): the role (``genbank``, ``gff3``, ``proteins``, ``rejected`` or
+    """One file of Gene Prediction the web offers as a download (``GenePredictionFiles.files``, T553): the role (``genbank``, ``gff3``, ``proteins``, ``rejected`` or
     ``report``), the file's name as the sample's tree holds it, what it is (``kind``, the words of the page) and its size."""
 
     model_config = ConfigDict(extra="forbid")
@@ -4504,7 +4504,7 @@ class ReferenceFamily(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# A Step 0 Starship that no BGC Mining tool called is analysed as one BGC (T589)
+# A Gene Prediction Starship that no BGC Mining tool called is analysed as one BGC (T589)
 # ---------------------------------------------------------------------------
 
 #: ``method`` of the whole-sequence BGC and of its rule's record: FunSuite's own rule, never a detector's call.
@@ -4515,8 +4515,8 @@ class WholeSequenceBgc(BaseModel):
     """``ConsolidatedBGC.whole_sequence`` (T589, the user's rule of 2026-10-30): this BGC is the whole sequence, made by a FunSuite rule.
 
     "For Starships that run Step 0, even if no BGC can be predicted for the Starship, the downstream analysis must run normally considering
-    the whole sequence as a BGC." When the input of BGC Mining is Step 0's output (``metadata.input_from_step`` ``gene_prediction``) and the
-    consolidation finds no BGC from any tool, it makes ONE consensus BGC that spans the whole record with every gene of Step 0. No detector
+    the whole sequence as a BGC." When the input of BGC Mining is Gene Prediction's output (``metadata.input_from_step`` ``gene_prediction``) and the
+    consolidation finds no BGC from any tool, it makes ONE consensus BGC that spans the whole record with every gene of Gene Prediction. No detector
     called it: ``detectors_asked`` are the BGC Mining tools the run asked for and ``detector_predictions`` is always ``0``; the BGC has no
     tool prediction, no per-gene detector support and therefore no core (the core-extent rule needs detector support). It is a unit of
     analysis, never a detected BGC, and every view says so. ``start`` / ``end`` are 1-based inclusive. Absent: a BGC a detector called
@@ -4537,11 +4537,11 @@ class WholeSequenceBgc(BaseModel):
 
 
 class WholeStarshipRuleMetadata(BaseModel):
-    """``ConsolidatedSampleReport.metadata["whole_starship_bgc"]`` (T589): the rule, written for every consolidation of a Step 0 input.
+    """``ConsolidatedSampleReport.metadata["whole_starship_bgc"]`` (T589): the rule, written for every consolidation of a Gene Prediction input.
 
     ``enabled`` is ``TOOL_DEFAULTS["whole_starship_bgc"]["enabled"]``; ``applied`` says whether this report's BGC is the whole-sequence one,
     and ``reason`` says why or why not (a detector called a BGC; the rule is off; the input holds more than one record). Absent: the input
-    was not Step 0's output (the rule never applies to it) or the report was written before T589.
+    was not Gene Prediction's output (the rule never applies to it) or the report was written before T589.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -4555,7 +4555,7 @@ class WholeStarshipRuleMetadata(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# An f-BGM call that nothing supports is evidence, not a BGC, on a Step 0 Starship (T641)
+# An f-BGM call that nothing supports is evidence, not a BGC, on a Gene Prediction Starship (T641)
 # ---------------------------------------------------------------------------
 
 #: ``method`` of the rule that keeps a lone f-BGM call as evidence only (T641) and of the records it makes: FunSuite's own decision, never f-BGM's.
@@ -4563,11 +4563,11 @@ FBGM_EVIDENCE_ONLY_METHOD = heuristic_method("fbgm-step0-evidence-only")
 
 
 class FbgmEvidenceOnly(BaseModel):
-    """One f-BGM prediction kept as **evidence only** on a Gene Prediction (Step 0) sequence (T641, the user's decision of 2026-11-01, "Rule now, calibrate later").
+    """One f-BGM prediction kept as **evidence only** on a Gene Prediction sequence (T641, the user's decision of 2026-11-01, "Rule now, calibrate later").
 
     f-BGM keeps the peptides whose score reaches the 0.99 quantile of the scores of **its own input** (``pred_score_top_ratio`` 0.01), so on a Starship of
     a few dozen genes the bar sits at the best-scoring gene whatever its absolute score: SSB000756.1's call was one transposase peptide (confidence 0.0006)
-    and SSB000352.1's one ankyrin-repeat peptide (0.0022). For an input that came from Step 0 (``metadata.input_from_step`` ``gene_prediction``), an f-BGM call
+    and SSB000352.1's one ankyrin-repeat peptide (0.0022). For an input that came from Gene Prediction (``metadata.input_from_step`` ``gene_prediction``), an f-BGM call
     that **no other BGC Mining detector's prediction overlaps** and that names **no putative core enzyme** is therefore not made a consensus BGC; it is kept
     here, with everything f-BGM wrote for it. It is never a detection FunSuite reports as a BGC; no gene origin, tool prediction, class, tier or count carries it.
     ``start`` / ``end`` are 1-based inclusive. The record is f-BGM's own output read as it was (``method`` of the call: ``tool_method``); ``method`` and
@@ -4596,10 +4596,10 @@ class FbgmEvidenceOnly(BaseModel):
 
 
 class FbgmEvidenceOnlyMetadata(BaseModel):
-    """``ConsolidatedSampleReport.metadata["fbgm_evidence_only"]`` (T641): the rule and the f-BGM calls it kept as evidence, written for every consolidation of a Step 0 input.
+    """``ConsolidatedSampleReport.metadata["fbgm_evidence_only"]`` (T641): the rule and the f-BGM calls it kept as evidence, written for every consolidation of a Gene Prediction input.
 
     ``enabled`` is ``TOOL_DEFAULTS["fbgm_step0_evidence_only"]["enabled"]``; ``records`` is empty when the rule set nothing aside (every f-BGM call was supported
-    by another detector or named a core enzyme, f-BGM called nothing, or the rule is off). Absent: the input was not Step 0's output (the rule never applies to
+    by another detector or named a core enzyme, f-BGM called nothing, or the rule is off). Absent: the input was not Gene Prediction's output (the rule never applies to
     it: f-BGM and every genome input are unchanged) or the report was written before T641.
     """
 
@@ -4672,7 +4672,7 @@ class MibigBgcSearch(BaseModel):
     The BGC's ``status`` rolls up its tool predictions' (``predictions``): ``searched`` when at least one was searched, else ``skipped_parser_hit`` when one
     kept its own tool's MIBiG hit, else ``no_query_proteins`` (the BGC's ``reason`` is then the first prediction's). A BGC with no ``mibig_top_hit`` and the
     status ``searched`` is "searched, no hit"; with ``no_query_proteins`` it was not searched, and that is no answer. ``null`` on the BGC is "not recorded":
-    a report written before T444, a search that was skipped or one of a BGC with no tool prediction (the whole-sequence BGC of a Step 0 input); it is never
+    a report written before T444, a search that was skipped or one of a BGC with no tool prediction (the whole-sequence BGC of a Gene Prediction input); it is never
     inferred from the hit.
     """
 
@@ -4751,7 +4751,7 @@ class ConsolidatedBGC(BaseModel):
     # BGC Annotate's summary of the BGC (T263, spec §2.2): never written by the consolidation (``null`` in
     # ``fungi_bgc_consolidated.json``); the server's merge puts it here from ``bgc_annotate/bgc_annotate.json``.
     annotation: BgcAnnotationSummary | None = None
-    # A Step 0 Starship no BGC Mining tool called, analysed as one BGC spanning the whole sequence (T589): present only on that BGC,
+    # A Gene Prediction Starship no BGC Mining tool called, analysed as one BGC spanning the whole sequence (T589): present only on that BGC,
     # which has ``method`` ``funsuite-heuristic:whole-starship-bgc`` and no detector prediction. ``null``: a detector called this BGC.
     whole_sequence: WholeSequenceBgc | None = None
     method: MethodLabel | None = None
@@ -5077,7 +5077,7 @@ class BigscapeMetadata(BaseModel):
     below-cutoff ``edges``; ``status: "skipped"`` carries only a ``reason``. A BiG-SCAPE failure
     fails the consolidation, so there is no ``failed`` status. Since T431 ``--skip-bigscape`` is
     recorded too (``skipped`` with the reason); the key is absent only in a report written before
-    T48, or before T431 for a skipped run. An input that came from Step 0 is always ``skipped`` since T616
+    T48, or before T431 for a skipped run. An input that came from Gene Prediction is always ``skipped`` since T616
     (``etl.BIGSCAPE_STEP_0_REASON``: BGC Mining never runs BiG-SCAPE on Gene Prediction's output).
     """
 
@@ -5157,22 +5157,22 @@ class MibigBlastMetadata(BaseModel):
         return self
 
 
-#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for a whole Gene Prediction (Step 0) sequence, not for the BGC alone (T614, the user's
+#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for a whole Gene Prediction sequence, not for the BGC alone (T614, the user's
 #: decision of 2026-10-31): ``original_id`` is then the sequence's id and the span is the sequence's. A genome input's entry (one cluster, one answer) has no ``scope``.
 #: ``web/src/utils/boundaryProvenance.ts`` ``COREFINDER_WHOLE_SEQUENCE_SCOPE`` is the same string, and G6 of the structure routing reads no vote from such an entry.
 COREFINDER_WHOLE_SEQUENCE_SCOPE = "whole_sequence"
 
-#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for the **window(s)** of a long Step 0 sequence its genes lie in (T637): CoreFinder read the
+#: ``ToolEvidence.metadata["scope"]`` of a ``CoreFinder`` entry that is the answer for the **window(s)** of a long Gene Prediction sequence its genes lie in (T637): CoreFinder read the
 #: sequence in non-overlapping windows of at most 127 CDS. ``original_id`` is the sequence's id, the span is that of the window(s) (``metadata.windows`` lists their indices) and,
 #: like the whole-sequence answer, it is not a call about the BGC alone (G6 of the structure routing reads no vote from it).
 COREFINDER_WINDOW_SCOPE = "window"
 
-#: The scopes of a ``CoreFinder`` entry whose input is larger than the BGC (a Step 0 sequence, or a window of it).
+#: The scopes of a ``CoreFinder`` entry whose input is larger than the BGC (a Gene Prediction sequence, or a window of it).
 COREFINDER_INPUT_SCOPES = (COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDOW_SCOPE)
 
 
 class CorefinderWindow(BaseModel):
-    """One window of a long Gene Prediction (Step 0) sequence in ``CorefinderSequenceRun.windows`` (T637, ``docs/bgc_mining.md`` §2.3, data dictionary §1.O).
+    """One window of a long Gene Prediction sequence in ``CorefinderSequenceRun.windows`` (T637, ``docs/bgc_mining.md`` §2.3, data dictionary §1.O).
 
     A sequence of more CDS than the classifier scores in one input (``max_cds_per_input`` 127) is cut into non-overlapping windows of consecutive CDS in coordinate order
     (rule ``funsuite-heuristic:corefinder-windows``); each window is one CoreFinder input and each gene is labelled once, by its window. ``index`` is 1-based, ``input`` the
@@ -5199,9 +5199,9 @@ class CorefinderWindow(BaseModel):
 
 
 class CorefinderSequenceRun(BaseModel):
-    """One Gene Prediction (Step 0) sequence of CoreFinder's run in ``metadata["corefinder"]["sequences"]`` (T614, ``docs/bgc_mining.md`` §2.3).
+    """One Gene Prediction sequence of CoreFinder's run in ``metadata["corefinder"]["sequences"]`` (T614, ``docs/bgc_mining.md`` §2.3).
 
-    With Step 0 CoreFinder's input is the sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped`` (a record with no CDS that has a
+    With Gene Prediction CoreFinder's input is the sequence (every CDS, one input per sequence), never a cluster. ``status`` is ``ran`` or ``skipped`` (a record with no CDS that has a
     translation, with ``reason``). A sequence of at most ``cap`` CDS (the published classifier scores at most ``max_cds_per_input`` = 127) is **one input, the whole sequence**: it
     records CoreFinder's product class of the sequence as it answered (``raw_class``) and the canonical class it maps to (``mapped_class``). A longer one is **read in
     windows** (T637, the user's decision of 2026-11-01): ``windows`` lists them, ``window_cds_max`` / ``window_rule`` / ``window_rule_version`` say the rule that cut it, and
@@ -5260,11 +5260,11 @@ class CorefinderMetadata(BaseModel):
     reused_from: str | None = None
     output_dir: str | None = None
     bgcs_enriched: int | None = None
-    # How many of the BGCs it enriched are ones no detector called (the whole-sequence BGC of a Step 0 input, T611): their
+    # How many of the BGCs it enriched are ones no detector called (the whole-sequence BGC of a Gene Prediction input, T611): their
     # CoreFinder answer is kept as evidence only (``ConsolidatedBGC.metadata["corefinder_evidence"]``). Written only when above 0.
     bgcs_evidence_only: int | None = None
     # What CoreFinder's inputs were (T614): ``bgc`` (one input per consolidated BGC, ``clusters/*.gbk``: today's run) or ``sequence`` (one input per Gene
-    # Prediction (Step 0) sequence: the whole record, every CDS). ``null``: not recorded (a report written before T614), which is the ``bgc`` run.
+    # Prediction sequence: the whole record, every CDS). ``null``: not recorded (a report written before T614), which is the ``bgc`` run.
     scope: Literal["bgc", "sequence"] | None = None
     # With ``scope`` ``sequence``: what became of each sequence (``CorefinderSequenceRun``): ran, or was skipped with the reason.
     sequences: list[CorefinderSequenceRun] | None = None
@@ -5279,7 +5279,7 @@ class CorefinderEvidenceOnly(BaseModel):
 
     CoreFinder annotates (:data:`ANNOTATOR_TOOL_KEYS`): it labels the genes of a BGC and names a product class for the input it read.
     For a BGC a detector called, that class is one more entry of ``tool_predictions`` and may name a BGC whose detectors said ``Other``. For
-    a BGC **no detector called** (today the whole-sequence BGC of a Step 0 input, ``whole_sequence``: ``tool_predictions`` is ``[]``, class
+    a BGC **no detector called** (today the whole-sequence BGC of a Gene Prediction input, ``whole_sequence``: ``tool_predictions`` is ``[]``, class
     ``Other``, tier ``Low``) CoreFinder's answer must not turn a unit of analysis into a prediction or give it a class, so it is kept **as
     evidence only**: this record, the genes' own CoreFinder labels (``GeneFeature.annotations``, ``function``, ``is_core``,
     ``is_tailoring``) and nothing in ``tool_predictions``, ``consensus_class`` or ``consensus_tier``. BGC Annotate's ``context_ingest``
@@ -5334,16 +5334,16 @@ class ConsolidatedSampleReport(BaseModel):
     tier_summary: dict[str, int] = Field(default_factory=dict)
     class_summary: dict[str, int] = Field(default_factory=dict)
     bgcs: list[ConsolidatedBGC] = Field(default_factory=list)
-    # The genes of a Gene Prediction (Step 0) sequence that no BGC lists (T614): the rest of "every protein Step 0 kept", which BGC Annotate also annotates.
-    # ``null`` is "not recorded": an input that did not come from Step 0 (BGC Annotate annotates the genes of the BGCs alone, as always) and a report
-    # written before T614 (never inferred); ``[]`` is a Step 0 input whose every gene a BGC lists.
+    # The genes of a Gene Prediction sequence that no BGC lists (T614): the rest of "every protein Gene Prediction kept", which BGC Annotate also annotates.
+    # ``null`` is "not recorded": an input that did not come from Gene Prediction (BGC Annotate annotates the genes of the BGCs alone, as always) and a report
+    # written before T614 (never inferred); ``[]`` is a Gene Prediction input whose every gene a BGC lists.
     genes_outside_bgcs: list[OutsideBgcGene] | None = None
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
-    # The ``tyr``-family genes of a Step 0 sequence with their Pfam / starfish evidence (T621); ``[]`` for any other input and in a report written before it.
+    # The ``tyr``-family genes of a Gene Prediction sequence with their Pfam / starfish evidence (T621); ``[]`` for any other input and in a report written before it.
     # Beside ``starfish_captains``, whose meaning is unchanged: a candidate is not a captain call.
     starship_captain_candidates: list[StarshipCaptainCandidate] = Field(default_factory=list)
-    # The Starship components of Step 0 (T628): one per family locus of starfish's six families, carried from Step 0's report the way the captain candidates are; ``None`` = not recorded (an input that did not
-    # come from Step 0, or a Step 0 report written before T628), ``[]`` = recorded, none.
+    # The Starship components of Gene Prediction (T628): one per family locus of starfish's six families, carried from Gene Prediction's report the way the captain candidates are; ``None`` = not recorded (an input that did not
+    # come from Gene Prediction, or a Gene Prediction report written before T628), ``[]`` = recorded, none.
     starship_components: list[StarshipComponent] | None = None
     # Free-form provenance; ``metadata["bigscape"]``, when present, must follow
     # ``BigscapeMetadata`` (checked here, kept as written). ``metadata["tool_runs"]`` (T141) is
@@ -5370,7 +5370,7 @@ class ConsolidatedSampleReport(BaseModel):
 
     @model_serializer(mode="wrap")
     def _omit_genes_outside_bgcs_when_not_recorded(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """``genes_outside_bgcs`` is written only for an input that came from Step 0 (T614): for any other input, and for a report written before T614, the key is
+        """``genes_outside_bgcs`` is written only for an input that came from Gene Prediction (T614): for any other input, and for a report written before T614, the key is
         left out of every dump, so such a report's JSON keeps its bytes (``null`` is "not recorded" on load, as an absent key is)."""
         data = handler(self)
         if self.genes_outside_bgcs is None:
@@ -5392,9 +5392,9 @@ class ConsolidatedSampleReport(BaseModel):
             CoreExtentMetadata.model_validate(value["core_extent"])
         if value.get("tier_rule") is not None:
             TierRuleMetadata.model_validate(value["tier_rule"])
-        if value.get("whole_starship_bgc") is not None:  # the rule of a Step 0 input (T589)
+        if value.get("whole_starship_bgc") is not None:  # the rule of a Gene Prediction input (T589)
             WholeStarshipRuleMetadata.model_validate(value["whole_starship_bgc"])
-        if value.get("fbgm_evidence_only") is not None:  # the f-BGM calls of a Step 0 input kept as evidence (T641)
+        if value.get("fbgm_evidence_only") is not None:  # the f-BGM calls of a Gene Prediction input kept as evidence (T641)
             FbgmEvidenceOnlyMetadata.model_validate(value["fbgm_evidence_only"])
         if value.get("split_rule") is not None:
             SplitRuleMetadata.model_validate(value["split_rule"])
@@ -6091,7 +6091,7 @@ class BioactivityPropertiesReport(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Step 0, Gene Prediction (T547, board decision 65, ``docs/gene_prediction.md`` §7, ``docs/data_dictionary.md`` §14)
+# Gene Prediction (T547, board decision 65, ``docs/gene_prediction.md`` §7, ``docs/data_dictionary.md`` §14)
 #
 # The report of the opt-in step that predicts the protein-coding genes of ONE small genomic sequence before BGC Mining:
 # ``gene_prediction/gene_prediction.json`` (``step_reports.GENE_PREDICTION_REPORT``). It records what the step was given (the
@@ -6102,7 +6102,7 @@ class BioactivityPropertiesReport(BaseModel):
 # web loads (``metadata.gene_prediction``) and the step's status level into ``metadata.step_status.gene_prediction``.
 # ---------------------------------------------------------------------------
 
-#: What a tool of Step 0's strategy does (``GenePredictorRun.role``): the gene predictors make the models; the others work on
+#: What a tool of Gene Prediction's strategy does (``GenePredictorRun.role``): the gene predictors make the models; the others work on
 #: their output or beside it (spec §4). Only a ``predictor`` counts as the step having made something (``step_status``).
 GENE_PREDICTION_ROLES: tuple[str, ...] = (
     "predictor",
@@ -6199,7 +6199,7 @@ class GenePredictionInput(BaseModel):
     """The input the guard accepted (``GenePredictionReport.input``): one record of one file.
 
     ``path`` is the sequence file (a pointer, absolute: data dictionary §0b), ``file_sha256`` the sha256 of its bytes (what BGC
-    Mining compares to refuse a Step 0 output made from another input) and ``sequence_sha256`` that of the uppercased sequence
+    Mining compares to refuse a Gene Prediction output made from another input) and ``sequence_sha256`` that of the uppercased sequence
     the predictors received. ``organism``, ``strain``, ``taxonomy`` and ``tax_id`` are the fields
     ``consolidation.genome_io.extract_taxonomic_metadata`` reads (a FASTA gives none: nothing is taken from a header).
     ``non_acgt_bp`` counts the N and ambiguity-code bases. ``method`` is the guard's.
@@ -6389,7 +6389,7 @@ class PredictedGeneFamily(BaseModel):
 
 
 class PredictedGene(BaseModel):
-    """One intact protein-coding gene model Step 0 kept (``GenePredictionReport.genes``).
+    """One intact protein-coding gene model Gene Prediction kept (``GenePredictionReport.genes``).
 
     ``locus_tag`` is the gene's identity from here on (decision 34). ``start`` and ``end`` span the CDS (1-based inclusive) and
     ``segments`` are its parts, ascending (one for a gene with no intron). ``codon_start`` is the GenBank ``/codon_start``: 2 or 3
@@ -6590,7 +6590,7 @@ class HostPlacement(BaseModel):
 
 
 class HostIdentityCheck(BaseModel):
-    """Whether an assembly may be the host of the input (``HostLookupAttempt.identity``, T587, board decision 84 of 2026-11-07): Step 0 uses a host assembly's gene models only when it is of the **same species AND
+    """Whether an assembly may be the host of the input (``HostLookupAttempt.identity``, T587, board decision 84 of 2026-11-07): Gene Prediction uses a host assembly's gene models only when it is of the **same species AND
     the same strain** as the input; any other assembly counts as no host assembly found, and a strain recorded on one side only (or on neither) cannot show it.
 
     The species is the NCBI taxon, compared at the species rank of the pinned NCBI Taxonomy (``funsuite setup --tools taxdump``): the input's ``tax_id`` (``input_taxon_source`` ``record``), else its organism name looked
@@ -6850,15 +6850,15 @@ class RelatedSpeciesRecord(BaseModel):
         return self
 
 
-#: starfish's six gene families as Step 0 runs them (T569, T568 S5): ``tyr`` is the tyrosine-recombinase (YR) family of the Starship captains,
+#: starfish's six gene families as Gene Prediction runs them (T569, T568 S5): ``tyr`` is the tyrosine-recombinase (YR) family of the Starship captains,
 #: the others are DUF3723, the ferric reductases (FRE), the Myb DNA-binding domain (MYB), the NLRs (NACHT/HET) and the patatin-like
 #: phospholipases (PLP). The word is the ``annotate -i`` tag.
 StarfishFamilyKey = Literal["tyr", "duf3723", "fre", "myb", "nlr", "plp"]
 STARFISH_FAMILY_KEYS: tuple[str, ...] = ("tyr", "duf3723", "fre", "myb", "nlr", "plp")
-#: How a family locus found by starfish relates to the models Step 0 kept (``StarfishFamilyLocus.link``): ``kept_model`` (a kept model overlaps it on
+#: How a family locus found by starfish relates to the models Gene Prediction kept (``StarfishFamilyLocus.link``): ``kept_model`` (a kept model overlaps it on
 #: its strand: the model is the locus' gene) or ``no_kept_model`` (none does: an empty locus, only a starfish model of a family; never a gene).
 StarfishLocusLink = Literal["kept_model", "no_kept_model"]
-#: The ``method`` of a family locus' link to a kept model: a FunSuite rule (the locus is starfish's, the overlap with Step 0's models is not).
+#: The ``method`` of a family locus' link to a kept model: a FunSuite rule (the locus is starfish's, the overlap with Gene Prediction's models is not).
 STARFISH_LOCUS_LINK_METHOD = heuristic_method("starfish-locus-overlap")
 
 
@@ -6869,7 +6869,7 @@ class StarfishFamilyLocus(BaseModel):
     **It is evidence for a locus, never a gene:** starfish's MetaEuk models are not written (3.2% of them pass the intact-model gate, T568) and ``starfish
     consolidate`` is never run. ``profile`` is the family profile with the lowest full-sequence E-value in ``annotate``'s own ``hmmsearch --tblout`` and
     ``evalue`` / ``bitscore`` its values (``None``: no row of that table names the model); ``metaeuk_bitscore`` is MetaEuk's score of the model (the GFF
-    column 6). ``models`` are the locus tags of the kept Step 0 models that overlap the locus on its strand (``link`` ``kept_model``), else ``[]``
+    column 6). ``models`` are the locus tags of the kept Gene Prediction models that overlap the locus on its strand (``link`` ``kept_model``), else ``[]``
     (``no_kept_model``); the link is a FunSuite rule (``link_method``), the locus is upstream's (``method``). Coordinates are 1-based inclusive.
     """
 
@@ -6900,7 +6900,7 @@ class StarfishFamilyLocus(BaseModel):
 
 
 class StarfishStepRecord(BaseModel):
-    """What starfish did in Step 0 (``GenePredictionReport.starfish``, T569, spec §5a, data dictionary §14.AA): the single-genome run directory
+    """What starfish did in Gene Prediction (``GenePredictionReport.starfish``, T569, spec §5a, data dictionary §14.AA): the single-genome run directory
     (``<run_dir>/funsuite_starfish_run.json`` and the files BGC Mining's own ``StarfishParser`` reads), the family loci, the captain calls and the
     toolkit that made them.
 
@@ -6908,7 +6908,7 @@ class StarfishStepRecord(BaseModel):
     and ``manifest_sha256`` is the manifest it reads. ``families`` counts the loci of all six families (a family with none has ``0``); ``loci`` lists them.
     ``captains`` is how many candidate captains the calls produced (also ``GenePredictionReport.starfish_captains``). ``tool_version`` is what the chain's
     programs reported. ``scope`` is ``single-genome``: no Starship element is delimited (``boundaries`` stays ``None``). ``models_written`` is ``0``: no
-    starfish model is ever written as a gene. ``captain_linking`` is the FunSuite rule that names the kept Step 0 model a YR locus' captain is.
+    starfish model is ever written as a gene. ``captain_linking`` is the FunSuite rule that names the kept Gene Prediction model a YR locus' captain is.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -7188,7 +7188,7 @@ class UncuratedDomain(BaseModel):
 
 
 class FamilyDomainRecord(BaseModel):
-    """What Step 0 did with starfish's families beyond the gene models (``GenePredictionReport.family_domain``, T570, spec §5a, data dictionary §14.AD).
+    """What Gene Prediction did with starfish's families beyond the gene models (``GenePredictionReport.family_domain``, T570, spec §5a, data dictionary §14.AD).
 
     ``loci`` are the family loci (``method`` ``funsuite-heuristic:family-locus-merge``), ``choices`` the family-domain choices at them, ``uncurated`` the domains registered where no kept gene
     lies. ``repair`` counts the repaired projections (``funsuite-heuristic:orf-extension``): the references aligned, the alignments extended, the models the gate kept. ``hmm`` names the profile
@@ -7254,7 +7254,7 @@ class StarshipComponentProfile(BaseModel):
 
 
 class StarshipComponentLesion(BaseModel):
-    """A called lesion on a component's gene (``StarshipComponent.lesions``, T628): the call id of Step 0's miniprot lesion calls (``LC027``; ``None`` when the report cannot name it), the signal,
+    """A called lesion on a component's gene (``StarshipComponent.lesions``, T628): the call id of Gene Prediction's miniprot lesion calls (``LC027``; ``None`` when the report cannot name it), the signal,
     the site (1-based inclusive) and where it lies. ``intron_start`` / ``intron_end`` are the model's intron it lies in (``where`` ``intron``). ``alignments`` is how many protein alignments flagged this site."""
 
     model_config = ConfigDict(extra="forbid")
@@ -7271,12 +7271,12 @@ class StarshipComponentLesion(BaseModel):
 
 class StarshipComponent(BaseModel):
     """One component of a Starship sequence (``GenePredictionReport.starship_components``, ``evidence/starship_components.tsv``, T628, board decision 72, data dictionary §14.AJ): a locus of one of
-    starfish's six gene families (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), joined from what Step 0 already computes, never re-derived.
+    starfish's six gene families (the YR / captain family and DUF3723, FRE, MYB, NLR and PLP), joined from what Gene Prediction already computes, never re-derived.
 
     The locus is T570's family locus (starfish's loci and the Pfam hits of the family, merged per strand): ``locus_id`` ``FLnnn`` (the numbering of ``family_domain.loci``), ``start``-``end``
     (1-based inclusive) and ``strand``; ``profiles`` are the profiles that hit it. ``locus_tag`` is the kept gene that overlaps the locus on its strand (``None``: no gene model, a ``remnant``;
     ``other_models`` are further kept genes that overlap it), ``domain_coverage`` the share of the family HMM its protein covers (``coverage_profile`` the best HMM; hmmsearch ``--max`` at a fixed Z, T570's
-    measure) and ``coverage_floor`` the floor the ``truncated`` test used (``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``, one number for Step 0 and BGC Annotate).
+    measure) and ``coverage_floor`` the floor the ``truncated`` test used (``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``, one number for Gene Prediction and BGC Annotate).
     For ``tyr`` the captain call is phase 2's (``captain_call``; ``captain_family`` is BGC Mining's family search on the protein, ``None`` with ``captain_call`` ``called`` = no family at E <= 0.001).
 
     ``state`` is the ordered rule ``funsuite-heuristic:starship-component-state`` (rule version 1): ``remnant``, then ``disrupted``, then ``truncated``, else ``intact``; ``state_reasons`` say why in
@@ -7329,7 +7329,7 @@ class StarshipComponent(BaseModel):
 
 
 class GenePredictionReport(BaseModel):
-    """The report of Step 0 · Gene Prediction, ``gene_prediction/gene_prediction.json`` (spec §7).
+    """The report of Gene Prediction, ``gene_prediction/gene_prediction.json`` (spec §7).
 
     ``input`` is the sequence the guard accepted and ``max_sequence_bp_used`` the size limit it was held to (the input is within it);
     ``strategy`` names the strategy, ``strategy_members`` the tools it is made of (installed, run, opted out) and ``predictors`` how
@@ -7362,7 +7362,7 @@ class GenePredictionReport(BaseModel):
     # the related-species projection (T566): ``None`` = not recorded (a report written before it, or a strategy without it)
     related_species: RelatedSpeciesRecord | None = None
     # starfish's gene families (T569, §14.AA): ``None`` = the run did not ask for starfish (or the report was written before it). ``starfish_captains``
-    # are the candidate captains on Step 0's genes, in the shape BGC Mining's starfish run writes (``StarfishCaptain``), and ``[]`` otherwise.
+    # are the candidate captains on Gene Prediction's genes, in the shape BGC Mining's starfish run writes (``StarfishCaptain``), and ``[]`` otherwise.
     starfish: StarfishStepRecord | None = None
     starfish_captains: list[StarfishCaptain] = Field(default_factory=list)
     # the Pfam domain scan of the DNA (T567, §14.AC): ``None`` = not recorded (a report written before it, a strategy without it, or a scan that failed: the run record says so)
@@ -7374,13 +7374,13 @@ class GenePredictionReport(BaseModel):
     starship_components: list[StarshipComponent] | None = None
     flags: list[GenePredictionReportFlag] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
-    # Step 0's status level; ``None`` = not recorded (never inferred).
+    # Gene Prediction's status level; ``None`` = not recorded (never inferred).
     step_status: StepStatus | None = None
 
     @model_validator(mode="after")
     def _check_report(self) -> GenePredictionReport:
         if not self.strategy.strip():
-            raise ValueError("a Step 0 report names its strategy")
+            raise ValueError("a Gene Prediction report names its strategy")
         if not _SEMVER_PATTERN.match(self.policy_version):
             raise ValueError("policy_version is <major>.<minor>.<patch>")
         if self.input.length_bp > self.max_sequence_bp_used:
@@ -7505,20 +7505,20 @@ class GenePredictionHostSummary(BaseModel):
 
 
 class GenePredictionSummary(BaseModel):
-    """Step 0 as the dataset the web loads records it (``metadata.gene_prediction`` of the consolidated dataset, T547): put there by the
-    server's merge when the sample has a Step 0 report, derived from that report and nothing else (``read_by_bgc_mining`` apart: it is
+    """Gene Prediction as the dataset the web loads records it (``metadata.gene_prediction`` of the consolidated dataset, T547): put there by the
+    server's merge when the sample has a Gene Prediction report, derived from that report and nothing else (``read_by_bgc_mining`` apart: it is
     the merge's own comparison with the BGC Mining report).
 
     It carries the strategy and policy version, the limit applied, the input's record and length, the number of kept genes, the
     tools with their versions and the report's flags. ``status_level`` is the level the report records (``None``: not recorded); the
     level with its tools and reasons is ``metadata.step_status.gene_prediction``.
 
-    Added by T553, for the web's Step 0 views (every field has a default, so a summary written before it loads): the input's format,
+    Added by T553, for the web's Gene Prediction views (every field has a default, so a summary written before it loads): the input's format,
     organism and strain, the bases that are N or an ambiguity code and the locus-tag scheme; ``gene_flags`` (how many kept genes carry each
     flag); ``rejected_count`` and ``rejected_by_rule`` (the gate's rejections by rule), the counts of ``deferred_lesion_loci`` and
     ``unsupported_candidates``; ``host_models`` (``None``: the report holds no host-model record); ``curation_by_kind`` (the curation
     records by kind: empty when the report holds none); and ``read_by_bgc_mining`` (``True`` when the dataset's BGC Mining report records
-    that it read this very Step 0 output - ``metadata.input_from_step`` and the sha256 of this report -, ``False`` when it records
+    that it read this very Gene Prediction output - ``metadata.input_from_step`` and the sha256 of this report -, ``False`` when it records
     something else, ``None`` when the merge did not compare).
     """
 

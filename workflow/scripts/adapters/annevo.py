@@ -1,12 +1,12 @@
-"""Adapter for ANNEVO v2.3.2 (Zhang et al. 2026, lineage Fungi; ANNEVO Non-Commercial License v1.0), Step 0's fifth gene predictor (T557).
+"""Adapter for ANNEVO v2.3.2 (Zhang et al. 2026, lineage Fungi; ANNEVO Non-Commercial License v1.0), Gene Prediction's fifth gene predictor (T557).
 
 Shells out to ``funsuite annevo``, which runs ANNEVO's ``annotation.py`` as its own process in the ``funsuite-annevo`` helper environment (``workflow/envs/annevo.yaml``, reached through
 ``FUNSUITE_ANNEVO_ENV``) with the local weights ``funsuite setup --tools annevo`` installs in ``third_party/annevo`` (``FUNSUITE_ANNEVO_DIR``), on the one sequence the
-Step 0 input guard accepts. Nothing is downloaded at run time (ANNEVO fetches nothing; a user who opted out at setup, ``funsuite setup --skip annevo``, gets a failed run saying so). The output directory receives
+Gene Prediction input guard accepts. Nothing is downloaded at run time (ANNEVO fetches nothing; a user who opted out at setup, ``funsuite setup --skip annevo``, gets a failed run saying so). The output directory receives
 ANNEVO's own files (``raw/annevo/``) and every transcript it proposed as a candidate (``candidates/annevo.tsv``, ``candidates/annevo.gff3``,
 ``candidates/annevo.run.json``; ``src/funsuite_bgc_np/gene_prediction/annevo.py``).
 
-This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor through the single-predictor strategy
+This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Gene Prediction runs the same predictor through the single-predictor strategy
 ``annevo`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy annevo``) and as a member of ``combined``; the rule `gene_prediction` (T552) runs the strategy, not this adapter.
 """
 

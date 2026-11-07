@@ -1,4 +1,4 @@
-"""The committed fixtures of Step 0's regression (T554) are what their README says they are (unit tier: no tool runs).
+"""The committed fixtures of Gene Prediction's regression (T554) are what their README says they are (unit tier: no tool runs).
 
 The Starbase Starships of ``fixtures/gene_prediction/starships/``, the golden outputs of ``fixtures/gene_prediction/golden/`` with their ``GOLDEN.tsv`` and the
 recorded NCBI responses of ``fixtures/ncbi/`` are data of the repository: a file that changed, a golden with no row, a row with no file or a Starship whose
@@ -114,7 +114,7 @@ class TestTheGoldens:
 
     def test_every_run_records_the_tools_that_answered_and_one_policy_version(self):
         rows = kit.read_golden()
-        assert len({row["policy_version"] for row in rows.values()}) == 1, "the goldens were recorded under more than one Step 0 policy version"
+        assert len({row["policy_version"] for row in rows.values()}) == 1, "the goldens were recorded under more than one Gene Prediction policy version"
         for run in kit.GOLDEN_RUNS:
             versions = kit.tool_versions(rows[run.key])
             expected = {run.strategy} if run.strategy != "combined" else {*kit.PREDICTORS, "metaeuk", "miniprot", "tsebra"}
@@ -156,7 +156,7 @@ class TestTheMiningGolden:
         assert golden["genes_from_step0"] == golden["genes_read_by_antismash"] == golden["genes_in_consolidated_genbank"] == str(len(kit.gene_lines(gff3)))
         assert golden["genes_sha256"] == hashlib.sha256("\n".join(kit._cds_lines_gff3(step0.golden_dir / f"{step0.sample}.gff3")).encode()).hexdigest()
         assert golden["input_from_step"] == "gene_prediction" and golden["step_status"] == "complete"
-        # T589: no tool calls a BGC on SSB000003.1, so the whole Step 0 sequence is one BGC
+        # T589: no tool calls a BGC on SSB000003.1, so the whole Gene Prediction sequence is one BGC
         assert golden["total_consolidated_bgcs"] == "1" and golden["total_raw_predictions"] == "0" and set(golden["tools"].split(",")) >= {"antismash@8.0.4", "funbgcex@1.0.1"}
 
 

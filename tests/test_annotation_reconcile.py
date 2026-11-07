@@ -285,7 +285,7 @@ def run(
 ):
     """Reconcile ``rows`` for ``genes`` (default: the genes the rows name, in one BGC, in that order); with ``module``, by
     that module's ``reconcile`` (a mutant of :mod:`rc`, :func:`mutant_reconcile`); ``strands`` gives genes a strand (T484); a gene of ``genes`` that
-    ``bgcs`` does not list is a gene outside every BGC (a Step 0 input annotates them too, T614)."""
+    ``bgcs`` does not list is a gene outside every BGC (a Gene Prediction input annotates them too, T614)."""
     genes = genes or list(dict.fromkeys(row.locus_tag for row in rows)) or ["G1"]
     bgcs = bgcs or {BGC: genes}
     member_of: dict[str, list[str]] = {}
@@ -727,7 +727,7 @@ class TestDonorIndependence:
         return rows, ["G1", "G2", "G3", "G4", "G5"], {BGC: ["G1", "G2"]}
 
     def test_the_e1_counts_tell_the_clusters_genes_from_the_genes_outside_them(self):
-        """T731 item 2: a Step 0 input annotates every protein it kept; the web's line sits beside the lists of the clusters' genes, so the block
+        """T731 item 2: a Gene Prediction input annotates every protein it kept; the web's line sits beside the lists of the clusters' genes, so the block
         records the four E1 counts of the BGCs' genes (``in_bgcs``) and of the others (``outside_bgcs``) beside the whole run's."""
         rows, genes, bgcs = self._step_zero_case()
         e1 = run(rows, genes, bgcs=bgcs).summary["donor_independence"]["e1"]

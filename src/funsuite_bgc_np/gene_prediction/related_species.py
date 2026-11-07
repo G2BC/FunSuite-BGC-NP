@@ -1,4 +1,4 @@
-"""Step 0's related-species ortholog projection (T566, board decision 65, T561 N8 and N9, ``docs/gene_prediction.md`` §5a).
+"""Gene Prediction's related-species ortholog projection (T566, board decision 65, T561 N8 and N9, ``docs/gene_prediction.md`` §5a).
 
 When no host genome is available, or where the host annotation lacks a gene, the proteins of closely related species say what a locus holds: miniprot aligns them to the input
 and an intact alignment is a gene model. This module decides **which relatives come first**, **where the proteins come from**, **which projected models become genes** and says so

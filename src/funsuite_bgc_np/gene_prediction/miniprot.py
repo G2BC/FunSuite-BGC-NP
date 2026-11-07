@@ -1,7 +1,7 @@
-"""Step 0's protein alignments with miniprot 0.18 (T558, board decision 65, ``docs/gene_prediction.md`` section 4.9).
+"""Gene Prediction's protein alignments with miniprot 0.18 (T558, board decision 65, ``docs/gene_prediction.md`` section 4.9).
 
 miniprot (Li, 2023; Heng Li's ``lh3/miniprot``, MIT) aligns proteins to the one guarded genomic sequence **with splicing, frameshifts and in-frame
-stops**, which no other tool of Step 0 models: MetaEuk chains stop-to-stop fragments with a minimal intron and never reports a lesion
+stops**, which no other tool of Gene Prediction models: MetaEuk chains stop-to-stop fragments with a minimal intron and never reports a lesion
 (``docs/gene_prediction.md`` section 4.5). Its alignments are **evidence**: they give the support classes and the combiners their intact alignments,
 they feed the intact-model gate (:mod:`.gate`) its *lesion alignments* (D6 and D7 of T544), and a few of them are candidate models. miniprot is
 run as its own process in the ``funsuite-miniprot`` helper environment (never imported); nothing is downloaded at run time.
@@ -26,7 +26,7 @@ and no temporary database, and both cost seconds beside a miniprot run of minute
   makes the best alignment of a copy score lower than the intact one and the defaults then drop it.
 * ``-G 10000``: the longest intron miniprot may chain. Its default (200 kb) lets a chain jump across far exons, and 52% of the false frameshifts and 81%
   of the false stops of the pilot lay in reference introns the alignment did not splice. 10,000 nt is MetaEuk's own ``--max-intron``, 2.9 times the
-  longest CDS intron of truth set v3 (3,478 nt), and the value ``-I`` (``min(max(3.6 * sqrt(length), 10000), 300000)``) gives for every sequence Step 0
+  longest CDS intron of truth set v3 (3,478 nt), and the value ``-I`` (``min(max(3.6 * sqrt(length), 10000), 300000)``) gives for every sequence Gene Prediction
   accepts (at most 1,192,580 bp). It is named explicitly so the record shows it.
 * ``-T``: the genetic code of the gate (table 1); ``-j`` (splice model 1, the general ``GT..AG`` model, right for fungi), ``-J``, ``-F``, ``-O``, ``-E``
   and the rest are miniprot's defaults.
@@ -430,7 +430,7 @@ def option_record() -> list[dict[str, str]]:
         {"option": "-p", "value": str(s["secondary_ratio"]), "why": "keep a secondary chain scoring at least this fraction of the best (default 0.7)"},
         {"option": "-N", "value": str(s["max_secondary"]), "why": "consider this many secondary alignments per protein (default 30)"},
         {"option": "--outn", "value": str(s["outn"]), "why": "output up to this many alignments per protein (default 1000, bounded by -N)"},
-        {"option": "-G", "value": str(s["max_intron_nt"]), "why": "the longest intron: MetaEuk's --max-intron, 2.9 times the longest CDS intron of truth set v3 (3,478 nt) and what -I gives for every sequence Step 0 accepts; the default 200 kb lets a chain cross far exons and puts false lesions in reference introns"},
+        {"option": "-G", "value": str(s["max_intron_nt"]), "why": "the longest intron: MetaEuk's --max-intron, 2.9 times the longest CDS intron of truth set v3 (3,478 nt) and what -I gives for every sequence Gene Prediction accepts; the default 200 kb lets a chain cross far exons and puts false lesions in reference introns"},
     ]
 
 

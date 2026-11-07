@@ -1,6 +1,6 @@
 """Which assemblies may be the host of the input: the same species AND the same strain (T587, board decision 84 of 2026-11-07; ``docs/gene_prediction.md`` §5a).
 
-Step 0 lifts the gene models of a host assembly onto the input and curates the consensus with them. The user's rule (the answer to T587's open question): **Step 0 uses a host
+Gene Prediction lifts the gene models of a host assembly onto the input and curates the consensus with them. The user's rule (the answer to T587's open question): **Gene Prediction uses a host
 assembly's gene models only when the assembly is of the same species AND the same strain as the input; any other assembly counts as "no host assembly found", and the genes come from
 the predictors alone.** The evidence check against the consensus models stays as T565 built it (T587's option A).
 

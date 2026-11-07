@@ -1,4 +1,4 @@
-"""Tiberius: the installation, the pre-flight, the local-weights arguments and the runner of Step 0's second predictor (T548, T550).
+"""Tiberius: the installation, the pre-flight, the local-weights arguments and the runner of Gene Prediction's second predictor (T548, T550).
 
 Tiberius (Gabriel et al., "Tiberius: end-to-end deep learning with an HMM for gene prediction", *Bioinformatics* 2024,
 doi:10.1093/bioinformatics/btae685; the clade models: Gabriel et al., bioRxiv 2026, doi:10.64898/2026.04.24.720536;

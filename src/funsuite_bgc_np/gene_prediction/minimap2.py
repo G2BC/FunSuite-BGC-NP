@@ -1,4 +1,4 @@
-"""minimap2 and GenomeTools in their helper environment: the installation, the pre-flight and the two commands of Step 0's host-model placement and
+"""minimap2 and GenomeTools in their helper environment: the installation, the pre-flight and the two commands of Gene Prediction's host-model placement and
 validation (T564, ``docs/gene_prediction.md`` §5a).
 
 * **minimap2 2.31** (Li, "Minimap2: pairwise alignment for nucleotide sequences", *Bioinformatics* 2018, doi:10.1093/bioinformatics/bty191;

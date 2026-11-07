@@ -1,4 +1,4 @@
-"""The golden outputs of Step 0 · Gene Prediction on the Starbase Starships (T554): what is run, how it is summarised, how it is compared and how it is recorded again.
+"""The golden outputs of Gene Prediction on the Starbase Starships (T554): what is run, how it is summarised, how it is compared and how it is recorded again.
 
 Used by ``tests/test_gene_prediction_regression.py`` (the comparison, integration tier) and by its ``--record`` command (the one documented way to
 regenerate the goldens)::
@@ -313,7 +313,7 @@ def record(runs: list[GoldenRun], workdir: Path | None = None) -> None:
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
-# Step 0 -> BGC Mining: the hand-off of Step 0's genes to the tools (T552), on the real tools
+# Gene Prediction -> BGC Mining: the hand-off of Gene Prediction's genes to the tools (T552), on the real tools
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------
 MINING_LABEL = "bgc_mining"
 MINING_STEP0 = GoldenRun("SSB000003.1", "geneml", "geneml")  # a single predictor: the golden does not move with the combination (T565)
@@ -322,7 +322,7 @@ MINING_GOLDEN = GOLDEN_DIR / "SSB000003.1" / MINING_LABEL / "bgc_mining.tsv"
 
 
 def missing_for_mining() -> str | None:
-    """What is missing to run Step 0's predictor and then BGC Mining's tools (verified as the commands verify them)."""
+    """What is missing to run Gene Prediction's predictor and then BGC Mining's tools (verified as the commands verify them)."""
     from funsuite_bgc_np.setup_tools import check_tool_health
 
     reason = missing_for(MINING_STEP0)
@@ -336,8 +336,8 @@ def missing_for_mining() -> str | None:
 
 
 def run_mining(out_dir: Path, *, cpus: int = CPUS) -> Path:
-    """Step 0 (the single predictor) and then ``funsuite bgc-mining --from-gene-prediction`` (antiSMASH ``minimal`` profile and FunBGCeX; no MIBiG search and no
-    BiG-SCAPE, which need no Step 0 gene) in ``out_dir``; returns the sample's results directory. ``SystemExit`` with the output when a command fails."""
+    """Gene Prediction (the single predictor) and then ``funsuite bgc-mining --from-gene-prediction`` (antiSMASH ``minimal`` profile and FunBGCeX; no MIBiG search and no
+    BiG-SCAPE, which need no Gene Prediction gene) in ``out_dir``; returns the sample's results directory. ``SystemExit`` with the output when a command fails."""
     sample = MINING_STEP0.sample
     input_dir = out_dir / "input" / sample
     input_dir.mkdir(parents=True, exist_ok=True)
@@ -380,7 +380,7 @@ def _cds_lines_gff3(gff3: Path) -> list[str]:
 
 
 def mining_summary(sample_dir: Path) -> dict[str, str]:
-    """The golden of Step 0 -> BGC Mining: the genes the tools read (equal to Step 0's), the versions of the tools and what the consolidation made of them."""
+    """The golden of Gene Prediction -> BGC Mining: the genes the tools read (equal to Gene Prediction's), the versions of the tools and what the consolidation made of them."""
     sample = MINING_STEP0.sample
     step0 = _cds_lines_gff3(sample_dir / "gene_prediction" / f"{sample}.gff3")
     antismash = _cds_lines_genbank(sample_dir / "antismash" / f"{sample}.gbk")

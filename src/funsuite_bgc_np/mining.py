@@ -1003,8 +1003,8 @@ def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
 #: ``tools_before`` (T168) is the number of mining tools it ran, so the consolidation's ``Tool i/n``
 #: lines continue theirs; `funsuite bgc-mining` takes no option for it. ``asked_tools`` (T452) is the names of the mining
 #: tools it ran, which the report's ``step_status`` needs to say that an asked tool left no output. ``input_from_step`` (T552) is
-#: what the report records of an input that is Step 0's GenBank, set from ``discover_bgcs(from_gene_prediction=True)``. ``starfish_dir`` (T569) is Step 0's starfish run
-#: directory, named to the consolidation when BGC Mining skipped starfish because Step 0 ran it on the same input.
+#: what the report records of an input that is Gene Prediction's GenBank, set from ``discover_bgcs(from_gene_prediction=True)``. ``starfish_dir`` (T569) is Gene Prediction's starfish run
+#: directory, named to the consolidation when BGC Mining skipped starfish because Gene Prediction ran it on the same input.
 CONSOLIDATION_ARGUMENTS: frozenset[str] = frozenset(
     {"sample_dir", "output_dir", "assembly_path", "reporter", "log_file", "tools_before", "asked_tools", "input_from_step", "starfish_dir"}
 )
@@ -1107,9 +1107,9 @@ def discover_bgcs(
     stage it runs as one more tool of BGC Mining, numbered after the mining tools (``Tool 1/1:
     ANTISMASH``, then ``Tool 2/4: MIBiG DIAMOND search``, T168).
 
-    ``from_gene_prediction`` (T552, ``funsuite bgc-mining --from-gene-prediction``) gives the consolidation Step 0's annotated GenBank of the
-    sample, ``<output_dir>/<sample>/gene_prediction/<sample>.gbk`` (named, never found), and every tool Step 0's folder, which holds only that
-    file (the tools take a genome folder), instead of the genome as given. A Step 0 output that is missing, failed, edited or made from another
+    ``from_gene_prediction`` (T552, ``funsuite bgc-mining --from-gene-prediction``) gives the consolidation Gene Prediction's annotated GenBank of the
+    sample, ``<output_dir>/<sample>/gene_prediction/<sample>.gbk`` (named, never found), and every tool Gene Prediction's folder, which holds only that
+    file (the tools take a genome folder), instead of the genome as given. A Gene Prediction output that is missing, failed, edited or made from another
     input than the genome given is refused before any tool runs (:func:`~funsuite_bgc_np.gene_prediction.hand_off.resolve_hand_off`, naming ``funsuite gene-prediction``). The consolidated report
     records it as ``metadata.input_from_step``. The sample keeps the name of the genome given.
 
@@ -1177,15 +1177,15 @@ def discover_bgcs(
     bigscape_requested = bigscape_requested or bool(consolidation_options.get("run_bigscape"))
     run_bs = _consolidation_switch(consolidation_options, "bigscape", True)
     if from_gene_prediction:
-        # BiG-SCAPE is never run on Step 0's output (T616, decided 2026-10-31); asking for it is refused naming the rule. skip_bigscape=False is no request:
+        # BiG-SCAPE is never run on Gene Prediction's output (T616, decided 2026-10-31); asking for it is refused naming the rule. skip_bigscape=False is no request:
         # every caller passes it as the default, and the consolidation records the skip itself (BIGSCAPE_STEP_0_REASON).
         if bigscape_requested:
             raise ValueError(f"discover_bgcs(): {BIGSCAPE_STEP_0_REFUSAL}")
         run_bs = False
-    # CoreFinder is optional, not run by default unless explicitly requested; with Step 0 it always runs (T614, decided 2026-10-31), over each whole sequence.
+    # CoreFinder is optional, not run by default unless explicitly requested; with Gene Prediction it always runs (T614, decided 2026-10-31), over each whole sequence.
     if from_gene_prediction and (consolidation_options.get("skip_corefinder") or consolidation_options.get("run_corefinder") is False):
         raise ValueError(
-            "discover_bgcs(): CoreFinder always runs with Step 0 (from_gene_prediction): it labels every protein Step 0 kept, which BGC Annotate then annotates. "
+            "discover_bgcs(): CoreFinder always runs with Gene Prediction (from_gene_prediction): it labels every protein Gene Prediction kept, which BGC Annotate then annotates. "
             "Do not skip it (skip_corefinder, run_corefinder=False)."
         )
     run_cf = _consolidation_switch(consolidation_options, "corefinder", corefinder_requested or bool(from_gene_prediction))
@@ -1207,7 +1207,7 @@ def discover_bgcs(
     def sample_of(genome: str | Path) -> str:
         return sample_name if (sample_name and len(genomes) == 1) else extract_sample_name(genome)
 
-    # Step 0's GenBank in place of each genome, when asked (T552): resolved, and so checked, before anything is made or run.
+    # Gene Prediction's GenBank in place of each genome, when asked (T552): resolved, and so checked, before anything is made or run.
     hand_offs: dict[str, Any] = {}
     if from_gene_prediction:
         from .gene_prediction.hand_off import resolve_for_genome
@@ -1217,32 +1217,32 @@ def discover_bgcs(
             hand_offs[hand_off.sample] = hand_off
             if reporter:
                 reporter.initialization(
-                    f"Reading Step 0's annotated GenBank {hand_off.genbank} for sample {hand_off.sample} ({hand_off.gene_count} gene model(s) "
+                    f"Reading Gene Prediction's annotated GenBank {hand_off.genbank} for sample {hand_off.sample} ({hand_off.gene_count} gene model(s) "
                     f"kept by the {hand_off.strategy} strategy; original input sha256 {hand_off.original_input_sha256[:12]}...)."
                 )
                 if not hand_off.gene_count:
                     reporter.warn(
-                        f"Step 0 kept no gene model for sample {hand_off.sample} (its report is flagged no_gene_predicted): the mining tools "
+                        f"Gene Prediction kept no gene model for sample {hand_off.sample} (its report is flagged no_gene_predicted): the mining tools "
                         "have no gene to read in this GenBank."
                     )
 
     def tool_input(genome: str | Path, s_name: str) -> Path:
-        """What a mining tool reads for ``genome``: Step 0's folder (the tools take a genome folder; it holds the one GenBank, checked), else the genome as given."""
+        """What a mining tool reads for ``genome``: Gene Prediction's folder (the tools take a genome folder; it holds the one GenBank, checked), else the genome as given."""
         return hand_offs[s_name].directory if s_name in hand_offs else Path(genome).expanduser()
 
     def step_0_starfish(s_name: str) -> Any:
-        """Step 0's starfish run for the sample (``HandOff.starfish``), when BGC Mining skips starfish and reads it instead (T569): Step 0 ran starfish on this very input."""
+        """Gene Prediction's starfish run for the sample (``HandOff.starfish``), when BGC Mining skips starfish and reads it instead (T569): Gene Prediction ran starfish on this very input."""
         hand_off = hand_offs.get(s_name)
         return hand_off.starfish if hand_off is not None else None
 
     for s_name, hand_off in hand_offs.items():
         if reporter and hand_off.starfish is not None:
             reporter.initialization(
-                f"starfish ran in Step 0 for sample {s_name} ({hand_off.starfish.captains} candidate captain(s), run directory {hand_off.starfish.directory}, "
+                f"starfish ran in Gene Prediction for sample {s_name} ({hand_off.starfish.captains} candidate captain(s), run directory {hand_off.starfish.directory}, "
                 f"manifest sha256 {hand_off.starfish.manifest_sha256[:12]}...): BGC Mining does not run it again and reads that run."
             )
         elif reporter and hand_off.starfish_not_reused and any(t.name == "starfish" for t in tool_objects):
-            reporter.initialization(f"starfish runs in BGC Mining for sample {s_name}: Step 0's result is not reused ({hand_off.starfish_not_reused}).")
+            reporter.initialization(f"starfish runs in BGC Mining for sample {s_name}: Gene Prediction's result is not reused ({hand_off.starfish_not_reused}).")
 
     output_path.mkdir(parents=True, exist_ok=True)
     skipped_starfish = sum(1 for genome in genomes if step_0_starfish(sample_of(genome)) is not None and any(t.name == "starfish" for t in tool_objects))
@@ -1255,7 +1255,7 @@ def discover_bgcs(
     for tool in tool_objects:
         for genome in genomes:
             if tool.name == "starfish" and step_0_starfish(sample_of(genome)) is not None:
-                continue  # Step 0 ran starfish on this input (T569): its run is read by the consolidation below, and the report says so
+                continue  # Gene Prediction ran starfish on this input (T569): its run is read by the consolidation below, and the report says so
             tool_counter += 1
             s_name = sample_of(genome)
             display_name = (

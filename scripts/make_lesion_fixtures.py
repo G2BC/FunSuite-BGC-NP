@@ -54,7 +54,7 @@ def read_sequence(genbank: Path) -> tuple[str, str]:
 
 
 def read_cds(gff3: Path, locus_tag: str) -> tuple[list[tuple[int, int]], str]:
-    """The CDS parts (1-based inclusive, in genomic order) and the strand of ``locus_tag`` in Step 0's GFF3."""
+    """The CDS parts (1-based inclusive, in genomic order) and the strand of ``locus_tag`` in Gene Prediction's GFF3."""
     parts, strand = [], ""
     for line in gff3.read_text(encoding="utf-8").splitlines():
         fields = line.split("\t")
@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--genbank", type=Path, default=DEFAULT_GENBANK, help="the Starship (default: the committed SSB000004.1)")
-    parser.add_argument("--gff3", type=Path, default=DEFAULT_GFF3, help="a Step 0 GFF3 of that Starship (default: the golden of the default strategy)")
+    parser.add_argument("--gff3", type=Path, default=DEFAULT_GFF3, help="a Gene Prediction GFF3 of that Starship (default: the golden of the default strategy)")
     parser.add_argument("--locus-tag", default=DEFAULT_LOCUS_TAG, help="the gene to break (default: %(default)s)")
     args = parser.parse_args(argv)
     summary = write_lesions(args.out_dir, args.genbank, args.gff3, args.locus_tag)

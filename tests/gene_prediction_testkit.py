@@ -1,4 +1,4 @@
-"""Builders of Step 0 reports for the tests (T547): the contract tests, the status tests and the web's golden file.
+"""Builders of Gene Prediction reports for the tests (T547): the contract tests, the status tests and the web's golden file.
 
 **Nothing here is real data and no tool wrote it.** The input is an invented 80,000 bp record with checksums of fixed text, the
 proteins are invented strings (the models do not translate), and the tools' versions and parameters are the ones the specification
@@ -59,12 +59,12 @@ from funsuite_bgc_np.consolidation.models import (
 )
 from funsuite_bgc_np.gene_prediction.report import finalize_report
 
-#: The Step 0 policy version of the day (T562 moves it with the evidence sets): the test reports follow the defaults, never a literal.
+#: The Gene Prediction policy version of the day (T562 moves it with the evidence sets): the test reports follow the defaults, never a literal.
 POLICY_VERSION = TOOL_DEFAULTS["gene_prediction"]["policy_version"]
 
 
 GOLDEN = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.report.json"
-#: The summaries the server's merge puts in the dataset for the same four reports (T553): what the web's Step 0 page is tested against.
+#: The summaries the server's merge puts in the dataset for the same four reports (T553): what the web's Gene Prediction page is tested against.
 SUMMARY_GOLDEN = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "genePrediction.summary.json"
 
 CREATED_AT = "2026-10-29T12:00:00+00:00"
@@ -197,8 +197,8 @@ def complete_report() -> GenePredictionReport:
             ),
             run(
                 "starfish", "starfish (gene families)", "family_finder", method="upstream:starfish@1.1.0", version="1.1.0", raw_dir="starfish",
-                note="2 family locus/loci; 1 candidate captain(s) on 1 Step 0 gene(s) and 0 empty locus/loci; no starfish model is written as a gene",
-                parameters={"families": ["tyr", "duf3723", "fre", "myb", "nlr", "plp"], "consolidate": "never run in Step 0"},
+                note="2 family locus/loci; 1 candidate captain(s) on 1 Gene Prediction gene(s) and 0 empty locus/loci; no starfish model is written as a gene",
+                parameters={"families": ["tyr", "duf3723", "fre", "myb", "nlr", "plp"], "consolidate": "never run in Gene Prediction"},
             ),
             run(
                 "pfam", "Pfam domain scan", "domain_scan", method="upstream:pyhmmer@0.12.3", version="0.12.3",
@@ -310,7 +310,7 @@ def complete_report() -> GenePredictionReport:
             ],
             captains=1, sketch_merge_bp=10_000, family_hmmsearch_options=["--noali", "--notextw", "-E", "0.001", "--max"],
             tool_version={"starfish": "1.1.0", "metaeuk": "7.bba0d80", "hmmer": "3.4", "bedtools": "2.31.1"}, method="upstream:starfish@1.1.0",
-            notes=["no starfish model is written as a gene and starfish consolidate is never run in Step 0"],
+            notes=["no starfish model is written as a gene and starfish consolidate is never run in Gene Prediction"],
         ),
         starfish_captains=[
             StarfishCaptain(

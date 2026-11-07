@@ -1,4 +1,4 @@
-"""Step 0's report: the input block from the guard's result and the summary the dataset carries (T547, ``docs/gene_prediction.md`` §7).
+"""Gene Prediction's report: the input block from the guard's result and the summary the dataset carries (T547, ``docs/gene_prediction.md`` §7).
 
 The models are :class:`~funsuite_bgc_np.consolidation.models.GenePredictionReport` and its parts (the data contract: ``models.py`` ->
 ``web/src/types/bgc.ts`` -> ``docs/data_dictionary.md`` §14); the step's status level is
@@ -36,7 +36,7 @@ def input_block(guard: GuardResult) -> GenePredictionInput:
     """The report's ``input`` block from an accepted guard result. A refused input has no block: ``ValueError`` (a refused input is
     never reported as an input of the step)."""
     if not guard.accepted or guard.sequence_file is None or guard.file_format is None:
-        raise ValueError("only an input the guard accepted is recorded as the input of a Step 0 report")
+        raise ValueError("only an input the guard accepted is recorded as the input of a Gene Prediction report")
     organism = guard.organism or {}
     return GenePredictionInput(
         path=os.path.abspath(guard.sequence_file),  # absolute as the guard saw it, links not followed (data dictionary §0b: provenance)
@@ -113,7 +113,7 @@ def _components_error(report: GenePredictionReport) -> str | None:
 
 
 def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining: bool | None = None) -> GenePredictionSummary:
-    """What the dataset carries of a Step 0 report: the strategy, policy version, limit, input, gene count, the tools with their versions
+    """What the dataset carries of a Gene Prediction report: the strategy, policy version, limit, input, gene count, the tools with their versions
     and the report's flags, the level it records, the gate's rejections by rule, the host-genome models and the curation counts (T553).
     Derived from the report and nothing else, except ``read_by_bgc_mining``, which the caller passes: the merge's comparison of the report
     with the BGC Mining report of the dataset (``None``: not compared)."""

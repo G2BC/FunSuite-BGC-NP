@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: the host-model curation of the consensus (T565, T561 N2, ``docs/gene_prediction.md`` section 5a).
+"""Gene Prediction: the host-model curation of the consensus (T565, T561 N2, ``docs/gene_prediction.md`` section 5a).
 
 The unit tier tests FunSuite's rules without a tool: :mod:`funsuite_bgc_np.gene_prediction.curation` on models placed by hand (the curation reads coordinates, strands and intron
 chains only), the choice of the host models that take part on a seeded random genome, the rescue's treatment of the models the curation decided, and ``run_combined_strategy`` and

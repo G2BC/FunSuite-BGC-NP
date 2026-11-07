@@ -36,11 +36,11 @@ proteins of the assembly are read from ``consolidated/fungi_bgc_consolidated.gbk
 the sequence when the input has none, none for a pseudogene or a translation with an internal stop; the first CDS of a locus tag, so alternative isoforms of one gene are not
 copies). Its size and source are recorded in the tool run (``command``, ``inputs``) and in ``metadata.annotator_summaries.self_resistance.proteome``.
 
-**A Step 0 single-sequence input (T689 D5, narrowed by the user on 2026-11-06, card T698).** The element's own proteome is searched as a genome's is. The test needs a copy of a
+**A Gene Prediction single-sequence input (T689 D5, narrowed by the user on 2026-11-06, card T698).** The element's own proteome is searched as a genome's is. The test needs a copy of a
 marker in a gene of a BGC before it looks for a second one, so **when no gene of a BGC carries a copy the test cannot fire whatever the host assembly holds: the element is
 ``assessed``** with no row, as a genome with no such gene is. **When one does, its second allele would be in the host assembly, which is not in the input: the test is
 *undefined*, not negative** (D5's reason): no candidate and no co-location is written and the tool run says ``not_assessable: single_sequence_input`` with the genes that carry a
-copy in the summary (card T698 holds the test against the host assembly). Either way the datasets and the taxonomy are read, so the pre-flight of a Step 0 run verifies them as a
+copy in the summary (card T698 holds the test against the host assembly). Either way the datasets and the taxonomy are read, so the pre-flight of a Gene Prediction run verifies them as a
 genome's does (T701's exemption is gone).
 
 **The curated target panel (T693, ``docs/bgc_annotate.md`` §33.8).** A candidate whose protein belongs to a family of ``resources/resistance/self_resistance_targets.yaml`` (assigned from the
@@ -102,21 +102,21 @@ TOOL = "funsuite"  # a FunSuite rule: HMMER's hits are an input, the decision is
 METHOD = "funsuite-heuristic:two-allele-core-duplication"
 CANDIDATE = "self_resistance_candidate"
 COLOCATION = "bgc_colocation"
-#: The code a Step 0 single-sequence input records when a gene of a BGC carries a marker copy (T689 D5, narrowed by T698); the tool run's reason is ``not_assessable: <this key>: <sentence>``.
+#: The code a Gene Prediction single-sequence input records when a gene of a BGC carries a marker copy (T689 D5, narrowed by T698); the tool run's reason is ``not_assessable: <this key>: <sentence>``.
 NOT_ASSESSABLE = "single_sequence_input"
 NOT_ASSESSABLE_SENTENCE = (
-    "the input is a single Gene Prediction (Step 0) sequence and a gene of its BGCs carries a copy of a conserved single-copy BUSCO marker, whose second allele would be in the host "
+    "the input is a single Gene Prediction sequence and a gene of its BGCs carries a copy of a conserved single-copy BUSCO marker, whose second allele would be in the host "
     "assembly, which is not in the input: the two-allele test is undefined for it, not negative; no candidate and no co-location is written, and a test against the host assembly "
     "is not built yet (card T698)"
 )
-#: The rule of a Step 0 input, recorded in its summary and reading key (the user's narrowing of T689 D5 on 2026-11-06, card T698).
+#: The rule of a Gene Prediction input, recorded in its summary and reading key (the user's narrowing of T689 D5 on 2026-11-06, card T698).
 SINGLE_SEQUENCE_RULE = (
-    "T698 (the user's narrowing of T689 D5, 2026-11-06): a Gene Prediction (Step 0) single sequence is assessed when no gene of its BGCs carries a marker copy (the test cannot fire "
+    "T698 (the user's narrowing of T689 D5, 2026-11-06): a Gene Prediction single sequence is assessed when no gene of its BGCs carries a marker copy (the test cannot fire "
     "whatever the host assembly holds) and not assessable when one does (the second allele would be in the host assembly)"
 )
-#: What the summary of an assessed Step 0 input says.
+#: What the summary of an assessed Gene Prediction input says.
 SINGLE_SEQUENCE_ASSESSED_NOTE = (
-    "No gene of a BGC of this Gene Prediction (Step 0) sequence carries a copy of a marker, so the two-allele test cannot fire on it whatever its host assembly holds: assessed, no candidate."
+    "No gene of a BGC of this Gene Prediction sequence carries a copy of a marker, so the two-allele test cannot fire on it whatever its host assembly holds: assessed, no candidate."
 )
 #: What the rows and the summary say a marker is (never "essential").
 ESSENTIALITY_NOTE = "A BUSCO marker is a conserved single-copy gene, a proxy for essentiality and not essentiality; a duplicated one in a BGC is a hypothesis about the cluster, never a gene role."
@@ -573,7 +573,7 @@ class _Run:
     """What :meth:`SelfResistance.describe` decided and :meth:`annotate` / :meth:`finish` need (one annotator instance serves one run)."""
 
     no_bgcs: bool = False
-    single_sequence: bool = False  # a Gene Prediction (Step 0) input: T698's narrowed rule
+    single_sequence: bool = False  # a Gene Prediction input: T698's narrowed rule
     rule: Rule = field(default_factory=Rule.from_defaults)
     choice: busco.LineageChoice | None = None
     pin: busco.LineagePin | None = None
@@ -693,7 +693,7 @@ class SelfResistance(Annotator):
         }
         if state.single_sequence:
             reading["single_sequence_rule"] = SINGLE_SEQUENCE_RULE  # a genome's reading key is unchanged
-            context.log(f"{ANNOTATOR}: Gene Prediction (Step 0) single sequence: {SINGLE_SEQUENCE_RULE}")
+            context.log(f"{ANNOTATOR}: Gene Prediction single sequence: {SINGLE_SEQUENCE_RULE}")
         return AnnotatorDescription(
             tool_version=FUNSUITE_VERSION,
             version_source="live",
@@ -755,7 +755,7 @@ class SelfResistance(Annotator):
     def _rows(self, raw_dir: Path, proteins: Sequence[ProteinInput], context: AnnotatorContext, state: _Run) -> RowsBySubject:
         calls = self._calls(raw_dir, context, state)
         if state.single_sequence and calls:
-            # T698: a gene of a BGC of a Step 0 sequence carries a marker copy, so its second allele would be in the host assembly: the test is undefined for the input and
+            # T698: a gene of a BGC of a Gene Prediction sequence carries a marker copy, so its second allele would be in the host assembly: the test is undefined for the input and
             # nothing is written (finish() records the genes and the not-assessable tool run).
             return {protein.seq_key: [] for protein in proteins}
         bgcs = {bgc.bgc_id: bgc for bgc in context.bgcs}
@@ -942,7 +942,7 @@ class SelfResistance(Annotator):
     def _not_assessable(
         self, description: AnnotatorDescription, carriers: Sequence[Call], state: _Run, stats: Mapping[str, Any], rule: Mapping[str, Any], context: AnnotatorContext
     ) -> AnnotatorDescription:
-        """A Step 0 sequence whose BGC genes carry a marker copy (T698): the search ran, the test is undefined. The tool run is ``not_requested`` with
+        """A Gene Prediction sequence whose BGC genes carry a marker copy (T698): the search ran, the test is undefined. The tool run is ``not_requested`` with
         ``not_assessable: single_sequence_input: ...`` (what T694's block and the web read) and the summary names the genes and their markers."""
         assert state.choice is not None and state.pin is not None
         reason = f"not_assessable: {NOT_ASSESSABLE}: {NOT_ASSESSABLE_SENTENCE}"

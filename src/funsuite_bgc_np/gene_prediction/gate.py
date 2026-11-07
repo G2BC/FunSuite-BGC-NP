@@ -1,4 +1,4 @@
-"""Step 0's intact-model gate: which of the candidates a predictor proposed are kept as genes (T551, ``docs/gene_prediction.md`` §5).
+"""Gene Prediction's intact-model gate: which of the candidates a predictor proposed are kept as genes (T551, ``docs/gene_prediction.md`` §5).
 
 Pure: :func:`apply_gate` reads candidates (:class:`~funsuite_bgc_np.gene_prediction.candidates.GeneCandidate`), the one guarded sequence and the
 :class:`GateParameters` (``TOOL_DEFAULTS["gene_prediction"]["gate"]``), and returns what it keeps and what it rejects with the rule and the value
@@ -395,7 +395,7 @@ def check_candidate(candidate: GeneCandidate, sequence: str, params: GateParamet
                     RULE_INTERNAL_STOP,
                     f"residue {internal[0] + 1} ({body[3 * internal[0] : 3 * internal[0] + 3]}); {len(internal)} stop codon(s)",
                     f"the CDS holds {len(internal)} stop codon(s) before its last codon, the first at residue {internal[0] + 1}: a pseudogene or a "
-                    "degraded model, which Step 0 does not keep",
+                    "degraded model, which Gene Prediction does not keep",
                 )
             )
         if not terminal_stop:

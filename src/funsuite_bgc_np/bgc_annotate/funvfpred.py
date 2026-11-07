@@ -2,7 +2,7 @@
 ``docs/bgc_annotate.md`` §3, §5, §8 and §32.15; board decision 79, T677 D2, D3 = B and D4).
 
 The annotator ``funvfpred`` runs FunVFPred (Kaur & Acharya, *iScience* 29(9):117217, 2026, doi:10.1016/j.isci.2026.117217;
-:mod:`funsuite_bgc_np.funvfpred`) on the proteins of the consolidated BGCs (and, with Step 0, of every gene Step 0 kept) and writes one
+:mod:`funsuite_bgc_np.funvfpred`) on the proteins of the consolidated BGCs (and, with Gene Prediction, of every gene Gene Prediction kept) and writes one
 ``virulence_prediction`` row for each: a random forest's call of *virulence factor* or *not*, from the amino-acid composition, a dipeptide deviation and the UniRep
 embedding of the protein. It is the only predictor FunSuite wraps with human-pathogen training material, and it is still one step removed from the organisms it is
 asked about, so its row is *evidence* of a candidate, never a finding, and never a role:

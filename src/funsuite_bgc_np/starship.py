@@ -2,12 +2,12 @@
 element's summary.
 
 Everything is read, never re-derived: the input GenBank's ``##Starbase-Data##`` comment (curated values, shown as recorded; no boundary row is chosen as canonical,
-Starbase's own note OQ-004), Step 0's report (each gene's ``family``, ``family_domain``, ``starfish_captains``) and its ``evidence/pfam_domain_hits.tsv`` (Pfam,
+Starbase's own note OQ-004), Gene Prediction's report (each gene's ``family``, ``family_domain``, ``starfish_captains``) and its ``evidence/pfam_domain_hits.tsv`` (Pfam,
 gathering cut-offs). A Pfam-only ``tyr`` call is a *captain-family domain*, never a captain: starfish's YR profiles classify a captain. The BGC Annotate role
 ``starship_machinery`` and the GBK/GFF3 repeat features are T621.
 
-T628 (board decision 72): every starfish YR call is a captain, whichever step made it (Step 0's own run, phase 2, or, for a Step 0 report with no starfish run, BGC Mining's
-``starfish_captains``, BGC Mining's), none of them "the" captain; each is listed with its family, score, domain coverage, state and span. The Starship components of Step 0's report
+T628 (board decision 72): every starfish YR call is a captain, whichever step made it (Gene Prediction's own run, phase 2, or, for a Gene Prediction report with no starfish run, BGC Mining's
+``starfish_captains``, BGC Mining's), none of them "the" captain; each is listed with its family, score, domain coverage, state and span. The Starship components of Gene Prediction's report
 (one per family locus of starfish's six families, each ``intact``, ``disrupted``, ``truncated`` or ``remnant``) are read from its ``starship_components`` and written beside the
 summary (``<sample>.starship_components.tsv``) and on the final GenBank and GFF3. ``split_across_frames`` is no longer evidence anywhere: a six-frame scan crosses introns by nature,
 and the state of a component is the measure of damage.
@@ -40,7 +40,7 @@ SUMMARY_COLUMNS = (
     "mobile_element_like_pfam_loci", "bgc_count", "bgc_ids", "bgc_classes", "step_status",
     "starfish_captains", "starfish_captain_details", "components",
 )
-#: The columns of ``<sample>.starship_components.tsv`` (T628): one row per Starship component, the columns of Step 0's ``evidence/starship_components.tsv`` with the sample first.
+#: The columns of ``<sample>.starship_components.tsv`` (T628): one row per Starship component, the columns of Gene Prediction's ``evidence/starship_components.tsv`` with the sample first.
 COMPONENT_COLUMNS = ("sample", *STEP0_COMPONENT_COLUMNS)
 
 
@@ -83,8 +83,8 @@ def _pfam_hits(sample_dir: Path) -> list[dict[str, str]]:
 
 
 def captains_of(report: dict[str, Any], mining_captains: list[dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], str | None]:
-    """Every starfish YR call of the sample (T628, board decision 72, D4): Step 0's own (``starfish_captains`` of its report, phase 2) when its run made one, else BGC Mining's
-    (``mining_captains``, BGC Mining's search on Step 0's genes) for a Step 0 report written before starfish ran there. Returns the captains and where they came from (``step0``,
+    """Every starfish YR call of the sample (T628, board decision 72, D4): Gene Prediction's own (``starfish_captains`` of its report, phase 2) when its run made one, else BGC Mining's
+    (``mining_captains``, BGC Mining's search on Gene Prediction's genes) for a Gene Prediction report written before starfish ran there. Returns the captains and where they came from (``step0``,
     ``bgc_mining``, ``None``). None is chosen as the captain: the list is every call."""
     own = [dict(c) for c in report.get("starfish_captains") or []]
     if own or report.get("starfish"):
@@ -107,8 +107,8 @@ def _component_of(components: list[dict[str, Any]], tag: str | None, strand: int
 def captain_candidates(
     report: dict[str, Any], hits: list[dict[str, str]], captains: list[dict[str, Any]] | None = None, components: list[dict[str, Any]] | None = None
 ) -> list[dict[str, Any]]:
-    """Each ``tyr``-family gene of Step 0, and each gene a starfish YR call lies on, with its evidence: ``source`` is ``family_domain`` (Pfam), ``starfish`` or ``both``. ``captains`` are
-    :func:`captains_of`'s list (default: the report's own), ``components`` Step 0's Starship components (default: the report's): the captain family, score, coverage and state are then the
+    """Each ``tyr``-family gene of Gene Prediction, and each gene a starfish YR call lies on, with its evidence: ``source`` is ``family_domain`` (Pfam), ``starfish`` or ``both``. ``captains`` are
+    :func:`captains_of`'s list (default: the report's own), ``components`` Gene Prediction's Starship components (default: the report's): the captain family, score, coverage and state are then the
     component's and the call's. A gene only Pfam names stays a captain-family domain, never a captain call; ``split_across_frames`` is not written (T628)."""
     called = {str(c.get("gene_id")): c for c in (captains if captains is not None else report.get("starfish_captains")) or []}
     parts = components if components is not None else report.get("starship_components") or []
@@ -169,10 +169,10 @@ def component_counts(components: list[dict[str, Any]] | None) -> str:
 
 
 def starship_block(sample_dir: Path, data: dict[str, Any], starbase_comment: dict[str, str] | None) -> dict[str, Any] | None:
-    """The ``starship`` block of the final JSON, or ``None`` when the sample has neither a curated Starbase record, a Step 0 captain-family gene nor a Starship component.
+    """The ``starship`` block of the final JSON, or ``None`` when the sample has neither a curated Starbase record, a Gene Prediction captain-family gene nor a Starship component.
 
-    T628: ``starfish_captains`` lists every starfish YR call (:func:`captains_of`: Step 0's own, else BGC Mining's ``data["starfish_captains"]``) with its family, scores, coverage, state
-    and span; ``components`` are Step 0's Starship components (``None``: the report records none) and ``component_counts`` their count by family and state."""
+    T628: ``starfish_captains`` lists every starfish YR call (:func:`captains_of`: Gene Prediction's own, else BGC Mining's ``data["starfish_captains"]``) with its family, scores, coverage, state
+    and span; ``components`` are Gene Prediction's Starship components (``None``: the report records none) and ``component_counts`` their count by family and state."""
     layout = ResultsLayout(sample_dir)
     path = layout.locate(GENE_PREDICTION_REPORT)
     report: dict[str, Any] = {}
@@ -209,7 +209,7 @@ def _family_label(family: str) -> str:
     return FAMILY_LABELS.get(family, family)
 
 
-#: The six families' labels, as ``gene_prediction/starfish_families.py`` names them (kept here so that this module imports no Step 0 tool).
+#: The six families' labels, as ``gene_prediction/starfish_families.py`` names them (kept here so that this module imports no Gene Prediction tool).
 FAMILY_LABELS = {
     "tyr": "tyrosine recombinase (YR, Starship captain)", "duf3723": "DUF3723", "fre": "ferric reductase (FRE)", "myb": "Myb DNA-binding", "nlr": "NLR (NACHT, HET)",
     "plp": "patatin-like phospholipase (PLP)",
@@ -246,7 +246,7 @@ def summary_row(sample: str, block: dict[str, Any], step_status: str = "") -> di
         "genes_kept": (block.get("genes") or {}).get("kept"), "genes_rejected": (block.get("genes") or {}).get("rejected"),
         "genes_unsupported": (block.get("genes") or {}).get("unsupported"), "captain_candidates": ";".join(c["locus_tag"] for c in candidates),
         "captain_candidate_details": ";".join(details),
-        # Starbase's Captain-ID names the element's captain in Starbase's own gene ids; Step 0's loci are FunSuite's: the two are comparable only when one equals the other
+        # Starbase's Captain-ID names the element's captain in Starbase's own gene ids; Gene Prediction's loci are FunSuite's: the two are comparable only when one equals the other
         "captain_agrees_with_curated_id": "" if not curated_captain or not candidates else ("true" if any(curated_captain == c["locus_tag"] for c in candidates) else "not_comparable"),
         "mobile_element_like_pfam_loci": block.get("mobile_element_like_pfam_loci"), "bgc_count": len(block.get("bgcs") or []),
         "bgc_ids": ";".join(str(b["id"]) for b in block.get("bgcs") or []), "bgc_classes": ";".join(str(b["class"]) for b in block.get("bgcs") or []), "step_status": step_status,
@@ -256,7 +256,7 @@ def summary_row(sample: str, block: dict[str, Any], step_status: str = "") -> di
 
 
 def component_rows(sample: str, block: dict[str, Any]) -> list[dict[str, Any]]:
-    """The rows of ``<sample>.starship_components.tsv`` (T628): Step 0's components, one row each, in the formats of its own ``evidence/starship_components.tsv``."""
+    """The rows of ``<sample>.starship_components.tsv`` (T628): Gene Prediction's components, one row each, in the formats of its own ``evidence/starship_components.tsv``."""
     return [{"sample": sample, **row_of(item)} for item in block.get("components") or []]
 
 
@@ -408,8 +408,8 @@ def gff3_lines(block: dict[str, Any], record_id: str, record_length: int, sequen
 
 
 def candidate_records(sample_dir: Path, mining_captain_ids: list[str] | None = None) -> list[dict[str, Any]]:
-    """The ``StarshipCaptainCandidate`` records of a sample with a Step 0 report (``[]`` without one): what the consolidation writes beside ``starfish_captains``. ``mining_captain_ids`` are the genes
-    of BGC Mining's own starfish calls, counted as starfish calls for a Step 0 report that ran no starfish (T628)."""
+    """The ``StarshipCaptainCandidate`` records of a sample with a Gene Prediction report (``[]`` without one): what the consolidation writes beside ``starfish_captains``. ``mining_captain_ids`` are the genes
+    of BGC Mining's own starfish calls, counted as starfish calls for a Gene Prediction report that ran no starfish (T628)."""
     path = ResultsLayout(sample_dir).locate(GENE_PREDICTION_REPORT)
     if not path.is_file():
         return []
@@ -430,7 +430,7 @@ def candidate_records(sample_dir: Path, mining_captain_ids: list[str] | None = N
 
 
 def component_records(sample_dir: Path) -> list[dict[str, Any]] | None:
-    """Step 0's Starship components for the consolidated report (T628): ``None`` when the sample has no Step 0 report or the report records none (a report written before T628)."""
+    """Gene Prediction's Starship components for the consolidated report (T628): ``None`` when the sample has no Gene Prediction report or the report records none (a report written before T628)."""
     path = ResultsLayout(sample_dir).locate(GENE_PREDICTION_REPORT)
     if not path.is_file():
         return None

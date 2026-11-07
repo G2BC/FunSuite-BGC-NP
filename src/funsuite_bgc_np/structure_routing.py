@@ -398,7 +398,7 @@ _VOTE_COUNTERPARTS: dict[str, Callable[[str], bool]] = {
 def corefinder_votes(tool_predictions: Sequence[ToolEvidence]) -> list[str]:
     """The CoreFinder product classes of a BGC, each once, as written (``Alkaloid``, ``NRP``, ``Other``, ``Polyketide`` ...).
 
-    A CoreFinder entry that is the answer for a whole Gene Prediction (Step 0) sequence (``metadata.scope`` ``whole_sequence``, T614) or for a window of a long one
+    A CoreFinder entry that is the answer for a whole Gene Prediction sequence (``metadata.scope`` ``whole_sequence``, T614) or for a window of a long one
     (``window``, T637) casts no vote: it is the class of an input that holds loci of other classes, so it cannot contradict the core of one locus (gate G6 would send an
     NRPS locus of a Starship that also carries a PKS locus to ``REVIEW``). A genome input's entry, CoreFinder's answer for the BGC's own cluster, votes as it always did.
     """

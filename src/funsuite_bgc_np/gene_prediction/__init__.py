@@ -1,4 +1,4 @@
-"""Step 0, Gene Prediction (opt-in; T546, board decision 65, ``docs/gene_prediction.md``).
+"""Gene Prediction (opt-in; T546, board decision 65, ``docs/gene_prediction.md``).
 
 Predicts the protein-coding genes of one small genomic sequence per input file before BGC Mining, when a run asks for it.
 Built so far: the input guard (:mod:`.input_guard`, one sequence per file, a configurable size limit), the command's
@@ -15,7 +15,7 @@ database; :mod:`.metaeuk`: the helper environment's pre-flight); since T563 Meta
 ``funsuite metaeuk``; :mod:`.evidence`: the pre-selection of OrthoDB proteins for miniprot and the EVM protein-alignment track; evidence only,
 never a gene); and, since T551, the intact-model gate
 (:mod:`.gate`), the locus tags (:mod:`.locus_tags`), the files BGC Mining reads (:mod:`.outputs`: the annotated GenBank, the GFF3, the proteins, the rejections)
-and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report); since T552 the hand-off to BGC Mining (:mod:`.hand_off`: Step 0's GenBank is read by name when a
+and the end of every strategy (:mod:`.step`: ``finish_step`` builds and closes the report); since T552 the hand-off to BGC Mining (:mod:`.hand_off`: Gene Prediction's GenBank is read by name when a
 run asks for it, and a missing, failed, edited or stale output is refused naming ``funsuite gene-prediction``); since T564 the host-genome models, fetched from NCBI at run
 time (the decided exception to "no download at run time": :mod:`.ncbi_fetch`, cached, recorded, loud on failure), looked up (:mod:`.host_lookup`), placed with
 minimap2 (:mod:`.minimap2`), lifted base by base (:mod:`.lift`) and judged by the gate (:mod:`.host_models`, :mod:`.host_step`); and, since T559, the combining strategies ``combined``
@@ -32,15 +32,15 @@ from .report import GENE_PREDICTION_SUMMARY_KEY, finalize_report, gene_predictio
 #: ``funsuite gene-prediction --strategy`` and by the config key ``gene_prediction.strategy`` (T552).
 DEFAULT_STRATEGY = "combined"
 
-#: The cards that build what Step 0 still lacks, named by ``funsuite gene-prediction`` when a registered strategy has no runner. Every strategy has one since T559 (the runners of
+#: The cards that build what Gene Prediction still lacks, named by ``funsuite gene-prediction`` when a registered strategy has no runner. Every strategy has one since T559 (the runners of
 #: geneML, T549, Tiberius, T550, Vipsania, T555, Helixer, T556 and ANNEVO, T557, the combining strategies, T559, and the gate and the outputs, T551).
 STRATEGY_CARDS = "none (every registered strategy has a runner)"
 
-#: The setup tools Step 0's MetaEuk search needs (T563): the helper environment and the evidence database (``gene_evidence`` requires the OrthoDB partition
+#: The setup tools Gene Prediction's MetaEuk search needs (T563): the helper environment and the evidence database (``gene_evidence`` requires the OrthoDB partition
 #: and the light set, T562). The standalone ``funsuite metaeuk`` verifies them, and so does the strategy ``combined``.
 METAEUK_TOOLS: tuple[str, ...] = ("metaeuk", "gene_evidence")
 
-#: The setup tools Step 0's miniprot alignment needs (T558): the helper environment, the OrthoDB partition it extracts the pre-selected proteins from and the light set it
+#: The setup tools Gene Prediction's miniprot alignment needs (T558): the helper environment, the OrthoDB partition it extracts the pre-selected proteins from and the light set it
 #: aligns in full (``gene_evidence``). The standalone ``funsuite miniprot`` verifies them, and so does the strategy ``combined`` (which lists ``gene_evidence`` once).
 MINIPROT_TOOLS: tuple[str, ...] = ("miniprot", "orthodb_pezizomycotina", "gene_evidence")
 

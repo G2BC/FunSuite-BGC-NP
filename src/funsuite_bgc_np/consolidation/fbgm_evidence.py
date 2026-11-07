@@ -1,6 +1,6 @@
-"""An f-BGM call that nothing supports is evidence, not a BGC, on a Gene Prediction (Step 0) Starship (T641).
+"""An f-BGM call that nothing supports is evidence, not a BGC, on a Gene Prediction Starship (T641).
 
-The user's decision of 2026-11-01, "Rule now, calibrate later": for an input that came from Step 0 (``metadata.input_from_step`` ``gene_prediction``), an f-BGM
+The user's decision of 2026-11-01, "Rule now, calibrate later": for an input that came from Gene Prediction (``metadata.input_from_step`` ``gene_prediction``), an f-BGM
 call that **no other BGC Mining detector supports** and that holds **no putative core enzyme** is kept as evidence and is not made a BGC. No threshold is
 invented: f-BGM itself (``pred_score_top_ratio`` 0.01, ``TOOL_DEFAULTS["fbgm"]``) and every genome input are unchanged. A calibrated absolute threshold is the follow-up
 card T647.
@@ -49,13 +49,13 @@ FBGM_EVIDENCE_ONLY_RULE_VERSION = "1"
 FBGM_TOOL_KEY = "fbgm"
 
 FBGM_EVIDENCE_ONLY_RULE_TEXT = (
-    "For an input that came from Gene Prediction (Step 0), an f-BGM call that no other BGC Mining detector's prediction overlaps and that holds no putative core "
+    "For an input that came from Gene Prediction, an f-BGM call that no other BGC Mining detector's prediction overlaps and that holds no putative core "
     "enzyme is kept as evidence and is not made a BGC: f-BGM keeps the peptides at the 0.99 quantile of the scores of its own input, so on a short Starship the bar "
     "is the best-scoring gene whatever its absolute score. f-BGM itself and every genome input are unchanged."
 )
 
 FBGM_EVIDENCE_ONLY_REASON = (
-    "The only BGC Mining detector that predicted this region is f-BGM, and its prediction names no putative core enzyme. On a Gene Prediction (Step 0) sequence "
+    "The only BGC Mining detector that predicted this region is f-BGM, and its prediction names no putative core enzyme. On a Gene Prediction sequence "
     "f-BGM's relative threshold (the top 1 % of the scores of the input itself) calls the best-scoring gene of a short sequence whatever its absolute score, so the call "
     "is kept as evidence and is not a BGC (a FunSuite rule, not a detection)."
 )
@@ -142,6 +142,6 @@ def evidence_note(set_aside: Sequence[RawBGC]) -> str:
     """The sentence ``tool_runs["f-BGM"]["notes"]`` and the progress log carry when the rule set calls aside."""
     spans = ", ".join(f"{p.original_id} ({p.scaffold}:{p.start}-{p.end}, confidence {p.score})" for p in set_aside)
     return (
-        f"{len(set_aside)} f-BGM prediction(s) kept as evidence only, not made a BGC on this Gene Prediction (Step 0) sequence: no other BGC Mining detector "
+        f"{len(set_aside)} f-BGM prediction(s) kept as evidence only, not made a BGC on this Gene Prediction sequence: no other BGC Mining detector "
         f"overlaps them and none names a putative core enzyme (metadata.fbgm_evidence_only; {spans})"
     )

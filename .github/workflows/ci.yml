@@ -57,8 +57,8 @@ jobs:
       - name: snakemake dry run (integration config)
         run: snakemake -n --configfile .tests/integration/config/config.yaml
 
-      # Step 0 (T552, opt-in): the same config with gene_prediction enabled plans the rule before the mining rules
-      - name: snakemake dry run (integration config with Step 0)
+      # Gene Prediction (T552, opt-in): the same config with gene_prediction enabled plans the rule before the mining rules
+      - name: snakemake dry run (integration config with Gene Prediction)
         run: snakemake -n --configfile .tests/integration/config/config.yaml .tests/integration/config/gene_prediction.yaml
 
   # T449a: pyproject.toml declares requires-python >=3.10 but environment.yml pins python>=3.11, so
@@ -67,7 +67,7 @@ jobs:
   # Traversable.joinpath, tomllib) fails. environment.yml is rewritten for this job only: conda-forge's
   # snakemake-minimal and snakefmt 2.0.3 (the `dev` extra) need Python >= 3.11, so they are left out,
   # and the tests that need Snakemake (tests/test_workflow_patterns.py, the real dry runs of
-  # tests/test_config_step_keys.py and the Step 0 gate and DAG tests of tests/test_workflow_config.py, the starfish (T628) and BiG-SCAPE (T616) Step 0
+  # tests/test_config_step_keys.py and the Gene Prediction gate and DAG tests of tests/test_workflow_config.py, the starfish (T628) and BiG-SCAPE (T616) Gene Prediction
   # switches' real dry runs and gate included) run in the job above. requests and tomli are what Snakemake
   # brought and what Python 3.11 builds in.
   python310:

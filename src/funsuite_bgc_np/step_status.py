@@ -90,7 +90,7 @@ REQUIRED_TOOLS: dict[str, tuple[str, ...]] = {
     BGC_ANNOTATE: ("annotation_reconcile",),
 }
 
-#: Step 0 declares no required tool here: the strategy marks the tools it cannot do without (``GenePredictorRun.required``: the one predictor of
+#: Gene Prediction declares no required tool here: the strategy marks the tools it cannot do without (``GenePredictorRun.required``: the one predictor of
 #: a single-predictor strategy, the consensus of a combining one), so a combination that survives the loss of a predictor is ``degraded``,
 #: not ``failed`` (``gene_prediction_status``).
 
@@ -681,7 +681,7 @@ def mining_status(report: ConsolidatedSampleReport, asked_tools: Iterable[str] |
             if key in seen or captains:
                 note = f"{captains} candidate captain(s)"
                 if isinstance(runs.get(seen.get(key, "")), Mapping) and runs[seen[key]].get("ran_in_step"):
-                    note += " (skipped here: starfish ran in Step 0 on this input)"  # T569
+                    note += " (skipped here: starfish ran in Gene Prediction on this input)"  # T569
                 tools.append(StepToolStatus(tool=key, label=label, state="answered", note=note))
                 continue
         elif key in seen:
@@ -698,7 +698,7 @@ def mining_status(report: ConsolidatedSampleReport, asked_tools: Iterable[str] |
         record = report.metadata.get(key)
         status = record.get("status") if isinstance(record, Mapping) else None
         if key == "corefinder" and status == "skipped" and record.get("scope") == "sequence":
-            # With Step 0 CoreFinder is always asked (T614): a sequence it was not run on (one with no CDS that carries a translation; a longer one than
+            # With Gene Prediction CoreFinder is always asked (T614): a sequence it was not run on (one with no CDS that carries a translation; a longer one than
             # its 127-CDS cap is read in windows, T637) is a tool asked for that gave no result, said with the recorded reason, so the step is ``degraded`` (never a failure: every other annotator still annotates every protein)
             tools.append(
                 StepToolStatus(tool=key, label=label, state="failed", reasons=[StepStatusReason(reason=_text(record.get("reason")), count=1)])
@@ -723,7 +723,7 @@ def mining_status(report: ConsolidatedSampleReport, asked_tools: Iterable[str] |
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Step 0, Gene Prediction (the tools of the strategy, T547)
+# Gene Prediction (the tools of the strategy, T547)
 # ---------------------------------------------------------------------------------------------------------------------
 
 #: What a member the user opted out of at setup says (ANNEVO, T543 D3): it is ``not_requested`` and never a failure.
@@ -734,7 +734,7 @@ GENE_PREDICTION_NO_PREDICTOR_REASON = "no gene predictor was asked to run: every
 
 
 def gene_prediction_status(report: GenePredictionReport) -> StepStatus:
-    """Step 0: one entry per tool of the strategy that the report records a run for (the unit is one run: no per-item counts), and one
+    """Gene Prediction: one entry per tool of the strategy that the report records a run for (the unit is one run: no per-item counts), and one
     ``not_requested`` entry, with the opted-out reason, for each member the user opted out of at setup.
 
     ``answered`` and ``failed`` are the run's own states; a tool the strategy did not ask for in this run is ``not_requested`` and never

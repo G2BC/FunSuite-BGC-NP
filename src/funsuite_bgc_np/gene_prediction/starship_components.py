@@ -1,7 +1,7 @@
-"""The Starship components of a Step 0 sequence: one record per locus of starfish's six gene families, with the state of the gene that lies on it (T628, board decision 72, D1-D3;
+"""The Starship components of a Gene Prediction sequence: one record per locus of starfish's six gene families, with the state of the gene that lies on it (T628, board decision 72, D1-D3;
 ``docs/gene_prediction.md`` §4.10).
 
-A **component** is a family locus (T570's :func:`~.family_loci.build_family_loci`: starfish's loci and the Pfam 38.2 hits of the family, merged per strand) together with what Step 0
+A **component** is a family locus (T570's :func:`~.family_loci.build_family_loci`: starfish's loci and the Pfam 38.2 hits of the family, merged per strand) together with what Gene Prediction
 already knows about it, *joined and never re-derived*: the profiles that hit it (starfish's own and Pfam's, with their scores and E-values), the kept gene that overlaps it on its strand
 (:func:`~.starfish_families.link_loci_to_models`, the one rule of "empty"), the share of the family HMM that gene's protein covers (T570's :class:`~.family_loci.HmmScorer`, ``hmmsearch --max`` at
 a fixed Z), phase 2's captain call for a YR locus (:func:`~.starfish_families.call_starfish_captains`) and the called lesions of the protein evidence (miniprot, T558/T580).
@@ -11,7 +11,7 @@ a fixed Z), phase 2's captain call for a YR locus (:func:`~.starfish_families.ca
 1. ``remnant``: family domain hits and no kept gene on the strand (T570's uncurated domain);
 2. ``disrupted``: a *called* lesion (a frameshift or an in-frame stop that at least two organisms and ``lesion_min_fraction`` of the covering alignments flag) lies in the gene's CDS, in one of its
    introns, or at its terminal stop codon (:func:`~.gate.lesion_placements`: the sites and where they are, with the call ids);
-3. ``truncated``: the gene's protein covers less of the family HMM than ``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]`` (the one floor Step 0 and BGC Annotate share; provisional until T441);
+3. ``truncated``: the gene's protein covers less of the family HMM than ``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]`` (the one floor Gene Prediction and BGC Annotate share; provisional until T441);
 4. ``intact``.
 
 A run whose miniprot did not answer has no lesion calls: a gene is then never ``disrupted`` and the reasons say so (``lesions_assessed`` false). The *name* of a component's gene never carries
@@ -50,13 +50,13 @@ MAX_LESIONS_LISTED = 6
 
 
 def coverage_floor() -> float:
-    """The domain-coverage floor of the ``truncated`` test: the one number Step 0 and BGC Annotate share (``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``)."""
+    """The domain-coverage floor of the ``truncated`` test: the one number Gene Prediction and BGC Annotate share (``TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]``)."""
     return float(TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"])
 
 
 @dataclass(frozen=True)
 class ComponentModel:
-    """A kept Step 0 gene as the components see it: tag, span, strand, coding segments (ascending), whether its 3' end is cut by the sequence's end, and its protein."""
+    """A kept Gene Prediction gene as the components see it: tag, span, strand, coding segments (ascending), whether its 3' end is cut by the sequence's end, and its protein."""
 
     tag: str
     start: int
@@ -124,7 +124,7 @@ def _captain(
     if not starfish_answered or not phase_two:
         return "starfish_not_run", None
     by_gene = {captain.gene_id: captain for captain in captains}
-    # a captain on a Step 0 gene is named by the gene's locus tag (``gene_origin`` existing), one at an empty locus by starfish's own gene name (``predicted``)
+    # a captain on a Gene Prediction gene is named by the gene's locus tag (``gene_origin`` existing), one at an empty locus by starfish's own gene name (``predicted``)
     wanted = list(link_tags[:1])
     wanted += [gene for gene in locus.starfish_genes if gene in raw and raw[gene].family == "tyr"]
     for gene in wanted:

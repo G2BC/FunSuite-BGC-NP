@@ -9,7 +9,7 @@ import { BOUNDARY_SCOPE_WORDS, COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDO
 import { COREFINDER_WITH_STEP_0_NOTE } from '../utils/genePredictionLauncher.ts';
 import { readsStepZeroOutput } from '../utils/genePrediction.ts';
 
-// T614: with Gene Prediction (Step 0) BGC Annotate annotates every protein Step 0 kept, the genes of the BGCs and the genes no BGC lists, and CoreFinder always runs
+// T614: with Gene Prediction BGC Annotate annotates every protein Gene Prediction kept, the genes of the BGCs and the genes no BGC lists, and CoreFinder always runs
 // over the whole sequence. `utils/annotationRecord.ts` `outsideBgcGenes` is the one reader of the second kind of gene (`genes_outside_bgcs`) and of CoreFinder's record of
 // the sequence (`metadata.corefinder.sequences`): this file checks its states, the scope the gene table reads and the words, against records whose gene summaries are
 // REAL summaries of the Af293 tree of `annotationRecord.records.json` (re-labelled with no BGC, as the producer writes them for such a gene).

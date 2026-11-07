@@ -1,4 +1,4 @@
-"""Step 0, Gene Prediction strategies (T549, T559): the default ``combined`` (T559: the five predictors, MetaEuk and miniprot, TSEBRA, the rescue), ``combined_evm``
+"""Gene Prediction strategies (T549, T559): the default ``combined`` (T559: the five predictors, MetaEuk and miniprot, TSEBRA, the rescue), ``combined_evm``
 (EVidenceModeler in TSEBRA's place) and the single-predictor strategies ``geneml`` (T549), ``tiberius`` (T550), ``vipsania`` (T555), ``helixer`` (T556) and ``annevo`` (T557).
 
 Each runs ``funsuite gene-prediction --strategy <name>`` (the guard, the tools of the strategy, the intact-model gate and the files), the workflow's single way into
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 class SinglePredictorGenePredictionStrategy(GenePredictionStrategy):
-    """Step 0 with one predictor, via ``funsuite gene-prediction --strategy <name>``: the input guard, the predictor on the one sequence, the
+    """Gene Prediction with one predictor, via ``funsuite gene-prediction --strategy <name>``: the input guard, the predictor on the one sequence, the
     intact-model gate and the files BGC Mining reads (``<sample_id>.gbk``, ``.gff3``, ``.faa``, ``rejected_models.tsv`` and
     ``gene_prediction.json`` in ``output_dir``; ``docs/gene_prediction.md`` §4.2, §5, §6). ``config["sample_id"]`` (the Snakemake sheet's sample
     id) names the outputs; absent, the command names them after the input. ``predict`` returns the predictor's candidates table, as it always
@@ -44,7 +44,7 @@ class SinglePredictorGenePredictionStrategy(GenePredictionStrategy):
         if cfg.get("max_sequence_bp") is not None:
             cmd += ["--max-sequence-bp", str(cfg["max_sequence_bp"])]
         if cfg.get("starfish"):
-            cmd.append("--starfish")  # accepted and a no-op since T628 (Step 0 always runs starfish's six gene families and the captain calls on its genes); BGC Mining then skips starfish
+            cmd.append("--starfish")  # accepted and a no-op since T628 (Gene Prediction always runs starfish's six gene families and the captain calls on its genes); BGC Mining then skips starfish
         run_step_command(
             cmd,
             name=type(self).__name__,
@@ -70,13 +70,13 @@ class TiberiusGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
 
 
 class VipsaniaGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
-    """Vipsania alone (``funsuite gene-prediction --strategy vipsania``): the slowest and hungriest predictor of Step 0 (13.9 GB at its peak in benchmark v1)."""
+    """Vipsania alone (``funsuite gene-prediction --strategy vipsania``): the slowest and hungriest predictor of Gene Prediction (13.9 GB at its peak in benchmark v1)."""
 
     name: str = "vipsania"
 
 
 class HelixerGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
-    """Helixer + HelixerPost alone (``funsuite gene-prediction --strategy helixer``): the quickest predictor of Step 0 and the lowest in precision in benchmark v1."""
+    """Helixer + HelixerPost alone (``funsuite gene-prediction --strategy helixer``): the quickest predictor of Gene Prediction and the lowest in precision in benchmark v1."""
 
     name: str = "helixer"
 
@@ -88,8 +88,8 @@ class AnnevoGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
 
 
 class CombinedGenePredictionStrategy(SinglePredictorGenePredictionStrategy):
-    """The decided default of Step 0 (``funsuite gene-prediction --strategy combined``, T559): the five ab initio predictors one after the other, MetaEuk and miniprot over the protein
-    evidence, TSEBRA with the hints of miniprot's intact alignments, the relaxed rescue in the loci TSEBRA left empty, the intact-model gate and the locus tags. One tool at a time; Step 0
+    """The decided default of Gene Prediction (``funsuite gene-prediction --strategy combined``, T559): the five ab initio predictors one after the other, MetaEuk and miniprot over the protein
+    evidence, TSEBRA with the hints of miniprot's intact alignments, the relaxed rescue in the loci TSEBRA left empty, the intact-model gate and the locus tags. One tool at a time; Gene Prediction
     needs 16 GB of RAM or more. ``predict`` returns the table of what the combination judged (``candidates/combination.tsv``)."""
 
     name: str = "combined"

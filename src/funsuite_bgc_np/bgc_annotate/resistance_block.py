@@ -14,7 +14,7 @@ proves the behaviour on the rows themselves, at their strongest hint, and runs m
 
 **What the blocks copy, and what they do not do.** The candidate's copy counts and boundary distance are T692's row qualifiers, the panel's reading T693's (``target_panel_status`` and the
 ``target_matches`` records, lifted VERBATIM into :class:`~funsuite_bgc_np.consolidation.models.PredictedTarget`: a configuration documented elsewhere, never this cluster's mode of action, never a family
-inferred from the BUSCO marker or its OrthoDB description). Nothing is recomputed and nothing is decided: a candidate stays E3 and a co-location E4. The test being **not assessable** (a Step 0
+inferred from the BUSCO marker or its OrthoDB description). Nothing is recomputed and nothing is decided: a candidate stays E3 and a co-location E4. The test being **not assessable** (a Gene Prediction
 single-sequence input holds no second allele, T689 D5) is told apart from "assessed, none": undefined is not negative.
 """
 

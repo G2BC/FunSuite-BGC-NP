@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: regression against recorded outputs (integration tier).
+"""Gene Prediction: regression against recorded outputs (integration tier).
 
 Two goldens, both **detecting a change in the output, never measuring accuracy** (``docs/gene_prediction.md`` section 8: the pack has no accuracy benchmark):
 
@@ -125,8 +125,8 @@ def test_the_starship_output_equals_the_recorded_golden(run: "kit.GoldenRun", tm
 
 @pytest.mark.integration
 def test_step_0_to_bgc_mining_hands_the_genes_over_and_equals_the_recorded_golden(tmp_path: Path) -> None:
-    """The real hand-off (T552) on SSB000003.1: Step 0 with geneML, then ``funsuite bgc-mining --from-gene-prediction`` (antiSMASH and FunBGCeX). The tools read exactly
-    the genes of Step 0 (antiSMASH's own GenBank and the consolidation's hold the same CDS as Step 0's GFF3), and the report says what the golden says: the versions
+    """The real hand-off (T552) on SSB000003.1: Gene Prediction with geneML, then ``funsuite bgc-mining --from-gene-prediction`` (antiSMASH and FunBGCeX). The tools read exactly
+    the genes of Gene Prediction (antiSMASH's own GenBank and the consolidation's hold the same CDS as Gene Prediction's GFF3), and the report says what the golden says: the versions
     of the tools, ``input_from_step`` and what the consolidation made of them (the three Starships hold no BGC: they carry cargo, not clusters)."""
     reason = kit.missing_for_mining()
     if reason:

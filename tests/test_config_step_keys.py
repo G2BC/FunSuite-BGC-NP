@@ -108,9 +108,9 @@ def _targets(config: dict) -> list[str]:
         else annotators_for_bgc_mining(tools.get("bgc_mining", ["antismash", "consolidate"])),
         "GENOMES": ["s"],
         "L": snakemake_path,  # common.smk's `L` (T623): the layout of a path of the workflow
-        # common.smk's switch of Step 0 (T552): the targets of a config without `gene_prediction.enabled` are what they were
+        # common.smk's switch of Gene Prediction (T552): the targets of a config without `gene_prediction.enabled` are what they were
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
-        # and its starfish switch (T569; implied by Step 0 since T628): starfish ran in Step 0, so BGC Mining plans no starfish job
+        # and its starfish switch (T569; implied by Gene Prediction since T628): starfish ran in Gene Prediction, so BGC Mining plans no starfish job
         "GENE_PREDICTION_STARFISH": bool((config.get("gene_prediction") or {}).get("enabled")),
         "expand": lambda pattern, sample: [pattern.format(sample=name) for name in sample],
     }
@@ -628,7 +628,7 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
         def full_config() -> dict:
             config = {path: _full_section(path, keys, shipped) for path in keys if "." not in path and path not in NOT_MEASURED}
             config["tools"] = copy.deepcopy(shipped["tools"])
-            # Step 0 is on in this config, and its shipped strategy `combined` is refused until T559 builds it (common.smk): a strategy
+            # Gene Prediction is on in this config, and its shipped strategy `combined` is refused until T559 builds it (common.smk): a strategy
             # that can run is set instead, so the readers of every key are reached
             dict.__setitem__(config["gene_prediction"], "strategy", "geneml")
             return config
@@ -697,10 +697,10 @@ class TestEverySectionKnowsItsKeys(unittest.TestCase):
             try:
                 _parse_common(config, without=("_check_config_keys()",))
             except _WorkflowError as error:
-                # the variant without `gene_prediction.strategy` asks for the default `combined` with Step 0 on, which is refused until
+                # the variant without `gene_prediction.strategy` asks for the default `combined` with Gene Prediction on, which is refused until
                 # T559 builds it (the refusal is the behaviour under test in tests/test_workflow_config.py); nothing else may be refused
-                # and the variant without `gene_prediction.enabled` keeps the old `starfish` switch on: refused (T628: it needs Step 0), also tested there
-                if "'gene_prediction.strategy' is 'combined'" not in str(error) and "'gene_prediction.starfish' is true but Step 0 is not enabled" not in str(error):
+                # and the variant without `gene_prediction.enabled` keeps the old `starfish` switch on: refused (T628: it needs Gene Prediction), also tested there
+                if "'gene_prediction.strategy' is 'combined'" not in str(error) and "'gene_prediction.starfish' is true but Gene Prediction is not enabled" not in str(error):
                     raise
 
         with tempfile.TemporaryDirectory() as tmp:

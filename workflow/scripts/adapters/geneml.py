@@ -1,13 +1,13 @@
-"""Adapter for geneML (Vader et al. 2026, 1.3.2), Step 0's first gene predictor (T549).
+"""Adapter for geneML (Vader et al. 2026, 1.3.2), Gene Prediction's first gene predictor (T549).
 
 Shells out to ``funsuite geneml``, which runs upstream's ``geneml`` command as its own process in the ``funsuite-geneml`` helper
-environment (``workflow/envs/geneml.yaml``, reached through ``FUNSUITE_GENEML_ENV``) on the one sequence the Step 0 input guard accepts:
+environment (``workflow/envs/geneml.yaml``, reached through ``FUNSUITE_GENEML_ENV``) on the one sequence the Gene Prediction input guard accepts:
 geneML's score threshold depends on its input, so one sequence is one process. Nothing is downloaded at run time (the trained model is
 a file of the wheel ``funsuite setup --tools geneml`` installs). The output directory receives geneML's own files (``raw/geneml/``)
 and every transcript it proposed as a candidate (``candidates/geneml.tsv``, ``candidates/geneml.gff3``, ``candidates/geneml.run.json``;
 ``src/funsuite_bgc_np/gene_prediction/geneml.py``).
 
-This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor
+This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Gene Prediction runs the same predictor
 through the single-predictor strategy ``geneml`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction
 --strategy geneml``); the rule ``gene_prediction`` (T552, ``workflow/rules/gene_prediction.smk``) runs that strategy,
 not this standalone adapter.

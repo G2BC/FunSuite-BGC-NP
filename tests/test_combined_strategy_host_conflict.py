@@ -2,7 +2,7 @@
 
 The family-site loop of the combined strategy used to rebind the name ``host`` (the :class:`HostModelsResult` of the host-model step) to one site's
 :class:`~funsuite_bgc_np.gene_prediction.curation.HostModel`, so the statement after the loop that records the host-annotation defects read ``host.lifted`` on a ``HostModel``
-(``AttributeError``, Step 0 failed on SSB000684.1) or, when the last conflicting site had no usable host model, on ``None`` (the defects were dropped without a word, and ``CombinedRun.host`` and
+(``AttributeError``, Gene Prediction failed on SSB000684.1) or, when the last conflicting site had no usable host model, on ``None`` (the defects were dropped without a word, and ``CombinedRun.host`` and
 ``host_models_intact`` were lost with them).
 
 The scene is the synthetic one of ``test_gene_prediction_curation`` (one geneML prediction, the host's spliced version of it, one host model with an annotation error); the Pfam scan and the

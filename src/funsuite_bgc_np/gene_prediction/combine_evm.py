@@ -1,4 +1,4 @@
-"""EVidenceModeler as the consensus of Step 0's strategy ``combined_evm`` (T559, T561 N6 and N7, ``docs/gene_prediction.md`` §4.11).
+"""EVidenceModeler as the consensus of Gene Prediction's strategy ``combined_evm`` (T559, T561 N6 and N7, ``docs/gene_prediction.md`` §4.11).
 
 EVidenceModeler 2.1.0 (Haas et al., *Genome Biology* 9:R7, 2008, doi:10.1186/gb-2008-9-1-r7; ``EVidenceModeler/EVidenceModeler``, tag ``EVidenceModeler-v2.1.0`` = commit
 ``8eb4fec90f1c01c8e8f97ebb0e745bd9832634fa``; BSD-3-Clause) builds weighted consensus gene models from ab initio predictions and protein alignments. It runs as its own set of
@@ -9,7 +9,7 @@ downloaded at run time.
 
 * ``gene_predictions.gff3``: the five predictors' gate-kept models as EVM's gene GFF3 (``gene``, ``mRNA``, ``exon`` and ``CDS`` with ``ID`` / ``Parent``), column 2 the predictor's
   id, which is the evidence type the weights file names;
-* ``protein_alignments.gff3``: the two protein tracks Step 0 already wrote, MetaEuk's predictions (``evidence/metaeuk_protein_alignments.gff3``, type ``metaeuk_protAln``, T563) and
+* ``protein_alignments.gff3``: the two protein tracks Gene Prediction already wrote, MetaEuk's predictions (``evidence/metaeuk_protein_alignments.gff3``, type ``metaeuk_protAln``, T563) and
   miniprot's intact alignments (``evidence/miniprot_protein_alignments.gff3``, type ``miniprot_protAln``, T558), concatenated;
 * ``weights.txt`` (T561 N6, decided 2026-10-29): ``ABINITIO_PREDICTION`` for each predictor with the gene-level precision of benchmark v1 as its weight, and ``PROTEIN`` for each
   protein track with the highest of those weights (``TOOL_DEFAULTS["gene_prediction"]["combined"]["evm"]``).
@@ -119,7 +119,7 @@ def env_problem() -> str | None:
         if not ok:
             return f"{EVM_ENV_VAR} names {bin_dir}, which lacks '{name}': {HELPER_ENV_HINT}."
     if shutil.which("xargs") is None:
-        return "xargs is not on the PATH of this host; Step 0 runs EVidenceModeler's command list with 'xargs -P' (docs/gene_prediction.md §4.11)"
+        return "xargs is not on the PATH of this host; Gene Prediction runs EVidenceModeler's command list with 'xargs -P' (docs/gene_prediction.md §4.11)"
     return None
 
 

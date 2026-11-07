@@ -374,12 +374,12 @@ feature_types:
       - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
   starship_captain:
     scope: [gene]
-    source: the starfish candidate captain gene and its family, or a Step 0 Pfam captain-family call (qualifier captain_source starfish | pfam; T621, decision 70); since T628 also the captain gene outside every BGC, with its component state
+    source: the starfish candidate captain gene and its family, or a Gene Prediction Pfam captain-family call (qualifier captain_source starfish | pfam; T621, decision 70); since T628 also the captain gene outside every BGC, with its component state
     emitters:
       - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
   starship_family_gene:
     scope: [gene]
-    source: a gene of one of starfish's other five gene families on a Step 0 sequence (DUF3723, FRE, MYB, NLR, PLP; qualifier component_source starfish | pfam; T628, decision 72), with its component state
+    source: a gene of one of starfish's other five gene families on a Gene Prediction sequence (DUF3723, FRE, MYB, NLR, PLP; qualifier component_source starfish | pfam; T628, decision 72), with its component state
     emitters:
       - {card: T269, annotator: context_ingest, evidence_class: imported_tool_output}
   starship_cargo_position:

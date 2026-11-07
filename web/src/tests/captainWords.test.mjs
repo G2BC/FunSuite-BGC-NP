@@ -41,7 +41,7 @@ describe('the words for a starfish YR call follow the dataset\'s input (T634)', 
     );
   });
 
-  it('is decided by the record of the input alone: the presence of Step 0 records on a genome\'s dataset does not make it a Starship sequence', () => {
+  it('is decided by the record of the input alone: the presence of Gene Prediction records on a genome\'s dataset does not make it a Starship sequence', () => {
     for (const metadata of [{ gene_prediction: { input_length_bp: 62273 } }, { starfish_from_step: 'gene_prediction' }, { parameters: { gene_prediction: { requested: true } } }]) {
       assert.strictEqual(cw.captainWords({ metadata, starship_components: [{ family: 'tyr' }], starfish_captains: [{ gene_origin: 'existing' }] }), cw.CANDIDATE_CAPTAIN_WORDS, JSON.stringify(metadata));
     }

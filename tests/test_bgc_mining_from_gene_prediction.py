@@ -1,10 +1,10 @@
-"""BGC Mining reads Step 0's annotated GenBank when it is asked to, and refuses a stale one (T552, ``docs/gene_prediction.md`` §3).
+"""BGC Mining reads Gene Prediction's annotated GenBank when it is asked to, and refuses a stale one (T552, ``docs/gene_prediction.md`` §3).
 
 ``funsuite bgc-mining --from-gene-prediction`` and ``funsuite consolidate --from-gene-prediction`` read
-``<results>/<sample>/gene_prediction/<sample>.gbk`` by name (the mining tools are given Step 0's folder, which holds only that file), check
+``<results>/<sample>/gene_prediction/<sample>.gbk`` by name (the mining tools are given Gene Prediction's folder, which holds only that file), check
 it against the report that wrote it and against the sample's own input, and record ``metadata.input_from_step``, the sha256 of the report and
 the sha256 of the original input. A missing, failed, edited or stale output is refused before any tool runs, naming ``funsuite
-gene-prediction``. Without the flag nothing changes. The Step 0 trees here are made by the step's own writer (``finish_step``) on a synthetic
+gene-prediction``. Without the flag nothing changes. The Gene Prediction trees here are made by the step's own writer (``finish_step``) on a synthetic
 sequence; no predictor runs.
 """
 
@@ -40,14 +40,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gene_prediction_gate_testkit import Genome, orf  # noqa: E402
 from test_gene_prediction_outputs import LABELS, write_inputs  # noqa: E402
 
-# With Step 0 CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
+# With Gene Prediction CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
 
 SAMPLE = "Sample1"
 
 
 class Step0:
-    """A sample's input and the Step 0 output made from it, in a temporary directory: ``data/genomes/<sample>/`` and
+    """A sample's input and the Gene Prediction output made from it, in a temporary directory: ``data/genomes/<sample>/`` and
     ``results/<sample>/gene_prediction/``."""
 
     def __init__(self, root: Path, sample: str = SAMPLE, *, kept: bool = True) -> None:
@@ -139,7 +139,7 @@ class TestACurrentOutputIsRead:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# What is refused: a Step 0 output that may not stand for the sample
+# What is refused: a Gene Prediction output that may not stand for the sample
 
 
 def _drop_report(step: Step0) -> None:
@@ -245,7 +245,7 @@ def sha256_of_report_input(step: Step0) -> str:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# discover_bgcs: the tools are given Step 0's folder, the consolidation its GenBank, and the report records it
+# discover_bgcs: the tools are given Gene Prediction's folder, the consolidation its GenBank, and the report records it
 
 
 class RecordingTool(BaseTool):
@@ -297,7 +297,7 @@ class TestDiscoverBgcs:
             "original_input_sha256": sha256(step.input_file),
             "original_input_checked": True,
         }
-        # the consolidation read Step 0's GenBank, not the input: the GenBank it exports carries Step 0's locus tags (the input has no gene)
+        # the consolidation read Gene Prediction's GenBank, not the input: the GenBank it exports carries Gene Prediction's locus tags (the input has no gene)
         exported = (step.sample_dir / "consolidated" / "fungi_bgc_consolidated.gbk").read_text(encoding="utf-8")
         assert f"{step_record_id()}_g00010" in exported and f"{step_record_id()}_g00020" in exported
 
@@ -345,7 +345,7 @@ class TestFunsuiteBgcMining:
         before = sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*"))
         code = main(["bgc-mining", str(step.input_dir), "--from-gene-prediction", "--output-dir", str(step.results), "--tools", "funbgcex"])
         error = capsys.readouterr().err
-        assert code == 1 and error.startswith("error: ") and "funsuite gene-prediction" in error and "not the file Step 0 wrote" in error
+        assert code == 1 and error.startswith("error: ") and "funsuite gene-prediction" in error and "not the file Gene Prediction wrote" in error
         assert sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*")) == before  # no logs/, no tool directory
 
     def test_a_sample_with_no_step_0_exits_1(self, tmp_path, capsys):
@@ -353,7 +353,7 @@ class TestFunsuiteBgcMining:
         genome.mkdir(parents=True)
         shutil.copy(Step0(tmp_path / "other").input_file, genome / "Lonely.gbk")
         code = main(["bgc-mining", str(genome), "--from-gene-prediction", "--output-dir", str(tmp_path / "results"), "--tools", "funbgcex"])
-        assert code == 1 and "no Step 0 output to read" in capsys.readouterr().err and not (tmp_path / "results").exists()
+        assert code == 1 and "no Gene Prediction output to read" in capsys.readouterr().err and not (tmp_path / "results").exists()
 
 
 class TestFunsuiteConsolidate:

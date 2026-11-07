@@ -1,5 +1,5 @@
-"""A tiny Step 0 sample tree for the final output's gene tests (T636, T638): one 150 bp sequence, three genes (``S_g1`` in the BGC, ``S_g2`` and ``S_g3`` outside), the merged
-report the model classes write, BGC Mining's GenBank and Step 0's report. No tool runs; every value is made by the code under test or typed here."""
+"""A tiny Gene Prediction sample tree for the final output's gene tests (T636, T638): one 150 bp sequence, three genes (``S_g1`` in the BGC, ``S_g2`` and ``S_g3`` outside), the merged
+report the model classes write, BGC Mining's GenBank and Gene Prediction's report. No tool runs; every value is made by the code under test or typed here."""
 
 from __future__ import annotations
 
@@ -69,12 +69,12 @@ def report(
 
 
 def tree(tmp_path: Path, data: dict[str, Any] | None = None, *, step0_genes: tuple[str, ...] | None = TAGS, starbase: bool = False) -> Path:
-    """A layout-1 sample tree: the merged report, BGC Mining's GenBank (every gene, no annotation; with ``starbase`` carrying a curated ``Starbase-Data`` comment) and, with ``step0_genes``, Step 0's report listing those kept genes."""
+    """A layout-1 sample tree: the merged report, BGC Mining's GenBank (every gene, no annotation; with ``starbase`` carrying a curated ``Starbase-Data`` comment) and, with ``step0_genes``, Gene Prediction's report listing those kept genes."""
     root = tmp_path / "S"
     (root / "merged").mkdir(parents=True)
     (root / "merged" / "fungi_bgc_merged.json").write_text(json.dumps(data if data is not None else report()), encoding="utf-8")
     (root / "consolidated").mkdir()
-    record = SeqRecord(Seq("ATG" + "GCT" * 8 + "TAA" + "A" * 10 + (("ATG" + "GCT" * 8 + "TAA") + "A" * 10) * 2 + "A" * 40), id="S", name="S", description="tiny Step 0 sequence")
+    record = SeqRecord(Seq("ATG" + "GCT" * 8 + "TAA" + "A" * 10 + (("ATG" + "GCT" * 8 + "TAA") + "A" * 10) * 2 + "A" * 40), id="S", name="S", description="tiny Gene Prediction sequence")
     record.annotations["molecule_type"] = "DNA"
     if starbase:  # the input's curated Starbase record: the sample then has a Starship block and a starship_summary.tsv
         record.annotations["structured_comment"] = {"Starbase-Data": {"Accession": "S", "StarshipID": "S_s1", "Captain-ID": "S_g1"}}

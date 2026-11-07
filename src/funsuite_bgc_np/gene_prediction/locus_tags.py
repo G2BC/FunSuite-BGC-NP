@@ -1,4 +1,4 @@
-"""Step 0's locus tags: the identity of a predicted gene (T551, T544 D9, ``docs/gene_prediction.md`` §5.3).
+"""Gene Prediction's locus tags: the identity of a predicted gene (T551, T544 D9, ``docs/gene_prediction.md`` §5.3).
 
 A locus tag is ``<record id>_g<NNNNN>``: the record's id (the VERSION id the tools of BGC Mining use for a scaffold, ``SSB000001.1``), the
 separator ``_g`` and an ordinal that grows by ``step`` (10) in order of the gene's start position, written with at least ``digits`` (5)
@@ -8,7 +8,7 @@ the final set and on nothing else: two runs on the same candidates give the same
 
 **A ``.`` in a tag (D9).** The decision keeps the record id as it is, dot and version included, and falls back to ``<record id with "." replaced
 by "_">_g<NNNNN>`` if a tool of BGC Mining refuses a dot in a locus tag (``tests/test_gene_prediction_locus_tags_tools.py`` runs antiSMASH,
-FunBGCeX, CASSIS and BiG-SCAPE on a Step 0 GenBank; the switch is ``TOOL_DEFAULTS["gene_prediction"]["locus_tag"]["keep_dots"]``).
+FunBGCeX, CASSIS and BiG-SCAPE on a Gene Prediction GenBank; the switch is ``TOOL_DEFAULTS["gene_prediction"]["locus_tag"]["keep_dots"]``).
 
 **What a tag may hold.** Letters, digits, ``.``, ``_`` and ``-``: any other character of the record id becomes ``_``, so a tag is one token in a
 GenBank qualifier, a GFF3 attribute and the first word of a FASTA header. The FASTA + GFF3 synthesis of the consolidation

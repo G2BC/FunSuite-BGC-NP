@@ -104,7 +104,7 @@ def _handler(batch, state, worker):
                 data = json.loads(body)
                 state["options"] = data
                 if state["behaviour"][data["sample_name"]] == "refused":
-                    return self.send(400, {"error": "Step 0 input guard: two records in one file"})
+                    return self.send(400, {"error": "Gene Prediction input guard: two records in one file"})
                 with state["lock"]:
                     job_id = f"job-{len(state['jobs']) + 1}"
                     state["jobs"][job_id] = {"sample": data["sample_name"], "polls": 0, "since": time.monotonic()}

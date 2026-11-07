@@ -19,7 +19,7 @@ of evidence.
 **The rule (version** :data:`TIER_RULE_VERSION` **).** Take the genes of the BGC's core extent (``GeneSupport.in_core``); the types are the
 union of their types:
 
-1. no type at all -> ``no_detector``. Not a tier: nothing a detector predicted is in this BGC (the whole-sequence BGC of a Step 0 Starship
+1. no type at all -> ``no_detector``. Not a tier: nothing a detector predicted is in this BGC (the whole-sequence BGC of a Gene Prediction Starship
    that no tool called). It is never a detection and never ranks above a tier.
 2. every type, counted as a boundary counts them (CASSIS apart), is one of ``anchor_only_types`` (``anchor``, ``promoter``) -> ``anchor_only``:
    the BGC is an anchor gene icsbgc located or a CASSIS window and no tool predicted a cluster around it ("a BGC with only an anchor never
@@ -76,7 +76,7 @@ TIER_MEANINGS: dict[str, str] = {
         "cluster around it"
     ),
     "no_detector": (
-        "no detector type is recorded for the BGC: no BGC Mining tool predicted it (the whole-sequence BGC of a Step 0 Starship); not a tier, "
+        "no detector type is recorded for the BGC: no BGC Mining tool predicted it (the whole-sequence BGC of a Gene Prediction Starship); not a tier, "
         "and never a detection"
     ),
 }

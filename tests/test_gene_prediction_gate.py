@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: the intact-model gate and the locus tags (T551, ``docs/gene_prediction.md`` §5, T544 D1-D10).
+"""Gene Prediction: the intact-model gate and the locus tags (T551, ``docs/gene_prediction.md`` §5, T544 D1-D10).
 
 One synthetic test for each rule of the gate, on genes built from the genetic code (``gene_prediction_gate_testkit.py``, independent of the code
 under test): an internal stop, a start that is not ATG, no stop, a frame that is not a multiple of three, a phase that does not follow from the

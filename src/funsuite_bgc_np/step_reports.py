@@ -1,7 +1,7 @@
 """The results tree of a sample, which report each step reads, and the error a missing or unreadable one is (T136, T252).
 
 A sample's results tree names every directory and report by the step that writes it (decision 30,
-``docs/pipeline_five_steps.md`` §3.6): ``gene_prediction/`` (the opt-in Step 0, T547), ``consolidated/`` (BGC Mining),
+``docs/pipeline_five_steps.md`` §3.6): ``gene_prediction/`` (the opt-in Gene Prediction, T547), ``consolidated/`` (BGC Mining),
 ``bgc_annotate/``, ``chemical_structure/``, ``chemical_classification/`` and ``bioactivity_properties/``, each step's report
 named after its step. This module is the
 one place those names live: the writers, the readers and the web server use them, and the Snakemake rules spell the
@@ -32,7 +32,7 @@ from typing import Any
 from .results_layout import ResultsLayout, step_directory_names
 from .pipeline_steps import BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE
 
-#: The directory of the Step 0 (Gene Prediction, opt-in) outputs: its report, the annotated GenBank, GFF3 and protein FASTA BGC
+#: The directory of the Gene Prediction (opt-in) outputs: its report, the annotated GenBank, GFF3 and protein FASTA BGC
 #: Mining reads when it is asked to, the rejection tables and each predictor's own files in ``raw/`` (T547, ``docs/gene_prediction.md`` §6).
 GENE_PREDICTION_DIR = Path("gene_prediction")
 #: The directory of the BGC Mining report (``funsuite bgc-mining`` / ``consolidate``), relative to the sample's directory.
@@ -47,7 +47,7 @@ CHEMICAL_CLASSIFICATION_DIR = Path("chemical_classification")
 #: The directory of the Bioactivity & Properties report, its table and the ADMET-AI run (``admet_ai/``).
 BIOACTIVITY_PROPERTIES_DIR = Path("bioactivity_properties")
 
-#: The Step 0 report (T547, the contract is ``GenePredictionReport``; ``docs/gene_prediction.md`` §7, ``docs/data_dictionary.md`` §14). The
+#: The Gene Prediction report (T547, the contract is ``GenePredictionReport``; ``docs/gene_prediction.md`` §7, ``docs/data_dictionary.md`` §14). The
 #: server's merge puts its summary into the dataset (``metadata.gene_prediction``) and its status level into ``metadata.step_status``.
 GENE_PREDICTION_REPORT = GENE_PREDICTION_DIR / "gene_prediction.json"
 

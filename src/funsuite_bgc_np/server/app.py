@@ -257,11 +257,11 @@ def extract_tar_gz(archive: Path, dest: Path) -> None:
 MISSING_ENTRIES_NAME = "MISSING.txt"
 #: The endpoint that lists BGC Annotate's exports and sends one of them (T368, ``server/annotation_exports.py``).
 ANNOTATION_EXPORTS_ENDPOINT = "/api/results/annotation-exports"
-#: Step 0's files (T553, ``server/gene_prediction_files.py``): the listing, or one file by its role.
+#: Gene Prediction's files (T553, ``server/gene_prediction_files.py``): the listing, or one file by its role.
 GENE_PREDICTION_FILES_ENDPOINT = "/api/results/gene-prediction-files"
 #: The deliverables of a sample (T620, ``server/final_output_files.py``): the files of ``h_final_output/`` listed in its manifest.
 FINAL_OUTPUT_ENDPOINT = "/api/results/final-output"
-#: What the launcher asks about opt-in Step 0 (T553): the size limit, the strategies that can run, the host-model ways and the network note.
+#: What the launcher asks about opt-in Gene Prediction (T553): the size limit, the strategies that can run, the host-model ways and the network note.
 GENE_PREDICTION_OPTIONS_ENDPOINT = "/api/pipeline/gene-prediction"
 #: The upload of a host-model file for a staged genome (T553): ``POST ?sample=<staged sample>``, one GFF3.
 HOST_MODELS_UPLOAD_ENDPOINT = "/api/upload-host-models"
@@ -688,7 +688,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             return
 
         if path == GENE_PREDICTION_OPTIONS_ENDPOINT:
-            # Opt-in Step 0 (T553): read-only, the same for everyone. The launcher shows the limit as the server reports it, never a number of its own.
+            # Opt-in Gene Prediction (T553): read-only, the same for everyone. The launcher shows the limit as the server reports it, never a number of its own.
             self.send_json_response(gene_prediction_options())
             return
 
@@ -913,12 +913,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         self.send_json_response(result)
 
     def _handle_upload_host_models(self, raw_query: str) -> None:
-        """Store a host-genome model file (a GFF3) for a genome already staged, for a Step 0 job that asks for ``gene_prediction_host_models: file`` (T553).
+        """Store a host-genome model file (a GFF3) for a genome already staged, for a Gene Prediction job that asks for ``gene_prediction_host_models: file`` (T553).
 
         ``?sample=<staged sample>`` names the folder POST /api/upload staged (a plain name directly under the upload root, so never ``.launcher_inputs``);
         the body is multipart with one file whose extension is on :data:`HOST_MODELS_UPLOAD_EXTENSIONS` (checked on its first byte, before anything is
         kept) and at most :data:`MAX_HOST_MODELS_BYTES`. It is stored by the server under ``<upload dir>/.launcher_inputs/<sample>/host_models.gff3``,
-        never in the staged genome's folder (a GFF3 beside the sequence is refused by Step 0's input guard) and never at a path the request names; a start
+        never in the staged genome's folder (a GFF3 beside the sequence is refused by Gene Prediction's input guard) and never at a path the request names; a start
         request refers to it by the mode, not by a path. Staging the genome again removes it.
         """
         staged_name = (urllib.parse.parse_qs(raw_query).get("sample", [""])[0] or "").strip()
@@ -1087,8 +1087,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             # BiG-SCAPE always executes after consensus unless explicitly skipped
             skip_bigscape = False
 
-        # A request for BiG-SCAPE is `run_bigscape` true or `bigscape` among the tools; `skip_bigscape: false` is the default and no request. With Step 0
-        # BiG-SCAPE is never run (T616, decided 2026-10-31), so a request is refused once the Step 0 box is known, below.
+        # A request for BiG-SCAPE is `run_bigscape` true or `bigscape` among the tools; `skip_bigscape: false` is the default and no request. With Gene Prediction
+        # BiG-SCAPE is never run (T616, decided 2026-10-31), so a request is refused once the Gene Prediction box is known, below.
         bigscape_requested = "bigscape" in tool_set or ("run_bigscape" in data and bool(data["run_bigscape"]))
 
         skip_mibig_blast = bool(data.get("skip_mibig_blast", False))
@@ -1225,7 +1225,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(str(err), status=400)
             return
 
-        # Opt-in Step 0 (T553, board decision 65, T542 D2): the launcher's box, an explicit JSON boolean, off unless sent. Ticked, the job runs
+        # Opt-in Gene Prediction (T553, board decision 65, T542 D2): the launcher's box, an explicit JSON boolean, off unless sent. Ticked, the job runs
         # `funsuite gene-prediction` before BGC Mining on this staged genome (one small sequence; its guard fails the job with its messages). The
         # strategy must be one that can run (none sent is the decided default `combined`, T559; one that cannot run is refused with the reason, never replaced by a
         # single predictor), the host-genome models are had by one of four ways, and nothing here names a path.
@@ -1235,7 +1235,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(str(err), status=400)
             return
         if gene_prediction is not None and bigscape_requested:
-            # BiG-SCAPE is never run with Step 0, the mirror of CoreFinder always running with it (T616): the job would record it skipped, so a request for it is refused
+            # BiG-SCAPE is never run with Gene Prediction, the mirror of CoreFinder always running with it (T616): the job would record it skipped, so a request for it is refused
             self.send_error_json(BIGSCAPE_STEP_0_REFUSAL, status=400)
             return
 
@@ -1483,7 +1483,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json(err.message, status=err.status)
 
     def _handle_gene_prediction_files(self, query: dict[str, list[str]]) -> None:
-        """Step 0's files (T553, ``server/gene_prediction_files.py``): the listing of ``<sample>/gene_prediction/`` as JSON, or, with ``file``, one file
+        """Gene Prediction's files (T553, ``server/gene_prediction_files.py``): the listing of ``<sample>/gene_prediction/`` as JSON, or, with ``file``, one file
         by its role as an attachment.
 
         The checks of the exports endpoint come first and in the same order: ``sample`` a plain name (400), a directory directly under the results

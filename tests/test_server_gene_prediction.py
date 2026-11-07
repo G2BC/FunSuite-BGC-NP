@@ -1,4 +1,4 @@
-"""Opt-in Step 0 (Gene Prediction) in a web job: the launcher's request, the stage, the runner, the uploads and the downloads (T553).
+"""Opt-in Gene Prediction in a web job: the launcher's request, the stage, the runner, the uploads and the downloads (T553).
 
 ``docs/gene_prediction.md`` §9, ``server/gene_prediction_job.py``. Nothing here runs a predictor, reaches NCBI or reads a genome but the small GenBank
 files the tests write: the ``funsuite gene-prediction`` subprocess is a stand-in that writes the report of ``tests/gene_prediction_testkit.py``, and the
@@ -47,7 +47,7 @@ from funsuite_bgc_np.server.gene_prediction_job import (
 )
 from funsuite_bgc_np.server.job_manager import OPT_IN_STAGES, PIPELINE_STAGES, STAGE_TIMED_STAGES, SUBPROCESS_STAGES, stage_of
 
-# Step 0 always runs starfish's six gene families (T628, board decision 72): the web job verifies its db/ before anything runs, and the command's chain is stood in for
+# Gene Prediction always runs starfish's six gene families (T628, board decision 72): the web job verifies its db/ before anything runs, and the command's chain is stood in for
 pytestmark = pytest.mark.usefixtures("starfish_stand_in")
 
 REPO = Path(__file__).resolve().parents[1]
@@ -295,12 +295,12 @@ class TestTheStageAndTheJobRecord:
 
 
 class MiningReached(Exception):
-    """Raised by the BGC Mining stand-in: the worker got past Step 0 and called ``discover_bgcs``."""
+    """Raised by the BGC Mining stand-in: the worker got past Gene Prediction and called ``discover_bgcs``."""
 
 
 @pytest.fixture
 def web_job(tmp_path, monkeypatch):
-    """A job ready to run: a staged one-record GenBank, a stand-in for ``funsuite gene-prediction`` that writes a Step 0 report, a pre-flight that records
+    """A job ready to run: a staged one-record GenBank, a stand-in for ``funsuite gene-prediction`` that writes a Gene Prediction report, a pre-flight that records
     what it was asked to verify and a ``discover_bgcs`` that records its keywords and stops the job. Returns ``(run, ctx)``."""
     monkeypatch.chdir(tmp_path)
     ctx: dict[str, Any] = {"preflight": [], "commands": [], "mining": None}
@@ -312,7 +312,7 @@ def web_job(tmp_path, monkeypatch):
         argv = [str(part) for part in command]
         ctx["commands"].append((argv, kwargs))
         if "gene-prediction" not in argv:
-            raise AssertionError(f"only Step 0 may be started here: {argv}")
+            raise AssertionError(f"only Gene Prediction may be started here: {argv}")
         if ctx.get("exit_code"):
             import subprocess
 
@@ -355,7 +355,7 @@ class TestTheWorker:
         job = run(None)
         assert job.error_message == "BGC Mining started"  # BGC Mining was called, exactly as before
         assert ctx["commands"] == [] and ctx["mining"].get("from_gene_prediction") is False
-        assert [step for step, _ in ctx["preflight"]][0] == "bgc_mining"  # no Step 0 pre-flight
+        assert [step for step, _ in ctx["preflight"]][0] == "bgc_mining"  # no Gene Prediction pre-flight
         assert "gene_prediction" not in {tool for _, tools in ctx["preflight"] for tool in tools}
         assert (job.tools["gene_prediction"].status, job.tools["host_models"].status) == ("bypassed", "bypassed")
         assert job.tools["gene_prediction"].log_snippet == pipeline_runner.GENE_PREDICTION_NOT_REQUESTED
@@ -370,7 +370,7 @@ class TestTheWorker:
         assert parameters[GENE_PREDICTION] == {"requested": False}
 
     def test_a_ticked_job_never_runs_bigscape_whatever_its_option_said(self, web_job) -> None:
-        """T616 (decided 2026-10-31: "when execute step 0, always skip big-scape"), the mirror of CoreFinder always running with Step 0 (T614)."""
+        """T616 (decided 2026-10-31: "when execute step 0, always skip big-scape"), the mirror of CoreFinder always running with Gene Prediction (T614)."""
         run, ctx = web_job
         job = run(GenePredictionRequest(strategy=GENEML), skip_bigscape=False)
         assert ctx["mining"]["skip_bigscape"] is True and ctx["mining"]["from_gene_prediction"] is True
@@ -378,7 +378,7 @@ class TestTheWorker:
         assert "bigscape" not in verified and {"consolidate", "mibig_blast", "corefinder"} <= verified  # the other searches are verified as before
         card = job.tools["bigscape"]
         assert (card.status, card.log_snippet) == ("bypassed", pipeline_runner.BIGSCAPE_SKIPPED_WITH_STEP_0)
-        assert "Gene Prediction (Step 0)" in card.log_snippet and "always skips it" in card.log_snippet
+        assert "Gene Prediction" in card.log_snippet and "always skips it" in card.log_snippet
 
     def test_an_unticked_job_keeps_bigscape_as_it_was(self, web_job) -> None:
         run, ctx = web_job
@@ -414,16 +414,16 @@ class TestTheWorker:
         assert argv[argv.index("--sample-id") + 1] == SAMPLE and argv[argv.index("--cpus") + 1] == "2"
         assert kwargs["stop"] is not None  # under the job's stop switch: a cancel terminates it (T305)
         assert ctx["mining"]["from_gene_prediction"] is True and ctx["mining"]["sample_name"] == SAMPLE
-        assert job.stage_durations.get("gene-prediction") is not None and job.running_stages == ["bgc-mining"]  # Step 0 ended, BGC Mining began
+        assert job.stage_durations.get("gene-prediction") is not None and job.running_stages == ["bgc-mining"]  # Gene Prediction ended, BGC Mining began
 
     def test_a_ticked_job_verifies_the_busco_datasets_too(self, web_job) -> None:
-        """T698 (the user's narrowing of T689 D5, 2026-11-06): the two-allele test searches a Step 0 element's own proteins, so a job that runs Gene Prediction verifies the datasets
+        """T698 (the user's narrowing of T689 D5, 2026-11-06): the two-allele test searches a Gene Prediction element's own proteins, so a job that runs Gene Prediction verifies the datasets
         as a genome job does, and says nothing is left out (T701's exemption is gone)."""
         run, ctx = web_job
         job = run(GenePredictionRequest(strategy=GENEML))
         (ticked,) = [tools for step, tools in ctx["preflight"] if step == "bgc_annotate"]
         assert "busco_lineages" in ticked and "taxdump" in ticked
-        assert not any("not verified, the input is a Gene Prediction (Step 0) single sequence" in line for line in job.logs)
+        assert not any("not verified, the input is a Gene Prediction single sequence" in line for line in job.logs)
 
     def test_an_unticked_job_verifies_the_busco_datasets(self, web_job) -> None:
         run, ctx = web_job
@@ -443,7 +443,7 @@ class TestTheWorker:
         run, ctx = web_job
         job = run(GenePredictionRequest(strategy=GENEML, host_models=HOST_MODE_NONE))
         assert job.tools["host_models"].status == "bypassed" and "no host-genome models were looked up" in job.tools["host_models"].log_snippet
-        assert ctx["preflight"][0][1] == ["geneml", "starfish"]  # no minimap2 to verify; starfish always runs with Step 0 (T628)
+        assert ctx["preflight"][0][1] == ["geneml", "starfish"]  # no minimap2 to verify; starfish always runs with Gene Prediction (T628)
 
     def test_the_step_runs_in_its_own_stage_before_bgc_mining_and_records_its_level(self, web_job) -> None:
         run, ctx = web_job
@@ -521,7 +521,7 @@ class TestTheGuardFailsTheJob:
         _write_genbank(ctx["upload"] / f"{SAMPLE}.gbk", records=2)
         job = run(GenePredictionRequest(strategy=GENEML))
         assert job.status == "failed"
-        assert "Step 0 predicts genes on one small sequence per file" in job.error_message
+        assert "Gene Prediction predicts genes on one small sequence per file" in job.error_message
         assert "2 records" in job.error_message and "exactly 1 record" in job.error_message
         assert ctx["commands"] == [] and ctx["mining"] is None
         assert job.tools["gene_prediction"].status == "failed" and "refused" in job.tools["gene_prediction"].log_snippet.lower()
@@ -680,13 +680,13 @@ class TestTheEndpoints:
         assert launched == []
 
     def test_a_request_for_bigscape_with_step_0_is_refused_naming_the_rule_and_launches_nothing(self, server, launched) -> None:
-        """T616: BiG-SCAPE is never run with Step 0. `run_bigscape` true or `bigscape` among the tools is a request; `skip_bigscape: false` is the default and is not."""
+        """T616: BiG-SCAPE is never run with Gene Prediction. `run_bigscape` true or `bigscape` among the tools is a request; `skip_bigscape: false` is the default and is not."""
         base_url, upload_dir, _, _ = server
         staged = self._stage(upload_dir)
         base = {"sample_name": SAMPLE, "input_folder": str(staged), "gene_prediction": True, "gene_prediction_strategy": GENEML}
         for payload in ({"run_bigscape": True}, {"tools": "antismash,bigscape"}, {"tools": ["antismash", "bigscape"]}):
             status, data, _ = self._start(base_url, {**base, **payload})
-            assert status == 400 and "BiG-SCAPE cannot be asked for together with Gene Prediction (Step 0)" in data["error"], (payload, data)
+            assert status == 400 and "BiG-SCAPE cannot be asked for together with Gene Prediction" in data["error"], (payload, data)
         assert launched == []
         for payload in ({}, {"skip_bigscape": False}, {"skip_bigscape": True}, {"run_bigscape": False}):
             status, _, _ = self._start(base_url, {**base, **payload})
@@ -862,7 +862,7 @@ def test_the_documents_name_the_endpoints_and_the_note() -> None:
     for needle in ("/api/pipeline/gene-prediction", "/api/upload-host-models", "/api/results/gene-prediction-files", NETWORK_NOTE):
         assert needle in spec, needle
     dictionary = (REPO / "docs" / "data_dictionary.md").read_text(encoding="utf-8")
-    assert re.search(r"`gene_prediction`\s*\|\s*`object`\s*\|\s*Opt-in Step 0", dictionary)
+    assert re.search(r"`gene_prediction`\s*\|\s*`object`\s*\|\s*Opt-in Gene Prediction", dictionary)
 
 
 

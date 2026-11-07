@@ -29,7 +29,7 @@ is a RoBERTa token classifier with ``max_position_embeddings = 128`` and relativ
 one CLS row plus one row per CDS. A GenBank input with more than
 :data:`MAX_CDS_PER_INPUT` (127) CDS features cannot be scored by the upstream code (it
 fails inside the attention layer), so the wrapper rejects it up front instead of
-truncating or splitting the cluster, which upstream never does. A Gene Prediction (Step 0)
+truncating or splitting the cluster, which upstream never does. A Gene Prediction
 sequence of more CDS is the one exception, and FunSuite's own rule, not the wrapper's: the
 consolidation cuts it into non-overlapping windows of at most this many consecutive CDS
 (``consolidation/corefinder_windows.py``, ``funsuite-heuristic:corefinder-windows``, T637) and
@@ -837,7 +837,7 @@ def annotate_with_corefinder(
     the reason is reported and CoreFinder runs again. The assets are verified first either way.
     Consolidation passes ``False`` after deciding on reuse itself.
 
-    ``inputs`` (T614) names the GenBank files to run on, in order, instead of discovering them from ``input_path``: with Step 0 consolidation runs CoreFinder over
+    ``inputs`` (T614) names the GenBank files to run on, in order, instead of discovering them from ``input_path``: with Gene Prediction consolidation runs CoreFinder over
     the whole sequence (``consolidated/sequences/<record id>.gbk``), and a directory is never searched for antiSMASH regions in its place. Each file is checked as
     any input is (:func:`inspect_corefinder_input`, the 127-CDS cap included).
     """

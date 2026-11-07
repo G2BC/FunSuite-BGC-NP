@@ -119,9 +119,9 @@ CAPTAINS = [
 
 def test_every_starfish_captain_is_listed_from_step_0_or_else_from_bgc_mining_and_none_is_the_captain():
     own = {**REPORT, "starfish": {"captains": 2}, "starfish_captains": CAPTAINS}
-    assert captains_of(own, [{"gene_id": "other"}]) == (CAPTAINS, "step0")  # Step 0 ran starfish: its calls are the calls
+    assert captains_of(own, [{"gene_id": "other"}]) == (CAPTAINS, "step0")  # Gene Prediction ran starfish: its calls are the calls
     assert captains_of({**REPORT, "starfish": {"captains": 0}, "starfish_captains": []}, [{"gene_id": "other"}]) == ([], "step0")  # ran, called none: BGC Mining's are not mixed in
-    mined = captains_of(REPORT, [{"gene_id": "S_g00010"}])  # a Step 0 report written before starfish ran there: BGC Mining's
+    mined = captains_of(REPORT, [{"gene_id": "S_g00010"}])  # a Gene Prediction report written before starfish ran there: BGC Mining's
     assert mined == ([{"gene_id": "S_g00010"}], "bgc_mining") and captains_of(REPORT, []) == ([], None)
 
 
@@ -190,7 +190,7 @@ def test_the_components_a_step_0_report_holds_are_carried_and_none_means_not_rec
     sample = tmp_path / "S"
     path = ResultsLayout(sample).write_path(GENE_PREDICTION_REPORT)
     path.parent.mkdir(parents=True, exist_ok=True)
-    assert component_records(sample) is None  # no Step 0 report
+    assert component_records(sample) is None  # no Gene Prediction report
     path.write_text(json.dumps(REPORT), encoding="utf-8")
     assert component_records(sample) is None  # a report written before T628 records none
     path.write_text(json.dumps({**REPORT, "starship_components": []}), encoding="utf-8")

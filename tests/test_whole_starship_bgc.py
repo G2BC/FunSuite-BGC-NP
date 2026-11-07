@@ -1,9 +1,9 @@
-"""A Step 0 Starship that no BGC Mining tool called is analysed as ONE BGC spanning the whole sequence (T589).
+"""A Gene Prediction Starship that no BGC Mining tool called is analysed as ONE BGC spanning the whole sequence (T589).
 
 The user's rule of 2026-10-30: "For Starships that run step 0, even if no BGC can be predicted for the starship, the downstream analysis must run
-normally considering the whole sequence as a BGC." The rule (``consolidation/whole_sequence.py``) applies only to an input that came from Step 0 (T552),
+normally considering the whole sequence as a BGC." The rule (``consolidation/whole_sequence.py``) applies only to an input that came from Gene Prediction (T552),
 only while ``TOOL_DEFAULTS["whole_starship_bgc"]["enabled"]`` is true and only when the consolidation finds no BGC from any tool. These tests run the real
-consolidation on the Step 0 trees the step's own writer makes (a synthetic sequence, no predictor) and on a detector prediction made by the real parser.
+consolidation on the Gene Prediction trees the step's own writer makes (a synthetic sequence, no predictor) and on a detector prediction made by the real parser.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ from test_bgc_mining_from_gene_prediction import (  # noqa: E402
     step_record_id,
 )
 
-# With Step 0 CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
+# With Gene Prediction CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
 
 STEP_0 = {"input_from_step": "gene_prediction"}
@@ -117,7 +117,7 @@ class TestTheRuleMakesOneBgcOfTheWholeSequence:
     def test_it_is_never_a_tool_prediction_or_a_detector(self, tmp_path):
         step = Step0(tmp_path)
         report = consolidated(step)
-        # CoreFinder annotates and always runs with Step 0 (T614): it is listed once its labels reached a gene, and it is no detector
+        # CoreFinder annotates and always runs with Gene Prediction (T614): it is listed once its labels reached a gene, and it is no detector
         assert report.tools_detected == ["CoreFinder"] and report.bgcs[0].tool_predictions == []
         assert all(not gene.origins for gene in report.bgcs[0].genes)
         assert report.metadata["gene_support"]["detector_types"] == {}
@@ -131,7 +131,7 @@ class TestTheRuleMakesOneBgcOfTheWholeSequence:
         assert report.total_consolidated_bgcs == 1
         record = report.metadata["mibig_blast"]
         assert record["status"] == "skipped" and "no candidate BGCs" in record["reason"] and "not a prediction" in record["reason"]
-        # BiG-SCAPE is never run on a Step 0 input (T616, decided 2026-10-31): its record names that rule, not the missing candidates
+        # BiG-SCAPE is never run on a Gene Prediction input (T616, decided 2026-10-31): its record names that rule, not the missing candidates
         assert report.metadata["bigscape"] == {"status": "skipped", "reason": BIGSCAPE_STEP_0_REASON}
 
     def test_the_outputs_carry_it_as_a_bgc(self, tmp_path):
@@ -241,7 +241,7 @@ class TestTheStepsAfterBgcMiningRead_It:
         assert report["metadata"]["input_from_step"] == "gene_prediction"
 
     def test_funsuite_consolidate_from_gene_prediction_does_the_same(self, tmp_path, monkeypatch):
-        # CoreFinder always runs with Step 0 (T614), so the command's pre-flight asks for it: the stand-in of its process answers that too
+        # CoreFinder always runs with Gene Prediction (T614), so the command's pre-flight asks for it: the stand-in of its process answers that too
         monkeypatch.setattr("funsuite_bgc_np.cli.ensure_tool_ready", lambda *args, **kwargs: None)
         monkeypatch.setattr("funsuite_bgc_np.cli.prepare_corefinder", lambda *args, **kwargs: None)
         step = Step0(tmp_path)
@@ -402,7 +402,7 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         assert record is not None and (record.raw_class, record.mapped_class) == ("Other", "Other") and bgc.tool_predictions == []
 
     def test_a_bgc_a_detector_called_keeps_what_it_always_had_on_a_genome_input(self, tmp_path, monkeypatch):
-        """On an input that did not come from Step 0 CoreFinder runs over each BGC as always: for a BGC f-BGM called its class stays one more tool prediction (an
+        """On an input that did not come from Gene Prediction CoreFinder runs over each BGC as always: for a BGC f-BGM called its class stays one more tool prediction (an
         annotator's, never counted) and no evidence-only record is made (T611, unchanged by T614)."""
         _mock_corefinder(monkeypatch, tmp_path, "Terpene")
         step = Step0(tmp_path)
@@ -418,7 +418,7 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         assert evidence_only_reason(bgc) is None and bgc_annotator_names(bgc) == ["CoreFinder"]
 
     def test_a_bgc_a_detector_called_takes_corefinders_whole_sequence_answer_when_the_input_came_from_step_0(self, tmp_path, monkeypatch):
-        """With Step 0 CoreFinder's input is the whole sequence, and a BGC a detector called takes its answer as a tool prediction, as a genome input's BGC takes its
+        """With Gene Prediction CoreFinder's input is the whole sequence, and a BGC a detector called takes its answer as a tool prediction, as a genome input's BGC takes its
         cluster's (T614, the user's decision of 2026-10-31): the entry says it is the sequence's, not the BGC's."""
         _mock_corefinder(monkeypatch, tmp_path, "Terpene")
         step = Step0(tmp_path)
@@ -436,7 +436,7 @@ class TestCoreFinderIsEvidenceOnlyForABgcNoDetectorCalled:
         assert bgc.metadata["tool_count"] == 1 and bgc.metadata["tools"] == ["f-BGM"] and "CoreFinder" in report.tools_detected  # an annotator is never counted as a detector
 
     def test_a_bgc_whose_detectors_said_other_takes_the_class_as_a_genome_input_s_bgc_does(self, tmp_path, monkeypatch):
-        # a lone f-BGM call that names no core enzyme is evidence only on a Step 0 input (T641): the rule is off here, this is about CoreFinder's class for a BGC detectors said Other
+        # a lone f-BGM call that names no core enzyme is evidence only on a Gene Prediction input (T641): the rule is off here, this is about CoreFinder's class for a BGC detectors said Other
         monkeypatch.setitem(TOOL_DEFAULTS["fbgm_step0_evidence_only"], "enabled", False)
         _mock_corefinder(monkeypatch, tmp_path, "Terpene")
         step = Step0(tmp_path)

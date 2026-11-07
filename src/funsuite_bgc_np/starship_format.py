@@ -1,4 +1,4 @@
-"""The cell formats of the Starship component tables (T628, board decision 72; ``docs/data_dictionary.md`` §14.AJ), shared by Step 0's ``evidence/starship_components.tsv`` and the final
+"""The cell formats of the Starship component tables (T628, board decision 72; ``docs/data_dictionary.md`` §14.AJ), shared by Gene Prediction's ``evidence/starship_components.tsv`` and the final
 output's ``<sample>.starship_components.tsv`` so that the two files agree byte for byte. Pure: records come as dicts (``model_dump(mode="json")`` of a ``StarshipComponent``)."""
 
 from __future__ import annotations
@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: The columns of Step 0's ``evidence/starship_components.tsv`` (one row per component).
+#: The columns of Gene Prediction's ``evidence/starship_components.tsv`` (one row per component).
 COMPONENT_COLUMNS = (
     "component_id", "family", "locus_id", "contig", "start", "end", "strand", "locus_tag", "gene_start", "gene_end", "state", "domain_coverage", "coverage_profile", "coverage_floor",
     "captain_call", "captain_family", "captain_bitscore", "captain_evalue", "profiles", "lesions", "lesions_assessed", "state_reasons",

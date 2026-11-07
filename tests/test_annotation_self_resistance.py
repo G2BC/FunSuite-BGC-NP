@@ -3,7 +3,7 @@
 Fast and small (AGENTS.md's rule): a twenty-marker synthetic BUSCO dataset whose profiles are real HMMER3 profiles built by pyhmmer, a handful of proteins of 90 residues, a fake
 taxonomy. Nothing is installed, downloaded or read from the host. The acceptance of the card is ``TestAcceptance``: one marker present twice, once inside a BGC and once outside,
 gives exactly one ``self_resistance_candidate`` row at E3 with both copy coordinates, the copy count and the boundary distance, and the gene's role is unchanged; with the second
-copy removed a ``bgc_colocation`` row at E4 is written instead. On a single-sequence Step 0 input (T698's narrowing of T689 D5) an element whose BGC genes carry no marker copy is
+copy removed a ``bgc_colocation`` row at E4 is written instead. On a single-sequence Gene Prediction input (T698's narrowing of T689 D5) an element whose BGC genes carry no marker copy is
 ``assessed`` with no row, and one whose BGC genes carry one writes neither row and records ``not_assessable: single_sequence_input``.
 """
 
@@ -92,7 +92,7 @@ EDGE_BP = 50  # the BGC's consensus span reaches this far beyond its first and l
 
 
 def _tree(root: Path, genes=GENES, bgcs=None, *, step_0: bool = False, taxid: str | None = "330879") -> Path:
-    """``_write_tree`` of the runner's tests, with the consolidated report's taxon and span widened by ``EDGE_BP`` and, for a Step 0 input, ``input_from_step``."""
+    """``_write_tree`` of the runner's tests, with the consolidated report's taxon and span widened by ``EDGE_BP`` and, for a Gene Prediction input, ``input_from_step``."""
     sample = _write_tree(root, genes=genes, bgcs=bgcs or BGC_GENES)
     path = sample / step_reports.BGC_MINING_REPORT
     report = json.loads(path.read_text(encoding="utf-8"))
@@ -394,7 +394,7 @@ class TestAcceptance:
         assert report.metadata["reconciliation"]["resistance"]["status"] == "assessed"
 
     def test_a_genome_with_the_same_bgcs_records_no_step_0_rule_and_keeps_its_reading_key(self, tmp_path: Path, world: FakeTaxonomy):
-        """The narrowing is a Step 0 rule: a genome input's summary and reading key carry nothing of it, so a genome annotated before T698 is not read again for it."""
+        """The narrowing is a Gene Prediction rule: a genome input's summary and reading key carry nothing of it, so a genome annotated before T698 is not read again for it."""
         genome = _run_self_resistance(_tree(tmp_path / "genome", bgcs={BGC_1: ["TST_0003"]}))
         summary = genome.metadata["annotator_summaries"]["self_resistance"]
         assert "single_sequence_rule" not in summary and "single_sequence_note" not in summary
@@ -403,7 +403,7 @@ class TestAcceptance:
 
 
 class TestAStepZeroRunVerifiesBusco:
-    """T698 (the user's narrowing of T689 D5, 2026-11-06): a Gene Prediction (Step 0) single sequence is searched like a genome, so its pre-flight verifies the BUSCO datasets and the
+    """T698 (the user's narrowing of T689 D5, 2026-11-06): a Gene Prediction single sequence is searched like a genome, so its pre-flight verifies the BUSCO datasets and the
     taxonomy on every path; T701's exemption for it is gone."""
 
     def test_the_shared_function_asks_the_same_tools_for_both_inputs(self):
@@ -438,7 +438,7 @@ class TestAStepZeroRunVerifiesBusco:
 
         assert asked(_tree(tmp_path / "genome")) == ["busco_lineages", "taxdump"]
         assert asked(_tree(tmp_path / "step0", step_0=True)) == ["busco_lineages", "taxdump"]
-        assert "not verified, the input is a Gene Prediction (Step 0) single sequence" not in capsys.readouterr().out
+        assert "not verified, the input is a Gene Prediction single sequence" not in capsys.readouterr().out
 
     def test_the_snakemake_gate_and_the_web_job_pass_the_same_input_kind(self):
         repo = Path(__file__).resolve().parents[1]

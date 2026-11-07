@@ -1,4 +1,4 @@
-"""Installation helpers that the Step 0 predictors share: pinned downloads, sha256 and size checks, the install manifest (T548).
+"""Installation helpers that the Gene Prediction predictors share: pinned downloads, sha256 and size checks, the install manifest (T548).
 
 ``funsuite setup`` is the only place a predictor's weights are downloaded (``AGENTS.md``, Mandatory Rule). Every file is pinned by
 size and sha256 in the predictor's module; this module fetches one file through a ``.part`` file and refuses any size or hash but

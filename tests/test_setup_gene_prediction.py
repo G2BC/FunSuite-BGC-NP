@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: the installation and the pre-flight of geneML and Tiberius (T548; ``docs/gene_prediction.md`` §4).
+"""Gene Prediction: the installation and the pre-flight of geneML and Tiberius (T548; ``docs/gene_prediction.md`` §4).
 
 ``funsuite setup --tools geneml,tiberius`` creates two helper environments (``funsuite-geneml``, ``funsuite-tiberius``;
 ``workflow/envs/geneml.yaml`` and ``tiberius.yaml`` with their post-deploy scripts, which install the PyPI-only and GitHub-only
@@ -341,7 +341,7 @@ class TestTheInstallation:
 
 
 class TestThePinnedDownload:
-    """``assets.download_pinned`` is what every download of Step 0's setup goes through; it refuses any size or hash but the pinned
+    """``assets.download_pinned`` is what every download of Gene Prediction's setup goes through; it refuses any size or hash but the pinned
     ones and leaves nothing behind."""
 
     class _Response(io.BytesIO):
