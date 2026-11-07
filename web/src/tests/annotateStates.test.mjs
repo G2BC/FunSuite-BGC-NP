@@ -580,6 +580,38 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(text(file), /BGC Annotate has not run on this sample/);
   });
 
+  it('the cell of a listing page says a failed reconciliation\'s short cause and otherwise nothing: no "Not computed" sentence (T436 item 1, board decision 84)', async () => {
+    const cell = (name, id) => render('components/annotation/BgcAnnotateCell.tsx', 'BgcAnnotateCell', { bgc: bgcOf(name, id) }, contextOf(name));
+    const line = (name, id) => render('components/annotation/BgcAnnotateCell.tsx', 'BgcAnnotateLine', { bgc: bgcOf(name, id) }, contextOf(name));
+    const row = (name, id) => render('components/annotation/BgcAnnotateCell.tsx', 'BgcAnnotateRow', { bgc: bgcOf(name, id) }, contextOf(name));
+    // a real cluster with a summary: the genes and the role chips, as before (the failed annotator of `failed` does not touch its cluster)
+    for (const name of ['normal', 'failed']) {
+      const html = await cell(name, 'BGC_004');
+      assert.match(html, /data-testid="bgc-annotate-cell" data-state="annotated"/, name);
+      assert.match(text(html), /\d+ genes?/);
+      assert.deepStrictEqual(emptyComponents(html), []);
+    }
+    // a failed reconciliation (DERIVED from a real report): the one short line a failure keeps, in the cell, in the drawer line and in the drawer's row
+    const failedCause = 'Its reconciliation failed, so the dataset holds no summary';
+    const failedCell = await cell('reconcile_failed', 'BGC_004');
+    assert.match(failedCell, /data-testid="bgc-annotate-cell" data-state="reconciliation_failed" class="inline-block min-w-\[12rem\] max-w-\[16rem\] text-caption font-semibold text-rose-900 dark:text-rose-200 \[overflow-wrap:anywhere\] whitespace-normal">Its reconciliation failed, so the dataset holds no summary<\/span>/);
+    assert.strictEqual(text(failedCell), failedCause);
+    assert.strictEqual(annotationShortCause(states('reconcile_failed'), 'not_in_dataset'), failedCause.charAt(0).toLowerCase() + failedCause.slice(1), 'the cell is annotationShortCause, capitalised');
+    assert.strictEqual(text(await line('reconcile_failed', 'BGC_004')), failedCause);
+    const failedRow = await row('reconcile_failed', 'BGC_004');
+    assert.match(failedRow, /data-testid="gcf-drawer-annotate"/);
+    assert.match(text(failedRow), /^BGC Annotate: Its reconciliation failed, so the dataset holds no summary$/);
+    // no summary and no failure (no report found, a run that ran no annotator): nothing is drawn: no cell, no line, no row, no "Not computed"
+    for (const name of ['norecord', 'noann']) {
+      assert.ok(bgcOf(name, 'BGC_004'), `${name} has the cluster`);
+      for (const html of [await cell(name, 'BGC_004'), await line(name, 'BGC_004'), await row(name, 'BGC_004')]) {
+        assert.strictEqual(html, '', `${name}: nothing at all is drawn`);
+      }
+    }
+    // a failed ANNOTATOR is the step page's line, not the listing's: its clusters still have a summary
+    assert.doesNotMatch(await cell('failed', 'BGC_004'), /failed/i);
+  });
+
   it('a cluster with no summary still lists its genes, with the BGC Mining tools\' role and its source, and says the cause once (T629: the Genes tab is merged into this tab)', async () => {
     const bgc = bgcOf('reconcile_failed', 'BGC_004');
     const html = await tab('reconcile_failed', 'BGC_004');

@@ -620,23 +620,41 @@ describe('the locus tag on a gene arrow (T178)', () => {
     assert.strictEqual(placeLocusTag({ centre: 300, room: Number.NaN }, tag, AREA_IN, true), null, 'nor one with no width');
   });
 
-  it('keeps the tag of a selected, hovered or focused arrow whose body has the least room, squeezed to it, and none of an unselected one', () => {
+  it('keeps the whole tag of a selected, hovered or focused arrow whose body has the least room when it fits, and none of an unselected one (T221)', () => {
     const tag = natural('AFUA_6G03470');
-    assert.deepStrictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM }, tag, AREA_IN, true), { centre: 300, width: TAG_MIN_ROOM, squeezed: true });
-    assert.deepStrictEqual(placeLocusTag({ centre: 300, room: 11 }, tag, AREA_IN, true), { centre: 300, width: 11, squeezed: true });
     assert.deepStrictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM }, 6, AREA_IN, true), { centre: 300, width: 6, squeezed: false }, 'a tag that fits is not squeezed');
-    assert.strictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM }, tag, AREA_IN, false), null, 'an unselected one needs 14 px');
+    assert.deepStrictEqual(placeLocusTag({ centre: 300, room: 11 }, 11, AREA_IN, true), { centre: 300, width: 11, squeezed: false });
+    assert.strictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM }, 6, AREA_IN, false), null, 'an unselected one needs 14 px');
+    assert.ok(placeLocusTag({ centre: 300, room: TAG_MIN_SHOWN_ROOM }, 6, AREA_IN, false) !== null);
+    assert.ok(tag > TAG_MIN_SQUEEZED_ROOM, 'a 12-character tag is wider than the squeezed floor');
+  });
+
+  it('draws no squeezed tag under 20 px, selected, hovered or focused or not (T221, board decision 84, option B)', () => {
+    const tag = natural('AFUA_6G13920');
+    for (const forced of [true, false]) {
+      // 8 to 19.99 px for a tag that would be squeezed: the "condensed column of glyphs" of the card
+      for (const room of [TAG_MIN_ROOM, 11, TAG_MIN_SHOWN_ROOM, 19, TAG_MIN_SQUEEZED_ROOM - 0.01]) {
+        assert.strictEqual(placeLocusTag({ centre: 300, room }, tag, AREA_IN, forced), null, `room ${room}, forced ${forced}`);
+      }
+      assert.deepStrictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_SQUEEZED_ROOM }, tag, AREA_IN, forced), { centre: 300, width: TAG_MIN_SQUEEZED_ROOM, squeezed: true }, `20 px, forced ${forced}`);
+    }
+    // a short tag that fits is still kept for a selected gene with 8 px, and is no squeeze
+    assert.deepStrictEqual(placeLocusTag({ centre: 300, room: TAG_MIN_ROOM }, TAG_MIN_ROOM, AREA_IN, true), { centre: 300, width: TAG_MIN_ROOM, squeezed: false });
+    // the part of a cut body in view decides, as before: 12 px of a long tag in view is a squeeze under 20
+    assert.strictEqual(placeLocusTag({ centre: 4, room: 24 }, tag, AREA_IN, true), null, 'a body from -8 to 16 has 12 px in view (the area starts at 4): a long tag would be squeezed into them');
   });
 
   it('measures the room on the part of the body in the canvas: a selected arrow cut to under 8 px has no tag, one cut to 8 has it, inside the canvas', () => {
     const tag = natural('AFUA_6G03470');
-    // A body from -4 to 12 (centre 4, room 16): the area starts at 4, so 8 px of it are in view.
-    assert.deepStrictEqual(placeLocusTag({ centre: 4, room: 16 }, tag, AREA_IN, true), { centre: 8, width: 8, squeezed: true });
-    assert.strictEqual(placeLocusTag({ centre: 3.95, room: 16 }, tag, AREA_IN, true), null, '7.95 px in view');
-    assert.strictEqual(placeLocusTag({ centre: -45, room: 100 }, tag, AREA_IN, true), null, 'the area catches 1 px of the body');
-    const right = placeLocusTag({ centre: W - 4, room: 16 }, tag, AREA_IN, true);
-    assert.deepStrictEqual(right, { centre: W - 8, width: 8, squeezed: true });
-    assert.strictEqual(placeLocusTag({ centre: W - 3.95, room: 16 }, tag, AREA_IN, true), null);
+    // A body from -4 to 12 (centre 4, room 16): the area starts at 4, so 8 px of it are in view. A long tag is not squeezed into 8 px (T221)...
+    assert.strictEqual(placeLocusTag({ centre: 4, room: 16 }, tag, AREA_IN, true), null, 'a long tag has 8 px in view: not squeezed into them');
+    // ...a short tag that fits the 8 px in view is kept, centred on them.
+    assert.deepStrictEqual(placeLocusTag({ centre: 4, room: 16 }, 6, AREA_IN, true), { centre: 8, width: 6, squeezed: false });
+    assert.strictEqual(placeLocusTag({ centre: 3.95, room: 16 }, 6, AREA_IN, true), null, '7.95 px in view');
+    assert.strictEqual(placeLocusTag({ centre: -45, room: 100 }, 6, AREA_IN, true), null, 'the area catches 1 px of the body');
+    const right = placeLocusTag({ centre: W - 4, room: 16 }, 6, AREA_IN, true);
+    assert.deepStrictEqual(right, { centre: W - 8, width: 6, squeezed: false });
+    assert.strictEqual(placeLocusTag({ centre: W - 3.95, room: 16 }, 6, AREA_IN, true), null);
   });
 
   it('squeezes a tag only when it is wider than the room, and draws one exactly as wide as the room as it is', () => {
@@ -645,7 +663,7 @@ describe('the locus tag on a gene arrow (T178)', () => {
     assert.deepStrictEqual(placeLocusTag({ centre: 400, room: 9 }, 9, AREA_IN, true), { centre: 400, width: 9, squeezed: false });
   });
 
-  it('shows a tag only where the thresholds of the old rule said (14 px of room, 20 when it must be squeezed)', () => {
+  it('shows a tag only where the thresholds of the old rule said for an unselected gene (14 px of room, 20 when it must be squeezed)', () => {
     assert.deepStrictEqual([TAG_MIN_ROOM, TAG_MIN_SHOWN_ROOM, TAG_MIN_SQUEEZED_ROOM], [8, 14, 20]);
     assert.strictEqual(placeLocusTag({ centre: 400, room: 13.9 }, 10, AREA_IN, false), null);
     assert.ok(placeLocusTag({ centre: 400, room: 14 }, 10, AREA_IN, false) !== null, 'a short tag that fits 14 px');
@@ -660,6 +678,7 @@ describe('the locus tag on a gene arrow (T178)', () => {
     let shown = 0;
     let left = 0;
     let droppedForced = 0;
+    let droppedSqueezed = 0;
     for (let round = 0; round < 8000; round++) {
       // The arrow as the canvas draws it (utils/geneStrand geneArrowShape): a head at one end or none, laid out in at least 12 px.
       const arrowWidth = Math.round(1 + random() * (random() < 0.3 ? 60 : 800));
@@ -675,9 +694,12 @@ describe('the locus tag on a gene arrow (T178)', () => {
       const bodyRight = centre + room / 2;
 
       if (room >= TAG_MIN_ROOM && bodyLeft >= AREA_IN.minX && bodyRight <= AREA_IN.maxX) {
-        // Wholly in view, with the least room: the old code's answer, exactly.
+        // Wholly in view, with the least room: the old code's answer, exactly, but for a selected gene's tag squeezed under 20 px (T221).
         inView++;
-        assert.deepStrictEqual(result, oldTag(centre, room, nat, forced, W), name);
+        if (forced && nat > room && room < TAG_MIN_SQUEEZED_ROOM) {
+          assert.strictEqual(result, null, `${name}: a selected gene's squeezed tag under 20 px is left out`);
+          droppedSqueezed++;
+        } else assert.deepStrictEqual(result, oldTag(centre, room, nat, forced, W), name);
       } else if (bodyLeft >= AREA_IN.minX && bodyRight <= AREA_IN.maxX) {
         // Wholly in view and too narrow: the old code kept the tag of a forced gene (squeezed to 8 px); there is none now.
         if (oldTag(centre, room, nat, forced, W) !== null) droppedForced++;
@@ -688,7 +710,8 @@ describe('the locus tag on a gene arrow (T178)', () => {
       const from = Math.max(bodyLeft, AREA_IN.minX);
       const to = Math.min(bodyRight, AREA_IN.maxX);
       const visibleRoom = to - from;
-      const shouldShow = visibleRoom >= TAG_MIN_ROOM && (forced || (visibleRoom >= TAG_MIN_SHOWN_ROOM && (nat <= visibleRoom || visibleRoom >= TAG_MIN_SQUEEZED_ROOM)));
+      // T221: a tag that fits needs the least room (selected, hovered or focused) or 14 px; one that must be squeezed needs 20 px, whatever the gene
+      const shouldShow = visibleRoom >= TAG_MIN_ROOM && (nat <= visibleRoom ? forced || visibleRoom >= TAG_MIN_SHOWN_ROOM : visibleRoom >= TAG_MIN_SQUEEZED_ROOM);
       assert.strictEqual(result !== null, shouldShow, `${name}: shown or not`);
       if (result === null) {
         left++;
@@ -704,6 +727,7 @@ describe('the locus tag on a gene arrow (T178)', () => {
     }
     assert.ok(inView > 1000 && cut > 1000 && shown > 2000 && left > 1000, `${inView} in view, ${cut} cut, ${shown} drawn, ${left} left out: every outcome must be exercised`);
     assert.ok(droppedForced > 50, `${droppedForced} forced tags of a narrow arrow in view: the case T207 changes must be exercised`);
+    assert.ok(droppedSqueezed > 50, `${droppedSqueezed} selected squeezed tags under 20 px: the case T221 changes must be exercised`);
   });
 
   it('never draws a tag over a neighbouring arrow, selected, hovered or not (brute force over arrow widths, tag lengths and neighbour gaps), as the T178 rule did', () => {
@@ -713,6 +737,7 @@ describe('the locus tag on a gene arrow (T178)', () => {
     let drawn = 0;
     let forcedDrawn = 0;
     let forcedLeftOut = 0;
+    let forcedSqueezedLeftOut = 0;
     let oldOver = 0;
     let oldOverUnforced = 0;
     for (let round = 0; round < 30000; round++) {
@@ -746,6 +771,7 @@ describe('the locus tag on a gene arrow (T178)', () => {
         assert.ok(ink.x1 >= own.min - 1e-9 && ink.x2 <= own.max + 1e-9, `${name}: the tag leaves its own arrow (${ink.x1}..${ink.x2} of ${own.min}..${own.max})`);
         assert.ok(!over(ink, neighbours), `${name}: the tag is over a neighbouring arrow`);
       } else if (forced && room < TAG_MIN_ROOM) forcedLeftOut++;
+      else if (forced && nat > room && room >= TAG_MIN_ROOM && room < TAG_MIN_SQUEEZED_ROOM && starts[1] >= AREA_IN.minX && starts[1] + widths[1] <= AREA_IN.maxX) forcedSqueezedLeftOut++;
 
       // The rule of T178 for the same arrow: a forced tag of a narrow arrow, squeezed to 8 px, centred on the body.
       const old = oldTag(centre, room, nat, forced, W);
@@ -756,6 +782,7 @@ describe('the locus tag on a gene arrow (T178)', () => {
     }
     assert.ok(drawn > 5000 && forcedDrawn > 2000, `${drawn} drawn, ${forcedDrawn} of them selected or hovered: both must be exercised`);
     assert.ok(forcedLeftOut > 1000, `${forcedLeftOut} selected or hovered narrow arrows left without a tag`);
+    assert.ok(forcedSqueezedLeftOut > 100, `${forcedSqueezedLeftOut} selected or hovered arrows whose tag would be squeezed under 20 px left without one (T221)`);
     assert.ok(oldOver > 500, `the oracle must catch the old rule: ${oldOver} of its tags were over a neighbour`);
     assert.strictEqual(oldOverUnforced, 0, 'the old rule was only wrong for a forced gene: an unselected tag never left its arrow');
   });

@@ -17,7 +17,7 @@ import {
   readableTextColor,
 } from '../../utils/colorScales';
 import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, colourModes, geneColour, roleLegend } from '../../utils/geneColour';
-import { geneProduct } from '../../utils/annotationRecord';
+import { geneIdentity, geneProduct } from '../../utils/annotationRecord';
 import { wholeSequenceSubtitle } from '../../utils/wholeSequence';
 import { tierSubtitle } from '../../utils/evidenceTier';
 import { formatBp } from '../../utils/coordinateMath';
@@ -216,8 +216,8 @@ const GeneArrow: React.FC<GeneArrowProps> = React.memo(
   ({ gene, bpToX, trackY, isSelected, isHovered, roleCol, tabIndex, onSelect, onHover, onFocusGene, onBlurGene, onKeyGene, onNavigate, registerRef }) => {
     const { path: pathData } = geneArrowAt(gene, bpToX, trackY);
 
-    const name = gene.gene_name || gene.locus_tag;
-    const label = `${name}, ${roleCol.named}, ${geneProduct(gene).labelText}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
+    const identity = geneIdentity(gene);
+    const label = `${identity.nameWithLocusTag}, ${roleCol.named}, ${geneProduct(gene).labelText}, ${gene.start.toLocaleString()} to ${gene.end.toLocaleString()} bp, ${strandWords(gene.strand)}`;
 
     return (
       <g
@@ -870,6 +870,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   const colourOf = (gene: GeneFeature): GeneColour => colours.get(gene.locus_tag) ?? geneColour(gene, bgc, colourMode);
   // T509: the product the popover prints, with where it comes from (BGC Annotate's, else the input file's label)
   const hoveredProduct = hoveredGene ? geneProduct(hoveredGene) : null;
+  const hoveredIdentity = hoveredGene ? geneIdentity(hoveredGene) : null;
 
   // Keyboard access to the gene arrows (T125): a roving tabindex (the selected gene, else the first,
   // is the one tab stop) and Left / Right / Home / End along the cluster in coordinate order.
@@ -1716,7 +1717,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 mb-2">
               <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300 text-sm">
-                {hoveredGene.gene_name || hoveredGene.locus_tag}
+                {hoveredIdentity?.name}
               </span>
               <span
                 className="px-2 py-0.5 rounded text-xs font-semibold shadow-sm"
@@ -1730,6 +1731,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             </div>
 
             <div className="space-y-1.5 font-sans text-xs">
+              {hoveredIdentity?.locusTagBeside && (
+                <div className="font-mono text-slate-700 dark:text-slate-300">
+                  <span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Locus tag: </span>
+                  <span className="break-all">{hoveredIdentity.locusTagBeside}</span>
+                </div>
+              )}
               <div>
                 <span className="text-slate-500 dark:text-slate-400 font-medium">Role from: </span>
                 <span className="text-slate-800 dark:text-slate-200 font-medium">{colourOf(hoveredGene).sourceWords}</span>

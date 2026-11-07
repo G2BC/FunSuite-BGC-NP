@@ -7,7 +7,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { REFERENCE_PX_PER_UNIT } from '../../utils/exportFrame';
-import { SCATTER_REFERENCE_WIDTH, placePopover, placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
+import { SCATTER_REFERENCE_WIDTH, axisGapFor, mwTickValues, placePopover, placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
 import type { ScatterPlotArea, ScatterTexts } from '../../utils/scatterLayout';
 import { FOCUS_RING_HALF_WIDTH_PX } from '../../utils/selectedStroke';
 import { svgTextMetrics } from '../../utils/svgText';
@@ -39,11 +39,17 @@ const FOCUS_SCALE = 1.3;
 // point: its grown radius, the 5 px gap `onFocus` draws the ring at, and half the ring's widest stroke, its keyline (utils/selectedStroke, T200).
 const MAX_POINT_RADIUS = 5 + 5;
 const POINT_RING_REACH = MAX_POINT_RADIUS * FOCUS_SCALE + 5 + FOCUS_RING_HALF_WIDTH_PX;
+// How far the biggest point reaches from its centre when it is hovered or focused: the grown radius and half its 1.5 px stroke. A point can sit ON an
+// axis (QED near 0, MW near 0), so the tick labels are drawn this far and a little more from the axis (T211, board decision 84, "margin"), never
+// under a point of any state; the axis itself still starts at 0.
+const POINT_STROKE_PX = 1.5;
+const MAX_POINT_REACH = MAX_POINT_RADIUS * FOCUS_SCALE + POINT_STROKE_PX / 2;
+const TICK_LABEL_GAP = axisGapFor(MAX_POINT_REACH);
 
 // The sizes of the axis texts in CSS px: the 12.33 px floor of the ticks and the 14.33 px of the titles (AGENTS.md: 14.33 to 15.33).
 const TITLE_PX = 14.33;
-// The ticks of the two axes. The x ticks stop at 800 Da whatever the axis' end; a label that would touch another is left out.
-const X_TICKS = [0, 200, 400, 600, 800];
+// The ticks of the two axes. The x ticks run to the axis' end, every 200 Da (`mwTickValues`, T211); a label that would touch another is left out
+// and counted.
 const Y_TICKS = [0, 0.5, 1.0];
 
 /**
@@ -151,7 +157,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   // The plot at one canvas and one pair of text sizes: the live figure's (below) and the reference instance's (`referenceFrame`). The margins
   // hold the texts at the sizes they are drawn in (utils/scatterLayout), and each text goes where it fits, from the ink up.
   const frameAt = (cvs: { width: number; height: number }, tick: SvgTextMetrics, title: SvgTextMetrics): ScatterFrame => {
-    const area = scatterPlotArea(cvs, tick, title, POINT_RING_REACH);
+    const area = scatterPlotArea(cvs, tick, title, POINT_RING_REACH, TICK_LABEL_GAP);
     const toX = (mw: number) => area.left + ((mw - minMw) / (maxMw - minMw)) * (area.right - area.left);
     const toY = (qed: number) => area.bottom - ((qed - minQed) / (maxQed - minQed)) * (area.bottom - area.top);
     return {
@@ -166,8 +172,9 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
         area,
         tick,
         title,
-        X_TICKS.map((mw) => ({ label: String(mw), at: toX(mw) })),
+        mwTickValues(maxMw).map((mw) => ({ label: String(mw), at: toX(mw) })),
         Y_TICKS.map((qed) => ({ label: qed.toFixed(1), at: toY(qed) })),
+        TICK_LABEL_GAP,
       ),
     };
   };
@@ -316,7 +323,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               fill={color}
               fillOpacity={hasMapScore ? 0.75 : 0.15}
               stroke={hasMapScore ? '#ffffff' : color}
-              strokeWidth="1.5"
+              strokeWidth={POINT_STROKE_PX}
               role="button"
               tabIndex={0}
               aria-label={`BGC ${b.consolidated_id}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}

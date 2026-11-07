@@ -466,3 +466,130 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
     });
   }
 });
+
+// T467 (board decision 84, option B): the detector support of ONE gene, for the evidence drawer's line. REAL records: g00090 of the Starship (f-BGM, `learned`) and the NC_007199.1
+// consolidation of `bigscapeReference.records.json` (26 genes with a vector: 9 with two types of antiSMASH, 8 FunBGCeX, 8 antiSMASH alone, 1 that no detector predicted).
+describe('The detector support of a gene is read in one place, by type, in the glossary\'s order (T467)', () => {
+  const GENOME = JSON.parse(fs.readFileSync(path.join(here, 'bigscapeReference.records.json'), 'utf-8'));
+  const genomeGenes = GENOME.bgcs.flatMap((bgc) => bgc.genes.filter((gene) => gene.detector_support));
+  const display = { antiSMASH_8: 'antiSMASH', 'f-BGM': 'f-BGM', FunBGCeX: 'FunBGCeX' };
+  const CODES = ['rule_hmm', 'curated_homology', 'learned', 'promoter', 'anchor'];
+
+  it('names f-BGM\'s `learned` for the real gene of the Starship, with the Help glossary entry of the code', () => {
+    const gene = R.bgcs[0].genes.find((g) => g.locus_tag.endsWith('g00090'));
+    assert.deepStrictEqual(sg.geneDetectorSupport(gene), { types: [{ code: 'learned', glossary: 'Detector type: f-BGM (a learned model).', tools: ['f-BGM'] }], unclassified: [] });
+  });
+
+  it('gives every one of the 26 real genes of NC_007199.1 its recorded types in the glossary\'s order and the tools of each, and nothing for the one no detector predicted', () => {
+    assert.strictEqual(genomeGenes.length, 26);
+    let none = 0;
+    for (const gene of genomeGenes) {
+      const view = sg.geneDetectorSupport(gene);
+      const support = gene.detector_support;
+      if (support.detectors.length === 0) {
+        none += 1;
+        assert.strictEqual(view, null, gene.locus_tag);
+        continue;
+      }
+      assert.deepStrictEqual(view.types.map((t) => t.code), [...support.support_types].sort((a, b) => CODES.indexOf(a) - CODES.indexOf(b)), gene.locus_tag);
+      for (const type of view.types) {
+        assert.deepStrictEqual(type.tools, [...new Set(support.detectors.filter((d) => d.detector_type === type.code).map((d) => display[d.tool_name]))], `${gene.locus_tag} ${type.code}`);
+        assert.strictEqual(type.glossary, `Detector type: ${{ rule_hmm: 'antiSMASH (profile-HMM rules)', curated_homology: 'FunBGCeX (homology to curated fungal clusters)', learned: 'f-BGM (a learned model)', promoter: 'CASSIS (shared promoter motifs; counted with antiSMASH for a tier)', anchor: 'icsbgc (one anchor gene)' }[type.code]}.`);
+      }
+      assert.deepStrictEqual(view.unclassified, []);
+    }
+    assert.strictEqual(none, 1);
+    const two = genomeGenes.find((g) => g.detector_support.support_types.length === 2);
+    assert.deepStrictEqual(sg.geneDetectorSupport(two).types.map((t) => [t.code, t.tools]), [['rule_hmm', ['antiSMASH']], ['promoter', ['antiSMASH']]], 'CASSIS windows of antiSMASH are antiSMASH\'s, the type is the glossary\'s `promoter`');
+  });
+
+  it('draws nothing for a gene with no recorded support or no detector (DERIVED: the field removed or emptied)', () => {
+    const gene = clone(R.bgcs[0].genes[0]);
+    delete gene.detector_support;
+    assert.strictEqual(sg.geneDetectorSupport(gene), null);
+    gene.detector_support = null;
+    assert.strictEqual(sg.geneDetectorSupport(gene), null);
+    gene.detector_support = { method: 'funsuite-heuristic:gene-detector-support', support_types: [], tier_types: [], detectors: [], in_core: false, core_basis: [] };
+    assert.strictEqual(sg.geneDetectorSupport(gene), null);
+    assert.strictEqual(sg.geneDetectorSupport({}), null);
+  });
+
+  it('lists an unclassified detector by name and a code it does not know as recorded, after the known codes (DERIVED)', () => {
+    const gene = clone(R.bgcs[0].genes[0]);
+    gene.detector_support.support_types = ['future_type', 'learned'];
+    gene.detector_support.detectors.push({ tool_name: 'future_tool', detector_type: 'future_type', prediction_ids: [], membership: ['listed'] }, { tool_name: 'icsbgc', detector_type: null, prediction_ids: [], membership: ['span'] }, { tool_name: 'icsbgc', detector_type: null, prediction_ids: [], membership: ['span'] });
+    assert.deepStrictEqual(sg.geneDetectorSupport(gene), {
+      types: [{ code: 'learned', glossary: 'Detector type: f-BGM (a learned model).', tools: ['f-BGM'] }, { code: 'future_type', glossary: null, tools: ['future_tool'] }],
+      unclassified: ['ICSBGC'],
+    });
+  });
+
+  it('is the only place a component or a view reads `detector_support`: no other source of the app does', () => {
+    const readers = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') walk(full);
+        } else if (/\.tsx?$/.test(entry.name) && /\.detector_support\b/.test(fs.readFileSync(full, 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))) readers.push(path.relative(path.join(here, '..'), full));
+      }
+    };
+    walk(path.join(here, '..'));
+    assert.deepStrictEqual(readers, ['utils/sequenceGenes.ts']);
+  });
+});
+
+describe('The battery can fail: mutated copies of the detector reader disagree with it (T467)', () => {
+  const utils = path.join(here, '..', 'utils');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-detector-support-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const abs = (name) => pathToFileURL(path.join(utils, name)).href;
+  let n = 0;
+  const loadMutant = async (from, to) => {
+    const source = fs.readFileSync(path.join(utils, 'sequenceGenes.ts'), 'utf-8');
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/sequenceGenes.ts no longer has this shape)`);
+    const body = source.replace(from, to).replace(/from '(\.\/[A-Za-z]+\.ts)'/g, (_, rel) => `from '${abs(rel.slice(2))}'`);
+    const out = path.join(dir, `mutant-${n++}.ts`);
+    fs.writeFileSync(out, body);
+    return import(pathToFileURL(out).href);
+  };
+  const GENOME = JSON.parse(fs.readFileSync(path.join(here, 'bigscapeReference.records.json'), 'utf-8'));
+  const genes = GENOME.bgcs.flatMap((bgc) => bgc.genes.filter((gene) => gene.detector_support));
+  const edited = clone(R.bgcs[0].genes[0]);
+  edited.detector_support.support_types = ['future_type', 'learned'];
+  edited.detector_support.detectors.push(
+    { tool_name: 'future_tool', detector_type: 'future_type', prediction_ids: [], membership: [] },
+    { tool_name: 'icsbgc', detector_type: null, prediction_ids: [], membership: [] },
+    { tool_name: 'f-BGM', detector_type: 'learned', prediction_ids: ['BGC_2'], membership: ['span'] }, // the same tool twice for one type
+    { tool_name: 'icsbgc', detector_type: 'anchor', prediction_ids: [], membership: [] }, // a type that `support_types` does not list
+  );
+  const absent = clone(R.bgcs[0].genes[0]);
+  delete absent.detector_support;
+  const outputs = (m) => JSON.stringify([...genes.map((g) => m.geneDetectorSupport(g)), m.geneDetectorSupport(R.bgcs[0].genes[0]), m.geneDetectorSupport(edited), m.geneDetectorSupport(absent)]);
+  const real = outputs(sg);
+  const MUTANTS = [
+    ['a gene with no detector gets an empty line', '|| support.detectors.length === 0) return null;', ') return null;'],
+    ['a gene with no recorded support throws or draws', 'if (support === undefined || support === null ||', 'if (false ||'],
+    ['the types are not in the glossary\'s order', '.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))', '.sort((a, b) => a.localeCompare(b))'],
+    ['an unknown code comes first', 'return at < 0 ? DETECTOR_TYPE_ORDER.length : at;', 'return at;'],
+    ['the glossary entry is lost', 'glossary: DETECTOR_TYPE_ORDER.includes(code) ? detectorTypeGlossary(code as DetectorType) : null,', 'glossary: null,'],
+    ['an unknown code gets a glossary entry', 'glossary: DETECTOR_TYPE_ORDER.includes(code) ? detectorTypeGlossary(code as DetectorType) : null,', 'glossary: detectorTypeGlossary(code as DetectorType),'],
+    ['the tool is not named as the Step 0 table names it', 'tools: [...new Set(detectors.filter((detector) => detector.detector_type === code).map((detector) => formatToolDisplayName(detector.tool_name)))],', 'tools: [...new Set(detectors.filter((detector) => detector.detector_type === code).map((detector) => detector.tool_name))],'],
+    ['a tool is listed twice for a type', 'tools: [...new Set(detectors.filter((detector) => detector.detector_type === code).map((detector) => formatToolDisplayName(detector.tool_name)))],', 'tools: detectors.filter((detector) => detector.detector_type === code).map((detector) => formatToolDisplayName(detector.tool_name)),'],
+    ['every tool is under every type', 'detectors.filter((detector) => detector.detector_type === code)', 'detectors'],
+    ['an unclassified tool is dropped', 'const unclassified = [...new Set(detectors.filter((detector) => !detector.detector_type)', 'const unclassified = [...new Set(detectors.filter((detector) => false)'],
+    ['the types of the detectors are not read', ', ...detectors.flatMap((detector) => (detector.detector_type ? [detector.detector_type] : []))', ''],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`notices: ${name}`, async () => {
+      const mutant = await loadMutant(from, to);
+      let noticed;
+      try {
+        noticed = outputs(mutant) !== real;
+      } catch {
+        noticed = true; // a mutant that breaks the reads is noticed too
+      }
+      assert.ok(noticed, `the battery did not notice: ${name}`);
+    });
+  }
+});

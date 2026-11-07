@@ -43,6 +43,9 @@ export const DETECTOR_TYPE_TOOLS: Record<DetectorType, string> = {
   anchor: 'icsbgc (one anchor gene)',
 };
 
+/** The Help glossary entry of a detector type, and the title of the code wherever the code is shown (T467): `Detector type: antiSMASH (profile-HMM rules).` */
+export const detectorTypeGlossary = (type: DetectorType): string => `Detector type: ${DETECTOR_TYPE_TOOLS[type]}.`;
+
 const TIER_ORDER: readonly string[] = ['multi_evidence', 'single_evidence', 'anchor_only', 'no_detector', 'High', 'Medium', 'Low'];
 
 export interface TierView {

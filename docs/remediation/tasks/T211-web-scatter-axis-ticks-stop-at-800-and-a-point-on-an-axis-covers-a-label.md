@@ -1,6 +1,6 @@
 # T211 · Web: the scatter's molecular-weight ticks stop at 800 Da whatever the axis' end, and a point centred on an axis covers a tick label (found in T201)
 
-**Status:** todo
+**Status:** done (t213-t220-t221-t211-t466-t467-t436-t222-web-follow-ups, this commit; `npm --prefix web test` and `run build` green, rendered in headless Chrome at 1280 and 390 px, light and dark, on the real Af293 points and on two DERIVED scratch copies (the card's three-point variant, a 40-point 150-1,450 Da variant): no tick label under a point, ticks 0 to 1,400 at 1280 px and 0, 400, 800, 1,200 at 390 px, every text 12.33 px)
 
 **Feature:** Chemical-space scatter
 
@@ -42,3 +42,11 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 821
 Done when: every part of the axis has a tick or the figure says it does not, no text lies under a point of any realistic MW and QED, the tests and build pass, and the render check was done (say if it was not).
 
 Commit: `fix(web): the scatter's molecular-weight ticks reach the end of the axis`
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+Part 1 as written: the x ticks reach the axis' end, not 800 Da whatever the axis. Part 2: "margin": the tick labels are drawn clear of a point's reach (more margin), not by padding the plotted domain below 0 (an axis that starts under 0 would be a statement about the scale).
+
+## Outcome
+
+`web/src/utils/scatterLayout.ts` gains `mwTickValues(axisEnd)` / `mwTickStep` (every 200 Da from 0 to the last multiple the axis holds, at most 10 intervals, then 500, 1000, 2000 ...; an 800 Da axis keeps its five ticks) and `axisGapFor(pointReach)` (the biggest point's grown radius and half its stroke, rounded up, plus 2 px: 16 px, 7 before); `scatterPlotArea` and `placeScatterTexts` take the gap as a required argument and `placeScatterTexts` leaves out, and counts, a tick label whose ink would pass the canvas edge. `ChemicalSpaceScatter.tsx` computes `TICK_LABEL_GAP` from `MAX_POINT_RADIUS * FOCUS_SCALE + POINT_STROKE_PX / 2` and draws the points with that stroke; the axes still start at 0. Cost, stated: the plot loses 9 px at the left and at the bottom (121 px high in the narrowest card, 130 before; the canvas heights, so the page, do not change). `scatterLayout.test.mjs`: oracles for the ticks and the gap, 1,200 random layouts with points centred on each axis (none under a label, a title or the edge), the 7 px gap shown to fail it, 16 mutants of the module; `frontendGuidelines.test.mjs`: the wiring with 9 mutants. The three-point and 40-point variants (DERIVED scratch copies of the Af293 bioactivity report) were measured once in headless Chrome at 1280 and 390 px, light and dark: 0 tick labels under a point, the canvas heights (so the page) unchanged.

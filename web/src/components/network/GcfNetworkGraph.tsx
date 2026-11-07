@@ -40,8 +40,7 @@ import { ExportButton } from '../common/ExportButton';
 import { NoBgcNotice } from '../common/NoBgcNotice';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { SvgFocusRing } from '../common/SvgFocusRing';
-import { BgcAnnotateLine } from '../annotation/BgcAnnotateCell';
-import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
+import { BgcAnnotateRow } from '../annotation/BgcAnnotateCell';
 import { useBgcData } from '../../context/BgcDataContext';
 import { ReferenceFamilyTable } from './ReferenceFamilyTable';
 import { tierCode } from '../../utils/evidenceTier';
@@ -1352,10 +1351,7 @@ export const GcfNetworkGraph: React.FC<{
                 </span>
               </div>
 
-              <div className="flex justify-between items-start py-0.5 gap-2" data-testid="gcf-drawer-annotate">
-                <span className="text-slate-600 dark:text-slate-400 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>
-                {drawerBgc ? <BgcAnnotateLine bgc={drawerBgc} /> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record</span>}
-              </div>
+              {drawerBgc && <BgcAnnotateRow bgc={drawerBgc} />}
 
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-slate-500 dark:text-slate-400">Genomic Scaffold:</span>
