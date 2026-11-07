@@ -13,6 +13,11 @@ import {
   ASCENT_EM,
   AXIS_GAP_PX,
   DIGIT_EM,
+  MW_MAX_INTERVALS,
+  POINT_LABEL_CLEARANCE_PX,
+  axisGapFor,
+  mwTickStep,
+  mwTickValues,
   EDGE_PX,
   END_MARGIN_PX,
   POPOVER_GAP_PX,
@@ -38,7 +43,10 @@ const close = (a, b, message, tolerance = 1e-9) => assert.ok(Math.abs(a - b) < t
 const REACH = 10 * 1.3 + 5 + FOCUS_RING_HALF_WIDTH_PX;
 const TICK_PX = 12.33;
 const TITLE_PX = 14.33;
-const X_TICK_VALUES = [0, 200, 400, 600, 800];
+// How far the biggest point reaches from its centre when it is hovered or focused (the scatter's own formula: 10 x 1.3 + half its 1.5 px stroke),
+// and the gap between an axis and its tick labels' ink that keeps the labels clear of it (T211).
+const POINT_REACH = 10 * 1.3 + 1.5 / 2;
+const GAP = axisGapFor(POINT_REACH);
 const Y_TICK_VALUES = [0, 0.5, 1.0];
 // The widths of the SVG box the card gave the figure on the demo, and others across the range.
 const BOXES = [246, 288, 316, 341.5, 392.5, 448.16, 512, 700];
@@ -52,10 +60,10 @@ function generator(seed) {
 }
 
 /** The whole layout of a scatter on `canvas` at measured `scale`, for an axis that ends at `maxMw`. */
-function layoutOf(canvas, scale, maxMw) {
+function layoutOf(canvas, scale, maxMw, gap = GAP) {
   const tick = svgTextMetrics(scale, TICK_PX);
   const title = svgTextMetrics(scale, TITLE_PX);
-  const plot = scatterPlotArea(canvas, tick, title, REACH);
+  const plot = scatterPlotArea(canvas, tick, title, REACH, gap);
   const xScale = (mw) => plot.left + (mw / maxMw) * (plot.right - plot.left);
   const yScale = (qed) => plot.bottom - qed * (plot.bottom - plot.top);
   const texts = placeScatterTexts(
@@ -63,8 +71,9 @@ function layoutOf(canvas, scale, maxMw) {
     plot,
     tick,
     title,
-    X_TICK_VALUES.map((mw) => ({ label: String(mw), at: xScale(mw) })),
+    mwTickValues(maxMw).map((mw) => ({ label: String(mw), at: xScale(mw) })),
     Y_TICK_VALUES.map((qed) => ({ label: qed.toFixed(1), at: yScale(qed) })),
+    gap,
   );
   return { tick, title, plot, texts, xScale, yScale };
 }
@@ -152,16 +161,16 @@ describe('the width and height the scatter is drawn at (T201)', () => {
 });
 
 describe('the plot area the texts are given room for (T201)', () => {
-  it('is the base\'s margins in CSS px at the sizes the texts are drawn in: about 50 on the left, 37 at the bottom, 22.5 at the top and the right', () => {
+  it('is the base\'s margins in CSS px at the sizes the texts are drawn in plus the room the tick labels keep from the axis (T211): about 59.5 on the left, 46.3 at the bottom, 22.5 at the top and the right', () => {
     const canvas = scatterCanvasFor(448.16);
     const tick = svgTextMetrics(1, TICK_PX);
     const title = svgTextMetrics(1, TITLE_PX);
-    const plot = scatterPlotArea(canvas, tick, title, REACH);
-    // left: the edge, the rotated title (one em), a gap, three digits at 0.6 em, the gap to the axis
-    close(plot.left, EDGE_PX + 14.33 + TEXT_GAP_PX + Y_TICK_CHARS * 12.33 * 0.6 + AXIS_GAP_PX, 'left margin', 1e-9);
-    close(plot.left, 50.524, 'left margin in px', 0.001);
+    const plot = scatterPlotArea(canvas, tick, title, REACH, GAP);
+    // left: the edge, the rotated title (one em), a gap, three digits at 0.6 em, the gap to the axis (16 px since T211, 7 before)
+    close(plot.left, EDGE_PX + 14.33 + TEXT_GAP_PX + Y_TICK_CHARS * 12.33 * 0.6 + GAP, 'left margin', 1e-9);
+    close(plot.left, 50.524 + (GAP - AXIS_GAP_PX), 'left margin in px: the base\'s 50.5 and the 9 px the labels moved out', 0.001);
     // bottom: the gap to the axis, a digit, a gap, the title's em, the edge
-    close(canvas.height - plot.bottom, AXIS_GAP_PX + DIGIT_EM * 12.33 + TEXT_GAP_PX + 14.33 + EDGE_PX, 'bottom margin', 1e-9);
+    close(canvas.height - plot.bottom, GAP + DIGIT_EM * 12.33 + TEXT_GAP_PX + 14.33 + EDGE_PX, 'bottom margin', 1e-9);
     // top and right: the focus ring of the biggest point and a gap. The ring's halo (T200) is 1 px wider than the ring the margin was made
     // for (20.5 + 2) and END_MARGIN_PX took that pixel, so the margin is the same 22.5 px: nothing of the scatter moves at rest.
     close(plot.top, REACH + END_MARGIN_PX, 'top margin', 1e-9);
@@ -171,16 +180,16 @@ describe('the plot area the texts are given room for (T201)', () => {
     assert.ok(plot.right > plot.left && plot.bottom > plot.top, 'a plot with room');
   });
 
-  it('leaves a plot at least 130 px high and 150 px wide in the narrowest card (246 x 190 at 320 px)', () => {
+  it('leaves a plot at least 120 px high and 150 px wide in the narrowest card (246 x 190 at 320 px; 130 px high before the labels moved out, T211)', () => {
     const canvas = scatterCanvasFor(246);
-    const plot = scatterPlotArea(canvas, svgTextMetrics(1, TICK_PX), svgTextMetrics(1, TITLE_PX), REACH);
-    assert.ok(plot.bottom - plot.top >= 130, `plot height ${plot.bottom - plot.top}`);
+    const plot = scatterPlotArea(canvas, svgTextMetrics(1, TICK_PX), svgTextMetrics(1, TITLE_PX), REACH, GAP);
+    assert.ok(plot.bottom - plot.top >= 120, `plot height ${plot.bottom - plot.top}`);
     assert.ok(plot.right - plot.left >= 150, `plot width ${plot.right - plot.left}`);
   });
 
   it('holds the focus ring of the biggest point at the top and right of the plot (QED 1.0 at the end of the axis)', () => {
     const canvas = scatterCanvasFor(316);
-    const plot = scatterPlotArea(canvas, svgTextMetrics(1, TICK_PX), svgTextMetrics(1, TITLE_PX), REACH);
+    const plot = scatterPlotArea(canvas, svgTextMetrics(1, TICK_PX), svgTextMetrics(1, TITLE_PX), REACH, GAP);
     assert.ok(plot.top - REACH >= 0, 'the ring of a point at QED 1.0 is inside the canvas');
     assert.ok(plot.right + REACH <= canvas.width, 'the ring of a point at the end of the axis is inside the canvas');
   });
@@ -225,11 +234,12 @@ describe('where each text goes: none over another text, an axis or the canvas ed
     }
   });
 
-  it('puts the texts where the base put them, in px: tick digits 7 px under the axis, y labels 7 px before it, titles at the edges', () => {
+  it('puts the texts where the gap puts them, in px: tick digits GAP px under the axis, y labels GAP px before it (16 since T211, 7 before), titles at the edges', () => {
     const canvas = scatterCanvasFor(448.16);
     const { plot, texts, tick, title } = layoutOf(canvas, 1, 800);
-    close(texts.xTicks[0].y, plot.bottom + 7 + 0.73 * 12.33, 'the digits of an x tick start 7 px under the axis');
-    close(texts.yTicks[0].x, plot.left - 7, 'a y label ends 7 px before the axis');
+    assert.strictEqual(GAP, 16);
+    close(texts.xTicks[0].y, plot.bottom + GAP + 0.73 * 12.33, 'the digits of an x tick start GAP px under the axis');
+    close(texts.yTicks[0].x, plot.left - GAP, 'a y label ends GAP px before the axis');
     close(texts.yTicks[0].y, plot.bottom + (0.73 * 12.33) / 2, 'the middle of the digits is on the tick (QED 0)');
     close(texts.xTitle.x, canvas.width / 2, 'the x title is centred on the canvas, as before');
     close(texts.yTitle.y, canvas.height / 2, 'the y title is centred on the canvas\'s height, as before');
@@ -272,12 +282,23 @@ describe('where each text goes: none over another text, an axis or the canvas ed
     const wide = layoutOf(canvas, 1, 800);
     assert.strictEqual(wide.texts.xTicksLeftOut, 0, 'a 800 Da axis: 41 px between ticks, labels 22 px wide');
     const long = layoutOf(canvas, 1, 1450);
-    assert.ok(long.texts.xTicksLeftOut > 0, 'a 1450 Da axis in 173 px: 24 px between ticks');
-    assert.strictEqual(long.texts.xTicks.length + long.texts.xTicksLeftOut, 5, 'kept and left out are the five ticks');
-    assert.deepStrictEqual(long.texts.xTicks.map((t) => t.label), ['0', '400', '800'], 'every second tick: the scale stays regular');
+    assert.strictEqual(long.texts.xTicks.length + long.texts.xTicksLeftOut, 8, 'kept and left out are the eight ticks, 0 to 1400 (T211: they stopped at 800)');
+    assert.deepStrictEqual(long.texts.xTicks.map((t) => t.label), ['0', '400', '800', '1200'], 'every second tick: the scale stays regular, and reaches 1200 of 1450');
+    assert.strictEqual(long.texts.xTicksLeftOut, 4);
+    // a card that is wide enough keeps every tick of the same axis: 0 to 1400, every 200 Da
+    const roomy = layoutOf(scatterCanvasFor(448.16), 1, 1450);
+    assert.deepStrictEqual(roomy.texts.xTicks.map((t) => t.label), ['0', '200', '400', '600', '800', '1000', '1200', '1400']);
+    assert.strictEqual(roomy.texts.xTicksLeftOut, 0);
     const huge = layoutOf(canvas, 1, 100000);
-    assert.deepStrictEqual(huge.texts.xTicks.map((t) => t.label), ['0'], 'when no two labels fit only the origin is kept');
-    assert.strictEqual(huge.texts.xTicksLeftOut, 4);
+    assert.deepStrictEqual(huge.texts.xTicks.map((t) => t.label), ['0', '30000', '60000', '90000'], 'the 10,000 Da step, thinned to every third');
+  });
+
+  it('leaves out a tick label whose ink would pass the canvas edge (the last tick of a very long axis), and counts it', () => {
+    // 6-character labels are 44 px wide and the right margin holds half of one at most: the end of a 100,000 Da axis
+    const roomy = layoutOf(scatterCanvasFor(512), 1, 100000);
+    assert.ok(!roomy.texts.xTicks.some((t) => t.label === '100000'), 'the label of the axis\' end does not fit the margin');
+    assert.strictEqual(roomy.texts.xTicksLeftOut >= 1, true);
+    for (const b of inkBoxes(roomy)) assert.ok(b.x2 <= scatterCanvasFor(512).width - EDGE_PX + 1e-9, `${b.name} inside the canvas`);
   });
 
   it('leaves a title out when it is wider than the canvas (never shrunk), and keeps both in every canvas a window can give', () => {
@@ -331,6 +352,181 @@ describe('where each text goes: none over another text, an axis or the canvas ed
       assert.ok(title >= 14.33 - 1e-9 && title <= 15.33, `a title of ${title} px`);
     }
   });
+});
+
+// ---- T211: ticks to the end of the axis, and room between an axis and the data -----------------------------------------------
+// Before T211 the x ticks were the constant [0, 200, 400, 600, 800] whatever the axis (a 1,450 Da cluster's right 45 % had no tick), and a point
+// centred within 13 px of an axis covered the tick label next to it (the labels sat 7 px from the axis). The user chose "margin" (board decision
+// 84): the labels are drawn clear of a point's reach, and the axis still starts at 0.
+
+describe('the molecular-weight ticks reach the end of the axis (T211)', () => {
+  it('is every 200 Da from 0 to the last multiple the axis holds, up to 2,000 Da: the five ticks of an 800 Da axis are the ones it always had', () => {
+    assert.deepStrictEqual(mwTickValues(800), [0, 200, 400, 600, 800]);
+    assert.deepStrictEqual(mwTickValues(799.9), [0, 200, 400, 600]);
+    assert.deepStrictEqual(mwTickValues(900), [0, 200, 400, 600, 800]);
+    assert.deepStrictEqual(mwTickValues(1450), [0, 200, 400, 600, 800, 1000, 1200, 1400], 'a 1,450 Da axis: ticks to 1,400, none stops at 800');
+    assert.deepStrictEqual(mwTickValues(2000), [0, 200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000]);
+    assert.strictEqual(MW_MAX_INTERVALS, 10);
+  });
+
+  it('takes the next 1-2-5 step once the axis holds more than 10 intervals of 200 Da, so a very long axis has about 5 to 10 ticks, not hundreds', () => {
+    assert.deepStrictEqual(mwTickValues(2001), [0, 500, 1000, 1500, 2000]);
+    assert.deepStrictEqual(mwTickValues(2500), [0, 500, 1000, 1500, 2000, 2500]);
+    assert.deepStrictEqual(mwTickValues(12000), [0, 2000, 4000, 6000, 8000, 10000, 12000]);
+    assert.deepStrictEqual([800, 2000, 2000.01, 5000, 5000.01, 10000, 10000.01, 20000.01].map(mwTickStep), [200, 200, 500, 500, 1000, 1000, 2000, 5000]);
+    const next = generator(211);
+    for (let i = 0; i < 2000; i += 1) {
+      const end = 800 + next() * (next() < 0.5 ? 1200 : 200000);
+      const ticks = mwTickValues(end);
+      const step = mwTickStep(end);
+      assert.strictEqual(ticks[0], 0);
+      assert.ok(ticks.every((t, k) => t === k * step && t <= end), `${end}: multiples of ${step}, none past the end`);
+      assert.ok(end - ticks[ticks.length - 1] < step, `${end}: the last tick is within one step of the end: no stretch without a tick`);
+      assert.ok(ticks.length <= MW_MAX_INTERVALS + 1 && ticks.length >= 3, `${end}: ${ticks.length} ticks`);
+      assert.ok([2, 5, 10].includes(step / 10 ** Math.floor(Math.log10(step / 2))), `${step} is a 2-5-10 step`);
+    }
+  });
+
+  it('keeps the origin alone for an axis that is not a length (no data, NaN, 0), never a loop', () => {
+    for (const end of [0, -5, Number.NaN, Infinity, -Infinity]) assert.deepStrictEqual(mwTickValues(end), [0], String(end));
+  });
+});
+
+describe('the gap between an axis and its tick labels keeps them clear of a point on the axis (T211, the user\'s "margin")', () => {
+  it('is the grown radius of the biggest point and half its stroke, rounded up, and 2 px more: 16 px for a 10 px point grown by 1.3 with a 1.5 px stroke (7 px before)', () => {
+    assert.strictEqual(POINT_REACH, 13.75);
+    assert.strictEqual(POINT_LABEL_CLEARANCE_PX, 2);
+    assert.strictEqual(axisGapFor(POINT_REACH), 16);
+    assert.strictEqual(axisGapFor(13), 15);
+    assert.strictEqual(axisGapFor(0), AXIS_GAP_PX, 'never less than the 7 px of T201');
+    assert.strictEqual(axisGapFor(4), AXIS_GAP_PX);
+    let last = 0;
+    for (let reach = 0; reach < 40; reach += 0.5) {
+      const gap = axisGapFor(reach);
+      assert.ok(gap >= last && gap >= reach + POINT_LABEL_CLEARANCE_PX - 1e-9 || gap === AXIS_GAP_PX, `monotone and clear of ${reach}`);
+      last = gap;
+    }
+  });
+
+  it('puts no tick label, title or edge under a point centred ON an axis, at every card width, axis end and scale: the case the card measured (random)', () => {
+    const next = generator(2111);
+    let checked = 0;
+    for (let i = 0; i < 1200; i += 1) {
+      const box = SCATTER_MIN_WIDTH + next() * (SCATTER_MAX_WIDTH + 40 - SCATTER_MIN_WIDTH);
+      const scale = [1, 1, 0.9999, 0.8, 1.25][Math.floor(next() * 5)];
+      const maxMw = [800, 800, 900, 1200, 1450, 2500, 12000][Math.floor(next() * 7)];
+      const canvas = scatterCanvasFor(box);
+      const scaled = { width: canvas.width / scale, height: canvas.height / scale };
+      const layout = layoutOf(scaled, scale, maxMw);
+      const reach = POINT_REACH / scale; // the grown biggest point, in drawing units
+      const tickBoxes = inkBoxes(layout).filter((b) => b.name.includes('tick'));
+      // points centred on the x axis (QED 0) at the origin, the end of the axis and anywhere between; on the y axis (MW 0) at QED 0, 0.5, 1
+      const points = [
+        ...[0, 5, 20, maxMw / 3, 700, maxMw].map((mw) => ({ x: layout.xScale(Math.min(mw, maxMw)), y: layout.yScale(0) })),
+        ...[0, 0.02, 0.5, 1].map((qed) => ({ x: layout.xScale(0), y: layout.yScale(qed) })),
+      ];
+      for (const point of points) {
+        const bounds = { x1: point.x - reach, x2: point.x + reach, y1: point.y - reach, y2: point.y + reach };
+        for (const b of tickBoxes) {
+          // the point is a disc: the nearest point of the label's box to its centre must be farther than its radius
+          const dx = Math.max(b.x1 - point.x, 0, point.x - b.x2);
+          const dy = Math.max(b.y1 - point.y, 0, point.y - b.y2);
+          assert.ok(Math.hypot(dx, dy) >= reach - 1e-9, `${b.name} under a point at (${point.x.toFixed(1)}, ${point.y.toFixed(1)}) of reach ${reach.toFixed(2)} (box ${box}, scale ${scale}, max ${maxMw})`);
+        }
+        for (const b of inkBoxes(layout).filter((x) => x.name.includes('title'))) assert.ok(!overlap(b, bounds), `${b.name} under a point`);
+        checked += 1;
+      }
+    }
+    assert.ok(checked > 9000, `${checked} points on the axes`);
+  });
+
+  it('with the gap of T201 (7 px) a point on an axis DID cover a label: the oracle above can fail', () => {
+    const layout = layoutOf(scatterCanvasFor(448.16), 1, 800, AXIS_GAP_PX);
+    const point = { x: layout.xScale(0), y: layout.yScale(0) }; // MW 0, QED 0: the origin
+    const tickBoxes = inkBoxes(layout).filter((b) => b.name.includes('tick'));
+    const covered = tickBoxes.filter((b) => {
+      const dx = Math.max(b.x1 - point.x, 0, point.x - b.x2);
+      const dy = Math.max(b.y1 - point.y, 0, point.y - b.y2);
+      return Math.hypot(dx, dy) < POINT_REACH;
+    });
+    assert.ok(covered.length >= 2, `the origin's point covers the "0" of each axis: ${covered.map((b) => b.name)}`);
+  });
+});
+
+describe('The battery can fail: mutated copies of utils/scatterLayout.ts break the ticks or the gap (T211)', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const source = fs.readFileSync(path.join(here, '..', 'utils', 'scatterLayout.ts'), 'utf-8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-scatter-ticks-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const load = async (from, to) => {
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/scatterLayout.ts no longer has this shape)`);
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    fs.writeFileSync(file, source.replace(from, to));
+    return import(pathToFileURL(file).href);
+  };
+  /** What the oracles above expect of a copy of the module: the list of what it got wrong. */
+  function battery(m) {
+    const wrong = [];
+    const eq = (name, actual, expected) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) wrong.push(`${name}: ${JSON.stringify(actual)}`);
+    };
+    eq('800 Da', m.mwTickValues(800), [0, 200, 400, 600, 800]);
+    eq('799.9 Da', m.mwTickValues(799.9), [0, 200, 400, 600]);
+    eq('1450 Da', m.mwTickValues(1450), [0, 200, 400, 600, 800, 1000, 1200, 1400]);
+    eq('2000 Da', m.mwTickValues(2000).length, 11);
+    eq('2001 Da', m.mwTickValues(2001), [0, 500, 1000, 1500, 2000]);
+    eq('12000 Da', m.mwTickValues(12000), [0, 2000, 4000, 6000, 8000, 10000, 12000]);
+    eq('steps', [800, 2000, 2000.01, 5000.01, 10000.01, 20000.01].map(m.mwTickStep), [200, 200, 500, 1000, 2000, 5000]);
+    eq('NaN', m.mwTickValues(Number.NaN), [0]);
+    eq('gap', [m.axisGapFor(13.75), m.axisGapFor(13), m.axisGapFor(0)], [16, 15, 7]);
+    // the layout: the gap is used for the labels, the margins and the edge guard
+    const canvas = { width: 448, height: 250.953125 };
+    const tick = svgTextMetrics(1, TICK_PX);
+    const title = svgTextMetrics(1, TITLE_PX);
+    const plot = m.scatterPlotArea(canvas, tick, title, REACH, 16);
+    eq('left margin', Math.round(plot.left * 100), 5952);
+    eq('bottom margin', Math.round((canvas.height - plot.bottom) * 100), 4633);
+    const labels = [0, 200, 400, 600, 800, 100000].map((mw) => ({ label: String(mw), at: plot.left + (mw / 800) * (plot.right - plot.left) }));
+    const texts = m.placeScatterTexts(canvas, plot, tick, title, labels.slice(0, 5), [{ label: '0.0', at: plot.bottom }], 16);
+    eq('x tick baseline', Math.round(texts.xTicks[0].y * 100), Math.round((plot.bottom + 16 + DIGIT_EM * 12.33) * 100));
+    eq('y tick edge', texts.yTicks[0].x, plot.left - 16);
+    eq('kept', texts.xTicks.length, 5);
+    const edge = m.placeScatterTexts(canvas, plot, tick, title, [labels[0], { label: '100000', at: plot.right }], [], 16);
+    eq('a label past the edge is left out and counted', [edge.xTicks.map((t) => t.label), edge.xTicksLeftOut], [['0'], 1]);
+    return wrong;
+  }
+  it('passes its own battery', () => assert.deepStrictEqual(battery({ mwTickValues, mwTickStep, axisGapFor, scatterPlotArea, placeScatterTexts }), []));
+  const MUTANTS = [
+    ['the ticks stop at 800 Da again', 'Array.from({ length: Math.floor(axisEnd / step) + 1 }', 'Array.from({ length: Math.min(5, Math.floor(axisEnd / step) + 1) }'],
+    ['the last multiple is left out', 'Math.floor(axisEnd / step) + 1 }', 'Math.floor(axisEnd / step) }'],
+    ['the axis end is rounded up to a tick', 'Math.floor(axisEnd / step) + 1 }', 'Math.ceil(axisEnd / step) + 1 }'],
+    ['the step is 100 Da', 'for (let decade = 100; ; decade *= 10) {\n    for (const lead of [2, 5, 10]) {', 'for (let decade = 100; ; decade *= 10) {\n    for (const lead of [1, 2, 5, 10]) {'],
+    ['a long axis keeps the 200 Da step', 'if (axisEnd / (lead * decade) <= MW_MAX_INTERVALS) return lead * decade;', 'return 200;'],
+    ['the interval limit is 4', 'export const MW_MAX_INTERVALS = 10;', 'export const MW_MAX_INTERVALS = 4;'],
+    ['an axis that is not a length loops or gives ticks', 'if (!Number.isFinite(axisEnd) || axisEnd <= 0) return [0];', ''],
+    ['the gap is the 7 px of T201', 'return Math.max(AXIS_GAP_PX, Math.ceil(pointReachPx) + POINT_LABEL_CLEARANCE_PX);', 'return AXIS_GAP_PX;'],
+    ['the gap is the reach with no clearance', 'return Math.max(AXIS_GAP_PX, Math.ceil(pointReachPx) + POINT_LABEL_CLEARANCE_PX);', 'return Math.max(AXIS_GAP_PX, Math.ceil(pointReachPx));'],
+    ['the gap is not rounded up', 'Math.ceil(pointReachPx) + POINT_LABEL_CLEARANCE_PX', 'Math.floor(pointReachPx) + POINT_LABEL_CLEARANCE_PX'],
+    ['the left margin ignores the gap', 'Y_TICK_CHARS * tick.charWidth + axisGap * u;', 'Y_TICK_CHARS * tick.charWidth + AXIS_GAP_PX * u;'],
+    ['the bottom margin ignores the gap', 'const bottomMargin = axisGap * u +', 'const bottomMargin = AXIS_GAP_PX * u +'],
+    ['the x labels ignore the gap', 'const xBaseline = plot.bottom + axisGap * u +', 'const xBaseline = plot.bottom + AXIS_GAP_PX * u +'],
+    ['the y labels ignore the gap', 'x: plot.left - axisGap * u,', 'x: plot.left - AXIS_GAP_PX * u,'],
+    ['a label past the canvas edge is drawn', 'const fitting = xLabels.filter((t) => t.at - widthOf(t.label) / 2 >= edgeClear && t.at + widthOf(t.label) / 2 <= canvas.width - edgeClear);', 'const fitting = [...xLabels];'],
+    ['a label past the edge is not counted', 'xTicksLeftOut: xLabels.length - kept.length,', 'xTicksLeftOut: fitting.length - kept.length,'],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`fails when ${name}`, async () => {
+      const mutant = await load(from, to);
+      let noticed;
+      try {
+        noticed = battery(mutant).length > 0;
+      } catch {
+        noticed = true; // a mutant that breaks the battery's own reads is noticed too
+      }
+      assert.ok(noticed, `the battery did not notice: ${name}`);
+    });
+  }
 });
 
 // ---- T210: where the hover card of a point goes ------------------------------------------------------------------------------

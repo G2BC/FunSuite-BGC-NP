@@ -80,7 +80,7 @@ OLD_TSV_HEADERS = [
     "structure_completeness",
 ]
 #: The two columns T230 appends (the Chemical Structure route and where the SMILES came from) and the two T454 appends (the wildcard check in its precise words, what the structure is).
-TSV_HEADERS = [*OLD_TSV_HEADERS, "structure_route", "structure_source", "wildcard_status", "structure_scope"]
+TSV_HEADERS = [*OLD_TSV_HEADERS, "structure_route", "structure_source", "wildcard_status", "structure_scope", "structure_gene_scope"]
 
 # admet_predict output for Gly-Ala, live run of admet_ai 2.0.1 on 2026-09-23 (physchem block
 # verbatim; two of the 41 TDC endpoints and their DrugBank percentiles as representatives).
@@ -638,7 +638,7 @@ class TestBioactivityPropertiesProcessSample:
         assert row["structure_completeness"] == "complete"
         assert row["structure_route"] == "N/A" and row["structure_source"] == "N/A"  # a report with no route
         assert row["wildcard_status"] == "no_wildcards" and row["structure_scope"] == "N/A"  # T454: the flag's own word; no scope is recorded, none is inferred
-        assert rows[2][2:] == ["N/A"] * 19  # no SMILES → nothing, not assessed, no route, no scope
+        assert rows[2][2:] == ["N/A"] * 20  # no SMILES → nothing, not assessed, no route, no scope, no gene scope
 
     def test_skip_admet_ai_never_invokes_the_binary(self, tmp_path: Path) -> None:
         sample_dir = tmp_path / "sample_skip"
@@ -1395,7 +1395,7 @@ class TestStructureRouteInBioactivityProperties:
         _write_chemical_structure(sample_dir, _six_routes())
         BioactivityPropertiesPredictor().process_sample(sample_dir)
         header, table = _tsv_table(sample_dir)
-        assert header == TSV_HEADERS == [*OLD_TSV_HEADERS, "structure_route", "structure_source", "wildcard_status", "structure_scope"]
+        assert header == TSV_HEADERS == [*OLD_TSV_HEADERS, "structure_route", "structure_source", "wildcard_status", "structure_scope", "structure_gene_scope"]
         assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in table.items()} == {
             "BGC_A_ASSEMBLE": ("A_ASSEMBLE", "assembled"),
             **{f"BGC_{route}": (route, "none") for route in ROUTES_OF_CHEMICAL_STRUCTURE[1:]},
@@ -1546,6 +1546,49 @@ class TestStructureScopeInBioactivityProperties:
         )
         (record,) = BioactivityPropertiesPredictor().process_sample(sample_dir).predictions
         assert record.structure_scope == "core_scaffold"
+
+GENE_SCOPE_CORE = {"requested": "core", "used": "core", "genes": 4, "core_rule_version": "1:k2g2b1", "core_status": "defined", "reason": None}
+
+
+class TestGeneScopeInBioactivityProperties:
+    """T470, board decision 84, option B: the record carries the genes the SMILES was made from (the Chemical Structure record's `metadata.gene_scope`), reads no gene itself and changes no value."""
+
+    def test_a_step_two_record_gives_its_gene_scope_to_the_profile_and_the_tsv_and_changes_no_value(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = tmp_path / "sample_gene_scope"
+        _write_chemical_structure(
+            sample_dir,
+            [_routed("BGC_A", "A_ASSEMBLE", GLY_ALA_SMILES, metadata={"gene_scope": GENE_SCOPE_CORE}), _routed("BGC_B", "B_CLASS", consensus="T1PKS")],
+        )
+        whole, none = BioactivityPropertiesPredictor().process_sample(sample_dir).predictions
+        assert whole.structure_gene_scope is not None and whole.structure_gene_scope.model_dump() == GENE_SCOPE_CORE and none.structure_gene_scope is None
+        assert whole.molecular_weight == 146.15 and whole.qed == 0.4531041896404298  # the scope changes no value
+        _, table = _tsv_table(sample_dir)
+        assert (table["BGC_A"]["structure_gene_scope"], table["BGC_B"]["structure_gene_scope"]) == ("core", "N/A")
+        saved = json.loads((sample_dir / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
+        assert saved["predictions"][0]["structure_gene_scope"] == GENE_SCOPE_CORE and saved["predictions"][1]["structure_gene_scope"] is None
+
+    def test_a_report_written_before_t443_part_b_gives_none(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = tmp_path / "sample_noscope_genes"
+        _write_chemical_structure(sample_dir, [_routed("BGC_A", "A_ASSEMBLE", GLY_ALA_SMILES)])
+        (record,) = BioactivityPropertiesPredictor().process_sample(sample_dir).predictions
+        assert record.structure_gene_scope is None and record.molecular_weight == 146.15
+        assert _tsv_table(sample_dir)[1]["BGC_A"]["structure_gene_scope"] == "N/A"
+
+    def test_the_gene_scope_is_carried_through_a_chemical_classification_record(self, tmp_path: Path, fake_admet_predict) -> None:
+        sample_dir = tmp_path / "sample_gene_scope_step3"
+        classifications = sample_dir / "chemical_classification"
+        classifications.mkdir(parents=True)
+        (classifications / "chemical_classification.json").write_text(
+            json.dumps({"classifications": [
+                {"bgc_id": "BGC_A", "predicted_structure_smiles": GLY_ALA_SMILES, "structure_route": "A_ASSEMBLE", "structure_source": "assembled", "structure_gene_scope": GENE_SCOPE_CORE},
+                {"bgc_id": "BGC_B", "predicted_structure_smiles": GLY_ALA_SMILES, "structure_route": "A_ASSEMBLE", "structure_source": "assembled", "structure_gene_scope": None},
+            ]}),
+            encoding="utf-8",
+        )
+        carried, missing = BioactivityPropertiesPredictor().process_sample(sample_dir).predictions
+        assert carried.structure_gene_scope is not None and carried.structure_gene_scope.model_dump() == GENE_SCOPE_CORE
+        assert missing.structure_gene_scope is None  # "not recorded" stays that, nothing is read from anywhere else
+
 
 class _DownDeepPK(bioactivity_properties.DeepPKClient):
     """A Deep-PK client whose transport finds the service unreachable, and the requests it was asked to make."""

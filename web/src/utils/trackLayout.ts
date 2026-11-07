@@ -616,7 +616,11 @@ export function layoutRuler(viewStart: number, viewEnd: number, canvasWidth: num
 export const TAG_MIN_ROOM = 8;
 /** Least room an arrow must leave for its tag to be drawn when the gene is neither selected, hovered nor focused. */
 export const TAG_MIN_SHOWN_ROOM = 14;
-/** Least room an arrow must leave for a tag that has to be squeezed to be drawn (a gene neither selected, hovered nor focused). */
+/**
+ * Least room an arrow must leave for a tag that has to be squeezed to be drawn, selected, hovered or focused or not (T221, board
+ * decision 84, option B): a 12-character tag at 12.33 px is 86 px wide, so squeezed into 8-19 px it is drawn 4 to 10 times narrower
+ * than its own letters, a column of glyphs nobody reads. A gene whose whole tag fits in less room keeps it.
+ */
 export const TAG_MIN_SQUEEZED_ROOM = 20;
 
 /** What a gene arrow holds for its tag: the centre of its body and the width left inside it. */
@@ -656,8 +660,8 @@ export interface TagPlacement {
  * A text with no room is left out, a `forced` gene's too (T207; the gene is selected, hovered or keyboard-focused, and is still
  * drawn with its outline and ring and named by its popover, its accessible name and the gene panel): `null` when the body, or
  * the part of it in the area when the view cuts it, is narrower than `TAG_MIN_ROOM`, and so for an arrow with nothing in the area.
- * A tag that has little room is also left out unless the gene is `forced`, which keeps a tag of at least `TAG_MIN_ROOM`
- * squeezed into the room it has.
+ * A tag that has to be squeezed needs `TAG_MIN_SQUEEZED_ROOM`, forced or not (T221); `forced` only relaxes the `TAG_MIN_SHOWN_ROOM`
+ * floor, for a tag that fits the room it has as it is.
  */
 export function placeLocusTag(body: TagBody, natural: number, area: Area, forced: boolean): TagPlacement | null {
   const region = { x1: body.centre - body.room / 2, x2: body.centre + body.room / 2 };
@@ -669,7 +673,7 @@ export function placeLocusTag(body: TagBody, natural: number, area: Area, forced
   if (room < TAG_MIN_ROOM) return null;
   if (room < TAG_MIN_SHOWN_ROOM && !forced) return null;
   const squeezed = natural > room;
-  if (squeezed && room < TAG_MIN_SQUEEZED_ROOM && !forced) return null;
+  if (squeezed && room < TAG_MIN_SQUEEZED_ROOM) return null;
   const width = squeezed ? room : natural;
   const centre = cut ? (visible.x1 + visible.x2) / 2 : body.centre;
   return { centre, width, squeezed };

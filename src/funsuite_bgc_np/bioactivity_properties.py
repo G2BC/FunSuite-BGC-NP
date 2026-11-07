@@ -71,6 +71,9 @@ Each record also carries the Chemical Structure record's ``structure_scope`` (T4
 (``wildcard_status``, ``structure_scope``): ``core_scaffold`` says the molecular weight, logP, TPSA, QED and every ADMET-AI and Deep-PK value are of the predicted core scaffold, not of the final metabolite (no
 tailoring is modelled); ``None`` / ``N/A`` for a record with no SMILES and for a report written before T454, never inferred.
 
+Each record also carries ``structure_gene_scope`` (T470, board decision 84, option B): the Chemical Structure record's ``metadata.gene_scope``, copied the same way (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.gene_scope`), the
+genes the SMILES was made from (the core extent or the envelope; the TSV's last column holds the word ``used``). This step reads no gene and has no scope option; ``None`` / ``N/A`` when the report records none, never inferred.
+
 Each record carries the Chemical Structure record's ``structure_route``, ``structure_source`` and ``structure_route_reason`` (the reason
 that decided the route, T240: the first of its ``route_reasons`` that explains the route), copied as the record Bioactivity & Properties reads has them (a Chemical Classification record carries them from Chemical Structure, a Chemical Structure
 record and a BGC Mining report's ``structure_prediction`` are the source) and written into the TSV as its last two columns
@@ -136,6 +139,7 @@ from .consolidation.models import (
     CuratedStructure,
     DeepPKProfile,
     StructureCompleteness,
+    StructureGeneScope,
     upstream_method,
 )
 from .curated_bioactivity import compare as compare_with_curated
@@ -467,6 +471,7 @@ class BioactivityPropertiesPredictor:
         structure_source: str | None = None,
         structure_route_reason: RouteReason | None = None,
         structure_scope: str | None = None,
+        structure_gene_scope: StructureGeneScope | None = None,
         curated_superseded: str | None = None,
     ) -> BioactivityProperties:
         """Build the Bioactivity & Properties record for one BGC.
@@ -493,6 +498,8 @@ class BioactivityPropertiesPredictor:
         consumers that would otherwise have run, as a partial structure does; no value changes.
 
         ``structure_scope`` (T454) is the Chemical Structure record's too: ``core_scaffold`` says every value of the record is of the predicted core scaffold, not of the final metabolite; it changes no value.
+
+        ``structure_gene_scope`` (T470) is the Chemical Structure record's ``metadata.gene_scope``, carried through the Chemical Classification record like the route: the genes the SMILES was made from (the core extent or the envelope); this step reads no gene and has no scope option, and it changes no value.
 
         ``curated_superseded`` (T602, board decision 68 D-C1) is the basis (``curated`` or ``curated_analogue``) of a BGC whose structure of record is curated: its predicted scaffold is kept as a
         benchmark, profiled locally (PIKAChU, ADMET-AI) and never sent to Deep-PK, an external service: ``metadata.withheld.deeppk`` says so and a Deep-PK answer passed for it is a caller error.
@@ -618,6 +625,7 @@ class BioactivityPropertiesPredictor:
             structure_source=structure_source,
             structure_route_reason=structure_route_reason,
             structure_scope=structure_scope,  # type: ignore[arg-type]
+            structure_gene_scope=structure_gene_scope,
             molecular_weight=mw,
             deeppk=deeppk.profile() if deeppk is not None else None,
             predicted_benchmark=benchmark,
@@ -913,6 +921,7 @@ class BioactivityPropertiesPredictor:
                     structure_source=record["route"].source,
                     structure_route_reason=record["route"].reason,
                     structure_scope=record["route"].scope,
+                    structure_gene_scope=record["route"].gene_scope,
                     curated_superseded=of_record.structure_of_record.basis if record["bgc_id"] in superseded and of_record is not None else None,
                 )
             )
@@ -1073,7 +1082,8 @@ class BioactivityPropertiesPredictor:
         (``assembled`` or ``none``), each ``N/A`` for a report written before the route existed.
         Appended after the columns of earlier versions, which keep their place and name. The last two columns, ``wildcard_status`` (T454: ``no_wildcards`` or ``has_wildcards``, the precise
         word of ``structure_completeness``, which is kept) and ``structure_scope`` (``core_scaffold``: the values of the row are of the predicted core scaffold, not of the final metabolite), are
-        the record's, each ``N/A`` for a record with no SMILES and for a report written before T454 (never inferred).
+        the record's, each ``N/A`` for a record with no SMILES and for a report written before T454 (never inferred). The last column, ``structure_gene_scope`` (T470), is ``core`` or ``envelope``: the genes Chemical
+        Structure read to make the SMILES (carried through Chemical Classification), ``N/A`` when not recorded (never inferred).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -1098,6 +1108,7 @@ class BioactivityPropertiesPredictor:
             "structure_source",
             "wildcard_status",
             "structure_scope",
+            "structure_gene_scope",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -1125,5 +1136,6 @@ class BioactivityPropertiesPredictor:
                     p.structure_source or "N/A",
                     p.structure_completeness.wildcard_status if p.structure_completeness is not None else "N/A",
                     p.structure_scope or "N/A",
+                    p.structure_gene_scope.used if p.structure_gene_scope is not None else "N/A",
                 ])
         return tsv_path

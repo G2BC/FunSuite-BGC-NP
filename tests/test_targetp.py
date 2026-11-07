@@ -450,12 +450,26 @@ class TestTheAnnotator:
         assert (summary["proteins_predicted_now"], summary["proteins_from_cache"], summary["process_runs"]) == (0, 7, 0)
         assert summary["calls"] == {"noTP": 5, "SP": 1, "mTP": 1}  # counted from the kept summaries, cache included
 
+    def test_a_new_reading_of_the_rules_re_reads_the_kept_summary_and_runs_no_second_process(self, tmp_path, chosen, monkeypatch):
+        # T330: the PTS rules are the reading, not the tool run: the chunk's kept summary is read again, TargetP is not started
+        sample = _tree(tmp_path / "tree")
+        first = _run(sample)
+        table = (sample / step_reports.bgc_annotate_evidence_table("localization")).read_bytes()
+        monkeypatch.setattr(localization, "PTS_ROWS_VERSION", "3")
+        second = _run(sample)
+        assert sum(1 for args in invocations(tmp_path) if args[0] == "-fasta") == 1
+        cache = second.metadata["cache"]["localization"]
+        assert cache["cache_key"] == first.metadata["cache"]["localization"]["cache_key"] and (cache["chunks_reread"], cache["chunks_run"]) == (1, 0)
+        assert (sample / step_reports.bgc_annotate_evidence_table("localization")).read_bytes() == table  # the TargetP row among the same bytes
+        assert [r["feature_id"] for r in _rows(sample, SP_GENE, "signal_peptide", tool="TargetP")] == ["TargetP:SP"]
+        assert _summary(second)["targetp"]["calls"] == {"noTP": 5, "SP": 1, "mTP": 1}
+
     def test_choosing_it_changes_the_cache_key_and_not_choosing_it_leaves_the_key_as_it_was(self, tmp_path, chosen, monkeypatch):
         with_targetp = _run(_tree(tmp_path / "a")).metadata["cache"]["localization"]["cache_key"]
         monkeypatch.setattr(localization, "targetp_setup", lambda limit=None: TargetPSetup(installed=False, note=f"{NOT_CHOSEN}: x"))
         without = _run(_tree(tmp_path / "b")).metadata["cache"]["localization"]["cache_key"]
         assert with_targetp != without
-        assert without == GOLDEN["_localization_default_run"]["cache_key"]  # the key the base wrote for the same tree: DeepLoc is not run again
+        assert without == GOLDEN["_localization_default_run"]["cache_key"]  # the key the code without TargetP writes for the same tree (T330 moved the PTS rules to the reading key, so it is no longer the one T681's base wrote)
 
     def test_without_it_the_rows_and_the_cache_key_are_the_bases(self, tmp_path):
         sample = _tree(tmp_path / "tree")

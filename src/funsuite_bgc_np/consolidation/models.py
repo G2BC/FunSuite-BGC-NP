@@ -3361,6 +3361,26 @@ WildcardStatus = Literal["no_wildcards", "has_wildcards"]
 StructureScope = Literal["core_scaffold", "tailored_product"]
 
 
+class StructureGeneScope(BaseModel):
+    """The genes the Chemical Structure step read to make a BGC's structure: its record's ``metadata.gene_scope`` (T443 part b), carried by Chemical Classification and Bioactivity & Properties
+    (T470, board decision 84, option B: the scope is carried, never chosen again by these steps).
+
+    ``requested`` is what Chemical Structure was asked to read (``core`` or ``envelope``), ``used`` what it read, ``genes`` the number of genes of the BGC it read, ``core_rule_version`` the
+    rule that made the core it read (``None`` when it read the envelope), ``core_status`` ``defined`` or ``empty`` for a core read (an empty core is read as empty, never as the envelope) and
+    ``reason`` why ``used`` is not ``requested`` (the BGC records no core) or why the core is empty. It describes the SMILES and nothing else: BGC-MAC and CHAMOIS read the region GenBank of the
+    envelope whatever it says (``docs/chemical_classification.md`` section 2.4e).
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    requested: GeneScope
+    used: GeneScope
+    genes: int
+    core_rule_version: str | None = None
+    core_status: Literal["defined", "empty"] | None = None
+    reason: str | None = None
+
+
 class StructureCompleteness(BaseModel):
     """FunSuite's own check of whether a predicted SMILES is a whole molecule (T113, decision 19).
 
@@ -5765,6 +5785,10 @@ class ChemicalClassification(BaseModel):
     ``structure_scope`` (T454) is the Chemical Structure record's, copied (``tool_scope.carried_route``): ``core_scaffold`` says the classes below are of the predicted core scaffold (no tailoring is modelled), not of the final
     metabolite; ``None`` for a record with no SMILES and for a Chemical Structure report written before T454.
 
+    ``structure_gene_scope`` (T470, board decision 84) is the Chemical Structure record's ``metadata.gene_scope``, carried (``tool_scope.carried_route``): the genes the SMILES was made from, the core extent or the
+    envelope. It is carried and not chosen: Chemical Classification has no scope option, ClassyFire and NP-Classifier classify that SMILES, and BGC-MAC and CHAMOIS read the envelope's region GenBank whatever it says.
+    ``None`` for a Chemical Structure report written before T443 part b (never inferred).
+
     ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Chemical Structure record's, **copied,
     not judged** (``tool_scope.carried_route``): its locus route, where its SMILES came from and the reason that decided
     the route (T240: the first of its ``route_reasons`` that explains the route). All three are ``None`` for a Chemical Structure report written before the route existed (T228, T233): a
@@ -5784,6 +5808,7 @@ class ChemicalClassification(BaseModel):
     structure_source: Literal["assembled", "none"] | None = None  # Chemical Structure's structure_source (T230); None = idem
     structure_route_reason: RouteReason | None = None  # the Chemical Structure route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
     structure_scope: StructureScope | None = None  # Chemical Structure's structure_scope (T454): the classes below are of a core scaffold, not of the final metabolite; None = no SMILES or a Chemical Structure report written before it
+    structure_gene_scope: StructureGeneScope | None = None  # the genes Chemical Structure read for the SMILES (its metadata.gene_scope, T470), carried; None = a Chemical Structure report written before T443 part b
     classyfire_kingdom: str | None = None
     classyfire_superclass: str | None = None
     classyfire_class: str | None = None
@@ -5991,6 +6016,9 @@ class BioactivityProperties(BaseModel):
     ``structure_scope`` (T454) is the Chemical Structure record's, copied through the Chemical Classification record when that is the report Bioactivity & Properties reads: ``core_scaffold`` says the molecular weight, logP, TPSA, QED and every ADMET-AI and Deep-PK value
     are of the predicted core scaffold, not of the final metabolite; ``None`` for a record with no SMILES and for a report written before T454.
 
+    ``structure_gene_scope`` (T470, board decision 84) is the Chemical Structure record's ``metadata.gene_scope``, carried the same way: the genes the SMILES was made from (the core extent or the envelope). Bioactivity &
+    Properties reads no gene and has no scope option; ``None`` for a Chemical Structure report written before T443 part b (never inferred).
+
     ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Chemical Structure record's, **copied, not
     judged** (``tool_scope.carried_route``), through the Chemical Classification record when that is the report Bioactivity & Properties reads: its locus
     route, where its SMILES came from and the reason that decided the route (T240: the first of its ``route_reasons`` that
@@ -6015,6 +6043,7 @@ class BioactivityProperties(BaseModel):
     structure_source: Literal["assembled", "none"] | None = None  # Chemical Structure's structure_source (T230); None = idem
     structure_route_reason: RouteReason | None = None  # the Chemical Structure route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
     structure_scope: StructureScope | None = None  # Chemical Structure's structure_scope (T454): the values below are of a core scaffold, not of the final metabolite; None = no SMILES or a Chemical Structure report written before it
+    structure_gene_scope: StructureGeneScope | None = None  # the genes Chemical Structure read for the SMILES (its metadata.gene_scope, T470), carried through Chemical Classification; None = not recorded
     # Physicochemical & drug-likeness properties
     molecular_weight: float | None = None
     logp: float | None = None

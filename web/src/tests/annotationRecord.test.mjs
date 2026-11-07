@@ -806,16 +806,33 @@ const OVERVIEW = [
   }],
 ];
 
+// T436 item 1 (board decision 84): the states a cell of a listing page is made with. REAL: `annotateStates.scenarios.json` (a real run, a real run in which an annotator failed); the
+// failed reconciliation is that file's DERIVED scenario (an edit of a real report that `BgcAnnotateReport` validates: no tool breaks reconciliation).
+const CELL_SCENARIOS = JSON.parse(fs.readFileSync(path.join(here, 'annotateStates.scenarios.json'), 'utf-8'));
+const cellStates = (m, name) => m.bgcAnnotateStates(CELL_SCENARIOS[name].metadata, true);
+
 const CELLS = [
-  ['the cell words are fixed and say the reason in a few words, not the cluster\'s sentence', (m) => {
-    assert.deepStrictEqual({ ...m.CELL_WORDS }, {
-      not_in_dataset: 'Not computed: no summary in the loaded dataset',
-      no_annotator: 'Not computed: the run ran no annotator',
-    });
-    for (const word of Object.values(m.CELL_WORDS)) assert.ok(word.length < 60 && word.startsWith('Not computed'), word);
+  ['a cluster with no summary has no sentence in its cell: "Not computed" is gone (T436 item 1, decisions 73 and 84)', (m) => {
+    assert.ok(!('CELL_WORDS' in m), 'the words of a cell with nothing in it are gone');
+    for (const name of ['normal', 'failed', 'norecord', 'noann']) {
+      assert.deepStrictEqual(m.annotationCell(null, cellStates(m, name)), { state: 'not_in_dataset', note: m.ANNOTATION_NOT_IN_DATASET, failure: null }, name);
+    }
+    assert.deepStrictEqual(m.annotationCell(null, m.ANNOTATE_STATES_NOT_RECORDED_VIEW), { state: 'not_in_dataset', note: m.ANNOTATION_NOT_IN_DATASET, failure: null });
+  }],
+  ['a failed reconciliation is the one thing a cluster with no summary still says: the short recorded cause of annotationShortCause, capitalised', (m) => {
+    const failed = cellStates(m, 'reconcile_failed');
+    assert.strictEqual(failed.reconciliation.state, 'failed');
+    const cell = m.annotationCell(null, failed);
+    assert.deepStrictEqual(cell, { state: 'not_in_dataset', note: m.ANNOTATION_NOT_IN_DATASET, failure: 'Its reconciliation failed, so the dataset holds no summary' });
+    assert.strictEqual(cell.failure.toLowerCase(), m.annotationShortCause(failed, 'not_in_dataset').toLowerCase());
+    // a cluster WITH a summary is the same in a run whose reconciliation failed elsewhere: the cell is its summary
+    assert.strictEqual(m.annotationCell(bgcOf('BGC_005_NC_007199.1'), failed).state, 'annotated');
+    // a run that ran no annotator keeps no failure; neither does a failed annotator (its failure is the page's row)
+    assert.deepStrictEqual(m.annotationCell(clone(FIXTURE.no_annotator_bgc), failed), { state: 'no_annotator', note: m.ANNOTATION_NO_ANNOTATOR, failure: null });
+    assert.strictEqual(m.annotationCell(null, cellStates(m, 'failed')).failure, null);
   }],
   ['a real cluster is its gene count, the roles that hold a gene with their counts, and the unknown share', (m) => {
-    const cell = m.annotationCell(bgcOf('BGC_005_NC_007199.1'));
+    const cell = m.annotationCell(bgcOf('BGC_005_NC_007199.1'), m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
     assert.deepStrictEqual(
       { state: cell.state, genes: cell.genes, genesWords: cell.genesWords, roles: cell.roles.map((r) => [r.key, r.word, r.count]), unknownWords: cell.unknownWords },
       {
@@ -824,7 +841,7 @@ const CELLS = [
         unknownWords: '1 of 3 genes of unknown role (33 %)',
       },
     );
-    const big = m.annotationCell(bgcOf('BGC_001_NC_007199.1'));
+    const big = m.annotationCell(bgcOf('BGC_001_NC_007199.1'), m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
     assert.deepStrictEqual(big.roles.map((r) => [r.key, r.count]), [
       ['scaffold_biosynthesis', 1], ['tailoring', 1], ['transport', 3], ['regulation', 1], ['other_enzymatic', 6], ['unknown_conserved', 14], ['unknown', 2],
     ]);
@@ -833,40 +850,40 @@ const CELLS = [
   }],
   ['a cluster is the same view as its tab: the cell is derived from bgcAnnotation, never from the record again', (m) => {
     for (const bgc of FIXTURE.bgcs) {
-      const cell = m.annotationCell(bgc);
+      const cell = m.annotationCell(bgc, m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
       const view = m.bgcAnnotation(bgc);
       assert.strictEqual(cell.state, view.state);
       assert.strictEqual(cell.genes, view.summary.genes);
       assert.deepStrictEqual(cell.roles, view.summary.roles);
     }
   }],
-  ['a run that ran no annotator, and a cluster with no summary, are "Not computed" with their reason and no role or count', (m) => {
-    const none = m.annotationCell(clone(FIXTURE.no_annotator_bgc));
-    assert.deepStrictEqual(none, { state: 'no_annotator', word: m.CELL_WORDS.no_annotator, note: m.ANNOTATION_NO_ANNOTATOR });
+  ['a run that ran no annotator, and a cluster with no summary, are no role and no count, and say nothing in their cell', (m) => {
+    const none = m.annotationCell(clone(FIXTURE.no_annotator_bgc), m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
+    assert.deepStrictEqual(none, { state: 'no_annotator', note: m.ANNOTATION_NO_ANNOTATOR, failure: null });
     for (const annotation of [null, undefined]) {
-      const absent = m.annotationCell({ annotation, genes: [] });
-      assert.deepStrictEqual(absent, { state: 'not_in_dataset', word: m.CELL_WORDS.not_in_dataset, note: m.ANNOTATION_NOT_IN_DATASET });
+      const absent = m.annotationCell({ annotation, genes: [] }, m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
+      assert.deepStrictEqual(absent, { state: 'not_in_dataset', note: m.ANNOTATION_NOT_IN_DATASET, failure: null });
       assert.ok(!('roles' in absent) && !('genes' in absent), 'no count and no role is drawn for an absent annotation');
     }
-    assert.deepStrictEqual(m.annotationCell(null), { state: 'not_in_dataset', word: m.CELL_WORDS.not_in_dataset, note: m.ANNOTATION_NOT_IN_DATASET });
+    assert.deepStrictEqual(m.annotationCell(null, m.ANNOTATE_STATES_NOT_RECORDED_VIEW), { state: 'not_in_dataset', note: m.ANNOTATION_NOT_IN_DATASET, failure: null });
   }],
   ['one gene is singular and a summary that holds no gene has no unknown share', (m) => {
     const bgc = bgcOf('BGC_005_NC_007199.1');
     bgc.annotation.locus_tags = [bgc.annotation.locus_tags[0]];
-    assert.strictEqual(m.annotationCell(bgc).genesWords, '1 gene');
+    assert.strictEqual(m.annotationCell(bgc, m.ANNOTATE_STATES_NOT_RECORDED_VIEW).genesWords, '1 gene');
     const empty = bgcOf('BGC_005_NC_007199.1');
     empty.annotation.locus_tags = [];
     empty.annotation.unknown_fraction = null;
-    const cell = m.annotationCell(empty);
+    const cell = m.annotationCell(empty, m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
     assert.strictEqual(cell.genesWords, '0 genes');
     assert.strictEqual(cell.unknownWords, null);
   }],
   ['the share rounds to a whole percent', (m) => {
     const bgc = bgcOf('BGC_005_NC_007199.1');
     bgc.annotation.unknown_fraction = 0.125;
-    assert.strictEqual(m.annotationCell(bgc).unknownWords, '1 of 3 genes of unknown role (13 %)');
+    assert.strictEqual(m.annotationCell(bgc, m.ANNOTATE_STATES_NOT_RECORDED_VIEW).unknownWords, '1 of 3 genes of unknown role (13 %)');
     bgc.annotation.unknown_fraction = 1;
-    assert.strictEqual(m.annotationCell(bgc).unknownWords, '1 of 3 genes of unknown role (100 %)');
+    assert.strictEqual(m.annotationCell(bgc, m.ANNOTATE_STATES_NOT_RECORDED_VIEW).unknownWords, '1 of 3 genes of unknown role (100 %)');
   }],
 ];
 
@@ -2236,7 +2253,26 @@ const RESISTANCE = [
   }],
 ];
 
-const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...VIRULENCE, ...RESISTANCE];
+// T220 (board decision 84): where a gene's locus tag may not be on screen (the track's accessible name and popover) a gene with a name of its
+// own is named by it first and the locus tag follows; a gene without a name, or whose name is its locus tag, is named by the locus tag alone.
+const GENE_IDENTITY = [
+  ['a named gene keeps its name first and gains its locus tag after it, over the real genes of the product fixture', (m) => {
+    const named = PRODUCT_FIXTURE.genes.map((r) => r.gene).filter((g) => typeof g.gene_name === 'string' && g.gene_name !== '' && g.gene_name !== g.locus_tag);
+    assert.ok(named.length >= 2, 'the fixture holds named genes');
+    for (const gene of named) {
+      assert.deepStrictEqual(m.geneIdentity(gene), { name: gene.gene_name, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${gene.gene_name}, ${gene.locus_tag}` }, gene.locus_tag);
+    }
+    assert.deepStrictEqual(m.geneIdentity({ locus_tag: 'AFUA_6G12050', gene_name: 'nrps11' }), { name: 'nrps11', locusTagBeside: 'AFUA_6G12050', nameWithLocusTag: 'nrps11, AFUA_6G12050' });
+  }],
+  ['an unnamed gene is named by its locus tag alone, and nothing is beside it', (m) => {
+    const alone = { name: 'AFUA_1G00010', locusTagBeside: null, nameWithLocusTag: 'AFUA_1G00010' };
+    for (const gene_name of [undefined, null, '', '   ', 'AFUA_1G00010']) assert.deepStrictEqual(m.geneIdentity({ locus_tag: 'AFUA_1G00010', gene_name }), alone, JSON.stringify(gene_name));
+    assert.deepStrictEqual(m.geneIdentity({ locus_tag: 'AFUA_1G00010' }), alone);
+    for (const gene of PRODUCT_FIXTURE.genes.map((r) => r.gene).filter((g) => !g.gene_name)) assert.strictEqual(m.geneIdentity(gene).locusTagBeside, null, gene.locus_tag);
+  }],
+];
+
+const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...GENE_IDENTITY, ...VIRULENCE, ...RESISTANCE];
 
 /** The checks a module fails, by name (an empty list for a module that keeps every rule). */
 function battery(m) {
@@ -2260,6 +2296,10 @@ describe('A gene\'s product, where it comes from and the name FunSuite predicts 
   for (const [name, check] of PRODUCT_MIRRORS) it(name, () => check(record));
   for (const [name, check] of PRODUCT_REAL) it(name, () => check(record));
   for (const [name, check] of PRODUCT_EDGES) it(name, () => check(record));
+});
+
+describe('A gene with a name is named by it and its locus tag, one without by its locus tag (T220)', () => {
+  for (const [name, check] of GENE_IDENTITY) it(name, () => check(record));
 });
 
 describe('Real BGC Annotate records read as the tab shows them (T281)', () => {
@@ -2357,6 +2397,9 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
   });
 
   const MUTANTS = [
+    ['a named gene loses its locus tag', "return { name: given, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${given}, ${gene.locus_tag}` };", "return { name: given, locusTagBeside: null, nameWithLocusTag: given };"],
+    ['an unnamed gene gets a locus tag beside its own', "if (given === null || given === gene.locus_tag) return { name: gene.locus_tag, locusTagBeside: null, nameWithLocusTag: gene.locus_tag };", "if (given === null) return { name: gene.locus_tag, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${gene.locus_tag}, ${gene.locus_tag}` };"],
+    ['a blank name counts as a name', "const given = text(gene.gene_name);\n  if (given === null ||", "const given = gene.gene_name ?? null;\n  if (given === null ||"],
     ['a role is worded otherwise than the summaries', "unknown_conserved: 'Unknown, conserved',", "unknown_conserved: 'Unknown (conserved)',"],
     ['a level is named otherwise', "E5: 'Nothing informative',", "E5: 'No evidence',"],
     ['a role means something else', "transport: 'moves the product or an intermediate',", "transport: 'a transporter',"],
@@ -2418,10 +2461,14 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the sample\'s no-annotator sentence stops saying it is no finding', 'every gene of every cluster the role Unknown at level E5 with no annotator run on it. That is the absence of an annotation, not a finding.', 'every gene of every cluster the role Unknown at level E5 with no annotator run on it.'],
     ['the no-annotator sentence stops saying it is no finding', ' That is the absence of an annotation, not a finding.', ''],
     ['the opened-from-a-file sentence names no file', 'they are in bgc_annotate/evidence/<annotator>.tsv of the sample\'s results, one row per feature, under the evidence ids listed here.`', 'they are in the sample\'s results.`'],
-    ['the cell of a cluster with no summary is drawn as annotated', "  if (view.state === 'not_in_dataset') return { state: 'not_in_dataset', word: CELL_WORDS.not_in_dataset, note: view.note };\n", ''],
-    ['the cell of a run with no annotator is drawn as annotated', "  if (view.state === 'no_annotator') return { state: 'no_annotator', word: CELL_WORDS.no_annotator, note: view.note };\n", ''],
-    ['the no-annotator cell uses the other word', "word: CELL_WORDS.no_annotator, note: view.note", "word: CELL_WORDS.not_in_dataset, note: view.note"],
-    ['the cell words are longer than a cell', "not_in_dataset: 'Not computed: no summary in the loaded dataset',", "not_in_dataset: 'Not computed: the loaded dataset holds no summary for this cluster because BGC Annotate has not run on this sample',"],
+    ['the cell of a cluster with no summary is drawn as annotated', "    return { state: 'not_in_dataset', note: view.note, failure: cause === null ? null : `${cause.charAt(0).toUpperCase()}${cause.slice(1)}` };\n  }\n", "  }\n"],
+    ['the cell of a run with no annotator is drawn as annotated', "  if (view.state === 'no_annotator') return { state: 'no_annotator', note: view.note, failure: null };\n", ''],
+    ['a cluster with no summary always says a failure', "const cause = states.state === 'recorded' && states.reconciliation.state === 'failed' ? annotationShortCause(states, 'not_in_dataset') : null;", "const cause = annotationShortCause(states, 'not_in_dataset');"],
+    ['a failed reconciliation says nothing', "states.state === 'recorded' && states.reconciliation.state === 'failed' ? annotationShortCause(states, 'not_in_dataset') : null;", "null;"],
+    ['the failure is not the recorded short cause', "annotationShortCause(states, 'not_in_dataset') : null;", "'Not computed' : null;"],
+    ['the failure is not capitalised', "failure: cause === null ? null : `${cause.charAt(0).toUpperCase()}${cause.slice(1)}` }", "failure: cause }"],
+    ['a failed annotator is a failed reconciliation', "states.reconciliation.state === 'failed' ? annotationShortCause", "states.annotators.some((a) => a.kind === 'failed') ? annotationShortCause"],
+    ['the "Not computed" words come back', "export type AnnotationCellView =", "export const CELL_WORDS = { not_in_dataset: 'Not computed: no summary in the loaded dataset' } as const;\nexport type AnnotationCellView ="],
     ['one gene is plural', "`${n} ${n === 1 ? 'gene' : 'genes'}`", "`${n} genes`"],
     ['the share rounds up', 'Math.round(fraction * 100)} %`;\nconst genesWord', 'Math.ceil(fraction * 100)} %`;\nconst genesWord'],
     ['the share is a fraction', 'Math.round(fraction * 100)} %`;\nconst genesWord', 'Math.round(fraction)} %`;\nconst genesWord'],

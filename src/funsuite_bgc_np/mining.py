@@ -39,6 +39,7 @@ from .results_layout import MINING_TOOL_FOLDERS, ResultsLayout, refresh_manifest
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .pipeline_steps import BGC_MINING
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
+from .toolchain import write_tool_record
 from .tool_assets import asset_dir_variable, tool_asset_root
 from .tool_envs import env_bin_dir, is_current_interpreter, tool_subprocess_env, unset_variable_note
 
@@ -884,6 +885,8 @@ def run_antismash(
             )
     else:
         run_process(command, env=env, check=True, limit=limit, new_session=False)
+    # T748: what this run's pre-flight verified, for the consolidation to record (written after the run: antiSMASH refuses a non-empty directory)
+    write_tool_record(sample_output, "antismash")
     return sample_output
 
 

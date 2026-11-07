@@ -268,6 +268,30 @@ def test_run_fbgm_rejects_suffix_upstream_refuses(tmp_path: Path) -> None:
     run.assert_not_called()
 
 
+def test_run_fbgm_leaves_what_its_pre_flight_verified_beside_the_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """T748: under Snakemake the consolidating process cannot see f-BGM's pre-flight, so the run that verified it writes the record next to its results (and only that run)."""
+    from funsuite_bgc_np import toolchain
+
+    def run(workdir: Path) -> Path:
+        workdir.mkdir()
+        touch_files(workdir, "sample.gbk")
+        script = workdir / "f-bgm.py"
+        script.touch()
+        with (
+            patch("funsuite_bgc_np.fbgm.run_process", side_effect=fake_fbgm(stamp="1790000000")),
+            patch("funsuite_bgc_np.fbgm.fbgm_source_commit", return_value=FBGM_COMMIT),
+        ):
+            run_fbgm(workdir, output_dir=workdir / "results", fbgm_script=script, threads=1)
+        return (workdir / "results" / workdir.name / "fbgm").resolve()
+
+    unverified = run(tmp_path / "unverified")  # this process verified nothing
+    assert (unverified / "fbgm_manifest.json").is_file() and not (unverified / toolchain.TOOL_RECORD_FILE).exists()
+    entry = {"tool": "fbgm", "environments": [{"variable": "FUNSUITE_FBGM_ENV", "prefix": "/envs/funsuite-fbgm", "spec_sha256": "f" * 64, "spec_file": None}], "databases": [], "versions": None}
+    monkeypatch.setitem(toolchain._verified, "fbgm", entry)
+    verified = run(tmp_path / "verified")
+    assert toolchain.read_tool_record(verified) == entry
+
+
 def test_run_fbgm_writes_manifest_and_links_newest_run(tmp_path: Path) -> None:
     touch_files(tmp_path, "sample.gbk")
     script = tmp_path / "f-bgm.py"

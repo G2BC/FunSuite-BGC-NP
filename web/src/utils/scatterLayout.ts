@@ -67,8 +67,24 @@ export const TITLE_CHAR_EM = 0.6;
 export const EDGE_PX = 2;
 /** CSS px between the ink of two texts that sit side by side (a tick label and the axis title; two tick labels). */
 export const TEXT_GAP_PX = 5;
-/** CSS px between an axis and the ink of its tick labels. */
+/**
+ * CSS px between an axis and the ink of its tick labels, the least: the gap of T201. A point that sits ON an axis (QED near 0, MW near 0)
+ * reaches 10 to 13 px past it, so the scatter draws its labels `axisGapFor(<the biggest point's reach>)` away instead (T211, below).
+ */
 export const AXIS_GAP_PX = 7;
+/** CSS px of clear space between the biggest point's reach and the ink of a tick label. */
+export const POINT_LABEL_CLEARANCE_PX = 2;
+
+/**
+ * The gap between an axis and the ink of its tick labels, in CSS px, that keeps the labels clear of a point centred on that axis (T211, the
+ * user's answer of 2026-11-07, board decision 84: "margin": more room for the labels, not an axis that starts under 0, which would be a
+ * statement about the scale). `pointReachPx` is how far the biggest point reaches from its centre as it is drawn when hovered or focused
+ * (its grown radius and half its stroke): the point then never covers a label in any state. Never less than `AXIS_GAP_PX`.
+ */
+export function axisGapFor(pointReachPx: number): number {
+  return Math.max(AXIS_GAP_PX, Math.ceil(pointReachPx) + POINT_LABEL_CLEARANCE_PX);
+}
+
 /**
  * CSS px between the plot's top or right end and the canvas edge when no point reaches further (a margin the focus ring of the biggest point needs: `pointReach`).
  * The ring's keyline (T200, 2 px beyond the neutral stroke's old reach, which `pointReach` now includes) took the two pixels this left the ring,
@@ -78,6 +94,32 @@ export const AXIS_GAP_PX = 7;
 export const END_MARGIN_PX = 0;
 /** The characters of the widest y tick label (`0.0`, `0.5`, `1.0`). */
 export const Y_TICK_CHARS = 3;
+
+/** The most intervals the x axis holds at the 200 Da step the scatter always had; a longer axis takes the next coarser 1-2-5 step (500, 1000, 2000, 5000 ...). */
+export const MW_MAX_INTERVALS = 10;
+
+/** The tick step, in Da, of an axis that ends at `axisEnd`: the smallest of 200, 500, 1000, 2000, 5000 ... that leaves it at most `MW_MAX_INTERVALS` intervals. */
+export function mwTickStep(axisEnd: number): number {
+  // an axis that is not a length (NaN, Infinity, 0) has the base step: the loop below would never end for it
+  if (!Number.isFinite(axisEnd) || axisEnd <= 0) return 200;
+  for (let decade = 100; ; decade *= 10) {
+    for (const lead of [2, 5, 10]) {
+      if (axisEnd / (lead * decade) <= MW_MAX_INTERVALS) return lead * decade;
+    }
+  }
+}
+
+/**
+ * The molecular-weight ticks of an axis that runs from 0 to `axisEnd` Da, from 0 to the last multiple of the step that the axis holds
+ * (T211, the first part): every 200 Da, so a 1,450 Da axis has a tick every 200 up to 1,400 and no stretch of it goes without one (until T211 the
+ * ticks stopped at 800 Da whatever the axis); an axis of more than 2,000 Da takes the next 1-2-5 step (`mwTickStep`). An 800 Da axis, the shortest
+ * the scatter draws, has the five ticks it always had. A tick the labels would crowd is left out by `thinTicks`, not here, and counted.
+ */
+export function mwTickValues(axisEnd: number): number[] {
+  if (!Number.isFinite(axisEnd) || axisEnd <= 0) return [0];
+  const step = mwTickStep(axisEnd);
+  return Array.from({ length: Math.floor(axisEnd / step) + 1 }, (_, i) => i * step);
+}
 
 export interface ScatterPlotArea {
   /** The x of the y axis (MW 0). */
@@ -93,17 +135,19 @@ export interface ScatterPlotArea {
 /**
  * The plot's axes inside `canvas`: the margins hold the texts, at the sizes they are drawn in, and the focus ring of the biggest
  * point (`pointReach`, in CSS px, from its centre) at the top and right. Left: the canvas edge, the rotated title (one em), a gap, the
- * widest y tick label, the gap to the axis. Bottom: the gap to the axis, the tick labels' digits, a gap, the title's em, the edge.
+ * widest y tick label, the gap to the axis. Bottom: the gap to the axis, the tick labels' digits, a gap, the title's em, the edge. `axisGap`
+ * (CSS px, `axisGapFor`) is the gap between an axis and its tick labels' ink: T211 made it as big as a point centred on the axis reaches.
  */
 export function scatterPlotArea(
   canvas: { width: number; height: number },
   tick: SvgTextMetrics,
   title: SvgTextMetrics,
   pointReach: number,
+  axisGap: number,
 ): ScatterPlotArea {
   const u = tick.unitsPerPx;
-  const left = EDGE_PX * u + title.fontSize + TEXT_GAP_PX * u + Y_TICK_CHARS * tick.charWidth + AXIS_GAP_PX * u;
-  const bottomMargin = AXIS_GAP_PX * u + DIGIT_EM * tick.fontSize + TEXT_GAP_PX * u + title.fontSize + EDGE_PX * u;
+  const left = EDGE_PX * u + title.fontSize + TEXT_GAP_PX * u + Y_TICK_CHARS * tick.charWidth + axisGap * u;
+  const bottomMargin = axisGap * u + DIGIT_EM * tick.fontSize + TEXT_GAP_PX * u + title.fontSize + EDGE_PX * u;
   const endMargin = (pointReach + END_MARGIN_PX) * u;
   return { left, right: canvas.width - endMargin, top: endMargin, bottom: canvas.height - bottomMargin };
 }
@@ -137,7 +181,7 @@ export function thinTicks(positions: ReadonlyArray<number>, widths: ReadonlyArra
 export interface ScatterTexts {
   /** The x tick labels that have room, each at the baseline `y`. */
   xTicks: Array<{ label: string; x: number; y: number }>;
-  /** How many x tick labels were left out because two would have touched. */
+  /** How many x tick labels were left out because two would have touched, or one would have passed the canvas's edge. */
   xTicksLeftOut: number;
   /** The y tick labels (right-aligned at `x`, baseline `y`). */
   yTicks: Array<{ label: string; x: number; y: number }>;
@@ -149,8 +193,8 @@ export interface ScatterTexts {
 
 /**
  * Where each text of the scatter goes. `xLabels` / `yLabels` are the ticks (`at` is the x of an x tick, the y of a y tick). Texts are
- * placed from the ink: x tick digits sit `AXIS_GAP_PX` under the axis, the x title `TEXT_GAP_PX` under them, the y tick labels end
- * `AXIS_GAP_PX` before the axis (their middle on the tick: half a digit above the baseline), the y title is rotated and its baseline
+ * placed from the ink: x tick digits sit `axisGap` under the axis, the x title `TEXT_GAP_PX` under them, the y tick labels end
+ * `axisGap` before the axis (their middle on the tick: half a digit above the baseline), the y title is rotated and its baseline
  * `ASCENT_EM` in from the canvas edge. A tick label that would touch another is dropped (`thinTicks`), a title wider than the canvas is
  * left out, the x title moves right of the y title when a canvas that narrow would put one over the other; nothing is shrunk.
  */
@@ -161,13 +205,18 @@ export function placeScatterTexts(
   title: SvgTextMetrics,
   xLabels: ReadonlyArray<ScatterTickLabel>,
   yLabels: ReadonlyArray<ScatterTickLabel>,
+  axisGap: number,
 ): ScatterTexts {
   const u = tick.unitsPerPx;
-  const xBaseline = plot.bottom + AXIS_GAP_PX * u + DIGIT_EM * tick.fontSize;
+  const xBaseline = plot.bottom + axisGap * u + DIGIT_EM * tick.fontSize;
   const widthOf = (label: string): number => Array.from(label).length * tick.charWidth;
+  // A label whose ink would pass the canvas's edge (the last tick of a long axis: "100000" is wider than the plot's right margin) is left out and
+  // counted with the ones thinned; so are the labels that would touch (`thinTicks`).
+  const edgeClear = EDGE_PX * u;
+  const fitting = xLabels.filter((t) => t.at - widthOf(t.label) / 2 >= edgeClear && t.at + widthOf(t.label) / 2 <= canvas.width - edgeClear);
   const kept = thinTicks(
-    xLabels.map((t) => t.at),
-    xLabels.map((t) => widthOf(t.label)),
+    fitting.map((t) => t.at),
+    fitting.map((t) => widthOf(t.label)),
     TEXT_GAP_PX * u,
   );
   const titleWidth = (text: string): number => Array.from(text).length * TITLE_CHAR_EM * title.fontSize;
@@ -186,9 +235,9 @@ export function placeScatterTexts(
   const xTitle =
     centre - xTitleWidth / 2 >= edge && centre + xTitleWidth / 2 <= canvas.width - edge ? { x: centre, y: xTitleBaseline } : null;
   return {
-    xTicks: kept.map((i) => ({ label: xLabels[i].label, x: xLabels[i].at, y: xBaseline })),
+    xTicks: kept.map((i) => ({ label: fitting[i].label, x: fitting[i].at, y: xBaseline })),
     xTicksLeftOut: xLabels.length - kept.length,
-    yTicks: yLabels.map((t) => ({ label: t.label, x: plot.left - AXIS_GAP_PX * u, y: t.at + (DIGIT_EM * tick.fontSize) / 2 })),
+    yTicks: yLabels.map((t) => ({ label: t.label, x: plot.left - axisGap * u, y: t.at + (DIGIT_EM * tick.fontSize) / 2 })),
     xTitle,
     yTitle,
   };

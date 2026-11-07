@@ -13,10 +13,14 @@ from pathlib import Path
 
 import pytest
 
-from funsuite_bgc_np import provenance, run_record, setup_tools, tool_assets, toolchain
-from funsuite_bgc_np.consolidation.models import StepToolchain, ToolchainDatabase, ToolchainEnvironment, ToolchainTool
-from funsuite_bgc_np.server.pipeline_runner import _record_step_provenance
-from funsuite_bgc_np.setup_envs import TOOL_ENVS, fingerprint_file
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_run_record import sample_dir as mining_sample  # noqa: E402
+
+from funsuite_bgc_np import icsbgc, provenance, run_record, setup_tools, tool_assets, toolchain  # noqa: E402
+from funsuite_bgc_np.consolidation import consolidate_sample  # noqa: E402
+from funsuite_bgc_np.consolidation.models import StepToolchain, ToolchainDatabase, ToolchainEnvironment, ToolchainTool  # noqa: E402
+from funsuite_bgc_np.server.pipeline_runner import _record_step_provenance  # noqa: E402
+from funsuite_bgc_np.setup_envs import TOOL_ENVS, fingerprint_file  # noqa: E402
 
 FINGERPRINT = "f" * 64
 
@@ -244,3 +248,129 @@ class TestTheMergeAndTheRunBlock:
         block = run_record.run_block({"bgcs": [], "metadata": {}})
         assert block["environments"] is None and block["databases"] is None
         assert toolchain.run_block_parts({}) == {"environments": None, "databases": None}
+
+
+class TestAMiningToolRecordsItsOwnPreFlight:
+    """T748: under Snakemake the BGC Mining report is written by ``funsuite consolidate``, which verifies the MIBiG search, BiG-SCAPE and CoreFinder; the other mining tools are verified in
+    the processes of their own rules. Each of those writes its pre-flight beside its results when it has run, and the consolidation adds what it finds to its report's ``toolchain``."""
+
+    @staticmethod
+    def prefix(tmp_path: Path, name: str, variable: str, monkeypatch, fingerprint: str) -> Path:
+        prefix = tmp_path / "envs" / name
+        (prefix / "bin").mkdir(parents=True)
+        fingerprint_file(prefix).parent.mkdir(parents=True)
+        fingerprint_file(prefix).write_text(f"{fingerprint}  workflow/envs/{name}.yaml\n", encoding="utf-8")
+        monkeypatch.setenv(variable, str(prefix))
+        return prefix
+
+    @staticmethod
+    def verify(monkeypatch, *tools: str) -> None:
+        monkeypatch.setattr(setup_tools, "check_tool_health", lambda tool, **options: {"ready": True, "errors": [], "versions": {tool: "1.0"}})
+        for tool in tools:
+            setup_tools.ensure_tool_ready(tool)
+
+    def rule_process(self, tmp_path: Path, root: Path, monkeypatch) -> dict[str, Path]:
+        """What the rules of f-BGM and starfish leave: each process verified its own tool, ran, wrote its record, and ended (the next process starts from nothing)."""
+        prefixes = {
+            "fbgm": self.prefix(tmp_path, "funsuite-fbgm", "FUNSUITE_FBGM_ENV", monkeypatch, "1" * 64),
+            "starfish": self.prefix(tmp_path, "funsuite-starfish-toolkit", "FUNSUITE_STARFISH_ENV", monkeypatch, "2" * 64),
+        }
+        for tool in prefixes:
+            self.verify(monkeypatch, tool)
+            assert toolchain.write_tool_record(root / tool, tool) == root / tool / toolchain.TOOL_RECORD_FILE
+            toolchain.reset()
+        return prefixes
+
+    def test_the_record_is_a_file_beside_the_results_that_the_antismash_readers_do_not_glob(self, tmp_path, monkeypatch) -> None:
+        self.prefix(tmp_path, "funsuite-fbgm", "FUNSUITE_FBGM_ENV", monkeypatch, "1" * 64)
+        self.verify(monkeypatch, "fbgm")
+        path = toolchain.write_tool_record(tmp_path, "FBGM ")
+        assert path == tmp_path / toolchain.TOOL_RECORD_FILE and not path.name.endswith(".json")  # antiSMASH's directory is globbed for *.json
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert data["method"] == toolchain.TOOLCHAIN_METHOD and data["tool"] == "fbgm" and data["environments"][0]["spec_sha256"] == "1" * 64
+        assert toolchain.read_tool_record(tmp_path) == {key: value for key, value in data.items() if key != "method"} | {}
+
+    def test_a_tool_this_process_did_not_verify_or_that_has_nothing_to_record_writes_nothing(self, tmp_path, monkeypatch) -> None:
+        assert toolchain.write_tool_record(tmp_path, "fbgm") is None and not list(tmp_path.iterdir())
+        monkeypatch.setattr(setup_tools, "check_tool_health", lambda tool, **options: {"ready": True, "errors": []})
+        setup_tools.ensure_tool_ready("classyfire")  # no environment, no database, no probed version
+        assert toolchain.write_tool_record(tmp_path, "classyfire") is None and not list(tmp_path.iterdir())
+
+    def test_an_unwritable_directory_is_no_failure(self, tmp_path, monkeypatch) -> None:
+        self.prefix(tmp_path, "funsuite-fbgm", "FUNSUITE_FBGM_ENV", monkeypatch, "1" * 64)
+        self.verify(monkeypatch, "fbgm")
+        assert toolchain.write_tool_record(tmp_path / "missing" / "dir", "fbgm") is None
+
+    @pytest.mark.parametrize(
+        "content",
+        [None, "not json", "[]", json.dumps({"method": "other", "tool": "fbgm"}), json.dumps({"method": toolchain.TOOLCHAIN_METHOD, "tool": "fbgm", "surprise": 1}),
+         json.dumps({"method": toolchain.TOOLCHAIN_METHOD, "environments": []})],
+    )
+    def test_a_missing_or_broken_record_is_not_recorded_and_never_an_error(self, tmp_path, content) -> None:
+        if content is not None:
+            (tmp_path / toolchain.TOOL_RECORD_FILE).write_text(content, encoding="utf-8")
+        assert toolchain.read_tool_record(tmp_path) is None
+
+    def test_the_consolidation_lists_the_environments_the_rules_of_the_tools_recorded(self, tmp_path, monkeypatch) -> None:
+        root = mining_sample(tmp_path)
+        prefixes = self.rule_process(tmp_path, root, monkeypatch)
+        assert toolchain.verified_tools() == {}  # the consolidating process verified none of them
+        report = consolidate_sample(sample_dir=root, run_mibig_blast=False, run_bigscape=False)
+        record = StepToolchain.model_validate(report.metadata["toolchain"])
+        assert [tool.tool for tool in record.tools] == ["fbgm", "starfish"]
+        by_tool = {tool.tool: tool for tool in record.tools}
+        for name, prefix in prefixes.items():
+            (environment,) = by_tool[name].environments
+            assert (environment.prefix, environment.spec_sha256) == (str(prefix), {"fbgm": "1" * 64, "starfish": "2" * 64}[name])
+            assert by_tool[name].versions == {name: "1.0"}
+        # the file the web and the manifest read is the same record
+        on_disk = json.loads((root / "consolidated" / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))["metadata"]["toolchain"]
+        assert on_disk == report.metadata["toolchain"]
+        block = run_record.run_block({"bgcs": [], "metadata": {"toolchain": on_disk}})
+        assert {env["variable"] for env in block["environments"]} == {"FUNSUITE_FBGM_ENV", "FUNSUITE_STARFISH_ENV"}
+
+    def test_a_tree_written_before_records_none_and_gains_no_key(self, tmp_path, monkeypatch) -> None:
+        report = consolidate_sample(sample_dir=mining_sample(tmp_path), run_mibig_blast=False, run_bigscape=False)
+        assert "toolchain" not in report.metadata  # "not recorded", never inferred
+
+    def test_a_tool_the_consolidating_process_verified_keeps_its_own_entry(self, tmp_path, monkeypatch) -> None:
+        root = mining_sample(tmp_path)
+        self.rule_process(tmp_path, root, monkeypatch)
+        own = self.prefix(tmp_path, "own-fbgm", "FUNSUITE_FBGM_ENV", monkeypatch, "3" * 64)
+        self.verify(monkeypatch, "fbgm")
+        report = consolidate_sample(sample_dir=root, run_mibig_blast=False, run_bigscape=False)
+        by_tool = {tool["tool"]: tool for tool in report.metadata["toolchain"]["tools"]}
+        assert sorted(by_tool) == ["fbgm", "starfish"]
+        assert by_tool["fbgm"]["environments"][0]["prefix"] == str(own) and by_tool["fbgm"]["environments"][0]["spec_sha256"] == "3" * 64
+        assert by_tool["starfish"]["environments"][0]["spec_sha256"] == "2" * 64
+
+    def test_only_the_directories_the_consolidation_read_are_listed(self, tmp_path, monkeypatch) -> None:
+        root = mining_sample(tmp_path)
+        self.rule_process(tmp_path, root, monkeypatch)
+        report = consolidate_sample(sample_dir=root, run_mibig_blast=False, run_bigscape=False, only=["fbgm"])  # the rule declares fbgm alone: starfish's directory is an earlier run's
+        assert [tool["tool"] for tool in report.metadata["toolchain"]["tools"]] == ["fbgm"]
+
+    def test_add_recorded_tools_keeps_the_steps_tools_and_a_sorted_list(self) -> None:
+        env = {"variable": "V", "prefix": "/p", "spec_sha256": "a" * 64, "spec_file": None}
+        record = {"tool": "fbgm", "environments": [env], "databases": [], "versions": None}
+        metadata: dict = {}
+        toolchain.add_recorded_tools(metadata, "bgc_mining", [None, {**record, "tool": "tcdb"}, {**record, "environments": []}])  # another step's tool, nothing to record
+        assert metadata == {}
+        toolchain.add_recorded_tools(metadata, "bgc_mining", [{**record, "tool": "starfish"}, record, record])
+        assert [tool["tool"] for tool in metadata["toolchain"]["tools"]] == ["fbgm", "starfish"] and metadata["toolchain"]["method"] == toolchain.TOOLCHAIN_METHOD
+
+    def test_the_six_mining_tools_write_their_record_under_their_own_name(self) -> None:
+        source = Path(provenance.__file__).parent
+        for relative, tool in (("mining.py", "antismash"), ("fbgm.py", "fbgm"), ("funbgcex.py", "funbgcex"), ("cassis.py", "cassis"), ("icsbgc.py", "icsbgc"), ("starfish.py", "starfish")):
+            text = (source / relative).read_text(encoding="utf-8")
+            calls = [line for line in text.splitlines() if "write_tool_record(" in line and not line.lstrip().startswith(("def ", "from ", "#"))]
+            assert calls and all(f'"{tool}")' in line for line in calls), (relative, calls)
+        assert toolchain.step_tools("bgc_mining") >= {"antismash", "fbgm", "funbgcex", "cassis", "icsbgc", "starfish"}
+
+    def test_the_icsbgc_manifest_is_followed_by_its_record(self, tmp_path, monkeypatch) -> None:
+        self.prefix(tmp_path, "funsuite-icsbgc", "FUNSUITE_ICSBGC_ENV", monkeypatch, "4" * 64)
+        self.verify(monkeypatch, "icsbgc")
+        out = tmp_path / "icsbgc"
+        out.mkdir()
+        manifest = icsbgc._write_run_manifest(out, "S", {}, [])
+        assert manifest.is_file() and toolchain.read_tool_record(out)["tool"] == "icsbgc"

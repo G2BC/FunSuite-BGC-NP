@@ -19,6 +19,7 @@ import {
   type SecretionRecordView,
   type TmCountView,
 } from '../../utils/annotationRecord';
+import type { GeneDetectorSupportView } from '../../utils/sequenceGenes';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun, AnnotatorToolStates, NotRunLines } from './AnnotatorStates';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
@@ -166,6 +167,11 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
     place?: string;
     /** The gene's product, where it comes from and the name FunSuite predicts beside it (T509; `geneProduct()`). */
     productView: GeneProductView;
+    /**
+     * The BGC Mining detectors that put the gene in its cluster, by type (T467, `geneDetectorSupport()` of `utils/sequenceGenes.ts`, the one reader of
+     * the gene's `detector_support`); `null` draws nothing: the report records no support for the gene, or no detector predicted it (decision 73).
+     */
+    detectorSupport: GeneDetectorSupportView | null;
     evidence: GeneEvidenceRowsView;
     states: AnnotateStatesView;
     /** The run's record of the secretion calibration (`metadata.reconciliation.secretion`). */
@@ -174,7 +180,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
     id: string;
     onClose: () => void;
   }
->(({ gene, name, place, productView, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
+>(({ gene, name, place, productView, detectorSupport, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
   const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);
   // the rows only the predicted name rests on: the same table as the other rows, asked for by their own ids (T509)
@@ -250,6 +256,29 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
                   ))}
                 </div>
               )}
+            </Value>
+          </div>
+        )}
+        {detectorSupport && (
+          <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-detectors">
+            <Term>BGC Mining detectors</Term>
+            <Value>
+              <ul aria-label={`BGC Mining detectors that put ${gene.locusTag} in its cluster, by type`} className="list-none flex flex-wrap gap-x-4 gap-y-1">
+                {detectorSupport.types.map((type) => (
+                  <li key={type.code}>
+                    <span className="font-mono font-semibold" title={type.glossary ?? undefined}>
+                      {type.code}
+                    </span>
+                    {type.tools.length > 0 && <span className="text-slate-700 dark:text-slate-300">: {type.tools.join(', ')}</span>}
+                    {type.glossary && <span className="sr-only"> ({type.glossary})</span>}
+                  </li>
+                ))}
+                {detectorSupport.unclassified.length > 0 && (
+                  <li>
+                    <span className="text-slate-700 dark:text-slate-300">{detectorSupport.unclassified.join(', ')}</span>
+                  </li>
+                )}
+              </ul>
             </Value>
           </div>
         )}

@@ -21,6 +21,7 @@ import {
 import type { CaptainWords } from '../../utils/captainOrientation';
 import { geneRole } from '../../utils/geneColour';
 import { strandMark } from '../../utils/geneStrand';
+import { geneDetectorSupport } from '../../utils/sequenceGenes';
 import { useBgcGeneEvidenceRows } from '../../utils/useBgcGeneEvidenceRows';
 import { AnnotationRoleChip, EvidenceLevelBadge, SecretionChip } from './AnnotationBadges';
 import { AnnotationEvidenceDrawer } from './AnnotationEvidenceDrawer';
@@ -334,6 +335,7 @@ export const GeneRoleTable: React.FC<{
           name={openGene.gene_name ?? null}
           place={`${openGene.start.toLocaleString()}–${openGene.end.toLocaleString()} (${strandMark(openGene.strand)}, ${(openGene.end - openGene.start + 1).toLocaleString()} bp)`}
           productView={geneProduct(openGene)}
+          detectorSupport={geneDetectorSupport(openGene)}
           evidence={evidence}
           states={states}
           secretion={secretion}

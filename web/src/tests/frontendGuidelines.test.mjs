@@ -1561,7 +1561,7 @@ describe('PARAS is on by default everywhere: launcher box, stage card and the ca
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "paras"'));
     if (!entry || !/"stage": _STRUCTURE\b/.test(entry) || /"optIn": True/.test(entry)) found.push('a Chemical Structure card in job_manager.py that is not opt-in');
     if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Chemical Structure report');
-    if (/id: 'paras'|paras: '/.test(progress) || !/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'raichu', 'paras', 'pikachu'/.test(completion)) found.push('the completion text prints it from the card, as a result card (T453)');
+    if (/id: 'paras'|paras: '/.test(progress) || !/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'raichu', 'paras', 'npclassifier', 'classyfire', 'pikachu'/.test(completion)) found.push('the completion text prints it from the card, as a result card (T453)');
     // the About page names that it is on by default and the order
     if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('On by default:')) found.push('the About page says it is on by default');
     // the call as recorded: the score kind and the alternatives only when the producer wrote them, the numbers unchanged
@@ -1601,7 +1601,7 @@ describe('PARAS is on by default everywhere: launcher box, stage card and the ca
     some(mutated('home', 'paras && availability && !availability.paras.ready', 'false'), 'blocks the launch');
     some(mutated('jobManager', '"name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE},', '"name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE, "optIn": True},'), 'not opt-in');
     some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Chemical Structure report');
-    some(mutated('completion', "'raichu', 'paras', 'pikachu'", "'raichu', 'pikachu'"), 'completion text');
+    some(mutated('completion', "'raichu', 'paras', 'npclassifier'", "'raichu', 'npclassifier'"), 'completion text');
     some(mutated('progress', "export const ProgressPage", "const OPTIONAL = { paras: 'PARAS A-domain substrate calls' };\nexport const ProgressPage"), 'completion text');
     some(mutated('route', '...(scoreKind !== null && scoreType === null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
     some(mutated('table', 'as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}', 'as the predictor gave it'), 'score kind is printed');
@@ -9935,8 +9935,9 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // the base's fixed 500 x 280 canvas, its padding and its hand-placed offsets are gone: the margins and the texts come from the helper
     assert.doesNotMatch(scatter, /const width = 500|const height = 280|\bpadding\b|height - 5\b|-height \/ 2|y=\{14\}|padding\.left - 8|\+ 16\b/, 'the base build\'s margins and offsets, in drawing units, are gone');
     // (T202: one function places the plot for a canvas and a pair of text sizes, the live figure's and the export's reference one)
-    assert.match(scatter, /const area = scatterPlotArea\(cvs, tick, title, POINT_RING_REACH\);/);
+    assert.match(scatter, /const area = scatterPlotArea\(cvs, tick, title, POINT_RING_REACH, TICK_LABEL_GAP\);/);
     assert.match(scatter, /texts: placeScatterTexts\(\s*cvs,\s*area,\s*tick,\s*title,/);
+    assert.deepStrictEqual(scatterTickFindings(scatter), []); // T211: the x ticks reach the axis' end and the labels keep clear of a point on an axis
     assert.match(scatter, /const frame = frameAt\(canvas, tickMetrics, titleMetrics\);/);
     assert.match(scatter, /\{texts\.xTicks\.map\(/);
     assert.match(scatter, /\{texts\.xTitle && \(/);
@@ -9964,6 +9965,38 @@ describe('The text of a figure that is scaled to its container is drawn at 12.33
     // useElementWidth takes the dependencies that mount the element (the scatter has no SVG while no point can be plotted)
     assert.match(read('utils', 'useElementWidth.ts'), /deps: DependencyList = \[\]\): number \| null/);
     assert.match(read('utils', 'useElementWidth.ts'), /\}, \[ref, \.\.\.deps\]\);/);
+  });
+
+  // T211 (board decision 84): the x ticks run to the axis' end (mwTickValues, no constant list that stops at 800 Da) and the tick labels are drawn
+  // clear of a point centred on an axis ("margin": the gap is the biggest point's grown reach and a little more; the axis still starts at 0).
+  function scatterTickFindings(scatter) {
+    const found = [];
+    if (!/const area = scatterPlotArea\(cvs, tick, title, POINT_RING_REACH, TICK_LABEL_GAP\);/.test(scatter)) found.push('the plot area is made with the tick labels\' gap');
+    if (!/mwTickValues\(maxMw\)\.map\(\(mw\) => \(\{ label: String\(mw\), at: toX\(mw\) \}\)\),\s*Y_TICKS\.map\(\(qed\) => \(\{ label: qed\.toFixed\(1\), at: toY\(qed\) \}\)\),\s*TICK_LABEL_GAP,\s*\),/.test(scatter)) found.push('the x ticks come from mwTickValues(maxMw) and the gap is passed to the texts');
+    if (/const X_TICKS\b|X_TICKS\.map/.test(scatter)) found.push('no fixed list of molecular-weight ticks that stops at 800 Da');
+    if (!/const MAX_POINT_REACH = MAX_POINT_RADIUS \* FOCUS_SCALE \+ POINT_STROKE_PX \/ 2;\s*const TICK_LABEL_GAP = axisGapFor\(MAX_POINT_REACH\);/.test(scatter)) found.push('the gap is the grown biggest point\'s reach');
+    if (!/strokeWidth=\{POINT_STROKE_PX\}/.test(scatter)) found.push('the point is drawn with the stroke the gap counts');
+    if (/minMw = -|minQed = -/.test(scatter) || !/const minMw = 0;/.test(scatter) || !/const minQed = 0;/.test(scatter)) found.push('the axes still start at 0: room for the labels is margin, not a domain that starts under 0');
+    return found;
+  }
+
+  it('fails a scatter whose ticks stop at 800 Da again, whose labels sit 7 px from the axis, or whose axis starts under 0 (T211 mutants)', () => {
+    const scatter = read(...scatterFile.split('/'));
+    const mutated = (from, to) => {
+      assert.ok(scatter.includes(from), `mutation anchor missing: ${from} (ChemicalSpaceScatter.tsx no longer has this shape)`);
+      return scatterTickFindings(scatter.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    assert.deepStrictEqual(scatterTickFindings(scatter), []);
+    only(mutated('mwTickValues(maxMw).map(', '[0, 200, 400, 600, 800].map('), 'mwTickValues(maxMw)');
+    only(mutated('const area = scatterPlotArea(cvs, tick, title, POINT_RING_REACH, TICK_LABEL_GAP);', 'const area = scatterPlotArea(cvs, tick, title, POINT_RING_REACH, 7);'), 'the tick labels\' gap');
+    only(mutated('        TICK_LABEL_GAP,\n      ),', '        7,\n      ),'), 'the gap is passed to the texts');
+    only(mutated('const TICK_LABEL_GAP = axisGapFor(MAX_POINT_REACH);', 'const TICK_LABEL_GAP = axisGapFor(0);'), 'grown biggest point');
+    only(mutated('const MAX_POINT_REACH = MAX_POINT_RADIUS * FOCUS_SCALE + POINT_STROKE_PX / 2;', 'const MAX_POINT_REACH = MAX_POINT_RADIUS;'), 'grown biggest point');
+    only(mutated('strokeWidth={POINT_STROKE_PX}', 'strokeWidth="1.5"'), 'stroke the gap counts');
+    only(mutated('const minQed = 0;', 'const minQed = -0.08;'), 'start at 0');
+    only(mutated('const minMw = 0;', 'const minMw = -30;'), 'start at 0');
+    assert.ok(scatterTickFindings(`${scatter}\nconst X_TICKS = [0, 200, 400, 600, 800];`).some((f) => f.includes('no fixed list')));
   });
 
   // ---- the labels' placement in the GCF network -----------------------------------------------------------------------------
@@ -10581,7 +10614,8 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
   function tabFindings({ viewer, badge: routeBadgeSource, ribbon, table, scorecard, page, tab, record, others }) {
     const found = [];
     // The constants and fallbacks of the old tab are gone, from every component of it.
-    const dead = ['Stereochemically resolved', 'synthesized by RAIChU ensemble', 'RAIChU + Stachelhaus-NN', "'Enzymatic Cyclic'", "'Linear'", '|| 0}'];
+    // T213 (board decision 84, the user: "Delete"): the domain table's header names no predictor pair and no ESM-2 sentence; each row's own Engine cell names its tool.
+    const dead = ['Stereochemically resolved', 'synthesized by RAIChU ensemble', 'RAIChU + Stachelhaus-NN', "'Enzymatic Cyclic'", "'Linear'", '|| 0}', '(antiSMASH & Stachelhaus-NN)', 'ESM-2 transformer specificities'];
     for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page, tab })) {
       for (const text of dead) if (source.includes(text)) found.push(`${name} still states ${text} as a constant or a fallback`);
     }
@@ -10745,6 +10779,9 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     // The old constants and fallbacks come back, anywhere on the tab.
     expectSome(mutated('viewer', '<StructureRouteNote prediction={prediction} />', '<p>Stereochemically resolved structure synthesized by RAIChU ensemble</p><StructureRouteNote prediction={prediction} />'), 'Stereochemically resolved');
     expectSome(mutated('viewer', '<CellValue cell={engine} />', '<div>RAIChU + Stachelhaus-NN</div>'), 'RAIChU + Stachelhaus-NN');
+    // T213: the domain table's header says the tools of a fixed pair again, or the line about ESM-2 comes back
+    expectSome(mutated('table', 'Catalytic Specificity & Domain Harvest\n', 'Catalytic Specificity & Domain Harvest (antiSMASH & Stachelhaus-NN)\n'), '(antiSMASH & Stachelhaus-NN)');
+    expectSome(mutated('table', '          </span>\n        </div>\n      </div>\n', '          </span>\n        </div>\n        <span className="text-xs">ESM-2 transformer specificities & 10-residue Stachelhaus codes</span>\n      </div>\n'), 'ESM-2 transformer specificities');
     expectSome(mutated('viewer', '<CellValue cell={cyclization} capitalize />', "<div>{String(raichuDetails.cyclisation_type || 'Linear')}</div>"), "'Linear'");
     expectSome(mutated('viewer', '<CellValue cell={cyclization} capitalize />', "<div>{cyclicSmiles.length ? 'Enzymatic Cyclic' : ''}</div>"), "'Enzymatic Cyclic'");
     expectSome(mutated('viewer', '<CellValue cell={monomers} />', '<div>{prediction.predicted_monomer_sequence?.length || 0} units</div>'), '|| 0}');
@@ -11020,10 +11057,14 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
       found.push('placeLocusTag returns null under TAG_MIN_ROOM, before the thresholds that `forced` relaxes, on the room of the part of the body in the canvas (the body itself when it is not cut), forced or not');
     }
     if (/Math\.max\(TAG_MIN_ROOM/.test(code)) found.push('no room is raised to TAG_MIN_ROOM: that is how T178 kept a tag no arrow had room for');
-    // `forced` decides only whether a tag with little room is kept; the two thresholds are the only places it is read.
+    // `forced` decides only whether a tag that fits is kept under 14 px: it is read in the signature and at that one threshold. A tag that
+    // has to be squeezed needs 20 px, selected, hovered or focused or not (T221, board decision 84, option B).
     const reads = (fn.match(/\bforced\b/g) ?? []).length;
-    if (reads !== 3 || !/room < TAG_MIN_SHOWN_ROOM && !forced\) return null;/.test(fn) || !/squeezed && room < TAG_MIN_SQUEEZED_ROOM && !forced\) return null;/.test(fn)) {
-      found.push('placeLocusTag reads `forced` in its signature and the two thresholds only (a forced gene never skips the least room)');
+    if (reads !== 2 || !/room < TAG_MIN_SHOWN_ROOM && !forced\) return null;/.test(fn)) {
+      found.push('placeLocusTag reads `forced` in its signature and the 14 px threshold only (a forced gene never skips the least room, nor the 20 px of a squeezed tag)');
+    }
+    if (!/const squeezed = natural > room;\s*if \(squeezed && room < TAG_MIN_SQUEEZED_ROOM\) return null;/.test(fn)) {
+      found.push('a tag that has to be squeezed is drawn only with TAG_MIN_SQUEEZED_ROOM of room, forced or not');
     }
 
     // The component: one <text> draws a tag, from the placement; the rule is not repeated in it.
@@ -11044,14 +11085,18 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     // What names a gene whose arrow has no tag.
     const arrowAt = track.indexOf('const GeneArrow');
     const arrow = track.slice(arrowAt, track.indexOf('GeneArrow.displayName', arrowAt));
-    if (!/const name = gene\.gene_name \|\| gene\.locus_tag;/.test(arrow)) found.push('the arrow\'s accessible name starts with the gene name, or the locus tag when it has none');
+    // T220 (board decision 84): a gene with a name of its own keeps it first and gains its locus tag after it; the comparison is geneIdentity's (annotationRecord.ts), not the canvas's
+    if (!/const identity = geneIdentity\(gene\);/.test(arrow)) found.push('the arrow\'s accessible name starts with the gene name and, for a named gene, its locus tag after it (geneIdentity), or the locus tag when it has no name');
     // T310, T509: a gene the input gave no product says so in the helper's words (geneProduct), never "uncharacterized protein"
-    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
+    if (!/const label = `\$\{identity\.nameWithLocusTag\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
       found.push('the arrow\'s accessible name is the name, the role with its source (T371), product, coordinates and strand');
     }
     if (!/role="button"\s+tabIndex=\{tabIndex\}\s+aria-label=\{label\}\s+aria-current=\{isSelected \? 'true' : undefined\}/.test(arrow)) found.push('the arrow is a role="button" with that aria-label and aria-current while it is the selected one');
     if (!/\{hoveredGene && \(\s*<div\s+className="absolute z-50 pointer-events-none/.test(track)) found.push('a hovered or focused gene shows its popover');
-    if (!/\{hoveredGene\.gene_name \|\| hoveredGene\.locus_tag\}/.test(track)) found.push('the popover is titled with the gene name, or the locus tag when it has none');
+    if (!/\{hoveredIdentity\?\.name\}/.test(track) || !/const hoveredIdentity = hoveredGene \? geneIdentity\(hoveredGene\) : null;/.test(track)) found.push('the popover is titled with the gene name, or the locus tag when it has none');
+    if (!/\{hoveredIdentity\?\.locusTagBeside && \(\s*<div className="font-mono text-slate-700 dark:text-slate-300">\s*<span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Locus tag: <\/span>\s*<span className="break-all">\{hoveredIdentity\.locusTagBeside\}<\/span>/.test(track)) {
+      found.push('the popover of a gene with a name has a Locus tag row (font-mono, the label and value pair of the other rows), and an unnamed gene has none');
+    }
     if (!/\(gene: GeneFeature, element: SVGGElement\) => \{\s*setHoveredGene\(gene\);/.test(track)) found.push('a focused gene shows the popover a hovered one shows (handleGeneFocus sets hoveredGene)');
     // T629: the gene table is BGC Annotate's: its first cell is the locus tag with the gene name under it, and the drawer a gene opens is headed with the locus tag
     if (!/Evidence of <span className="font-mono">\{gene\.locusTag\}<\/span>/.test(drawer)) found.push('the evidence drawer\'s heading starts with the open gene\'s locus tag');
@@ -11087,6 +11132,10 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     some(mutate('layout', 'const room = cut ? visible.x2 - visible.x1 : body.room;', 'const room = cut ? Math.max(TAG_MIN_ROOM, visible.x2 - visible.x1) : body.room;'), 'forced or not');
     only(mutate('layout', 'const region = { x1: body.centre - body.room / 2, x2: body.centre + body.room / 2 };', 'const region = { x1: body.centre - Math.max(TAG_MIN_ROOM, body.room) / 2, x2: body.centre + Math.max(TAG_MIN_ROOM, body.room) / 2 };'), 'no room is raised');
     some(mutate('layout', 'if (room < TAG_MIN_SHOWN_ROOM && !forced) return null;', 'if (room < TAG_MIN_SHOWN_ROOM) return null;'), '`forced`');
+    // T221: a selected gene's tag squeezed under 20 px comes back
+    some(mutate('layout', 'if (squeezed && room < TAG_MIN_SQUEEZED_ROOM) return null;', 'if (squeezed && room < TAG_MIN_SQUEEZED_ROOM && !forced) return null;'), 'squeezed');
+    some(mutate('layout', 'if (squeezed && room < TAG_MIN_SQUEEZED_ROOM) return null;', 'if (squeezed && room < TAG_MIN_ROOM) return null;'), 'squeezed');
+    some(mutate('layout', 'if (squeezed && room < TAG_MIN_SQUEEZED_ROOM) return null;', ''), 'squeezed');
     some(mutate('layout', 'if (room < TAG_MIN_SHOWN_ROOM && !forced) return null;', 'if (room < TAG_MIN_SHOWN_ROOM && !forced && natural > 0) return null;'), '`forced`');
     only(mutate('layout', 'export const TAG_MIN_ROOM = 8;', 'export const TAG_MIN_ROOM = 0;'), 'TAG_MIN_ROOM is 8');
     only(mutate('layout', 'export const TAG_BODY_PADDING = 4;', 'export const TAG_BODY_PADDING = 0;'), 'TAG_BODY_PADDING is 4');
@@ -11096,9 +11145,12 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     only(mutate('track', 'const shape = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);', 'const shape = geneArrowShape(xLeft, Math.max(xRight, xLeft + 12), 0, arrowHeight, gene.strand);'), 'shape of the arrow');
     only(mutate('track', "fontWeight={isSel || isHov ? '800' : '700'}", "fontWeight={isSel || isHov ? '800' : '700'} data-forced={isSel}"), 'no tag of its own');
     only(mutate('track', '  placeLocusTag,\n', '  placeLocusTag,\n  TAG_MIN_ROOM,\n'), 'does not repeat the rule');
-    only(mutate('track', 'const name = gene.gene_name || gene.locus_tag;', 'const name = gene.gene_name;'), 'accessible name starts');
+    only(mutate('track', 'const identity = geneIdentity(gene);', 'const identity = { nameWithLocusTag: gene.gene_name };'), 'accessible name starts');
+    only(mutate('track', '${identity.nameWithLocusTag}, ${roleCol.named}', '${identity.name}, ${roleCol.named}'), 'accessible name is the name');
     only(mutate('track', 'aria-label={label}\n', ''), 'role="button"');
-    only(mutate('track', '{hoveredGene.gene_name || hoveredGene.locus_tag}', '{hoveredGene.gene_name}'), 'popover is titled');
+    only(mutate('track', '{hoveredIdentity?.name}', '{hoveredGene.gene_name}'), 'popover is titled');
+    only(mutate('track', '{hoveredIdentity?.locusTagBeside && (', '{hoveredIdentity && ('), 'Locus tag row');
+    only(mutate('track', '<span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Locus tag: </span>', '<span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Tag: </span>'), 'Locus tag row');
     only(mutate('track', '      setHoveredGene(gene);\n      setFocusRingTag', '      setFocusRingTag'), 'focused gene shows the popover');
     only(mutate('drawer', 'Evidence of <span className="font-mono">{gene.locusTag}</span>', 'Evidence of <span className="font-mono">{name}</span>'), 'evidence drawer');
     only(mutate('table', '{gene.gene_name && <div className="text-caption text-slate-600 dark:text-slate-400 break-all">{gene.gene_name}</div>}', ''), 'gene table prints');
@@ -12988,9 +13040,9 @@ describe('A gene shows what the input file names it and no functional annotation
     if (/GENE_IDENTITY_NOTE|gene-identity-note|Consolidated Gene Catalog|Open a gene&apos;s evidence to see the summary reconciliation wrote/.test(code)) {
       found.push('the gene table says nothing of what it holds: it shows data (T629)');
     }
-    const popover = stripComments(track).slice(stripComments(track).indexOf('{hoveredGene.gene_name || hoveredGene.locus_tag}'));
+    const popover = stripComments(track).slice(stripComments(track).indexOf('{hoveredIdentity?.name}'));
     const rows = [...popover.slice(0, popover.indexOf('</div>\n          </div>\n        )}')).matchAll(/font-medium">([A-Za-z ]+): <\/span>/g)].map((m) => m[1]);
-    if (JSON.stringify(rows) !== JSON.stringify(['Role from', 'Product'])) found.push(`the track popover says the role's source (T371), the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
+    if (JSON.stringify(rows) !== JSON.stringify(['Locus tag', 'Role from', 'Product'])) found.push(`the track popover says the locus tag of a named gene (T220), the role's source (T371), the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
     if (!/\(g\.gene_name && g\.gene_name\.toLowerCase\(\)\.includes\(q\)\) \|\|\s*geneProductMatches\(g, q\)\s*\);/.test(stripComments(context))) found.push('the global search reads a gene\'s identity only');
     if (!/placeholder="Search BGC, gene, product, GCF\.\.\."\s*aria-label="Search BGC, gene, product, GCF"/.test(filters) || /Pfam|CAZyme/.test(filters)) {
       found.push('the explorer search names what it searches, no Pfam or CAZyme');
@@ -13325,7 +13377,8 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     const table = reads.filter((r) => r.rel === path.join('components', 'annotation', 'GeneRoleTable.tsx'));
     assert.deepStrictEqual(table.filter((r) => r.label === 'product'), [], 'the gene table reads no product: it prints the view\'s name');
     assert.ok(table.filter((r) => r.label === 'gene_name').length >= 4, 'the scan sees the gene table\'s gene name reads');
-    assert.ok(reads.filter((r) => r.rel === path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx')).length >= 2, 'and the track\'s');
+    // T220: the track names a gene through geneIdentity (annotationRecord.ts), which owns the comparison of a name with the locus tag
+    assert.deepStrictEqual(reads.filter((r) => r.rel === path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx')), [], 'the track reads no label itself: it names a gene through geneIdentity');
     assert.ok(reads.filter((r) => r.rel === path.join('utils', 'annotationRecord.ts') && r.kind === 'copied into a view').length >= 4, 'and the reader\'s copies into a view');
     assert.ok(reads.some((r) => r.rel === path.join('context', 'BgcDataContext.tsx') && r.kind === 'search'), 'and the global search');
     assert.deepStrictEqual(reads.filter((r) => r.rel === path.join('utils', 'colorScales.ts')), [], 'colorScales.ts reads no label');
@@ -13500,8 +13553,8 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.strictEqual(shownProducts(trackRel), 0, 'and so does the track');
     assert.deepStrictEqual(
       reads.filter((r) => r.rel === helperRel).map((r) => `${r.label}:${r.kind}`).sort(),
-      ['gene_name:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view'],
-      'the reader copies the input\'s label twice and the summary\'s product and gene name once each',
+      ['gene_name:copied into a view', 'gene_name:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view'],
+      'the reader copies the input\'s label twice and the summary\'s product and gene name once each, and the input\'s gene name once more for geneIdentity (T220)',
     );
     const table = read('components/annotation/GeneRoleTable.tsx');
     const drawer = read('components/annotation/AnnotationEvidenceDrawer.tsx');
@@ -13513,7 +13566,7 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.match(table, /<div data-testid="gene-product-name">\{product\.name\}<\/div>/);
     // the evidence drawer a gene opens prints the same view's name (T629: it replaces the old gene panel), and a gene with no name is still named by its locus tag (T207, T193) in the table's first cell
     assert.match(drawer, /data-testid="annotation-gene-product-name">\{productView\.name\}<\/div>/);
-    assert.match(track, /const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /);
+    assert.match(track, /const label = `\$\{identity\.nameWithLocusTag\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /);
     assert.match(track, /font-medium">Product: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\s*\{hoveredProduct\?\.name\}\s*<\/span>/);
     // the data dictionary says it in the same words, and the GenBank a CDS is rebuilt in carries no placeholder product either
     const repo = path.resolve(webDir, '..');
@@ -14401,7 +14454,7 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
     if (!/\.\.\.queryRoles\.map\(\(entry\) => \(\{ \.\.\.entry, label: `Query gene: \$\{entry\.label\}` \}\)\),/.test(synteny)) found.push('the synteny export\'s legend is the same');
     const track = files['components/visualizer/GenomicTrackCanvas.tsx'] ?? '';
     if (!/geneColour\(gene, bgc, colourMode\)/.test(track)) found.push('the track colours a gene through geneColour');
-    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, /.test(track)) found.push('an arrow\'s accessible name says its role and source');
+    if (!/const label = `\$\{identity\.nameWithLocusTag\}, \$\{roleCol\.named\}, /.test(track)) found.push('an arrow\'s accessible name says its role and source');
     if (!/<span className="text-slate-500 dark:text-slate-400 font-medium">Role from: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\{colourOf\(hoveredGene\)\.sourceWords\}<\/span>/.test(track)) {
       found.push('the track\'s popover says where the role comes from');
     }
@@ -14654,6 +14707,8 @@ describe('The completion dialog and the banner of a finished job say what it pro
     if (!/<span\s+className=\{`min-w-0 leading-relaxed \[overflow-wrap:anywhere\] \$\{/.test(component)) found.push('a line\'s text may shrink and breaks anywhere (a path or a long reason)');
     if (!/line\.tone === 'problem' \? 'text-rose-800 dark:text-rose-300 font-semibold' : ''/.test(component)) found.push('a failed or stopped line is bold rose with its dark pair (and says failed or stopped in words)');
     if (/\bopacity-|animate-pulse|text-\[|overflow-hidden|truncate|shrink-0[^`]*flex-wrap|flex-wrap[^`]*shrink-0/.test(componentCode)) found.push('no opacity, pulse, arbitrary size, clipping or shrink-0 on a wrapping row (T157, T171)');
+    // T466 (board decision 84, "one per tool"): Chemical Classification has a line for NP-Classifier and one for ClassyFire, each the card's own logSnippet
+    if (!/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'paras', 'npclassifier', 'classyfire', 'pikachu'\];/.test(helper)) found.push('the result cards include NP-Classifier and ClassyFire, one line for each tool (T466)');
     // the helper words a card that produced nothing in a word of its status, and counts nothing
     if (!/bypassed: 'did not run',/.test(helper) || !/failed: 'failed',/.test(helper) || !/stopped: 'stopped',/.test(helper)) found.push('a card that produced nothing is worded by its status');
     if (/parseInt|Number\(|\.match\(|new RegExp|\\d/.test(stripComments(helper))) found.push('the helper reads no number out of a card\'s words');
@@ -14695,6 +14750,8 @@ describe('The completion dialog and the banner of a finished job say what it pro
       ['a faded line', mutate('component', '<li key={line.cardId} className="flex items-start gap-2">', '<li key={line.cardId} className="flex items-start gap-2 opacity-60">'), 'no opacity'],
       ['a clipped line', mutate('component', '<ul className="space-y-1.5" data-testid="completion-results">', '<ul className="space-y-1.5 overflow-hidden" data-testid="completion-results">'), 'no opacity'],
       ['a failed card worded as did not run', mutate('helper', "failed: 'failed',", "failed: 'did not run',"), 'worded by its status'],
+      ['NP-Classifier left out of the result cards', mutate('helper', "'paras', 'npclassifier', 'classyfire', 'pikachu'", "'paras', 'classyfire', 'pikachu'"), 'NP-Classifier and ClassyFire'],
+      ['ClassyFire left out of the result cards', mutate('helper', "'paras', 'npclassifier', 'classyfire', 'pikachu'", "'paras', 'npclassifier', 'pikachu'"), 'NP-Classifier and ClassyFire'],
       ['the helper counting', mutate('helper', 'const recorded = (tool: Pick<ToolTelemetry, \'logSnippet\'>): string => (tool.logSnippet ?? \'\').trim();', "const recorded = (tool: Pick<ToolTelemetry, 'logSnippet'>): string => String(parseInt(tool.logSnippet ?? '', 10));"), 'reads no number'],
     ];
     for (const [name, files, words] of mutants) {
@@ -15989,14 +16046,19 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
   /** What is wrong with the cell and the drawer line. */
   function cellFindings(code) {
     const found = [];
-    must(found, code, /const cell = annotationCell\(bgc\);\s*if \(cell\.state !== 'annotated'\) \{\s*return \(\s*<span data-testid="bgc-annotate-cell" data-state=\{cell\.state\} className="inline-block max-w-\[16rem\] italic text-caption text-slate-600 dark:text-slate-400 \[overflow-wrap:anywhere\] whitespace-normal">\s*\{cell\.word\}\s*<\/span>\s*\);\s*\}/, 'a cluster with no summary is the cell\'s short words, muted in both themes, and draws no role or count');
+    // T436 item 1 (board decision 84, "Yes"): a cluster with no summary draws NOTHING, unless reconciliation failed: then the short recorded cause, in rose with its dark pair
+    must(found, code, /const cell = annotationCell\(bgc, useAnnotateStates\(\)\);\s*if \(cell\.state !== 'annotated'\) \{\s*if \(cell\.failure === null\) return null;\s*return \(\s*<span data-testid="bgc-annotate-cell" data-state="reconciliation_failed" className=\{`inline-block min-w-\[12rem\] max-w-\[16rem\] \$\{FAILURE_CLASSES\}`\}>\s*\{cell\.failure\}\s*<\/span>\s*\);\s*\}/, 'a cluster with no summary draws nothing, and the short cause of a failed reconciliation, and no role or count')
+    must(found, code, /const FAILURE_CLASSES = 'text-caption font-semibold text-rose-900 dark:text-rose-200 \[overflow-wrap:anywhere\] whitespace-normal';/, 'the failure is rose with its dark pair (text-caption, 12.33 px)');
+    must(found, code, /function useAnnotateStates\(\) \{\s*const \{ report, servedSampleId \} = useBgcData\(\);\s*return useMemo\(\(\) => bgcAnnotateStates\(report\?\.metadata, servedSampleId !== null\), \[report\?\.metadata, servedSampleId\]\);\s*\}/, 'the cell reads how BGC Annotate ended from the dataset\'s record');
+    if (/Not computed|CELL_WORDS|cell\.word\b/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the cell says "Not computed": a cluster with no summary has no sentence (T436, decision 73)')
     must(found, code, /<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">\{cell\.genesWords\}<\/p>/, 'the cell says how many genes, in the helper\'s words, in both themes');
     must(found, code, /\{cell\.roles\.map\(\(role\) => \(\s*<li key=\{role\.key\} className="inline-flex items-baseline gap-1">\s*<AnnotationRoleChip role=\{role\.key\} \/>\s*<span className="font-mono text-caption font-semibold text-slate-900 dark:text-slate-100">\{role\.count\}<\/span>/, 'each role is the role chip (words first, colour second) with its count');
     must(found, code, /<ul className="flex flex-wrap gap-x-2 gap-y-1 list-none">/, 'the roles are a wrapping list');
     must(found, code, /\{cell\.unknownWords !== null && <p className="text-caption text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\{cell\.unknownWords\}<\/p>\}/, 'the unknown share is said only when the summary holds a gene');
     must(found, code, /min-w-\[12rem\] max-w-\[18rem\] space-y-1 whitespace-normal/, 'the cell has a width of its own and wraps (the tables nowrap their other cells)');
-    must(found, code, /export const BgcAnnotateLine: React\.FC<\{ bgc: ConsolidatedBGC \}> = \(\{ bgc \}\) => \{\s*const cell = annotationCell\(bgc\);/, 'the drawer line comes from the same view');
-    must(found, code, /<span className="italic">\{cell\.word\}<\/span>/, 'the drawer line of a cluster with no summary is the short words');
+    must(found, code, /export const BgcAnnotateLine: React\.FC<\{ bgc: ConsolidatedBGC \}> = \(\{ bgc \}\) => \{\s*const cell = annotationCell\(bgc, useAnnotateStates\(\)\);/, 'the drawer line comes from the same view');
+    must(found, code, /if \(cell\.failure === null\) return null;\s*return \(\s*<span data-testid="bgc-annotate-line" data-state="reconciliation_failed" className=\{`text-right \$\{FAILURE_CLASSES\}`\}>\s*\{cell\.failure\}\s*<\/span>/, 'the drawer line of a cluster with no summary is nothing, or the short cause of a failed reconciliation');
+    must(found, code, /export const BgcAnnotateRow: React\.FC<\{ bgc: ConsolidatedBGC \}> = \(\{ bgc \}\) => \{\s*const cell = annotationCell\(bgc, useAnnotateStates\(\)\);\s*if \(cell\.state !== 'annotated' && cell\.failure === null\) return null;\s*return \(\s*<div className="flex justify-between items-start py-0\.5 gap-2" data-testid="gcf-drawer-annotate">\s*<span className="text-slate-600 dark:text-slate-400 shrink-0">\{stepTitle\(BGC_ANNOTATE\)\}:<\/span>\s*<BgcAnnotateLine bgc=\{bgc\} \/>/, 'the drawer\'s row is drawn only when the line has something to say');
     if (/\.annotation\b|tools_run|role_counts|locus_tags|\.roles\.length === 0|title=/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the cell reads the record itself or hides words in a title');
     if (/text-slate-[345]00(?! dark)|\btext-white\b|opacity-\d|animate-pulse|dangerouslySetInnerHTML|<a\s|\bsticky\b/.test(code.replace(/dark:text-slate-\d+/g, ''))) found.push('the cell uses a bare light-theme grey, white text, dimming, a link or markup');
     return found;
@@ -16046,9 +16108,9 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     if (count(discovery, /<th scope="col" className="py-2\.5 px-3">BGC Annotate<\/th>/g) !== 2) found.push('the Chemical Classification and the Bioactivity & Properties tables each have a BGC Annotate header');
     if (count(discovery, /<td className="py-2\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{b\} \/>\s*<\/td>/g) !== 2) found.push('and each shows the cell in every row');
     const network = s[NETWORK];
-    must(found, network, /import \{ BgcAnnotateLine \} from '\.\.\/annotation\/BgcAnnotateCell';/, 'the network imports the line');
+    must(found, network, /import \{ BgcAnnotateRow \} from '\.\.\/annotation\/BgcAnnotateCell';/, 'the network imports the row');
     must(found, network, /const drawerBgc = useMemo\(\s*\(\) => \(selectedNode \? \(\(report\.bgcs \|\| \[\]\)\.find\(\(b\) => b\.consolidated_id === selectedNode\.bgc_id\) \?\? null\) : null\),\s*\[report\.bgcs, selectedNode\],\s*\);/, 'the drawer finds the selected node\'s cluster in the dataset');
-    must(found, network, /<div className="flex justify-between items-start py-0\.5 gap-2" data-testid="gcf-drawer-annotate">\s*<span className="text-slate-600 dark:text-slate-400 shrink-0">\{stepTitle\(BGC_ANNOTATE\)\}:<\/span>\s*\{drawerBgc \? <BgcAnnotateLine bgc=\{drawerBgc\} \/> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record<\/span>\}/, 'the drawer has a BGC Annotate row, with a muted label in both themes and the cluster\'s line');
+    must(found, network, /\{drawerBgc && <BgcAnnotateRow bgc=\{drawerBgc\} \/>\}/, 'the drawer has a BGC Annotate row for the selected node\'s cluster, drawn by the component only when it has something to say');
     if (network.indexOf('const drawerBgc = useMemo(') > network.indexOf('if (isLoading)') && network.indexOf('if (isLoading)') > 0) found.push('every hook runs before the early returns (error #310, T83)');
     for (const [name, code] of Object.entries(s)) {
       if (/<th\b(?![^>]*scope=)/.test(code.replace(/\/\*[\s\S]*?\*\//g, '')) && name !== NETWORK) found.push(`${name} has a header without a scope`);
@@ -16086,20 +16148,25 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     };
     const mutants = [
       // the cell
-      ['a cluster with no summary draws roles', mutate(CELL, "if (cell.state !== 'annotated') {", "if (false) {")],
-      ['the not-computed words are typed', mutate(CELL, '{cell.word}\n      </span>', 'Not computed\n      </span>')],
-      ['the not-computed words lose their dark pair', mutate(CELL, 'italic text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal', 'italic text-caption text-slate-600 [overflow-wrap:anywhere] whitespace-normal')],
-      ['the not-computed words are bare slate-500', mutate(CELL, 'italic text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal', 'italic text-caption text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal')],
+      ['a cluster with no summary draws roles', mutate(CELL, "export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());\n  if (cell.state !== 'annotated') {", "export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());\n  if (false) {")],
+      // T436 item 1: no sentence for a cluster with no summary, the short cause of a failed reconciliation only
+      ['a cluster with no summary says "Not computed" again', mutate(CELL, '    if (cell.failure === null) return null;\n    return (\n      <span data-testid="bgc-annotate-cell"', '    if (cell.failure === null) return <span>Not computed</span>;\n    return (\n      <span data-testid="bgc-annotate-cell"')],
+      ['the failure is typed', mutate(CELL, '{cell.failure}\n      </span>\n    );\n  }\n  return (\n    <div data-testid="bgc-annotate-cell"', 'Reconciliation failed\n      </span>\n    );\n  }\n  return (\n    <div data-testid="bgc-annotate-cell"')],
+      ['the failure loses its dark pair', mutate(CELL, 'text-rose-900 dark:text-rose-200 [overflow-wrap:anywhere]', 'text-rose-900 [overflow-wrap:anywhere]')],
+      ['the failure is a bare light rose', mutate(CELL, 'text-rose-900 dark:text-rose-200 [overflow-wrap:anywhere]', 'text-rose-400 dark:text-rose-200 [overflow-wrap:anywhere]')],
+      ['the cell does not read how the run ended', mutate(CELL, 'return useMemo(() => bgcAnnotateStates(report?.metadata, servedSampleId !== null), [report?.metadata, servedSampleId]);', 'return ANNOTATE_STATES_NOT_RECORDED_VIEW;')],
+      ['the drawer row is drawn for a cluster with nothing to say', mutate(CELL, "if (cell.state !== 'annotated' && cell.failure === null) return null;\n  return (\n    <div", 'return (\n    <div')],
+      ['the drawer line says "Not computed"', mutate(CELL, '    if (cell.failure === null) return null;\n    return (\n      <span data-testid="bgc-annotate-line"', '    if (cell.failure === null) return <span>Not computed</span>;\n    return (\n      <span data-testid="bgc-annotate-line"')],
       ['the gene count is typed', mutate(CELL, '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">{cell.genesWords}</p>', '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">{cell.genes} genes</p>')],
       ['a role is a plain word with no chip', mutate(CELL, '<AnnotationRoleChip role={role.key} />', '<span>{role.word}</span>')],
       ['a role has no count', mutate(CELL, '<span className="font-mono text-caption font-semibold text-slate-900 dark:text-slate-100">{role.count}</span>', '')],
       ['the unknown share is always said', mutate(CELL, '{cell.unknownWords !== null && <p', '{true && <p')],
       ['the roles do not wrap', mutate(CELL, 'flex flex-wrap gap-x-2 gap-y-1 list-none', 'flex gap-x-2 gap-y-1 list-none')],
       ['the cell has no width of its own', mutate(CELL, 'min-w-[12rem] max-w-[18rem] space-y-1 whitespace-normal', 'space-y-1')],
-      ['the cell reads the record', mutate(CELL, 'const cell = annotationCell(bgc);\n  if (cell.state', 'const cell = annotationCell(bgc);\n  const ran = bgc.annotation?.tools_run;\n  if (cell.state')],
+      ['the cell reads the record', mutate(CELL, "export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());", "export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());\n  const ran = bgc.annotation?.tools_run;")],
       ['words hide in a title', mutate(CELL, '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">', '<p title={cell.unknownWords ?? ""} className="text-caption font-semibold text-slate-900 dark:text-slate-100">')],
       ['the cell dims', mutate(CELL, 'min-w-[12rem] max-w-[18rem] space-y-1', 'min-w-[12rem] max-w-[18rem] opacity-60 space-y-1')],
-      ['the drawer line is not the same view', mutate(CELL, 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc);', 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(null);')],
+      ['the drawer line is not the same view', mutate(CELL, 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());', 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(null, useAnnotateStates());')],
       // the card
       ['the card adds the clusters up itself', mutate(CARD, 'const sample = annotationSample(report.bgcs || []);', 'const sample = { state: \'totals\', totals: { roles: [], levels: [], genes: 0 }, counts: {}, methods: [] } as never;')],
       ['the card is not named', mutate(CARD, 'aria-labelledby="dashboard-annotate-heading"\n', '')],
@@ -16137,8 +16204,9 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
         const at = code.lastIndexOf('<th scope="col" className="py-2.5 px-3">BGC Annotate</th>');
         return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '<th scope="col" className="py-2.5 px-3">BGC Annotate</th>'.length) };
       })()],
-      ['the network drawer loses its row', mutate(NETWORK, '{drawerBgc ? <BgcAnnotateLine bgc={drawerBgc} /> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record</span>}', '')],
-      ['the drawer\'s label has no dark pair', mutate(NETWORK, '<span className="text-slate-600 dark:text-slate-400 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>', '<span className="text-slate-600 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>')],
+      ['the network drawer loses its row', mutate(NETWORK, '{drawerBgc && <BgcAnnotateRow bgc={drawerBgc} />}', '')],
+      ['the network drawer says there is no cluster record', mutate(NETWORK, '{drawerBgc && <BgcAnnotateRow bgc={drawerBgc} />}', '{drawerBgc ? <BgcAnnotateRow bgc={drawerBgc} /> : <span>No cluster record</span>}')],
+      ['the drawer\'s label has no dark pair', mutate(CELL, '<span className="text-slate-600 dark:text-slate-400 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>', '<span className="text-slate-600 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>')],
       ['the drawer finds the cluster by position', mutate(NETWORK, '(report.bgcs || []).find((b) => b.consolidated_id === selectedNode.bgc_id)', '(report.bgcs || [])[0]')],
     ];
     for (const [name, mutant] of mutants) assert.ok(allFindings(mutant).length > 0, `the checks must catch: ${name}`);
@@ -17809,7 +17877,7 @@ describe('A gene\'s product shows where it comes from and the name FunSuite pred
     if (!/productView=\{geneProduct\(openGene\)\}/.test(all[ROLES])) found.push('the gene role table hands the drawer the open gene\'s product view');
     // the track and the searches
     const track = all[TRACK];
-    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /.test(track)) found.push('the arrow\'s accessible name says the product and where it comes from');
+    if (!/const label = `\$\{identity\.nameWithLocusTag\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /.test(track)) found.push('the arrow\'s accessible name says the product and where it comes from');
     if (!/const hoveredProduct = hoveredGene \? geneProduct\(hoveredGene\) : null;/.test(track)) found.push('the popover asks geneProduct for the gene shown');
     if (!/\{hoveredProduct\?\.state === 'recorded' && \(\s*<span className="block text-slate-600 dark:text-slate-400">\{hoveredProduct\.sourceShort\}<\/span>\s*\)\}/.test(track)) found.push('the popover says where the product comes from');
     if (!/geneProductMatches\(g, q\)/.test(all[CONTEXT])) found.push('the global search finds a gene by the product shown and the name predicted');
@@ -20158,5 +20226,72 @@ describe('The web prints an annotator\'s recorded not-requested reason unchanged
     assert.strictEqual(one("export const a = 'The job lists it, but antismash is not among this job\\'s tools';").length, 1);
     assert.deepStrictEqual(one('// the launcher\'s --no-hitec box\nexport const a = 1; /* --no-contp */'), []);
     assert.deepStrictEqual(one("export const a = 'The reason the report records';"), []);
+  });
+});
+
+describe('The gene\'s evidence drawer names the BGC Mining detectors that put the gene in its cluster, in one line and nothing when there is none (T467, board decision 84, option B)', () => {
+  // The user's answer on 2026-11-07: a line in the drawer, read through one reader (`geneDetectorSupport` of `utils/sequenceGenes.ts`, which already reads `detector_support` for the Step 0
+  // table), the type codes as recorded with their Help glossary entry (decision 56); nothing drawn for a gene with no recorded support (decision 73); no new table column.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const real = () => ({
+    drawer: read('components/annotation/AnnotationEvidenceDrawer.tsx'),
+    table: read('components/annotation/GeneRoleTable.tsx'),
+    help: read('pages/HelpPage.tsx'),
+    tier: read('utils/evidenceTier.ts'),
+    reader: read('utils/sequenceGenes.ts'),
+  });
+  const stripped = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  function findings({ drawer, table, help, tier, reader }) {
+    const found = [];
+    const drawerCode = stripped(drawer);
+    if (!/detectorSupport: GeneDetectorSupportView \| null;/.test(drawer)) found.push('the drawer takes the detector view as a required prop (null draws nothing)');
+    if (!/\(\{ gene, name, place, productView, detectorSupport, evidence,/.test(drawer)) found.push('the drawer reads the prop');
+    if (!/\{detectorSupport && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-detectors">\s*<Term>BGC Mining detectors<\/Term>/.test(drawer)) found.push('the line is drawn only for a gene with a detector view, with its term');
+    if (!/<ul aria-label=\{`BGC Mining detectors that put \$\{gene\.locusTag\} in its cluster, by type`\} className="list-none flex flex-wrap gap-x-4 gap-y-1">/.test(drawer)) found.push('the types are a labelled list that wraps');
+    if (!/<span className="font-mono font-semibold" title=\{type\.glossary \?\? undefined\}>\s*\{type\.code\}\s*<\/span>/.test(drawer)) found.push('the code is shown as recorded, in font-mono, with the glossary entry as its tooltip');
+    if (!/\{type\.glossary && <span className="sr-only"> \(\{type\.glossary\}\)<\/span>\}/.test(drawer)) found.push('the glossary entry is also there for a screen reader');
+    if (!/\{type\.tools\.length > 0 && <span className="text-slate-700 dark:text-slate-300">: \{type\.tools\.join\(', '\)\}<\/span>\}/.test(drawer)) found.push('the tools of a type are named, in both themes');
+    if (/\.detector_support|detector_type/.test(drawerCode)) found.push('the drawer reads the record itself: geneDetectorSupport does');
+    // the table hands the view of the open gene and draws no column of it
+    if (!/detectorSupport=\{geneDetectorSupport\(openGene\)\}/.test(table) || !/import \{ geneDetectorSupport \} from '\.\.\/\.\.\/utils\/sequenceGenes';/.test(table)) found.push('the gene table hands the drawer geneDetectorSupport(openGene)');
+    if (/>\s*Detector support\s*<|>\s*BGC Mining detectors\s*</.test(table) || /\.detector_support/.test(stripped(table))) found.push('no new column in the gene table (the line is the drawer\'s)');
+    // the glossary entry is the Help page\'s: one function, used by both
+    if (!/export const detectorTypeGlossary = \(type: DetectorType\): string => `Detector type: \$\{DETECTOR_TYPE_TOOLS\[type\]\}\.`;/.test(tier)) found.push('detectorTypeGlossary words the glossary entry from DETECTOR_TYPE_TOOLS');
+    if (!/\{detectorTypeGlossary\(type\)\}/.test(help)) found.push('the Help page glossary takes the entry from detectorTypeGlossary');
+    if (!/glossary: DETECTOR_TYPE_ORDER\.includes\(code\) \? detectorTypeGlossary\(code as DetectorType\) : null,/.test(reader)) found.push('the reader gives the tooltip the Help glossary\'s entry');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['an optional prop', mutate('drawer', 'detectorSupport: GeneDetectorSupportView | null;', 'detectorSupport?: GeneDetectorSupportView | null;'), 'required prop'],
+      ['the prop not read', mutate('drawer', 'productView, detectorSupport, evidence,', 'productView, evidence,'), 'reads the prop'],
+      ['a line for every gene', mutate('drawer', '{detectorSupport && (', '{true && ('), 'only for a gene with a detector view'],
+      ['no list label', mutate('drawer', 'by type`} className="list-none', 'by type`} className="'), 'labelled list'],
+      ['a code that is not font-mono', mutate('drawer', '<span className="font-mono font-semibold" title={type.glossary ?? undefined}>', '<span className="font-semibold" title={type.glossary ?? undefined}>'), 'font-mono'],
+      ['a code without its tooltip', mutate('drawer', ' title={type.glossary ?? undefined}>', '>'), 'font-mono'],
+      ['no glossary for a screen reader', mutate('drawer', '{type.glossary && <span className="sr-only"> ({type.glossary})</span>}', ''), 'screen reader'],
+      ['tools without a dark pair', mutate('drawer', '<span className="text-slate-700 dark:text-slate-300">: {type.tools.join', '<span className="text-slate-700">: {type.tools.join'), 'both themes'],
+      ['the drawer reads the vector', mutate('drawer', 'by type`} className="list-none', 'by type`} data-n={gene.detector_support?.detectors.length} className="list-none'), 'reads the record itself'],
+      ['the table does not hand it', mutate('table', 'detectorSupport={geneDetectorSupport(openGene)}', 'detectorSupport={null}'), 'hands the drawer'],
+      ['a column of it', mutate('table', 'export const GeneRoleTable', 'const Extra = () => <th scope="col">Detector support</th>;\nexport const GeneRoleTable'), 'no new column'],
+      ['the glossary reworded in the Help page', mutate('help', '{detectorTypeGlossary(type)}', 'Detector type: {DETECTOR_TYPE_TOOLS[type]}.'), 'Help page glossary'],
+      ['the glossary entry without the tools', mutate('tier', '`Detector type: ${DETECTOR_TYPE_TOOLS[type]}.`', '`Detector type: ${type}.`'), 'detectorTypeGlossary words'],
+      ['a tooltip of its own', mutate('reader', 'glossary: DETECTOR_TYPE_ORDER.includes(code) ? detectorTypeGlossary(code as DetectorType) : null,', 'glossary: code,'), 'tooltip the Help glossary'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = findings(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
   });
 });

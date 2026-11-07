@@ -135,15 +135,12 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
         <div className="flex items-center gap-2">
           <Activity className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            Catalytic Specificity & Domain Harvest (antiSMASH & Stachelhaus-NN)
+            Catalytic Specificity & Domain Harvest
           </h4>
           <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
             {domains.length} {domains.length === 1 ? 'Domain' : 'Domains'}
           </span>
         </div>
-        <span className="text-xs text-slate-600 dark:text-slate-400">
-          ESM-2 transformer specificities & 10-residue Stachelhaus codes
-        </span>
       </div>
 
       <div className={noted ? 'overflow-x-auto [container-type:inline-size]' : 'overflow-x-auto'}>

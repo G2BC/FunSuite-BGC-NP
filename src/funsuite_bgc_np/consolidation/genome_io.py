@@ -58,6 +58,7 @@ from .models import (
     gene_product_inferences,
     gene_product_notes,
 )
+from ..genbank_writer import write_genbank
 from ..results_layout import ResultsLayout
 from .ontology import scaffold_version_stem
 
@@ -1175,7 +1176,7 @@ def export_consolidated_genbank(
             r.name = r.name[:16]
         r.features.sort(key=lambda f: (int(f.location.start), int(f.location.end)))
 
-    SeqIO.write(distinct_records, str(output_file), "genbank")
+    write_genbank(distinct_records, output_file)
     return output_file
 
 
@@ -1346,11 +1347,11 @@ def _placeholder_cluster_record(bgc: ConsolidatedBGC, reason: str) -> SeqRecord:
 
 def _write_genbank(record: SeqRecord, out_file: Path) -> None:
     try:
-        SeqIO.write([record], str(out_file), "genbank")
+        write_genbank([record], out_file)
     except ValueError:
         # Biopython rejects LOCUS names it cannot format (too long or with blanks).
         record.name = re.sub(r"[^A-Za-z0-9_.]", "_", record.name)[:16] or "BGC"
-        SeqIO.write([record], str(out_file), "genbank")
+        write_genbank([record], out_file)
 
 
 #: The directory of BGC Annotate's GenBank exports (T280) under ``bgc_annotate/exports/``: one file per consolidated BGC.

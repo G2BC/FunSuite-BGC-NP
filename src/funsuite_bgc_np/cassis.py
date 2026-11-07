@@ -223,6 +223,7 @@ from .interproscan import (
 )
 from .interproscan_native import ENGINE_NATIVE, install_execution, remove_native_scratch, run_engine
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
+from .toolchain import write_tool_record
 from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir, env_prefix, tool_subprocess_env, unset_variable_note
 
@@ -2279,6 +2280,7 @@ def run_cassis(
     limit = time_limit or TimeLimit.start("cassis", timeout_min, tool=display_name)
     if not to_run:
         manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        write_tool_record(out_dir, "cassis")  # T748: what this run's pre-flight verified, for the consolidation to record
         _progress(
             f"cassis.pl ran for no anchor: all {len(skipped)} were delimited already ({_skip_summary(skipped)}; "
             f"recorded in {manifest_file.name})"
@@ -2352,6 +2354,7 @@ def run_cassis(
             )
         )
 
+    write_tool_record(out_dir, "cassis")  # T748: what this run's pre-flight verified, for the consolidation to record
     _progress(
         f"CASSIS runs recorded in {manifest_file.name} ({len(to_run)} anchor(s)"
         + (f"; {len(skipped)} skipped: {_skip_summary(skipped)}" if skipped else "")
