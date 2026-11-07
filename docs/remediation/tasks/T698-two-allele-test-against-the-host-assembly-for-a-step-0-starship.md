@@ -1,6 +1,6 @@
 # T698 · The two-allele test against the host assembly, for a Step 0 Starship whose host was found
 
-**Status:** in progress (2026-11-06: D5 narrowed and built, see Outcome; the host-assembly part is held until the class-level BUSCO sets are installed and the count of
+**Status:** parked (2026-11-07, the user: "T698 park", board decision 83; the narrowed D5 is built and merged (PR #495); the recount on the 368-Starship batch is recorded below: 234 assessed, 134 carriers, 29 of them on a placed host with a genome package; the host-assembly part is not built and reopens only on the user's go; the whole-sequence BGC stays a BGC, the user's answer of 2026-11-07)
 marker-carrying elements is redone; 2026-11-07: the count is redone on the 368-Starship batch, see "Recount on the 368-Starship batch (2026-11-07)" in Outcome: 234 assessed, 134
 carriers, 29 of them on a placed host whose genome package was fetched; the user decides whether the host-assembly part is built or parked; the user's answer of 2026-11-07: the whole-sequence BGC stays a BGC, so every gene of a Step 0 Starship counts as a BGC gene)
 
@@ -180,3 +180,5 @@ dataset count on the same Mac trees is the 26 above.
 detector called, T589) as a BGC at all, given that it holds 129 of the 134 carriers, the user answered: "every gene of the Starship counts as a
 BGC gene". The rule stays as built: no change to `self_resistance`, its reading key or `rule_version`, and an element whose genes carry a marker
 copy stays `not_assessable: single_sequence_input`. Whether the host-assembly part is built or parked is still open.
+
+**Parked (2026-11-07).** The user parked the host-assembly part after the recount ("T698 park"). Nothing in the code changes: a Step 0 element whose BGC genes carry a marker copy stays `not_assessable: single_sequence_input`.
