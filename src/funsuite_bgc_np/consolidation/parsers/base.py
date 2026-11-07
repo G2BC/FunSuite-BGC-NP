@@ -1,4 +1,4 @@
-"""Base parser classes and raw intermediate representations for Step 1 tools."""
+"""Base parser classes and raw intermediate representations for BGC Mining tools."""
 
 from __future__ import annotations
 

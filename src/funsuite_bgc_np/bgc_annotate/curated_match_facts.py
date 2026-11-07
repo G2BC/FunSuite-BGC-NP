@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the curated facts behind a curated match (T601, board decision 68 D-C5, curated pack 2026-10-30; spec ``docs/bgc_annotate.md`` §31.9).
+"""BGC Annotate: the curated facts behind a curated match (T601, board decision 68 D-C5, curated pack 2026-10-30; spec ``docs/bgc_annotate.md`` §31.9).
 
 A reliable match to a curated entry retrieves and stores what the entry curates: every compound (no "major" one: MIBiG records no product role and a cluster may list several), the
 biosynthesis modules with their A-domain substrates and evidence, the function of each paired gene, the evidence of the locus and the references. Everything is READ from the installed

@@ -141,7 +141,7 @@ def predicted_benchmark(
     return PredictedBenchmark(
         smiles=smiles,
         structure_completeness=completeness,
-        structure_scope=structure_scope,  # type: ignore[arg-type]  # T454: the Step 2 record's, carried
+        structure_scope=structure_scope,  # type: ignore[arg-type]  # T454: the Chemical Structure record's, carried
         npclassifier_pathway=NPClassifierResult.join(np_result.pathway_results) if np_result else None,
         npclassifier_superclass=NPClassifierResult.join(np_result.superclass_results) if np_result else None,
         npclassifier_class=NPClassifierResult.join(np_result.class_results) if np_result else None,

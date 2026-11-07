@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): characterized references, DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs (T270;
+"""BGC Annotate: characterized references, DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs (T270;
 spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §6.2 P1, §8, §9 and §17, "The characterized-reference annotator").
 
 The annotator ``reference_homology`` searches every protein of the consolidated BGCs (spec §1; decision 41: the BGC

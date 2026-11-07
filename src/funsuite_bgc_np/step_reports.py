@@ -7,7 +7,7 @@ named after its step. This module is the
 one place those names live: the writers, the readers and the web server use them, and the Snakemake rules spell the
 same paths (``tests/test_report_names.py`` keeps them equal).
 
-Steps 4 and 5 read the report of the step before them and fall back to an earlier one (Chemical Classification: the
+Chemical Classification and Bioactivity & Properties read the report of the step before them and fall back to an earlier one (Chemical Classification: the
 Chemical Structure report, then BGC Mining's; Bioactivity & Properties: the Chemical Classification report, then the
 Chemical Structure report, then BGC Mining's). The fall-back is documented and useful: a BGC Mining report can still be
 classified by its MIBiG hit and by BGC-MAC. What it must not be is silent, and a sample with no report at all must not

@@ -27,14 +27,14 @@ its coverage reaches ``min_adopt_coverage`` (0.50: provisional); **a gene is nev
 **Uncurated domains** (:func:`register_uncurated`, board decision 67: per locus, never per hit). After the final models exist, each Pfam hit of a starfish family in a locus that no kept
 model overlaps on its strand is a domain feature at its coordinates, tagged ``uncurated``; so is a starfish YR call (starfish's own profiles) with no DUF3435 hit over it, written over
 its span with the family profile as its domain. A hit beside a kept model, in a locus that model overlaps, is not registered. The feature at a YR locus carries the **captain family**
-Step 1's own search gave starfish's YR protein there (T569: ``hmmsearch`` against ``YRsuperfams.p1-512.hmm`` and ``select_family_hits``), null with ``no_family_hit`` where starfish has no
+BGC Mining's own search gave starfish's YR protein there (T569: ``hmmsearch`` against ``YRsuperfams.p1-512.hmm`` and ``select_family_hits``), null with ``no_family_hit`` where starfish has no
 YR call there or no profile hit at E <= 0.001.
 
 **The feature** (spec §6; verified 2026-10-30 against the INSDC Feature Table, the INSDC ``/db_xref`` vocabulary and the Sequence Ontology): in the GenBank a ``misc_feature``
 ("region of biological interest which cannot be described by any other feature key"; the DNA table has no ``region`` key, ``regulatory`` and ``protein_bind`` need their mandatory
 qualifiers) on the hit's strand with ``/standard_name`` (the family's name), ``/db_xref="PFAM:<accession>"`` (``PFAM`` is the INSDC spelling), ``/inference="protein motif:Pfam:<versioned
 accession>"`` (``protein motif:starfish:<profile>`` for a YR call) and a ``/note`` that says what it is; **no** ``/locus_tag``, ``/pseudo``, ``/pseudogene``, CDS, mRNA or gene. In the
-GFF3 a ``protein_hmm_match`` (SO:0000349) with ``status=uncurated``. Step 1's readers take genes from ``gene`` / ``mRNA`` / ``CDS`` features and antiSMASH keeps any other feature as a
+GFF3 a ``protein_hmm_match`` (SO:0000349) with ``status=uncurated``. BGC Mining's readers take genes from ``gene`` / ``mRNA`` / ``CDS`` features and antiSMASH keeps any other feature as a
 generic one, so BGC Mining ignores it (tests: ``test_family_choice.py``).
 """
 
@@ -914,7 +914,7 @@ def register_uncurated(
     predicted = [captain for captain in captains if captain.gene_origin == "predicted"]
 
     def captain_at(locus: FamilyLocusRaw) -> StarfishCaptain | None:
-        """starfish's own YR protein at an empty locus: the predicted captain on the locus' strand with the largest overlap (Step 1's parser names the gene without the genome prefix, so the span is what ties them)."""
+        """starfish's own YR protein at an empty locus: the predicted captain on the locus' strand with the largest overlap (BGC Mining's parser names the gene without the genome prefix, so the span is what ties them)."""
         near = [c for c in predicted if c.strand == locus.strand and _overlap(locus.start, locus.end, c.start, c.end) >= 1]
         return max(near, key=lambda c: (_overlap(locus.start, locus.end, c.start, c.end), -c.start), default=None)
 

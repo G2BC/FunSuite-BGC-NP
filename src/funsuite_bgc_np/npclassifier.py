@@ -42,7 +42,7 @@ conda-forge also builds for osx-arm64 (``docs/chemical_classification.md`` §2.3
 
 What FunSuite adds is plumbing only: launching that process, the wildcard rule (a SMILES with a
 dummy atom, which RAIChU draws for an unassigned module, is a fragment and not a compound: it is
-never classified, T113, decision 19), de-duplication, and aligning the answers to Step 3's records.
+never classified, T113, decision 19), de-duplication, and aligning the answers to Chemical Classification's records.
 Nothing is downloaded at run time: :func:`bootstrap_npclassifier` (``funsuite setup`` / ``funsuite
 bootstrap-npclassifier``) clones the repository, checks out the pinned commit and downloads the
 models; :func:`check_npclassifier_health` is the pre-flight that every execution path runs first.
@@ -406,7 +406,7 @@ def check_npclassifier_health() -> dict[str, Any]:
             "Missing Python package: rdkit (a SMILES with a wildcard atom is withheld from "
             "NP-Classifier, and RDKit counts the atoms). It is installed when the environment is "
             "created from environment.yml (conda-forge rdkit) or workflow/envs/bgc_mac_map.yaml "
-            "(Step 3 rule); nothing is pip-installed at run time."
+            "(Chemical Classification rule); nothing is pip-installed at run time."
         )
 
     python = npclassifier_env_python()
@@ -874,9 +874,9 @@ def unique_smiles(values: Iterable[Any]) -> list[str]:
 def smiles_from_input(path: Path) -> list[str]:
     """Unique SMILES from a FunSuite JSON report or a text file (one SMILES per line).
 
-    JSON: ``predictions[].predicted_structure_smiles`` (Step 2 report),
-    ``bgcs[].structure_prediction.predicted_structure_smiles`` (Step 1 report with structures)
-    or ``classifications[].predicted_structure_smiles`` (Step 3 report). Text: the first
+    JSON: ``predictions[].predicted_structure_smiles`` (Chemical Structure report),
+    ``bgcs[].structure_prediction.predicted_structure_smiles`` (BGC Mining report with structures)
+    or ``classifications[].predicted_structure_smiles`` (Chemical Classification report). Text: the first
     whitespace-separated token of each non-empty, non-``#`` line.
     """
     path = Path(path)
@@ -898,7 +898,7 @@ def smiles_from_input(path: Path) -> list[str]:
             ]
         else:
             raise ValueError(
-                f"{path}: expected a Step 2 (predictions), Step 1 (bgcs) or Step 3 (classifications) report"
+                f"{path}: expected a Chemical Structure (predictions), BGC Mining (bgcs) or Chemical Classification (classifications) report"
             )
         return unique_smiles(values)
     values = []

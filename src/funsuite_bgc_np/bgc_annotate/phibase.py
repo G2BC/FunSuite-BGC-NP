@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): virulence-phenotype homology transfer, DIAMOND against PHI-base 4.19 (T679, board decision 79;
+"""BGC Annotate: virulence-phenotype homology transfer, DIAMOND against PHI-base 4.19 (T679, board decision 79;
 spec ``docs/bgc_annotate.md`` §32, the setup asset ``docs/phibase.md`` / :mod:`funsuite_bgc_np.phibase_db`).
 
 The annotator ``phibase`` searches every protein of the scope against the host-track partitions of the PHI-base database

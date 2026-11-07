@@ -625,7 +625,7 @@ class TestTheRunnerWritesTheExports:
         assert "Exports: " in out and "2 GenBank file(s) in exports/clusters/, 5 gene row(s)" in out
 
 
-# --------------------------------------------------------------------------- Steps 3 to 5: one reader, not called yet
+# --------------------------------------------------------------------------- Chemical Structure, Chemical Classification and Bioactivity & Properties: one reader, not called yet
 
 
 STEP_MODULES = {
@@ -651,7 +651,7 @@ class TestStepsThreeToFive:
                 assert "load_annotation_features" not in text and "bgc_annotate" not in text, name
 
     def test_no_step_rule_takes_its_report_but_through_the_join(self):
-        """Card T349 asked whether Steps 4 and 5 wait for BGC Annotate. The user decided on 2026-10-31 ("join after both", T602): ONE rule, ``curated_join``, takes BGC Annotate's report
+        """Card T349 asked whether Chemical Classification and Bioactivity & Properties wait for BGC Annotate. The user decided on 2026-10-31 ("join after both", T602): ONE rule, ``curated_join``, takes BGC Annotate's report
         beside Chemical Structure's, and Chemical Classification waits for the join, never for the report. Chemical Structure's rule has no edge to BGC Annotate (decision 30), and neither
         has Bioactivity & Properties (it waits for Chemical Classification)."""
         rules = REPO_ROOT / "workflow" / "rules"
@@ -660,7 +660,7 @@ class TestStepsThreeToFive:
         join = (rules / "curated_join.smk").read_text(encoding="utf-8")
         assert 'structures=L("results/{sample}/chemical_structure/chemical_structure.json")' in join
         assert 'annotation=L("results/{sample}/bgc_annotate/bgc_annotate.json")' in join
-        # the new edge is deliberate: Step 4 waits for the join, hence for both steps
+        # the new edge is deliberate: Chemical Classification waits for the join, hence for both steps
         assert 'join=L("results/{sample}/chemical_structure/structure_of_record.json")' in (rules / "chemical_classification.smk").read_text(encoding="utf-8")
 
     def test_the_reader_is_documented_with_its_columns(self):

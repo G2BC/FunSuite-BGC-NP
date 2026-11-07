@@ -224,7 +224,7 @@ def test_a_web_job_reads_the_layout_2_tree_bgc_mining_wrote(tmp_path, monkeypatc
 
     def preflight(jm, jid, rep, step_id, tools, **kwargs):
         if step_id == "chemical_structure":
-            raise RuntimeError("stopped before Step 3")
+            raise RuntimeError("stopped before Chemical Structure")
 
     monkeypatch.setattr(pipeline_runner, "discover_bgcs", fake_discover)
     monkeypatch.setattr(pipeline_runner, "_preflight", preflight)
@@ -232,7 +232,7 @@ def test_a_web_job_reads_the_layout_2_tree_bgc_mining_wrote(tmp_path, monkeypatc
     jm.create_job("j-l2", "S1", str(tmp_path), str(out_root))
     pipeline_runner.run_pipeline_worker("j-l2", "S1", tmp_path, out_root, skip_corefinder=False, skip_bigscape=True, skip_mibig_blast=True, paras=False, job_manager=jm)
     job = jm.get_job("j-l2")
-    assert job.status == "failed" and "stopped before Step 3" in job.error_message, job.error_message
+    assert job.status == "failed" and "stopped before Chemical Structure" in job.error_message, job.error_message
     assert job.tools["corefinder"].output_artifact == str(own / "S1_corefinder_summary.tsv")
     assert not (out_root / "S1" / "consolidated").exists() and not (out_root / "S1" / "logs").exists(), "no layout-1 folder beside layout 2"
     assert any((out_root / "S1" / FOLDERS["logs"]).glob("run-*")), "the run logs of a fresh job are in i_logs/"

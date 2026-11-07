@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): localization and topology (T275; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §14,
+"""BGC Annotate: localization and topology (T275; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §14,
 "The localization annotator").
 
 The annotator ``localization`` says where a protein of the consolidated BGCs goes, never what it does: its rows are hints,

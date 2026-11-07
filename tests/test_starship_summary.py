@@ -120,8 +120,8 @@ CAPTAINS = [
 def test_every_starfish_captain_is_listed_from_step_0_or_else_from_bgc_mining_and_none_is_the_captain():
     own = {**REPORT, "starfish": {"captains": 2}, "starfish_captains": CAPTAINS}
     assert captains_of(own, [{"gene_id": "other"}]) == (CAPTAINS, "step0")  # Step 0 ran starfish: its calls are the calls
-    assert captains_of({**REPORT, "starfish": {"captains": 0}, "starfish_captains": []}, [{"gene_id": "other"}]) == ([], "step0")  # ran, called none: Step 1's are not mixed in
-    mined = captains_of(REPORT, [{"gene_id": "S_g00010"}])  # a Step 0 report written before starfish ran there: BGC Mining's (Step 1's)
+    assert captains_of({**REPORT, "starfish": {"captains": 0}, "starfish_captains": []}, [{"gene_id": "other"}]) == ([], "step0")  # ran, called none: BGC Mining's are not mixed in
+    mined = captains_of(REPORT, [{"gene_id": "S_g00010"}])  # a Step 0 report written before starfish ran there: BGC Mining's
     assert mined == ([{"gene_id": "S_g00010"}], "bgc_mining") and captains_of(REPORT, []) == ([], None)
 
 

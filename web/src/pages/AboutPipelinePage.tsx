@@ -172,6 +172,19 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       doi: null,
     },
 
+    // BGC ANNOTATE TOOLS: the transporter vote (T747, T540: the user's answers of 2026-10-29; docs/bgc_annotate.md section 30)
+    {
+      name: 'ConTP 1.0.0 (annotator contp)',
+      step: BGC_ANNOTATE,
+      category: 'Transporter Prediction',
+      methodology: 'ESM-2 650M embedding of each BGC protein and ConTP\'s own released model: the nearest of 1,064 TC prototypes and the substrates of its class, run locally on the Apple GPU, CUDA or the CPU',
+      role: 'A vote, beside a TCDB call and a Pfam transporter family, for the role transport of a gene that already has a transport class or reference. It has no "not a transporter" output, so a protein is called only within a set distance of its prototype; it sets no role and no evidence level alone.',
+      status: 'wrapped',
+      statusNote: 'Upstream ConTP v1.0.0 (its own model code and released checkpoints) in its own environment; downloaded by funsuite setup after a printed notice, never shipped. Under the ConTP Research and Non-Commercial License: research, teaching and internal evaluation are permitted, commercial use is not without the authors\' authorisation. On by default; the launcher\'s box "Vote for transporters with ConTP" leaves it out.',
+      citation: 'Feng et al. (2026) Commun. Biol.',
+      doi: '10.1038/s42003-026-11044-8',
+    },
+
     // BGC ANNOTATE TOOLS: the virulence axis (T687, board decision 79; docs/bgc_annotate.md section 32)
     {
       name: 'PHI-base 4.19 (annotator phibase)',
@@ -513,7 +526,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
                 Annotates every gene of each consolidated BGC (no flank genes): a role such as scaffold biosynthesis, tailoring, transport or regulation, an evidence level from E1 to E5 and the integrity of its catalytic sites, from the evidence of the mining tools and of annotation tools of its own. It starts after {stepTitle(BGC_MINING)} and runs beside {stepTitle(CHEMICAL_STRUCTURE)}.
               </p>
               <p>
-                <strong className="text-slate-900 dark:text-slate-100">Annotators so far:</strong> every job runs <code className="font-mono">funsuite bgc-annotate</code> beside {stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH harvest, InterProScan 6 with every member installed (GO terms and pathways) and SMIPS on the proteins of the consolidated BGCs only (no genome-wide run), the consolidation context, characterized references (DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs), orthology, KEGG, COG, GO and EC (eggNOG-mapper v3 with eggNOG 7), KEGG orthologs at each KO's own score threshold (KofamScan with the KOfam profiles), CAZyme families and subfamilies (run_dbcan, a family when two of its three methods agree), peptidase families (DIAMOND against MEROPS), transporter classes and substrates (DIAMOND against TCDB), localization, transcription factors, the integrity of catalytic sites (cited residue rules on HMM alignments) and cytochrome P450 groups (PANTHER families, project groups by MMseqs2, CYP51/CYP61 housekeeping classes, P450-reductase fusions) and EC numbers predicted from the sequence (HIT-EC 2.0.0, run locally, a vote that sets no role and no level), virulence phenotypes of PHI-base 4.19 and curated virulence families (a statement beside the role, for the host context you declare) write evidence tables; then reconciliation turns that evidence into one role, one evidence level (E1 to E5) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate.json. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
+                <strong className="text-slate-900 dark:text-slate-100">Annotators so far:</strong> every job runs <code className="font-mono">funsuite bgc-annotate</code> beside {stepTitle(CHEMICAL_STRUCTURE)}: the antiSMASH harvest, InterProScan 6 with every member installed (GO terms and pathways) and SMIPS on the proteins of the consolidated BGCs only (no genome-wide run), the consolidation context, characterized references (DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs), orthology, KEGG, COG, GO and EC (eggNOG-mapper v3 with eggNOG 7), KEGG orthologs at each KO's own score threshold (KofamScan with the KOfam profiles), CAZyme families and subfamilies (run_dbcan, a family when two of its three methods agree), peptidase families (DIAMOND against MEROPS), transporter classes and substrates (DIAMOND against TCDB, and the nearest TC prototype of ConTP 1.0.0, run locally: a vote for the role transport that sets no level), localization, transcription factors, the integrity of catalytic sites (cited residue rules on HMM alignments) and cytochrome P450 groups (PANTHER families, project groups by MMseqs2, CYP51/CYP61 housekeeping classes, P450-reductase fusions) and EC numbers predicted from the sequence (HIT-EC 2.0.0, run locally, a vote that sets no role and no level), virulence phenotypes of PHI-base 4.19 and curated virulence families (a statement beside the role, for the host context you declare) write evidence tables; then reconciliation turns that evidence into one role, one evidence level (E1 to E5) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate.json. Its specification is <code className="font-mono [overflow-wrap:anywhere]">docs/bgc_annotate.md</code>.
               </p>
             </div>
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono text-slate-700 dark:text-slate-300 font-semibold">

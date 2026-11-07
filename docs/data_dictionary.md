@@ -42,7 +42,7 @@ Several string fields of the reports hold a file-system path, written as the too
 
 **A link inside the tree, written relative (T245).** `hint_smiles[].svg` of a Chemical Structure record (§7.T) names PIKAChU's drawing of antiSMASH's core structure as a POSIX path relative to the sample's results tree (the parent of the report's directory: `chemical_structure/hints/<bgc>_hint_<n>.svg`), so it survives a move; the server reads it only when it stays inside that tree.
 
-**Provenance: where the tool that produced the record ran.** Absolute by design and left as they were: Step 0's `input.path` (`gene_prediction/gene_prediction.json`, §14.B: the sequence file as the guard saw it), the `command` lists of the f-BGM, FunBGCeX, CASSIS and SMIPS manifests, the `*_script` and `interproscan_install` entries of `tool_version`, starfish's `toolkit.bin` and `tool_version.executables.*`, `search.database_dir`, CoreFinder's `run.model_dir` and the Stachelhaus-NN table path. Two of them are also compared by a reuse check: CoreFinder's `run.model_dir` (a summary whose record differs is not reused and CoreFinder runs again) and, inside BiG-SCAPE's cache key, the `Pfam-A.hmm` path (a different path is a cache miss and BiG-SCAPE runs again). Both fail safe.
+**Provenance: where the tool that produced the record ran.** Absolute by design and left as they were: the `prefix` of each environment and the `root` of each database in a step report's `metadata.toolchain` (T745, §16.P), Step 0's `input.path` (`gene_prediction/gene_prediction.json`, §14.B: the sequence file as the guard saw it), the `command` lists of the f-BGM, FunBGCeX, CASSIS and SMIPS manifests, the `*_script` and `interproscan_install` entries of `tool_version`, starfish's `toolkit.bin` and `tool_version.executables.*`, `search.database_dir`, CoreFinder's `run.model_dir` and the Stachelhaus-NN table path. Two of them are also compared by a reuse check: CoreFinder's `run.model_dir` (a summary whose record differs is not reused and CoreFinder runs again) and, inside BiG-SCAPE's cache key, the `Pfam-A.hmm` path (a different path is a cache miss and BiG-SCAPE runs again). Both fail safe.
 
 ---
 
@@ -1434,6 +1434,22 @@ The A-domain substrates MIBiG 5.0rc1 (a pre-release) records, counted by the tax
 
 `fungal_a_domain_substrates.record.json` (sorted keys): `format`, `builder_version` (`1`), `method` (`funsuite-heuristic:substrate-selection`), `table`, `table_sha256` (pinned: the runtime refuses another table), `columns`, `source` (`database` `MIBiG`, `release` `5.0rc1 (pre-release)`, the pinned archive's `archive` and `archive_sha256`, the `installed_table` `mibig_entries.jsonl` and its `installed_table_sha256`, `curated_bgc_builder_version`, `curated_bgc_schema_version`, `licence`), `rule` (in words) and `counts`: `active_entries_with_substrates` and `domains` and `substrate_names` (each `{fungal, other}`: 91 and 453 entries, 285 and 2,724 domains, 96 and 235 names), `left_out` (the retired and pending entries that name substrates, by status: `entries_fungal`, `entries_other`, `domains`: they decide nothing, decision 68 D-C3), `unresolved_taxon_entries` and `unnamed_substrates`.
 
+### O6. The committed antiSMASH substrate names (`antismash_substrate_names.tsv`)
+
+antiSMASH's own names for the substrates its NRPSPredictor can call, behind the key `implausible_for_taxon` compares substrates by (T733, split from T469 part 2). Two files beside the MIBiG table (§7.O5), committed with the package (antiSMASH's data, AGPL-3.0-or-later, the licence of this package: `docs/third_party_licenses.md`), written by the maintainer script `build_antismash_substrate_names.py` from the installed `antismash/modules/nrps_pks/name_mappings.py`, which it reads with `ast` and never imports (the root environment cannot import antiSMASH); `--check` compares them with today's installation and writes nothing. Nothing at run time runs the script, reads antiSMASH or downloads anything.
+
+`antismash_substrate_names.tsv`, tab-separated, one header and one row per `SubstrateName(long, short, norine)` of `KNOWN_SUBSTRATES` (282 in antiSMASH 8.0.4), in antiSMASH's order, unchanged. Format `funsuite-antismash-substrate-names/1`.
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `long` | `string` | The full name (`4-chlorobenzoic acid`), the spelling MIBiG writes. |
+| `short` | `string` | antiSMASH's short code (`4clBza`), unique case-insensitively; it is what a call of antiSMASH's NRPSPredictor carries. |
+| `norine` | `string` | The NORINE abbreviation, `X` where antiSMASH has none. |
+
+`antismash_substrate_names.record.json` (sorted keys): `format`, `builder_version` (`1`), `method` (`funsuite-heuristic:substrate-selection`), `table`, `table_sha256` (pinned: the runtime refuses another table), `columns`, `source` (`tool` `antiSMASH`, `version` `8.0.4`, `file`, `file_sha256`, `read_with`, `licence`), `rule` (in words) and `counts`: `substrates`, `short_codes`, `norine_aliases` (the NORINE abbreviations that name one substrate and no other alias: 43), `norine_ambiguous` (the abbreviations several substrates share, with their long names, left out: 10) and `norine_shadowed` (an abbreviation that is also a short code or a long name of another substrate, left out). The runtime checks the record's counts against the table.
+
+**How it is applied.** `substrate_selection.substrate_key` resolves a spelling through `ABBREVIATIONS`, then RAIChU's name, then, new in T733, the long name antiSMASH gives it (`antismash_aliases()`: each case-folded short code and each unambiguous NORINE abbreviation; the key of the long name is RAIChU's name for it where RAIChU has one), then its own case-folded spelling; so `4clBza` and `4-chlorobenzoic acid` are one key, and a spelling the older steps already resolved keeps the key it had. Two long names with one short code, and a short code that is another substrate's long name, are refused when the table is read. `metadata.substrate_selection.taxon_reference.name_aliases` records the table, its sha256, antiSMASH's version and the counts. The MIBiG table (§7.O5) does not change: aliases are applied when a reference is read.
+
 ### P. Sub-Entity: `RouteReason` (`route_reasons` of a core or a record)
 
 One reason behind a route (T228). `TierAStructurePrediction.route_reasons` lists the reasons of the locus and of every core, each once; `CoreEvidence.route_reasons` those of one core. A reason that explains a failure and one that only records a fact look the same: the route says which was decisive. The reasons are FunSuite's reading (`route_method`), written in the repository's words, not an upstream tool's.
@@ -2369,7 +2385,7 @@ One annotator's run on the sample (spec §3.4); an annotator that runs several t
 | :--- | :--- | :--- | :--- |
 | `annotator` | `string` | Yes | An annotator of the vocabulary (§8.J), `annotation_reconcile` included: reconciliation records one run in every report (T279, `tool` `funsuite`, its three resource files as `databases`; `keys_searched` the proteins it summarised, `keys_with_rows` those whose summary rests on at least one row; `failed` with the reason when it failed, and the report then has no summary). |
 | `tool` | `string` | Yes | The tool, `funsuite` for a FunSuite rule. |
-| `tool_version` | `string \| null` | No | Captured from the running tool's own version output; required when `status` is `done`. |
+| `tool_version` | `string \| null` | No | Captured from the running tool's own version output; required when `status` is `done`. For a tool whose release is a pre-release by upstream's own word the run record says so beside the version (T457, audit C18: eggNOG-mapper records `3.0.0-beta6 (pre-release)`, as MIBiG is `5.0rc1 (pre-release)`); the evidence rows of that annotator keep the bare version in their `tool_version` and `method` (a row's `method` must name its own `tool_version`, and the evidence id hashes it), and the annotator's summary gives both, `version` and `version_label`. |
 | `version_source` | `string \| null` | No | `live`, or `pinned` when the tool exposes no version and the one pinned at setup is recorded; given with `tool_version`. |
 | `databases` | `list[AnnotationDatabase]` | Yes | The databases searched (§8.G). |
 | `command` | `list[string]` | Yes | The command line; `[]` for an annotator that runs no tool. |
@@ -2673,7 +2689,7 @@ The annotator's summary (`metadata.annotator_summaries.reference_homology.funbgc
 | `ref_taxid`, `ref_taxid_source`, `ref_taxon_name`, `ref_species` | `integer \| null`, `string`, `string \| null`, `string \| null` | The reference's NCBI taxid as the pinned taxonomy resolves it (a merged taxid followed) and how: `reference_record` (the source's own taxid: Swiss-Prot's `OX NCBI_TaxID`, MIBiG's `taxonomy.ncbiTaxId`), `name_scientific` / `name_synonym` (MITE and FunBGCs record an organism name only: the taxdump's scientific name or a synonym), `name_binomial` / `name_genus` (a strain label cut off, never a strain), `synonym_table` (the reviewed `resources/refhits/taxon_synonyms.tsv`: a reason and a source for every row, `curation_status: proposed`), `unresolved` (`null` taxid: the relation is `not_assessed`, never a guess); its scientific name and species name. |
 | `taxon_relation_method`, `taxonomy_snapshot` | `string` | `funsuite-heuristic:taxon-relation` and the snapshot date of the pinned NCBI taxdump (the archive's name and sha256 are in the tool run's reading parameters and the annotator's summary). |
 
-**The genome's own taxon** is the consolidated report's `tax_id` (the sample sheet, the GenBank `/db_xref="taxon:..."` or `--tax-id`), else its `organism` (with its `strain` when NCBI names the strain), resolved against the same taxonomy; a genome that records neither gives every row `not_assessed`, said in the summary. The summary (`metadata.annotator_summaries.reference_homology.taxon_relation`) holds the genome's taxon and how it was resolved, the taxonomy and the synonym table (sha256) and the rules, `gene_rows_by_relation`, `genes_with_non_independent_hit`, and the E1 candidates: `e1_candidate_genes`, `e1_candidate_genes_with_independent_donor`, `e1_candidate_genes_only_non_independent_donors`, `e1_candidate_genes_relation_not_assessed`. Reconciliation's `metadata.reconciliation.donor_independence` holds the genes' levels with every hit and without the same-strain and same-species ones (`by_level`, `by_level_independent`, `e1`, the genes whose level is lower without them).
+**The genome's own taxon** is the consolidated report's `tax_id` (the sample sheet, the GenBank `/db_xref="taxon:..."` or `--tax-id`), else its `organism` (with its `strain` when NCBI names the strain), resolved against the same taxonomy; a genome that records neither gives every row `not_assessed`, said in the summary. The summary (`metadata.annotator_summaries.reference_homology.taxon_relation`) holds the genome's taxon and how it was resolved, the taxonomy and the synonym table (sha256) and the rules, `gene_rows_by_relation`, `genes_with_non_independent_hit`, and the E1 candidates: `e1_candidate_genes`, `e1_candidate_genes_with_independent_donor`, `e1_candidate_genes_only_non_independent_donors`, `e1_candidate_genes_relation_not_assessed`. Reconciliation's `metadata.reconciliation.donor_independence` holds the genes' levels with every hit and without the same-strain and same-species ones (`by_level`, `by_level_independent`, `e1`, the genes whose level is lower without them). `e1` has the four E1 counts of the whole run (`all_genes`, `assessed_genes`, `not_assessed_genes`, `without_same_strain_or_species_donors`) and, since T731 item 2, the same four for the genes of the BGCs (`e1.in_bgcs`) and for the genes no BGC lists (`e1.outside_bgcs`, a Step 0 input's genes outside every cluster; all zeros for a genome input); a report written before has neither key and is read as the whole run.
 
 ### J3b. The taxon relation where J3 does not reach: a KnownClusterBlast row's entry and the standalone `refhits` table (T535, board decisions 56 and 57)
 
@@ -4619,6 +4635,44 @@ The code that wrote one step's report, as the merge copies it into the dataset (
 | `funsuite_dirty` | `boolean \| null` | No | `true` when tracked files differed from that commit; `null` = not known. |
 | `funsuite_dirty_files` | `integer \| null` | No | How many; `null` where `funsuite_dirty` is. |
 
+**The environments and databases of each step (T745).** The same call that stamps a step's code (`provenance.stamp_step(metadata, <step id>)`) adds `toolchain` to the `metadata` of the step's report: what the step's **pre-flight** verified, captured where it ran and never again (`toolchain.py`; `setup_tools.ensure_tool_ready` and `ensure_tools_ready_with` call `toolchain.note_verified` for a tool that is ready; nothing is probed at export and no tool is run). For each verified tool of the step (the tools `required_tools_for_step` names under any option, so a web job that verifies all five steps up front in one process gives each step its own) that has an environment, a database or a probed version to record: the helper environments it runs in (`SetupStep.env` and `helpers` that have a `FUNSUITE_<TOOL>_ENV` variable) with the prefix the variable named and the spec fingerprint `funsuite setup` recorded in `<prefix>/share/funsuite/env-spec.sha256`, the databases it reads (`toolchain.DATABASE_SOURCES`: asset root, manifest file, the manifest's sha256 and the release / version values it states) and the versions its health check probed. A step run as its own process (the Chemical Structure and BGC Annotate subprocesses of a web job, every Snakemake rule) records what that process verified; BGC Mining's report under Snakemake therefore lists the tools its consolidating process verified (the MIBiG search, BiG-SCAPE, CoreFinder), not those the per-tool rules verified in theirs. A step with nothing to record has no `toolchain` key, and a report written before T745 has none: "not recorded", never inferred, and it loads unchanged. The paths are provenance (absolute by design, §0b). The server's merge copies the record into the dataset (`metadata.step_toolchain`, by step id) as `StepToolchain` records (below), and the manifest's `run` block lists each environment and database once (§16.R).
+
+### 16.P.2 Sub-Entity: `StepToolchain` (`metadata.toolchain` of a step report, `metadata.step_toolchain[<step id>]` of the dataset)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `string` | No | `funsuite-heuristic:preflight-toolchain`. |
+| `tools` | `ToolchainTool[]` | Yes | The tools the step's pre-flight verified in this process, by tool name. |
+
+### 16.P.3 Sub-Entity: `ToolchainTool`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The tool name the pre-flight uses (`refhits`, `tcdb`, `raichu`, `mibig_blast` ...). |
+| `environments` | `ToolchainEnvironment[]` | No | The helper environments the tool runs in; `[]`: it has no named environment. |
+| `databases` | `ToolchainDatabase[]` | No | The databases (or model sets) it reads that have a manifest; `[]`: none recorded. |
+| `versions` | `object \| null` | No | The binary versions its health check probed (`{"diamond": "2.2.8"}`); `null`: it probed none. |
+| `problems` | `string[]` | No | A read of the record that failed (the pre-flight is never failed by it). |
+
+### 16.P.4 Sub-Entity: `ToolchainEnvironment`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `variable` | `string` | Yes | The `FUNSUITE_<TOOL>_ENV` variable that names the environment. |
+| `prefix` | `string \| null` | No | The prefix the variable named when the pre-flight ran; `null`: the variable was not set (the tool ran in the running environment). |
+| `spec_sha256` | `string \| null` | No | The spec fingerprint `funsuite setup` recorded in the environment; `null` for an environment created before setup recorded one, or when `prefix` is `null`. |
+| `spec_file` | `string \| null` | No | The `workflow/envs/` spec the fingerprint was made from, as recorded beside it. |
+
+### 16.P.5 Sub-Entity: `ToolchainDatabase`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | What the database is (`TCDB`, `characterized-reference databases` ...). |
+| `root` | `string` | Yes | The asset root the pre-flight resolved (`FUNSUITE_<TOOL>_DIR` or the default). |
+| `manifest` | `string` | Yes | The manifest file `funsuite setup` wrote there. |
+| `manifest_sha256` | `string \| null` | No | The sha256 of that file; `null` when it could not be read. |
+| `versions` | `object` | No | The release / version values the manifest states, verbatim (`{"snapshot_date": "2026-11-04"}`); `{}` when it states none of the keys looked for. |
+
 ## 16.R The run block of the manifest (T448)
 
 `results_manifest.json` is the tree's one manifest (`results_layout.build_manifest`, written by `refresh_manifest` at the end of BGC Mining and of `funsuite export`, and by `funsuite results manifest|migrate`). Since T448 it also holds `run` (`run_record.run_block`), copied from the dataset the run produced and read from nowhere else: the merged report when the tree has one (the export passes the one it holds), else BGC Mining's. Nothing is run or probed to fill it, and a key the dataset lacks is `null`, never a value made up. A manifest written before T448 has no `run`; `verify_manifest` ignores it.
@@ -4631,8 +4685,10 @@ The code that wrote one step's report, as the merge copies it into the dataset (
 | `annotators` | list or `null` | BGC Annotate's tool runs as the merged dataset records them (`metadata.bgc_annotate.tool_runs`): `annotator`, `tool`, `tool_version`, `status`; `null` when no BGC Annotate report was merged |
 | `steps` | object or `null` | for each step that recorded a status level or the code that wrote its report, by step id: `level` and, since T651, `funsuite_commit`, `funsuite_dirty`, `funsuite_dirty_files` (`null` for a key the step did not record): `{"bgc_mining": {"level": "complete", "funsuite_commit": "<sha>", "funsuite_dirty": false, "funsuite_dirty_files": 0}}` |
 | `commits`, `mixed_commits`, `dirty_steps` | list, boolean, list, or `null` | T651, `provenance.commits_summary` of the steps' code (§16.P): the distinct commits, whether more than one wrote this tree, the steps written with uncommitted changes; `null` when no step recorded its code |
+| `environments` | list or `null` | T745 (§16.P): each helper environment the steps' pre-flights verified, once: `variable`, `prefix`, `spec_sha256`, `spec_file`, the `tools` that ran in it and the `steps` that recorded it (in pipeline order); `null` when no step recorded a toolchain (a tree written before T745) |
+| `databases` | list or `null` | T745 (§16.P): each database the steps' pre-flights verified, once: `name`, `root`, `manifest`, `manifest_sha256`, `versions` (the release the manifest states), the `tools` that read it and the `steps` that recorded it; `null` as above |
 
-Not in the block, because no step records it today (card T745): the environment each tool ran in (prefix and `env-spec.sha256`), the databases it read, and the versions of the tools that state none in a `method`.
+Copied from the step reports' `toolchain` (merged: `metadata.step_toolchain`), never probed at export. Not in the block: the versions of the tools that state none in a `method` (the probed binary versions are in each step's own `toolchain`).
 
 ## 17. Virulence calibration records (T688)
 

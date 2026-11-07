@@ -466,7 +466,7 @@ def _sample_with_old_diagrams(tmp_path: Path, tier: str, route: str | None = Non
 
 
 def test_a_bypassed_record_embeds_no_diagram_left_by_an_earlier_run(tmp_path: Path) -> None:
-    """Step 2 reruns in the same results directory keep the old `<id>_raichu_*.svg`; the record says no structure."""
+    """Chemical Structure reruns in the same results directory keep the old `<id>_raichu_*.svg`; the record says no structure."""
     sample, data = _sample_with_old_diagrams(tmp_path, "Bypassed")
     enrichment = pipeline_runner.merge_step_reports(data, sample)
     record = enrichment.data["bgcs"][0]["structure_prediction"]
@@ -501,7 +501,7 @@ def test_a_record_of_an_older_report_still_embeds_its_diagrams(tmp_path: Path) -
 
 
 def test_nrps_helpers_of_the_kit_make_the_routes_they_say() -> None:
-    """The builders the Step 2 tests share: a two-module NRPS line is A_ASSEMBLE once its A domains are called, an NRPS-like core
+    """The builders the Chemical Structure tests share: a two-module NRPS line is A_ASSEMBLE once its A domains are called, an NRPS-like core
     is A_PARTIAL (a guard against a builder drifting from the router)."""
     called = [
         ADomainFeature(domain_id=f"{t}_A1", locus_tag=t, domain_type="A", tool="x", predicted_substrate="Leu")

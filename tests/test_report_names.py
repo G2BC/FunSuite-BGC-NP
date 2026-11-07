@@ -137,7 +137,7 @@ class TestTheResultsTreeIsNamedByFunction:
             CHEMICAL_STRUCTURE_REPORT.as_posix(),
             pipeline_runner.CHEMICAL_STRUCTURE_STACHELHAUS_TSV.as_posix(),
             pipeline_runner.CHEMICAL_STRUCTURE_ROUTES_TSV.as_posix(),
-            step_reports.STRUCTURE_OF_RECORD_REPORT.as_posix(),  # T602: the join of Steps 2 and 3
+            step_reports.STRUCTURE_OF_RECORD_REPORT.as_posix(),  # T602: the join of BGC Annotate and Chemical Structure
             step_reports.CURATED_VS_PREDICTED_TABLE.as_posix(),
             CHEMICAL_CLASSIFICATION_REPORT.as_posix(),
             pipeline_runner.CHEMICAL_CLASSIFICATION_TSV.as_posix(),

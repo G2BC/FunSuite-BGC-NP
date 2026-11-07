@@ -9,7 +9,7 @@ re-trained at run time: the four models and their metadata file are installed an
 ``funsuite setup --tools paras``. The output JSON lists, per A domain, the coordinates, the signatures and the
 ranked substrates with upstream's own numbers (``src/funsuite_bgc_np/paras.py`` for the contract).
 
-This adapter is the standalone tool (any sample, GenBank file or protein FASTA); the Step 2 rule does not call
+This adapter is the standalone tool (any sample, GenBank file or protein FASTA); the Chemical Structure rule does not call
 it yet (T243).
 """
 

@@ -3760,7 +3760,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       references could not all be assessed), from `metadata.reconciliation.donor_independence`; "E1 ... without same-strain or same-species donors: not assessed" when the run could assess no
       gene (the reason the report records is the tooltip) and "...: not recorded" for a report written before T437. The page's table lists a cluster's levels without those donors under its own
       (from `level_counts_independent`; nothing for a cluster whose summary records none). The definition of the second number is the line's tooltip, never a sentence of the page (board decision 73).
-      The line counts every annotated gene of the run (a Step 0 input's genes outside the clusters included).
+      **Whose genes (T731 item 2).** `e1` holds the four counts of the whole run (`all_genes`, `assessed_genes`, `not_assessed_genes`, `without_same_strain_or_species_donors`, as before) and, apart, the same four for the genes of the BGCs (`e1.in_bgcs`) and for the genes no BGC lists (`e1.outside_bgcs`: a Step 0 input annotates every protein it kept, T614; all zeros for a genome input, whose every gene is in a BGC), made by `reconcile._e1_counts` from `GeneAnnotation.bgc_ids`. The line reads `in_bgcs`, because it sits beside the lists of the clusters' genes ("Genes per evidence level"), and, only where the run has an E1 gene outside every cluster, adds "· outside the clusters: E1 30 · 10 without same-strain or same-species donors" from `outside_bgcs` (never computed in the browser); its tooltip says the numbers are the clusters'. A report written before the split has neither key: the line then counts every annotated gene of the run, as it did, and its tooltip says so.
     - **`funsuite refhits` gives its hits the relation** (item 5; `--tax-id`, the help of the command): a sample's table, and a FASTA's with `--tax-id <taxid>`, end with the columns
       `taxon_relation`, `taxon_relation_name`, `taxon_relation_basis`, `non_independent`, `ref_taxid`, `ref_taxid_source` and `ref_taxon_name` (the `ref_hit` qualifiers of data dictionary §8.J3), and
       `refhits.json` holds `taxon_relation` (the genome's taxon and how it was resolved, the taxonomy, the synonym table and the rules, the hits by relation and the non-independent ones). The
@@ -3880,7 +3880,11 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
    `eggnogmapper/version.py` says `__VERSION__ = '3.0.0-beta6'`, `__DB_VERSION__ = '7.0.0'`: it reads only the eggNOG 7
    data of data release `emapper-3.0` (every 3.0.x reuses them) on `https://data.cgmlab.org/eggnog-mapper/emapper-3.0/data/`.
    Neither PyPI (2.1.13) nor bioconda (2.1.15) carries v3. Upstream's README still says v3 "has not been officially
-   released"; the user chose the latest version, accepting it (decision 33). **The 404 the card names** (issue #604,
+   released"; the user chose the latest version, accepting it (decision 33). **It is labelled a pre-release wherever its version is shown or
+   recorded (T457, audit C18)**, as MIBiG 5.0rc1 is: `eggnog.release_label()` is `3.0.0-beta6 (pre-release)`, which is the run record's
+   `tool_version` (`AnnotatorDescription.tool_version_label`), the summary's `version_label` (beside the bare `version`), the `funsuite eggnog`
+   help and record, the pre-flight's versions and the run log; the cache key, the chunk manifests and every evidence row keep the bare
+   `3.0.0-beta6` (a row's `method` names its `tool_version`, and the evidence id hashes it), so no cached tree is searched again. **The 404 the card names** (issue #604,
    2026-05-25) came from an earlier beta's downloader, which fetched `https://downloads.eggnogdb.org/emapper/emapperdb-7.0.0/`
    and stopped on a missing `manifest.json`; beta6's downloader fetches the data server above, which answers every file
    (its `manifest.json` still answers 404, which beta6's downloader handles: it warns that the downloads "will NOT be

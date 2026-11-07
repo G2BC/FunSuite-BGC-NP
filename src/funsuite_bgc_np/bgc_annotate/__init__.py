@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2 of five): the annotators' interface and registry, and the runner (T265).
+"""BGC Annotate: the annotators' interface and registry, and the runner (T265).
 
 ``docs/bgc_annotate.md`` is the specification. ``funsuite bgc-annotate`` (CLI) and the Snakemake rule ``bgc_annotate``
 run :func:`run_bgc_annotate` on the scope :func:`load_scope` reads from the BGC Mining report; a web job runs the command beside

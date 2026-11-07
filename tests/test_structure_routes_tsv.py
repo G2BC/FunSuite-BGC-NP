@@ -35,7 +35,7 @@ HEADER = ["bgc_id", "scope", "locus_tag", "canonical_class", "structure_route", 
 
 
 def record(bgc_id: str, route: str | None, *cores: Any, mixed: bool | None = False, reasons: list[str] | None = None, smiles: str | None = None):
-    """A Step 2 record of ``route`` whose reasons are the ``reasons`` codes and whose cores are ``cores``."""
+    """A Chemical Structure record of ``route`` whose reasons are the ``reasons`` codes and whose cores are ``cores``."""
     return TierAStructurePrediction(
         bgc_id=bgc_id,
         consensus_class="NRPS",

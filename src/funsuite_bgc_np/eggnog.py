@@ -78,7 +78,21 @@ EMAPPER_REPO_URL = "https://github.com/eggnogdb/eggnog-mapper"
 EMAPPER_VERSION = "3.0.0-beta6"
 EMAPPER_DISTRIBUTION_VERSION = "3.0.0b6"
 EMAPPER_TAG = "v3.0.0-beta6"
+#: Upstream's own word (T457, audit C18): the tag is a beta, its release notes call it "For testing" and its README says v3 "has not been officially released" (the user chose
+#: it all the same, decision 33). Every place that shows or records the version says so, as MIBiG 5.0rc1 is (``kcb_mibig5.release_label``, ``5.0rc1 (pre-release)``).
+EMAPPER_PRE_RELEASE = True
 EMAPPER_COMMIT = "b3757a6d226047527a729546e58ff530d76a5d7d"
+
+
+def release_label(version: str | None = None) -> str:
+    """The version as a person reads it: ``3.0.0-beta6 (pre-release)`` for the pinned pre-release (:data:`EMAPPER_PRE_RELEASE`), any other version unchanged.
+
+    Only for display and for the run record's ``tool_version``. The machine-readable strings keep the bare version: an evidence row's ``method`` (``upstream:eggnog-mapper@3.0.0-beta6``)
+    must name its ``tool_version`` and the evidence id hashes it, the cache key and the chunk manifests hold it, and the annotator summary's ``version`` stays beside its ``version_label``."""
+    shown = EMAPPER_VERSION if version is None else version
+    return f"{shown} (pre-release)" if EMAPPER_PRE_RELEASE and shown == EMAPPER_VERSION else shown
+
+
 #: The tag's source archive ``eggnog.post-deploy.sh`` installs, and its sha256 (a test keeps the script equal to it).
 EMAPPER_SOURCE_URL = f"{EMAPPER_REPO_URL}/archive/refs/tags/{EMAPPER_TAG}.tar.gz"
 EMAPPER_SOURCE_SHA256 = "dd01913f7790b2342b7a94b3695254d537986c7226fdb6a42a13e1b3589f5b38"
@@ -439,7 +453,7 @@ def check_eggnog_health() -> dict[str, Any]:
             dmnd = None
             status["errors"].append(str(exc))
             status["ready"] = False
-        status["versions"] = {"eggNOG-mapper": EMAPPER_VERSION, "DIAMOND": dmnd}
+        status["versions"] = {"eggNOG-mapper": release_label(), "DIAMOND": dmnd}
         if dmnd is not None and dmnd != DIAMOND_VERSION:
             status["ready"] = False
             status["errors"].append(
@@ -582,7 +596,7 @@ def bootstrap_eggnog(reporter: PipelineReporter | None = None) -> Path:
         total = sum(size for size, _ in DATA_FILES.values())
         missing = sum(size for name, (size, _) in DATA_FILES.items() if not (root / name).is_file())
         _say(
-            f"{TOOL}: downloading the eggNOG {EGGNOG_DB_VERSION} data of eggNOG-mapper {EMAPPER_VERSION} ({DATA_URL}) into {root} "
+            f"{TOOL}: downloading the eggNOG {EGGNOG_DB_VERSION} data of eggNOG-mapper {release_label()} ({DATA_URL}) into {root} "
             f"with upstream's download_eggnog_data.py: {missing / 1e9:.1f} of {total / 1e9:.1f} GB to fetch",
             reporter,
         )

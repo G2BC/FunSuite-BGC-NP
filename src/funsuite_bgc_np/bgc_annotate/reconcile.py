@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): reconciliation, one role, level and summary per gene and per BGC (T279).
+"""BGC Annotate: reconciliation, one role, level and summary per gene and per BGC (T279).
 
 ``docs/bgc_annotate.md`` §5 (levels), §6 (policies P1-P17), §7 (declared overlaps) and §2.2 (the summary blocks) are the
 specification. Every annotator emits evidence rows and never a role or a final level (§3.3); this module is the one place
@@ -4272,13 +4272,25 @@ def _independence_summary(genes: Sequence[GeneAnnotation], tools_done: frozenset
     out["by_level_independent"] = {level: sum(1 for gene in assessed if gene.level_independent == level) for level in levels}
     out["genes_with_lower_level_without_donors"] = len(lowered)
     out["lower_level_locus_tags"] = lowered
-    out["e1"] = {
+    # The E1 genes of the whole run, and, since T731 item 2, the same four counts for the genes of the BGCs and for the genes no BGC lists (a Step 0 input
+    # annotates every protein it kept, T614): the web's line sits beside the lists of the clusters' genes, so it reads ``in_bgcs``; for a genome input every
+    # gene is in a BGC and ``outside_bgcs`` is all zeros; a report written before this split has neither key and is read as the whole run.
+    inside = [gene for gene in genes if gene.bgc_ids]
+    outside = [gene for gene in genes if not gene.bgc_ids]
+    out["e1"] = {**_e1_counts(genes), "in_bgcs": _e1_counts(inside), "outside_bgcs": _e1_counts(outside)}
+    return out
+
+
+def _e1_counts(genes: Sequence[GeneAnnotation]) -> dict[str, int]:
+    """The four E1 counts of ``donor_independence.e1`` for ``genes``: every E1 gene, those whose relations were all assessed, those not, and
+    those that stay E1 without the hits to same-strain and same-species donors (only the assessed ones are compared)."""
+    assessed = [gene for gene in genes if gene.level_independent is not None]
+    return {
         "all_genes": sum(1 for gene in genes if gene.level == "E1"),
         "assessed_genes": sum(1 for gene in assessed if gene.level == "E1"),
         "not_assessed_genes": sum(1 for gene in genes if gene.level == "E1" and gene.level_independent is None),
         "without_same_strain_or_species_donors": sum(1 for gene in assessed if gene.level_independent == "E1"),
     }
-    return out
 
 
 def _run_summary(

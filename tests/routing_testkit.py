@@ -1,4 +1,4 @@
-"""Builders for the tests that run a BGC through Step 2 with a route they choose (T233).
+"""Builders for the tests that run a BGC through Chemical Structure with a route they choose (T233).
 
 Since T233 the structure route decides which engines run, so a test of an engine (RAIChU, the A-domain predictors, MASPR, the
 RiPP hunter) needs the route that lets it run. Two ways to get one, both here:

@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the ``virulence_families`` annotator (T680, board decision 79; spec ``docs/bgc_annotate.md`` §32.7).
+"""BGC Annotate: the ``virulence_families`` annotator (T680, board decision 79; spec ``docs/bgc_annotate.md`` §32.7).
 
 It runs no tool, searches no protein and downloads nothing. It reads the rows other annotators wrote in the same step run (the ``domain`` rows of
 ``interproscan_ingest``, the ``peptidase_family`` rows of ``merops``, the ``cazy_family`` rows of ``dbcan``: ``Annotator.reads_rows``) against the

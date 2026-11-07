@@ -1,4 +1,4 @@
-"""Deep-PK REST adapter (T91): the client, Step 4 integration and the CLI.
+"""Deep-PK REST adapter (T91): the client, Bioactivity & Properties integration and the CLI.
 
 Every answer replayed here is a real one recorded from the public service on 2026-09-28
 (``tests/fixtures/deeppk/``, provenance in its README); no test touches the network except the
@@ -559,7 +559,7 @@ class TestHealth:
         assert not status["ready"] and "rdkit" in status["errors"][0]
 
 
-# ------------------------------------------------------------------------------ Step 4
+# ------------------------------------------------------------------------------ Bioactivity & Properties
 
 
 def _write_chemical_structure(sample_dir: Path, predictions: list[dict]) -> Path:
@@ -629,7 +629,7 @@ class TestBioactivityProperties:
                         "prediction": "Safe", "probability": 0.003, "interpretation": "Safe  (High Confidence)"}
 
     def test_two_spellings_in_two_bgcs_are_one_job_and_both_get_the_profile(self, tmp_path: Path) -> None:
-        """T119: the Step 4 check that a Deep-PK answer is for the BGC's own SMILES passes through the
+        """T119: the Bioactivity & Properties check that a Deep-PK answer is for the BGC's own SMILES passes through the
         fan-out: each BGC gets its spelling's answer, and the service saw the molecule once."""
         service, fake_time = FakeService(ASPIRIN_JOB_SCRIPT), FakeTime()
         client = DeepPKClient(
@@ -662,7 +662,7 @@ class TestBioactivityProperties:
         assert report.metadata["deeppk_profiles"] == 2
 
     def test_the_job_id_reaches_the_bioactivity_properties_log_file_and_terminal(self, tmp_path: Path) -> None:
-        """T119 (36b): `funsuite.bioactivity_properties.deeppk` is a child of Step 4's logger, so the line that names the
+        """T119 (36b): `funsuite.bioactivity_properties.deeppk` is a child of Bioactivity & Properties' logger, so the line that names the
         job (the only other place an id lives is metadata.deeppk.jobs) is in the run's log."""
         client, _service, _t = make_client(tmp_path, ASPIRIN_JOB_SCRIPT)
         sample_dir = tmp_path / "sample_log"

@@ -1,4 +1,4 @@
-"""Unit and integration tests for the Step 1 FunSuite Consensus Merger.
+"""Unit and integration tests for the BGC Mining FunSuite Consensus Merger.
 
 Tests:
 1. Parser Resilience: Mocked, empty (0-byte), corrupted, and truncated inputs across all 9 tools;
@@ -71,7 +71,7 @@ from funsuite_bgc_np.consolidation.parsers import (
 
 
 class TestParserResilience:
-    """Test that all Step 1 tool parsers fail gracefully on malformed or empty inputs."""
+    """Test that all BGC Mining tool parsers fail gracefully on malformed or empty inputs."""
 
     @pytest.fixture
     def empty_dir(self, tmp_path: Path) -> Path:
@@ -361,7 +361,7 @@ class TestParserLookup:
         ["antismash", "smash", "star", "fish", "starfish2", "BGM", "core", "", "   ", "consensus"],
     )
     def test_partial_or_unknown_names_raise(self, name):
-        with pytest.raises(KeyError, match="Unknown Step 1 tool"):
+        with pytest.raises(KeyError, match="Unknown BGC Mining tool"):
             find_parser_for_tool(name)
 
     def test_unknown_name_error_lists_registered_tools(self):

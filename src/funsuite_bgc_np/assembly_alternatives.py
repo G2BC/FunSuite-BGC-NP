@@ -1,4 +1,4 @@
-"""Step 2: the alternative assemblies of an ``A_ASSEMBLE`` locus whose predictors disagree (T234, T238; decisions D17, D19).
+"""Chemical Structure: the alternative assemblies of an ``A_ASSEMBLE`` locus whose predictors disagree (T234, T238; decisions D17, D19).
 
 ``docs/chemical_structure_routing.md`` gate G5 says what to do when two predictors give different substrates for one A domain:
 "keep the top-k and enumerate assemblies up to the ``assembly_cap``; above it, the top-1 assembly and the flag
@@ -107,7 +107,7 @@ def _identity(substrate: str, to_raichu: RaichuName) -> str:
 def first_drawable_call(predictor_calls: Sequence[PredictorCall], to_raichu: RaichuName) -> PredictorCall | None:
     """The first call, in ``predictor_calls`` order (rank, then tool name), whose substrate RAIChU can draw (decision D19).
 
-    "RAIChU can draw it" is ``to_raichu(substrate) is not None`` (``RaichuRunner.map_substrate``, the one place Step 2 maps a
+    "RAIChU can draw it" is ``to_raichu(substrate) is not None`` (``RaichuRunner.map_substrate``, the one place Chemical Structure maps a
     predicted substrate to RAIChU's name for it): never a list of this module's own. ``None`` when no call can be drawn.
     """
     for call in sorted(predictor_calls, key=lambda c: (c.rank, c.tool)):

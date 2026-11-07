@@ -92,7 +92,7 @@ from .pipeline_runner import (
 
 logger = logging.getLogger(__name__)
 
-#: The extensions of a Step 1 upload, by kind. The allow-list below and the text a refused upload is
+#: The extensions of a BGC Mining upload, by kind. The allow-list below and the text a refused upload is
 #: answered with (``bgc_mining_rejection_message``) both come from this table, so they cannot disagree
 #: (T123); ``web/src/pages/HomePage.tsx`` keeps the same table, which a frontend test compares.
 BGC_MINING_EXTENSION_GROUPS = (
@@ -102,7 +102,7 @@ BGC_MINING_EXTENSION_GROUPS = (
     ("archive", (".zip", ".tar.gz", ".tgz")),
 )
 
-# Valid extensions strictly required to start Step 1
+# Valid extensions strictly required to start BGC Mining
 BGC_MINING_ALLOWED_EXTENSIONS = frozenset(ext for _, extensions in BGC_MINING_EXTENSION_GROUPS for ext in extensions)
 
 
@@ -179,7 +179,7 @@ def upload_file_name(filename: str) -> str | None:
 
 def _check_bgc_mining_upload(raw_name: str) -> None:
     """Refuse (``UploadRefused``, a 400) an uploaded file that cannot be stored under a usable name
-    or is not Step 1 input. It runs on the first byte of the file, before any of it is kept."""
+    or is not BGC Mining input. It runs on the first byte of the file, before any of it is kept."""
     name = upload_file_name(raw_name)
     if name is None:
         raise UploadRefused(f"Invalid upload file name {raw_name!r}")
@@ -459,7 +459,7 @@ def parse_anchor_ids(raw: Any) -> list[str]:
 
 class SampleResultsError(RuntimeError):
     """A sample's results exist on disk and cannot be served (``GET /api/results`` answers ``status`` with
-    the message): the consolidated dataset cannot be read, or a Step 2-4 report cannot be merged (500), or
+    the message): the consolidated dataset cannot be read, or a Chemical Structure, Chemical Classification and Bioactivity & Properties report cannot be merged (500), or
     the tree was written before the five-step renumbering and must be re-run (409, T252)."""
 
     def __init__(self, message: str, status: int = HTTPStatus.INTERNAL_SERVER_ERROR) -> None:
@@ -901,7 +901,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         return self.upload_dir / LAUNCHER_INPUTS_DIR / staged_sample
 
     def _handle_upload(self) -> None:
-        """Handle file upload with strict Step 1 extension validation."""
+        """Handle file upload with strict BGC Mining extension validation."""
         try:
             body = self._open_multipart_body()
             with self._incoming_files() as incoming:
@@ -1150,25 +1150,25 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         icsbgc_skip_cassis = icsbgc_skip_cassis and "icsbgc" in mining_tools_list
 
         # Deep-PK (T95, decision 15): an explicit JSON boolean, off unless sent. True sends the
-        # unique predicted SMILES of Step 4 to the Deep-PK server (University of Queensland),
+        # unique predicted SMILES of Bioactivity & Properties to the Deep-PK server (University of Queensland),
         # which keeps them 7 days; anything but true or false is refused, never coerced. The web
-        # job always runs Step 4, so the field always applies.
+        # job always runs Bioactivity & Properties, so the field always applies.
         deeppk = data.get("deeppk", False)
         if not isinstance(deeppk, bool):
             self.send_error_json(f"deeppk must be true or false, not {deeppk!r}", status=400)
             return
 
         # CHAMOIS (T101, decision 15): an explicit JSON boolean, off unless sent. True runs the
-        # upstream chamois predict locally in Step 3 (nothing is sent anywhere); anything but true
-        # or false is refused, never coerced. The web job always runs Step 3, so it always applies.
+        # upstream chamois predict locally in Chemical Classification (nothing is sent anywhere); anything but true
+        # or false is refused, never coerced. The web job always runs Chemical Classification, so it always applies.
         chamois = data.get("chamois", False)
         if not isinstance(chamois, bool):
             self.send_error_json(f"chamois must be true or false, not {chamois!r}", status=400)
             return
 
         # PARAS (T243; ON unless sent as false since T453, board decision 56): an explicit JSON boolean. True asks upstream PARAS's
-        # standard model about the A domains of Step 2, run locally (nothing is sent anywhere); false passes --no-paras; anything
-        # but true or false is refused, never coerced. The web job always runs Step 2, so it always applies.
+        # standard model about the A domains of Chemical Structure, run locally (nothing is sent anywhere); false passes --no-paras; anything
+        # but true or false is refused, never coerced. The web job always runs Chemical Structure, so it always applies.
         paras = data.get("paras", True)
         if not isinstance(paras, bool):
             self.send_error_json(f"paras must be true or false, not {paras!r}", status=400)
@@ -1364,14 +1364,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         legacy flat ``fungi_bgc_consolidated.json``). Anything else returns ``None`` and the caller
         answers 404, so the UI can only ever show results that exist for the sample it asked for.
 
-        The Step 2-4 reports of the sample are merged into the dataset **in memory** and nothing is
+        The Chemical Structure, Chemical Classification and Bioactivity & Properties reports of the sample are merged into the dataset **in memory** and nothing is
         written (T151): opening a sample leaves every file under ``<results_dir>/<sample_id>`` as it
-        was, so the dataset Snakemake's Steps 2-4 take as an input never looks newer than their
+        was, so the dataset Snakemake's Chemical Structure, Chemical Classification and Bioactivity & Properties take as an input never looks newer than their
         outputs, and a read-only results tree opens like any other.
 
         A dataset that exists and cannot be served is not a 404 (T116): ``SampleResultsError`` names
         the file and the reason and the caller answers 500, for a dataset that cannot be read and for
-        a Step 2-4 report that exists and cannot be merged into it (serving the dataset without that
+        a Chemical Structure, Chemical Classification and Bioactivity & Properties report that exists and cannot be merged into it (serving the dataset without that
         step would show the step as empty). A RAIChU diagram that cannot be read, or whose recorded
         path is not a ``.svg`` inside the sample's tree and is not read (T248), is logged at WARNING
         and the dataset is served.

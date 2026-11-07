@@ -1,4 +1,4 @@
-"""Step 2 structure routing: core classes, gates G1 to G6 and the roll-up to the locus (T228).
+"""Chemical Structure structure routing: core classes, gates G1 to G6 and the roll-up to the locus (T228).
 
 ``docs/chemical_structure_routing.md`` (the approved design, decisions D1 to D18) and
 ``docs/chemical_structure_routing_mapping.md`` (the approved label mapping, in code as :mod:`routing_mapping`) say what
@@ -18,7 +18,7 @@ one and (T237) for the NRPS module of a fused PKS-NRPS core of a ``B_HOMOLOGY`` 
 derives the alias ``tractability_tier`` from the locus route (kept until the next minor version), and
 :func:`bypass_reason` / :func:`iterative_pks_evidence` word the ``metadata`` of a record that holds no structure from the
 route's own evidence. :func:`explains_route` / :func:`explaining_reasons` are the one statement of which reasons explain a
-route; :func:`bypass_reason` joins them and :func:`deciding_reason` (T240) picks the first, which Steps 3 and 4 carry.
+route; :func:`bypass_reason` joins them and :func:`deciding_reason` (T240) picks the first, which Chemical Classification and Bioactivity & Properties carry.
 Everything the route says is FunSuite's reading of the tools' records (``funsuite-heuristic:structure-routing``), never an
 upstream tool's.
 
@@ -1156,7 +1156,7 @@ NOT_AVAILABLE = "N/A"
 
 
 def route_count_words(route_counts: Mapping[str, int] | None, total_bgcs: int, *, zeros: bool = True) -> str:
-    """The routes of a Step 2 report in plain words, the six in a fixed order: ``1 Assembled, 20 Partial, 18 Homology analog,
+    """The routes of a Chemical Structure report in plain words, the six in a fixed order: ``1 Assembled, 20 Partial, 18 Homology analog,
     27 Class only, 10 Needs review, 40 Skipped`` (``zeros=False`` leaves out a route nobody has, for a short line). A BGC no route
     could be computed for (a ``routing`` warning in ``metadata.chemical_structure_warnings``) is in no count and is told apart; a report with no
     ``route_counts`` (written before T228) says so."""
@@ -1306,7 +1306,7 @@ def explaining_reasons(route: str, route_reasons: Sequence[RouteReason], cores: 
     cores' in order) and ``cores`` are the routed cores: both are stored in ``chemical_structure.json``.
 
     A ``class_vote_conflict`` explains the route only when a core lists it (T242): that is the gate-6 failure that made an
-    assembly line ``REVIEW``. At the locus level, where no core lists it, it is the *flag* Step 2 records beside a route the
+    assembly line ``REVIEW``. At the locus level, where no core lists it, it is the *flag* Chemical Structure records beside a route the
     class decided ("a flag; the route is unchanged", design section 5.1), so it is left out here, and with it from the
     sentence of :func:`bypass_reason` and from :func:`deciding_reason`. With no ``cores`` (a record that lists none) every
     conflict is read as that flag, so no reason is ever invented.
@@ -1325,7 +1325,7 @@ def explaining_reasons(route: str, route_reasons: Sequence[RouteReason], cores: 
 
 
 def deciding_reason(route: str, route_reasons: Sequence[RouteReason], cores: Sequence[CoreRoute] = ()) -> RouteReason | None:
-    """The reason that decided ``route``, which Steps 3 and 4 carry as ``structure_route_reason`` (T240, option 2).
+    """The reason that decided ``route``, which Chemical Classification and Bioactivity & Properties carry as ``structure_route_reason`` (T240, option 2).
 
     The first of :func:`explaining_reasons` (which leaves out the gate-6 *flag*, a ``class_vote_conflict`` that no core
     lists: T242 moved that condition there, so the sentence of :func:`bypass_reason` shares it). When nothing explains the

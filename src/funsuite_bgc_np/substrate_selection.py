@@ -34,6 +34,7 @@ Nothing here predicts a substrate: every number is a predictor's own, and the ch
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
 import io
 import json
@@ -337,13 +338,135 @@ ABBREVIATIONS: Mapping[str, str] = {
 
 
 def substrate_key(substrate: str, to_raichu: RaichuName) -> str:
-    """One key for the spellings of a substrate: its full name through :data:`ABBREVIATIONS`, else RAIChU's name for it, else its
-    own spelling, case-folded (``Ala``, ``alanine`` and ``L-alanine``'s RAIChU name are one key; ``Aad`` and
-    ``2-aminoadipic acid`` are one key)."""
+    """One key for the spellings of a substrate: its full name through :data:`ABBREVIATIONS`, else RAIChU's name for it, else (T733)
+    the long name antiSMASH gives a short code or NORINE abbreviation it writes (:func:`antismash_aliases`; the long name's own RAIChU
+    name where RAIChU has one), else its own spelling, case-folded (``Ala``, ``alanine`` and ``L-alanine``'s RAIChU name are one key;
+    ``Aad`` and ``2-aminoadipic acid`` are one key; ``4clBza`` and ``4-chlorobenzoic acid`` are one key).
+
+    The antiSMASH step comes last of the three on purpose: a spelling the older steps already resolved keeps the key it always had
+    (the Stachelhaus rows, PARAS's words and RAIChU's names), and only a spelling that would have been its own key, a code nobody
+    unified, now meets the long name that MIBiG writes."""
     text = substrate.strip()
     folded = text.casefold()
     alias = ABBREVIATIONS.get(folded)
-    return (alias or to_raichu(text) or folded).casefold()
+    if alias:
+        return alias.casefold()
+    named = to_raichu(text)
+    if named:
+        return named.casefold()
+    long_name = antismash_aliases().get(folded)
+    if long_name:
+        return (to_raichu(long_name) or long_name).casefold()
+    return folded
+
+
+# ---------------------------------------------------------------------------------------------
+# antiSMASH's short codes and NORINE abbreviations for the long names the references write (T733)
+# ---------------------------------------------------------------------------------------------
+
+#: The committed table of antiSMASH's own substrate names (``SubstrateName(long, short, norine)`` of
+#: ``antismash/modules/nrps_pks/name_mappings.py``, read with ``ast`` and never imported: the root environment cannot import antiSMASH) and its
+#: record, beside the MIBiG substrate table. Written by ``resources/chemical_structure/build_antismash_substrate_names.py``.
+ANTISMASH_NAMES_TABLE = "antismash_substrate_names.tsv"
+ANTISMASH_NAMES_RECORD = "antismash_substrate_names.record.json"
+ANTISMASH_NAMES_FORMAT = "funsuite-antismash-substrate-names/1"
+ANTISMASH_NAMES_COLUMNS = ("long", "short", "norine")
+#: antiSMASH writes ``X`` where a substrate has no NORINE abbreviation.
+ANTISMASH_NO_NORINE = "X"
+
+
+def antismash_alias_table(rows: Iterable[Mapping[str, str]]) -> tuple[dict[str, str], dict[str, Any]]:
+    """``(aliases, details)`` of antiSMASH's substrate names: each case-folded short code, and each NORINE abbreviation that is unambiguous, mapped to
+    its long name (pure; the rows are ``long`` / ``short`` / ``norine``).
+
+    * A short code that names two different long names is refused (``ValueError``), and so is one that is also another substrate's long name.
+    * A NORINE abbreviation shared by several substrates (``Asp``, ``Cys`` ... name two each in antiSMASH 8.0.4) is **ambiguous and left out**, never guessed;
+      one that is also a short code or a long name is **shadowed** by it and left out; both are listed in ``details``.
+    * ``X`` (antiSMASH's "no NORINE abbreviation") is no abbreviation."""
+    table = [(row["long"].strip(), row["short"].strip(), row["norine"].strip()) for row in rows]
+    for long_name, short, _norine in table:
+        if not long_name or not short:
+            raise ValueError(f"antiSMASH substrate names: a row has no long name or no short code ({long_name!r}, {short!r})")
+    long_keys = {long_name.casefold() for long_name, _short, _norine in table}
+    aliases: dict[str, str] = {}
+    for long_name, short, _norine in table:
+        key = short.casefold()
+        if aliases.get(key, long_name) != long_name:
+            raise ValueError(f"antiSMASH short code {short!r} names two substrates: {aliases[key]!r} and {long_name!r}")
+        if key in long_keys and key != long_name.casefold():
+            raise ValueError(f"antiSMASH short code {short!r} of {long_name!r} is also the long name of another substrate")
+        aliases[key] = long_name
+    short_codes = len(aliases)
+    by_norine: dict[str, set[str]] = {}
+    for long_name, _short, norine in table:
+        if norine and norine != ANTISMASH_NO_NORINE:
+            by_norine.setdefault(norine.casefold(), set()).add(long_name)
+    ambiguous: dict[str, list[str]] = {}
+    shadowed: list[str] = []
+    for code, longs in sorted(by_norine.items()):
+        if len(longs) > 1:
+            ambiguous[code] = sorted(longs)
+            continue
+        (long_name,) = longs
+        if code in aliases or code in long_keys:
+            if aliases.get(code) != long_name:
+                shadowed.append(code)
+            continue
+        aliases[code] = long_name
+    return aliases, {
+        "short_codes": short_codes,
+        "norine_aliases": len(aliases) - short_codes,
+        "norine_ambiguous": ambiguous,
+        "norine_shadowed": shadowed,
+    }
+
+
+def read_antismash_substrate_names(directory: Path | None = None) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    """``(rows, record)`` of the committed antiSMASH substrate-name table, checked: the record is of this format and pins the sha256 of the table's bytes,
+    and the table has the columns of :data:`ANTISMASH_NAMES_COLUMNS`. A table that is not the one the record pins is a ``ValueError``, never read."""
+    directory = directory or fungal_substrate_directory()
+    raw = (directory / ANTISMASH_NAMES_TABLE).read_bytes()
+    record = json.loads((directory / ANTISMASH_NAMES_RECORD).read_text(encoding="utf-8"))
+    if record.get("format") != ANTISMASH_NAMES_FORMAT:
+        raise ValueError(f"{ANTISMASH_NAMES_RECORD}: format {record.get('format')!r}, not {ANTISMASH_NAMES_FORMAT}")
+    if record.get("table_sha256") != sha256_of(raw):
+        raise ValueError(f"{ANTISMASH_NAMES_TABLE} is not the table {ANTISMASH_NAMES_RECORD} pins (sha256 differs)")
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""), delimiter="\t")
+    if tuple(reader.fieldnames or ()) != ANTISMASH_NAMES_COLUMNS:
+        raise ValueError(f"{ANTISMASH_NAMES_TABLE}: the columns are {reader.fieldnames}, not {list(ANTISMASH_NAMES_COLUMNS)}")
+    rows = list(reader)
+    for number, row in enumerate(rows, start=2):
+        if None in row or any(value is None for value in row.values()):
+            raise ValueError(f"{ANTISMASH_NAMES_TABLE} line {number}: not {len(ANTISMASH_NAMES_COLUMNS)} tab-separated fields")
+    return rows, record
+
+
+@functools.lru_cache(maxsize=1)
+def _committed_aliases() -> tuple[Mapping[str, str], Mapping[str, Any]]:
+    rows, record = read_antismash_substrate_names()
+    aliases, details = antismash_alias_table(rows)
+    counts = record.get("counts") or {}
+    if {key: counts.get(key) for key in details} != details:
+        raise ValueError(f"{ANTISMASH_NAMES_RECORD}: its counts are not what {ANTISMASH_NAMES_TABLE} gives ({details})")
+    summary = {
+        "table": ANTISMASH_NAMES_TABLE,
+        "table_sha256": record.get("table_sha256"),
+        "antismash_version": (record.get("source") or {}).get("version"),
+        "short_codes": details["short_codes"],
+        "norine_aliases": details["norine_aliases"],
+    }
+    return aliases, summary
+
+
+def antismash_aliases() -> Mapping[str, str]:
+    """Each case-folded short code (and unambiguous NORINE abbreviation) antiSMASH writes, mapped to its long name: the committed table, read once and checked
+    against its record. A damaged table is a ``ValueError`` (the orchestrator then says which reference could not be read; it never guesses)."""
+    return _committed_aliases()[0]
+
+
+def antismash_alias_summary() -> dict[str, Any]:
+    """What a report records of the alias table (``metadata.substrate_selection.taxon_reference.name_aliases``): the file, its sha256, antiSMASH's version and the counts."""
+    return dict(_committed_aliases()[1])
 
 
 #: The committed table of the A-domain substrates MIBiG 5.0rc1 records (T469), with its record, beside this package's other resources.
@@ -416,8 +539,10 @@ class FungalSubstrateReference:
     curated protein name and metabolite per gene and no per-domain substrate, so it says nothing here.
 
     Substrates are compared by spelling through :func:`substrate_key`: a code a table writes, PARAS's word and RAIChU's name of one
-    substrate are one key, and two spellings no key unifies (MIBiG's ``anthanillic acid``, antiSMASH's short code ``4clBza`` for
-    ``4-chlorobenzoic acid``) are two substrates, the second of which is then named nowhere: the marker stays silent rather than guess.
+    substrate are one key, antiSMASH's short codes and unambiguous NORINE abbreviations meet the long names MIBiG writes through the
+    committed table of antiSMASH's own pairs (T733: ``4clBza`` and ``4-chlorobenzoic acid`` are one key), and two spellings no key
+    unifies (MIBiG's ``anthanillic acid`` for ``anthranilic acid``) are two substrates, the second of which is then named nowhere: the
+    marker stays silent rather than guess.
     """
 
     fungal: Mapping[str, int]
@@ -522,9 +647,10 @@ class FungalSubstrateReference:
                 "nowhere. A review marker, never a veto: it changes no call and no drawing."
             ),
             "matching": (
-                "by spelling, through one key per substrate (a table's code, PARAS's word and RAIChU's name are one key); a "
-                "spelling no key unifies is a different substrate and, if no reference writes it, null"
+                "by spelling, through one key per substrate (a table's code, PARAS's word, RAIChU's name and antiSMASH's short code "
+                "for its long name are one key); a spelling no key unifies is a different substrate and, if no reference writes it, null"
             ),
+            "name_aliases": antismash_alias_summary(),
             "method": SUBSTRATE_SELECTION_METHOD,
         }
         if self.parts:

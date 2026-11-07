@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): transcription factors from the PI's domain list (T276; spec ``docs/bgc_annotate.md`` §3, §4.1,
+"""BGC Annotate: transcription factors from the PI's domain list (T276; spec ``docs/bgc_annotate.md`` §3, §4.1,
 §5, §6.2 P12, §8, §9 and §15, "The transcription-factor annotator").
 
 The annotator ``transcription_factors`` reads two things and runs one tool:

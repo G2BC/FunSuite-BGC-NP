@@ -96,7 +96,7 @@ HOST_DEFECTS_FILE = "host_model_defects.tsv"
 HOST_DIR = "host_models"
 
 
-#: starfish's run directory and its family-loci table (T569): the single-genome run Step 1 reads when it skips starfish, and the evidence table.
+#: starfish's run directory and its family-loci table (T569): the single-genome run BGC Mining reads when it skips starfish, and the evidence table.
 STARFISH_DIR = "starfish"
 STARFISH_LOCI_FILE = "evidence/starfish_family_loci.tsv"
 #: The Pfam domain scan's files (T567): every included domain, then the loci made of them once the genes are final (``domain_loci.tsv`` / ``domain_loci.gff3``).

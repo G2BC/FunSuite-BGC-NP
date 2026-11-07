@@ -24,6 +24,7 @@ from ..consolidation.models import (
     GeneRejectionSummary,
     HostModelsRecord,
 )
+from ..pipeline_steps import GENE_PREDICTION
 from ..step_status import gene_prediction_status
 from .input_guard import GuardResult
 
@@ -168,5 +169,5 @@ def finalize_report(report: GenePredictionReport) -> GenePredictionReport:
     closed = report.model_dump(mode="json")
     closed["flags"] = flags
     closed["step_status"] = status.model_dump(mode="json")
-    provenance.stamp_step(closed["metadata"])  # T651: the code that wrote this report
+    provenance.stamp_step(closed["metadata"], GENE_PREDICTION)  # T651: the code that wrote this report; T745: and what its pre-flight verified
     return GenePredictionReport.model_validate(closed)

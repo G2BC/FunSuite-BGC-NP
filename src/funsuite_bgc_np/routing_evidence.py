@@ -1,6 +1,6 @@
-"""Step 2 routing evidence: the per-core facts the structure routing reads, parsed from files on disk (T227).
+"""Chemical Structure routing evidence: the per-core facts the structure routing reads, parsed from files on disk (T227).
 
-Structure routing (``docs/chemical_structure_routing.md``) needs, for every core enzyme of a BGC, what the Step 1
+Structure routing (``docs/chemical_structure_routing.md``) needs, for every core enzyme of a BGC, what the BGC Mining
 tools already wrote and the repository parsers do not keep. This module only **parses those files**: it runs no
 tool, opens no network connection, downloads nothing and decides no route, class or gate.
 
@@ -29,7 +29,7 @@ CASSIS's boundaries are not read here: they nominate no core.
 Absent and unreadable are different things. A file that is not there (a tool that was not run for the sample, an
 antiSMASH run that wrote no JSON) leaves its evidence empty and says so in the evidence (``region_file`` ``None``,
 a count ``None``); nothing is guessed and nothing is downloaded. A file that is there and cannot be read (cut,
-empty, not UTF-8, not the expected layout) is an :class:`EvidenceProblem`, which the Step 2 orchestrator records as
+empty, not UTF-8, not the expected layout) is an :class:`EvidenceProblem`, which the Chemical Structure orchestrator records as
 a ``routing-evidence`` entry of ``chemical_structure_warnings`` (T115); the BGC is still written and that evidence stays
 absent. Coordinates are 1-based inclusive on the scaffold, and a strand nobody recorded is ``0``, never forward.
 """
@@ -483,7 +483,7 @@ def integrity_flag(checks: list[CoreIntegrityCheck]) -> str:
 
 
 class RoutingEvidenceSources:
-    """The directories of one sample's Step 1 files, with what is read from them kept for the whole sample.
+    """The directories of one sample's BGC Mining files, with what is read from them kept for the whole sample.
 
     The region GenBank files, the FunBGCeX analysis table and the antiSMASH JSON (its ``active_site_finder`` pairings
     and ``nrps_pks`` region predictions) are each read once, when the first BGC that needs them asks (the antiSMASH
@@ -634,7 +634,7 @@ def region_hints(region_file: str, sources: RoutingEvidenceSources, harvest: Cor
 def harvest_core_evidence(
     bgc: ConsolidatedBGC, sources: RoutingEvidenceSources, loci: Collection[str] | None = None
 ) -> CoreHarvest:
-    """The routing evidence of every core protein of ``bgc``, read from the sample's Step 1 files (T227).
+    """The routing evidence of every core protein of ``bgc``, read from the sample's BGC Mining files (T227).
 
     A protein is a core when antiSMASH (a rule nominated it in the region GenBank), FunBGCeX (a class in ``core``,
     inside one of the BGC's FunBGCeX clusters) or f-BGM (a family in ``putative_core_enzyme``) names it. The

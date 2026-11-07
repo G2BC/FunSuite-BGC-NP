@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the ``curated_match`` annotator (T600, spec ``docs/bgc_annotate.md`` §31): the curated-match decision S1 to S4 as an annotator of the step.
+"""BGC Annotate: the ``curated_match`` annotator (T600, spec ``docs/bgc_annotate.md`` §31): the curated-match decision S1 to S4 as an annotator of the step.
 
 The decision itself is :mod:`funsuite_bgc_np.bgc_annotate.curated_match` (pure, imported by reconciliation too); this module is the annotator that runs it on every BGC of the scope
 and registers it, so that importing the decision (reconciliation does) never registers an annotator out of the vocabulary's order.

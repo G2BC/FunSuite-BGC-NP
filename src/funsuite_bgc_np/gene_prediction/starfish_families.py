@@ -1,6 +1,6 @@
 """starfish's six gene families in Step 0, and the captain calls on Step 0's own genes (T569, board decision 65, U23/U25/U28/U31, T568 S1-S7).
 
-starfish (Gluck-Thaler & Vogan 2024, *Nucleic Acids Research* 52(10):5496-5513; AGPL-3.0) stays in Step 1. Every Step 0 run
+starfish (Gluck-Thaler & Vogan 2024, *Nucleic Acids Research* 52(10):5496-5513; AGPL-3.0) stays in BGC Mining. Every Step 0 run
 does it (since T628, board decision 72, D1: ``funsuite gene-prediction --starfish`` is accepted and does nothing; it was opt-in under T569): Step 0 runs starfish's gene finder on its one sequence, **as a member of the strategy** (role
 ``family_finder``, never a predictor), and BGC Mining then **skips** starfish and reads this result (:mod:`.hand_off`,
 ``consolidation.etl.extract_predictions``). Two phases, because the second needs the genes the first helps to choose:
@@ -14,28 +14,28 @@ them pass the intact-model gate, T568), ``starfish consolidate`` is never run (i
 made from a domain hit (S4). The loci are evidence for the family-domain choice of T570 and for the captain calls below. The upstream gotcha that decides the
 layout: ``annotate`` reads ``<outdir>/metaeukData/<genome id>.fas`` as "MetaEuk already ran" (``main/annotate:101``), so two families run into one ``-o`` directory
 silently re-use the first family's MetaEuk output (measured 2026-10-30: the other four families found nothing on *A. fumigatus*, which has eight DUF3723
-genes). Each family therefore has its own directory: ``geneFinder/`` for ``tyr`` (the layout of a Step 1 run, so Step 1's own parser reads it) and
+genes). Each family therefore has its own directory: ``geneFinder/`` for ``tyr`` (the layout of a BGC Mining run, so BGC Mining's own parser reads it) and
 ``families/<family>/`` for the five others.
 
-**Phase 2, the captain calls (:func:`call_starfish_captains`),** once the strategy's genes are final and tagged. Captains are named **as Step 1 names them**
-(the user, 2026-10-29: "step 1 run starfish for this task and step 0 should do the same"), with Step 1's own pieces and none of Step 0's:
+**Phase 2, the captain calls (:func:`call_starfish_captains`),** once the strategy's genes are final and tagged. Captains are named **as BGC Mining names them**
+(the user, 2026-10-29: "step 1 run starfish for this task and step 0 should do the same"), with BGC Mining's own pieces and none of Step 0's:
 
 * the YR loci (family ``tyr``) are the candidate captains. A YR locus that a kept Step 0 model overlaps on its strand is that model (:func:`link_loci_to_models`:
   the largest overlap, then the lowest start, then the lowest locus tag; ``gene_origin`` ``existing``, coordinates and name Step 0's own); a YR locus no kept model
   overlaps is starfish's own YR protein there (``predicted``, starfish's coordinates; it stays a gene-less locus);
-* ``starfish sketch`` (upstream, ``-m`` the same ``STARFISH_DEFAULT_SKETCH_MERGE_BP`` as Step 1) groups them into neighbourhoods on a GFF of Step 0's final models (read
-  from Step 0's GenBank by ``starfish.build_starfish_inputs``, the code that reads Step 1's input) plus the starfish YR models of the empty loci, appended
+* ``starfish sketch`` (upstream, ``-m`` the same ``STARFISH_DEFAULT_SKETCH_MERGE_BP`` as BGC Mining) groups them into neighbourhoods on a GFF of Step 0's final models (read
+  from Step 0's GenBank by ``starfish.build_starfish_inputs``, the code that reads BGC Mining's input) plus the starfish YR models of the empty loci, appended
   verbatim;
 * the family search is ``hmmsearch`` with ``starfish.STARFISH_FAMILY_HMMSEARCH_OPTIONS`` of the captain proteins (Step 0's translations, or starfish's own
   at an empty locus) against the 14 profiles of ``YRsuperfams.p1-512.hmm``, parsed by ``consolidation.parsers.starfish.select_family_hits``: the profile with the lowest
   full-sequence E-value, none above 0.001 (``captain_family`` null);
-* the captains are read back by ``StarfishParser.parse_candidate_captains``, the parser Step 1 uses on its own run, from a run directory that has Step 1's
+* the captains are read back by ``StarfishParser.parse_candidate_captains``, the parser BGC Mining uses on its own run, from a run directory that has BGC Mining's
   layout (``funsuite_starfish_run.json``, ``input/``, ``geneFinder/``). The only files FunSuite writes where starfish would is ``<genome>_tyr.filt_intersect.ids``
   and ``.filt_intersect.new2overlap.ids`` (what ``annotate -g`` writes when a YR model overlaps an input gene): Step 0 knows its genes only now, so the overlap is
   ``funsuite-heuristic:starfish-locus-overlap`` and the manifest says so.
 
 ``report.starfish_captains`` is that parser's output as :class:`~funsuite_bgc_np.consolidation.models.StarfishCaptain`, the model BGC Mining's report holds.
-BGC Mining reads the same directory (``consolidate_sample(starfish_dir=...)``), so Step 0 and Step 1 give the same ``captain_family`` for the same captain
+BGC Mining reads the same directory (``consolidate_sample(starfish_dir=...)``), so Step 0 and BGC Mining give the same ``captain_family`` for the same captain
 protein by construction: one search, one parser.
 
 **The hook for the combined strategy (T559, T570).** :func:`run_starfish_families` is the call that goes before the combination (it needs only the guard); its result is
@@ -112,7 +112,7 @@ STARFISH_ALWAYS_ON_NOTE = (
     "note: --starfish does nothing: Step 0 always runs starfish's six gene families (T628, board decision 72), as CoreFinder always runs with Step 0; no option turns it off. "
     "BGC Mining then skips starfish and reads Step 0's run"
 )
-#: Where phase 1 and phase 2 write, relative to the step's output directory: a single-genome starfish run directory with the layout of Step 1's.
+#: Where phase 1 and phase 2 write, relative to the step's output directory: a single-genome starfish run directory with the layout of BGC Mining's.
 RUN_DIR = "starfish"
 #: The five families' run directories (``annotate -o``), relative to :data:`RUN_DIR`; the YR family stays in ``geneFinder/``.
 FAMILIES_DIR = "families"
@@ -132,9 +132,9 @@ LOCI_COLUMNS = (
     "link",
     "models",
 )
-#: ``starfish annotate``'s tag for the YR family: the ids of Step 1's captain files.
+#: ``starfish annotate``'s tag for the YR family: the ids of BGC Mining's captain files.
 YR_FAMILY = STARFISH_CAPTAIN_TAG
-#: The captain files phase 2 writes where Step 1's ``annotate -g`` would (module docstring).
+#: The captain files phase 2 writes where BGC Mining's ``annotate -g`` would (module docstring).
 INTERSECT_SET = "filt_intersect"
 
 
@@ -177,7 +177,7 @@ class FamilyLocusRaw:
     """A family locus as phase 1 read it from ``annotate``'s files (1-based inclusive coordinates on the guarded sequence, ``strand`` 1 or -1).
 
     ``protein`` is starfish's MetaEuk translation of the model (evidence: it is what the YR captain search reads at an empty locus). ``profile``,
-    ``evalue`` and ``bitscore`` are the best row of ``annotate``'s own ``hmmsearch --tblout`` for the model, chosen by Step 1's ``select_family_hits``.
+    ``evalue`` and ``bitscore`` are the best row of ``annotate``'s own ``hmmsearch --tblout`` for the model, chosen by BGC Mining's ``select_family_hits``.
     """
 
     family: str
@@ -227,7 +227,7 @@ class StarfishFamiliesResult:
     """What phase 1 made: the run record (``answered`` or ``failed`` with the reason), the member, the family loci and the files by role.
 
     ``states`` is, for each family, ``found`` (loci), ``none`` (``annotate`` ran and MetaEuk or the profile found nothing: a valid answer) or ``not_run``.
-    ``commands`` and ``skipped`` become the run manifest's ``commands`` and ``skipped`` (Step 1's keys). Phase 2 needs ``genome_id``, ``starfish_dir`` and the toolkit
+    ``commands`` and ``skipped`` become the run manifest's ``commands`` and ``skipped`` (BGC Mining's keys). Phase 2 needs ``genome_id``, ``starfish_dir`` and the toolkit
     facts, so the result carries them.
     """
 
@@ -261,7 +261,7 @@ class StarfishFamiliesResult:
 
 @dataclass
 class StarfishCaptainCalls:
-    """What phase 2 made: the report block, the captains (Step 1's records), the files by role and the closed run record.
+    """What phase 2 made: the report block, the captains (BGC Mining's records), the files by role and the closed run record.
 
     ``ok`` False means ``sketch`` or the family search failed: ``run`` is then a failed record with the reason and nothing else is set.
     """
@@ -354,7 +354,7 @@ def parse_family_loci(family: StarfishFamily, gene_finder: Path, prefix: str, co
     """The loci of one family from the files ``annotate`` wrote under ``gene_finder`` (``<prefix>.filt.gff`` with the MetaEuk models that the profile confirmed,
     ``.filt.fas`` with their proteins, ``.filt.old2new.ids`` and ``.hmmout``, the profile search's ``--tblout``).
 
-    The profile of a locus is the best row of ``.hmmout`` for it, by Step 1's :func:`select_family_hits` (one rule for a family hit); ``annotate`` keeps a
+    The profile of a locus is the best row of ``.hmmout`` for it, by BGC Mining's :func:`select_family_hits` (one rule for a family hit); ``annotate`` keeps a
     model only when some profile hit it, so a model without a row would be a malformed output, which raises ``ValueError``.
     """
     gff = gene_finder / f"{prefix}.filt.gff"
@@ -426,7 +426,7 @@ def run_starfish_families(
 
     It runs the upstream chain as its own processes under ``limit`` and, as every runner (``runner.py``), does not raise for a failure the tool or its output
     explains: the result then holds a ``failed`` run record with the reason (the toolkit or an asset missing, a command that failed or timed out, an input path
-    ``bin/starfish`` cannot take). A family in which MetaEuk or the profile finds nothing is a valid answer (``states[family] == "none"``), as in Step 1. The files
+    ``bin/starfish`` cannot take). A family in which MetaEuk or the profile finds nothing is a valid answer (``states[family] == "none"``), as in BGC Mining. The files
     of an earlier run are removed first. ``required`` is the strategy's (a failed required tool fails the step).
     """
     if not guard.accepted or guard.sequence is None or guard.record_id is None:
@@ -651,9 +651,9 @@ def call_starfish_captains(
     sample_id: str,
     limit: TimeLimit,
 ) -> StarfishCaptainCalls:
-    """Phase 2 (module docstring): the captain calls on the genes the step kept, with Step 1's own search and parser.
+    """Phase 2 (module docstring): the captain calls on the genes the step kept, with BGC Mining's own search and parser.
 
-    ``genbank`` is Step 0's finished GenBank (``<sample>.gbk``; the genes are read from it as Step 1 reads any input). The run directory ``<output_dir>/starfish/``
+    ``genbank`` is Step 0's finished GenBank (``<sample>.gbk``; the genes are read from it as BGC Mining reads any input). The run directory ``<output_dir>/starfish/``
     gets ``geneFinder/<genome>_tyr.filt_intersect.{ids,new2overlap.ids,fas}``, ``geneFinder/<genome>.{bed,mat}`` (``starfish sketch``),
     ``geneFinder/<genome>_tyr_vs_YRsuperfams.out`` (``hmmsearch``) and ``funsuite_starfish_run.json``; the captains are read back by ``StarfishParser``. A failure of
     ``sketch`` or the family search returns ``ok`` False with a failed run record. Phase 1 must have answered.
@@ -707,7 +707,7 @@ def call_starfish_captains(
     captain_ids = sorted(captains_by_gene)
 
     try:
-        # Step 0's final models, read from its GenBank the way Step 1 reads any input, plus starfish's own YR models of the empty loci (verbatim rows).
+        # Step 0's final models, read from its GenBank the way BGC Mining reads any input, plus starfish's own YR models of the empty loci (verbatim rows).
         inputs = build_starfish_inputs(StarfishGenome(genbank=genbank), input_dir, genome_id)
         contig = next(iter(families.contig_names), f"{genome_id}{STARFISH_SEPARATOR}{guard.record_id}")
         sketch_gff = input_dir / "ome2step0GFF.txt"
@@ -861,7 +861,7 @@ def call_starfish_captains(
 
 
 def read_captains(starfish_dir: Path, sample_name: str, known_scaffolds: set[str] | None = None) -> list[StarfishCaptain]:
-    """The candidate captains of a single-genome starfish run directory, read by Step 1's own parser (``StarfishParser.parse_candidate_captains``) into the
-    report model: the one reading, whether Step 1 ran starfish or Step 0 did."""
+    """The candidate captains of a single-genome starfish run directory, read by BGC Mining's own parser (``StarfishParser.parse_candidate_captains``) into the
+    report model: the one reading, whether BGC Mining ran starfish or Step 0 did."""
     parsed = StarfishParser().parse_candidate_captains(starfish_dir, sample_name, known_scaffolds=known_scaffolds)
     return [StarfishCaptain.model_validate(captain.model_dump()) for captain in parsed]

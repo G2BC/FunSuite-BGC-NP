@@ -1,4 +1,4 @@
-"""Unit and integration test suite for Step 3 Chemical Classification.
+"""Unit and integration test suite for Chemical Classification.
 
 Neither upstream NP-Classifier nor the ClassyFire REST service is run or contacted here.
 NP-Classifier's driver class is ``ScriptedDriver``: the real ``NPClassifierDriver`` with only the
@@ -392,7 +392,7 @@ class TestSmilesInputs:
             smiles_from_input(bad)
 
 
-# ---------------------------------------------------------------------- Step 3 records
+# ---------------------------------------------------------------------- Chemical Classification records
 
 
 class TestRuleBasedClass:
@@ -438,7 +438,7 @@ def _aspirin_result(**overrides) -> NPClassifierResult:
 
 
 class TestChemicalClassifier:
-    """Test suite for the Step 3 record builder."""
+    """Test suite for the Chemical Classification record builder."""
 
     def test_nrps_record_has_rule_class_and_no_taxonomy(self) -> None:
         classifier = ChemicalClassifier()
@@ -759,7 +759,7 @@ def _bgc_record(bgc_id: str, scaffold: str, start: int, end: int, region_id: str
 
 def _region_sample(tmp_path: Path, bgcs: list[dict], extra_predictions: tuple[str, ...] = ()) -> Path:
     """A sample whose scaffold NC_007199.1 holds two antiSMASH regions (9538-110042 and
-    500001-600000), a Step 2 report naming ``bgcs`` (plus ``extra_predictions``) and the Step 1
+    500001-600000), a Chemical Structure report naming ``bgcs`` (plus ``extra_predictions``) and the BGC Mining
     report holding ``bgcs``."""
     sample_dir = tmp_path / "sample"
     for sub in ("chemical_structure", "consolidated", "antismash"):
@@ -858,7 +858,7 @@ class TestRegionLookup:
                 _bgc_record("BGC_021_NC_000001.1", "NC_000001.1", 1, 1000),
                 {"consolidated_id": "BGC_022_NC_007199.1", "scaffold": "NC_007199.1"},
             ],
-            # A Step 2 BGC the Step 1 report does not hold: its id names no file, so no region,
+            # A Chemical Structure BGC the BGC Mining report does not hold: its id names no file, so no region,
             # although its scaffold has region files (the old glob took one of them).
             extra_predictions=("BGC_023_NC_007199.1",),
         )
@@ -1142,7 +1142,7 @@ def _write_chemical_structure(sample_dir: Path, smiles: str) -> None:
 
 
 class TestChemicalClassificationCliIntegration:
-    """Test CLI parser and command dispatch for Step 3."""
+    """Test CLI parser and command dispatch for Chemical Classification."""
 
     def test_cli_parser_classify(self) -> None:
         parser = build_parser()
@@ -1484,7 +1484,7 @@ def _classify_offline(sample: Path, tmp_path: Path, *extra: str, logs: str = "lo
 
 
 def _warnings_in_logs(tmp_path: Path) -> list[str]:
-    """The Step 3 WARNING records of the tool logs of every run under ``tmp_path``."""
+    """The Chemical Classification WARNING records of the tool logs of every run under ``tmp_path``."""
     return [
         line
         for log_file in sorted(tmp_path.rglob("*.log"))
@@ -1495,7 +1495,7 @@ def _warnings_in_logs(tmp_path: Path) -> list[str]:
 
 class TestChemicalClassificationInputReports:
     """T136: a sample with no report, an unreadable file and JSON of another shape are a clean usage
-    error (exit 2, no traceback); a Step 1 report is read with a warning; a report of no BGC says so."""
+    error (exit 2, no traceback); a BGC Mining report is read with a warning; a report of no BGC says so."""
 
     def test_a_sample_with_no_report_is_a_usage_error_naming_the_files_and_the_command(
         self, tmp_path: Path, capsys
@@ -1550,12 +1550,12 @@ class TestChemicalClassificationInputReports:
         )
         assert _classify_offline(sample, tmp_path) == 0
         (warning,) = _warnings_in_logs(tmp_path)
-        assert "a Step 1 report" in warning and str(bgc_mining.resolve()) in warning
+        assert "a BGC Mining report" in warning and str(bgc_mining.resolve()) in warning
         assert str((sample / "chemical_structure" / "chemical_structure.json").resolve()) in warning
         assert f"funsuite chemical-structure {sample.resolve()}" in warning
         assert "0 of 2 BGC(s) carry a predicted structure" in warning and "NPClassifier and ClassyFire" in warning
         out = capsys.readouterr().out
-        assert "Step 3 Complete: 2 BGC(s) processed" in out
+        assert "Chemical Classification complete: 2 BGC(s) processed" in out
         assert "0 of 2 BGC(s) have a predicted structure" in out
         report = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
         assert report["total_classified_bgcs"] == 2 and report["metadata"]["source_file"] == str(bgc_mining.resolve())
@@ -1580,7 +1580,7 @@ class TestChemicalClassificationInputReports:
         _write_chemical_structure(sample, CYCLIC_DIPEPTIDE)
         bgc_mining = _write_report(sample / "consolidated" / "fungi_bgc_consolidated.json", {"bgcs": [{"consolidated_id": "BGC_TEST"}]})
         assert _classify_offline(sample, tmp_path) == 0
-        # The Snakemake rule names the Step 2 report; the Step 1 file named on purpose while the Step 2
+        # The Snakemake rule names the Chemical Structure report; the BGC Mining file named on purpose while the Chemical Structure
         # report exists is the user's choice, not a missing report.
         assert _classify_offline(bgc_mining, tmp_path, logs="logs_bgc_mining") == 0
         assert _warnings_in_logs(tmp_path) == []
@@ -1591,7 +1591,7 @@ class TestChemicalClassificationInputReports:
         assert _classify_offline(sample, tmp_path) == 0
         out = capsys.readouterr().out
         assert f"0 BGCs in {chemical_structure.resolve()}: nothing to classify" in out and "exit status 0" in out
-        assert "Step 3 Complete" not in out and "Processed 0 BGCs" not in out
+        assert "Chemical Classification complete" not in out and "Processed 0 BGCs" not in out
         assert "0 BGCs in chemical_structure.json" in out  # the tool line
         report = json.loads((sample / "chemical_classification" / "chemical_classification.json").read_text(encoding="utf-8"))
         assert report["total_classified_bgcs"] == 0 and report["classifications"] == []
@@ -1620,7 +1620,7 @@ class TestChemicalClassificationInputReports:
             )
         assert rc == 0
         out = capsys.readouterr().out
-        assert "Step 3 Complete: 2 BGC(s) processed" in out
+        assert "Chemical Classification complete: 2 BGC(s) processed" in out
         assert "0 of 2 BGC(s) have a predicted structure: NPClassifier and ClassyFire had nothing to classify" in out
 
     def test_the_report_is_picked_in_the_documented_order(self, tmp_path: Path) -> None:
@@ -2126,7 +2126,7 @@ FRAGMENT_SMILES = "OC(=O)C[*]"
 
 
 def _chemical_structure_flag(smiles: str = FRAGMENT_SMILES) -> dict:
-    """The flag Step 2 writes (PIKAChU counts the atoms in funsuite-raichu)."""
+    """The flag Chemical Structure writes (PIKAChU counts the atoms in funsuite-raichu)."""
     from funsuite_bgc_np.structure_completeness import TOOLKIT_PIKACHU, assess_structure
 
     flag = assess_structure(smiles, toolkit=TOOLKIT_PIKACHU, unassigned_modules=[1])
@@ -2135,7 +2135,7 @@ def _chemical_structure_flag(smiles: str = FRAGMENT_SMILES) -> dict:
 
 
 def _write_partial_sample(sample_dir: Path) -> None:
-    """A Step 2 report with one whole structure, one fragment flagged by Step 2 and one fragment
+    """A Chemical Structure report with one whole structure, one fragment flagged by Chemical Structure and one fragment
     from a report older than T113 (no flag at all)."""
     structures_dir = sample_dir / "chemical_structure"
     structures_dir.mkdir(parents=True)
@@ -2194,10 +2194,10 @@ class TestPartialStructuresInChemicalClassification:
         by_id = {c.bgc_id: c for c in report.classifications}
         flagged = by_id["BGC_FLAGGED"].structure_completeness
         assert flagged is not None and flagged.status == "partial" and flagged.unassigned_modules == [1]
-        assert flagged.toolkit.startswith("pikachu-chem@")  # Step 2's own record, not re-made
+        assert flagged.toolkit.startswith("pikachu-chem@")  # Chemical Structure's own record, not re-made
         old = by_id["BGC_OLD"].structure_completeness
         assert old is not None and old.status == "partial" and old.wildcard_atoms == 2
-        assert old.toolkit.startswith("rdkit@") and old.unassigned_modules == []  # Step 3 saw only the SMILES
+        assert old.toolkit.startswith("rdkit@") and old.unassigned_modules == []  # Chemical Classification saw only the SMILES
         assert old.method == "funsuite-heuristic:wildcard-atom"
         whole = by_id["BGC_WHOLE"].structure_completeness
         assert whole is not None and whole.status == "complete"
@@ -2256,7 +2256,7 @@ class TestPartialStructuresInChemicalClassification:
             sample_dir, skip_npclassifier=True, skip_classyfire=True
         )
         by_id = {c.bgc_id: c for c in report.classifications}
-        assert by_id["BGC_FLAGGED"].structure_completeness is not None  # Step 2's, copied
+        assert by_id["BGC_FLAGGED"].structure_completeness is not None  # Chemical Structure's, copied
         assert by_id["BGC_WHOLE"].structure_completeness is None and by_id["BGC_OLD"].structure_completeness is None
         assert all("withheld" not in c.metadata for c in report.classifications)  # nothing was going to be asked
 
@@ -2600,8 +2600,8 @@ def producer_bgcs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, RawBGC]
 
 
 def _producer_sample(tmp_path: Path, producer_bgcs: dict[str, RawBGC]) -> tuple[Path, dict[str, str]]:
-    """A sample whose Step 1 report holds the three producers' BGCs (through the real merger) and
-    whose Step 2 report names them by id; returns it with ``{producer: consolidated_id}``."""
+    """A sample whose BGC Mining report holds the three producers' BGCs (through the real merger) and
+    whose Chemical Structure report names them by id; returns it with ``{producer: consolidated_id}``."""
     merged = ConsensusMerger().merge(list(producer_bgcs.values()))
     scaffold_of = {name: raw.scaffold for name, raw in producer_bgcs.items()}
     ids = {name: next(b.consolidated_id for b in merged if b.scaffold == scaffold) for name, scaffold in scaffold_of.items()}
@@ -2651,7 +2651,7 @@ class TestMibigClassFromRealProducers:
             ids["funbgcex_searched"]: "terpene",  # ranked by the MIBiG search (T134): it has a class now
         }
 
-        # Step 2 input: the hits are joined from the Step 1 report by id.
+        # Chemical Structure input: the hits are joined from the BGC Mining report by id.
         chemical_structure_report = _offline_chemical_classification(sample_dir)
         assert {c.bgc_id: c.mibig_chemical_class for c in chemical_structure_report.classifications} == expected
         # Consolidated input: the same values from the record itself.
@@ -2716,7 +2716,7 @@ class TestMibigClassFromRealProducers:
     def test_a_report_written_before_t134_names_the_funbgcs_entry_it_holds_in_mibig_top_hit(
         self, tmp_path: Path
     ) -> None:
-        """Old Step 1 reports store FunBGCeX's `FBGC#####` as `mibig_top_hit`: read as written, it
+        """Old BGC Mining reports store FunBGCeX's `FBGC#####` as `mibig_top_hit`: read as written, it
         yields no class, and the reason says what the entry is instead of calling it a MIBiG hit."""
         sample_dir = tmp_path / "sample"
         for sub in ("chemical_structure", "consolidated"):
@@ -2764,7 +2764,7 @@ class TestMibigClassFromRealProducers:
 
 
 class TestChemicalClassificationLogsEachLineOnce:
-    """T119 (35): the Step 3 logger writes a record once to the terminal and once to the run's log
+    """T119 (35): the Chemical Classification logger writes a record once to the terminal and once to the run's log
     file, whatever the root logger holds (PIKAChU installs a handler there) and however many times
     `process_sample` ran in the process (each call used to add another file handler)."""
 
@@ -2780,7 +2780,7 @@ class TestChemicalClassificationLogsEachLineOnce:
     def test_the_file_and_the_terminal_get_each_record_once(self, tmp_path: Path) -> None:
         from funsuite_bgc_np import chemical_classification
 
-        start = "Executing Step 3 Chemical Classification"
+        start = "Executing Chemical Classification"
         sample_dir = self._sample(tmp_path)
         first, second = tmp_path / "logs" / "first.log", tmp_path / "logs" / "second.log"
         root_output = io.StringIO()
@@ -2801,7 +2801,7 @@ class TestChemicalClassificationLogsEachLineOnce:
             logging.getLogger().removeHandler(root_handler)
             chemical_classification.setup_logger(None)
         assert log.propagate is False and root_output.getvalue() == ""
-        # One run, one line on the terminal, in Step 3's format.
+        # One run, one line on the terminal, in Chemical Classification's format.
         for buffer in terminals:
             lines = [line for line in buffer.getvalue().splitlines() if start in line]
             assert len(lines) == 1 and "[INFO] [Chemical Classification]" in lines[0]
@@ -2811,10 +2811,10 @@ class TestChemicalClassificationLogsEachLineOnce:
         assert second.read_text(encoding="utf-8").count(start) == 1
 
 
-# ------------------------------------------------- the Step 2 structure route in Step 3 (T230)
+# ------------------------------------------------- the Chemical Structure structure route in Chemical Classification (T230)
 
 ROUTES_OF_CHEMICAL_STRUCTURE = ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")
-#: What Step 3 writes for a route that holds no structure (the T113 pattern, the route as the reason).
+#: What Chemical Classification writes for a route that holds no structure (the T113 pattern, the route as the reason).
 ROUTE_NOTHING = "route {}: no structure is predicted for this route"
 OLD_TSV_COLUMNS = [
     "bgc_id", "predicted_structure_smiles", "classyfire_kingdom", "classyfire_superclass", "classyfire_class",
@@ -2825,7 +2825,7 @@ OLD_TSV_COLUMNS = [
 
 
 def _route_reasons(route: str) -> list[dict]:
-    """Two reasons, the first a fact about the locus and the second the class line that ends in the route: Step 3 carries the second (T240)."""
+    """Two reasons, the first a fact about the locus and the second the class line that ends in the route: Chemical Classification carries the second (T240)."""
     return [
         {"code": "tailoring_not_modelled", "gate": None, "core": None, "message": f"tailoring is not modelled ({route})"},
         {"code": "class_route", "gate": None, "core": "g1", "message": f"antiSMASH X -> CLASS: {route}"},
@@ -2833,7 +2833,7 @@ def _route_reasons(route: str) -> list[dict]:
 
 
 def _routed(bgc_id: str, route: str | None, smiles: str | None = None, consensus: str = "NRPS", **extra) -> dict:
-    """A record of a Step 2 report written since T233 (route, source, reasons); ``route=None``: one written before."""
+    """A record of a Chemical Structure report written since T233 (route, source, reasons); ``route=None``: one written before."""
     record: dict = {"bgc_id": bgc_id, "consensus_class": consensus, "predicted_structure_smiles": smiles}
     if route is not None:
         record.update(
@@ -2848,7 +2848,7 @@ def _routed(bgc_id: str, route: str | None, smiles: str | None = None, consensus
 
 
 def _mixed_locus_record() -> dict:
-    """A Step 2 record as the author's demo BGC_007 has it: two NRPS cores (A_ASSEMBLE) listed before a terpene synthase, so the
+    """A Chemical Structure record as the author's demo BGC_007 has it: two NRPS cores (A_ASSEMBLE) listed before a terpene synthase, so the
     locus is B_CLASS and the first entries of ``route_reasons`` are the NRPS facts and the NRPS class line (T240)."""
     nrps = [
         {"code": "integrity_not_assessed", "gate": "G2", "core": None, "message": "catalytic integrity of the NRPS domains is not assessed"},
@@ -2892,7 +2892,7 @@ def _classify_routed(tmp_path: Path, records: list[dict], **kwargs):
 
 
 class TestStructureRouteInChemicalClassification:
-    """T230, decisions D1 and D14: the record carries the Step 2 route and says why a compound-level value is absent."""
+    """T230, decisions D1 and D14: the record carries the Chemical Structure route and says why a compound-level value is absent."""
 
     def test_each_record_carries_the_route_its_source_and_the_reason_that_decided_it_in_its_chemical_structure_record(self, tmp_path: Path) -> None:
         _, report, _, _ = _classify_routed(tmp_path, _six_routes())
@@ -3048,7 +3048,7 @@ class TestStructureRouteInChemicalClassification:
 
 
 class TestStructureScopeInChemicalClassification:
-    """T454, board decision 56 Q9.2: the record carries the Step 2 record's `structure_scope` (a core scaffold) and `wildcard_status`, and changes no value for it."""
+    """T454, board decision 56 Q9.2: the record carries the Chemical Structure record's `structure_scope` (a core scaffold) and `wildcard_status`, and changes no value for it."""
 
     def test_a_scoped_step_two_record_gives_the_scope_to_its_classification_and_the_tsv(self, tmp_path: Path) -> None:
         records = [_routed("BGC_A", "A_ASSEMBLE", ASPIRIN, structure_scope="core_scaffold"), _routed("BGC_B", "B_CLASS", consensus="T1PKS")]
@@ -3089,7 +3089,7 @@ class TestBgcLevelToolsRunOnEveryRoute:
         ]
         sample_dir = _region_sample(tmp_path / (route or "norouteinfo"), bgcs)
         records = [_routed(b["consolidated_id"], route, consensus="NRPS") for b in bgcs]
-        for record in records:  # `_region_sample` keeps the consolidated class: the Step 2 record names the same one
+        for record in records:  # `_region_sample` keeps the consolidated class: the Chemical Structure record names the same one
             record["consensus_class"] = "NRPS"
         _write_routed_sample(sample_dir, records)
         ready = {"ready": True, "errors": [], "packages": {}, "assets": {}}
@@ -3323,7 +3323,7 @@ class TestStepStatusLevel:
         assert "✗ Step 4/5 failed — Chemical Classification: RuntimeError: the classifier broke" in capsys.readouterr().out
 
 
-# ------------------------------------------------- the structure of record in Step 4 (T602, board decision 68 D-C1)
+# ------------------------------------------------- the structure of record in Bioactivity & Properties (T602, board decision 68 D-C1)
 
 
 class _RecordingClassyFire(ClassyFireClient):

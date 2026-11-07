@@ -447,7 +447,7 @@ class TestTheFirstDrawableCall:
         names = {"Leu": "leucine", "Ala": "alanine", "Orn": "ornithine"}
         assert alt.first_drawable_call([call(AS, "4clBza", 1), call(NN, "Orn", 2)], names.get) is not None
         assert alt.first_drawable_call([call(AS, "4clBza", 1), call(NN, "Orn", 2)], {}.get) is None
-        assert RaichuRunner.map_substrate("Orn") == "ornithine" and RaichuRunner.map_substrate("dab") is None  # the Step 2 mapping
+        assert RaichuRunner.map_substrate("Orn") == "ornithine" and RaichuRunner.map_substrate("dab") is None  # the Chemical Structure mapping
 
 
 class TestResolveSubstrateAppliesTheRule:
@@ -562,7 +562,7 @@ class TestThePlan:
 
 
 # ---------------------------------------------------------------------------------------------
-# the record: what Step 2 does with the plan
+# the record: what Chemical Structure does with the plan
 # ---------------------------------------------------------------------------------------------
 
 
@@ -971,7 +971,7 @@ class TestTheHeadlineUsesTheFirstDrawableCall:
     def test_a_module_raichu_resolved_from_the_region_file_is_drawable_by_its_own_mapping_and_is_left_alone(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """antiSMASH's ``dab`` has no name in Step 2's mapping but RAIChU's own region parser draws it: no override."""
+        """antiSMASH's ``dab`` has no name in Chemical Structure's mapping but RAIChU's own region parser draws it: no override."""
         domains = [a_domain("N1", 1, [(AS, "dab"), (NN, "Ala")]), a_domain("N2", 1, [(AS, "Ile"), (NN, "Ile")])]
         _, _, record = run(monkeypatch, domains, region={"N1_A1": "serine"})  # stands for the substrate RAIChU parsed for `dab`
         assert record.predicted_structure_smiles == peptide("serine", "isoleucine")

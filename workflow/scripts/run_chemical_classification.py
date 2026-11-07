@@ -1,4 +1,4 @@
-"""Step 3 Chemical Classification runner using StrategyFactory.
+"""Chemical Classification runner using StrategyFactory.
 
 The rule's ``threads`` become ``funsuite chemical-classification --cpus``: the BGC-MAC driver's torch/BLAS pools (when
 BGC-MAC is asked for: opt-in since decision 55), the NP-Classifier driver's TensorFlow pools and CHAMOIS' ``--jobs`` (its HMMER search) run with that
@@ -43,7 +43,7 @@ def main_snakemake(smk: object) -> None:
     bgc_mac_cfg = _param(params, "bgc_mac", {}) or {}
 
     strategy = StrategyFactory.get_classification_strategy(method)
-    logger.info(f"Executing Step 3 Chemical Classification with strategy: {strategy.name}")
+    logger.info(f"Executing Chemical Classification with strategy: {strategy.name}")
     strategy.classify(
         structures_json=structures_json,
         output_json=output_json,
@@ -61,14 +61,14 @@ def main_snakemake(smk: object) -> None:
 
 
 def main_cli() -> None:
-    parser = argparse.ArgumentParser(description="Run Step 3 Chemical Classification.")
-    parser.add_argument("structures_json", type=Path, help="Input Step 2 structures JSON")
+    parser = argparse.ArgumentParser(description="Run Chemical Classification.")
+    parser.add_argument("structures_json", type=Path, help="Input Chemical Structure report (structures JSON)")
     parser.add_argument("--output", type=Path, required=True, help="Output JSON path")
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
     parser.add_argument("--method", default="bgc_mac", choices=StrategyFactory.list_classification_strategies(), help="Classification method")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite chemical-classification --cpus; default: every available CPU)")
-    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 3 past this many minutes (timeouts.chemical_classification; default: funsuite chemical-classification's own)")
+    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Chemical Classification past this many minutes (timeouts.chemical_classification; default: funsuite chemical-classification's own)")
     parser.add_argument(
         "--skip-npclassifier",
         action="store_true",

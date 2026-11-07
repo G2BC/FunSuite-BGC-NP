@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): cytochrome P450 groups, housekeeping classes and P450-reductase fusions (T278; spec
+"""BGC Annotate: cytochrome P450 groups, housekeeping classes and P450-reductase fusions (T278; spec
 ``docs/bgc_annotate.md`` §3, §4.1, §5, §7, §8, §9 and §22, "The P450 annotator").
 
 "PF00067 hit" says little about a P450: the annotator ``p450`` gives each P450 of the consolidated BGCs (spec §1) a

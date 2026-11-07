@@ -28,7 +28,7 @@ CANONICAL_CLASSES = (
 # CANONICAL_CLASSES. The vocabulary is documented in docs/data_dictionary.md §11.C.
 CLASS_MAP = {
     # PKS variants. hr-pks, nr-pks and t1pks all fold into PKS, so this class cannot say that a cluster is
-    # iterative: Step 2 reads that from the labels each routing tool wrote for the core protein
+    # iterative: Chemical Structure reads that from the labels each routing tool wrote for the core protein
     # (the structure route, routing_mapping.py, T228/T233), never from this map.
     "pks": "PKS",
     "t1pks": "PKS",

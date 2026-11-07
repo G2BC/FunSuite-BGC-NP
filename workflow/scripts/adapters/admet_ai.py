@@ -1,4 +1,4 @@
-"""Adapter for ADMET-AI (Swanson et al. 2024), Step 4 (T40).
+"""Adapter for ADMET-AI (Swanson et al. 2024), Bioactivity & Properties (T40).
 
 Shells out to ``funsuite admet-ai``, which writes the unique SMILES to a one-column CSV, runs
 the upstream ``admet_predict --data_path in.csv --save_path preds.csv --smiles_column smiles``
@@ -7,7 +7,7 @@ wheel: nothing is downloaded) and parses the CSV it writes. Every value is ADMET
 the RDKit physicochemical block (``molecular_weight``, ``logP``, ``hydrogen_bond_acceptors``,
 ``hydrogen_bond_donors``, ``Lipinski``, ``QED``, ``stereo_centers``, ``tpsa``, ``PAINS_alert``,
 ``BRENK_alert``, ``NIH_alert``), the TDC ADMET endpoints and the DrugBank percentiles. A SMILES
-RDKit rejects is listed under ``failures`` in the output JSON, never filled. Step 4 itself
+RDKit rejects is listed under ``failures`` in the output JSON, never filled. Bioactivity & Properties itself
 (``funsuite bioactivity-properties``) runs the same command in-process; this adapter is the standalone
 tool for any SMILES list. Both must run in ``workflow/envs/admet_ai.yaml``
 (``admet_predict`` on PATH). See ``src/funsuite_bgc_np/admet_ai.py`` for the verified
@@ -47,7 +47,7 @@ def admet_ai_cli_options(config: dict[str, Any] | None) -> list[str]:
 class AdmetAiAdapter(ToolAdapter):
     """Adapter wrapping the ``funsuite admet-ai`` command.
 
-    ``input_path`` is a Step 2 predictions JSON, a Step 1 consolidated JSON, a Step 3 report
+    ``input_path`` is a Chemical Structure predictions JSON, a BGC Mining consolidated JSON, a Chemical Classification report
     or a text file with one SMILES per line. ``config`` keys: ``output_name`` (default
     ``admet_ai_results.json``) and ``workdir_name`` (default ``admet_ai``: the directory under
     ``output_dir`` that keeps the raw ``admet_ai_input.csv`` / ``admet_ai_predictions.csv``).

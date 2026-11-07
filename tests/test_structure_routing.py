@@ -1,4 +1,4 @@
-"""T228/T233: Step 2 structure routing: classes, gates G1 to G6, the roll-up, and the record the route decides (T233).
+"""T228/T233: Chemical Structure structure routing: classes, gates G1 to G6, the roll-up, and the record the route decides (T233).
 
 ``structure_routing.py`` is pure, so most of this is table tests and properties on ``route_locus``. The real cases are
 trimmed excerpts of the host's own reports (``tests/fixtures/routing/routing_cases.json``, README there): the cores are
@@ -1017,7 +1017,7 @@ def decided_by(result: routing.RoutingResult) -> routing.RouteReason | None:
 
 class TestTheReasonThatDecidedTheRoute:
     """T240: ``explains_route`` is the one statement of which reason can be why a locus has its route; ``bypass_reason`` words
-    a bypassed record from it, and Steps 3 and 4 carry the first of them (``deciding_reason``)."""
+    a bypassed record from it, and Chemical Classification and Bioactivity & Properties carry the first of them (``deciding_reason``)."""
 
     def test_the_table_covers_the_fixture(self) -> None:
         assert set(DECIDING) == set(CASE)

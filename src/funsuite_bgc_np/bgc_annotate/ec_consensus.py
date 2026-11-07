@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the EC consensus, policy P17 (T474; spec ``docs/bgc_annotate.md`` §5 rule 3, §6.2 P17 and §23.12;
+"""BGC Annotate: the EC consensus, policy P17 (T474; spec ``docs/bgc_annotate.md`` §5 rule 3, §6.2 P17 and §23.12;
 board decision 58, the user's answer U2; comparison rows A10, A12 and A19).
 
 Before this card ``GeneAnnotation.ec`` was the union of eggNOG-mapper's EC numbers, so a compound-specific or wrong EC reached every

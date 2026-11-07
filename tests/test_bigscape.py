@@ -1008,7 +1008,7 @@ class TestSampleInputScope:
         _touch_all(tmp_path, [*MINING_FILES, WHOLE_RECORD])
         fresh = select_bigscape_inputs(tmp_path)
 
-        _touch_all(tmp_path, OTHER_STEP_FILES)  # consolidation, the other rules and Steps 2-4 ran
+        _touch_all(tmp_path, OTHER_STEP_FILES)  # consolidation, the other rules and Chemical Structure, Chemical Classification and Bioactivity & Properties ran
         after = select_bigscape_inputs(tmp_path)
 
         assert after.files == fresh.files

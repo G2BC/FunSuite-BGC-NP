@@ -1,6 +1,6 @@
-"""Unit and integration tests for Step 4 Bioactivity and Properties.
+"""Unit and integration tests for Bioactivity & Properties.
 
-Step 4 fills ``molecular_weight`` from PIKAChU and, through the upstream ``admet_predict``
+Bioactivity & Properties fills ``molecular_weight`` from PIKAChU and, through the upstream ``admet_predict``
 command (ADMET-AI, T40), ``logp`` / ``tpsa`` / ``hbd`` / ``hba`` / ``qed`` /
 ``lipinski_violations``. ``rotatable_bonds``, the five bioactivity scores and
 ``predicted_targets`` must stay ``None`` / empty and declared ``not_computed``. The
@@ -79,7 +79,7 @@ OLD_TSV_HEADERS = [
     "predicted_targets",
     "structure_completeness",
 ]
-#: The two columns T230 appends (the Step 2 route and where the SMILES came from) and the two T454 appends (the wildcard check in its precise words, what the structure is).
+#: The two columns T230 appends (the Chemical Structure route and where the SMILES came from) and the two T454 appends (the wildcard check in its precise words, what the structure is).
 TSV_HEADERS = [*OLD_TSV_HEADERS, "structure_route", "structure_source", "wildcard_status", "structure_scope"]
 
 # admet_predict output for Gly-Ala, live run of admet_ai 2.0.1 on 2026-09-23 (physchem block
@@ -691,7 +691,7 @@ class TestBioactivityPropertiesProcessSample:
         assert not (sample_dir / "bioactivity_properties" / "bioactivity_properties.json").exists()
 
     def test_process_sample_from_chemical_classification_classification(self, tmp_path: Path, fake_admet_predict) -> None:
-        """Step 4 can ingest the Step 3 classification report directly."""
+        """Bioactivity & Properties can ingest the Chemical Classification classification report directly."""
         sample_dir = tmp_path / "sample_chemical_classification"
         classif_dir = sample_dir / "chemical_classification"
         classif_dir.mkdir(parents=True)
@@ -721,9 +721,9 @@ class TestBioactivityPropertiesProcessSample:
         _assert_not_computed_beyond(record, computed=ADMET_AI_FIELDS)
 
     def test_chemical_classification_mibig_class_is_never_the_consensus_class(self) -> None:
-        """A MIBiG biosynthetic class (``PKS``, ``terpene``, ...) is not a Step 1 consensus class (T106).
+        """A MIBiG biosynthetic class (``PKS``, ``terpene``, ...) is not a BGC Mining consensus class (T106).
 
-        Step 3 always writes ``metadata.consensus_class``; when a report lacks it, the chain
+        Chemical Classification always writes ``metadata.consensus_class``; when a report lacks it, the chain
         ends at the FunSuite rule class and then ``Unknown``, never at ``mibig_chemical_class``.
         """
         report = {
@@ -801,7 +801,7 @@ class TestPredictionEntryPoint:
 
 
 class TestBioactivityPropertiesCliIntegration:
-    """Test CLI parser and command dispatch for Step 4."""
+    """Test CLI parser and command dispatch for Bioactivity & Properties."""
 
     def test_cli_parser_bioactivity(self) -> None:
         parser = build_parser()
@@ -972,7 +972,7 @@ class TestPartialStructuresInBioactivityProperties:
                     "structure_completeness": _flag(),
                     "metadata": {"consensus_class": "T1PKS"},
                 },
-                # a Step 3 report older than T113: a wildcard SMILES and no flag at all
+                # a Chemical Classification report older than T113: a wildcard SMILES and no flag at all
                 {"bgc_id": "BGC_OLD", "predicted_structure_smiles": "[*]C(=O)O[*]", "metadata": {"consensus_class": "T1PKS"}},
             ],
         )
@@ -1004,7 +1004,7 @@ class TestPartialStructuresInBioactivityProperties:
             assert record.metadata["withheld"] == {"molecular_weight": reason, "admet_ai": reason, "deeppk": reason}
             assert "molecular_weight_error" not in record.metadata and "admet_ai_error" not in record.metadata
             assert record.metadata["deeppk_requested"] is True and "deeppk_error" not in record.metadata
-        # Step 2's flag is copied as written; the older report's record is checked here, with RDKit
+        # Chemical Structure's flag is copied as written; the older report's record is checked here, with RDKit
         assert flagged.structure_completeness.toolkit.startswith("pikachu-chem@")  # type: ignore[union-attr]
         assert old.structure_completeness.toolkit.startswith("rdkit@")  # type: ignore[union-attr]
 
@@ -1083,12 +1083,12 @@ class TestPartialStructuresInBioactivityProperties:
 
 
 class TestBioactivityPropertiesLogsEachLineOnce:
-    """T119 (35): the Step 4 logger writes a record once to the terminal and once to the run's log
+    """T119 (35): the Bioactivity & Properties logger writes a record once to the terminal and once to the run's log
     file, whatever the root logger holds (PIKAChU installs a handler there) and however many times
     `process_sample` ran in the process (each call used to add another file handler)."""
 
     def test_the_file_and_the_terminal_get_each_record_once(self, tmp_path: Path) -> None:
-        start = "Executing Step 4 Bioactivity and Properties"
+        start = "Executing Bioactivity & Properties"
         sample_dir = tmp_path / "sample"
         _write_chemical_structure(
             sample_dir, [{"bgc_id": "BGC_1", "consensus_class": "NRPS", "predicted_structure_smiles": GLY_ALA_SMILES}]
@@ -1137,7 +1137,7 @@ def _bioactivity_offline(target: Path, tmp_path: Path, *extra: str, logs: str = 
 
 
 def _bioactivity_properties_warnings(tmp_path: Path) -> list[str]:
-    """The Step 4 WARNING records of the tool logs of every run under ``tmp_path``."""
+    """The Bioactivity & Properties WARNING records of the tool logs of every run under ``tmp_path``."""
     return [
         line
         for log_file in sorted(tmp_path.rglob("*.log"))
@@ -1201,12 +1201,12 @@ class TestBioactivityPropertiesInputReports:
         )
         assert _bioactivity_offline(sample, tmp_path) == 0
         (warning,) = _bioactivity_properties_warnings(tmp_path)
-        assert "a Step 1 report" in warning and str(bgc_mining.resolve()) in warning
+        assert "a BGC Mining report" in warning and str(bgc_mining.resolve()) in warning
         assert str((sample / "chemical_classification" / "chemical_classification.json").resolve()) in warning
         assert f"funsuite chemical-structure {sample.resolve()}`, then `funsuite chemical-classification {sample.resolve()}" in warning
         assert "0 of 2 BGC(s) carry a predicted structure" in warning and "molecular weight" in warning
         out = capsys.readouterr().out
-        assert "Step 4 Complete: 2 BGC(s) processed" in out
+        assert "Bioactivity & Properties complete: 2 BGC(s) processed" in out
         assert "0 of 2 BGC(s) have a predicted structure: PIKAChU had nothing to profile" in out
         report = json.loads((sample / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert report["metadata"]["source_file"] == str(bgc_mining.resolve())
@@ -1218,7 +1218,7 @@ class TestBioactivityPropertiesInputReports:
         chemical_structure = _write_chemical_structure(sample, [{"bgc_id": "BGC_TEST", "consensus_class": "NRPS", "predicted_structure_smiles": PHE_SMILES}])
         assert _bioactivity_offline(sample, tmp_path) == 0
         (warning,) = _bioactivity_properties_warnings(tmp_path)
-        assert "a Step 2 report" in warning and str(chemical_structure.resolve()) in warning
+        assert "a Chemical Structure report" in warning and str(chemical_structure.resolve()) in warning
         assert f"run `funsuite chemical-classification {sample.resolve()}`" in warning and "values do not change" in warning
         report = json.loads((sample / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert report["predictions"][0]["molecular_weight"] == 165.19
@@ -1242,7 +1242,7 @@ class TestBioactivityPropertiesInputReports:
         assert _bioactivity_offline(sample, tmp_path) == 0
         out = capsys.readouterr().out
         assert f"0 BGCs in {chemical_classification.resolve()}: nothing to profile" in out and "exit status 0" in out
-        assert "Step 4 Complete" not in out
+        assert "Bioactivity & Properties complete" not in out
         report = json.loads((sample / "bioactivity_properties" / "bioactivity_properties.json").read_text(encoding="utf-8"))
         assert report["total_evaluated_bgcs"] == 0 and report["predictions"] == []
         assert _bioactivity_properties_warnings(tmp_path) == []
@@ -1254,7 +1254,7 @@ class TestBioactivityPropertiesInputReports:
             rc = main(["bioactivity-properties", str(sample), "--log-dir", str(tmp_path / "logs")])
         assert rc == 0
         out = capsys.readouterr().out
-        assert "Step 4 Complete: 2 BGC(s) processed" in out
+        assert "Bioactivity & Properties complete: 2 BGC(s) processed" in out
         assert "0 of 2 BGC(s) have a predicted structure: ADMET-AI and PIKAChU had nothing to profile" in out
 
     def test_the_report_is_picked_in_the_documented_order(self, tmp_path: Path) -> None:
@@ -1279,7 +1279,7 @@ class TestBioactivityPropertiesInputReports:
         assert list(sample.iterdir()) == []
 
 
-# ------------------------------------------------- the Step 2 structure route in Step 4 (T230)
+# ------------------------------------------------- the Chemical Structure structure route in Bioactivity & Properties (T230)
 
 ROUTES_OF_CHEMICAL_STRUCTURE = ("A_ASSEMBLE", "A_PARTIAL", "B_HOMOLOGY", "B_CLASS", "REVIEW", "SKIP")
 ROUTE_NOTHING = "route {}: no structure is predicted for this route"
@@ -1293,7 +1293,7 @@ def _route_reasons(route: str) -> list[dict]:
 
 
 def _routed(bgc_id: str, route: str | None, smiles: str | None = None, consensus: str = "NRPS", **extra) -> dict:
-    """A record of a Step 2 report written since T233; ``route=None``: one written before the route existed."""
+    """A record of a Chemical Structure report written since T233; ``route=None``: one written before the route existed."""
     record: dict = {"bgc_id": bgc_id, "consensus_class": consensus, "predicted_structure_smiles": smiles}
     if route is not None:
         record.update(
@@ -1307,7 +1307,7 @@ def _routed(bgc_id: str, route: str | None, smiles: str | None = None, consensus
 
 
 def _mixed_locus_record() -> dict:
-    """A Step 2 record as the author's demo BGC_007 has it: two NRPS cores (A_ASSEMBLE) listed before a terpene synthase, so the
+    """A Chemical Structure record as the author's demo BGC_007 has it: two NRPS cores (A_ASSEMBLE) listed before a terpene synthase, so the
     locus is B_CLASS and the first entries of ``route_reasons`` are the NRPS facts and the NRPS class line (T240)."""
     nrps = [
         {"code": "integrity_not_assessed", "gate": "G2", "core": None, "message": "catalytic integrity of the NRPS domains is not assessed"},
@@ -1334,7 +1334,7 @@ def _tsv_table(sample_dir: Path) -> tuple[list[str], dict[str, dict[str, str]]]:
 
 
 class TestStructureRouteInBioactivityProperties:
-    """T230, decisions D1 and D14: the record carries the Step 2 route and says why a compound-level value is absent."""
+    """T230, decisions D1 and D14: the record carries the Chemical Structure route and says why a compound-level value is absent."""
 
     def test_each_record_carries_the_route_and_a_route_without_a_structure_says_why(self, tmp_path: Path, fake_admet_predict) -> None:
         sample_dir = tmp_path / "sample_routed"

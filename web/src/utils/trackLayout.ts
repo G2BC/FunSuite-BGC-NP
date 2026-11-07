@@ -418,17 +418,44 @@ export interface EdgeCounterLayout {
 }
 
 /**
- * The count of the captains out of view at each end of Track 2 (`◀ 30`, `12 ▶`), in the order of `counters`: drawn where it always
- * was, `margin` from its edge on the markers' row, unless a marker of `markers` (the markers as drawn, cut by the canvas) is within
- * `clearance` of it, which on a narrow canvas happens as soon as a captain is in view near that end; then on the labels' row, unless a
- * label of `labels` is there; then `null`: the count is left out, never drawn over a marker or a label (T197). The two counts of a
- * canvas too narrow to hold both side by side never share a row.
+ * The lines of Track 2's message that stand on a counter's row (T746): the figure draws line `k` of the message at `trackY + 4 + k * TRACK_LINE`, the markers' row of a count is
+ * `trackY + 4` and the labels' row `trackY + 21`, so line 0 is on the first and line 1 on the second; a later line is below both.
+ */
+export interface EdgeCounterMessages {
+  marker: ReadonlyArray<Span>;
+  label: ReadonlyArray<Span>;
+}
+
+/**
+ * Where each line of Track 2's message is drawn (T746): centred on the canvas, its width the figure's own estimate (`charWidth` for each code point). `wrapLines` breaks a message by the same
+ * advance, so a line is never wider than the room it was given, and the estimate is an upper bound of the line as drawn (the message is in the page's proportional face, which measures 0.8 to 0.95 of
+ * the monospace advance, digits the most). Returns the extents of the first two lines, the only ones on a count's rows.
+ */
+export function messageRowSpans(lines: ReadonlyArray<string>, canvasWidth: number, charWidth: number): EdgeCounterMessages {
+  const span = (line: string | undefined): Span[] => {
+    if (line === undefined) return [];
+    const width = Array.from(line).length * charWidth;
+    const x1 = canvasWidth / 2 - width / 2;
+    return [{ x1, x2: x1 + width }];
+  };
+  return { marker: span(lines[0]), label: span(lines[1]) };
+}
+
+/**
+ * The count of the captains out of view at each end of Track 2 (`◀ 30`, `12 ▶`), in the order of `counters`: drawn where it always was, `margin` from its edge on the markers' row, unless a marker of
+ * `markers` (the markers as drawn, cut by the canvas) is within `clearance` of it, which on a narrow canvas happens as soon as a captain is in view near that end; then on the labels' row, unless a
+ * label of `labels` is there; then `null`: the count is left out, never drawn over a marker or a label (T197). The two counts of a canvas too narrow to hold both side by side never share a row.
+ *
+ * A line of Track 2's message is a second kind of obstacle (T746, `messages`: the extent of line 0 on the markers' row, of line 1 on the labels' row; `messageRowSpans`). Its extent is an estimate, an
+ * upper bound, so it never leaves a count out: a count that the first line reaches takes the second row, and where both lines reach it it stays where it always was (the estimate is then the only
+ * thing in the way, and a count is not given up for a guess). Markers and labels are exact and still decide whether it is drawn at all.
  */
 export function placeEdgeCounters(
   counters: ReadonlyArray<EdgeCounter>,
   markers: ReadonlyArray<Span>,
   labels: ReadonlyArray<Span>,
-  layout: EdgeCounterLayout
+  layout: EdgeCounterLayout,
+  messages: EdgeCounterMessages = { marker: [], label: [] }
 ): Array<EdgeCounterBox | null> {
   const { canvasWidth, margin, clearance } = layout;
   const clash = (box: Span, others: ReadonlyArray<Span>): boolean =>
@@ -438,10 +465,13 @@ export function placeEdgeCounters(
     const x1 = counter.side === 'left' ? margin : canvasWidth - margin - counter.width;
     const box = { x1, x2: x1 + counter.width };
     if (box.x1 < 0 || box.x2 > canvasWidth) return null;
-    for (const row of ['marker', 'label'] as const) {
-      if (!clash(box, taken[row])) {
-        taken[row].push(box);
-        return { ...box, row };
+    // first a row that no marker, label or line of the message is in, then, the message being an estimate, a row of markers and labels alone
+    for (const clearOfMessage of [true, false]) {
+      for (const row of ['marker', 'label'] as const) {
+        if (!clash(box, taken[row]) && !(clearOfMessage && clash(box, messages[row]))) {
+          taken[row].push(box);
+          return { ...box, row };
+        }
       }
     }
     return null;

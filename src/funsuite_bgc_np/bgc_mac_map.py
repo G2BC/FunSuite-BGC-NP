@@ -13,7 +13,7 @@ How FunSuite runs them (T43, T85)
   when it is set, the packages are probed in that environment's interpreter and the models run
   there (:func:`bgc_mac_map_python`, strict). Unset, the running environment must carry them, as
   the ``chemical_classification`` rule environment does.
-* **Batch driver** (:func:`run_bgc_mac_map_batch`): Steps 2 and 3, ``funsuite bgc-mac`` and
+* **Batch driver** (:func:`run_bgc_mac_map_batch`): Chemical Structure and Chemical Classification, ``funsuite bgc-mac`` and
   ``funsuite bgc-map`` hand every region of a sample to one
   ``python -m funsuite_bgc_np.bgc_mac_map_driver`` process (JSON in, JSON out), which runs one
   :class:`BgcMacMapRunner` for the whole batch: the proteins of all its regions are embedded up
@@ -994,7 +994,7 @@ def run_bgc_mac_map_batch(
     Raises :class:`BgcMacMapDriverError` when the process cannot start, exits non-zero (for
     example a checkpoint that fails its md5 check) or writes no answer; nothing is scored then.
     ``time_limit`` bounds the process (default: a fresh ``TOOL_TIMEOUTS_MIN["bgc_mac_map"]``
-    budget; Steps 2 and 3 pass theirs): past it the process group is killed and
+    budget; Chemical Structure and Chemical Classification pass theirs): past it the process group is killed and
     :class:`~funsuite_bgc_np.reporting.ToolTimeoutError` (not a driver error the steps record
     and continue past) is raised (T88). ``threads`` is the job's allocation (``None``: every
     available CPU, T100): the process starts with its OpenMP/BLAS pools at that count and the
