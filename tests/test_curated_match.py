@@ -41,7 +41,7 @@ class TestTheRuleTable:
         assert RULE.missing_counts_as_tailoring == {"tailoring", "unknown"}
         # T737 (the user's rule of 2026-11-07): the genome's own strain, near-identical matched genes
         assert (RULE.s1_own_strain_relations, RULE.s1_own_strain_min_mean_identity, RULE.s1_own_strain_requires_backbone_hit) == ({"R0", "R1"}, 0.95, True)
-        assert RULE.rule_version == "3"
+        assert RULE.rule_version == "4"
 
     def test_the_reference_floor_and_the_order_floor_are_read_from_their_cards_never_retyped(self) -> None:
         assert RULE.min_reference_genes == TOOL_DEFAULTS["bgc_annotate"]["mibig_label_min_ref_genes"] == 3  # T479
@@ -618,7 +618,7 @@ class TestTheOwnStrainRuleOnRecords:
         assert record.label == "S1" and record.label_basis == "own_strain_near_identical" and record.label_source == "mibig"
         assert record.claim == "curated_compound_set" and record.propagates == ["compound_set", "name", "class"]
         assert [c.name for c in record.compounds] == ["testoxin"] and record.facts is not None  # S1 stores every curated fact (T601)
-        assert record.rule_version == "3" and record.source_records[0].label_basis == "own_strain_near_identical"
+        assert record.rule_version == "4" and record.source_records[0].label_basis == "own_strain_near_identical"
         assert cm.known_cluster_of(record.label, searched=True, hits_judged=True) == "curated_match"
         # the BGC-level row carries it, and an older row without the field loads as the thresholds
         listing = cm.listing_of([record], RULE)
@@ -674,7 +674,7 @@ class TestOneRecordPerLocus:
         assert record.crosswalk["relation"] == "same_locus" and record.deciding_sources == ["mibig", "funbgcs"]
         assert record.claim == "curated_compound_set" and record.propagates == ["compound_set", "name", "class"]
         assert record.non_independent is True and "non_independent" in record.flags
-        assert record.rule_version == "3" and record.roles_version == ROLES.version and record.method == "funsuite-heuristic:curated-match"
+        assert record.rule_version == "4" and record.roles_version == ROLES.version and record.method == "funsuite-heuristic:curated-match"
 
     def test_the_label_is_the_better_of_the_two_and_both_are_kept(self) -> None:
         rows = [kit.mibig_row("BGC9000001", kit.all_pairs(6), 6), kit.funbgcs_row("FBGC90001", kit.all_pairs(6, skip=(2,)), 6)]
@@ -770,56 +770,105 @@ class TestOneRecordPerLocus:
 
 
 class TestSuperclusters:
-    """FBGC00287: one 21-gene fumagillin and pseurotin entry; MIBiG keeps BGC0001067 and BGC0001037 apart."""
+    """FBGC00287: one 21-gene fumagillin and pseurotin entry; MIBiG keeps BGC0001067 and BGC0001037 apart. T750 (board decision 84): the entry is cut along them, each part its own reference."""
 
-    def _world(self) -> cm.ReferenceCatalog:
+    def _world(self, *, metabolite: str = "a/b") -> cm.ReferenceCatalog:
         a = [kit.PKS, kit.OMT, kit.P450, kit.OMT]
         b = [kit.PKS2, kit.OMT, kit.P450, kit.OMT]
         # the supercluster entry holds both pathways one after the other: genes 1-4 are A's, genes 5-8 are B's
         return kit.catalog(
             mibig=[kit.mibig_entry("BGC9000001", a), kit.mibig_entry("BGC9000002", b)],
-            funbgcs=[kit.funbgcs_cluster("FBGC90001", a + b, metabolite="a/b")],
+            funbgcs=[kit.funbgcs_cluster("FBGC90001", a + b, metabolite=metabolite)],
             crosswalk=[
                 kit.crosswalk_row("FBGC90001", "BGC9000001", relation="overlapping_locus", shared=4, funbgcs_genes=8, mibig_genes=4, rank=1),
                 kit.crosswalk_row("FBGC90001", "BGC9000002", relation="overlapping_locus", shared=4, funbgcs_genes=8, mibig_genes=4, rank=2),
             ],
+            compounds=[
+                kit.compound("a", inchikey="AAAAAAAAAAAAAA-BBBBBBBBBB-N", sources=["mibig:BGC9000001"]),
+                kit.compound("b", inchikey="CCCCCCCCCCCCCC-DDDDDDDDDD-N", sources=["mibig:BGC9000002"]),
+                kit.compound("a/b", inchikey=None, sources=["funbgcs:FBGC90001"]),
+            ],
         )
 
-    def test_each_part_gets_s1_from_its_own_mibig_entry_not_s4_from_the_supercluster(self) -> None:
+    def _funbgcs(self, record: Any) -> Any:
+        return next(r for r in record.source_records if r.source == "funbgcs")
+
+    def test_a_part_is_its_own_reference_s1_from_both_databases_and_not_capped(self) -> None:
         catalog = self._world()
         part_a = kit.bgc(4, core=("G1",), bgc_id="BGC_001a")
         rows = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)]
         records = _decide(catalog, rows, bgc=part_a)
         assert len(records) == 1
         record = records[0]
-        assert (record.mibig, record.funbgcs, record.label, record.label_source) == ("BGC9000001", "FBGC90001", "S1", "mibig")
-        funbgcs = next(r for r in record.source_records if r.source == "funbgcs")
-        assert funbgcs.supercluster["reason"] == "crosswalk_overlaps_several_mibig_entries" and funbgcs.supercluster["mibig_entries"] == ["BGC9000001", "BGC9000002"]
-        assert funbgcs.label == "S3" and "supercluster_reference" in record.flags  # the supercluster entry alone is capped at S3
-        assert funbgcs.supercluster["sub_span_orders"] == [1, 4] and funbgcs.reference_genes == 4 and funbgcs.reference_coverage == 1.0  # judged on the sub-span it matches
-        assert funbgcs.missing_genes == []  # the other pathway's genes lie outside the sub-span: they are not missing
-        # a whole-entry rule would have judged 4 of 8 genes and the other pathway's NRPS as a missing backbone gene (S4 on both parts)
+        assert (record.mibig, record.funbgcs, record.label, record.label_source) == ("BGC9000001", "FBGC90001", "S1", "both")
+        funbgcs = self._funbgcs(record)
+        assert funbgcs.label == "S1" and funbgcs.supercluster["reason"] == "crosswalk_overlaps_several_mibig_entries" and funbgcs.supercluster["mibig_entries"] == ["BGC9000001", "BGC9000002"]
+        assert funbgcs.supercluster["split"]["state"] == "part" and funbgcs.supercluster["split"]["mibig_entry"] == "BGC9000001" and funbgcs.supercluster["max_label"] is None
+        assert funbgcs.supercluster["sub_span_orders"] == [1, 4] and funbgcs.reference_genes == 4 and funbgcs.reference_coverage == 1.0  # judged on the genes of its own part
+        assert funbgcs.missing_genes == [] and "cap" not in funbgcs.label_failed
+        assert "supercluster_part" in record.flags and "supercluster_reference" not in record.flags
+        # the compounds are the MIBiG entry's: the joined name of the supercluster ("a/b") is no compound of this locus
+        assert [c.name for c in record.compounds] == ["a"]
 
-    def test_the_other_part_gets_its_own_entry(self) -> None:
+    def test_the_other_part_gets_its_own_entry_and_the_same_funbgcs_entry(self) -> None:
         catalog = self._world()
         part_b = kit.bgc(4, core=("G1",), bgc_id="BGC_001b")
         rows = [kit.mibig_row("BGC9000002", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", [(f"G{i}", i + 4, 0.99) for i in range(1, 5)], 8)]
         record = _decide(catalog, rows, bgc=part_b)[0]
-        assert (record.mibig, record.label) == ("BGC9000002", "S1")
-        assert next(r for r in record.source_records if r.source == "funbgcs").supercluster["sub_span_orders"] == [5, 8]
+        assert (record.mibig, record.funbgcs, record.label) == ("BGC9000002", "FBGC90001", "S1")
+        assert self._funbgcs(record).supercluster["sub_span_orders"] == [5, 8] and [c.name for c in record.compounds] == ["b"]
 
-    def test_a_supercluster_with_no_mibig_entry_matched_is_at_most_s3(self) -> None:
-        catalog = self._world()
-        records = _decide(catalog, [kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)], bgc=kit.bgc(4))
-        assert len(records) == 1 and records[0].mibig is None and records[0].label == "S3" and "supercluster_reference" in records[0].flags
-
-    def test_a_whole_supercluster_in_one_bgc_judges_each_pathway_alone(self) -> None:
+    def test_a_whole_supercluster_in_one_bgc_is_two_records_one_for_each_pathway_both_s1(self) -> None:
         catalog = self._world()
         rows = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.mibig_row("BGC9000002", [(f"G{i + 4}", i, 0.99) for i in range(1, 5)], 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(8), 8)]
         records = _decide(catalog, rows, bgc=kit.bgc(8, core=("G1", "G5")))
-        assert sorted((r.mibig, r.label) for r in records) == [("BGC9000001", "S1"), ("BGC9000002", "S1")]
-        attached = [r for r in records if r.funbgcs]
-        assert len(attached) == 1  # the supercluster entry is in ONE record: no entry is in two
+        assert sorted((r.mibig, r.funbgcs, r.label, r.label_source) for r in records) == [("BGC9000001", "FBGC90001", "S1", "both"), ("BGC9000002", "FBGC90001", "S1", "both")]
+        # the entry is in as many records as it has parts, once in each, each with the genes of its own part
+        parts = {r.mibig: self._funbgcs(r).supercluster["split"] for r in records}
+        assert parts["BGC9000001"]["pairs"] == 4 and parts["BGC9000002"]["pairs"] == 4 and parts["BGC9000001"]["entry_genes_outside_parts"] == []
+        assert {r.record_id for r in records} == {"BGC9000001+FBGC90001", "BGC9000002+FBGC90001"}
+        # the curated facts follow the part: each record holds FunBGCs' names of the genes of its own part only
+        named = {r.mibig: sorted(f.gene.gene for f in r.facts.gene_functions if f.source == "funbgcs") for r in records}
+        assert named == {"BGC9000001": [f"PROT90001{i:02d}" for i in range(1, 5)], "BGC9000002": [f"PROT90001{i:02d}" for i in range(5, 9)]}
+
+    def test_a_supercluster_with_no_mibig_entry_matched_stays_capped_and_says_why(self) -> None:
+        catalog = self._world()
+        records = _decide(catalog, [kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)], bgc=kit.bgc(4))
+        assert len(records) == 1 and records[0].mibig is None and records[0].label == "S3" and "supercluster_reference" in records[0].flags and "supercluster_part" not in records[0].flags
+        split = self._funbgcs(records[0]).supercluster["split"]
+        assert split["state"] == "not_split" and "BGC9000001, BGC9000002" in split["reason"] and "stays capped" in split["reason"]
+        assert self._funbgcs(records[0]).label_failed["cap"] == ["the label is capped at S3"]
+
+    def test_the_genes_no_mibig_entry_pairs_are_a_capped_remainder_and_the_rest_a_part(self) -> None:
+        catalog = self._world()
+        # only A's MIBiG entry pairs a gene of the BGC; the eight genes of the entry are all paired
+        rows = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(8), 8)]
+        records = _decide(catalog, rows, bgc=kit.bgc(8, core=("G1", "G5")))
+        by_state = {self._funbgcs(r).supercluster["split"]["state"]: r for r in records}
+        assert set(by_state) == {"part", "remainder"}
+        part, remainder = by_state["part"], by_state["remainder"]
+        assert (part.mibig, part.label) == ("BGC9000001", "S1")
+        assert (remainder.mibig, remainder.funbgcs, remainder.label, remainder.record_id) == (None, "FBGC90001", "S3", "FBGC90001")
+        why = self._funbgcs(remainder).supercluster["split"]["reason"]
+        assert "4 genes" in why and "their compound has no MIBiG entry here" in why and "capped at S3" in why
+        assert self._funbgcs(remainder).supercluster["split"]["pairs"] == 4 and "supercluster_reference" in remainder.flags
+
+    def test_a_few_unpaired_genes_below_the_reference_floor_are_listed_on_the_parts_and_judged_by_nobody(self) -> None:
+        catalog = self._world()
+        rows = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(6), 8)]
+        records = _decide(catalog, rows, bgc=kit.bgc(6, core=("G1",)))
+        assert len(records) == 1  # two leftover genes (G5, G6) are under the three-gene floor: no remainder record
+        assert self._funbgcs(records[0]).supercluster["split"]["entry_genes_outside_parts"] == ["PROT9000105", "PROT9000106"]
+
+    def test_mibig_entries_that_describe_one_locus_twice_make_one_part_not_two_clusters(self) -> None:
+        catalog = self._world()
+        # both MIBiG entries pair the same four genes of the BGC (MIBiG holds the locus twice): the entry that pairs most of the entry's genes takes them, the other gets no part
+        rows = [kit.mibig_row("BGC9000002", kit.all_pairs(4), 4), kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)]
+        records = _decide(catalog, rows, bgc=kit.bgc(4))
+        assert sorted((r.mibig, r.funbgcs) for r in records) == [("BGC9000001", "FBGC90001"), ("BGC9000002", None)]
+        # and the one that pairs more of the entry's genes takes it, whatever its accession
+        more = [kit.mibig_row("BGC9000002", kit.all_pairs(4), 4), kit.mibig_row("BGC9000001", kit.all_pairs(2), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)]
+        assert sorted((r.mibig, r.funbgcs) for r in _decide(catalog, more, bgc=kit.bgc(4))) == [("BGC9000001", None), ("BGC9000002", "FBGC90001")]
 
     def test_an_entry_no_mibig_entry_covers_whose_name_joins_compounds_is_judged_on_the_sub_span_and_capped(self) -> None:
         cluster = kit.funbgcs_cluster("FBGC90001", [kit.PKS, kit.OMT, kit.P450, kit.OMT, kit.PKS2, kit.OMT, kit.OMT, kit.MFS], metabolite="aflatoxin/sterigmatocystin")
@@ -827,6 +876,7 @@ class TestSuperclusters:
         record = _decide(catalog, [kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)], bgc=kit.bgc(4))[0]
         source = record.source_records[0]
         assert source.supercluster["reason"] == "name_joins_several_compounds" and source.label == "S3" and record.label == "S3"
+        assert source.supercluster["split"]["state"] == "not_split" and "no MIBiG entry covers a compound of this entry" in source.supercluster["split"]["reason"]
         # the same entry with a single compound is no supercluster
         single = kit.catalog(funbgcs=[kit.funbgcs_cluster("FBGC90001", kit.SIX)])
         assert cm.supercluster_of(single, RULE, "FBGC90001") is None
@@ -836,6 +886,43 @@ class TestSuperclusters:
         covered = kit.catalog(mibig=[kit.mibig_entry("BGC9000001", kit.SIX)], funbgcs=[cluster], crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001")])
         assert cm.supercluster_of(covered, RULE, "FBGC90001") is None
         assert cm.supercluster_of(kit.catalog(funbgcs=[cluster]), RULE, "FBGC90001")["reason"] == "name_joins_several_compounds"
+
+    def test_turning_the_cut_off_restores_the_capped_whole_entry(self) -> None:
+        catalog = self._world()
+        rule = cm.MatchRule.from_defaults({**TOOL_DEFAULTS["curated_match"], "supercluster_split": False})
+        rows = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8)]
+        record = cm.decide_bgc(kit.bgc(4, core=("G1",)), rows, catalog=catalog, rule=rule, relations=kit.FixedRelations())[0]
+        funbgcs = self._funbgcs(record)
+        assert (record.label, record.label_source, funbgcs.label) == ("S1", "mibig", "S3") and "supercluster_reference" in record.flags
+        assert funbgcs.supercluster["split"]["state"] == "not_split" and "turned off" in funbgcs.supercluster["split"]["reason"]
+        assert [c.name for c in record.compounds] == ["a", "a/b"]  # the joined name is a compound of the whole entry, as before T750
+
+    def test_a_part_has_the_order_of_its_own_pairs_not_of_the_whole_entry(self) -> None:
+        catalog = self._world()
+        scattered = {"kendall_tau": 0.1, "kendall_tau_abs": 0.1, "pairs_positioned": 8}  # the whole entry's order is broken ...
+        rows = [kit.mibig_row("BGC9000001", kit.all_pairs(4), 4), kit.funbgcs_row("FBGC90001", kit.all_pairs(4), 8, collinearity=scattered)]
+        funbgcs = self._funbgcs(_decide(catalog, rows, bgc=kit.bgc(4, core=("G1",)))[0])
+        assert funbgcs.collinearity_basis == "funbgcs_pairs" and funbgcs.collinearity["kendall_tau_abs"] == 1.0 and funbgcs.collinearity["pairs"] == 4  # ... the part's own pairs keep it
+        assert funbgcs.label == "S1"
+
+    def test_the_genes_of_the_other_part_are_not_this_parts_missing_genes(self) -> None:
+        # the entry's genes interleave: part A pairs genes 1, 3, 4; part B pairs genes 2, 5, 6, 7, 8, so gene 2 (a tailoring gene) lies inside A's sub-span and is B's
+        a = [kit.PKS, kit.OMT, kit.P450, kit.OMT]
+        b = [kit.PKS2, kit.OMT, kit.P450, kit.OMT]
+        catalog = kit.catalog(
+            mibig=[kit.mibig_entry("BGC9000001", a), kit.mibig_entry("BGC9000002", b)],
+            funbgcs=[kit.funbgcs_cluster("FBGC90001", [kit.PKS, kit.OMT, kit.P450, kit.OMT, kit.PKS2, kit.OMT, kit.P450, kit.OMT], metabolite="a/b")],
+            crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001", relation="overlapping_locus", shared=3, funbgcs_genes=8, mibig_genes=4), kit.crosswalk_row("FBGC90001", "BGC9000002", relation="overlapping_locus", shared=5, funbgcs_genes=8, mibig_genes=4, rank=2)],
+        )
+        pairs = [("G1", 1, 0.99), ("G2", 3, 0.99), ("G3", 4, 0.99), ("G4", 2, 0.99), ("G5", 5, 0.99), ("G6", 6, 0.99), ("G7", 7, 0.99), ("G8", 8, 0.99)]
+        rows = [
+            kit.mibig_row("BGC9000001", [("G1", 1, 0.99), ("G2", 2, 0.99), ("G3", 3, 0.99)], 4),
+            kit.mibig_row("BGC9000002", [("G4", 1, 0.99), ("G5", 2, 0.99), ("G6", 3, 0.99), ("G7", 4, 0.99), ("G8", 4, 0.99)], 4),
+            kit.funbgcs_row("FBGC90001", pairs, 8),
+        ]
+        records = {r.mibig: r for r in _decide(catalog, rows, bgc=kit.bgc(8, core=("G1", "G5")))}
+        part_a = self._funbgcs(records["BGC9000001"])
+        assert part_a.supercluster["sub_span_orders"] == [1, 4] and part_a.missing_genes == [] and part_a.label == "S1"
 
 
 # ---------------------------------------------------------------------------------------------------------------------

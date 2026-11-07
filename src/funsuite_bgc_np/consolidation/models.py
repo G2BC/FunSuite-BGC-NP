@@ -2213,6 +2213,11 @@ class CuratedMatchSourceRecord(BaseModel):
     ``label_basis`` (T737, the user's rule of 2026-11-07, board decision 83) says which rule gave the label: ``thresholds`` (the S1 to S4 thresholds, and the value of a report written before T737)
     or ``own_strain_near_identical`` (an entry of the genome's own strain, R0 or R1, whose matched genes are near-identical: S1 whatever the coverage, the missing genes and the gene order);
     ``label_waived`` lists the S1 checks the thresholds would have failed and that rule waived (``reference_coverage``, ``tailoring_missing``, ``collinearity`` ...), ``[]`` for the thresholds.
+
+    ``supercluster`` (T600; ``split`` since T750, the user's rule of 2026-11-07, board decision 84) is present for a FunBGCs entry that holds several clusters. ``split.state`` says what the decision did
+    with it: ``part`` (the entry's genes that pair, through the BGC's genes, with the MIBiG entry ``split.mibig_entry``: judged as a reference of its own, no cap, ``supercluster.max_label`` null),
+    ``remainder`` (the genes no MIBiG entry pairs, from the reference floor's number of them: capped) or ``not_split`` (the entry could not be cut along MIBiG entries: capped); ``split.reason``
+    says why for the capped states. A report written before T750 has no ``split`` and was judged whole and capped.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -2447,7 +2452,7 @@ class CuratedMatchRecord(BaseModel):
     ``label`` is the better of the DECIDING sources' labels (``source_labels`` keeps both: ``null`` for a source the locus has no entry in), ``label_name`` its name, ``label_source`` the
     source(s) that gave it (``both`` when the two agree). ``claim`` is what the label may claim and ``propagates`` the list of what a later step may take from it (``compound_set``,
     ``name``, ``class``, ``analog_of``, ``curated_analogue``); ``flags`` the notes that change no label (``compound_name_disagreement``, ``supercluster_reference``,
-    ``non_independent``, ``collinearity_low``, ``taxon_not_assessed``, ``retired_entry_listed`` ...). ``compounds`` is the merged compound set of the entries, ``name_agreement`` how the
+    ``supercluster_part`` (T750), ``non_independent``, ``collinearity_low``, ``taxon_not_assessed``, ``retired_entry_listed`` ...). ``compounds`` is the merged compound set of the entries, ``name_agreement`` how the
     sources' compound names compare (``agree``, ``substring``, ``differ``). ``crosswalk`` is the crosswalk row that joined the two entries (``null`` when the locus has one source).
     ``rule_version`` is ``TOOL_DEFAULTS["curated_match"]["rule_version"]``, ``roles_version`` the gene-role table's. ``label_basis`` (T737) is the rule that gave the label:
     ``thresholds`` when any source that gave it did so by the S1 to S4 thresholds, else ``own_strain_near_identical`` (every such source is an entry of the genome's own strain with near-identical

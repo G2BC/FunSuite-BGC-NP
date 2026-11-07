@@ -742,10 +742,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # A reference entry the curated table does not hold as `active` (retired, pending: D-C3) never decides a label. A taxon relation that is not assessed (no
     # NCBI taxid on the reference, or on the genome) is in neither relation list, so the label is at most S3. A reference that is a supercluster (the crosswalk shows a
     # FunBGCs entry overlapping at least `supercluster_min_mibig_partners` MIBiG entries, or an entry no MIBiG entry covers whose name joins several compounds)
-    # is judged on the contiguous matched sub-span of its genes and its label is at most `supercluster_max_label`. The BGC-level rows list every S1-S3 record and
-    # the best `s4_listed_max` S4 records of a BGC (the rest are counted, never silently dropped).
+    # is judged on the contiguous matched sub-span of its genes and its label is at most `supercluster_max_label`, EXCEPT (T750, `supercluster_split`) that an entry the crosswalk puts
+    # over two or more MIBiG entries is cut along them: each part is the entry's genes that pair, through the BGC's genes, with ONE of those MIBiG entries, judged as its own reference with
+    # no cap. The BGC-level rows list every S1-S3 record and the best `s4_listed_max` S4 records of a BGC (the rest are counted, never silently dropped).
     "curated_match": {
-        "rule_version": "3",  # 3 (T737): the own-strain rule below. 2 (T510): a RiPP entry whose precursor no gene paired is not judged on its backbone (backbone.ripp_exempt), as T479 waives its core-gene check
+        "rule_version": "4",  # 4 (T750): a supercluster entry is cut along its MIBiG entries, each part uncapped. 3 (T737): the own-strain rule below. 2 (T510): a RiPP entry whose precursor no gene paired is not judged on its backbone (backbone.ripp_exempt), as T479 waives its core-gene check
         "s1_taxon_relations": ["R0", "R1", "R2"],
         "s1_min_reference_coverage": 0.90,
         "s1_min_mean_identity": 0.95,
@@ -771,6 +772,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "missing_counts_as_tailoring": ["tailoring", "unknown"],
         "supercluster_min_mibig_partners": 2,
         "supercluster_max_label": "S3",
+        # T750 (the user's rule of 2026-11-07, board decision 84): a supercluster FunBGCs entry that the crosswalk puts over two or more active MIBiG entries is split along them (True), each
+        # part judged as its own reference by the rule above and the cap of `supercluster_max_label` kept for what cannot be split (an entry whose name joins compounds no MIBiG entry covers, and
+        # the genes of an entry that none of its MIBiG entries pairs). False restores the T600 behaviour: the whole entry, judged on its sub-span, capped.
+        "supercluster_split": True,
         "s4_listed_max": 3,
     },
     # The two-allele duplicated-core-gene test of the resistance submodule (R2 of T689, T692, board decision 79; `bgc_annotate/self_resistance.py`,
