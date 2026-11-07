@@ -218,6 +218,8 @@ from .interproscan import (
     nextflow_version,
     normalise_applications,
     proteome_sha256,
+    run_with_buffer_underflow_retry,
+    underflow_retry_words,
 )
 from .interproscan_native import ENGINE_NATIVE, install_execution, remove_native_scratch, run_engine
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
@@ -2768,14 +2770,34 @@ def run_smips(
             f"InterProScan {INTERPROSCAN_VERSION} ({'native, no containers' if engine == ENGINE_NATIVE else engine}) on {len(inputs.proteins)} proteins "
             f"({','.join(apps)}; log: {ipr_log})"
         )
-        returncode, started, finished = _run_logged(
-            cmd,
-            ipr_log,
-            out_dir,
-            env=interproscan_run_environment(interproscan_exe, engine, run_env, scratch=out_dir),
-            limit=limit,
+
+        def _interproscan_attempt() -> tuple[int, str, str]:
+            result = _run_logged(
+                cmd,
+                ipr_log,
+                out_dir,
+                env=interproscan_run_environment(interproscan_exe, engine, run_env, scratch=out_dir),
+                limit=limit,
+            )
+            remove_native_scratch(out_dir)
+            return result
+
+        def _record_retries(records: list[dict[str, Any]]) -> None:
+            manifest["retries"] = [dict(record) for record in records]
+            manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+        # Card T726: Nextflow's `ERROR ~ Buffer underflow.` (members that share one FASTA race on splitFasta's cache marker) is run again once.
+        outcome = run_with_buffer_underflow_retry(
+            _interproscan_attempt,
+            log=ipr_log,
+            out_dir=out_dir,
+            work_dir=work_dir,
+            nextflow_log=out_dir / SMIPS_NEXTFLOW_LOG,
+            stale=(tsv_file,),
+            progress=_progress,
+            on_retry=_record_retries,
         )
-        remove_native_scratch(out_dir)
+        returncode, started, finished = outcome.returncode, outcome.started, outcome.finished
         manifest["runs"].append(
             {
                 "step": "interproscan",
@@ -2787,15 +2809,23 @@ def run_smips(
                 "log": ipr_log.name,
                 "nextflow_log": SMIPS_NEXTFLOW_LOG,
                 "output": tsv_file.name if tsv_file.is_file() else None,
+                **({"attempt": len(outcome.retries) + 1} if outcome.retries else {}),
             }
         )
         manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         if returncode != 0 or not tsv_file.is_file():
+            retried = (
+                f"\nThe run was {underflow_retry_words(outcome.retries)} (card T726) and this attempt failed"
+                + (" the same way" if outcome.signature else " otherwise")
+                + f"; the first attempt is in 'retries' of {manifest_file.name}."
+                if outcome.retries
+                else ""
+            )
             raise RuntimeError(
                 f"InterProScan failed (exit code {returncode}, TSV "
                 f"{'written' if tsv_file.is_file() else 'missing'}).\n"
                 f"Command: {' '.join(cmd)}\nLog: {ipr_log} (task directories kept in "
-                f"{work_dir})\n{_log_tail(ipr_log)}"
+                f"{work_dir}){retried}\n{_log_tail(ipr_log)}"
             )
         # Containers may leave root-owned files behind (Docker on Linux): what cannot be
         # removed stays, and is reported.

@@ -42,6 +42,18 @@ SMIPS_TABLE = INGEST_FIXTURE / "smips" / "proteins.fasta.tsv.anchor_genes.csv"
 SMIPS_COMMIT = "cfbd7fce69faaf47ae291b3c2fe4d2e37b15f478"
 INSTALL = "/fake/interproscan-6.0.3.0"  # find_interproscan answers a str
 NEXTFLOW = "/fake/funsuite-smips/bin/nextflow"
+#: What Nextflow 26.04.3 prints when a run dies of the ``splitFasta`` cache race (card T726): the lines of the log of SSB000288.1, the
+#: curated-batch Starship whose first run failed this way (the error 20 s after the start, in the CATH subworkflow, then CATH's join).
+BUFFER_UNDERFLOW_TEXT = (
+    "WARN: Killing running tasks (1)\n"
+    "ERROR ~ Buffer underflow.\n"
+    "\n"
+    " -- Check script '/ips/pipeline/subworkflows/cath/main.nf' at line: 18 or see '/chunk/interproscan_nextflow.log' file for more details\n"
+    "Join mismatch for the following entries: \n"
+    "  key=0 values=\n"
+)
+#: A different Nextflow failure: nothing to run again.
+OTHER_ERROR_TEXT = "ERROR ~ Error executing process > 'INTERPROSCAN:SCAN_SEQUENCES:PFAM:SEARCH_PFAM (1)'\n"
 
 
 def _value(cmd: Sequence[str], flag: str) -> str:
@@ -66,7 +78,10 @@ class FakeInterProScan:
     and checks before it removes the directory; ``topology_drop`` names identifiers DeepTMHMM2 writes no record for and
     ``topology_truncate`` identifiers whose topology stops at half the protein. ``chunks`` lists the identifiers each
     InterProScan run was sent, ``smips_runs`` counts ``smips.pl``'s runs and ``applications`` the members each run
-    asked for."""
+    asked for. ``fail_first`` makes the first N Nextflow runs (every attempt counts) exit 1 and print ``fail_text`` in the run's log
+    (default: :data:`BUFFER_UNDERFLOW_TEXT`, which FunSuite runs again once, card T726; :data:`OTHER_ERROR_TEXT` is not retried), leaving
+    in them what a failed session leaves: a task directory in ``-work-dir``, Nextflow's ``-log`` file and ``.nextflow/``; ``fail``
+    (every run) prints ``fail_text`` too, empty by default as before."""
 
     def __init__(
         self,
@@ -83,6 +98,8 @@ class FakeInterProScan:
         topology: bool = True,
         topology_drop: Sequence[str] = (),
         topology_truncate: Sequence[str] = (),
+        fail_first: int = 0,
+        fail_text: str | None = None,
     ) -> None:
         self.source_dir = Path(source_dir)
         records = sorted(self.source_dir.glob("*_interproscan_run.json"))
@@ -95,6 +112,8 @@ class FakeInterProScan:
         self.smips_table = smips_table
         self.fail = fail
         self.smips_fail = smips_fail
+        self.fail_first = fail_first
+        self.fail_text = fail_text if fail_text is not None else ("" if fail else BUFFER_UNDERFLOW_TEXT)
         self.drop = set(drop)
         self.installed = installed
         self.serve_unasked = serve_unasked
@@ -104,6 +123,7 @@ class FakeInterProScan:
         self.chunks: list[list[str]] = []
         self.applications: list[list[str]] = []
         self.smips_runs = 0
+        self.work_dirs: list[Path] = []
         # the source run's identifiers by sequence (the JSON's xrefs; the TSV's first column)
         self._source_ids: dict[str, str] = {}
         for result in self.data.get("results") or []:
@@ -147,7 +167,8 @@ class FakeInterProScan:
         self.chunks.append([identifier for identifier, _ in sent])
         asked = _value(cmd, "--applications").split(",")
         self.applications.append(asked)
-        if self.fail:
+        if self.fail or len(self.chunks) <= self.fail_first:
+            self._failed_session(cmd, _kwargs)
             return SimpleNamespace(returncode=1)
         names: dict[str, list[str]] = {}
         for identifier, sequence in sent:
@@ -183,6 +204,23 @@ class FakeInterProScan:
         if self.topology and "DeepTMHMM2" in asked:
             self._deeptmhmm2_task(Path(_value(cmd, "-work-dir")), sent)
         return SimpleNamespace(returncode=0)
+
+    def _failed_session(self, cmd: Sequence[str], kwargs: Mapping[str, Any]) -> None:
+        """What a Nextflow session that failed leaves: ``fail_text`` in the log, a task directory of the work directory, the ``-log`` file
+        and the session's ``.nextflow`` directory (the run's working directory)."""
+        stream = kwargs.get("stdout")
+        if stream is not None and self.fail_text:
+            stream.write(self.fail_text)
+            stream.flush()
+        work_dir = Path(_value(cmd, "-work-dir"))
+        self.work_dirs.append(work_dir)
+        (work_dir / "ab" / "cdef12").mkdir(parents=True, exist_ok=True)
+        (work_dir / "ab" / "cdef12" / ".command.log").write_text("failed session\n", encoding="utf-8")
+        Path(_value(cmd, "-log")).write_text(f"nextflow log of attempt {len(self.chunks)}\n", encoding="utf-8")
+        cwd = kwargs.get("cwd")
+        if cwd is not None:
+            (Path(cwd) / ".nextflow").mkdir(exist_ok=True)
+            (Path(cwd) / ".nextflow" / "history").write_text("failed session\n", encoding="utf-8")
 
     def _deeptmhmm2_task(self, work_dir: Path, sent: Sequence[tuple[str, str]]) -> None:
         """What ``RUN_DEEPTMHMM2_CPU`` leaves in its task directory (``deeptmhmm2.json``: ``predictions.json`` of

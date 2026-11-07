@@ -1352,12 +1352,18 @@ RUN_ROWS = (
 
 
 def _fake_run_nextflow(
-    tmp_path: Path, returncode: int = 0, json_source: Path | None = None, deeptmhmm2_source: Path | None = None
+    tmp_path: Path,
+    returncode: int = 0,
+    json_source: Path | None = None,
+    deeptmhmm2_source: Path | None = None,
+    underflow_first: int = 0,
 ) -> Path:
     """A nextflow that records its argv and, as the pipeline does, writes <outdir>/<outprefix>.tsv and .json (a copy of
     ``json_source``, else no result), the trace the run config names (raw: realtime in ms, peak_rss in bytes) and a task
     directory in -work-dir. ``deeptmhmm2_source``: a file it leaves as ``deeptmhmm2.json`` in the task directory of
-    ``RUN_DEEPTMHMM2_CPU`` (a copy of DeepTMHMM2's ``predictions.json``), and an object in that of ``PARSE_DEEPTMHMM2``."""
+    ``RUN_DEEPTMHMM2_CPU`` (a copy of DeepTMHMM2's ``predictions.json``), and an object in that of ``PARSE_DEEPTMHMM2``.
+    ``underflow_first``: its first N calls die as Nextflow does of the ``splitFasta`` cache race (card T726): the lines of a real log
+    on the output, the ``-log`` file written, exit status 1."""
     trace = (
         "task_id\tname\tstatus\texit\trealtime\t%cpu\tpeak_rss\n"
         "1\tINTERPROSCAN:SCAN_SEQUENCES:PFAM:SEARCH_PFAM (1)\tCOMPLETED\t0\t1500\t99.0\t1048576\n"
@@ -1369,9 +1375,14 @@ def _fake_run_nextflow(
         tmp_path / "bin" / "nextflow",
         'if [ "$1" = -version ]; then echo "      version 26.04.3 build 12259"; exit 0; fi\n'
         'echo "NXF_OFFLINE=$NXF_OFFLINE $@" >> "$(dirname "$0")/nextflow_calls.txt"\n'
-        'out=""; prefix=""; work=""\n'
-        'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; -work-dir) work="$2";; esac; shift; done\n'
+        'out=""; prefix=""; work=""; nflog=/dev/null\n'
+        'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; -work-dir) work="$2";; -log) nflog="$2";; esac; shift; done\n'
         'mkdir -p "$work/ab/cdef12"; echo task > "$work/ab/cdef12/.command.sh"\n'
+        f'n=$(wc -l < "$(dirname "$0")/nextflow_calls.txt"); if [ "$n" -le {underflow_first} ]; then\n'
+        '  echo "WARN: Killing running tasks (1)"; echo "ERROR ~ Buffer underflow."; echo\n'
+        "  echo \" -- Check script '/ips/pipeline/subworkflows/prints/main.nf' at line: 11 or see the log file for more details\"\n"
+        '  echo "log of call $n" > "$nflog"; exit 1\n'
+        'fi\n'
         + (
             f"cp '{deeptmhmm2_source}' \"$work/ab/cdef12/deeptmhmm2.json\"\n"
             'mkdir -p "$work/cd/ef0123"; printf \'{}\' > "$work/cd/ef0123/deeptmhmm2.json"\n'
@@ -1581,6 +1592,240 @@ def test_run_interproscan_fails_loudly_and_keeps_the_task_directories(run_host: 
         f"{out / 'interproscan.tsv'} is missing: the run in {out} is incomplete.",
         f"{out / 'interproscan.json'} is missing: the run in {out} is incomplete.",
     ]
+
+
+# ------------------------------------------------------------------------------
+# A run Nextflow's splitFasta cache race killed (card T726)
+# ------------------------------------------------------------------------------
+
+#: The lines of the log of SSB000288.1, the curated-batch Starship whose first run died of it (the error 20 s after the start).
+_REAL_UNDERFLOW_LOG = (
+    "[FIND_DATABASES] sfld: READY -> /ips/data/sfld/4\n"
+    "WARN: [FIND_DATABASES] Application 'coils' has no entry in appl_dirs, skipping.\n"
+    "WARN: Killing running tasks (1)\n"
+    "ERROR ~ Buffer underflow.\n"
+    "\n"
+    " -- Check script '/ips/pipeline/subworkflows/cath/main.nf' at line: 18 or see '/chunk/interproscan_nextflow.log' file for more details\n"
+    "Join mismatch for the following entries: \n"
+    "  key=0 values=\n"
+)
+
+
+def test_the_signature_is_nextflows_buffer_underflow_error_and_nothing_else(tmp_path: Path) -> None:
+    log = tmp_path / "interproscan.log"
+    log.write_text(_REAL_UNDERFLOW_LOG, encoding="utf-8")
+    found = interproscan.nextflow_buffer_underflow(log)
+    assert found is not None and found["signature"] == "ERROR ~ Buffer underflow."
+    assert found["check_script"].startswith("-- Check script '/ips/pipeline/subworkflows/cath/main.nf' at line: 18")
+    assert found["join_mismatch"] is True and found["log_tail"][-1] == "  key=0 values=" and len(found["log_tail"]) == 8
+    # the 'Join mismatch' line is a consequence and is not required; the member that read the marker first is whichever it was
+    log.write_text("WARN: Killing running tasks (1)\nERROR ~ Buffer underflow.\n", encoding="utf-8")
+    found = interproscan.nextflow_buffer_underflow(log)
+    assert found is not None and found["check_script"] is None and found["join_mismatch"] is False
+    # another Nextflow failure, a mention of the words that is no error line, and no log at all
+    for text in (
+        "ERROR ~ Error executing process > 'INTERPROSCAN:SCAN_SEQUENCES:PFAM:SEARCH_PFAM (1)'\n",
+        "ERROR ~ Buffer underflow in something else\n",
+        "WARN: a Buffer underflow was seen\nbuffer underflow\n",
+        "Join mismatch for the following entries:\n",
+        "",
+    ):
+        log.write_text(text, encoding="utf-8")
+        assert interproscan.nextflow_buffer_underflow(log) is None, text
+    assert interproscan.nextflow_buffer_underflow(tmp_path / "missing.log") is None
+    # only the current attempt's part of the log counts
+    log.write_text(_REAL_UNDERFLOW_LOG + "$ nextflow run again\nERROR ~ Error executing process > 'X'\n", encoding="utf-8")
+    assert interproscan.nextflow_buffer_underflow(log) is not None
+    assert interproscan.nextflow_buffer_underflow(log, len(_REAL_UNDERFLOW_LOG.encode())) is None
+
+
+def _retry_files(root: Path) -> dict[str, Path]:
+    """What a failed Nextflow session leaves in a run directory."""
+    work = root / "interproscan_work"
+    (work / "ab").mkdir(parents=True)
+    (work / "ab" / "task").write_text("x", encoding="utf-8")
+    (root / ".nextflow").mkdir()
+    (root / ".nextflow" / "history").write_text("x", encoding="utf-8")
+    stale = root / "interproscan.tsv"
+    stale.write_text("old\n", encoding="utf-8")
+    nextflow_log = root / "interproscan_nextflow.log"
+    nextflow_log.write_text("nextflow log\n", encoding="utf-8")
+    return {"work": work, "stale": stale, "nextflow_log": nextflow_log, "log": root / "interproscan.log"}
+
+
+def _scripted(log: Path, texts: list[str], codes: list[int]):
+    """An ``attempt`` that appends the next text to ``log`` and answers the next exit status."""
+    calls: list[int] = []
+
+    def attempt() -> tuple[int, str, str]:
+        calls.append(len(calls) + 1)
+        with open(log, "a", encoding="utf-8") as handle:
+            handle.write(f"$ attempt {len(calls)}\n{texts[len(calls) - 1]}")
+        return codes[len(calls) - 1], f"2026-11-07T10:00:0{len(calls)}+00:00", f"2026-11-07T10:00:{len(calls) * 10:02d}+00:00"
+
+    return attempt, calls
+
+
+def test_the_retry_helper_starts_a_new_session_and_records_the_failed_one(tmp_path: Path) -> None:
+    files = _retry_files(tmp_path)
+    attempt, calls = _scripted(files["log"], [_REAL_UNDERFLOW_LOG, "fine\n"], [1, 0])
+    said: list[str] = []
+    recorded: list[list[dict]] = []
+    outcome = interproscan.run_with_buffer_underflow_retry(
+        attempt, log=files["log"], out_dir=tmp_path, work_dir=files["work"], nextflow_log=files["nextflow_log"],
+        stale=[files["stale"]], progress=said.append, on_retry=lambda records: recorded.append([dict(r) for r in records]),
+    )
+    assert calls == [1, 2] and outcome.returncode == 0 and outcome.signature is None
+    [retry] = outcome.retries
+    assert recorded == [outcome.retries] and retry["attempt"] == 1 and retry["reason"] == "nextflow_buffer_underflow"
+    assert (retry["returncode"], retry["seconds"], retry["log"]) == (1, 9.0, "interproscan.log")
+    assert retry["nextflow_log"] == "interproscan_nextflow.attempt1.log" and "ERROR ~ Buffer underflow." in retry["log_tail"]
+    # nothing of the failed session is left to be reused; its Nextflow log is kept; the run log holds both attempts in order
+    assert not files["work"].exists() and not (tmp_path / ".nextflow").exists() and not files["stale"].exists()
+    assert not files["nextflow_log"].exists() and (tmp_path / "interproscan_nextflow.attempt1.log").read_text() == "nextflow log\n"
+    text = files["log"].read_text(encoding="utf-8")
+    assert text.index("$ attempt 1") < text.index("ERROR ~ Buffer underflow.") < text.index("# FunSuite (card T726)") < text.index("$ attempt 2")
+    [message] = said
+    assert "Nextflow's Buffer underflow" in message and "attempt 2 of 2" in message and "new Nextflow session" in message
+    assert interproscan.underflow_retry_words(outcome.retries) == "retried once after Nextflow's Buffer underflow"
+
+
+def test_the_retry_helper_runs_again_only_for_that_error_and_only_once(tmp_path: Path) -> None:
+    # another failure, a success and a failure with no message are returned as they are, after one attempt
+    for text, code in (("ERROR ~ Error executing process > 'X'\n", 1), ("", 1), (_REAL_UNDERFLOW_LOG, 0)):
+        root = tmp_path / f"case{len(list(tmp_path.iterdir()))}"
+        root.mkdir()
+        files = _retry_files(root)
+        attempt, calls = _scripted(files["log"], [text], [code])
+        outcome = interproscan.run_with_buffer_underflow_retry(
+            attempt, log=files["log"], out_dir=root, work_dir=files["work"], nextflow_log=files["nextflow_log"], stale=[files["stale"]]
+        )
+        assert calls == [1] and outcome.returncode == code and outcome.retries == [] and outcome.signature is None
+        assert files["work"].is_dir() and files["stale"].is_file() and files["nextflow_log"].is_file()  # untouched
+    # the error twice: one more attempt, then the failure is returned, with the signature of the LAST attempt
+    root = tmp_path / "twice"
+    root.mkdir()
+    files = _retry_files(root)
+    attempt, calls = _scripted(files["log"], [_REAL_UNDERFLOW_LOG, _REAL_UNDERFLOW_LOG, "never"], [1, 1, 0])
+    outcome = interproscan.run_with_buffer_underflow_retry(
+        attempt, log=files["log"], out_dir=root, work_dir=files["work"], nextflow_log=files["nextflow_log"]
+    )
+    assert calls == [1, 2] and outcome.returncode == 1 and len(outcome.retries) == 1 and outcome.signature is not None
+    # the number of retries is the caller's or the constant's
+    root = tmp_path / "off"
+    root.mkdir()
+    files = _retry_files(root)
+    attempt, calls = _scripted(files["log"], [_REAL_UNDERFLOW_LOG], [1])
+    outcome = interproscan.run_with_buffer_underflow_retry(
+        attempt, log=files["log"], out_dir=root, work_dir=files["work"], nextflow_log=files["nextflow_log"], retries=0
+    )
+    assert calls == [1] and outcome.retries == [] and outcome.signature is not None
+    assert interproscan.buffer_underflow_retries() == 1  # TOOL_DEFAULTS["interproscan_schedule"]["buffer_underflow_retries"]
+
+
+def test_a_time_limit_or_a_cancel_is_never_retried(tmp_path: Path) -> None:
+    from funsuite_bgc_np.reporting import CommandStopped, TimeLimit, ToolTimeoutError
+
+    for error in (ToolTimeoutError(TimeLimit.start("bgc_annotate", None), ["nextflow"]), CommandStopped("another branch failed", ["nextflow"])):
+        root = tmp_path / type(error).__name__
+        root.mkdir()
+        files = _retry_files(root)
+        calls: list[int] = []
+
+        def attempt(error=error, calls=calls, log=files["log"]) -> tuple[int, str, str]:
+            calls.append(1)
+            with open(log, "a", encoding="utf-8") as handle:
+                handle.write(_REAL_UNDERFLOW_LOG)  # even with the error in the log, a stop is a stop
+            raise error
+
+        with pytest.raises(type(error)):
+            interproscan.run_with_buffer_underflow_retry(
+                attempt, log=files["log"], out_dir=root, work_dir=files["work"], nextflow_log=files["nextflow_log"]
+            )
+        assert calls == [1] and files["work"].is_dir()
+
+
+def test_a_run_that_dies_of_the_buffer_underflow_is_run_again_in_a_new_session_and_recorded(run_host: dict) -> None:
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    _fake_run_nextflow(run_host["tmp"] / "env", underflow_first=1)
+    apps = interproscan.prepare_interproscan(None)
+    proteins = [SmipsProtein("TAG_1", "MKSA"), SmipsProtein("TAG_2", "MQQQ")]
+
+    def run(name: str, lines: list[str]) -> dict:
+        return interproscan.run_interproscan_on_proteins(
+            proteins, run_host["tmp"] / name, sample="S1", parameters=interproscan.run_parameters(apps, cpus=2),
+            limit=TimeLimit.start("bgc_annotate", None), input_label="2 proteins", progress=lines.append,
+        )
+
+    lines: list[str] = []
+    record = run("retried", lines)
+    out = run_host["tmp"] / "retried"
+    calls = (run_host["nextflow"].parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()
+    assert len(calls) == 2 and calls[0] == calls[1]  # the same command, started again
+    [retry] = record["retries"]
+    assert (retry["attempt"], retry["reason"], retry["returncode"]) == (1, "nextflow_buffer_underflow", 1)
+    assert retry["signature"] == "ERROR ~ Buffer underflow." and "subworkflows/prints/main.nf' at line: 11" in retry["check_script"]
+    assert retry["join_mismatch"] is False and "ERROR ~ Buffer underflow." in retry["log_tail"]
+    assert (out / retry["nextflow_log"]).read_text() == "log of call 1\n"
+    [final] = record["runs"]
+    assert (final["returncode"], final["attempt"]) == (0, 2) and "reason" not in final
+    assert record == interproscan.load_interproscan_run(out) and interproscan.interproscan_run_problems(out) == []
+    assert any("Nextflow's Buffer underflow" in line and "attempt 2 of 2" in line for line in lines)
+    assert any("InterProScan wrote 6 matches" in line for line in lines)
+    assert not (out / "interproscan_work").exists() and not (out / ".nextflow").exists()
+    assert sum(line.startswith("$ ") for line in (out / "interproscan.log").read_text().splitlines()) == 2
+    # a run with no retry has none of it, and its rows are the retried run's
+    clean = run("clean", [])
+    assert "retries" not in clean and [r.get("attempt") for r in clean["runs"]] == [None]
+    assert clean["results"]["tsv_sha256"] == record["results"]["tsv_sha256"]
+    assert (out / "interproscan.tsv").read_bytes() == (run_host["tmp"] / "clean" / "interproscan.tsv").read_bytes()
+
+
+def test_two_failures_of_the_buffer_underflow_fail_and_the_record_holds_both(run_host: dict) -> None:
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    _fake_run_nextflow(run_host["tmp"] / "env", underflow_first=2)
+    apps = interproscan.prepare_interproscan(None)
+    out = run_host["tmp"] / "chunk"
+    with pytest.raises(RuntimeError, match=r"InterProScan failed \(exit code 1") as failure:
+        interproscan.run_interproscan_on_proteins(
+            [SmipsProtein("TAG_1", "MKSA")], out, sample="S1", parameters=interproscan.run_parameters(apps, cpus=1),
+            limit=TimeLimit.start("bgc_annotate", None), input_label="1 protein",
+        )
+    message = str(failure.value)
+    assert "This was attempt 2" in message and "started again once after Nextflow's Buffer underflow" in message
+    assert "this attempt died of Nextflow's Buffer underflow as well" in message
+    assert len((run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()) == 2  # one retry, not more
+    manifest = interproscan.load_interproscan_run(out)
+    [retry] = manifest["retries"]
+    [final] = manifest["runs"]
+    assert retry["attempt"] == 1 and (final["returncode"], final["attempt"], final["reason"]) == (1, 2, "nextflow_buffer_underflow")
+    assert (out / "interproscan_work" / "ab" / "cdef12").is_dir()  # the last session's task directories are kept, as for any failure
+    assert interproscan.interproscan_run_problems(out)  # and the directory is not a readable run
+
+
+def test_another_failure_of_a_run_is_not_run_again(run_host: dict) -> None:
+    _fake_run_nextflow(run_host["tmp"] / "env", returncode=1)
+    with pytest.raises(RuntimeError, match=r"InterProScan failed \(exit code 1") as failure:
+        interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=1)
+    assert "started again" not in str(failure.value) and "attempt" not in str(failure.value)
+    assert len((run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()) == 1
+    assert "retries" not in interproscan.load_interproscan_run(run_host["tmp"] / "results" / "S1" / "interproscan")
+
+
+def test_the_standalone_command_runs_a_genome_again_after_the_buffer_underflow(run_host: dict) -> None:
+    _fake_run_nextflow(run_host["tmp"] / "env", underflow_first=1)
+    out = interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=2)
+    assert len((run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()) == 2
+    manifest = interproscan.load_interproscan_run(out)
+    assert [retry["attempt"] for retry in manifest["retries"]] == [1] and [run["attempt"] for run in manifest["runs"]] == [2]
+    assert interproscan.interproscan_run_problems(out) == [] and manifest["results"]["rows"] == 6
+    # the finished run is reused as any other: the retry is in no reuse test
+    interproscan.run_interproscan(run_host["genome"], output_dir=run_host["tmp"] / "results", cpus=8)
+    assert len((run_host["nextflow"].parent / "nextflow_calls.txt").read_text().splitlines()) == 2
 
 
 def test_run_interproscan_preflight_names_the_engine_and_downloads_nothing(run_host: dict, monkeypatch: pytest.MonkeyPatch) -> None:

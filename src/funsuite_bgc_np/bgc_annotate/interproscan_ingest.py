@@ -125,6 +125,7 @@ from ..interproscan import (
     treegrafter_script_commit,
     treegrafter_script_sha256,
     tsv_summary,
+    underflow_retry_words,
 )
 from ..interproscan_native import run_engine
 from .annotator import (
@@ -1371,6 +1372,19 @@ def assemble_run(
             for chunk_record, directory in zip(records, chunk_dirs, strict=True)
             for run in chunk_record.get("runs") or []
         ],
+        # A chunk's run that Nextflow stopped with `Buffer underflow` and that was started again (card T726): the failed attempts, with their
+        # chunk. Written only when there was one, so the record of every other run is what it was.
+        **(
+            {
+                "retries": [
+                    {**retry, "chunk": directory.name}
+                    for chunk_record, directory in zip(records, chunk_dirs, strict=True)
+                    for retry in chunk_record.get("retries") or []
+                ]
+            }
+            if any(chunk_record.get("retries") for chunk_record in records)
+            else {}
+        ),
         "results": {
             "tsv": RUN_TSV,
             "json": RUN_JSON,
@@ -1399,6 +1413,32 @@ def assemble_run(
     temporary.write_text(json.dumps(record, indent=2), encoding="utf-8")
     os.replace(temporary, manifest)
     return record
+
+
+def _retry_summary(retries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The failed attempts of the run's chunks as the annotator's summary lists them (the full entries, with the log tail, are in the
+    run's record): the chunk, the attempt, why, the line Nextflow printed, where it said the error was and how long the attempt ran."""
+    return [
+        {
+            "chunk": retry.get("chunk"),
+            "attempt": retry.get("attempt"),
+            "reason": retry.get("reason"),
+            "signature": retry.get("signature"),
+            "check_script": retry.get("check_script"),
+            "join_mismatch": retry.get("join_mismatch"),
+            "seconds": retry.get("seconds"),
+        }
+        for retry in retries
+    ]
+
+
+def _retry_note(retries: Sequence[Mapping[str, Any]]) -> str:
+    chunks = sorted({str(retry.get("chunk")) for retry in retries})
+    return (
+        f"InterProScan {underflow_retry_words(retries)} in {len(chunks)} chunk(s) ({', '.join(chunks)}): the members that split the same FASTA "
+        "raced on Nextflow's cache marker file (card T726); each failed attempt is in 'retries' of the run's record and the run was "
+        "started again in a new Nextflow session"
+    )
 
 
 def _members(record: Mapping[str, Any], ingest: _Ingest) -> dict[str, Any]:
@@ -1745,6 +1785,11 @@ class InterProScanIngest(Annotator):
                 "InterProScan 6.0.3.0 does not know, are domain rows at E3"
             )
         summary = self._summary(record, coverage, rows, context, target, chunks_run)
+        retries = record.get("retries") or []
+        if retries:
+            # Never silent (card T726): a chunk whose Nextflow run died of the splitFasta cache race was run again, and its record says so.
+            # The step's log says it, never a report warning (the user, 2026-11-07: "only log"): a retried run that then completed is no problem.
+            context.log(f"{ANNOTATOR}: {_retry_note(retries)}")
         panther = summary["panther_subfamilies"]
         if panther["status"] in ("none_placed", "no_subfamily"):
             # Never silent (card T326): the PANTHER rows carry families only, and a reader of subfamilies is told why.
@@ -1829,6 +1874,7 @@ class InterProScanIngest(Annotator):
                 "read": "interproscan.json, streamed one result at a time (SMIPS reads the TSV)",
                 "members_run": list(members.get("run") or []),
                 "deep_learning_members_run": list(members.get("deep_learning") or []),
+                **({"retries": _retry_summary(record.get("retries") or [])} if record.get("retries") else {}),
             },
             "members": _members(record, coverage),
             "scope": {

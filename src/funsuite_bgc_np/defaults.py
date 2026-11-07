@@ -522,10 +522,17 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # threads, a number below 1 a share of the run's CPUs (at least one thread): DeepTMHMM2 (label `mem_high`, 8 GB a task, so about two at
     # once in the executor's 24 GB) takes half of them. `sub_batch_size`: InterProScan's `--subBatchSize` (None: the pipeline's 500); 15 gave
     # identical results and a slower run (T591), and a set one is in the cache key.
+    # `buffer_underflow_retries` (T726, the user's request of 2026-11-07): how many times a run of InterProScan that Nextflow stopped with
+    # `ERROR ~ Buffer underflow.` is started again, in a new Nextflow session. Five members (CATH, MobiDB-lite, PRINTS, SUPERFAMILY, PANTHER)
+    # call `splitFasta(by: batch_size, file: true)` on the same FASTA in one session, Nextflow gives identical calls one folder and one marker
+    # file, writes the marker with `Files.newOutputStream` and reads it in a `try` that catches only `IOException`, so a marker read while
+    # another member is still writing it ends the run (docs/bgc_annotate.md §12 item 14). 4 of the 368 curated Starships hit it, each finished
+    # when run again: one more attempt is enough (the race is a few milliseconds wide), and it changes no result, so it is in no cache key.
     "interproscan_schedule": {
         "task_cpus": 1,
         "threaded_processes": {"RUN_DEEPTMHMM2_CPU": 0.5, "RUN_MOBIDBLITE": 2},
         "sub_batch_size": None,
+        "buffer_underflow_retries": 1,
     },
     # BGC Annotate's eggNOG-mapper annotator (T271, decision 33, spec docs/bgc_annotate.md §18): the options of every
     # `emapper.py` run, a constant of the code (see FIXED_SECTIONS). Each is eggNOG-mapper 3.0.0-beta6's own default
