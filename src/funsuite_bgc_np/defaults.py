@@ -730,14 +730,15 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     #   S3 `related_partial`: the backbone is matched and its identity reaches `s3_min_backbone_identity` or the one-to-one coverage reaches `s3_min_reference_coverage`
     #   (decision 56: "0.50 or more on either measure"; a missing backbone gene caps the label here): name, class and `analog_of` only.
     #   S4 `weak`: listed, nothing propagated: every other match, and every match to a reference of fewer than `min_reference_genes` genes (T479's
-    #   `mibig_label_min_ref_genes`, read and never retyped) or one that pairs no backbone gene.
+    #   `mibig_label_min_ref_genes`, read and never retyped) or one that pairs no backbone gene (a RiPP entry, MIBiG class `ribosomal`, whose backbone no pair reached is not judged on
+    #   it, as T479 waives its core-gene check: T510, `backbone.ripp_exempt`).
     # A reference entry the curated table does not hold as `active` (retired, pending: D-C3) never decides a label. A taxon relation that is not assessed (no
     # NCBI taxid on the reference, or on the genome) is in neither relation list, so the label is at most S3. A reference that is a supercluster (the crosswalk shows a
     # FunBGCs entry overlapping at least `supercluster_min_mibig_partners` MIBiG entries, or an entry no MIBiG entry covers whose name joins several compounds)
     # is judged on the contiguous matched sub-span of its genes and its label is at most `supercluster_max_label`. The BGC-level rows list every S1-S3 record and
     # the best `s4_listed_max` S4 records of a BGC (the rest are counted, never silently dropped).
     "curated_match": {
-        "rule_version": "1",
+        "rule_version": "2",  # 2 (T510): a RiPP entry whose precursor no gene paired is not judged on its backbone (backbone.ripp_exempt), as T479 waives its core-gene check
         "s1_taxon_relations": ["R0", "R1", "R2"],
         "s1_min_reference_coverage": 0.90,
         "s1_min_mean_identity": 0.95,

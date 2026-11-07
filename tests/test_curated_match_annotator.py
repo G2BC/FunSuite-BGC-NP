@@ -181,7 +181,7 @@ class TestTheLookupInTheRunner:
         assert first.curated_match_lookup.state == "searched" and first.curated_match_lookup.inputs == {"mibig": True, "funbgcs": True, "knownclusterblast": True}
         assert first.curated_match.label == "S1" and first.curated_match.known_cluster == "curated_match"
         assert first.curated_match.best.record_id == "FBGC90001" and first.curated_match.best.source_labels == {"mibig": None, "funbgcs": "S1"}
-        assert first.curated_match.best.compounds[0].name == "testoxin" and first.curated_match.rule_version == "1"
+        assert first.curated_match.best.compounds[0].name == "testoxin" and first.curated_match.rule_version == "2"
         # a BGC that no entry matched was searched too: no record, and no claim of novelty
         second = summaries[BGC_2]
         assert second.curated_match_lookup.state == "searched" and second.curated_match.label is None and second.curated_match.known_cluster == "no_reference_match"
@@ -191,7 +191,7 @@ class TestTheLookupInTheRunner:
         assert {database.name for database in runs["curated_match"].databases} == {"curated_bgc/mibig_entries.jsonl", "curated_bgc/funbgcs_clusters.jsonl", "curated_bgc/crosswalk.tsv", "curated_bgc/compounds.tsv"}
         # the report's summary of the annotator and its evidence table
         summary = report.metadata["annotator_summaries"]["curated_match"]
-        assert summary["records_by_label"] == {"S1": 1, "S2": 0, "S3": 0, "S4": 0} and summary["rule"]["rule_version"] == "1"
+        assert summary["records_by_label"] == {"S1": 1, "S2": 0, "S3": 0, "S4": 0} and summary["rule"]["rule_version"] == "2"
         assert summary["inputs"] == {"reference_homology": True, "context_ingest": True, "mibig": True, "funbgcs": True}
         table = sample / "bgc_annotate" / "evidence" / "curated_match.bgc.tsv"
         with table.open(encoding="utf-8") as handle:

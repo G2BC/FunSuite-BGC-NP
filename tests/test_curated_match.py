@@ -196,6 +196,10 @@ BOUNDARIES: list[tuple[dict[str, Any], str]] = [
     ({"reference_genes": 3}, "S1"),
     # a match that pairs no backbone gene is S4 (decision 56: a hit propagates only when the backbone is hit)
     ({"backbone_hit": False}, "S4"),
+    # T510: a RiPP reference whose backbone no pair reached is not asked for it (the other checks stand: a backbone identity there is none, so S2 is out of reach)
+    ({"backbone_hit": False, "backbone_exempt": True, "backbone_identity": None}, "S1"),
+    ({"backbone_hit": False, "backbone_exempt": True, "backbone_identity": None, "taxon_relation": "R3"}, "S3"),
+    ({"backbone_hit": False, "backbone_exempt": True, "backbone_identity": None, "coverage": 0.40}, "S4"),
     # no coverage computed is never a pass
     ({"coverage": None}, "S3"),  # S3 is still reached on the backbone identity alone
     ({"coverage": None, "backbone_identity": 0.4}, "S4"),
@@ -251,7 +255,9 @@ MUTANTS: list[tuple[str, str]] = [
     ("m.coverage >= rule.s3_min_reference_coverage", "m.coverage > rule.s3_min_reference_coverage"),
     ("(m.backbone_identity is not None and m.backbone_identity >= rule.s3_min_backbone_identity) or (m.coverage", "(m.backbone_identity is not None and m.backbone_identity >= rule.s3_min_backbone_identity) and (m.coverage"),
     ("m.reference_genes < rule.min_reference_genes", "m.reference_genes <= rule.min_reference_genes"),
-    ("if not m.backbone_hit:", "if m.backbone_hit:"),
+    ("if not m.backbone_hit and not m.backbone_exempt:", "if m.backbone_hit and not m.backbone_exempt:"),
+    ("if not m.backbone_hit and not m.backbone_exempt:", "if not m.backbone_hit and m.backbone_exempt:"),
+    ("if not m.backbone_hit and not m.backbone_exempt:", "if not m.backbone_hit:"),
     ("if m.cap is not None and rank(label) < rank(m.cap):", "if m.cap is not None and rank(label) > rank(m.cap):"),
     ("if not m.reference_list_complete:\n        s1.append", "if m.reference_list_complete:\n        s1.append"),
     ("if not m.reference_list_complete:\n        s2.append", "if m.reference_list_complete:\n        s2.append"),
@@ -296,9 +302,9 @@ def _locus_world(*, taxid: int | None = kit.GENOME_TAXID, genes: list[Any] | Non
     return kit.catalog(mibig=mibig, funbgcs=funbgcs, crosswalk=crosswalk)
 
 
-def _judge_mibig(genes: list[Any], pairs: list[tuple[str, int, float]], *, taxid: int | None = kit.GENOME_TAXID, core: tuple[str, ...] = ("G1",), kcb: list[dict[str, Any]] | None = None, status: str = "active", relations: Any = None) -> CuratedMatchSourceRecord:
+def _judge_mibig(genes: list[Any], pairs: list[tuple[str, int, float]], *, taxid: int | None = kit.GENOME_TAXID, core: tuple[str, ...] = ("G1",), kcb: list[dict[str, Any]] | None = None, status: str = "active", relations: Any = None, entry_class: list[str] | None = None) -> CuratedMatchSourceRecord:
     catalog = _locus_world(taxid=taxid, genes=genes, status=status)
-    rows = [kit.mibig_row("BGC9000001", pairs, len(genes)), *(kcb or [])]
+    rows = [kit.mibig_row("BGC9000001", pairs, len(genes), entry_class=entry_class), *(kcb or [])]
     candidate = cm.entry_candidates(rows)[0]
     return cm.judge_source(candidate, bgc=kit.bgc(core=core), catalog=catalog, rule=RULE, relations=relations or kit.FixedRelations(), kcb=cm.kcb_hits(rows)).record
 
@@ -348,6 +354,38 @@ class TestOneEntryJudged:
         assert record.label == "S1"
         none = _judge_mibig(genes, kit.all_pairs(4), core=("G7",))  # the core gene of the BGC is paired with nothing
         assert none.backbone.basis == "none" and not none.backbone.hit and none.label == "S4"
+
+    def test_a_ripp_entry_whose_backbone_no_pair_reached_is_not_judged_on_it_t510(self) -> None:
+        """T479's RiPP adaptation: a ribosomal entry's precursor is a short peptide a search rarely pairs. Three of the entry's four genes pair (asperipin 2a's case on Af293),
+        none of them a gene the BGC Mining tools call core: a non-RiPP entry is S4 (``backbone_not_matched``), a ribosomal one is judged on the other checks and flagged."""
+        genes = [kit.NONE, kit.OMT, kit.OMT, kit.NONE]
+        pairs = kit.all_pairs(4, skip=(1,))
+        plain = _judge_mibig(genes, pairs, core=("G7",), entry_class=["PKS"])
+        assert plain.label == "S4" and plain.label_failed["S3"] == ["backbone_not_matched"] and not plain.backbone.ripp_exempt
+        ripp = _judge_mibig(genes, pairs, core=("G7",), entry_class=["ribosomal"])
+        assert ripp.backbone.basis == "none" and not ripp.backbone.hit and ripp.backbone.ripp_exempt and ripp.backbone.missing == 0
+        assert ripp.label == "S3" and "S3" not in ripp.label_failed  # coverage 0.75 reaches the S3 floor; the backbone was not asked for
+        assert "backbone_not_matched" not in ripp.label_failed["S2"] and "backbone_identity" in ripp.label_failed["S2"]  # a backbone identity there is none, so S2 stays out of reach
+        hybrid = _judge_mibig(genes, pairs, core=("G7",), entry_class=["PKS", "ribosomal"])
+        assert hybrid.backbone.ripp_exempt and hybrid.label == "S3"
+        for not_recorded in (None, []):  # a row written before T510, or an entry the table gives no class: nothing is inferred
+            assert not _judge_mibig(genes, pairs, core=("G7",), entry_class=not_recorded).backbone.ripp_exempt
+
+    def test_a_ripp_entry_whose_backbone_is_matched_is_not_exempt_and_the_exemption_is_not_a_hit(self) -> None:
+        genes = [kit.NONE, kit.OMT, kit.OMT, kit.NONE]
+        matched = _judge_mibig(genes, kit.all_pairs(4), core=("G1",), entry_class=["ribosomal"])
+        assert matched.backbone.hit and not matched.backbone.ripp_exempt and matched.label == "S1"
+        # the ribosomal waiver lifts nothing else: a thin match of a RiPP is still weak
+        thin = _judge_mibig(genes, kit.all_pairs(4, skip=(1, 2, 3)), core=("G7",), entry_class=["ribosomal"])
+        assert thin.backbone.ripp_exempt and thin.label == "S4" and "backbone_not_matched" not in thin.label_failed["S3"]
+
+    def test_the_ripp_adaptation_is_a_mibig_entrys_a_funbgcs_entry_records_no_class(self) -> None:
+        rows = [kit.funbgcs_row("FBGC90001", kit.all_pairs(4, skip=(1,)), 4)]
+        candidate = cm.entry_candidates(rows)[0]
+        assert candidate.entry_classes == ()
+        catalog = kit.catalog(funbgcs=[kit.funbgcs_cluster("FBGC90001", [kit.NONE, kit.OMT, kit.OMT, kit.NONE])])
+        record = cm.judge_source(candidate, bgc=kit.bgc(core=("G7",)), catalog=catalog, rule=RULE, relations=kit.FixedRelations()).record
+        assert not record.backbone.ripp_exempt and record.label == "S4"
 
     def test_a_gene_no_search_could_match_is_listed_and_never_counted_missing(self) -> None:
         genes = kit.TEN
@@ -468,7 +506,7 @@ class TestOneRecordPerLocus:
         assert record.crosswalk["relation"] == "same_locus" and record.deciding_sources == ["mibig", "funbgcs"]
         assert record.claim == "curated_compound_set" and record.propagates == ["compound_set", "name", "class"]
         assert record.non_independent is True and "non_independent" in record.flags
-        assert record.rule_version == "1" and record.roles_version == ROLES.version and record.method == "funsuite-heuristic:curated-match"
+        assert record.rule_version == "2" and record.roles_version == ROLES.version and record.method == "funsuite-heuristic:curated-match"
 
     def test_the_label_is_the_better_of_the_two_and_both_are_kept(self) -> None:
         rows = [kit.mibig_row("BGC9000001", kit.all_pairs(6), 6), kit.funbgcs_row("FBGC90001", kit.all_pairs(6, skip=(2,)), 6)]

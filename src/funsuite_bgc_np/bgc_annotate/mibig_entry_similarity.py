@@ -34,9 +34,11 @@ summary's ``floor`` by :func:`below_floor_by_bgc`) and a BGC whose only entries 
 ``borderline`` exactly at it. **The query-coverage denominator** is the BGC's genes (the envelope, as T479 reads it for
 KnownClusterBlast hits), through the one constant ``mibig_entry_query_coverage_basis``; ``core`` makes it the genes of the BGC's core
 extent (T443 part b) and leaves the one-to-one similarity as it is. Which one is the principal investigator's (card T503). The
-RiPP adaptation of T479 needs the entry's biosynthetic class, which neither the reference table nor the content manifest records:
-it is not applied (the rows say so, ``entry_class`` ``null``), and a RiPP entry whose precursor is not paired is
-``core_gene_not_hit`` (card T510).
+RiPP adaptation of T479 reads the entry's biosynthetic classes (T510): MIBiG's ``biosynthesis.classes[].class`` of the curated MIBiG
+table that ``funsuite setup --tools curated_bgc`` installs (``EntryGenes.classes``; the refhits reference table and its content manifest record none), so a
+``ribosomal`` entry whose precursor no gene of the BGC paired is judged without the core-gene check and carries ``ripp_core_rule_exempt``, as a
+KnownClusterBlast hit of a RiPP does. Each row records the classes it was judged under (``entry_class``, a list as MIBiG writes it; ``null``: the table
+records none for the entry, and nothing is inferred). Six of the 452 fungal entries are ``ribosomal``.
 
 **Rows.** One ``mibig_entry_similarity`` BGC row per (BGC, entry) with at least ``mibig_entry_min_matched_genes`` matched genes, hinted E4 like ``mibig_hit``: similarity,
 never an identification or a novelty claim. The pairs are DIAMOND's (``upstream:diamond@<version>``); the grouping, the matching
@@ -109,9 +111,10 @@ NON_INDEPENDENT_REASON = (
     "species as the genome (R0, R1, R2: BGC0003307 is Af293's own gliotoxin cluster), null when the relation is not assessed (the genome records no "
     "taxon, or the entry's taxon does not resolve)"
 )
-ENTRY_CLASS_NOTE = (
-    "the entry's biosynthetic class is not in MIBiG 5.0rc1's reference table or its content manifest, so T479's RiPP "
-    "adaptation (a RiPP entry whose precursor no gene paired) cannot be applied (card T510)"
+ENTRY_CLASS_RULE = (
+    "the entry's biosynthetic classes (biosynthesis.classes[].class) are those of the curated MIBiG table (funsuite setup --tools curated_bgc, T596), as MIBiG writes "
+    "them; T479's RiPP adaptation (a ribosomal entry whose precursor no gene of the BGC paired is judged without the core-gene check and flagged "
+    "ripp_core_rule_exempt) applies to an entry with a ribosomal class (card T510); an entry the table records no class for is judged without it"
 )
 #: How a source is named in a sentence.
 SOURCE_WORDS = {
@@ -213,6 +216,8 @@ class EntryGenes:
     curated: Mapping[str, tuple[str | None, str | None]]
     #: Each reference id's place in the entry's cluster, ``(start, end, strand)`` (T625: the pinned positions column; empty for an entry or a table without it, whose pairs keep the order).
     positions: Mapping[str, tuple[int, int, int]] = field(default_factory=dict)
+    #: The entry's biosynthetic classes as MIBiG writes them (``biosynthesis.classes[].class``: ``PKS``, ``NRPS``, ``terpene``, ``ribosomal`` ...; T510); ``()``: the table records none.
+    classes: tuple[str, ...] = ()
 
 
 def entry_genes_from_index(index: Mapping[str, Mapping[str, Any]]) -> dict[str, EntryGenes]:
@@ -230,12 +235,19 @@ def entry_genes_from_index(index: Mapping[str, Mapping[str, Any]]) -> dict[str, 
             for p in record.get("protein_positions") or []
             if isinstance(p, Mapping) and p.get("id") and record.get("position_basis") == POSITION_KCB_DATA
         }
+        classes = entry_classes(record)
         if placed and set(placed) >= set(proteins):
             ranks = {str(p["id"]): int(p["order"]) for p in record["protein_positions"]}
-            out[str(accession)] = EntryGenes(ranks, curated, placed)
+            out[str(accession)] = EntryGenes(ranks, curated, placed, classes)
         else:
-            out[str(accession)] = EntryGenes({protein: place for place, protein in enumerate(proteins, start=1)}, curated)
+            out[str(accession)] = EntryGenes({protein: place for place, protein in enumerate(proteins, start=1)}, curated, classes=classes)
     return out
+
+
+def entry_classes(record: Mapping[str, Any]) -> tuple[str, ...]:
+    """The biosynthetic classes of one curated MIBiG entry (``biosynthesis.classes[].class``), as written, each once, in the entry's order; ``()``: none recorded."""
+    found = [str(c["class"]) for c in (record.get("biosynthesis") or {}).get("classes") or [] if isinstance(c, Mapping) and c.get("class")]
+    return tuple(dict.fromkeys(found))
 
 
 def load_entry_genes(root: Any = None) -> dict[str, EntryGenes]:
@@ -361,13 +373,15 @@ def judge_entry(
     reference_genes: int | None,
     bgc: BgcInput,
     rule: EntryRule,
+    entry_class: Sequence[str] = (),
 ) -> tuple[dict[str, Any], dict[str, Any], list[tuple[str, str]]]:
     """``(metrics, decision, matched pairs)`` of one entry for one BGC: T479's metrics and label over the entry's pairs (the MIBiG side's and, with
     ``EntryRule``'s numbers of the FunBGCs side, :mod:`~funsuite_bgc_np.bgc_annotate.funbgcs_entry_similarity`'s: one function, so the two sources are judged alike).
 
     The pairs of the entry are the hit's recorded gene pairs; the BGC's genes and core genes are the scope's. With the ``core``
     basis the query-coverage floor reads the genes of the core extent (``query_genes_in_bgc`` is then their number and
-    ``query_genes_hit`` the paired genes among them) and the one-to-one similarity is the one of every pair.
+    ``query_genes_hit`` the paired genes among them) and the one-to-one similarity is the one of every pair. ``entry_class`` (T510) is the entry's biosynthetic
+    classes: a ``ribosomal`` one lets T479's RiPP adaptation waive the core-gene check; ``()`` (the FunBGCs side, which records none, or a table that records none) applies none.
     """
     hit = {
         "synteny_genes": [{"source_locus": tag, "target_locus": reference} for tag, reference in sorted(pairs)],
@@ -391,7 +405,7 @@ def judge_entry(
             )
             if not in_core:
                 detail = "not recorded: the BGC's core extent is empty (basis core); an empty core is never the envelope"
-    decision = label_decision(metrics, None, rule.label)
+    decision = label_decision(metrics, list(entry_class) or None, rule.label)
     if detail is not None and decision.get("label_eligible") is None:
         decision["label_detail"] = detail
     return metrics, decision, one_to_one_matching(pairs)
@@ -443,7 +457,8 @@ def entry_rows_with_left_out(
     judged: list[tuple[Any, ...]] = []
     left_out: list[dict[str, Any]] = []
     for entry, pairs in by_entry.items():
-        metrics, decision, matched = judge_entry(entry, pairs, reference_genes=counts.get(entry), bgc=bgc, rule=rule)
+        entry_table = entry_genes.get(entry) if entry_genes is not None else None
+        metrics, decision, matched = judge_entry(entry, pairs, reference_genes=counts.get(entry), bgc=bgc, rule=rule, entry_class=entry_table.classes if entry_table is not None else ())
         if len(matched) < rule.min_matched_genes:
             left_out.append({"entry": entry, "matched_genes": len(matched), "ref_genes_total": metrics["ref_genes_total"]})
             continue
@@ -477,7 +492,7 @@ def entry_rows_with_left_out(
             "compounds": info["compounds"],
             "entry_organism": info["organism"],
             "entry_taxon_id": info["taxon_id"],
-            "entry_class": None,
+            "entry_class": (list(genes.classes) or None) if genes is not None else None,
             "rank": rank,
             **{key: metrics[key] for key in ("ref_genes_total", "ref_genes_hit", "ref_genes_matched", "similarity_one_to_one", "overcount")},
             **{key: metrics[key] for key in ("query_genes_hit", "query_genes_in_bgc", "query_gene_coverage", "core_gene_hit")},
@@ -545,6 +560,7 @@ def derive_rows(
     left_out_by_bgc: dict[str, int] = {}
     unknown_size: set[str] = set()
     independence = {"non_independent": 0, "independent": 0, "not_assessed": 0}  # T437: rows by whether the entry is of the genome's strain or species
+    classes = {"with_class": 0, "without_class": 0, "ripp_core_rule_exempt": 0}  # T510: rows by whether the curated table records the entry's classes, and the RiPP adaptation
     for bgc in bgcs:
         rows, left_out = entry_rows_with_left_out(bgc, tag_to_key, rows_by_key, counts, rule, entry_genes)
         out[bgc.bgc_id] = rows
@@ -560,6 +576,8 @@ def derive_rows(
                 unknown_size.add(q["mibig_accession"])
             flag = q["non_independent"]
             independence["not_assessed" if flag is None else "non_independent" if flag else "independent"] += 1
+            classes["without_class" if q["entry_class"] is None else "with_class"] += 1
+            classes["ripp_core_rule_exempt"] += "ripp_core_rule_exempt" in q["label_flags"]
     summary = {
         "method": ENTRY_METHOD,
         "release": refdb.MIBIG_RELEASE_LABEL,
@@ -587,7 +605,7 @@ def derive_rows(
         },
         "rows_by_eligibility": status,
         "entries_without_a_recorded_size": sorted(unknown_size),
-        "entry_class": ENTRY_CLASS_NOTE,
+        "entry_class": {"rule": ENTRY_CLASS_RULE, "rows": classes},
         "non_independent": {"rule": NON_INDEPENDENT_REASON, "rows_by_independence": independence},
         "note": (
             "A row is a BGC's similarity to one MIBiG 5.0rc1 fungal entry from the ref_hit rows of this run (no new search): "

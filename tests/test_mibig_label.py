@@ -205,6 +205,9 @@ class TestEligibility:
         out = self._decide([(genes[1], "r1"), (genes[2], "r2")], 4, genes, [genes[0]], cluster_type="ribosomal:RiPP")
         assert out["label_eligible"] == BORDERLINE and out["label_flags"] == ["ripp_core_rule_exempt"]
         assert is_ripp_reference("RiPP:Fungal RiPP") and is_ripp_reference("ribosomal:RiPP") and not is_ripp_reference("PKS")
+        # T510: the classes of a MIBiG 5.0rc1 entry are a list; a hybrid entry is a RiPP when any class is
+        assert is_ripp_reference(["ribosomal"]) and is_ripp_reference(("PKS", "ribosomal")) and not is_ripp_reference(["PKS", "NRPS"])
+        assert not is_ripp_reference([]) and not is_ripp_reference(None)
 
     def test_a_ripp_reference_whose_core_gene_is_hit_carries_no_flag(self):
         genes = _genes(6)

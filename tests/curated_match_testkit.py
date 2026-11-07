@@ -209,8 +209,9 @@ def mibig_row(
     evidence_id: str | None = None,
     label_eligible: Any = True,
     taxid: int | None = GENOME_TAXID,
+    entry_class: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """A ``mibig_entry_similarity`` row: ``pairs`` are ``(BGC gene, reference gene number, identity as a fraction)``."""
+    """A ``mibig_entry_similarity`` row: ``pairs`` are ``(BGC gene, reference gene number, identity as a fraction)``; ``entry_class`` (T510) the MIBiG classes the row was judged under (``None``: not recorded)."""
     return {
         "feature_type": cm.MIBIG_ENTRY_ROWS,
         "feature_label": f"{accession} (Aspergillus testus)",
@@ -223,6 +224,7 @@ def mibig_row(
             "rank": 1,
             "label_eligible": label_eligible,
             "entry_taxid": taxid,
+            "entry_class": list(entry_class) if entry_class is not None else None,
             "pairs": [
                 {"locus_tag": tag, "reference": f"{accession}:P{number}", "identity": identity, "q_coverage": 0.9, "t_coverage": 0.9, "bitscore": 300.0, "reference_name": f"P{number}"}
                 for tag, number, identity in pairs

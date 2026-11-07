@@ -2182,7 +2182,9 @@ class CuratedMatchTaxon(BaseModel):
 
 class CuratedMatchBackbone(BaseModel):
     """The backbone of a match: ``basis`` ``reference_role`` (the reference's own backbone genes, by role), ``query_core_gene`` (the reference records no backbone gene: the genes of the
-    BGC the BGC Mining tools call core and a pair reaches stand in) or ``none``. ``hit`` says the backbone is matched, ``missing`` how many backbone genes of the reference no pair reaches."""
+    BGC the BGC Mining tools call core and a pair reaches stand in) or ``none``. ``hit`` says the backbone is matched, ``missing`` how many backbone genes of the reference no pair reaches.
+    ``ripp_exempt`` (T510) says the reference is a RiPP (its MIBiG class ``ribosomal``) whose backbone no pair reached, so the check that the backbone be matched was waived (``missing`` is then 0,
+    ``hit`` stays false): T479's RiPP adaptation, ``ripp_core_rule_exempt``; ``false`` also in a record written before T510."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -2191,6 +2193,7 @@ class CuratedMatchBackbone(BaseModel):
     matched: int = Field(ge=0)
     missing: int = Field(ge=0)
     hit: bool
+    ripp_exempt: bool = False
     identity_min: float | None = Field(default=None, ge=0.0, le=1.0)
     identity_mean: float | None = Field(default=None, ge=0.0, le=1.0)
 

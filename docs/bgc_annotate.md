@@ -3492,11 +3492,15 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       query-coverage denominator** is the genes of the BGC's core extent (T443 part b), the same as T479's rule reads it for a KnownClusterBlast hit
       since T503 (board decision 61; item 9): the constant `mibig_entry_query_coverage_basis` is `core` and a test keeps it equal to
       `mibig_label_query_coverage_basis`; `envelope` (all the BGC's genes) is still accepted, the one-to-one similarity unchanged. A BGC whose
-      report records no core extent, or an empty one, cannot be judged on it. **The RiPP adaptation is not applied**: it needs the entry's biosynthetic class, which neither
-      the reference table nor the content manifest records, so `entry_class` is `null` and a RiPP entry whose precursor no gene paired is
-      `core_gene_not_hit` (card T510; MIBiG 5.0rc1 has six fungal entries of class `ribosomal`: BGC0000627 ustiloxin B, BGC0001306
-      asperipin 2a, BGC0001398 phomopsin, BGC0002746 dendrothelin A, BGC0002747 lentinulin A, BGC0003175 omphalotin; asperipin 2a is
-      3 of 4 genes on Af293 BGC_053 and fails on this alone).
+      report records no core extent, or an empty one, cannot be judged on it. **The RiPP adaptation is applied since T510**: the refhits reference table and the content manifest
+      record no biosynthetic class, but the curated MIBiG table does (`MibigEntry.classes`, MIBiG's `biosynthesis.classes[].class`; `reference_homology` already requires
+      `curated_bgc`), so `EntryGenes.classes` carries it to `judge_entry`, T479's `label_decision` waives the core-gene check for an entry with a `ribosomal` class whose
+      precursor no gene of the BGC paired (a hybrid entry counts when any class is) and the row carries `ripp_core_rule_exempt` and `entry_class` (the list as MIBiG writes
+      it; `null` when the table records none: nothing is inferred). MIBiG 5.0rc1 has six active fungal entries of class `ribosomal`: BGC0000627 ustiloxin B, BGC0001306
+      asperipin 2a, BGC0001398 phomopsin, BGC0002746 dendrothelin A, BGC0002747 lentinulin A, BGC0003175 omphalotin. Asperipin 2a is 3 of 4 genes on Af293 BGC_053: before T510
+      `core_gene_not_hit` (`weak_similarity`), now eligible (75 %, `true`, flagged, `curated_match`) and, at the analogue's order (highest one-to-one similarity first), above
+      KnownClusterBlast's borderline hit of 50 % (by the order; the full tree was not run again). The change is a reading: the rows are made again on every run from the cached `ref_hit` rows, no search runs and no cache key
+      moves. The FunBGCs side records no class (T598), so its RiPP entries are not adapted.
     - **Row**: `feature_id` `mibig:<entry>`, `db_name` `mibig`, `db_version` `5.0rc1 (pre-release)` (the release is written wherever the
       version is), `score` the one-to-one percent, hint **E4** like `mibig_hit`, `evidence_class` `sequence_similarity`, `tool`
       `funsuite`; the qualifiers hold the entry (accession, version, compounds, organism), the release and its status, the metrics, the
@@ -6668,7 +6672,12 @@ never a novelty claim.
      one constant.
    - **S3 `related_partial`**: the backbone is matched and its identity reaches 0.50 or the coverage reaches 0.50 (decision 56: "0.50 or more on either measure"); name, class
      and `analog_of` only. A missing backbone gene (with another backbone gene matched) caps the label here.
-   - **S4 `weak`**: listed, nothing propagated: every other match, a reference of fewer than three genes, a match that pairs no backbone gene.
+   - **S4 `weak`**: listed, nothing propagated: every other match, a reference of fewer than three genes, a match that pairs no backbone gene. **Except a RiPP reference (T510,
+     rule version 2)**: a MIBiG entry whose class is `ribosomal` (the `entry_class` of its `mibig_entry_similarity` row, any class of a hybrid) and whose backbone no pair reached
+     is not judged on it, as T479 waives its core-gene check for such an entry (the precursor of a fungal RiPP is a short peptide a search rarely pairs): `backbone.ripp_exempt`
+     is true, `backbone.hit` stays false, no backbone gene counts as missing and the other checks stand. Without a backbone identity S2 is out of reach, so the label is S3 (or S1
+     for a same-species match that pairs every gene), never S4 for the backbone alone. The rule is the same one, so the same six entries; a row with no `entry_class` (an older
+     report, a FunBGCs entry) gets no exemption.
 2. **Gene roles of the reference** (`funsuite-heuristic:reference-gene-role`, `curation_status: proposed`, the PI reviews it): a missing reference gene costs what its role says.
    The role is MIBiG's own function category where the entry has one (`Scaffold biosynthesis` backbone; `Tailoring`, `Precursor biosynthesis`, `Activation / processing`
    tailoring; `Regulation`; `Transport`; 66 of the 452 active fungal entries), else the genes MIBiG names in the biosynthesis section (a gene of a module, a synthase of a
