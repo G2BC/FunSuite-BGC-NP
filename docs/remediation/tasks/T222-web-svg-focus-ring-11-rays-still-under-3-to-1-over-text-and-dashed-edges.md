@@ -1,6 +1,6 @@
 # T222 · Web: 11 of 43,856 rays of the SVG focus ring still read under 3:1 where it lies over the Track's title text, a 4 to 5 px gene or a cyan dashed edge (found in T200)
 
-**Status:** todo
+**Status:** done (t213-t220-t221-t211-t466-t467-t436-t222-web-follow-ups, this commit; decision A, documentation only: no test pins the ray method, nothing re-measured, no component changed)
 
 **Feature:** SVG focus ring
 
@@ -55,3 +55,11 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 822
 Done when: the decision is written here, the 11 rays read 3:1 or the acceptance says why they need not, the frontend tests and build pass, and the render check was done.
 
 Commit: `fix(web): the focus ring keeps an edge over the track title and a family's dashed edge`
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+"A": accept the 11 rays, and the ring's contrast is measured by its whole perimeter (every 15-degree sector of the ring has a pixel that changes 3:1 between the ring-on and ring-off captures) instead of every ray through the shape's centre. Options (b) (draw the Track's title and the network's id labels clear of the ring) and (c) (a fourth stroke) are not taken; the keyline stays 2 px (T200).
+
+## Outcome
+
+Documentation only. `frontendGuidelines.test.mjs` pins the ring's strokes, widths, any-fill rule and reach (T200) and no ray measurement (a test search for `ray` / `15-degree` finds none), so no test changes; nothing was re-measured, as asked. CLAUDE.md's T200 paragraph (the sentence about "the 11 that remain (card T222)") and the matching README bullet now say the 11 are accepted and how a ring's contrast is measured from now on: by its perimeter, in 15-degree sectors. A future ring measurement (a new figure, a new ring colour) uses that measure; the capture recipe is unchanged (ring-on / ring-off pair of the focused state, an integer clip rectangle, both device pixel ratios, a sample every 0.25 px).
