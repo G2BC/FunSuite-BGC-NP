@@ -19265,6 +19265,10 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
     ['components/bioactivity/LipinskiAuditCard.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
     ['components/bioactivity/DeepPkProfileCard.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
     ['components/discovery/MoleculeGallery.tsx', '<StructureScopeChip key={view.scope} view={view} />'],
+    // T730 part 1: the benchmark of the superseded prediction on the curated blocks (the scope comes through the two curated readers, which ask `structureScope`), and the Explorer's Structure cell
+    ['components/classification/CuratedCompoundClasses.tsx', '<StructureScopeChip view={view.benchmark.scope} />'],
+    ['components/bioactivity/CuratedCompoundProfiles.tsx', '<StructureScopeChip view={view.benchmark.scope} />'],
+    ['components/explorer/BgcDataGrid.tsx', "<StructureScopeChip view={structureScope(bgc.structure_prediction, 'structure')} />"],
   ];
   const allRels = () => {
     const out = [];
@@ -19315,6 +19319,11 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
       if (!(all[rel] ?? '').includes(call)) found.push(`${rel}: draws the chip as ${call}`);
     }
     must('components/discovery/MoleculeGallery.tsx', /bgcStructureScope\(b, 'structures'\)/, 'the gallery asks the BGC reader, for its structures');
+    must('utils/curatedClassification.ts', /scope: structureScope\(benchmark, 'classes'\),/, 'the benchmark of the classes asks the one reader, for classes (T730)');
+    must('utils/curatedProfile.ts', /scope: structureScope\(benchmark, 'properties'\)/, 'the benchmark of the properties asks the one reader, for properties (T730)');
+    must('utils/curatedClassification.ts', /import \{ structureScope, type StructureScopeView \} from '\.\/structureCompleteness\.ts';/, 'the classes reader imports the one reader (T730)');
+    must('utils/curatedProfile.ts', /import \{ structureScope, type StructureScopeView \} from '\.\/structureCompleteness\.ts';/, 'the properties reader imports the one reader (T730)');
+    must('components/explorer/BgcDataGrid.tsx', /<\/span>\s*\)\}\s*\{\/\* T730:[^\n]*\*\/\}\s*<StructureScopeChip view=\{structureScope\(bgc\.structure_prediction, 'structure'\)\} \/>\s*<\/div>/, 'the chip follows the model badge in the Structure cell, inside its own row (T730)');
     must(CHIP, /if \(!view\) return null;/, 'a record with no scope draws nothing');
     must(CHIP, /data-testid="structure-scope-chip"/, 'the chip has its test id');
     must(CHIP, /title=\{view\.meaning\}/, 'the sentence is the tooltip');
@@ -19340,7 +19349,7 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
     assert.deepStrictEqual(readerFindings(sources()), []);
   });
 
-  it('draws the chip on the structure card, the chemotaxonomy card, the three properties cards and the gallery', () => {
+  it('draws the chip on the structure card, the chemotaxonomy card, the three properties cards, the gallery, the two curated benchmark blocks and the Explorer\'s Structure cell', () => {
     const all = sources();
     for (const rel of [HELPER, CHIP, ...SITES.map(([rel]) => rel)]) assert.ok(all[rel], `${rel} exists`);
     assert.deepStrictEqual(wiringFindings(all), []);
@@ -19363,6 +19372,13 @@ describe('A structure without tailoring is labelled a core scaffold wherever it,
     };
     for (const [rel, call] of SITES) caught(drop(rel, call), `draws the chip as ${call}`);
     caught(drop('components/discovery/MoleculeGallery.tsx', "bgcStructureScope(b, 'structures')", "bgcStructureScope(b, 'structure')"), 'the gallery asks the BGC reader');
+    // T730 part 1: the curated readers hand the scope on through the one reader (a reader that wrote the words, or asked for the wrong subject, is noticed), and the Explorer keeps the chip in its cell
+    caught(drop('utils/curatedClassification.ts', "scope: structureScope(benchmark, 'classes'),", "scope: structureScope(benchmark, 'properties'),"), 'the benchmark of the classes asks the one reader');
+    caught(drop('utils/curatedProfile.ts', "scope: structureScope(benchmark, 'properties')", "scope: structureScope(benchmark, 'classes')"), 'the benchmark of the properties asks the one reader');
+    caught(drop('utils/curatedClassification.ts', "scope: structureScope(benchmark, 'classes'),", 'scope: null,'), 'the benchmark of the classes asks the one reader');
+    caught(drop('components/explorer/BgcDataGrid.tsx', "<StructureScopeChip view={structureScope(bgc.structure_prediction, 'structure')} />", "<StructureScopeChip view={structureScope(bgc.chemical_classification, 'classes')} />"), 'draws the chip as');
+    caught(drop('components/explorer/BgcDataGrid.tsx', '{/* T730: what the structure is OF (T454), the same chip as the structure card; nothing for a record that holds no scope */}', ''), 'the chip follows the model badge in the Structure cell');
+    caught(readerFindings({ ...all, 'utils/curatedProfile.ts': all['utils/curatedProfile.ts'].replace("scope: structureScope(benchmark, 'properties')", 'scope: benchmark.structure_scope') }), 'reads .structure_scope');
     caught(drop(CHIP, 'if (!view) return null;'), 'a record with no scope draws nothing');
     caught(drop(CHIP, 'title={view.meaning}'), 'the sentence is the tooltip');
     caught(drop(CHIP, '<span className="sr-only">: {view.meaning}</span>'), 'also read by a screen reader');

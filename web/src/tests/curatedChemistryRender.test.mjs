@@ -328,3 +328,101 @@ describe('the drawing and the evidence methods of a curated compound (T618)', ()
     clean(html);
   });
 });
+
+describe('the curated benchmark blocks and the Explorer\'s Structure cell say Core scaffold where the predicted structure is one (T730 part 1, T454)', () => {
+  // The real BGC_008 and BGC_007a records are from before T454 (no `structure_scope`); `scoped` derives what a run since T454 writes: the producer carries the Step 2 record's scope into the
+  // benchmark of each step (`curated_classification` / `curated_bioactivity`, `PredictedBenchmark.structure_scope`), so the derived field is the producer's own. The older record is the real one.
+  const SCAFFOLD = 'no tailoring reaction is modelled, so it is not the final metabolite';
+  const scoped = (name) => {
+    const b = bgc(name);
+    b.structure_prediction.structure_scope = 'core_scaffold';
+    b.chemical_classification.predicted_benchmark.structure_scope = 'core_scaffold';
+    b.bioactivity_properties.predicted_benchmark.structure_scope = 'core_scaffold';
+    return b;
+  };
+  const chips = (html) => html.match(/<span data-testid="structure-scope-chip"[^>]*>/g) ?? [];
+  const classesBlock = async (b) => {
+    const { curatedClassificationView } = await load('utils/curatedClassification.ts');
+    return render('components/classification/CuratedCompoundClasses.tsx', 'CuratedCompoundClasses', { view: curatedClassificationView(b.chemical_classification) }, null);
+  };
+  const profilesBlock = async (b) => {
+    const { curatedProfileView } = await load('utils/curatedProfile.ts');
+    return render('components/bioactivity/CuratedCompoundProfiles.tsx', 'CuratedCompoundProfiles', { view: curatedProfileView(b.bioactivity_properties), bgcId: b.consolidated_id }, null);
+  };
+  // the records are cut down to the step records: the span and the tool predictions the Explorer's row reads are filled in as `resultStates.test.mjs` does
+  const grid = (list) => {
+    const rows = list.map((b) => ({ scaffold: 'NC_007199.1', max_start: 1, max_end: 2000, tool_predictions: [], ...b }));
+    return render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: rows, onInspectBgc: () => {} }, {
+      report: { sample_id: 'NC_007199.1', bgcs: rows, metadata: {}, tools_detected: [] },
+      filteredBgcs: rows,
+      availableSamples: [],
+      isLoading: false,
+    });
+  };
+
+  it('the benchmark of the classes says they are the classes of the core scaffold, beside its heading', async () => {
+    for (const name of [FUMIQUINAZOLINES, GLIOTOXIN]) {
+      const html = await classesBlock(scoped(name));
+      const found = chips(html);
+      assert.strictEqual(found.length, 1, `${name}: one chip, in the benchmark only`);
+      assert.match(found[0], new RegExp(`title="These classes are of the predicted core scaffold: ${SCAFFOLD}\\.`));
+      assert.ok(html.indexOf('data-testid="curated-benchmark"') < html.indexOf('structure-scope-chip'), 'the chip is inside the benchmark block');
+      assert.match(textOf(html), /Benchmark of the structure engine\s*Core scaffold/);
+      assert.match(textOf(html), /NP-Classifier on the predicted structure:/, 'what the block showed before is unchanged');
+      clean(html);
+    }
+  });
+
+  it('the benchmark of the properties says they are the properties of the core scaffold', async () => {
+    const html = await profilesBlock(scoped(FUMIQUINAZOLINES));
+    const found = chips(html);
+    assert.strictEqual(found.length, 1);
+    assert.match(found[0], new RegExp(`title="These properties are of the predicted core scaffold: ${SCAFFOLD}\\.`));
+    assert.match(textOf(html), /Benchmark of the structure engine\s*Core scaffold/);
+    assert.match(textOf(html), /Local properties of the predicted structure: /);
+    clean(html);
+  });
+
+  it('a report written before T454 (the real records) draws no chip and no sentence about its absence', async () => {
+    for (const name of [FUMIQUINAZOLINES, GLIOTOXIN]) {
+      const classes = await classesBlock(bgc(name));
+      const profiles = await profilesBlock(bgc(name));
+      assert.strictEqual(chips(classes).length + chips(profiles).length, 0, name);
+      assert.doesNotMatch(classes + profiles, /core scaffold|Core scaffold|scope/i);
+      assert.match(textOf(classes), /Benchmark of the structure engine/, 'the benchmark itself is still drawn');
+      clean(classes);
+      clean(profiles);
+    }
+  });
+
+  it('a cluster whose prediction is not superseded has no benchmark and so no chip', async () => {
+    const b = scoped(GLIOTOXIN);
+    delete b.chemical_classification.predicted_benchmark;
+    delete b.bioactivity_properties.predicted_benchmark;
+    assert.strictEqual(chips(await classesBlock(b)).length + chips(await profilesBlock(b)).length, 0);
+  });
+
+  it('the Explorer\'s Structure cell says Core scaffold beside the model, and nothing for a record with no scope or no structure', async () => {
+    const withScope = scoped(FUMIQUINAZOLINES);
+    const html = await grid([withScope]);
+    const found = chips(html);
+    assert.strictEqual(found.length, 1);
+    assert.match(found[0], new RegExp(`title="This structure is the predicted core scaffold: ${SCAFFOLD}\\.`));
+    assert.match(html, /<span>2D Model<\/span><\/span><span data-testid="structure-scope-chip"/, 'the chip follows the model badge in the same cell');
+    assert.strictEqual(chips(await grid([bgc(FUMIQUINAZOLINES)])).length, 0, 'an older record draws none');
+    const none = scoped(FUMIQUINAZOLINES);
+    none.structure_prediction.predicted_structure_smiles = null;
+    assert.strictEqual(chips(await grid([none])).length, 0, 'no SMILES, no chip');
+    const many = await grid([withScope, scoped(GLIOTOXIN)]);
+    assert.strictEqual(chips(many).length, 2, 'one chip a row that has a structure and a scope');
+    clean(html);
+  });
+
+  it('a partial model is a fragment of a core scaffold and says so too', async () => {
+    const b = scoped(FUMIQUINAZOLINES);
+    b.structure_prediction.structure_completeness = { status: 'partial', wildcard_status: 'has_wildcards', wildcard_atoms: 1, method: 'funsuite-heuristic:wildcard-atom' };
+    const html = await grid([b]);
+    assert.match(html, /<span>Partial model<\/span>/);
+    assert.strictEqual(chips(html).length, 1);
+  });
+});

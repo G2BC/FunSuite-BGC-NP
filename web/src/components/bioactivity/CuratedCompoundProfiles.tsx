@@ -3,6 +3,7 @@ import { Info } from 'lucide-react';
 import { bgcLinkProps } from '../../utils/openBgc';
 import { OBSERVED_LABEL, PROFILE_BENCHMARK_HEADING, type CuratedProfileView } from '../../utils/curatedProfile';
 import { CHEMICAL_STRUCTURE, stepLabel } from '../../utils/steps';
+import { StructureScopeChip } from '../common/StructureScopeChip';
 
 /**
  * The properties of the curated compounds of a cluster (T604, board decision 68 D-C1 and D-C6 A): one row per compound with its PREDICTED properties, how many of MIBiG's
@@ -59,7 +60,10 @@ export const CuratedCompoundProfiles: React.FC<{ view: CuratedProfileView | null
       </ul>
       {view.benchmark && (
         <div className="pl-6 space-y-1" data-testid="curated-profile-benchmark">
-          <p className="font-semibold [overflow-wrap:anywhere]">{PROFILE_BENCHMARK_HEADING}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="font-semibold [overflow-wrap:anywhere]">{PROFILE_BENCHMARK_HEADING}</p>
+            <StructureScopeChip view={view.benchmark.scope} />
+          </div>
           <p className="[overflow-wrap:anywhere]">{view.benchmark.note}</p>
           <p className="[overflow-wrap:anywhere]">Local properties of the predicted structure: {view.benchmark.values.join(', ') || view.benchmark.why || 'no value recorded'}.</p>
         </div>

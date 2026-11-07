@@ -26,8 +26,9 @@ import { ToolStateInline } from '../common/ToolStateNote';
 import { structureToolState } from '../../utils/toolStates';
 import { captainWords } from '../../utils/captainOrientation';
 import { RouteNotRecordedNote, StructureRouteBadge } from '../common/StructureRoute';
+import { StructureScopeChip } from '../common/StructureScopeChip';
 import { routeGroups } from '../../utils/structureRoute';
-import { isPartialStructure, withheldReason } from '../../utils/structureCompleteness';
+import { isPartialStructure, structureScope, withheldReason } from '../../utils/structureCompleteness';
 
 interface BgcDataGridProps {
   bgcs?: ConsolidatedBGC[];
@@ -149,26 +150,30 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       )}
                     </td>
 
-                    {/* Structure */}
-                    <td className="py-3.5 whitespace-nowrap">
+                    {/* Structure (T730: `pr-3`, so the Core scaffold chip never touches the BGC-MAP value that follows) */}
+                    <td className="py-3.5 pr-3 whitespace-nowrap">
                       {bgc.structure_prediction?.predicted_structure_smiles ? (
-                        isPartialStructure(bgc.structure_prediction) ? (
-                          <span
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 font-mono text-caption font-semibold"
-                            title={`Partial structure (a wildcard atom for an unassigned module). SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
-                          >
-                            <Atom className="w-3 h-3 shrink-0" aria-hidden="true" />
-                            <span>Partial model</span>
-                          </span>
-                        ) : (
-                          <span
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-caption font-semibold"
-                            title={`SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
-                          >
-                            <Atom className="w-3 h-3 text-cyan-600 dark:text-cyan-500 shrink-0" />
-                            <span>2D Model</span>
-                          </span>
-                        )
+                        <div className="flex items-center gap-2">
+                          {isPartialStructure(bgc.structure_prediction) ? (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 font-mono text-caption font-semibold"
+                              title={`Partial structure (a wildcard atom for an unassigned module). SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
+                            >
+                              <Atom className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>Partial model</span>
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-caption font-semibold"
+                              title={`SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
+                            >
+                              <Atom className="w-3 h-3 text-cyan-600 dark:text-cyan-500 shrink-0" />
+                              <span>2D Model</span>
+                            </span>
+                          )}
+                          {/* T730: what the structure is OF (T454), the same chip as the structure card; nothing for a record that holds no scope */}
+                          <StructureScopeChip view={structureScope(bgc.structure_prediction, 'structure')} />
+                        </div>
                       ) : (
                         // T430 (decision 52): the state of RAIChU for this cluster, in a word, with the recorded reason as the tooltip; never a dash
                         <ToolStateInline state={structureToolState(bgc.structure_prediction, 'raichu')!} />
