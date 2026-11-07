@@ -127,6 +127,10 @@ a usage error, exit status 2; T136):
   it and it is counted in neither ``*_unique_smiles`` nor ``*_warnings``; the report counts them in
   ``structures_partial`` / ``npclassifier_withheld`` / ``classyfire_withheld``. BGC-MAC and CHAMOIS
   read the region GenBank file, not the SMILES, and are unaffected.
+* ``structure_scope`` (T454, board decision 56 Q9.2): the Step 2 record's, copied with the route (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`) and written to the record, the benchmark and the TSV
+  (``wildcard_status`` and ``structure_scope``, the last two columns). ``core_scaffold`` says the NP-Classifier and ClassyFire classes of the record are of the predicted core scaffold (no tailoring is
+  modelled), not of the final metabolite; ``structure_completeness`` still says only whether the SMILES has a wildcard atom. ``None`` / ``N/A`` for a record that holds no SMILES and for a Step 2 report written
+  before T454: the scope is never inferred. The BGC-level classes (BGC-MAC, CHAMOIS, the MIBiG class, the rule-based class) are not of the SMILES and carry no scope.
 * ``structure_route`` / ``structure_source`` / ``structure_route_reason`` and the route-withheld reason (T230,
   decisions D1 and D14; :mod:`~funsuite_bgc_np.tool_scope`): the Step 2 record's locus route, where its SMILES came
   from and the reason that decided the route (T240: the first of its ``route_reasons`` that explains the route), copied
@@ -505,6 +509,7 @@ class ChemicalClassifier:
         structure_route: str | None = None,
         structure_source: str | None = None,
         structure_route_reason: RouteReason | None = None,
+        structure_scope: str | None = None,
     ) -> ChemicalClassification:
         """Build the Step 3 record for one BGC.
 
@@ -541,6 +546,8 @@ class ChemicalClassifier:
         ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2
         record's, written into the record as they are (``tool_scope.carried_route``): they change
         no value; ``withheld`` is where a route that holds no structure says so.
+        ``structure_scope`` (T454) is the Step 2 record's too (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`): ``core_scaffold`` says the NP-Classifier and ClassyFire
+        classes are of the predicted core scaffold, not of the final metabolite; it changes no value.
         """
         monomers = monomers or []
         if is_partial(structure_completeness) and (npclassifier is not None or classyfire is not None):
@@ -637,6 +644,7 @@ class ChemicalClassifier:
             structure_route=structure_route,
             structure_source=structure_source,
             structure_route_reason=structure_route_reason,
+            structure_scope=structure_scope,
             # ChemOnt labels exactly as ClassyFire returned them (ids in metadata.classyfire).
             classyfire_kingdom=classyfire.label("kingdom") if classyfire else None,
             classyfire_superclass=classyfire.label("superclass") if classyfire else None,
@@ -1491,6 +1499,7 @@ class ChemicalClassifier:
                 structure_route=route.route,
                 structure_source=route.source,
                 structure_route_reason=route.reason,
+                structure_scope=route.scope,
             )
             if bgc_mac or chamois:
                 # The file BGC-MAC and CHAMOIS read for this BGC (null: none was located; the
@@ -1549,7 +1558,7 @@ class ChemicalClassifier:
                     classification.curated_compounds = compounds
                     classification.class_set = class_set_of(of_record.structure_of_record.basis, compounds)
                 if of_record.superseded_by_curated and smiles and smiles.strip():
-                    classification.predicted_benchmark = predicted_benchmark(smiles.strip(), completeness, benchmark_np, withheld)
+                    classification.predicted_benchmark = predicted_benchmark(smiles.strip(), completeness, benchmark_np, withheld, route.scope)
             classifications.append(classification)
 
         # A Step 2 input whose Step 1 hit could not be read: one warning per BGC, as BGC-MAC does.
@@ -1716,7 +1725,9 @@ class ChemicalClassifier:
         ``classyfire_*`` labels are then the class of the compound without stereochemistry), and ``N/A`` when ClassyFire gave no answer
         for the BGC or the record does not say (never inferred). The last three columns (T603) are ``kcb_cluster_type`` (KnownClusterBlast's own class of the MIBiG top hit, evidence),
         ``curated_class_set`` (the set of the curated compounds' classes, ``<vocabulary>=<label>|<label>`` ``; ``-joined) and ``class_disagreement`` (``true`` when two compounds differ), each ``N/A``
-        for a BGC with no curated compound. ``mibig_chemical_class`` is MIBiG's ``class:subclass`` of the S1/S2 donor when the run was joined.
+        for a BGC with no curated compound. ``mibig_chemical_class`` is MIBiG's ``class:subclass`` of the S1/S2 donor when the run was joined. The last two columns (T454) are ``wildcard_status``
+        (``no_wildcards`` or ``has_wildcards``, the precise word of ``structure_completeness``, which is kept) and ``structure_scope`` (``core_scaffold``: the NP-Classifier and ClassyFire columns are the
+        classes of the predicted core scaffold, not of the final metabolite), each ``N/A`` for a record with no SMILES and for a report written before T454 (never inferred).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -1746,6 +1757,8 @@ class ChemicalClassifier:
             "kcb_cluster_type",
             "curated_class_set",
             "class_disagreement",
+            "wildcard_status",
+            "structure_scope",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -1786,5 +1799,7 @@ class ChemicalClassifier:
                         else "N/A"
                     ),
                     str(c.class_set.class_disagreement).lower() if c.class_set is not None else "N/A",
+                    c.structure_completeness.wildcard_status if c.structure_completeness is not None else "N/A",
+                    c.structure_scope or "N/A",
                 ])
         return tsv_path

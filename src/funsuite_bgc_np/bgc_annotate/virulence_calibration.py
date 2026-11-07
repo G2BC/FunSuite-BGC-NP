@@ -58,6 +58,7 @@ from typing import Any
 import numpy as np
 import yaml
 
+from .. import minimum_n
 from ..consolidation.models import heuristic_method
 
 #: ``method`` of every record: a FunSuite measurement over the tools' own output and PHI-base's own proteins.
@@ -104,7 +105,7 @@ BITSCORE_GRID: tuple[float, ...] = (0.0, 50.0, 75.0, 100.0, 150.0, 200.0, 300.0)
 #: are ``policies.P19.release_gate.judgement_calls.targets`` (read by :func:`target_e2` / :func:`target_e3`, and as the attributes ``E2_TARGET`` / ``E3_TARGET`` of this module) with
 #: the measurement behind them: at 0.80 / 0.90 a strong phenotype in the genome's genus has no E3 floor on the plant track (Wilson lower bound 0.79 on 194 queries, precision 0.85)
 #: while the same precision on 730 queries in another genus passes, so the stratum with fewer queries was excluded by its sample size and not by a lower precision.
-MIN_QUERIES = 30
+MIN_QUERIES = minimum_n.minimum_for("virulence_floor")  # T723: the one minimum-n rule (30); the shipped records keep `min_queries: 30`, which tests/test_virulence_calibration.py keeps equal
 #: A coverage or bit score floor is reported as binding if it would raise the Wilson lower bound of the precision at the chosen identity by at least this much
 #: while keeping MIN_QUERIES queries called (a smaller change is within what a different sample would do).
 MIN_GAIN = 0.03

@@ -4,6 +4,7 @@ import { RESISTANCE_CLARIFICATION, RESISTANCE_HEADING, SUMMARY_LISTS_NO_GENE_CEL
 import { BGC_ANNOTATE, stepTitle } from '../../utils/steps';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { FamilyList, IntegrityWords, unknownWords } from './BgcAnnotationCard';
+import { LevelsWithoutDonors } from './DonorIndependence';
 
 /**
  * One row per BGC of the dataset with BGC Annotate's summary of it (T351, spec §2.2, data dictionary §8.E): its genes per role
@@ -115,7 +116,7 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
                       </ul>
                     )}
                   </td>
-                  <td className="py-2.5 pr-3 min-w-[8rem]" data-testid="bgc-annotate-levels">
+                  <td className="py-2.5 pr-3 min-w-[11rem]" data-testid="bgc-annotate-levels">
                     {row.summary.levels.every((level) => level.count === 0) ? (
                       NO_GENE
                     ) : (
@@ -130,6 +131,8 @@ export const BgcAnnotateTable: React.FC<{ rows: OverviewRow[]; states: AnnotateS
                           ))}
                       </ul>
                     )}
+                    {/* T535: the same levels without the hits to references of the same strain or species (T437); nothing where the cluster records none */}
+                    <LevelsWithoutDonors summary={row.summary} />
                   </td>
                   <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
                     <IntegrityWords integrity={row.summary.integrity} states={states} />

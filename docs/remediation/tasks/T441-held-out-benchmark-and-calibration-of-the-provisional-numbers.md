@@ -1,6 +1,6 @@
 # T441 · The held-out benchmark: leave-own-species and leave-own-genus-out reference sets, and the calibration of the provisional numbers
 
-**Status:** todo (written in the board review of 2026-11-04, decision 77; part (a) needs nothing; parts (b) and (c) wait for the PI's genome list and truth sets and for the user's approval of the compute)
+**Status:** in progress (part (a), the hold-out mode, done on branch `t441a-holdout-mode-and-minimum-n`; the minimum-n rule of T460 moved to card T723; parts (b) and (c) wait for the PI's genome list and truth sets and for the user's approval of the compute; T282 stays open)
 
 **Feature:** Validation (held-out genomes)
 
@@ -70,4 +70,42 @@ Split it into commits (or cards, if a part grows beyond about ten files):
 
 ## Outcome
 
-*Written by the session that runs this card.*
+### Part (a), the hold-out mode (2026-11-07, branch `t441a-holdout-mode-and-minimum-n`)
+
+Built: `funsuite bgc-annotate --holdout {none,species,genus}` and `--exclude-reference-taxon <taxid>` (repeatable), the same two options on the standalone `funsuite refhits` (plus `--tax-id` for a `--fasta`,
+which is also the genome-taxon half of T535 item 5), the Snakemake keys `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon` (in `BGC_ANNOTATE_CONFIG_KEYS`, checked at parse time, shipped as `none` and `[]`
+in `config/config.yaml`), and the record `metadata.reference_holdout` of every report (`none` for production). Code: `bgc_annotate/reference_holdout.py` (new, pure), `refhits.py` (`hit_rows`/`search_rows`/`reading_parameters`/
+`ReferenceHomology`), `curated_match_annotator.py`, `runner.py`, `cli.py`, the strategy, rule and script of Snakemake, `server/pipeline_runner.py` (job parameters only). Docs: `docs/bgc_annotate.md` §17 item 17,
+`docs/data_dictionary.md` §8.J3a, `config/README.md`, `README.md`, `CLAUDE.md`. Tests: `tests/test_reference_holdout.py` (29).
+
+How it works, and what it decided:
+
+- **No second rule.** The taxon rule is T437's relation through T607's `curated_holdout.excluded_relations` (`species` R0-R2, `genus` R0-R3); the neighbour rule is the `<db>_benchmark` one
+  (`refhits_db.BENCHMARK_NEIGHBOUR_MIN_PIDENT`, 95 %), applied to the genome's proteins: **the query is the held-out protein and a reference at >= 95 % identity to it is its neighbour**, whatever its organism.
+  This reading of "their 95 % neighbours" needs no reference-to-reference comparison and no new compute; the alternative (neighbours of the REMOVED references, which needs a DIAMOND run of the removed set
+  against the rest at setup) is stricter in one direction and looser in the other. The PI may prefer it: a change would be a setup step, not a mode.
+- **Applied when the kept tables are read.** The hold-out is in `reading_parameters` only when asked for, so production's reading key and bytes are unchanged, a change of the mode re-reads the cached chunks
+  (`ReferenceHomology.reread`) and runs no DIAMOND, and going back to `none` gives the production bytes (unit-tested). `raw/` is never filtered.
+- **The limit that stays:** DIAMOND keeps 25 targets per query and database, so a re-read cannot backfill a reference that would now rank; `holdout.tally.queries_possibly_depleted` counts the queries whose table
+  was full and lost a hit. For an exact hold-out part (b) should search again (the card said "Search again"); the mode already supports it (the cache key does not hold the hold-out, a fresh `raw/` would).
+- **Refused, never run as `none`:** a genome with no resolvable taxon (CLI usage error when the report records neither `tax_id` nor organism; the annotator fails with the reason otherwise), a taxid the pinned
+  taxonomy does not know, a hold-out without `reference_homology` in the run. A reference whose own taxon does not resolve is KEPT and counted (`hits_kept_taxon_not_assessed`).
+- **A web job runs production** (decision 21): `metadata.parameters.bgc_annotate.reference_holdout` is `{"mode": "none", "exclude_reference_taxon": []}`; no launcher control, no request field.
+- `curated_match` takes the mode as T607's own exclusion of the entries; the entry-similarity rows are derived from the held-out `ref_hit` rows; `p450`'s cache key already digests the rows it reads.
+
+Not held out, and listed in every record (`not_held_out`): TCDB and MEROPS (by design), eggNOG-mapper, PHI-base, and **BGC Mining's KnownClusterBlast hits of MIBiG 4.0** (consolidation's `mibig_top_hit`,
+`context_ingest`'s `mibig_hit` rows and the analogue reconciliation picks among them). The last one is a real leak for a held-out genome whose species has MIBiG entries: **part (b) must hold it out (or run
+BGC Mining's search on a filtered KnownClusterBlast) before a held-out MIBiG or `known_cluster` number is quoted.**
+
+Verified: the unit tier (see the commit), `ruff check src workflow tests`, `snakemake -n`, `snakefmt`. Not run: a live DIAMOND search of the installed databases with a hold-out (the unit tests use DIAMOND 2.2.8's real tables of
+nine Af293 proteins and a synthetic taxonomy), and no held-out genome (part (b)).
+
+### Moved to T723
+
+The minimum-n rule of T460 (the second item of part (a) and its second acceptance line) is card T723: the hold-out mode alone already touched about twenty files (mechanical wiring through the CLI, Snakemake, the
+web job and the docs), past the card's own limit. T723 holds what a read of the code found (the three places that have a minimum n or print a statistic below any) and the one number that needs the PI.
+
+### Parts (b) and (c)
+
+Unchanged: they wait for the PI's genome list and signed truth sets and for the user's approval of the compute. Part (b) should also decide the three things above (the neighbour reading, the search-again for an
+exact hold-out, the KnownClusterBlast leak).

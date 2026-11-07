@@ -313,3 +313,107 @@ export function fitFigureOnSheet({
   const contentWidth = shift + reach > base + slack ? shift + Math.ceil(reach) : base;
   return { shift, contentWidth, sheetWidth: contentWidth + padding * 2 };
 }
+
+// ---------------------------------------------------------------------------
+// The page's interactive scaffolding stays out of the file (T223)
+// ---------------------------------------------------------------------------
+
+/**
+ * The part of an element `stripInteractiveScaffolding` reads and writes; an `SVGElement` satisfies it, and so does the plain object of a
+ * test (nothing here touches the DOM).
+ */
+export interface ScaffoldElement {
+  tagName: string;
+  children: ArrayLike<ScaffoldElement>;
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+  remove(): void;
+}
+
+/** The attributes that only operate the page: a tab stop, and the state and target of a disclosure, a toggle or a popup. */
+export const INTERACTION_ATTRIBUTES: readonly string[] = ['tabindex', 'aria-expanded', 'aria-controls', 'aria-haspopup', 'aria-pressed'];
+
+/** Containers whose shapes are geometry for something else (a clip, a mask, a pattern, a marker, a symbol): never a hit target. */
+const GEOMETRY_CONTAINERS = new Set(['defs', 'clippath', 'mask', 'pattern', 'marker', 'symbol']);
+/** The shapes a hit target can be drawn with. */
+const SHAPE_TAGS = new Set(['circle', 'rect', 'ellipse', 'path', 'polygon', 'polyline', 'line']);
+
+/**
+ * A class that only the page's pointer, keyboard or motion uses (`cursor-pointer`, the focus ring's `svg-own-focus-ring`, `hover:` /
+ * `focus:` / `focus-visible:` variants, the group a ring hangs off, transitions and the transform box of a hover scale). The file
+ * carries no stylesheet, so none of them does anything there; the colours and sizes the figure needs are stamped inline.
+ */
+export function isInteractionClass(token: string): boolean {
+  return (
+    /^(?:cursor-|transition|duration-|ease-|delay-|origin-|motion-reduce:|motion-safe:|hover:|focus:|focus-visible:|focus-within:|active:|group-)/.test(token) ||
+    token === 'group' ||
+    token === 'svg-own-focus-ring' ||
+    token.startsWith('[transform-box:')
+  );
+}
+
+/** The class list without its interaction classes; `null` when nothing is left (the attribute goes). */
+export function withoutInteractionClasses(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const kept = value.split(/\s+/).filter((token) => token !== '' && !isInteractionClass(token));
+  return kept.length === 0 ? null : kept.join(' ');
+}
+
+const paintsNothing = (value: string | null): boolean => {
+  const colour = parseCssColor(value);
+  return colour !== null && colour.a === 0;
+};
+
+/**
+ * Whether a leaf shape is only a hit target: nothing in it paints (a `fill` that is none, `transparent` or an alpha of 0, as the exporter
+ * stamps a computed `rgba(0, 0, 0, 0)`, and no stroke that paints, or an opacity of 0). A shape with no `fill` attribute is NOT one: the
+ * default fill is black. A shape with a child (a `<title>`), a text alternative (`aria-label`) or an `id` (something may refer to it)
+ * is not either.
+ */
+export function isHitTarget(element: ScaffoldElement): boolean {
+  if (!SHAPE_TAGS.has(element.tagName.toLowerCase())) return false;
+  if (element.children.length > 0 || element.getAttribute('aria-label') !== null || element.getAttribute('id') !== null) return false;
+  const opacity = element.getAttribute('opacity');
+  if (opacity !== null && Number.parseFloat(opacity) === 0) return true;
+  const fill = element.getAttribute('fill');
+  if (fill === null || !paintsNothing(fill)) return false;
+  const stroke = element.getAttribute('stroke');
+  return stroke === null || paintsNothing(stroke);
+}
+
+/**
+ * Strips from a CLONE of a figure (never the page's own) what only operates the page: `tabindex`, `aria-expanded`, `aria-controls`,
+ * `aria-haspopup`, `aria-pressed`, the interaction classes, `role="button"` (an element that has an `aria-label` becomes `role="img"`, so
+ * its text alternative still has an element to name; one without a label loses the role), and every shape that is only a transparent hit
+ * target. `<title>` and `aria-label` stay: they are the file's text alternatives. The root keeps its attributes but the same ones.
+ * Returns how many hit targets it removed.
+ */
+export function stripInteractiveScaffolding(root: ScaffoldElement): number {
+  let removed = 0;
+  const visit = (element: ScaffoldElement, inGeometry: boolean): void => {
+    for (const name of INTERACTION_ATTRIBUTES) element.removeAttribute(name);
+    if (element.getAttribute('role') === 'button') {
+      if (element.getAttribute('aria-label') !== null) element.setAttribute('role', 'img');
+      else element.removeAttribute('role');
+    }
+    const classes = element.getAttribute('class');
+    if (classes !== null) {
+      const kept = withoutInteractionClasses(classes);
+      if (kept === null) element.removeAttribute('class');
+      else if (kept !== classes) element.setAttribute('class', kept);
+    }
+    const inside = inGeometry || GEOMETRY_CONTAINERS.has(element.tagName.toLowerCase());
+    const hits: ScaffoldElement[] = [];
+    for (const child of Array.from(element.children)) {
+      if (!inside && isHitTarget(child)) hits.push(child);
+      else visit(child, inside);
+    }
+    for (const hit of hits) {
+      hit.remove();
+      removed += 1;
+    }
+  };
+  visit(root, false);
+  return removed;
+}

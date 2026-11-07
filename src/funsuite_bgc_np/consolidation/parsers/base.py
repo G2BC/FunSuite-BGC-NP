@@ -18,6 +18,7 @@ from ..models import (
     CassisBoundaryEvidence,
     FunbgcsSimilarBgc,
     MethodLabel,
+    MibigPredictionSearch,
     StarfishCaptain,
     ToolEvidence,
 )
@@ -160,6 +161,9 @@ class RawBGC(BaseModel):
     #: FunBGCeX's own "Similar BGC", an entry of the FunBGCs database (not MIBiG): kept apart so
     #: that the MIBiG search still covers the BGC (T134).
     funbgcs_similar_bgc: FunbgcsSimilarBgc | None = None
+    #: What the MIBiG search did for this prediction (T444): set by ``mibig_blast.annotate_raw_bgcs_with_mibig`` on every candidate it saw, ``None`` when
+    #: no search ran. The merger rolls it up into ``ConsolidatedBGC.mibig_search``; ``to_evidence`` leaves it out of the record's ``ToolEvidence``.
+    mibig_search: MibigPredictionSearch | None = None
     #: The CASSIS predictions that come with this record (T259): the subregions antiSMASH's own CASSIS predicted
     #: inside an antiSMASH region, or the one cluster a ``CASSIS`` (``cassis.pl``) record is. Boundary evidence
     #: only: the merger lists them on the consolidated BGC (``ConsolidatedBGC.cassis_boundary_evidence``) and never

@@ -67,6 +67,10 @@ wildcard SMILES is never scored retroactively.
 
 The Step 2 route (T230, decisions D1 and D14)
 ---------------------------------------------
+Each record also carries the Step 2 record's ``structure_scope`` (T454, board decision 56 Q9.2), copied the same way (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`) and written into the TSV as its last two columns
+(``wildcard_status``, ``structure_scope``): ``core_scaffold`` says the molecular weight, logP, TPSA, QED and every ADMET-AI and Deep-PK value are of the predicted core scaffold, not of the final metabolite (no
+tailoring is modelled); ``None`` / ``N/A`` for a record with no SMILES and for a report written before T454, never inferred.
+
 Each record carries the Step 2 record's ``structure_route``, ``structure_source`` and ``structure_route_reason`` (the reason
 that decided the route, T240: the first of its ``route_reasons`` that explains the route), copied as the record Step 4 reads has them (a Step 3 record carries them from Step 2, a Step 2
 record and a Step 1 report's ``structure_prediction`` are the source) and written into the TSV as its last two columns
@@ -461,6 +465,7 @@ class BioactivityPropertiesPredictor:
         structure_route: str | None = None,
         structure_source: str | None = None,
         structure_route_reason: RouteReason | None = None,
+        structure_scope: str | None = None,
         curated_superseded: str | None = None,
     ) -> BioactivityProperties:
         """Build the Step 4 record for one BGC.
@@ -485,6 +490,8 @@ class BioactivityPropertiesPredictor:
         route is known and is not ``A_ASSEMBLE`` and that holds no SMILES records
         ``route <name>: no structure is predicted for this route`` under ``metadata.withheld`` for the
         consumers that would otherwise have run, as a partial structure does; no value changes.
+
+        ``structure_scope`` (T454) is the Step 2 record's too: ``core_scaffold`` says every value of the record is of the predicted core scaffold, not of the final metabolite; it changes no value.
 
         ``curated_superseded`` (T602, board decision 68 D-C1) is the basis (``curated`` or ``curated_analogue``) of a BGC whose structure of record is curated: its predicted scaffold is kept as a
         benchmark, profiled locally (PIKAChU, ADMET-AI) and never sent to Deep-PK, an external service: ``metadata.withheld.deeppk`` says so and a Deep-PK answer passed for it is a caller error.
@@ -587,6 +594,7 @@ class BioactivityPropertiesPredictor:
                 admet=metadata["admet_ai"],
                 withheld=withheld,
                 method=method,
+                structure_scope=structure_scope,
             )
             reason = SUPERSEDED_LOCAL_WITHHELD.format(basis=curated_superseded)
             withheld[CONSUMER_MOLECULAR_WEIGHT] = reason
@@ -608,6 +616,7 @@ class BioactivityPropertiesPredictor:
             structure_route=structure_route,
             structure_source=structure_source,
             structure_route_reason=structure_route_reason,
+            structure_scope=structure_scope,  # type: ignore[arg-type]
             molecular_weight=mw,
             deeppk=deeppk.profile() if deeppk is not None else None,
             predicted_benchmark=benchmark,
@@ -902,6 +911,7 @@ class BioactivityPropertiesPredictor:
                     structure_route=record["route"].route,
                     structure_source=record["route"].source,
                     structure_route_reason=record["route"].reason,
+                    structure_scope=record["route"].scope,
                     curated_superseded=of_record.structure_of_record.basis if record["bgc_id"] in superseded and of_record is not None else None,
                 )
             )
@@ -1059,7 +1069,9 @@ class BioactivityPropertiesPredictor:
         columns, ``structure_route`` and ``structure_source`` (T230), are the Step 2 record's,
         copied: the route (``A_ASSEMBLE`` ... ``SKIP``) and where the SMILES came from
         (``assembled`` or ``none``), each ``N/A`` for a report written before the route existed.
-        Appended after the columns of earlier versions, which keep their place and name.
+        Appended after the columns of earlier versions, which keep their place and name. The last two columns, ``wildcard_status`` (T454: ``no_wildcards`` or ``has_wildcards``, the precise
+        word of ``structure_completeness``, which is kept) and ``structure_scope`` (``core_scaffold``: the values of the row are of the predicted core scaffold, not of the final metabolite), are
+        the record's, each ``N/A`` for a record with no SMILES and for a report written before T454 (never inferred).
         """
         tsv_path.parent.mkdir(parents=True, exist_ok=True)
         headers = [
@@ -1082,6 +1094,8 @@ class BioactivityPropertiesPredictor:
             "structure_completeness",
             "structure_route",
             "structure_source",
+            "wildcard_status",
+            "structure_scope",
         ]
         with open(tsv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, delimiter="\t")
@@ -1107,5 +1121,7 @@ class BioactivityPropertiesPredictor:
                     p.structure_completeness.status if p.structure_completeness is not None else "N/A",
                     p.structure_route or "N/A",
                     p.structure_source or "N/A",
+                    p.structure_completeness.wildcard_status if p.structure_completeness is not None else "N/A",
+                    p.structure_scope or "N/A",
                 ])
         return tsv_path

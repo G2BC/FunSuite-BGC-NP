@@ -511,7 +511,9 @@ CONSOLIDATION_CONFIG_KEYS = (
 #: (`bgc_annotate.hitec.enabled: false`, T471) and of the ConTP annotator (`bgc_annotate.contp.enabled: false`, T540), and the opt-in
 #: sensitive search of the eggNOG-mapper annotator (`bgc_annotate.eggnog_mapper.sensitive`, T594) and the off switch of DeepTMHMM2 in the
 #: InterProScan run of the interproscan_ingest annotator (`bgc_annotate.deeptmhmm2.enabled: false`, T655), and the sample's host context
-#: (`bgc_annotate.host_context`, T677 D2: a string, `funsuite bgc-annotate --host-context`).
+#: (`bgc_annotate.host_context`, T677 D2: a string, `funsuite bgc-annotate --host-context`), and the hold-out of the reference databases
+#: (`bgc_annotate.holdout`, a string, and `bgc_annotate.exclude_reference_taxon`, a list of NCBI taxids; T441 part (a): `funsuite bgc-annotate --holdout` and
+#: `--exclude-reference-taxon`).
 BGC_ANNOTATE_CONFIG_KEYS = (
     "strategy",
     "cupp",
@@ -520,6 +522,8 @@ BGC_ANNOTATE_CONFIG_KEYS = (
     "eggnog_mapper",
     "deeptmhmm2",
     "host_context",
+    "holdout",
+    "exclude_reference_taxon",
     "threads",
     "mem_mb",
     "time_min",
@@ -539,6 +543,9 @@ BGC_ANNOTATE_DEEPTMHMM2_KEYS = ("enabled",)
 #: The values of `bgc_annotate.host_context` (T677 D2, decision 79), the default first: where the host of the organism lives. Kept equal to
 #: `funsuite_bgc_np.host_context.HOST_CONTEXTS` by tests/test_virulence_resistance_foundation.py.
 BGC_ANNOTATE_HOST_CONTEXTS = ("unknown", "plant", "animal", "both")
+#: The values of `bgc_annotate.holdout` (T441 part (a)), the default first: the hold-out mode of the characterized-reference databases. Kept equal to
+#: `funsuite_bgc_np.bgc_annotate.reference_holdout.HOLDOUT_MODES` by tests/test_reference_holdout.py.
+BGC_ANNOTATE_HOLDOUT_MODES = ("none", "species", "genus")
 #: Keys of the `chemical_structure.paras:` section: the on/off switch (on by default since T453) and the model.
 CHEMICAL_STRUCTURE_PARAS_KEYS = ("enabled", "model")
 #: Keys of every config section that is a mapping, by its path (a nested section such as
@@ -1104,6 +1111,38 @@ def _host_context():
     return BGC_ANNOTATE_HOST_CONTEXTS[0] if value is None else value
 
 
+def _holdout():
+    """The hold-out mode of the reference databases, `bgc_annotate.holdout` (T441 part (a)): `none` when the key is absent; a value that is not one of
+    `BGC_ANNOTATE_HOLDOUT_MODES` stopped the parse (`_check_bgc_annotate`)."""
+    section = config.get("bgc_annotate") or {}
+    value = section.get("holdout") if isinstance(section, dict) else None
+    return BGC_ANNOTATE_HOLDOUT_MODES[0] if value is None else value
+
+
+def _exclude_reference_taxon():
+    """The NCBI taxids of `bgc_annotate.exclude_reference_taxon` (T441 part (a)), a list (empty when the key is absent). A digit string is read as the number
+    (`snakemake --config` hands lists of strings over); anything else that is not a list of positive whole numbers stopped the parse (`_check_bgc_annotate`).
+    """
+    section = config.get("bgc_annotate") or {}
+    value = (
+        section.get("exclude_reference_taxon") if isinstance(section, dict) else None
+    )
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return value
+    return [
+        (
+            int(item.strip())
+            if isinstance(item, str)
+            and item.strip().isascii()
+            and item.strip().isdigit()
+            else item
+        )
+        for item in value
+    ]
+
+
 def _eggnog_sensitive():
     """Whether `bgc_annotate.eggnog_mapper.sensitive` asks for eggNOG-mapper's sensitive search (T594).
 
@@ -1266,6 +1305,27 @@ def _check_bgc_annotate():
         raise WorkflowError(
             f"Unknown host context {host_context!r} (config key 'bgc_annotate.host_context'). "
             f"Valid choices: [{', '.join(BGC_ANNOTATE_HOST_CONTEXTS)}] (config/README.md)."
+        )
+    holdout = _holdout()
+    if not isinstance(holdout, str) or holdout not in BGC_ANNOTATE_HOLDOUT_MODES:
+        raise WorkflowError(
+            f"Unknown hold-out mode {holdout!r} (config key 'bgc_annotate.holdout'). "
+            f"Valid choices: [{', '.join(BGC_ANNOTATE_HOLDOUT_MODES)}] (config/README.md)."
+        )
+    excluded = _exclude_reference_taxon()
+    if not isinstance(excluded, list) or not all(
+        isinstance(taxid, int) and not isinstance(taxid, bool) and taxid > 0
+        for taxid in excluded
+    ):
+        raise WorkflowError(
+            f"'bgc_annotate.exclude_reference_taxon' must be a list of NCBI taxids (positive whole numbers); got {excluded!r} (config/README.md)."
+        )
+    if (
+        holdout != BGC_ANNOTATE_HOLDOUT_MODES[0] or excluded
+    ) and "reference_homology" not in annotators:
+        raise WorkflowError(
+            "'bgc_annotate.holdout' / 'bgc_annotate.exclude_reference_taxon' hold references out of the reference_homology annotator, which 'tools.bgc_annotate' does not list: "
+            "list it or drop the setting (config/README.md)."
         )
     strategy = section.get("strategy", "ensemble")
     if (

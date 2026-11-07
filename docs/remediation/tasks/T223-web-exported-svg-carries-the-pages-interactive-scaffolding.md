@@ -1,6 +1,6 @@
 # T223 · Web: the exported SVG of a figure carries the page's interactive scaffolding (transparent hit circles, `tabindex`, `role="button"`, `aria-expanded` / `aria-controls`) (found in T202)
 
-**Status:** todo
+**Status:** done (t418-t210-t223-t224-t739-web-small-fixes, commit 3 of that branch; measured in headless Chrome 157 at 1280 and 390 px, light and dark, base against branch (one SVG hash per figure from every window and theme, T202 holds), SVG export of the GCF network (2 nodes), the scatter (9 points) and the Track of BGC_007: base files held 2/9/3 `tabindex` and `role="button"`, 2 `aria-expanded` and 2 transparent hit circles on the network, and the classes `cursor-pointer svg-own-focus-ring`; the branch's hold none (the nodes, points and genes are `role="img"` with their `aria-label`, every `<title>` is kept, the network lost its 2 hit circles: 32 to 30 elements) and the rasterised files are identical to the base (0 of 1,599,264 / 806,112 / 922,752 pixels differ, max channel difference 0); unverified: a PNG of the same figures)
 
 **Feature:** Figure export
 
@@ -41,3 +41,7 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 822
 Done when: an exported network has no `tabindex`, no `role="button"` and no transparent circle, still has its `<title>` and `aria-label` texts, renders as before, and the frontend tests and build pass.
 
 Commit: `fix(web): the exported SVG no longer carries the page's hit circles, tab stops and button roles`
+
+## Outcome
+
+`stripInteractiveScaffolding` (pure over a minimal element, `utils/exportSheet.ts`), called once in `lightThemeClone` after the styles are stamped and the on-shape marks are made. A hit target is a leaf shape that paints nothing (fill none, `transparent` or alpha 0; no stroke that paints; opacity 0 also counts) with no `id`, `aria-label` or child, outside `defs` / `clipPath` / `mask` / `pattern` / `marker` / `symbol`. Tests: `exportSheet.test.mjs` (fake-element battery, a pin of the single call site, 34 mutants).

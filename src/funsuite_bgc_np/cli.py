@@ -52,7 +52,8 @@ from .bgc_annotate.phibase import run_phibase
 from .bgc_annotate.effector_predict import run_effectorp_command
 from .bgc_annotate.funvfpred import run_funvfpred_command
 from .bgc_annotate.tcdb import run_tcdb
-from .bgc_annotate.refhits import read_query_fasta, run_refhits
+from .bgc_annotate.refhits import ReferenceHomology, read_query_fasta, run_refhits
+from .bgc_annotate.reference_holdout import HOLDOUT_MODES, NEIGHBOUR_MIN_IDENTITY, HoldoutError, HoldoutFilter, HoldoutRequest
 from .bigscape import run_bigscape, stage_sample_inputs
 from .cassis import (
     CASSIS_DEFAULT_FIMO_PVALUE,
@@ -142,6 +143,9 @@ from .deeploc2 import (
 )
 from .licensed_tools import LICENSED_TOOLS, not_chosen_note
 from .host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_HOW, HOST_CONTEXT_UNDECLARED_REASON, HOST_CONTEXTS
+from . import taxon_relation as taxrel
+from .taxonomy import TOOL as TAXONOMY_TOOL
+from .taxonomy import Taxonomy
 from .mining import ANTISMASH_PROFILES, discover_bgcs, prepare_antismash
 from .step_status import MINING_PRODUCER_LABELS
 from .npclassifier import (
@@ -245,7 +249,7 @@ from .step_reports import (
     pre_five_step_problem,
     sample_dir_of_report,
 )
-from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words
+from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words, scope_words
 
 SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
 
@@ -540,6 +544,49 @@ LOGS_BESIDE_PHIBASE_INPUT = LOGS_BESIDE_REFHITS_INPUT
 LOGS_BESIDE_EFFECTORP_INPUT = LOGS_BESIDE_REFHITS_INPUT
 #: ``funvfpred`` (T683) takes the same input too.
 LOGS_BESIDE_FUNVFPRED_INPUT = LOGS_BESIDE_REFHITS_INPUT
+
+
+def _positive_taxid(text: str) -> int:
+    """``--exclude-reference-taxon`` / ``--tax-id``: an NCBI taxid, a positive whole number (whether the pinned taxonomy knows it is checked when the run starts)."""
+    if not text.strip().isascii() or not text.strip().isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not an NCBI taxid (a positive whole number)")
+    return int(text)
+
+
+def _add_holdout_options(parser: argparse.ArgumentParser) -> None:
+    """``--holdout`` and ``--exclude-reference-taxon`` of ``bgc-annotate`` and ``refhits`` (T441 part (a), board decision 56 Q8; T535 item 1): the hold-out of the reference databases."""
+    parser.add_argument(
+        "--holdout",
+        choices=HOLDOUT_MODES,
+        default=HOLDOUT_MODES[0],
+        help="Hold-out of the characterized-reference databases (T441, board decision 56 Q8; bgc_annotate.holdout in config/config.yaml; no web option: a web job runs production): "
+        "'species' leaves out of reference_homology's four databases (MIBiG, MITE, Swiss-Prot Fungi, FunBGCs) the hits to references of the genome's own record, strain and species "
+        "(T437's taxon relations R0 to R2), 'genus' also those of its genus (R3), and either also every hit at "
+        f"{NEIGHBOUR_MIN_IDENTITY * 100:.0f} %% identity or more (the neighbour rule of the <db>_benchmark databases applied to the genome's proteins). A hit whose reference has no resolvable taxon is kept "
+        "and counted. The genome's NCBI taxon must be recorded (sample sheet, GenBank /db_xref taxon, --tax-id): without it the mode is refused, never run as 'none'. TCDB, MEROPS, "
+        "eggNOG-mapper and PHI-base are not held out. BGC Annotate's KnownClusterBlast rows (context_ingest's mibig_hit rows) of an excluded relation or taxon are also left out, before the analogue is chosen and "
+        "before curated_match reads them (T731); BGC Mining's own mibig_top_hit, which Chemical Structure's analog hit reads, cannot be held out and is not. It is applied when the kept DIAMOND tables are read (the annotator's reading key): a change of "
+        "the mode searches nothing, and the report records it (metadata.reference_holdout). Default: none (production).",
+    )
+    parser.add_argument(
+        "--exclude-reference-taxon",
+        dest="exclude_reference_taxon",
+        action="append",
+        type=_positive_taxid,
+        default=[],
+        metavar="TAXID",
+        help="Leave out the hits whose reference's lineage contains this NCBI taxid (repeatable; with or without --holdout; T535 item 1). The taxid must be in the pinned NCBI taxonomy. "
+        "Same reading, same record, same limits as --holdout.",
+    )
+
+
+def _holdout_request(parser: argparse.ArgumentParser, args: argparse.Namespace) -> HoldoutRequest:
+    """The hold-out the command line asked for (a usage error when it is not one)."""
+    try:
+        return HoldoutRequest(args.holdout, tuple(args.exclude_reference_taxon or ()))
+    except HoldoutError as exc:
+        parser.error(str(exc))
+        raise  # unreachable: parser.error exits
 
 
 def _add_log_dir_option(parser: argparse.ArgumentParser, home: LogHome) -> None:
@@ -2186,6 +2233,7 @@ def build_parser() -> argparse.ArgumentParser:
         "(T683: a run that declares no host needs neither installed); the host-agnostic annotators ignore it. "
         "It is handed to every annotator as AnnotatorContext.options['host_context'] and recorded in the report's metadata.host_context.",
     )
+    _add_holdout_options(annotate_parser)
     _add_log_dir_option(annotate_parser, LOGS_BESIDE_REPORT)
 
     # Chemical Structure
@@ -2520,6 +2568,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Search the benchmark databases (each without the gold set's leakage proteins and their >= 95 %% identity "
         "neighbours, spec docs/bgc_annotate.md §5 rule 5) instead of the full ones.",
+    )
+    _add_holdout_options(refhits_parser)
+    refhits_parser.add_argument(
+        "--tax-id",
+        dest="tax_id",
+        default=None,
+        metavar="TAXID",
+        help="With --fasta: the NCBI taxid of the genome the proteins come from (e.g. 330879 or taxon:330879). It gives every hit the taxon relation of its reference to that genome "
+        "(taxon_relation R0 to R5, taxon_relation_name, taxon_relation_basis, non_independent, ref_taxid, ref_taxid_source and ref_taxon_name columns of refhits.tsv, and taxon_relation in "
+        "refhits.json; needs 'funsuite setup --tools taxdump', and a taxid the pinned NCBI taxonomy does not know is refused) and is the taxon --holdout species|genus tells the genome's own "
+        "references by. Without it a FASTA has no genome and those columns are empty. A sample directory records its own taxon (its report's tax_id, else its organism), which gives the same "
+        "columns, so --tax-id is for --fasta only.",
     )
     _add_log_dir_option(refhits_parser, LOGS_BESIDE_REFHITS_INPUT)
 
@@ -5319,6 +5379,10 @@ def _main(argv: list[str] | None = None) -> int:
             annotators = resolve_annotators(names)
         except ValueError as exc:
             parser.error(f"--annotators: {exc}")
+        # the hold-out of the reference databases (T441 a) is an option of reference_homology (curated_match follows it): asked for with it left out is an error
+        reference_holdout = _holdout_request(parser, args)
+        if reference_holdout.active and ReferenceHomology.name not in {annotator.name for annotator in annotators}:
+            parser.error(f"--holdout / --exclude-reference-taxon: the {ReferenceHomology.name} annotator is not in this run (--annotators)")
         # the opt-in sensitive eggNOG-mapper search (T594) is an option of that annotator: asked for with it left out is an error
         annotator_options: dict[str, dict[str, object]] = {}
         if args.eggnog_sensitive:
@@ -5336,6 +5400,11 @@ def _main(argv: list[str] | None = None) -> int:
             scope = load_scope(consolidated_json)
         except ReportInputError as exc:
             parser.error(str(exc))
+        if reference_holdout.needs_genome_taxon and not any(scope.sample_taxon.get(key) for key in ("tax_id", "organism")):
+            parser.error(
+                f"--holdout {reference_holdout.mode} needs the genome's NCBI taxon to tell which references are its own, and the BGC Mining report records neither a tax_id nor an organism "
+                "(sample sheet, GenBank /db_xref taxon, --tax-id of funsuite bgc-mining)"
+            )
         reporter = _reporter(args)
         # Pre-flight: the tools of every annotator this run will use are verified before any work starts (no
         # downloads during initialization), a licensed tool only when the user chose it at `funsuite setup` (T668: DeepLoc 2.1,
@@ -5378,6 +5447,12 @@ def _main(argv: list[str] | None = None) -> int:
             ),
             log_file=log,
         )
+        if reference_holdout.active:
+            reporter.progress(
+                f"Reference hold-out ({reference_holdout.mode}): reference_homology (and curated_match, which follows it) leave out {reference_holdout.words()} "
+                "when the kept DIAMOND tables are read, and the KnownClusterBlast rows of the same entries are left out of context_ingest's rows (T731); no search is repeated.",
+                log_file=log,
+            )
         if not annotators:
             why = (
                 f"none was listed (built: {', '.join(sorted(ANNOTATORS))}; default: {', '.join(default_annotator_names()) or 'none'})"
@@ -5394,6 +5469,7 @@ def _main(argv: list[str] | None = None) -> int:
             log=lambda line: reporter.progress(line, log_file=log),
             annotator_options=annotator_options,
             host_context=args.host_context,
+            reference_holdout=reference_holdout,
         )
         ran = {annotator.name for annotator in annotators}
         reasons: dict[str, str] = {}
@@ -5571,6 +5647,8 @@ def _main(argv: list[str] | None = None) -> int:
                 f"RAIChU synthesized {raichu_count} chemical structure(s) (SMILES and SVG diagrams).",
                 log_file=log,
             )
+        if scope_line := scope_words((p.structure_scope for p in report.predictions), "structures"):
+            reporter.progress(scope_line, log_file=log)
         partial_count = int(report.metadata.get("raichu_structures_partial", 0) or 0)
         if partial_count:
             reporter.progress(
@@ -5596,7 +5674,7 @@ def _main(argv: list[str] | None = None) -> int:
                 f"{selection_meta['domains_selected']} A domain(s); {selection_meta['called_by_paras_above_floor']} called by PARAS "
                 f"above the floor; {selection_meta['drawn_differs_from_called']} drawn with another call than the called one "
                 f"(stage substrate-selection of chemical_structure_warnings); {selection_meta['implausible_for_taxon']} with a "
-                "substrate not met in fungi in the reference (implausible_for_taxon, a review marker, never a veto).",
+                "substrate not met in fungi in the references (implausible_for_taxon, a review marker, never a veto).",
                 log_file=log,
             )
         map_scored = sum(1 for p in report.predictions if getattr(p, "bgc_map_match_score", None) is not None)
@@ -5743,6 +5821,8 @@ def _main(argv: list[str] | None = None) -> int:
                 f" ({partial_count} partial structure(s) with a wildcard atom: sent to no service, "
                 "see metadata.withheld)"
             )
+        if scope_line := scope_words((c.structure_scope for c in report.classifications), "classes"):
+            chemical_classification_msg += f" {scope_line}"
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
             chemical_classification_msg += f" ({mac_count} BGC-MAC classified: a secondary opinion that sets no class)"
@@ -5949,6 +6029,8 @@ def _main(argv: list[str] | None = None) -> int:
             if partial_count
             else ""
         )
+        if scope_line := scope_words((p.structure_scope for p in report.predictions), "values"):
+            partial_msg += f" {scope_line}"
         no_bgc = report.total_evaluated_bgcs == 0
         bioactivity_properties_msg = (
             f"0 BGCs in {bioactivity_properties_input.source_json}: nothing to profile (a genome with no BGC is a result, "
@@ -6444,6 +6526,12 @@ def _main(argv: list[str] | None = None) -> int:
     elif args.command == "refhits":
         if bool(args.sample_dir_or_json) == bool(args.fasta):
             parser.error("give a sample directory (or its fungi_bgc_consolidated.json) or --fasta, one of the two")
+        refhits_holdout = _holdout_request(parser, args)
+        refhits_taxon: dict[str, object] = {}
+        if args.tax_id is not None and not args.fasta:
+            parser.error("--tax-id names the genome of a --fasta search; a sample's taxon is the one its report records")
+        if args.fasta and refhits_holdout.needs_genome_taxon and args.tax_id is None:
+            parser.error(f"--holdout {refhits_holdout.mode} with --fasta needs --tax-id: the genome's NCBI taxon tells which references are its own")
         identities: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None
         skipped: list[str] = []
         if args.fasta:
@@ -6455,6 +6543,8 @@ def _main(argv: list[str] | None = None) -> int:
                 parser.error(str(exc))
             out_dir = Path(args.output_dir).expanduser().resolve()
             what = f"{len(proteins)} protein(s) of {args.fasta}"
+            if args.tax_id is not None:
+                refhits_taxon = {"tax_id": args.tax_id}
         else:
             consolidated_json, refhits_dir = _resolve_consolidated_input(parser, args.sample_dir_or_json, Path(REFHITS_DIR))
             try:
@@ -6471,8 +6561,27 @@ def _main(argv: list[str] | None = None) -> int:
             }
             out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else refhits_dir
             what = f"{len(proteins)} distinct protein(s) of the {len(scope.bgcs)} consolidated BGC(s) of {scope.sample_id}"
+            refhits_taxon = dict(scope.sample_taxon)
         reporter = _reporter(args)
         ensure_tool_ready("refhits", reporter=reporter, auto_download=False)
+        refhits_filter: HoldoutFilter | None = None
+        refhits_relations: taxrel.RelationContext | None = None
+        refhits_taxonomy: Taxonomy | None = None
+        if refhits_holdout.active or any(refhits_taxon.get(key) for key in ("tax_id", "organism")):
+            # The relation of each reference to the genome (T535 item 5, as the annotator gives it) and the hold-out (T441 a) are read against the genome's taxon and the pinned taxonomy:
+            # verified here, never downloaded. A genome that records no taxon has no relation to give: the columns are empty and the record says so.
+            ensure_tool_ready(TAXONOMY_TOOL, reporter=reporter, auto_download=False)
+            refhits_taxonomy = Taxonomy.open_installed()
+            refhits_relations = taxrel.RelationContext.build(refhits_taxonomy, refhits_taxon)
+            if args.tax_id is not None and not refhits_relations.sample.resolved:
+                refhits_taxonomy.close()
+                parser.error(f"--tax-id {args.tax_id}: {refhits_relations.sample.reason}")
+            if refhits_holdout.active:
+                try:
+                    refhits_filter = HoldoutFilter(refhits_holdout, refhits_relations, refhits_taxonomy)
+                except HoldoutError as exc:
+                    refhits_taxonomy.close()
+                    parser.error(str(exc))
         reporter.complete_initialization()
         name = "Characterized references (DIAMOND: " + ", ".join(source.title for source in REFHITS_SOURCES) + ")"
         log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
@@ -6488,7 +6597,17 @@ def _main(argv: list[str] | None = None) -> int:
             limit=TimeLimit.start("refhits", args.timeout_min, tool="DIAMOND (funsuite refhits)"),
             benchmark=args.benchmark,
             identities=identities,
+            holdout=refhits_filter,
+            relations=refhits_relations,
         )
+        if refhits_taxonomy is not None:
+            refhits_taxonomy.close()
+        if refhits_filter is not None:
+            held = record["holdout"]["tally"]
+            reporter.progress(
+                f"Hold-out {refhits_holdout.mode}: {held['hits_removed']} of {held['hits_read']} hit(s) left out ({held['hits_removed_by_reason']}); the tables in raw/ are whole.",
+                log_file=log,
+            )
         print(
             f"refhits: {record['hits']} hit(s) on {record['queries_with_hit']} of {record['queries']} protein(s) "
             f"(DIAMOND {record['tool_version']}; level hints {record['level_hints']})"

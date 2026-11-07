@@ -1,6 +1,6 @@
 # T209 · Web: the genomic track pans by mouse only, so a phone can zoom it and click the minimap but not drag it (found in T197)
 
-**Status:** todo
+**Status:** done (t209-t208-t541-web-track-touch-names-contp-box, this commit; the one-finger pan is measured in headless Chrome with CDP touch emulation at 390 and 320 px and with the mouse at 1280 px, unit and guideline tests with mutants pass; a real touch device was not used; the two-finger pinch that the card also asks for is NOT built, on purpose: card T742)
 
 **Feature:** Genomic track
 
@@ -39,3 +39,13 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 820
 Done when: a finger drag pans the Track and a pinch zooms it on an emulated phone, the mouse behaves as before, the tests and build pass, and the render check was done (say if it was not).
 
 Commit: `feat(web): the genomic track pans and zooms by touch`
+
+
+## Outcome
+
+Pointer Events replace the mouse events of the canvas box (`GenomicTrackCanvas.tsx`); `utils/trackPointer.ts` `trackPointerAction` decides which pointer holds the drag
+and when it ends, `utils/trackLayout.ts` `panView` gives the view. The box carries `touch-pan-y touch-pinch-zoom`: a vertical finger drag still scrolls the page, the page's
+pinch-zoom still works (SC 1.4.4) and a horizontal finger drag pans the track one canvas px for one px. Not built, split to T742 (a decision for the user): a pinch that zooms
+the track, which needs the page's pinch-zoom over the box given up. Reproduced on the base first (CDP touch drag: the ruler did not move, `touch-action: auto`), then on the
+branch: a 120 px drag moves the ruler 120 px at 390 and 320 px, the reverse drag returns to the start, a vertical drag scrolls the page 181 to 187 px and moves nothing, a tap on a
+gene arrow selects it, no sideways page scroll; the mouse at 1280 px reads exactly as on the base (a 100 px drag moves the ruler 100 px, leaving the box ends the drag).

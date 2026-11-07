@@ -131,6 +131,16 @@ def is_allowed_bgc_mining_file(filename: str) -> bool:
 #: never writes more than a member's declared size, and a tar member's size is exact.
 MAX_UPLOAD_BYTES = 2 * 1024**3
 MAX_JSON_BODY_BYTES = 1024**2
+#: The ``Cache-Control`` of every ``index.html`` the server sends: the root, ``/index.html``, the SPA fallback and a
+#: directory index (T456). Vite names its scripts and styles by content hash (``assets/index-<hash>.js``) and writes
+#: ``index.html`` under a fixed name that points at them, so a copy of it that outlives a rebuild runs the old script
+#: against a server that has moved on (the 2026-10-22 update: ``Cannot read properties of undefined (reading
+#: 'interproscan_ready')``). ``no-store``, not ``no-cache``: the stdlib handler validates by modification time alone
+#: (``Last-Modified`` / ``If-Modified-Since``, no ``ETag``), so a revalidation would answer 304 for an ``index.html`` that
+#: was replaced by a copy with an older date (an ``rsync -a`` of a ``dist/``), and the stale page is what is being fixed;
+#: the file is 1.4 KB on the loopback. The hashed assets are not touched: their names change with their content, so
+#: whatever a browser kept is still the right file for the ``index.html`` that names it.
+INDEX_CACHE_CONTROL = "no-store"
 #: Parts (files and form fields) one upload may hold. The web app sends one; ``curl`` sends one per ``-F``.
 MAX_UPLOAD_PARTS = 1000
 #: How long an upload may go without a byte before the server answers 408 and lets go of it: a client
@@ -479,6 +489,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         self.job_manager = job_manager
         self.source_url = source_url
         self.revision = revision
+        self._cache_control: str | None = None  # set by send_head for one response, used and cleared by end_headers
         super().__init__(*args, directory=str(dist_dir), **kwargs)
 
     # -----------------------------------------------------------------
@@ -571,6 +582,29 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
             self.send_error_json("Invalid JSON body: expected an object", status=400)
             return None
         return data
+
+    # -----------------------------------------------------------------
+    # STATIC FILES: CACHE POLICY (T456)
+    # -----------------------------------------------------------------
+    def _serves_index_html(self) -> bool:
+        """Whether the stdlib's ``send_head`` is about to send an ``index.html``: the file the path names, or the one in the
+        directory it names. ``self.path`` is already ``/index.html`` for the SPA fallback (``_route_get``)."""
+        target = Path(self.translate_path(self.path))
+        if target.is_dir():
+            target = target / "index.html"
+        return target.name == "index.html" and target.is_file()
+
+    def send_head(self):
+        """The stdlib's headers and file, with ``Cache-Control: no-store`` on an ``index.html`` (``INDEX_CACHE_CONTROL``).
+        ``do_GET`` and ``do_HEAD`` both come through here, so the header is the same for both."""
+        self._cache_control = INDEX_CACHE_CONTROL if self._serves_index_html() else None
+        return super().send_head()
+
+    def end_headers(self) -> None:
+        cache_control, self._cache_control = self._cache_control, None  # one response only: a kept connection starts clean
+        if cache_control is not None:
+            self.send_header("Cache-Control", cache_control)
+        super().end_headers()
 
     # -----------------------------------------------------------------
     # JSON HELPER RESPONSES

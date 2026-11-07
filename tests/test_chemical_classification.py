@@ -2953,7 +2953,7 @@ class TestStructureRouteInChemicalClassification:
             # column; BGC-MAC's are N/A for a run that did not ask for it.
             assert reader.fieldnames == [
                 *OLD_TSV_COLUMNS, "structure_route", "structure_source", "bgc_mac_top_probability", "bgc_mac_role", "classyfire_matched_on",
-                "kcb_cluster_type", "curated_class_set", "class_disagreement",
+                "kcb_cluster_type", "curated_class_set", "class_disagreement", "wildcard_status", "structure_scope",
             ]
         assert {(r["bgc_mac_top_probability"], r["bgc_mac_role"]) for r in rows.values()} == {("N/A", "N/A")}
         assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in rows.items()} == {
@@ -3045,6 +3045,39 @@ class TestStructureRouteInChemicalClassification:
         assert (record.structure_route, record.structure_source, record.structure_route_reason) == ("SKIP", "none", reason)
         assert record.metadata["withheld"] == {"npclassifier": ROUTE_NOTHING.format("SKIP")}
 
+
+
+class TestStructureScopeInChemicalClassification:
+    """T454, board decision 56 Q9.2: the record carries the Step 2 record's `structure_scope` (a core scaffold) and `wildcard_status`, and changes no value for it."""
+
+    def test_a_scoped_step_two_record_gives_the_scope_to_its_classification_and_the_tsv(self, tmp_path: Path) -> None:
+        records = [_routed("BGC_A", "A_ASSEMBLE", ASPIRIN, structure_scope="core_scaffold"), _routed("BGC_B", "B_CLASS", consensus="T1PKS")]
+        sample_dir, report, np_driver, _ = _classify_routed(tmp_path, records)
+        whole, none = report.classifications
+        assert whole.structure_scope == "core_scaffold" and none.structure_scope is None
+        assert whole.structure_completeness is not None and whole.structure_completeness.wildcard_status == "no_wildcards"
+        _assert_aspirin_taxonomy(whole)  # the scope changes no value
+        assert np_driver.calls == [[ASPIRIN]]
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
+        assert (rows["BGC_A"]["wildcard_status"], rows["BGC_A"]["structure_scope"], rows["BGC_A"]["structure_completeness"]) == ("no_wildcards", "core_scaffold", "complete")
+        assert (rows["BGC_B"]["wildcard_status"], rows["BGC_B"]["structure_scope"]) == ("N/A", "N/A")  # no SMILES, no scope
+
+    def test_an_older_step_two_report_gives_no_scope_and_none_is_inferred(self, tmp_path: Path) -> None:
+        sample_dir, report, _, _ = _classify_routed(tmp_path, [_routed("BGC_OLD", "A_ASSEMBLE", ASPIRIN)])
+        (record,) = report.classifications
+        assert record.structure_scope is None  # a SMILES from RAIChU and still no scope: the report did not record one
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            (row,) = list(csv.DictReader(f, delimiter="\t"))
+        assert row["structure_scope"] == "N/A" and row["wildcard_status"] == "no_wildcards"  # the wildcard word is the flag's own, read from the SMILES check
+        saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
+        assert ChemicalClassification.model_validate(saved["classifications"][0]).structure_scope is None
+
+    def test_a_fragment_keeps_its_scope_and_says_it_has_wildcards(self, tmp_path: Path) -> None:
+        _, report, np_driver, _ = _classify_routed(tmp_path, [_routed("BGC_F", "A_ASSEMBLE", "OC(=O)C[*]", structure_scope="core_scaffold")])
+        (record,) = report.classifications
+        assert (record.structure_scope, record.structure_completeness.wildcard_status) == ("core_scaffold", "has_wildcards")  # type: ignore[union-attr]
+        assert np_driver.calls == []  # a fragment is still sent to no service
 
 class TestBgcLevelToolsRunOnEveryRoute:
     """Decision D14: ``SKIP`` means no structure routing only; BGC-MAC and the class labels still reach a SKIP locus."""

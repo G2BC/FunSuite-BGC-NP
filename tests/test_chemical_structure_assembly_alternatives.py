@@ -601,6 +601,7 @@ class TestTheRecord:
         assert [p.tool for p in only.choices[0].predictors] == [NN]
         assert only.method is not None and only.method.startswith("upstream:raichu@")
         assert only.structure_completeness is not None and only.structure_completeness.status == "complete"
+        assert only.structure_scope == "core_scaffold" and record.structure_scope == "core_scaffold"  # T454: RAIChU models no tailoring for either
         search = record.alternatives_search
         assert search is not None and (search.combinations, search.attempted, search.not_tried) == (2, 1, 0)
         assert [d.domain_id for d in search.domains] == ["N1_A1"] and [o.substrate for o in search.domains[0].options] == ["Leu", "Ile"]

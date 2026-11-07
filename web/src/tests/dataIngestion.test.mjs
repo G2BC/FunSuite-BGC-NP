@@ -923,7 +923,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const gene = models.match(/GENE_ANNOTATION_EXPORT_FIELDS = \(([^)]*)\)/);
     assert.ok(gene, 'models.py must define GENE_ANNOTATION_EXPORT_FIELDS');
     const names = [...gene[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
+    assert.deepStrictEqual(names, ['fs_role', 'fs_class', 'fs_subclass', 'fs_level', 'fs_level_independent', 'fs_integrity', 'fs_ec', 'fs_ec_support', 'fs_method']);
     for (const name of names) {
       assert.ok(section.includes(`| \`${name}\` |`), `data dictionary 8.K must document ${name}`);
     }
@@ -937,7 +937,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     // the consolidation's 17 + the captain's five, then the annotation's, and only when the report carries summaries
     // (the core extent's six columns, T443 b, come between: the captain's five, then the core's, then T503's one `mibig_known_cluster`, then the annotation's)
     assert.match(etl, /"funbgcs_similar_bgc",\n\s+\*CAPTAIN_EXPORT_FIELDS,\n\s+\]\n\s+with_core = any\(b\.core is not None for b in report\.bgcs\)\n\s+if with_core:\n\s+headers\.extend\(CORE_EXPORT_FIELDS\)\n\s+with_tier = any\(b\.tier_basis is not None for b in report\.bgcs\)\n\s+if with_tier:\n\s+headers\.extend\(TIER_EXPORT_FIELDS\)\n\s+with_known = any\(hit_known_cluster\(b\.mibig_top_hit\) for b in report\.bgcs\)\n\s+if with_known:\n\s+headers\.append\(KNOWN_CLUSTER_EXPORT_FIELD\)\n\s+if annotated:\n\s+headers\.extend\(BGC_ANNOTATION_EXPORT_FIELDS\)/);
-    for (const name of ['annotation_role_<role>', 'annotation_level_<level>', 'annotation_integrity_fraction', 'annotation_unknown_fraction', 'annotation_tailoring_profile', 'annotation_tf_families', 'annotation_tc_families', 'annotation_method']) {
+    for (const name of ['annotation_role_<role>', 'annotation_level_<level>', 'annotation_level_independent_<level>', 'annotation_integrity_fraction', 'annotation_unknown_fraction', 'annotation_tailoring_profile', 'annotation_tf_families', 'annotation_tc_families', 'annotation_method']) {
       assert.ok(section.includes(`\`${name}\``), `data dictionary 8.K must name the BGC column ${name}`);
     }
   });
@@ -1279,6 +1279,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('| `structure_completeness` |'));
     assert.deepStrictEqual(pydanticFields(models, 'StructureCompleteness'), [
       'status',
+      'wildcard_status',
       'wildcard_atoms',
       'reason',
       'unassigned_modules',
@@ -1597,6 +1598,46 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
   // T230: Steps 3 and 4 copy the Chemical Structure route; the three fields are hand-synced across models.py, bgc.ts and the data dictionary for both
   // records (the whole-entity comparisons above already require the same field set), the producers write the two TSV columns after the
+  // T454 (board decision 56 Q9.2): "complete" says only "no wildcard atom"; what the structure IS is its scope. Both are typed and documented in all three places, on every record that carries them.
+  it('should type and document the wildcard status and the structure scope of the records that carry them (T454)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const chemicalClassification = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
+    const bioactivityProperties = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bioactivity_properties.py'), 'utf-8');
+    // the two word lists, in the three places
+    assert.match(models, /WildcardStatus = Literal\["no_wildcards", "has_wildcards"\]/);
+    assert.match(models, /StructureScope = Literal\["core_scaffold", "tailored_product"\]/);
+    assert.match(types, /export type WildcardStatus = 'no_wildcards' \| 'has_wildcards';/);
+    assert.match(types, /export type StructureScope = 'core_scaffold' \| 'tailored_product';/);
+    // the wildcard word is the status's twin: typed, optional, documented, and refused when it contradicts the status
+    assert.ok(pydanticFields(models, 'StructureCompleteness').includes('wildcard_status'));
+    assert.ok(tsInterfaceFields(types, 'StructureCompleteness').includes('wildcard_status'));
+    assert.match(types, /wildcard_status\?: WildcardStatus \| null;/);
+    assert.match(dictionarySection(dictionary, 'StructureCompleteness'), /\| `wildcard_status` \| `string \\\| null` \| No \|/);
+    assert.match(models, /contradicts wildcard_status/);
+    // the scope is on the Chemical Structure record (with its method), on its two ranked assemblies, on the two later steps' records and on the two benchmarks: optional, null by default, typed, documented
+    for (const entity of ['TierAStructurePrediction', 'StructureAlternative', 'CuratedReassembly', 'ChemicalClassification', 'PredictedBenchmark', 'BioactivityProperties', 'PredictedProfileBenchmark']) {
+      assert.ok(pydanticFields(models, entity).includes('structure_scope'), `models.py ${entity}.structure_scope`);
+      assert.ok(tsInterfaceFields(types, entity).includes('structure_scope'), `bgc.ts ${entity}.structure_scope`);
+      assert.ok(dictionarySection(dictionary, entity).includes('| `structure_scope` |'), `the dictionary documents ${entity}.structure_scope`);
+      const body = models.slice(models.indexOf(`\nclass ${entity}(`));
+      assert.match(body, /\n {4}structure_scope: StructureScope \| None = None/, `${entity}.structure_scope is null by default (an older report loads)`);
+      assert.match(types.slice(types.indexOf(`export interface ${entity} {`)), /structure_scope\?: StructureScope \| null;/);
+    }
+    assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes('structure_scope_method'));
+    assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes('structure_scope_method'));
+    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('| `structure_scope_method` |'));
+    assert.match(dictionary, /funsuite-heuristic:structure-scope/);
+    // a Chemical Structure record that holds no SMILES leaves both keys out of its serialised form (its report is byte for byte what it was)
+    assert.ok(models.includes('for key in ("structure_scope", "structure_scope_method"):'), 'the record leaves the two keys out when it holds no scope');
+    // the two TSVs gained their trailing columns, the dictionary lists them, and the producers write them in that order
+    assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `class_disagreement` \| `string` \|[^\n]*\n\| `wildcard_status` \| `string` \|[^\n]*\n\| `structure_scope` \| `string` \|/);
+    assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_source` \| `string` \|[^\n]*\n\| `wildcard_status` \| `string` \|[^\n]*\n\| `structure_scope` \| `string` \|/);
+    assert.match(chemicalClassification, /"class_disagreement",\s*"wildcard_status",\s*"structure_scope",\s*\]/);
+    assert.match(bioactivityProperties, /"structure_source",\s*"wildcard_status",\s*"structure_scope",\s*\]/);
+  });
+
   // columns of earlier versions, and the web reads none of them yet (phase 3).
   it('should type and document the route a Chemical Classification and a Bioactivity & Properties record carry (T230)', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
@@ -1630,8 +1671,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
     // the TSV columns come after the ones of earlier versions, and the dictionary lists them
     // BGC-MAC's two secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) follows; T603 appends the kcb class, the curated class set and the disagreement
-    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*"kcb_cluster_type",\s*"curated_class_set",\s*"class_disagreement",\s*\]/);
-    assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
+    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*"kcb_cluster_type",\s*"curated_class_set",\s*"class_disagreement",\s*"wildcard_status",\s*"structure_scope",\s*\]/);
+    assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"wildcard_status",\s*"structure_scope",\s*\]/);
     assert.match(dictionarySection(dictionary, 'ChemicalClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     // no component or helper reads the Chemical Classification / Bioactivity & Properties record's route fields yet (T231 and T236 read the Chemical Structure record's only; the Chemical Classification and Bioactivity & Properties pages say nothing of the route)
@@ -2849,7 +2890,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     const roles = [...models.match(/CURATED_GENE_ROLES = \(([^)]*)\)/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
     assert.match(types, new RegExp(`export type CuratedGeneRole = ${roles.map((r) => `'${r}'`).join(' \\| ')};`));
     // the rule's numbers are a constant of the code, recorded with their version; the dictionary says where they are
-    assert.match(defaults, /"curated_match": \{\n\s+"rule_version": "1",/);
+    assert.match(defaults, /"curated_match": \{\n\s+"rule_version": "3",/); // 3 (T737): the own-strain rule; 2 (T510): the RiPP exemption of the backbone check
     assert.ok(dictionary.includes('`TOOL_DEFAULTS["curated_match"]`') && dictionary.includes('`resources/curated_match/reference_gene_roles.yaml`'));
     // the export columns the annotated BGC table gains are documented
     for (const column of ['annotation_curated_match', 'annotation_curated_match_label', 'annotation_curated_match_known_cluster', 'annotation_curated_compounds']) {
@@ -3072,6 +3113,58 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
     }
     assert.match(models, /if value\.get\("mibig_blast"\) is not None:\s*MibigBlastMetadata\.model_validate\(value\["mibig_blast"\]\)/, 'the report checks the record when it loads');
     assert.match(models, /if value\.get\("corefinder"\) is not None:\s*CorefinderMetadata\.model_validate\(value\["corefinder"\]\)/);
+  });
+
+  // T444 (board decision 77): whether the MIBiG search covered each BGC. models.py declares the three entities, bgc.ts types them, the dictionary (§2.L-N) documents
+  // them, and the real producer's records (`mibigBgcSearch.records.json`) carry exactly the declared fields. A report written before it loads without the key.
+  it('types and documents the MIBiG search\'s status for each BGC and the CDS it could not translate (T444)', () => {
+    for (const entity of ['MibigBgcSearch', 'MibigPredictionSearch', 'MibigUntranslatableCds']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+    }
+    assert.ok(pydanticFields(models, 'ConsolidatedBGC').includes('mibig_search'), 'models.py: ConsolidatedBGC carries mibig_search');
+    assert.ok(tsInterfaceFields(types, 'ConsolidatedBGC').includes('mibig_search'), 'bgc.ts: ConsolidatedBGC carries mibig_search');
+    assert.match(dictionarySection(dictionary, 'ConsolidatedBGC'), /\| `mibig_search` \| `MibigBgcSearch \\\| null` \| No \|[^\n]*"not recorded"/);
+    // the tool prediction carries it (set by the search), the consolidated BGC rolls it up, and the evidence of a prediction never holds it twice
+    const base = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'parsers', 'base.py'), 'utf-8');
+    assert.match(base, /^ {4}mibig_search: MibigPredictionSearch \| None = None$/m, 'RawBGC carries the prediction\'s status');
+    assert.doesNotMatch(base.slice(base.indexOf('def to_evidence')), /mibig_search/, 'to_evidence leaves it out');
+    assert.match(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'merger.py'), 'utf-8'), /mibig_search=rollup_mibig_search\(predictions\),/);
+    // the three states are the same words in the three places
+    assert.match(models, /MibigSearchState = Literal\["searched", "no_query_proteins", "skipped_parser_hit"\]/);
+    assert.match(types, /export type MibigSearchState = 'searched' \| 'no_query_proteins' \| 'skipped_parser_hit';/);
+    for (const word of ['searched', 'no_query_proteins', 'skipped_parser_hit']) assert.ok(dictionarySection(dictionary, 'MibigPredictionSearch').includes(`\`${word}\``), `the dictionary names ${word}`);
+    // the status is FunSuite's own account: its method is a heuristic label, written in the contract
+    assert.match(models, /MIBIG_SEARCH_STATUS_METHOD = heuristic_method\("mibig-search-status"\)/);
+    assert.match(dictionarySection(dictionary, 'MibigBgcSearch'), /`funsuite-heuristic:mibig-search-status`/);
+  });
+
+  it('reads the records the real search wrote: the keys are the declared fields, and a report written before it has none (T444)', () => {
+    const records = JSON.parse(fs.readFileSync(path.join(webDir, 'src', 'tests', 'mibigBgcSearch.records.json'), 'utf-8'));
+    const bgc = new Set(pydanticFields(models, 'MibigBgcSearch'));
+    const prediction = new Set(pydanticFields(models, 'MibigPredictionSearch'));
+    const cds = new Set(pydanticFields(models, 'MibigUntranslatableCds'));
+    let seen = 0;
+    for (const [name, record] of Object.entries(records)) {
+      const search = record.mibig_search;
+      for (const field of Object.keys(search)) assert.ok(bgc.has(field), `${name}: mibig_search.${field} is not a declared field`);
+      assert.ok(['searched', 'no_query_proteins', 'skipped_parser_hit'].includes(search.status), `${name}: status`);
+      assert.match(search.method, METHOD_LABEL_PATTERN);
+      for (const one of search.predictions) {
+        seen += 1;
+        for (const field of Object.keys(one)) assert.ok(prediction.has(field), `${name}: predictions[].${field} is not a declared field`);
+        for (const item of one.untranslatable_cds) for (const field of Object.keys(item)) assert.ok(cds.has(field), `${name}: untranslatable_cds[].${field} is not a declared field`);
+      }
+      // the roll-up of one prediction is that prediction's own status (and a not-searched BGC says why)
+      assert.strictEqual(search.status, search.predictions[0].status, name);
+      assert.strictEqual(search.status === 'no_query_proteins', typeof search.reason === 'string' && search.reason.length > 0, `${name}: a reason exactly when nothing was searched`);
+    }
+    assert.strictEqual(seen, 4);
+    // an older report: the key is absent, which the type allows (optional), and nothing reads it as "not searched"
+    assert.match(types, /mibig_search\?: MibigBgcSearch \| null;/);
   });
 
   // T614: with Step 0 BGC Annotate annotates every protein Step 0 kept; the genes no BGC lists and CoreFinder's per-sequence record are typed and documented in all three places

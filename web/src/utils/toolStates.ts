@@ -851,6 +851,26 @@ export function mibigSearchContext(report: ConsolidatedSampleReport): MibigSearc
   return { search: 'unrecorded', reason: state.reason, release };
 }
 
+/**
+ * What the report records of the MIBiG search for ONE BGC (T444; `ConsolidatedBGC.mibig_search`, data dictionary §2.L): `searched` (proteins of it were sent
+ * to DIAMOND, so a BGC with no hit is "searched, no hit"), `skipped_parser_hit` (its own tool's KnownClusterBlast ranking was kept), `not_searched` (no
+ * protein could be sent, with the producer's `reason`: no hit is then no answer) or `not_recorded` (a report written before it, a search that was skipped,
+ * a BGC with no tool prediction; a status word this reader does not know). Nothing is inferred from the hit: the record is the only source.
+ */
+export type MibigBgcSearchView =
+  | { state: 'searched' }
+  | { state: 'skipped_parser_hit' }
+  | { state: 'not_searched'; reason: string }
+  | { state: 'not_recorded' };
+
+export function mibigBgcSearch(bgc: Pick<ConsolidatedBGC, 'mibig_search'>): MibigBgcSearchView {
+  const record = bgc.mibig_search;
+  if (record?.status === 'searched') return { state: 'searched' };
+  if (record?.status === 'skipped_parser_hit') return { state: 'skipped_parser_hit' };
+  if (record?.status === 'no_query_proteins') return { state: 'not_searched', reason: trimmed(record.reason) ?? NO_REASON_RECORDED };
+  return { state: 'not_recorded' };
+}
+
 /** What a cluster with no GCF id says: a singleton when BiG-SCAPE ran, the state of the run otherwise. */
 export function noGcfWords(report: ConsolidatedSampleReport): { word: string; title: string; ran: boolean } {
   const state = bigscapeState(report);

@@ -49,6 +49,7 @@ import yaml
 from .. import __version__ as FUNSUITE_VERSION
 from .. import taxon_relation as taxrel
 from ..consolidation.curated_synteny import COLLINEARITY_METHOD, collinearity as make_collinearity, kcb_pair_view, min_pairs
+from ..consolidation.mibig_label import is_ripp_reference
 from ..consolidation.models import (
     CURATED_MATCH_LABEL_NAMES,
     CURATED_MATCH_LABELS,
@@ -143,6 +144,9 @@ class MatchRule:
     s1_max_missing_backbone: int
     s1_max_missing_tailoring: int
     s1_min_abs_tau: float
+    s1_own_strain_relations: frozenset[str]
+    s1_own_strain_min_mean_identity: float
+    s1_own_strain_requires_backbone_hit: bool
     s2_taxon_relations: frozenset[str]
     s2_min_reference_coverage: float
     s2_min_backbone_identity: float
@@ -181,6 +185,12 @@ class MatchRule:
                 raise ValueError(f"TOOL_DEFAULTS['curated_match']['{key}'] is {value!r}: a non-empty list of {', '.join(taxrel.RELATIONS)}")
             return frozenset(value)
 
+        def switch(key: str) -> bool:
+            value = c[key]
+            if not isinstance(value, bool):
+                raise ValueError(f"TOOL_DEFAULTS['curated_match']['{key}'] is {value!r}: true or false")
+            return value
+
         def label(key: str) -> str:
             value = c[key]
             if value not in CURATED_MATCH_LABELS:
@@ -205,6 +215,9 @@ class MatchRule:
             s1_max_missing_backbone=whole("s1_max_missing_backbone"),
             s1_max_missing_tailoring=whole("s1_max_missing_tailoring"),
             s1_min_abs_tau=number("s1_min_abs_tau"),
+            s1_own_strain_relations=relations("s1_own_strain_relations"),
+            s1_own_strain_min_mean_identity=number("s1_own_strain_min_mean_identity"),
+            s1_own_strain_requires_backbone_hit=switch("s1_own_strain_requires_backbone_hit"),
             s2_taxon_relations=relations("s2_taxon_relations"),
             s2_min_reference_coverage=number("s2_min_reference_coverage"),
             s2_min_backbone_identity=number("s2_min_backbone_identity"),
@@ -236,6 +249,14 @@ class MatchRule:
                 "max_missing_tailoring": self.s1_max_missing_tailoring,
                 "min_abs_tau": self.s1_min_abs_tau,
                 "tau_applies_from_positioned_pairs": self.tau_min_pairs,
+                # T737: the own-strain rule, which labels S1 an entry of the genome's own strain whose matched genes are near-identical
+                "own_strain": {
+                    "taxon_relations": sorted(self.s1_own_strain_relations),
+                    "min_mean_identity": self.s1_own_strain_min_mean_identity,
+                    "requires_backbone_hit": self.s1_own_strain_requires_backbone_hit,
+                    "waives": list(OWN_STRAIN_WAIVES),
+                    "keeps": ["reference_genes_below_minimum", *(["backbone_not_matched"] if self.s1_own_strain_requires_backbone_hit else [])],
+                },
             },
             "s2": {
                 "taxon_relations": sorted(self.s2_taxon_relations),
@@ -595,6 +616,8 @@ class EntryCandidate:
     rank: int | None
     row_taxid: int | None
     unmatched: tuple[str, ...] = ()
+    #: The entry's biosynthetic classes as the row records them (T510, ``entry_class``: MIBiG's ``biosynthesis.classes[].class``); ``()``: the row records none (a FunBGCs entry, or a row written before T510).
+    entry_classes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -617,6 +640,13 @@ def _fraction(value: Any) -> float | None:
 
 def _integer(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _classes(value: Any) -> tuple[str, ...]:
+    """The entry classes a ``mibig_entry_similarity`` row records (a list, or one string), ``()`` when it records none."""
+    if isinstance(value, str):
+        return (value,) if value else ()
+    return tuple(str(item) for item in value) if isinstance(value, (list, tuple)) else ()
 
 
 def _taxid(value: Any) -> int | None:
@@ -665,6 +695,7 @@ def entry_candidates(rows: Iterable[Any]) -> list[EntryCandidate]:
                     t479_label_eligible=q.get("label_eligible"),
                     rank=_integer(q.get("rank")),
                     row_taxid=_taxid(q.get("entry_taxid") if q.get("entry_taxid") is not None else q.get("entry_taxon_id")),
+                    entry_classes=_classes(q.get("entry_class")),
                 )
             )
         elif kind == FUNBGCS_ENTRY_ROWS:
@@ -741,19 +772,52 @@ class Measures:
     abs_tau: float | None
     cap: str | None = None
     reference_list_complete: bool = True
+    #: T510: a RiPP reference whose backbone (its precursor) no gene of the BGC paired: ``backbone_not_matched`` is waived, as T479 waives its core-gene check (``ripp_core_rule_exempt``).
+    backbone_exempt: bool = False
+
+
+#: ``label_basis`` of a source record: the ordinary thresholds labelled it, or the own-strain rule (T737) did.
+BASIS_THRESHOLDS = "thresholds"
+BASIS_OWN_STRAIN = "own_strain_near_identical"
+#: The S1 checks the own-strain rule waives (the checks that make a match of ANOTHER strain a claim about the same cluster): ``taxon_relation`` and ``mean_identity`` are replaced by the rule's own
+#: relations and floor, the rest are not asked.
+OWN_STRAIN_WAIVES = ("taxon_relation", "reference_coverage", "mean_identity", "backbone_missing", "tailoring_missing", "collinearity", "reference_gene_list_incomplete")
+
+
+@dataclass(frozen=True)
+class LabelDecision:
+    """What :func:`decide_label` found: the ``label``, the checks each of S1 to S3 failed (``failed``, :func:`label_of`'s), which rule labelled it (``basis``) and, for the own-strain rule, the S1
+    checks the thresholds would have failed and the rule waived (``waived``, in the checks' own words)."""
+
+    label: str
+    failed: dict[str, list[str]]
+    basis: str = BASIS_THRESHOLDS
+    waived: tuple[str, ...] = ()
 
 
 def label_of(m: Measures, rule: MatchRule) -> tuple[str, dict[str, list[str]]]:
-    """``(label, label_failed)`` of a match: the strongest of S1 to S3 whose every check holds, else S4; ``label_failed`` lists, for S1, S2 and S3, the checks that did not hold (the
+    """``(label, label_failed)`` of a match, :func:`decide_label` without the rule that labelled it: the strongest of S1 to S3 whose every check holds, else S4; ``label_failed`` lists, for S1, S2 and S3, the checks that did not hold (the
     reason a better label was not reached: ``taxon_relation``, ``reference_coverage``, ``mean_identity``, ``backbone_missing``, ``tailoring_missing``, ``collinearity``, ``backbone_identity``,
     ``backbone_not_matched``, ``reference_genes_below_minimum``, ``reference_gene_list_incomplete``). A cap (``Measures.cap``: a supercluster reference, a taxon that is not assessed)
     lowers the label to the cap and is listed under ``cap``."""
+    decision = decide_label(m, rule)
+    return decision.label, decision.failed
+
+
+def decide_label(m: Measures, rule: MatchRule) -> LabelDecision:
+    """The label of a match and the rule that gave it (T737, the user's rule of 2026-11-07, board decision 83).
+
+    **The thresholds** (S1 to S4) are as :func:`label_of` says. **The own-strain rule**: an entry of the genome's own strain (``rule.s1_own_strain_relations``: R0, R1) whose matched genes are
+    near-identical (a mean identity over its matched pairs of at least ``rule.s1_own_strain_min_mean_identity``) is S1 whatever the coverage, the missing genes and the gene order: the entry's genes
+    are the genome's genes, so the identity says it is the same locus, and the paralog guard is the mean over THAT entry's pairs. It keeps the two checks every label from S1 to S3 needs (a reference
+    of at least the floor's genes; a matched backbone, unless ``rule.s1_own_strain_requires_backbone_hit`` is off or the RiPP exemption holds) and the cap of a supercluster reference. Where the
+    thresholds already give S1 the thresholds labelled it; ``waived`` is what the own-strain rule did not ask (the S1 checks the thresholds failed, less the two it keeps)."""
     failed: dict[str, list[str]] = {}
     # what every label from S1 to S3 needs: a reference of at least the floor's genes (T479) and a matched backbone (decision 56: a hit propagates only when the backbone is hit)
     common: list[str] = []
     if m.reference_genes < rule.min_reference_genes:
         common.append("reference_genes_below_minimum")
-    if not m.backbone_hit:
+    if not m.backbone_hit and not m.backbone_exempt:
         common.append("backbone_not_matched")
     s1 = list(common)
     if m.taxon_relation not in rule.s1_taxon_relations:
@@ -790,10 +854,20 @@ def label_of(m: Measures, rule: MatchRule) -> tuple[str, dict[str, list[str]]]:
         if reasons:
             failed[name] = reasons
     label = "S1" if not s1 else "S2" if not s2 else "S3" if not s3 else "S4"
+    basis, waived = BASIS_THRESHOLDS, ()
+    if s1:
+        own = [check for check in common if check != "backbone_not_matched" or rule.s1_own_strain_requires_backbone_hit]
+        if m.taxon_relation not in rule.s1_own_strain_relations:
+            own.append("taxon_relation")
+        if m.mean_identity is None or m.mean_identity < rule.s1_own_strain_min_mean_identity:
+            own.append("mean_identity")
+        if not own:
+            label, basis, waived = "S1", BASIS_OWN_STRAIN, tuple(check for check in s1 if check not in common)
+            failed.pop("S1", None)  # S1 is reached: nothing stopped it
     if m.cap is not None and rank(label) < rank(m.cap):
         failed["cap"] = [f"the label is capped at {m.cap}"]
-        label = m.cap
-    return label, failed
+        label, basis, waived = m.cap, BASIS_THRESHOLDS, ()
+    return LabelDecision(label, failed, basis, waived)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -925,6 +999,11 @@ def judge_source(
         basis = "query_core_gene" if matched_backbone else "none"
         missing_backbone = 0 if matched_backbone else 1
         hit = bool(matched_backbone)
+    # T510: T479's RiPP adaptation. The precursor of a fungal RiPP is a short peptide that a search rarely pairs, so a MIBiG entry of a ribosomal class whose backbone no pair reached is not
+    # judged on it (not a miss, not a hit: `backbone.ripp_exempt`); every other check holds, and without a backbone identity S2 stays out of reach
+    ripp_exempt = not hit and is_ripp_reference(candidate.entry_classes)
+    if ripp_exempt:
+        missing_backbone = 0
     backbone_identities = [pair.identity for pair in matched_backbone if pair.identity is not None]
     backbone = CuratedMatchBackbone(
         basis=basis,  # type: ignore[arg-type]
@@ -932,6 +1011,7 @@ def judge_source(
         matched=len(matched_backbone),
         missing=missing_backbone,
         hit=hit,
+        ripp_exempt=ripp_exempt,
         identity_min=min(backbone_identities) if backbone_identities else None,
         identity_mean=(sum(backbone_identities) / len(backbone_identities)) if backbone_identities else None,
     )
@@ -968,8 +1048,10 @@ def judge_source(
         abs_tau=tau,
         cap=cap,
         reference_list_complete=list_complete and unlisted == 0,
+        backbone_exempt=ripp_exempt,
     )
-    label, failed = label_of(measures, rule)
+    decision = decide_label(measures, rule)
+    label, failed = decision.label, decision.failed
     paired_queries = sorted({pair.query for pair in in_scope_pairs}, key=lambda tag: bgc.locus_tags.index(tag) if tag in bgc.locus_tags else 10**9)
     unpaired = [tag for tag in bgc.locus_tags if tag not in {pair.query for pair in candidate.pairs}]
     corroboration = [
@@ -994,6 +1076,8 @@ def judge_source(
         not_deciding_reason=not_deciding,
         label=label,  # type: ignore[arg-type]
         label_failed=failed,
+        label_basis=decision.basis,  # type: ignore[arg-type]
+        label_waived=list(decision.waived),
         supercluster=supercluster,
         taxon=taxon,
         reference_genes=total,
@@ -1137,6 +1221,9 @@ def _record(items: Sequence[Judged], crosswalk: Sequence[CrosswalkRow], catalog:
         winners = sorted({r.source for r in deciding if rank(r.label) == best_rank})
         label_source = "both" if len(winners) == 2 else winners[0]
     decider = _best_decider(sources)
+    # T737: which rule labelled the record: the thresholds when any winning source reached the label by them, else the own-strain rule
+    winning = [r for r in deciding if best_rank is not None and rank(r.label) == best_rank]
+    label_basis = BASIS_OWN_STRAIN if winning and all(r.label_basis == BASIS_OWN_STRAIN for r in winning) else BASIS_THRESHOLDS
     claim = {"S1": "curated_compound_set", "S2": rule.s2_claim, "S3": "analog_of", "S4": "none"}[label]
     propagates = list(PROPAGATES[label])
     if label == "S2":
@@ -1184,6 +1271,7 @@ def _record(items: Sequence[Judged], crosswalk: Sequence[CrosswalkRow], catalog:
         label=label,  # type: ignore[arg-type]
         label_name=CURATED_MATCH_LABEL_NAMES[label],  # type: ignore[arg-type]
         label_source=label_source,  # type: ignore[arg-type]
+        label_basis=label_basis,  # type: ignore[arg-type]
         source_labels=source_labels,
         deciding_sources=[r.source for r in sources if r.decides],
         claim=claim,  # type: ignore[arg-type]

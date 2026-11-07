@@ -1,0 +1,22 @@
+# T730 · The Core scaffold chip on the curated benchmark blocks and the Explorer, and whether a class-only locus gets A-domain substrate calls
+
+**Status:** todo (split from T454, 2026-11-07; part 1 is decision-free, part 2 needs the user's decision)
+
+**Feature:** Chemical Structure (wording of what a structure is) and routing (CHEM-04)
+
+Python + web · effort S · depends on: T454
+
+## Why
+
+T454 labels a predicted structure, its classes and its properties "Core scaffold" (the chip of `components/common/StructureScopeChip.tsx`, the one reader `utils/structureCompleteness.ts`) on the structure card, the chemotaxonomy card, the three
+properties cards and the molecule gallery, and carries `structure_scope` into every record and benchmark. Two places were left out, and one question the card's check of the gliP case raised stays open.
+
+## Task
+
+1. **Decision-free.** The curated blocks show the superseded prediction's classes and properties (`PredictedBenchmark.structure_scope`, `PredictedProfileBenchmark.structure_scope` carry the scope already; `utils/curatedClassification.ts` and
+   `utils/curatedProfile.ts` do not read it) and the BGC Explorer's Structure cell. Draw the same chip there through `structureScope()` (T454's reader; no new reader of the field), extend `frontendGuidelines.test.mjs`' T454 block and
+   `structureScopeRender.test.mjs`.
+2. **Decision (user).** A locus routed `B_CLASS`, `B_HOMOLOGY`, `REVIEW` or `SKIP` records its cores' domain architecture and modules (`cores[]`, T227) but no A-domain substrate calls (`a_domains`, `predictor_calls`), because the route decides which
+   predictors run (T233, decisions D11 and D12). CHEM-04 asked for domain evidence for every BGC regardless of route; `cores[]` meets that wording (checked at T454 on the real demo records: gliP `AFUA_6G09660` keeps its 14 domains in an unsplit `B_CLASS`
+   locus), and since T443 part c the gliotoxin NRPS is an `A_ASSEMBLE` locus. Decide whether the predictors (Stachelhaus-NN, PARAS, MASPR) should also record calls for the NRPS cores of a class-only locus (cost: the predictors' runs on loci that assemble no
+   structure; benefit: a reviewer sees what the tools would call), as `A_PARTIAL` does for NRPS-like cores; if yes this reopens D11/D12 and `plan_engines`.

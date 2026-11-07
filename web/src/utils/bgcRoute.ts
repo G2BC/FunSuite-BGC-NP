@@ -61,3 +61,15 @@ export function parseBgcRoute(route: string): BgcRoute | null {
   if (!query) return { bgcId: rest.trim(), tab: null };
   return { bgcId: query[1].trim(), tab: tabOfRoute(query[2]) };
 }
+
+/**
+ * The cluster the address makes the selected one (T739), or null when it decides nothing: the route of a BGC page names a cluster of the
+ * loaded dataset that is not the selected one. The address decides the selection, not the order of the report: a reload of
+ * `#/bgcs/<id>` renders the page before the dataset arrives and the dataset's loader then selects its first cluster, so the page asks
+ * this again when the dataset changes. A route that names no cluster (the `#/visualizer` page, an empty id) or one the dataset does not
+ * hold decides nothing, and an already selected cluster needs no change.
+ */
+export function selectionForRoute(routeBgcId: string | null | undefined, clusterIds: readonly string[], selectedId: string | null | undefined): string | null {
+  if (!routeBgcId || !clusterIds.includes(routeBgcId)) return null;
+  return routeBgcId === selectedId ? null : routeBgcId;
+}

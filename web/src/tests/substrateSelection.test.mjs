@@ -73,9 +73,9 @@ function battery(mod) {
     const view = mod.domainSelection(DHPG);
     assert.strictEqual(view.implausible, true);
     assert.strictEqual(view.called.implausible, true);
-    assert.match(view.note.summary, /dHpg: not met in fungi in the reference table \(a review marker, not a veto\)$/);
+    assert.match(view.note.summary, /dHpg: not met in fungi in the references \(a review marker, not a veto\)$/);
     assert.strictEqual(view.drawn.substrate, 'Pro');
-    assert.strictEqual(mod.domainSelection(FMQA).implausible, false, 'anthranilic acid is named by no reference entry: no marker');
+    assert.strictEqual(mod.domainSelection(FMQA).implausible, false, 'the record of the T453 run carries no marker for anthranilic acid');
   });
 
   check('a record that holds no structure has no drawn substrate and says only what was called', () => {
@@ -218,7 +218,7 @@ describe('The battery can fail: mutated copies of utils/substrateSelection.ts di
     ['a different drawn substrate is not a difference', "warnings.includes(WARNING_DIFFERS) || basis.drawn_rule === DRAWN_NONE_DRAWABLE", 'false'],
     ['a record with no drawable call is no difference', "warnings.includes(WARNING_DIFFERS) || basis.drawn_rule === DRAWN_NONE_DRAWABLE", 'warnings.includes(WARNING_DIFFERS)'],
     ['the marker is read from the drawn call alone', 'const implausible = (called?.implausible ?? false) || (drawn?.implausible ?? false);', 'const implausible = drawn?.implausible ?? false;'],
-    ['the marker is a veto word', "export const IMPLAUSIBLE_WORDS = 'not met in fungi in the reference table (a review marker, not a veto)';", "export const IMPLAUSIBLE_WORDS = 'implausible in fungi (rejected)';"],
+    ['the marker is a veto word', "export const IMPLAUSIBLE_WORDS = 'not met in fungi in the references (a review marker, not a veto)';", "export const IMPLAUSIBLE_WORDS = 'implausible in fungi (rejected)';"],
     ['a marker that is not true is a marker', 'implausible: value.implausible_for_taxon === true,', 'implausible: value.implausible_for_taxon != null,'],
     ['the reason is reworded', 'const reason = nonEmptyString(basis.reason);', 'const reason = nonEmptyString(basis.reason)?.toLowerCase() ?? null;'],
     ['the reason is invented', 'const reason = nonEmptyString(basis.reason);', "const reason = nonEmptyString(basis.reason) ?? 'The top call could not be drawn.';"],

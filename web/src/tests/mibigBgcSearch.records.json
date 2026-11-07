@@ -1,0 +1,116 @@
+{
+  "skipped_parser_hit": {
+    "consolidated_id": "BGC_skipped_parser_hit",
+    "mibig_top_hit": null,
+    "funbgcs_similar_bgc": null,
+    "mibig_search": {
+      "status": "skipped_parser_hit",
+      "reason": null,
+      "method": "funsuite-heuristic:mibig-search-status",
+      "predictions": [
+        {
+          "bgc_key": "funbgcex_scaffold_1_region001",
+          "tool_name": "funbgcex",
+          "original_id": "region001",
+          "status": "skipped_parser_hit",
+          "reason": null,
+          "protein_source": null,
+          "query_proteins": null,
+          "dropped_no_translation": null,
+          "dropped_too_short": null,
+          "dropped_duplicate_name": null,
+          "untranslatable_cds": [],
+          "region_gbk_problem": null,
+          "parser_hit_accession": "BGC0000361.5"
+        }
+      ]
+    }
+  },
+  "searched": {
+    "consolidated_id": "BGC_searched",
+    "mibig_top_hit": null,
+    "funbgcs_similar_bgc": null,
+    "mibig_search": {
+      "status": "searched",
+      "reason": null,
+      "method": "funsuite-heuristic:mibig-search-status",
+      "predictions": [
+        {
+          "bgc_key": "funbgcex_scaffold_1_BGC_1",
+          "tool_name": "funbgcex",
+          "original_id": "BGC_1",
+          "status": "searched",
+          "reason": null,
+          "protein_source": "assembly",
+          "query_proteins": 2,
+          "dropped_no_translation": 0,
+          "dropped_too_short": 0,
+          "dropped_duplicate_name": 0,
+          "untranslatable_cds": [],
+          "region_gbk_problem": null,
+          "parser_hit_accession": null
+        }
+      ]
+    }
+  },
+  "not_searched_untranslatable": {
+    "consolidated_id": "BGC_not_searched_untranslatable",
+    "mibig_top_hit": null,
+    "funbgcs_similar_bgc": null,
+    "mibig_search": {
+      "status": "no_query_proteins",
+      "reason": "no protein to search: 1 CDS without a derivable translation (first: ONLY, no /translation and none can be derived: internal stop codon)",
+      "method": "funsuite-heuristic:mibig-search-status",
+      "predictions": [
+        {
+          "bgc_key": "funbgcex_scaffold_1_BGC_2",
+          "tool_name": "funbgcex",
+          "original_id": "BGC_2",
+          "status": "no_query_proteins",
+          "reason": "no protein to search: 1 CDS without a derivable translation (first: ONLY, no /translation and none can be derived: internal stop codon)",
+          "protein_source": null,
+          "query_proteins": 0,
+          "dropped_no_translation": 1,
+          "dropped_too_short": 0,
+          "dropped_duplicate_name": 0,
+          "untranslatable_cds": [
+            {
+              "cds": "ONLY",
+              "source": "assembly",
+              "reason": "no /translation and none can be derived: internal stop codon"
+            }
+          ],
+          "region_gbk_problem": null,
+          "parser_hit_accession": null
+        }
+      ]
+    }
+  },
+  "not_searched_no_cds": {
+    "consolidated_id": "BGC_not_searched_no_cds",
+    "mibig_top_hit": null,
+    "funbgcs_similar_bgc": null,
+    "mibig_search": {
+      "status": "no_query_proteins",
+      "reason": "no protein to search: neither its region GenBank nor the assembly holds a CDS inside its span",
+      "method": "funsuite-heuristic:mibig-search-status",
+      "predictions": [
+        {
+          "bgc_key": "smips_scaffold_1_a1",
+          "tool_name": "smips",
+          "original_id": "a1",
+          "status": "no_query_proteins",
+          "reason": "no protein to search: neither its region GenBank nor the assembly holds a CDS inside its span",
+          "protein_source": null,
+          "query_proteins": 0,
+          "dropped_no_translation": 0,
+          "dropped_too_short": 0,
+          "dropped_duplicate_name": 0,
+          "untranslatable_cds": [],
+          "region_gbk_problem": null,
+          "parser_hit_accession": null
+        }
+      ]
+    }
+  }
+}

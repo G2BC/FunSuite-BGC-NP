@@ -146,3 +146,27 @@ def test_a_gene_a_window_labelled_has_the_window_scope():
     facts = corefinder_facts(data)
     assert facts[windowed["locus_tag"]]["scope"] == "window"
     assert {fact["scope"] for tag, fact in facts.items() if tag != windowed["locus_tag"]} == {"sequence"}
+
+
+def test_the_final_genes_and_bgc_tables_carry_the_independent_level_t731():
+    """``level_independent`` after ``level`` in genes.tsv, ``annotation_level_counts_independent`` after ``annotation_level_counts`` in bgc_summary.tsv: the report's values, empty = not assessed."""
+    from funsuite_bgc_np.final_output import BGC_SUMMARY_COLUMNS, bgc_summary_rows, gene_rows
+
+    assert GENE_COLUMNS[GENE_COLUMNS.index("level") + 1] == "level_independent"
+    assert BGC_SUMMARY_COLUMNS[BGC_SUMMARY_COLUMNS.index("annotation_level_counts") + 1] == "annotation_level_counts_independent"
+
+    def gene(tag: str, level: str, independent: str | None) -> dict:
+        annotation = {"role": "tailoring", "level": level, "protein_class": None, "ec": [], "flags": []}
+        if independent is not None:
+            annotation["level_independent"] = independent
+        return {"locus_tag": tag, "start": 1, "end": 9, "strand": 1, "annotation": annotation}
+
+    assessed = {"consolidated_id": "BGC_001", "genes": [gene("G1", "E1", "E3"), gene("G2", "E3", "E3")], "annotation": {"level_counts": {"E1": 1, "E2": 0, "E3": 1, "E4": 0, "E5": 0}, "level_counts_independent": {"E1": 0, "E2": 0, "E3": 2, "E4": 0, "E5": 0}}}
+    unassessed = {"consolidated_id": "BGC_002", "genes": [gene("G3", "E2", None)], "annotation": {"level_counts": {"E1": 0, "E2": 1, "E3": 0, "E4": 0, "E5": 0}, "level_counts_independent": None}}
+    older = {"consolidated_id": "BGC_003", "genes": [gene("G4", "E4", None)], "annotation": {"level_counts": {"E4": 1}}}  # a report from before T437: no key at all
+    data = {"sample_id": "S", "bgcs": [assessed, unassessed, older]}
+    genes = {row["locus_tag"]: row for row in gene_rows(data)}
+    assert [(genes[t]["level"], genes[t]["level_independent"]) for t in ("G1", "G2", "G3", "G4")] == [("E1", "E3"), ("E3", "E3"), ("E2", None), ("E4", None)]
+    bgcs = {row["bgc_id"]: row for row in bgc_summary_rows(data, {})}
+    assert (bgcs["BGC_001"]["annotation_level_counts"], bgcs["BGC_001"]["annotation_level_counts_independent"]) == ("E1=1;E3=1", "E3=2")
+    assert bgcs["BGC_002"]["annotation_level_counts_independent"] is None and bgcs["BGC_003"]["annotation_level_counts_independent"] is None

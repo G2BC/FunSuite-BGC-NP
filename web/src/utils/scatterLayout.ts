@@ -193,3 +193,41 @@ export function placeScatterTexts(
     yTitle,
   };
 }
+
+/**
+ * Where the hover card of a point goes (T210). The card is an `absolute` box of the scatter's card, so its `left` / `top` are in the card's
+ * padding box, in CSS px, and the point's centre and radius in that box are read from the screen when the pointer arrives (the point's own
+ * box, the figure's scale): until T210 the card was placed at the point's DRAWING UNITS, which are the SVG's, not the card's (the SVG
+ * sits 20 px of padding, a header and a wrapper below the card's top edge), so it appeared 38 to 71 px away from its point.
+ *
+ * The card is centred on the point and kept inside the card: `left` is clamped to [0, card width - popover width] (a popover wider than the
+ * card starts at its left edge), and the vertical side is above the point when it fits there (its bottom `gap` px above the grown
+ * point), else below it, else the side that leaves less of it outside, clamped. `radius` is the point as it is drawn while hovered or
+ * focused (the grown radius), so the card never covers the point it names. Pure: sizes in, numbers out.
+ */
+export const POPOVER_GAP_PX = 6;
+
+export interface PopoverPlacement {
+  /** The popover's left edge in the card's padding box, CSS px. */
+  left: number;
+  /** The popover's top edge in the card's padding box, CSS px. */
+  top: number;
+  /** Which side of the point it is on. */
+  side: 'above' | 'below';
+}
+
+export function placePopover(
+  point: { x: number; y: number; radius: number },
+  popover: { width: number; height: number },
+  card: { width: number; height: number },
+  gap: number = POPOVER_GAP_PX,
+): PopoverPlacement {
+  const left = Math.min(Math.max(point.x - popover.width / 2, 0), Math.max(0, card.width - popover.width));
+  const aboveTop = point.y - point.radius - gap - popover.height;
+  const belowTop = point.y + point.radius + gap;
+  const aboveOut = Math.max(0, -aboveTop);
+  const belowOut = Math.max(0, belowTop + popover.height - card.height);
+  const side: PopoverPlacement['side'] = aboveOut === 0 || (belowOut !== 0 && aboveOut <= belowOut) ? 'above' : 'below';
+  const top = Math.min(Math.max(side === 'above' ? aboveTop : belowTop, 0), Math.max(0, card.height - popover.height));
+  return { left: Math.round(left), top: Math.round(top), side };
+}

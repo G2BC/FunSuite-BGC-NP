@@ -18,6 +18,10 @@ scored: a record that holds a SMILES is scored by the rule above whatever its ro
 no compound-level value. Since T233 only an ``A_ASSEMBLE`` locus holds a SMILES, so on every other route the compound-level
 values are empty and the record says why in ``metadata.withheld[<consumer>]`` (:func:`route_withheld_reason`), the T113
 pattern: the route that has no structure, not a failure of the tool.
+
+The **structure scope** (T454, board decision 56 Q9.2) is carried with the route (:attr:`RouteCarry.scope`): the Step 2 record's ``structure_scope``, ``core_scaffold`` for a SMILES RAIChU assembled without
+modelling any tailoring. It adds nothing to what is scored and changes no value; it says what the classes and properties of a record are OF (the predicted core scaffold, not the final metabolite), and
+``structure_completeness`` keeps saying only whether the SMILES has a wildcard atom.
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import ValidationError
 
-from .consolidation.models import RouteReason, StructureCompleteness, StructureRoute
+from .consolidation.models import RouteReason, StructureCompleteness, StructureRoute, StructureScope
 from .structure_completeness import (
     CONSUMER_ADMET_AI,
     CONSUMER_CLASSYFIRE,
@@ -41,6 +45,9 @@ from .structure_routing import CoreRoute, deciding_reason
 
 #: The six routes, as ``StructureRoute`` spells them (the one list: ``routing_mapping.ROUTES`` equals it, a test checks).
 ROUTES: tuple[str, ...] = get_args(StructureRoute)
+
+#: The two values of ``structure_scope`` (T454), as ``StructureScope`` spells them: what a predicted structure is (``core_scaffold``: no tailoring is modelled).
+SCOPES: tuple[str, ...] = get_args(StructureScope)
 
 #: The only route that holds a SMILES (decisions D4, D11, D12; T233). Equal to ``structure_routing.A_ASSEMBLE`` (a test checks).
 ROUTE_WITH_STRUCTURE = "A_ASSEMBLE"
@@ -121,6 +128,9 @@ class RouteCarry:
     #: The reason that decided the route (T240), one entry of the Step 2 record's ``route_reasons`` unchanged (its code, gate,
     #: core and message): the first that explains the route, else the first listed.
     reason: RouteReason | None = None
+    #: The Step 2 record's ``structure_scope`` (T454), copied: the classes and properties a Step 3 or Step 4 record holds are of a ``core_scaffold`` (no tailoring is modelled), not of the final metabolite.
+    #: ``None`` for a record that holds no SMILES and for a Step 2 report written before T454: the scope is never inferred.
+    scope: StructureScope | None = None
 
     def count_key(self) -> str:
         """The key of this record in a ``route_counts`` tally: its route, or :data:`NOT_RECORDED`."""
@@ -173,7 +183,8 @@ def carried_route(record: Mapping[str, Any] | None) -> RouteCarry:
     The reason is the record's ``structure_route_reason`` (a Step 3 record: already the one that decided, copied as it is)
     or else, for a Step 2 record, the one that decided its route (:func:`deciding_reason_of`: the first entry of
     ``route_reasons`` that explains the route, not the first entry as T230 carried), validated as a :class:`RouteReason`;
-    ``None`` when there is none.
+    ``None`` when there is none. ``structure_scope`` (T454) is taken as written when it is one of the two documented values and is
+    ``None`` otherwise, like the route: a record written before it, or one that holds no SMILES, carries no scope.
     """
     if not isinstance(record, Mapping):
         return RouteCarry()
@@ -182,8 +193,10 @@ def carried_route(record: Mapping[str, Any] | None) -> RouteCarry:
     route = route if route in ROUTES else None
     reason_raw = record.get("structure_route_reason")
     reason = _as_reason(reason_raw) if reason_raw is not None else deciding_reason_of(record, route)
+    scope = record.get("structure_scope")
     return RouteCarry(
         route=route,
         source=source if source in SOURCES else None,
         reason=reason,
+        scope=scope if scope in SCOPES else None,
     )

@@ -140,15 +140,15 @@ function findOpeningTags(code, tagName) {
 // with `flex-shrink: 1`, so the row's long text squeezed it: the icsBGC anchor-scan, CHAMOIS and Deep-PK boxes measured 13 x 16 px at
 // 390 and 320 px while the PARAS and CUPP boxes, which carry `shrink-0`, stayed 16 x 16 (headless Chrome 155, the launcher with a
 // genome staged). `w-4 h-4` sets the size at rest and `shrink-0` keeps it in a row that runs out of room. Returns the problems found
-// in HomePage's source (empty when all hold): each of the launcher checkboxes is rendered (T497 added the HIT-EC one, T655 the DeepTMHMM2 one), and every checkbox the page renders,
+// in HomePage's source (empty when all hold): each of the launcher checkboxes is rendered (T497 added the HIT-EC one, T541 the ConTP one, T655 the DeepTMHMM2 one), and every checkbox the page renders,
 // a new one included, spells all three classes in a plain `className="..."` string (a template literal cannot be read: it fails).
 // T408 (AGENTS.md rule 3, WCAG 2.5.8): the label that wraps a checkbox is its click target, so it is at least 24 px tall BY CLASS too.
-// An option row (the icsBGC, HIT-EC, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
+// An option row (the icsBGC, HIT-EC, ConTP, CUPP, PARAS, CHAMOIS and Deep-PK ones) spells `min-h-6 py-0.5` in a plain `className="..."` string: the
 // icsBGC row was 20 px high at 1280 px, where its text is one line, and 100 and 140 px at 390 and 320 px, so only a minimum height
 // holds it at every width. A tool card is a whole-card label whose `p-3.5` alone makes it 28 px and more (91 px measured).
 // The Navbar's declaration of its step tabs (T553: opt-in Gene Prediction's tab only for a dataset that records it), as the mutants below anchor on it.
 const STEP_ITEMS_DECLARATION = 'const dashboardItems = stepsWithPages()\n    .filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n    .map(';
-const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'deeptmhmm2-opt-in', 'cupp-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
+const LAUNCHER_CHECKBOXES = ['(tool card)', 'icsbgc-anchor-scan-only', 'gene-prediction-opt-in', 'hitec-opt-in', 'contp-opt-in', 'deeptmhmm2-opt-in', 'cupp-opt-in', 'eggnog-sensitive-opt-in', 'paras-opt-in', 'chamois-opt-in', 'deeppk-opt-in'];
 function launcherCheckboxId(tag) {
   return tag.attributes.match(/\bid="([^"]+)"/)?.[1] ?? '(tool card)';
 }
@@ -1313,8 +1313,8 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
   it('unticks it on Defaults and on a replaced genome, and sends it only when ticked, as a boolean', () => {
     // T243: the PARAS box is reset in the same two places, after CHAMOIS's
     // T394: and the CUPP box after PARAS's
-    // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's
-    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:setHostContext\(DEFAULT_HOST_CONTEXT\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
+    // T497: and the HIT-EC box (on by default, so ticked again) after CUPP's, T541: and the ConTP box (on by default too) after HIT-EC's
+    assert.match(home, /setDeeppk\(false\);\n\s*setChamois\(false\);\n\s*(?:setParas\(true\);\n\s*)?(?:setCupp\(false\);\n\s*)?(?:setHitec\(true\);\n\s*)?(?:setContp\(true\);\n\s*)?(?:setEggnogSensitive\(false\);\n\s*)?(?:setDeeptmhmm2\(true\);\n\s*)?(?:setHostContext\(DEFAULT_HOST_CONTEXT\);\n\s*)?(?:resetGenePrediction\(\);\n\s*)?\}\}/);
     assert.strictEqual((home.match(/setChamois\(false\)/g) || []).length, 2);
     assert.match(home, /if \(chamois\) options\.chamois = true;/);
     assert.match(api, /chamois\?: boolean;/);
@@ -1921,8 +1921,8 @@ describe('eggNOG-mapper\'s opt-in sensitive search is a launcher box: always the
     some(mutated('home', 'id="eggnog-sensitive-status" role="status"', 'id="eggnog-sensitive-status"'), 'announced');
     some(mutated('home', 'an E-value is that of the smaller database.', 'results are the same.'), 'cost of the Fungi-only database');
     some(mutated('home', 'Either way the whole eggNOG database is not searched', 'The whole eggNOG database can be searched'), 'whole database is not offered');
-    some(mutated('home', '                    setHitec(true);\n                    setEggnogSensitive(false);', '                    setHitec(true);'), 'replaced genome');
-    some(mutated('home', '                        setHitec(true);\n                        setEggnogSensitive(false);', '                        setHitec(true);'), 'Defaults');
+    some(mutated('home', '                    setContp(true);\n                    setEggnogSensitive(false);', '                    setContp(true);'), 'replaced genome');
+    some(mutated('home', '                        setContp(true);\n                        setEggnogSensitive(false);', '                        setContp(true);'), 'Defaults');
     some(mutated('home', 'if (eggnogSensitive) options.eggnog_sensitive = true;', 'options.eggnog_sensitive = eggnogSensitive;'), 'only when ticked');
     some(mutated('home', 'if (eggnogSensitive) options.eggnog_sensitive = true;', 'if (eggnogSensitive) options.eggnog_sensitive = true; setEggnogSensitive(true);'), 'nothing ticks it');
     some(mutated('api', '  eggnog_sensitive?: boolean;\n', '  eggnog_sensitive?: boolean;\n  eggnog_db?: string;\n'), 'no database or location');
@@ -1967,9 +1967,9 @@ describe('HIT-EC is on by default in the launcher: its box, its readiness from t
     if (!/id="hitec-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
     if (!/<section\s+aria-labelledby="hitec-option-heading"/.test(home) || !/<h4 id="hitec-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
     const start = home.indexOf('id="hitec-option-heading"');
-    const end = home.indexOf('id="cupp-option-heading"');
+    const end = home.indexOf('id="contp-option-heading"');
     const section = start < 0 || end < start ? '' : home.slice(start, end);
-    if (!section) found.push('the section sits between the InterProScan status and the CUPP option, in the order of BGC Annotate\'s options');
+    if (!section) found.push('the section sits between the InterProScan status and the ConTP option, in the order of BGC Annotate\'s options');
     if (!home.slice(0, start).includes('id="bgc-annotate-interproscan-heading"')) found.push('the section follows the InterProScan and SMIPS status of the same step');
     for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-700 dark:text-slate-300', 'text-slate-600 dark:text-slate-400']) {
       if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
@@ -2044,18 +2044,158 @@ describe('HIT-EC is on by default in the launcher: its box, its readiness from t
     some(mutated('home', `Untick "Predict EC numbers with HIT-EC" or run 'funsuite setup --tools hitec' on the server.`, 'Untick "Predict EC numbers with HIT-EC" or run funsuite setup on the server.'), 'naming the setup command');
     some(mutated('runner', 'hitec = check_tool_health("hitec")', 'hitec = {"ready": True, "errors": []}'), 'pre-flight\'s own check');
     some(mutated('app', 'if not isinstance(hitec, bool):', 'if False:'), 'JSON boolean');
-    // the box sits where its step is, after BGC Annotate's InterProScan status and before the CUPP option
+    // the box sits where its step is, after BGC Annotate's InterProScan status and before the ConTP option (T541's box follows it, then CUPP's)
     some({ ...sources, home: sources.home.replace('id="hitec-option-heading"', 'id="hitec-option-heading-x"') }, 'its own titled section');
     const misplaced = (() => {
       const h = sources.home;
       const a = h.indexOf('{/* BGC Annotate option (T497');
+      const b = h.indexOf('{/* BGC Annotate option (T541');
+      const sec = h.slice(a, b);
+      const rest = h.slice(0, a) + h.slice(b);
+      const at = rest.indexOf('{/* Chemical Structure option (T243)');
+      return rest.slice(0, at) + sec + rest.slice(at);
+    })();
+    some({ ...sources, home: misplaced }, 'between the InterProScan status and the ConTP option');
+  });
+});
+
+describe('ConTP is on by default in the launcher: its box, its licence line, its readiness from the server and the request it sends (T541)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const repoRoot = path.resolve(webDir, '..');
+  const sources = {
+    home: read('pages/HomePage.tsx'),
+    api: read('services/api.ts'),
+    reasons: read('utils/availabilityReasons.ts'),
+    runner: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/pipeline_runner.py'), 'utf-8'),
+    app: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/app.py'), 'utf-8'),
+  };
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
+  const LABEL = 'Vote for transporters with ConTP (on by default; runs locally, sends nothing anywhere; non-commercial licence)';
+
+  /** Every rule of the ConTP launcher box, as problems found in `src` (empty when all hold). */
+  const scan = (src) => {
+    const found = [];
+    const { home, api, reasons, runner, app } = src;
+    // the box: a labelled, focusable checkbox, ticked by default, with its status, inside its own titled section
+    if (!/const \[contp, setContp\] = useState<boolean>\(true\)/.test(home)) found.push('ticked by default');
+    const box = findOpeningTags(home, 'input').find((t) => t.attributes.includes('id="contp-opt-in"'));
+    if (!box) found.push('the launcher renders the ConTP checkbox');
+    else {
+      if (!/type="checkbox"/.test(box.attributes) || !/checked=\{contp\}/.test(box.attributes)) found.push('a checkbox bound to contp');
+      if (!/onChange=\{\(e\) => setContp\(e\.target\.checked\)\}/.test(box.attributes)) found.push('a checkbox bound to contp');
+      if (!box.attributes.includes(RING)) found.push('the focus ring pair');
+      if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
+      if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
+      if (!/aria-describedby="contp-status"/.test(box.attributes)) found.push('described by its status');
+    }
+    if (!/<label htmlFor="contp-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
+    if (!home.includes(`<span>${LABEL}</span>`)) found.push('the label says what it does, that nothing leaves the machine and what it costs');
+    if (!/id="contp-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (!/<section\s+aria-labelledby="contp-option-heading"/.test(home) || !/<h4 id="contp-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
+    const start = home.indexOf('id="contp-option-heading"');
+    const end = home.indexOf('id="cupp-option-heading"');
+    const section = start < 0 || end < start ? '' : home.slice(start, end);
+    if (!section) found.push('the section sits between the HIT-EC option and the CUPP option, in the order of BGC Annotate\'s options');
+    if (!home.slice(0, start).includes('id="hitec-option-heading"')) found.push('the section follows the ConTP option of the same step');
+    for (const pair of ['text-emerald-800 dark:text-emerald-300', 'text-rose-700 dark:text-rose-300', 'text-slate-700 dark:text-slate-300', 'text-slate-600 dark:text-slate-400']) {
+      if (!section.includes(pair)) found.push(`the status colours are paired: ${pair}`);
+    }
+    if (/text-\[(?:[0-9]|1[01])px\]|text-slate-[45]00(?! dark)/.test(section.replace(/dark:text-slate-[45]00/g, ''))) found.push('no text under 12.33px and no bare slate-400/500');
+    // the four states of the status, the failure text from the server's own list, and the sentence that a ticked box stops the job
+    for (const text of ['availability.contp.ready', 'availability.contp.errors[0]', 'Checking whether ConTP can run on this server', "Could not check this server&apos;s ConTP installation", "the job would stop at its pre-flight", "funsuite setup --tools contp"]) {
+      if (!section.includes(text)) found.push(`the status shows ${text}`);
+    }
+    // the unticked state says what the job records: the annotator is not requested, and the consensus has one family fewer
+    if (!section.includes('Unticked: ConTP does not run for this job') || !section.includes('contp')) found.push('an unticked box says the annotator does not run and names it');
+    // what it does: one vote beside TCDB and a Pfam family, never a role or a level; and the licence in the words of NOTICE
+    const flat = section.replace(/\s+/g, ' ');
+    if (!/A call is a vote for the role transport beside a TCDB call and a Pfam transporter family: it never sets a level, never creates a role/.test(flat)) found.push('the box says a ConTP call is one vote that sets no level and creates no role');
+    if (!flat.includes('&quot;ConTP Research and Non-Commercial License&quot;') || !/permits research, teaching and internal evaluation and does not permit commercial use without the written authorisation of the copyright holder/.test(flat)) found.push('the box states the licence in the words of NOTICE');
+    // reset with the other boxes (ticked again), sent only as `false`, and never a location
+    if ((home.match(/setContp\(true\)/g) || []).length !== 2) found.push('ticked again on Defaults and on a replaced genome');
+    if (/setContp\(false\)/.test(home)) found.push('nothing unticks it but the user');
+    if (!/if \(!contp\) options\.contp = false;/.test(home) || !/contp\?: boolean;/.test(api)) found.push('sent only as false, as a boolean');
+    if (/options\.contp = (?:contp|true)/.test(home)) found.push('an unticked box is the only thing sent');
+    if (/contp_(?:env|dir|path|checkpoint|model)|FUNSUITE_HITEC|model\.ckpt/i.test(home + api)) found.push('no ConTP location from the client');
+    // readiness from the server (its own record, shortened like the others' when the banner explains the server), and a
+    // ticked box that would fail its pre-flight blocks the launch
+    if (!/contp: \{ ready: boolean; errors: string\[\] \};/.test(api)) found.push('the server says whether ConTP can run');
+    if (!reasons.includes('contp: { ...availability.contp, errors: brief(availability.contp.errors) },')) found.push('the first sentence of its error when the banner explains the server');
+    if (!/contp && availability && !availability\.contp\.ready/.test(home) || !/ConTP: this server cannot run it:[^`]*run 'funsuite setup --tools contp' on the server\./.test(home)) found.push('a ticked box that cannot run blocks the launch, naming the setup command');
+    if (!/contp = check_tool_health\("contp"\)/.test(runner) || !/"contp": \{"ready": bool\(contp\["ready"\]\), "errors": list\(contp\["errors"\]\)\},/.test(runner)) found.push('the server answers with the job pre-flight\'s own check of contp');
+    if (!/if not isinstance\(contp, bool\):/.test(app) || !/contp must be true or false/.test(app)) found.push('the server refuses anything but a JSON boolean');
+    return found;
+  };
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(sources), []);
+  });
+
+  it('says the licence in the words of NOTICE, and does not claim more than the licence grants', () => {
+    const notice = fs.readFileSync(path.join(repoRoot, 'NOTICE'), 'utf-8').replace(/\s+/g, ' ');
+    const home = sources.home.replace(/\s+/g, ' ');
+    for (const phrase of ['"ConTP Research and Non-Commercial License"', 'permits research, teaching and internal evaluation and does NOT permit Commercial Use', 'without the written authorisation of the copyright holder']) {
+      assert.ok(notice.includes(phrase), `NOTICE says: ${phrase}`);
+    }
+    assert.ok(home.includes('&quot;ConTP Research and Non-Commercial License&quot;: it permits research, teaching and internal evaluation and does not permit commercial use without the written authorisation of the copyright holder'));
+    assert.doesNotMatch(home, /ConTP[^.]{0,80}(?:free for commercial|open source|MIT licen)/i);
+  });
+
+  it('fails each rule on a mutated source', () => {
+    const mutated = (key, from, to) => {
+      assert.ok(sources[key].includes(from), `the mutation target is in ${key}: ${from.slice(0, 60)}`);
+      return { ...sources, [key]: sources[key].replace(from, to) };
+    };
+    const some = (src, words) => {
+      const found = scan(src);
+      assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
+    };
+    // anchored on the ConTP box's own attribute: the icsBGC, CUPP and PARAS boxes spell the same class string
+    const boxClass = `aria-describedby="contp-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    some(mutated('home', 'const [contp, setContp] = useState<boolean>(true)', 'const [contp, setContp] = useState<boolean>(false)'), 'ticked by default');
+    some(mutated('home', 'id="contp-opt-in"\n', 'id="contp-box"\n'), 'renders the ConTP checkbox');
+    some(mutated('home', 'checked={contp}', 'checked={true}'), 'bound to contp');
+    some(mutated('home', 'onChange={(e) => setContp(e.target.checked)}', 'onChange={() => setContp(false)}'), 'bound to contp');
+    some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
+    some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
+    some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
+    some(mutated('home', 'aria-describedby="contp-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '<label htmlFor="contp-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="contp-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
+    some(mutated('home', LABEL, 'Vote for transporters with ConTP'), 'what it costs');
+    some(mutated('home', 'id="contp-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="contp-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
+    some(mutated('home', 'id="contp-status" role="status"', 'id="contp-status"'), 'announced');
+    some(mutated('home', 'Checking whether ConTP can run on this server…</p>', 'Checking whether ConTP can run on this server…</p><p className="text-slate-400">x</p>'), 'bare slate-400/500');
+    some(mutated('home', "availability.contp.errors[0] ?? 'ConTP pre-flight failed.'", "'ConTP pre-flight failed.'"), 'availability.contp.errors[0]');
+    some(mutated('home', 'availability.contp.ready ? (', "navigator.platform === 'MacIntel' ? ("), 'availability.contp.ready');
+    some(mutated('home', " Ticked, the job would stop at its pre-flight: untick the box or run 'funsuite setup --tools contp'", " Untick the box or run 'funsuite setup --tools contp'"), 'the job would stop at its pre-flight');
+    some(mutated('home', 'Unticked: ConTP does not run for this job', 'Unticked: ConTP runs'), 'unticked box says');
+    some(mutated('home', 'it never sets a level, never creates a role', 'it sets the level and the role'), 'one vote that sets no level');
+    some(mutated('home', 'does\n                      not permit commercial use without the written authorisation of the copyright holder', 'does\n                      permit commercial use'), 'licence in the words of NOTICE');
+    some(mutated('home', '&quot;ConTP Research and Non-Commercial License&quot;', '&quot;the ConTP licence&quot;'), 'licence in the words of NOTICE');
+    some(mutated('home', '                    setHitec(true);\n                    setContp(true);', '                    setHitec(true);'), 'replaced genome');
+    some(mutated('home', '                        setHitec(true);\n                        setContp(true);', '                        setHitec(true);'), 'Defaults');
+    some(mutated('home', 'if (!contp) options.contp = false;', 'options.contp = contp;'), 'sent only as false');
+    some(mutated('home', 'if (!contp) options.contp = false;', 'if (!contp) options.contp = false; setContp(false);'), 'nothing unticks it');
+    some(mutated('home', 'if (!contp) options.contp = false;', 'if (!contp) options.contp = false; options.contp_dir = "x";'), 'no ConTP location');
+    some(mutated('api', '  contp?: boolean;\n', '  contp?: boolean;\n  contp_checkpoint?: string;\n'), 'no ConTP location');
+    some(mutated('api', '  contp: { ready: boolean; errors: string[] };\n', ''), 'says whether ConTP can run');
+    some(mutated('reasons', 'contp: { ...availability.contp, errors: brief(availability.contp.errors) },', 'contp: availability.contp,'), 'first sentence');
+    some(mutated('home', 'contp && availability && !availability.contp.ready', 'false'), 'blocks the launch');
+    some(mutated('home', `Untick "Vote for transporters with ConTP" or run 'funsuite setup --tools contp' on the server.`, 'Untick "Vote for transporters with ConTP" or run funsuite setup on the server.'), 'naming the setup command');
+    some(mutated('runner', 'contp = check_tool_health("contp")', 'contp = {"ready": True, "errors": []}'), 'pre-flight\'s own check');
+    some(mutated('app', 'if not isinstance(contp, bool):', 'if False:'), 'JSON boolean');
+    // the box sits where its step is, after the HIT-EC option and before the CUPP option
+    some({ ...sources, home: sources.home.replace('id="contp-option-heading"', 'id="contp-option-heading-x"') }, 'its own titled section');
+    const misplaced = (() => {
+      const h = sources.home;
+      const a = h.indexOf('{/* BGC Annotate option (T541');
       const b = h.indexOf('{/* BGC Annotate option (T394');
       const sec = h.slice(a, b);
       const rest = h.slice(0, a) + h.slice(b);
       const at = rest.indexOf('{/* Chemical Structure option (T243)');
       return rest.slice(0, at) + sec + rest.slice(at);
     })();
-    some({ ...sources, home: misplaced }, 'between the InterProScan status and the CUPP option');
+    some({ ...sources, home: misplaced }, 'between the HIT-EC option and the CUPP option');
   });
 });
 
@@ -3513,7 +3653,7 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
   it('shows the running-job pill as its icon below 1024 px, with the same name and tooltip, so the header fits', () => {
     // With the words ("Executing Steps →", 182 px) beside the brand the header was 435 px wide at 390 and at 320 px, and
     // 766 px wide from 640 to 757 px (the About / How to use buttons are there from 640 px, and a 768 px window with a scrollbar was still 4 px short): `lg` (1024 px) is the first width with room.
-    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
+    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => goTo\('#\/progress'\)\}[\s\S]*?<\/button>/);
     assert.ok(pill, 'the Executing pill must stay in the navbar');
     assert.match(pill[0], /aria-label="Executing Steps: the pipeline is running, open the live progress"/);
     assert.match(pill[0], /title="Pipeline is currently executing/);
@@ -3593,7 +3733,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(navbar, /const infoItems = \[\s*\{ id: 'about', label: 'About Pipeline', icon: BookOpen, path: '#\/pipeline' \},\s*\{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#\/help' \},\s*\];/);
     assert.match(navbar, /\{infoItems\.map\(\(item\) => renderNavButton\(item, 'md:hidden'\)\)\}/);
     assert.match(navbar, /\$\{extraClass\}/, 'the strip button takes the md:hidden class');
-    const rowOne = [...navbar.matchAll(/onClick=\{\(\) => navigate\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
+    const rowOne = [...navbar.matchAll(/onClick=\{\(\) => goTo\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
     assert.strictEqual(rowOne.length, 2, 'both first-row buttons');
     for (const [, , classes] of rowOne) assert.match(classes, /^hidden md:flex /, 'text buttons from 768 px, as before');
     assert.match(navbar, /w-px h-5 bg-slate-200 dark:bg-slate-700 hidden md:block mx-1/);
@@ -3602,7 +3742,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
   });
 
   it('names the running-job pill with the words it shows', () => {
-    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
+    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => goTo\('#\/progress'\)\}[\s\S]*?<\/button>/);
     assert.ok(pill);
     const label = pill[0].match(/aria-label="([^"]*)"/)[1];
     const visible = pill[0].match(/<span className="hidden lg:inline">\s*([A-Za-z ]+?)\s*<span aria-hidden/)[1];
@@ -3757,6 +3897,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       ['components/network/GcfNetworkGraph.tsx', /aria-label=\{`BiG-SCAPE distances of \$\{selectedNode\.id\}, closest first/],
       ['pages/ProgressPage.tsx', /aria-label="Live pipeline execution logs \(scrolls\)"/],
       ['pages/ProgressPage.tsx', /aria-label="Error message of the failed job \(scrolls when long\)"/],
+      ['components/structure/ChemicalStructureViewer.tsx', /aria-label="Predicted structure \(scrolls when long\)"/],
       ['pages/AboutPipelinePage.tsx', /aria-label="Tool encyclopedia: integration status and references/],
       ['pages/DiscoveryPage.tsx', /aria-label="Chemical classification of each predicted structure/],
       ['pages/DiscoveryPage.tsx', /aria-label="Bioactivity properties of each predicted structure/],
@@ -3797,7 +3938,6 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       'components/structure/CatalyticDomainTable.tsx',
       'components/structure/AssemblyRibbon.tsx',
       'components/discovery/ChemicalSpaceScatter.tsx',
-      'components/structure/ChemicalStructureViewer.tsx',
     ];
     const all = scrollers();
     for (const file of HOLDERS) {
@@ -3886,13 +4026,12 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
 
   it('knows every bar that sticks or floats over the page, so a new one is given room too', () => {
     // A second sticky or fixed bar would hide a focused control the same way. The ones that exist: the header and the gene
-    // table's header row (inside its own scroller, until T629 merged that table into BGC Annotate's), each given room above, and two overlays that take the whole screen (the
-    // export menu's click-catcher and the structure viewer's full-screen mode). The job-finished dialog was a third until T415: it is a
-    // native modal <dialog> now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for it.
+    // table's header row (inside its own scroller, until T629 merged that table into BGC Annotate's), each given room above, and one overlay that takes the whole screen (the
+    // export menu's click-catcher). The job-finished dialog was a second until T415 and the structure viewer's full-screen mode a third until T219: both are
+    // native modal <dialog>s now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for them.
     const KNOWN = new Map([
       [path.join('components', 'layout', 'Navbar.tsx'), 'sticky=1'],
       [path.join('components', 'common', 'ExportButton.tsx'), 'fixed=1'],
-      [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), 'fixed=1'],
     ]);
     const found = new Map();
     for (const file of tsxFiles) {
@@ -3965,8 +4104,8 @@ describe('The focus indicator has room at the bottom edge of the viewport and in
     const point = findOpeningTags(scatter, 'circle').find((c) => /role="button"/.test(c.attributes));
     assert.ok(point, 'a scatter point is a <circle role="button">');
     assert.match(point.attributes, /className="svg-own-focus-ring /, 'one indicator: the box outline of the point is off');
-    assert.match(point.attributes, /onFocus=\{\(e\) =>\s*setFocusRing\(e\.currentTarget\.matches\(':focus-visible'\) \? \{ cx, cy, r: r \* FOCUS_SCALE \+ 5 \} : null\)\s*\}/, 'a keyboard focus only (a click focuses the point too)');
-    assert.match(point.attributes, /onBlur=\{\(\) => setFocusRing\(null\)\}/);
+    assert.match(point.attributes, /onFocus=\{\(e\) => \{\s*const keyboard = e\.currentTarget\.matches\(':focus-visible'\);\s*setFocusRing\(keyboard \? \{ cx, cy, r: r \* FOCUS_SCALE \+ 5 \} : null\);/, 'a keyboard focus only (a click focuses the point too)');
+    assert.match(point.attributes, /onBlur=\{\(\) => \{\s*setFocusRing\(null\);/);
     // the ring clears the point at its grown size: the scale of the class and the constant are one number
     const scale = scatter.match(/const FOCUS_SCALE = ([\d.]+);/);
     assert.ok(scale, 'FOCUS_SCALE');
@@ -4484,6 +4623,199 @@ describe("The genomic track's key handler is scoped to the track's card and leav
   });
 });
 
+describe('The genomic track pans by pointer: the mouse, a finger and a pen share one drag, and the browser keeps a vertical drag and the page zoom (T209)', () => {
+  // Until T209 the pan listened to mouse events only: a finger drag emits no `mousemove` while it moves, so on a phone the drag scrolled the page. The
+  // box now listens to Pointer Events and decides nothing about a pointer itself (utils/trackPointer `trackPointerAction`, with its oracle and mutants in
+  // trackPointer.test.mjs; where the view goes is utils/trackLayout `panView`, one canvas px for one px dragged, T197), and says what the browser keeps for
+  // itself with `touch-action: pan-y pinch-zoom` (`touch-pan-y touch-pinch-zoom`): a vertical drag still scrolls the page and the page's own pinch-zoom
+  // still works (WCAG 2.2 SC 1.4.4), so only a horizontal finger drag reaches the handlers. The pointer is not captured by hand: a touch pointer is
+  // captured by the element it landed on, and capturing the box would send the `click` of a tap on a gene arrow to the box (the tap would not select).
+  const track = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+
+  function pointerFindings(source) {
+    const found = [];
+    const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+    if (!/import \{ trackPointerAction \} from '\.\.\/\.\.\/utils\/trackPointer';/.test(code)) found.push('trackPointerAction is imported from utils/trackPointer');
+    const layoutImport = code.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
+    if (!/\bpanView\b/.test(layoutImport)) found.push('panView is imported from utils/trackLayout');
+    // The box: the element that holds `ref={canvasBoxRef}`.
+    const box = code.match(/<div\s+ref=\{canvasBoxRef\}[\s\S]*?\n\s*>/)?.[0] ?? '';
+    if (!box) {
+      found.push('the canvas box is a `<div ref={canvasBoxRef}` element');
+      return found;
+    }
+    for (const part of [
+      'onPointerDown={handlePointerDown}',
+      'onPointerMove={handlePointerMove}',
+      "onPointerUp={handlePointerEnd('up')}",
+      "onPointerCancel={handlePointerEnd('cancel')}",
+      "onPointerLeave={handlePointerEnd('leave')}",
+      'onMouseMove={handleMouseMove}',
+    ]) {
+      if (!box.includes(part)) found.push(`the box carries \`${part}\``);
+    }
+    if (/onMouse(?:Down|Up|Leave)=/.test(box)) found.push('the drag is not driven by mouse down / up / leave events any more: the pointer events carry the mouse, a finger and a pen');
+    const classes = box.match(/className=\{`([^`]*)`/)?.[1] ?? '';
+    if (!/(?:^|\s)touch-pan-y(?:\s|$)/.test(classes)) found.push('the box has `touch-pan-y`: a vertical finger drag scrolls the page, a horizontal one pans the track');
+    if (!/(?:^|\s)touch-pinch-zoom(?:\s|$)/.test(classes)) found.push('the box has `touch-pinch-zoom`: the page\'s own pinch-zoom still works over the track (SC 1.4.4)');
+    if (/(?:^|\s)touch-(?:none|pan-x|pan-left|pan-right|manipulation|auto)(?:\s|$)/.test(classes)) found.push('the box never takes the page\'s vertical scroll or the pinch-zoom away (touch-none, touch-pan-x ...)');
+    if (!/cursor-grab\b/.test(classes) || !/isDragging \? 'cursor-grabbing'/.test(classes)) found.push('the box keeps its grab / grabbing cursor');
+    // The handlers.
+    const section = code.slice(code.indexOf('const handleMouseMove'), code.indexOf('Anchor-only evidence') > 0 ? code.indexOf('Anchor-only evidence') : undefined);
+    const pointerAction = section.match(/const pointerAction = \(phase: [^)]*\) =>\s*trackPointerAction\(\{([\s\S]*?)\}\);/)?.[1] ?? '';
+    if (!pointerAction) found.push('one function asks `trackPointerAction({ ... })` what a pointer event means and nothing else decides');
+    else {
+      for (const part of ['phase,', 'pointerType: e.pointerType,', 'pointerId: e.pointerId,', 'activeId: activePointerRef.current']) {
+        if (!pointerAction.includes(part)) found.push(`the call passes \`${part}\``);
+      }
+    }
+    const rest = section.replace(pointerAction, '');
+    if ((rest.match(/\be\.(?:pointerType|pointerId|button|buttons|isPrimary|pressure|width|height)\b/g) ?? []).length !== 1) {
+      found.push('the handlers read the pointer in one place only: e.pointerId, when a drag starts (the type and the id go through the one call)');
+    }
+    if (/setPointerCapture|releasePointerCapture|onGotPointerCapture|onLostPointerCapture/.test(code)) found.push('the box does not capture the pointer by hand: a touch pointer is captured by the element it landed on, and capturing the box sends a tap on a gene arrow to the box (no selection)');
+    if (/preventDefault|stopPropagation/.test(section)) found.push('the pointer handlers never prevent the default (that would take the page scroll or the click of a tap away) nor stop propagation');
+    const move = section.match(/const handlePointerMove = \(e: React\.PointerEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!move) found.push('handlePointerMove is `const handlePointerMove = (e: React.PointerEvent) => {`');
+    else {
+      if (!/if \(pointerAction\('move', e\) !== 'pan'\) return;/.test(move)) found.push("a move pans only when the rule says 'pan'");
+      if (!/setViewport\(panView\(dragStartView, clientX - dragStartX, canvasWidth\)\);/.test(move)) found.push('the pan is `setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth))`: the drag from where it began, one canvas px for one px');
+      if (!/requestAnimationFrame\(/.test(move)) found.push('the pan is requestAnimationFrame-throttled');
+      if (/bpDelta|Math\.round|dragStartView\.(?:start|end)/.test(move)) found.push('the view is computed by utils/trackLayout panView, not a second copy in the handler');
+    }
+    const down = section.match(/const handlePointerDown = \(e: React\.PointerEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/if \(action === 'start'\) \{\s*activePointerRef\.current = e\.pointerId;\s*setIsDragging\(true\);\s*setDragStartX\(e\.clientX\);\s*setDragStartView\(\{ start: viewport\.start, end: viewport\.end \}\);\s*\} else if \(action === 'end'\) \{\s*endDrag\(\);\s*\}/.test(down)) {
+      found.push("a pointer-down 'start' records the holder, the start x and the start view; an 'end' (a second finger) ends the drag");
+    }
+    const end = section.match(/const endDrag = \(\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/activePointerRef\.current = null;\s*setIsDragging\(false\);\s*if \(rafIdRef\.current !== null\) \{\s*cancelAnimationFrame\(rafIdRef\.current\);\s*rafIdRef\.current = null;\s*\}/.test(end)) {
+      found.push('ending the drag frees the holder, clears the dragging state and cancels the pending frame');
+    }
+    if (!/const handlePointerEnd = \(phase: 'up' \| 'cancel' \| 'leave'\) => \(e: React\.PointerEvent\) => \{\s*if \(pointerAction\(phase, e\) === 'end'\) endDrag\(\);\s*\};/.test(section)) {
+      found.push("up, cancel and leave end the drag only when the rule says 'end'");
+    }
+    // The mouse position of the hover popover stays a mouse event of its own (a tap on a gene sends the compatibility mouse events).
+    const mouseMove = section.match(/const handleMouseMove = \(e: React\.MouseEvent\) => \{([\s\S]*?)\n  \};/)?.[1] ?? '';
+    if (!/setMousePos\(/.test(mouseMove) || /setViewport|isDragging|dragStart/.test(mouseMove)) found.push('handleMouseMove only places the hover popover (setMousePos) and pans nothing');
+    return found;
+  }
+
+  it('drives the pan with Pointer Events through trackPointerAction and panView, and leaves the vertical drag and the page zoom to the browser', () => {
+    assert.deepStrictEqual(pointerFindings(track), []);
+  });
+
+  it('has no mouse-only drag handler left (handleMouseDown, handleMouseUp)', () => {
+    assert.ok(!/handleMouseDown|handleMouseUp/.test(track));
+  });
+
+  it('flags a box that loses a pointer handler or its touch-action, captures the pointer, prevents a default, copies the pan or pans from a mouse event (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return pointerFindings(track.replace(from, to));
+    };
+    const only = (findings, text) => assert.ok(findings.length === 1 && findings[0].includes(text), `expected one finding about "${text}", got ${JSON.stringify(findings)}`);
+    only(mutated('        onPointerDown={handlePointerDown}\n', ''), 'onPointerDown={handlePointerDown}');
+    only(mutated('        onPointerMove={handlePointerMove}\n', ''), 'onPointerMove={handlePointerMove}');
+    only(mutated("        onPointerUp={handlePointerEnd('up')}\n", ''), "onPointerUp={handlePointerEnd('up')}");
+    only(mutated("        onPointerCancel={handlePointerEnd('cancel')}\n", ''), "onPointerCancel={handlePointerEnd('cancel')}");
+    only(mutated("        onPointerLeave={handlePointerEnd('leave')}\n", ''), "onPointerLeave={handlePointerEnd('leave')}");
+    only(mutated('        onMouseMove={handleMouseMove}\n', ''), 'onMouseMove={handleMouseMove}');
+    only(mutated('        onPointerDown={handlePointerDown}\n', '        onPointerDown={handlePointerDown}\n        onMouseDown={handlePointerDown}\n'), 'mouse down / up / leave events');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pinch-zoom '), 'touch-pan-y');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pan-y '), 'touch-pinch-zoom');
+    assert.ok(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-none ').some((f) => f.includes('touch-none')), 'touch-none takes the page scroll away');
+    only(mutated(' touch-pan-y touch-pinch-zoom ', ' touch-pan-y touch-pinch-zoom touch-pan-x '), 'touch-none');
+    only(mutated(' cursor-grab touch-pan-y', ' touch-pan-y'), 'grab / grabbing cursor');
+    only(mutated("import { trackPointerAction } from '../../utils/trackPointer';\n", ''), 'trackPointerAction is imported');
+    only(mutated('  panView,\n', ''), 'panView is imported');
+    only(mutated('pointerType: e.pointerType,', 'pointerType: "mouse",'), 'pointerType: e.pointerType');
+    only(mutated('activeId: activePointerRef.current', 'activeId: null'), 'activeId: activePointerRef.current');
+    only(mutated('pointerId: e.pointerId,', 'pointerId: 1,'), 'pointerId: e.pointerId');
+    // a second read of the pointer in the handlers breaks two statements of the rule: it reads the type outside the call and no longer matches the shape
+    const typeRead = mutated("    if (action === 'start') {\n      activePointerRef.current = e.pointerId;", "    if (e.pointerType === 'touch') {\n      activePointerRef.current = e.pointerId;");
+    assert.ok(typeRead.some((f) => f.includes('one place only')), JSON.stringify(typeRead));
+    only(mutated("    if (pointerAction('move', e) !== 'pan') return;", ''), "pans only when the rule says 'pan'");
+    only(mutated('setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));', 'setViewport(panView(dragStartView, (clientX - dragStartX) / 2, canvasWidth));'), 'one canvas px for one px');
+    only(mutated('setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));', 'const bpDelta = 0;\n      setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));'), 'second copy in the handler');
+    only(mutated('    rafIdRef.current = requestAnimationFrame(() => {\n      setViewport(panView', '    rafIdRef.current = 0;\n    ((fn) => fn())(() => {\n      setViewport(panView'), 'requestAnimationFrame-throttled');
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    has(mutated('      activePointerRef.current = e.pointerId;\n', ''), 'records the holder');
+    has(mutated('    } else if (action === \'end\') {\n      endDrag();\n    }', '    }'), 'records the holder');
+    only(mutated('    activePointerRef.current = null;\n    setIsDragging(false);', '    setIsDragging(false);'), 'frees the holder');
+    only(mutated("if (pointerAction(phase, e) === 'end') endDrag();", "endDrag();"), "only when the rule says 'end'");
+    only(mutated("    if (pointerAction(phase, e) === 'end') endDrag();", "    if (pointerAction(phase, e) !== 'ignore') endDrag();"), "only when the rule says 'end'");
+    has(mutated('  const activePointerRef = useRef<number | null>(null);\n', '  const activePointerRef = useRef<number | null>(null);\n  const grab = (e: React.PointerEvent) => e.currentTarget.setPointerCapture(e.pointerId);\n'), 'capture the pointer by hand');
+    only(mutated("    if (action === 'start') {\n", "    e.preventDefault();\n    if (action === 'start') {\n"), 'never prevent the default');
+    only(mutated('    const clientX = e.clientX;\n    rafIdRef.current', '    e.stopPropagation();\n    const clientX = e.clientX;\n    rafIdRef.current'), 'never prevent the default');
+    only(mutated('      setMousePos({\n        x: e.clientX - canvasRect.left,\n        y: e.clientY - canvasRect.top,\n      });\n    }\n  };\n\n  // Drag pan', '      setMousePos({\n        x: e.clientX - canvasRect.left,\n        y: e.clientY - canvasRect.top,\n      });\n      setViewport(panView(dragStartView, 0, canvasWidth));\n    }\n  };\n\n  // Drag pan'), 'only places the hover popover');
+  });
+});
+
+describe("Track 3's tool names stand above their rows on a narrow canvas, and nowhere else (T208)", () => {
+  // T197 made the canvas as wide as its card, so on a phone the names' gutter (94 units for `antiSMASH`) was 30 % of a 314-unit canvas and 38 % of a 244-unit one
+  // and the genes of a cluster were drawn across 195 and 133 px (the demo's 37 genes, median arrow 4.2 px). Below the width where the gutter passes a quarter of
+  // the canvas (376 units) each name stands on its own line above its row's marks and the data area is the whole canvas (utils/trackLayout `toolGutter`: the
+  // canvas decides nothing itself; `toolRowLayout` the row's rows, `anchorLabelsMinX` the limit of the anchor-only words; web/src/tests/trackLayout.test.mjs holds
+  // their oracles and mutants). The export draws the reference canvas (980 units, T202), which never stacks, so the file is the desktop layout from any window.
+  const track = fs.readFileSync(path.join(webSrcDir, 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
+
+  function stackedFindings(source) {
+    const found = [];
+    const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+    const imported = code.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/)?.[1] ?? '';
+    for (const name of ['toolGutter', 'toolRowLayout', 'anchorLabelsMinX']) if (!new RegExp(`\\b${name}\\b`).test(imported)) found.push(`${name} is imported from utils/trackLayout`);
+    if (/\btoolDataStart\b/.test(code)) found.push('the gutter is utils/trackLayout toolGutter (which stacks the names on a narrow canvas), not toolDataStart');
+    // the default view of a canvas says whether its names are stacked, from the same gutter that places its marks
+    if (!/const gutter = toolGutter\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}, width\);/.test(code)) found.push('the default view asks toolGutter for the gutter at the canvas width it is drawn at');
+    if (!/stackedNames: gutter\.stacked,/.test(code)) found.push('the default view carries stackedNames from the gutter');
+    // the frame: the rows are the row layout's, for the live canvas and the reference one alike
+    if (!/const defaultAtWidth = defaultViewAt\(canvasWidth, textMetrics\);\s*const toolRows = toolRowLayout\(defaultAtWidth\.stackedNames, toolRowHeight, toolBarHeight\);/.test(code)) found.push('the frame lays Track 3 out with toolRowLayout(stackedNames, toolRowHeight, toolBarHeight)');
+    if (!/toolDataMinX: defaultAtWidth\.toolDataMinX,\s*stackedNames: defaultAtWidth\.stackedNames,\s*toolRows,/.test(code)) found.push('the frame carries toolDataMinX, stackedNames and toolRows from the one default view');
+    if (/toolRowHeight\s*\n?\s*\)\s*;\s*\n\s*\n\s*\/\/ Where a locus tag/.test(code) || !/toolRows\.rowHeight\s*\);/.test(code)) found.push('trackRows is given the row pitch of the layout (a stacked row is a line higher), not the constant');
+    // the track draws the rows from the layout, never a typed offset
+    const body = code.slice(code.indexOf('const ToolEvidenceTrack'), code.indexOf('ToolEvidenceTrack.displayName'));
+    if (!/const rowTop = trackStartY \+ tIdx \* rowLayout\.rowHeight;\s*const ty = rowTop \+ rowLayout\.barTop;/.test(body)) found.push('a row starts at trackStartY + tIdx * rowLayout.rowHeight and its bars at rowTop + rowLayout.barTop');
+    if (!/<text\s+x=\{TOOL_NAME_X\}\s+y=\{rowTop \+ rowLayout\.nameBaseline\}/.test(body)) found.push('the tool name is drawn at rowTop + rowLayout.nameBaseline');
+    if (/tIdx \* rowHeight|\+ 6;|barHeight \/ 2 \+ 4\}\s*fontSize=\{metrics\.fontSize\}\s*className="fill-slate-700 dark:fill-slate-300 font-mono font-semibold"/.test(body)) found.push('no row offset typed in the track: the layout owns the bar top and the name baseline');
+    if (!/minX: anchorLabelsMinX\(stacked, toolName,/.test(body)) found.push('the anchor-only words keep off the name only where the name is beside them (anchorLabelsMinX)');
+    const render = code.slice(code.indexOf('<ToolEvidenceTrack'), code.indexOf('</svg>', code.indexOf('<ToolEvidenceTrack')));
+    for (const part of ['rowLayout={toolRows}', 'stacked={stackedNames}', 'dataMinX={toolDataMinX}']) if (!render.includes(part)) found.push(`the track gets \`${part}\``);
+    if (!/height=\{uniqueTools\.length \* toolRows\.rowHeight\}/.test(code)) found.push('the clip path of Track 3 covers every row at the layout\'s pitch');
+    // nothing but toolGutter decides it: no width compared with a number in the track
+    if (/\b(?:const|let)\s+(?:stacked|stackedNames)\s*=/.test(code) || /canvasWidth\s*<\s*\d{3}\b/.test(code)) found.push('whether the names are stacked is decided by toolGutter alone: no canvas width compared with a number in the component');
+    return found;
+  }
+
+  it('asks utils/trackLayout whether the names are stacked, lays the rows out from its row layout and keeps the anchor words off a name only beside it', () => {
+    assert.deepStrictEqual(stackedFindings(track), []);
+  });
+
+  it('flags a track that falls back to toolDataStart, types a row offset, decides the stacking itself or loses a prop (the scan itself)', () => {
+    const mutated = (from, to) => {
+      assert.ok(track.includes(from), `mutation anchor missing: ${from} (GenomicTrackCanvas.tsx no longer has this shape: the test above says why)`);
+      return stackedFindings(track.replace(from, to));
+    };
+    const has = (findings, text) => assert.ok(findings.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(findings)}`);
+    has(mutated('  toolGutter,\n', ''), 'toolGutter is imported');
+    has(mutated('  toolRowLayout,\n', ''), 'toolRowLayout is imported');
+    has(mutated('  anchorLabelsMinX,\n', ''), 'anchorLabelsMinX is imported');
+    has(mutated('const gutter = toolGutter(uniqueTools,', 'const gutter = toolDataStart(uniqueTools,'), 'toolGutter');
+    has(mutated('}, width);\n    const leftBufferBpValue', '}, 980);\n    const leftBufferBpValue'), 'at the canvas width it is drawn at');
+    has(mutated('stackedNames: gutter.stacked,', 'stackedNames: false,'), 'carries stackedNames');
+    has(mutated('toolRowLayout(defaultAtWidth.stackedNames, toolRowHeight, toolBarHeight)', 'toolRowLayout(false, toolRowHeight, toolBarHeight)'), 'toolRowLayout(stackedNames');
+    has(mutated('      toolRows,\n', '      toolRows: toolRowLayout(false),\n'), 'carries toolDataMinX, stackedNames and toolRows');
+    has(mutated('      toolRows.rowHeight\n    );', '      toolRowHeight\n    );'), 'row pitch of the layout');
+    has(mutated('const rowTop = trackStartY + tIdx * rowLayout.rowHeight;', 'const rowTop = trackStartY + tIdx * 24;'), 'rowTop');
+    has(mutated('const ty = rowTop + rowLayout.barTop;', 'const ty = rowTop + 6;'), 'rowLayout.barTop');
+    has(mutated('y={rowTop + rowLayout.nameBaseline}', 'y={rowTop + 18}'), 'nameBaseline');
+    has(mutated('minX: anchorLabelsMinX(stacked, toolName,', 'minX: anchorLabelsMinX(false, toolName,'), 'anchorLabelsMinX');
+    has(mutated('rowLayout={toolRows}', 'rowLayout={toolRowLayout(false)}'), 'rowLayout={toolRows}');
+    has(mutated('stacked={stackedNames}', 'stacked={false}'), 'stacked={stackedNames}');
+    has(mutated('height={uniqueTools.length * toolRows.rowHeight}', 'height={uniqueTools.length * toolRowHeight}'), 'clip path of Track 3');
+    has(mutated('  const defaultViewAt = (width: number, text: SvgTextMetrics) => {\n', '  const defaultViewAt = (width: number, text: SvgTextMetrics) => {\n    const stacked = width < 376;\n'), 'toolGutter alone');
+  });
+});
+
 describe('Anchor-only evidence, tool scores and the GCF network are labelled and operable truthfully (T125)', () => {
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const track = read('components', 'visualizer', 'GenomicTrackCanvas.tsx');
@@ -4771,7 +5103,8 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     // data area); only an anchor-only one asks for a label.
     assert.match(body, /const x2 = x1 \+ Math\.max\(anchorOnly \? 10 : 4, bpToX\(p\.end\) - x1\);/);
     assert.match(body, /labelled: mark\.anchorOnly/);
-    assert.match(body, /minX: TOOL_NAME_X \+ toolName\.length \* metrics\.charWidth \+ TOOL_NAME_CLEARANCE/);
+    // (T208: the limit is utils/trackLayout `anchorLabelsMinX`: right of the row's own name beside the marks, the canvas's text margin when the names stand above their rows)
+    assert.match(body, /minX: anchorLabelsMinX\(stacked, toolName, \{ nameX: TOOL_NAME_X, charWidth: metrics\.charWidth, gap: TOOL_NAME_BAR_GAP \}, TOOL_NAME_CLEARANCE, CANVAS_TEXT_MARGIN\),/);
     assert.match(body, /maxX: canvasWidth/);
     assert.match(body, /width: anchorLabelWidth/);
     assert.match(body, /<text\s+x=\{TOOL_NAME_X\}/, 'the tool name is drawn where the placement thinks it ends');
@@ -4799,22 +5132,24 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     const body = track.slice(track.indexOf('const ToolEvidenceTrack'), track.indexOf('ToolEvidenceTrack.displayName'));
     const imported = track.match(/import \{([^}]*)\} from '\.\.\/\.\.\/utils\/trackLayout';/);
     assert.ok(imported, 'the canvas imports its placement rules from utils/trackLayout');
-    for (const name of ['islandGeometry', 'leftBufferBp', 'placeBarText', 'placeFirstCaption', 'toolDataStart', 'visibleSpan']) {
+    for (const name of ['anchorLabelsMinX', 'islandGeometry', 'leftBufferBp', 'placeBarText', 'placeFirstCaption', 'toolGutter', 'toolRowLayout', 'visibleSpan']) {
       assert.ok(imported[1].includes(name), `${name} is imported`);
     }
     // (1) The names own the left of Track 3: the data area starts right of the longest name, the marks are cut there and at
     // the canvas edge, and the default view leaves that room on the left so nothing is cut in it.
     // (T202: one function gives the default view of a canvas, for the live canvas and for the export's reference one)
-    assert.match(track, /const dataMinX = toolDataStart\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}\);/);
-    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, dataMinX, width\);/);
-    assert.match(track, /return \{ toolDataMinX: dataMinX, start: Math\.max\(0, clusterStart - leftBufferBpValue\), end: clusterEnd \+ bufferBp \};/);
+    // (T208: on a narrow canvas the names stand above their rows and the gutter is 0: utils/trackLayout `toolGutter` decides, with the same gap)
+    assert.match(track, /const gutter = toolGutter\(uniqueTools, \{ nameX: TOOL_NAME_X, charWidth: text\.charWidth, gap: TOOL_NAME_BAR_GAP \}, width\);/);
+    assert.match(track, /const leftBufferBpValue = leftBufferBp\(clusterSpan, bufferBp, gutter\.dataStart, width\);/);
+    assert.match(track, /return \{ toolDataMinX: gutter\.dataStart, stackedNames: gutter\.stacked, start: Math\.max\(0, clusterStart - leftBufferBpValue\), end: clusterEnd \+ bufferBp \};/);
     assert.match(track, /const defaultView = defaultViewAt\(canvasWidth, textMetrics\);\s*const totalStart = defaultView\.start;\s*const totalEnd = defaultView\.end;/);
     assert.match(track, /dataMinX=\{toolDataMinX\}/);
     assert.match(track, /clipId=\{toolClipId\}/);
     assert.match(track, /const clipSuffix = useId\(\)\.replace\(/, 'the clip path id is unique to the canvas');
     // The clip path is declared in the canvas's own <defs>, a direct child of the svg: the exporter copies those once and skips them
     // in the figure's body (a <defs> nested in a group would be copied twice, with a duplicate id).
-    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolDataMinX\}\s+y=\{toolTrackStartY\}\s+width=\{canvasWidth - toolDataMinX\}\s+height=\{uniqueTools\.length \* toolRowHeight\}/);
+    // (T518: the rectangle's x and width come from utils/trackLayout `dataAreaRect`, whose width is never negative.)
+    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}\s+height=\{uniqueTools\.length \* toolRows\.rowHeight\}/);
     assert.doesNotMatch(body, /<defs>|<clipPath/, 'no <defs> nested in the track group');
     assert.match(read('utils', 'exportUtils.ts'), /const defs = src\.querySelector\('defs'\);/, 'the exporter copies the first <defs> of the figure');
     // Both kinds of mark (the filled bar, the dashed anchor marker and its diamond) are drawn only inside the clip group.
@@ -8616,7 +8951,7 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
   // `overflow-x-auto` and `overflow-auto` scroll sideways; `overflow-y-auto` does not
   const SIDEWAYS = /(?:^|[\s"'`:])overflow-(?:x-)?(?:auto|scroll)(?=[\s"'`]|$)/;
   const SCROLL_MARGIN = /(?:^|[\s"'`:])scroll-m-1\.5(?=[\s"'`]|$)/;
-  // a full-window panel (the structure viewer's fullscreen state) keeps its controls inside its own padding: not a strip
+  // a full-window panel keeps its controls inside its own padding: not a strip (the structure viewer's fullscreen state was one until T219: it is a modal <dialog>)
   const FIXED = /(?:^|[\s"'`:])fixed(?=[\s"'`]|$)/;
   const TABLE_OR_FIGURE = new Set(['table', 'svg', 'canvas']);
   const SVG_TAGS = new Set(['svg', 'g', 'circle', 'rect', 'path', 'line', 'polyline', 'polygon', 'ellipse', 'text', 'tspan']);
@@ -8773,7 +9108,9 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
     assert.match(module[1], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(ribbon, /<div ref=\{scrollerRef\} className="overflow-x-auto pb-3 pt-1">/);
     const viewer = read('components/structure/ChemicalStructureViewer.tsx');
-    assert.match(viewer, /'fixed inset-4 z-50 overflow-auto p-8/);
+    // T219: the fullscreen state is a modal <dialog> whose one scroller is `overflow-y-auto` (it scrolls down, never sideways: no strip)
+    assert.match(viewer, /<dialog\b/);
+    assert.doesNotMatch(viewer, /fixed inset-4|overflow-x-auto|overflow-auto/);
     assert.deepStrictEqual(scanStrips(viewer, 'components/structure/ChemicalStructureViewer.tsx'), { strips: [], findings: [] });
   });
 
@@ -9710,7 +10047,7 @@ describe("The genomic track's canvas is as wide as its card, so a unit is a CSS 
     need(/const TRACK_TEXT_PX = 12 \+ 4 \/ 3;/, 'TRACK_TEXT_PX is --fs-xs, calc(12px + 1pt)');
     if (/fontSize="|fontSize=\{\d|MONO_CHAR_WIDTH|LOCUS_TAG_FONT_SIZE/.test(code)) found.push('no size typed in a <text>: every one is <metrics>.fontSize');
     // (3) the rows are stacked by trackRows from what the texts need
-    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*captainTrack,\s*\},\s*toolRowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message, and whether Track 2 is drawn (T431)');
+    need(/const \{ rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight \} = trackRows\(\s*\{\s*titleLines: \[titleLines\[0\]\.length, titleLines\[1\]\.length, titleLines\[2\]\.length\],\s*messageLines: messageLines\.length \+ detailLines\.length,\s*zoomedIn: isZoomedIn,\s*toolRows: uniqueTools\.length,\s*captainTrack,\s*\},\s*toolRows\.rowHeight\s*\);/, 'the rows come from trackRows over the lines of the titles and the message, and whether Track 2 is drawn (T431)');
     if (/const (rulerY|consensusTrackY|captainTrackY|toolTrackStartY) = \d|isZoomedIn \? 195|isZoomedIn \? 272/.test(code)) found.push('no row typed in the component: trackRows owns them');
     // (4) the titles: wrapped to the canvas by the estimate of their face, last line fixed, one <text> a line
     need(/const titleChar = TITLE_CHAR_EM \* textMetrics\.fontSize;\s*const room = canvasWidth - TITLE_X - TITLE_MARGIN;/, 'a title is wrapped inside the canvas less its margins, by the estimate TITLE_CHAR_EM of its face');
@@ -10261,7 +10598,8 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     if (/\bN\/A\b|Not recorded|Not run:|Not predicted:|noEngine\b/.test(viewer.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))) found.push('the viewer draws a tile or a sentence for a value the record does not hold');
     if (!viewer.includes('{breakAfterUnderscores(cell.text)}') || !viewer.includes('<wbr key={i} />')) found.push('a recorded token such as ripp_hunter_raichu breaks after an underscore (a wbr), not in the middle of a word');
     // The header: the title and the badge wrap, and the badge is a rounded box, never an oval.
-    if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
+    // (T219: the title is the dialog's h2 in the Fullscreen dialog and the card's h3 on the page; the row is one for both.)
+    if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*\{inDialog \? \(\s*<h2[\s\S]*?\) : \(\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
     // (T231: the badge is `StructureRouteBadge`'s `badge` variant, the route's word; a report written before the routing keeps its status text.)
     const badge = routeBadgeSource.match(/'(max-w-full px-2\.5[^']*)'/)?.[1] ?? '';
     if (!/<StructureRouteBadge[^>]*variant="badge"/.test(viewer.replace(/\n\s*/g, ' '))) found.push('the viewer draws the route with the badge variant of StructureRouteBadge');
@@ -11951,6 +12289,156 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
   });
 });
 
+describe('The CASSIS island of Track 1 names the prediction it draws, in the record\'s words, from the one reader of the list (T418)', () => {
+  // T418: the dashed box and its caption are one prediction of cassis.pl among the several the card under the track lists. The box is a named image
+  // (`role="img"`, `aria-label`, a `<title>` child, so a pointer gets the same words as a screen reader); the words come from
+  // `cassisIslandName` of `utils/cassisBoundaries.ts` (`cassisBoundaries.test.mjs` holds its oracles over real records), and the canvas prints them
+  // without reading the list. It changes no pixel: the caption, the box and their geometry are what T169/T178/T197 pinned.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const CANVAS = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  /** The attributes (name -> initializer text) and the children's text of the `<rect>` drawn with the island's rose dashed stroke. */
+  function islandRect(code) {
+    const sf = ts.createSourceFile('x.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    walk(sf, (node) => {
+      const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxElement(node) ? node.openingElement : null;
+      if (!opening || opening.tagName.getText(sf) !== 'rect') return;
+      const attributes = Object.fromEntries(opening.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(sf), a.initializer ? a.initializer.getText(sf) : 'true']));
+      if (attributes.stroke !== '"#f43f5e"' || attributes.strokeDasharray !== '"4 3"') return;
+      found.push({ attributes, children: ts.isJsxElement(node) ? node.children.map((c) => c.getText(sf).trim()).filter(Boolean) : [] });
+    });
+    return found;
+  }
+  function findings(code) {
+    const found = [];
+    const body = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+    if (!code.includes("import { cassisIslandName } from '../../utils/cassisBoundaries';")) found.push('the canvas imports cassisIslandName from the one reader of the list');
+    if ((body.match(/\bcassisIslandName\(/g) ?? []).length !== 1 || !body.includes('const islandName = cassisIslandName(bgc);')) found.push('the canvas asks cassisIslandName(bgc) once, for the BGC on screen');
+    if (/cassis_boundary_evidence|boundary_selection|cassisBoundaries\(/.test(body)) found.push('the canvas reads the list: only the helper does');
+    const rects = islandRect(code);
+    if (rects.length !== 1) found.push(`exactly one island box is drawn (found ${rects.length})`);
+    else {
+      const [{ attributes, children }] = rects;
+      if (attributes.role !== "{islandName ? 'img' : undefined}") found.push('the island box is a role="img" when it has a name');
+      if (attributes['aria-label'] !== '{islandName ?? undefined}') found.push('the island box has the name as its aria-label');
+      if (children.length !== 1 || children[0] !== '{islandName && <title>{islandName}</title>}') found.push('the island box has the same words as its <title>');
+      if (attributes.fill !== '"rgba(244, 63, 94, 0.08)"' || attributes.rx !== '{6}') found.push('the box keeps its fill and corner (no pixel changes)');
+    }
+    if (!body.includes('`CASSIS Co-regulated Island [${islandSize}]`') || !body.includes('`CASSIS island [${islandSize}]`')) found.push('the caption keeps its two wordings (no pixel changes)');
+    if (/\bthe prediction\b|\bthe CASSIS prediction\b/i.test(body)) found.push('nothing on the canvas calls the box "the" prediction: the card lists the others');
+    return found;
+  }
+
+  it('names the island box from the helper, with the same words as an accessible name and as a title, and changes no pixel', () => {
+    assert.deepStrictEqual(findings(read(CANVAS)), []);
+  });
+
+  it('keeps the helper the only reader of the list and of its fields', () => {
+    const helper = read('utils/cassisBoundaries.ts');
+    assert.match(helper, /export function cassisIslandName\(/);
+    assert.match(helper, /entry\.implementation === 'cassis_pl' && entry\.start === start && entry\.end === end/);
+    assert.match(helper, /export const CASSIS_ISLAND_WORDS = 'CASSIS island';/);
+  });
+
+  it('flags an island that is unnamed, named from another place or reworded (the scan itself)', () => {
+    const base = read(CANVAS);
+    const some = (code, text) => {
+      const found = findings(code);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    const swap = (from, to) => {
+      assert.ok(base.includes(from), `mutation anchor missing: ${from}`);
+      return base.replace(from, to);
+    };
+    some(swap("import { cassisIslandName } from '../../utils/cassisBoundaries';\n", ''), 'imports cassisIslandName');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = null as string | null;'), 'asks cassisIslandName(bgc) once');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = cassisIslandName(bgc) ?? bgc.cassis_boundary_evidence?.[0]?.anchor;'), 'asks cassisIslandName(bgc) once');
+    some(swap("role={islandName ? 'img' : undefined}\n", ''), 'role="img"');
+    some(swap('aria-label={islandName ?? undefined}\n', ''), 'aria-label');
+    some(swap('{islandName && <title>{islandName}</title>}', ''), '<title>');
+    some(swap('{islandName && <title>{islandName}</title>}', '<title>CASSIS island</title>'), '<title>');
+    some(swap('fill="rgba(244, 63, 94, 0.08)"', 'fill="rgba(244, 63, 94, 0.2)"'), 'no pixel changes');
+    some(swap('`CASSIS island [${islandSize}]`', '`Island [${islandSize}]`'), 'two wordings');
+    some(swap('const islandName = cassisIslandName(bgc);', '// the prediction\n              const islandName = cassisIslandName(bgc);').replace('// the prediction\n', 'const note = "the prediction";\n'), 'calls the box');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = cassisIslandName(bgc);\n              const n = bgc.cassis_boundary_evidence?.length;'), 'reads the list');
+  });
+});
+
+describe('The scatter\'s hover card appears at its point, inside the card, for the pointer and the keyboard focus (T210)', () => {
+  // T210: the card was placed with the point's DRAWING UNITS in the scatter card's px (38 to 71 px away from its point). It is placed by the
+  // pure `placePopover` (utils/scatterLayout, `scatterLayout.test.mjs`) in a layout effect from the card's own measured size, with the point's
+  // centre read from its screen box when the pointer enters or the keyboard focus arrives; it is kept inside the card, shown for the keyboard
+  // focus too and dismissed by Escape (WCAG 2.2 SC 1.4.13). Its values are the point's accessible name, so it is `aria-hidden`.
+  const file = 'components/discovery/ChemicalSpaceScatter.tsx';
+  const base = fs.readFileSync(path.join(webSrcDir, ...file.split('/')), 'utf-8');
+  const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  function findings(text) {
+    const found = [];
+    const body = code(text);
+    const hooksEnd = body.indexOf('if (!hasPlot) return null;');
+    const layout = body.indexOf('useLayoutEffect(() => {');
+    if (!(layout > 0 && layout < hooksEnd)) found.push('the placement is a layout effect above the early return (rules of hooks, and no frame at another place)');
+    if (!/const placed = placePopover\(\s*hoveredPoint,\s*\{ width: popover\.offsetWidth, height: popover\.offsetHeight \},\s*\{ width: card\.clientWidth, height: card\.clientHeight \},\s*\);\s*setPopoverAt\(\{ left: placed\.left, top: placed\.top \}\);\s*\}, \[hoveredPoint\]\);/.test(body)) {
+      found.push('placePopover gets the card\'s measured size and the scatter card\'s padding box, again for every hovered point');
+    }
+    if (!/const box = circle\.getBoundingClientRect\(\);\s*const cardBox = card\.getBoundingClientRect\(\);/.test(body) || !/box\.left \+ box\.width \/ 2 - cardBox\.left - card\.clientLeft/.test(body) || !/box\.top \+ box\.height \/ 2 - cardBox\.top - card\.clientTop/.test(body)) {
+      found.push('the point\'s centre is read from its screen box in the card\'s padding box');
+    }
+    if (!/radius: r \* FOCUS_SCALE \* pxPerUnit/.test(body)) found.push('the point\'s radius is the grown one, in the measured scale');
+    if (/setHoveredPoint\(\{ bgc: b, x: cx, y: cy \}\)|left: `\$\{hoveredPoint\.x\}px`|top: `\$\{hoveredPoint\.y\}px`/.test(body)) found.push('the card is no longer placed from drawing units');
+    if (/-translate-x-1\/2|-translate-y-full|\bmb-2\b/.test(body)) found.push('the card is placed by its edges, not by a translate that depends on its size');
+    if (!/onMouseEnter=\{\(e\) => setHoveredPoint\(pointInCard\(e\.currentTarget, b, r, 'hover'\)\)\}/.test(body)) found.push('the pointer shows the card of the point it entered');
+    if (!/const keyboard = e\.currentTarget\.matches\(':focus-visible'\);[\s\S]*?if \(keyboard\) setHoveredPoint\(pointInCard\(e\.currentTarget, b, r, 'focus'\)\);/.test(body)) found.push('the keyboard focus (not a click\'s) shows the card');
+    if (!/setHoveredPoint\(\(shown\) => \(shown\?\.source === 'focus' \? null : shown\)\)/.test(body)) found.push('a blur hides the card the focus showed, not one the pointer shows');
+    if (!/if \(e\.key === 'Escape'\) setHoveredPoint\(null\);/.test(body)) found.push('Escape dismisses the card');
+    if (!/ref=\{popoverRef\}\s+aria-hidden="true"/.test(body) || !/pointer-events-none/.test(body)) found.push('the card repeats the point\'s accessible name: aria-hidden and out of the pointer\'s way');
+    if (!/absolute z-20 w-max max-w-full /.test(body)) found.push('the card keeps its natural width, never wider than the scatter card (it is measured)');
+    if (!/ref=\{cardRef\}/.test(body)) found.push('the scatter card is the offset parent the placement measures');
+    return found;
+  }
+  const helper = fs.readFileSync(path.join(webSrcDir, 'utils', 'scatterLayout.ts'), 'utf-8');
+
+  it('places the card from the point\'s screen box and the card\'s measured size, for hover and keyboard focus, and Escape dismisses it', () => {
+    assert.deepStrictEqual(findings(base), []);
+    assert.match(helper, /export function placePopover\(/);
+    assert.doesNotMatch(helper, /getBoundingClientRect|document\.|window\./, 'the placement stays pure');
+  });
+
+  it('flags a card placed from drawing units, translated, unmeasured, shown for a click or never dismissed (the scan itself)', () => {
+    const some = (mutated, text) => {
+      const found = findings(mutated);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    const swap = (from, to) => {
+      assert.ok(base.includes(from), `mutation anchor missing: ${from}`);
+      return base.replace(from, to);
+    };
+    some(swap('onMouseEnter={(e) => setHoveredPoint(pointInCard(e.currentTarget, b, r, \'hover\'))}', 'onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}'), 'pointer shows the card');
+    some(swap('onMouseEnter={(e) => setHoveredPoint(pointInCard(e.currentTarget, b, r, \'hover\'))}', 'onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}'), 'drawing units');
+    some(swap("style={{ left: `${popoverAt?.left ?? 0}px`, top: `${popoverAt?.top ?? 0}px` }}", "style={{ left: `${hoveredPoint.x}px`, top: `${hoveredPoint.y}px` }}"), 'drawing units');
+    some(swap('absolute z-20 w-max max-w-full ', 'absolute z-20 -translate-x-1/2 -translate-y-full '), 'translate');
+    some(swap('absolute z-20 w-max max-w-full ', 'absolute z-20 '), 'natural width');
+    some(swap('{ width: popover.offsetWidth, height: popover.offsetHeight }', '{ width: 223, height: 102 }'), 'measured size');
+    some(swap('{ width: card.clientWidth, height: card.clientHeight }', '{ width: 446, height: 380 }'), 'measured size');
+    some(swap('  }, [hoveredPoint]);', '  }, []);'), 'again for every hovered point');
+    some(swap(' - card.clientLeft', ''), 'screen box');
+    some(swap('const box = circle.getBoundingClientRect();', 'const box = card.getBoundingClientRect();'), 'screen box');
+    some(swap('radius: r * FOCUS_SCALE * pxPerUnit', 'radius: r'), 'grown one');
+    some(swap("if (keyboard) setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));", ''), 'keyboard focus');
+    some(swap("if (keyboard) setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));", "setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));"), 'keyboard focus');
+    some(swap("setHoveredPoint((shown) => (shown?.source === 'focus' ? null : shown));", 'setHoveredPoint(null);'), 'blur');
+    some(swap("if (e.key === 'Escape') setHoveredPoint(null);", ''), 'Escape');
+    some(swap('aria-hidden="true"\n          data-testid="scatter-popover"', 'data-testid="scatter-popover"'), 'aria-hidden');
+    some(swap('      ref={cardRef}\n', ''), 'offset parent');
+    some(swap('  useLayoutEffect(() => {\n    const popover', '  if (!hasPlot) return null;\n  useLayoutEffect(() => {\n    const popover'), 'layout effect above');
+  });
+});
+
 describe('The BGC page header lets a long cluster id and sample name wrap, so every BGC page fits 320 px in both emulations (T247)', () => {
   // Measured on the T245 base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, all 116 BGC pages of the
   // demo's NC_007199.1 and NC_007198.1, Rickiella_edulis and GCF_000585535.1, 320 and 390 px, mobile emulation on and off, light and
@@ -13163,7 +13651,7 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
     some(mutated('home', 'id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
     some(mutated('home', 'id="deeptmhmm2-status" role="status"', 'id="deeptmhmm2-status"'), 'announced');
     some(mutated('home', 'Unticked: the job runs every other InterProScan member', 'Unticked: the job runs'), 'unticked box says');
-    some(mutated('home', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setEggnogSensitive(false);'), 'replaced genome');
+    some(mutated('home', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setContp(true);\n                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setContp(true);\n                    setEggnogSensitive(false);'), 'replaced genome');
     some(mutated('home', '                        setEggnogSensitive(false);\n                        setDeeptmhmm2(true);', '                        setEggnogSensitive(false);'), 'Defaults');
     some(mutated('home', 'if (!deeptmhmm2) options.deeptmhmm2 = false;', 'options.deeptmhmm2 = deeptmhmm2;'), 'sent only as false');
     some(mutated('home', 'if (!deeptmhmm2) options.deeptmhmm2 = false;', 'if (!deeptmhmm2) options.deeptmhmm2 = false; setDeeptmhmm2(false);'), 'nothing unticks it');
@@ -13372,6 +13860,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'virulence', 'starship_cargo',
     // T695: the resistance track's three records (a gene's block, a cluster's block, the run's record) are read by the helper alone
     'self_resistance', 'resistance_candidates', 'resistance',
+    // T535: the run's record of the genes that rest on references of the genome's own strain or species (`metadata.reconciliation.donor_independence`) is read by `donorIndependence` alone
+    'donor_independence',
   ];
   const files = () =>
     Object.fromEntries(
@@ -14217,7 +14707,7 @@ describe('The completion dialog and the banner of a finished job say what it pro
     // configurations (12 of 20 on the base), and a dialog that scrolls takes its Close button with it
     assert.ok(dialog.indexOf('Download Results &amp; Logs (.zip)') > 0 && dialog.indexOf('Download Results &amp; Logs (.zip)') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
     assert.ok(dialog.indexOf('Explore Results &rarr;') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
-    const box = /className="(min-h-24 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)"/.exec(dialog);
+    const box = /className="(min-h-24 \[@media\(max-height:500px\)\]:min-h-16 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)"/.exec(dialog);
     assert.ok(box, 'the content box');
     for (const token of ['border', 'border-slate-200', 'dark:border-slate-800', 'text-xs', 'text-slate-700', 'dark:text-slate-300']) assert.ok(tokens(box[1]).includes(token), `content box: ${token}`);
   });
@@ -14313,7 +14803,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
       for (const token of ['overflow-y-auto', 'min-h-24', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
     }
-    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3">']) {
+    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:gap-2">']) {
       if (!dialog.includes(part)) found.push(`the dialog's layout part ${part}`);
     }
     // ---- only a completed job opens it
@@ -14406,10 +14896,10 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       ['the scrolling region without a tab stop', mutate('page', '              tabIndex={0}\n              className="min-h-24', '              className="min-h-24'), 'tabIndex={0}'],
       ['the scrolling region without a name', mutate('page', '              aria-label="What the job produced (scrolls when long)"\n', ''), 'aria-label="What the job produced'],
       ['the scrolling region without its ring', mutate('page', 'text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n            >', 'text-slate-700 dark:text-slate-300"\n            >'), 'scrolling region class'],
-      ['a second scroller', mutate('page', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 overflow-y-auto">'), 'exactly one part'],
+      ['a second scroller', mutate('page', 'p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', 'p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4 overflow-y-auto">'), 'exactly one part'],
       ['the header scrolls with the list', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="flex items-center gap-3">'), 'layout part'],
       ['the actions scroll with the list', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'layout part'],
-      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
+      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
       ['the actions after the list', (() => {
         const a = base.page.indexOf('{/* Actions: before the list');
         const b = base.page.indexOf('{/* Content Box:');
@@ -14469,11 +14959,343 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
   });
 
   it('keeps the focus-scope rules of the page: no other dialog, no page-wide key listener, the two ring-less targets stay the two known ones', () => {
-    // the dialog is the only <dialog> of the app, so the one place that opens one is the hook
+    // the app has two <dialog>s (the completion dialog, T415, and the structure viewer's Fullscreen state, T219), so the one place that opens one is the hook
     const users = getAllFiles(webSrcDir, ['.tsx', '.ts']).filter((f) => /\.showModal\(\)/.test(fs.readFileSync(f, 'utf-8')) && !f.includes(`${path.sep}tests${path.sep}`));
     assert.deepStrictEqual(users.map((f) => path.relative(webSrcDir, f)), [path.join('utils', 'useModalDialog.ts')], 'showModal() is called by the hook only');
     const dialogs = getAllFiles(webSrcDir, ['.tsx']).filter((f) => /<dialog\b/.test(stripComments(fs.readFileSync(f, 'utf-8'))));
-    assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)), [path.join('pages', 'ProgressPage.tsx')]);
+    assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)).sort(), [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), path.join('pages', 'ProgressPage.tsx')], 'the two native dialogs of the app: the completion dialog (T415) and the structure viewer\'s Fullscreen state (T219)');
+  });
+});
+
+describe('The completion dialog keeps Close and its two actions in view in a window under 500 px high (T421)', () => {
+  // Measured on T415's build (headless Chrome 157, a completed job with five warnings served by the real JobManager, 640 x 360 and 568 x 320, light and
+  // dark, real keys): the fixed part (the header row with its 48 px icon, the title and sample, the two actions, p-6 / p-8 and the gaps) plus the list's
+  // 96 px minimum was 373 px at 640 x 360 and 372 px at 568 x 320 against the dialog's `max-h-[90dvh]` (320 and 284 px content), so the dialog's own
+  // `overflow: auto` scrolled it as a whole: Close was out of view after the list was scrolled to its end, and a Tab to the list scrolled the header
+  // away (87 px). The layout is already the structure viewer's Fullscreen dialog's (T219): a header that does not scroll, one labelled scroller, a padded
+  // column. What was missing is a compact fixed part in a short window, under the app's one short-window query (the sticky header's, index.css and
+  // Navbar.tsx): no decorative icon, p-4 and gap-2, the two actions in one row that wraps (the Download button sizes to its text, so a narrow window
+  // wraps the pair instead of its words), py-2 buttons (36 px targets), a list that may shrink to 64 px, and a dialog that may take the window less
+  // 1rem. A taller window is untouched (every rectangle of the dialog at 1280 x 800 and 390 x 844 equals the base's). The rendered check is the card's.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const SHORT = '[@media(max-height:500px)]';
+  const real = () => ({ page: read('pages/ProgressPage.tsx'), navbar: read('components/layout/Navbar.tsx'), css: read('index.css') });
+
+  /** Every rule of the short-window layout, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { page, navbar, css } = src;
+    const dialogAt = page.lastIndexOf('{/*', page.indexOf('COMPLETION ALERT MODAL'));
+    const headerAt = page.lastIndexOf('{/*', page.indexOf('HEADER & RUNTIME STATUS BANNER'));
+    const dialog = stripComments(page.slice(dialogAt, headerAt));
+
+    // ---- one query: the sticky header's (500 px in index.css and Navbar.tsx); no other height query in the dialog
+    const navbarQuery = /\[@media\(max-height:(\d+)px\)\]:static/.exec(navbar);
+    const cssQuery = /@media\s*\(max-height:\s*(\d+)px\)\s*\{\s*html\s*\{\s*scroll-padding-top:\s*0;\s*\}\s*\}/.exec(css);
+    const queries = [...dialog.matchAll(/\[@media\(max-height:(\d+)px\)\]/g)].map((m) => m[1]);
+    if (!navbarQuery || !cssQuery || navbarQuery[1] !== cssQuery[1] || queries.length === 0 || queries.some((q) => q !== navbarQuery[1])) found.push('the dialog\'s short-window variants are the app\'s one query, max-height 500 px (the sticky header\'s: index.css and Navbar.tsx)');
+    const withVariant = (classes, ...needed) => {
+      const set = tokens(classes);
+      return needed.filter((token) => !set.includes(`${SHORT}:${token}`));
+    };
+    const classOf = (opening) => tokens((/className=\{?[`"]([^`"]*)[`"]/.exec(opening) ?? [, ''])[1].replace(/\$\{[^}]*\}/g, ''));
+
+    // ---- the dialog may take the window less 1rem, and still has its 90dvh limit elsewhere
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(dialog);
+    const dialogClasses = tag ? classOf(tag[1]).join(' ') : '';
+    if (!tag || !dialogClasses.includes('max-h-[90dvh]')) found.push('the dialog keeps max-h-[90dvh] outside a short window');
+    if (withVariant(dialogClasses, 'max-h-[calc(100dvh-1rem)]').length) found.push('the dialog takes the window less 1rem in a short window');
+    // ---- the padded column is compact
+    const column = /<div className="([^"]*)">\s*\{\/\*\s*Header Icon/.exec(page.slice(dialogAt, headerAt));
+    if (!column || withVariant(column[1], 'gap-2', 'p-4').length) found.push('the dialog\'s column takes gap-2 and p-4 in a short window (the fixed part must leave room for the list)');
+    // ---- the decorative icon is hidden, and nothing that carries information is
+    const icon = /<div className=\{`([^`]*)`\}>\s*\{needsAttention \? \(\s*<AlertCircle[^>]*aria-hidden="true"\s*\/>\s*\) : \(\s*<CheckCircle2[^>]*aria-hidden="true"\s*\/>/.exec(dialog);
+    if (!icon) found.push('the header icon is a decorative, aria-hidden tile (the badge says the state in words)');
+    else if (withVariant(icon[1], 'hidden').length) found.push('the decorative header icon is hidden in a short window');
+    if ((dialog.match(/\[@media\(max-height:\d+px\)\]:hidden/g) ?? []).length !== 1) found.push('only the decorative icon is hidden in a short window: not Close, the badge, the title, the actions or the list');
+    // ---- Close, the title and the actions are fixed and keep their targets
+    const close = /<button\s+type="button"\s+onClick=\{dismissCompletionAlert\}\s+className="([^"]*)"/.exec(dialog);
+    if (!close || /max-height/.test(close[1]) || !tokens(close[1]).includes('shrink-0') || !tokens(close[1]).includes('p-2')) found.push('Close is a fixed 36 px target (shrink-0, p-2) with no short-window variant');
+    const actions = /<div className="([^"]*)">\s*<button\s+type="button"\s+onClick=\{handleDownloadZip\}/.exec(dialog);
+    if (!actions || !tokens(actions[1]).includes('shrink-0')) found.push('the actions row does not scroll (shrink-0)');
+    else if (withVariant(actions[1], 'flex-row', 'flex-wrap', 'gap-2').length) found.push('the two actions sit in one row that wraps in a short window (flex-row, flex-wrap, gap-2)');
+    const download = /<button\s+type="button"\s+onClick=\{handleDownloadZip\}\s+className="([^"]*)"/.exec(dialog);
+    const explore = /<button\s+type="button"\s+onClick=\{handleViewResults\}\s+className="([^"]*)"/.exec(dialog);
+    if (!download || withVariant(download[1], 'flex-auto', 'py-2').length) found.push('the Download button sizes to its text and takes py-2 in a short window (a narrow window wraps the pair, never the words)');
+    if (!explore || withVariant(explore[1], 'py-2').length) found.push('the Explore button takes py-2 in a short window (a 36 px target, never under 24 px)');
+    for (const [name, button] of [['Download', download], ['Explore', explore]]) {
+      if (button && tokens(button[1]).some((t) => /^(?:\[@media\(max-height:\d+px\)\]:)?(?:py-(?:0|px|0\.5|1)|h-[0-5]|size-[0-5])$/.test(t))) found.push(`the ${name} button keeps a 24 px target`);
+    }
+    // ---- the one scroller may shrink further in a short window, never to nothing
+    const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{\/\*/.exec(page.slice(dialogAt, headerAt));
+    const regionClasses = region ? classOf(region[1]).join(' ') : '';
+    if (!region || !tokens(regionClasses).includes('min-h-24') || withVariant(regionClasses, 'min-h-16').length) found.push('the list keeps min-h-24 and may shrink to min-h-16 in a short window (a list of 64 px or more at 320 px of height)');
+    if ((dialog.match(/overflow-y-auto/g) ?? []).length !== 1 || /overflow-hidden|overflow-auto|\bsticky\b|\bfixed\b/.test(dialog)) found.push('one part scrolls and nothing else clips, sticks or floats: the dialog never scrolls as a whole while its fixed part fits');
+    // ---- the fixed part is the header, the title and the actions, in this order, before the list
+    const order = ['aria-label="Dismiss completion alert"', 'id={COMPLETION_TITLE_ID}', 'Download Results &amp; Logs (.zip)', 'Explore Results &rarr;', 'role="region"'].map((marker) => dialog.indexOf(marker));
+    if (order.some((at) => at < 0) || order.some((at, i) => i > 0 && at <= order[i - 1])) found.push('the order Close, title, actions, list is kept (Tab and the reading order)');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['another height for the dialog\'s query', mutate('page', `${SHORT}:max-h-[calc(100dvh-1rem)]`, '[@media(max-height:400px)]:max-h-[calc(100dvh-1rem)]'), 'one query'],
+      ['the header\'s query moved', mutate('navbar', '[@media(max-height:500px)]:static', '[@media(max-height:600px)]:static'), 'one query'],
+      ['the stylesheet\'s query moved', mutate('css', '@media (max-height: 500px) {', '@media (max-height: 520px) {'), 'one query'],
+      ['no short-window variant at all', { ...base, page: base.page.split(`${SHORT}:`).join('') }, 'one query'],
+      ['the dialog keeps no 90dvh limit', mutate('page', 'max-h-[90dvh] ', ''), 'max-h-[90dvh]'],
+      ['the dialog does not take the window', mutate('page', ` ${SHORT}:max-h-[calc(100dvh-1rem)]`, ''), 'less 1rem'],
+      ['the column keeps its big padding', mutate('page', ` ${SHORT}:p-4">`, '">'), 'gap-2 and p-4'],
+      ['the column keeps its gap', mutate('page', ` ${SHORT}:gap-2 ${SHORT}:p-4`, ` ${SHORT}:p-4`), 'gap-2 and p-4'],
+      ['the icon stays', mutate('page', ` ${SHORT}:hidden \${completionTone.icon}`, ' ${completionTone.icon}'), 'decorative'],
+      ['the icon is no longer decorative', mutate('page', '<AlertCircle className="w-7 h-7" aria-hidden="true" />', '<AlertCircle className="w-7 h-7" />'), 'decorative'],
+      ['the badge is hidden in a short window', mutate('page', '<div className="min-w-0 flex-1">\n                <div className={`inline-flex', `<div className="min-w-0 flex-1 ${SHORT}:hidden">\n                <div className={\`inline-flex`), 'only the decorative icon'],
+      ['Close is hidden in a short window', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', `className="shrink-0 p-2 ${SHORT}:hidden rounded-xl text-slate-600`), 'Close is a fixed'],
+      ['Close may shrink', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="p-2 rounded-xl text-slate-600'), 'Close is a fixed'],
+      ['the actions stay stacked', mutate('page', ` ${SHORT}:flex-row ${SHORT}:flex-wrap ${SHORT}:gap-2">`, '">'), 'one row that wraps'],
+      ['the actions do not wrap', mutate('page', ` ${SHORT}:flex-wrap`, ''), 'one row that wraps'],
+      ['the actions scroll away', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'does not scroll'],
+      ['Download keeps flex-1 (its words wrap, not the pair)', mutate('page', ` ${SHORT}:flex-auto`, ''), 'sizes to its text'],
+      ['Download keeps py-3', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-gradient`, ' rounded-xl bg-gradient'), 'sizes to its text'],
+      ['Explore keeps py-3', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-slate-100`, ' rounded-xl bg-slate-100'), 'Explore button takes py-2'],
+      ['Explore under 24 px', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-slate-100`, ` ${SHORT}:py-2 ${SHORT}:py-0 rounded-xl bg-slate-100`), 'keeps a 24 px target'],
+      ['the list keeps 96 px', mutate('page', ` ${SHORT}:min-h-16`, ''), 'min-h-16'],
+      ['the list loses its normal minimum', mutate('page', 'className="min-h-24 ', 'className="'), 'min-h-24'],
+      ['a second scroller', mutate('page', 'p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80', 'p-4 rounded-2xl overflow-y-auto bg-slate-50 dark:bg-dark-950/80'), 'one part scrolls'],
+      ['the dialog clips', mutate('page', 'p-0 rounded-3xl bg-white', 'p-0 overflow-hidden rounded-3xl bg-white'), 'one part scrolls'],
+      ['a sticky header', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="sticky top-0 flex shrink-0 items-center gap-3">'), 'one part scrolls'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+
+  it('lets the installed Tailwind engine draw the short-window variants after the width variants that they override', async () => {
+    // `sm:p-8` (640 px and wider) and the short-window `p-4` are both media queries of one specificity: the later in the sheet wins, and a window of 640 x 360
+    // matches both. Tailwind orders its own screens before an arbitrary `[@media(...)]` variant, so the short-window class wins; a change of order would
+    // bring the 32 px padding back at 640 x 360 and the dialog would scroll again.
+    const nodeRequire = createRequire(import.meta.url);
+    const postcss = nodeRequire('postcss');
+    const tailwindcss = nodeRequire('tailwindcss');
+    const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+    const names = [`sm:p-8`, `${SHORT}:p-4`, 'sm:gap-6', `${SHORT}:gap-2`, 'sm:flex-row', `${SHORT}:flex-row`, 'flex', `${SHORT}:hidden`, 'flex-1', `${SHORT}:flex-auto`, 'min-h-24', `${SHORT}:min-h-16`, 'max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`];
+    const out = await postcss([tailwindcss({ ...config, content: [{ raw: names.join(' '), extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+    const esc = (name) => name.replace(/[^A-Za-z0-9_-]/g, (c) => `\\${c}`);
+    const at = (name) => out.css.indexOf(`.${esc(name)}`);
+    for (const name of names) assert.ok(at(name) >= 0, `Tailwind draws ${name}`);
+    for (const [wide, short] of [['sm:p-8', `${SHORT}:p-4`], ['sm:gap-6', `${SHORT}:gap-2`], ['sm:flex-row', `${SHORT}:flex-row`], ['flex', `${SHORT}:hidden`], ['flex-1', `${SHORT}:flex-auto`], ['min-h-24', `${SHORT}:min-h-16`], ['max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`]]) {
+      assert.ok(at(short) > at(wide), `${short} comes after ${wide} in the sheet`);
+    }
+    // the rules are in the max-height query, with the values the dialog's budget rests on: 16 px of padding on each side (the list's 4 px focus ring and the
+    // rings of the controls keep their room, T161), a 64 px list and a dialog of the window less 1rem
+    const inQuery = (name, declaration) => {
+      const at = out.css.indexOf(`.${esc(name)} {`);
+      if (at < 0) return false;
+      // the nearest `@media` rule that opens at the start of a line (a selector of the same block holds `\@media` in its escaped name)
+      const header = [...out.css.slice(0, at).matchAll(/(?:^|\n)(@media[^{]*)\{/g)].pop()?.[1].replace(/\s+/g, '');
+      const body = out.css.slice(out.css.indexOf('{', at) + 1, out.css.indexOf('}', at)).replace(/\s+/g, '');
+      return header === '@media(max-height:500px)' && body.replace(/;$/, '') === declaration;
+    };
+    assert.ok(inQuery(`${SHORT}:p-4`, 'padding:1rem'), 'p-4 is 1rem inside the max-height query');
+    assert.ok(inQuery(`${SHORT}:min-h-16`, 'min-height:4rem'), 'min-h-16 is 4rem inside the max-height query');
+    assert.ok(inQuery(`${SHORT}:gap-2`, 'gap:0.5rem'), 'gap-2 is 0.5rem inside the max-height query');
+  });
+});
+
+describe('The structure viewer\'s Fullscreen state is a modal dialog, so Tab cannot reach the page it covers and the track\'s keys act on nothing behind it (T219)', () => {
+  // Measured on T206's build (NC_007199.1, BGC_003, 1280 x 900): the Fullscreen state was `fixed inset-4 z-50` over the BGC page. No role, no
+  // `aria-modal`, nothing behind it inert, Escape did nothing and the focus neither moved in nor came back: Shift+Tab from its button reached a
+  // gene arrow of the covered track after 9 presses and Tab the covered "Zoom in genomic track" button after 23 (SC 2.4.11 Focus Not Obscured,
+  // SC 2.4.3), and `+ - 0` and the arrows acted on the track behind it. Board review of 2026-11-04: reuse T415's native `<dialog>` with
+  // `showModal()` (`utils/useModalDialog.ts`), not a hand-written trap. `showModal()` puts the dialog in the top layer and makes the page behind it
+  // inert, so Tab cannot leave it and the track's window key listener (`trackKeyAction`, T206: keys act only with the focus inside the track's
+  // card) sees a focus outside the card; the hook wraps Tab inside, closes on Escape and hands the focus back. This scan pins the markup and the
+  // wiring; `modalFocus.test.mjs` and the T415 block above pin the hook; the rendered check is the card's own.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const RING = ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'focus-visible:outline-none'];
+  const real = () => ({ viewer: read('components/structure/ChemicalStructureViewer.tsx'), keys: read('utils/trackKeys.ts'), track: read('components/visualizer/GenomicTrackCanvas.tsx') });
+
+  /** Every rule of the Fullscreen dialog, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { viewer, keys, track } = src;
+    const code = stripComments(viewer);
+
+    // ---- a native modal <dialog>, named by the viewer's own title, only while the state is on
+    if ((code.match(/<dialog\b/g) ?? []).length !== 1 || (code.match(/<\/dialog>/g) ?? []).length !== 1) found.push('the Fullscreen state is one native <dialog> element');
+    if (/fixed inset-4|role="dialog"|z-50|\bfixed\b/.test(code)) found.push('the Fullscreen state is no hand-made overlay: showModal() puts it in the top layer, so no fixed, inset-4, z-50 or role="dialog" div');
+    if (/\.showModal\(|\.show\(|\.close\(\)/.test(code)) found.push('the viewer opens and closes nothing itself: the hook calls showModal()');
+    if (/\binert\b|focusTrap|createPortal/.test(code)) found.push('no hand-written inert attribute, focus trap or portal: the native modal dialog does what they would');
+    if (!/\{isFullscreen && \(\s*<dialog\b/.test(code)) found.push('the dialog is rendered only while isFullscreen is true');
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(code);
+    if (!tag) found.push('the <dialog> opening tag');
+    else {
+      for (const attribute of ['ref={modal.dialogRef}', 'aria-labelledby={STRUCTURE_FULLSCREEN_TITLE_ID}', 'aria-modal="true"', 'onCancel={modal.onCancel}', 'onKeyDown={modal.onKeyDown}']) {
+        if (!tag[1].includes(attribute)) found.push(`the <dialog> declares ${attribute}`);
+      }
+      const classes = tokens((/className="([^"]*)"/.exec(tag[1]) ?? [, ''])[1]);
+      for (const token of ['open:flex', 'open:flex-col', 'm-auto', 'p-0', 'h-[calc(100dvh-2rem)]', 'w-[calc(100%-2rem)]', 'max-h-none', 'max-w-none', 'rounded-2xl', 'bg-white', 'dark:bg-dark-950', 'text-slate-900', 'dark:text-white', 'border-2', 'border-cyan-700', 'dark:border-cyan-500', 'backdrop:bg-black/70']) {
+        if (!classes.includes(token)) found.push(`the <dialog> class ${token}`);
+      }
+      // a bare display class overrides the UA's `dialog:not([open]) { display: none }`; the dialog is a flex column only while it is open
+      for (const token of ['flex', 'flex-col', 'grid', 'block', 'fixed', 'relative', 'absolute', 'inset-0', 'overflow-y-auto', 'overflow-auto', 'overflow-hidden']) {
+        if (classes.includes(token)) found.push(`the <dialog> class ${token} (use open:flex; the scroller is the labelled region)`);
+      }
+    }
+    if (!/const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';/.test(code)) found.push('the dialog\'s name is the id structure-fullscreen-title');
+    // the name is the viewer's own title: the card's h3 and the dialog's h2 say the same words
+    const h2 = /<h2\s+([\s\S]*?)>\s*([^<]*?)\s*<\/h2>/.exec(code);
+    const h3 = /<h3\s+[^>]*>\s*([^<]*?)\s*<\/h3>/.exec(code);
+    if (!h2) found.push('the dialog\'s heading is an h2');
+    else {
+      for (const attribute of ['id={STRUCTURE_FULLSCREEN_TITLE_ID}', 'ref={modal.titleRef}', 'tabIndex={-1}']) if (!h2[1].includes(attribute)) found.push(`the heading declares ${attribute}`);
+      const classes = tokens((/className="([^"]*)"/.exec(h2[1]) ?? [, ''])[1]);
+      for (const token of RING) if (!classes.includes(token)) found.push(`the heading (it takes the focus when the dialog opens) has the ring ${token}`);
+      if (!h3 || h3[1] !== h2[2] || h2[2] !== 'Predicted 2D Chemical Structure') found.push('the dialog is named by the viewer\'s own title, "Predicted 2D Chemical Structure"');
+    }
+
+    // ---- the hook: Escape, Close and the Exit button share one close; the focus goes in and comes back
+    if (!/import \{ useModalDialog \} from '\.\.\/\.\.\/utils\/useModalDialog';/.test(code)) found.push('the viewer uses the shared hook of T415');
+    if (!/const closeFullscreen = useCallback\(\(\) => setIsFullscreen\(false\), \[\]\);/.test(code) || !/const modal = useModalDialog\(isFullscreen, closeFullscreen\);/.test(code)) {
+      found.push('the viewer opens and closes the dialog through useModalDialog(isFullscreen, closeFullscreen)');
+    }
+    const hookAt = code.indexOf('const modal = useModalDialog(');
+    const guardAt = code.indexOf('if (!prediction) return null;');
+    if (!(hookAt > 0 && guardAt > hookAt)) found.push('the hooks come before the early return of a cluster with no record (a hook after it is a hooks-order error)');
+    const exit = /<button\s+type="button"\s+onClick=\{closeFullscreen\}\s+className="([^"]*)"\s+title="Exit Fullscreen"\s+aria-label="Exit Fullscreen"\s*>/.exec(code);
+    if (!exit) found.push('the Exit Fullscreen button closes through closeFullscreen, the one close of Escape too, and is named');
+    else {
+      for (const token of ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400']) if (!tokens(exit[1]).includes(token)) found.push(`the Exit Fullscreen button has the ring ${token}`);
+      if (!tokens(exit[1]).includes('p-1.5') || tokens(exit[1]).some((t) => /^(?:w|h|size)-[0-5]$/.test(t))) found.push('the Exit Fullscreen button keeps its 28 px target (a 16 px icon, 6 px padding, 1 px border)');
+    }
+    const open = /<button\s+type="button"\s+onClick=\{openFullscreen\}\s+aria-haspopup="dialog"\s+className="([^"]*)"\s+title="Fullscreen"\s+aria-label="Fullscreen"\s*>/.exec(code);
+    if (!open) found.push('the Fullscreen button opens through openFullscreen, announces a dialog and is named');
+    else for (const token of ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400']) if (!tokens(open[1]).includes(token)) found.push(`the Fullscreen button has the ring ${token}`);
+    if (!/const openFullscreen = \(event: React\.MouseEvent<HTMLButtonElement>\) => \{\s*event\.currentTarget\.focus\(\{ preventScroll: true \}\);\s*setIsFullscreen\(true\);\s*\};/.test(code)) {
+      found.push('the Fullscreen button takes the focus before the dialog opens, so Safari and Firefox (which do not focus a clicked button) get it back on close');
+    }
+    if (!/useEffect\(\(\) => \{\s*setIsFullscreen\(false\);\s*\}, \[bgcId, hasRecord\]\);/.test(code)) found.push('the dialog closes when the cluster changes (a state left true with the dialog gone would leave the Fullscreen button dead)');
+
+    // ---- the header does not scroll; the one scroller is the labelled region; the body is the card\'s body
+    if ((code.match(/overflow-y-auto/g) ?? []).length !== 1) found.push('exactly one part of the dialog scrolls');
+    const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{body\}\s*<\/div>/.exec(code);
+    if (!region) found.push('the scrolling part is a role="region" div that holds the body');
+    else {
+      for (const attribute of ['aria-label="Predicted structure (scrolls when long)"', 'tabIndex={0}']) if (!region[1].includes(attribute)) found.push(`the scrolling region declares ${attribute}`);
+      const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
+      for (const token of ['overflow-y-auto', 'min-h-0', 'flex-1', 'p-2', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
+      if (classes.some((t) => /^overflow-(?:x-)?hidden$/.test(t))) found.push('the scrolling region scrolls, never clips');
+    }
+    const dialogCode = code.slice(code.indexOf('<dialog'), code.indexOf('</dialog>'));
+    if (!(dialogCode.indexOf('{header(true)}') > 0 && dialogCode.indexOf('{header(true)}') < dialogCode.indexOf('role="region"'))) found.push('the header (Exit Fullscreen) comes before the scrolling region, outside it, so it stays in view in a short window');
+    if (!dialogCode.includes('<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">')) found.push('the dialog\'s column is padded, so the rings of the region and of the controls in it are not cut by the dialog');
+    if ((code.match(/\{body\}/g) ?? []).length !== 2 || !/\{header\(false\)\}\s*\{body\}/.test(code)) found.push('the card and the dialog show the same body (the card keeps its header and body, so the page behind the dialog does not change)');
+    if (!/const header = \(inDialog: boolean\) => \(\s*<div className="flex shrink-0 flex-col sm:flex-row/.test(code)) found.push('the header is one function of whether it is in the dialog');
+    if ((code.match(/<img\b/g) ?? []).length !== 1 || !code.includes('src={structureImageSrc(svgContent)}')) found.push('the drawing stays one <img> through structureImageSrc (T246), drawn by the shared body');
+    // the card's frame is the page's: nothing of the Fullscreen state in it
+    if (!/<div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white\/95 dark:bg-dark-900\/90 shadow-sm transition-all duration-300 p-6">/.test(code)) found.push('the card on the page has no Fullscreen class of its own (the dialog is a child of it)');
+
+    // ---- the track\'s keys act only with the focus inside its card, and the viewer adds no key listener
+    if (/addEventListener\(\s*'key/.test(code) || /onKeyDown=\{(?!modal\.onKeyDown)/.test(code)) found.push('the viewer handles no key itself: the hook\'s onKeyDown wraps Tab, the dialog\'s cancel event closes it');
+    if (!/export function trackKeyAction\(/.test(keys) || (track.match(/window\.addEventListener\('key/g) ?? []).length !== 1) found.push('the genomic track keeps its ONE window keydown listener, scoped by trackKeyAction to the focus being inside its card');
+    if (!/keyTargetOf\(e\.target, containerRef\.current\)/.test(track)) found.push('the track reads where the key was pressed against its own card (a focus in the dialog is outside it)');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['the overlay div again', mutate('viewer', '<dialog\n          ref={modal.dialogRef}', '<div className="fixed inset-4 z-50"\n          ref={modal.dialogRef}'), 'native <dialog>'],
+      ['the dialog closed by a div', mutate('viewer', '        </dialog>\n      )}', '        </div>\n      )}'), 'native <dialog>'],
+      ['a fixed dialog', mutate('viewer', 'className="m-auto h-[calc(100dvh-2rem)]', 'className="fixed m-auto h-[calc(100dvh-2rem)]'), 'no hand-made overlay'],
+      ['a role on the dialog', mutate('viewer', 'aria-modal="true"', 'aria-modal="true" role="dialog"'), 'no hand-made overlay'],
+      ['the dialog opened by the viewer', mutate('viewer', 'event.currentTarget.focus({ preventScroll: true });', 'event.currentTarget.focus({ preventScroll: true }); modal.dialogRef.current?.showModal();'), 'opens and closes nothing itself'],
+      ['a non-modal show', mutate('viewer', 'setIsFullscreen(true);\n  };', 'setIsFullscreen(true);\n    modal.dialogRef.current?.show();\n  };'), 'opens and closes nothing itself'],
+      ['a hand-written inert attribute', mutate('viewer', '        <dialog\n          ref={modal.dialogRef}', '        <dialog\n          inert\n          ref={modal.dialogRef}'), 'no hand-written inert'],
+      ['a focus trap', mutate('viewer', "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';", "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';\nconst focusTrap = () => {};"), 'no hand-written inert'],
+      ['rendered all the time', mutate('viewer', '{isFullscreen && (\n        <dialog', '{true && (\n        <dialog'), 'rendered only while isFullscreen'],
+      ['no aria-modal', mutate('viewer', '          aria-modal="true"\n', ''), 'aria-modal="true"'],
+      ['unnamed', mutate('viewer', '          aria-labelledby={STRUCTURE_FULLSCREEN_TITLE_ID}\n          aria-modal', '          aria-modal'), 'aria-labelledby'],
+      ['named by another id', mutate('viewer', "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';", "const STRUCTURE_FULLSCREEN_TITLE_ID = 'dialog-title';"), 'structure-fullscreen-title'],
+      ['no Escape', mutate('viewer', '          onCancel={modal.onCancel}\n', ''), 'onCancel'],
+      ['no Tab wrap', mutate('viewer', '          onKeyDown={modal.onKeyDown}\n', ''), 'onKeyDown'],
+      ['a key handler of its own', mutate('viewer', '          onKeyDown={modal.onKeyDown}\n', '          onKeyDown={(e) => e.stopPropagation()}\n'), 'handles no key itself'],
+      ['a bare flex class (shows the closed dialog)', mutate('viewer', 'shadow-2xl open:flex open:flex-col', 'shadow-2xl flex flex-col'), 'open:flex'],
+      ['a dialog that scrolls with its Exit button', mutate('viewer', 'max-w-none p-0 rounded-2xl', 'max-w-none p-0 overflow-y-auto rounded-2xl'), 'class overflow-y-auto'],
+      ['the UA\'s height limit', mutate('viewer', 'max-h-none max-w-none', 'max-w-none'), 'max-h-none'],
+      ['no backdrop', mutate('viewer', ' backdrop:bg-black/70 backdrop:backdrop-blur-sm', ''), 'backdrop:bg-black/70'],
+      ['one theme only', mutate('viewer', 'bg-white dark:bg-dark-950 text-slate-900 dark:text-white', 'bg-white text-slate-900'), 'dark:bg-dark-950'],
+      ['no text colour (the UA\'s black on a dark surface)', mutate('viewer', ' text-slate-900 dark:text-white border-2', ' border-2'), 'text-slate-900'],
+      ['the heading is no focus target', mutate('viewer', '                tabIndex={-1}\n', ''), 'tabIndex={-1}'],
+      ['the heading is not the one the hook focuses', mutate('viewer', '                ref={modal.titleRef}\n', ''), 'ref={modal.titleRef}'],
+      ['the heading is not the dialog\'s name', mutate('viewer', '                id={STRUCTURE_FULLSCREEN_TITLE_ID}\n', ''), 'id={STRUCTURE_FULLSCREEN_TITLE_ID}'],
+      ['the heading has no ring', mutate('viewer', 'text-slate-800 dark:text-slate-100 rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"', 'text-slate-800 dark:text-slate-100"'), 'the heading (it takes the focus'],
+      ['the dialog named by other words', mutate('viewer', '                Predicted 2D Chemical Structure\n              </h2>', '                Structure\n              </h2>'), 'named by the viewer\'s own title'],
+      ['the shared hook not used', mutate('viewer', "import { useModalDialog } from '../../utils/useModalDialog';\n", ''), 'shared hook'],
+      ['the hook given another close', mutate('viewer', 'useModalDialog(isFullscreen, closeFullscreen)', 'useModalDialog(isFullscreen, () => setIsFullscreen(false))'), 'through useModalDialog'],
+      ['the hook after the early return', (() => {
+        const hook = '  const modal = useModalDialog(isFullscreen, closeFullscreen);\n';
+        assert.strictEqual(base.viewer.split(hook).length, 2);
+        const moved = base.viewer.replace(hook, '').replace('  if (!prediction) return null;\n', `  if (!prediction) return null;\n${hook}`);
+        return { ...base, viewer: moved };
+      })(), 'hooks come before the early return'],
+      ['Exit does not use the one close', mutate('viewer', 'onClick={closeFullscreen}', 'onClick={() => setIsFullscreen(false)}'), 'Exit Fullscreen button closes through closeFullscreen'],
+      ['Exit unnamed', mutate('viewer', '            title="Exit Fullscreen"\n            aria-label="Exit Fullscreen"', '            title="Exit Fullscreen"'), 'Exit Fullscreen button closes through closeFullscreen'],
+      ['Exit without its ring', mutate('viewer', 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"', 'cursor-pointer focus:outline-none"\n            title="Exit Fullscreen"'), 'Exit Fullscreen button has the ring'],
+      ['Exit squeezed under 24 px', mutate('viewer', 'className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"', 'className="p-1 w-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"'), 'Exit Fullscreen button keeps its 28 px target'],
+      ['the Fullscreen button does not announce a dialog', mutate('viewer', '              aria-haspopup="dialog"\n', ''), 'Fullscreen button opens through openFullscreen'],
+      ['the Fullscreen button takes no focus first', mutate('viewer', '    event.currentTarget.focus({ preventScroll: true });\n', ''), 'takes the focus before the dialog opens'],
+      ['the focus taken with a scroll', mutate('viewer', 'event.currentTarget.focus({ preventScroll: true });', 'event.currentTarget.focus();'), 'takes the focus before the dialog opens'],
+      ['a cluster change leaves the state on', mutate('viewer', '  useEffect(() => {\n    setIsFullscreen(false);\n  }, [bgcId, hasRecord]);\n', ''), 'closes when the cluster changes'],
+      ['a second scroller', mutate('viewer', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8 overflow-y-auto">'), 'exactly one part'],
+      ['the scrolling region without a tab stop', mutate('viewer', '              tabIndex={0}\n', ''), 'tabIndex={0}'],
+      ['the scrolling region without a name', mutate('viewer', '              aria-label="Predicted structure (scrolls when long)"\n', ''), 'aria-label="Predicted structure'],
+      ['the scrolling region is no region', mutate('viewer', '            <div\n              role="region"\n', '            <div\n'), 'role="region" div'],
+      ['the scrolling region without its ring', mutate('viewer', 'overflow-y-auto p-2 rounded-xl focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none', 'overflow-y-auto p-2 rounded-xl'), 'scrolling region class'],
+      ['no room around the controls of the region', mutate('viewer', 'min-h-0 flex-1 overflow-y-auto p-2 rounded-xl', 'min-h-0 flex-1 overflow-y-auto rounded-xl'), 'scrolling region class p-2'],
+      ['a scrolling region that clips', mutate('viewer', 'min-h-0 flex-1 overflow-y-auto p-2 rounded-xl', 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2 rounded-xl'), 'scrolls, never clips'],
+      ['no room around the ring of the region', mutate('viewer', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4">'), 'column is padded'],
+      ['the header scrolls with the body', (() => {
+        const a = base.viewer.indexOf('            {header(true)}\n');
+        assert.ok(a > 0);
+        const without = base.viewer.replace('            {header(true)}\n', '');
+        return { ...base, viewer: without.replace('              {body}\n            </div>', '              {header(true)}\n              {body}\n            </div>') };
+      })(), 'header (Exit Fullscreen) comes before the scrolling region'],
+      ['the card loses its header', mutate('viewer', '      {header(false)}\n      {body}', '      {body}'), 'same body'],
+      ['the dialog shows no body', mutate('viewer', '              {body}\n            </div>\n          </div>\n        </dialog>', '            </div>\n          </div>\n        </dialog>'), 'same body'],
+      ['a second drawing of the structure', mutate('viewer', '<div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95', '<img src={structureImageSrc(svgContent)} alt="" />\n    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95'), 'one <img>'],
+      ['the drawing injected as markup', mutate('viewer', 'src={structureImageSrc(svgContent)}', 'src={svgContent}'), 'one <img>'],
+      ['the card keeps a Fullscreen frame', mutate('viewer', 'shadow-sm transition-all duration-300 p-6">', 'shadow-sm transition-all duration-300 p-6 ${isFullscreen ? \'fixed inset-4\' : \'\'}">'), 'no Fullscreen class of its own'],
+      ['the track takes a second listener', mutate('track', "window.addEventListener('keydown'", "window.addEventListener('keyup', () => {});\n    window.addEventListener('keydown'"), 'ONE window keydown listener'],
+      ['the track no longer reads its own card', mutate('track', 'keyTargetOf(e.target, containerRef.current)', "keyTargetOf(e.target, null)"), 'reads where the key was pressed'],
+      ['the key rule is gone', mutate('keys', 'export function trackKeyAction(', 'export function trackKeyAction2('), 'ONE window keydown listener'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
   });
 });
 
@@ -14524,7 +15346,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     if (code.indexOf('useMemo(') > code.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
     must(found, code, /if \(bgcs\.length === 0 && report\.sample_id\) \{\s*return \(\s*<div className="space-y-6">\s*<OrganismPanel \/>\s*<NoBgcNotice navigate=\{navigate\} nothingTo="annotate or list" \/>/, 'a dataset with no BGC says so (NoBgcNotice), not "no dataset"');
     must(found, code, /if \(bgcs\.length === 0\) \{\s*return <NoDatasetScreen navigate=\{navigate\} icon=\{ClipboardList\} to=\{`see \$\{stepTitle\(BGC_ANNOTATE\)\}'s summary of each cluster`\} \/>;/, 'no dataset at all has its own truthful screen');
-    must(found, code, /const openBgc = \(bgcId: string\) => \{\s*setSelectedBgcId\(bgcId\);\s*navigate\(bgcRoute\(bgcId, 'annotate'\)\);\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*window\.scrollTo\(\{ top: 0 \}\);\s*\};/, 'a row opens the BGC page on its BGC Annotate tab, at its top (a route change keeps the scroll position)');
+    must(found, code, /const openBgcOn = bgcOpener\(navigate, setSelectedBgcId\);\s*const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/, 'a row opens the BGC page on its BGC Annotate tab through the one helper, which lands the window (T456, utils/openBgc.ts)');
     must(found, code, /\{overview\.state === 'rows' \? \(\s*<>\s*<AnnotatorStatesPanel states=\{states\} heading="Annotators that did not run, or ran without all their tools" as="h3" \/>\s*<BgcAnnotateTable rows=\{overview\.rows\} states=\{states\} onOpen=\{openBgc\} resistanceSurfaced=\{resistance\.state === 'recorded' && resistance\.surfaced\} \/>\s*<\/>\s*\) : \(\s*<AnnotationNotComputed note=\{annotationAbsenceNote\(states, overview\.state, overview\.note\)\} command states=\{states\} \/>\s*\)\}/, 'the table only when there are rows; otherwise the not-computed note with the command');
     must(found, code, /aria-labelledby="bgc-annotate-page-heading"/, 'the section is named by its heading');
     must(found, code, /<h2 id="bgc-annotate-page-heading" className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h2>/, 'the heading is the catalogue\'s label, in both themes');
@@ -14633,9 +15455,9 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['a hook after an early return', pageFindings, mutate(page, '  // every hook runs before the early returns below', '  if (bgcs.length === 0 && report.sample_id) return null;\n  // every hook runs before the early returns below')],
       ['a loaded dataset with no BGC reads as no dataset', pageFindings, mutate(page, '<NoBgcNotice navigate={navigate} nothingTo="annotate or list" />', '<NoDatasetScreen navigate={navigate} icon={ClipboardList} to="x" />')],
       ['no dataset shows an empty page', pageFindings, mutate(page, 'return <NoDatasetScreen navigate={navigate} icon={ClipboardList} to={`see ${stepTitle(BGC_ANNOTATE)}\'s summary of each cluster`} />;', 'return null;')],
-      ['a row opens the BGC page with no tab', pageFindings, mutate(page, "navigate(bgcRoute(bgcId, 'annotate'));", 'navigate(bgcRoute(bgcId));')],
-      ['a row leaves the BGC page scrolled down where the row was', pageFindings, mutate(page, '    window.scrollTo({ top: 0 });\n', '')],
-      ['a row opens the Chemical Structure tab', pageFindings, mutate(page, "navigate(bgcRoute(bgcId, 'annotate'));", "navigate(bgcRoute(bgcId, 'structure'));")],
+      ['a row opens the BGC page with no tab', pageFindings, mutate(page, "openBgcOn(bgcId, 'annotate')", 'openBgcOn(bgcId)')],
+      ['a row opens the BGC page by a handler of its own', pageFindings, mutate(page, 'const openBgcOn = bgcOpener(navigate, setSelectedBgcId);', 'const openBgcOn = (id, tab) => navigate(`#/bgcs/${id}`);')],
+      ['a row opens the Chemical Structure tab', pageFindings, mutate(page, "openBgcOn(bgcId, 'annotate')", "openBgcOn(bgcId, 'structure')")],
       ['the table is drawn with no summary', pageFindings, mutate(page, "{overview.state === 'rows' ? (", '{true ? (')],
       ['the not-computed note loses its command', pageFindings, mutate(page, '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />', '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} states={states} />')],
       ['the not-computed note is typed', pageFindings, mutate(page, '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />', '<AnnotationNotComputed note="Nothing was annotated" command states={states} />')],
@@ -15660,8 +16482,10 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
       'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'AllGenesSection.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'OutsideGenesSection.tsx', 'RowsStateNote.tsx',
-      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx',
+      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx', 'DonorIndependence.tsx',
     ]);
+    // DonorIndependence.tsx (T535) draws the run's two numbers (the E1 genes and those that stay E1 without the same-strain and same-species donors), "not assessed" with the recorded reason as
+    // its tooltip, or "not recorded" for a report written before T437 (the card asks for the word); and, in the step page's table, nothing for a cluster whose summary records no counts
     // VirulenceAxis.tsx (T687) draws nothing for a gene or a cluster whose summary carries no block (`geneVirulence` is `not_recorded`, `StarshipCargoView` is `not_recorded`: a report written
     // before T686), nothing in a cell for a gene whose block records no claim, and nothing for a run that records no virulence axis (`virulenceRun` is `not_in_dataset`)
     // ResistanceCandidates.tsx (T695) draws nothing for a cluster that is not annotated or has no candidate (an assessed cluster with none, a test that is not assessable and a summary that
@@ -16798,6 +17622,8 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
         if (/\bmibig_top_hit\b/.test(body)) found.push(`${file}: reads the consolidation's MIBiG top hit: only ${READER} does`);
       } else if (FIELDS.test(body)) found.push(`${file}: reads a field of a MIBiG hit's verdict: only ${READER} does`);
       if (/\bmibig_analogue\b/.test(body) && file !== ANALOGUE_READER) found.push(`${file}: reads BGC Annotate's mibig_analogue: only ${ANALOGUE_READER} does`);
+      // T444: what the MIBiG search did for ONE BGC (`ConsolidatedBGC.mibig_search`) is read by `mibigBgcSearch` of utils/toolStates.ts alone (a quoted 'mibig_search' is a Pick key, not a read)
+      if (file !== 'utils/toolStates.ts' && /\bmibig_search\b/.test(body.replace(/'mibig_search'/g, ''))) found.push(`${file}: reads a BGC's MIBiG search status: only utils/toolStates.ts mibigBgcSearch does`);
     }
     const cell = stripComments(sources['components/common/KnownClusterCell.tsx'] ?? '');
     // T524: the cell draws the BGC's level; a bar and a name only for the reference that names the BGC, the hit alone as evidence
@@ -16839,6 +17665,9 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     if (/\bNovel\b|novel candidate/i.test(reader.replace(/not evidence of novelty|novelty claim|novelty/g, ''))) found.push(`${READER}: calls a BGC novel`);
     if (!/const mayName = status === 'curated_match';/.test(reader) || !/compound: mayName \?/.test(reader)) found.push(`${READER}: only a curated match gives a compound`);
     if (!/if \(context\.search === 'skipped'\)/.test(reader) || !/if \(context\.search === 'unrecorded'\)/.test(reader)) found.push(`${READER}: a BGC with no hit is "no reference match" only when the report records a search that ran`);
+    // T444: ... and only when the search covered THIS BGC: one it had no protein to send for is "not assessed", read through the helper, before the FunBGCs entry is considered
+    if (!/import \{ mibigBgcSearch \} from '\.\/toolStates\.ts';/.test(reader) || !/const searched = mibigBgcSearch\(bgc\);\s*if \(searched\.state === 'not_searched'\) \{/.test(reader)) found.push(`${READER}: a BGC the search had no protein to send for is "not assessed", read through mibigBgcSearch (T444)`);
+    if (reader.indexOf("searched.state === 'not_searched'") > reader.indexOf('if (funbgcs !== null) {')) found.push(`${READER}: the not-searched check comes before the FunBGCs entry's (T444)`);
     return found;
   }
 
@@ -16867,6 +17696,11 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'Curated Matches & GCFs'", "label: 'MIBiG Matches & GCFs'"), 'no longer called "MIBiG Matches"');
     catches(mutated('components/dashboard/KpiBanner.tsx', '`${namedByFunbgcs} named by a FunBGCs entry`', "'0 named'"), 'a FunBGCs entry names');
     catches(mutated('utils/knownCluster.ts', "if (context.search === 'skipped') {", "if (context.search === 'never') {"), 'records a search that ran');
+    // T444: the BGC's own search status is read in one place, and a BGC the search had no protein for is not told "no reference match"
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.mibig_search?.status}</span>'), 'reads a BGC\'s MIBiG search status');
+    catches(mutated('utils/knownCluster.ts', "if (searched.state === 'not_searched') {", "if (searched.state === 'never') {"), 'read through mibigBgcSearch');
+    catches(mutated('utils/knownCluster.ts', "import { mibigBgcSearch } from './toolStates.ts';", ''), 'read through mibigBgcSearch');
+    catches(mutated('utils/knownCluster.ts', "const searched = mibigBgcSearch(bgc);", "const searched = { state: bgc.mibig_search?.status === 'no_query_proteins' ? 'not_searched' : 'searched', reason: '' };"), 'read through mibigBgcSearch');
     catches(mutated('utils/knownCluster.ts', 'const mayName = status === \'curated_match\';', 'const mayName = status !== \'not_recorded\';'), 'only a curated match gives a compound');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.annotation?.mibig_analogue?.known_cluster}</span>'), 'reads BGC Annotate\'s mibig_analogue');
     // T524: BGC Annotate's analogue is said where the BGC's MIBiG answer is, from the one reader, with its source and release
@@ -17547,7 +18381,7 @@ describe('T604 the profile of the curated compounds', () => {
     if (!/OBSERVED_LABEL/.test(note)) found.push('the observations carry their label');
     // T627: the observations are listed once, on the Chemical Structure tab's panel; this note counts them and links there
     if (/compound\.observations\b|\.observations\.map/.test(note) || !/compound\.observationCount/.test(note)) found.push('the note counts the curated observations and does not list them (the panel lists them, T627)');
-    if (!/bgcRoute\(bgcId, 'structure'\)/.test(note) || !/stepLabel\(CHEMICAL_STRUCTURE\)/.test(note)) found.push('the note links to the Chemical Structure tab, where the observations are listed (T627)');
+    if (!/bgcLinkProps\(bgcId, 'structure'\)/.test(note) || !/stepLabel\(CHEMICAL_STRUCTURE\)/.test(note)) found.push('the note links to the Chemical Structure tab, where the observations are listed (T627)');
     return found;
   }
 
@@ -17576,7 +18410,7 @@ describe('T604 the profile of the curated compounds', () => {
     catches(mutated(NOTE, '{view.benchmark && (', '{true && ('), 'only when the record has one');
     catches(mutated(NOTE, 'OBSERVED_LABEL', "'x'"), 'carry their label');
     catches(mutated(NOTE, 'compound.observationCount > 0', 'compound.observations.length > 0'), 'does not list them');
-    catches(mutated(NOTE, "bgcRoute(bgcId, 'structure')", "'#/'"), 'links to the Chemical Structure tab');
+    catches(mutated(NOTE, "bgcLinkProps(bgcId, 'structure')", "href: '#/'"), 'links to the Chemical Structure tab');
   });
 });
 
@@ -18412,5 +19246,571 @@ describe('The resistance track is data first, told apart from antifungal suscept
       if (rel === HELPER || rel === 'types/bgc.ts') continue;
       assert.ok(!/\.(?:self_resistance|resistance_candidates)\b/.test(code), `${rel} reads a record of the track: ask ${HELPER}`);
     }
+  });
+});
+
+describe('A structure without tailoring is labelled a core scaffold wherever it, its classes or its properties are shown, read by ONE module (T454, board decision 56 Q9.2)', () => {
+  // `structure_scope` and `wildcard_status` are read ONLY in `utils/structureCompleteness.ts` (`structureScope`, `bgcStructureScope`, `wildcardStatus`); `components/common/StructureScopeChip.tsx` draws the chip
+  // (the label, the sentence as its tooltip and its screen-reader text: data first, decision 73) on the structure card, the chemotaxonomy card, the three properties cards and the molecule gallery; the words
+  // are the helper's constants and are typed nowhere else. `structureScope.test.mjs` runs the reader over real records and `structureScopeRender.test.mjs` renders the components; this block pins the wiring and the
+  // one-reader rule over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/structureCompleteness.ts';
+  const CHIP = 'components/common/StructureScopeChip.tsx';
+  const SITES = [
+    ['components/structure/ChemicalStructureViewer.tsx', "<StructureScopeChip view={structureScope(prediction, 'structure')} />"],
+    ['components/classification/ChemotaxonomyTree.tsx', "<StructureScopeChip view={structureScope(classification, 'classes')} />"],
+    ['components/bioactivity/PhysicochemicalMetrics.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
+    ['components/bioactivity/LipinskiAuditCard.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
+    ['components/bioactivity/DeepPkProfileCard.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
+    ['components/discovery/MoleculeGallery.tsx', '<StructureScopeChip key={view.scope} view={view} />'],
+  ];
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const KEYS = new Set(['structure_scope', 'structure_scope_method', 'wildcard_status']);
+  const WORDS = /not the final metabolite|^core scaffold$|^tailored product$/i;
+
+  /** Nobody but the helper reads the scope or the wildcard word (the types declare them); the sentence and the labels are typed nowhere else. */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && KEYS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && KEYS.has(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+        if (ts.isStringLiteralLike(node) && WORDS.test(node.text.trim())) found.push(`${at(node)} types the scope's words: they are the constants of ${HELPER}`);
+        if (ts.isJsxText(node) && WORDS.test(node.text.trim())) found.push(`${at(node)} types the scope's words in JSX: they are the constants of ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the chip and of each place that draws it. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    for (const [rel, call] of SITES) {
+      must(rel, /import \{ StructureScopeChip \} from '\.\.\/common\/StructureScopeChip';/, 'imports the chip');
+      if (!(all[rel] ?? '').includes(call)) found.push(`${rel}: draws the chip as ${call}`);
+    }
+    must('components/discovery/MoleculeGallery.tsx', /bgcStructureScope\(b, 'structures'\)/, 'the gallery asks the BGC reader, for its structures');
+    must(CHIP, /if \(!view\) return null;/, 'a record with no scope draws nothing');
+    must(CHIP, /data-testid="structure-scope-chip"/, 'the chip has its test id');
+    must(CHIP, /title=\{view\.meaning\}/, 'the sentence is the tooltip');
+    must(CHIP, /<span className="sr-only">: \{view\.meaning\}<\/span>/, 'the sentence is also read by a screen reader');
+    must(CHIP, /\{view\.label\}/, 'the label is the helper\'s');
+    must(HELPER, /export function structureScope\(/, 'the helper reads the scope');
+    must(HELPER, /export function bgcStructureScope\(/, 'the helper reads the BGC\'s scope');
+    must(HELPER, /export function wildcardStatus\(/, 'the helper reads the wildcard word');
+    const chip = all[CHIP] ?? '';
+    const tokens = (chip.match(/className="([^"]*border-slate-500[^"]*)"/) ?? [])[1]?.split(/\s+/) ?? [];
+    if (tokens.length === 0) found.push(`${CHIP}: the chip has its outline`);
+    for (const [light, dark] of [['border-slate-500', 'dark:border-slate-400'], ['text-slate-800', 'dark:text-slate-200'], ['bg-slate-50', 'dark:bg-dark-800'], ['text-caption', null]]) {
+      if (tokens.length > 0 && !tokens.includes(light)) found.push(`${CHIP}: the chip lost ${light}`);
+      if (dark && tokens.length > 0 && !tokens.includes(dark)) found.push(`${CHIP}: the chip has no dark: pair ${dark}`);
+    }
+    if (/(?:^|[\s'"`])(?:opacity-\d|animate-pulse)/.test(chip)) found.push(`${CHIP}: a state is never drawn with opacity (T157)`);
+    if (/text-\[(?:9|10)px\]/.test(chip)) found.push(`${CHIP}: text under the 12.33 px floor`);
+    if (/<button|tabIndex|onClick/.test(chip)) found.push(`${CHIP}: the chip is not a control`);
+    return found;
+  }
+
+  it('reads structure_scope and wildcard_status in utils/structureCompleteness.ts only, and types the words nowhere else', () => {
+    assert.deepStrictEqual(readerFindings(sources()), []);
+  });
+
+  it('draws the chip on the structure card, the chemotaxonomy card, the three properties cards and the gallery', () => {
+    const all = sources();
+    for (const rel of [HELPER, CHIP, ...SITES.map(([rel]) => rel)]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read outside the helper, typed words and a component that loses its wiring (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.structure_scope === "core_scaffold";' }), 'reads .structure_scope');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.structure_completeness?.wildcard_status;' }), 'reads .wildcard_status');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (r) => r['structure_scope'];" }), "reads ['structure_scope']");
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.structure_scope_method;' }), 'reads .structure_scope_method');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const L = "Core scaffold";' }), "types the scope's words");
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const T = "Properties of the scaffold, not the final metabolite";' }), "types the scope's words");
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const C = () => <span>Core scaffold</span>;' }), "types the scope's words in JSX");
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// r.structure_scope Core scaffold' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    for (const [rel, call] of SITES) caught(drop(rel, call), `draws the chip as ${call}`);
+    caught(drop('components/discovery/MoleculeGallery.tsx', "bgcStructureScope(b, 'structures')", "bgcStructureScope(b, 'structure')"), 'the gallery asks the BGC reader');
+    caught(drop(CHIP, 'if (!view) return null;'), 'a record with no scope draws nothing');
+    caught(drop(CHIP, 'title={view.meaning}'), 'the sentence is the tooltip');
+    caught(drop(CHIP, '<span className="sr-only">: {view.meaning}</span>'), 'also read by a screen reader');
+    caught(drop(CHIP, 'dark:border-slate-400 ', ''), 'no dark: pair dark:border-slate-400');
+    caught(drop(CHIP, ' dark:text-slate-200', ''), 'no dark: pair dark:text-slate-200');
+    caught(drop(CHIP, 'dark:bg-dark-800 ', ''), 'no dark: pair dark:bg-dark-800');
+    caught(drop(CHIP, 'text-caption', 'text-[10px]'), 'the chip lost text-caption');
+    caught(drop(CHIP, 'items-center rounded-xl', 'items-center opacity-60 rounded-xl'), 'never drawn with opacity');
+    caught(drop(CHIP, '<span\n      data-testid', '<button onClick={() => {}} data-testid'), 'the chip is not a control');
+  });
+});
+
+describe('The run\'s two numbers for the genes that rest on references of the genome\'s own strain or species are drawn as data (T535 item 4, T437, board decisions 56 and 73)', () => {
+  // The helper reads `metadata.reconciliation.donor_independence` and `level_counts_independent` (the T281 scan above lists both names); a component only draws the views. The line is data: the
+  // definition of the second number and the reason a run could not assess it are a tooltip (and the same words for a screen reader), never a sentence of the page.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const COMPONENT = 'components/annotation/DonorIndependence.tsx';
+  const TABLE = 'components/annotation/BgcAnnotateTable.tsx';
+  const PAGE = 'pages/BgcAnnotatePage.tsx';
+  const CARD = 'components/dashboard/BgcAnnotateCard.tsx';
+  const HELPER = 'utils/annotationRecord.ts';
+  const sources = () => Object.fromEntries([COMPONENT, TABLE, PAGE, CARD, HELPER].map((rel) => [rel, read(rel)]));
+
+  function findings(files) {
+    const found = [];
+    const must = (rel, pattern, what) => {
+      if (!pattern.test(files[rel] ?? '')) found.push(`${rel}: ${what}`);
+    };
+    // (a comment may name the record: only the code is judged)
+    const code = (rel) => (files[rel] ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const mustNot = (rel, pattern, what) => {
+      if (pattern.test(code(rel))) found.push(`${rel}: ${what}`);
+    };
+    // the line: words from the helper, the explanation as a tooltip with the same words for assistive technology, a dual-theme text colour, no record of its own
+    must(COMPONENT, /const line = donorIndependenceLine\(view\);\s*if \(line === null\) return null;/, 'the line is the helper\'s view, and nothing is drawn when it has none');
+    must(COMPONENT, /<span title=\{line\.title\} aria-describedby=\{descriptionId\} className="[^"]*text-slate-800 dark:text-slate-200[^"]*">\s*\{line\.words\}\s*<\/span>/, 'the words are the visible text, the explanation their tooltip, in both themes');
+    must(COMPONENT, /<span id=\{descriptionId\} className="sr-only">\s*\{line\.title\}\s*<\/span>/, 'a screen reader gets the same explanation through aria-describedby');
+    must(COMPONENT, /data-testid=\{testId\} data-state=\{view\.state\}/, 'the line says its state to the tests');
+    must(COMPONENT, /const levels = summary\.levelsWithoutDonors\?\.filter\(\(level\) => level\.count > 0\) \?\? \[\];\s*if \(levels\.length === 0\) return null;/, 'a cluster whose summary records no counts draws nothing');
+    must(COMPONENT, /<EvidenceLevelBadge level=\{level\.key\} \/>/, 'a level is the badge of every other list of levels');
+    mustNot(COMPONENT, /\.annotation\b|level_counts_independent|donor_independence|metadata|dangerouslySetInnerHTML|<a\s|opacity-\d|animate-pulse|\btext-white\b/, 'reads a record, injects markup, links, dims or uses white text');
+    mustNot(COMPONENT, /text-slate-[45]00(?!\s)/, 'a bare low-contrast text colour');
+    // the wiring: the helper's reader on the dataset's metadata, once per page, before the early returns
+    must(PAGE, /const donors = useMemo\(\(\) => donorIndependence\(report\.metadata\), \[report\.metadata\]\);/, 'the page reads the run\'s record through the helper');
+    must(PAGE, /<DonorIndependenceLine view=\{donors\} testId="bgc-annotate-donors" \/>/, 'the page draws the line');
+    must(CARD, /const donors = useMemo\(\(\) => donorIndependence\(report\.metadata\), \[report\.metadata\]\);/, 'the card reads the run\'s record through the helper');
+    must(CARD, /<DonorIndependenceLine view=\{donors\} testId="dashboard-annotate-donors" \/>/, 'the card draws the line');
+    must(TABLE, /<\/ul>\s*\)\}\s*\{\/\* T535:[^\n]*\*\/\}\s*<LevelsWithoutDonors summary=\{row\.summary\} \/>\s*<\/td>/, 'the table puts a cluster\'s levels without the donors under its own levels');
+    // the helper: the views the components draw
+    must(HELPER, /export function donorIndependence\(metadata\?: unknown\): DonorIndependenceView \{/, 'the run\'s reader');
+    must(HELPER, /levelsWithoutDonors: CountView<EvidenceLevel>\[\] \| null;/, 'a cluster\'s counts are a view that may be null');
+    for (const rel of [PAGE, CARD, TABLE]) mustNot(rel, /donor_independence|level_counts_independent|without same-strain|same-species donors/, 'spells the record or the words of the line itself');
+    return found;
+  }
+
+  it('draws the line from the helper\'s view, with the explanation as its tooltip, in both themes, and the wiring in place', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('runs the scan over mutated sources (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(COMPONENT, ' aria-describedby={descriptionId}', '', 'the explanation their tooltip');
+    caught(COMPONENT, 'className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]"', 'className="text-xs text-slate-800 [overflow-wrap:anywhere]"', 'both themes');
+    caught(COMPONENT, '<span id={descriptionId} className="sr-only">', '<span id={descriptionId}>', 'screen reader gets the same explanation');
+    caught(COMPONENT, 'if (levels.length === 0) return null;', '', 'records no counts draws nothing');
+    caught(COMPONENT, 'if (line === null) return null;', '', 'nothing is drawn when it has none');
+    caught(COMPONENT, 'data-state={view.state}', '', 'says its state');
+    caught(COMPONENT, '<EvidenceLevelBadge level={level.key} />', '<b>{level.key}</b>', 'badge of every other list');
+    caught(COMPONENT, 'export const DonorIndependenceLine', 'const strong = (m) => m.annotation;\nexport const DonorIndependenceLine', 'reads a record');
+    caught(PAGE, '<DonorIndependenceLine view={donors} testId="bgc-annotate-donors" />', '', 'the page draws the line');
+    caught(PAGE, 'donorIndependence(report.metadata)', 'report.metadata', 'reads the run\'s record through the helper');
+    caught(CARD, '<DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />', '', 'the card draws the line');
+    caught(CARD, '    <DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />', "    <p>E1 without same-strain or same-species donors</p>\n    <DonorIndependenceLine view={donors} testId=\"dashboard-annotate-donors\" />", 'spells the record or the words');
+    caught(TABLE, '<LevelsWithoutDonors summary={row.summary} />', '', 'under its own levels');
+    caught(HELPER, 'levelsWithoutDonors: CountView<EvidenceLevel>[] | null;', 'levelsWithoutDonors: CountView<EvidenceLevel>[];', 'may be null');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T518: an SVG <rect> is never given a width that can be negative
+// ---------------------------------------------------------------------------------------------
+describe('No SVG <rect> is given a width that can be negative (T518)', () => {
+  const ts = createRequire(import.meta.url)('typescript');
+
+  /** Whether `node` holds a binary subtraction. */
+  const hasSubtraction = (node) => {
+    let found = false;
+    const walk = (n) => {
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.MinusToken) found = true;
+      if (!found) ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return found;
+  };
+
+  /** Whether `node` holds a `Math.max(<a literal of at least 0>, ...)`: a floor, so what is inside cannot take the width below it. */
+  const hasFloor = (node, sf) => {
+    let found = false;
+    const walk = (n) => {
+      if (ts.isCallExpression(n) && n.expression.getText(sf) === 'Math.max' && n.arguments.some((a) => ts.isNumericLiteral(a) && Number(a.text) >= 0)) found = true;
+      if (!found) ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return found;
+  };
+
+  /**
+   * The `<rect width={...}>` of `code` whose width is a subtraction with no `Math.max(0, ...)` (T518): `width={canvasWidth - toolDataMinX}`
+   * was a negative number in the render that has a canvas of 244 units and a tool-name gutter of 311 (the genomic track at 320 px), and an
+   * SVG `<rect>` with a negative `width` is an error in the console, not a smaller rectangle. An identifier is followed to its
+   * `const` / `let` declaration in the file (one level: `width={pw}` with `const pw = x2 - x1`). A width that comes out of a helper
+   * (`width={area.width}`) is the helper's to keep non-negative (utils/trackLayout `dataAreaRect`), and its test's. Findings:
+   * `{ file, line, token, why }`, the token being the width's expression as written.
+   */
+  function rectWidthFindings(code, file = 'x.tsx') {
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const declarations = new Map();
+    const collect = (n) => {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+        const list = declarations.get(n.name.text) ?? [];
+        list.push(n.initializer);
+        declarations.set(n.name.text, list);
+      }
+      ts.forEachChild(n, collect);
+    };
+    collect(sf);
+    const found = [];
+    const visit = (node) => {
+      if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(sf) === 'rect') {
+        const width = node.attributes.properties.filter(ts.isJsxAttribute).find((a) => a.name.getText(sf) === 'width');
+        const expression = width && width.initializer && ts.isJsxExpression(width.initializer) ? width.initializer.expression : null;
+        if (expression) {
+          const candidates = ts.isIdentifier(expression) ? declarations.get(expression.text) ?? [] : [expression];
+          if (candidates.some((c) => hasSubtraction(c) && !hasFloor(c, sf))) {
+            found.push({
+              file,
+              line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+              token: expression.getText(sf),
+              why: 'a rect width that is a subtraction with no Math.max(0, ...): negative in a render that is never painted, and an error in the console; give it a floor, or have a pure helper own the number',
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  }
+
+  // Rect widths that are a subtraction on purpose, each with the guard that keeps them from being negative. `uses` pins the count and
+  // `guard` is the line (in `guard.file`) that must still be there.
+  const RECT_WIDTH_ALLOWED = [
+    {
+      file: 'components/visualizer/GenomicTrackCanvas.tsx',
+      token: 'pw',
+      uses: 2,
+      why: 'the width of a tool-evidence bar, x2 - x1, where x2 = x1 + Math.max(4, ...) (10 for an anchor-only mark) in the row\'s marks: at least 4 canvas px',
+      guard: { file: 'components/visualizer/GenomicTrackCanvas.tsx', text: 'const x2 = x1 + Math.max(anchorOnly ? 10 : 4, bpToX(p.end) - x1);' },
+    },
+    {
+      file: 'components/dashboard/SequenceTrack.tsx',
+      token: 'band.x2 - band.x1',
+      uses: 1,
+      why: 'the width of a band of the sequence track, which utils/sequenceTrack.ts places with x2 = Math.max(xAt(end), x1 + BOX_MIN_PX): at least BOX_MIN_PX',
+      guard: { file: 'utils/sequenceTrack.ts', text: 'const x2 = Math.max(xAt(band.end), x1 + BOX_MIN_PX);' },
+    },
+  ];
+
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const components = () =>
+    getAllFiles(webSrcDir, ['.tsx'])
+      .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+      .map((file) => ({ file: path.relative(webSrcDir, file).split(path.sep).join('/'), code: fs.readFileSync(file, 'utf-8') }));
+
+  it('finds no rect in the running app whose width is a subtraction with no floor, but the ones that say why', () => {
+    const all = components().flatMap(({ file, code }) => rectWidthFindings(code, file));
+    const unclaimed = all.filter((f) => !RECT_WIDTH_ALLOWED.some((a) => a.file === f.file && a.token === f.token));
+    assert.deepStrictEqual(unclaimed, [], 'a <rect> width that can be negative: add a Math.max(0, ...) or a pure helper that owns the number (T518)');
+    for (const allowed of RECT_WIDTH_ALLOWED) {
+      assert.strictEqual(all.filter((f) => f.file === allowed.file && f.token === allowed.token).length, allowed.uses, `${allowed.file} ${allowed.token}: the pinned count of this allowed width`);
+      assert.ok(read(allowed.guard.file).includes(allowed.guard.text), `${allowed.guard.file} no longer has the guard of ${allowed.token}: ${allowed.guard.text}`);
+      assert.ok(allowed.why.length > 40, 'an allowed width says why');
+    }
+  });
+
+  it('reads the clip path of Track 3\'s data area through utils/trackLayout dataAreaRect, the width the bug was in', () => {
+    const track = read('components/visualizer/GenomicTrackCanvas.tsx');
+    assert.match(track, /const toolArea = dataAreaRect\(canvasWidth, toolDataMinX\);/);
+    assert.match(track, /<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}/);
+    assert.doesNotMatch(track, /width=\{canvasWidth - toolDataMinX\}/, 'the subtraction is the helper\'s');
+    assert.match(read('utils/trackLayout.ts'), /export function dataAreaRect\(canvasWidth: number, dataMinX: number\): \{ x: number; width: number \} \{\s+return \{ x: dataMinX, width: Math\.max\(0, canvasWidth - dataMinX\) \};/);
+  });
+
+  it('reads the track\'s scale through the reading that belongs to the canvas it was taken for, not the held one (T518)', () => {
+    const hook = read('utils/useSvgPxPerUnit.ts');
+    assert.match(hook, /import \{ sameDeps, scaleUnder \} from '\.\/svgScaleReading';/);
+    assert.match(hook, /return scaleUnder\(reading, deps\);/, 'the answer is the reading of these dependencies, else 1');
+    assert.match(hook, /setReading\(\(held\) => \(held !== null && held\.scale === scale && sameDeps\(held\.deps, deps\) \? held : \{ scale, deps \}\)\)/, 'the reading is stored with the dependencies it was taken under');
+    assert.doesNotMatch(hook, /useState<number>/, 'a bare number is a reading of no viewBox');
+    assert.match(hook, /getScreenCTM\(\)\?\.a/);
+    assert.match(hook, /new ResizeObserver\(measure\)/);
+  });
+
+  describe('the scan can fail: it finds each mutated source', () => {
+    const rect = (width) => `const A = () => (<svg><rect x={0} y={0} width={${width}} height={4} /></svg>);`;
+    const declared = (init) => `const A = () => { const w = ${init}; return (<svg><rect x={0} y={0} width={w} height={4} /></svg>); };`;
+    const count = (code) => rectWidthFindings(code, 'x.tsx').length;
+
+    it('fails a width that is a subtraction', () => {
+      assert.strictEqual(count(rect('canvasWidth - toolDataMinX')), 1);
+      assert.strictEqual(count(rect('(canvasWidth - toolDataMinX) / 2')), 1);
+      assert.strictEqual(count(rect('a - b - c')), 1);
+      assert.strictEqual(count(rect('open ? a - b : 0')), 1);
+      assert.strictEqual(count(rect('Math.min(a - b, 10)')), 1, 'a Math.min is no floor');
+      assert.strictEqual(count(rect('Math.max(a, b - c)')), 1, 'a Math.max with no literal is no floor');
+      assert.strictEqual(count(rect('Math.max(-1, a - b)')), 1, 'a floor under 0 is none');
+    });
+
+    it('fails a width that is an identifier declared as a subtraction', () => {
+      assert.strictEqual(count(declared('x2 - x1')), 1);
+      assert.strictEqual(count(declared('rows[i].x2 - px1')), 1);
+      assert.strictEqual(count(declared('Math.min(10, x2 - x1)')), 1);
+    });
+
+    it('fails a self-closing rect and one with children', () => {
+      assert.strictEqual(count('const A = () => (<rect width={a - b}><title>x</title></rect>);'), 1);
+      assert.strictEqual(count('const A = () => (<rect width={a - b} />);'), 1);
+    });
+
+    it('passes a floor, a helper, a constant and a product', () => {
+      assert.strictEqual(count(rect('Math.max(0, canvasWidth - toolDataMinX)')), 0);
+      assert.strictEqual(count(rect('Math.max(12, x2 - x1)')), 0);
+      assert.strictEqual(count(rect('Math.max(2, scaleX(g.end) - gx)')), 0);
+      assert.strictEqual(count(rect('area.width')), 0);
+      assert.strictEqual(count(rect('canvasWidth')), 0);
+      assert.strictEqual(count(rect('colWidth * 0.7')), 0);
+      assert.strictEqual(count(rect('"100%"')), 0);
+      assert.strictEqual(count(declared('Math.max(0, x2 - x1)')), 0);
+      assert.strictEqual(count(declared('width * 2')), 0);
+      assert.strictEqual(count('const A = () => (<rect width="10" />);'), 0, 'a string attribute');
+    });
+
+    it('reads rects only, and the width only', () => {
+      assert.strictEqual(count('const A = () => (<line width={a - b} />);'), 0);
+      assert.strictEqual(count('const A = () => (<g><rect x={a - b} y={c - d} height={e - f} /></g>);'), 0, 'x, y and height are not the width');
+    });
+
+    it('is the real source with the helper taken out of the track: the mutant is found', () => {
+      const track = read('components/visualizer/GenomicTrackCanvas.tsx');
+      const mutant = track.replace('width={toolArea.width}', 'width={canvasWidth - toolDataMinX}');
+      assert.notStrictEqual(mutant, track, 'mutation anchor');
+      const found = rectWidthFindings(mutant, 'components/visualizer/GenomicTrackCanvas.tsx');
+      assert.ok(found.some((f) => f.token === 'canvasWidth - toolDataMinX'), JSON.stringify(found));
+      const noFloor = read('components/visualizer/MiniMap.tsx').replace('const windowWidth = Math.max(12, windowX2 - windowX1);', 'const windowWidth = windowX2 - windowX1;');
+      assert.ok(rectWidthFindings(noFloor, 'components/visualizer/MiniMap.tsx').some((f) => f.token === 'windowWidth'), 'the minimap\'s window loses its floor');
+    });
+
+    it('stops listing a guard that is no longer there', () => {
+      for (const allowed of RECT_WIDTH_ALLOWED) {
+        const source = read(allowed.guard.file);
+        assert.ok(source.replace(allowed.guard.text, 'const x2 = x1;') !== source, `the guard text of ${allowed.token} is in ${allowed.guard.file}`);
+      }
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T456: a link to a BGC goes through utils/openBgc.ts, the one place that builds its address and scrolls the window
+// ---------------------------------------------------------------------------------------------
+describe('A link to a BGC goes through utils/openBgc.ts: no second way to build its address or to scroll the window (T456)', () => {
+  // The app routes by `location.hash` and a route change keeps the scroll offset, so a link far down a page opened the BGC page that far down
+  // its own: BGC Annotate's table scrolled to the top (T351), the Explorer's, the Dashboard's, the step pages' and the GCF network's did not.
+  // `utils/openBgc.ts` is the rule (`bgcLanding`, `openBgc.test.mjs`) and the only caller of the address builder `bgcRoute` and of
+  // `window.scrollTo`. This scan reads every source of the running app with the TypeScript compiler and fails a second way: a call or an
+  // import of `bgcRoute`, a use of `BGC_ROUTE_PREFIX`, a string or template that begins with `#/bgcs/`, a scroll of the window. `parseBgcRoute`
+  // (the reader of the route) is free to use; so is an element's own scroll (`scroller.scrollTo({ left })`, a log's `scrollTop`).
+  const ts = createRequire(import.meta.url)('typescript');
+  const OWNERS = new Set(['utils/bgcRoute.ts', 'utils/openBgc.ts']);
+  const WINDOW_SCROLL_CALL = /^(?:(?:window|globalThis|self)\.)?(?:scrollTo|scroll|scrollBy)$|^document(?:\.documentElement|\.body|\.scrollingElement)?\.(?:scrollTo|scroll|scrollBy)$/;
+  const WINDOW_SCROLL_PROPERTY = /^document(?:\.documentElement|\.body|\.scrollingElement)\.(?:scrollTop|scrollLeft)$/;
+
+  /** The ways `code` builds a BGC's address or scrolls the window itself: `{ file, line, token, why }`. */
+  function secondWayFindings(code, file = 'x.tsx') {
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const found = [];
+    const add = (node, why) => found.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, token: node.getText(sf).slice(0, 70), why });
+    const visit = (node) => {
+      if (ts.isIdentifier(node) && (node.text === 'bgcRoute' || node.text === 'BGC_ROUTE_PREFIX')) {
+        add(node, 'the address of a BGC page is built by utils/openBgc.ts alone: open it with bgcOpener / openBgc, or give a real link bgcLinkProps');
+      }
+      if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node)) && node.text.startsWith('#/bgcs/')) {
+        add(node, 'a BGC address typed by hand: build it with bgcOpener / bgcLinkProps and read it with parseBgcRoute');
+      }
+      if (ts.isCallExpression(node) && WINDOW_SCROLL_CALL.test(node.expression.getText(sf))) {
+        add(node, 'the window is scrolled by utils/openBgc.ts alone: a link to a BGC lands by its rule (bgcLanding)');
+      }
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && WINDOW_SCROLL_PROPERTY.test(node.left.getText(sf))) {
+        add(node, 'the page is scrolled by assigning its scroll offset: utils/openBgc.ts is the one place');
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  }
+
+  const sourcesNow = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+
+  /** What is wrong with how the pages that link to a BGC are wired to the helper: sentences, empty when nothing is. */
+  function wiringFindings(sources) {
+    const found = [];
+    const HANDLER = /bgcOpener\(navigate, setSelectedBgcId\)/;
+    for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+      if (!/const handleInspectBgc = bgcOpener\(navigate, setSelectedBgcId\);/.test(sources[file] ?? '')) found.push(`${file}: the page's link to a BGC is bgcOpener(navigate, setSelectedBgcId), defined above its early returns`);
+      if (!/import \{ bgcOpener \} from '\.\.\/utils\/openBgc';/.test(sources[file] ?? '')) found.push(`${file}: imports bgcOpener from utils/openBgc`);
+    }
+    if (!/const openBgcOn = bgcOpener\(navigate, setSelectedBgcId\);\s*const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/.test(sources['pages/BgcAnnotatePage.tsx'] ?? '')) found.push('pages/BgcAnnotatePage.tsx: a row opens the cluster on its BGC Annotate tab through bgcOpener');
+    if (!/const openBgc = bgcOpener\(navigate, setSelectedBgcId\);\s*const handlePrev = \(\) => \{\s*if \(prevBgc\) openBgc\(prevBgc\.consolidated_id\);\s*\};\s*const handleNext = \(\) => \{\s*if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);\s*\};/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: Prev / Next BGC go through bgcOpener (they keep the window: bgcLanding)');
+    // T734: every tab of the strip, and the header's own buttons, lands at the top through the helper: the pages by `pageOpener`, the BGC Visualizer tab by `openBgc(..., 'strip')`
+    const navbar = sources['components/layout/Navbar.tsx'] ?? '';
+    if (!/open: selectedBgcId \? \(\) => openBgc\(\{ navigate, selectBgc: setSelectedBgcId \}, selectedBgcId, undefined, 'strip'\) : undefined,/.test(navbar) || !/onClick=\{\(\) => \(item\.open \? item\.open\(\) : goTo\(item\.path\)\)\}/.test(navbar)) found.push('components/layout/Navbar.tsx: the BGC Visualizer tab opens the selected cluster through openBgc from the strip, the other tabs through goTo');
+    if (!/const goTo = pageOpener\(navigate\);/.test(navbar) || !/import \{ openBgc, pageOpener \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: goTo is pageOpener(navigate) from utils/openBgc');
+    if (/\bnavigate\(/.test(navbar.replace(/pageOpener\(navigate\)/g, ''))) found.push('components/layout/Navbar.tsx: a click of the strip or the header calls navigate itself: it must go through goTo so the window lands at the top (T734)');
+    if ((navbar.match(/\bgoTo\(/g) ?? []).length !== 5) found.push("components/layout/Navbar.tsx: five clicks land through goTo (the tabs, the brand, the run pill, About Pipeline, How to Use)");
+    if (!/\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '') || !/import \{ bgcLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '')) found.push('components/bioactivity/CuratedCompoundProfiles.tsx: the link to the Chemical Structure tab is a real <a> with bgcLinkProps');
+    // the pages that list clusters hand their tables the handler, never a function of their own that navigates
+    for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+      if (/onInspectBgc=\{\(/.test(sources[file] ?? '')) found.push(`${file}: a table is handed an inline handler for a BGC link`);
+    }
+    // the helper is where it should be: the rule, the one builder call pair and the one scroll
+    const helper = sources['utils/openBgc.ts'] ?? '';
+    if ((helper.match(/\bbgcRoute\(/g) ?? []).length !== 2) found.push('utils/openBgc.ts: exactly two calls of the address builder (openBgc, bgcLinkProps)');
+    if ((helper.match(/window\.scrollTo\(/g) ?? []).length !== 1) found.push('utils/openBgc.ts: exactly one scroll of the window');
+    if (!/behavior: 'instant'/.test(helper)) found.push("utils/openBgc.ts: the scroll is instant (nothing animates, so nothing to switch off under prefers-reduced-motion)");
+    return found;
+  }
+
+  it('finds no second way to build a BGC address or to scroll the window in the running app', () => {
+    const sources = sourcesNow();
+    const all = Object.entries(sources)
+      .filter(([file]) => !OWNERS.has(file))
+      .flatMap(([file, code]) => secondWayFindings(code, file));
+    assert.deepStrictEqual(all, [], 'a second way to open a BGC (T456): go through utils/openBgc.ts');
+    for (const owner of OWNERS) assert.ok(sources[owner], `${owner} is a source of the app`);
+  });
+
+  it('wires every page that links to a BGC to the helper', () => {
+    assert.deepStrictEqual(wiringFindings(sourcesNow()), []);
+  });
+
+  describe('the scan can fail: it finds each mutated source', () => {
+    const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+    const count = (code, file = 'components/x.tsx') => secondWayFindings(code, file).length;
+
+    it('fails the builder, its import and the prefix', () => {
+      assert.strictEqual(count("const a = bgcRoute(id, 'annotate');"), 1);
+      assert.strictEqual(count("import { bgcRoute } from '../utils/bgcRoute';"), 1);
+      assert.strictEqual(count("const href = `${BGC_ROUTE_PREFIX}${id}`;"), 1);
+    });
+    it('fails an address typed by hand, in a string, a template, a JSX attribute and a comparison', () => {
+      assert.strictEqual(count("navigate('#/bgcs/' + id);"), 1);
+      assert.strictEqual(count('navigate(`#/bgcs/${id}`);'), 1);
+      assert.strictEqual(count('const A = () => <a href="#/bgcs/BGC_001">x</a>;'), 1);
+      assert.strictEqual(count("if (currentRoute.startsWith('#/bgcs/')) go();"), 1);
+      assert.strictEqual(count("window.location.hash = `#/bgcs/${id}?tab=annotate`;"), 1);
+    });
+    it('fails a scroll of the window, whatever the spelling', () => {
+      assert.strictEqual(count('window.scrollTo({ top: 0 });'), 1);
+      assert.strictEqual(count('window.scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('window.scroll({ top: 0 });'), 1);
+      assert.strictEqual(count('window.scrollBy(0, -100);'), 1);
+      assert.strictEqual(count('document.documentElement.scrollTo({ top: 0 });'), 1);
+      assert.strictEqual(count('document.documentElement.scrollTop = 0;'), 1);
+      assert.strictEqual(count('document.body.scrollTop = 0;'), 1);
+      assert.strictEqual(count('document.scrollingElement.scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('globalThis.scrollTo(0, 0);'), 1);
+    });
+    it('passes what is not a BGC link: the reader of the route, an element\'s own scroll, the Explorer\'s and the other pages\' routes, comments', () => {
+      assert.strictEqual(count("import { parseBgcRoute } from '../utils/bgcRoute';\nconst bgc = parseBgcRoute(currentRoute);"), 0);
+      assert.strictEqual(count('scroller.scrollTo({ left });'), 0);
+      assert.strictEqual(count('consoleRef.current.scrollTop = consoleRef.current.scrollHeight;'), 0);
+      assert.strictEqual(count('el.scrollIntoView({ block: "nearest" });'), 0);
+      assert.strictEqual(count("navigate('#/bgcs');"), 0, 'the Explorer is not a BGC page');
+      assert.strictEqual(count("navigate('#/gcf-network');"), 0);
+      assert.strictEqual(count('// a link to #/bgcs/<id> goes through bgcRoute\nconst a = 1;'), 0, 'a comment');
+      assert.strictEqual(count("const t = 'Open #/bgcs/<id>';"), 0, 'a string that does not begin with the prefix');
+      assert.strictEqual(count('const A = () => <p>the address is #/bgcs/&lt;id&gt;</p>;'), 0, 'JSX text');
+    });
+    it('skips the two owners on purpose: scanned, they hold exactly what the scan looks for', () => {
+      assert.ok(secondWayFindings(read('utils/openBgc.ts'), 'utils/openBgc.ts').length > 0, 'the helper itself holds what the scan looks for');
+      assert.ok(secondWayFindings(read('utils/bgcRoute.ts'), 'utils/bgcRoute.ts').length > 0, 'the builder itself holds what the scan looks for');
+    });
+
+    const mutated = (file, from, to) => {
+      const sources = sourcesNow();
+      assert.ok(sources[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return { ...sources, [file]: sources[file].replace(from, to) };
+    };
+    const secondWays = (sources) =>
+      Object.entries(sources)
+        .filter(([file]) => !OWNERS.has(file))
+        .flatMap(([file, code]) => secondWayFindings(code, file));
+
+    it('is the real sources with a link of the old kind put back: each mutant is found', () => {
+      const HANDLER = 'const handleInspectBgc = bgcOpener(navigate, setSelectedBgcId);';
+      const OLD = '  const handleInspectBgc = (id: string) => {\n    setSelectedBgcId(id);\n    navigate(`#/bgcs/${id}`);\n  };';
+      for (const page of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+        const sources = mutated(page, `  ${HANDLER}`, OLD);
+        assert.ok(secondWays(sources).some((f) => f.file === page), `${page}: the hand-written link is found`);
+        assert.ok(wiringFindings(sources).some((w) => w.startsWith(page)), `${page}: the wiring check notices it`);
+      }
+      const annotate = mutated('pages/BgcAnnotatePage.tsx', "const openBgc = (bgcId: string) => openBgcOn(bgcId, 'annotate');", "const openBgc = (bgcId: string) => { openBgcOn(bgcId, 'annotate'); window.scrollTo({ top: 0 }); };");
+      assert.ok(secondWays(annotate).some((f) => f.file === 'pages/BgcAnnotatePage.tsx' && /scrolled by/.test(f.why)));
+      const visualizer = mutated('pages/VisualizerPage.tsx', 'if (prevBgc) openBgc(prevBgc.consolidated_id);', "if (prevBgc) { setSelectedBgcId(prevBgc.consolidated_id); navigate(`#/bgcs/${prevBgc.consolidated_id}`); }");
+      assert.ok(secondWays(visualizer).length > 0 && wiringFindings(visualizer).some((w) => w.startsWith('pages/VisualizerPage.tsx')));
+      const navbarPath = mutated('components/layout/Navbar.tsx', "      path: '#/visualizer',\n", "      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',\n");
+      assert.ok(secondWays(navbarPath).some((f) => f.file === 'components/layout/Navbar.tsx'));
+      const navbarRead = mutated('components/layout/Navbar.tsx', 'parseBgcRoute(currentRoute) !== null', "currentRoute.startsWith('#/bgcs/')");
+      assert.ok(secondWays(navbarRead).some((f) => f.file === 'components/layout/Navbar.tsx'));
+      const navbarOpen = mutated('components/layout/Navbar.tsx', 'onClick={() => (item.open ? item.open() : goTo(item.path))}', 'onClick={() => navigate(item.path)}');
+      assert.ok(wiringFindings(navbarOpen).some((w) => w.startsWith('components/layout/Navbar.tsx')));
+      // T734: a strip or header click that navigates by itself keeps the offset of the page it leaves
+      for (const [from, to] of [["goTo('#/help')", "navigate('#/help')"], ["goTo('#/pipeline')", "navigate('#/pipeline')"], ["goTo('#/progress')", "navigate('#/progress')"], ["goTo('#/')", "navigate('#/')"], ['const goTo = pageOpener(navigate);', 'const goTo = navigate;'], ["selectedBgcId, undefined, 'strip')", 'selectedBgcId)']]) {
+        assert.ok(wiringFindings(mutated('components/layout/Navbar.tsx', from, to)).some((w) => w.startsWith('components/layout/Navbar.tsx')), `a Navbar with ${to} is noticed`);
+      }
+      const anchor = mutated('components/bioactivity/CuratedCompoundProfiles.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={bgcRoute(bgcId, \'structure\')}');
+      assert.ok(secondWays(anchor).some((f) => f.file === 'components/bioactivity/CuratedCompoundProfiles.tsx'));
+      assert.ok(wiringFindings(anchor).some((w) => w.startsWith('components/bioactivity/CuratedCompoundProfiles.tsx')));
+      const typed = mutated('components/bioactivity/CuratedCompoundProfiles.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={`#/bgcs/${bgcId}?tab=structure`}');
+      assert.ok(secondWays(typed).some((f) => f.file === 'components/bioactivity/CuratedCompoundProfiles.tsx'));
+      const inline = mutated('pages/DashboardPage.tsx', '<TopHitsTable onInspectBgc={handleInspectBgc} />', '<TopHitsTable onInspectBgc={(id) => navigate(id)} />');
+      assert.ok(wiringFindings(inline).some((w) => /inline handler/.test(w)));
+    });
+
+    it('is the helper with a second scroll or a second builder call: the wiring check notices', () => {
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n}", "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n  window.scrollTo(0, 0);\n}")).some((w) => /one scroll/.test(w)));
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', "behavior: 'instant'", "behavior: 'smooth'")).some((w) => /instant/.test(w)));
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', 'href: bgcRoute(bgcId, tab),', "href: `#/bgcs/${bgcId}`,")).some((w) => /two calls/.test(w)));
+    });
   });
 });

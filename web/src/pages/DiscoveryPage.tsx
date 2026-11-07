@@ -22,6 +22,7 @@ import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures } from '../utils/
 import { bioactivityToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '../utils/toolStates';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
+import { bgcOpener } from '../utils/openBgc';
 
 /** The step the page shows (its route, `utils/steps.ts`), or every step after BGC Mining at once (`#/discovery`). */
 export type DiscoveryFocus = typeof CHEMICAL_STRUCTURE | typeof CHEMICAL_CLASSIFICATION | typeof BIOACTIVITY_PROPERTIES | 'all';
@@ -149,10 +150,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
     return true;
   });
 
-  const handleInspectBgc = (id: string) => {
-    setSelectedBgcId(id);
-    navigate(`#/bgcs/${id}`);
-  };
+  const handleInspectBgc = bgcOpener(navigate, setSelectedBgcId);
 
   const synthesizedCount = bgcs.filter(
     (b) => b.structure_prediction?.predicted_structure_smiles

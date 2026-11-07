@@ -2,8 +2,12 @@
 // numbers out), so that "no text over another text, over an axis or past the canvas's edge, at 12.33 px or more" is checked without
 // a browser. The numbers below are the ones the demo sample's Discovery page had when the card was written (headless Chrome 154,
 // widths 1280 / 1024 / 768 / 390 / 320 px: the SVG box was 448.16 / 341.5 / 512 / 316 / 246 px wide).
-import { describe, it } from 'node:test';
+import { describe, it, after } from 'node:test';
 import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   ASCENT_EM,
@@ -11,6 +15,7 @@ import {
   DIGIT_EM,
   EDGE_PX,
   END_MARGIN_PX,
+  POPOVER_GAP_PX,
   SCATTER_ASPECT,
   SCATTER_MAX_WIDTH,
   SCATTER_MIN_HEIGHT,
@@ -18,6 +23,7 @@ import {
   TEXT_GAP_PX,
   TITLE_CHAR_EM,
   Y_TICK_CHARS,
+  placePopover,
   placeScatterTexts,
   scatterCanvasFor,
   scatterPlotArea,
@@ -325,4 +331,144 @@ describe('where each text goes: none over another text, an axis or the canvas ed
       assert.ok(title >= 14.33 - 1e-9 && title <= 15.33, `a title of ${title} px`);
     }
   });
+});
+
+// ---- T210: where the hover card of a point goes ------------------------------------------------------------------------------
+// Measured on the base (demo report, hover on BGC_006, headless Chrome 154): the card's bottom edge was 71 px above the point at 1280 px and
+// 38 px at 390 px, because `left` / `top` were the point's drawing units in the scatter card's px. The card is 223 x 102 px.
+
+const POPOVER = { width: 223, height: 102 };
+const CARD = { width: 446, height: 380 };
+const place = (point, popover = POPOVER, card = CARD, fn = placePopover) => fn(point, popover, card);
+
+describe('where the hover card of a point goes (T210)', () => {
+  it('centres the card on the point, its bottom edge POPOVER_GAP_PX above the grown point', () => {
+    const at = place({ x: 223, y: 200, radius: 13 });
+    assert.deepStrictEqual(at, { left: 112, top: 200 - 13 - POPOVER_GAP_PX - 102, side: 'above' });
+    assert.strictEqual(POPOVER_GAP_PX, 6);
+    // the card's bottom edge (top + height) is exactly gap + radius above the point's centre
+    assert.strictEqual(at.top + POPOVER.height, 200 - 13 - POPOVER_GAP_PX);
+  });
+
+  it('keeps the card inside the scatter card sideways: a point near either end, and a card wider than the card it sits in', () => {
+    assert.strictEqual(place({ x: 10, y: 250, radius: 8 }).left, 0);
+    assert.strictEqual(place({ x: 440, y: 250, radius: 8 }).left, CARD.width - POPOVER.width);
+    // 320 px window: the scatter card is 288 px wide, and the point of 800 Da is about 40 px from its right edge
+    const narrow = { width: 288, height: 380 };
+    assert.strictEqual(place({ x: 248, y: 250, radius: 8 }, POPOVER, narrow).left, 288 - 223);
+    // a card wider than the card it sits in starts at the left edge (it overflows on the right, never the left)
+    assert.strictEqual(place({ x: 100, y: 250, radius: 8 }, { width: 300, height: 102 }, { width: 288, height: 380 }).left, 0);
+  });
+
+  it('goes below the point when there is no room above, and the card never covers the point it names', () => {
+    const at = place({ x: 223, y: 70, radius: 13 });
+    assert.deepStrictEqual(at, { left: 112, top: 70 + 13 + POPOVER_GAP_PX, side: 'below' });
+    // a point just low enough to fit above keeps the card above, flush with the card's top edge
+    const flush = place({ x: 223, y: 102 + POPOVER_GAP_PX + 13, radius: 13 });
+    assert.deepStrictEqual([flush.top, flush.side], [0, 'above']);
+  });
+
+  it('with no room on either side takes the side that leaves less outside, and stays inside the card', () => {
+    const short = { width: 446, height: 150 };
+    const up = place({ x: 223, y: 90, radius: 13 }, POPOVER, short); // above overflows by 29, below by 59
+    assert.strictEqual(up.side, 'above');
+    assert.strictEqual(up.top, 0);
+    const down = place({ x: 223, y: 70, radius: 13 }, POPOVER, short); // above overflows by 51, below by 41
+    assert.strictEqual(down.side, 'below');
+    assert.strictEqual(down.top, 150 - 102);
+    // a tie goes above
+    assert.strictEqual(place({ x: 223, y: 75, radius: 0 }, { width: 100, height: 100 }, { width: 446, height: 150 }).side, 'above');
+  });
+
+  it('puts the card inside the scatter card and clear of the point whenever one side has room, over random points, sizes and cards', () => {
+    let seed = 20261107;
+    const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+    let fitting = 0;
+    for (let n = 0; n < 4000; n += 1) {
+      const card = { width: 246 + random() * 300, height: 300 + random() * 150 };
+      const popover = { width: 150 + random() * 120, height: 80 + random() * 60 };
+      const point = { x: random() * card.width, y: 40 + random() * (card.height - 80), radius: 5 + random() * 8 };
+      const at = placePopover(point, popover, card);
+      assert.ok(at.left >= 0 && at.top >= 0, `inside the card at the top and left: ${JSON.stringify([point, at])}`);
+      assert.ok(at.top + popover.height <= card.height + 0.5, `inside the card at the bottom: ${JSON.stringify([point, at])}`);
+      if (popover.width <= card.width) assert.ok(at.left + popover.width <= card.width + 0.5, `inside the card at the right: ${JSON.stringify([point, at])}`);
+      const roomAbove = point.y - point.radius - POPOVER_GAP_PX >= popover.height;
+      const roomBelow = point.y + point.radius + POPOVER_GAP_PX + popover.height <= card.height;
+      if (roomAbove || roomBelow) {
+        fitting += 1;
+        const overPoint = at.top < point.y + point.radius && at.top + popover.height > point.y - point.radius && at.left < point.x + point.radius && at.left + popover.width > point.x - point.radius;
+        assert.ok(!overPoint, `the card covers its point: ${JSON.stringify([point, at])}`);
+        assert.strictEqual(at.side, roomAbove ? 'above' : 'below');
+      }
+    }
+    assert.ok(fitting > 3000, 'most random cases have room on one side');
+  });
+
+  it('is whole pixels (no blurred text) and depends on nothing but its arguments', () => {
+    const at = place({ x: 100.4, y: 233.7, radius: 12.6 });
+    assert.ok(Number.isInteger(at.left) && Number.isInteger(at.top));
+    assert.deepStrictEqual(place({ x: 100.4, y: 233.7, radius: 12.6 }), at);
+  });
+});
+
+describe('The battery can fail: mutated copies of utils/scatterLayout.ts place the card elsewhere (T210)', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const source = fs.readFileSync(path.join(here, '..', 'utils', 'scatterLayout.ts'), 'utf-8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-scatter-layout-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const load = async (from, to) => {
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/scatterLayout.ts no longer has this shape)`);
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    fs.writeFileSync(file, source.replace(from, to));
+    return import(pathToFileURL(file).href);
+  };
+  /** What the battery above expects of a copy of `placePopover`: the list of what it got wrong. */
+  function battery(fn) {
+    const wrong = [];
+    const eq = (name, actual, expected) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) wrong.push(`${name}: ${JSON.stringify(actual)}`);
+    };
+    eq('centred above', fn({ x: 223, y: 200, radius: 13 }, POPOVER, CARD), { left: 112, top: 79, side: 'above' });
+    eq('left end', fn({ x: 10, y: 250, radius: 8 }, POPOVER, CARD).left, 0);
+    eq('right end', fn({ x: 440, y: 250, radius: 8 }, POPOVER, CARD).left, 223);
+    eq('wider than the card', fn({ x: 100, y: 250, radius: 8 }, { width: 300, height: 102 }, { width: 288, height: 380 }).left, 0);
+    eq('below', fn({ x: 223, y: 70, radius: 13 }, POPOVER, CARD), { left: 112, top: 89, side: 'below' });
+    eq('flush above', fn({ x: 223, y: 121, radius: 13 }, POPOVER, CARD), { left: 112, top: 0, side: 'above' });
+    eq('neither fits, above is nearer', fn({ x: 223, y: 90, radius: 13 }, POPOVER, { width: 446, height: 150 }), { left: 112, top: 0, side: 'above' });
+    eq('neither fits, below is nearer', fn({ x: 223, y: 70, radius: 13 }, POPOVER, { width: 446, height: 150 }), { left: 112, top: 48, side: 'below' });
+    eq('tie', fn({ x: 223, y: 75, radius: 0 }, { width: 100, height: 100 }, { width: 446, height: 150 }).side, 'above');
+    eq('rounded', fn({ x: 100.4, y: 233.7, radius: 12.6 }, POPOVER, CARD), { left: 0, top: 113, side: 'above' });
+    return wrong;
+  }
+  it('passes its own battery', () => assert.deepStrictEqual(battery(placePopover), []));
+  const MUTANTS = [
+    ['the card is not centred on the point', 'point.x - popover.width / 2', 'point.x'],
+    ['the card is not kept inside on the left', 'Math.max(point.x - popover.width / 2, 0)', '(point.x - popover.width / 2)'],
+    ['the card is not kept inside on the right', 'Math.max(0, card.width - popover.width)', 'card.width'],
+    ['a wider card pushes the left edge negative', 'Math.max(0, card.width - popover.width)', '(card.width - popover.width)'],
+    ['the gap is lost', 'point.y - point.radius - gap - popover.height', 'point.y - point.radius - popover.height'],
+    ['the grown point is not cleared', 'point.y - point.radius - gap - popover.height', 'point.y - gap - popover.height'],
+    ['below the point it is not cleared', 'point.y + point.radius + gap;', 'point.y + gap;'],
+    ['it never flips below', "aboveOut === 0 || (belowOut !== 0 && aboveOut <= belowOut) ? 'above' : 'below'", "'above'"],
+    ['it flips below whenever it can', "aboveOut === 0 || (belowOut !== 0 && aboveOut <= belowOut) ? 'above' : 'below'", "belowOut === 0 ? 'below' : 'above'"],
+    ['it picks the side that leaves more outside', 'aboveOut <= belowOut', 'aboveOut >= belowOut'],
+    ['a tie goes below', 'aboveOut <= belowOut', 'aboveOut < belowOut'],
+    ['it is not clamped to the card at the bottom', 'Math.max(0, card.height - popover.height)', 'card.height'],
+    ['it is not clamped to the card at the top', "Math.max(side === 'above' ? aboveTop : belowTop, 0)", "(side === 'above' ? aboveTop : belowTop)"],
+    ['it is not rounded', 'return { left: Math.round(left), top: Math.round(top), side };', 'return { left, top, side };'],
+    ['the gap default moves', 'export const POPOVER_GAP_PX = 6;', 'export const POPOVER_GAP_PX = 0;'],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`fails when ${name}`, async () => {
+      const mutant = await load(from, to);
+      let noticed;
+      try {
+        noticed = battery(mutant.placePopover).length > 0;
+      } catch {
+        noticed = true;
+      }
+      assert.ok(noticed, `the battery did not notice: ${name}`);
+    });
+  }
 });

@@ -1,6 +1,6 @@
 # T652 · Step 0: `_host_of_site` reads the first host in a site's listing, not the host model the site outweighed; `gated` changes type inside `run_combined_strategy`
 
-**Status:** todo (follow-up of T635, noticed while fixing it; low priority, no failing run known)
+**Status:** done (t495-t652-t667-small-follow-ups, this commit's branch; 9 unit tests in `tests/test_combined_strategy_host_conflict.py` on hand-built contenders and the real `run_family_choice`, three of them fail on the old `_host_of_site` body and pass; no genome or tool run; the scene's end-to-end with two host models was not built because two intact host models of different structures at one synthetic locus are not constructible there)
 
 **Feature:** Step 0 · Gene Prediction (`gene_prediction/strategies.py`, T565 host-model curation, T570 family-domain choice)
 
@@ -17,4 +17,7 @@ Verify: `python -m pytest -m "not integration" -q`; `ruff check src workflow tes
 
 ## Outcome
 
-(Written by the implementer.)
+`_host_of_site` now returns `SiteResult.host` (the contender `pick` outweighed: the host model of the highest domain coverage) looked up in `host_by_key` by its key; the listing walk is gone. The conflict
+record's construction moved from the family-site loop of `run_combined_strategy` into `_host_conflict_seed(site, host_by_key)` (same fields, same text) so a test can assert the seed. The adoption loop's
+`gated` is now `adopted_model`: `gated` is assigned only from `apply_gate` in the function (a source scan pins it, as it pins `host` and `site_host`). Reading change only: a combined run with one host model per
+site writes the same records; with two host models at a site the conflict now names the outweighed one, and a site whose listing was cut now has its record.

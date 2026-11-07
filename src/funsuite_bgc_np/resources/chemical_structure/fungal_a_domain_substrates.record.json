@@ -1,0 +1,54 @@
+{
+  "builder_version": "1",
+  "columns": [
+    "substrate",
+    "taxon_group",
+    "entries",
+    "domains",
+    "accessions"
+  ],
+  "counts": {
+    "active_entries_with_substrates": {
+      "fungal": 91,
+      "other": 453
+    },
+    "domains": {
+      "fungal": 285,
+      "other": 2724
+    },
+    "left_out": {
+      "pending": {
+        "domains": 30,
+        "entries_fungal": 1,
+        "entries_other": 4
+      },
+      "retired": {
+        "domains": 181,
+        "entries_fungal": 13,
+        "entries_other": 27
+      }
+    },
+    "substrate_names": {
+      "fungal": 96,
+      "other": 235
+    },
+    "unnamed_substrates": 0,
+    "unresolved_taxon_entries": []
+  },
+  "format": "funsuite-fungal-a-domain-substrates/1",
+  "method": "funsuite-heuristic:substrate-selection",
+  "rule": "One row per substrate name MIBiG 5.0rc1 records for an adenylation domain (biosynthesis.modules[].a_domain.substrates) of an ACTIVE entry whose taxon was resolved in the pinned NCBI Taxonomy, as MIBiG writes the name (stripped of surrounding blanks), split by taxon_group: fungal when Fungi (taxid 4751) is in the lineage of the entry's taxon, else other. entries = distinct entries, domains = A-domain records (one domain may name several substrates). Retired and pending entries are counted in the record (left_out) and not in the table. The names are MIBiG's own words and are compared by spelling at run time (substrate_selection.substrate_key): no synonym is added here.",
+  "source": {
+    "archive": "mibig_json_5.0rc1.tar.bz2",
+    "archive_sha256": "a808260291d8c7f2b097a2facbd085615cea6db17996eac656306c80bc2316fc",
+    "curated_bgc_builder_version": "4",
+    "curated_bgc_schema_version": "2",
+    "database": "MIBiG",
+    "installed_table": "mibig_entries.jsonl",
+    "installed_table_sha256": "07a0ff36057db7717c85946d91692d9fc01a4cadc9b3451ad19de0834e808391",
+    "licence": "CC BY 4.0 (MIBiG's licence for its data, Zenodo record 14835872 metadata and the MIBiG site footer for 4.0; the 5.0rc1 archive states none of its own: to be confirmed when 5.0 final is published). Proteins translated from NCBI nuccore records: NCBI places no restriction on the data, the submitters of the original data may claim rights",
+    "release": "5.0rc1 (pre-release)"
+  },
+  "table": "fungal_a_domain_substrates.tsv",
+  "table_sha256": "5dd4f2e63ea6c86cc44472a21f5c0ff9267386dea97008b145ea90a1104923fd"
+}

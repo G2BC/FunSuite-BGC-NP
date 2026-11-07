@@ -624,6 +624,38 @@ export function cassisBoundaries(bgc: BgcInput | null | undefined): CassisBounda
 }
 
 /**
+ * The name of the CASSIS island that Track 1 of the BGC page draws (T418): the box is the span `ConsolidatedBGC.cassis_boundaries`, which
+ * the merger copies from the first `CASSIS` (cassis.pl) tool prediction of the BGC, and the card under the track lists every prediction,
+ * so the box is one of several and says which. Its words are the record's: the anchor gene, the implementation in the words of the card,
+ * the `method` as recorded and the span, taken from the entries of `cassis_boundary_evidence` that are cassis.pl's and have exactly that
+ * span (antiSMASH's own CASSIS may have the same span and is never the box: the dictionary says it is not copied into `cassis_boundaries`).
+ * Two cassis.pl predictions with one span are both named; a report that lists none (written before T259, or the list is unreadable) names
+ * the span and the implementation the dictionary gives for the field, and nothing it does not record. It says nothing of the box being
+ * "the" prediction of the BGC. Null when the BGC has no `cassis_boundaries` (no box is drawn).
+ */
+export const CASSIS_ISLAND_WORDS = 'CASSIS island';
+
+export function cassisIslandName(
+  bgc: { cassis_boundaries?: readonly number[] | null; cassis_boundary_evidence?: ReadonlyArray<CassisBoundaryEvidence> | null } | null | undefined,
+): string | null {
+  const span = bgc?.cassis_boundaries;
+  if (!Array.isArray(span) || span.length !== 2) return null;
+  const start = positionOf(span[0]);
+  const end = positionOf(span[1]);
+  if (start === null || end === null || end < start) return null;
+  const recorded: unknown = bgc?.cassis_boundary_evidence;
+  const entries = Array.isArray(recorded) ? (recorded as unknown[]).flatMap((value, index) => readEntry(value, index) ?? []) : [];
+  const drawn = entries.filter((entry) => entry.implementation === 'cassis_pl' && entry.start === start && entry.end === end);
+  const words = spanWords(start, end);
+  if (drawn.length === 0) return `${CASSIS_ISLAND_WORDS}: a prediction of ${CASSIS_PL_WORDS}, ${words}`;
+  if (drawn.length === 1) {
+    return `${CASSIS_ISLAND_WORDS}: a prediction of ${CASSIS_PL_WORDS}, anchor gene ${drawn[0].anchor}, method ${drawn[0].method}, ${words}`;
+  }
+  const each = drawn.map((entry) => `anchor gene ${entry.anchor}, method ${entry.method}`).join('; ');
+  return `${CASSIS_ISLAND_WORDS}: ${drawn.length} predictions of ${CASSIS_PL_WORDS} have this span, ${words}: ${each}`;
+}
+
+/**
  * What to say about the border genes of the entries of one anchor that are shown, when both implementations made one: that they do not
  * name the same border genes (both are listed as recorded, none is ranked), or, when they do, the fact. Null with only one
  * implementation among the shown entries.

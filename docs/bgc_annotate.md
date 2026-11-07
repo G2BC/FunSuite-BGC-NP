@@ -138,7 +138,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      run (from the cache too) from the report and the BGC Mining report only, and removed when the run has no summary:
      `fungi_bgc_annotated.tsv` (the consolidation's BGC table with each BGC's counts, fractions, tailoring profile, TF
      and TC families after its columns), `fungi_bgc_annotated.gff3` (the consolidation's GFF3 with each gene's
-     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_integrity`, `fs_method` and `Note` on its
+     `protein_id`, `product`, `product_source`, `fs_role`, `fs_class`, `fs_subclass`, `fs_level`, `fs_level_independent` (T535), `fs_integrity`, `fs_method` and `Note` on its
      `CDS` line), `fungi_bgc_annotated_genes.tsv` (the gene table) and `clusters/<consolidated_id>.gbk` (one GenBank
      per BGC, cut from the consolidation's GenBank over the span widened to the BGC's genes, the same qualifiers, a
      `/product` and a `/note` on each gene's CDS, matched by `/locus_tag`, for clinker and BiG-SCAPE). The product is the input's own when
@@ -616,7 +616,7 @@ ingested at all since T370).
 - **P1 Sequence similarity is family evidence.** A `ref_hit` gives a family; a `reaction_class` is set only from an E1 reference
   (T270's characterized labels from MIBiG, MITE and Swiss-Prot). For a P450 the reference needs identity ≥ 0.70 (config).
   P450 clades (T278) and family models never name a reaction. *As built (T279, §23):* "class-consistent" is read on the
-  reference's EC numbers, when it states any: they must begin as the gene's class allows (`ec_prefixes` of the class map;
+  reference's EC numbers, when it states any (as the pinned ENZYME release normalised them since T495, §25 item 4): they must begin as the gene's class allows (`ec_prefixes` of the class map;
   a class that is no enzyme family allows none); an inconsistent E1 candidate counts as E3 and is a P1 conflict. A
   characterized reference's own role (its MIBiG gene-function category through §4.3's table, `Other` and two roles giving
   none; a MITE entry's tailoring reaction) is a role vote from an experimental E1 candidate only (T270's thresholds,
@@ -1109,7 +1109,7 @@ ingested at all since T370).
   tabulates the accepted ECs by the families that agree (Table S-F3), the single-family ones by family and the rejected by reason.
   *The numbers are provisional* (`ec_consensus_min_families`, `ec_consensus_min_depth`, `ec_consensus_block_on_degraded`,
   `ec_ml_min_probability`, `ec_ref_min_coverage`, the depth table): T441 (leave-own-species-out, by identity bin 0.30 / 0.50 / 0.70 and
-  EC depth, with the HIT-EC sweep 0.4 / 0.5 / 0.7 / 0.9 and "not assessed" below the minimum n of T460) and T282 calibrate them; the
+  EC depth, with the HIT-EC sweep 0.4 / 0.5 / 0.7 / 0.9 and "not assessed at this depth" below the minimum n, 30 since T723) and T282 calibrate them; the
   code path that sets the family, the depth and the threshold is data, and the per-family votes are in `ec_votes`, so the
   measurement needs no new field (T441 is not built; the card T507 holds what remains).
 
@@ -1203,6 +1203,9 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 
 **The host context** (T677 D2, decision 79) is an option of the step on every path, not of one annotator: `funsuite bgc-annotate --host-context`,
 the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_context` and the launcher's list (§32.2).
+
+**The hold-out of the reference databases** (T441 part (a), board decision 56 Q8) is an option of the step too, for benchmarks and never a web option: `funsuite bgc-annotate --holdout {none,species,genus}` and
+`--exclude-reference-taxon <taxid>`, the Snakemake keys `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon`; `reference_homology` and `curated_match` read it (§17 item 17).
 
 **Default** (decision 38): run by every Step 2 run, verified at pre-flight.
 
@@ -2179,7 +2182,7 @@ outputs consolidation recorded.
    | `captain_proximity` (**BGC**) | E5 (P5: context, never a role) | `mobilome.nearest_captain` | one per BGC with a captain within the report's `captain_max_distance_bp`: `feature_id` `captain:<gene>`, every field of the record as consolidation wrote it (distance, side, the captain's and the first gene's strands, `strand_relation`), the threshold in force, `boundary_method` `not_computed`. Read, never recomputed; `tool` `funsuite` (the method is `funsuite-heuristic:captain-proximity`) |
    | `starship_cargo_bgc` (**BGC**) | E5 (a position) | the same, with each BGC's envelope (`max_start`, `max_end`) and `whole_sequence` | **T685.** On a Step 0 input, one per consolidated BGC that shares a base with the element: `feature_id` `cargo:<element id>`, `method` `funsuite-heuristic:starship-cargo-bgc`, `containment` `contained` or `partial` with `overlap_fraction`, the distances, the place against every captain, `whole_sequence`. Never a detection |
    | `gcf_membership` (**BGC**) | E4 | the BGC's `tool_predictions[].metadata.gcf_id` and `metadata.bigscape` | one per BiG-SCAPE family a record of the BGC was put in (`feature_id` the family, `FAM_00001`): the records in it (`<tool>_<scaffold>_<id>`, as staged), the other consolidated BGCs with a record in the family, whether it is the BGC's `gcf_id`, the run's below-cutoff edges that touch the records, and the run's label, cutoff, classify mode and `mix` |
-   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` and each tool prediction's `metadata.mibig_hits[0]` | one per BGC for each accession it was ranked first for (T479, comparison row C16; until then only the top hit): `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes) and, written by the consolidation beside antiSMASH's unchanged score, the coverage metrics, the one-to-one similarity and `label_eligible` / `label_reason` / `label_failed` / `label_flags` / `known_cluster` (§13.9; data dictionary §5, read, never recomputed), `top_hit` (whether this is the BGC's `mibig_top_hit`), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first (`tool_predictions_ranked_first`: an antiSMASH prediction records its first hit since T479). A hit that pairs no gene of the BGC (the prediction spans another part of a split BGC) is no row. Names only, never a structure (D4) |
+   | `mibig_hit` (**BGC**) | E4 | `mibig_top_hit` and each tool prediction's `metadata.mibig_hits[0]` | one per BGC for each accession it was ranked first for (T479, comparison row C16; until then only the top hit): `feature_id` `MIBiG:<accession>`, the hit's fields (description, compound, cluster type, similarity as the score, `kcb_similarity_percent`, hits, core-gene hits, scores, synteny genes) and, written by the consolidation beside antiSMASH's unchanged score, the coverage metrics, the one-to-one similarity and `label_eligible` / `label_reason` / `label_failed` / `label_flags` / `known_cluster` (§13.9; data dictionary §5, read, never recomputed), `top_hit` (whether this is the BGC's `mibig_top_hit`), `db` MIBiG with the hit's `data_version`, `source` (antiSMASH's KnownClusterBlast of the region, or consolidation's MIBiG search, `upstream:antismash-kcb-algorithm@8.0.4`, by the method) and the tool predictions whose search ranked it first (`tool_predictions_ranked_first`: an antiSMASH prediction records its first hit since T479). A hit that pairs no gene of the BGC (the prediction spans another part of a split BGC) is no row. Since T535 the runner also stamps, in place and never in the cache, the taxon relation of the entry the hit names (`entry_taxid`, `taxon_relation`, `non_independent`, `self_match`, `conspecific_match`; §17 item 15) when `curated_match` ran. Names only, never a structure (D4) |
    | `funbgcs_similar_bgc` (**BGC**) | E4 | `funbgcs_similar_bgc` | one per BGC with FunBGCeX's "Similar BGC": `feature_id` `FunBGCs:<accession>`, the metabolite, the similarity score (`funbgcex_similarity_score`), `db` FunBGCs `funbgcex-<version>` (pinned: the database FunBGCeX's package ships). Names only |
 
    **With Step 0 (T614)** CoreFinder reads each whole sequence (`docs/bgc_mining.md` §2.3), so its labels reach every gene of it: the genes of the
@@ -3325,8 +3328,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    no run of another annotator is read, so every Snakemake run, CLI run and web job has it (`annotators_for_bgc_mining`);
    `refhits` is pre-flighted before BGC Mining in a web job. The standalone `funsuite refhits` (Snakemake adapter
    `refhits`, `timeouts.refhits`) searches a sample's BGC proteins, writing `<sample>/refhits/` (`refhits.tsv`: one line
-   per hit with the query, its locus tags and BGCs, the reference's metadata and the level hint; `refhits.json`; DIAMOND's
-   tables in `raw/`), or the proteins of `--fasta` into `--output`, `--benchmark` on the benchmark databases.
+   per hit with the query, its locus tags and BGCs, the reference's metadata, the level hint and, since T535, the taxon relation of the
+   reference to the genome (item 15); `refhits.json`; DIAMOND's tables in `raw/`), or the proteins of `--fasta` into `--output`, `--benchmark`
+   on the benchmark databases.
 8. **The legacy MIBiG search** (card step 5). Consolidation's MIBiG search (`mibig_blast`) also runs DIAMOND against
    MIBiG proteins, but it is antiSMASH's KnownClusterBlast scoring of a whole BGC against antiSMASH's MIBiG data: it ranks
    MIBiG clusters (`mibig_top_hit`, read by Chemical Classification, Chemical Structure's analog hit and
@@ -3525,11 +3529,15 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       query-coverage denominator** is the genes of the BGC's core extent (T443 part b), the same as T479's rule reads it for a KnownClusterBlast hit
       since T503 (board decision 61; item 9): the constant `mibig_entry_query_coverage_basis` is `core` and a test keeps it equal to
       `mibig_label_query_coverage_basis`; `envelope` (all the BGC's genes) is still accepted, the one-to-one similarity unchanged. A BGC whose
-      report records no core extent, or an empty one, cannot be judged on it. **The RiPP adaptation is not applied**: it needs the entry's biosynthetic class, which neither
-      the reference table nor the content manifest records, so `entry_class` is `null` and a RiPP entry whose precursor no gene paired is
-      `core_gene_not_hit` (card T510; MIBiG 5.0rc1 has six fungal entries of class `ribosomal`: BGC0000627 ustiloxin B, BGC0001306
-      asperipin 2a, BGC0001398 phomopsin, BGC0002746 dendrothelin A, BGC0002747 lentinulin A, BGC0003175 omphalotin; asperipin 2a is
-      3 of 4 genes on Af293 BGC_053 and fails on this alone).
+      report records no core extent, or an empty one, cannot be judged on it. **The RiPP adaptation is applied since T510**: the refhits reference table and the content manifest
+      record no biosynthetic class, but the curated MIBiG table does (`MibigEntry.classes`, MIBiG's `biosynthesis.classes[].class`; `reference_homology` already requires
+      `curated_bgc`), so `EntryGenes.classes` carries it to `judge_entry`, T479's `label_decision` waives the core-gene check for an entry with a `ribosomal` class whose
+      precursor no gene of the BGC paired (a hybrid entry counts when any class is) and the row carries `ripp_core_rule_exempt` and `entry_class` (the list as MIBiG writes
+      it; `null` when the table records none: nothing is inferred). MIBiG 5.0rc1 has six active fungal entries of class `ribosomal`: BGC0000627 ustiloxin B, BGC0001306
+      asperipin 2a, BGC0001398 phomopsin, BGC0002746 dendrothelin A, BGC0002747 lentinulin A, BGC0003175 omphalotin. Asperipin 2a is 3 of 4 genes on Af293 BGC_053: before T510
+      `core_gene_not_hit` (`weak_similarity`), now eligible (75 %, `true`, flagged, `curated_match`) and, at the analogue's order (highest one-to-one similarity first), above
+      KnownClusterBlast's borderline hit of 50 % (by the order; the full tree was not run again). The change is a reading: the rows are made again on every run from the cached `ref_hit` rows, no search runs and no cache key
+      moves. The FunBGCs side records no class (T598), so its RiPP entries are not adapted.
     - **Row**: `feature_id` `mibig:<entry>`, `db_name` `mibig`, `db_version` `5.0rc1 (pre-release)` (the release is written wherever the
       version is), `score` the one-to-one percent, hint **E4** like `mibig_hit`, `evidence_class` `sequence_similarity`, `tool`
       `funsuite`; the qualifiers hold the entry (accession, version, compounds, organism), the release and its status, the metrics, the
@@ -3698,7 +3706,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     ("not assessed", never read as equal to `level`) for a gene with a hit that can inform a level whose relation is not assessed, for a run without a reference search
     and for a report written before T437; the run's summary says why none could be assessed. The first number is unchanged: **no level, role, class or flag moves**. The
     annotator's summary counts the E1 candidates the same way (`taxon_relation.e1_candidate_genes_with_independent_donor` and `..._only_non_independent_donors`).
-    The standalone `funsuite refhits` on a FASTA has no genome and writes no relation.
+    The standalone `funsuite refhits` gives its hits the relation too since T535 (below): a sample's own taxon, or `--tax-id` for a FASTA.
 
     **Measured** (2026-10-29, the whole Af293 tree of `GCF_000002655.1`, 1,066 genes, genome taxid 330879 from its report; base main `6d5bba36` and branch on copies of
     the same tree, every other annotator from its cache and DIAMOND not run: the three cached chunks were re-read from their kept tables, 71 s for the whole step).
@@ -3714,9 +3722,51 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
     classes, flags, conflicts byte for byte). The 392 BGC-level MIBiG 5.0rc1 rows: 23 non-independent (BGC0003307, Af293's gliotoxin cluster, is R0 on BGC_044; BGC0003354
     of *A. fumigatus* A1163 is R2), 369 of another species; the analogues are unchanged.
 
-    **Not done** (card T535): the per-hit `self_match` / `conspecific_match` of KnownClusterBlast's MIBiG 4.0 hits (T444), `--exclude-reference-taxon <taxid>` for
-    benchmarks, `fs_level_independent` in the GFF3 and GenBank exports, and the web's dashboard counts of both numbers (the gene table and the evidence drawer show
-    the lower level in words).
+    **The follow-ups of T437 (card T535, 2026-11-07).** Item 1 of the card, `--exclude-reference-taxon`, is item 17 below (T441 part (a)). The other four:
+    - **The MIBiG entry a KnownClusterBlast hit names has its relation** (`bgc_annotate/kcb_entry_taxon.py`; item 2 of the card, the audit's `self_match` / `conspecific_match`). T437 gave
+      the relation to `reference_homology`'s hits and left `MibigAnalogueHit.taxon_relation` / `non_independent` `null` for the KnownClusterBlast source, so the gliotoxin cluster BGC0003307 of
+      Af293, named by antiSMASH, looked like any other reference. KnownClusterBlast's data records no organism, so the entry's NCBI taxid is the curated MIBiG table's
+      (`mibig_entries.jsonl` of `funsuite setup --tools curated_bgc`: the entry's `taxonomy.ncbiTaxId`, followed to its current taxid), related to the genome's taxon by the same function as
+      every other source (`taxon_relation.relate`, pinned NCBI taxonomy). Each `mibig_hit` row gains `entry_taxid`, `entry_organism`, `entry_taxid_source` (`curated_mibig_entry`), `taxon_relation`
+      (`R0` to `R5` or `not_assessed`: a KnownClusterBlast hit has no per-hit identity, so a hit to the genome's own strain is `R1`; `R0` only through a shared record, below), `taxon_relation_name`, `taxon_relation_basis`,
+      `non_independent` (`R0` to `R2`; `null` when not assessed), **`self_match`** (the entry carries the genome's own NCBI taxid) and **`conspecific_match`** (the entry is of the genome's
+      species: `R0` to `R2`; every `self_match` is one) and `taxon_relation_method` / `taxonomy_snapshot`; the two flags are `null`, never `false`, when the relation was not assessed (no genome
+      taxon, an entry that records no taxid, an entry the curated table does not hold: basis `genome_taxon_not_recorded`, `entry_records_no_taxid`, `entry_not_in_curated_table`). The audit's other
+      half of `self_match`, "the same assembly or BioSample", is built since T731 for the offline case only, see the next bullet. The reconciliation's analogue reads the qualifiers from the row,
+      so `MibigAnalogue.analogue.taxon_relation` and `non_independent` are filled for this source too, and the web's analogue words (`sameStrainOrSpecies`) follow. **Where it is made:** by the runner,
+      in place, once every annotator is done (`runner._stamp_kcb_entry_taxa`, the pattern of T493's KO evidence and T605's syntenic orthologues), with the curated table and the genome's taxon that
+      `curated_match` already opened; `context_ingest` reads the consolidated report alone, needs no taxonomy and its cache is untouched (**no reading key or cache key moves**, no search or
+      tool is run, and the rows of the cache stay what the annotator wrote). A run without `curated_match` leaves the rows as they were ("not recorded", read as not assessed) and
+      `metadata.annotator_summaries.context_ingest.mibig_hit_taxon_relation` says so with the reason; a run that stamped them records `rows`, `rows_by_relation`, `rows_non_independent`,
+      `rows_self_match`, `rows_conspecific_match` and the entries the table does not hold. The relation changes no level, role, class, EC or name (no module reads it for a gene), and the
+      `known_cluster` status is unchanged: a hit to the genome's own cluster still counts, flagged. BGC Mining's consolidated report and its MIBiG search are not changed. The hold-out of
+      item 17 still does not touch these hits (`not_held_out`); that the rows now carry the relation is what a later card needs to leave them out.
+    - **A hit to an entry curated on the genome's own record is `R0` (T731 item 3, board decision 83, the user's decision of 2026-11-07: "same assembly / BioSample" counts as a self-match, and "Keep R0").**
+      The curated table records each entry's locus accession (`loci[].accession`); the genome's own record ids are the scaffolds of its BGCs. When the two are one record (version suffix taken off
+      on both sides: `AY838877.1` is `AY838877.2`) the hit names the genome's own cluster whatever the entry's taxid says (an entry curated under a species name only): the row's
+      `taxon_relation` is `R0` (`own_record`), `taxon_relation_basis` `same_locus_record`, `non_independent` true, `self_match` true with the new `self_match_basis` (`same_taxid` | `same_locus_record`),
+      `same_locus_record` lists the matched loci (`[]`: checked, none; `null`: not checked, an entry the table does not hold) and `taxon_relation_by_taxa` keeps the relation the taxa gave. No taxonomy is
+      needed for it. The summary counts `rows_self_match_same_locus_record` and `rule_version` is 2. **What remains:** another contig of the same assembly, or another assembly of the same BioSample,
+      needs an NCBI assembly lookup at setup (the assembly's records, the BioSample's assemblies) and is not built; an entry curated on a different record of the genome (or one the BGCs' scaffolds do not
+      hold) is not matched. Gliotoxin's entry BGC0003307 is curated on `AY838877.1`, so Af293's RefSeq record ids (`NC_007194.1` ...) do not match it: its relation stays the taxa's `R1`. The
+      change is a stamp on rows the runner writes: no search, no cache key, no reading key moves.
+    - **`fs_level_independent` and `annotation_level_independent_E1..E5` in the exports** (item 3 of the card; data dictionary §8.K): the GFF3 `CDS` line and the cluster GenBank of a gene
+      carry `fs_level_independent` beside `fs_level` (`GeneAnnotation.level_independent`), written only for a gene that has one ("not assessed" and a report written before T437 write
+      nothing, never a copy of `fs_level`), and the BGC table has the five count columns right after `annotation_level_E5` (`BgcAnnotationSummary.level_counts_independent`; empty cells when any
+      gene of the BGC is not assessed). **Since T731 item 1** the gene table (`fungi_bgc_annotated_genes.tsv`: `AnnotationFeature.level_independent`, right after `level`; an empty cell is not assessed) and the
+      final output (`<sample>.genes.tsv` `level_independent` after `level`, `<sample>.bgc_summary.tsv` `annotation_level_counts_independent` after `annotation_level_counts`) carry the second number too.
+    - **The web shows both numbers** (item 4; `utils/annotationRecord.ts` `donorIndependence` / `bgcAnnotation().levelsWithoutDonors`, `components/annotation/DonorIndependence.tsx`): the dashboard's
+      BGC Annotate card and the BGC Annotate page print one line, "E1: 77 · 33 without same-strain or same-species donors" (+ "· 1 not assessed" where the relation of a gene's
+      references could not all be assessed), from `metadata.reconciliation.donor_independence`; "E1 ... without same-strain or same-species donors: not assessed" when the run could assess no
+      gene (the reason the report records is the tooltip) and "...: not recorded" for a report written before T437. The page's table lists a cluster's levels without those donors under its own
+      (from `level_counts_independent`; nothing for a cluster whose summary records none). The definition of the second number is the line's tooltip, never a sentence of the page (board decision 73).
+      The line counts every annotated gene of the run (a Step 0 input's genes outside the clusters included).
+    - **`funsuite refhits` gives its hits the relation** (item 5; `--tax-id`, the help of the command): a sample's table, and a FASTA's with `--tax-id <taxid>`, end with the columns
+      `taxon_relation`, `taxon_relation_name`, `taxon_relation_basis`, `non_independent`, `ref_taxid`, `ref_taxid_source` and `ref_taxon_name` (the `ref_hit` qualifiers of data dictionary §8.J3), and
+      `refhits.json` holds `taxon_relation` (the genome's taxon and how it was resolved, the taxonomy, the synonym table and the rules, the hits by relation and the non-independent ones). The
+      command needs `funsuite setup --tools taxdump` only when a genome taxon is known (a sample records its `tax_id` or organism; a FASTA is given `--tax-id`); a taxid the pinned taxonomy
+      does not know is refused (exit 2), never run as `not_assessed`; a FASTA with no `--tax-id` has no genome, its relation columns are empty ("not recorded") and the record says why. The
+      header always holds the seven columns, so a table without a genome differs from the earlier one by empty trailing cells. The Snakemake adapter passes `config["tax_id"]` for a FASTA.
 
 16. **BGC-level similarity to the entries of FunBGCs, from the same rows and the curated FunBGCs table (T598, the curated retrieval pack of 2026-10-30, board decision 68;
     `bgc_annotate/funbgcs_entry_similarity.py`; vocabulary 1.20.0).** FunBGCs reached a BGC only through FunBGCeX's "Similar BGC" (`funbgcs_similar_bgc`, §13 item 9), which
@@ -3768,6 +3818,47 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       BGC_005's call has no row. The analogue changes for one BGC: **BGC_003** was `none_eligible` (KnownClusterBlast's imizoquin, 20 %, ineligible, and no MIBiG 5 entry) and is now a curated match named by
       FBGC00189; the others keep their analogue (KnownClusterBlast before the FunBGCs entry on a tie) and gain the FunBGCs entries among their alternatives. The BGC rows table grows from 0.14 to 0.53 MB
       (the pairs carry positions). **The Af293 whole genome with the T443c split (FBGC00287 on the two parts of the fumagillin and pseurotin locus, acceptance 2) was not verified**: no current whole-genome tree with the split and kept rows is on this host (the newest, T538's, is unsplit, 53 BGCs, written before the core extent, and its cache is not served by the current reading). Applying the pure function to that tree's kept DIAMOND tables (no search; the labels are not assessable there, the report records no core extent) gives BGC_044 FBGC00058 12 of 12 genes and BGC_050, which holds the fumitremorgin, fumagillin and pseurotin genes in one BGC, FBGC00043 (fumitremorgin A) 8 of 8 and **FBGC00287 (fumagillin/pseurotin) 20 of its 21 genes**: on the two T443c parts each part's row can only carry its own pathway's genes and lists the other's among `ref_genes_unmatched` (`TestTheGenesTheEntryHasThatNoPairReaches` runs that shape on a synthetic entry).
+17. **The hold-out of the reference databases (T441 part (a), board decision 56 Q8; T535 item 1; `bgc_annotate/reference_holdout.py`, `funsuite-heuristic:reference-holdout`, rule version 1).**
+    A genome that is the source organism of many of its own references (Af293 and the *A. fumigatus* entries of Swiss-Prot Fungi, MIBiG and FunBGCs) measures retrieval, not transfer
+    (audit C03). The hold-out mode leaves out of `reference_homology`'s four databases (MIBiG 5.0rc1, MITE, Swiss-Prot Fungi, FunBGCs) the hits the genome could have contributed, so the
+    pipeline can be run beside its production numbers on the same tree. **It is for benchmarks, never production:** `funsuite bgc-annotate --holdout {none,species,genus}` and
+    `--exclude-reference-taxon <taxid>` (repeatable), the standalone `funsuite refhits` with the same two options (and `--tax-id` for the genome of a `--fasta`), and the Snakemake keys
+    `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon` (a list of taxids; checked when the workflow is parsed, both need `reference_homology` in `tools.bgc_annotate`). **A web job
+    runs production** (decision 21: no threshold, no hold-out): `funsuite bgc-annotate` is given neither option, the launcher has no control for either and the job's
+    `metadata.parameters.bgc_annotate.reference_holdout` records `{"mode": "none", "exclude_reference_taxon": []}`.
+    - **The rules, none of them new.** *Taxon*: T437's relation of the hit's reference to the genome (`taxon_relation.py`, the pinned taxdump), with T607's table of excluded relations
+      (`curated_holdout.excluded_relations`, one rule for the curated match and for this): `species` leaves out R0 to R2 (the genome's own record, the same strain, the same species), `genus`
+      R0 to R3. A hit whose relation is `not_assessed` (the reference's taxon does not resolve) is **kept and counted** (`hits_kept_taxon_not_assessed`), never guessed. *Taxon asked*:
+      `--exclude-reference-taxon X` leaves out the hits whose reference's lineage contains X (the taxid must be in the pinned taxonomy; a merged taxid is read as the taxon it became). *Neighbours*:
+      with `species` or `genus`, every hit at an identity of 95 % or more (`refhits_db.BENCHMARK_NEIGHBOUR_MIN_PIDENT`, DIAMOND's `pident` over the alignment, as in the benchmark
+      databases' neighbour search) is left out whatever its organism: the neighbour rule of the `<db>_benchmark` databases (§5 rule 5, `resources/refhits/leakage.tsv`) applied to the genome's own
+      proteins, a reference that copies the held-out protein being its neighbour. TCDB and MEROPS are not filtered (the design's choice), and neither are eggNOG-mapper and PHI-base: the record lists them
+      (`not_held_out`). **KnownClusterBlast's hits (T731 item 4, board decision 83, the user's decision of 2026-11-07):** `context_ingest`'s `mibig_hit` rows carry the taxon relation of their MIBiG entry (T535), so a mode or an excluded taxon
+      also leaves out the rows of an excluded relation or taxon, **before `curated_match` reads them and before reconciliation chooses `mibig_analogue`** (`kcb_entry_taxon.hold_out_rows`, called by the runner after the relation is written
+      and by `curated_match` on the rows it reads; the verdict is `HoldoutFilter.kcb_verdict` = `taxon_verdict` on the entry's relation and taxid, the rule of the DIAMOND hits, never a second one; an entry on one of the genome's own records is
+      `R0` and goes with the mode). It is counted with the same tally and recorded as `annotator_summaries.context_ingest.mibig_hit_holdout` (data dictionary §8.J3a); a hit has no identity, so the neighbour rule does not apply, and a BGC that
+      loses its row does not gain the hit ranked second (`bgcs_left_without_a_row`: a held-out KnownClusterBlast result is a lower bound). **Not held out: BGC Mining's own `mibig_top_hit`** (consolidation, made before BGC Annotate
+      runs) **and so Chemical Structure's analog hit, which reads it**; the record's `not_held_out` says so. If `curated_match` did not finish the rows cannot be judged (it holds the curated MIBiG table and the genome's taxon): they stay, and
+      the record says `applied: false` with the reason.
+    - **A genome with no taxon cannot be held out.** `--holdout species|genus` needs the genome's NCBI taxon (sample sheet, GenBank `/db_xref` taxon, `--tax-id`): the command line refuses a report that
+      records neither a `tax_id` nor an organism (exit 2), and the annotator fails, naming the reason, when the taxon does not resolve in the pinned taxonomy. A mode that silently excluded
+      nothing would pass for a hold-out; this one is refused. A taxid the pinned taxonomy does not know fails the annotator the same way.
+    - **When it is applied: when the kept DIAMOND tables are read, so no search is repeated.** The hold-out is in `reading_parameters` (`holdout`, **only when one is asked for**: a production
+      run's reading key is what it was, a tree annotated before this card is served as it is) and `ReferenceHomology.reread` makes the rows again from `raw/reference_homology/<chunk>/diamond_<db>.tsv`,
+      which are never filtered (a standalone `refhits` run keeps its `raw/` whole too). A change of the mode costs a read of the tables, DIAMOND runs on nothing, and going back to `none` gives
+      the production bytes. The ranks of the rows are the ranks among the hits that stay. **The limit, recorded:** DIAMOND keeps at most 25 targets per query and database, so after the left-out hits are
+      removed a reference that would now rank among the 25 may be missing from the table; `holdout.tally.queries_possibly_depleted` counts the queries whose table was full and lost a hit, and an
+      exact hold-out searches again (part (b) decides).
+    - **What follows from the rows.** The MIBiG and FunBGCs entry-similarity rows (items 13 and 16) are derived on every run from the `ref_hit` rows that stay, so an entry left out has no row; `p450`'s
+      cache key already holds a digest of the reference rows it reads; reconciliation reads the rows as they are. `curated_match` (§31) takes the mode as T607's own exclusion
+      (`decide_bgc(excluded_relations=...)`, the mode's relations, applied to the entries themselves) so that no entry of the genome's species or genus decides a label or corroborates one.
+    - **What a run records.** `metadata.reference_holdout` of `bgc_annotate.json` (`mode`, `exclude_reference_taxon`; written for every run, `none` for production), and, when a hold-out was asked for,
+      `metadata.annotator_summaries.reference_homology.holdout` (data dictionary §8.J1): the request, the relations left out, the taxa left out with their names, the neighbour identity, the genome's
+      taxon, the databases, `when`, `not_held_out`, `limits`, and the `tally` (hits read, hits removed by reason and by database, hits kept for want of a taxon, queries with a removed hit, queries possibly
+      depleted, chunks whose tables are gone), counted from the kept tables with the filter that read the rows, so a chunk served from the cache is counted as one read now. The same record is in
+      `refhits.json` of the standalone command. `curated_match`'s summary records the mode it applied.
+    - **Tests**: `tests/test_kcb_holdout.py` (T731 item 4: the shared verdict, the mode and the taxon asked, the own-record R0, the tables, the analogue and `curated_match`'s read in the runner, with eight mutants), `tests/test_reference_holdout.py` (the filter on hand-made hits; the annotator on the fixture's real DIAMOND tables of nine Af293 proteins against a synthetic taxonomy, expectations counted
+      in the test by a rule that shares no code with the module; no re-search on a change of the mode; the CLI, Snakemake, strategy and web-job wiring). Not measured here: part (b) runs it on the held-out genomes.
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 
@@ -5506,14 +5597,27 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `REF+ML` accepts the parent (7 accepted votes); T437 and T438 lift it. (2) Two of the three class vetoes are oxidoreductases (1.16.1.-,
     1.14.19.18) on proteins whose only class is `tcdb_transport_system` from a TCDB class 5 row (redox carriers): its `ec_prefixes`
     (`7.`) leave no room for them, so the veto is right by the class map and probably wrong about the protein (curation of the class map,
-    card T348). (3) HIT-EC proposes for most proteins (338 single-family votes, 631 proposals of 1 or 2 fields): the votes are the
+    card T348). **Settled by T507 item 4: the prefix stays `7.`.** T539 (class map 1.6.0) took TCDB classes 4 and 5, 1.C, 1.I and 3.D out of `tcdb_transport_system`: only the
+    solute subclasses 1.A, 1.B, 2.A and 3.A cast the vote that names it, so a class 5 row names no class and nothing contradicts its oxidoreductase EC (a re-read of the
+    Af293 tree with the current code has no class veto). ENZYME's class 7 (release 02-Sep-2026: 98 active translocases in 7.1 hydrons 15, 7.2 inorganic cations 32, 7.3 anions 7,
+    7.4 amino acids and peptides 14, 7.5 carbohydrates 14, 7.6 other compounds 16, and 77 transferred entries that now point into it, 3.6.3.8 to 7.2.2.10, 3.6.3.14 to 7.1.2.2)
+    is what a protein of those subclasses carries: of the 438 Swiss-Prot Fungi entries TCDB lists in a voting family, 27 have a 7.x EC, all ATP-driven (7.1, 7.2, 7.4, 7.6), and 6 have
+    another (the intein-borne `3.1.-.-` of the V-ATPase VMA1, the chaperones BCS1 and LHS1's `3.6.1.-`, and the multicopper oxidases FET3, FET5 and fio1, 1.16.3.1). Those six are the
+    lever's case, not `ec_prefixes`: widening the prefix to `1.` would let an oxidoreductase EC through on every porter, so the data to change is T539's list of entries that hold an
+    enzyme (`resources/tcdb/transport_calls.yaml`), which the benchmark script writes. `tests/test_ec_transport_class.py` pins the prefix, the vote's subclasses and three genes
+    (an ATPase with a pre-2018 EC kept as 7.x, an oxidoreductase EC on a 2.A porter vetoed, a class 5 carrier not vetoed). The class map is unchanged: `reconciliation_version` does not move. (3) HIT-EC proposes for most proteins (338 single-family votes, 631 proposals of 1 or 2 fields): the votes are the
     record, the consensus needs a second family. (4) `bgc_annotate.json` grows from 12.56 to 13.34 MB (the votes with their sources).
     **Not measured**: precision and recall by identity bin and EC depth (T441's leave-own-species-out on Swiss-Prot Fungi's experimental
-    ECs, T445's rule, T460's minimum n) and the HIT-EC sweep 0.4, 0.5, 0.7, 0.9: neither T441 nor T460 is built. `ec_calibration.py` is
-    the path and the report structure: `calibrate(decisions, truth, min_n=...)` gives, for the consensus and for each family, the
-    precision and recall by identity bin (`<0.30`, `0.30-0.50`, `0.50-0.70`, `>=0.70`) and EC depth (3, 4), or `not_assessed` with `n`
-    below `min_n` (an argument with no default: T460 sets it), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5,
-    0.7, 0.9), truth, min_n=...)` decides every gene again for each value of any one setting.
+    ECs, T445's rule) and the HIT-EC sweep 0.4, 0.5, 0.7, 0.9: T441 part (b) is not built. `ec_calibration.py` is
+    the path and the report structure: `calibrate(decisions, truth)` gives, for the consensus and for each family, the
+    precision and recall by identity bin (`<0.30`, `0.30-0.50`, `0.50-0.70`, `>=0.70`) and EC depth (3, 4), or, below the minimum n,
+    a `not_assessed` cell that prints "not assessed at this depth" and holds no rate (**T723, the minimum-n rule, board decision 83: 30
+    items for every stage, provisional, in one module, `funsuite_bgc_np/minimum_n.py`, `TOOL_DEFAULTS["calibration_min_n"]`; the stage
+    `ec_consensus`; `min_n` is that number unless a caller passes another**; the same rule gives `virulence_calibration.MIN_QUERIES` (stage
+    `virulence_floor`, 30: the shipped records keep `min_queries: 30`); `curated_holdout.Interval.text()` (T607's recorded text, which prints
+    a rate for any n) and the TCDB, GPI-proxy and resistance harnesses do not read it yet: they wait for T441 part (b), which re-runs them on
+    the held-out genomes), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5, 0.7, 0.9), truth)` decides every gene again for
+    each value of any one setting.
 
 14. **The BGC's MIBiG analogue (T480, decision 58 U4, comparison rows C15 and C17; `mibig_entry_similarity.choose_analogue`,
     `funsuite-heuristic:mibig-analogue`).** `BgcAnnotationSummary.mibig_analogue` (`MibigAnalogue`, data dictionary §8.E1) is the best
@@ -5920,8 +6024,16 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    (a transfer followed to its single target), and an EC the release deleted, transfers to several ECs (or to a deleted or unknown one) or
    does not hold is a rejected vote that says so, never a proposal (policies 1.15.0; between T489 and T474, policies 1.6.1 to 1.14.0,
    `GeneAnnotation.ec` was each `ec_number` row's `ec_normalised`). `ec_predictor_hitec` declares its `ec_prediction` rows' `feature_id` since
-   T474, so HIT-EC's ECs are checked the same way (its partial ECs are `partial`). The EC still never raises a level (§5 rule 3), and P1's
-   class-consistency check still reads a reference's ECs as the reference wrote them.
+   T474, so HIT-EC's ECs are checked the same way (its partial ECs are `partial`). The EC still never raises a level (§5 rule 3). **P1's
+   class-consistency check reads a reference's ECs as the release normalised them (T495 part 2, policies 1.42.0; `reconcile._stated_ecs`, built
+   on the same `ec_consensus.row_checks` as P17, so the two readings cannot disagree):** a transferred EC counts by its single target (a reference
+   written as `3.1.1.1` that the release follows to `2.1.1.4` is consistent with a methyltransferase class, and the reverse is a P1 conflict whose
+   note names both numbers), an EC the release dropped (deleted, an ambiguous transfer, unknown) states none and contradicts nothing, and a row
+   written before the check (no `ec_status`) is read as written. It is a reading of the rows reconciliation always reads: no tool runs and no
+   cached row is read again. A/B: no (reference, class) decision changes on the Af293 tree (6,816 `ref_hit` rows with an EC against the 44
+   classes of the class map, stamped with the pinned release) or on 40 of the Starship trees of the curated batch, because no reference EC
+   in them is transferred or deleted; the unit tests plant the three cases. The reaction class that P1 prints (`_reaction_class`) still
+   reads `ec_transferable` as written (card T736).
 5. **Measured on Af293** (`GCF_000002655.1`, 1,065 proteins, the tree of 23 October re-run from its cache with no tool searching:
    0 proteins searched, InterProScan not run; ENZYME of 2 September 2026): the 445 `ec_number` rows (274 distinct ECs) are all
    `active`, so `GeneAnnotation.ec` is unchanged on all 1,066 genes (332 with an EC); dbCAN-sub's 7 distinct ECs are active; CUPP's 18
@@ -5929,6 +6041,24 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    the reference hits of the tree (checked offline, `reference_homology` could not be re-read on this host because its
    installed databases are of the earlier builder): 6,816 rows name an EC, 436 distinct ECs, 352 active, 83 partial
    (`1.1.1.-`, `1.-.-.-`) and 1 preliminary (`1.14.19.n5`), none transferred or deleted.
+6. **CUPP's `0` serial (T495 part 3, decided: not read as a partial EC).** Neither CUPP's readme (its `EC_Best` / `EC_Full` columns, "Unk" for a
+   group with no EC) nor its library files (the `.meta` file is binary) say what a trailing `0` means. What the output shows: on the Af293
+   tree (CUPP 2023.1, `raw/cupp/<chunk>/query.faa.tsv`) the four distinct `x.y.z.0` values are `GT15:2.4.1.0`, `AA1:1.10.3.0`,
+   `GH18:3.2.1.0` and `GH32:2.4.1.0`, and CAZy's page of each of the four families (www.cazy.org, read 2026-11-07) lists a known activity with
+   exactly that EC written with a hyphen (`2.4.1.-`, `1.10.3.-`, `3.2.1.-`, `2.4.1.-`); ENZYME numbers serials from 1, so `x.y.z.0` can
+   never be an entry. The `0` is therefore most probably CUPP's spelling of CAZy's unspecified serial, but that is read from four outputs, not from
+   anything CUPP states. **FunSuite does not translate it**: a `0` serial stays `unknown` (reason in `ec_reason`), is dropped from
+   `ec_normalised` and proposes nothing, as the release's rules say, because mapping a tool's undocumented encoding would be FunSuite's own
+   assumption about CUPP and would add FAM votes (`EC:2.4.1.-`) for four Af293 families. Reading `x.y.z.0` as `x.y.z.-` for CUPP rows alone (a
+   `funsuite-heuristic` rule in the runner's EC check, `Annotator.ec_fields` of `cupp_group`; reading only, no CUPP run) is a small change the
+   PI or the user may ask for; it needs the decision, not code.
+7. **A preliminary EC's name (T495 part 4, checked: no change needed).** A preliminary EC (`3.5.1.n3`, ENZYME's `n` serial, "created and used
+   only in ENZYME and UniProtKB/Swiss-Prot") is a complete EC (depth 4) with its own `DE` line, and `Nomenclature.accepted_name` returns that
+   line for an active or a preliminary entry; the name of its sub-subclass (`In linear amides`, `enzclass.txt`) is `class_name`'s answer, used
+   only for a partial EC's vote and never as a product name. So P18's rung N1 names a gene with an accepted preliminary EC by the entry's own
+   name, as UniProt writes it (`4-deoxy-4-formamido-L-arabinose-phosphoundecaprenol deformylase`), labelled `funsuite:N1_enzyme_name` ("ENZYME
+   accepted name of the consensus EC"), and nothing in a name, an inference or a summary calls it IUBMB's (`tests/test_product_name_rungs.py`
+   pins both). Refusing N1 for an `n` serial would be a stricter reading the PI may ask for.
 
 ## 26. The EC-predictor annotator (`ec_predictor_hitec`, T471)
 
@@ -6406,11 +6536,17 @@ uninformative input that no rung names stays `hypothetical protein`.
    `product_name` on every class (43: 34 names and 9 `null` with their reason: the starship captain, the transposable-element class, the transcription factor,
    the secondary transporter, the two CAZy classes and the three TCDB-only classes, T485's class 9 one included at merge), in the style of the Guidelines and of NCBI's PGAP names ("SDR family
    oxidoreductase", "zinc-binding alcohol dehydrogenase family protein"). (d) `name_rules.yaml`: the cleaning rules (below). (e)
-   `mibig_compound_stems.yaml`: 404 trivial compound names of MIBiG 5.0rc1's fungal entries (T491; `build_compound_stems.py` reads the `mibig.refs.tsv` that
-   `funsuite setup --tools refhits` builds; CC BY 4.0, `NOTICE`). **The compound test is as good as MIBiG's list**: tryprostatin, fumitremorgin,
-   chanoclavine, versiconal and fumagillol are not in it, which is why N1 also refuses the ECs of pathway-specific KEGG orthologs and N5 refuses the
-   flagged ones. `tests/test_product_name_rungs.py` holds every name any table writes to the QC of the cleaning rules and checks each is a fixed point of the
-   cleaning. The four tables are part of `reconciliation_version` and the reconciliation tool run's databases.
+   `mibig_compound_stems.yaml` (version 1.1.0, T512): **828 trivial compound names** (a first word such as `gliotoxin`) of the fungal entries of MIBiG 5.0rc1 and of FunBGCs,
+   written by `build_compound_stems.py` from the curated BGC tables `funsuite setup --tools curated_bgc` installs and read through `funsuite_bgc_np.curated_bgc`:
+   `compounds.tsv` (T597: MIBiG's active and retired fungal entries and FunBGCs, each name and synonym), `mibig_entries.jsonl` (the fungal entries of every status,
+   **pending ones included**: a pending entry donates no label, but its compound is still a compound's name; each compound and synonym, and the names of the products of
+   `biosynthesis.paths`, the pathway products MIBiG's curators named), the file's sha256 of both tables in its `source`; MIBiG CC BY 4.0 and FunBGCs' data repository MIT
+   (`NOTICE`). Version 1.0.0 read the 828 compound names of the active entries in `mibig.refs.tsv` (404 stems, T491); all 404 are kept. `antibiotic` is excluded with the
+   other ordinary words (MIBiG's "Antibiotic C" is a designation). **The compound test is as good as the tables' names**: fumitremorgin (FunBGCs) and chanoclavine (a
+   pending MIBiG entry) are in since T512, but tryprostatin, versiconal and fumagillol are not, because no curated table names them (card T735 asks for a pinned second
+   source), which is why N1 also refuses the ECs of pathway-specific KEGG orthologs and N5 refuses the flagged ones. `tests/test_product_name_rungs.py` holds every name any
+   table writes to the QC of the cleaning rules, checks each is a fixed point of the cleaning and carries no stem. The five tables are part of `reconciliation_version` and the
+   reconciliation tool run's databases.
 8. **The cleaning rules follow the Guidelines** (EMBL-EBI, NCBI, PIR, SIB; INSDC recommends them since 2018; github.com/ncbi/International-Protein-Nomenclature-Guidelines,
    `internatprot_nomenguide.md`, last updated 07-AUG-2025, sha256 `581d9417...f1e80`, read 2026-10-29): section 2.A American spelling, no diacritics; 2.B
    symbols (a name carries no gene symbol: the card's rule, stricter than the Guidelines, which let a eukaryotic name carry one); 2.C punctuation (no
@@ -6449,7 +6585,7 @@ uninformative input that no rung names stays `hypothetical protein`.
     `n1_specific_ecs`, and an N3 name at R0 keeps one ("tryprostatin B 6-hydroxylase" for ftmC, correct for Af293's own record).
     `resources/naming/evaluate_product_names.py <results/sample>` prints these figures from a tree.
 11. **Not done.** T441 (leave-own-species-out calibration) is not built; T437 (the taxon relation of a reference hit) is (§17 item 15): a hit takes the
-    floor of its relation (R0 and R1 0.80, R2 and R3 0.70, R4 and R5 no name) and `not_assessed` the 0.80 row; card T512 re-measures with it. N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
+    floor of its relation (R0 and R1 0.80, R2 and R3 0.70, R4 and R5 no name) and `not_assessed` the 0.80 row; card T512 part 1 moved to T441 (the hold-out mode); T512 part 2 widened the compound list (item 14). N1 has no ER-aware "partially reducing" rule; the PKS, NRPS and terpene rules name
     the class's architecture and no substrate; the integrity of a gene is not read (a `degraded` hydrolase is named like a competent one; the Guidelines'
     "inactive" is not used because the loss of activity is a prediction).
 12. **T475's own measurement** (before P18 named anything): `GCF_000002655.1`, 1,066 genes of 53 BGCs, the tree of 29 October re-run on its caches, no tool searching but
@@ -6474,6 +6610,18 @@ uninformative input that no rung names stays `hypothetical protein`.
    product (a dataset written before T475) shows the input's label as the views always did and nothing beside it. The searches (the gene table's, the BGC
    Explorer's) find a gene by the input's label, the final product and the predicted name. The track's popover and arrow names carry the product and its
    source.
+
+14. **The compound list widened (T512 part 2; list version 1.1.0, 404 to 828 stems, none lost).** Measured without a pipeline run, on the names each rung can draw and on kept
+    trees. The names a rung could emit that the pathway test now refuses: ENZYME's 6,939 accepted names (rung N1) 34 by the first list, 74 by this one (`chanoclavine-I
+    dehydrogenase`, `fumitremorgin C synthase`, `atrochrysone 6-O-methyltransferase`, `geraniol 8-hydroxylase`); the 28,453 KOfam KO definitions (N5) 125 and 197; the 38,451
+    Swiss-Prot Fungi reference names (N3 away from R0) 276 and 467 (`Echinulin prenyltransferase 1`, `Satratoxin biosynthesis SC1 cluster protein 4`, `Pestheic acid cluster
+    transcriptional regulator 2`). No new stem is a word of more than 42 names of any of the three corpora (`atrochrysone`, all of them atrochrysone enzymes), so none is ordinary
+    vocabulary of the kind `choline` (11 ENZYME names) is. On kept trees the list moves no gene: the Af293 tree of 2026-10-23 (1,066 genes) re-read with the current code under both lists differs in
+    no predicted name (that tree predates the rows N3 and N5 need, `experimental_activity` and KofamScan, so it exercised N1 11, N2 63, N4 350 and N6 280 genes only), and none of the
+    1,205 predicted names of the 138 Starship trees of the Mac batch (N0 369, N1 28, N2 1, N4 273, N5 46, N6 488) carries a stem of the new list, which is the exact test for a name
+    chosen by the ladder (an earlier rung that refused a name has already given way to the one chosen). **`reconciliation_version`**: the first part (the policies as applied,
+    which hold the naming tables' sha256) moves; the class map and the vocabulary do not. Not measured: Af293 under a complete set of rows, which is T441's evaluation, and the
+    acceptance that no name carries an intermediate, which needs the intermediates (T735).
 
 ## 30. The transporter annotator (`contp`, T540)
 
@@ -6553,8 +6701,9 @@ can only *unlock* a role that a class of the class map or a characterized refere
    `bgc_annotate.contp.enabled`, the `ContpAdapter` registered as `contp`, `timeouts.contp`, the `onstart` gate through
    `required_tools_for_step`) and the web runner (`contp` JSON boolean, `metadata.parameters.bgc_annotate.contp` with `requested`, the version,
    commit, the checkpoints' sha256 and the options; `launcher_tool_availability()["contp"]`). A web job sent with `contp: false` records `requested: false`
-   and runs without the annotator, which its report lists `not_requested`. **The launcher has no box for it yet** (a follow-up card, T541: the
-   server default is on and a job unticks nothing).
+   and runs without the annotator, which its report lists `not_requested`. **The launcher's box** (T541, `HomePage.tsx`, the HIT-EC box's pattern) is *Vote for
+   transporters with ConTP*, ticked by default: it says the licence in the words of `NOTICE`, shows whether this server's pre-flight (`launcher_tool_availability()["contp"]`) would pass,
+   blocks the launch of a ticked box that would fail it (naming `funsuite setup --tools contp` and the box to untick) and sends `contp: false` only when unticked.
 8. **P7 and the Af293 measurement** (§6.2 P7). The role `transport` needs a transmembrane segment that a TM source assessed **and one of three
    votes**: a TCDB call, a ConTP call (a `called` row whose nearest prototype is of a solute-transport subclass not on T539's list) or a Pfam transporter family (data in `annotation_policies.yaml`,
    `curation_status: proposed`); with no TM source that assessed the protein a TC subfamily, or a ConTP call and a TCDB call together, keep the
@@ -6576,7 +6725,7 @@ can only *unlock* a role that a class of the class map or a characterized refere
    identification: its substrate labels are the head's on its training distribution (taxon-agnostic, no fungal benchmark), the distance is not
    a probability, and the cut-off is a heuristic whose false calls on soluble TCDB-adjacent proteins (an eIF4A helicase at 0.25) are
    harmless only because the vote cannot create a role and a segment is still required where a TM source assessed the protein. Not done: the
-   launcher box (T541), CUDA, calibrating the cut-off and the Pfam list on the gold set (T282 / T538) and the PI's review of the Pfam list.
+   CUDA, calibrating the cut-off and the Pfam list on the gold set (T282 / T538) and the PI's review of the Pfam list.
 
 ## 31. The curated-match decision (`curated_match`, T600, board decisions 56 and 68)
 
@@ -6601,13 +6750,32 @@ never a novelty claim.
      (T599, `curated_collinearity_min_pairs`) the match keeps the gene order, |Kendall tau| of at least 0.80 (the case of FBGC00592, which T479's rule calls eligible and whose
      tau is 0.17 over five blocks); the reference has at least `mibig_label_min_ref_genes` (3, T479's number, read and never retyped) genes and the match pairs a backbone gene.
      A missing transporter or regulator does not cost the label.
+   - **S1 by the own-strain rule (T737, `rule_version` 3; the user's rule of 2026-11-07, board decision 83)**: an entry of the genome's **own strain** (`s1_own_strain_relations`, T437's R0 and R1) whose
+     matched genes are **near-identical** (a mean identity over the matched pairs of THAT entry of at least `s1_own_strain_min_mean_identity`, 0.95: the paralog guard) is S1 **whatever the coverage, the
+     missing genes and the gene order**: the entry's genes are the genome's genes, so a match at that identity is the same locus however the cluster was cut (a BGC split in two by T443c, a cluster a detector
+     cut short, a gene model the entry lacks). It waives `taxon_relation` and `mean_identity` (replaced by the own-strain relations and floor), `reference_coverage`, `backbone_missing`, `tailoring_missing`,
+     `collinearity` and `reference_gene_list_incomplete`; it **keeps** the two checks every label from S1 to S3 needs, a reference of at least three genes (a one- or two-gene entry is no cluster) and a matched
+     backbone (decision 56: a hit propagates only when the backbone is hit; the RiPP exemption stands; `s1_own_strain_requires_backbone_hit` is the user's switch), and **a supercluster reference stays capped at S3**
+     (its entry joins several compounds, so "this cluster" is not its compound set); a retired or pending entry still never decides (D-C3). An entry of **another strain** (R2 and beyond) is judged by the
+     thresholds only, and a same-strain entry under the identity floor falls to them too. The record says which rule labelled it: `CuratedMatchSourceRecord.label_basis` (`thresholds` | `own_strain_near_identical`)
+     with `label_waived` (the S1 checks the thresholds would have failed and the rule waived), `CuratedMatchRecord.label_basis` (`thresholds` when any source that gave the label did so by them) and, in the
+     annotator's summary, `records_by_label_basis` and `own_strain_records_by_bgc`; `label_failed` has no `S1` key for such a source. S1 then gives everything S1 gives (items 4 and 6 and the steps after: the curated
+     facts T601, the structure of record T602, the syntenic names T605, `known_cluster` `curated_match`). Not applied to an entry curated on the genome's own record id (that is KnownClusterBlast's `R0`, T731
+     item 3, for a hit; a curated-table entry's relation is the taxa's). On the kept Af293 tree (53 unsplit BGCs) it changes no label: the own-strain entries that are not S1 by the thresholds are paralog-level
+     hits (mean identity 0.3 to 0.6, left out by the guard), two supercluster references (the cap) and a two-gene entry (the floor); it moves 11 of 17 half-BGC records when each BGC with an own-strain S1 record is cut in
+     two (T737's Outcome).
    - **S2 `orthologous_cluster`**: up to the same genus (R0 to R3), coverage at least 0.80, a backbone identity (the lowest of the matched backbone genes) of at least 0.80,
      no missing backbone gene, at most one missing tailoring gene. What it may claim is `s2_claim`: `curated_analogue` (the reference compound replaces predictions, not
      claimed identical, missing and extra genes listed: board decision 68 D-C2) or `analog_of` (the reversion D-C2 names if T607 measures an S2 precision under 0.80);
      one constant.
    - **S3 `related_partial`**: the backbone is matched and its identity reaches 0.50 or the coverage reaches 0.50 (decision 56: "0.50 or more on either measure"); name, class
      and `analog_of` only. A missing backbone gene (with another backbone gene matched) caps the label here.
-   - **S4 `weak`**: listed, nothing propagated: every other match, a reference of fewer than three genes, a match that pairs no backbone gene.
+   - **S4 `weak`**: listed, nothing propagated: every other match, a reference of fewer than three genes, a match that pairs no backbone gene. **Except a RiPP reference (T510,
+     rule version 2)**: a MIBiG entry whose class is `ribosomal` (the `entry_class` of its `mibig_entry_similarity` row, any class of a hybrid) and whose backbone no pair reached
+     is not judged on it, as T479 waives its core-gene check for such an entry (the precursor of a fungal RiPP is a short peptide a search rarely pairs): `backbone.ripp_exempt`
+     is true, `backbone.hit` stays false, no backbone gene counts as missing and the other checks stand. Without a backbone identity S2 is out of reach, so the label is S3 (or S1
+     for a same-species match that pairs every gene), never S4 for the backbone alone. The rule is the same one, so the same six entries; a row with no `entry_class` (an older
+     report, a FunBGCs entry) gets no exemption.
 2. **Gene roles of the reference** (`funsuite-heuristic:reference-gene-role`, `curation_status: proposed`, the PI reviews it): a missing reference gene costs what its role says.
    The role is MIBiG's own function category where the entry has one (`Scaffold biosynthesis` backbone; `Tailoring`, `Precursor biosynthesis`, `Activation / processing`
    tailoring; `Regulation`; `Transport`; 66 of the 452 active fungal entries), else the genes MIBiG names in the biosynthesis section (a gene of a module, a synthase of a

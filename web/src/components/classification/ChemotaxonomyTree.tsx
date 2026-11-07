@@ -2,6 +2,8 @@ import React from 'react';
 import { Tag, Compass, GitMerge } from 'lucide-react';
 import { ChemicalClassification } from '../../types/bgc';
 import { ClassyFireMatchNote } from '../common/ClassyFireMatchNote';
+import { StructureScopeChip } from '../common/StructureScopeChip';
+import { structureScope } from '../../utils/structureCompleteness';
 
 interface ChemotaxonomyTreeProps {
   classification?: ChemicalClassification | null;
@@ -63,10 +65,12 @@ export const ChemotaxonomyTree: React.FC<ChemotaxonomyTreeProps> = ({ classifica
           <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400">
             <Compass className="w-5 h-5" />
           </div>
-          <div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
               Hierarchical Natural Product Chemotaxonomy
             </h3>
+            {/* T454: the classes are of the predicted core scaffold, not of the final metabolite */}
+            <StructureScopeChip view={structureScope(classification, 'classes')} />
           </div>
         </div>
 

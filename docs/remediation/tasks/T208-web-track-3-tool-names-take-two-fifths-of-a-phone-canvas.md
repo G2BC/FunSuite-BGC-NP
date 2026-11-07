@@ -1,6 +1,6 @@
 # T208 · Web: Track 3's tool names keep 94 of the 244 units of a 320 px canvas and leave the cluster 138 px (found in T197)
 
-**Status:** todo
+**Status:** done (t209-t208-t541-web-track-touch-names-contp-box, this commit; measured in headless Chrome 157, base against branch, on a scratch BGC of 37 genes at 1280, 1024, 768, 600, 500, 460, 440, 420, 390, 360 and 320 px, light and dark; guideline and oracle tests with mutants pass; a real phone was not used)
 
 **Feature:** Genomic track
 
@@ -40,3 +40,14 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 820
 Done when: the genes of a BGC use the width of a phone's canvas, no text overlaps, the desktop render is unchanged, the frontend tests and build pass, and the render check was done.
 
 Commit: `feat(web): Track 3 puts a tool's name above its row on a narrow canvas`
+
+
+## Outcome
+
+Below the canvas width where the names' gutter passes a quarter of the canvas (376 units for a 94-unit gutter: a window of about 460 px and under) each tool name of Track 3 stands on its
+own line above its row's marks. `utils/trackLayout.ts`: `toolNamesStacked`, `toolGutter` (replaces `toolDataStart` in the canvas: no gutter when stacked, so the default view keeps its own buffer),
+`toolRowLayout` (a stacked row is `TOOL_NAME_LINE` = 18 units higher, the bar below the name, the name keeps its baseline) and `anchorLabelsMinX` (the "anchor gene only" words are kept off a name only
+where it is beside them); `GenomicTrackCanvas.tsx` reads all four and passes the layout's row pitch to `trackRows`. Every text keeps its 13.33 px size. Reproduced on the base first, then measured:
+the 37 genes of the cluster span 195.5 -> 256.6 px of the 308-unit canvas at 390 px and 132.9 -> 199.2 px of 238 at 320 px; at 1280, 1024, 768, 600, 500 and 460 px the figure is the base's (the same
+hash of every element's box) and the SVG export from a 1280, 390 or 320 px window is byte for byte the base's file (the export draws the 980-unit reference canvas, which never stacks). No tool name over a
+bar or another text, no text outside the figure, no sideways page scroll. Not T208's and unchanged: at 320 px Track 2's edge counters (`◀ 1`, `2 ▶`) meet the first line of its message, on the base too.

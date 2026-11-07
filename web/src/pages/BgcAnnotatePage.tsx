@@ -8,12 +8,13 @@ import { AnnotationNotComputed } from '../components/annotation/BgcAnnotationPan
 import { GeneCountLine, StepZeroGenesSection } from '../components/annotation/AllGenesSection';
 import { BgcAnnotateTable } from '../components/annotation/BgcAnnotateTable';
 import { AnnotatorStatesPanel } from '../components/annotation/AnnotatorStates';
+import { DonorIndependenceLine } from '../components/annotation/DonorIndependence';
 import { ResistanceRunLine } from '../components/annotation/ResistanceCandidates';
 import { VirulenceRunLine } from '../components/annotation/VirulenceAxis';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { AnnotationExportsCard } from '../components/common/AnnotationExports';
-import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, outsideBgcGenes, overviewWords, resistanceRun, virulenceRun } from '../utils/annotationRecord';
-import { bgcRoute } from '../utils/bgcRoute';
+import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, donorIndependence, outsideBgcGenes, overviewWords, resistanceRun, virulenceRun } from '../utils/annotationRecord';
+import { bgcOpener } from '../utils/openBgc';
 import { readsStepZeroOutput } from '../utils/genePrediction';
 import { useAnnotationExports } from '../utils/useAnnotationExports';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
@@ -37,19 +38,18 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   // the declared host context and the genes with a claim on the virulence axis (T687): the run's own record, read by the one reader
   const virulence = useMemo(() => virulenceRun(report.metadata), [report.metadata]);
+  // the run's E1 genes and how many stay E1 without the same-strain and same-species donors (T535): the run's own record, read by the one reader
+  const donors = useMemo(() => donorIndependence(report.metadata), [report.metadata]);
   // the number of self-resistance candidates of the run, or that the test is not assessable for the input (T695): the run's own record, read by the one reader
   const resistance = useMemo(() => resistanceRun(report.metadata), [report.metadata]);
   const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, bgcs.length > 0);
   // With Gene Prediction the genes no BGC lists are annotated too (T614): the dataset's record of them, read by the one reader
   const outside = useMemo(() => outsideBgcGenes(report, readsStepZeroOutput(report)), [report]);
 
-  const openBgc = (bgcId: string) => {
-    setSelectedBgcId(bgcId);
-    navigate(bgcRoute(bgcId, 'annotate'));
-    // A row is far down this page and a route change keeps the scroll position, so the BGC page would open that far down its own
-    // content (measured: 1,345 to 1,959 px for the ninth row): it opens at its top, with the track and its tabs in view.
-    window.scrollTo({ top: 0 });
-  };
+  // A row opens the cluster on its BGC Annotate tab. The window lands where `utils/openBgc.ts` says (the top, from this page): a route
+  // change keeps the scroll position, so the BGC page would otherwise open as far down as the row (measured: 1,345 to 1,959 px, T351).
+  const openBgcOn = bgcOpener(navigate, setSelectedBgcId);
+  const openBgc = (bgcId: string) => openBgcOn(bgcId, 'annotate');
 
   // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
   if (bgcs.length === 0 && report.sample_id) {
@@ -87,6 +87,7 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
             {overviewWords(overview.counts)}
           </p>
           <GeneCountLine />
+          <DonorIndependenceLine view={donors} testId="bgc-annotate-donors" />
           <VirulenceRunLine run={virulence} />
           <ResistanceRunLine run={resistance} />
         </div>

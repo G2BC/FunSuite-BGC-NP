@@ -592,6 +592,11 @@ export interface BgcSummaryView {
   roles: (CountView<AnnotationRole> & { meaning: string })[];
   /** Every level, E1 to E5, with its count (0 for none). */
   levels: CountView<EvidenceLevel>[];
+  /**
+   * The same counts for the level each gene would have without its hits to references of the same strain or species (T437's `level_counts_independent`, T535); null when any gene of the cluster is
+   * not assessed or the report predates the field: never a copy of `levels`.
+   */
+  levelsWithoutDonors: CountView<EvidenceLevel>[] | null;
   /** The tailoring genes by protein class (`tailoring_profile`), the most genes first. */
   tailoring: { classId: string; word: string; count: number }[];
   tfFamilies: AnnotatorListView;
@@ -1481,6 +1486,12 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
     count: count(roleCounts[role]) ?? 0,
   }));
   const levels = EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(levelCounts[level]) ?? 0 }));
+  // T535: the levels without the same-strain and same-species donors, only when the summary records every one of them (a partial record is not a count)
+  const independentCounts = isObject(raw.level_counts_independent) ? raw.level_counts_independent : null;
+  const levelsWithoutDonors =
+    independentCounts !== null && EVIDENCE_LEVELS.every((level) => count(independentCounts[level]) !== null)
+      ? EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(independentCounts[level]) ?? 0 }))
+      : null;
   const profile = isObject(raw.tailoring_profile) ? raw.tailoring_profile : {};
   const tailoring = Object.entries(profile)
     .map(([classId, n]) => ({ classId, word: classWord(classId), count: count(n) ?? 0 }))
@@ -1509,6 +1520,7 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       genes: tags.length,
       roles,
       levels,
+      levelsWithoutDonors,
       tailoring,
       tfFamilies: familyList(raw.tf_families, 'transcription_factors', run),
       tcFamilies: familyList(raw.tc_families, 'tcdb', run),
@@ -1801,6 +1813,48 @@ const levelIndependentView = (level: string, value: unknown): LevelIndependentVi
   const lowered = isLevel(level) && EVIDENCE_LEVELS.indexOf(independent) > EVIDENCE_LEVELS.indexOf(level);
   return { level: independent, lowered, words: independent === level ? LEVEL_INDEPENDENT_SAME : `${LEVEL_INDEPENDENT_LOWERED} ${independent}` };
 };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The run's two numbers for the genes that rest on references of the genome's own strain or species (T437, decision 56; the pages, T535)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** What the second number is, as the pages word it: the genes' levels when the hits to references of the same strain or species are left out (the taxon relations R0, R1, R2 of T437). */
+export const DONOR_INDEPENDENCE_WORDS = 'without same-strain or same-species donors';
+/** The tooltip (and the screen readers' description) of the line: not a sentence of the page (decision 73). */
+export const DONOR_INDEPENDENCE_TITLE =
+  "A reference hit to a protein of the genome's own strain or species counts (decision 56) and is flagged non-independent (taxon relations R0 to R2). The second number is the genes that keep the level when those hits are left out; it counts every annotated gene of the run, genes outside the clusters included.";
+
+/**
+ * `metadata.reconciliation.donor_independence` of the dataset (the server copies the report's own), as the pages show it: the E1 genes and how many of them stay E1 without the same-strain and
+ * same-species donors. `not_recorded`: the report predates T437 (or the dataset carries no reconciliation record). `not_assessed`: the run recorded the block and could assess no gene (the genome
+ * records no taxon, reference_homology did not run, the references' taxa do not resolve), with the reason it records. `assessed`: `e1` is every E1 gene of the run, `withoutDonors` those still E1 without
+ * the donors, `notAssessed` the E1 genes whose relations could not all be assessed (they are in neither count of the comparison); `lowered` the genes of any level that fall without the donors.
+ */
+export type DonorIndependenceView =
+  | { state: 'not_recorded' }
+  | { state: 'not_assessed'; reason: string | null; e1: number }
+  | { state: 'assessed'; e1: number; withoutDonors: number; notAssessed: number; lowered: number; words: string };
+
+export function donorIndependence(metadata?: unknown): DonorIndependenceView {
+  const reconciliation = isObject(metadata) ? metadata.reconciliation : undefined;
+  const record = isObject(reconciliation) ? reconciliation.donor_independence : undefined;
+  if (!isObject(record) || !isObject(record.e1)) return { state: 'not_recorded' };
+  const e1 = count(record.e1.all_genes);
+  const withoutDonors = count(record.e1.without_same_strain_or_species_donors);
+  if (e1 === null) return { state: 'not_recorded' };
+  if (record.assessed !== true || withoutDonors === null) return { state: 'not_assessed', reason: text(record.reason), e1 };
+  const notAssessed = count(record.e1.not_assessed_genes) ?? 0;
+  const parts = [`E1: ${e1}`, `${withoutDonors} ${DONOR_INDEPENDENCE_WORDS}`];
+  if (notAssessed > 0) parts.push(`${notAssessed} not assessed`);
+  return { state: 'assessed', e1, withoutDonors, notAssessed, lowered: count(record.genes_with_lower_level_without_donors) ?? 0, words: parts.join(' · ') };
+}
+
+/** The line of the run's two numbers, or null where there is nothing to say (never an empty line): the words of an assessed run, "not assessed" with its reason as the tooltip, "not recorded". */
+export function donorIndependenceLine(view: DonorIndependenceView): { words: string; title: string } | null {
+  if (view.state === 'assessed') return { words: view.words, title: DONOR_INDEPENDENCE_TITLE };
+  if (view.state === 'not_assessed') return { words: `E1: ${view.e1} · ${DONOR_INDEPENDENCE_WORDS}: not assessed`, title: `${view.reason ?? 'The record gives no reason.'} ${DONOR_INDEPENDENCE_TITLE}` };
+  return { words: `E1 ${DONOR_INDEPENDENCE_WORDS}: not recorded`, title: DONOR_INDEPENDENCE_TITLE };
+}
 
 export interface GeneSummaryView {
   locusTag: string;

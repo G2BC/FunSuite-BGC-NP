@@ -1,0 +1,282 @@
+import { describe, it, after } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import * as open from '../utils/openBgc.ts';
+import { BGC_TAB_IDS, bgcRoute } from '../utils/bgcRoute.ts';
+
+// T456: `utils/openBgc.ts` is the one place a link to a BGC's page navigates and scrolls. Before it, BGC Annotate's table scrolled the
+// window to the top (T351) and the Explorer, the Dashboard, the step pages and the GCF network did not, so the same click opened a BGC
+// page at a different place depending on the page it came from. This file checks it four ways:
+//   1. `bgcLanding`, the rule, against a hand-written table and a property over every route the app has;
+//   2. `openBgc`, `bgcOpener` and `bgcLinkProps` with fake pages: what is called, in which order, and with which route;
+//   3. the callers: every page that links to a BGC hands its tables the helper (the source scan is in frontendGuidelines.test.mjs);
+//   4. mutants: every rule of a copy of the module is changed, and the battery must notice.
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const src = path.resolve(here, '..');
+const read = (...parts) => fs.readFileSync(path.join(src, ...parts), 'utf-8');
+
+const BGC = 'BGC_003_NC_007199.1';
+const OTHER = 'BGC_004_NC_007199.1';
+
+/** The routes of every page the app has that is not a BGC page (App.tsx, utils/steps.ts). */
+const NON_BGC_ROUTES = [
+  '#/', '', '#/home', '#/upload', '#/progress', '#/pipeline', '#/help', '#/dashboard', '#/bgc-annotate', '#/chemical-structure',
+  '#/chemical-classification', '#/bioactivity-properties', '#/gene-prediction', '#/discovery', '#/molecules', '#/bgcs', '#/gcf-network',
+];
+
+/** Runs `fn(window)` with a fake browser window whose hash is `hash`: it records every `scrollTo` and lets `location.hash` be assigned. */
+function withWindow(hash, fn) {
+  const saved = globalThis.window;
+  const scrolls = [];
+  globalThis.window = { location: { hash }, scrollTo: (...args) => scrolls.push(args) };
+  try {
+    return fn(globalThis.window, scrolls);
+  } finally {
+    if (saved === undefined) delete globalThis.window;
+    else globalThis.window = saved;
+  }
+}
+
+/** What is wrong with a copy of the module (the real one, or a mutant): a list of sentences, empty when nothing is. */
+function findings(mod) {
+  const found = [];
+  const check = (what, actual, expected) => {
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) found.push(`${what}: ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+  };
+
+  // 1. the rule, from a hand-written table: [route being left, cluster opened, tab named, landing]
+  const TABLE = [
+    // from any page that is not a BGC page: the top, whatever tab is named
+    ['#/bgcs', BGC, undefined, 'top'],
+    ['#/bgcs', BGC, 'annotate', 'top'],
+    ['#/dashboard', BGC, undefined, 'top'],
+    ['#/bgc-annotate', BGC, 'annotate', 'top'],
+    ['#/chemical-structure', BGC, undefined, 'top'],
+    ['#/gcf-network', BGC, undefined, 'top'],
+    // `#/visualizer` is the BGC page with no cluster in its address: another cluster from it is a sibling, as from `#/bgcs/<id>`
+    ['#/visualizer', BGC, undefined, 'stay'],
+    ['#/visualizer', BGC, 'structure', 'stay'],
+    ['#/', BGC, undefined, 'top'],
+    ['', BGC, undefined, 'top'],
+    // from a BGC page to another cluster: where the window is (Prev / Next BGC, the track's keys)
+    [`#/bgcs/${BGC}`, OTHER, undefined, 'stay'],
+    [`#/bgcs/${BGC}?tab=structure`, OTHER, undefined, 'stay'],
+    [`#/bgcs/${BGC}`, OTHER, null, 'stay'],
+    // ... even when the link names a tab: the person is on a BGC page and moves to a sibling
+    [`#/bgcs/${BGC}?tab=annotate`, OTHER, 'structure', 'stay'],
+    // from a BGC page to a tab of the same cluster: the old tab's offset means nothing on the new one
+    [`#/bgcs/${BGC}`, BGC, 'structure', 'top'],
+    [`#/bgcs/${BGC}?tab=bioactivity`, BGC, 'structure', 'top'],
+    [`#/bgcs/${BGC}?tab=annotate`, BGC, 'annotate', 'top'],
+    // from a BGC page to the same cluster with no tab: nothing changes
+    [`#/bgcs/${BGC}`, BGC, undefined, 'stay'],
+    [`#/bgcs/${BGC}?tab=structure`, BGC, undefined, 'stay'],
+    [`#/bgcs/${BGC}`, BGC, null, 'stay'],
+    // an id that holds a dot, an underscore and a `?` is read as a whole, as the route reads it
+    ['#/bgcs/BGC_001_NC_007199.1', 'BGC_001_NC_007199.1', 'annotate', 'top'],
+    ['#/bgcs/BGC_001_NC_007199.1', 'BGC_001_NC_007199.2', undefined, 'stay'],
+    // one id that begins with another is another cluster
+    ['#/bgcs/BGC_0010', 'BGC_001', 'structure', 'stay'],
+    ['#/bgcs/BGC_001', 'BGC_0010', 'structure', 'stay'],
+  ];
+  for (const [from, id, tab, expected] of TABLE) check(`landing from ${JSON.stringify(from)} to ${id} on ${tab}`, mod.bgcLanding(from, id, tab), expected);
+  // a property over every page: no page but a BGC page ever keeps the window, and a BGC page keeps it only for another cluster or a
+  // link that names no tab
+  for (const from of NON_BGC_ROUTES) {
+    for (const tab of [undefined, null, ...BGC_TAB_IDS]) check(`landing from ${JSON.stringify(from)} on ${tab}`, mod.bgcLanding(from, BGC, tab), 'top');
+  }
+  for (const fromTab of [undefined, ...BGC_TAB_IDS]) {
+    const from = bgcRoute(BGC, fromTab);
+    check(`landing from ${from} to another cluster`, mod.bgcLanding(from, OTHER, undefined), 'stay');
+    for (const tab of BGC_TAB_IDS) check(`landing from ${from} to ${tab} of the same cluster`, mod.bgcLanding(from, BGC, tab), 'top');
+    check(`landing from ${from} to the same cluster with no tab`, mod.bgcLanding(from, BGC, undefined), 'stay');
+  }
+
+  // 2. what the helper calls, and in which order. A fake page records every call; the route being left is read before navigate changes it.
+  const run = (fromRoute, id, tab) => {
+    const calls = [];
+    let route = fromRoute;
+    const deps = {
+      navigate: (r) => { calls.push(['navigate', r]); route = r; },
+      selectBgc: (i) => calls.push(['select', i]),
+      currentRoute: () => { calls.push(['read']); return route; },
+      scrollToTop: () => calls.push(['scroll']),
+    };
+    mod.openBgc(deps, id, tab);
+    return calls;
+  };
+  check('a link from the Explorer', run('#/bgcs', BGC), [['read'], ['select', BGC], ['navigate', `#/bgcs/${BGC}`], ['scroll']]);
+  check('a link from BGC Annotate names its tab', run('#/bgc-annotate', BGC, 'annotate'), [['read'], ['select', BGC], ['navigate', `#/bgcs/${BGC}?tab=annotate`], ['scroll']]);
+  check('Prev / Next BGC does not scroll', run(`#/bgcs/${BGC}?tab=structure`, OTHER), [['read'], ['select', OTHER], ['navigate', `#/bgcs/${OTHER}`]]);
+  check('a tab of the same cluster scrolls', run(`#/bgcs/${BGC}`, BGC, 'structure'), [['read'], ['select', BGC], ['navigate', `#/bgcs/${BGC}?tab=structure`], ['scroll']]);
+  // the browser path: the route being left is the window's hash, read BEFORE navigate changes it, and the scroll is to the top, at once
+  withWindow('#/bgcs', (win, scrolls) => {
+    const navigated = [];
+    const selected = [];
+    const opener = mod.bgcOpener((r) => { navigated.push(r); win.location.hash = r; }, (i) => selected.push(i));
+    opener(BGC, 'annotate');
+    check('the opener navigates with the tab', navigated, [`#/bgcs/${BGC}?tab=annotate`]);
+    check('the opener selects the cluster', selected, [BGC]);
+    check('from the Explorer the window goes to the top, at once', scrolls, [[{ top: 0, left: 0, behavior: 'instant' }]]);
+    scrolls.length = 0;
+    opener(OTHER);
+    check('from a BGC page to another cluster the window stays (the hash was read before navigate changed it)', scrolls, []);
+    check('the opener navigates without a tab', navigated.at(-1), `#/bgcs/${OTHER}`);
+    win.location.hash = '';
+    opener(BGC);
+    check('an empty hash is the home page: the window goes to the top', scrolls.length, 1);
+    scrolls.length = 0;
+    win.location.hash = `#/bgcs/${BGC}?tab=bioactivity`;
+    mod.bgcLinkProps(BGC, 'structure').onClick({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false });
+    check('a real link from a tab of the same cluster goes to the top through the window\'s hash', scrolls.length, 1);
+  });
+
+  // 3. a real <a href>: its address, and a click that lands the window by the same rule
+  const link = (from, id, tab) => {
+    const calls = [];
+    const props = mod.bgcLinkProps(id, tab, { currentRoute: () => from, scrollToTop: () => calls.push('scroll') });
+    return { props, calls };
+  };
+  const click = (over = {}) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...over });
+  {
+    const { props, calls } = link(`#/bgcs/${BGC}?tab=bioactivity`, BGC, 'structure');
+    check('the link has its address', props.href, `#/bgcs/${BGC}?tab=structure`);
+    props.onClick(click());
+    check('a plain click lands at the top', calls, ['scroll']);
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { button: 2 }, { defaultPrevented: true }]) {
+      props.onClick(click(modifier));
+    }
+    check('a click that opens elsewhere, or was handled, moves nothing', calls, ['scroll']);
+    const sibling = link(`#/bgcs/${BGC}`, OTHER, 'structure');
+    sibling.props.onClick(click());
+    check('a link to another cluster from a BGC page keeps the window', sibling.calls, []);
+    const fromExplorer = link('#/bgcs', BGC, undefined);
+    check('a link with no tab has the plain address', fromExplorer.props.href, `#/bgcs/${BGC}`);
+    fromExplorer.props.onClick(click());
+    check('a link from the Explorer lands at the top', fromExplorer.calls, ['scroll']);
+  }
+  // 4. a tab of the navigation strip (T734, the user's decision of 2026-11-07): the top, from every page, even the page of the cluster itself
+  const strip = (fromRoute, id) => {
+    const calls = [];
+    mod.openBgc(
+      { navigate: (r) => calls.push(['navigate', r]), selectBgc: (i) => calls.push(['select', i]), currentRoute: () => fromRoute, scrollToTop: () => calls.push(['scroll']) },
+      id,
+      undefined,
+      'strip',
+    );
+    return calls;
+  };
+  check('the strip\'s BGC Visualizer tab from the Dashboard', strip('#/dashboard', BGC), [['select', BGC], ['navigate', `#/bgcs/${BGC}`], ['scroll']]);
+  check('the strip\'s BGC Visualizer tab on the cluster\'s own page still lands at the top', strip(`#/bgcs/${BGC}`, BGC), [['select', BGC], ['navigate', `#/bgcs/${BGC}`], ['scroll']]);
+  check('the strip\'s BGC Visualizer tab from the visualizer route', strip('#/visualizer', BGC), [['select', BGC], ['navigate', `#/bgcs/${BGC}`], ['scroll']]);
+  check('a link of the same click keeps the rule', run(`#/bgcs/${BGC}`, BGC), [['read'], ['select', BGC], ['navigate', `#/bgcs/${BGC}`]]);
+  const page = (route) => {
+    const calls = [];
+    mod.openPage({ navigate: (r) => calls.push(['navigate', r]), scrollToTop: () => calls.push(['scroll']) }, route);
+    return calls;
+  };
+  for (const route of NON_BGC_ROUTES) check(`a tab of the strip, ${JSON.stringify(route)}`, page(route), [['navigate', route], ['scroll']]);
+  withWindow('#/dashboard', (win, scrolls) => {
+    const navigated = [];
+    const open = mod.pageOpener((r) => { navigated.push(r); win.location.hash = r; });
+    open('#/gcf-network');
+    check('the page opener navigates', navigated, ['#/gcf-network']);
+    check('and lands the window at the top, at once', scrolls, [[{ top: 0, left: 0, behavior: 'instant' }]]);
+    open('#/gcf-network');
+    check('a tab of the page the person is on lands at the top too', scrolls.length, 2);
+  });
+  check('a plain left click', mod.isPlainLeftClick(click()), true);
+  check('a middle click', mod.isPlainLeftClick(click({ button: 1 })), false);
+  check('a click with a modifier', mod.isPlainLeftClick(click({ metaKey: true })), false);
+  return found;
+}
+
+describe('A link to a BGC lands at one place (T456)', () => {
+  it('holds every check of the rule, the helper and the link', () => {
+    assert.deepStrictEqual(findings(open), []);
+  });
+
+  it('is the call every page that links to a BGC makes, and no page builds a BGC address or scrolls the window itself', () => {
+    const wired = [
+      ['pages', 'ExplorerPage.tsx'],
+      ['pages', 'DashboardPage.tsx'],
+      ['pages', 'DiscoveryPage.tsx'],
+      ['pages', 'NetworkPage.tsx'],
+      ['pages', 'VisualizerPage.tsx'],
+      ['pages', 'BgcAnnotatePage.tsx'],
+    ];
+    // T734: the navigation strip lands every tab at the top: pages by pageOpener, the BGC Visualizer tab by openBgc from the strip
+    assert.match(read('components', 'layout', 'Navbar.tsx'), /const goTo = pageOpener\(navigate\);/);
+    assert.match(read('components', 'layout', 'Navbar.tsx'), /openBgc\(\{ navigate, selectBgc: setSelectedBgcId \}, selectedBgcId, undefined, 'strip'\)/);
+    for (const parts of wired) assert.match(read(...parts), /bgcOpener\(navigate, setSelectedBgcId\)/, `${parts.join('/')} opens a BGC through bgcOpener`);
+    assert.match(read('components', 'bioactivity', 'CuratedCompoundProfiles.tsx'), /\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/);
+    // the handler is a plain call, so it can sit above the early returns of a page (error #310, T83)
+    for (const page of ['ExplorerPage', 'DashboardPage', 'DiscoveryPage', 'NetworkPage']) {
+      assert.match(read('pages', `${page}.tsx`), /const handleInspectBgc = bgcOpener\(navigate, setSelectedBgcId\);/, page);
+    }
+  });
+});
+
+describe('The battery can fail: mutated copies of utils/openBgc.ts disagree with it (T456)', () => {
+  const source = read('utils', 'openBgc.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-openbgc-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.copyFileSync(path.join(src, 'utils', 'bgcRoute.ts'), path.join(dir, 'bgcRoute.ts'));
+  let n = 0;
+  const load = async (from, to) => {
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/openBgc.ts no longer has this shape)`);
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    fs.writeFileSync(file, source.replace(from, to));
+    return import(pathToFileURL(file).href);
+  };
+  const MUTANTS = [
+    ['every link lands at the top', "return tab === undefined || tab === null ? 'stay' : 'top';", "return 'top';"],
+    ['no link lands at the top', "if (from === null) return 'top';", "if (from === null) return 'stay';"],
+    ['the visualizer route is another page', "if (fromRoute === VISUALIZER_ROUTE) return 'stay';", ''],
+    ['a sibling cluster lands at the top (Prev / Next jumps)', "if (from.bgcId !== bgcId) return 'stay';", ''],
+    ['a tab of the same cluster keeps the window', "return tab === undefined || tab === null ? 'stay' : 'top';", "return 'stay';"],
+    ['the same cluster with no tab lands at the top', "return tab === undefined || tab === null ? 'stay' : 'top';", "return tab === undefined ? 'top' : 'top';"],
+    ['a tab of null is a named tab', "return tab === undefined || tab === null ? 'stay' : 'top';", "return tab === undefined ? 'stay' : 'top';"],
+    ['the cluster is compared by prefix', 'if (from.bgcId !== bgcId) return', 'if (!from.bgcId.startsWith(bgcId)) return'],
+    ['the scroll comes before the route is read', "const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);\n  deps.selectBgc(bgcId);\n  deps.navigate(bgcRoute(bgcId, tab));", "deps.selectBgc(bgcId);\n  deps.navigate(bgcRoute(bgcId, tab));\n  const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);"],
+    ['the cluster is not selected', '  deps.selectBgc(bgcId);\n', ''],
+    ['the route loses its tab', 'deps.navigate(bgcRoute(bgcId, tab));', 'deps.navigate(bgcRoute(bgcId));'],
+    ['the window is not scrolled', "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n}", "if (landing === 'top') (deps.scrollToTop ?? (() => {}))();\n}"],
+    ['the window is scrolled whatever the landing', "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n}", '(deps.scrollToTop ?? browserScrollToTop)();\n}'],
+    ['the scroll animates', "behavior: 'instant'", "behavior: 'smooth'"],
+    ['the scroll goes to another offset', 'top: 0, left: 0', 'top: 1, left: 0'],
+    ['the empty hash is not the home page', "window.location.hash || '#/'", "window.location.hash || '#/bgcs/x'"],
+    ['a tab of the strip does not scroll', 'deps.navigate(route);\n  (deps.scrollToTop ?? browserScrollToTop)();', 'deps.navigate(route);'],
+    ['a tab of the strip scrolls before it navigates', 'deps.navigate(route);\n  (deps.scrollToTop ?? browserScrollToTop)();', '(deps.scrollToTop ?? browserScrollToTop)();\n  deps.navigate(route);'],
+    ['a tab of the strip does not navigate', 'deps.navigate(route);\n  (deps.scrollToTop', '(deps.scrollToTop'],
+    ['the strip\'s BGC tab follows the link rule', "from === 'strip' ? 'top' : bgcLanding(", "from === 'strip' ? bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab) : bgcLanding("],
+    ['the strip is the link rule only off the cluster page', "const landing: BgcLanding = from === 'strip' ? 'top' :", "const landing: BgcLanding = from === 'strip' && (deps.currentRoute ?? browserRoute)() !== `#/bgcs/${bgcId}` ? 'top' :"],
+    ['a link from nowhere is a strip click', "from: OpenedFrom = 'link'", "from: OpenedFrom = 'strip'"],
+    ['the page opener drops the navigate', 'return (route) => openPage({ navigate }, route);', 'return () => openPage({ navigate: () => {} }, \'#/\');'],
+    ['the opener drops the tab', 'return (bgcId, tab) => openBgc({ navigate, selectBgc }, bgcId, tab);', 'return (bgcId) => openBgc({ navigate, selectBgc }, bgcId);'],
+    ['the link has another address', 'href: bgcRoute(bgcId, tab),', 'href: bgcRoute(bgcId),'],
+    ['a modified click lands the window', '      if (!isPlainLeftClick(event)) return;\n', ''],
+    ['a middle click is plain', 'event.button === 0', 'event.button >= 0'],
+    ['a click with Ctrl is plain', ' && !event.ctrlKey', ''],
+    ['a click with Cmd is plain', ' && !event.metaKey', ''],
+    ['a click already handled is plain', '!event.defaultPrevented && ', ''],
+    ['the link never lands the window', "if (bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab) === 'top') (deps.scrollToTop ?? browserScrollToTop)();", ''],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`notices: ${name}`, async () => {
+      const mod = await load(from, to);
+      let found;
+      try {
+        found = findings(mod);
+      } catch (error) {
+        found = [`the checks stopped: ${error.message}`];
+      }
+      assert.ok(found.length > 0, `the mutant "${name}" passed every check`);
+    });
+  }
+});

@@ -84,7 +84,7 @@ from funsuite_bgc_np.consolidation.etl import (
     mibig_blast_record,
     write_consolidated_gff3,
 )
-from funsuite_bgc_np.consolidation.merger import gene_kind_after_label
+from funsuite_bgc_np.consolidation.merger import gene_kind_after_label, rollup_mibig_search
 from funsuite_bgc_np.consolidation.models import (
     CAPTAIN_EXPORT_FIELDS,
     CORE_EXPORT_FIELDS,
@@ -95,6 +95,7 @@ from funsuite_bgc_np.consolidation.models import (
     CorefinderMetadata,
     FunbgcsSimilarBgc,
     MibigBlastMetadata,
+    MibigPredictionSearch,
     StarfishCaptain,
     captain_export_facts,
     is_funbgcs_accession,
@@ -483,6 +484,60 @@ class TestMibigBlastMetadata:
         assert ran.metadata["mibig_blast"]["bgcs_searched"] == 1
         json_file = sample / "consolidated" / "fungi_bgc_consolidated.json"
         assert json.loads(json_file.read_text(encoding="utf-8"))["metadata"]["mibig_blast"] == ran.metadata["mibig_blast"]
+
+    @staticmethod
+    def _prediction(status: str, **fields) -> MibigPredictionSearch:
+        return MibigPredictionSearch(bgc_key=f"tool_s_{status}", tool_name="tool", original_id=status, status=status, **fields)
+
+    def test_a_bgcs_search_status_rolls_up_its_predictions_without_inventing_one(self):
+        """T444: searched wins, then skipped_parser_hit, then no_query_proteins (with the first reason); no record is "not recorded", not "not searched"."""
+        reason = "no protein to search: neither its region GenBank nor the assembly holds a CDS inside its span"
+        searched = self._prediction("searched", query_proteins=3, protein_source="assembly")
+        skipped = self._prediction("skipped_parser_hit", parser_hit_accession="BGC0000001.5")
+        hopeless = self._prediction("no_query_proteins", query_proteins=0, reason=reason)
+
+        def raw(search) -> RawBGC:
+            return RawBGC(tool_name="tool", original_id="x", scaffold="s", start=1, end=9, raw_class="PKS", mibig_search=search)
+
+        assert rollup_mibig_search([raw(None)]) is None and rollup_mibig_search([]) is None
+        assert rollup_mibig_search([raw(hopeless), raw(searched), raw(skipped)]).status == "searched"
+        assert rollup_mibig_search([raw(hopeless), raw(skipped)]).status == "skipped_parser_hit"
+        rolled = rollup_mibig_search([raw(None), raw(hopeless)])
+        assert (rolled.status, rolled.reason, rolled.method) == ("no_query_proteins", reason, "funsuite-heuristic:mibig-search-status")
+        assert [p.status for p in rollup_mibig_search([raw(hopeless), raw(searched), raw(skipped)]).predictions] == [
+            "no_query_proteins", "searched", "skipped_parser_hit",
+        ]  # every prediction's own record is kept, in order
+
+    def test_the_consolidation_writes_each_bgcs_search_status_and_an_older_report_loads_without_it(self, tmp_path, monkeypatch):
+        sample = TestStarfishCaptainReport()._sample_dir(tmp_path)
+        reason = "no protein to search: 1 CDS without a derivable translation (first: G1, no /translation and none can be derived: internal stop codon)"
+
+        def search(raw_bgcs, diagnostics=None, **kwargs):
+            for raw in raw_bgcs:  # the gliotoxin locus is searched, the other BGC has nothing to send
+                if raw.scaffold == "NC_007199.1":
+                    raw.mibig_search = self._prediction("searched", query_proteins=5, protein_source="assembly")
+                else:
+                    raw.mibig_search = self._prediction("no_query_proteins", query_proteins=0, reason=reason)
+            diagnostics.update(self._diagnostics())
+            return 0
+
+        monkeypatch.setattr("funsuite_bgc_np.consolidation.etl.annotate_raw_bgcs_with_mibig", search)
+        report = consolidate_sample(sample_dir=sample, run_mibig_blast=True, run_bigscape=False)
+        by_scaffold = {bgc.scaffold: bgc.mibig_search for bgc in report.bgcs}
+        assert by_scaffold["NC_007199.1"].status == "searched" and by_scaffold["NC_007199.1"].reason is None
+        assert (by_scaffold["NC_007195.1"].status, by_scaffold["NC_007195.1"].reason) == ("no_query_proteins", reason)
+        # the evidence of the tool prediction does not carry the status twice
+        assert all("mibig_search" not in evidence.metadata for bgc in report.bgcs for evidence in bgc.tool_predictions)
+        raw = json.loads((sample / "consolidated" / "fungi_bgc_consolidated.json").read_text(encoding="utf-8"))
+        assert ConsolidatedSampleReport.model_validate(raw).model_dump(mode="json") == raw
+        written = {b["scaffold"]: b["mibig_search"] for b in raw["bgcs"]}
+        assert written["NC_007195.1"]["status"] == "no_query_proteins" and written["NC_007195.1"]["predictions"][0]["reason"] == reason
+
+        # a search that was not made, and a report written before T444, record nothing: "not recorded", never "not searched"
+        skipped = consolidate_sample(sample_dir=sample, run_mibig_blast=False, run_bigscape=False)
+        assert all(bgc.mibig_search is None for bgc in skipped.bgcs)
+        older = {key: value for key, value in raw["bgcs"][0].items() if key != "mibig_search"}
+        assert ConsolidatedBGC.model_validate(older).mibig_search is None
 
     def test_a_sample_with_no_candidate_says_there_was_nothing_to_search(self, tmp_path):
         sample_dir = tmp_path / "EMPTY"

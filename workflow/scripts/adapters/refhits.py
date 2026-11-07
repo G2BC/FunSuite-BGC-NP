@@ -22,7 +22,8 @@ class RefHitsAdapter(ToolAdapter):
 
     ``input_path`` is a sample results directory (or its ``fungi_bgc_consolidated.json``), whose BGC proteins are
     searched, or a protein FASTA (``.faa``, ``.fasta``, ``.fa``); ``output_dir`` receives the result files.
-    ``config["benchmark"]`` true searches the benchmark databases. The run is bounded by ``timeouts.refhits``
+    ``config["benchmark"]`` true searches the benchmark databases; ``config["tax_id"]`` (a FASTA only: a sample records its own taxon) names the genome's NCBI taxid, which gives every hit the taxon
+    relation of its reference to it (T535 item 5). The run is bounded by ``timeouts.refhits``
     (``--timeout-min``) and uses the job's threads (``--cpus``). The adapter never imports the package: the CLI
     validates the input.
     """
@@ -39,8 +40,11 @@ class RefHitsAdapter(ToolAdapter):
         log_file: Path | None = None,
     ) -> Path:
         output_dir.mkdir(parents=True, exist_ok=True)
+        tax_id = (config or {}).get("tax_id")
         if Path(input_path).suffix.lower() in self.FASTA_SUFFIXES:
             cmd: list[str] = ["funsuite", "refhits", "--fasta", str(input_path)]
+            if tax_id not in (None, ""):
+                cmd += ["--tax-id", str(tax_id)]
         else:
             cmd = ["funsuite", "refhits", str(input_path)]
         cmd += ["--output", str(output_dir)]

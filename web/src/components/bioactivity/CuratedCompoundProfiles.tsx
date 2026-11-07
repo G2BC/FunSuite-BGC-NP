@@ -1,6 +1,6 @@
 import React from 'react';
 import { Info } from 'lucide-react';
-import { bgcRoute } from '../../utils/bgcRoute';
+import { bgcLinkProps } from '../../utils/openBgc';
 import { OBSERVED_LABEL, PROFILE_BENCHMARK_HEADING, type CuratedProfileView } from '../../utils/curatedProfile';
 import { CHEMICAL_STRUCTURE, stepLabel } from '../../utils/steps';
 
@@ -43,7 +43,7 @@ export const CuratedCompoundProfiles: React.FC<{ view: CuratedProfileView | null
               <p>
                 Compared with {compound.observationCount} curated bioactivit{compound.observationCount === 1 ? 'y' : 'ies'} ({OBSERVED_LABEL}), listed on the{' '}
                 <a
-                  href={bgcRoute(bgcId, 'structure')}
+                  {...bgcLinkProps(bgcId, 'structure')}
                   className="underline text-cyan-800 dark:text-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-sm"
                 >
                   {stepLabel(CHEMICAL_STRUCTURE)}

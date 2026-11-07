@@ -1,6 +1,8 @@
 import React from 'react';
 import { Pill, Droplets, Compass, Link2, Sparkles, Layers } from 'lucide-react';
 import { BioactivityProperties } from '../../types/bgc';
+import { structureScope } from '../../utils/structureCompleteness';
+import { StructureScopeChip } from '../common/StructureScopeChip';
 
 interface PhysicochemicalMetricsProps {
   bioactivity?: BioactivityProperties | null;
@@ -79,9 +81,11 @@ export const PhysicochemicalMetrics: React.FC<PhysicochemicalMetricsProps> = ({ 
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm">
-      <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-3 flex items-center gap-2">
+      <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
         <Pill className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
         Physicochemical & ADMET Properties
+        {/* T454: the values are of the predicted core scaffold, not of the final metabolite */}
+        <StructureScopeChip view={structureScope(bioactivity, 'properties')} />
       </h4>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">

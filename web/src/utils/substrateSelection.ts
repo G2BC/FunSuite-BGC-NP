@@ -37,7 +37,7 @@ export function scoreTypeWords(type: string): string {
 }
 
 /** The words of the plausibility marker (`implausible_for_taxon`): a review marker, never a veto. */
-export const IMPLAUSIBLE_WORDS = 'not met in fungi in the reference table (a review marker, not a veto)';
+export const IMPLAUSIBLE_WORDS = 'not met in fungi in the references (a review marker, not a veto)';
 
 /** A call's number with what it is. `typed` is false for a call of a report written before `score_type`. */
 export interface ScoreWords {

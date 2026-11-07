@@ -39,6 +39,9 @@ class TestTheRuleTable:
         assert RULE.s2_claim == "curated_analogue"  # D-C2: S2 replaces predictions as curated_analogue until T607 says otherwise
         assert RULE.supercluster_max_label == "S3" and RULE.supercluster_min_mibig_partners == 2
         assert RULE.missing_counts_as_tailoring == {"tailoring", "unknown"}
+        # T737 (the user's rule of 2026-11-07): the genome's own strain, near-identical matched genes
+        assert (RULE.s1_own_strain_relations, RULE.s1_own_strain_min_mean_identity, RULE.s1_own_strain_requires_backbone_hit) == ({"R0", "R1"}, 0.95, True)
+        assert RULE.rule_version == "3"
 
     def test_the_reference_floor_and_the_order_floor_are_read_from_their_cards_never_retyped(self) -> None:
         assert RULE.min_reference_genes == TOOL_DEFAULTS["bgc_annotate"]["mibig_label_min_ref_genes"] == 3  # T479
@@ -196,6 +199,10 @@ BOUNDARIES: list[tuple[dict[str, Any], str]] = [
     ({"reference_genes": 3}, "S1"),
     # a match that pairs no backbone gene is S4 (decision 56: a hit propagates only when the backbone is hit)
     ({"backbone_hit": False}, "S4"),
+    # T510: a RiPP reference whose backbone no pair reached is not asked for it (the other checks stand: a backbone identity there is none, so S2 is out of reach)
+    ({"backbone_hit": False, "backbone_exempt": True, "backbone_identity": None}, "S1"),
+    ({"backbone_hit": False, "backbone_exempt": True, "backbone_identity": None, "taxon_relation": "R3"}, "S3"),
+    ({"backbone_hit": False, "backbone_exempt": True, "backbone_identity": None, "coverage": 0.40}, "S4"),
     # no coverage computed is never a pass
     ({"coverage": None}, "S3"),  # S3 is still reached on the backbone identity alone
     ({"coverage": None, "backbone_identity": 0.4}, "S4"),
@@ -251,7 +258,9 @@ MUTANTS: list[tuple[str, str]] = [
     ("m.coverage >= rule.s3_min_reference_coverage", "m.coverage > rule.s3_min_reference_coverage"),
     ("(m.backbone_identity is not None and m.backbone_identity >= rule.s3_min_backbone_identity) or (m.coverage", "(m.backbone_identity is not None and m.backbone_identity >= rule.s3_min_backbone_identity) and (m.coverage"),
     ("m.reference_genes < rule.min_reference_genes", "m.reference_genes <= rule.min_reference_genes"),
-    ("if not m.backbone_hit:", "if m.backbone_hit:"),
+    ("if not m.backbone_hit and not m.backbone_exempt:", "if m.backbone_hit and not m.backbone_exempt:"),
+    ("if not m.backbone_hit and not m.backbone_exempt:", "if not m.backbone_hit and m.backbone_exempt:"),
+    ("if not m.backbone_hit and not m.backbone_exempt:", "if not m.backbone_hit:"),
     ("if m.cap is not None and rank(label) < rank(m.cap):", "if m.cap is not None and rank(label) > rank(m.cap):"),
     ("if not m.reference_list_complete:\n        s1.append", "if m.reference_list_complete:\n        s1.append"),
     ("if not m.reference_list_complete:\n        s2.append", "if m.reference_list_complete:\n        s2.append"),
@@ -263,11 +272,11 @@ MUTANTS: list[tuple[str, str]] = [
 class TestEveryBoundaryIsTested:
     @staticmethod
     def _mutant(old: str, new: str):
-        source = textwrap.dedent(inspect.getsource(cm.label_of))
-        assert old in source, f"the mutant's text is not in label_of any more: {old!r}"
+        source = textwrap.dedent(inspect.getsource(cm.decide_label))
+        assert old in source, f"the mutant's text is not in decide_label any more: {old!r}"
         namespace = dict(vars(cm))
         exec(compile(source.replace(old, new, 1), "<mutant>", "exec"), namespace)  # noqa: S102 - a test of the test table
-        return namespace["label_of"]
+        return namespace["decide_label"]
 
     @pytest.mark.parametrize(("old", "new"), MUTANTS, ids=[f"{i:02d}" for i in range(len(MUTANTS))])
     def test_the_table_catches_the_mutant(self, old: str, new: str) -> None:
@@ -278,9 +287,102 @@ class TestEveryBoundaryIsTested:
 
 def _safe(function: Any, measures: cm.Measures) -> str | None:
     try:
-        return function(measures, RULE)[0]
+        return function(measures, RULE).label
     except TypeError:  # a mutant that compares None: it is wrong too
         return None
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# T737: the own-strain rule
+# ---------------------------------------------------------------------------------------------------------------------
+
+#: A same-strain entry (R1) whose genes are near-identical but whose match every ordinary S1 check would fail: a fifth of the entry, three missing tailoring genes, a broken order, a gene list that is not the entry's.
+LOW = {"taxon_relation": "R1", "coverage": 0.30, "missing_tailoring": 3, "abs_tau": 0.10, "reference_list_complete": False, "backbone_missing": 1}
+#: (changes to the baseline, label, basis) of the own-strain rule at each of its checks.
+OWN_STRAIN: list[tuple[dict[str, Any], str, str]] = [
+    (LOW, "S1", "own_strain_near_identical"),
+    ({**LOW, "taxon_relation": "R0"}, "S1", "own_strain_near_identical"),
+    ({**LOW, "mean_identity": 0.95}, "S1", "own_strain_near_identical"),  # the floor is inclusive
+    ({**LOW, "mean_identity": 0.9499}, "S3", "thresholds"),  # a paralog-like match falls to the ordinary rule: the backbone is matched at 0.99, so S3
+    ({**LOW, "mean_identity": None}, "S3", "thresholds"),
+    ({**LOW, "taxon_relation": "R2"}, "S3", "thresholds"),  # another strain of the species is judged by the thresholds only
+    ({**LOW, "taxon_relation": "R3"}, "S3", "thresholds"),
+    ({**LOW, "taxon_relation": "not_assessed"}, "S3", "thresholds"),
+    ({**LOW, "reference_genes": 2}, "S4", "thresholds"),  # a reference of two genes is no cluster whatever the strain
+    ({**LOW, "backbone_hit": False}, "S4", "thresholds"),  # the backbone must be matched (decision 56)
+    ({**LOW, "backbone_hit": False, "backbone_exempt": True, "backbone_identity": None}, "S1", "own_strain_near_identical"),  # the RiPP exemption stands
+    ({**LOW, "cap": "S3"}, "S3", "thresholds"),  # a supercluster reference stays capped
+    ({"taxon_relation": "R1"}, "S1", "thresholds"),  # the thresholds already give S1: they labelled it
+]
+
+
+class TestTheOwnStrainRule:
+    @pytest.mark.parametrize(("changes", "label", "basis"), OWN_STRAIN, ids=[f"{i:02d}-{label}-{basis}" for i, (_c, label, basis) in enumerate(OWN_STRAIN)])
+    def test_boundary(self, changes: dict[str, Any], label: str, basis: str) -> None:
+        decision = cm.decide_label(_measures(**changes), RULE)
+        assert (decision.label, decision.basis) == (label, basis)
+        assert cm.label_of(_measures(**changes), RULE) == (decision.label, decision.failed)
+
+    def test_the_decision_says_what_was_waived_and_label_failed_has_no_s1_for_it(self) -> None:
+        decision = cm.decide_label(_measures(**LOW), RULE)
+        assert decision.waived == ("reference_coverage", "backbone_missing", "tailoring_missing", "collinearity", "reference_gene_list_incomplete")
+        assert "S1" not in decision.failed and set(decision.waived) <= set(cm.OWN_STRAIN_WAIVES)
+        ordinary = cm.decide_label(_measures(), RULE)
+        assert (ordinary.waived, ordinary.basis, ordinary.failed) == ((), "thresholds", {})
+        capped = cm.decide_label(_measures(**LOW, cap="S3"), RULE)
+        assert capped.waived == () and capped.failed["cap"] and capped.basis == "thresholds"
+
+    def test_the_backbone_check_is_the_users_to_turn_off(self) -> None:
+        import dataclasses
+
+        relaxed = dataclasses.replace(RULE, s1_own_strain_requires_backbone_hit=False)
+        assert cm.decide_label(_measures(**LOW, backbone_hit=False), relaxed).label == "S1"
+        assert cm.decide_label(_measures(**LOW, backbone_hit=False, reference_genes=2), relaxed).label == "S4"  # the reference-size floor is not the switch's
+        assert cm.decide_label(_measures(**{**LOW, "taxon_relation": "R2"}, backbone_hit=False), relaxed).label == "S4"  # other strains stay on the thresholds
+
+    def test_the_rule_is_data_and_a_bad_value_is_refused(self) -> None:
+        for key, value in (("s1_own_strain_relations", []), ("s1_own_strain_relations", ["R7"]), ("s1_own_strain_min_mean_identity", 1.5), ("s1_own_strain_requires_backbone_hit", "yes")):
+            with pytest.raises(ValueError, match=key):
+                cm.MatchRule.from_defaults({**TOOL_DEFAULTS["curated_match"], key: value})
+        record = RULE.as_record()["s1"]["own_strain"]
+        assert record == {
+            "taxon_relations": ["R0", "R1"],
+            "min_mean_identity": 0.95,
+            "requires_backbone_hit": True,
+            "waives": list(cm.OWN_STRAIN_WAIVES),
+            "keeps": ["reference_genes_below_minimum", "backbone_not_matched"],
+        }
+
+    #: Every comparison of the own-strain block as a textual mutant: each must change an answer of OWN_STRAIN.
+    OWN_MUTANTS: list[tuple[str, str]] = [
+        ("if m.taxon_relation not in rule.s1_own_strain_relations:", "if m.taxon_relation in rule.s1_own_strain_relations:"),
+        ("m.mean_identity < rule.s1_own_strain_min_mean_identity", "m.mean_identity <= rule.s1_own_strain_min_mean_identity"),
+        ("if m.mean_identity is None or m.mean_identity < rule.s1_own_strain_min_mean_identity:", "if m.mean_identity is not None and m.mean_identity < rule.s1_own_strain_min_mean_identity:"),
+        ('own = [check for check in common if check != "backbone_not_matched" or rule.s1_own_strain_requires_backbone_hit]', "own = []"),
+        ('own = [check for check in common if check != "backbone_not_matched" or rule.s1_own_strain_requires_backbone_hit]', 'own = [check for check in common if check != "backbone_not_matched"]'),
+        ("if not own:", "if own:"),
+        ("if s1:\n        own", "if True:\n        own"),
+        ("label, basis, waived = m.cap, BASIS_THRESHOLDS, ()", "label = m.cap"),
+        ('failed.pop("S1", None)', "pass"),
+        ("waived = \"S1\", BASIS_OWN_STRAIN, tuple(check for check in s1 if check not in common)", "waived = \"S1\", BASIS_OWN_STRAIN, tuple(s1)"),
+    ]
+
+    @pytest.mark.parametrize(("old", "new"), OWN_MUTANTS, ids=[f"{i:02d}" for i in range(len(OWN_MUTANTS))])
+    def test_the_table_catches_the_mutant(self, old: str, new: str) -> None:
+        import dataclasses
+
+        mutant = TestEveryBoundaryIsTested._mutant(old, new)
+        relaxed = dataclasses.replace(RULE, s1_own_strain_requires_backbone_hit=False)
+        cases = [(_measures(**changes), RULE) for changes, _label, _basis in OWN_STRAIN] + [(_measures(**LOW, backbone_hit=False), relaxed)]
+        expected = [cm.decide_label(m, rule) for m, rule in cases]
+        found = []
+        for (m, rule), want in zip(cases, expected, strict=True):
+            try:
+                got = mutant(m, rule)
+            except TypeError:
+                got = None
+            found.append(got != want)
+        assert any(found), f"no own-strain case catches the mutant {old!r} -> {new!r}"
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -296,9 +398,9 @@ def _locus_world(*, taxid: int | None = kit.GENOME_TAXID, genes: list[Any] | Non
     return kit.catalog(mibig=mibig, funbgcs=funbgcs, crosswalk=crosswalk)
 
 
-def _judge_mibig(genes: list[Any], pairs: list[tuple[str, int, float]], *, taxid: int | None = kit.GENOME_TAXID, core: tuple[str, ...] = ("G1",), kcb: list[dict[str, Any]] | None = None, status: str = "active", relations: Any = None) -> CuratedMatchSourceRecord:
+def _judge_mibig(genes: list[Any], pairs: list[tuple[str, int, float]], *, taxid: int | None = kit.GENOME_TAXID, core: tuple[str, ...] = ("G1",), kcb: list[dict[str, Any]] | None = None, status: str = "active", relations: Any = None, entry_class: list[str] | None = None) -> CuratedMatchSourceRecord:
     catalog = _locus_world(taxid=taxid, genes=genes, status=status)
-    rows = [kit.mibig_row("BGC9000001", pairs, len(genes)), *(kcb or [])]
+    rows = [kit.mibig_row("BGC9000001", pairs, len(genes), entry_class=entry_class), *(kcb or [])]
     candidate = cm.entry_candidates(rows)[0]
     return cm.judge_source(candidate, bgc=kit.bgc(core=core), catalog=catalog, rule=RULE, relations=relations or kit.FixedRelations(), kcb=cm.kcb_hits(rows)).record
 
@@ -348,6 +450,38 @@ class TestOneEntryJudged:
         assert record.label == "S1"
         none = _judge_mibig(genes, kit.all_pairs(4), core=("G7",))  # the core gene of the BGC is paired with nothing
         assert none.backbone.basis == "none" and not none.backbone.hit and none.label == "S4"
+
+    def test_a_ripp_entry_whose_backbone_no_pair_reached_is_not_judged_on_it_t510(self) -> None:
+        """T479's RiPP adaptation: a ribosomal entry's precursor is a short peptide a search rarely pairs. Three of the entry's four genes pair (asperipin 2a's case on Af293),
+        none of them a gene the BGC Mining tools call core: a non-RiPP entry is S4 (``backbone_not_matched``), a ribosomal one is judged on the other checks and flagged."""
+        genes = [kit.NONE, kit.OMT, kit.OMT, kit.NONE]
+        pairs = kit.all_pairs(4, skip=(1,))
+        plain = _judge_mibig(genes, pairs, core=("G7",), entry_class=["PKS"])
+        assert plain.label == "S4" and plain.label_failed["S3"] == ["backbone_not_matched"] and not plain.backbone.ripp_exempt
+        ripp = _judge_mibig(genes, pairs, core=("G7",), entry_class=["ribosomal"])
+        assert ripp.backbone.basis == "none" and not ripp.backbone.hit and ripp.backbone.ripp_exempt and ripp.backbone.missing == 0
+        assert ripp.label == "S3" and "S3" not in ripp.label_failed  # coverage 0.75 reaches the S3 floor; the backbone was not asked for
+        assert "backbone_not_matched" not in ripp.label_failed["S2"] and "backbone_identity" in ripp.label_failed["S2"]  # a backbone identity there is none, so S2 stays out of reach
+        hybrid = _judge_mibig(genes, pairs, core=("G7",), entry_class=["PKS", "ribosomal"])
+        assert hybrid.backbone.ripp_exempt and hybrid.label == "S3"
+        for not_recorded in (None, []):  # a row written before T510, or an entry the table gives no class: nothing is inferred
+            assert not _judge_mibig(genes, pairs, core=("G7",), entry_class=not_recorded).backbone.ripp_exempt
+
+    def test_a_ripp_entry_whose_backbone_is_matched_is_not_exempt_and_the_exemption_is_not_a_hit(self) -> None:
+        genes = [kit.NONE, kit.OMT, kit.OMT, kit.NONE]
+        matched = _judge_mibig(genes, kit.all_pairs(4), core=("G1",), entry_class=["ribosomal"])
+        assert matched.backbone.hit and not matched.backbone.ripp_exempt and matched.label == "S1"
+        # the ribosomal waiver lifts nothing else: a thin match of a RiPP is still weak
+        thin = _judge_mibig(genes, kit.all_pairs(4, skip=(1, 2, 3)), core=("G7",), entry_class=["ribosomal"])
+        assert thin.backbone.ripp_exempt and thin.label == "S4" and "backbone_not_matched" not in thin.label_failed["S3"]
+
+    def test_the_ripp_adaptation_is_a_mibig_entrys_a_funbgcs_entry_records_no_class(self) -> None:
+        rows = [kit.funbgcs_row("FBGC90001", kit.all_pairs(4, skip=(1,)), 4)]
+        candidate = cm.entry_candidates(rows)[0]
+        assert candidate.entry_classes == ()
+        catalog = kit.catalog(funbgcs=[kit.funbgcs_cluster("FBGC90001", [kit.NONE, kit.OMT, kit.OMT, kit.NONE])])
+        record = cm.judge_source(candidate, bgc=kit.bgc(core=("G7",)), catalog=catalog, rule=RULE, relations=kit.FixedRelations()).record
+        assert not record.backbone.ripp_exempt and record.label == "S4"
 
     def test_a_gene_no_search_could_match_is_listed_and_never_counted_missing(self) -> None:
         genes = kit.TEN
@@ -448,6 +582,78 @@ def _decide(catalog: cm.ReferenceCatalog, rows: list[dict[str, Any]], *, bgc: An
 INCHIKEY = "AAAAAAAAAAAAAA-BBBBBBBBBB-N"
 
 
+SAME_STRAIN = 1004  # FixedRelations: R1
+
+
+class TestTheOwnStrainRuleOnRecords:
+    """T737 on the records: a same-strain entry matched at 0.99 over six of its ten genes (coverage 0.60, three tailoring genes missing) is S1 with everything S1 gives; the same entry of the
+    genome's species (R2) is not."""
+
+    PAIRS = kit.all_pairs(10, skip=(3, 4, 5, 6))
+
+    def test_a_same_strain_entry_is_s1_by_the_own_strain_rule_and_says_what_it_waived(self) -> None:
+        record = _judge_mibig(kit.TEN, self.PAIRS, taxid=SAME_STRAIN)
+        assert record.label == "S1" and record.label_basis == "own_strain_near_identical" and record.label_failed.get("S1") is None
+        assert (record.reference_coverage, record.mean_identity, record.taxon.relation) == (0.6, 0.99, "R1")
+        assert record.label_waived == ["reference_coverage", "tailoring_missing"]  # the ordinary S1 checks that failed; the order was not asked (no pairs positioned) and the backbone was matched
+        assert len(record.missing_genes) == 4
+
+    def test_the_same_entry_of_another_strain_is_judged_by_the_thresholds_only(self) -> None:
+        record = _judge_mibig(kit.TEN, self.PAIRS, taxid=1000)  # R2: another strain of the genome's species
+        assert record.label == "S3" and record.label_basis == "thresholds" and record.label_waived == []
+        assert record.label_failed["S1"] == ["reference_coverage", "tailoring_missing"] and record.taxon.relation == "R2"
+
+    def test_a_same_strain_entry_below_the_identity_floor_falls_to_the_ordinary_rule(self) -> None:
+        thin = [(tag, index, 0.90) for tag, index, _identity in self.PAIRS]  # a paralog's identity
+        record = _judge_mibig(kit.TEN, thin, taxid=SAME_STRAIN)
+        assert record.label == "S3" and record.label_basis == "thresholds" and "mean_identity" in record.label_failed["S1"]
+
+    def test_the_record_gives_everything_s1_gives_and_the_basis(self) -> None:
+        catalog = kit.catalog(
+            mibig=[kit.mibig_entry("BGC9000001", kit.TEN, taxid=SAME_STRAIN, compounds=("testoxin",))],
+            compounds=[kit.compound("testoxin", inchikey=INCHIKEY, sources=["mibig:BGC9000001"])],
+        )
+        rows = [kit.mibig_row("BGC9000001", self.PAIRS, 10)]
+        record = _decide(catalog, rows)[0]
+        assert record.label == "S1" and record.label_basis == "own_strain_near_identical" and record.label_source == "mibig"
+        assert record.claim == "curated_compound_set" and record.propagates == ["compound_set", "name", "class"]
+        assert [c.name for c in record.compounds] == ["testoxin"] and record.facts is not None  # S1 stores every curated fact (T601)
+        assert record.rule_version == "3" and record.source_records[0].label_basis == "own_strain_near_identical"
+        assert cm.known_cluster_of(record.label, searched=True, hits_judged=True) == "curated_match"
+        # the BGC-level row carries it, and an older row without the field loads as the thresholds
+        listing = cm.listing_of([record], RULE)
+        row = cm.row_of(record, listing, evidence_class="heuristic_rule")
+        assert row["qualifiers"]["record"]["label_basis"] == "own_strain_near_identical"
+        older = {k: v for k, v in row["qualifiers"]["record"].items() if k != "label_basis"}
+        older["source_records"] = [{k: v for k, v in r.items() if k not in ("label_basis", "label_waived")} for r in older["source_records"]]
+        older["label"], older["label_name"], older["claim"] = "S3", "related_partial", "analog_of"
+        older["source_records"][0]["label"] = "S3"
+        assert CuratedMatchRecord.model_validate(older).label_basis == "thresholds"
+
+    def test_the_record_s_basis_is_the_thresholds_when_any_winning_source_reached_the_label_by_them(self) -> None:
+        catalog = kit.catalog(
+            mibig=[kit.mibig_entry("BGC9000001", kit.TEN, taxid=SAME_STRAIN)],
+            funbgcs=[kit.funbgcs_cluster("FBGC90001", kit.TEN, taxid=SAME_STRAIN)],
+            crosswalk=[kit.crosswalk_row("FBGC90001", "BGC9000001", shared=10, funbgcs_genes=10, mibig_genes=10)],
+        )
+        rows = [kit.mibig_row("BGC9000001", self.PAIRS, 10), kit.funbgcs_row("FBGC90001", kit.all_pairs(10), 10)]
+        record = _decide(catalog, rows)[0]
+        assert record.source_labels == {"mibig": "S1", "funbgcs": "S1"} and record.label_source == "both"
+        assert [r.label_basis for r in record.source_records] == ["own_strain_near_identical", "thresholds"] and record.label_basis == "thresholds"
+
+    def test_a_retired_entry_never_decides_even_of_the_genomes_own_strain(self) -> None:
+        catalog = kit.catalog(mibig=[kit.mibig_entry("BGC9000001", kit.TEN, taxid=SAME_STRAIN, status="retired")])
+        record = _decide(catalog, [kit.mibig_row("BGC9000001", self.PAIRS, 10)])[0]
+        assert record.label == "S4" and record.label_source == "none" and record.label_basis == "thresholds" and "no_deciding_source" in record.flags
+
+    def test_the_contract_refuses_an_own_strain_label_that_is_not_s1(self) -> None:
+        record = _judge_mibig(kit.TEN, self.PAIRS, taxid=SAME_STRAIN).model_dump(mode="json")
+        with pytest.raises(ValueError, match="own-strain rule"):
+            CuratedMatchSourceRecord.model_validate({**record, "label": "S2"})
+        with pytest.raises(ValueError, match="only the own-strain rule"):
+            CuratedMatchSourceRecord.model_validate({**record, "label_basis": "thresholds"})
+
+
 class TestOneRecordPerLocus:
     def _same_locus(self, **kwargs: Any) -> cm.ReferenceCatalog:
         return kit.catalog(
@@ -468,7 +674,7 @@ class TestOneRecordPerLocus:
         assert record.crosswalk["relation"] == "same_locus" and record.deciding_sources == ["mibig", "funbgcs"]
         assert record.claim == "curated_compound_set" and record.propagates == ["compound_set", "name", "class"]
         assert record.non_independent is True and "non_independent" in record.flags
-        assert record.rule_version == "1" and record.roles_version == ROLES.version and record.method == "funsuite-heuristic:curated-match"
+        assert record.rule_version == "3" and record.roles_version == ROLES.version and record.method == "funsuite-heuristic:curated-match"
 
     def test_the_label_is_the_better_of_the_two_and_both_are_kept(self) -> None:
         rows = [kit.mibig_row("BGC9000001", kit.all_pairs(6), 6), kit.funbgcs_row("FBGC90001", kit.all_pairs(6, skip=(2,)), 6)]

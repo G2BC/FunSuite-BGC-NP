@@ -21,6 +21,7 @@ import { geneProduct } from '../../utils/annotationRecord';
 import { wholeSequenceSubtitle } from '../../utils/wholeSequence';
 import { tierSubtitle } from '../../utils/evidenceTier';
 import { formatBp } from '../../utils/coordinateMath';
+import { cassisIslandName } from '../../utils/cassisBoundaries';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, classKeptAsEvidence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames, evidenceToolNames } from '../../utils/detectorTools';
 import { toolScoreView } from '../../utils/toolScores';
@@ -30,11 +31,14 @@ import {
   GenomeView,
   RevealRoom,
   RulerLayout,
+  ToolRowLayout,
   TRACK_LINE,
   TRACK_REFERENCE_WIDTH,
   ZoomLimits,
+  anchorLabelsMinX,
   bpToCanvasX,
   canvasWidthFor,
+  dataAreaRect,
   islandGeometry,
   layoutRuler,
   leftBufferBp,
@@ -45,10 +49,12 @@ import {
   placeLocusTag,
   revealGeneInCanvas,
   tagBodyOf,
-  toolDataStart,
+  toolGutter,
+  toolRowLayout,
   trackRows,
   visibleSpan,
   wrapLines,
+  panView,
   zoomKeepingGene,
   zoomView,
 } from '../../utils/trackLayout';
@@ -72,6 +78,7 @@ import { starfishRunStateText } from '../../utils/toolStates';
 import { FOCUS_RING_HALF_WIDTH_PX, SELECTED_GENE_STROKE_PX, outsetPolygonPath, ringOffsetPx, ringReachPx } from '../../utils/selectedStroke';
 import { REFERENCE_PX_PER_UNIT, referenceView } from '../../utils/exportFrame';
 import { keyTargetOf, trackKeyAction } from '../../utils/trackKeys';
+import { trackPointerAction } from '../../utils/trackPointer';
 import { SvgTextMetrics, svgTextMetrics } from '../../utils/svgText';
 import { useElementWidth } from '../../utils/useElementWidth';
 import { useSvgPxPerUnit } from '../../utils/useSvgPxPerUnit';
@@ -344,9 +351,12 @@ interface ToolEvidenceTrackProps {
   toolPredictions: ToolEvidence[];
   bpToX: (bp: number) => number;
   trackStartY: number;
-  rowHeight: number;
+  /** The vertical layout of a row (T208): its pitch, where its bars and its name's baseline are. */
+  rowLayout: ToolRowLayout;
   barHeight: number;
   canvasWidth: number;
+  /** The tool names stand above their rows (a narrow canvas, T208): the data area is the whole canvas and the anchor-only words are kept off nothing. */
+  stacked: boolean;
   /** The track's text (svgTextMetrics at TRACK_TEXT_PX): the size of a name, of a class text and of the anchor-only words, and the advance the placement assumes for them. */
   metrics: SvgTextMetrics;
   /** Left edge of the data area, right of the longest tool name (T169): a bar is cut here, never drawn under a name. */
@@ -372,18 +382,19 @@ const TOOL_NAME_BAR_GAP = 8;
 // The words sit at a marker's right or, when another mark of the row is in the way, at its left; a
 // marker with room on neither side is drawn without them (T158, utils/trackLabels): its text
 // alternative and the legend line still say what it is, and the label never covers another mark.
-// The tool names own the left of the track (T169, utils/trackLayout): the marks are cut at the data
+// The tool names own the left of the track (T169, utils/trackLayout), or, on a narrow canvas, stand above their rows (T208): the marks are cut at the data
 // area's edge, right of the longest name, so a name is never drawn under a bar (the default view leaves
 // room for it, so nothing is cut there), and the class text of a bar is centred on the part of the bar
 // in the data area and left out when it does not fit there, so it never leaves the bar or the canvas.
 const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
-  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowHeight, barHeight, canvasWidth, metrics, dataMinX, clipId }) => {
+  ({ uniqueTools, toolPredictions, bpToX, trackStartY, rowLayout, barHeight, canvasWidth, stacked, metrics, dataMinX, clipId }) => {
     const dataArea = { minX: dataMinX, maxX: canvasWidth };
     const anchorLabelWidth = ANCHOR_LABEL.length * metrics.charWidth;
     return (
       <g>
         {uniqueTools.map((toolName, tIdx) => {
-          const ty = trackStartY + tIdx * rowHeight + 6;
+          const rowTop = trackStartY + tIdx * rowLayout.rowHeight;
+          const ty = rowTop + rowLayout.barTop;
           const toolColor = TOOL_COLORS[toolName] || '#06b6d4';
           // The bar is drawn at 0.85 over the page: white in light mode, dark-950 in dark mode. One ink per theme.
           const toolInkLight = readableTextColor(toolColor, { alpha: 0.85, surfaces: ['#ffffff'] });
@@ -402,7 +413,7 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
           const inView = rowMarks.flatMap((mark, i) => (mark.visible ? [{ i, ...mark.visible, labelled: mark.anchorOnly }] : []));
           const placed = placeAnchorLabels(inView, {
             width: anchorLabelWidth,
-            minX: TOOL_NAME_X + toolName.length * metrics.charWidth + TOOL_NAME_CLEARANCE,
+            minX: anchorLabelsMinX(stacked, toolName, { nameX: TOOL_NAME_X, charWidth: metrics.charWidth, gap: TOOL_NAME_BAR_GAP }, TOOL_NAME_CLEARANCE, CANVAS_TEXT_MARGIN),
             maxX: canvasWidth,
           });
           const anchorLabels = new Map(inView.map((mark, k) => [mark.i, placed[k]]));
@@ -411,7 +422,7 @@ const ToolEvidenceTrack: React.FC<ToolEvidenceTrackProps> = React.memo(
             <g key={toolName}>
               <text
                 x={TOOL_NAME_X}
-                y={ty + barHeight / 2 + 4}
+                y={rowTop + rowLayout.nameBaseline}
                 fontSize={metrics.fontSize}
                 className="fill-slate-700 dark:fill-slate-300 font-mono font-semibold"
               >
@@ -739,8 +750,12 @@ interface TrackFrame {
   /** The view drawn. */
   view: GenomeView;
   bpToX: (bp: number) => number;
-  /** Left edge of Track 3's data area, right of the longest tool name. */
+  /** Left edge of Track 3's data area, right of the longest tool name (0 when the names stand above their rows). */
   toolDataMinX: number;
+  /** The tool names stand above their rows (T208). */
+  stackedNames: boolean;
+  /** The layout of a row of Track 3: its pitch, the top of its bars and the baseline of its name. */
+  toolRows: ToolRowLayout;
   titleLines: readonly [string[], string[], string[]];
   /** Whether Track 2 (starfish's candidate captains) is drawn: only when starfish gave captains (T431); the tool-evidence track is then Track 3, else Track 2. */
   captainTrack: boolean;
@@ -801,14 +816,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   );
   // The consensus label counts the tools that detected the BGC; Track 3 keeps a row for every tool with evidence, annotators included (T461).
   const detectorCount = detectorToolNames(bgc).length;
-  // Track 3's data area starts right of the longest tool name. The default view's left buffer is at least that
-  // wide, so the bars of a cluster that begin at its start are not cut there, and every track keeps one mapping.
+  // Track 3's data area starts right of the longest tool name (or at the canvas's left edge when the names stand above their rows, T208). The
+  // default view's left buffer is at least that wide, so the bars of a cluster that begin at its start are not cut there, and every track keeps one mapping.
   // The default view at a canvas `width` units wide whose monospace text is `text` (the live canvas, or the reference one, T202): Track 3's
   // data area starts right of the longest tool name, and the left buffer is at least that wide.
   const defaultViewAt = (width: number, text: SvgTextMetrics) => {
-    const dataMinX = toolDataStart(uniqueTools, { nameX: TOOL_NAME_X, charWidth: text.charWidth, gap: TOOL_NAME_BAR_GAP });
-    const leftBufferBpValue = leftBufferBp(clusterSpan, bufferBp, dataMinX, width);
-    return { toolDataMinX: dataMinX, start: Math.max(0, clusterStart - leftBufferBpValue), end: clusterEnd + bufferBp };
+    // T208: on a narrow canvas the names stand above their rows, so there is no gutter and the view keeps the buffer it always had.
+    const gutter = toolGutter(uniqueTools, { nameX: TOOL_NAME_X, charWidth: text.charWidth, gap: TOOL_NAME_BAR_GAP }, width);
+    const leftBufferBpValue = leftBufferBp(clusterSpan, bufferBp, gutter.dataStart, width);
+    return { toolDataMinX: gutter.dataStart, stackedNames: gutter.stacked, start: Math.max(0, clusterStart - leftBufferBpValue), end: clusterEnd + bufferBp };
   };
   const clipSuffix = useId().replace(/[^A-Za-z0-9_-]/g, '');
 
@@ -1046,13 +1062,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleZoom, handleResetZoom, onPrevBgc, onNextBgc]);
 
-  // Mouse pan handlers with requestAnimationFrame throttling
-  const handleMouseDown = (e: React.MouseEvent) => {
-    setIsDragging(true);
-    setDragStartX(e.clientX);
-    setDragStartView({ start: viewport.start, end: viewport.end });
-  };
-
+  // The mouse position the hover popover is placed from. A mouse event of its own, not a pointer event: the browser's compatibility mouse events
+  // after a tap on a gene (a finger) place the popover too.
   const handleMouseMove = (e: React.MouseEvent) => {
     const canvasRect = canvasBoxRef.current?.getBoundingClientRect();
     if (canvasRect) {
@@ -1061,8 +1072,39 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         y: e.clientY - canvasRect.top,
       });
     }
+  };
 
-    if (!isDragging) return;
+  // Drag pan with Pointer Events (T209: the mouse, a finger and a pen), requestAnimationFrame-throttled. Which pointer holds the drag and when it ends is
+  // utils/trackPointer `trackPointerAction`; where the view goes is utils/trackLayout `panView` (one canvas px for one px dragged, T197). The box's
+  // `touch-action` (pan-y pinch-zoom) leaves a vertical drag and the page's pinch-zoom to the browser, so only a horizontal finger drag arrives here;
+  // the pointer is NOT captured by hand: a touch pointer is captured by the element it landed on, and capturing the box would send the `click` of a tap on
+  // a gene arrow to the box, so a tap would no longer select the gene.
+  const activePointerRef = useRef<number | null>(null);
+  const endDrag = () => {
+    activePointerRef.current = null;
+    setIsDragging(false);
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+  };
+  const pointerAction = (phase: 'down' | 'move' | 'up' | 'cancel' | 'leave', e: React.PointerEvent) =>
+    trackPointerAction({ phase, pointerType: e.pointerType, pointerId: e.pointerId, activeId: activePointerRef.current });
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    const action = pointerAction('down', e);
+    if (action === 'start') {
+      activePointerRef.current = e.pointerId;
+      setIsDragging(true);
+      setDragStartX(e.clientX);
+      setDragStartView({ start: viewport.start, end: viewport.end });
+    } else if (action === 'end') {
+      endDrag();
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (pointerAction('move', e) !== 'pan') return;
 
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
@@ -1070,21 +1112,12 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
 
     const clientX = e.clientX;
     rafIdRef.current = requestAnimationFrame(() => {
-      const dx = clientX - dragStartX;
-      const currentSpan = dragStartView.end - dragStartView.start;
-      const bpDelta = (dx / canvasWidth) * currentSpan;
-      const newStart = Math.max(0, Math.round(dragStartView.start - bpDelta));
-      const newEnd = Math.round(newStart + currentSpan);
-      setViewport({ start: newStart, end: newEnd });
+      setViewport(panView(dragStartView, clientX - dragStartX, canvasWidth));
     });
   };
 
-  const handleMouseUp = () => {
-    setIsDragging(false);
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
+  const handlePointerEnd = (phase: 'up' | 'cancel' | 'leave') => (e: React.PointerEvent) => {
+    if (pointerAction(phase, e) === 'end') endDrag();
   };
 
   // Anchor-only evidence (T125): drawn as markers, and named in the legend only when present.
@@ -1140,6 +1173,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     const messageRoom = canvasWidth - 2 * MESSAGE_MARGIN;
     const messageLines = captainWords.message ? wrapLines(captainWords.message, messageRoom, textMetrics.charWidth) : [];
     const detailLines = captainWords.message && captainWords.detail ? wrapLines(captainWords.detail, messageRoom, textMetrics.charWidth) : [];
+    const defaultAtWidth = defaultViewAt(canvasWidth, textMetrics);
+    const toolRows = toolRowLayout(defaultAtWidth.stackedNames, toolRowHeight, toolBarHeight);
     const { rulerY, consensusTrackY, captainTrackY, toolTrackStartY, totalHeight: totalSvgHeight } = trackRows(
       {
         titleLines: [titleLines[0].length, titleLines[1].length, titleLines[2].length],
@@ -1148,7 +1183,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         toolRows: uniqueTools.length,
         captainTrack,
       },
-      toolRowHeight
+      toolRows.rowHeight
     );
 
     // Where a locus tag may be drawn: inside the canvas, with its margin (T178)
@@ -1168,7 +1203,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       tagMetrics,
       view: viewport,
       bpToX,
-      toolDataMinX: defaultViewAt(canvasWidth, textMetrics).toolDataMinX,
+      toolDataMinX: defaultAtWidth.toolDataMinX,
+      stackedNames: defaultAtWidth.stackedNames,
+      toolRows,
       titleLines,
       captainTrack,
       messageLines,
@@ -1225,6 +1262,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       tagMetrics,
       bpToX,
       toolDataMinX,
+      stackedNames,
+      toolRows,
       titleLines,
       captainTrack,
       messageLines,
@@ -1243,6 +1282,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     // Tracks 1 and 2 are cut at the canvas's edge, so a view that is zoomed in or panned never draws a gene arrow, a captain
     // marker or the island's box outside it (T178).
     const canvasClipId = `track12-canvas-${idSuffix}`;
+    const toolArea = dataAreaRect(canvasWidth, toolDataMinX);
     return (
       <svg
         ref={live ? svgRef : reference.svgRef}
@@ -1265,10 +1305,10 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         <defs>
           <clipPath id={toolClipId}>
             <rect
-              x={toolDataMinX}
+              x={toolArea.x}
               y={toolTrackStartY}
-              width={canvasWidth - toolDataMinX}
-              height={uniqueTools.length * toolRowHeight}
+              width={toolArea.width}
+              height={uniqueTools.length * toolRows.rowHeight}
             />
           </clipPath>
           <clipPath id={canvasClipId}>
@@ -1309,6 +1349,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               const cx1 = bpToX(bgc.cassis_boundaries[0]);
               const cx2 = bpToX(bgc.cassis_boundaries[1]);
               const island = islandGeometry(consensusTrackY, ISLAND_METRICS);
+              // Which prediction the box is, in the record's words (T418): the helper reads the list, the canvas only prints the name.
+              const islandName = cassisIslandName(bgc);
               // The caption in full, or in a shorter wording when the full one does not fit the canvas (T197: a card of a phone's width).
               const islandSize = formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0]);
               const captionBox = placeFirstCaption(
@@ -1333,7 +1375,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                       strokeWidth={ISLAND_BOX_STROKE}
                       strokeDasharray="4 3"
                       rx={6}
-                    />
+                      role={islandName ? 'img' : undefined}
+                      aria-label={islandName ?? undefined}
+                    >
+                      {islandName && <title>{islandName}</title>}
+                    </rect>
                   </g>
                   {captionBox && (
                     <text
@@ -1526,9 +1572,10 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
           toolPredictions={bgc.tool_predictions || []}
           bpToX={bpToX}
           trackStartY={toolTrackStartY}
-          rowHeight={toolRowHeight}
+          rowLayout={toolRows}
           barHeight={toolBarHeight}
           canvasWidth={canvasWidth}
+          stacked={stackedNames}
           metrics={textMetrics}
           dataMinX={toolDataMinX}
           clipId={toolClipId}
@@ -1642,13 +1689,15 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
       {/* Main Interactive SVG Canvas */}
       <div
         ref={canvasBoxRef}
-        className={`relative rounded-xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800/80 cursor-grab ${
+        className={`relative rounded-xl bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-slate-800/80 cursor-grab touch-pan-y touch-pinch-zoom ${
           isDragging ? 'cursor-grabbing' : ''
         }`}
-        onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd('up')}
+        onPointerCancel={handlePointerEnd('cancel')}
+        onPointerLeave={handlePointerEnd('leave')}
       >
         {renderCanvas(frame, 'live')}
 

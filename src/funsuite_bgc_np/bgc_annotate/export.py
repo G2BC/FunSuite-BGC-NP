@@ -132,6 +132,7 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "protein_class",
     "subclass",
     "level",
+    "level_independent",
     "integrity",
     "reaction_class",
     "ec",
@@ -173,7 +174,8 @@ class AnnotationReportError(ReportInputError):
 class AnnotationFeature:
     """One gene of one consolidated BGC with its BGC Annotate summary: a row of the gene table.
 
-    The values are the report's ``GeneAnnotation`` (data dictionary §8.B), lists as tuples: ``gene_name`` the input's, ``product``
+    The values are the report's ``GeneAnnotation`` (data dictionary §8.B), lists as tuples: ``level_independent`` the level without the hits to references of the genome's own strain or species (T731: ``None``, an
+    empty cell, when not assessed or in a report written before T437), ``gene_name`` the input's, ``product``
     with its ``product_source`` and the ``predicted_product`` beside it (T475; ``None`` in a report written before it), ``ec`` the accepted EC numbers and
     ``ec_support`` each with the method families that support it (``EC:1.14.14.-[ORTH+ML]``, policy P17, card T474), ``flags`` the names of the
     flags reconciliation set, ``conflicts`` the policy of each conflict it recorded. ``tools_run`` tells "searched, no
@@ -195,6 +197,7 @@ class AnnotationFeature:
     protein_class: str | None
     subclass: str | None
     level: str
+    level_independent: str | None
     integrity: str | None
     reaction_class: str | None
     ec: tuple[str, ...]
@@ -239,6 +242,7 @@ class AnnotationFeature:
             protein_class=gene.protein_class,
             subclass=gene.subclass,
             level=gene.level,
+            level_independent=gene.level_independent,  # T731 (T437, T535): the level without the hits to references of the same strain or species; empty = not assessed, never a copy of `level`
             integrity=gene.integrity,
             reaction_class=gene.reaction_class,
             ec=tuple(gene.ec),
