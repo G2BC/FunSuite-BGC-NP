@@ -2236,7 +2236,26 @@ const RESISTANCE = [
   }],
 ];
 
-const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...VIRULENCE, ...RESISTANCE];
+// T220 (board decision 84): where a gene's locus tag may not be on screen (the track's accessible name and popover) a gene with a name of its
+// own is named by it first and the locus tag follows; a gene without a name, or whose name is its locus tag, is named by the locus tag alone.
+const GENE_IDENTITY = [
+  ['a named gene keeps its name first and gains its locus tag after it, over the real genes of the product fixture', (m) => {
+    const named = PRODUCT_FIXTURE.genes.map((r) => r.gene).filter((g) => typeof g.gene_name === 'string' && g.gene_name !== '' && g.gene_name !== g.locus_tag);
+    assert.ok(named.length >= 2, 'the fixture holds named genes');
+    for (const gene of named) {
+      assert.deepStrictEqual(m.geneIdentity(gene), { name: gene.gene_name, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${gene.gene_name}, ${gene.locus_tag}` }, gene.locus_tag);
+    }
+    assert.deepStrictEqual(m.geneIdentity({ locus_tag: 'AFUA_6G12050', gene_name: 'nrps11' }), { name: 'nrps11', locusTagBeside: 'AFUA_6G12050', nameWithLocusTag: 'nrps11, AFUA_6G12050' });
+  }],
+  ['an unnamed gene is named by its locus tag alone, and nothing is beside it', (m) => {
+    const alone = { name: 'AFUA_1G00010', locusTagBeside: null, nameWithLocusTag: 'AFUA_1G00010' };
+    for (const gene_name of [undefined, null, '', '   ', 'AFUA_1G00010']) assert.deepStrictEqual(m.geneIdentity({ locus_tag: 'AFUA_1G00010', gene_name }), alone, JSON.stringify(gene_name));
+    assert.deepStrictEqual(m.geneIdentity({ locus_tag: 'AFUA_1G00010' }), alone);
+    for (const gene of PRODUCT_FIXTURE.genes.map((r) => r.gene).filter((g) => !g.gene_name)) assert.strictEqual(m.geneIdentity(gene).locusTagBeside, null, gene.locus_tag);
+  }],
+];
+
+const ALL = [...MIRRORS, ...SENTENCES, ...REAL, ...EDGES, ...OVERVIEW, ...CELLS, ...SAMPLE, ...LOCALIZATION, ...PRODUCT_MIRRORS, ...PRODUCT_REAL, ...PRODUCT_EDGES, ...GENE_IDENTITY, ...VIRULENCE, ...RESISTANCE];
 
 /** The checks a module fails, by name (an empty list for a module that keeps every rule). */
 function battery(m) {
@@ -2260,6 +2279,10 @@ describe('A gene\'s product, where it comes from and the name FunSuite predicts 
   for (const [name, check] of PRODUCT_MIRRORS) it(name, () => check(record));
   for (const [name, check] of PRODUCT_REAL) it(name, () => check(record));
   for (const [name, check] of PRODUCT_EDGES) it(name, () => check(record));
+});
+
+describe('A gene with a name is named by it and its locus tag, one without by its locus tag (T220)', () => {
+  for (const [name, check] of GENE_IDENTITY) it(name, () => check(record));
 });
 
 describe('Real BGC Annotate records read as the tab shows them (T281)', () => {
@@ -2357,6 +2380,9 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
   });
 
   const MUTANTS = [
+    ['a named gene loses its locus tag', "return { name: given, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${given}, ${gene.locus_tag}` };", "return { name: given, locusTagBeside: null, nameWithLocusTag: given };"],
+    ['an unnamed gene gets a locus tag beside its own', "if (given === null || given === gene.locus_tag) return { name: gene.locus_tag, locusTagBeside: null, nameWithLocusTag: gene.locus_tag };", "if (given === null) return { name: gene.locus_tag, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${gene.locus_tag}, ${gene.locus_tag}` };"],
+    ['a blank name counts as a name', "const given = text(gene.gene_name);\n  if (given === null ||", "const given = gene.gene_name ?? null;\n  if (given === null ||"],
     ['a role is worded otherwise than the summaries', "unknown_conserved: 'Unknown, conserved',", "unknown_conserved: 'Unknown (conserved)',"],
     ['a level is named otherwise', "E5: 'Nothing informative',", "E5: 'No evidence',"],
     ['a role means something else', "transport: 'moves the product or an intermediate',", "transport: 'a transporter',"],

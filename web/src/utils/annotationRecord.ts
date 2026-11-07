@@ -2286,6 +2286,27 @@ export function geneProduct(gene: Pick<GeneFeature, 'product' | 'annotation'>): 
   };
 }
 
+/**
+ * How a gene is named where its locus tag may not be on screen (the track's accessible name and popover, T220, board decision 84): the
+ * input file's gene name first and, when the gene has a name of its own, the locus tag after it. A gene with no name (or whose "name" is
+ * its locus tag) is named by the locus tag alone and has nothing beside it. The comparison lives here, with the other reads of the
+ * input's identity labels (decision 38: a label is shown, never decided on).
+ */
+export interface GeneIdentityView {
+  /** The gene name, else the locus tag. */
+  name: string;
+  /** The locus tag, for a gene whose name is not it; null otherwise. */
+  locusTagBeside: string | null;
+  /** `gliZ, AFUA_6G09630`, or the locus tag alone: the start of an accessible name. */
+  nameWithLocusTag: string;
+}
+
+export function geneIdentity(gene: Pick<GeneFeature, 'gene_name' | 'locus_tag'>): GeneIdentityView {
+  const given = text(gene.gene_name);
+  if (given === null || given === gene.locus_tag) return { name: gene.locus_tag, locusTagBeside: null, nameWithLocusTag: gene.locus_tag };
+  return { name: given, locusTagBeside: gene.locus_tag, nameWithLocusTag: `${given}, ${gene.locus_tag}` };
+}
+
 /** Does the person's search (any case) match the gene's product: the final one, the predicted name or the input file's label? */
 export function geneProductMatches(gene: Pick<GeneFeature, 'product' | 'annotation'>, term: string): boolean {
   const needle = term.toLowerCase();

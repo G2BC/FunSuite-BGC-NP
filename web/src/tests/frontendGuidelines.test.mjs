@@ -11048,14 +11048,18 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     // What names a gene whose arrow has no tag.
     const arrowAt = track.indexOf('const GeneArrow');
     const arrow = track.slice(arrowAt, track.indexOf('GeneArrow.displayName', arrowAt));
-    if (!/const name = gene\.gene_name \|\| gene\.locus_tag;/.test(arrow)) found.push('the arrow\'s accessible name starts with the gene name, or the locus tag when it has none');
+    // T220 (board decision 84): a gene with a name of its own keeps it first and gains its locus tag after it; the comparison is geneIdentity's (annotationRecord.ts), not the canvas's
+    if (!/const identity = geneIdentity\(gene\);/.test(arrow)) found.push('the arrow\'s accessible name starts with the gene name and, for a named gene, its locus tag after it (geneIdentity), or the locus tag when it has no name');
     // T310, T509: a gene the input gave no product says so in the helper's words (geneProduct), never "uncharacterized protein"
-    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
+    if (!/const label = `\$\{identity\.nameWithLocusTag\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, \$\{gene\.start\.toLocaleString\(\)\} to \$\{gene\.end\.toLocaleString\(\)\} bp, \$\{strandWords\(gene\.strand\)\}`;/.test(arrow)) {
       found.push('the arrow\'s accessible name is the name, the role with its source (T371), product, coordinates and strand');
     }
     if (!/role="button"\s+tabIndex=\{tabIndex\}\s+aria-label=\{label\}\s+aria-current=\{isSelected \? 'true' : undefined\}/.test(arrow)) found.push('the arrow is a role="button" with that aria-label and aria-current while it is the selected one');
     if (!/\{hoveredGene && \(\s*<div\s+className="absolute z-50 pointer-events-none/.test(track)) found.push('a hovered or focused gene shows its popover');
-    if (!/\{hoveredGene\.gene_name \|\| hoveredGene\.locus_tag\}/.test(track)) found.push('the popover is titled with the gene name, or the locus tag when it has none');
+    if (!/\{hoveredIdentity\?\.name\}/.test(track) || !/const hoveredIdentity = hoveredGene \? geneIdentity\(hoveredGene\) : null;/.test(track)) found.push('the popover is titled with the gene name, or the locus tag when it has none');
+    if (!/\{hoveredIdentity\?\.locusTagBeside && \(\s*<div className="font-mono text-slate-700 dark:text-slate-300">\s*<span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Locus tag: <\/span>\s*<span className="break-all">\{hoveredIdentity\.locusTagBeside\}<\/span>/.test(track)) {
+      found.push('the popover of a gene with a name has a Locus tag row (font-mono, the label and value pair of the other rows), and an unnamed gene has none');
+    }
     if (!/\(gene: GeneFeature, element: SVGGElement\) => \{\s*setHoveredGene\(gene\);/.test(track)) found.push('a focused gene shows the popover a hovered one shows (handleGeneFocus sets hoveredGene)');
     // T629: the gene table is BGC Annotate's: its first cell is the locus tag with the gene name under it, and the drawer a gene opens is headed with the locus tag
     if (!/Evidence of <span className="font-mono">\{gene\.locusTag\}<\/span>/.test(drawer)) found.push('the evidence drawer\'s heading starts with the open gene\'s locus tag');
@@ -11100,9 +11104,12 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     only(mutate('track', 'const shape = geneArrowShape(xLeft, xRight, 0, arrowHeight, gene.strand);', 'const shape = geneArrowShape(xLeft, Math.max(xRight, xLeft + 12), 0, arrowHeight, gene.strand);'), 'shape of the arrow');
     only(mutate('track', "fontWeight={isSel || isHov ? '800' : '700'}", "fontWeight={isSel || isHov ? '800' : '700'} data-forced={isSel}"), 'no tag of its own');
     only(mutate('track', '  placeLocusTag,\n', '  placeLocusTag,\n  TAG_MIN_ROOM,\n'), 'does not repeat the rule');
-    only(mutate('track', 'const name = gene.gene_name || gene.locus_tag;', 'const name = gene.gene_name;'), 'accessible name starts');
+    only(mutate('track', 'const identity = geneIdentity(gene);', 'const identity = { nameWithLocusTag: gene.gene_name };'), 'accessible name starts');
+    only(mutate('track', '${identity.nameWithLocusTag}, ${roleCol.named}', '${identity.name}, ${roleCol.named}'), 'accessible name is the name');
     only(mutate('track', 'aria-label={label}\n', ''), 'role="button"');
-    only(mutate('track', '{hoveredGene.gene_name || hoveredGene.locus_tag}', '{hoveredGene.gene_name}'), 'popover is titled');
+    only(mutate('track', '{hoveredIdentity?.name}', '{hoveredGene.gene_name}'), 'popover is titled');
+    only(mutate('track', '{hoveredIdentity?.locusTagBeside && (', '{hoveredIdentity && ('), 'Locus tag row');
+    only(mutate('track', '<span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Locus tag: </span>', '<span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Tag: </span>'), 'Locus tag row');
     only(mutate('track', '      setHoveredGene(gene);\n      setFocusRingTag', '      setFocusRingTag'), 'focused gene shows the popover');
     only(mutate('drawer', 'Evidence of <span className="font-mono">{gene.locusTag}</span>', 'Evidence of <span className="font-mono">{name}</span>'), 'evidence drawer');
     only(mutate('table', '{gene.gene_name && <div className="text-caption text-slate-600 dark:text-slate-400 break-all">{gene.gene_name}</div>}', ''), 'gene table prints');
@@ -12992,9 +12999,9 @@ describe('A gene shows what the input file names it and no functional annotation
     if (/GENE_IDENTITY_NOTE|gene-identity-note|Consolidated Gene Catalog|Open a gene&apos;s evidence to see the summary reconciliation wrote/.test(code)) {
       found.push('the gene table says nothing of what it holds: it shows data (T629)');
     }
-    const popover = stripComments(track).slice(stripComments(track).indexOf('{hoveredGene.gene_name || hoveredGene.locus_tag}'));
+    const popover = stripComments(track).slice(stripComments(track).indexOf('{hoveredIdentity?.name}'));
     const rows = [...popover.slice(0, popover.indexOf('</div>\n          </div>\n        )}')).matchAll(/font-medium">([A-Za-z ]+): <\/span>/g)].map((m) => m[1]);
-    if (JSON.stringify(rows) !== JSON.stringify(['Role from', 'Product'])) found.push(`the track popover says the role's source (T371), the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
+    if (JSON.stringify(rows) !== JSON.stringify(['Locus tag', 'Role from', 'Product'])) found.push(`the track popover says the locus tag of a named gene (T220), the role's source (T371), the product (and the coordinates) only, got ${JSON.stringify(rows)}`);
     if (!/\(g\.gene_name && g\.gene_name\.toLowerCase\(\)\.includes\(q\)\) \|\|\s*geneProductMatches\(g, q\)\s*\);/.test(stripComments(context))) found.push('the global search reads a gene\'s identity only');
     if (!/placeholder="Search BGC, gene, product, GCF\.\.\."\s*aria-label="Search BGC, gene, product, GCF"/.test(filters) || /Pfam|CAZyme/.test(filters)) {
       found.push('the explorer search names what it searches, no Pfam or CAZyme');
@@ -13329,7 +13336,8 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     const table = reads.filter((r) => r.rel === path.join('components', 'annotation', 'GeneRoleTable.tsx'));
     assert.deepStrictEqual(table.filter((r) => r.label === 'product'), [], 'the gene table reads no product: it prints the view\'s name');
     assert.ok(table.filter((r) => r.label === 'gene_name').length >= 4, 'the scan sees the gene table\'s gene name reads');
-    assert.ok(reads.filter((r) => r.rel === path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx')).length >= 2, 'and the track\'s');
+    // T220: the track names a gene through geneIdentity (annotationRecord.ts), which owns the comparison of a name with the locus tag
+    assert.deepStrictEqual(reads.filter((r) => r.rel === path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx')), [], 'the track reads no label itself: it names a gene through geneIdentity');
     assert.ok(reads.filter((r) => r.rel === path.join('utils', 'annotationRecord.ts') && r.kind === 'copied into a view').length >= 4, 'and the reader\'s copies into a view');
     assert.ok(reads.some((r) => r.rel === path.join('context', 'BgcDataContext.tsx') && r.kind === 'search'), 'and the global search');
     assert.deepStrictEqual(reads.filter((r) => r.rel === path.join('utils', 'colorScales.ts')), [], 'colorScales.ts reads no label');
@@ -13504,8 +13512,8 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.strictEqual(shownProducts(trackRel), 0, 'and so does the track');
     assert.deepStrictEqual(
       reads.filter((r) => r.rel === helperRel).map((r) => `${r.label}:${r.kind}`).sort(),
-      ['gene_name:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view'],
-      'the reader copies the input\'s label twice and the summary\'s product and gene name once each',
+      ['gene_name:copied into a view', 'gene_name:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view'],
+      'the reader copies the input\'s label twice and the summary\'s product and gene name once each, and the input\'s gene name once more for geneIdentity (T220)',
     );
     const table = read('components/annotation/GeneRoleTable.tsx');
     const drawer = read('components/annotation/AnnotationEvidenceDrawer.tsx');
@@ -13517,7 +13525,7 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.match(table, /<div data-testid="gene-product-name">\{product\.name\}<\/div>/);
     // the evidence drawer a gene opens prints the same view's name (T629: it replaces the old gene panel), and a gene with no name is still named by its locus tag (T207, T193) in the table's first cell
     assert.match(drawer, /data-testid="annotation-gene-product-name">\{productView\.name\}<\/div>/);
-    assert.match(track, /const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /);
+    assert.match(track, /const label = `\$\{identity\.nameWithLocusTag\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /);
     assert.match(track, /font-medium">Product: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\s*\{hoveredProduct\?\.name\}\s*<\/span>/);
     // the data dictionary says it in the same words, and the GenBank a CDS is rebuilt in carries no placeholder product either
     const repo = path.resolve(webDir, '..');
@@ -14405,7 +14413,7 @@ describe('The role a view shows for a gene is read in one place, utils/geneColou
     if (!/\.\.\.queryRoles\.map\(\(entry\) => \(\{ \.\.\.entry, label: `Query gene: \$\{entry\.label\}` \}\)\),/.test(synteny)) found.push('the synteny export\'s legend is the same');
     const track = files['components/visualizer/GenomicTrackCanvas.tsx'] ?? '';
     if (!/geneColour\(gene, bgc, colourMode\)/.test(track)) found.push('the track colours a gene through geneColour');
-    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, /.test(track)) found.push('an arrow\'s accessible name says its role and source');
+    if (!/const label = `\$\{identity\.nameWithLocusTag\}, \$\{roleCol\.named\}, /.test(track)) found.push('an arrow\'s accessible name says its role and source');
     if (!/<span className="text-slate-500 dark:text-slate-400 font-medium">Role from: <\/span>\s*<span className="text-slate-800 dark:text-slate-200 font-medium">\{colourOf\(hoveredGene\)\.sourceWords\}<\/span>/.test(track)) {
       found.push('the track\'s popover says where the role comes from');
     }
@@ -17813,7 +17821,7 @@ describe('A gene\'s product shows where it comes from and the name FunSuite pred
     if (!/productView=\{geneProduct\(openGene\)\}/.test(all[ROLES])) found.push('the gene role table hands the drawer the open gene\'s product view');
     // the track and the searches
     const track = all[TRACK];
-    if (!/const label = `\$\{name\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /.test(track)) found.push('the arrow\'s accessible name says the product and where it comes from');
+    if (!/const label = `\$\{identity\.nameWithLocusTag\}, \$\{roleCol\.named\}, \$\{geneProduct\(gene\)\.labelText\}, /.test(track)) found.push('the arrow\'s accessible name says the product and where it comes from');
     if (!/const hoveredProduct = hoveredGene \? geneProduct\(hoveredGene\) : null;/.test(track)) found.push('the popover asks geneProduct for the gene shown');
     if (!/\{hoveredProduct\?\.state === 'recorded' && \(\s*<span className="block text-slate-600 dark:text-slate-400">\{hoveredProduct\.sourceShort\}<\/span>\s*\)\}/.test(track)) found.push('the popover says where the product comes from');
     if (!/geneProductMatches\(g, q\)/.test(all[CONTEXT])) found.push('the global search finds a gene by the product shown and the name predicted');
