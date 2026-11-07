@@ -10581,7 +10581,8 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
   function tabFindings({ viewer, badge: routeBadgeSource, ribbon, table, scorecard, page, tab, record, others }) {
     const found = [];
     // The constants and fallbacks of the old tab are gone, from every component of it.
-    const dead = ['Stereochemically resolved', 'synthesized by RAIChU ensemble', 'RAIChU + Stachelhaus-NN', "'Enzymatic Cyclic'", "'Linear'", '|| 0}'];
+    // T213 (board decision 84, the user: "Delete"): the domain table's header names no predictor pair and no ESM-2 sentence; each row's own Engine cell names its tool.
+    const dead = ['Stereochemically resolved', 'synthesized by RAIChU ensemble', 'RAIChU + Stachelhaus-NN', "'Enzymatic Cyclic'", "'Linear'", '|| 0}', '(antiSMASH & Stachelhaus-NN)', 'ESM-2 transformer specificities'];
     for (const [name, source] of Object.entries({ viewer, ribbon, table, scorecard, page, tab })) {
       for (const text of dead) if (source.includes(text)) found.push(`${name} still states ${text} as a constant or a fallback`);
     }
@@ -10745,6 +10746,9 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     // The old constants and fallbacks come back, anywhere on the tab.
     expectSome(mutated('viewer', '<StructureRouteNote prediction={prediction} />', '<p>Stereochemically resolved structure synthesized by RAIChU ensemble</p><StructureRouteNote prediction={prediction} />'), 'Stereochemically resolved');
     expectSome(mutated('viewer', '<CellValue cell={engine} />', '<div>RAIChU + Stachelhaus-NN</div>'), 'RAIChU + Stachelhaus-NN');
+    // T213: the domain table's header says the tools of a fixed pair again, or the line about ESM-2 comes back
+    expectSome(mutated('table', 'Catalytic Specificity & Domain Harvest\n', 'Catalytic Specificity & Domain Harvest (antiSMASH & Stachelhaus-NN)\n'), '(antiSMASH & Stachelhaus-NN)');
+    expectSome(mutated('table', '          </span>\n        </div>\n      </div>\n', '          </span>\n        </div>\n        <span className="text-xs">ESM-2 transformer specificities & 10-residue Stachelhaus codes</span>\n      </div>\n'), 'ESM-2 transformer specificities');
     expectSome(mutated('viewer', '<CellValue cell={cyclization} capitalize />', "<div>{String(raichuDetails.cyclisation_type || 'Linear')}</div>"), "'Linear'");
     expectSome(mutated('viewer', '<CellValue cell={cyclization} capitalize />', "<div>{cyclicSmiles.length ? 'Enzymatic Cyclic' : ''}</div>"), "'Enzymatic Cyclic'");
     expectSome(mutated('viewer', '<CellValue cell={monomers} />', '<div>{prediction.predicted_monomer_sequence?.length || 0} units</div>'), '|| 0}');

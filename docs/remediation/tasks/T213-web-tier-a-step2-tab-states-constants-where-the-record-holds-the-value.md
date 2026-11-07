@@ -1,6 +1,6 @@
 # T213 · Web: the Step 2 tab of a Tier A cluster still states constants where its record holds the value (found in T203)
 
-**Status:** todo
+**Status:** done (t213-t220-t221-t211-t466-t467-t436-t222-web-follow-ups, this commit; `npm --prefix web test` and `run build` green, `npm --prefix web test` and `run build` green; the header is covered by the SSR render tests (`resultStates.test.mjs`), not rendered in Chrome: the Af293 tree at hand has no cluster with an A-domain record; items 1 and 2 were T430's)
 
 **Feature:** Structure viewer and Step 2 tab
 
@@ -51,3 +51,11 @@ Commit: `fix(web): the Step 2 tab of a Tier A cluster words the RiPP search, the
 ## Board review (2026-11-04)
 
 Items 1 and 2 were done by T430 (`50dae055`): the RiPP card draws only with a candidate, the ribbon has no constant release text. Left: `CatalyticDomainTable.tsx` still prints '(antiSMASH & Stachelhaus-NN)' and the ESM-2 sentence in its header. Under decision 73 the likely fix is to delete those sentences rather than word them from the record; ask the user. Stale: `utils/step2Record.ts` and `docs/step_02_structure_prediction.md` (a stub) are not where the code is.
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+"Delete." The domain table's header '(antiSMASH & Stachelhaus-NN)' and the line 'ESM-2 transformer specificities & 10-residue Stachelhaus codes' are removed, not worded from the record (decision 73, focus on data): the table's own Engine column names the tool of each row.
+
+## Outcome
+
+`CatalyticDomainTable.tsx` now titles itself "Catalytic Specificity & Domain Harvest" with the domain count badge and prints nothing about a predictor pair or ESM-2. Items 1 and 2 of the card were done by T430 (`50dae055`). The stale references of the board review are corrected here: the words live in `utils/chemicalStructureRecord.ts` and the guide is `docs/chemical_structure.md` §2.3 (the `docs/step_02_*.md` path is a stub). `frontendGuidelines.test.mjs` `tabFindings` fails both removed strings (`dead`) and has two mutants that bring them back.
