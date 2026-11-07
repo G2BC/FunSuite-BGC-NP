@@ -91,10 +91,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
   ];
 
-  // "About Pipeline" and "How to Use" are the header's right-hand buttons from `md` (768 px); below it the header
-  // is two compact rows and they are the last two tabs of the strip, so a phone still reaches both pages (T154).
+  // "About FunSuite-BGC-NP" and "How to Use" are the header's right-hand buttons from `md` (768 px); below it the header
+  // is two compact rows and they are the last two tabs of the strip, so a phone still reaches both pages.
   const infoItems = [
-    { id: 'about', label: 'About Pipeline', icon: BookOpen, path: '#/pipeline' },
+    { id: 'about', label: 'About FunSuite-BGC-NP', icon: BookOpen, path: '#/pipeline' },
     { id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },
   ];
 
@@ -173,7 +173,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             </div>
           </button>
 
-          {/* Top-right: Execution pill (if running) + About Pipeline + How to Use + divider + Theme toggle */}
+          {/* Top-right: Execution pill (if running) + About FunSuite-BGC-NP + How to Use + divider + Theme toggle */}
           <div className="flex items-center gap-2 shrink-0">
             {isJobExecuting && (
               <button
@@ -198,10 +198,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
                   ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'
                   : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 border-transparent'
               }`}
-              title="About Pipeline"
+              title="About FunSuite-BGC-NP"
+              aria-label="About FunSuite-BGC-NP"
             >
               <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>About Pipeline</span>
+              {/* From 768 to 1023 px the button says "About" alone: the brand's tagline wraps already there, and the whole name would add a line to the header. */}
+              <span className="lg:hidden">About</span>
+              <span className="hidden lg:inline">About FunSuite-BGC-NP</span>
             </button>
 
             <button

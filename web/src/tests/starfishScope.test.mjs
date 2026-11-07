@@ -160,7 +160,7 @@ describe('starfish single-genome scope in the web (T78)', () => {
     // tool's output directory, where the run manifest sits.
     assert.doesNotMatch(progress, /outputArtifact: '/);
 
-    for (const page of ['pages/AboutPipelinePage.tsx', 'pages/HelpPage.tsx']) {
+    for (const page of ['pages/AboutPage.tsx', 'pages/HelpPage.tsx']) {
       assert.doesNotMatch(read(page), /starfish[^.]*not (yet )?wrapped|until its upstream wrapper lands/i, page);
     }
   });

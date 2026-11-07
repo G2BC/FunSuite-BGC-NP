@@ -279,7 +279,7 @@ export const BgcDataProvider = ({ children }) => children;`;
   });
 
   it('lists the tools of the pack on the About page with their integration status and DOIs, and does not list a tool that is not built as built', async () => {
-    const html = await render('pages/AboutPipelinePage.tsx', 'AboutPipelinePage', {}, null);
+    const html = await render('pages/AboutPage.tsx', 'AboutPage', {}, null);
     const t = text(html);
     const rowOf = (name) => {
       const at = html.indexOf(name);
@@ -307,7 +307,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.strictEqual(built('funvfpred'), true); // T683
     assert.strictEqual(built('phibase'), true);
     assert.strictEqual(built('virulence_families'), true);
-    assert.match(t, /4\. Virulence: Two Host Tracks/);
+    assert.match(t, /Virulence: Two Host Tracks/);
     assert.match(t, /No validated host-matched effector predictor exists for human or animal-pathogenic fungi: on the animal track the evidence shown is curated-reference \(PHI-base\) and family evidence\./);
     assert.match(t, /the host context shown on the BGC Annotate page lists, as a tooltip, the tools that were not requested/);
     for (const phrase of FORBIDDEN) assert.ok(!t.toLowerCase().includes(phrase));

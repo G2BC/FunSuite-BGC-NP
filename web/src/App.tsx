@@ -11,7 +11,7 @@ import { GenePredictionPage } from './pages/GenePredictionPage';
 import { VisualizerPage } from './pages/VisualizerPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { ProgressPage } from './pages/ProgressPage';
-import { AboutPipelinePage } from './pages/AboutPipelinePage';
+import { AboutPage } from './pages/AboutPage';
 import { HelpPage } from './pages/HelpPage';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { ThemeProvider } from './context/ThemeContext';
@@ -55,7 +55,7 @@ const AppContent: React.FC = () => {
     }
 
     if (currentRoute === '#/pipeline') {
-      return <AboutPipelinePage navigate={navigate} />;
+      return <AboutPage navigate={navigate} />;
     }
 
     if (currentRoute === '#/help') {
