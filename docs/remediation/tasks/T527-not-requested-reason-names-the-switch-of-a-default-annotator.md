@@ -1,6 +1,6 @@
 # T527 · The "not requested" reason of a default annotator names the switch that left it out (`--no-hitec`, the launcher's box)
 
-**Status:** todo
+**Status:** done (t527-t436-t730-t736-small-follow-ups, commit 1 of that branch; unit tests `tests/test_not_requested_reason.py` (18) and the contract/HIT-EC/ConTP/CUPP suites pass, `annotateStates.test.mjs` and the T527 block of `frontendGuidelines.test.mjs` pass; no live web job run: the reason is a string the web quotes, checked on a derived scenario)
 
 **Feature:** BGC Annotate (runner reason) and web (words) · split off from T497 (annotation pack 2026-10-28, lane EC)
 
@@ -48,6 +48,18 @@ npm --prefix web test
   `--no-hitec`, `bgc_annotate.hitec.enabled: false` and the launcher's box; every other not-requested reason is byte for byte what it was.
 
 Commit: `fix(bgc-annotate): the not-requested reason of a default annotator names its own switch (T527)`
+
+## Outcome
+
+Done together with T436 item 2 (the same function). The knowledge lives in Python, not in the vocabulary: `Annotator.switch` (`AnnotatorSwitch(cli, config, web)`, `bgc_annotate/annotator.py`) on
+`EcPredictorHitec` and `Contp`, so `annotation_vocab.yaml` and its version (part of `reconciliation_version`) did not move. `runner.not_requested_reason(name, bgc_mining_tools=None)` keeps the generic
+sentence byte for byte for every annotator without a switch and for the opt-in `cupp`, and continues it for the two with one: `, or switched off with funsuite bgc-annotate --no-hitec,
+bgc_annotate.hitec.enabled: false in the config, or a web job's hitec: false (the launcher's "Predict EC numbers with HIT-EC" box)` (the ConTP twin for `contp`). The three paths arrive at the runner as one
+annotator list, so the sentence names all three (the acceptance asks for exactly that); a test keeps each word equal to the real CLI flag, config section, `job_parameters` argument and launcher label.
+`--no-deeptmhmm2` needed nothing (its `DEEPTMHMM2_LEFT_OUT_REASON` already names the three switches, T655), an `--annotators` list is the generic sentence's own wording, and a host-gated annotator's `host_gate_reason`
+(T677) is written by the annotator itself and is unchanged. The records `annotateStates.scenarios.json`, `stepStatus.records.json` and the others quote the generic sentence for annotators that have no switch (and
+for `ec_predictor_hitec` / `contp` in `resistance.records.json`, real reports written before this card): they are recorded data, not regenerated. The web prints the recorded reason unchanged; its test
+(`annotateStates.test.mjs`) reads `annotateStates.switchReasons.json`, which `tests/test_not_requested_reason.py` keeps equal to what the code writes.
 
 ## Board review (2026-11-04)
 

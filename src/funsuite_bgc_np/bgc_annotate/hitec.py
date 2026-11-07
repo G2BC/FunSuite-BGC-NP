@@ -49,6 +49,7 @@ from .annotator import (
     Annotator,
     AnnotatorContext,
     AnnotatorDescription,
+    AnnotatorSwitch,
     ProteinInput,
     RowsBySubject,
     register_annotator,
@@ -201,6 +202,12 @@ class EcPredictorHitec(Annotator):
     tool = TOOL
     required_tools = (ht.TOOL, ecn.TOOL)  # the checkpoint and code of funsuite setup --tools hitec and its helper environment; the ENZYME release that checks its ECs
     ec_fields = {EC_PREDICTION: ("feature_id",)}  # T474: each row is one EC (complete or partial), checked against ENZYME by the runner like the other EC sources
+    #: T527: the runner words these in the annotator's ``not_requested`` reason.
+    switch = AnnotatorSwitch(
+        cli="funsuite bgc-annotate --no-hitec",
+        config="bgc_annotate.hitec.enabled: false",
+        web="a web job's hitec: false (the launcher's \"Predict EC numbers with HIT-EC\" box)",
+    )
     chunk_size = 250
     cpus_per_chunk = None
     #: The launcher of the driver (a test replaces it).

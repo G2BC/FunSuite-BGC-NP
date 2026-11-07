@@ -19814,3 +19814,48 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     });
   });
 });
+
+describe('The web prints an annotator\'s recorded not-requested reason unchanged and spells no switch of its own (T527, T436 item 2)', () => {
+  // The reason a default annotator is `not_requested` is the producer's sentence (`bgc_annotate/runner.py` `not_requested_reason`): it names the switch that left the
+  // annotator out (`--no-hitec`, `bgc_annotate.hitec.enabled: false`, a web job's `hitec: false` with the launcher's box, and the ConTP twins) and, for an annotator whose
+  // BGC Mining input the job did not run, that input. The page only quotes `reason` (T125, T432): a source that words a switch itself would be a second, drifting copy, and
+  // would tell the person what the page guessed. Strings, template text and JSX text are read; a comment may name a flag (annotationRecord.ts does).
+  const ts = createRequire(import.meta.url)('typescript');
+  const SWITCH_WORDS = ['--no-hitec', '--no-contp', 'hitec.enabled', 'contp.enabled', 'switched off with', 'is not among this job'];
+  const sourceFiles = () => Object.fromEntries(getAllFiles(webSrcDir, ['.ts', '.tsx']).filter((f) => !path.relative(webSrcDir, f).startsWith('tests')).map((f) => [path.relative(webSrcDir, f), fs.readFileSync(f, 'utf-8')]));
+
+  function switchWordFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const visit = (node) => {
+        let text = null;
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) text = node.text ?? '';
+        if (text !== null) {
+          for (const word of SWITCH_WORDS) {
+            if (text.includes(word)) found.push(`${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} words "${word}" itself: print the report's reason (T527)`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    return found;
+  }
+
+  it('no source of the running app words a switch of an annotator or a missing BGC Mining input', () => {
+    assert.deepStrictEqual(switchWordFindings(sourceFiles()), []);
+  });
+
+  it('the scan itself: a string, a template and a JSX text are caught, a comment is not', () => {
+    const base = { 'components/Other.tsx': 'export const A = () => null;' };
+    const one = (code) => switchWordFindings({ ...base, 'components/Other.tsx': code });
+    assert.strictEqual(one("export const a = 'Left out: use --no-hitec';").length, 1);
+    assert.strictEqual(one('export const a = `Left out: ${x} bgc_annotate.contp.enabled: false`;').length, 1);
+    assert.strictEqual(one('export const A = () => <p>switched off with a flag</p>;').length, 1);
+    assert.strictEqual(one("export const a = (w: string) => `${w} --no-contp`;").length, 1);
+    assert.strictEqual(one("export const a = 'The job lists it, but antismash is not among this job\\'s tools';").length, 1);
+    assert.deepStrictEqual(one('// the launcher\'s --no-hitec box\nexport const a = 1; /* --no-contp */'), []);
+    assert.deepStrictEqual(one("export const a = 'The reason the report records';"), []);
+  });
+});

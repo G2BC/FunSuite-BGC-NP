@@ -1,6 +1,6 @@
 # T436 · Web: the BGC Annotate cells of the listing pages name the recorded state, and a web job says why it left a default annotator out
 
-**Status:** todo
+**Status:** partly done (t527-t436-t730-t736-small-follow-ups): item 2 done (commit 1, with T527) and item 3 done (commit 2); items 1 and 4 stay open (item 1 waits for the user's confirmation of decision 73's narrowing, item 4 is a design choice about a test hook)
 
 **Feature:** Five steps (web)
 

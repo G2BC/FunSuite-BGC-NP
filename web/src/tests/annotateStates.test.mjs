@@ -84,6 +84,27 @@ describe('The dataset records how BGC Annotate\'s run ended and the reader words
     assert.match(optIn[0].reason, /^opt-in, not asked for: funsuite bgc-annotate --cupp/);
   });
 
+  it('hands on the producer\'s own reason of a default annotator with a switch of its own, and of one whose BGC Mining input is missing, unchanged (T527, T436 item 2)', () => {
+    // `annotateStates.switchReasons.json` is what `runner.not_requested_reason` writes (tests/test_not_requested_reason.py keeps it equal); the web adds no word of its own
+    const reasons = JSON.parse(fs.readFileSync(path.join(here, 'annotateStates.switchReasons.json'), 'utf-8'));
+    assert.match(reasons.ec_predictor_hitec, /--no-hitec, bgc_annotate\.hitec\.enabled: false in the config, or a web job's hitec: false \(the launcher's "Predict EC numbers with HIT-EC" box\)$/);
+    assert.match(reasons.contp, /--no-contp, bgc_annotate\.contp\.enabled: false in the config, or a web job's contp: false \(the launcher's "Vote for transporters with ConTP" box\)$/);
+    assert.match(reasons.antismash_harvest_without_antismash, /BGC Mining's antismash, which is not among this job's BGC Mining tools \(fbgm, funbgcex\)/);
+    const metadata = structuredClone(scenarios.failed.metadata);
+    const runs = metadata.bgc_annotate.tool_runs;
+    const generic = runs.find((r) => r.annotator === 'antismash_harvest').reason;
+    runs.find((r) => r.annotator === 'antismash_harvest').reason = reasons.antismash_harvest_without_antismash;
+    runs.push({ annotator: 'ec_predictor_hitec', tool: 'HIT-EC', status: 'not_requested', reason: reasons.ec_predictor_hitec, tool_version: null, keys_searched: null, keys_with_rows: null });
+    runs.push({ annotator: 'contp', tool: 'ConTP', status: 'not_requested', reason: reasons.contp, tool_version: null, keys_searched: null, keys_with_rows: null });
+    const groups = annotatorStateGroups(bgcAnnotateStates(metadata));
+    const byReason = new Map(groups.map((g) => [g.reason, g.members.map((m) => m.annotator)]));
+    assert.deepStrictEqual(byReason.get(reasons.ec_predictor_hitec), ['ec_predictor_hitec'], 'HIT-EC is told apart by the switch the producer names');
+    assert.deepStrictEqual(byReason.get(reasons.contp), ['contp']);
+    assert.deepStrictEqual(byReason.get(reasons.antismash_harvest_without_antismash), ['antismash_harvest']);
+    assert.ok(byReason.get(generic).length >= 8 && !byReason.get(generic).includes('antismash_harvest'), 'the other unlisted annotators keep the generic sentence, byte for byte');
+    assert.strictEqual(groups.filter((g) => g.kind === 'not_requested').length, 4, 'one group a distinct recorded reason: the web groups, it never rewrites');
+  });
+
   it('names the tool of an annotator that ran without it (Phobius is not installed on this host: the report records it as not requested)', () => {
     const view = states('normal');
     const localization = annotatorState(view, 'localization');

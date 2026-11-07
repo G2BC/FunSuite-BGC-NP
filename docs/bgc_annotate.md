@@ -6191,9 +6191,17 @@ level or role (§5 rule 3).
    ran (13 and 14) and `tools_run`, and a BGC summary's `tools_run`.
 9. **Done since, and not done.** The EC consensus reads these rows (T474, P17, built); the ENZYME status of the numbers is checked
    by the runner (T489, built since T474); the launcher box and its readiness notice (T497, item 6) and the macOS environment
-   with Accelerate (T497, item 3) are built. Not done: the release's native-Intel-Mac speed (the osx-64 figures are Rosetta 2's),
-   and the not-requested reason, which for a default annotator left out names the list and the CLI option but not the launcher's
-   box or `--no-hitec` (card T527).
+   with Accelerate (T497, item 3) are built, and so is the not-requested reason (T527, with T436 item 2): `runner.not_requested_reason`
+   words the generic sentence (`not in this run's annotator list (tools.bgc_annotate in the config, --annotators on the CLI)`) and, for a default
+   annotator that has a switch of its own (`Annotator.switch`: `ec_predictor_hitec` and `contp`), continues `, or switched off with funsuite
+   bgc-annotate --no-hitec, bgc_annotate.hitec.enabled: false in the config, or a web job's hitec: false (the launcher's "Predict EC numbers with
+   HIT-EC" box)`, because the CLI, Snakemake and a web job reach the runner as one annotator list and it cannot tell them apart, so it names all three;
+   a default annotator that reads a BGC Mining tool (`antismash_harvest` reads `antismash`) says, when the web job's record
+   (`metadata.parameters.bgc_mining.mining_tools`) lacks that tool, `; it reads the output of BGC Mining's antismash, which is not among this job's
+   BGC Mining tools (fbgm, funbgcex), and a web job lists it only when antismash ran` (a report that records no tools, the CLI's and Snakemake's, keeps
+   the generic sentence). The reasons of every other annotator, the opt-in `cupp`'s and a host-gated annotator's own `host_gate_reason` (T677) are
+   unchanged; the web prints the recorded reason as it is (`frontendGuidelines.test.mjs` fails a source that words a switch itself). Not done: the
+   release's native-Intel-Mac speed (the osx-64 figures are Rosetta 2's).
 
 ## 27. The KofamScan annotator (`kofamscan`, T492)
 
