@@ -18,6 +18,13 @@ Annotate subprocesses of a web job, every Snakemake rule) records what that proc
 environment nor a database to record, has no ``toolchain`` key: "not recorded", never inferred, and a report written before T745 loads unchanged. A tool with no named
 environment and no database manifest (a REST service, a composite check) is left out: the record is about environments and databases.
 
+**A mining tool's own rule records its pre-flight (T748).** Under Snakemake the BGC Mining report is written by ``funsuite consolidate`` (the rule ``bgc_consolidation``), which verifies
+the MIBiG search, BiG-SCAPE and CoreFinder; antiSMASH, f-BGM, FunBGCeX, CASSIS, icsBGC and starfish are verified in the processes of their own rules, which write no step report. Each of
+those tools therefore writes what its pre-flight verified beside its results, when it has run (:func:`write_tool_record`, called by ``run_antismash``, ``run_fbgm``, ``run_funbgcex``,
+``run_cassis``, ``run_icsbgc`` and ``run_starfish``: ``<tool dir>/`` :data:`TOOL_RECORD_FILE`), and the consolidation adds the record of every tool directory it read to its report's
+``toolchain`` (:func:`add_recorded_tools`) for a tool its own process did not verify. Nothing is probed at consolidation time. The file is not ``*.json``: antiSMASH's directory is
+globbed for ``*.json`` by the antiSMASH readers. A tool directory written before T748 has no such file: "not recorded", never inferred.
+
 This module imports nothing of the package at load (``setup_tools`` imports it): the tables of the package are read inside the functions.
 """
 
@@ -38,6 +45,8 @@ TOOLCHAIN_METHOD = "funsuite-heuristic:preflight-toolchain"
 TOOLCHAIN_KEY = "toolchain"
 #: Where the dataset (the server's merge) lists the record of each step's report, by step id (``metadata.step_toolchain``).
 STEP_TOOLCHAIN_KEY = "step_toolchain"
+#: The file a mining tool writes beside its results with what its pre-flight verified (T748): one JSON object (``method`` and a ``ToolchainTool``). Not ``*.json`` on purpose (see the module text).
+TOOL_RECORD_FILE = "funsuite_toolchain.record"
 
 #: The manifest values worth copying beside its sha256 are scalars: a name, a release, a date, a count.
 _SCALAR = (str, int, float, bool)
@@ -243,6 +252,63 @@ def verified_tools() -> dict[str, dict[str, Any]]:
     """A copy of what this process verified, by tool name (for tests and diagnosis)."""
     with _lock:
         return {tool: dict(entry) for tool, entry in _verified.items()}
+
+
+def write_tool_record(tool_dir: str | Path, tool: str) -> Path | None:
+    """Write what this process's pre-flight verified for ``tool`` beside its results (T748): ``<tool_dir>/`` :data:`TOOL_RECORD_FILE`, once the tool has run.
+
+    ``None`` (nothing written) when this process verified no such tool, or it has nothing to record (no environment, database or probed version): an unverified tool gets no record,
+    and an earlier record stays as it is. Never raises: a run is never failed by its provenance."""
+    name = tool.lower().strip()
+    try:
+        with _lock:
+            entry = _verified.get(name)
+        if entry is None or not (entry["environments"] or entry["databases"] or entry["versions"]):
+            return None
+        path = Path(tool_dir) / TOOL_RECORD_FILE
+        path.write_text(json.dumps({"method": TOOLCHAIN_METHOD, **entry}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return path
+    except Exception:
+        return None
+
+
+def read_tool_record(tool_dir: str | Path) -> dict[str, Any] | None:
+    """The record a mining tool wrote beside its results (:func:`write_tool_record`), as the ``ToolchainTool`` entry of a step's ``toolchain``, or ``None`` when the directory has no
+    such file (written before T748: "not recorded") or the file is not a valid record. Never raises."""
+    from .consolidation.models import ToolchainTool  # imported here: the models import this module's method label
+
+    try:
+        data = json.loads((Path(tool_dir) / TOOL_RECORD_FILE).read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("method") != TOOLCHAIN_METHOD:
+            return None
+        entry = ToolchainTool.model_validate({key: value for key, value in data.items() if key != "method"}).model_dump(mode="json")
+    except Exception:
+        return None
+    if not entry["problems"]:  # the in-process entry (capture) carries the key only when a read failed
+        del entry["problems"]
+    return entry
+
+
+def add_recorded_tools(metadata: dict[str, Any], step: str, records: Iterable[Mapping[str, Any] | None]) -> None:
+    """Add to a report's ``metadata`` the tools of ``step`` whose own rule recorded their pre-flight (T748; ``records`` from :func:`read_tool_record`) and that this process did not verify.
+
+    A tool this process verified keeps its own entry (what the consolidation's pre-flight saw is the freshest); a record of a tool that is not one of ``step``'s, or that has nothing to
+    record, is left out. The ``toolchain`` stays sorted by tool name, as :func:`step_toolchain` writes it, and a report with no such record gains no key."""
+    universe = step_tools(step)
+    current = metadata.get(TOOLCHAIN_KEY)
+    tools = [dict(entry) for entry in current.get("tools", [])] if isinstance(current, Mapping) else []
+    have = {entry["tool"] for entry in tools}
+    added = False
+    for record in records:
+        if not record or record["tool"] in have or record["tool"] not in universe:
+            continue
+        if not (record["environments"] or record["databases"] or record["versions"]):
+            continue
+        tools.append(dict(record))
+        have.add(record["tool"])
+        added = True
+    if added:
+        metadata[TOOLCHAIN_KEY] = {"method": TOOLCHAIN_METHOD, "tools": sorted(tools, key=lambda entry: entry["tool"])}
 
 
 # ----- which tools belong to which step ---------------------------------------------------------------------------------------------------

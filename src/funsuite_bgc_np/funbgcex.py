@@ -36,6 +36,7 @@ from .consolidation.parsers.funbgcex import FUNBGCEX_MANIFEST_NAME, FUNBGCEX_TOO
 from .defaults import TOOL_DEFAULTS
 from .mining import GENBANK_EXTENSIONS, resolve_genome_inputs
 from .reporting import PipelineReporter, TimeLimit, run_process
+from .toolchain import write_tool_record
 from .tool_envs import (
     distribution_version,
     env_bin_dir,
@@ -609,6 +610,7 @@ def run_funbgcex(
     (sample_out / FUNBGCEX_MANIFEST_NAME).write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
+    write_tool_record(sample_out, "funbgcex")  # T748: what this run's pre-flight verified, for the consolidation to record
 
     if reporter and log_file:
         reporter.progress(

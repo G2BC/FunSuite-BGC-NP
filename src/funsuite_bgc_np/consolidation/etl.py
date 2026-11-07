@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .. import provenance
+from .. import provenance, toolchain
 from ..base import NON_MINING_RESULT_DIRS, declared_directories, extract_sample_name
 from ..bigscape import (
     BIGSCAPE_HASH_SEED,
@@ -969,9 +969,10 @@ class ConsolidationEngine:
         # candidates: T108). A prediction without a span is not a candidate either, so only the
         # placed ones are searched against MIBiG, staged for BiG-SCAPE and merged as BGCs.
         tool_runs: dict[str, dict[str, Any]] = {}
+        tool_dirs: dict[str, Path] = {}  # where each parser read its results (T748: the record of the tool's own pre-flight is beside them)
         raw_bgcs, captains, tools_detected = self.extract_predictions(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file, only=only_names,
-            tool_runs=tool_runs, starfish_dir=Path(starfish_dir).expanduser().resolve() if starfish_dir else None,
+            tool_runs=tool_runs, starfish_dir=Path(starfish_dir).expanduser().resolve() if starfish_dir else None, tool_dirs=tool_dirs,
         )
         annotations = self.extract_corefinder_annotations(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
@@ -1262,6 +1263,8 @@ class ConsolidationEngine:
         # BiG-SCAPE and CoreFinder above.
         report.step_status = mining_status(report, asked_tools)
         provenance.stamp_step(report.metadata, BGC_MINING)  # T651: the code that wrote this report; T745: and the environments and databases its pre-flight verified
+        # T748: the mining tools whose rule is another process (Snakemake) recorded their own pre-flight beside their results; read here, nothing is probed
+        toolchain.add_recorded_tools(report.metadata, BGC_MINING, [toolchain.read_tool_record(directory) for directory in tool_dirs.values()])
         # What this command was asked for, in the shape of a web job's record (T448); a web job replaces it with its own, written right after BGC Mining.
         report.metadata["parameters"] = self._command_parameters(
             report,
@@ -1425,6 +1428,7 @@ class ConsolidationEngine:
         only: Iterable[str | Path] | None = None,
         tool_runs: dict[str, dict[str, Any]] | None = None,
         starfish_dir: Path | None = None,
+        tool_dirs: dict[str, Path] | None = None,
     ) -> tuple[list[RawBGC], list[StarfishCaptain], list[str]]:
         """Extract: parse the predictions of every tool whose output lies under ``sample_dir``.
 
@@ -1455,6 +1459,9 @@ class ConsolidationEngine:
 
         ``starfish_dir`` (T569) replaces the sample's own ``starfish/`` directory: the candidate captains are read from Step 0's run with
         ``StarfishParser`` and the sample's own ``starfish/`` (an earlier BGC Mining run's) is not read.
+
+        ``tool_dirs``, when given, is filled with the directory each parser read its results from, by tool name (T748): the consolidation reads the
+        record of the tool's own pre-flight there (:func:`~funsuite_bgc_np.toolchain.read_tool_record`).
 
         ``known_scaffolds`` is the set of the assembly's record ids
         (:func:`~funsuite_bgc_np.consolidation.genome_io.assembly_record_ids`). Whatever spelling
@@ -1530,6 +1537,8 @@ class ConsolidationEngine:
                 target_dir = valid_dirs[0]
 
                 tools_detected.append(parser.tool_name)
+                if tool_dirs is not None:
+                    tool_dirs[parser.tool_name] = target_dir
                 parsed = parser.parse(target_dir, sample_name, known_scaffolds=known_scaffolds)
                 raw_bgcs.extend(parsed)
                 run_record: dict[str, Any] = {"predictions": len(parsed), "notes": parser.run_notes()}

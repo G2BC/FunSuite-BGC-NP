@@ -128,6 +128,7 @@ from .consolidation.genome_io import (
 from .consolidation.models import upstream_method
 from .defaults import resolve_cpus
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_installation, run_process
+from .toolchain import write_tool_record
 from .tool_assets import HOME, asset_root_hint, tool_asset_root
 from .tool_envs import env_bin_dir
 
@@ -1374,6 +1375,7 @@ def run_starfish(
 
     manifest["removed_dangling_links"] = remove_dangling_latest_links(out_dir)
     (out_dir / STARFISH_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    write_tool_record(out_dir, "starfish")  # T748: what this run's pre-flight verified, for the consolidation to record
     _progress(f"{captains} candidate captain(s); manifest {out_dir / STARFISH_MANIFEST}")
 
     if reporter and own_tool_lifecycle:
