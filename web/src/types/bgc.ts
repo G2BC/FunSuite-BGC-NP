@@ -2779,6 +2779,12 @@ export interface ConsolidatedBGC {
   /** The MIBiG entries in the BiG-SCAPE family of the BGC (T451); null: none, or the run compared with no references. */
   reference_family?: ReferenceFamily | null;
   mibig_top_hit?: MibigHit | null;
+  /**
+   * Whether the MIBiG search covered this BGC (T444): `searched`, `no_query_proteins` (nothing was sent to DIAMOND, so a BGC with no `mibig_top_hit` was
+   * not searched) or `skipped_parser_hit`. Absent or `null` is "not recorded" (a report written before it, or a skipped search): never inferred.
+   * Read by `utils/toolStates.ts` `mibigBgcSearch` alone.
+   */
+  mibig_search?: MibigBgcSearch | null;
   funbgcs_similar_bgc?: FunbgcsSimilarBgc | null;
   structure_prediction?: TierAStructurePrediction | null;
   chemical_classification?: ChemicalClassification | null;
@@ -2943,6 +2949,48 @@ export interface MibigBlastMetadata {
   bgcs_skipped_parser_hit?: number | null;
   bgcs_no_query_proteins?: number | null;
   query_proteins?: number | null;
+}
+
+/** What the MIBiG search did for a tool prediction, or rolled up for a BGC (T444; data dictionary §2.L). */
+export type MibigSearchState = 'searched' | 'no_query_proteins' | 'skipped_parser_hit';
+
+/** A CDS the MIBiG search could not send to DIAMOND for lack of a protein (T444; data dictionary §2.L): `source` is `region_gbk` or `assembly`, `reason` the producer's words. */
+export interface MibigUntranslatableCds {
+  cds: string;
+  source: string;
+  reason: string;
+}
+
+/** What the MIBiG search did for one tool prediction of a BGC (T444; data dictionary §2.L): the counts of `search.diagnostics.per_bgc` of `<sample>_mibig_blast.json`. */
+export interface MibigPredictionSearch {
+  bgc_key: string;
+  tool_name: string;
+  original_id: string;
+  status: MibigSearchState;
+  /** Why nothing was sent when `status` is `no_query_proteins`; null otherwise. */
+  reason?: string | null;
+  /** `region_gbk` or `assembly`; null when no source gave a protein. */
+  protein_source?: string | null;
+  query_proteins?: number | null;
+  dropped_no_translation?: number | null;
+  dropped_too_short?: number | null;
+  dropped_duplicate_name?: number | null;
+  untranslatable_cds?: MibigUntranslatableCds[];
+  region_gbk_problem?: string | null;
+  parser_hit_accession?: string | null;
+}
+
+/**
+ * `ConsolidatedBGC.mibig_search` (T444; data dictionary §2.L): whether the MIBiG search covered the BGC. `status` rolls up the predictions' (`searched` when
+ * any was searched, else `skipped_parser_hit`, else `no_query_proteins` with the first prediction's `reason`). A BGC with no `mibig_top_hit` and the status
+ * `searched` is "searched, no hit"; with `no_query_proteins` it was not searched, which is no answer.
+ */
+export interface MibigBgcSearch {
+  status: MibigSearchState;
+  reason?: string | null;
+  /** `funsuite-heuristic:mibig-search-status`. */
+  method?: MethodLabel | null;
+  predictions: MibigPredictionSearch[];
 }
 
 /**

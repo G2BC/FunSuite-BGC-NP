@@ -286,7 +286,7 @@ What the consolidation's MIBiG KnownClusterBlast search did (T431). Before it a 
 | `bgcs_no_query_proteins` | `integer \| null` | No | BGCs with no protein to search. |
 | `query_proteins` | `integer \| null` | No | Proteins searched in all. |
 
-The per-BGC status of the search (`searched`, `no_query_proteins`, `skipped_parser_hit`) stays in `consolidated/<sample>_mibig_blast.json` (`search.diagnostics.per_bgc`): the report holds the counts, not the rows.
+The search's status for each BGC (`searched`, `no_query_proteins`, `skipped_parser_hit`) is `ConsolidatedBGC.mibig_search` (T444, §2.L), the same rows `consolidated/<sample>_mibig_blast.json` lists in `search.diagnostics.per_bgc`; this record holds the counts for the sample.
 
 ### F. Sub-Entity: `CorefinderMetadata` (`metadata.corefinder`)
 
@@ -520,6 +520,7 @@ Represents a merged biosynthetic gene cluster synthesized across overlapping too
 | `gcf_id` | `string \| null` | No | Gene Cluster Family ID (`FAM_xxxxx`, the `family.id` of BiG-SCAPE's database) that the upstream BiG-SCAPE 2.0.3 run of the consolidation gave the first tool prediction of this BGC that has one; the run is described in the report's `metadata.bigscape`. `null` when BiG-SCAPE was skipped or culled every prediction of the BGC as a singleton. | **Since T451 (decision 56) it is written only for a run of at least 2 genomes** (`metadata.bigscape.genomes`, `gcf_reported`): one genome's families hold the same locus seen by two tools, so a single-genome report has `null` here and `reference_family` instead; a report written before T451 may hold a `gcf_id` from one genome, which stays as recorded. |
 | `reference_family` | `ReferenceFamily \| null` | No | The MIBiG entries in the BiG-SCAPE family of the BGC's tool predictions at the run's cutoff (§1.I, T451). **For a part of a split BGC (T443 part c, `split_from`) the entries are the part's own**: BiG-SCAPE places a *record* in a family, so an entry reached through a record that lies wholly inside the part is the part's; an entry reached only through a record that spans the cut (the antiSMASH region, a FunBGCeX cluster that holds two anchors) is the part's only when antiSMASH's KnownClusterBlast paired that entry with a gene of the part, and an entry no pairing places is left out of every part and listed in the BGC's `metadata.reference_family_unplaced`. `null`: none, or the run compared with no references. |
 | `mibig_top_hit` | `MibigHit \| null` | No | Highest-scoring known cluster homolog against the local MIBiG database: antiSMASH's own KnownClusterBlast hit when it came with the tool's output, otherwise ranked by FunSuite's DIAMOND search with antiSMASH's KnownClusterBlast scoring (see §5). **A MIBiG accession only** (since T134): FunBGCeX's "Similar BGC" is not a MIBiG hit and lives in `funbgcs_similar_bgc`. `null` is "no hit" (§5, Known-cluster status: never a claim that the BGC is novel). **For a part of a split BGC (T473) the hit is chosen among every ranked hit of the part's predictions** (the whole KnownClusterBlast ranking of an antiSMASH region, the ranking of FunSuite's search of any other prediction), judged for the part by the label rule (§5: only the pairs on the part's genes count, the floor is read over the part's core extent) and `synteny_genes` lists the pairs on the part's genes alone; a hit that paired no gene of the part is left out, so the three parts of a region do not share the region's rank-1 hit. A report written before T134 may hold FunBGCeX's `FBGC#####` entry here; it still loads as written and the web app reads it as the FunBGCs entry it is (§5.A). |
+| `mibig_search` | `MibigBgcSearch \| null` | No | **Whether the MIBiG search covered this BGC (T444, §2.L).** `status` is `searched` (at least one protein of one of the BGC's tool predictions was sent to DIAMOND: a BGC with no `mibig_top_hit` is then "searched, no hit"), `no_query_proteins` (no protein could be sent, with the producer's `reason`: the BGC was not searched, so no hit is no answer) or `skipped_parser_hit` (the prediction kept its own tool's KnownClusterBlast ranking); `predictions` keeps what the search did for each tool prediction, with the CDS it could not translate and why. `null` is "not recorded": a report written before T444, a skipped search (`metadata.mibig_blast` says so), or a BGC with no tool prediction (the whole-sequence BGC of a Step 0 input). Never inferred from the hit. |
 | `funbgcs_similar_bgc` | `FunbgcsSimilarBgc \| null` | No | FunBGCeX's own "Similar BGC" of the BGC: an entry of the FunBGCs database (`FBGC#####`, `FPROT#####`), not a MIBiG cluster (§5.A, T134). `null` when no FunBGCeX prediction is part of the BGC or FunBGCeX found no similar entry. Absent in reports written before T134. **For a part of a split BGC (T473)** it is the entry of the FunBGCeX cluster that holds an anchor of the part (a cluster that only overlaps the part gives none); FunBGCeX pairs no gene, so when the cluster holds the anchors of several parts each takes its entry and `metadata.funbgcs_similar_bgc_from` says it is shared. |
 | `structure_prediction` | `TierAStructurePrediction \| null` | No | Chemical Structure prediction (Tier A collinear monomer sequence or bypassed status). |
 | `chemical_classification` | `ChemicalClassification \| null` | No | Chemical Classification class labels: BGC-MAC prediction, NPClassifier pathway/superclass/class (upstream NP-Classifier run locally, T191) and ClassyFire ChemOnt kingdom/superclass/class/subclass (REST service) of the predicted SMILES, MIBiG-hit class and FunSuite rule-based class. |
@@ -703,6 +704,47 @@ What a BGC's evidence tier (`consensus_tier`, T443 part d) was read from. The ti
 | `genes_per_type` | `dict[string, integer]` | Yes | For each type of `types`, how many of the genes read carry it; `{}` for the `predictions` scope. |
 
 The consolidated TSV (and BGC Annotate's annotated TSV) adds two columns after the core's, only for a report whose BGCs record a basis (`models.TIER_EXPORT_FIELDS`): `tier_types` (`types`, joined by commas) and `tier_rule_version`. The GFF3 `biosynthetic_gene_cluster` line (`consensus_tier=`) and the GenBank `region` (`/consensus_tier`, the `note`) carry the tier word. The final output's `bgc_summary.tsv` has it as `tier`, and its `genome_summary.tsv` counts the BGCs of each tier in `tier_multi_evidence`, `tier_single_evidence`, `tier_anchor_only` and `tier_no_detector` (they were `tier_high`, `tier_medium` and `tier_low` before part d).
+
+### L. Sub-Entity: `MibigBgcSearch` (`ConsolidatedBGC.mibig_search`)
+
+Whether the consolidation's MIBiG search (`metadata.mibig_blast`, §1.E) covered the BGC (T444, board decision 77). Before it a BGC with no `mibig_top_hit` read the same whether DIAMOND found nothing for it or no protein of it was ever sent (every CDS without a `/translation` and no way to derive one, a region GenBank that could not be read, no CDS in the span): the status of each search lived only in `consolidated/<sample>_mibig_blast.json` (`search.diagnostics.per_bgc`), so the web could not tell "searched, no hit" from "not searched". `rollup_mibig_search` (`consolidation/merger.py`) makes it from the records the search sets on each tool prediction (`RawBGC.mibig_search`, never copied into `ToolEvidence`): `searched` when at least one prediction had a protein sent to DIAMOND, else `skipped_parser_hit` when one kept its own tool's MIBiG hit, else `no_query_proteins` with the first prediction's `reason`. The status is made by the run that wrote the report, also when its rankings are those of a reused search. The web reads it in `web/src/utils/toolStates.ts` (`mibigBgcSearch`) alone, and `utils/knownCluster.ts` words a BGC that has no hit and was not searched as "Not assessed", never "No reference match". `ConsolidatedBGC.mibig_search` is `null` (not recorded) in a report written before T444, when the search was skipped, and for a BGC with no tool prediction.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `status` | `"searched" \| "no_query_proteins" \| "skipped_parser_hit"` | Yes | The roll-up above. |
+| `reason` | `string \| null` | No | Why no protein was sent, in the producer's words, when `status` is `no_query_proteins` (`no protein to search: 1 CDS without a derivable translation (first: G1, no /translation and none can be derived: internal stop codon)`, `no protein to search: its region GenBank cannot be used (<file>: <error>)`, `no protein to search: neither its region GenBank nor the assembly holds a CDS inside its span`); `null` otherwise. |
+| `method` | `string` | Yes | `funsuite-heuristic:mibig-search-status`: FunSuite's own account of what its search sent to DIAMOND, never a tool's output (§0). |
+| `predictions` | `list[MibigPredictionSearch]` | Yes | What the search did for each tool prediction of the BGC (§2.M), in the order of the BGC's predictions. |
+
+### M. Sub-Entity: `MibigPredictionSearch` (`MibigBgcSearch.predictions`)
+
+What the MIBiG search did for one tool prediction of a BGC (T444). Its counts are those of `search.diagnostics.per_bgc` in `consolidated/<sample>_mibig_blast.json`, which keeps the DIAMOND counts beside them.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `bgc_key` | `string` | Yes | The key of the prediction in the search's query ids and in the summary (`<tool>_<scaffold>_<original id>`). |
+| `tool_name` | `string` | Yes | The tool that predicted it. |
+| `original_id` | `string` | Yes | The id the tool gave it. |
+| `status` | `"searched" \| "no_query_proteins" \| "skipped_parser_hit"` | Yes | `searched`: at least one protein was sent to DIAMOND; `no_query_proteins`: none could be; `skipped_parser_hit`: the prediction already carried a MIBiG hit of its own tool (antiSMASH's KnownClusterBlast) and was not searched again. |
+| `reason` | `string \| null` | No | Why nothing was sent (`no_query_proteins` only). |
+| `protein_source` | `string \| null` | No | Where the proteins came from: `region_gbk` (the region's own GenBank file) or `assembly` (the CDS of the assembly that overlap the span); `null` when no source gave one. |
+| `query_proteins` | `integer \| null` | No | Proteins sent to DIAMOND; `null` for `skipped_parser_hit`. |
+| `dropped_no_translation` | `integer \| null` | No | CDS with no protein: no `/translation` and none derivable (`untranslatable_cds` lists them with why). |
+| `dropped_too_short` | `integer \| null` | No | Proteins under the 10-residue floor. |
+| `dropped_duplicate_name` | `integer \| null` | No | CDS whose name repeats one already kept. |
+| `untranslatable_cds` | `list[MibigUntranslatableCds]` | Yes | Each CDS that could not be sent for lack of a protein, with why (§2.N); `[]` when none. |
+| `region_gbk_problem` | `string \| null` | No | Why the prediction's region GenBank could not be used (`<file>: <error>`), when it names one and the file failed; the proteins then come from another source. |
+| `parser_hit_accession` | `string \| null` | No | The MIBiG accession the prediction already carried (`skipped_parser_hit` only). |
+
+### N. Sub-Entity: `MibigUntranslatableCds` (`MibigPredictionSearch.untranslatable_cds`)
+
+A CDS the MIBiG search could not send to DIAMOND for lack of a protein (T444). The protein of a CDS is its `/translation`, else the one `consolidation.genome_io.derive_cds_translation` derives, the package's one translator: Biopython's own translation of the CDS in transcript order with its `/codon_start` and `/transl_table` (before T444 the search translated from the first base with the standard table, so a CDS with `/codon_start` 2 or 3 sent a wrong protein). Nothing is invented: a trailing partial codon is dropped, one terminal stop is stripped, and a CDS with an internal stop codon, an invalid `/codon_start`, a codon that is no nucleotide triplet, a location on another sequence or on no strand, or a `/pseudo` flag and no `/translation`, has no protein and is listed here, never dropped silently.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `cds` | `string` | Yes | The CDS's name: `/locus_tag`, else `/gene`, `/protein_id`. |
+| `source` | `string` | Yes | Where it was read: `region_gbk` or `assembly`. |
+| `reason` | `string` | Yes | Why it has no protein: `no /translation and none can be derived: <reason>` (`internal stop codon`, `invalid /codon_start qualifier (4)`, `fewer than one complete codon after applying /codon_start`, `translation failed (<error>)`, `feature location could not be extracted (<error>)`, `strand unknown (...)`), or `no /translation and the CDS is flagged /pseudo or /pseudogene`. |
 
 ## 3. Sub-Entity: `GeneFeature`
 

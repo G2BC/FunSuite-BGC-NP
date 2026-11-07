@@ -4524,6 +4524,78 @@ class FbgmEvidenceOnlyMetadata(BaseModel):
     records: list[FbgmEvidenceOnly] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------------------
+# How the MIBiG search covered each BGC (T444)
+# ---------------------------------------------------------------------------
+
+#: ``method`` of the per-BGC MIBiG search status (T444): FunSuite's own account of what its search sent to DIAMOND for the BGC, never a tool's output.
+MIBIG_SEARCH_STATUS_METHOD = heuristic_method("mibig-search-status")
+
+#: What the MIBiG search did for one tool prediction (and, rolled up, for one BGC): ``searched`` (at least one protein of it was sent to DIAMOND; a BGC with no
+#: ranked hit is then "searched, no hit"), ``no_query_proteins`` (no protein could be sent: nothing was searched, so no hit is not an answer) or
+#: ``skipped_parser_hit`` (the prediction already carried a MIBiG hit of its own tool, antiSMASH's KnownClusterBlast, and was not searched again).
+MibigSearchState = Literal["searched", "no_query_proteins", "skipped_parser_hit"]
+
+
+class MibigUntranslatableCds(BaseModel):
+    """A CDS the MIBiG search could not send to DIAMOND for lack of a protein (``MibigPredictionSearch.untranslatable_cds``, T444).
+
+    ``cds`` is the CDS's name (``/locus_tag``, else ``/gene``, ``/protein_id``), ``source`` where it was read (``region_gbk`` or ``assembly``) and ``reason`` why
+    it has no protein, in the producer's words: the CDS has no ``/translation`` and ``consolidation.genome_io.derive_cds_translation`` (the package's one
+    translator: Biopython's own translation of the CDS in transcript order, with its ``/codon_start`` and ``/transl_table``) gave none either.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    cds: str
+    source: str
+    reason: str
+
+
+class MibigPredictionSearch(BaseModel):
+    """What the MIBiG search did for one tool prediction of a BGC (``MibigBgcSearch.predictions``, T444).
+
+    The counts are those of ``search.diagnostics.per_bgc`` of ``consolidated/<sample>_mibig_blast.json``: ``query_proteins`` were sent to DIAMOND, the others
+    were not (``dropped_no_translation`` CDS with no protein, listed in ``untranslatable_cds`` with why; ``dropped_too_short`` under the 10-residue floor;
+    ``dropped_duplicate_name`` a name seen twice). They are ``None`` for ``skipped_parser_hit``, where nothing was extracted. ``reason`` says why nothing was
+    sent when ``status`` is ``no_query_proteins``. ``bgc_key`` is the key of the prediction in the search's query ids and in that summary.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    bgc_key: str
+    tool_name: str
+    original_id: str
+    status: MibigSearchState
+    reason: str | None = None
+    protein_source: str | None = None
+    query_proteins: int | None = None
+    dropped_no_translation: int | None = None
+    dropped_too_short: int | None = None
+    dropped_duplicate_name: int | None = None
+    untranslatable_cds: list[MibigUntranslatableCds] = Field(default_factory=list)
+    region_gbk_problem: str | None = None
+    parser_hit_accession: str | None = None
+
+
+class MibigBgcSearch(BaseModel):
+    """``ConsolidatedBGC.mibig_search`` (T444): whether the MIBiG search covered the BGC, so "no hit" is told apart from "not searched".
+
+    The BGC's ``status`` rolls up its tool predictions' (``predictions``): ``searched`` when at least one was searched, else ``skipped_parser_hit`` when one
+    kept its own tool's MIBiG hit, else ``no_query_proteins`` (the BGC's ``reason`` is then the first prediction's). A BGC with no ``mibig_top_hit`` and the
+    status ``searched`` is "searched, no hit"; with ``no_query_proteins`` it was not searched, and that is no answer. ``null`` on the BGC is "not recorded":
+    a report written before T444, a search that was skipped or one of a BGC with no tool prediction (the whole-sequence BGC of a Step 0 input); it is never
+    inferred from the hit.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    status: MibigSearchState
+    reason: str | None = None
+    method: MethodLabel = MIBIG_SEARCH_STATUS_METHOD
+    predictions: list[MibigPredictionSearch] = Field(default_factory=list)
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -4579,6 +4651,10 @@ class ConsolidatedBGC(BaseModel):
     # a report written before it may hold FunBGCeX's FunBGCs entry (``FBGC#####``) in this field
     # and still loads unchanged (``is_funbgcs_accession`` tells one apart).
     mibig_top_hit: dict[str, Any] | None = None
+    # Whether the MIBiG search covered this BGC (T444): ``searched``, ``no_query_proteins`` (nothing was sent to DIAMOND, so no ``mibig_top_hit`` is no
+    # answer) or ``skipped_parser_hit``, with each tool prediction's own status. ``null`` is "not recorded" (a report written before T444, a skipped
+    # search): never inferred from ``mibig_top_hit``.
+    mibig_search: MibigBgcSearch | None = None
     # FunBGCeX's own "Similar BGC": an entry of the FunBGCs database, not of MIBiG (T134).
     funbgcs_similar_bgc: FunbgcsSimilarBgc | None = None
     structure_prediction: TierAStructurePrediction | None = None

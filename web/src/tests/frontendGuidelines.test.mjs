@@ -16798,6 +16798,8 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
         if (/\bmibig_top_hit\b/.test(body)) found.push(`${file}: reads the consolidation's MIBiG top hit: only ${READER} does`);
       } else if (FIELDS.test(body)) found.push(`${file}: reads a field of a MIBiG hit's verdict: only ${READER} does`);
       if (/\bmibig_analogue\b/.test(body) && file !== ANALOGUE_READER) found.push(`${file}: reads BGC Annotate's mibig_analogue: only ${ANALOGUE_READER} does`);
+      // T444: what the MIBiG search did for ONE BGC (`ConsolidatedBGC.mibig_search`) is read by `mibigBgcSearch` of utils/toolStates.ts alone (a quoted 'mibig_search' is a Pick key, not a read)
+      if (file !== 'utils/toolStates.ts' && /\bmibig_search\b/.test(body.replace(/'mibig_search'/g, ''))) found.push(`${file}: reads a BGC's MIBiG search status: only utils/toolStates.ts mibigBgcSearch does`);
     }
     const cell = stripComments(sources['components/common/KnownClusterCell.tsx'] ?? '');
     // T524: the cell draws the BGC's level; a bar and a name only for the reference that names the BGC, the hit alone as evidence
@@ -16839,6 +16841,9 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     if (/\bNovel\b|novel candidate/i.test(reader.replace(/not evidence of novelty|novelty claim|novelty/g, ''))) found.push(`${READER}: calls a BGC novel`);
     if (!/const mayName = status === 'curated_match';/.test(reader) || !/compound: mayName \?/.test(reader)) found.push(`${READER}: only a curated match gives a compound`);
     if (!/if \(context\.search === 'skipped'\)/.test(reader) || !/if \(context\.search === 'unrecorded'\)/.test(reader)) found.push(`${READER}: a BGC with no hit is "no reference match" only when the report records a search that ran`);
+    // T444: ... and only when the search covered THIS BGC: one it had no protein to send for is "not assessed", read through the helper, before the FunBGCs entry is considered
+    if (!/import \{ mibigBgcSearch \} from '\.\/toolStates\.ts';/.test(reader) || !/const searched = mibigBgcSearch\(bgc\);\s*if \(searched\.state === 'not_searched'\) \{/.test(reader)) found.push(`${READER}: a BGC the search had no protein to send for is "not assessed", read through mibigBgcSearch (T444)`);
+    if (reader.indexOf("searched.state === 'not_searched'") > reader.indexOf('if (funbgcs !== null) {')) found.push(`${READER}: the not-searched check comes before the FunBGCs entry's (T444)`);
     return found;
   }
 
@@ -16867,6 +16872,11 @@ describe('A MIBiG hit is read and worded in one place, shows what it names only 
     catches(mutated('components/dashboard/KpiBanner.tsx', "label: 'Curated Matches & GCFs'", "label: 'MIBiG Matches & GCFs'"), 'no longer called "MIBiG Matches"');
     catches(mutated('components/dashboard/KpiBanner.tsx', '`${namedByFunbgcs} named by a FunBGCs entry`', "'0 named'"), 'a FunBGCs entry names');
     catches(mutated('utils/knownCluster.ts', "if (context.search === 'skipped') {", "if (context.search === 'never') {"), 'records a search that ran');
+    // T444: the BGC's own search status is read in one place, and a BGC the search had no protein for is not told "no reference match"
+    catches(mutated('components/dashboard/TopHitsTable.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.mibig_search?.status}</span>'), 'reads a BGC\'s MIBiG search status');
+    catches(mutated('utils/knownCluster.ts', "if (searched.state === 'not_searched') {", "if (searched.state === 'never') {"), 'read through mibigBgcSearch');
+    catches(mutated('utils/knownCluster.ts', "import { mibigBgcSearch } from './toolStates.ts';", ''), 'read through mibigBgcSearch');
+    catches(mutated('utils/knownCluster.ts', "const searched = mibigBgcSearch(bgc);", "const searched = { state: bgc.mibig_search?.status === 'no_query_proteins' ? 'not_searched' : 'searched', reason: '' };"), 'read through mibigBgcSearch');
     catches(mutated('utils/knownCluster.ts', 'const mayName = status === \'curated_match\';', 'const mayName = status !== \'not_recorded\';'), 'only a curated match gives a compound');
     catches(mutated('components/explorer/BgcDataGrid.tsx', '<KnownClusterCell bgc={bgc} report={report} />', '<span>{bgc.annotation?.mibig_analogue?.known_cluster}</span>'), 'reads BGC Annotate\'s mibig_analogue');
     // T524: BGC Annotate's analogue is said where the BGC's MIBiG answer is, from the one reader, with its source and release

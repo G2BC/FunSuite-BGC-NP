@@ -3074,6 +3074,58 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
     assert.match(models, /if value\.get\("corefinder"\) is not None:\s*CorefinderMetadata\.model_validate\(value\["corefinder"\]\)/);
   });
 
+  // T444 (board decision 77): whether the MIBiG search covered each BGC. models.py declares the three entities, bgc.ts types them, the dictionary (§2.L-N) documents
+  // them, and the real producer's records (`mibigBgcSearch.records.json`) carry exactly the declared fields. A report written before it loads without the key.
+  it('types and documents the MIBiG search\'s status for each BGC and the CDS it could not translate (T444)', () => {
+    for (const entity of ['MibigBgcSearch', 'MibigPredictionSearch', 'MibigUntranslatableCds']) {
+      const fields = pydanticFields(models, entity);
+      assert.ok(fields.length > 0, `no fields found for ${entity} in models.py`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, entity)].sort(), [...fields].sort(), `bgc.ts ${entity} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, entity);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
+    }
+    assert.ok(pydanticFields(models, 'ConsolidatedBGC').includes('mibig_search'), 'models.py: ConsolidatedBGC carries mibig_search');
+    assert.ok(tsInterfaceFields(types, 'ConsolidatedBGC').includes('mibig_search'), 'bgc.ts: ConsolidatedBGC carries mibig_search');
+    assert.match(dictionarySection(dictionary, 'ConsolidatedBGC'), /\| `mibig_search` \| `MibigBgcSearch \\\| null` \| No \|[^\n]*"not recorded"/);
+    // the tool prediction carries it (set by the search), the consolidated BGC rolls it up, and the evidence of a prediction never holds it twice
+    const base = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'parsers', 'base.py'), 'utf-8');
+    assert.match(base, /^ {4}mibig_search: MibigPredictionSearch \| None = None$/m, 'RawBGC carries the prediction\'s status');
+    assert.doesNotMatch(base.slice(base.indexOf('def to_evidence')), /mibig_search/, 'to_evidence leaves it out');
+    assert.match(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'merger.py'), 'utf-8'), /mibig_search=rollup_mibig_search\(predictions\),/);
+    // the three states are the same words in the three places
+    assert.match(models, /MibigSearchState = Literal\["searched", "no_query_proteins", "skipped_parser_hit"\]/);
+    assert.match(types, /export type MibigSearchState = 'searched' \| 'no_query_proteins' \| 'skipped_parser_hit';/);
+    for (const word of ['searched', 'no_query_proteins', 'skipped_parser_hit']) assert.ok(dictionarySection(dictionary, 'MibigPredictionSearch').includes(`\`${word}\``), `the dictionary names ${word}`);
+    // the status is FunSuite's own account: its method is a heuristic label, written in the contract
+    assert.match(models, /MIBIG_SEARCH_STATUS_METHOD = heuristic_method\("mibig-search-status"\)/);
+    assert.match(dictionarySection(dictionary, 'MibigBgcSearch'), /`funsuite-heuristic:mibig-search-status`/);
+  });
+
+  it('reads the records the real search wrote: the keys are the declared fields, and a report written before it has none (T444)', () => {
+    const records = JSON.parse(fs.readFileSync(path.join(webDir, 'src', 'tests', 'mibigBgcSearch.records.json'), 'utf-8'));
+    const bgc = new Set(pydanticFields(models, 'MibigBgcSearch'));
+    const prediction = new Set(pydanticFields(models, 'MibigPredictionSearch'));
+    const cds = new Set(pydanticFields(models, 'MibigUntranslatableCds'));
+    let seen = 0;
+    for (const [name, record] of Object.entries(records)) {
+      const search = record.mibig_search;
+      for (const field of Object.keys(search)) assert.ok(bgc.has(field), `${name}: mibig_search.${field} is not a declared field`);
+      assert.ok(['searched', 'no_query_proteins', 'skipped_parser_hit'].includes(search.status), `${name}: status`);
+      assert.match(search.method, METHOD_LABEL_PATTERN);
+      for (const one of search.predictions) {
+        seen += 1;
+        for (const field of Object.keys(one)) assert.ok(prediction.has(field), `${name}: predictions[].${field} is not a declared field`);
+        for (const item of one.untranslatable_cds) for (const field of Object.keys(item)) assert.ok(cds.has(field), `${name}: untranslatable_cds[].${field} is not a declared field`);
+      }
+      // the roll-up of one prediction is that prediction's own status (and a not-searched BGC says why)
+      assert.strictEqual(search.status, search.predictions[0].status, name);
+      assert.strictEqual(search.status === 'no_query_proteins', typeof search.reason === 'string' && search.reason.length > 0, `${name}: a reason exactly when nothing was searched`);
+    }
+    assert.strictEqual(seen, 4);
+    // an older report: the key is absent, which the type allows (optional), and nothing reads it as "not searched"
+    assert.match(types, /mibig_search\?: MibigBgcSearch \| null;/);
+  });
+
   // T614: with Step 0 BGC Annotate annotates every protein Step 0 kept; the genes no BGC lists and CoreFinder's per-sequence record are typed and documented in all three places
   it('types and documents the genes outside every BGC and CoreFinder\'s run over a sequence (T614)', () => {
     // an OutsideBgcGene adds `scaffold` to the GeneFeature it extends, in both places: the interface is read here as `extends GeneFeature`

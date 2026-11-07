@@ -2,6 +2,7 @@ import type { ConsolidatedBGC, MibigHit } from '../types/bgc';
 import { curatedMatch, mibigAnalogue, mibigReleaseWords, CURATED_LABEL_WORDS, MIBIG_ANALOGUE_SOURCE_WORDS, type MibigAnalogueView } from './annotationRecord.ts';
 import { funbgcsEntryOf, mibigHitOf } from './funbgcs.ts';
 import { mibigHitScore, mibigHitScoreLabel } from './mibigScore.ts';
+import { mibigBgcSearch } from './toolStates.ts';
 
 /**
  * What a BGC's MIBiG hit says, read in ONE place (T503, board decisions 56 and 61; data dictionary §5).
@@ -104,6 +105,13 @@ function verdictOf(hit: MibigHit): Verdict {
   return 'unrecorded';
 }
 
+/** The producer's reason as a sentence of the page: first letter capital, one full stop at the end (the reason itself is recorded as a clause). */
+const sentence = (text: string): string => {
+  const trimmed = text.trim();
+  const capital = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
+};
+
 const count = (n: number | null | undefined): number | null => (typeof n === 'number' && Number.isFinite(n) ? n : null);
 
 /** The numbers the verdict rested on, as recorded (a field the record does not hold is null; nothing is computed here). */
@@ -186,7 +194,7 @@ export const knownClusterHit = (bgc: Pick<ConsolidatedBGC, 'mibig_top_hit'>): Mi
  * `not_assessed` when the search was skipped or the report does not record it.
  */
 export function knownCluster(
-  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc'>,
+  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'mibig_search'>,
   context: MibigSearchContext
 ): KnownClusterView {
   const hit = knownClusterHit(bgc);
@@ -239,6 +247,19 @@ export function knownCluster(
     cause: null,
   };
   const funbgcs = funbgcsEntryOf(bgc);
+  if (context.search === 'completed') {
+    // T444: the search ran, but this BGC had no protein to send to DIAMOND: "no hit" is then no answer, and it is not told "no reference match".
+    const searched = mibigBgcSearch(bgc);
+    if (searched.state === 'not_searched') {
+      return {
+        ...none,
+        cause: 'Not searched: no protein to send',
+        status: 'not_assessed',
+        word: KNOWN_CLUSTER_WORDS.not_assessed,
+        wording: `The MIBiG search did not cover this BGC. ${sentence(searched.reason)} A BGC with no hit is not a BGC with no match.`,
+      };
+    }
+  }
   if (context.search === 'skipped') {
     return {
       ...none,
@@ -315,7 +336,7 @@ const bareAccession = (accession: string): string => accession.split('.')[0];
  * novelty claim: absence of a match is never evidence of novelty.
  */
 export function bgcKnownCluster(
-  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>,
+  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'mibig_search' | 'annotation'>,
   context: MibigSearchContext
 ): BgcKnownClusterView {
   const view = bgcKnownClusterBeforeTheLabel(bgc, context);
@@ -349,7 +370,7 @@ export function bgcKnownCluster(
 }
 
 function bgcKnownClusterBeforeTheLabel(
-  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>,
+  bgc: Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'mibig_search' | 'annotation'>,
   context: MibigSearchContext
 ): BgcKnownClusterView {
   const hit = knownCluster(bgc, context);
@@ -406,7 +427,7 @@ function bgcKnownClusterBeforeTheLabel(
 
 /** How many BGCs of a dataset have each status (the BGC's level, T524), in the order the tile words them. */
 export function knownClusterCounts(
-  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>[],
+  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'mibig_search' | 'annotation'>[],
   context: MibigSearchContext
 ): Record<KnownClusterStatus, number> {
   const counts: Record<KnownClusterStatus, number> = {
@@ -426,7 +447,7 @@ export function knownClusterCounts(
  * (`NamedReference.sourceId`). A source no BGC is named by is absent. The dashboard's tile says how many are named by an entry of FunBGCs.
  */
 export function curatedMatchSources(
-  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'annotation'>[],
+  bgcs: readonly Pick<ConsolidatedBGC, 'mibig_top_hit' | 'funbgcs_similar_bgc' | 'mibig_search' | 'annotation'>[],
   context: MibigSearchContext
 ): Record<string, number | undefined> {
   const bySource: Record<string, number | undefined> = {};
