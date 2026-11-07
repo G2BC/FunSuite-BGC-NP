@@ -87,9 +87,11 @@ describe('A BGC page and its tab have an address: #/bgcs/<id>?tab=<tab> (T351)',
     const annotatePage = read('pages', 'BgcAnnotatePage.tsx');
     assert.match(app, /const bgcPage = parseBgcRoute\(currentRoute\);\s*if \(bgcPage\) \{\s*return <VisualizerPage bgcId=\{bgcPage\.bgcId\} tab=\{bgcPage\.tab\} navigate=\{navigate\} \/>;/);
     assert.doesNotMatch(app, /startsWith\('#\/bgcs\/'\)|replace\('#\/bgcs\/'/, 'App.tsx no longer takes the id from the route by hand');
-    assert.match(page, /navigate\(bgcRoute\(prevBgc\.consolidated_id\)\);/);
-    assert.match(page, /navigate\(bgcRoute\(nextBgc\.consolidated_id\)\);/);
-    assert.match(annotatePage, /navigate\(bgcRoute\(bgcId, 'annotate'\)\);/);
+    // T456: the address is built in ONE place, `utils/openBgc.ts`, which every link goes through (openBgc.test.mjs pins the callers)
+    assert.match(page, /if \(prevBgc\) openBgc\(prevBgc\.consolidated_id\);/);
+    assert.match(page, /if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);/);
+    assert.match(annotatePage, /const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/);
+    assert.match(read('utils', 'openBgc.ts'), /deps\.navigate\(bgcRoute\(bgcId, tab\)\);/);
   });
 
   it('opens VisualizerPage on the tab the route names, and again when a route names one while it is open', () => {

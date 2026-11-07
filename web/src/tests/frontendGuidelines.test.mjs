@@ -14859,7 +14859,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     if (code.indexOf('useMemo(') > code.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
     must(found, code, /if \(bgcs\.length === 0 && report\.sample_id\) \{\s*return \(\s*<div className="space-y-6">\s*<OrganismPanel \/>\s*<NoBgcNotice navigate=\{navigate\} nothingTo="annotate or list" \/>/, 'a dataset with no BGC says so (NoBgcNotice), not "no dataset"');
     must(found, code, /if \(bgcs\.length === 0\) \{\s*return <NoDatasetScreen navigate=\{navigate\} icon=\{ClipboardList\} to=\{`see \$\{stepTitle\(BGC_ANNOTATE\)\}'s summary of each cluster`\} \/>;/, 'no dataset at all has its own truthful screen');
-    must(found, code, /const openBgc = \(bgcId: string\) => \{\s*setSelectedBgcId\(bgcId\);\s*navigate\(bgcRoute\(bgcId, 'annotate'\)\);\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*window\.scrollTo\(\{ top: 0 \}\);\s*\};/, 'a row opens the BGC page on its BGC Annotate tab, at its top (a route change keeps the scroll position)');
+    must(found, code, /const openBgcOn = bgcOpener\(navigate, setSelectedBgcId\);\s*const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/, 'a row opens the BGC page on its BGC Annotate tab through the one helper, which lands the window (T456, utils/openBgc.ts)');
     must(found, code, /\{overview\.state === 'rows' \? \(\s*<>\s*<AnnotatorStatesPanel states=\{states\} heading="Annotators that did not run, or ran without all their tools" as="h3" \/>\s*<BgcAnnotateTable rows=\{overview\.rows\} states=\{states\} onOpen=\{openBgc\} resistanceSurfaced=\{resistance\.state === 'recorded' && resistance\.surfaced\} \/>\s*<\/>\s*\) : \(\s*<AnnotationNotComputed note=\{annotationAbsenceNote\(states, overview\.state, overview\.note\)\} command states=\{states\} \/>\s*\)\}/, 'the table only when there are rows; otherwise the not-computed note with the command');
     must(found, code, /aria-labelledby="bgc-annotate-page-heading"/, 'the section is named by its heading');
     must(found, code, /<h2 id="bgc-annotate-page-heading" className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h2>/, 'the heading is the catalogue\'s label, in both themes');
@@ -14968,9 +14968,9 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['a hook after an early return', pageFindings, mutate(page, '  // every hook runs before the early returns below', '  if (bgcs.length === 0 && report.sample_id) return null;\n  // every hook runs before the early returns below')],
       ['a loaded dataset with no BGC reads as no dataset', pageFindings, mutate(page, '<NoBgcNotice navigate={navigate} nothingTo="annotate or list" />', '<NoDatasetScreen navigate={navigate} icon={ClipboardList} to="x" />')],
       ['no dataset shows an empty page', pageFindings, mutate(page, 'return <NoDatasetScreen navigate={navigate} icon={ClipboardList} to={`see ${stepTitle(BGC_ANNOTATE)}\'s summary of each cluster`} />;', 'return null;')],
-      ['a row opens the BGC page with no tab', pageFindings, mutate(page, "navigate(bgcRoute(bgcId, 'annotate'));", 'navigate(bgcRoute(bgcId));')],
-      ['a row leaves the BGC page scrolled down where the row was', pageFindings, mutate(page, '    window.scrollTo({ top: 0 });\n', '')],
-      ['a row opens the Chemical Structure tab', pageFindings, mutate(page, "navigate(bgcRoute(bgcId, 'annotate'));", "navigate(bgcRoute(bgcId, 'structure'));")],
+      ['a row opens the BGC page with no tab', pageFindings, mutate(page, "openBgcOn(bgcId, 'annotate')", 'openBgcOn(bgcId)')],
+      ['a row opens the BGC page by a handler of its own', pageFindings, mutate(page, 'const openBgcOn = bgcOpener(navigate, setSelectedBgcId);', 'const openBgcOn = (id, tab) => navigate(`#/bgcs/${id}`);')],
+      ['a row opens the Chemical Structure tab', pageFindings, mutate(page, "openBgcOn(bgcId, 'annotate')", "openBgcOn(bgcId, 'structure')")],
       ['the table is drawn with no summary', pageFindings, mutate(page, "{overview.state === 'rows' ? (", '{true ? (')],
       ['the not-computed note loses its command', pageFindings, mutate(page, '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />', '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} states={states} />')],
       ['the not-computed note is typed', pageFindings, mutate(page, '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />', '<AnnotationNotComputed note="Nothing was annotated" command states={states} />')],
@@ -17882,7 +17882,7 @@ describe('T604 the profile of the curated compounds', () => {
     if (!/OBSERVED_LABEL/.test(note)) found.push('the observations carry their label');
     // T627: the observations are listed once, on the Chemical Structure tab's panel; this note counts them and links there
     if (/compound\.observations\b|\.observations\.map/.test(note) || !/compound\.observationCount/.test(note)) found.push('the note counts the curated observations and does not list them (the panel lists them, T627)');
-    if (!/bgcRoute\(bgcId, 'structure'\)/.test(note) || !/stepLabel\(CHEMICAL_STRUCTURE\)/.test(note)) found.push('the note links to the Chemical Structure tab, where the observations are listed (T627)');
+    if (!/bgcLinkProps\(bgcId, 'structure'\)/.test(note) || !/stepLabel\(CHEMICAL_STRUCTURE\)/.test(note)) found.push('the note links to the Chemical Structure tab, where the observations are listed (T627)');
     return found;
   }
 
@@ -17911,7 +17911,7 @@ describe('T604 the profile of the curated compounds', () => {
     catches(mutated(NOTE, '{view.benchmark && (', '{true && ('), 'only when the record has one');
     catches(mutated(NOTE, 'OBSERVED_LABEL', "'x'"), 'carry their label');
     catches(mutated(NOTE, 'compound.observationCount > 0', 'compound.observations.length > 0'), 'does not list them');
-    catches(mutated(NOTE, "bgcRoute(bgcId, 'structure')", "'#/'"), 'links to the Chemical Structure tab');
+    catches(mutated(NOTE, "bgcLinkProps(bgcId, 'structure')", "href: '#/'"), 'links to the Chemical Structure tab');
   });
 });
 
@@ -18934,6 +18934,179 @@ describe('No SVG <rect> is given a width that can be negative (T518)', () => {
         const source = read(allowed.guard.file);
         assert.ok(source.replace(allowed.guard.text, 'const x2 = x1;') !== source, `the guard text of ${allowed.token} is in ${allowed.guard.file}`);
       }
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T456: a link to a BGC goes through utils/openBgc.ts, the one place that builds its address and scrolls the window
+// ---------------------------------------------------------------------------------------------
+describe('A link to a BGC goes through utils/openBgc.ts: no second way to build its address or to scroll the window (T456)', () => {
+  // The app routes by `location.hash` and a route change keeps the scroll offset, so a link far down a page opened the BGC page that far down
+  // its own: BGC Annotate's table scrolled to the top (T351), the Explorer's, the Dashboard's, the step pages' and the GCF network's did not.
+  // `utils/openBgc.ts` is the rule (`bgcLanding`, `openBgc.test.mjs`) and the only caller of the address builder `bgcRoute` and of
+  // `window.scrollTo`. This scan reads every source of the running app with the TypeScript compiler and fails a second way: a call or an
+  // import of `bgcRoute`, a use of `BGC_ROUTE_PREFIX`, a string or template that begins with `#/bgcs/`, a scroll of the window. `parseBgcRoute`
+  // (the reader of the route) is free to use; so is an element's own scroll (`scroller.scrollTo({ left })`, a log's `scrollTop`).
+  const ts = createRequire(import.meta.url)('typescript');
+  const OWNERS = new Set(['utils/bgcRoute.ts', 'utils/openBgc.ts']);
+  const WINDOW_SCROLL_CALL = /^(?:(?:window|globalThis|self)\.)?(?:scrollTo|scroll|scrollBy)$|^document(?:\.documentElement|\.body|\.scrollingElement)?\.(?:scrollTo|scroll|scrollBy)$/;
+  const WINDOW_SCROLL_PROPERTY = /^document(?:\.documentElement|\.body|\.scrollingElement)\.(?:scrollTop|scrollLeft)$/;
+
+  /** The ways `code` builds a BGC's address or scrolls the window itself: `{ file, line, token, why }`. */
+  function secondWayFindings(code, file = 'x.tsx') {
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const found = [];
+    const add = (node, why) => found.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, token: node.getText(sf).slice(0, 70), why });
+    const visit = (node) => {
+      if (ts.isIdentifier(node) && (node.text === 'bgcRoute' || node.text === 'BGC_ROUTE_PREFIX')) {
+        add(node, 'the address of a BGC page is built by utils/openBgc.ts alone: open it with bgcOpener / openBgc, or give a real link bgcLinkProps');
+      }
+      if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node)) && node.text.startsWith('#/bgcs/')) {
+        add(node, 'a BGC address typed by hand: build it with bgcOpener / bgcLinkProps and read it with parseBgcRoute');
+      }
+      if (ts.isCallExpression(node) && WINDOW_SCROLL_CALL.test(node.expression.getText(sf))) {
+        add(node, 'the window is scrolled by utils/openBgc.ts alone: a link to a BGC lands by its rule (bgcLanding)');
+      }
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && WINDOW_SCROLL_PROPERTY.test(node.left.getText(sf))) {
+        add(node, 'the page is scrolled by assigning its scroll offset: utils/openBgc.ts is the one place');
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  }
+
+  const sourcesNow = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+
+  /** What is wrong with how the pages that link to a BGC are wired to the helper: sentences, empty when nothing is. */
+  function wiringFindings(sources) {
+    const found = [];
+    const HANDLER = /bgcOpener\(navigate, setSelectedBgcId\)/;
+    for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+      if (!/const handleInspectBgc = bgcOpener\(navigate, setSelectedBgcId\);/.test(sources[file] ?? '')) found.push(`${file}: the page's link to a BGC is bgcOpener(navigate, setSelectedBgcId), defined above its early returns`);
+      if (!/import \{ bgcOpener \} from '\.\.\/utils\/openBgc';/.test(sources[file] ?? '')) found.push(`${file}: imports bgcOpener from utils/openBgc`);
+    }
+    if (!/const openBgcOn = bgcOpener\(navigate, setSelectedBgcId\);\s*const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/.test(sources['pages/BgcAnnotatePage.tsx'] ?? '')) found.push('pages/BgcAnnotatePage.tsx: a row opens the cluster on its BGC Annotate tab through bgcOpener');
+    if (!/const openBgc = bgcOpener\(navigate, setSelectedBgcId\);\s*const handlePrev = \(\) => \{\s*if \(prevBgc\) openBgc\(prevBgc\.consolidated_id\);\s*\};\s*const handleNext = \(\) => \{\s*if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);\s*\};/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: Prev / Next BGC go through bgcOpener (they keep the window: bgcLanding)');
+    if (!/open: selectedBgcId \? \(\) => bgcOpener\(navigate, setSelectedBgcId\)\(selectedBgcId\) : undefined,/.test(sources['components/layout/Navbar.tsx'] ?? '') || !/onClick=\{\(\) => \(item\.open \? item\.open\(\) : navigate\(item\.path\)\)\}/.test(sources['components/layout/Navbar.tsx'] ?? '')) found.push('components/layout/Navbar.tsx: the BGC Visualizer tab opens the selected cluster through bgcOpener');
+    if (!HANDLER.test(sources['components/layout/Navbar.tsx'] ?? '')) found.push('components/layout/Navbar.tsx: uses bgcOpener');
+    if (!/\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '') || !/import \{ bgcLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '')) found.push('components/bioactivity/CuratedCompoundProfiles.tsx: the link to the Chemical Structure tab is a real <a> with bgcLinkProps');
+    // the pages that list clusters hand their tables the handler, never a function of their own that navigates
+    for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+      if (/onInspectBgc=\{\(/.test(sources[file] ?? '')) found.push(`${file}: a table is handed an inline handler for a BGC link`);
+    }
+    // the helper is where it should be: the rule, the one builder call pair and the one scroll
+    const helper = sources['utils/openBgc.ts'] ?? '';
+    if ((helper.match(/\bbgcRoute\(/g) ?? []).length !== 2) found.push('utils/openBgc.ts: exactly two calls of the address builder (openBgc, bgcLinkProps)');
+    if ((helper.match(/window\.scrollTo\(/g) ?? []).length !== 1) found.push('utils/openBgc.ts: exactly one scroll of the window');
+    if (!/behavior: 'instant'/.test(helper)) found.push("utils/openBgc.ts: the scroll is instant (nothing animates, so nothing to switch off under prefers-reduced-motion)");
+    return found;
+  }
+
+  it('finds no second way to build a BGC address or to scroll the window in the running app', () => {
+    const sources = sourcesNow();
+    const all = Object.entries(sources)
+      .filter(([file]) => !OWNERS.has(file))
+      .flatMap(([file, code]) => secondWayFindings(code, file));
+    assert.deepStrictEqual(all, [], 'a second way to open a BGC (T456): go through utils/openBgc.ts');
+    for (const owner of OWNERS) assert.ok(sources[owner], `${owner} is a source of the app`);
+  });
+
+  it('wires every page that links to a BGC to the helper', () => {
+    assert.deepStrictEqual(wiringFindings(sourcesNow()), []);
+  });
+
+  describe('the scan can fail: it finds each mutated source', () => {
+    const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+    const count = (code, file = 'components/x.tsx') => secondWayFindings(code, file).length;
+
+    it('fails the builder, its import and the prefix', () => {
+      assert.strictEqual(count("const a = bgcRoute(id, 'annotate');"), 1);
+      assert.strictEqual(count("import { bgcRoute } from '../utils/bgcRoute';"), 1);
+      assert.strictEqual(count("const href = `${BGC_ROUTE_PREFIX}${id}`;"), 1);
+    });
+    it('fails an address typed by hand, in a string, a template, a JSX attribute and a comparison', () => {
+      assert.strictEqual(count("navigate('#/bgcs/' + id);"), 1);
+      assert.strictEqual(count('navigate(`#/bgcs/${id}`);'), 1);
+      assert.strictEqual(count('const A = () => <a href="#/bgcs/BGC_001">x</a>;'), 1);
+      assert.strictEqual(count("if (currentRoute.startsWith('#/bgcs/')) go();"), 1);
+      assert.strictEqual(count("window.location.hash = `#/bgcs/${id}?tab=annotate`;"), 1);
+    });
+    it('fails a scroll of the window, whatever the spelling', () => {
+      assert.strictEqual(count('window.scrollTo({ top: 0 });'), 1);
+      assert.strictEqual(count('window.scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('window.scroll({ top: 0 });'), 1);
+      assert.strictEqual(count('window.scrollBy(0, -100);'), 1);
+      assert.strictEqual(count('document.documentElement.scrollTo({ top: 0 });'), 1);
+      assert.strictEqual(count('document.documentElement.scrollTop = 0;'), 1);
+      assert.strictEqual(count('document.body.scrollTop = 0;'), 1);
+      assert.strictEqual(count('document.scrollingElement.scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('globalThis.scrollTo(0, 0);'), 1);
+    });
+    it('passes what is not a BGC link: the reader of the route, an element\'s own scroll, the Explorer\'s and the other pages\' routes, comments', () => {
+      assert.strictEqual(count("import { parseBgcRoute } from '../utils/bgcRoute';\nconst bgc = parseBgcRoute(currentRoute);"), 0);
+      assert.strictEqual(count('scroller.scrollTo({ left });'), 0);
+      assert.strictEqual(count('consoleRef.current.scrollTop = consoleRef.current.scrollHeight;'), 0);
+      assert.strictEqual(count('el.scrollIntoView({ block: "nearest" });'), 0);
+      assert.strictEqual(count("navigate('#/bgcs');"), 0, 'the Explorer is not a BGC page');
+      assert.strictEqual(count("navigate('#/gcf-network');"), 0);
+      assert.strictEqual(count('// a link to #/bgcs/<id> goes through bgcRoute\nconst a = 1;'), 0, 'a comment');
+      assert.strictEqual(count("const t = 'Open #/bgcs/<id>';"), 0, 'a string that does not begin with the prefix');
+      assert.strictEqual(count('const A = () => <p>the address is #/bgcs/&lt;id&gt;</p>;'), 0, 'JSX text');
+    });
+    it('skips the two owners on purpose: scanned, they hold exactly what the scan looks for', () => {
+      assert.ok(secondWayFindings(read('utils/openBgc.ts'), 'utils/openBgc.ts').length > 0, 'the helper itself holds what the scan looks for');
+      assert.ok(secondWayFindings(read('utils/bgcRoute.ts'), 'utils/bgcRoute.ts').length > 0, 'the builder itself holds what the scan looks for');
+    });
+
+    const mutated = (file, from, to) => {
+      const sources = sourcesNow();
+      assert.ok(sources[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return { ...sources, [file]: sources[file].replace(from, to) };
+    };
+    const secondWays = (sources) =>
+      Object.entries(sources)
+        .filter(([file]) => !OWNERS.has(file))
+        .flatMap(([file, code]) => secondWayFindings(code, file));
+
+    it('is the real sources with a link of the old kind put back: each mutant is found', () => {
+      const HANDLER = 'const handleInspectBgc = bgcOpener(navigate, setSelectedBgcId);';
+      const OLD = '  const handleInspectBgc = (id: string) => {\n    setSelectedBgcId(id);\n    navigate(`#/bgcs/${id}`);\n  };';
+      for (const page of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+        const sources = mutated(page, `  ${HANDLER}`, OLD);
+        assert.ok(secondWays(sources).some((f) => f.file === page), `${page}: the hand-written link is found`);
+        assert.ok(wiringFindings(sources).some((w) => w.startsWith(page)), `${page}: the wiring check notices it`);
+      }
+      const annotate = mutated('pages/BgcAnnotatePage.tsx', "const openBgc = (bgcId: string) => openBgcOn(bgcId, 'annotate');", "const openBgc = (bgcId: string) => { openBgcOn(bgcId, 'annotate'); window.scrollTo({ top: 0 }); };");
+      assert.ok(secondWays(annotate).some((f) => f.file === 'pages/BgcAnnotatePage.tsx' && /scrolled by/.test(f.why)));
+      const visualizer = mutated('pages/VisualizerPage.tsx', 'if (prevBgc) openBgc(prevBgc.consolidated_id);', "if (prevBgc) { setSelectedBgcId(prevBgc.consolidated_id); navigate(`#/bgcs/${prevBgc.consolidated_id}`); }");
+      assert.ok(secondWays(visualizer).length > 0 && wiringFindings(visualizer).some((w) => w.startsWith('pages/VisualizerPage.tsx')));
+      const navbarPath = mutated('components/layout/Navbar.tsx', "      path: '#/visualizer',\n", "      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',\n");
+      assert.ok(secondWays(navbarPath).some((f) => f.file === 'components/layout/Navbar.tsx'));
+      const navbarRead = mutated('components/layout/Navbar.tsx', 'parseBgcRoute(currentRoute) !== null', "currentRoute.startsWith('#/bgcs/')");
+      assert.ok(secondWays(navbarRead).some((f) => f.file === 'components/layout/Navbar.tsx'));
+      const navbarOpen = mutated('components/layout/Navbar.tsx', 'onClick={() => (item.open ? item.open() : navigate(item.path))}', 'onClick={() => navigate(item.path)}');
+      assert.ok(wiringFindings(navbarOpen).some((w) => w.startsWith('components/layout/Navbar.tsx')));
+      const anchor = mutated('components/bioactivity/CuratedCompoundProfiles.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={bgcRoute(bgcId, \'structure\')}');
+      assert.ok(secondWays(anchor).some((f) => f.file === 'components/bioactivity/CuratedCompoundProfiles.tsx'));
+      assert.ok(wiringFindings(anchor).some((w) => w.startsWith('components/bioactivity/CuratedCompoundProfiles.tsx')));
+      const typed = mutated('components/bioactivity/CuratedCompoundProfiles.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={`#/bgcs/${bgcId}?tab=structure`}');
+      assert.ok(secondWays(typed).some((f) => f.file === 'components/bioactivity/CuratedCompoundProfiles.tsx'));
+      const inline = mutated('pages/DashboardPage.tsx', '<TopHitsTable onInspectBgc={handleInspectBgc} />', '<TopHitsTable onInspectBgc={(id) => navigate(id)} />');
+      assert.ok(wiringFindings(inline).some((w) => /inline handler/.test(w)));
+    });
+
+    it('is the helper with a second scroll or a second builder call: the wiring check notices', () => {
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n}", "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n  window.scrollTo(0, 0);\n}")).some((w) => /one scroll/.test(w)));
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', "behavior: 'instant'", "behavior: 'smooth'")).some((w) => /instant/.test(w)));
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', 'href: bgcRoute(bgcId, tab),', "href: `#/bgcs/${bgcId}`,")).some((w) => /two calls/.test(w)));
     });
   });
 });

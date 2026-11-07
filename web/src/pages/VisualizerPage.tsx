@@ -29,7 +29,8 @@ import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATI
 import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel';
 import { hasStructure } from '../utils/structureRoute';
 import { revealFocused } from '../utils/focusScroll';
-import { bgcRoute, type BgcTabId } from '../utils/bgcRoute';
+import type { BgcTabId } from '../utils/bgcRoute';
+import { bgcOpener } from '../utils/openBgc';
 import { SplitFromNote } from '../components/common/SplitFromNote';
 import { WholeSequenceNote } from '../components/common/WholeSequenceNote';
 
@@ -111,18 +112,15 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   const prevBgc = currentIndex > 0 ? bgcs[currentIndex - 1] : null;
   const nextBgc = currentIndex < bgcs.length - 1 ? bgcs[currentIndex + 1] : null;
 
+  // Prev / Next BGC (the buttons and the track's Left / Right keys) go to a route with no tab, keeping the tab the person is on, and leave the
+  // window where it is: they are on this page already and read the next cluster in the same place (`bgcLanding`, utils/openBgc.ts, T456).
+  const openBgc = bgcOpener(navigate, setSelectedBgcId);
   const handlePrev = () => {
-    if (prevBgc) {
-      setSelectedBgcId(prevBgc.consolidated_id);
-      navigate(bgcRoute(prevBgc.consolidated_id));
-    }
+    if (prevBgc) openBgc(prevBgc.consolidated_id);
   };
 
   const handleNext = () => {
-    if (nextBgc) {
-      setSelectedBgcId(nextBgc.consolidated_id);
-      navigate(bgcRoute(nextBgc.consolidated_id));
-    }
+    if (nextBgc) openBgc(nextBgc.consolidated_id);
   };
 
   // A gene picked on the track, or by the Starship Machinery tab's first-gene link, is the page's one gene selection (T193): it opens on

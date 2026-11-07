@@ -454,7 +454,8 @@ funsuite setup --check-only
 pip install -e ".[structure,dev]"
 
 # Build the web app (web/dist is git-ignored and served from disk: build it once, and again after
-# every update that touches web/), then start it from THAT shell: the stored variables must be
+# every update that touches web/; the server sends index.html with `Cache-Control: no-store`, so a browser
+# opens the new build at its next visit), then start it from THAT shell: the stored variables must be
 # set in it (see below), or the launcher reports antiSMASH, CASSIS and SMIPS as missing.
 npm --prefix web ci && npm --prefix web run build
 funsuite view --host 127.0.0.1 --port 8080 --no-browser

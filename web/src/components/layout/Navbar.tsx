@@ -6,6 +6,8 @@ import { getPipelineStatus } from '../../services/api';
 import { revealFocused, revealInStrip } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { hasGenePrediction } from '../../utils/genePrediction';
+import { parseBgcRoute } from '../../utils/bgcRoute';
+import { bgcOpener } from '../../utils/openBgc';
 import { GENE_PREDICTION, stepLabel, stepOfRoute, stepRoute, stepsWithPages } from '../../utils/steps';
 
 interface NavbarProps {
@@ -14,7 +16,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
-  const { report, selectedBgcId } = useBgcData();
+  const { report, selectedBgcId, setSelectedBgcId } = useBgcData();
   const { theme, toggleTheme } = useTheme();
   const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
   const headerRef = React.useRef<HTMLElement>(null);
@@ -75,11 +77,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   // Additional page items — visible only when a run is loaded
   const additionalItems = [
     { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: '#/bgcs' },
+    // With a selected cluster the tab opens its page like any other link to a BGC (`utils/openBgc.ts`, T456); with none it opens the
+    // visualizer's own empty route.
     {
       id: 'visualizer',
       label: 'BGC Visualizer',
       icon: Dna,
-      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',
+      path: '#/visualizer',
+      open: selectedBgcId ? () => bgcOpener(navigate, setSelectedBgcId)(selectedBgcId) : undefined,
     },
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
   ];
@@ -100,7 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
     const stepOfPage = stepOfRoute(currentRoute);
     if (stepOfPage !== null || dashboardItems.some((item) => item.id === id)) return stepOfPage === id;
     if (id === 'explorer') return currentRoute === '#/bgcs';
-    if (id === 'visualizer') return currentRoute.startsWith('#/bgcs/') || currentRoute === '#/visualizer';
+    if (id === 'visualizer') return parseBgcRoute(currentRoute) !== null || currentRoute === '#/visualizer';
     return currentRoute.startsWith(path);
   };
 
@@ -117,14 +122,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   }, [activeTabId, hasActiveRun]);
 
   // A tab's icon is optional: the four step tabs have none (T303). Every tab of the strip takes `px-2` (8 px a side).
-  const renderNavButton = (item: { id: string; label: string; icon?: LucideIcon; path: string }, extraClass = '') => {
+  const renderNavButton = (item: { id: string; label: string; icon?: LucideIcon; path: string; open?: () => void }, extraClass = '') => {
     const Icon = item.icon;
     const isActive = getIsActive(item.id, item.path);
     return (
       <button
         type="button"
         key={item.id}
-        onClick={() => navigate(item.path)}
+        onClick={() => (item.open ? item.open() : navigate(item.path))}
         onFocus={revealFocused}
         className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer scroll-m-1.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none ${extraClass} ${
           isActive
