@@ -2953,7 +2953,7 @@ class TestStructureRouteInChemicalClassification:
             # column; BGC-MAC's are N/A for a run that did not ask for it.
             assert reader.fieldnames == [
                 *OLD_TSV_COLUMNS, "structure_route", "structure_source", "bgc_mac_top_probability", "bgc_mac_role", "classyfire_matched_on",
-                "kcb_cluster_type", "curated_class_set", "class_disagreement", "wildcard_status", "structure_scope",
+                "kcb_cluster_type", "curated_class_set", "class_disagreement", "wildcard_status", "structure_scope", "structure_gene_scope",
             ]
         assert {(r["bgc_mac_top_probability"], r["bgc_mac_role"]) for r in rows.values()} == {("N/A", "N/A")}
         assert {bgc: (r["structure_route"], r["structure_source"]) for bgc, r in rows.items()} == {
@@ -3078,6 +3078,59 @@ class TestStructureScopeInChemicalClassification:
         (record,) = report.classifications
         assert (record.structure_scope, record.structure_completeness.wildcard_status) == ("core_scaffold", "has_wildcards")  # type: ignore[union-attr]
         assert np_driver.calls == []  # a fragment is still sent to no service
+
+GENE_SCOPE_CORE = {"requested": "core", "used": "core", "genes": 4, "core_rule_version": "1:k2g2b1", "core_status": "defined", "reason": None}
+GENE_SCOPE_NO_CORE = {
+    "requested": "core", "used": "envelope", "genes": 9, "core_rule_version": None, "core_status": None,
+    "reason": "this BGC records no core extent (its report was written before T443 part b), so the envelope was read, as before",
+}  # fmt: skip
+
+
+class TestGeneScopeInChemicalClassification:
+    """T470, board decision 84, option B: the record carries the Chemical Structure record's `metadata.gene_scope` (the genes the SMILES was made from), chooses none, and changes no value."""
+
+    def test_the_gene_scope_of_a_step_two_record_is_carried_to_the_record_and_the_tsv(self, tmp_path: Path) -> None:
+        records = [
+            _routed("BGC_A", "A_ASSEMBLE", ASPIRIN, metadata={"gene_scope": GENE_SCOPE_CORE}),
+            _routed("BGC_B", "B_CLASS", consensus="T1PKS", metadata={"gene_scope": GENE_SCOPE_NO_CORE}),
+        ]
+        sample_dir, report, np_driver, _ = _classify_routed(tmp_path, records)
+        core, envelope = report.classifications
+        assert core.structure_gene_scope is not None and core.structure_gene_scope.model_dump() == GENE_SCOPE_CORE
+        assert envelope.structure_gene_scope is not None and envelope.structure_gene_scope.model_dump() == GENE_SCOPE_NO_CORE  # copied, reason included
+        _assert_aspirin_taxonomy(core)  # the scope changes no value
+        assert np_driver.calls == [[ASPIRIN]]
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            rows = {r["bgc_id"]: r for r in csv.DictReader(f, delimiter="\t")}
+        assert (rows["BGC_A"]["structure_gene_scope"], rows["BGC_B"]["structure_gene_scope"]) == ("core", "envelope")
+        saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
+        assert saved["classifications"][0]["structure_gene_scope"] == GENE_SCOPE_CORE
+        assert ChemicalClassification.model_validate(saved["classifications"][1]).structure_gene_scope.reason == GENE_SCOPE_NO_CORE["reason"]  # type: ignore[union-attr]
+
+    def test_a_step_two_report_written_before_t443_part_b_gives_none_and_none_is_inferred(self, tmp_path: Path) -> None:
+        sample_dir, report, _, _ = _classify_routed(tmp_path, [_routed("BGC_OLD", "A_ASSEMBLE", ASPIRIN)])
+        (record,) = report.classifications
+        assert record.structure_gene_scope is None
+        with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as f:
+            (row,) = list(csv.DictReader(f, delimiter="\t"))
+        assert row["structure_gene_scope"] == "N/A"
+        saved = json.loads((sample_dir / "chemical_classification" / "chemical_classification.json").read_text())
+        assert saved["classifications"][0]["structure_gene_scope"] is None
+        # a report written before T470 has no such key at all and loads
+        saved["classifications"][0].pop("structure_gene_scope")
+        assert ChemicalClassification.model_validate(saved["classifications"][0]).structure_gene_scope is None
+
+    def test_a_gene_scope_that_is_not_one_is_not_carried(self, tmp_path: Path) -> None:
+        bad = [{"requested": "core"}, {"requested": "somewhere", "used": "core", "genes": 1}, "core", 3]
+        for number, value in enumerate(bad):
+            _, report, _, _ = _classify_routed(tmp_path / str(number), [_routed("BGC_X", "B_CLASS", consensus="T1PKS", metadata={"gene_scope": value})])
+            assert report.classifications[0].structure_gene_scope is None
+
+    def test_the_classifier_has_no_gene_scope_option_and_the_bgc_level_tools_read_the_same_file(self) -> None:
+        parser = build_parser()
+        with pytest.raises(SystemExit):
+            parser.parse_args(["chemical-classification", "x", "--gene-scope", "core"])
+
 
 class TestBgcLevelToolsRunOnEveryRoute:
     """Decision D14: ``SKIP`` means no structure routing only; BGC-MAC and the class labels still reach a SKIP locus."""

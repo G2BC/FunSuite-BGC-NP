@@ -22,6 +22,10 @@ pattern: the route that has no structure, not a failure of the tool.
 The **structure scope** (T454, board decision 56 Q9.2) is carried with the route (:attr:`RouteCarry.scope`): the Chemical Structure record's ``structure_scope``, ``core_scaffold`` for a SMILES RAIChU assembled without
 modelling any tailoring. It adds nothing to what is scored and changes no value; it says what the classes and properties of a record are OF (the predicted core scaffold, not the final metabolite), and
 ``structure_completeness`` keeps saying only whether the SMILES has a wildcard atom.
+
+The **gene scope** (T470, board decision 84, option B) is carried the same way (:attr:`RouteCarry.gene_scope`): the Chemical Structure record's ``metadata.gene_scope`` (T443 part b), or ``structure_gene_scope`` of a
+Chemical Classification record, copied unchanged; ``None`` for a Chemical Structure report written before part b, never inferred. It says which genes the SMILES was made from (the core extent or the envelope). It is only
+carried: Chemical Classification and Bioactivity & Properties have no gene-scope option and no core slice, so BGC-MAC and CHAMOIS read the envelope's region GenBank whatever it says.
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ from typing import Any, Literal, get_args
 
 from pydantic import ValidationError
 
-from .consolidation.models import RouteReason, StructureCompleteness, StructureRoute, StructureScope
+from .consolidation.models import RouteReason, StructureCompleteness, StructureGeneScope, StructureRoute, StructureScope
 from .structure_completeness import (
     CONSUMER_ADMET_AI,
     CONSUMER_CLASSYFIRE,
@@ -131,6 +135,8 @@ class RouteCarry:
     #: The Chemical Structure record's ``structure_scope`` (T454), copied: the classes and properties a Chemical Classification or Bioactivity & Properties record holds are of a ``core_scaffold`` (no tailoring is modelled), not of the final metabolite.
     #: ``None`` for a record that holds no SMILES and for a Chemical Structure report written before T454: the scope is never inferred.
     scope: StructureScope | None = None
+    #: The Chemical Structure record's ``metadata.gene_scope`` (T470), copied: the genes the SMILES was made from. ``None`` for a Chemical Structure report written before T443 part b: never inferred.
+    gene_scope: StructureGeneScope | None = None
 
     def count_key(self) -> str:
         """The key of this record in a ``route_counts`` tally: its route, or :data:`NOT_RECORDED`."""
@@ -152,6 +158,18 @@ def _as_reason(raw: Any) -> RouteReason | None:
 def _as_reasons(raw: Any) -> list[RouteReason]:
     """The entries of a stored ``route_reasons`` list that are reasons, in order (``[]`` for anything but a list)."""
     return [reason for reason in map(_as_reason, raw) if reason is not None] if isinstance(raw, list) else []
+
+
+def _as_gene_scope(raw: Any) -> StructureGeneScope | None:
+    """A :class:`StructureGeneScope` from what a report holds, or ``None`` when it is not one (never raised)."""
+    if isinstance(raw, StructureGeneScope):
+        return raw
+    if isinstance(raw, Mapping):
+        try:
+            return StructureGeneScope.model_validate(raw)
+        except ValidationError:
+            return None
+    return None
 
 
 def deciding_reason_of(record: Mapping[str, Any], route: str | None) -> RouteReason | None:
@@ -184,7 +202,8 @@ def carried_route(record: Mapping[str, Any] | None) -> RouteCarry:
     or else, for a Chemical Structure record, the one that decided its route (:func:`deciding_reason_of`: the first entry of
     ``route_reasons`` that explains the route, not the first entry as T230 carried), validated as a :class:`RouteReason`;
     ``None`` when there is none. ``structure_scope`` (T454) is taken as written when it is one of the two documented values and is
-    ``None`` otherwise, like the route: a record written before it, or one that holds no SMILES, carries no scope.
+    ``None`` otherwise, like the route: a record written before it, or one that holds no SMILES, carries no scope. The gene scope (T470) is the record's ``structure_gene_scope`` (a Chemical Classification record, already carried)
+    or else the Chemical Structure record's ``metadata.gene_scope``, validated as a :class:`StructureGeneScope`; ``None`` when there is none (a Chemical Structure report written before T443 part b).
     """
     if not isinstance(record, Mapping):
         return RouteCarry()
@@ -194,9 +213,15 @@ def carried_route(record: Mapping[str, Any] | None) -> RouteCarry:
     reason_raw = record.get("structure_route_reason")
     reason = _as_reason(reason_raw) if reason_raw is not None else deciding_reason_of(record, route)
     scope = record.get("structure_scope")
+    metadata = record.get("metadata")
+    if "structure_gene_scope" in record:  # a Chemical Classification record: already carried (None: not recorded)
+        gene_scope = _as_gene_scope(record["structure_gene_scope"])
+    else:  # a Chemical Structure record: what the step wrote of the genes it read
+        gene_scope = _as_gene_scope(metadata.get("gene_scope") if isinstance(metadata, Mapping) else None)
     return RouteCarry(
         route=route,
         source=source if source in SOURCES else None,
         reason=reason,
         scope=scope if scope in SCOPES else None,
+        gene_scope=gene_scope,
     )

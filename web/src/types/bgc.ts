@@ -1849,6 +1849,21 @@ export type WildcardStatus = 'no_wildcards' | 'has_wildcards';
 // only the reactions it is given and FunSuite declares none), a `tailored_product` one whose tailoring was modelled (no FunSuite version writes it). `utils/structureCompleteness.ts` is the one reader.
 export type StructureScope = 'core_scaffold' | 'tailored_product';
 
+/**
+ * The genes the Chemical Structure step read to make a BGC's structure: its record's `metadata.gene_scope` (T443 b), carried by Chemical Classification and Bioactivity & Properties
+ * (T470, board decision 84, option B). `requested` is what Chemical Structure was asked to read, `used` what it read, `genes` how many genes of the BGC, `core_rule_version` the rule that made
+ * the core it read (null for the envelope), `core_status` `defined` or `empty` for a core read, `reason` why `used` is not `requested` or why the core is empty. It describes the SMILES only:
+ * BGC-MAC and CHAMOIS read the envelope's region GenBank whatever it says. No component reads it yet.
+ */
+export interface StructureGeneScope {
+  requested: GeneScope;
+  used: GeneScope;
+  genes: number;
+  core_rule_version?: string | null;
+  core_status?: 'defined' | 'empty' | null;
+  reason?: string | null;
+}
+
 // FunSuite's own check of whether a predicted SMILES is a whole molecule (T113, decision 19).
 // RAIChU draws a wildcard (dummy) atom, `[*]`, for a module no predictor called, so the SMILES of
 // such a BGC is a fragment, not a compound. `status` is `partial` when the SMILES has at least one
@@ -2572,6 +2587,8 @@ export interface ChemicalClassification {
   // The Chemical Structure record's `structure_scope`, copied (T454): `core_scaffold` says the NP-Classifier and ClassyFire classes are of the predicted core scaffold, not of the
   // final metabolite. Null/absent for no SMILES and for a Chemical Structure report written before T454 (never inferred). `utils/structureCompleteness.ts` is the one reader.
   structure_scope?: StructureScope | null;
+  // The Chemical Structure record's `metadata.gene_scope`, carried (T470): the genes the SMILES was made from. Null/absent for a Chemical Structure report written before T443 b (never inferred).
+  structure_gene_scope?: StructureGeneScope | null;
   // When a service has no answer for this record although the run asked for it and the structure was
   // not withheld, `metadata.classyfire_error` / `metadata.npclassifier_error` (T141) say why: the
   // report's own warning for this SMILES (e.g. `HTTP 500 from ClassyFire ...`, or upstream NP-Classifier's own
@@ -2756,6 +2773,8 @@ export interface BioactivityProperties {
   // The Chemical Structure record's `structure_scope`, copied (T454): `core_scaffold` says every value below is of the predicted core scaffold, not of the final metabolite.
   // Null/absent for no SMILES and for a report written before T454 (never inferred). `utils/structureCompleteness.ts` is the one reader.
   structure_scope?: StructureScope | null;
+  // The Chemical Structure record's `metadata.gene_scope`, carried through the Chemical Classification record (T470): the genes the SMILES was made from. Null/absent when not recorded (never inferred).
+  structure_gene_scope?: StructureGeneScope | null;
   molecular_weight?: number | null;
   logp?: number | null;
   tpsa?: number | null;
