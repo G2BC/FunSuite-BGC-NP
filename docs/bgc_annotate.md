@@ -2119,6 +2119,43 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     commands), a DeepTMHMM2 task of 100 proteins as the pipeline cuts them (the peak here is that of the largest of these runs, 5.6 GB; T482's 7.4 GB was measured on the container route
     and the floor stays), and a full `funsuite bgc-annotate` on a native install (the run function BGC Annotate calls was run, not the annotator).
 
+14. **A run Nextflow stops with `ERROR ~ Buffer underflow.` is run again once, in a new session (T726, the user's request of 2026-11-07).**
+    In the EBC batch of the 368 curated Starships (v0.2.0, native InterProScan, 12 workers of 4 CPUs) four Starships (SSB0005281.1, SSB0005223.1,
+    SSB000288.1, SSB000665.1) failed in this annotator: one chunk's Nextflow run died about 20 s after it started with `ERROR ~ Buffer underflow.`
+    (SSB000665.1 printed it twice), `-- Check script '.../pipeline/subworkflows/cath/main.nf' at line: 18` and `Join mismatch for the following entries:
+    key=0 values=`, and each completed when the whole Starship was run again. *What was verified* (the classes of the Nextflow 26.04.3 jar in
+    `funsuite-smips`, `javap -c`, and the installed pipeline): `cath`, `mobidblite`, `prints`, `superfamily` and `panther` all run
+    `fasta.splitFasta( by: batch_size, file: true )` on the channel `subworkflows/scan/main.nf` gives them (the same path, the same `batch_size`);
+    for `file: true` Nextflow names the chunk files `Nextflow.cacheableFile([source, options])`, a folder of the work directory hashed from
+    `[session.uniqueId, key, ...]`, so identical calls of one session share one folder and one marker file (`.<name>.chunks.<hash>`);
+    `AbstractSplitter.apply()` calls `checkCached()` and, if it is false, splits and calls `markComplete()`; `markComplete()` is
+    `KryoHelper.serialize(allPaths, markerFile)` (`Files.newOutputStream`: the marker exists, empty or short, while it is written) and `checkCached()` is
+    `KryoHelper.deserialize(markerFile)` inside a `try` that catches `IOException` only (a missing marker is `NoSuchFileException`: "not cached"); a
+    short marker makes Kryo's `Input.require` throw `KryoException("Buffer underflow.")`, a `RuntimeException`, which ends the run. `Join mismatch` is
+    the consequence (CATH's `join(failOnMismatch: true)` reports the unpaired item when the aborted run closes its channels). *What stays a
+    hypothesis*: that this interleaving, a read of the marker during another member's write, happened in each of the four failures; the window is a few
+    milliseconds, so no live run could show it, and the logs are consistent with it, not a proof. *The remedy* does not depend on it being the only
+    cause: `interproscan.run_with_buffer_underflow_retry` (the one function of `run_interproscan_on_proteins`, hence of every chunk of this annotator
+    and of `funsuite interproscan`, and of the InterProScan run of the standalone `funsuite smips`; native and container routes alike) runs the
+    command again, once (`TOOL_DEFAULTS["interproscan_schedule"]["buffer_underflow_retries"]`, a constant of the code like the rest of the schedule),
+    when its exit status is not 0 and the attempt's own part of `interproscan.log` holds the line `ERROR ~ Buffer underflow.`
+    (`interproscan.nextflow_buffer_underflow`; `Join mismatch` is recorded when present and not required, because it is a consequence; any other
+    failure, a time limit and a cancel are not retried and fail exactly as before). The new attempt is a new Nextflow session in the same output
+    directory (no `-resume`): the failed session's task directories, `.nextflow/`, partial outputs and trace are removed first, its Nextflow log is
+    kept as `interproscan_nextflow.attempt<N>.log`, and `interproscan.log` holds both attempts in order with a `# FunSuite (card T726)` line between
+    them. Both attempts share the run's one time limit. *Never silent*: the run's record gets `retries` (per failed attempt `attempt`, `reason`
+    `nextflow_buffer_underflow`, `signature`, `check_script`, `join_mismatch`, `returncode`, `started`, `finished`, `seconds`, `log`,
+    `nextflow_log`, `log_tail`; written as soon as the attempt fails, absent when there was none) and `runs[]` the attempt that made the outputs (or
+    the last, failed one) with `attempt`; the assembled run of the scope carries each chunk's `retries` with its `chunk`; the report's
+    `annotator_summaries.interproscan_ingest.run.retries` lists them, a note ("InterProScan retried once after Nextflow's Buffer underflow in 1
+    chunk(s) (...)") is a report warning and the step's log line, and the progress line at the retry says what happened. A second failure of the
+    same kind fails the chunk with both attempts named in the message (and the record). The retry is in no cache key (`describe()` does not read
+    it) and changes no row: a cached chunk that was retried keeps saying so. Tests: `tests/test_interproscan.py` (the detector on the real log
+    lines, the helper, `run_interproscan_on_proteins` and `run_interproscan` against a shell stand-in of Nextflow that dies of it),
+    `tests/test_annotation_interproscan.py` (`TestARunThatDiedOfNextflowsBufferUnderflow`, through the annotator and the runner),
+    `tests/test_cassis.py` (the standalone SMIPS run). **Not verified live**: no real InterProScan run was made, because the race cannot be
+    triggered on demand.
+
 ## 13. The context ingest (`context_ingest`, T269)
 
 The annotator `context_ingest` (`src/funsuite_bgc_np/bgc_annotate/context_ingest.py`) is a default one (decision 38) and
