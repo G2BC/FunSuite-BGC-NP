@@ -35,6 +35,7 @@ import {
   ZoomLimits,
   bpToCanvasX,
   canvasWidthFor,
+  dataAreaRect,
   islandGeometry,
   layoutRuler,
   leftBufferBp,
@@ -1243,6 +1244,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
     // Tracks 1 and 2 are cut at the canvas's edge, so a view that is zoomed in or panned never draws a gene arrow, a captain
     // marker or the island's box outside it (T178).
     const canvasClipId = `track12-canvas-${idSuffix}`;
+    const toolArea = dataAreaRect(canvasWidth, toolDataMinX);
     return (
       <svg
         ref={live ? svgRef : reference.svgRef}
@@ -1265,9 +1267,9 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
         <defs>
           <clipPath id={toolClipId}>
             <rect
-              x={toolDataMinX}
+              x={toolArea.x}
               y={toolTrackStartY}
-              width={canvasWidth - toolDataMinX}
+              width={toolArea.width}
               height={uniqueTools.length * toolRowHeight}
             />
           </clipPath>

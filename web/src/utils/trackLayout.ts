@@ -60,6 +60,16 @@ export function toolDataStart(names: ReadonlyArray<string>, metrics: NameMetrics
 }
 
 /**
+ * The rectangle of Track 3's data area, the clip path of its bars: from `dataMinX` (right of the longest tool name) to the canvas's right
+ * edge. Its width is never negative (T518): names that take more room than the canvas has leave a data area of no width, and an SVG
+ * `<rect>` with a negative `width` is an error, not a smaller rectangle. Chrome logged one at 320 px, in the render that has a new canvas
+ * width and the scale of the previous one (`utils/svgScaleReading`), whose names were four times as wide in units as the canvas.
+ */
+export function dataAreaRect(canvasWidth: number, dataMinX: number): { x: number; width: number } {
+  return { x: dataMinX, width: Math.max(0, canvasWidth - dataMinX) };
+}
+
+/**
  * Width in bp of the default view's left buffer: at least `bufferBp` (the buffer the view always had), and wide
  * enough that the cluster's first base is drawn at or right of `dataStartPx`. The view is `[start - left, end +
  * bufferBp]` over `canvasWidth` px, so the tool bars of a cluster that begin at its start are not cut by the

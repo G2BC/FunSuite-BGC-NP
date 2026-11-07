@@ -4813,7 +4813,8 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(track, /const clipSuffix = useId\(\)\.replace\(/, 'the clip path id is unique to the canvas');
     // The clip path is declared in the canvas's own <defs>, a direct child of the svg: the exporter copies those once and skips them
     // in the figure's body (a <defs> nested in a group would be copied twice, with a duplicate id).
-    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolDataMinX\}\s+y=\{toolTrackStartY\}\s+width=\{canvasWidth - toolDataMinX\}\s+height=\{uniqueTools\.length \* toolRowHeight\}/);
+    // (T518: the rectangle's x and width come from utils/trackLayout `dataAreaRect`, whose width is never negative.)
+    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}\s+height=\{uniqueTools\.length \* toolRowHeight\}/);
     assert.doesNotMatch(body, /<defs>|<clipPath/, 'no <defs> nested in the track group');
     assert.match(read('utils', 'exportUtils.ts'), /const defs = src\.querySelector\('defs'\);/, 'the exporter copies the first <defs> of the figure');
     // Both kinds of mark (the filled bar, the dashed anchor marker and its diamond) are drawn only inside the clip group.
@@ -18746,5 +18747,193 @@ describe('The resistance track is data first, told apart from antifungal suscept
       if (rel === HELPER || rel === 'types/bgc.ts') continue;
       assert.ok(!/\.(?:self_resistance|resistance_candidates)\b/.test(code), `${rel} reads a record of the track: ask ${HELPER}`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T518: an SVG <rect> is never given a width that can be negative
+// ---------------------------------------------------------------------------------------------
+describe('No SVG <rect> is given a width that can be negative (T518)', () => {
+  const ts = createRequire(import.meta.url)('typescript');
+
+  /** Whether `node` holds a binary subtraction. */
+  const hasSubtraction = (node) => {
+    let found = false;
+    const walk = (n) => {
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.MinusToken) found = true;
+      if (!found) ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return found;
+  };
+
+  /** Whether `node` holds a `Math.max(<a literal of at least 0>, ...)`: a floor, so what is inside cannot take the width below it. */
+  const hasFloor = (node, sf) => {
+    let found = false;
+    const walk = (n) => {
+      if (ts.isCallExpression(n) && n.expression.getText(sf) === 'Math.max' && n.arguments.some((a) => ts.isNumericLiteral(a) && Number(a.text) >= 0)) found = true;
+      if (!found) ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return found;
+  };
+
+  /**
+   * The `<rect width={...}>` of `code` whose width is a subtraction with no `Math.max(0, ...)` (T518): `width={canvasWidth - toolDataMinX}`
+   * was a negative number in the render that has a canvas of 244 units and a tool-name gutter of 311 (the genomic track at 320 px), and an
+   * SVG `<rect>` with a negative `width` is an error in the console, not a smaller rectangle. An identifier is followed to its
+   * `const` / `let` declaration in the file (one level: `width={pw}` with `const pw = x2 - x1`). A width that comes out of a helper
+   * (`width={area.width}`) is the helper's to keep non-negative (utils/trackLayout `dataAreaRect`), and its test's. Findings:
+   * `{ file, line, token, why }`, the token being the width's expression as written.
+   */
+  function rectWidthFindings(code, file = 'x.tsx') {
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const declarations = new Map();
+    const collect = (n) => {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+        const list = declarations.get(n.name.text) ?? [];
+        list.push(n.initializer);
+        declarations.set(n.name.text, list);
+      }
+      ts.forEachChild(n, collect);
+    };
+    collect(sf);
+    const found = [];
+    const visit = (node) => {
+      if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(sf) === 'rect') {
+        const width = node.attributes.properties.filter(ts.isJsxAttribute).find((a) => a.name.getText(sf) === 'width');
+        const expression = width && width.initializer && ts.isJsxExpression(width.initializer) ? width.initializer.expression : null;
+        if (expression) {
+          const candidates = ts.isIdentifier(expression) ? declarations.get(expression.text) ?? [] : [expression];
+          if (candidates.some((c) => hasSubtraction(c) && !hasFloor(c, sf))) {
+            found.push({
+              file,
+              line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+              token: expression.getText(sf),
+              why: 'a rect width that is a subtraction with no Math.max(0, ...): negative in a render that is never painted, and an error in the console; give it a floor, or have a pure helper own the number',
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  }
+
+  // Rect widths that are a subtraction on purpose, each with the guard that keeps them from being negative. `uses` pins the count and
+  // `guard` is the line (in `guard.file`) that must still be there.
+  const RECT_WIDTH_ALLOWED = [
+    {
+      file: 'components/visualizer/GenomicTrackCanvas.tsx',
+      token: 'pw',
+      uses: 2,
+      why: 'the width of a tool-evidence bar, x2 - x1, where x2 = x1 + Math.max(4, ...) (10 for an anchor-only mark) in the row\'s marks: at least 4 canvas px',
+      guard: { file: 'components/visualizer/GenomicTrackCanvas.tsx', text: 'const x2 = x1 + Math.max(anchorOnly ? 10 : 4, bpToX(p.end) - x1);' },
+    },
+    {
+      file: 'components/dashboard/SequenceTrack.tsx',
+      token: 'band.x2 - band.x1',
+      uses: 1,
+      why: 'the width of a band of the sequence track, which utils/sequenceTrack.ts places with x2 = Math.max(xAt(end), x1 + BOX_MIN_PX): at least BOX_MIN_PX',
+      guard: { file: 'utils/sequenceTrack.ts', text: 'const x2 = Math.max(xAt(band.end), x1 + BOX_MIN_PX);' },
+    },
+  ];
+
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const components = () =>
+    getAllFiles(webSrcDir, ['.tsx'])
+      .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+      .map((file) => ({ file: path.relative(webSrcDir, file).split(path.sep).join('/'), code: fs.readFileSync(file, 'utf-8') }));
+
+  it('finds no rect in the running app whose width is a subtraction with no floor, but the ones that say why', () => {
+    const all = components().flatMap(({ file, code }) => rectWidthFindings(code, file));
+    const unclaimed = all.filter((f) => !RECT_WIDTH_ALLOWED.some((a) => a.file === f.file && a.token === f.token));
+    assert.deepStrictEqual(unclaimed, [], 'a <rect> width that can be negative: add a Math.max(0, ...) or a pure helper that owns the number (T518)');
+    for (const allowed of RECT_WIDTH_ALLOWED) {
+      assert.strictEqual(all.filter((f) => f.file === allowed.file && f.token === allowed.token).length, allowed.uses, `${allowed.file} ${allowed.token}: the pinned count of this allowed width`);
+      assert.ok(read(allowed.guard.file).includes(allowed.guard.text), `${allowed.guard.file} no longer has the guard of ${allowed.token}: ${allowed.guard.text}`);
+      assert.ok(allowed.why.length > 40, 'an allowed width says why');
+    }
+  });
+
+  it('reads the clip path of Track 3\'s data area through utils/trackLayout dataAreaRect, the width the bug was in', () => {
+    const track = read('components/visualizer/GenomicTrackCanvas.tsx');
+    assert.match(track, /const toolArea = dataAreaRect\(canvasWidth, toolDataMinX\);/);
+    assert.match(track, /<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}/);
+    assert.doesNotMatch(track, /width=\{canvasWidth - toolDataMinX\}/, 'the subtraction is the helper\'s');
+    assert.match(read('utils/trackLayout.ts'), /export function dataAreaRect\(canvasWidth: number, dataMinX: number\): \{ x: number; width: number \} \{\s+return \{ x: dataMinX, width: Math\.max\(0, canvasWidth - dataMinX\) \};/);
+  });
+
+  it('reads the track\'s scale through the reading that belongs to the canvas it was taken for, not the held one (T518)', () => {
+    const hook = read('utils/useSvgPxPerUnit.ts');
+    assert.match(hook, /import \{ sameDeps, scaleUnder \} from '\.\/svgScaleReading';/);
+    assert.match(hook, /return scaleUnder\(reading, deps\);/, 'the answer is the reading of these dependencies, else 1');
+    assert.match(hook, /setReading\(\(held\) => \(held !== null && held\.scale === scale && sameDeps\(held\.deps, deps\) \? held : \{ scale, deps \}\)\)/, 'the reading is stored with the dependencies it was taken under');
+    assert.doesNotMatch(hook, /useState<number>/, 'a bare number is a reading of no viewBox');
+    assert.match(hook, /getScreenCTM\(\)\?\.a/);
+    assert.match(hook, /new ResizeObserver\(measure\)/);
+  });
+
+  describe('the scan can fail: it finds each mutated source', () => {
+    const rect = (width) => `const A = () => (<svg><rect x={0} y={0} width={${width}} height={4} /></svg>);`;
+    const declared = (init) => `const A = () => { const w = ${init}; return (<svg><rect x={0} y={0} width={w} height={4} /></svg>); };`;
+    const count = (code) => rectWidthFindings(code, 'x.tsx').length;
+
+    it('fails a width that is a subtraction', () => {
+      assert.strictEqual(count(rect('canvasWidth - toolDataMinX')), 1);
+      assert.strictEqual(count(rect('(canvasWidth - toolDataMinX) / 2')), 1);
+      assert.strictEqual(count(rect('a - b - c')), 1);
+      assert.strictEqual(count(rect('open ? a - b : 0')), 1);
+      assert.strictEqual(count(rect('Math.min(a - b, 10)')), 1, 'a Math.min is no floor');
+      assert.strictEqual(count(rect('Math.max(a, b - c)')), 1, 'a Math.max with no literal is no floor');
+      assert.strictEqual(count(rect('Math.max(-1, a - b)')), 1, 'a floor under 0 is none');
+    });
+
+    it('fails a width that is an identifier declared as a subtraction', () => {
+      assert.strictEqual(count(declared('x2 - x1')), 1);
+      assert.strictEqual(count(declared('rows[i].x2 - px1')), 1);
+      assert.strictEqual(count(declared('Math.min(10, x2 - x1)')), 1);
+    });
+
+    it('fails a self-closing rect and one with children', () => {
+      assert.strictEqual(count('const A = () => (<rect width={a - b}><title>x</title></rect>);'), 1);
+      assert.strictEqual(count('const A = () => (<rect width={a - b} />);'), 1);
+    });
+
+    it('passes a floor, a helper, a constant and a product', () => {
+      assert.strictEqual(count(rect('Math.max(0, canvasWidth - toolDataMinX)')), 0);
+      assert.strictEqual(count(rect('Math.max(12, x2 - x1)')), 0);
+      assert.strictEqual(count(rect('Math.max(2, scaleX(g.end) - gx)')), 0);
+      assert.strictEqual(count(rect('area.width')), 0);
+      assert.strictEqual(count(rect('canvasWidth')), 0);
+      assert.strictEqual(count(rect('colWidth * 0.7')), 0);
+      assert.strictEqual(count(rect('"100%"')), 0);
+      assert.strictEqual(count(declared('Math.max(0, x2 - x1)')), 0);
+      assert.strictEqual(count(declared('width * 2')), 0);
+      assert.strictEqual(count('const A = () => (<rect width="10" />);'), 0, 'a string attribute');
+    });
+
+    it('reads rects only, and the width only', () => {
+      assert.strictEqual(count('const A = () => (<line width={a - b} />);'), 0);
+      assert.strictEqual(count('const A = () => (<g><rect x={a - b} y={c - d} height={e - f} /></g>);'), 0, 'x, y and height are not the width');
+    });
+
+    it('is the real source with the helper taken out of the track: the mutant is found', () => {
+      const track = read('components/visualizer/GenomicTrackCanvas.tsx');
+      const mutant = track.replace('width={toolArea.width}', 'width={canvasWidth - toolDataMinX}');
+      assert.notStrictEqual(mutant, track, 'mutation anchor');
+      const found = rectWidthFindings(mutant, 'components/visualizer/GenomicTrackCanvas.tsx');
+      assert.ok(found.some((f) => f.token === 'canvasWidth - toolDataMinX'), JSON.stringify(found));
+      const noFloor = read('components/visualizer/MiniMap.tsx').replace('const windowWidth = Math.max(12, windowX2 - windowX1);', 'const windowWidth = windowX2 - windowX1;');
+      assert.ok(rectWidthFindings(noFloor, 'components/visualizer/MiniMap.tsx').some((f) => f.token === 'windowWidth'), 'the minimap\'s window loses its floor');
+    });
+
+    it('stops listing a guard that is no longer there', () => {
+      for (const allowed of RECT_WIDTH_ALLOWED) {
+        const source = read(allowed.guard.file);
+        assert.ok(source.replace(allowed.guard.text, 'const x2 = x1;') !== source, `the guard text of ${allowed.token} is in ${allowed.guard.file}`);
+      }
+    });
   });
 });

@@ -8,8 +8,12 @@
 // T207: a selected, hovered or focused gene whose arrow has no room for its locus tag has none (it was squeezed over its neighbours).
 // T197 adds the width the canvas is drawn at, the lines of a text that does not fit it, the rows that stack them, the island's
 // caption in two wordings and the counts of the captains out of view.
-import { describe, it } from 'node:test';
+import { describe, it, after } from 'node:test';
 import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   BAR_TEXT_PADDING,
@@ -21,6 +25,7 @@ import {
   TAG_MIN_SQUEEZED_ROOM,
   TRACK_LINE,
   canvasWidthFor,
+  dataAreaRect,
   islandGeometry,
   keepTextInCanvas,
   layoutRuler,
@@ -1471,4 +1476,73 @@ describe('the rows of the figure when Track 2 is not drawn (T431, decision 52)',
       assert.ok(rows.toolTrackStartY - rows.consensusTrackY >= 90, `${JSON.stringify(input)}: Track 1 keeps the 90 px under its line that Track 2's title used`);
     }
   });
+});
+
+describe('the data area of Track 3 (T518)', () => {
+  it('runs from the end of the names to the canvas\'s right edge', () => {
+    assert.deepStrictEqual(dataAreaRect(980, 94), { x: 94, width: 886 });
+    assert.deepStrictEqual(dataAreaRect(244, 94), { x: 94, width: 150 });
+    assert.deepStrictEqual(dataAreaRect(244, 0), { x: 0, width: 244 });
+  });
+
+  it('has no width, never a negative one, when the names take more room than the canvas', () => {
+    assert.deepStrictEqual(dataAreaRect(244, 244), { x: 244, width: 0 });
+    assert.deepStrictEqual(dataAreaRect(244, 311.18032786885243), { x: 311.18032786885243, width: 0 });
+    assert.deepStrictEqual(dataAreaRect(160, 1e6), { x: 1e6, width: 0 });
+  });
+
+  it('is never negative over random canvases and name gutters', () => {
+    let state = 7;
+    const next = () => {
+      state = (state * 1664525 + 1013904223) % 4294967296;
+      return state / 4294967296;
+    };
+    for (let trial = 0; trial < 1000; trial += 1) {
+      const canvas = 160 + next() * 820;
+      const dataMinX = next() * 1500;
+      const area = dataAreaRect(canvas, dataMinX);
+      assert.ok(area.width >= 0, `canvas ${canvas}, names to ${dataMinX}`);
+      assert.strictEqual(area.x, dataMinX);
+      assert.strictEqual(area.width, Math.max(0, canvas - dataMinX));
+    }
+  });
+});
+
+describe('The battery can fail: mutated copies of dataAreaRect disagree with it (T518)', () => {
+  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils', 'trackLayout.ts'), 'utf-8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-tracklayout-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  /** What is wrong with a copy of the module: empty when nothing is. */
+  const findings = (mod) => {
+    const found = [];
+    const check = (what, actual, expected) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) found.push(`${what}: ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+    };
+    check('room', mod.dataAreaRect(244, 94), { x: 94, width: 150 });
+    check('wide canvas', mod.dataAreaRect(980, 94), { x: 94, width: 886 });
+    check('no names', mod.dataAreaRect(244, 0), { x: 0, width: 244 });
+    check('names to the edge', mod.dataAreaRect(244, 244), { x: 244, width: 0 });
+    check('names past the edge', mod.dataAreaRect(244, 311.18032786885243), { x: 311.18032786885243, width: 0 });
+    return found;
+  };
+  const MUTANTS = [
+    ['the width can be negative', 'width: Math.max(0, canvasWidth - dataMinX)', 'width: canvasWidth - dataMinX'],
+    ['the width is the absolute value', 'width: Math.max(0, canvasWidth - dataMinX)', 'width: Math.abs(canvasWidth - dataMinX)'],
+    ['the width is the other way round', 'width: Math.max(0, canvasWidth - dataMinX)', 'width: Math.max(0, dataMinX - canvasWidth)'],
+    ['the width is the canvas', 'width: Math.max(0, canvasWidth - dataMinX)', 'width: canvasWidth'],
+    ['the area starts at 0', 'return { x: dataMinX,', 'return { x: 0,'],
+    ['the area starts at the canvas edge', 'return { x: dataMinX,', 'return { x: canvasWidth,'],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`notices: ${name}`, async () => {
+      assert.ok(source.includes(from), `mutation anchor missing: ${from}`);
+      const file = path.join(dir, `mutant-${n++}.ts`);
+      // the module imports its neighbours by relative path, so the copy keeps their absolute location
+      fs.writeFileSync(file, source.replaceAll("from './", `from '${pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils')).href}/`).replace(from, to));
+      const mod = await import(pathToFileURL(file).href);
+      assert.deepStrictEqual(findings(await import('../utils/trackLayout.ts')), [], 'the real module passes');
+      assert.ok(findings(mod).length > 0, `the mutant "${name}" passed every check`);
+    });
+  }
 });
