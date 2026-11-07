@@ -132,3 +132,32 @@ def test_the_scans_see_an_old_name():
     # a run-log directory of the old layout is not a docs file (T252's scan owns it); spelled in parts so that scan passes
     assert not OLD_NAME.search("/".join(("logs", "run-1", "step_02_structure_prediction", "tool_01.log")))
     assert not OLD_NAME.search("docs/chemical_structure.md")
+
+
+def _repeated_headings(text: str) -> list[str]:
+    """The Markdown headings (outside code fences) that a guide spells twice: a copy of a section that a merge left behind (T667)."""
+    seen: dict[str, int] = {}
+    repeated: list[str] = []
+    fenced = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith("```"):
+            fenced = not fenced
+        if fenced or not re.match(r"#{1,6} ", line):
+            continue
+        heading = line.strip()
+        if heading in seen:
+            repeated.append(f"{heading[:70]} (lines {seen[heading]} and {number})")
+        seen[heading] = number
+    return repeated
+
+
+@pytest.mark.parametrize("guide", sorted(GUIDES))
+def test_a_step_guide_spells_no_heading_twice(guide):
+    """T667: ``gene_prediction.md`` held sections 6, 7, 8 and one *As built* twice, the second copies older, until a merge's copy was removed."""
+    assert _repeated_headings((DOCS / guide).read_text(encoding="utf-8")) == []
+
+
+def test_the_repeated_heading_scan_sees_a_copied_section():
+    text = "# Guide\n\n## 6. Outputs\n\ntext\n\n## 7. Report\n\n```\n## 6. Outputs\n```\n\n## 6. Outputs\n\nolder\n"
+    assert _repeated_headings(text) == ["## 6. Outputs (lines 3 and 13)"]
+    assert _repeated_headings(text.replace("## 6. Outputs\n\nolder", "## 6. Outputs (again)\n\nolder")) == []
