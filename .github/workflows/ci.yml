@@ -45,8 +45,8 @@ jobs:
       - name: ruff (pinned selection; blocking)
         run: ruff check src workflow tests
 
-      # ruff's built-in default rules without the project config (blind excepts, try/except/pass,
-      # import order, ...): reported for information, never fails the job.
+      # ruff's built-in default rules without the project config (import order, unused noqa, mutable
+      # class defaults, blind excepts, ...): reported for information, never fails the job.
       - name: ruff (built-in default rules; advisory)
         continue-on-error: true
         run: ruff check --isolated src workflow tests
