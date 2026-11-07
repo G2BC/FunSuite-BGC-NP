@@ -1,6 +1,6 @@
 # Starbase curated Starship batch
 
-This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the EBC workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Step 0) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
+This folder runs FunSuite-BGC-NP over the 368 curated Starships of Starbase 0.4.0-pre. v0.1.0 ran them one at a time on one Mac; v0.2.0 runs all 368 again on a Linux workstation, the EBC workstation, twelve at a time on all its 48 threads (`--workers`, "On a Linux workstation" below). Each Starship's genes are predicted (Gene Prediction) and annotated, and each Starship is searched for biosynthetic gene clusters (BGCs) through the five analysis steps. The run produces the per-Starship results and the batch-wide tables behind the Mycology Nordics 2026 poster.
 
 A Starship that fails is recorded with its reason, and the batch moves on to the next one. Failures are revisited by hand at the end.
 
@@ -36,7 +36,7 @@ Each Starship runs as one FunSuite web job, the route the pilot ran. The setting
 | --- | --- | --- |
 | Step 0 · Gene Prediction | Predicts the genes and keeps one intact model per gene; names the Starship captain and its family components | geneML 1.3.2, Tiberius 2.0.9, Vipsania 1.1.0, Helixer 0.3.7, ANNEVO 2.3.2; protein evidence from MetaEuk and miniprot against OrthoDB v13 (Pezizomycotina), Swiss-Prot Fungi and MIBiG; TSEBRA combines them; host-genome models from NCBI where a host assembly holds the sequence; starfish |
 | Step 1 · BGC Mining | Calls BGCs; when no detector calls one, the whole Starship is kept as one BGC marked as not a detection | antiSMASH 8.0.4 with KnownClusterBlast on MIBiG 5.0rc1, f-BGM, FunBGCeX 1.0.1, icsBGC, CoreFinder over the whole Starship |
-| Step 2 · BGC Annotate | Gives every Step 0 gene one role, evidence level and product name | InterProScan 6.0.3.0 (DeepTMHMM2 left out), eggNOG-mapper 3.0.0-beta6 with eggNOG 7 (Fungi), KofamScan 1.3.0, run_dbcan 5.2.9, CUPP, MEROPS 12.5, TCDB, HIT-EC 2.0.0, ConTP 1.0.0, SignalP 6, DeepLoc 2.1; reference hits against MIBiG 5.0rc1, MITE, Swiss-Prot Fungi and FunBGCs |
+| Step 2 · BGC Annotate | Gives every Gene Prediction gene one role, evidence level and product name | InterProScan 6.0.3.0 (DeepTMHMM2 left out), eggNOG-mapper 3.0.0-beta6 with eggNOG 7 (Fungi), KofamScan 1.3.0, run_dbcan 5.2.9, CUPP, MEROPS 12.5, TCDB, HIT-EC 2.0.0, ConTP 1.0.0, SignalP 6, DeepLoc 2.1; reference hits against MIBiG 5.0rc1, MITE, Swiss-Prot Fungi and FunBGCs |
 | Step 3 · Chemical Structure | Routes each BGC and predicts a structure where its route allows one | RAIChU 1.0.2; A-domain substrates from antiSMASH, Stachelhaus-NN, MASPR and PARAS 2.0.2 |
 | Curated join | Ties each BGC to curated MIBiG and FunBGCs compounds | FunSuite |
 | Step 4 · Chemical Classification | Classifies each predicted or curated compound | NP-Classifier, ClassyFire (web service), CHAMOIS 0.2.2 |
@@ -49,12 +49,12 @@ Each Starship runs as one FunSuite web job, the route the pilot ran. The setting
 
 | Choice | In this batch | Why |
 | --- | --- | --- |
-| Gene prediction | Step 0 on, strategy `combined`, host-genome models from NCBI | Every Starship's genes are predicted the same way, with protein evidence and the host's own models where the host is sequenced |
-| BGC detectors | antiSMASH, f-BGM, FunBGCeX, icsBGC, CoreFinder; starfish in Step 0 | The detector set of the earlier Starship runs |
+| Gene prediction | Gene Prediction on, strategy `combined`, host-genome models from NCBI | Every Starship's genes are predicted the same way, with protein evidence and the host's own models where the host is sequenced |
+| BGC detectors | antiSMASH, f-BGM, FunBGCeX, icsBGC, CoreFinder; starfish in Gene Prediction | The detector set of the earlier Starship runs |
 | Opt-in tools | PARAS, HIT-EC, ConTP, CUPP, CHAMOIS and Deep-PK on | Each Starship is described as fully as the pipeline allows |
 | eggNOG-mapper | Default sensitivity, Fungi-only database | The sensitive search was left off by choice |
-| Standalone CASSIS | Not run | It needs the anchor genes' locus tags before the run, and Step 0 makes those tags; icsBGC still delimits its own anchors with CASSIS |
-| BiG-SCAPE | Not run | BGC Mining never runs it on Step 0 output |
+| Standalone CASSIS | Not run | It needs the anchor genes' locus tags before the run, and Gene Prediction makes those tags; icsBGC still delimits its own anchors with CASSIS |
+| BiG-SCAPE | Not run | BGC Mining never runs it on Gene Prediction output |
 | DeepTMHMM2 | Left out of InterProScan (`"deeptmhmm2": false`, T655) | In the pilot it set InterProScan's pace at about 20 s per protein on one core, while nine of ten cores sat idle |
 | CPUs | On the Mac: all 10 for each Starship, one Starship at a time. On the Linux workstation: 8 for each of 4 Starships at a time | On the Mac one Starship already kept the cores about 85% busy, and memory use reached 20 GB of 32. The workstation has 48 threads shared with other users: 4 x 8 takes 32 |
 
@@ -275,7 +275,7 @@ At the pilot's pace, run time fitted against length gives about 295 h (12 days) 
 - Starbase 0.4.0-pre and MIBiG 5.0rc1 are pre-releases.
 - Transmembrane topology is not assessed in this batch.
 - A Starship with no detected BGC is kept as one whole-sequence BGC, so the later steps run on its genes. It never counts as a detection: `no_bgc_detected` says so.
-- On Step 0 input, an f-BGM call that no other detector supports and that holds no core enzyme is kept as evidence only. Its threshold is not calibrated yet.
+- On Gene Prediction input, an f-BGM call that no other detector supports and that holds no core enzyme is kept as evidence only. Its threshold is not calibrated yet.
 - Several thresholds are provisional, including a BGC's core extent and the labels of curated matches.
 - A match to MIBiG or FunBGCs is similarity, never an identification, and a missing match is not a claim of novelty.
 - Run times are the machine's own: the Mac's in the pilot; the Linux workstation's are in its own record and log.

@@ -1,6 +1,6 @@
-"""Step 0's input guard: exactly one small genomic sequence per file (T546, ``docs/gene_prediction.md`` §2).
+"""Gene Prediction's input guard: exactly one small genomic sequence per file (T546, ``docs/gene_prediction.md`` §2).
 
-Gene prediction enters FunSuite as opt-in Step 0 (board decision 65, the user's answers of 2026-10-29). It predicts the
+Gene prediction enters FunSuite as opt-in Gene Prediction (board decision 65, the user's answers of 2026-10-29). It predicts the
 protein-coding genes of **one small genomic sequence per input file**, typically one Starship exported by Starbase, and it
 never accepts a whole genome or a file that holds more than one sequence. This module is the one place those rules are
 enforced; every path (CLI, Snakemake, web) asks it before any predictor runs.
@@ -200,9 +200,9 @@ def _read_records(path: Path, file_format: str) -> tuple[SeqRecord | None, list[
 def _alphabet_hint(offending: set[str]) -> str:
     """A few words on what the characters outside IUPAC DNA look like: a protein sequence, or RNA."""
     if offending & _PROTEIN_ONLY_LETTERS:
-        return " (letters such as " + repr(sorted(offending & _PROTEIN_ONLY_LETTERS)[0]) + " are amino acids; Step 0 reads nucleotide sequences)"
+        return " (letters such as " + repr(sorted(offending & _PROTEIN_ONLY_LETTERS)[0]) + " are amino acids; Gene Prediction reads nucleotide sequences)"
     if offending == {"U"}:
-        return " (U is RNA; Step 0 reads DNA)"
+        return " (U is RNA; Gene Prediction reads DNA)"
     return ""
 
 
@@ -211,7 +211,7 @@ def _gene_model_counts(record: SeqRecord) -> Counter[str]:
 
 
 def check_single_sequence_input(path: str | Path, max_sequence_bp: int) -> GuardResult:
-    """Check that ``path`` is exactly one small genomic sequence that Step 0 may predict genes on.
+    """Check that ``path`` is exactly one small genomic sequence that Gene Prediction may predict genes on.
 
     ``path`` is a sample folder (exactly one GenBank or FASTA file in it) or one file (``--assembly``). ``max_sequence_bp``
     is the longest sequence accepted (``TOOL_DEFAULTS["gene_prediction"]["max_sequence_bp"]`` unless the caller set another).
@@ -259,7 +259,7 @@ def check_single_sequence_input(path: str | Path, max_sequence_bp: int) -> Guard
                 _refusal(
                     "several_sequence_files",
                     given,
-                    "more than one sequence file in the folder, and Step 0 does not pick the first",
+                    "more than one sequence file in the folder, and Gene Prediction does not pick the first",
                     _names(candidates),
                     "exactly 1 sequence file per sample folder",
                     ASSEMBLY_OPTION + " FILE names the one to read",
@@ -317,7 +317,7 @@ def check_single_sequence_input(path: str | Path, max_sequence_bp: int) -> Guard
                 (
                     f"no {file_format} record was found"
                     if not seen
-                    else "Step 0 predicts genes on one small sequence per file; a whole genome or a file with more than one "
+                    else "Gene Prediction predicts genes on one small sequence per file; a whole genome or a file with more than one "
                     "sequence is never accepted"
                 ),
                 measured,
@@ -366,7 +366,7 @@ def check_single_sequence_input(path: str | Path, max_sequence_bp: int) -> Guard
                 _refusal(
                     "too_long",
                     sequence_file,
-                    f"record {record_id} is longer than Step 0 accepts",
+                    f"record {record_id} is longer than Gene Prediction accepts",
                     f"{length:,} bp",
                     f"{max_sequence_bp:,} bp at most (1.5 x the largest Starship, unless set otherwise)",
                     f"{MAX_SEQUENCE_OPTION} N sets another limit",
@@ -404,7 +404,7 @@ def check_single_sequence_input(path: str | Path, max_sequence_bp: int) -> Guard
             _refusal(
                 "existing_gene_models",
                 sequence_file,
-                f"record {record_id} already carries gene models; Step 0 predicts the genes and never mixes them with an input's own",
+                f"record {record_id} already carries gene models; Gene Prediction predicts the genes and never mixes them with an input's own",
                 f"{listed} feature(s)",
                 "a sequence without gene, mRNA or CDS features",
                 None,
@@ -443,7 +443,7 @@ def _gene_file_refusals(where: Path, gff_files: list[Path]) -> list[GuardRefusal
         _refusal(
             "existing_gene_models",
             where,
-            "a GFF3 file sits beside the sequence, so the input already carries gene models; Step 0 predicts the genes and "
+            "a GFF3 file sits beside the sequence, so the input already carries gene models; Gene Prediction predicts the genes and "
             "never mixes them with an input's own",
             _names(gff_files),
             "no GFF3 file beside the sequence",

@@ -1,4 +1,4 @@
-"""The end of Step 0: the gate, the locus tags, the files and the report, from the candidates a strategy produced (T551, ``docs/gene_prediction.md`` §5-§7).
+"""The end of Gene Prediction: the gate, the locus tags, the files and the report, from the candidates a strategy produced (T551, ``docs/gene_prediction.md`` §5-§7).
 
 :func:`finish_step` is what every strategy ends with: the single-predictor strategies of T549 and T550 call it with their one predictor's
 result, and the combination (T559) will call it with the candidates it chose. It judges the candidates (:mod:`.gate`), gives the kept models

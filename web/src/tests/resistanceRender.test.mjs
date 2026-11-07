@@ -300,7 +300,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const title = decode(chip.match(/title="([^"]*)"/)[1]);
     const lines = title.split('\n');
     assert.strictEqual(lines[0], 'Not assessable — single-sequence input');
-    assert.match(lines[1], /^the input is a single Gene Prediction \(Step 0\) sequence, so the second allele of a conserved gene is not in it/);
+    assert.match(lines[1], /^the input is a single Gene Prediction sequence, so the second allele of a conserved gene is not in it/);
     assert.strictEqual(lines[2], CLARIFICATION);
     const page_ = visible(html);
     assert.doesNotMatch(page_, /Not assessable|single-sequence|second allele/);

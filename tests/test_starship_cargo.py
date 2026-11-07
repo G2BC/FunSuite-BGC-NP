@@ -1,9 +1,9 @@
 """Starship cargo position: the rows of ``context_ingest`` for a gene and for a BGC (T685, board decision 79; ``docs/bgc_annotate.md`` §13.10 and §32.8).
 
 A cargo row is a *position*: ``starship_cargo_position`` (a gene that is not starfish machinery) and ``starship_cargo_bgc`` (a consolidated BGC), both ``genomic_context`` at E5
-and both in ``never_informs_level``. starfish delimits no element on a single genome, so a genome input has no row and says why; on a Gene Prediction (Step 0) input the input
-record is the element. The unit tests build synthetic reports and a tiny results tree (a Step 0 report and a GenBank with a ``Starbase-Data`` comment); the end-to-end cases use
-the real consolidation of a 3 kb synthetic Step 0 sample (``test_bgc_mining_from_gene_prediction.Step0``) with only the BGC-Finder process stood in for. No tool runs.
+and both in ``never_informs_level``. starfish delimits no element on a single genome, so a genome input has no row and says why; on a Gene Prediction input the input
+record is the element. The unit tests build synthetic reports and a tiny results tree (a Gene Prediction report and a GenBank with a ``Starbase-Data`` comment); the end-to-end cases use
+the real consolidation of a 3 kb synthetic Gene Prediction sample (``test_bgc_mining_from_gene_prediction.Step0``) with only the BGC-Finder process stood in for. No tool runs.
 """
 
 from __future__ import annotations
@@ -51,11 +51,11 @@ COMMENT = {
 }
 
 
-# --------------------------------------------------------------------------- a tiny Step 0 tree and a report over it
+# --------------------------------------------------------------------------- a tiny Gene Prediction tree and a report over it
 
 
 def write_tree(root: Path, *, comment: dict[str, str] | None = COMMENT, captains: tuple[dict, ...] = (), length: int = LENGTH, step0: bool = True) -> tuple[Path, str]:
-    """``<root>/S/`` with Step 0's report (the ``input`` block and its starfish captains) and the BGC Mining GenBank carrying a ``Starbase-Data`` comment. Returns the tree and the
+    """``<root>/S/`` with Gene Prediction's report (the ``input`` block and its starfish captains) and the BGC Mining GenBank carrying a ``Starbase-Data`` comment. Returns the tree and the
     report's sha256."""
     sample = root / "S"
     (sample / "gene_prediction").mkdir(parents=True, exist_ok=True)
@@ -432,7 +432,7 @@ class TestTheRows:
         report = make_report(sha)
         reading = read_context(report, proteins_for(report), sample)
         assert rows(reading, "starship_cargo_position") == [] and reading.summary["starship_cargo"]["status"] == "not_assessable"
-        assert any(note.startswith("starship_cargo: Step 0's report") for note in reading.notes)
+        assert any(note.startswith("starship_cargo: Gene Prediction's report") for note in reading.notes)
 
     def test_the_levels_and_the_vocabulary_agree(self):
         assert LEVELS["starship_cargo_position"] == LEVELS["starship_cargo_bgc"] == "E5"
@@ -577,7 +577,7 @@ class TestEndToEnd:
         assert gene_state(first) == gene_state(second) and INGEST_VERSION == "5"
         rows_before = [r["qualifiers"]["element_length_bp"] for r in self.table(tree) if r["feature_type"] == "starship_cargo_position"]
         assert set(rows_before) == {LENGTH}
-        # Step 0's report changes (a longer record): the consolidated report is byte-identical, yet the rows must follow
+        # Gene Prediction's report changes (a longer record): the consolidated report is byte-identical, yet the rows must follow
         path = tree / step_reports.GENE_PREDICTION_REPORT
         data = json.loads(path.read_text(encoding="utf-8"))
         data["input"]["length_bp"] = LENGTH + 700
@@ -603,7 +603,7 @@ class TestEndToEnd:
         assert step_reports.GENE_PREDICTION_REPORT.as_posix() in run.inputs and step_reports.BGC_MINING_GENBANK.as_posix() in run.inputs
 
 
-# --------------------------------------------------------------------------- the real consolidation of a Step 0 sample
+# --------------------------------------------------------------------------- the real consolidation of a Gene Prediction sample
 
 from test_bgc_mining_from_gene_prediction import Step0, step_record_id  # noqa: E402
 from test_whole_starship_bgc import OPTIONS, STEP_0, write_fbgm_call  # noqa: E402

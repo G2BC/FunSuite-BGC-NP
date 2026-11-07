@@ -1,6 +1,6 @@
-"""CoreFinder reads a long Gene Prediction (Step 0) sequence in windows (T637, the user's decision of 2026-11-01).
+"""CoreFinder reads a long Gene Prediction sequence in windows (T637, the user's decision of 2026-11-01).
 
-BGC-Finder scores at most 127 CDS per input (``corefinder.MAX_CDS_PER_INPUT``: 128 positions with the CLS row). With Step 0 every protein Step 0 kept must be
+BGC-Finder scores at most 127 CDS per input (``corefinder.MAX_CDS_PER_INPUT``: 128 positions with the CLS row). With Gene Prediction every protein Gene Prediction kept must be
 labelled, so a sequence of more CDS than that is cut into **non-overlapping windows of consecutive CDS in coordinate order** and each window is one CoreFinder
 input. The rule (``funsuite-heuristic:corefinder-windows``, version 1): ``n`` CDS, cap ``c`` (``TOOL_DEFAULTS["corefinder"]["window_cds_max"]``) give
 ``ceil(n / c)`` windows whose sizes are as equal as possible (the first ``n % windows`` windows have one CDS more), so each window has at most ``c`` CDS and each gene

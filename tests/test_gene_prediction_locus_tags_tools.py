@@ -1,7 +1,7 @@
-"""Step 0 · Gene Prediction: do the tools of BGC Mining accept a ``.`` inside a locus tag? (T551, T544 D9; integration tier.)
+"""Gene Prediction: do the tools of BGC Mining accept a ``.`` inside a locus tag? (T551, T544 D9; integration tier.)
 
 T544 D9 decided the locus tag ``<record id>_g<NNNNN>`` with the record id kept as it is, dot and version included (``SSB000001.1_g00010``), and a
-fallback to the id with its dots replaced by ``_`` if any tool of BGC Mining refuses a dot in a tag. This test settles it: it makes a real Step 0
+fallback to the id with its dots replaced by ``_`` if any tool of BGC Mining refuses a dot in a tag. This test settles it: it makes a real Gene Prediction
 GenBank on a record named ``SSB000001.1`` and runs antiSMASH 8.0.4 (profile ``full``, which includes its CASSIS stage), FunBGCeX, ``cassis.pl`` and
 BiG-SCAPE on it through the ``funsuite`` commands, then reads each tool's own output for the dotted tags. The sequence is a 60 kb slice of the
 *A. fumigatus* Af293 chromosome 6 around the gliotoxin cluster (NC_007199.1, 2,330,001-2,390,000, public RefSeq), and the genes are the 24 that geneML
@@ -49,7 +49,7 @@ def _require(variable: str) -> str:
 
 @pytest.fixture(scope="module")
 def step0(tmp_path_factory: pytest.TempPathFactory) -> SimpleNamespace:
-    """A Step 0 output on the gliotoxin slice named ``SSB000001.1`` (``tags``: its locus tags; ``sample``: the folder holding its GenBank, which the tools read)."""
+    """A Gene Prediction output on the gliotoxin slice named ``SSB000001.1`` (``tags``: its locus tags; ``sample``: the folder holding its GenBank, which the tools read)."""
     root = tmp_path_factory.mktemp("dots")
     sequence = str(next(SeqIO.parse(str(GLIOTOXIN_SLICE), "fasta")).seq).upper()
     source = root / "in" / f"{RECORD_ID}.fasta"

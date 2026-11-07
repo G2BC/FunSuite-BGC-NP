@@ -15,7 +15,7 @@ removes every blank (``FeatureValueCleaner``), so the mid-token break at column 
 are written in everywhere.
 
 :func:`write_genbank` is ``SeqIO.write(records, target, "genbank")`` with that writer; FunSuite's own exports use it (the consolidated
-GenBank and its per-BGC slices, the final output's GenBank, Step 0's GenBank, the per-BGC cut the server serves). The GenBank files
+GenBank and its per-BGC slices, the final output's GenBank, Gene Prediction's GenBank, the per-BGC cut the server serves). The GenBank files
 written as another tool's input (BiG-SCAPE's slices of the assembly, CHAMOIS's, icsBGC's) keep Biopython's writer.
 """
 

@@ -3,7 +3,7 @@
 
 The annotator ``effector_predict`` runs EffectorP 3.0 (Sperschneider & Dodds, *Mol. Plant-Microbe Interact.* 35:146-156, 2022,
 doi:10.1094/MPMI-08-21-0201-R; :mod:`funsuite_bgc_np.effectorp`) as its own process on the proteins of the consolidated BGCs (and, with
-Step 0, of every gene Step 0 kept) and writes one ``effector_prediction`` row for each: an apoplastic effector, a cytoplasmic effector,
+Gene Prediction, of every gene Gene Prediction kept) and writes one ``effector_prediction`` row for each: an apoplastic effector, a cytoplasmic effector,
 both (in the order EffectorP states), or a non-effector. It is a classifier trained on **plant**-pathogen effectors, so it is *evidence*
 of a candidate, never a finding, and never a role:
 

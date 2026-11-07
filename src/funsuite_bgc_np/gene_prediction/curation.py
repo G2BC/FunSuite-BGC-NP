@@ -1,4 +1,4 @@
-"""Step 0's curation of the consensus with the host-genome models (T565, T561 N2, ``docs/gene_prediction.md`` §5a). Pure: no tool, no file, no network.
+"""Gene Prediction's curation of the consensus with the host-genome models (T565, T561 N2, ``docs/gene_prediction.md`` §5a). Pure: no tool, no file, no network.
 
 The host models (T564: NCBI's annotation of the host genome, lifted onto the input and judged by the intact-model gate) are used to **retrieve genes the predictors missed** and to
 **correct predictions that are wrong**, knowing that host annotations are sometimes wrong too (4.4 % of the representative host models of truth set v3 are incomplete in the host

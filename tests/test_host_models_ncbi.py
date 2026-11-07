@@ -1,4 +1,4 @@
-"""T564: Step 0's host-genome models from NCBI at run time: the lookup, the placement, the lift and the gate (docs/gene_prediction.md §5a).
+"""T564: Gene Prediction's host-genome models from NCBI at run time: the lookup, the placement, the lift and the gate (docs/gene_prediction.md §5a).
 
 No test here reaches the network or runs minimap2 (the `network` test at the end does, and is an integration test). The NCBI answers are the
 **recorded responses** of `tests/fixtures/ncbi/` (the layout of the run-time cache, with the `.meta.json` beside each file, 2026-10-30; see its
@@ -1017,7 +1017,7 @@ def test_a_small_refseq_region_is_fetched_cached_and_parsed(tmp_path: Path) -> N
 
 class TestNoSequencedHost:
     """T653 (the user's decision of 2026-11-01): the organism's assemblies found by name, none holding the sequence, mean its host is not sequenced.
-    The host step answers that, with a note naming the assemblies, and Step 0 stays ``complete``; a host named anywhere that does not place is still a
+    The host step answers that, with a note naming the assemblies, and Gene Prediction stays ``complete``; a host named anywhere that does not place is still a
     failure (the step is ``degraded``)."""
 
     @staticmethod
@@ -1082,7 +1082,7 @@ class TestNoSequencedHost:
 
 # --------------------------------------------------------------------------------------------------------------------
 class TestSameSpeciesAndStrain:
-    """T587 (board decision 84, the user's rule of 2026-11-07): Step 0 uses a host assembly's gene models only when the assembly is of the same species AND the same strain as the input;
+    """T587 (board decision 84, the user's rule of 2026-11-07): Gene Prediction uses a host assembly's gene models only when the assembly is of the same species AND the same strain as the input;
     any other assembly, and one whose species or strain is not shown, is no host assembly found (the run is ``answered``, the step is not degraded). The evidence check against the consensus
     models is unchanged. The species is the NCBI taxon at the species rank of the pinned taxonomy (here the synthetic index plus the taxa of the recorded fixtures), never a name against a name when
     a taxon id exists; the strain goes through ONE normalising function and a culture-collection synonym matches only where a record states it."""

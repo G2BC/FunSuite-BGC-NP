@@ -12,7 +12,7 @@ Eurotiomycetes genomes, antiSMASH as the only detector.** The records are `src/f
   28 to 43 Mb), all downloaded by pinned accession and checked against NCBI's md5 (sizes, md5 and sha256 in the file). **Run: *A. nidulans* FGSC A4 (`GCF_000011425.1`), *A. terreus* NIH2624
   (`GCF_000149615.1`), *A. fumigatus* A1163 (`GCA_000150145.1`, not Af293).** The other eight (*F. graminearum* PH-1, *Z. tritici* IPO323, *B. cinerea* B05.10, *P. rubens*, *P. brevicompactum*,
   *P. paradoxum*, *A. nomiae*, *C. cladosporioides*) are fetched and wait: so **Sordariomycetes, Dothideomycetes and Leotiomycetes are not measured**, and nine of the fourteen documented pairs are
-  not measurable here. Four producers have no annotated assembly at NCBI (*P. radicicola*, *A. pseudoterreus*, *T. inflatum*, *A. sclerotiorum*) and cannot be measured without a Step 0 run.
+  not measurable here. Four producers have no annotated assembly at NCBI (*P. radicicola*, *A. pseudoterreus*, *T. inflatum*, *A. sclerotiorum*) and cannot be measured without a Gene Prediction run.
 * **Tool set.** `funsuite bgc-mining <genome> --tools antismash --antismash-annotation-profile minimal --skip-bigscape --skip-mibig-blast --skip-corefinder`, then `funsuite bgc-annotate
   --annotators self_resistance`. **Every yield below is for that tool set**: antiSMASH 8.0.4 regions at `--hmmdetection-strictness relaxed` are wide (a region around a 7.8 kb PKS core is 41 kb), so
   the spans are the envelope, not the core. Another detector set gives other yields.

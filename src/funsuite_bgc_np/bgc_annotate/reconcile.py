@@ -310,7 +310,7 @@ class ProteinClass:
     #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
     #: numbers all lie in them names this class for a gene that has none. Not ``ec_prefixes``, the allow-list of the consistency check.
     ec_defines: tuple[str, ...] = ()
-    #: The label on a Starship sequence, the output of Step 0 (T634, board decision 74: a starfish YR call is a captain there and a candidate captain on a whole
+    #: The label on a Starship sequence, the output of Gene Prediction (T634, board decision 74: a starfish YR call is a captain there and a candidate captain on a whole
     #: genome), or ``None`` when the class is spoken of in one word for every input. :meth:`Resources.for_input` swaps it in; ``captain_words`` decides which input.
     label_step_0: str | None = None
 
@@ -3419,7 +3419,7 @@ def reconcile(
     the EC consensus (P17). ``mibig_below_floor`` (T523) is, by ``bgc_id``, how many MIBiG 5 entries ``reference_homology`` judged and left
     out below its floor on matched genes: the BGC's analogue counts them (``MibigAnalogue.judged_below_floor``); ``None``: not recorded. ``funbgcs_below_floor`` (T598) is the same
     count for the FunBGCs entries (``None``: none left out), and ``funbgcs_derived`` says ``reference_homology`` derived the FunBGCs rows in this run (the third source of the analogue ran).
-    ``step_0`` (T634, board decision 74) says the run's input was Step 0's output, a Starship sequence: the class label and the sentences then call a starfish YR call a ``captain`` and
+    ``step_0`` (T634, board decision 74) says the run's input was Gene Prediction's output, a Starship sequence: the class label and the sentences then call a starfish YR call a ``captain`` and
     not a ``candidate captain`` (:meth:`Resources.for_input`; only words change, never a role, level or the reconciliation version).
     ``host_context`` (T677 D2, T686) is the run's declared host (``plant`` | ``animal`` | ``both`` | ``unknown``): the virulence axis (policy P19) copies it onto each gene's block as ``host_track``
     and reads it for the plant-only ``effector_candidate`` and for T688's release gate; it changes no role, class or level.
@@ -4272,7 +4272,7 @@ def _independence_summary(genes: Sequence[GeneAnnotation], tools_done: frozenset
     out["by_level_independent"] = {level: sum(1 for gene in assessed if gene.level_independent == level) for level in levels}
     out["genes_with_lower_level_without_donors"] = len(lowered)
     out["lower_level_locus_tags"] = lowered
-    # The E1 genes of the whole run, and, since T731 item 2, the same four counts for the genes of the BGCs and for the genes no BGC lists (a Step 0 input
+    # The E1 genes of the whole run, and, since T731 item 2, the same four counts for the genes of the BGCs and for the genes no BGC lists (a Gene Prediction input
     # annotates every protein it kept, T614): the web's line sits beside the lists of the clusters' genes, so it reads ``in_bgcs``; for a genome input every
     # gene is in a BGC and ``outside_bgcs`` is all zeros; a report written before this split has neither key and is read as the whole run.
     inside = [gene for gene in genes if gene.bgc_ids]
@@ -4383,7 +4383,7 @@ def _run_summary(
     }
     outside = [gene for gene in genes if not gene.bgc_ids]
     if outside:
-        # With Step 0 BGC Annotate annotates every protein Step 0 kept (T614): ``genes``, ``by_role`` and ``by_level`` above count them all, and this block
+        # With Gene Prediction BGC Annotate annotates every protein Gene Prediction kept (T614): ``genes``, ``by_role`` and ``by_level`` above count them all, and this block
         # tells the genes of the BGCs from the genes no BGC lists; the policies that read a BGC's context (P4's edge, P9's partners, P12's adjacent gene) see
         # "no BGC" for the second kind and decide it on its own rows.
         inside = [gene for gene in genes if gene.bgc_ids]

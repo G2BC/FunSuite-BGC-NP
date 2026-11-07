@@ -1,4 +1,4 @@
-"""TSEBRA as the consensus of Step 0's strategy ``combined`` (T559, T561 N7, ``docs/gene_prediction.md`` §4.11).
+"""TSEBRA as the consensus of Gene Prediction's strategy ``combined`` (T559, T561 N7, ``docs/gene_prediction.md`` §4.11).
 
 TSEBRA v1.1.2.5 (Gabriel, Hoff, Brůna, Borodovsky and Stanke, *BMC Bioinformatics* 22:566, 2021, doi:10.1186/s12859-021-04482-0; ``Gaius-Augustus/TSEBRA``, tag ``v1.1.2.5``
 = commit ``c87ba3a82df40953d2a9bc19f770b676ad389949``; Artistic License 2.0: ``bin/LICENSE.txt`` of the release and the README's *Licence* section, and bioconda's package
@@ -15,7 +15,7 @@ helper environment (``workflow/envs/tsebra.yaml``: bioconda's noarch ``tsebra`` 
   could never be supported at its ends. A model cut by the sequence's end has no line for the end that is cut.
 * **Hints** (``raw/tsebra/hints.gff``): ``intron``, ``start`` and ``stop`` hints from the **intact** miniprot alignments (T558; ``src=P``, ``mult`` the number of alignments
   that give the same hint), as TSEBRA's README specifies; ``method`` ``funsuite-heuristic:miniprot-hints``. The upstream converter ``tomasbruna/miniprothint`` was not used:
-  it reads the output of ``miniprot --aln`` scored by a second program (``miniprot_boundary_scorer``, built from source) and applies BRAKER's thresholds, where Step 0 already
+  it reads the output of ``miniprot --aln`` scored by a second program (``miniprot_boundary_scorer``, built from source) and applies BRAKER's thresholds, where Gene Prediction already
   has the alignments it classified, intact or lesion-flagged, in one run; the hints say the same thing in the same file format. The start hint is written for an alignment that begins at the
   protein's first residue on a methionine codon (miniprot's ``da`` 0), the stop hint for one that is followed by a stop codon (miniprot's ``stop_codon`` line); the intron hints are
   the gaps between the exons of the alignment. Alignments that flag a lesion give no hint.
@@ -26,7 +26,7 @@ helper environment (``workflow/envs/tsebra.yaml``: bioconda's noarch ``tsebra`` 
 
 **What it gives back**: ``tsebra.gtf`` (the selected transcripts, ids ``anno<k>.<id>`` where ``<k>`` is the position of the gene set in the ``-g`` list) and, with ``-s``,
 ``scores.tab`` (each transcript's two support fractions and two scores). Transcripts that overlap in the same reading frame and survive together are one TSEBRA *gene*
-(isoforms); Step 0 keeps one model per locus, so the strategy chooses among them with the rule of :mod:`.rescue`.
+(isoforms); Gene Prediction keeps one model per locus, so the strategy chooses among them with the rule of :mod:`.rescue`.
 
 Coordinates are 1-based inclusive, strand ``1`` / ``-1``; TSEBRA's GTF is 1-based inclusive with ``+`` / ``-``.
 """

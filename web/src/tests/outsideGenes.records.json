@@ -925,7 +925,7 @@
       "genes": 0,
       "core_rule_version": "1:k2g2b1",
       "core_status": "empty",
-      "reason": "no gene of the BGC has 2 or more detector types (as a tier counts them), no detector calls a core gene of it and no prediction holds one; the whole-sequence BGC of a Step 0 Starship has no detector support (no BGC Mining tool called it), and the core extent needs detector support, so no gene is in a core"
+      "reason": "no gene of the BGC has 2 or more detector types (as a tier counts them), no detector calls a core gene of it and no prediction holds one; the whole-sequence BGC of a Gene Prediction Starship has no detector support (no BGC Mining tool called it), and the core extent needs detector support, so no gene is in a core"
      },
      "paras_requested": true
     }

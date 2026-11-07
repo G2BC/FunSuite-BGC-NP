@@ -1,13 +1,13 @@
-"""Adapter for Tiberius (Gabriel et al. 2024, v2.0.9, model ``fungi``), Step 0's second gene predictor (T550).
+"""Adapter for Tiberius (Gabriel et al. 2024, v2.0.9, model ``fungi``), Gene Prediction's second gene predictor (T550).
 
 Shells out to ``funsuite tiberius``, which runs Tiberius as its own process in the ``funsuite-tiberius`` helper environment (``workflow/envs/tiberius.yaml``,
 reached through ``FUNSUITE_TIBERIUS_ENV``) with the local weights ``funsuite setup --tools tiberius`` installs in ``third_party/tiberius``
-(``FUNSUITE_TIBERIUS_DIR``), on the one sequence the Step 0 input guard accepts, **given gzip-compressed**: Tiberius clamps its chunk length to the longest
+(``FUNSUITE_TIBERIUS_DIR``), on the one sequence the Gene Prediction input guard accepts, **given gzip-compressed**: Tiberius clamps its chunk length to the longest
 contig for a plain file shorter than the model's 100,080 bp (issue #115) and never for a ``.gz`` one. Nothing is downloaded at run time (the arguments are the
 local-weights form, never ``--model_cfg``). The output directory receives Tiberius' own files (``raw/tiberius/``) and every transcript it proposed as a candidate
 (``candidates/tiberius.tsv``, ``candidates/tiberius.gff3``, ``candidates/tiberius.run.json``; ``src/funsuite_bgc_np/gene_prediction/tiberius.py``).
 
-This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor through the
+This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Gene Prediction runs the same predictor through the
 single-predictor strategy ``tiberius`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy tiberius``); the rule
 ``gene_prediction`` (T552, ``workflow/rules/gene_prediction.smk``) runs that strategy, not this standalone adapter.
 """

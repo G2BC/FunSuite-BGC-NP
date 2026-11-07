@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: the geneML runner, ``funsuite geneml`` and the single-predictor strategy ``geneml`` (T549, ``docs/gene_prediction.md`` §4.2).
+"""Gene Prediction: the geneML runner, ``funsuite geneml`` and the single-predictor strategy ``geneml`` (T549, ``docs/gene_prediction.md`` §4.2).
 
 The unit tier runs FunSuite's side of the contract against a stand-in ``geneml`` command that writes files in the format of the real tool
 (``tests/gene_prediction_runner_testkit.py``): the command line, the environment, the time limit, the facts read from geneML's log (all three
@@ -63,7 +63,7 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
-# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+# Gene Prediction always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("starfish_stand_in")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

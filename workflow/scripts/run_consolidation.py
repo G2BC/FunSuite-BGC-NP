@@ -103,13 +103,13 @@ def run_consolidation_job(
     ``only`` is the list of directory names below ``sample_dir`` to read the tool predictions
     from (``funsuite consolidate --only``, T146); ``None`` or empty reads every tool directory.
 
-    ``from_gene_prediction`` (``gene_prediction.enabled``, T552) makes Step 0's annotated GenBank the assembly
-    (``funsuite consolidate --from-gene-prediction``: named, never found, and refused when it is not the file Step 0
-    wrote); ``sample_input`` is the sample's own input Step 0 read (``--sample-input``), whose sha256 must equal the one
-    Step 0's report recorded.
+    ``from_gene_prediction`` (``gene_prediction.enabled``, T552) makes Gene Prediction's annotated GenBank the assembly
+    (``funsuite consolidate --from-gene-prediction``: named, never found, and refused when it is not the file Gene Prediction
+    wrote); ``sample_input`` is the sample's own input Gene Prediction read (``--sample-input``), whose sha256 must equal the one
+    Gene Prediction's report recorded.
 
     ``asked_tools`` (T627) are the BGC Mining tools the run asked for, as tokens (``tools.bgc_mining`` of the config, starfish left out when
-    Step 0 ran it): ``funsuite consolidate --asked-tools``, so ``whole_sequence.detectors_asked`` holds the same tokens as with the CLI and the
+    Gene Prediction ran it): ``funsuite consolidate --asked-tools``, so ``whole_sequence.detectors_asked`` holds the same tokens as with the CLI and the
     web job. ``None`` or empty names none.
     """
     mining = StrategyFactory.get_mining_strategy(strategy)
@@ -158,7 +158,7 @@ def _named_inputs(smk: object, name: str) -> list[str]:
 def main_snakemake(smk: object) -> None:
     sample = getattr(getattr(smk, "wildcards", None), "sample", None)
     sample_dir = Path("results") / sample if sample else Path(smk.input[0])
-    # Step 0's report and the sample's own input are declared inputs only when gene_prediction.enabled is true (T552, common.smk): they
+    # Gene Prediction's report and the sample's own input are declared inputs only when gene_prediction.enabled is true (T552, common.smk): they
     # are not tool directories, so they are never part of `--only`, and their presence is what asks for `--from-gene-prediction`.
     step0_report = _named_inputs(smk, "gene_prediction")
     step0_inputs = _named_inputs(smk, "sample_input")

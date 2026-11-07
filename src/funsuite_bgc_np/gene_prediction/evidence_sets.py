@@ -1,6 +1,6 @@
-"""Step 0's protein evidence sets: the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database (T562).
+"""Gene Prediction's protein evidence sets: the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database (T562).
 
-Step 0 (Gene Prediction, opt-in) searches the protein evidence with MetaEuk and aligns the selected proteins with miniprot (board
+Gene Prediction (opt-in) searches the protein evidence with MetaEuk and aligns the selected proteins with miniprot (board
 decision 65, T561 N4 and N5). The evidence is two sets, built once by ``funsuite setup`` and only read by a run:
 
 * **the OrthoDB v13.0 Pezizomycotina partition** (``funsuite setup --tools orthodb_pezizomycotina``): the proteins of the 1,425 OrthoDB
@@ -171,7 +171,7 @@ def release_dir(root: Path | None = None) -> Path:
 
 
 def partition_path(root: Path | None = None) -> Path:
-    """``<root>/v13.0/Pezizomycotina_odb13.fa``: the partition every Step 0 search reads."""
+    """``<root>/v13.0/Pezizomycotina_odb13.fa``: the partition every Gene Prediction search reads."""
     return release_dir(root) / PARTITION.file_name
 
 
@@ -1402,12 +1402,12 @@ def check_gene_evidence_health() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------------------
-# Provenance for the Step 0 report (``GenePredictionReport.evidence``, T547's EvidenceSetRecord)
+# Provenance for the Gene Prediction report (``GenePredictionReport.evidence``, T547's EvidenceSetRecord)
 # ---------------------------------------------------------------------------------------------
 
 
 def evidence_records() -> list[Any]:
-    """The three ``EvidenceSetRecord`` a run of Step 0 records for the evidence it searched: the OrthoDB partition (release, the md5 of
+    """The three ``EvidenceSetRecord`` a run of Gene Prediction records for the evidence it searched: the OrthoDB partition (release, the md5 of
     the official files it came from, the organism list's sha256, the counts), the light set (releases, the filter, the counts of what
     the Ascomycota rule kept and left out) and the MetaEuk database (version, argv, build time, bytes, every file's sha256).
 

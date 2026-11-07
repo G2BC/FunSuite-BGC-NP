@@ -125,7 +125,7 @@ containers:
 # name the annotators here to leave it out), `self_resistance` (T692, board decision 79, the resistance submodule's R2: the
 # two-allele duplicated-core-gene test; HMMER 3.4 through pyhmmer searches the WHOLE proteome of the consolidated GenBank with the profiles and the score cutoffs of the BUSCO odb12.2 dataset of the sample's
 # lineage, and a gene of a BGC with a further copy of the same conserved single-copy marker outside every BGC is a `self_resistance_candidate` (E3), one with none a `bgc_colocation` (E4); it flags
-# the cluster and never sets a role; a Step 0 single sequence is `not_assessable` and needs neither the datasets nor the taxonomy installed (T701); a genome needs no BGC Mining tool, the eight datasets
+# the cluster and never sets a role; a Gene Prediction single sequence is `not_assessable` and needs neither the datasets nor the taxonomy installed (T701); a genome needs no BGC Mining tool, the eight datasets
 # `funsuite setup --tools busco_lineages` installs (the kingdom Fungi, Ascomycota, Basidiomycota, four Pezizomycotina classes and Agaricales; the most specific one on the sample's lineage is used) and the NCBI taxonomy;
 # it has no switch: name the annotators here to leave it out) and card T279 adds reconciliation. The opt-in `cupp` (T339:
 # CUPP 4.0.0 with its 2023.1 library on the same proteins, the CUPP group, CAZy family, subfamily and EC
@@ -239,12 +239,12 @@ timeouts:
   effectorp: 1440 # standalone `funsuite effectorp` (EffectorP 3.0 with WEKA 3.8.4, T682); inside `funsuite bgc-annotate` (the effector_predict annotator) it runs under bgc_annotate
   funvfpred: 1440 # standalone `funsuite funvfpred` (FunVFPred, T683); inside `funsuite bgc-annotate` (the funvfpred annotator) it runs under bgc_annotate
   deeploc2: 1440 # standalone `funsuite deeploc2` (DeepLoc 2.1 driver, licensed, T293); inside `funsuite bgc-annotate` (the localization annotator, T275) it runs under bgc_annotate
-  gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Step 0, opt-in; T549, the rule `gene_prediction`, T552)
+  gene_prediction: 1440 # each predictor run of `funsuite gene-prediction` (Gene Prediction, opt-in; T549, the rule `gene_prediction`, T552)
   geneml: 1440 # standalone `funsuite geneml` (geneML 1.3.2, T549)
   tiberius: 1440 # standalone `funsuite tiberius` (Tiberius v2.0.9, T550)
   helixer: 1440 # standalone `funsuite helixer` (Helixer v0.3.7 with HelixerPost v0.3.0, T556; about 30 s on a 60 kb fragment)
   annevo: 1440 # standalone `funsuite annevo` (ANNEVO v2.3.2, non-commercial licence, T557; about 20 s on a 60 kb fragment)
-  vipsania: 1440 # standalone `funsuite vipsania` (Vipsania 1.1.0, T555; about 1.5 min on a 60 kb fragment at 4 CPUs, the slowest predictor of Step 0)
+  vipsania: 1440 # standalone `funsuite vipsania` (Vipsania 1.1.0, T555; about 1.5 min on a 60 kb fragment at 4 CPUs, the slowest predictor of Gene Prediction)
   metaeuk: 1440 # standalone `funsuite metaeuk` (MetaEuk 7.bba0d80 over the evidence database, T563)
   miniprot: 1440 # standalone `funsuite miniprot` (miniprot 0.18 on one sequence against the light set and the OrthoDB proteins MetaEuk selected, T558)
 
@@ -262,19 +262,19 @@ timeouts:
 # host's memory: it does not change with the thread count.
 #
 # ------------------------------------------------------------------------------
-# Step 0 — Gene Prediction (T552, board decision 65): opt-in, one small genomic sequence per sample
+# Gene Prediction (T552, board decision 65): opt-in, one small genomic sequence per sample
 # ------------------------------------------------------------------------------
-# Off by default: a run that does not ask for Step 0 plans exactly the jobs it always did. With `enabled: true`
+# Off by default: a run that does not ask for Gene Prediction plans exactly the jobs it always did. With `enabled: true`
 # the rule `gene_prediction` runs `funsuite gene-prediction` on every sample before BGC Mining, and every BGC
 # Mining tool and the consolidation read its annotated GenBank, results/<sample>/gene_prediction/<sample>.gbk
 # (named, never found; the consolidation records metadata.input_from_step and refuses a stale output). The
 # sample's input is a folder holding exactly ONE GenBank or FASTA file (or that file) with exactly one record,
 # typically one Starship; a whole genome, a file with more than one sequence and an input that already carries
 # gene models are refused by the input guard, and a sheet row with `format: fasta` (a sequence with no gene
-# models) is accepted only while Step 0 is enabled. The tools of the strategy are verified before any job
+# models) is accepted only while Gene Prediction is enabled. The tools of the strategy are verified before any job
 # (`funsuite setup`); nothing is downloaded by a run.
 #
-# strategy: `combined` is the decided default of Step 0 (T559): the five ab initio predictors one after the other
+# strategy: `combined` is the decided default of Gene Prediction (T559): the five ab initio predictors one after the other
 #   (geneML, Tiberius, Vipsania, Helixer, ANNEVO), MetaEuk and miniprot over the protein evidence, TSEBRA 1.1.2.5
 #   choosing among the predictors' intact models by the hints of miniprot's intact alignments, and a relaxed rescue in
 #   the loci TSEBRA left empty (a model from one predictor that no other overlaps is kept, flagged single_source;
@@ -284,14 +284,14 @@ timeouts:
 # max_sequence_bp: the longest sequence the guard accepts, 1.5 x the largest Starship (SSB002339.1, 795,053 bp)
 #   rounded up; no hard ceiling above the value used, which the report records. It states the default of
 #   src/funsuite_bgc_np/defaults.py (TOOL_DEFAULTS["gene_prediction"]), and a test keeps both equal.
-# starfish (T569; ALWAYS on with Step 0 since T628, board decision 72): with `enabled: true` Step 0 also runs starfish's gene
+# starfish (T569; ALWAYS on with Gene Prediction since T628, board decision 72): with `enabled: true` Gene Prediction also runs starfish's gene
 #   finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP), names the candidate captains and their
-#   family on Step 0's own genes and records one Starship component for every family locus (intact, disrupted, truncated
+#   family on Gene Prediction's own genes and records one Starship component for every family locus (intact, disrupted, truncated
 #   or remnant: `funsuite gene-prediction`, evidence/starship_components.tsv). There is no key for it: it is implied by
-#   `enabled`, as CoreFinder always runs with Step 0, and `starfish: false` beside `enabled: true` stops the workflow
+#   `enabled`, as CoreFinder always runs with Gene Prediction, and `starfish: false` beside `enabled: true` stops the workflow
 #   when it is parsed (the old `starfish: true` stays accepted and changes nothing). BGC Mining then SKIPS starfish for
 #   every sample (`starfish_mining` is not planned, `tools.bgc_mining: [starfish]` notwithstanding) and the
-#   consolidation reads Step 0's run (results/<sample>/gene_prediction/starfish/) with the same parser, records
+#   consolidation reads Gene Prediction's run (results/<sample>/gene_prediction/starfish/) with the same parser, records
 #   `metadata.starfish_from_step` and says `skipped in BGC Mining` for starfish. The same toolkit (the latest
 #   MetaEuk, HMMER and bedtools, workflow/envs/starfish_toolkit*.yaml) serves both steps; the gate verifies it and
 #   every pinned file of its db/ before any job.
@@ -427,7 +427,7 @@ cassis:
 # recipe of egluckthaler::starfish 1.1.0 replayed by workflow/envs/starfish_toolkit.yaml, and
 # by workflow/envs/starfish_toolkit_macos.yaml on macOS; T569) lives in the helper env (conda
 # env funsuite-starfish-toolkit), never in the rule env. With `gene_prediction.starfish: true` this
-# rule is not planned: Step 0 ran starfish and BGC Mining reads its run. The rule reaches it through FUNSUITE_STARFISH_ENV (the env's prefix or bin/),
+# rule is not planned: Gene Prediction ran starfish and BGC Mining reads its run. The rule reaches it through FUNSUITE_STARFISH_ENV (the env's prefix or bin/),
 # which survives the adapter's PATH rebuild; the image of workflow/containers/starfish.def
 # sets it itself. There is no config key for it: export the variable before `snakemake` (T79).
 starfish:
@@ -480,9 +480,9 @@ bigscape:
 # with its orientation against the BGC's first gene: a whole number, 0 or more, never a string
 # (YAML reads `1e3` as one). A value larger than the contig reports the nearest captain at any
 # distance. The report records it as `metadata.captain_max_distance_bp`. `skip_corefinder: true` stops
-# the workflow when it is parsed while `gene_prediction.enabled` is true (T614): with Step 0 CoreFinder
+# the workflow when it is parsed while `gene_prediction.enabled` is true (T614): with Gene Prediction CoreFinder
 # always runs, over each whole sequence, so BGC Annotate annotates every protein with its label.
-# With Step 0 BiG-SCAPE is never run (T616): `gene_prediction.enabled: true` plans no `bigscape_clustering`
+# With Gene Prediction BiG-SCAPE is never run (T616): `gene_prediction.enabled: true` plans no `bigscape_clustering`
 # job and verifies no BiG-SCAPE environment, whatever `tools.bgc_mining` lists and `skip_bigscape` says,
 # and the report records `metadata.bigscape` as skipped, with the rule as the reason.
 consolidation:

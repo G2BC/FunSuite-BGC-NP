@@ -515,7 +515,7 @@ class TestTheGeneSummary:
         GeneAnnotation.model_validate(gene_summary(integrity="competent", tools_run=["antismash_harvest"]))
 
     def test_a_gene_no_bgc_lists_has_a_summary_with_no_bgc(self):
-        """T614: with Step 0 BGC Annotate annotates every protein Step 0 kept, so the summary of a gene outside every BGC has ``bgc_ids`` ``[]``."""
+        """T614: with Gene Prediction BGC Annotate annotates every protein Gene Prediction kept, so the summary of a gene outside every BGC has ``bgc_ids`` ``[]``."""
         assert GeneAnnotation.model_validate(gene_summary(bgc_ids=[])).bgc_ids == []
         assert GeneAnnotation.model_validate(unknown_gene(bgc_ids=[])).bgc_ids == []
 

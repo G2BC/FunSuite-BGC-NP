@@ -1,4 +1,4 @@
-"""T562: Step 0's protein evidence sets: the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database.
+"""T562: Gene Prediction's protein evidence sets: the OrthoDB v13.0 Pezizomycotina partition, the light set and the MetaEuk target database.
 
 Everything here runs on synthetic OrthoDB-like archives and a stand-in ``metaeuk`` program, with the network closed: the selection rule is
 compared with the reference script's logic (``tomasbruna/orthodb-clades`` ``selectClade.py``), the build is run end to end through both

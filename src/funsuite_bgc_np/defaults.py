@@ -71,20 +71,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # own version (`consolidation.core_extent.CORE_RULE_VERSION`) and these numbers make `core_rule_version`, recorded with
     # every core, so a changed number is a changed version.
     "core_extent": {"min_detector_types": 2, "run_gap_genes": 2, "backbone_in_core": True},
-    # The whole-sequence BGC of a Step 0 Starship (T589, the user's rule of 2026-10-30; a constant of the code, see FIXED_SECTIONS: no flag and no
-    # config key). `enabled`: when BGC Mining's input is Step 0's output (`metadata.input_from_step` `gene_prediction`) and the consolidation
-    # finds no BGC from any tool, make ONE consensus BGC that spans the whole sequence with every gene of Step 0 (`funsuite-heuristic:whole-starship-bgc`,
+    # The whole-sequence BGC of a Gene Prediction Starship (T589, the user's rule of 2026-10-30; a constant of the code, see FIXED_SECTIONS: no flag and no
+    # config key). `enabled`: when BGC Mining's input is Gene Prediction's output (`metadata.input_from_step` `gene_prediction`) and the consolidation
+    # finds no BGC from any tool, make ONE consensus BGC that spans the whole sequence with every gene of Gene Prediction (`funsuite-heuristic:whole-starship-bgc`,
     # `ConsolidatedBGC.whole_sequence`), so that BGC Annotate and the steps after it run on it; `False` keeps a zero-BGC report as before. The rule never
-    # applies to an input that did not come from Step 0. Its version (`consolidation.whole_sequence.WHOLE_STARSHIP_RULE_VERSION`) is recorded with it.
+    # applies to an input that did not come from Gene Prediction. Its version (`consolidation.whole_sequence.WHOLE_STARSHIP_RULE_VERSION`) is recorded with it.
     "whole_starship_bgc": {"enabled": True},
-    # An f-BGM call on a Step 0 Starship that nothing supports is evidence, not a BGC (T641, the user's decision of 2026-11-01, "Rule now, calibrate later";
+    # An f-BGM call on a Gene Prediction Starship that nothing supports is evidence, not a BGC (T641, the user's decision of 2026-11-01, "Rule now, calibrate later";
     # a constant of the code, see FIXED_SECTIONS: no flag and no config key, and no numeric value: no threshold is invented). `enabled`: for an input that
-    # came from Step 0 (`metadata.input_from_step` `gene_prediction`) an f-BGM prediction that no other BGC Mining detector's prediction overlaps and that holds
+    # came from Gene Prediction (`metadata.input_from_step` `gene_prediction`) an f-BGM prediction that no other BGC Mining detector's prediction overlaps and that holds
     # no putative core enzyme is kept as evidence in `metadata.fbgm_evidence_only` and is not made a consensus BGC (`funsuite-heuristic:fbgm-step0-evidence-only`);
     # `False` keeps it a BGC as before. f-BGM itself (`TOOL_DEFAULTS["fbgm"]`, `pred_score_top_ratio` 0.01) and every genome input are unchanged. Its version
     # (`consolidation.fbgm_evidence.FBGM_EVIDENCE_ONLY_RULE_VERSION`) is recorded with it. A calibrated absolute threshold is the follow-up card T647.
     "fbgm_step0_evidence_only": {"enabled": True},
-    # How CoreFinder reads a Gene Prediction (Step 0) sequence of more CDS than the classifier scores (T637, the user's decision of 2026-11-01, D1 = B and D2 = the
+    # How CoreFinder reads a Gene Prediction sequence of more CDS than the classifier scores (T637, the user's decision of 2026-11-01, D1 = B and D2 = the
     # classifier's own cap; a constant of the code, see FIXED_SECTIONS: no flag and no config key). `window_cds_max`: the most CDS of one CoreFinder input, 127 =
     # `corefinder.MAX_CDS_PER_INPUT` (BGC-Finder's 128 positions with the CLS row; a test keeps the two equal). A sequence of at most that many CDS is one input, the
     # whole sequence; a longer one is cut into ceil(n / window_cds_max) windows of consecutive CDS in coordinate order, as equal in size as possible (they differ by at
@@ -838,11 +838,11 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "rule_version": "1",
         "contradiction_rules": [],
     },
-    # Step 0, Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
-    # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Step 0 accepts: 1.5 x the largest Starship,
+    # Gene Prediction (T546, board decision 65, the user's answers of 2026-10-29, `docs/gene_prediction.md`): opt-in, one
+    # small genomic sequence per input file. `max_sequence_bp` is the longest sequence Gene Prediction accepts: 1.5 x the largest Starship,
     # SSB002339.1, 795,053 bp, in Starbase 0.4.0-pre, i.e. ceil(1.5 * 795,053) = ceil(1,192,579.5) = 1,192,580 bp (the user's rule
     # of 2026-10-29; no hard ceiling above it, `--max-sequence-bp` sets another limit and the report records the one used).
-    # `policy_version` is the Step 0 policy version: every card that changes a number or a rule of Step 0 bumps it (1.1.0: T562's evidence sets;
+    # `policy_version` is the Gene Prediction policy version: every card that changes a number or a rule of Gene Prediction bumps it (1.1.0: T562's evidence sets;
     # 1.2.0: T551's intact-model gate and locus tags; 1.3.0: T563's MetaEuk search; 1.4.0: T564's host-genome models; 1.5.0: T555-T557's predictors; 1.6.0: T578's MetaEuk `--overlap 1`; 1.7.0: T558's miniprot alignments; 1.9.0: T580's lesion-call support fraction, 1.8.0 being T569's; 1.10.0: T581's two cases of the lesion flag; 1.13.0: T565's host-model curation, 1.11.0 and 1.12.0 being earlier cards; 1.14.0: T566's related-species projection; 1.15.0: T595's exact taxon-name lookup; 1.16.0: T567's Pfam domain scan; 1.17.0: T570's family-domain choice and uncurated starfish-family domains; 1.18.0: T628's Starship components; 1.19.0: T587's host check, an assembly is a host only if it is of the same species AND the same strain as the input). A constant of the code for now (see FIXED_SECTIONS): `--max-sequence-bp` reads it, and
     # the Snakemake config key `gene_prediction.max_sequence_bp` (T552) is the one setting of the section (`SETTABLE_KEYS_OF_FIXED_SECTIONS`; the
     # rest stays a constant of the code, so the section stays in FIXED_SECTIONS). The default strategy's name is `gene_prediction.DEFAULT_STRATEGY`.
@@ -869,7 +869,7 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # database at `--threads 4`: 5G gives a peak of about 6.5 GB resident), and `metaeuk_min_intron_floor` is the smallest `--min-intron` the runner accepts
     # (15 is MetaEuk 7.bba0d80's own default; the homology pilot of 2026-10-26 found that `--min-intron 1` turns a lesion into a fake intron of up to
     # 14 nt in 90% of the RIP-type stops and 16-36% of the frameshifts, and a MetaEuk model is evidence, never a lesion caller). The intact-model gate's
-    # own minimum intron (`gate.min_intron_nt`, 20 nt, spec section 5) judges the genes Step 0 keeps; MetaEuk's models are never genes. `metaeuk_peak_rss_limit_bytes` is the
+    # own minimum intron (`gate.min_intron_nt`, 20 nt, spec section 5) judges the genes Gene Prediction keeps; MetaEuk's models are never genes. `metaeuk_peak_rss_limit_bytes` is the
     # memory the step may use (spec section 4: 16 GB or more): a run whose peak resident size, as the operating system reports it for MetaEuk's
     # processes, is above it fails and says so, and never lowers the evidence to fit.
     #
@@ -902,10 +902,10 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # (`--num_workers` is `min(cpus, max_workers)`: each worker is a process that imports torch).
     # The policy version was 1.5.0 with T557 on top of T564's 1.4.0; T578 follows it as 1.6.0.
     #
-    # T558 (policy 1.7.0): `miniprot` is the protein alignment of Step 0 (`gene_prediction/miniprot.py`, `docs/gene_prediction.md` §4.10). `outs`, `secondary_ratio`,
+    # T558 (policy 1.7.0): `miniprot` is the protein alignment of Gene Prediction (`gene_prediction/miniprot.py`, `docs/gene_prediction.md` §4.10). `outs`, `secondary_ratio`,
     # `max_secondary` and `outn` are `--outs`, `-p`, `-N` and `--outn` (the homology pilot of 2026-10-26: 80 of 80 mutated copies kept at 0.3 / 0.3 / 100 / 100, 25 to 36 of 80
     # at miniprot's defaults 0.99 / 0.7 / 30 / 1000); `max_intron_nt` is `-G` (MetaEuk's own `--max-intron`, 2.9 times the longest intron of truth set v3, 3,478 nt, and what `-I`
-    # gives for every sequence Step 0 accepts). `intact_min_query_coverage` is the share of the reference protein an alignment without a frameshift or an in-frame stop must cover to
+    # gives for every sequence Gene Prediction accepts). `intact_min_query_coverage` is the share of the reference protein an alignment without a frameshift or an in-frame stop must cover to
     # be an intact alignment (0.8, T561 N3). `lesion_min_organisms` and `lesion_window_nt` are the lesion call: flagged sites of at least 2 different organisms (NCBI taxon ids) within
     # 10 nt of one another on one strand (the card T558: 8.7% to 25.3% of single alignments of intact RefSeq genes carry a false frameshift or stop). The genetic code is the gate's.
     #
@@ -917,12 +917,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # terminal stop codon is the site of a called in-frame stop and a kept model that holds a called frameshift inside its CDS, beside D6's lesion outside the CDS. No model is dropped,
     # no feature is added and the report text is unchanged.
     #
-    # T569 (policy 1.11.0): starfish's six gene families in Step 0 (`gene_prediction/starfish_families.py`, `docs/gene_prediction.md` §4.10; T568 S1-S7).
-    # `starfish_captain_link` holds the one number Step 0 owns: `min_overlap_bp`, the shortest overlap on a YR locus' strand with which a kept Step 0 model is that locus' gene
+    # T569 (policy 1.11.0): starfish's six gene families in Gene Prediction (`gene_prediction/starfish_families.py`, `docs/gene_prediction.md` §4.10; T568 S1-S7).
+    # `starfish_captain_link` holds the one number Gene Prediction owns: `min_overlap_bp`, the shortest overlap on a YR locus' strand with which a kept Gene Prediction model is that locus' gene
     # (1: any overlap, bedtools intersect's rule, which `starfish annotate -g` uses to put an existing gene's name on a YR model). The captain calls take
     # everything else from BGC Mining (`starfish.STARFISH_DEFAULT_SKETCH_MERGE_BP`, `STARFISH_FAMILY_HMMSEARCH_OPTIONS`, the parser's 0.001 family E-value), never retyped.
     #
-    # T559 (policy 1.12.0; 1.11.0 is T569's): `combined` is the default strategy of Step 0 (`gene_prediction/strategies.py`, `docs/gene_prediction.md` §4.11) and `combined_evm` its EVM twin.
+    # T559 (policy 1.12.0; 1.11.0 is T569's): `combined` is the default strategy of Gene Prediction (`gene_prediction/strategies.py`, `docs/gene_prediction.md` §4.11) and `combined_evm` its EVM twin.
     # `combined.predictors` is the order the five ab initio predictors run in and their gene sets are handed to the consensus. `combined.tsebra` is TSEBRA v1.1.2.5's own `config/default.cfg`
     # (sha256 3ff8d0da... of the tag; read 2026-10-30, no value is FunSuite's): the hint-source weights `P`, `E`, `C`, `M`, `intron_support`, `stasto_support` and `e_1`..`e_4`; `hint_source` is the
     # `src=` of the hints written from miniprot's intact alignments (`P`: "protein hints that have a good spliced alignment score", TSEBRA's README); `filter_single_exon_genes` and `ignore_tx_phase`
@@ -938,9 +938,9 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # the prediction's chain than the host model's. Nothing is tuned: benchmark v2 was removed.
     # T584 (decided 2026-10-30, option B, built by T559): a consensus model is displaced by an overlapping model of the pool that the preference rule ranks higher (supported, more support, longer CDS).
     #
-    # T628 (policy 1.18.0, board decision 72): Step 0 always runs starfish's six families on every path (`gene_prediction/starfish_families.py`), records one `StarshipComponent` per family locus
+    # T628 (policy 1.18.0, board decision 72): Gene Prediction always runs starfish's six families on every path (`gene_prediction/starfish_families.py`), records one `StarshipComponent` per family locus
     # (`gene_prediction/starship_components.py`: `intact`, `disrupted`, `truncated` or `remnant`, one ordered rule whose coverage floor is `TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]`,
-    # the one number Step 0 and BGC Annotate share) and the intact-model gate flags `lesion_in_intron` a kept gene that holds a called frameshift or stop inside one of its own introns.
+    # the one number Gene Prediction and BGC Annotate share) and the intact-model gate flags `lesion_in_intron` a kept gene that holds a called frameshift or stop inside one of its own introns.
     "gene_prediction": {
         "policy_version": "1.19.0",
         "starfish_captain_link": {"min_overlap_bp": 1},
@@ -1114,7 +1114,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
 
 #: The keys of a ``FIXED_SECTIONS`` section that a config key of the same name ALSO sets (T552): the section's other keys are constants of
 #: the code, but these are the settings the Snakemake config states and the ``funsuite`` command reads from the table when the config leaves
-#: them out. ``gene_prediction.max_sequence_bp`` is the one: the longest sequence Step 0 accepts (``--max-sequence-bp``, the rule's
+#: them out. ``gene_prediction.max_sequence_bp`` is the one: the longest sequence Gene Prediction accepts (``--max-sequence-bp``, the rule's
 #: ``gene_prediction.max_sequence_bp`` param, forwarded only when set, so the command's own default applies). The tests that keep the
 #: config keys, the shipped configs and the table equal read this dictionary; a key listed here is in ``CONFIG_SECTION_KEYS`` of
 #: ``workflow/rules/common.smk`` and in ``config/config.yaml``.
@@ -1204,14 +1204,14 @@ TOOL_TIMEOUTS_MIN: dict[str, int] = {
     # `funsuite funvfpred` (T683): FunVFPred's random forest and TAPE's UniRep embedding on a sample's BGC proteins or a FASTA (about 7 ms a residue on one CPU); inside `funsuite bgc-annotate`
     # (the funvfpred annotator) it runs under bgc_annotate.
     "funvfpred": 1440,
-    # Step 0, Gene Prediction (T549, board decision 65): `gene_prediction` bounds each predictor run of `funsuite gene-prediction`
+    # Gene Prediction (T549, board decision 65): `gene_prediction` bounds each predictor run of `funsuite gene-prediction`
     # (geneML 14 s on a 60 kb fragment here, 23 s on 6 kb: the limit is a hang guard); `geneml` and `tiberius` bound the standalone `funsuite geneml` and `funsuite tiberius` (Tiberius takes 10-40 s on 6-60 kb here).
     "gene_prediction": 1440,
     "geneml": 1440,
     "tiberius": 1440,
-    # `vipsania` (T555) is the slowest predictor of Step 0 (about 9 min on a 60 kb fragment, 2,777 CPU-s/Mb in benchmark v1).
+    # `vipsania` (T555) is the slowest predictor of Gene Prediction (about 9 min on a 60 kb fragment, 2,777 CPU-s/Mb in benchmark v1).
     "vipsania": 1440,
-    # `helixer` (T556): Helixer v0.3.7 and HelixerPost on a CPU, about 30 s for a 60 kb fragment, the quickest predictor of Step 0.
+    # `helixer` (T556): Helixer v0.3.7 and HelixerPost on a CPU, about 30 s for a 60 kb fragment, the quickest predictor of Gene Prediction.
     "helixer": 1440,
     # `annevo` (T557): ANNEVO v2.3.2 on a CPU, about 20 s for a 60 kb fragment.
     "annevo": 1440,

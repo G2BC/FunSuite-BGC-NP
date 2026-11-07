@@ -226,17 +226,17 @@ class AnnotationScope:
     #: record): ``reference_homology`` resolves it against the pinned NCBI taxonomy to give every reference hit its taxon relation
     #: (T437). Read, never guessed.
     sample_taxon: Mapping[str, str | None] = field(default_factory=dict)
-    #: With Step 0 (T614) the scope also holds every gene no BGC lists (``genes`` then counts them too): how many the consolidated report records. ``None``: not recorded, the
-    #: input did not come from Step 0 (the scope is the BGC genes, as always) or the report was written before T614.
+    #: With Gene Prediction (T614) the scope also holds every gene no BGC lists (``genes`` then counts them too): how many the consolidated report records. ``None``: not recorded, the
+    #: input did not come from Gene Prediction (the scope is the BGC genes, as always) or the report was written before T614.
     genes_outside_bgcs: int | None = None
-    #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Step 0 input), when it records one.
+    #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Gene Prediction input), when it records one.
     input_from_step: str | None = None
     #: The BGC Mining tools a web job ran, as it recorded them (``metadata.parameters.bgc_mining.mining_tools`` of the consolidated report); ``None``: the report records
     #: none (the command line and Snakemake write no job parameters). Read only to word the ``not_requested`` reason of an annotator that reads a tool not among them (T436 item 2).
     bgc_mining_tools: tuple[str, ...] | None = None
 
     def description(self) -> dict[str, Any]:
-        """The scope as the report's ``metadata.scope`` records it. A Step 0 input adds ``input_from_step``, ``genes_in_bgcs`` and ``genes_outside_bgcs`` (T614; an input
+        """The scope as the report's ``metadata.scope`` records it. A Gene Prediction input adds ``input_from_step``, ``genes_in_bgcs`` and ``genes_outside_bgcs`` (T614; an input
         whose BGC Mining report does not record the genes outside every BGC says so and keeps the BGC genes); any other input adds nothing."""
         record: dict[str, Any] = {
             "bgcs": len(self.bgcs),
@@ -260,10 +260,10 @@ class AnnotationScope:
         return record
 
 
-#: Why a Step 0 input's scope holds the BGC genes alone: its BGC Mining report records no genes outside the BGCs (it was written before T614; never inferred).
+#: Why a Gene Prediction input's scope holds the BGC genes alone: its BGC Mining report records no genes outside the BGCs (it was written before T614; never inferred).
 GENES_OUTSIDE_BGCS_NOT_RECORDED = (
-    "the BGC Mining report of this Step 0 sample does not record the genes outside every BGC (it was written before they were recorded), so only the genes of the "
-    "BGCs are annotated: run funsuite bgc-mining --from-gene-prediction (or funsuite consolidate --from-gene-prediction) on this sample again to annotate every protein Step 0 kept"
+    "the BGC Mining report of this Gene Prediction sample does not record the genes outside every BGC (it was written before they were recorded), so only the genes of the "
+    "BGCs are annotated: run funsuite bgc-mining --from-gene-prediction (or funsuite consolidate --from-gene-prediction) on this sample again to annotate every protein Gene Prediction kept"
 )
 
 
@@ -325,8 +325,8 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
 
     The genes are those of every ``ConsolidatedBGC.genes`` (no flank), each with the BGCs that list it; their
     translations are read from the GenBank the consolidation wrote beside the report (``fungi_bgc_consolidated.gbk``,
-    the input's own records), matched by locus tag, scaffold and coordinates. **With Step 0 (T614, decided 2026-10-31) the scope is every
-    protein Step 0 kept**: the report's ``genes_outside_bgcs`` (the genes no BGC lists) are in it too, each with no BGC (``bgc_ids`` empty); any other
+    the input's own records), matched by locus tag, scaffold and coordinates. **With Gene Prediction (T614, decided 2026-10-31) the scope is every
+    protein Gene Prediction kept**: the report's ``genes_outside_bgcs`` (the genes no BGC lists) are in it too, each with no BGC (``bgc_ids`` empty); any other
     input keeps the genes of the BGCs alone. A report that is missing, unreadable or
     not a BGC Mining report, and genes without that GenBank, are a :class:`ReportInputError` naming the file.
     """
@@ -387,7 +387,7 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
             )
         )
 
-    # With Step 0 (T614) every protein Step 0 kept is annotated, the genes of the BGCs and the genes no BGC lists (``bgc_ids`` empty): the consolidated report records the
+    # With Gene Prediction (T614) every protein Gene Prediction kept is annotated, the genes of the BGCs and the genes no BGC lists (``bgc_ids`` empty): the consolidated report records the
     # latter (``genes_outside_bgcs``); a report that records none ("not recorded") keeps the BGC genes alone, and the scope says so.
     for gene in report.genes_outside_bgcs or []:
         if gene.locus_tag in where:

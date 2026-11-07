@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: the strategy ``combined``, its consensus (TSEBRA, EVidenceModeler) and the rescue (T559, ``docs/gene_prediction.md`` section 4.10).
+"""Gene Prediction: the strategy ``combined``, its consensus (TSEBRA, EVidenceModeler) and the rescue (T559, ``docs/gene_prediction.md`` section 4.10).
 
 The unit tier tests FunSuite's side without the tools: the rescue's rules on synthetic models built from the genetic code (``gene_prediction_gate_testkit``), the writers of TSEBRA's
 and EVM's inputs against the formats of their READMEs, the reading of **TSEBRA's real output** (``fixtures/gene_prediction/real/combined_ssb000004/``: the gene sets, hints,

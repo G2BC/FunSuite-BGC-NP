@@ -13842,7 +13842,7 @@ describe('The host context is a labelled list in the launcher, sent only when de
     some(mutated('api', '  host_context?: HostContext;\n', '  host_context?: string;\n'), 'sent only when declared');
     some(mutated('api', '  host_context?: HostContext;\n', '  host_context?: HostContext;\n  host_organism?: string;\n'), 'no inference of the host');
     some(mutated('app', 'host_context = check_host_context(host_context)', 'host_context = str(host_context)'), 'validates it with the package\'s list');
-    some(mutated('app', 'self.send_error_json(str(err), status=400)\n            return\n\n        # Opt-in Step 0', 'return\n\n        # Opt-in Step 0'), 'HTTP 400');
+    some(mutated('app', 'self.send_error_json(str(err), status=400)\n            return\n\n        # Opt-in Gene Prediction', 'return\n\n        # Opt-in Gene Prediction'), 'HTTP 400');
     some(mutated('app', '            host_context=host_context,\n', ''), 'passes it to the job');
     some(mutated('runner', '*(["--host-context", check_host_context(host_context)] if host_context != DEFAULT_HOST_CONTEXT else []),', ''), 'as --host-context');
     some(mutated('runner', '"host_context": check_host_context(host_context),', ''), 'records it in its parameters');
@@ -18423,7 +18423,7 @@ describe('With Gene Prediction BGC Mining never runs BiG-SCAPE: the launcher say
     // the results: the skip is the record's reason, never a sentence typed in the views
     must('utils/toolStates.ts', /record\?\.status === 'skipped'\) return mining\('bigscape', 'skipped', \{ reason: trimmed\(record\.reason\) \?\? NO_REASON_RECORDED \}\);/, 'a skipped BiG-SCAPE says the reason it recorded');
     for (const rel of ['utils/toolStates.ts', 'utils/bigscapeNetwork.ts']) {
-      mustNot(rel, /Gene Prediction \(Step 0\)|always skips|skipped_with_step_0/, 'a sentence of the rule typed in a reader');
+      mustNot(rel, /on a Gene Prediction input|always skips|skipped_with_step_0/, 'a sentence of the rule typed in a reader');
     }
     return found;
   }
@@ -18446,7 +18446,7 @@ describe('With Gene Prediction BGC Mining never runs BiG-SCAPE: the launcher say
     caught('utils/genePredictionLauncher.ts', 'Not run with ${TITLE}: BGC Mining always skips BiG-SCAPE', 'Not run with Step 0: BGC Mining always skips BiG-SCAPE', 'names the step by its title');
     caught('utils/genePredictionLauncher.ts', 'Not run with ${TITLE}: BGC Mining always skips BiG-SCAPE for a Gene Prediction input', 'Not run with ${TITLE}: BGC Mining may skip BiG-SCAPE for a Gene Prediction input', 'says it is always skipped');
     caught('utils/toolStates.ts', "return mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });", "return mining('bigscape', 'skipped', { reason: 'skipped' });", 'says the reason it recorded');
-    caught('utils/toolStates.ts', "mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });", "mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED }); // Gene Prediction (Step 0)", 'typed in a reader');
+    caught('utils/toolStates.ts', "mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED });", "mining('bigscape', 'skipped', { reason: trimmed(record.reason) ?? NO_REASON_RECORDED }); // BiG-SCAPE is not run on a Gene Prediction input", 'typed in a reader');
   });
 });
 
@@ -19033,7 +19033,7 @@ describe('The Starship components of Gene Prediction: one reader, a section that
     caught('utils/starshipComponents.ts', "export const CAPTAINS_NOT_CHOSEN = 'Starfish calls every YR locus it finds a captain; none of them is chosen as the captain.';", "export const CAPTAINS_NOT_CHOSEN = 'Starfish calls every YR locus it finds a captain; the best is the primary captain.';", 'a candidate or the primary one');
     // the launcher
     caught('utils/genePredictionLauncher.ts', 'Always on with ${TITLE}: it runs starfish on its six gene families', 'Optional with ${TITLE}: it runs starfish on its six gene families', 'not the decided sentence');
-    caught('utils/genePredictionLauncher.ts', 'BGC Mining then skips starfish and reads this run.`;', 'BGC Mining then skips starfish and reads this run (Step 0).`;', 'not the decided sentence');
+    caught('utils/genePredictionLauncher.ts', 'BGC Mining then skips starfish and reads this run.`;', 'BGC Mining then skips starfish and reads this run (Gene Prediction).`;', 'not the decided sentence');
     caught('pages/HomePage.tsx', '  STARFISH_WITH_STEP_0_NOTE,\n', '', 'does not import the note');
     caught('pages/HomePage.tsx', '{genePrediction && (\n                    <p className="text-slate-700 dark:text-slate-300" data-testid="starfish-always-with-step-0">', '{(\n                    <p className="text-slate-700 dark:text-slate-300" data-testid="starfish-always-with-step-0">', 'not shown while Gene Prediction is ticked');
     caught('pages/HomePage.tsx', '<p className="text-slate-700 dark:text-slate-300" data-testid="starfish-always-with-step-0">', '<p className="text-slate-700" data-testid="starfish-always-with-step-0">', 'with its dark pair');
@@ -20230,7 +20230,7 @@ describe('The web prints an annotator\'s recorded not-requested reason unchanged
 });
 
 describe('The gene\'s evidence drawer names the BGC Mining detectors that put the gene in its cluster, in one line and nothing when there is none (T467, board decision 84, option B)', () => {
-  // The user's answer on 2026-11-07: a line in the drawer, read through one reader (`geneDetectorSupport` of `utils/sequenceGenes.ts`, which already reads `detector_support` for the Step 0
+  // The user's answer on 2026-11-07: a line in the drawer, read through one reader (`geneDetectorSupport` of `utils/sequenceGenes.ts`, which already reads `detector_support` for the Gene Prediction
   // table), the type codes as recorded with their Help glossary entry (decision 56); nothing drawn for a gene with no recorded support (decision 73); no new table column.
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const real = () => ({

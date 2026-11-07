@@ -204,7 +204,7 @@ function filesBattery(mod) {
     assert.strictEqual(view.files[0].label, 'Future file');
   });
   check('the server\'s refusal is shown in its own words; a dataset opened from a file says so', () => {
-    assert.strictEqual(mod.filesFailed('Sample \'S\' has no Step 0 files').note, "The server did not list Gene Prediction's files: Sample 'S' has no Step 0 files");
+    assert.strictEqual(mod.filesFailed('Sample \'S\' has no Gene Prediction files').note, "The server did not list Gene Prediction's files: Sample 'S' has no Gene Prediction files");
     assert.strictEqual(mod.filesFailed('  ').note, "The server did not list Gene Prediction's files.");
     assert.strictEqual(mod.FILES_NOT_SERVED_VIEW.state, 'not_served');
     assert.ok(mod.FILES_NOT_SERVED.includes('gene_prediction/') && mod.FILES_NOT_SERVED.includes('opened from a file'));

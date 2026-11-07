@@ -1,4 +1,4 @@
-"""Write the synthetic inputs of Step 0's input guard (T546), deterministically.
+"""Write the synthetic inputs of Gene Prediction's input guard (T546), deterministically.
 
 Run ``python make_synthetic_fixtures.py [DIRECTORY]`` (default: this directory) to write the committed files;
 ``tests/test_gene_prediction_input_guard.py`` imports :func:`synthetic_sequence` and :func:`genbank_record` to build the

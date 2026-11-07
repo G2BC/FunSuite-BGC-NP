@@ -394,7 +394,7 @@ LESION_COPIES = ("del1", "ins1", "stop")
 
 
 def _kept_models_are_intact(genbank: Path) -> list[tuple[str, list[tuple[int, int]]]]:
-    """Every CDS of Step 0's GenBank, derived again from the sequence (not from the report): a whole number of codons, no internal stop, the stored translation equal.
+    """Every CDS of Gene Prediction's GenBank, derived again from the sequence (not from the report): a whole number of codons, no internal stop, the stored translation equal.
 
     Returns ``(locus_tag, [(start, end) ...])`` for each, 1-based inclusive, in genomic order."""
     from Bio import SeqIO

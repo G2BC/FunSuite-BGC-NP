@@ -1,7 +1,7 @@
-"""Step 0's family-domain choice and the uncurated starfish-family domains (T570, board decisions 65 and 67, T568 S3 and S7, ``docs/gene_prediction.md`` §5a).
+"""Gene Prediction's family-domain choice and the uncurated starfish-family domains (T570, board decisions 65 and 67, T568 S3 and S7, ``docs/gene_prediction.md`` §5a).
 
 starfish's six gene families (YR/captain, DUF3723, FRE, MYB, NLR, PLP) should be well predicted, and a domain of one of them found where no gene model exists is registered at
-its location, never made a gene (T568 S4: "don't do it"; S7: no pseudogene is called). Three parts, in the order Step 0 runs them.
+its location, never made a gene (T568 S4: "don't do it"; S7: no pseudogene is called). Three parts, in the order Gene Prediction runs them.
 
 **Family loci** (:func:`build_family_loci`). The union of starfish's family loci (T569: ``StarfishFamiliesResult.loci``) and the Pfam 38.2 hits of starfish's families (T567:
 ``PfamScanResult.hits`` whose family is in ``pfam_starfish_families.tsv``), merged **per strand** when they overlap or lie within ``pfam.merge_gap_bp`` (1,000 bp, measured in T568)

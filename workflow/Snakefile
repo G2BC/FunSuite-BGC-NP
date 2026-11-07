@@ -62,7 +62,7 @@ BIOACTIVITY_PROPERTIES_TOOLS = ENABLED_TOOLS.get(
 # Build pipeline target list across detected samples
 TARGETS = []
 if GENOMES:
-    # Step 0, Gene Prediction (T552, opt-in): its directory, so a run with `tools.bgc_mining: []` still runs it. BGC Mining's jobs
+    # Gene Prediction (T552, opt-in): its directory, so a run with `tools.bgc_mining: []` still runs it. BGC Mining's jobs
     # read it whenever they run (`get_mining_input`). Nothing is added unless gene_prediction.enabled is true.
     if GENE_PREDICTION_ENABLED:
         TARGETS.extend(expand(L("results/{sample}/gene_prediction"), sample=GENOMES))
@@ -80,12 +80,12 @@ if GENOMES:
         TARGETS.extend(expand(L("results/{sample}/cassis"), sample=GENOMES))
     if "icsbgc" in BGC_MINING_TOOLS:
         TARGETS.extend(expand(L("results/{sample}/icsbgc"), sample=GENOMES))
-    # starfish ran in Step 0 (always with gene_prediction.enabled since T628, T569): BGC Mining skips it and the consolidation reads Step 0's run.
+    # starfish ran in Gene Prediction (always with gene_prediction.enabled since T628, T569): BGC Mining skips it and the consolidation reads Gene Prediction's run.
     if "starfish" in BGC_MINING_TOOLS and not GENE_PREDICTION_STARFISH:
         TARGETS.extend(expand(L("results/{sample}/starfish"), sample=GENOMES))
     if "mibig_blast" in BGC_MINING_TOOLS:
         TARGETS.extend(expand(L("results/{sample}/mibig_blast"), sample=GENOMES))
-    # With Step 0 BiG-SCAPE is never run (gene_prediction.enabled, T616, decided 2026-10-31): the consolidation records it as skipped, whatever
+    # With Gene Prediction BiG-SCAPE is never run (gene_prediction.enabled, T616, decided 2026-10-31): the consolidation records it as skipped, whatever
     # tools.bgc_mining lists, so no `bigscape_clustering` job is planned and the gate below does not verify it
     if "bigscape" in BGC_MINING_TOOLS and not GENE_PREDICTION_ENABLED:
         TARGETS.extend(expand(L("results/{sample}/bigscape"), sample=GENOMES))
@@ -183,10 +183,10 @@ onstart:
     # `icsbgc.skip_cassis: true` runs the PF05141 scan alone (T36): the CASSIS stack is then
     # not part of icsbgc's gate, exactly as `funsuite icsbgc --skip-cassis` verifies.
     bgc_mining_gate = list(BGC_MINING_TOOLS)
-    # Step 0 always runs starfish (T569, T628): its pre-flight is the Step 0 gate's `starfish`, not BGC Mining's
+    # Gene Prediction always runs starfish (T569, T628): its pre-flight is the Gene Prediction gate's `starfish`, not BGC Mining's
     if GENE_PREDICTION_STARFISH and "starfish" in bgc_mining_gate:
         bgc_mining_gate.remove("starfish")
-    # BiG-SCAPE is never run with Step 0 (T616, decided 2026-10-31): not verified, so a host without its MIBiG set can run a Step 0 sample
+    # BiG-SCAPE is never run with Gene Prediction (T616, decided 2026-10-31): not verified, so a host without its MIBiG set can run a Gene Prediction sample
     if GENE_PREDICTION_ENABLED and "bigscape" in bgc_mining_gate:
         bgc_mining_gate.remove("bigscape")
     if "icsbgc" in bgc_mining_gate and config.get("icsbgc", {}).get("skip_cassis"):
@@ -225,7 +225,7 @@ onstart:
     # passes them (T118): verified whenever `consolidate` is listed, even if `mibig_blast` /
     # `bigscape` are not (their own rules would be the only other reason to gate them), and a
     # skipped search is not verified. The rule never passes --run-corefinder, so CoreFinder is
-    # gated only through its own `tools.bgc_mining` entry, and, with Step 0 (`gene_prediction.enabled`), always: `funsuite
+    # gated only through its own `tools.bgc_mining` entry, and, with Gene Prediction (`gene_prediction.enabled`), always: `funsuite
     # consolidate --from-gene-prediction` runs CoreFinder over each whole sequence (T614, decided 2026-10-31) and never BiG-SCAPE (T616).
     if {"consolidate", "consolidation"} & set(bgc_mining_gate):
         from funsuite_bgc_np.setup_tools import required_tools_for_consolidation
@@ -258,7 +258,7 @@ onstart:
     from funsuite_bgc_np.setup_tools import required_tools_for_step
 
     # The input's kind decides what is verified (T701, decision 80): `gene_prediction.enabled` decides it for the whole run (the Snakemake DAG never mixes a
-    # Step 0 sequence and a genome), the same kind `funsuite consolidate --from-gene-prediction` writes into the report that `funsuite bgc-annotate` reads. An
+    # Gene Prediction sequence and a genome), the same kind `funsuite consolidate --from-gene-prediction` writes into the report that `funsuite bgc-annotate` reads. An
     # annotator that reads no asset for a single Gene Prediction sequence (the two-allele test: BUSCO) leaves it out, as the command and the web job do.
     # The host context decides what is verified too (T683, decision 79): `bgc_annotate.host_context` is the sample's host for the whole run, and a host-gated annotator
     # (EffectorP for plant or both, FunVFPred for animal or both) that does not run under it records itself not requested, so its files and environment are not demanded.
@@ -268,7 +268,7 @@ onstart:
         input_from_step=STEP_0_INPUT if GENE_PREDICTION_ENABLED else None,
         host_context=_host_context(),
     )
-    # The Step 0 gate (T552, opt-in): the predictors of `gene_prediction.strategy`, read by the same function the command asks
+    # The Gene Prediction gate (T552, opt-in): the predictors of `gene_prediction.strategy`, read by the same function the command asks
     # (`required_tools_for_step("gene_prediction", strategy=...)`), only when `gene_prediction.enabled` is true. Each predictor
     # runs as its own process in its helper environment (`FUNSUITE_GENEML_ENV`, `FUNSUITE_TIBERIUS_ENV`) and is verified here, with
     # the weights it reads, before any job: a missing one stops the run naming `funsuite setup --tools <tool>`. `combined` (T559) lists the predictors, MetaEuk,
@@ -421,7 +421,7 @@ onstart:
         container_images=container_images,
         apptainer_args=workflow.deployment_settings.apptainer_args,
     )
-    # Step 0 always runs starfish's six gene families (T628): the toolkit is in the gate above, every pinned file of its db/ is verified here, before any job
+    # Gene Prediction always runs starfish's six gene families (T628): the toolkit is in the gate above, every pinned file of its db/ is verified here, before any job
     if GENE_PREDICTION_ENABLED:
         from funsuite_bgc_np.starfish import verify_starfish_dependencies
 

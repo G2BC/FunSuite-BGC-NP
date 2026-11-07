@@ -1,7 +1,7 @@
-"""A stand-in for the upstream starfish chain that Step 0's family finder runs (T569): it writes what ``starfish annotate``, ``sketch`` and ``hmmsearch`` write.
+"""A stand-in for the upstream starfish chain that Gene Prediction's family finder runs (T569): it writes what ``starfish annotate``, ``sketch`` and ``hmmsearch`` write.
 
 The unit tier runs no tool. ``FakeStarfish`` replaces ``run_process`` and the version probes of ``funsuite_bgc_np.starfish`` (the wrapper whose
-``run_chain_step`` Step 0 reuses) and answers each command from a *spec* of what starfish "finds": for each family tag a list of loci (start, end,
+``run_chain_step`` Gene Prediction reuses) and answers each command from a *spec* of what starfish "finds": for each family tag a list of loci (start, end,
 strand, the profile that confirms it, its E-value and score, the protein). The files are written in the formats the real run was read from
 (``tests/fixtures/starfish/README.md``, ``main/annotate`` and ``main/sketch`` of clone ``37a0544``: the MetaEuk header of nine ``|``-separated
 fields, ``annotate``'s abbreviation of it, ``.filt.{gff,fas,ids}``, ``.filt.old2new.ids``, the space-aligned ``--tblout``, the 8-column sketch BED), so the
@@ -82,13 +82,13 @@ class FakeStarfish:
         elif step == "hmmsearch":
             self._hmmsearch(cmd, cwd)
         elif step == "consolidate":
-            raise AssertionError("Step 0 never runs starfish consolidate")
+            raise AssertionError("Gene Prediction never runs starfish consolidate")
         return subprocess.CompletedProcess(cmd, 0)
 
     # -- annotate
 
     def _annotate(self, cmd: list[str], cwd: Path, out: Any) -> None:
-        assert "-g" not in cmd, "Step 0 runs annotate without -g: there are no gene models yet"
+        assert "-g" not in cmd, "Gene Prediction runs annotate without -g: there are no gene models yet"
         prefix, tag = cmd[cmd.index("-x") + 1], cmd[cmd.index("-i") + 1]
         outdir = cwd / cmd[cmd.index("-o") + 1]
         loci = self.found.get(tag, [])

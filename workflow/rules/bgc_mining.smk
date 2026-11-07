@@ -195,9 +195,9 @@ rule bigscape_clustering:
 rule bgc_consolidation:
     input:
         get_sample_mining_dirs,
-        # Step 0 (T552, opt-in): both lists are empty unless gene_prediction.enabled is true, so a run without it declares
+        # Gene Prediction (T552, opt-in): both lists are empty unless gene_prediction.enabled is true, so a run without it declares
         # the inputs it always did. With it, the script passes `--from-gene-prediction --sample-input <the sample's input>`
-        # and the consolidation reads Step 0's GenBank as the assembly, refusing a stale output.
+        # and the consolidation reads Gene Prediction's GenBank as the assembly, refusing a stale output.
         gene_prediction=get_gene_prediction_dir,
         sample_input=get_gene_prediction_sample_input,
     output:

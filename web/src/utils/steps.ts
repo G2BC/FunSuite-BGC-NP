@@ -1,6 +1,6 @@
 /**
  * The steps of the pipeline: the ONE place the web spells a step number and a step's title (T253, decision 30,
- * `docs/pipeline_five_steps.md` §1, §3.7, §3.8). Five analysis steps (1 to 5) every run makes and, since T553, opt-in Step 0, Gene Prediction (board
+ * `docs/pipeline_five_steps.md` §1, §3.7, §3.8). Five analysis steps (1 to 5) every run makes and, since T553, opt-in Gene Prediction (board
  * decision 65): its badge is "Step 0" and the five keep "Step N".
  *
  * A step is named by its function everywhere in the interface; its number is only its place in the order of the stages and
@@ -46,7 +46,7 @@ export interface PipelineStep {
   readonly after: readonly StepId[];
 }
 
-/** The steps, in their order (opt-in Step 0 first): the same as `STEPS` of `src/funsuite_bgc_np/pipeline_steps.py` (`steps.test.mjs`). */
+/** The steps, in their order (opt-in Gene Prediction first): the same as `STEPS` of `src/funsuite_bgc_np/pipeline_steps.py` (`steps.test.mjs`). */
 export const STEPS: readonly PipelineStep[] = [
   { id: GENE_PREDICTION, order: 0, title: 'Gene Prediction', after: [] },
   { id: BGC_MINING, order: 1, title: 'BGC Mining', after: [] },
@@ -56,7 +56,7 @@ export const STEPS: readonly PipelineStep[] = [
   { id: BIOACTIVITY_PROPERTIES, order: 5, title: 'Bioactivity & Properties', after: [CHEMICAL_CLASSIFICATION] },
 ];
 
-/** The five analysis steps (numbers 1 to 5): the steps every run makes. Opt-in Step 0 is not one of them (`ANALYSIS_STEPS` of `pipeline_steps.py`). */
+/** The five analysis steps (numbers 1 to 5): the steps every run makes. Opt-in Gene Prediction is not one of them (`ANALYSIS_STEPS` of `pipeline_steps.py`). */
 export const ANALYSIS_STEPS: readonly PipelineStep[] = STEPS.filter((step) => step.order >= 1);
 
 const BY_ID: ReadonlyMap<string, PipelineStep> = new Map(STEPS.map((step) => [step.id, step]));
@@ -118,7 +118,7 @@ export function stepOfRoute(route: string): StepId | null {
   return null;
 }
 
-/** The steps that have a page, in their order (the navigation's step items; the navigation shows opt-in Step 0's tab only for a dataset that records it). */
+/** The steps that have a page, in their order (the navigation's step items; the navigation shows opt-in Gene Prediction's tab only for a dataset that records it). */
 export function stepsWithPages(): readonly PipelineStep[] {
   return STEPS.filter((step) => stepRoute(step.id) !== null);
 }
@@ -156,7 +156,7 @@ export interface StageInfo {
   /** What the stage runs without a card of its own. */
   alsoRuns: string[];
   /**
-   * An opt-in stage (Step 0, T553): a job runs it only when its box was ticked; the job record's `requested_stages` says whether it was. A
+   * An opt-in stage (Gene Prediction, T553): a job runs it only when its box was ticked; the job record's `requested_stages` says whether it was. A
    * server that predates T553 sends none: false.
    */
   optIn: boolean;
@@ -166,7 +166,7 @@ const isStringArray = (value: unknown): value is string[] => Array.isArray(value
 
 /**
  * The server's stages, checked: a list of step ids, each with its order, badge, title, `after` and `alsoRuns` (and `optIn`, absent from a
- * server that predates opt-in Step 0). The
+ * server that predates opt-in Gene Prediction). The
  * values are the server's (the page shows what the backend sends); anything else is an error that says what was wrong.
  */
 export function readStages(value: unknown): StageInfo[] {

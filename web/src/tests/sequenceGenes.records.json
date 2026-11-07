@@ -3588,7 +3588,7 @@
    "enabled": true,
    "applied": false,
    "reason": "1 BGC(s) were called by BGC Mining tools, so no whole-sequence BGC is made",
-   "rule": "When BGC Mining's input is Step 0's annotated GenBank and no BGC Mining tool calls a BGC on it, the consolidation makes one consensus BGC that spans the whole sequence with every gene of Step 0, so the steps after BGC Mining run on it. No detector called it: it has no tool prediction, no detector support and no core, class Other, tier Low. It is a unit of analysis, never a detection."
+   "rule": "When BGC Mining's input is Gene Prediction's annotated GenBank and no BGC Mining tool calls a BGC on it, the consolidation makes one consensus BGC that spans the whole sequence with every gene of Gene Prediction, so the steps after BGC Mining run on it. No detector called it: it has no tool prediction, no detector support and no core, class Other, tier Low. It is a unit of analysis, never a detection."
   },
   "gene_prediction": {
    "strategy": "combined",

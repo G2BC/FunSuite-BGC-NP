@@ -183,8 +183,8 @@ def _synthetic_go_release(
 
 @pytest.fixture
 def corefinder_stand_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    """A stand-in for the BGC-Finder process of CoreFinder (``tests/corefinder_testkit.py``, T614): with Step 0 CoreFinder always runs, over the whole sequence, so a
-    test that consolidates a Step 0 input asks for it (``pytestmark = pytest.mark.usefixtures("corefinder_stand_in")`` for a module). The real consolidation,
+    """A stand-in for the BGC-Finder process of CoreFinder (``tests/corefinder_testkit.py``, T614): with Gene Prediction CoreFinder always runs, over the whole sequence, so a
+    test that consolidates a Gene Prediction input asks for it (``pytestmark = pytest.mark.usefixtures("corefinder_stand_in")`` for a module). The real consolidation,
     export, checks, summary and integration run; only the process and the asset and package checks are replaced. Returns what it was asked (``commands``,
     ``inputs``) and its ``product`` / ``labels`` to change."""
     from corefinder_testkit import install_corefinder_stand_in
@@ -194,8 +194,8 @@ def corefinder_stand_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
 @pytest.fixture
 def starfish_stand_in(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory):
-    """The starfish chain of Step 0, stood in for (``tests/starfish_step0_testkit.py``, T569): since T628 (board decision 72) Step 0 always runs starfish's six gene families, so a test that runs
-    ``funsuite gene-prediction`` or the web job's Step 0 asks for it (``pytestmark = pytest.mark.usefixtures("starfish_stand_in")`` for a module). The pre-flight is a no-op and the family
+    """The starfish chain of Gene Prediction, stood in for (``tests/starfish_step0_testkit.py``, T569): since T628 (board decision 72) Gene Prediction always runs starfish's six gene families, so a test that runs
+    ``funsuite gene-prediction`` or the web job's Gene Prediction asks for it (``pytestmark = pytest.mark.usefixtures("starfish_stand_in")`` for a module). The pre-flight is a no-op and the family
     finder runs its real code with the chain's commands answered by the stand-in (patched for the length of that one call only, so nothing else in the command sees it): every binary is
     "on PATH", every asset of ``db/`` is there and no locus is found in any family. Returns the stand-in (``found`` to change what it finds, ``chain`` for the commands)."""
     from starfish_step0_testkit import FakeStarfish, starfish_chain

@@ -1,4 +1,4 @@
-"""Step 0's host-genome models: the lookup, the placement, the lift and the gate, from the host assembly NCBI names to the report block (T564,
+"""Gene Prediction's host-genome models: the lookup, the placement, the lift and the gate, from the host assembly NCBI names to the report block (T564,
 board decision 65, U12 and U14, ``docs/gene_prediction.md`` §5a).
 
 :func:`run_host_models` is what a strategy calls (T565 curates the consensus with its result, :mod:`.curation`; ``funsuite host-models`` and the

@@ -299,7 +299,7 @@ def test_a_bgc_nothing_predicted_is_no_detector_never_a_tier():
     assert compute_evidence_tier([], [])[0] == "no_detector" and compute_evidence_tier([], [])[1].scope == "predictions"
     # a gene list without any detector support record at all (an older assembly of genes) is the same
     assert compute_evidence_tier([GeneFeature(locus_tag="g1", start=1, end=9, strand=1)], [])[0] == "no_detector"
-    # the whole-sequence BGC of a Step 0 Starship goes through the same function (its own test is test_whole_starship_bgc.py)
+    # the whole-sequence BGC of a Gene Prediction Starship goes through the same function (its own test is test_whole_starship_bgc.py)
     whole = ConsensusMerger().whole_sequence_bgcs({SCAFFOLD: _record()})[0][0]
     assert whole.consensus_tier == "no_detector" and whole.tier_basis.support_types == [] and whole.tool_predictions == []
 

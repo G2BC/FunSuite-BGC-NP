@@ -1,9 +1,9 @@
-"""The Starship components of a Step 0 sequence (T628, board decision 72, D1 to D3; ``docs/gene_prediction.md`` §4.10).
+"""The Starship components of a Gene Prediction sequence (T628, board decision 72, D1 to D3; ``docs/gene_prediction.md`` §4.10).
 
 One record per locus of starfish's six gene families, the state of the gene that lies on it by one ordered rule (``remnant``, ``disrupted``, ``truncated``, ``intact``), a called lesion in
-the gene's introns flagged by the intact-model gate (``lesion_in_intron``) and starfish always run by Step 0. The unit tier runs no tool: the HMM scorer is a stand-in that answers
+the gene's introns flagged by the intact-model gate (``lesion_in_intron``) and starfish always run by Gene Prediction. The unit tier runs no tool: the HMM scorer is a stand-in that answers
 the coverage a test names (the real scorer is T570's, tested in ``test_family_choice.py``), the lesion sites are written by hand on the real window of the Af293 locus the lesion tests use,
-and the Step 0 trees are made by ``finish_step`` on a synthetic sequence with the starfish chain stood in for (``tests/starfish_step0_testkit.py``).
+and the Gene Prediction trees are made by ``finish_step`` on a synthetic sequence with the starfish chain stood in for (``tests/starfish_step0_testkit.py``).
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from funsuite_bgc_np.starship_format import COMPONENT_COLUMNS, lesions_cell, pro
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_gene_prediction_lesions import GENEML_MODEL, model, real_window  # noqa: E402
 
-# With Step 0 CoreFinder always runs (T614): the BGC-Finder process is stood in for in the tests that run the step
+# With Gene Prediction CoreFinder always runs (T614): the BGC-Finder process is stood in for in the tests that run the step
 pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
 
 FLOOR = TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]

@@ -649,7 +649,7 @@ class TestStarfish:
         }
 
     def test_a_captain_of_step_0s_starfish_run_is_step_0s_own_gene_model(self, tmp_path):
-        """T569: BGC Mining skipped starfish because Step 0 ran it (`metadata.starfish_from_step`). The `existing` captain is then the Step 0 gene itself: its
+        """T569: BGC Mining skipped starfish because Gene Prediction ran it (`metadata.starfish_from_step`). The `existing` captain is then the Gene Prediction gene itself: its
         coordinates are the gene's own and no metaeuk model was renamed. A report without that record keeps the older words."""
         words = {}
         for from_step in (False, True):
@@ -664,7 +664,7 @@ class TestStarfish:
             _run(sample)
             (row,) = [r for r in _table(sample) if r["feature_type"] == "starship_captain"]
             words[from_step] = row["qualifiers"]["coord_source"]
-        assert words[True] == "Step 0 gene model"
+        assert words[True] == "Gene Prediction gene model"
         assert words[False].startswith("starfish (metaeuk's gene model, renamed to the input gene it overlaps)")
 
     @pytest.mark.parametrize("coverage,rows_expected", [(0.82, 1), (0.30, 0), (None, 0)])

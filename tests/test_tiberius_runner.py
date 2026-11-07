@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: the Tiberius runner, ``funsuite tiberius`` and the single-predictor strategy ``tiberius`` (T550, ``docs/gene_prediction.md`` §4.2).
+"""Gene Prediction: the Tiberius runner, ``funsuite tiberius`` and the single-predictor strategy ``tiberius`` (T550, ``docs/gene_prediction.md`` §4.2).
 
 The runner follows the shape T549 set for geneML (``tests/test_geneml_runner.py``). The unit tier runs FunSuite's side of the contract against a stand-in
 ``python`` in a fake helper environment that writes files in the format of the real tool (``tests/gene_prediction_runner_testkit.py``): the command line (the
@@ -47,7 +47,7 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
-# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+# Gene Prediction always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("starfish_stand_in")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

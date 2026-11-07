@@ -2120,7 +2120,7 @@ const RESISTANCE = [
     assert.strictEqual(view.state, 'not_assessable');
     assert.strictEqual(view.code, 'single_sequence_input');
     assert.strictEqual(view.words, 'Not assessable — single-sequence input');
-    assert.match(view.reason, /^the input is a single Gene Prediction \(Step 0\) sequence, so the second allele of a conserved gene is not in it/);
+    assert.match(view.reason, /^the input is a single Gene Prediction sequence, so the second allele of a conserved gene is not in it/);
     assert.deepStrictEqual(view.titleLines, [view.words, view.reason, m.RESISTANCE_CLARIFICATION]);
     assert.ok(!('candidates' in view), 'undefined has no candidate list: a view that listed none would read as a negative');
     for (const gene of bgc.genes) {

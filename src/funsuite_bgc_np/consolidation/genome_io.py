@@ -745,7 +745,7 @@ def segments_location(
 ) -> FeatureLocation | CompoundLocation:
     """The Biopython location of a feature made of ``segments`` (1-based inclusive ``(start, end)`` pairs, ascending) on ``strand`` (``1`` or ``-1``).
 
-    The one conversion of a Step 0 gene model's coordinates to Biopython's 0-based half-open ones (``FeatureLocation(start - 1, end)``, like
+    The one conversion of a Gene Prediction gene model's coordinates to Biopython's 0-based half-open ones (``FeatureLocation(start - 1, end)``, like
     :func:`gff3_cds_location` for a GFF3's). The parts of a compound location are in transcript order (ascending on the plus strand, descending
     on the minus strand), so ``extract`` and the GenBank writer read ``complement(join(...))`` right. ``partial_low`` and ``partial_high`` mark
     the end at the lowest or at the highest coordinate as cut by the sequence's end (GenBank ``<start`` and ``end>``); they are genomic sides, not
@@ -770,7 +770,7 @@ def segments_location(
 
 def interval_sequence(sequence: str | Seq, start: int, end: int, strand: int = 1) -> str:
     """The upper-case nucleotides of the 1-based inclusive interval ``start..end`` of ``sequence``, read on ``strand`` (the reverse complement for
-    ``-1``). The one place a Step 0 check slices a sequence by 1-based coordinates."""
+    ``-1``). The one place a Gene Prediction check slices a sequence by 1-based coordinates."""
     text = str(sequence[start - 1 : end]).upper()
     return str(Seq(text).reverse_complement()) if strand == -1 else text
 
@@ -1116,7 +1116,7 @@ def export_consolidated_genbank(
             }
             if p.score is not None:
                 pred_qualifiers["score"] = [f"{p.score:.3f}"]
-            if p.metadata.get("scope") in COREFINDER_INPUT_SCOPES:  # CoreFinder's answer for the whole Step 0 sequence (T614) or a window of it (T637), not for this BGC alone
+            if p.metadata.get("scope") in COREFINDER_INPUT_SCOPES:  # CoreFinder's answer for the whole Gene Prediction sequence (T614) or a window of it (T637), not for this BGC alone
                 pred_qualifiers["scope"] = [str(p.metadata["scope"])]
             pred_feat = SeqFeature(
                 FeatureLocation(p.start - 1, p.end, strand=1),
@@ -1145,7 +1145,7 @@ def export_consolidated_genbank(
     # BGC Annotate's summary of each gene, when the report carries it (T280: never the report the consolidation
     # writes, so its GenBank keeps its bytes), on its CDS by /locus_tag
     annotations = {g.locus_tag: g.annotation for b in report.bgcs for g in b.genes if g.annotation is not None}
-    # a Step 0 input's genes no BGC lists (T614, T636) carry the same summary: the consolidation's own report has none, so its GenBank keeps its bytes
+    # a Gene Prediction input's genes no BGC lists (T614, T636) carry the same summary: the consolidation's own report has none, so its GenBank keeps its bytes
     annotations.update({g.locus_tag: g.annotation for g in report.genes_outside_bgcs or [] if g.annotation is not None})
     if annotations:
         for rec in distinct_records:
@@ -1631,7 +1631,7 @@ SEQUENCES_DIR = "sequences"
 
 @dataclass
 class SequenceExportResult:
-    """Outcome of :func:`export_sequence_genbanks`: ``files`` maps each GenBank written under ``sequences/`` (CoreFinder's input of a Step 0 sequence) to the
+    """Outcome of :func:`export_sequence_genbanks`: ``files`` maps each GenBank written under ``sequences/`` (CoreFinder's input of a Gene Prediction sequence) to the
     id of the record it holds, ``cds_counts`` the CDS each holds (all of them carry ``/locus_tag`` and ``/translation``), ``dropped_cds`` the CDS of a
     record removed from its file because no translation could be derived, and ``excluded`` the records that cannot be an input, with the reason."""
 
@@ -1650,7 +1650,7 @@ def sequence_file_stem(record_id: str) -> str:
 
 
 def export_sequence_genbanks(assembly_records: Mapping[str, SeqRecord], output_dir: Path, *, window_cds_max: int | None = None) -> SequenceExportResult:
-    """One GenBank per record of the assembly, the whole record, for CoreFinder (T614: with Step 0 CoreFinder's input is the sequence, not a cluster).
+    """One GenBank per record of the assembly, the whole record, for CoreFinder (T614: with Gene Prediction CoreFinder's input is the sequence, not a cluster).
 
     The files are ``<output_dir>/sequences/<record id>.gbk``, tool input exactly as the cluster files are (:func:`export_cluster_genbanks`): the input's gene
     models with their identity only (:func:`keep_identity_qualifiers`), every CDS with a ``/locus_tag`` and a genuine ``/translation`` (a CDS with none derivable is

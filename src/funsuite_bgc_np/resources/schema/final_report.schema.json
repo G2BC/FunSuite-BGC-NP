@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "FunSuite-BGC-NP final report (T620, T612 part c)",
-  "description": "<sample>.json of h_final_output/: the merged report of every step that ran (the dataset the web serves) plus final_report (schema version, layout, the files of the final output). The envelope, the step blocks (the status of each step, Step 0's summary, BGC Annotate's states, the Starship block) and each BGC's step records are pinned here (T623) and checked by funsuite_bgc_np.json_schema_lite; docs/data_dictionary.md describes every field.",
+  "description": "<sample>.json of h_final_output/: the merged report of every step that ran (the dataset the web serves) plus final_report (schema version, layout, the files of the final output). The envelope, the step blocks (the status of each step, Gene Prediction's summary, BGC Annotate's states, the Starship block) and each BGC's step records are pinned here (T623) and checked by funsuite_bgc_np.json_schema_lite; docs/data_dictionary.md describes every field.",
   "type": "object",
   "required": [
     "sample_id",

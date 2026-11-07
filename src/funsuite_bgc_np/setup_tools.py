@@ -510,7 +510,7 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # compound name, RDKit's formula, mass and InChIKey) and, the one network use of this step with no pinned checksum, asks PubChem's PUG-REST for
     # them at setup only, keeping every raw answer in cache/pubchem/. No environment of its own (RDKit comes from the root env). Since T598 BGC Annotate's `reference_homology` reads the FunBGCs table (its pre-flight lists `curated_bgc`); no other step does yet. Since T625 it also requires `kcb_mibig5`: the positions of the MIBiG entries' genes are a pinned column read from the KnownClusterBlast 5.0 build.
     SetupStep("curated_bgc", requires=("refhits", "taxdump", "kcb_mibig5"), helpers=("mibig_blast",)),
-    # Step 0, Gene Prediction (T548, board decision 65; opt-in at run time, installed and verified here as Deep-PK, PARAS and CUPP are: opt-in
+    # Gene Prediction (T548, board decision 65; opt-in at run time, installed and verified here as Deep-PK, PARAS and CUPP are: opt-in
     # governs running, never installing). geneML 1.3.2 (GPL-3.0, run only as its own process) in its helper environment funsuite-geneml
     # (FUNSUITE_GENEML_ENV: python 3.13, conda-forge's TensorFlow 2.21.0 CPU build); its wheel, with the trained model inside it, is
     # pinned by size and sha256 in geneml.post-deploy.sh, and the model's sha256 is verified here. No asset directory: nothing to download.
@@ -534,26 +534,26 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     # (FUNSUITE_ANNEVO_DIR). Installed BY DEFAULT, after the licence's grant and commercial-use sentences are printed and before anything is downloaded (the KOfam pattern, decision 61);
     # `funsuite setup --skip annevo` opts out, recorded (OPT_OUT_TOOLS), and `--tools annevo` opts back in (T557).
     SetupStep("annevo", helpers=("annevo",)),
-    # Step 0's protein evidence (T562, T561 N4 and N5): MetaEuk 7.bba0d80 (GPL-3.0, run only as its own process) in its helper environment
+    # Gene Prediction's protein evidence (T562, T561 N4 and N5): MetaEuk 7.bba0d80 (GPL-3.0, run only as its own process) in its helper environment
     # funsuite-metaeuk (FUNSUITE_METAEUK_ENV), which holds no database; the OrthoDB v13.0 Pezizomycotina partition (8.27 GB, CC-BY-4.0), selected
     # in ONE streamed pass from the official odb13v0_aa_fasta.gz (39.2 GB, never stored unless `--keep-source`) with the pinned organism list, or
     # registered from an existing file (`--from-file`), in third_party/orthodb (FUNSUITE_ORTHODB_DIR); and the light set (Swiss-Prot Fungi +
     # the MIBiG 5.0rc1 proteins of Ascomycota, exported from the refhits databases) with the MetaEuk database over it and the partition, in
     # third_party/gene_evidence (FUNSUITE_GENE_EVIDENCE_DIR). Opt-in governs running, never installing.
     SetupStep("metaeuk", helpers=("metaeuk",)),
-    # Step 0's host-genome models (T564, U14): minimap2 2.31 (MIT) and GenomeTools 1.6.6 in their helper environment funsuite-minimap2
+    # Gene Prediction's host-genome models (T564, U14): minimap2 2.31 (MIT) and GenomeTools 1.6.6 in their helper environment funsuite-minimap2
     # (FUNSUITE_MINIMAP2_ENV), which holds no database. The models themselves are fetched from NCBI at run time (the decided exception, cached and
     # recorded: gene_prediction/ncbi_fetch.py); setup installs only the two programs. Opt-in governs running, never installing.
     SetupStep("minimap2", helpers=("minimap2",)),
-    # Step 0's protein-to-genome alignment (T558): miniprot 0.18-r281 (MIT, run only as its own process) in its helper environment funsuite-miniprot (FUNSUITE_MINIPROT_ENV), which holds
+    # Gene Prediction's protein-to-genome alignment (T558): miniprot 0.18-r281 (MIT, run only as its own process) in its helper environment funsuite-miniprot (FUNSUITE_MINIPROT_ENV), which holds
     # no database. `funsuite miniprot` aligns the light set and the OrthoDB proteins MetaEuk selected, which it extracts from the partition (`orthodb_pezizomycotina`); a run verifies
     # `miniprot`, `orthodb_pezizomycotina` and `gene_evidence` (gene_prediction.MINIPROT_TOOLS). Opt-in governs running, never installing.
     SetupStep("miniprot", helpers=("miniprot",)),
-    # Step 0's consensus tools (T559): TSEBRA 1.1.2.5 (the strategy `combined`) and EVidenceModeler 2.1.0 (`combined_evm`), each from bioconda in its helper environment
+    # Gene Prediction's consensus tools (T559): TSEBRA 1.1.2.5 (the strategy `combined`) and EVidenceModeler 2.1.0 (`combined_evm`), each from bioconda in its helper environment
     # (funsuite-tsebra, funsuite-evm; FUNSUITE_TSEBRA_ENV, FUNSUITE_EVM_ENV), run only as their own processes. Nothing to download. Opt-in governs running, never installing.
     SetupStep("tsebra", helpers=("tsebra",)),
     SetupStep("evm", helpers=("evm",)),
-    # Step 0's Pfam domain scan (T567, board decision 65): the HMMER3 profile HMMs of Pfam-A 38.2 (30,134 families, 2.2 GB, CC0), pinned by size and sha256, in third_party/pfam
+    # Gene Prediction's Pfam domain scan (T567, board decision 65): the HMMER3 profile HMMs of Pfam-A 38.2 (30,134 families, 2.2 GB, CC0), pinned by size and sha256, in third_party/pfam
     # (FUNSUITE_PFAM_DIR). InterProScan 6.0.3.0 ships the very same file (data/pfam/38.2/pfam_a.hmm): when it is installed and has the pinned sha256 setup links it (no second copy),
     # which is why this step comes after interproscan when both are selected; otherwise it downloads the official Pfam-A.hmm.gz (418 MB). No environment and no helper: pyhmmer, in
     # the root environment, reads it. antiSMASH's Pfam-A 35.0 is never used for this step. The combining strategies verify it.
@@ -691,8 +691,8 @@ def required_tools_for_step(
 
     ``gene_prediction`` (T548) lists the predictors of ``strategy`` (``geneml``, ``tiberius``, ``vipsania``, ``helixer``, ``annevo`` or ``combined``; ``None``: none; ``combined`` leaves ANNEVO out for a user who opted out of it) and, with
     ``host_models`` (T564: the run asks for the host-genome models; T587 adds ``taxdump``, which decides whether an assembly is of the input's species), ``minimap2`` (minimap2 and GenomeTools in their helper environment) and, with
-    ``starfish`` (``True`` by default since T628, board decision 72: Step 0 ALWAYS runs starfish's six gene families, so a run that names a strategy verifies it; only the standalone single-predictor commands,
-    which run no step, pass ``False``), ``starfish`` (the toolkit and the YR pair; the other families' files are checked by Step 0's own pre-flight, ``starfish.verify_starfish_dependencies(families=True)``).
+    ``starfish`` (``True`` by default since T628, board decision 72: Gene Prediction ALWAYS runs starfish's six gene families, so a run that names a strategy verifies it; only the standalone single-predictor commands,
+    which run no step, pass ``False``), ``starfish`` (the toolkit and the YR pair; the other families' files are checked by Gene Prediction's own pre-flight, ``starfish.verify_starfish_dependencies(families=True)``).
 
     ``bgc_annotate`` (T265) lists the tools of the annotators the run will use (``annotators``: the
     ``tools.bgc_annotate`` list, ``--annotators``; ``None``: the default annotators), each once: ``[]``
@@ -703,15 +703,15 @@ def required_tools_for_step(
     fungal scope was resolved with. ``taxdump`` is a setup requirement of ``refhits`` (``SetupStep.requires``) and, since T437, a tool of the
     step too: ``reference_homology`` reads the installed taxonomy index at run time (the taxon relation of each hit), so the pre-flight verifies
     it (``refhits``, ``enzyme``, ``taxdump``). ``input_from_step`` (T701, decision 80) is where BGC Mining's input came from: ``gene_prediction`` for a Gene
-    Prediction (Step 0) single-sequence input, ``None`` for a genome. The one function every path asks (the CLI from the consolidated report's
+    Prediction single-sequence input, ``None`` for a genome. The one function every path asks (the CLI from the consolidated report's
     ``metadata.input_from_step``, the web job from its Gene Prediction request, the Snakemake gate from ``gene_prediction.enabled``, which decides the input
-    kind of the whole run): an annotator that reads no asset for a Step 0 input leaves its tools out (``self_resistance``: ``busco_lineages`` and ``taxdump``).
+    kind of the whole run): an annotator that reads no asset for a Gene Prediction input leaves its tools out (``self_resistance``: ``busco_lineages`` and ``taxdump``).
     ``host_context`` (T683, decision 79) is the sample's host (``plant``, ``animal``, ``both`` or ``unknown``): the one function every path asks too (the CLI's
     ``--host-context``, the web job's, the Snakemake gate's ``bgc_annotate.host_context``), so a host-gated annotator that does not run under it leaves its tools out
     (``effector_predict`` under animal and unknown: ``effectorp``; ``funvfpred`` under plant and unknown: ``funvfpred``); ``None``, the default, names no host and leaves nothing out.
     """
     if step == GENE_PREDICTION:
-        # Opt-in Step 0 (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
+        # Opt-in Gene Prediction (T546, T548): the predictors of the strategy the run names (`gene_prediction.STRATEGY_TOOLS`: `geneml`,
         # `tiberius`, `vipsania`, `helixer`, `annevo`, and `combined`, which lists the members wrapped so far, ANNEVO unless the user opted out), each verified by its own `check_tool_health`. `None`: the
         # caller names no strategy (a guard-only `--check-input` run), so there is nothing to verify; an unknown strategy is a ValueError.
         from .gene_prediction import strategy_tools
@@ -783,8 +783,8 @@ def required_tools_for_consolidation(
     Consolidation runs the MIBiG DIAMOND search and then BiG-SCAPE over the candidate BGCs, each
     unless its ``skip_*`` switch is set, and CoreFinder only when asked (``--run-corefinder``), in
     that order (``consolidation/etl.py``). A search that is skipped is not verified: it does not
-    run. With ``from_gene_prediction`` (the input is Step 0's output) BiG-SCAPE is never run, so it is never listed,
-    whatever ``skip_bigscape`` says (T616, decided 2026-10-31: a host without BiG-SCAPE's MIBiG set can run a Step 0 sample). Shared by ``funsuite consolidate``, ``funsuite bgc-mining``, the web runner and the Snakemake
+    run. With ``from_gene_prediction`` (the input is Gene Prediction's output) BiG-SCAPE is never run, so it is never listed,
+    whatever ``skip_bigscape`` says (T616, decided 2026-10-31: a host without BiG-SCAPE's MIBiG set can run a Gene Prediction sample). Shared by ``funsuite consolidate``, ``funsuite bgc-mining``, the web runner and the Snakemake
     ``onstart`` gate, so every execution path verifies the same searches before the first tool
     runs; the BiG-SCAPE checks would otherwise fail after the MIBiG search (T73).
 
@@ -1406,8 +1406,8 @@ def check_tool_health(
         # biopython reads the gene models through consolidation/genome_io.py.
         _check_packages(status, {"Bio": "biopython"})
 
-        # BGC Mining reads the YR pair. Step 0's six gene families (T569) read every pinned file of db/: `bootstrap_starfish` pins and checks them all at
-        # setup, and Step 0's `--starfish` pre-flight (`verify_starfish_dependencies(families=True)`) names a missing one.
+        # BGC Mining reads the YR pair. Gene Prediction's six gene families (T569) read every pinned file of db/: `bootstrap_starfish` pins and checks them all at
+        # setup, and Gene Prediction's `--starfish` pre-flight (`verify_starfish_dependencies(families=True)`) names a missing one.
         assets_ready = check_starfish_assets()
         status["assets"]["models_and_databases"] = assets_ready
         if not assets_ready:
@@ -1597,57 +1597,57 @@ def check_tool_health(
         return check_hitec_health()
 
     elif name == "geneml":
-        # geneML of Step 0 (T548): its helper environment's interpreter and `geneml` command, the packages at their pinned versions and the
+        # geneML of Gene Prediction (T548): its helper environment's interpreter and `geneml` command, the packages at their pinned versions and the
         # trained model of the wheel (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_geneml_health()
 
     elif name == "tiberius":
-        # Tiberius of Step 0 (T548): its helper environment, the packages at their pinned versions (Tiberius' version string among them)
+        # Tiberius of Gene Prediction (T548): its helper environment, the packages at their pinned versions (Tiberius' version string among them)
         # and the `fungi` weights, model files and tag files (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_tiberius_health()
 
     elif name == "vipsania":
-        # Vipsania of Step 0 (T555): its helper environment, the packages at their pinned versions (Vipsania's own among them) and the `fh1kg88z` weights
+        # Vipsania of Gene Prediction (T555): its helper environment, the packages at their pinned versions (Vipsania's own among them) and the `fh1kg88z` weights
         # and configuration (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_vipsania_health()
 
     elif name == "helixer":
-        # Helixer + HelixerPost of Step 0 (T556): the helper environment, the packages at their pinned versions (Helixer's own among them), the HDF5 HelixerPost shares with h5py,
+        # Helixer + HelixerPost of Gene Prediction (T556): the helper environment, the packages at their pinned versions (Helixer's own among them), the HDF5 HelixerPost shares with h5py,
         # the programs Helixer.py runs by name (helixer_post_bin must print its usage) and the model (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_helixer_health()
 
     elif name == "annevo":
-        # ANNEVO of Step 0 (T557): an opted-out user gets `ready: False` with the opt-out message; otherwise the helper environment, the packages at their pinned versions and the 13 pinned files
+        # ANNEVO of Gene Prediction (T557): an opted-out user gets `ready: False` with the opt-out message; otherwise the helper environment, the packages at their pinned versions and the 13 pinned files
         # (size; setup and --check-only compare the sha256 too, verify_tool); nothing runs.
         return check_annevo_health()
     elif name == "metaeuk":
-        # MetaEuk of Step 0 (T562): its helper environment, `metaeuk` in its bin/ and the pinned version; nothing runs but `metaeuk version`.
+        # MetaEuk of Gene Prediction (T562): its helper environment, `metaeuk` in its bin/ and the pinned version; nothing runs but `metaeuk version`.
         return check_metaeuk_health()
 
     elif name == "minimap2":
-        # minimap2 and GenomeTools of Step 0's host models (T564): their helper environment, both programs in its bin/ and the pinned versions;
+        # minimap2 and GenomeTools of Gene Prediction's host models (T564): their helper environment, both programs in its bin/ and the pinned versions;
         # nothing runs but the two version probes.
         return check_minimap2_health()
 
     elif name == "miniprot":
-        # miniprot of Step 0's protein alignment (T558): its helper environment, `miniprot` in its bin/ and the pinned version; nothing runs but `miniprot --version`.
+        # miniprot of Gene Prediction's protein alignment (T558): its helper environment, `miniprot` in its bin/ and the pinned version; nothing runs but `miniprot --version`.
         return check_miniprot_health()
 
     elif name == "tsebra":
-        # TSEBRA of Step 0's strategy `combined` (T559): its helper environment, `tsebra.py` in its bin/, the pinned version of the conda package and an answer to `--help`.
+        # TSEBRA of Gene Prediction's strategy `combined` (T559): its helper environment, `tsebra.py` in its bin/, the pinned version of the conda package and an answer to `--help`.
         return check_tsebra_health()
 
     elif name == "evm":
-        # EVidenceModeler of Step 0's strategy `combined_evm` (T559): its helper environment, the driver, EvmUtils/ and perl, the pinned version of the package and `--version`.
+        # EVidenceModeler of Gene Prediction's strategy `combined_evm` (T559): its helper environment, the driver, EvmUtils/ and perl, the pinned version of the package and `--version`.
         return check_evm_health()
 
     elif name == "orthodb_pezizomycotina":
-        # The OrthoDB v13.0 Pezizomycotina partition of Step 0 (T562): its manifest, the organism list it was selected with and the file's size
+        # The OrthoDB v13.0 Pezizomycotina partition of Gene Prediction (T562): its manifest, the organism list it was selected with and the file's size
         # (setup and --check-only compare the md5 and sha256 too, verify_tool); nothing is read but those and nothing is downloaded.
         return check_orthodb_health()
 
     elif name == "gene_evidence":
-        # The light set and the MetaEuk target database of Step 0 (T562): sizes of the files, the manifest against the installed partition,
+        # The light set and the MetaEuk target database of Gene Prediction (T562): sizes of the files, the manifest against the installed partition,
         # refhits databases and MetaEuk version (setup and --check-only compare every sha256 too, verify_tool).
         return check_gene_evidence_health()
 
@@ -1747,7 +1747,7 @@ def check_tool_health(
         return check_curated_bgc_health()
 
     elif name == "pfam":
-        # The Pfam-A release of Step 0's domain scan (T567): the manifest written by this package's builder for the pinned release and Pfam-A.hmm there (a link to InterProScan's
+        # The Pfam-A release of Gene Prediction's domain scan (T567): the manifest written by this package's builder for the pinned release and Pfam-A.hmm there (a link to InterProScan's
         # copy is followed) at its pinned size with the HMMER3 header; nothing runs and nothing is downloaded. The combining strategies list it.
         from .pfam_db import check_pfam_health
 
@@ -2667,7 +2667,7 @@ def verify_tool(step: SetupStep, env_problems: Mapping[str, str] | None = None) 
         return check_tool_health_in_env(step.tool, TOOL_ENVS[step.env])
     health = check_tool_health(step.tool)
     if health.get("ready"):
-        # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293; the Step 0 predictors' models, T548).
+        # Setup and --check-only compare every sha256 the run-time pre-flight only sizes (T293; the Gene Prediction predictors' models, T548).
         deep = deep_licensed_problems(step.tool) if step.licensed else DEEP_SHA256_CHECKS.get(step.tool, lambda: [])()
         if deep:
             health = {**health, "ready": False, "errors": [*health.get("errors", []), *deep]}
@@ -2952,7 +2952,7 @@ def _print_summary(report: SetupReport, check_only: bool) -> None:
     opted_out = [tool for tool, outcome in report.outcomes.items() if outcome.state == OPTED_OUT]
     print(f"Ready ({len(ready)}/{len(report.outcomes) - len(optional) - len(opted_out)}): {', '.join(ready) or 'none'}")
     if opted_out:
-        print(f"Opted out: {', '.join(opted_out)}. Step 0's default strategy runs without them and its report says so; to use one, check its licence and run 'funsuite setup --tools <tool>'.")
+        print(f"Opted out: {', '.join(opted_out)}. Gene Prediction's default strategy runs without them and its report says so; to use one, check its licence and run 'funsuite setup --tools <tool>'.")
     if optional:
         print(
             f"{NOT_CHOSEN.capitalize()}: {', '.join(optional)}. Nothing needs them or runs them; to use one, give your own copy: "
@@ -3352,7 +3352,7 @@ def setup_all_tools(
     report stays ``ok``. ``licensed`` and ``licensed_packages`` with ``check_only`` are a ``ValueError``: an audit installs and records nothing, and
     prints the choices recorded.
 
-    ANNEVO (T557, Step 0) is installed by default, under a licence that limits who may use it: its installer prints the licence's grant and commercial-use sentences before it
+    ANNEVO (T557, Gene Prediction) is installed by default, under a licence that limits who may use it: its installer prints the licence's grant and commercial-use sentences before it
     downloads anything, and ``skip`` (``--skip annevo``) opts out. The opt-out is recorded (:func:`resolve_opt_outs`): the tool is skipped in every phase, its environment
     included, the report stays ``ok``, and a later plain run keeps it; ``--tools annevo`` opts back in.
     ``interproscan_engine`` (``--interproscan-engine``, T656) says how InterProScan 6's member tools are installed: ``native`` (conda environments, no
@@ -3406,7 +3406,7 @@ def setup_all_tools(
         if step.tool in opted_out:
             report.outcomes[step.tool].state = OPTED_OUT
             report.outcomes[step.tool].errors = [
-                f"opted out ('funsuite setup --skip {step.tool}'): not installed, not verified; Step 0's default strategy runs without it. "
+                f"opted out ('funsuite setup --skip {step.tool}'): not installed, not verified; Gene Prediction's default strategy runs without it. "
                 f"To use it, check its licence and run 'funsuite setup --tools {step.tool}'."
             ]
         elif step.licensed and not licensed_use(step.tool).requested:

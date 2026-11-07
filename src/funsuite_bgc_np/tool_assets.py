@@ -73,7 +73,7 @@ def home_assets_dir() -> Path:
 
 
 def cache_home_dir() -> Path:
-    """``$XDG_CACHE_HOME``, else ``~/.cache``: the per-user cache base that is not a FunSuite base (torch's own cache, and, since T564, Step 0's NCBI cache
+    """``$XDG_CACHE_HOME``, else ``~/.cache``: the per-user cache base that is not a FunSuite base (torch's own cache, and, since T564, Gene Prediction's NCBI cache
     ``<base>/funsuite/ncbi``, ``gene_prediction/ncbi_fetch.py``)."""
     xdg = os.environ.get("XDG_CACHE_HOME")
     return Path(xdg).expanduser() if xdg else Path.home() / ".cache"

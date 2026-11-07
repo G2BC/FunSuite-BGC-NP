@@ -339,12 +339,12 @@ def remove_dangling_latest_links(root: Path | str) -> list[str]:
     return sorted(removed)
 
 
-#: Where Step 0's starfish copies go under ``z_work/<step 0>/`` (T627).
+#: Where Gene Prediction's starfish copies go under ``z_work/<its step folder>/`` (T627).
 STEP0_STARFISH_WORK_TOOL = "starfish"
 
 
 def step0_starfish_copy_paths(starfish_dir: Path | str) -> list[PurePosixPath]:
-    """The ``metaeukData/`` folders of Step 0's starfish run (``<step 0>/starfish/``) that hold a second copy (T627), relative to ``starfish_dir``.
+    """The ``metaeukData/`` folders of Gene Prediction's starfish run (``<its step folder>/starfish/``) that hold a second copy (T627), relative to ``starfish_dir``.
 
     Phase 1 runs one ``starfish annotate`` for each family in its own directory (``geneFinder/`` for YR, ``families/<family>/`` for the others), and each leaves
     ``metaeukData/<ome>.fas`` / ``.gff`` (MetaEuk's input, "MetaEuk already ran") next to the identical ``<ome>_<family>.fas`` / ``.gff`` it copies them to
@@ -498,7 +498,7 @@ def plan_migration(root: Path | str) -> list[Move]:
             moves.extend(_copy_work_moves(root, entry))
         elif entry in LEGACY_FOLDERS.values() or entry in MINING_TOOL_FOLDERS:
             if entry == LEGACY_FOLDERS["gene_prediction"]:
-                # Step 0's starfish copies are planned from the layout-1 folder and move AFTER the folder (their source is where it lands)
+                # Gene Prediction's starfish copies are planned from the layout-1 folder and move AFTER the folder (their source is where it lands)
                 moves.append(Move(entry, _legacy_to_v2(PurePosixPath(entry)).as_posix(), "layout"))
                 moves.extend(_step0_starfish_work_moves(root, entry))
                 continue

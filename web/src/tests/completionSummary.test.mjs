@@ -63,7 +63,7 @@ const stageOf = (step) => ({
 });
 /** The five analysis stages every job runs (most checks below). */
 const STAGES = ANALYSIS_STEPS.map(stageOf);
-/** The six stages the server sends since T553: opt-in Step 0 first. */
+/** The six stages the server sends since T553: opt-in Gene Prediction first. */
 const STAGES_WITH_STEP_ZERO = STEPS.map(stageOf);
 
 /**
@@ -292,7 +292,7 @@ function battery(mod) {
     assert.deepStrictEqual(mod.stepSentences(account).slice(-1), ['Not run in a web job: Chemical Classification.']);
   });
 
-  check('opt-in Step 0 (T553): a job that did not tick its box names it as not requested, never as unfinished or not run', () => {
+  check('opt-in Gene Prediction (T553): a job that did not tick its box names it as not requested, never as unfinished or not run', () => {
     const unticked = { ...job('completed'), requested_stages: [] };
     const account = mod.stepAccount(STAGES_WITH_STEP_ZERO, unticked, tools(CLASS_ONLY));
     assert.deepStrictEqual(account, {
@@ -304,7 +304,7 @@ function battery(mod) {
     assert.deepStrictEqual(mod.stepSentences(account).slice(-1), ['Not requested (opt-in): Gene Prediction.']);
   });
 
-  check('opt-in Step 0 (T553): a job that ticked it finishes it first, and its card prints a line when it finished', () => {
+  check('opt-in Gene Prediction (T553): a job that ticked it finishes it first, and its card prints a line when it finished', () => {
     const ticked = { ...job('completed', ['gene-prediction', ...ALL_STAGES]), requested_stages: ['gene-prediction'] };
     const account = mod.stepAccount(STAGES_WITH_STEP_ZERO, ticked, tools({ ...CLASS_ONLY, gene_prediction: ['completed', '7 intact gene model(s) kept by the geneml strategy; 1 candidate(s) rejected by the intact-model gate'] }));
     assert.deepStrictEqual(account.finished, ['Gene Prediction', 'BGC Mining', 'BGC Annotate', 'Chemical Structure', 'Chemical Classification', 'Bioactivity & Properties']);
@@ -496,7 +496,7 @@ describe('The completion text of a finished job comes from its record and its to
 
   it('prints the opt-in cards the server marks, and only those', () => {
     const optIn = serverCards().filter((card) => card.optIn).map((card) => card.id).sort();
-    assert.deepStrictEqual(optIn, ['chamois', 'deeppk', 'gene_prediction', 'host_models']); // opt-in Step 0's two cards (T553)
+    assert.deepStrictEqual(optIn, ['chamois', 'deeppk', 'gene_prediction', 'host_models']); // opt-in Gene Prediction's two cards (T553)
     for (const id of optIn) assert.strictEqual(summary.isShown({ id, status: 'bypassed', optIn: true }), false, `${id}: not requested`);
     for (const id of optIn) assert.strictEqual(summary.isShown({ id, status: 'completed', optIn: true }), true, `${id}: requested`);
     assert.strictEqual(summary.isShown({ id: 'fbgm', status: 'completed', optIn: false }), false);

@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: Helixer + HelixerPost's installation and pre-flight, the runner, ``funsuite helixer`` and the strategy ``helixer`` (T556, ``docs/gene_prediction.md`` §4.5).
+"""Gene Prediction: Helixer + HelixerPost's installation and pre-flight, the runner, ``funsuite helixer`` and the strategy ``helixer`` (T556, ``docs/gene_prediction.md`` §4.5).
 
 ``funsuite setup --tools helixer`` creates the helper environment ``funsuite-helixer`` (``workflow/envs/helixer.yaml`` and ``helixer.post-deploy.sh``: Helixer, GeenuFF, dustdas,
 tensorflow-addons, keras-layer-normalization and SQLAlchemy installed hash-checked, HelixerPost built against the environment's HDF5 1.12.1 with a pinned ``Cargo.lock``) and downloads the model
@@ -57,7 +57,7 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
-# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+# Gene Prediction always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("starfish_stand_in")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

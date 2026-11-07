@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: miniprot's alignment of the protein evidence (T558, ``docs/gene_prediction.md`` section 4.9).
+"""Gene Prediction: miniprot's alignment of the protein evidence (T558, ``docs/gene_prediction.md`` section 4.9).
 
 The unit tier runs FunSuite's side of the contract against a stand-in ``miniprot`` command whose every output is a **real output of miniprot 0.18-r281**
 (``tests/fixtures/gene_prediction/real/miniprot_af293_locus3k/``, ``tests/miniprot_testkit.py``): the two commands and their options, the environment, the time limit, the

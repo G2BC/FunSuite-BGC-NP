@@ -1,8 +1,8 @@
-"""starfish's six gene families in Step 0 and BGC Mining's skip of starfish (T569, ``docs/gene_prediction.md`` §4.9).
+"""starfish's six gene families in Gene Prediction and BGC Mining's skip of starfish (T569, ``docs/gene_prediction.md`` §4.9).
 
-Step 0 runs one upstream ``starfish annotate`` per family on its one sequence (``funsuite gene-prediction --starfish``), names the candidate captains on its
+Gene Prediction runs one upstream ``starfish annotate`` per family on its one sequence (``funsuite gene-prediction --starfish``), names the candidate captains on its
 own genes with BGC Mining's search and parser, and BGC Mining then skips starfish and reads that run. The unit tier runs no tool: ``tests/starfish_step0_testkit.py``
-answers the chain with the files the real tool writes. The Step 0 trees are made by the step's own writer (``finish_step``) on a synthetic sequence.
+answers the chain with the files the real tool writes. The Gene Prediction trees are made by the step's own writer (``finish_step``) on a synthetic sequence.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ from starfish_step0_testkit import FakeStarfish, Found, starfish_chain  # noqa: 
 from test_bgc_mining_from_gene_prediction import Step0, sha256  # noqa: E402
 from test_gene_prediction_outputs import LABELS  # noqa: E402
 
-# With Step 0 CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
+# With Gene Prediction CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
 
 SAMPLE = "Sample1"
@@ -70,7 +70,7 @@ def limit() -> TimeLimit:
 
 
 class StarfishStep0(Step0):
-    """The Step 0 of ``Step0`` with starfish asked for: the family finder runs on the sequence (phase 1) and ``finish_step`` runs the captain calls (phase 2)
+    """The Gene Prediction of ``Step0`` with starfish asked for: the family finder runs on the sequence (phase 1) and ``finish_step`` runs the captain calls (phase 2)
     on the genes it keeps. ``found`` makes the loci from the genes (a function of the candidates), so a locus can lie on a kept gene or between them."""
 
     def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch, fake: FakeStarfish | None = None, found=None, **kwargs) -> None:
@@ -146,7 +146,7 @@ class TestTheSixFamilies:
         assert "funsuite setup" in str(caught.value) and "Rule: All downloads and configurations must occur during installation" in str(caught.value)
 
     def test_a_step_0_run_always_asks_for_the_starfish_tool(self):
-        # T628 (board decision 72, D1): starfish always runs with Step 0, so a run that names a strategy verifies it; only a run that names none (--check-input) and the standalone
+        # T628 (board decision 72, D1): starfish always runs with Gene Prediction, so a run that names a strategy verifies it; only a run that names none (--check-input) and the standalone
         # single-predictor commands (which run no step and pass starfish=False) leave it out
         assert required_tools_for_step("gene_prediction", strategy="geneml") == ["geneml", "starfish"]
         assert required_tools_for_step("gene_prediction", strategy="geneml", starfish=True) == ["geneml", "starfish"]
@@ -300,7 +300,7 @@ class TestTheLinkToTheKeptModels:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# Phase 2: the captain calls on Step 0's genes
+# Phase 2: the captain calls on Gene Prediction's genes
 
 
 class TestCaptains:
@@ -312,7 +312,7 @@ class TestCaptains:
         assert captain.gene_id == tags[0] == "SSB000001.1_g00010"  # the first kept gene's own locus tag
         assert (captain.gene_origin, captain.captain_family, captain.family_evalue, captain.family_bitscore) == ("existing", "prometheusFam", 1e-30, 100.0)
         gene = next(gene for gene in report.genes if gene.locus_tag == captain.gene_id)
-        assert (captain.start, captain.end) == (gene.start, gene.end)  # Step 0's own coordinates, not MetaEuk's
+        assert (captain.start, captain.end) == (gene.start, gene.end)  # Gene Prediction's own coordinates, not MetaEuk's
         assert captain.method == "upstream:starfish@1.1.0" and captain.scope == "single-genome" and captain.boundaries is None
 
     def test_a_yr_locus_no_kept_model_overlaps_is_starfishs_own_protein_and_never_a_gene(self, tmp_path, monkeypatch):
@@ -322,7 +322,7 @@ class TestCaptains:
         locus = next(locus for locus in report.starfish.loci if locus.family == "tyr")
         assert (captain.gene_origin, captain.gene_id) == ("predicted", "tyr1") and locus.link == "no_kept_model" and locus.models == []
         assert (captain.start, captain.end) == (locus.start, locus.end)
-        assert all(gene.end < captain.start or gene.start > captain.end for gene in report.genes)  # no Step 0 gene lies there
+        assert all(gene.end < captain.start or gene.start > captain.end for gene in report.genes)  # no Gene Prediction gene lies there
         # nothing of starfish's was written as a gene: the GenBank holds the two kept genes and no more
         genbank = step.genbank.read_text(encoding="utf-8")
         assert genbank.count("/locus_tag") == 3 * len(report.genes) and "MetaEuk" not in genbank
@@ -411,7 +411,7 @@ class TestCaptains:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# BGC Mining skips starfish and reads Step 0's run
+# BGC Mining skips starfish and reads Gene Prediction's run
 
 
 class RecordingStarfish:
@@ -465,7 +465,7 @@ class TestBgcMiningSkipsStarfish:
         assert report["metadata"]["starfish_run_sha256"] == sha256(step.directory / "starfish" / STARFISH_MANIFEST)
         assert "starfish" in report["tools_detected"]
         starfish_status = next(t for t in report["step_status"]["tools"] if t["tool"] == "starfish")
-        assert starfish_status["state"] == "answered" and "ran in Step 0" in starfish_status["note"]
+        assert starfish_status["state"] == "answered" and "ran in Gene Prediction" in starfish_status["note"]
         assert not (step.sample_dir / "starfish").exists()  # no run of its own was made
 
     def test_the_captains_are_carried_even_when_bgc_mining_was_not_asked_for_starfish(self, tmp_path, monkeypatch, mining_starfish):
@@ -502,7 +502,7 @@ class TestBgcMiningSkipsStarfish:
         hand_off = resolve_hand_off(step.sample_dir, sample_input=step.input_dir)
         assert hand_off.starfish is None and hand_off.starfish_not_reused
         mining.discover_bgcs([step.input_dir], output_dir=step.results, tools=["starfish"], from_gene_prediction=True, **OPTIONS)
-        assert mining_starfish.seen == [step.directory]  # BGC Mining ran starfish itself, on Step 0's folder
+        assert mining_starfish.seen == [step.directory]  # BGC Mining ran starfish itself, on Gene Prediction's folder
         assert "starfish_from_step" not in consolidated(step)["metadata"]
 
     def test_the_pure_check_reads_the_block_and_the_manifest_only(self, tmp_path, monkeypatch):
@@ -511,7 +511,7 @@ class TestBgcMiningSkipsStarfish:
         handed, why = starfish_hand_off(report, step.directory)
         assert handed is not None and why is None
         other = report.model_copy(update={"starfish": None})
-        assert starfish_hand_off(other, step.directory) == (None, "Step 0 did not run starfish (no starfish record in its report)")
+        assert starfish_hand_off(other, step.directory) == (None, "Gene Prediction did not run starfish (no starfish record in its report)")
 
     def test_pre_flight_of_bgc_mining_does_not_verify_starfish_when_step_0_ran_it(self, tmp_path, monkeypatch, capsys):
         step = StarfishStep0(tmp_path, monkeypatch, found=loci_of)
@@ -532,7 +532,7 @@ class TestTheWebJobsCard:
         main(["consolidate", str(step.sample_dir), "--from-gene-prediction", "--skip-bigscape", "--skip-mibig-blast", "--log-dir", str(tmp_path / "logs")])
         path = step.sample_dir / "consolidated" / "fungi_bgc_consolidated.json"
         words = starfish_skipped_words(path)
-        assert words is not None and words.startswith("Skipped: starfish ran in Step 0") and "gene_prediction/starfish" in words
+        assert words is not None and words.startswith("Skipped: starfish ran in Gene Prediction") and "gene_prediction/starfish" in words
         # a report whose starfish ran in BGC Mining (or that cannot be read) gives no such card
         raw = json.loads(path.read_text(encoding="utf-8"))
         raw["metadata"].pop("starfish_from_step")

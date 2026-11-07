@@ -1,7 +1,7 @@
-"""Adapter for miniprot (Li 2023, 0.18-r281), Step 0's protein-to-genome alignment of the evidence (T558).
+"""Adapter for miniprot (Li 2023, 0.18-r281), Gene Prediction's protein-to-genome alignment of the evidence (T558).
 
 Shells out to ``funsuite miniprot``, which runs miniprot as its own process in the ``funsuite-miniprot`` helper environment (``workflow/envs/miniprot.yaml``, reached through
-``FUNSUITE_MINIPROT_ENV``) on the one sequence the Step 0 input guard accepts, against the light set (``funsuite setup --tools gene_evidence``, ``FUNSUITE_GENE_EVIDENCE_DIR``) and the
+``FUNSUITE_MINIPROT_ENV``) on the one sequence the Gene Prediction input guard accepts, against the light set (``funsuite setup --tools gene_evidence``, ``FUNSUITE_GENE_EVIDENCE_DIR``) and the
 OrthoDB v13.0 Pezizomycotina proteins that ``funsuite metaeuk`` selected for that sequence (``evidence/metaeuk_preselection.tsv`` in the same output directory; the proteins are
 extracted from the partition of ``funsuite setup --tools orthodb_pezizomycotina``, ``FUNSUITE_ORTHODB_DIR``). Nothing is downloaded at run time. The output directory receives miniprot's own
 GFF3 (``raw/miniprot/``), every alignment with its class (``evidence/miniprot_alignments.tsv``), the flagged frameshifts and in-frame stops with the lesion calls

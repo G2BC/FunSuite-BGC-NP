@@ -1,4 +1,4 @@
-"""Synthetic genes for the Step 0 gate, the writers and the identity round trip (T551).
+"""Synthetic genes for the Gene Prediction gate, the writers and the identity round trip (T551).
 
 Everything here is built from a seeded random sequence and the genetic code, **without the code under test**: a :class:`Genome` places genes
 (a CDS of known codons cut into exons with introns of known text, on either strand) and gives back the

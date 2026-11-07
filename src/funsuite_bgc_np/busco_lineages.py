@@ -34,7 +34,7 @@ The words of any row that rests on these datasets say "conserved single-copy mar
 HMMER 3.4 (``HMMER3/f [3.4 | Aug 2023]``). The search that reads them (T692) runs in process with **pyhmmer** (Larralde & Zeller,
 *Bioinformatics* 39(5):btad214, 2023, doi:10.1093/bioinformatics/btad214), the Cython bindings of HMMER's own C code (HMMER 3.4 since
 pyhmmer 0.10; ``environment.yml`` asks ``pyhmmer>=0.12``), not a reimplementation: it is already in the root environment, where
-the ``bgc_annotate`` rule runs and where ``catalytic_integrity`` (``hmmalign``), ``icsbgc`` and Step 0's Pfam scan run it the same way. A
+the ``bgc_annotate`` rule runs and where ``catalytic_integrity`` (``hmmalign``), ``icsbgc`` and Gene Prediction's Pfam scan run it the same way. A
 ``hmmsearch`` binary in a new helper environment would add an environment to build and verify on every host, a ``FUNSUITE_*_ENV`` variable, a
 subprocess and its output parsing, for the same numbers. Either way the per-marker score cutoffs are BUSCO's own files (``scores_cutoff``,
 ``lengths_cutoff``), not cutoffs embedded in the HMMs, so the caller applies them; :func:`read_scores_cutoff` and

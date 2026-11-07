@@ -7,14 +7,14 @@
 * ``<sample>.json``: that report plus ``final_report`` (schema version, layout, the step statuses and the other files with their sha256;
   ``resources/schema/final_report.schema.json``);
 * ``<sample>.gbk``: the whole input sequence(s) of BGC Mining's GenBank with each BGC's ``region`` (class, tier, tools, MIBiG hit and the curated
-  label, structure basis and SMILES, classes, headline properties) and, on every annotated CDS (a Step 0 gene no BGC lists too, T636), BGC Annotate's ``/fs_*`` qualifiers, CoreFinder's
+  label, structure basis and SMILES, classes, headline properties) and, on every annotated CDS (a Gene Prediction gene no BGC lists too, T636), BGC Annotate's ``/fs_*`` qualifiers, CoreFinder's
   ``/fs_corefinder_label``, ``/product`` with its source and the other genes' identity; a ``##FunSuite-Data##`` structured comment records the versions and the step statuses (antiSMASH feature
   keys, D-O3: an analysis GenBank, not an INSDC submission file);
 * ``<sample>.gff3``: the BGCs (the consolidation's ``biosynthetic_gene_cluster`` lines) and every gene of the sequence with its ``mRNA``, ``exon`` and ``CDS`` lines from the final GenBank's gene models
   (:mod:`~funsuite_bgc_np.final_gff3`), BGC Annotate's ``fs_*`` attributes and ``bgc=<ids>`` on a BGC gene: valid GFF3 1.26;
 * ``<sample>.bgc_summary.tsv``: one row per BGC across all five steps (the curated-match label and the structure of record included);
 * ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
-* ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Step 0 sequence, one row per gene no BGC lists (T636), each with CoreFinder's label, status and scope;
+* ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Gene Prediction sequence, one row per gene no BGC lists (T636), each with CoreFinder's label, status and scope;
 * ``<sample>.genome_summary.tsv``: one wide row (D-O4 = A), so a cohort's files concatenate;
 * ``README.txt`` (what each file and column is) and ``manifest.tsv`` (every file with size and sha256).
 
@@ -83,7 +83,7 @@ GENOME_COLUMNS = (
     "genes_in_bgcs",
     "known_cluster_counts", "structure_of_record_counts", "starfish_captains", "step_status", "funsuite_version", "layout_version",
 )
-#: The coverage columns ``starship_summary.tsv`` gains (T638); its ``genes_kept`` is Step 0's own count, already a column.
+#: The coverage columns ``starship_summary.tsv`` gains (T638); its ``genes_kept`` is Gene Prediction's own count, already a column.
 STARSHIP_COVERAGE_COLUMNS = tuple(c for c in GENE_COVERAGE_COLUMNS if c not in STARSHIP_BASE_COLUMNS)
 # The written column order of the two summaries, in one place: the original columns, the gene coverage (T638), the detected BGCs
 # with the no-BGC flag first (T644), and LAST the FunSuite code that made the output (T645; `funsuite_version` is the genome summary's own)
@@ -96,7 +96,7 @@ ROLES = {
     "json": "the merged report of every step that ran, with final_report",
     "bgc_summary": "one row per BGC across all five steps",
     "compounds": "one row per BGC and structure (curated or predicted)",
-    "genes": "one row per gene of a BGC and, for a Step 0 sequence, one row per gene no BGC lists",
+    "genes": "one row per gene of a BGC and, for a Gene Prediction sequence, one row per gene no BGC lists",
     "genome_summary": "one wide row for the sample",
     "gbk": "the whole sequence with the BGCs and every step's qualifiers",
     "gff3": "the BGCs and every gene with its mRNA, exon and CDS lines",
@@ -211,7 +211,7 @@ def write_final_genbank_and_gff3(
     domains = read_antismash_domains(ResultsLayout(sample_dir).tool_dir("bgc_mining", "antismash"))
     text += "".join(line + "\n" for record in written for line in gene_lines(record, membership, matches, domains, starship_genes))
     if block is not None:
-        for record in written[:1]:  # the Starship record is the one sequence Step 0 handed over
+        for record in written[:1]:  # the Starship record is the one sequence Gene Prediction handed over
             text += "".join(line + "\n" for line in starship_gff3_lines(block, record.id, len(record.seq), str(record.seq)))
     gff3.write_text(text, encoding="utf-8")
     return [gbk, gff3]
@@ -359,9 +359,9 @@ def compound_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -> l
 
 
 def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """One row per gene of a BGC (a gene two BGCs list has a row in each) and, for a Step 0 sequence, one row per gene no BGC lists (``genes_outside_bgcs``: empty ``bgc_id``,
+    """One row per gene of a BGC (a gene two BGCs list has a row in each) and, for a Gene Prediction sequence, one row per gene no BGC lists (``genes_outside_bgcs``: empty ``bgc_id``,
     ``in_bgc`` ``no``), then CoreFinder's label, status and scope of the gene (:func:`~funsuite_bgc_np.final_genes.corefinder_facts`). A report with no ``genes_outside_bgcs``
-    (a genome input, or a Step 0 report written before T614) gives the BGC genes alone."""
+    (a genome input, or a Gene Prediction report written before T614) gives the BGC genes alone."""
     sample = data.get("sample_id", "")
     facts = corefinder_facts(data)
     rows = []
@@ -411,7 +411,7 @@ def genome_row(data: dict[str, Any], curated: dict[str, dict[str, Any]], layout_
         "tier_no_detector": tiers.get("no_detector"), "classes": _join(data.get("class_summary")),
         "genes_in_bgcs": sum(len(b.get("genes") or []) for b in data.get("bgcs", [])), "known_cluster_counts": _join(known),
         "structure_of_record_counts": _join(basis),
-        # every starfish YR call, whichever step made it (T628): Step 0's own, else BGC Mining's (the starship block reads both), else the dataset's
+        # every starfish YR call, whichever step made it (T628): Gene Prediction's own, else BGC Mining's (the starship block reads both), else the dataset's
         "starfish_captains": len((block or {}).get("starfish_captains") or data.get("starfish_captains") or []),
         "step_status": _join(status), "funsuite_version": __version__, "layout_version": layout_version,
     }
@@ -443,7 +443,7 @@ def _readme(sample: str, present: set[str], notes: list[str] | None = None) -> s
     lines += notes or []
     lines.append(
         "bgc_summary: tools lists the BGC's detectors (the set of the BGC's metadata.tools and tool_count: antiSMASH, f-BGM, FunBGCeX, CASSIS, icsBGC ...); evidence_tools lists the annotators that "
-        "gave it evidence only (CoreFinder, including its answer for a whole Step 0 sequence, BiG-SCAPE, the MIBiG search): they never count as detecting the BGC."
+        "gave it evidence only (CoreFinder, including its answer for a whole Gene Prediction sequence, BiG-SCAPE, the MIBiG search): they never count as detecting the BGC."
     )
     lines += ["", "GFF3 domain lines (protein_match) are InterProScan's matches on the BGC proteins, placed through the CDS segments. Lists inside a cell are separated by ';'."]
     return "\n".join(lines) + "\n"
@@ -490,7 +490,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         versions[f"Status-{step.replace('_', '-')}"] = value.get("level") if isinstance(value, dict) else value
     for path in write_final_genbank_and_gff3(sample_dir, data, curated, out, sample, versions, block):
         written.append({"name": path.name, "role": path.suffix[1:], "bytes": path.stat().st_size, "sha256": _sha256(path)})
-    # T638: a Step 0 input's kept genes counted against what the two written files and genes.tsv hold (the files are read back), so the summaries below carry the result
+    # T638: a Gene Prediction input's kept genes counted against what the two written files and genes.tsv hold (the files are read back), so the summaries below carry the result
     coverage = gene_coverage(
         data, step0_kept_genes(sample_dir) if is_step0_input(data) else None, genes, out / f"{sample}.gbk", out / f"{sample}.gff3"
     )
@@ -531,7 +531,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         final_report["step_provenance"] = step_code
         final_report.update(provenance.commits_summary(step_code))
     final_report["no_bgc_detected"] = no_bgc_detected(data)  # T644: true exactly when no BGC Mining detector called a BGC (the whole-sequence BGC and evidence-only predictions do not count)
-    if coverage is not None:  # a Step 0 input only (T638); the key is absent for any other input and in a report written before it
+    if coverage is not None:  # a Gene Prediction input only (T638); the key is absent for any other input and in a report written before it
         final_report["gene_coverage"] = coverage
     report = dict(data)
     if block is not None:

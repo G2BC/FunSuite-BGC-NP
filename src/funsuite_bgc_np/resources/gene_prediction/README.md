@@ -1,4 +1,4 @@
-# Step 0 · Gene Prediction: the OrthoDB v13.0 Pezizomycotina organism list (T562)
+# Gene Prediction: the OrthoDB v13.0 Pezizomycotina organism list (T562)
 
 | File | Rows | sha256 | Content |
 | --- | --- | --- | --- |

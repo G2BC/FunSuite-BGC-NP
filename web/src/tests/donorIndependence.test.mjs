@@ -225,7 +225,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     }
   });
 
-  it('on a Step 0 input the line is the clusters\' genes, the genes outside every cluster follow, and the tooltip says whose they are (T731 item 2)', async () => {
+  it('on a Gene Prediction input the line is the clusters\' genes, the genes outside every cluster follow, and the tooltip says whose they are (T731 item 2)', async () => {
     const context = contextOf('normal', { donors: 'step_zero_clusters_and_outside' });
     for (const [html, testId] of [[await card(context), 'dashboard-annotate-donors'], [await page(context), 'bgc-annotate-donors']]) {
       assert.match(html, new RegExp(`data-testid="${testId}" data-state="assessed"`));

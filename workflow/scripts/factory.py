@@ -184,8 +184,8 @@ class ToolAdapterFactory:
         "deeppk": DeepPKAdapter,
         "fbgm": FbgmAdapter,
         "funbgcex": FunBgcExAdapter,
-        # geneML (T549, Step 0 · Gene Prediction): `funsuite geneml`, upstream's `geneml` command as its own process in the funsuite-geneml helper
-        # env on the one sequence the Step 0 guard accepts (no network: the model is a file of the wheel). Standalone: no rule runs it until
+        # geneML (T549, Gene Prediction): `funsuite geneml`, upstream's `geneml` command as its own process in the funsuite-geneml helper
+        # env on the one sequence the Gene Prediction guard accepts (no network: the model is a file of the wheel). Standalone: no rule runs it until
         # T552; `funsuite gene-prediction --strategy geneml` (the "geneml" gene-prediction strategy below) runs the same predictor.
         "geneml": GenemlAdapter,
         "icsbgc": IcsBgcAdapter,
@@ -262,28 +262,28 @@ class ToolAdapterFactory:
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it
         # was deleted in T44.
         "starfish": StarfishAdapter,
-        # Tiberius (T550, Step 0 · Gene Prediction): `funsuite tiberius`, `python -m tiberius.main` as its own process in the funsuite-tiberius helper env with the
-        # local weights (never --model_cfg), on the one sequence the Step 0 guard accepts, given gzip-compressed so Tiberius cannot clamp its chunk length. Standalone: no rule
+        # Tiberius (T550, Gene Prediction): `funsuite tiberius`, `python -m tiberius.main` as its own process in the funsuite-tiberius helper env with the
+        # local weights (never --model_cfg), on the one sequence the Gene Prediction guard accepts, given gzip-compressed so Tiberius cannot clamp its chunk length. Standalone: no rule
         # runs it until T552; `funsuite gene-prediction --strategy tiberius` (the "tiberius" gene-prediction strategy below) runs the same predictor.
         "tiberius": TiberiusAdapter,
-        # Vipsania (T555, Step 0 · Gene Prediction): `funsuite vipsania`, `python -m vipsania annotate` as its own process in the funsuite-vipsania helper env with the
-        # local model (--model_dir, so Vipsania never downloads), on the one sequence the Step 0 guard accepts. Standalone: the rule `gene_prediction` (T552) runs the strategy, not this adapter;
+        # Vipsania (T555, Gene Prediction): `funsuite vipsania`, `python -m vipsania annotate` as its own process in the funsuite-vipsania helper env with the
+        # local model (--model_dir, so Vipsania never downloads), on the one sequence the Gene Prediction guard accepts. Standalone: the rule `gene_prediction` (T552) runs the strategy, not this adapter;
         # `funsuite gene-prediction --strategy vipsania` (the "vipsania" gene-prediction strategy below) runs the same predictor.
         "vipsania": VipsaniaAdapter,
-        # Helixer + HelixerPost (T556, Step 0 · Gene Prediction): `funsuite helixer`, `Helixer.py` and `helixer_post_bin` as their own processes in the funsuite-helixer helper env with the
-        # local model (--model-filepath, never --lineage, which downloads), on the one sequence the Step 0 guard accepts. Standalone: the rule `gene_prediction` (T552) runs the strategy, not this adapter;
+        # Helixer + HelixerPost (T556, Gene Prediction): `funsuite helixer`, `Helixer.py` and `helixer_post_bin` as their own processes in the funsuite-helixer helper env with the
+        # local model (--model-filepath, never --lineage, which downloads), on the one sequence the Gene Prediction guard accepts. Standalone: the rule `gene_prediction` (T552) runs the strategy, not this adapter;
         # `funsuite gene-prediction --strategy helixer` (the "helixer" gene-prediction strategy below) runs the same predictor.
         "helixer": HelixerAdapter,
-        # ANNEVO (T557, Step 0 · Gene Prediction): `funsuite annevo`, ANNEVO's `annotation.py` as its own process in the funsuite-annevo helper env with the files fetched at setup from the
-        # pinned commit, on the one sequence the Step 0 guard accepts. Installed by default after a licence notice (non-commercial); `funsuite setup --skip annevo` opts out and this command
+        # ANNEVO (T557, Gene Prediction): `funsuite annevo`, ANNEVO's `annotation.py` as its own process in the funsuite-annevo helper env with the files fetched at setup from the
+        # pinned commit, on the one sequence the Gene Prediction guard accepts. Installed by default after a licence notice (non-commercial); `funsuite setup --skip annevo` opts out and this command
         # then refuses to run. Standalone: the rule `gene_prediction` (T552) runs the strategy, not this adapter; `funsuite gene-prediction --strategy annevo` (the "annevo" gene-prediction strategy below) runs the same predictor.
         "annevo": AnnevoAdapter,
-        # MetaEuk (T563, Step 0 · Gene Prediction): `funsuite metaeuk`, upstream's `metaeuk` as its own process in the funsuite-metaeuk helper env against the evidence database `funsuite setup
-        # --tools gene_evidence` built, on the one sequence the Step 0 guard accepts, at MetaEuk's own defaults. It is protein evidence (the OrthoDB proteins miniprot aligns, an EVM protein-alignment
+        # MetaEuk (T563, Gene Prediction): `funsuite metaeuk`, upstream's `metaeuk` as its own process in the funsuite-metaeuk helper env against the evidence database `funsuite setup
+        # --tools gene_evidence` built, on the one sequence the Gene Prediction guard accepts, at MetaEuk's own defaults. It is protein evidence (the OrthoDB proteins miniprot aligns, an EVM protein-alignment
         # track), never a predictor: no candidate and no gene. Standalone: no rule runs it until T552.
         "metaeuk": MetaeukAdapter,
-        # miniprot (T558, Step 0 · Gene Prediction): `funsuite miniprot`, upstream's `miniprot` as its own process in the funsuite-miniprot helper env, aligning the light set and the OrthoDB proteins
-        # MetaEuk selected to the one sequence the Step 0 guard accepts. It is protein evidence (intact alignments as an EVM track, the lesion calls the intact-model gate reads, candidate models),
+        # miniprot (T558, Gene Prediction): `funsuite miniprot`, upstream's `miniprot` as its own process in the funsuite-miniprot helper env, aligning the light set and the OrthoDB proteins
+        # MetaEuk selected to the one sequence the Gene Prediction guard accepts. It is protein evidence (intact alignments as an EVM track, the lesion calls the intact-model gate reads, candidate models),
         # never a gene by itself. Standalone: no rule runs it until a strategy does (T559).
         "miniprot": MiniprotAdapter,
     }
@@ -343,7 +343,7 @@ class StrategyFactory:
         "ensemble": EnsembleAnnotationStrategy,
     }
 
-    # Step 0, Gene Prediction (T549, board decision 65): `funsuite gene-prediction --strategy <name>`. The default `combined` (T559) runs the five predictors, the
+    # Gene Prediction (T549, board decision 65): `funsuite gene-prediction --strategy <name>`. The default `combined` (T559) runs the five predictors, the
     # protein evidence, TSEBRA and the rescue; `combined_evm` has EVidenceModeler in TSEBRA's place; the single-predictor strategies exist for tests and comparison (geneml,
     # tiberius, vipsania, helixer, annevo). `gene_prediction.strategy` in the config selects one (T552).
     _gene_prediction_strategies: dict[str, Type[GenePredictionStrategy]] = {

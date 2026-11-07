@@ -1,4 +1,4 @@
-"""Which assembly is the host, and which of its annotations Step 0 uses (T564, ``docs/gene_prediction.md`` §2 and §5a; T561 N1, N2).
+"""Which assembly is the host, and which of its annotations Gene Prediction uses (T564, ``docs/gene_prediction.md`` §2 and §5a; T561 N1, N2).
 
 **Where a host is named, in the order tried** (:func:`lookup_sources`; each source that names an INSDC assembly is tried, and what each gave is
 recorded in the report's ``host_models.lookup``):
@@ -195,7 +195,7 @@ def lookup_sources(hints: HostHints, *, option: str | None = None, sample_sheet:
 
 @dataclass(frozen=True)
 class AnnotatedAssembly:
-    """The assembly whose annotation Step 0 uses: its Datasets report, ``source`` (``refseq`` for a GCF assembly, ``genbank`` for a GCA one) and the
+    """The assembly whose annotation Gene Prediction uses: its Datasets report, ``source`` (``refseq`` for a GCF assembly, ``genbank`` for a GCA one) and the
     assembly the person named when that was replaced by a paired RefSeq assembly (``requested``)."""
 
     report: Mapping[str, Any]

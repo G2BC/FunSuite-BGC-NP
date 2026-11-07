@@ -800,7 +800,7 @@ class TestTheHostGate:
         assert list(dict(tools_left_out_for_host([ANNOTATOR, "effector_predict"], "animal"))) == ["effectorp"]
         assert tools_left_out_for_host([ANNOTATOR, "effector_predict"], "both") == [] and tools_left_out_for_host(None, None) == []
         assert "plant" in dict(tools_left_out_for_host([ANNOTATOR], "plant"))["funvfpred"]
-        assert tools_left_out_for_input([ANNOTATOR], "gene_prediction") == [], "a Step 0 input leaves out no FunVFPred file: the host context does"
+        assert tools_left_out_for_input([ANNOTATOR], "gene_prediction") == [], "a Gene Prediction input leaves out no FunVFPred file: the host context does"
 
     def test_the_cli_verifies_funvfpred_only_for_an_animal_host_and_says_what_it_left_out(self, tmp_path, monkeypatch, capsys):
         from types import SimpleNamespace
