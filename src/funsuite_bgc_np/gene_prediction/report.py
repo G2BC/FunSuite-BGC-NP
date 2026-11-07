@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 from collections import Counter
 
+from .. import provenance
 from ..consolidation.models import (
     GENE_PREDICTION_GENE_FLAGS,
     GENE_PREDICTION_NO_GENE_FLAG,
@@ -167,4 +168,5 @@ def finalize_report(report: GenePredictionReport) -> GenePredictionReport:
     closed = report.model_dump(mode="json")
     closed["flags"] = flags
     closed["step_status"] = status.model_dump(mode="json")
+    provenance.stamp_step(closed["metadata"])  # T651: the code that wrote this report
     return GenePredictionReport.model_validate(closed)

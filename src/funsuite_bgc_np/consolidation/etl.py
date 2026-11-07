@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .. import provenance
 from ..base import NON_MINING_RESULT_DIRS, declared_directories, extract_sample_name
 from ..bigscape import (
     BIGSCAPE_HASH_SEED,
@@ -1260,6 +1261,7 @@ class ConsolidationEngine:
         # The step's status level (T452): complete, degraded or failed, from the tool runs and the records of the MIBiG search,
         # BiG-SCAPE and CoreFinder above.
         report.step_status = mining_status(report, asked_tools)
+        provenance.stamp_step(report.metadata)  # T651: the code that wrote this report
         # What this command was asked for, in the shape of a web job's record (T448); a web job replaces it with its own, written right after BGC Mining.
         report.metadata["parameters"] = self._command_parameters(
             report,

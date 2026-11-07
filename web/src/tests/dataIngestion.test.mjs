@@ -2461,12 +2461,45 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null; step_status\?: StepStatusRecord \| null; gene_prediction\?: GenePredictionSummary \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null; step_status\?: StepStatusRecord \| null; step_provenance\?: StepProvenanceRecord \| null; gene_prediction\?: GenePredictionSummary \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {
       assert.doesNotMatch(types, new RegExp(`\\b${dead}\\b`), `bgc.ts must not declare ${dead}`);
     }
+  });
+
+  // T651: the code that wrote each step's report. The three keys are the provenance module's, the model is `StepProvenance` (models.py, bgc.ts, §16.P.1), the dataset
+  // lists them by step id in `metadata.step_provenance`, and every writer stamps its own report (an older report has none and loads unchanged).
+  it('should type and document the FunSuite code of each step and stamp it in every step report (T651)', () => {
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const src = (...parts) => fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', ...parts), 'utf-8');
+    const fields = pydanticFields(models, 'StepProvenance');
+    assert.deepStrictEqual(fields, ['funsuite_commit', 'funsuite_dirty', 'funsuite_dirty_files']);
+    assert.deepStrictEqual([...tsInterfaceFields(types, 'StepProvenance')].sort(), [...fields].sort(), 'bgc.ts StepProvenance must declare exactly the models.py fields');
+    const section = dictionarySection(dictionary, 'StepProvenance');
+    for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary StepProvenance must document ${field}`);
+    assert.match(src('provenance.py'), /STEP_PROVENANCE_KEYS = \("funsuite_commit", "funsuite_dirty", "funsuite_dirty_files"\)/);
+    assert.match(src('provenance.py'), /STEP_PROVENANCE_KEY = "step_provenance"/);
+    assert.match(types, /export type StepProvenanceRecord = Partial<Record<'gene_prediction' \| 'bgc_mining' \| 'bgc_annotate' \| 'chemical_structure' \| 'curated_join' \| 'chemical_classification' \| 'bioactivity_properties', StepProvenance>>;/);
+    // each of the seven writers stamps in the one place it builds its report
+    for (const [file, call] of [
+      [['consolidation', 'etl.py'], 'provenance.stamp_step(report.metadata)'],
+      [['bgc_annotate', 'runner.py'], '**provenance.step_record()'],
+      [['chemical_structure.py'], 'provenance.stamp_step(chemical_structure_report.metadata)'],
+      [['chemical_classification.py'], 'provenance.stamp_step(report.metadata)'],
+      [['bioactivity_properties.py'], 'provenance.stamp_step(report.metadata)'],
+      [['gene_prediction', 'report.py'], 'provenance.stamp_step(closed["metadata"])'],
+      [['curated_join.py'], 'metadata=provenance.step_record()'],
+    ]) {
+      assert.ok(src(...file).includes(call), `${file.join('/')} must stamp its report with ${call}`);
+    }
+    // the join's report gains the optional metadata, and every section that documents a step report's metadata names the keys
+    assert.ok(pydanticFields(models, 'StructureOfRecordReport').includes('metadata'));
+    assert.ok(dictionarySection(dictionary, 'StructureOfRecordReport').includes('| `metadata` |'));
+    assert.ok((dictionary.match(/record the FunSuite code that wrote this report/g) ?? []).length >= 6, 'six step reports document the three keys');
   });
 
   // T126: `metadata.parameters` is free-form on the Python side (a `dict`, written by the web runner and, a shorter record, by the consolidation of a CLI or Snakemake run, T448); the

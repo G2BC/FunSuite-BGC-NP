@@ -33,6 +33,7 @@ from adapters import base as adapters_base  # noqa: E402
 STARFISH_FIXTURES = Path(__file__).parent / "fixtures" / "starfish"
 SAMPLE = "GCF_000002655.1"
 GLIOTOXIN = ("NC_007199.1", 2309538, 2410042)
+NO_CODE = {"funsuite_commit": None, "funsuite_dirty": None, "funsuite_dirty_files": None}  # a step that did not record the code that wrote its report (T651)
 JOB = dict(
     mining_tools=["fbgm", "starfish"], cpus=2, skip_corefinder=True, skip_bigscape=False, skip_mibig_blast=False,
     starfish_sketch_merge_bp=100, icsbgc_skip_cassis=False, deeppk=False, chamois=False,
@@ -202,13 +203,17 @@ class TestTheManifestRunBlock:
         assert block["method"] == "funsuite-heuristic:run-record"
         assert block["parameters"]["source"] == "funsuite-cli" and block["tool_methods"] == {"f-BGM": ["upstream:f-bgm@1d5430b"]}
         assert block["annotators"] == [{"annotator": "dbcan", "tool": "run_dbcan", "tool_version": "5.2.9", "status": "done"}]
-        assert block["steps"] == {"bgc_mining": {"level": "complete"}, "bgc_annotate": {"level": "degraded"}}
+        # no step recorded the code that wrote its report (T651): the keys are null, and so are the three summaries of the commits
+        assert block["steps"] == {"bgc_mining": {"level": "complete", **NO_CODE}, "bgc_annotate": {"level": "degraded", **NO_CODE}}
+        assert (block["commits"], block["mixed_commits"], block["dirty_steps"]) == (None, None, None)
 
     def test_what_a_report_does_not_record_is_null_never_inferred(self) -> None:
-        assert run_record.run_block(None) == {"method": "funsuite-heuristic:run-record", "parameters": None, "tool_methods": None, "annotators": None, "steps": None}
+        assert run_record.run_block(None) == {
+            "method": "funsuite-heuristic:run-record", "parameters": None, "tool_methods": None, "annotators": None, "steps": None, "commits": None, "mixed_commits": None, "dirty_steps": None,
+        }
         assert run_record.run_block({"metadata": {}, "bgcs": []})["tool_methods"] == {}  # recorded: no BGC carried a label
         bgc_mining_only = run_record.run_block({"bgcs": [], "step_status": {"level": "complete"}, "metadata": {}})
-        assert bgc_mining_only["steps"] == {"bgc_mining": {"level": "complete"}} and bgc_mining_only["annotators"] is None
+        assert bgc_mining_only["steps"] == {"bgc_mining": {"level": "complete", **NO_CODE}} and bgc_mining_only["annotators"] is None
 
     def layout2(self, tmp_path: Path) -> Path:
         root = tmp_path / SAMPLE
@@ -221,7 +226,7 @@ class TestTheManifestRunBlock:
         root = self.layout2(tmp_path)
         assert refresh_manifest(root) == root / MANIFEST_NAME
         manifest = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
-        assert manifest["run"]["parameters"] == {"source": "funsuite-cli"} and manifest["run"]["steps"] == {"bgc_mining": {"level": "complete"}}
+        assert manifest["run"]["parameters"] == {"source": "funsuite-cli"} and manifest["run"]["steps"] == {"bgc_mining": {"level": "complete", **NO_CODE}}
         assert manifest["run"]["annotators"] is None and [entry["path"] for entry in manifest["files"]] == [f"{FOLDERS['bgc_mining']}/bgc_mining.json"]
         assert verify_manifest(root) == {"missing": [], "changed": [], "added": []}
 

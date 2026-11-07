@@ -4201,6 +4201,7 @@ class StructureOfRecordReport(BaseModel):
     reassembly: dict[str, Any] = Field(default_factory=dict)  # T617: what the join did about the curated re-assemblies (status, interpreter, counts); {} = a join made before it
     rule_version: str
     method: MethodLabel
+    metadata: dict[str, Any] = Field(default_factory=dict)  # T651: the code that wrote it (funsuite_commit, funsuite_dirty, funsuite_dirty_files); {} = a join made before it
 
 
 class TierAStructurePrediction(BaseModel):
@@ -4974,6 +4975,21 @@ class StepStatus(BaseModel):
         if not self.summary.strip():
             raise ValueError("a step status says it in one sentence (summary)")
         return self
+
+
+class StepProvenance(BaseModel):
+    """The FunSuite code that wrote one step's report (T651): the three keys the step stamps in its report's ``metadata`` (``provenance.stamp_step``).
+
+    The merge copies them into ``metadata.step_provenance`` of the dataset, by step id, so a tree whose steps ran at different commits says which code wrote which
+    step. ``funsuite_commit`` is the 40 (or 64) hex digits or ``not_available``; ``funsuite_dirty`` and ``funsuite_dirty_files`` are ``None`` where git cannot say.
+    A report written before T651 has none: the step has no entry ("not recorded", never inferred).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    funsuite_commit: str
+    funsuite_dirty: bool | None = None
+    funsuite_dirty_files: int | None = Field(default=None, ge=0)
 
 
 class BigscapeMetadata(BaseModel):

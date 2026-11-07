@@ -82,6 +82,7 @@ from ..consolidation.models import (
     BgcAnnotateStates,
     ChemicalStructureReport,
     GenePredictionReport,
+    StepProvenance,
     StepStatus,
 )
 from ..deeppk import DeepPKConfig
@@ -838,6 +839,8 @@ def merge_step_reports(
     warnings: list[str] = []
     # The status level each step recorded in its own report (T452), by step id; a step whose report holds none has no entry ("not recorded").
     statuses: dict[str, dict[str, Any]] = {}
+    # The code that wrote each step's report (T651), by step id; a report written before it has no entry ("not recorded").
+    provenances: dict[str, dict[str, Any]] = {}
 
     if gene_prediction_json_path and Path(gene_prediction_json_path).is_file():
         label = step_title(GENE_PREDICTION)
@@ -855,10 +858,12 @@ def merge_step_reports(
             ).model_dump(mode="json")
             if gene_prediction_report.step_status is not None:
                 statuses[GENE_PREDICTION] = gene_prediction_report.step_status.model_dump(mode="json")
+            _record_step_provenance(provenances, GENE_PREDICTION, gene_prediction_report.metadata, label, warnings)
 
     mining_status = _validated_step_status(data.get("step_status"), step_title(BGC_MINING), warnings)
     if mining_status is not None:
         statuses[BGC_MINING] = mining_status
+    _record_step_provenance(provenances, BGC_MINING, data.get("metadata"), step_title(BGC_MINING), warnings)
 
     if bgc_annotate_json_path and Path(bgc_annotate_json_path).is_file():
         label = step_title(BGC_ANNOTATE)
@@ -888,6 +893,7 @@ def merge_step_reports(
                 metadata[RECONCILIATION_RECORD_KEY] = records
             if annotate_report.step_status is not None:
                 statuses[BGC_ANNOTATE] = annotate_report.step_status.model_dump(mode="json")
+            _record_step_provenance(provenances, BGC_ANNOTATE, annotate_report.metadata, label, warnings)
 
     # (label, report path, list key in the report, field of the BGC it fills)
     reports = (
@@ -904,9 +910,11 @@ def merge_step_reports(
             failures.append(f"{label} report {report} exists but cannot be merged into the dataset: {err}")
             continue
         # The status level this step recorded (T452), read from the same file.
-        recorded = _validated_step_status(_read_report_status(Path(report)), label, warnings)
+        header_status, header_metadata = _read_report_header(Path(report))
+        recorded = _validated_step_status(header_status, label, warnings)
         if recorded is not None:
             statuses[_STEP_OF_BGC_FIELD[bgc_field]] = recorded
+        _record_step_provenance(provenances, _STEP_OF_BGC_FIELD[bgc_field], header_metadata, label, warnings)
         # The sample's results tree, as the report sees it: the parent of its directory (T138). A drawing the Step 2
         # report names is read only inside it (T245, T248).
         tree = Path(report).parent.parent
@@ -933,6 +941,7 @@ def merge_step_reports(
                 failures.append(f"The join of {step_title(CHEMICAL_STRUCTURE)} and {step_title(BGC_ANNOTATE)} exists but cannot be merged into the dataset: {err}")
             else:
                 if joined is not None:
+                    _record_step_provenance(provenances, CURATED_JOIN_PROVENANCE_KEY, joined.metadata, "The join of Chemical Structure and BGC Annotate", warnings)
                     for bid, payload in join_payloads(joined).items():
                         record = bgc_map.get(bid, {}).get("structure_prediction")
                         if isinstance(record, dict):
@@ -944,6 +953,11 @@ def merge_step_reports(
         if not isinstance(metadata, dict):
             metadata = data["metadata"] = {}
         metadata[STEP_STATUS_KEY] = statuses
+    if provenances:
+        metadata = data.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = data["metadata"] = {}
+        metadata[provenance.STEP_PROVENANCE_KEY] = provenances
     return Enrichment(data=data, failures=failures, warnings=warnings)
 
 
@@ -970,14 +984,33 @@ def _bgc_mining_read_step_0(metadata: Mapping[str, Any], report: Path) -> bool:
         return False
 
 
-def _read_report_status(report: Path) -> Any:
-    """The ``step_status`` of a step report on disk (``None`` for one written before T452, or one that cannot be read: the merge
-    of its records has already reported that)."""
+def _read_report_header(report: Path) -> tuple[Any, Any]:
+    """``(step_status, metadata)`` of a step report on disk (``None`` for a part a report written before T452 / T651 lacks, and for both when the file cannot be
+    read: the merge of its records has already reported that)."""
     try:
         payload = json.loads(report.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
-    return payload.get("step_status") if isinstance(payload, dict) else None
+        return None, None
+    if not isinstance(payload, dict):
+        return None, None
+    return payload.get("step_status"), payload.get("metadata")
+
+
+#: The key of :data:`~funsuite_bgc_np.provenance.STEP_PROVENANCE_KEY` for the join of Chemical Structure and BGC Annotate (T602), which is no step but writes a report of its own.
+CURATED_JOIN_PROVENANCE_KEY = "curated_join"
+
+
+def _record_step_provenance(provenances: dict[str, dict[str, Any]], step: str, metadata: Any, label: str, warnings: list[str]) -> None:
+    """Put the code that wrote ``step``'s report (T651: ``funsuite_commit``, ``funsuite_dirty``, ``funsuite_dirty_files`` of its ``metadata``) in ``provenances``,
+    checked against :class:`StepProvenance`. A report written before it records none and gets no entry ("not recorded", never inferred); one that breaks
+    the contract is a warning and is not merged."""
+    raw = provenance.step_provenance_of(metadata)
+    if raw is None:
+        return
+    try:
+        provenances[step] = StepProvenance.model_validate(raw).model_dump(mode="json")
+    except ValueError as err:
+        warnings.append(f"{label}: the FunSuite code it records does not follow the contract and is not merged: {err}")
 
 
 def _validated_step_status(raw: Any, label: str, warnings: list[str]) -> dict[str, Any] | None:

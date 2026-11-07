@@ -81,7 +81,7 @@ from ..consolidation.genome_io import (
     feature_is_pseudo,
 )
 from .. import __version__ as FUNSUITE_VERSION
-from .. import ec_nomenclature, go_ontology
+from .. import ec_nomenclature, go_ontology, provenance
 from ..consolidation.models import (
     AnnotationEvidence,
     AnnotationToolRun,
@@ -1479,6 +1479,7 @@ def run_bgc_annotate(
             "cache": caches,
             "annotator_summaries": summaries,
             "reconciliation": result.summary if result else {"status": "failed", "reason": reconciled.warning},
+            **provenance.step_record(),  # T651: the code that wrote this report
         },
     )
     report = _export(report, scope, output_dir / EXPORTS_DIR_NAME, say)

@@ -23,6 +23,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from . import provenance
+from .pipeline_steps import STEP_IDS
 from .results_layout import ResultsLayout
 from .step_reports import BGC_MINING_REPORT, MERGED_DATASET_REPORT
 
@@ -141,7 +143,10 @@ def run_block(data: Mapping[str, Any] | None) -> dict[str, Any]:
     * ``parameters``: ``metadata.parameters`` as the report holds it (a web job's, a CLI's or Snakemake's; ``null``: the report records none);
     * ``tool_methods``: the ``method`` label of each BGC Mining tool the report records (carries each tool's version when upstream states one);
     * ``annotators``: BGC Annotate's tool runs with their recorded version and state (``null``: no BGC Annotate report was merged);
-    * ``steps``: the status level of each step that recorded one, by step id (``null``: none did).
+    * ``steps``: for each step that recorded a status level or the code that wrote its report, by step id: ``level`` and, since T651, ``funsuite_commit``,
+      ``funsuite_dirty`` and ``funsuite_dirty_files`` (a key a step did not record is ``null``; ``null`` for the block: none did);
+    * ``commits``, ``mixed_commits`` and ``dirty_steps`` (T651, :func:`~funsuite_bgc_np.provenance.commits_summary`): the distinct commits the steps record, whether
+      more than one wrote this tree (a resumed run, one step run again alone), and the steps written with uncommitted changes; all ``null`` when no step recorded its code.
 
     Everything is copied from ``data``; a key the dataset lacks is ``null``, never a value made up.
     """
@@ -152,9 +157,20 @@ def run_block(data: Mapping[str, Any] | None) -> dict[str, Any]:
     statuses = _as_dict(metadata.get("step_status"))
     if statuses is None and isinstance(data.get("step_status"), Mapping):  # BGC Mining's own report holds its level at the top
         statuses = {"bgc_mining": data["step_status"]}
-    steps = (
-        {step: {"level": value.get("level") if isinstance(value, Mapping) else value} for step, value in statuses.items()} if statuses is not None else None
-    )
+    code = _as_dict(metadata.get(provenance.STEP_PROVENANCE_KEY))
+    if code is None and provenance.step_provenance_of(metadata) is not None:  # BGC Mining's own report holds the code that wrote it in its metadata
+        code = {"bgc_mining": provenance.step_provenance_of(metadata)}
+    names = sorted({*(statuses or {}), *(code or {})}, key=lambda step: STEP_IDS.index(step) if step in STEP_IDS else len(STEP_IDS))
+    steps = None
+    if statuses is not None or code is not None:
+        steps = {}
+        for step in names:
+            value = (statuses or {}).get(step)
+            steps[step] = {
+                "level": (value.get("level") if isinstance(value, Mapping) else value) if step in (statuses or {}) else None,
+                **{key: (code or {}).get(step, {}).get(key) for key in provenance.STEP_PROVENANCE_KEYS},
+            }
+    summary = provenance.commits_summary(code) if code is not None else {"commits": None, "mixed_commits": None, "dirty_steps": None}
     return {
         "method": RUN_RECORD_METHOD,
         "parameters": _as_dict(metadata.get("parameters")),
@@ -169,6 +185,7 @@ def run_block(data: Mapping[str, Any] | None) -> dict[str, Any]:
             else None
         ),
         "steps": steps,
+        **summary,
     }
 
 

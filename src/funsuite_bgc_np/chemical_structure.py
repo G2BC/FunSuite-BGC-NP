@@ -169,6 +169,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 
 from Bio import SeqIO
 
+from . import provenance
 from .assembly_alternatives import (
     ALTERNATIVE_WITHHELD_CONSUMERS,
     ALTERNATIVE_WITHHELD_REASON,
@@ -6071,6 +6072,7 @@ class ChemicalStructurePredictor:
         )
         # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
         chemical_structure_report.step_status = structure_status(chemical_structure_report)
+        provenance.stamp_step(chemical_structure_report.metadata)  # T651: the code that wrote this report
         (logger.info if chemical_structure_report.step_status.level == "complete" else logger.warning)(
             "Chemical Structure %s: %s", chemical_structure_report.step_status.level, chemical_structure_report.step_status.summary
         )

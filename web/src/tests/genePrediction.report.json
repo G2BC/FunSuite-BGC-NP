@@ -1199,7 +1199,10 @@
     "starship_components": null,
     "flags": [],
     "metadata": {
-      "cpus": 4
+      "cpus": 4,
+      "funsuite_commit": "not_available",
+      "funsuite_dirty": null,
+      "funsuite_dirty_files": null
     },
     "step_status": {
       "level": "complete",
@@ -1474,7 +1477,11 @@
     "family_domain": null,
     "starship_components": null,
     "flags": [],
-    "metadata": {},
+    "metadata": {
+      "funsuite_commit": "not_available",
+      "funsuite_dirty": null,
+      "funsuite_dirty_files": null
+    },
     "step_status": {
       "level": "degraded",
       "method": "funsuite-heuristic:step-status",
@@ -1588,7 +1595,11 @@
     "flags": [
       "no_gene_predicted"
     ],
-    "metadata": {},
+    "metadata": {
+      "funsuite_commit": "not_available",
+      "funsuite_dirty": null,
+      "funsuite_dirty_files": null
+    },
     "step_status": {
       "level": "complete",
       "method": "funsuite-heuristic:step-status",
@@ -1686,7 +1697,11 @@
     "family_domain": null,
     "starship_components": null,
     "flags": [],
-    "metadata": {},
+    "metadata": {
+      "funsuite_commit": "not_available",
+      "funsuite_dirty": null,
+      "funsuite_dirty_files": null
+    },
     "step_status": {
       "level": "failed",
       "method": "funsuite-heuristic:step-status",

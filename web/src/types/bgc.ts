@@ -3191,7 +3191,7 @@ export interface ToolRun {
  * of bp a `mobilome.nearest_captain` was kept under, whichever path ran the consolidation (CLI,
  * Snakemake, web); absent in a report written before T192.
  */
-export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null; gene_prediction?: GenePredictionSummary | null };
+export type ReportMetadata = JsonObject & { bigscape?: BigscapeMetadata | null; mibig_blast?: MibigBlastMetadata | null; corefinder?: CorefinderMetadata | null; parameters?: JobParameters | null; tool_runs?: Record<string, ToolRun> | null; captain_max_distance_bp?: number | null; step_status?: StepStatusRecord | null; step_provenance?: StepProvenanceRecord | null; gene_prediction?: GenePredictionSummary | null };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Step status levels (T452, audit C19, Claude Science Q9.4): ONE word for each step, written by the step in its own report
@@ -3269,6 +3269,20 @@ export interface StepStatus {
 
 // `metadata.step_status` of the dataset: the status each step recorded, by snake_case step id; a step without an entry recorded none.
 export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;
+
+/**
+ * The FunSuite code that wrote one step's report (T651; `StepProvenance` of `models.py`, data dictionary §16.P.1): the three keys a step stamps in the `metadata` of its own
+ * report, copied by the server's merge into `ReportMetadata.step_provenance` by step id. `funsuite_commit` is the 40 (or 64) hex digits of the checkout's HEAD or `not_available`;
+ * `funsuite_dirty` / `funsuite_dirty_files` are `null` where git could not say. A step whose report predates T651 has no entry (not recorded, never inferred). No view reads it yet;
+ * `final_report` of the final output and the manifest's `run` block name a tree whose steps ran at different commits.
+ */
+export interface StepProvenance {
+  funsuite_commit: string;
+  funsuite_dirty: boolean | null;
+  funsuite_dirty_files: number | null;
+}
+
+export type StepProvenanceRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'curated_join' | 'chemical_classification' | 'bioactivity_properties', StepProvenance>>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Gene Prediction (T547, board decision 65, `docs/gene_prediction.md` §7, data dictionary §14): the report of the opt-in step that
