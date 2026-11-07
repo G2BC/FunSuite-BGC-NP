@@ -6,8 +6,8 @@
 # route) it calls on every SMILES. Nothing here serves HTTP and nothing is downloaded at run time.
 # Not a rule environment and, like maspr.yaml, a spec WITHOUT the funsuite package: the pins below are
 # the stack the models were made for, which the package's own requirements (numpy>=1.26, pandas>=2,
-# python>=3.10) cannot share. `funsuite classify` and `funsuite npclassifier` run in a funsuite
-# environment (root, or the Step 3 rule's) and start the driver with this environment's interpreter.
+# python>=3.10) cannot share. `funsuite chemical-classification` and `funsuite npclassifier` run in a funsuite
+# environment (root, or the Chemical Classification rule's) and start the driver with this environment's interpreter.
 # `funsuite setup --tools npclassifier` creates it, stores FUNSUITE_NPCLASSIFIER_ENV (its prefix) in the
 # funsuite environments (conda env config vars) and installs the clone and the three Keras models
 # (third_party/npclassifier, FUNSUITE_NPCLASSIFIER_DIR). By hand:

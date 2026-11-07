@@ -3273,10 +3273,9 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
    builds the databases again with the DIAMOND now installed (`diamond_build_problem` of `mibig_blast.py`; `check_refhits_health` reports
    `diamond_version` and `diamond_version_at_build`). The runner's cache key already held the runtime version; until T487 two installs could
    still search the same references with different releases. The same check guards the other DIAMOND databases of the same env, which record the
-   same field: MEROPS (§20), TCDB (§21) and the known regulators (§15.4). The env file still says `diamond>=2.1.21` (`workflow/envs/mibig_blast.yaml`;
-   the host here has 2.2.8): the exact pin `diamond==2.2.8` is **owed to T450** with the other env-file changes, because a comment-only edit of that file
-   renames Snakemake's env on every host; once it is made, a host whose env was built with another DIAMOND fails this check until `funsuite setup`
-   rebuilds its four databases (about 112 MB downloaded for `refhits`).
+   same field: MEROPS (§20), TCDB (§21) and the known regulators (§15.4). The env file pins `diamond==2.2.8` exactly since T450
+   (`workflow/envs/mibig_blast.yaml`; it said `diamond>=2.1.21` before, with 2.2.8 installed here): `funsuite setup` rebuilds an environment created from the older
+   spec, and a host whose env was built with another DIAMOND fails this check until `funsuite setup` rebuilds its four databases (about 112 MB downloaded for `refhits`).
 3. **Benchmark mode** (§5 rule 5, §10). Setup also builds `<db>_benchmark.faa` / `.dmnd` for each source without the
    leakage proteins (`src/funsuite_bgc_np/resources/refhits/leakage.tsv`, package data, a copy of
    `tests/fixtures/annotation/gold/leakage.tsv` that a test keeps equal; the benchmark databases are rebuilt when it

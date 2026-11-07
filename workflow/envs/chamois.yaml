@@ -1,7 +1,7 @@
 # The dedicated CHAMOIS environment (conda env `funsuite-chamois`, T51): a helper environment
 # without the funsuite package. CHAMOIS (Larralde & Zeller, bioRxiv 2025,
 # doi:10.1101/2025.03.13.642868; https://github.com/zellerlab/CHAMOIS, GPL-3.0-or-later) predicts
-# ChemOnt classes from the genes of a BGC. `funsuite classify` and `funsuite chamois` run its
+# ChemOnt classes from the genes of a BGC. `funsuite chemical-classification --chamois` and `funsuite chamois` run its
 # `chamois predict` command from this env's bin/, and read the AnnData HDF5 it writes with this
 # env's interpreter (anndata), from any funsuite environment, through FUNSUITE_CHAMOIS_ENV,
 # which `funsuite setup` stores after creating it. FunSuite never imports chamois.

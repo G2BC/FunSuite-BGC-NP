@@ -38,6 +38,15 @@ private HDF5 root: ``helixer_linux.post-deploy.sh``), and :func:`perl_xs_build_e
 Snakemake's own copy of those two rule environments cannot be given the same variables (it starts the script itself), so on Linux the rules take a twin spec with a twin script that sets
 them (T662, :func:`rule_env_file`, ``cassis_linux.yaml`` and ``icsbgc_linux.yaml``); the macOS specs and every Mac's Snakemake environment hash are untouched.
 
+Locked environments (T450): beside a spec, ``<spec stem>.<platform>.pin.txt`` is the explicit package list (``conda list --explicit --md5``) of an
+environment that passed ``funsuite setup --check-only``. Snakemake reads that file itself (``snakemake/deployment/conda.py``: the platform is conda's, so
+``osx-64`` for the Rosetta environments, whose rule copies are built under ``CONDA_SUBDIR=osx-64``; the pin's bytes enter ``Env._get_hash``, and a failed
+install from it falls back to the yaml with a warning), and so does :func:`ensure_tool_env`: a named environment is created with ``conda create --file`` from
+the pin of its platform when one exists, the post-deploy script unchanged, and the pin is part of :func:`spec_fingerprint`. An explicit list carries conda
+packages only, so **a spec with a ``pip:`` section is never pinned** (Snakemake would build its environment from the pin and install none of the PyPI packages
+nor the editable ``-e ../..``): ``tests/test_env_pins.py`` fails a pin beside one. ``scripts/linux_host/export_env_pins.sh`` writes the pins from the named
+environments of a host, reading them only.
+
 Python packages still come only from those specs: nothing here pip-installs a package itself.
 """
 
@@ -131,6 +140,9 @@ RAICHU_ENV_VAR = "FUNSUITE_RAICHU_ENV"
 
 #: conda platform of the ``rosetta`` environments on Apple silicon (x86-64, run by Rosetta 2).
 ROSETTA_PLATFORM = "osx-64"
+
+#: ``<spec stem>.<platform>.pin.txt`` is the explicit package list Snakemake and ``funsuite setup`` create an environment from (T450).
+PIN_SUFFIX = "pin.txt"
 
 
 @dataclass(frozen=True)
@@ -719,6 +731,50 @@ def build_platform(spec: CondaEnvSpec) -> str | None:
     return ROSETTA_PLATFORM if spec.rosetta and apple_silicon() else None
 
 
+def native_subdir(system: str = sys.platform, machine: str | None = None) -> str:
+    """The conda platform (subdir) of this host, as ``conda info`` reports it: ``CONDA_SUBDIR`` when set, else ``osx-arm64`` / ``osx-64`` (an
+    Apple silicon Mac whose interpreter runs under Rosetta 2 included), ``linux-64`` or ``linux-aarch64``. It names the pin of a spec (T450)."""
+    if override := os.environ.get("CONDA_SUBDIR"):
+        return override
+    machine = (machine or platform.machine()).lower()
+    if system == "darwin":
+        return "osx-arm64" if apple_silicon() else "osx-64"
+    if system.startswith("linux"):
+        return "linux-aarch64" if machine in ("aarch64", "arm64") else "linux-64"
+    return f"{system}-{machine}"
+
+
+def target_subdir(spec: CondaEnvSpec) -> str:
+    """The conda platform ``spec``'s environment is built for here: ``osx-64`` for a Rosetta environment on Apple silicon, else the host's."""
+    return build_platform(spec) or native_subdir()
+
+
+def pin_file(spec: CondaEnvSpec) -> Path | None:
+    """``<spec stem>.<platform>.pin.txt`` beside the spec for the platform it is built for here (the file Snakemake looks for), or ``None``."""
+    path = spec.path.with_name(f"{spec.path.stem}.{target_subdir(spec)}.{PIN_SUFFIX}")
+    return path if path.is_file() else None
+
+
+def pin_packages(pin: Path) -> frozenset[str]:
+    """The ``<url>#<md5>`` lines of an explicit pin: what ``conda list --explicit --md5`` wrote, without its comments and ``@EXPLICIT``."""
+    lines = (line.strip() for line in pin.read_text(encoding="utf-8").splitlines())
+    return frozenset(line for line in lines if line and not line.startswith("#") and line != "@EXPLICIT")
+
+
+def installed_packages(prefix: Path) -> frozenset[str]:
+    """The conda packages installed in ``prefix`` as explicit-list lines (``<url>#<md5>``, from ``conda-meta``): the pip packages have no record there,
+    exactly as ``conda list --explicit`` leaves them out. A record without a url or md5 (a package linked from a local file) is left out."""
+    found: set[str] = set()
+    for record in sorted((prefix / "conda-meta").glob("*.json")):
+        try:
+            data = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("url") and data.get("md5"):
+            found.add(f"{data['url']}#{data['md5']}")
+    return frozenset(found)
+
+
 def rosetta_problem() -> str | None:
     """``None`` when Rosetta 2 runs x86-64 programs here, else how to install it."""
     try:
@@ -763,10 +819,13 @@ def rule_env_spec(env_file: str) -> CondaEnvSpec | None:
 # ---------------------------------------------------------------------------
 
 
-def spec_fingerprint(spec: CondaEnvSpec) -> str:
+def spec_fingerprint(spec: CondaEnvSpec, *, with_pin: bool = True) -> str:
     """sha256 of what the spec and its post-deploy script install: a change to either means the
     environment is rebuilt. The spec counts as parsed (name, channels, dependencies) and the
-    script without its comment lines, so the notes both files carry can change freely."""
+    script without its comment lines, so the notes both files carry can change freely.
+
+    The pin of the spec's platform (T450) counts byte for byte when there is one; a spec with no pin has the fingerprint it always had, so adding pins
+    rebuilds only the environments they describe. ``with_pin=False`` is the fingerprint the spec had before its pin (:func:`_rebuild_reason`)."""
     import yaml
 
     data = yaml.safe_load(spec.path.read_text(encoding="utf-8"))
@@ -775,6 +834,8 @@ def spec_fingerprint(spec: CondaEnvSpec) -> str:
         lines = spec.post_deploy.read_text(encoding="utf-8").splitlines()
         code = [line for line in lines if not line.lstrip().startswith("#")]
         digest.update("\n".join(code).encode("utf-8"))
+    if with_pin and (pin := pin_file(spec)) is not None:
+        digest.update(b"\npin:" + hashlib.sha256(pin.read_bytes()).hexdigest().encode("ascii"))
     return digest.hexdigest()
 
 
@@ -800,8 +861,21 @@ def _rebuild_reason(spec: CondaEnvSpec, prefix: Path, target: str | None) -> str
     except OSError:
         return None
     if recorded and recorded[0] != spec_fingerprint(spec):
+        if _is_the_pinned_environment(spec, prefix, recorded[0]):
+            return None
         return f"was created from an earlier version of {spec.file} (or of its post-deploy script)"
     return None
+
+
+def _is_the_pinned_environment(spec: CondaEnvSpec, prefix: Path, recorded: str) -> bool:
+    """True when the only thing that changed since ``prefix`` was built is that the spec gained a pin and the environment already holds exactly the
+    packages of that pin (T450): it is reused and its fingerprint recorded again, instead of being rebuilt to the same state. The pins of a host come
+    from its own environments (``scripts/linux_host/export_env_pins.sh``), so on that host this keeps the first ``funsuite setup`` after the release
+    from re-creating environments that are already the pinned ones. Any other difference (a changed spec or script, another package) rebuilds."""
+    pin = pin_file(spec)
+    if pin is None or recorded != spec_fingerprint(spec, with_pin=False):
+        return False
+    return installed_packages(prefix) == pin_packages(pin)
 
 
 def _record_fingerprint(spec: CondaEnvSpec, prefix: Path) -> None:
@@ -964,6 +1038,11 @@ def _record_subdir(prefix: Path, target: str) -> None:
         condarc.write_text(f"{text}subdir: {target}\n", encoding="utf-8")
 
 
+def _relative(path: Path) -> Path:
+    """``path`` relative to the repository for a message (itself when it is elsewhere)."""
+    return path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
+
+
 def _remove_env(spec: CondaEnvSpec) -> None:
     conda = conda_executable()
     if conda is not None:
@@ -978,11 +1057,13 @@ def _remove_env(spec: CondaEnvSpec) -> None:
 def ensure_tool_env(spec: CondaEnvSpec, reporter: PipelineReporter | None = None) -> Path:
     """Create the named environment ``spec`` unless it exists, then run its post-deploy script.
 
-    An existing environment is reused; its post-deploy script runs again, so an environment
+    A new environment is created from the pin of its platform when the spec has one (:func:`pin_file`: ``conda create --file``, as Snakemake does; if that
+    fails, from the spec, said in the output), else from the spec with ``env create``. An existing environment is reused; its post-deploy script runs again, so an environment
     created by hand without it is completed. It is rebuilt instead when it cannot be what the
     spec describes: it was created from another version of the spec or of its post-deploy
     script (:func:`spec_fingerprint`, recorded in the environment after every successful
-    run), or, on Apple silicon, built for another platform than a ``rosetta`` environment's
+    run; the one exception is an environment that differs from the spec only in that the spec
+    gained a pin it already matches package for package, which is kept: :func:`_is_the_pinned_environment`), or, on Apple silicon, built for another platform than a ``rosetta`` environment's
     osx-64 (``CONDA_SUBDIR``, also recorded in its ``.condarc`` as bioconda advises). A
     post-deploy failure removes an environment created by this call, so a rerun starts clean.
     """
@@ -1004,17 +1085,43 @@ def ensure_tool_env(spec: CondaEnvSpec, reporter: PipelineReporter | None = None
                 "environments with them (see README, Installation)."
             )
         platform_note = f" for {target} (Rosetta 2)" if target else ""
-        _say(
-            reporter,
-            f"Creating conda env '{spec.name}' from {spec.file}{platform_note} "
-            f"(log: {log_file or 'captured'})",
-        )
-        run_logged(
-            [creator, "env", "create", "--yes", "--name", spec.name, "--file", str(spec.path)],
-            log_file=log_file,
-            cwd=REPO_ROOT,
-            env={**os.environ, "CONDA_SUBDIR": target} if target else None,
-        )
+        create_env = {**os.environ, "CONDA_SUBDIR": target} if target else None
+        pin = pin_file(spec)
+        pinned = False
+        if pin is not None:
+            _say(
+                reporter,
+                f"Creating conda env '{spec.name}' from its pinned packages {_relative(pin)}{platform_note} (log: {log_file or 'captured'})",
+            )
+            try:
+                # Like Snakemake: `conda create --file <explicit list>` (no solver, the packages as the pin names them); the post-deploy script follows as for any spec.
+                run_logged(
+                    [conda_executable() or creator, "create", "--yes", "--name", spec.name, "--file", str(pin)],
+                    log_file=log_file,
+                    cwd=REPO_ROOT,
+                    env=create_env,
+                )
+                pinned = True
+            except RuntimeError as exc:
+                _remove_env(spec)  # nothing of a partly installed environment stays
+                why = next((line.strip() for line in reversed(str(exc).splitlines()) if line.strip()), "no message")
+                _say(
+                    reporter,
+                    f"conda env '{spec.name}' could not be created from {pin.name} ({why}); creating it from {spec.file} instead, "
+                    "so its packages are not the pinned ones (as Snakemake does when a pin fails)",
+                )
+        if not pinned:
+            _say(
+                reporter,
+                f"Creating conda env '{spec.name}' from {spec.file}{platform_note} "
+                f"(log: {log_file or 'captured'})",
+            )
+            run_logged(
+                [creator, "env", "create", "--yes", "--name", spec.name, "--file", str(spec.path)],
+                log_file=log_file,
+                cwd=REPO_ROOT,
+                env=create_env,
+            )
         prefix = find_env_prefix(spec)
         if prefix is None:
             raise RuntimeError(f"{creator} reported success but conda does not list '{spec.name}'.")
@@ -1024,7 +1131,7 @@ def ensure_tool_env(spec: CondaEnvSpec, reporter: PipelineReporter | None = None
     else:
         _say(reporter, f"Reusing conda env '{spec.name}' ({prefix})")
     if spec.post_deploy is not None:
-        _say(reporter, f"Running {spec.post_deploy.relative_to(REPO_ROOT)} in '{spec.name}'")
+        _say(reporter, f"Running {_relative(spec.post_deploy)} in '{spec.name}'")
         try:
             run_post_deploy(spec, prefix, log_file)
         except RuntimeError:
@@ -1193,6 +1300,9 @@ def prebuild_snakemake_env(env_file: str, reporter: PipelineReporter | None = No
         _say(reporter, f"Building workflow/envs/{env_file} for {target} (Rosetta 2)")
     if host_file != env_file:
         _say(reporter, f"Building workflow/envs/{host_file}, the Linux twin of {env_file} (its post-deploy script sets what perl needs to compile there)")
+    pin = spec.with_name(f"{spec.stem}.{target or native_subdir()}.{PIN_SUFFIX}")
+    if pin.is_file():
+        _say(reporter, f"Snakemake creates it from its pinned packages {pin.name} (the file it looks for beside the spec)")
     with tempfile.TemporaryDirectory(prefix="funsuite-setup-") as tmp:
         snakefile = Path(tmp) / "Snakefile"
         snakefile.write_text(
