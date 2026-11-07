@@ -7,7 +7,7 @@ import { revealFocused, revealInStrip } from '../../utils/focusScroll';
 import { useHeightVariable } from '../../utils/useHeightVariable';
 import { hasGenePrediction } from '../../utils/genePrediction';
 import { parseBgcRoute } from '../../utils/bgcRoute';
-import { bgcOpener } from '../../utils/openBgc';
+import { openBgc, pageOpener } from '../../utils/openBgc';
 import { GENE_PREDICTION, stepLabel, stepOfRoute, stepRoute, stepsWithPages } from '../../utils/steps';
 
 interface NavbarProps {
@@ -21,6 +21,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   const [isJobExecuting, setIsJobExecuting] = React.useState<boolean>(false);
   const headerRef = React.useRef<HTMLElement>(null);
   const stripRef = React.useRef<HTMLElement>(null);
+  // Every click on a tab of the strip, and on the header's own buttons, opens its page at the top (T734, `utils/openBgc.ts`: the one place the window is scrolled).
+  const goTo = pageOpener(navigate);
 
   // The header's height (it changes with the width, the wrapped rows and the running-job pill) is the page's
   // `scroll-padding-top` (index.css): a control that takes the keyboard focus is scrolled to just below it, never under it (T170).
@@ -77,14 +79,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
   // Additional page items — visible only when a run is loaded
   const additionalItems = [
     { id: 'explorer', label: 'BGC Explorer', icon: TableProperties, path: '#/bgcs' },
-    // With a selected cluster the tab opens its page like any other link to a BGC (`utils/openBgc.ts`, T456); with none it opens the
-    // visualizer's own empty route.
+    // With a selected cluster the tab opens its page through `utils/openBgc.ts` (T456), from the top like every tab of the strip (T734); with
+    // none it opens the visualizer's own empty route.
     {
       id: 'visualizer',
       label: 'BGC Visualizer',
       icon: Dna,
       path: '#/visualizer',
-      open: selectedBgcId ? () => bgcOpener(navigate, setSelectedBgcId)(selectedBgcId) : undefined,
+      open: selectedBgcId ? () => openBgc({ navigate, selectBgc: setSelectedBgcId }, selectedBgcId, undefined, 'strip') : undefined,
     },
     { id: 'network', label: 'GCF Network', icon: Network, path: '#/gcf-network' },
   ];
@@ -129,7 +131,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
       <button
         type="button"
         key={item.id}
-        onClick={() => (item.open ? item.open() : navigate(item.path))}
+        onClick={() => (item.open ? item.open() : goTo(item.path))}
         onFocus={revealFocused}
         className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-nav font-bold transition-all whitespace-nowrap cursor-pointer scroll-m-1.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none ${extraClass} ${
           isActive
@@ -153,7 +155,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
           <button
             type="button"
             className="flex items-center gap-2 sm:gap-2.5 md:gap-3.5 cursor-pointer group text-left focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none rounded-xl p-0.5"
-            onClick={() => navigate('#/')}
+            onClick={() => goTo('#/')}
             aria-label="FunSuite-BGC-NP Home"
           >
             <div className="w-9 h-9 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-gradient-to-tr from-cyan-600 via-indigo-600 to-purple-600 flex items-center justify-center shadow-md shadow-cyan-500/20 border border-cyan-400/40 group-hover:scale-105 transition-transform">
@@ -176,7 +178,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
             {isJobExecuting && (
               <button
                 type="button"
-                onClick={() => navigate('#/progress')}
+                onClick={() => goTo('#/progress')}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-100 text-cyan-900 border border-cyan-400 dark:bg-cyan-950/80 dark:border-cyan-500/60 dark:text-cyan-300 text-xs font-mono font-bold running-halo hover:bg-cyan-200 dark:hover:bg-cyan-900/80 cursor-pointer shadow-md shadow-cyan-500/20 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                 title="Pipeline is currently executing — click to view live telemetry"
                 aria-label="Executing Steps: the pipeline is running, open the live progress"
@@ -190,7 +192,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
             <button
               type="button"
-              onClick={() => navigate('#/pipeline')}
+              onClick={() => goTo('#/pipeline')}
               className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isPipelineActive
                   ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'
@@ -204,7 +206,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, navigate }) => {
 
             <button
               type="button"
-              onClick={() => navigate('#/help')}
+              onClick={() => goTo('#/help')}
               className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${
                 isHelpActive
                   ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-700 dark:border-cyan-500'

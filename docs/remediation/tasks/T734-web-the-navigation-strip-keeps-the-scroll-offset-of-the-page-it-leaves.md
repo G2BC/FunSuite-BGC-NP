@@ -1,6 +1,6 @@
 # T734 · The web: a route opened from the navigation strip keeps the scroll offset of the page it leaves
 
-**Status:** todo (split from T456, 2026-11-07; needs a decision, see below)
+**Status:** done (t418-t210-t223-t224-t739-web-small-fixes, commit 6 of that branch; DECIDED by the user on 2026-11-07, board decision 83: every tab of the navigation strip opens its page at the top, the card's recommendation; measured in headless Chrome 157 on the 9-BGC NC_007199.1 tree, from the bottom of the Dashboard (2,001 px at 1280, 3,499 px at 390), a real click on each of the 11 visible tabs, light and dark: the base landed at the page's clamped bottom (e.g. 1,020 for BGC Explorer, 1,179 for BGC Annotate, 1,808 for How to Use, 3,499 for About Pipeline at 390; only BGC Visualizer reached 0), the branch lands at 0 for all 11 in the four states; Back restored the Dashboard's offset and Forward the next entry's, as on the base; unverified: 320, 768 and 1024 px, a keyboard activation of a tab, which goes through the same onClick)
 
 **Feature:** Web routing
 
@@ -37,3 +37,7 @@ to stay where they are has not clicked a tab. `bgcLanding`'s `stay` exists only 
 ## Verify
 
 `npm --prefix web test` · `npm --prefix web run build` · the render check of step 3.
+
+## Outcome
+
+`utils/openBgc.ts` gained `openPage` / `pageOpener` (navigate, then the one `window.scrollTo`, instant) and an `OpenedFrom` argument of `openBgc` (`'strip'` lands at the top whatever `bgcLanding` says, so the BGC Visualizer tab lands at the top even on that cluster's own page). `Navbar.tsx` sends every strip tab and the header's own buttons (brand, run pill, About Pipeline, How to Use: the same pages as the two last tabs below md) through `goTo = pageOpener(navigate)`; Prev / Next BGC and the track's keys still use `bgcLanding`'s `stay`; nothing listens to the route, so Back and Forward keep the browser's restored offset. Tests: `openBgc.test.mjs` (the strip's rows, every page route, the browser path, 7 mutants), the T456 block of `frontendGuidelines.test.mjs` (the Navbar wiring: no direct `navigate(`, five `goTo` calls, 6 mutated sources; the T154 header pins follow `goTo`).

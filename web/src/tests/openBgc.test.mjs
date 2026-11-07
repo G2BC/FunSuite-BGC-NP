@@ -160,6 +160,36 @@ function findings(mod) {
     fromExplorer.props.onClick(click());
     check('a link from the Explorer lands at the top', fromExplorer.calls, ['scroll']);
   }
+  // 4. a tab of the navigation strip (T734, the user's decision of 2026-11-07): the top, from every page, even the page of the cluster itself
+  const strip = (fromRoute, id) => {
+    const calls = [];
+    mod.openBgc(
+      { navigate: (r) => calls.push(['navigate', r]), selectBgc: (i) => calls.push(['select', i]), currentRoute: () => fromRoute, scrollToTop: () => calls.push(['scroll']) },
+      id,
+      undefined,
+      'strip',
+    );
+    return calls;
+  };
+  check('the strip\'s BGC Visualizer tab from the Dashboard', strip('#/dashboard', BGC), [['select', BGC], ['navigate', `#/bgcs/${BGC}`], ['scroll']]);
+  check('the strip\'s BGC Visualizer tab on the cluster\'s own page still lands at the top', strip(`#/bgcs/${BGC}`, BGC), [['select', BGC], ['navigate', `#/bgcs/${BGC}`], ['scroll']]);
+  check('the strip\'s BGC Visualizer tab from the visualizer route', strip('#/visualizer', BGC), [['select', BGC], ['navigate', `#/bgcs/${BGC}`], ['scroll']]);
+  check('a link of the same click keeps the rule', run(`#/bgcs/${BGC}`, BGC), [['read'], ['select', BGC], ['navigate', `#/bgcs/${BGC}`]]);
+  const page = (route) => {
+    const calls = [];
+    mod.openPage({ navigate: (r) => calls.push(['navigate', r]), scrollToTop: () => calls.push(['scroll']) }, route);
+    return calls;
+  };
+  for (const route of NON_BGC_ROUTES) check(`a tab of the strip, ${JSON.stringify(route)}`, page(route), [['navigate', route], ['scroll']]);
+  withWindow('#/dashboard', (win, scrolls) => {
+    const navigated = [];
+    const open = mod.pageOpener((r) => { navigated.push(r); win.location.hash = r; });
+    open('#/gcf-network');
+    check('the page opener navigates', navigated, ['#/gcf-network']);
+    check('and lands the window at the top, at once', scrolls, [[{ top: 0, left: 0, behavior: 'instant' }]]);
+    open('#/gcf-network');
+    check('a tab of the page the person is on lands at the top too', scrolls.length, 2);
+  });
   check('a plain left click', mod.isPlainLeftClick(click()), true);
   check('a middle click', mod.isPlainLeftClick(click({ button: 1 })), false);
   check('a click with a modifier', mod.isPlainLeftClick(click({ metaKey: true })), false);
@@ -179,8 +209,10 @@ describe('A link to a BGC lands at one place (T456)', () => {
       ['pages', 'NetworkPage.tsx'],
       ['pages', 'VisualizerPage.tsx'],
       ['pages', 'BgcAnnotatePage.tsx'],
-      ['components', 'layout', 'Navbar.tsx'],
     ];
+    // T734: the navigation strip lands every tab at the top: pages by pageOpener, the BGC Visualizer tab by openBgc from the strip
+    assert.match(read('components', 'layout', 'Navbar.tsx'), /const goTo = pageOpener\(navigate\);/);
+    assert.match(read('components', 'layout', 'Navbar.tsx'), /openBgc\(\{ navigate, selectBgc: setSelectedBgcId \}, selectedBgcId, undefined, 'strip'\)/);
     for (const parts of wired) assert.match(read(...parts), /bgcOpener\(navigate, setSelectedBgcId\)/, `${parts.join('/')} opens a BGC through bgcOpener`);
     assert.match(read('components', 'bioactivity', 'CuratedCompoundProfiles.tsx'), /\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/);
     // the handler is a plain call, so it can sit above the early returns of a page (error #310, T83)
@@ -211,7 +243,7 @@ describe('The battery can fail: mutated copies of utils/openBgc.ts disagree with
     ['the same cluster with no tab lands at the top', "return tab === undefined || tab === null ? 'stay' : 'top';", "return tab === undefined ? 'top' : 'top';"],
     ['a tab of null is a named tab', "return tab === undefined || tab === null ? 'stay' : 'top';", "return tab === undefined ? 'stay' : 'top';"],
     ['the cluster is compared by prefix', 'if (from.bgcId !== bgcId) return', 'if (!from.bgcId.startsWith(bgcId)) return'],
-    ['the scroll comes before the route is read', 'const landing = bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);\n  deps.selectBgc(bgcId);\n  deps.navigate(bgcRoute(bgcId, tab));', 'deps.selectBgc(bgcId);\n  deps.navigate(bgcRoute(bgcId, tab));\n  const landing = bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);'],
+    ['the scroll comes before the route is read', "const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);\n  deps.selectBgc(bgcId);\n  deps.navigate(bgcRoute(bgcId, tab));", "deps.selectBgc(bgcId);\n  deps.navigate(bgcRoute(bgcId, tab));\n  const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);"],
     ['the cluster is not selected', '  deps.selectBgc(bgcId);\n', ''],
     ['the route loses its tab', 'deps.navigate(bgcRoute(bgcId, tab));', 'deps.navigate(bgcRoute(bgcId));'],
     ['the window is not scrolled', "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n}", "if (landing === 'top') (deps.scrollToTop ?? (() => {}))();\n}"],
@@ -219,6 +251,13 @@ describe('The battery can fail: mutated copies of utils/openBgc.ts disagree with
     ['the scroll animates', "behavior: 'instant'", "behavior: 'smooth'"],
     ['the scroll goes to another offset', 'top: 0, left: 0', 'top: 1, left: 0'],
     ['the empty hash is not the home page', "window.location.hash || '#/'", "window.location.hash || '#/bgcs/x'"],
+    ['a tab of the strip does not scroll', 'deps.navigate(route);\n  (deps.scrollToTop ?? browserScrollToTop)();', 'deps.navigate(route);'],
+    ['a tab of the strip scrolls before it navigates', 'deps.navigate(route);\n  (deps.scrollToTop ?? browserScrollToTop)();', '(deps.scrollToTop ?? browserScrollToTop)();\n  deps.navigate(route);'],
+    ['a tab of the strip does not navigate', 'deps.navigate(route);\n  (deps.scrollToTop', '(deps.scrollToTop'],
+    ['the strip\'s BGC tab follows the link rule', "from === 'strip' ? 'top' : bgcLanding(", "from === 'strip' ? bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab) : bgcLanding("],
+    ['the strip is the link rule only off the cluster page', "const landing: BgcLanding = from === 'strip' ? 'top' :", "const landing: BgcLanding = from === 'strip' && (deps.currentRoute ?? browserRoute)() !== `#/bgcs/${bgcId}` ? 'top' :"],
+    ['a link from nowhere is a strip click', "from: OpenedFrom = 'link'", "from: OpenedFrom = 'strip'"],
+    ['the page opener drops the navigate', 'return (route) => openPage({ navigate }, route);', 'return () => openPage({ navigate: () => {} }, \'#/\');'],
     ['the opener drops the tab', 'return (bgcId, tab) => openBgc({ navigate, selectBgc }, bgcId, tab);', 'return (bgcId) => openBgc({ navigate, selectBgc }, bgcId);'],
     ['the link has another address', 'href: bgcRoute(bgcId, tab),', 'href: bgcRoute(bgcId),'],
     ['a modified click lands the window', '      if (!isPlainLeftClick(event)) return;\n', ''],

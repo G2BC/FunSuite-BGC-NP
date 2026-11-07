@@ -21,6 +21,11 @@
  *   old tab's offset means nothing on the new one; the person lands at the page's head with the new tab chosen.
  * - from a BGC page to the same cluster with no tab named (the navigation strip's BGC Visualizer tab while on it): `stay`; nothing changes.
  *
+ * A click on a tab of the navigation strip (T734, board decision 83, the user's decision of 2026-11-07) lands at the top too, from every page:
+ * `openPage` for the pages and `openBgc(..., 'strip')` for the BGC Visualizer tab, even when the person is already on that cluster's page. A
+ * different page has different content, and the strip is sticky, so a person who wants to stay where they are has not clicked a tab. Prev / Next
+ * BGC and the track's keys are not the strip and keep `bgcLanding`'s `stay`.
+ *
  * Only a click comes through here. The browser's Back and Forward restore the offset the person had, and a typed or reloaded address keeps
  * the browser's own rule; nothing in this module listens to the route.
  *
@@ -48,6 +53,9 @@ export function bgcLanding(fromRoute: string, bgcId: string, tab?: BgcTabId | nu
   return tab === undefined || tab === null ? 'stay' : 'top'; // the same cluster: a named tab is a tab change, none is no change
 }
 
+/** What a click came from: a link to a BGC (the rule `bgcLanding`), or a tab of the navigation strip (always the top, T734). */
+export type OpenedFrom = 'link' | 'strip';
+
 /** What `openBgc` needs from the app. The last two default to the browser's window; tests give their own. */
 export interface OpenBgcDeps {
   /** App.tsx's `navigate`: sets the route. */
@@ -69,11 +77,26 @@ const browserScrollToTop = (): void => window.scrollTo({ top: 0, left: 0, behavi
  * Opens cluster `bgcId`'s page, on `tab` when one is given, and lands the window by `bgcLanding`. The route is read first, `navigate`
  * changes it, and the scroll comes last: React renders the new page after the handler returns, with the window already in place.
  */
-export function openBgc(deps: OpenBgcDeps, bgcId: string, tab?: BgcTabId): void {
-  const landing = bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);
+export function openBgc(deps: OpenBgcDeps, bgcId: string, tab?: BgcTabId, from: OpenedFrom = 'link'): void {
+  const landing: BgcLanding = from === 'strip' ? 'top' : bgcLanding((deps.currentRoute ?? browserRoute)(), bgcId, tab);
   deps.selectBgc(bgcId);
   deps.navigate(bgcRoute(bgcId, tab));
   if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();
+}
+
+/**
+ * Opens a page that is not a BGC's (a tab of the strip, the header's buttons): the route changes and the window lands at the top, at once
+ * (T734). A click only: the browser's Back and Forward restore the offset of the entry they return to, and this is never called from a route
+ * change.
+ */
+export function openPage(deps: Pick<OpenBgcDeps, 'navigate' | 'scrollToTop'>, route: string): void {
+  deps.navigate(route);
+  (deps.scrollToTop ?? browserScrollToTop)();
+}
+
+/** `openPage` bound to the app's `navigate`: the handler of the strip's tabs and the header's buttons. */
+export function pageOpener(navigate: OpenBgcDeps['navigate']): (route: string) => void {
+  return (route) => openPage({ navigate }, route);
 }
 
 /** `openBgc` bound to the app's `navigate` and `selectBgc`: the handler a page hands to its tables, galleries and drawers. */

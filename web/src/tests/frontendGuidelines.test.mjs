@@ -3513,7 +3513,7 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
   it('shows the running-job pill as its icon below 1024 px, with the same name and tooltip, so the header fits', () => {
     // With the words ("Executing Steps →", 182 px) beside the brand the header was 435 px wide at 390 and at 320 px, and
     // 766 px wide from 640 to 757 px (the About / How to use buttons are there from 640 px, and a 768 px window with a scrollbar was still 4 px short): `lg` (1024 px) is the first width with room.
-    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
+    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => goTo\('#\/progress'\)\}[\s\S]*?<\/button>/);
     assert.ok(pill, 'the Executing pill must stay in the navbar');
     assert.match(pill[0], /aria-label="Executing Steps: the pipeline is running, open the live progress"/);
     assert.match(pill[0], /title="Pipeline is currently executing/);
@@ -3593,7 +3593,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(navbar, /const infoItems = \[\s*\{ id: 'about', label: 'About Pipeline', icon: BookOpen, path: '#\/pipeline' \},\s*\{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#\/help' \},\s*\];/);
     assert.match(navbar, /\{infoItems\.map\(\(item\) => renderNavButton\(item, 'md:hidden'\)\)\}/);
     assert.match(navbar, /\$\{extraClass\}/, 'the strip button takes the md:hidden class');
-    const rowOne = [...navbar.matchAll(/onClick=\{\(\) => navigate\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
+    const rowOne = [...navbar.matchAll(/onClick=\{\(\) => goTo\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
     assert.strictEqual(rowOne.length, 2, 'both first-row buttons');
     for (const [, , classes] of rowOne) assert.match(classes, /^hidden md:flex /, 'text buttons from 768 px, as before');
     assert.match(navbar, /w-px h-5 bg-slate-200 dark:bg-slate-700 hidden md:block mx-1/);
@@ -3602,7 +3602,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
   });
 
   it('names the running-job pill with the words it shows', () => {
-    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
+    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => goTo\('#\/progress'\)\}[\s\S]*?<\/button>/);
     assert.ok(pill);
     const label = pill[0].match(/aria-label="([^"]*)"/)[1];
     const visible = pill[0].match(/<span className="hidden lg:inline">\s*([A-Za-z ]+?)\s*<span aria-hidden/)[1];
@@ -19144,8 +19144,12 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     }
     if (!/const openBgcOn = bgcOpener\(navigate, setSelectedBgcId\);\s*const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/.test(sources['pages/BgcAnnotatePage.tsx'] ?? '')) found.push('pages/BgcAnnotatePage.tsx: a row opens the cluster on its BGC Annotate tab through bgcOpener');
     if (!/const openBgc = bgcOpener\(navigate, setSelectedBgcId\);\s*const handlePrev = \(\) => \{\s*if \(prevBgc\) openBgc\(prevBgc\.consolidated_id\);\s*\};\s*const handleNext = \(\) => \{\s*if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);\s*\};/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: Prev / Next BGC go through bgcOpener (they keep the window: bgcLanding)');
-    if (!/open: selectedBgcId \? \(\) => bgcOpener\(navigate, setSelectedBgcId\)\(selectedBgcId\) : undefined,/.test(sources['components/layout/Navbar.tsx'] ?? '') || !/onClick=\{\(\) => \(item\.open \? item\.open\(\) : navigate\(item\.path\)\)\}/.test(sources['components/layout/Navbar.tsx'] ?? '')) found.push('components/layout/Navbar.tsx: the BGC Visualizer tab opens the selected cluster through bgcOpener');
-    if (!HANDLER.test(sources['components/layout/Navbar.tsx'] ?? '')) found.push('components/layout/Navbar.tsx: uses bgcOpener');
+    // T734: every tab of the strip, and the header's own buttons, lands at the top through the helper: the pages by `pageOpener`, the BGC Visualizer tab by `openBgc(..., 'strip')`
+    const navbar = sources['components/layout/Navbar.tsx'] ?? '';
+    if (!/open: selectedBgcId \? \(\) => openBgc\(\{ navigate, selectBgc: setSelectedBgcId \}, selectedBgcId, undefined, 'strip'\) : undefined,/.test(navbar) || !/onClick=\{\(\) => \(item\.open \? item\.open\(\) : goTo\(item\.path\)\)\}/.test(navbar)) found.push('components/layout/Navbar.tsx: the BGC Visualizer tab opens the selected cluster through openBgc from the strip, the other tabs through goTo');
+    if (!/const goTo = pageOpener\(navigate\);/.test(navbar) || !/import \{ openBgc, pageOpener \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: goTo is pageOpener(navigate) from utils/openBgc');
+    if (/\bnavigate\(/.test(navbar.replace(/pageOpener\(navigate\)/g, ''))) found.push('components/layout/Navbar.tsx: a click of the strip or the header calls navigate itself: it must go through goTo so the window lands at the top (T734)');
+    if ((navbar.match(/\bgoTo\(/g) ?? []).length !== 5) found.push("components/layout/Navbar.tsx: five clicks land through goTo (the tabs, the brand, the run pill, About Pipeline, How to Use)");
     if (!/\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '') || !/import \{ bgcLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '')) found.push('components/bioactivity/CuratedCompoundProfiles.tsx: the link to the Chemical Structure tab is a real <a> with bgcLinkProps');
     // the pages that list clusters hand their tables the handler, never a function of their own that navigates
     for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
@@ -19242,8 +19246,12 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
       assert.ok(secondWays(navbarPath).some((f) => f.file === 'components/layout/Navbar.tsx'));
       const navbarRead = mutated('components/layout/Navbar.tsx', 'parseBgcRoute(currentRoute) !== null', "currentRoute.startsWith('#/bgcs/')");
       assert.ok(secondWays(navbarRead).some((f) => f.file === 'components/layout/Navbar.tsx'));
-      const navbarOpen = mutated('components/layout/Navbar.tsx', 'onClick={() => (item.open ? item.open() : navigate(item.path))}', 'onClick={() => navigate(item.path)}');
+      const navbarOpen = mutated('components/layout/Navbar.tsx', 'onClick={() => (item.open ? item.open() : goTo(item.path))}', 'onClick={() => navigate(item.path)}');
       assert.ok(wiringFindings(navbarOpen).some((w) => w.startsWith('components/layout/Navbar.tsx')));
+      // T734: a strip or header click that navigates by itself keeps the offset of the page it leaves
+      for (const [from, to] of [["goTo('#/help')", "navigate('#/help')"], ["goTo('#/pipeline')", "navigate('#/pipeline')"], ["goTo('#/progress')", "navigate('#/progress')"], ["goTo('#/')", "navigate('#/')"], ['const goTo = pageOpener(navigate);', 'const goTo = navigate;'], ["selectedBgcId, undefined, 'strip')", 'selectedBgcId)']]) {
+        assert.ok(wiringFindings(mutated('components/layout/Navbar.tsx', from, to)).some((w) => w.startsWith('components/layout/Navbar.tsx')), `a Navbar with ${to} is noticed`);
+      }
       const anchor = mutated('components/bioactivity/CuratedCompoundProfiles.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={bgcRoute(bgcId, \'structure\')}');
       assert.ok(secondWays(anchor).some((f) => f.file === 'components/bioactivity/CuratedCompoundProfiles.tsx'));
       assert.ok(wiringFindings(anchor).some((w) => w.startsWith('components/bioactivity/CuratedCompoundProfiles.tsx')));
