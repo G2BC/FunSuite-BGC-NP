@@ -26,6 +26,11 @@ logger = logging.getLogger(__name__)
 # that coreutils resolve. The PATH of the process that launched Snakemake is never used.
 SYSTEM_PATH_DIRS: tuple[str, ...] = ("/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
+# Every command a rule starts says that Snakemake started it (T448): the `funsuite` command then records `funsuite-snakemake`, not `funsuite-cli`, as the source of the
+# parameters it writes. The adapters never import the package, so the name is spelt here too (`funsuite_bgc_np.run_record.RUN_ENTRY_VARIABLE`, kept equal by a test).
+RUN_ENTRY_VARIABLE = "FUNSUITE_RUN_ENTRY"
+RUN_ENTRY_SNAKEMAKE = "snakemake"
+
 # Interpreter variables that would let a tool import packages from another environment.
 _LEAKY_VARS: tuple[str, ...] = ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP")
 
@@ -118,7 +123,7 @@ def run_logged_command(
     whole process group gets SIGTERM, then SIGKILL after :data:`TERMINATE_GRACE_S`, and
     :class:`CommandTimeoutError` names the tool, the limit and the config key. ``None`` sets no
     limit here; the ``funsuite`` command still applies its own default. Ctrl-C or SIGTERM while
-    waiting stops the group too. ``env=None`` inherits this process's environment.
+    waiting stops the group too. ``env=None`` inherits this process's environment; either way the command is told Snakemake started it (:data:`RUN_ENTRY_VARIABLE`).
     """
     cmd = [str(x) for x in cmd]
     timeout_s = None if timeout_min is None else float(timeout_min) * 60
@@ -126,6 +131,8 @@ def run_logged_command(
         raise ValueError(
             f"timeouts.{timeout_key or name} must be a positive number of minutes, got {timeout_min!r}"
         )
+    run_env = dict(os.environ if env is None else env)
+    run_env.setdefault(RUN_ENTRY_VARIABLE, RUN_ENTRY_SNAKEMAKE)
     handle = None
     if log_file:
         log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -139,7 +146,7 @@ def run_logged_command(
             cmd,
             stdout=handle,
             stderr=subprocess.STDOUT if handle else None,
-            env=env,
+            env=run_env,
             cwd=cwd,
             start_new_session=True,
         )

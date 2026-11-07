@@ -1,6 +1,7 @@
 import React from 'react';
 import { Info } from 'lucide-react';
 import { BENCHMARK_HEADING, type CuratedClassificationView } from '../../utils/curatedClassification';
+import { StructureScopeChip } from '../common/StructureScopeChip';
 
 const VOCABULARY_WORDS: Record<string, string> = {
   npclassifier_pathway: 'NP-Classifier pathway',
@@ -53,7 +54,10 @@ export const CuratedCompoundClasses: React.FC<{ view: CuratedClassificationView 
       </ul>
       {view.benchmark && (
         <div className="pl-6 space-y-1" data-testid="curated-benchmark">
-          <p className="font-semibold [overflow-wrap:anywhere]">{BENCHMARK_HEADING}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="font-semibold [overflow-wrap:anywhere]">{BENCHMARK_HEADING}</p>
+            <StructureScopeChip view={view.benchmark.scope} />
+          </div>
           <p className="[overflow-wrap:anywhere]">{view.benchmark.note}</p>
           <p className="[overflow-wrap:anywhere]">NP-Classifier on the predicted structure: {view.benchmark.labels ?? view.benchmark.why ?? 'no answer recorded'}.</p>
         </div>

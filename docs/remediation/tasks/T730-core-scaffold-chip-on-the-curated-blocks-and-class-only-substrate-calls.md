@@ -1,6 +1,6 @@
 # T730 · The Core scaffold chip on the curated benchmark blocks and the Explorer, and whether a class-only locus gets A-domain substrate calls
 
-**Status:** todo (split from T454, 2026-11-07; part 1 is decision-free, part 2 needs the user's decision)
+**Status:** part 1 done (t527-t436-t730-t736-small-follow-ups, commit 3 of that branch; `npm --prefix web test` 3,174 pass / 0 fail, `npm --prefix web run build` ok, the three views rendered in headless Chrome at 1280 and 390 px, light and dark); **part 2 (decision for the user: whether the predictors record A-domain calls for the NRPS cores of a class-only locus) is not started and waits for the user**
 
 **Feature:** Chemical Structure (wording of what a structure is) and routing (CHEM-04)
 
@@ -20,3 +20,13 @@ properties cards and the molecule gallery, and carries `structure_scope` into ev
    predictors run (T233, decisions D11 and D12). CHEM-04 asked for domain evidence for every BGC regardless of route; `cores[]` meets that wording (checked at T454 on the real demo records: gliP `AFUA_6G09660` keeps its 14 domains in an unsplit `B_CLASS`
    locus), and since T443 part c the gliotoxin NRPS is an `A_ASSEMBLE` locus. Decide whether the predictors (Stachelhaus-NN, PARAS, MASPR) should also record calls for the NRPS cores of a class-only locus (cost: the predictors' runs on loci that assemble no
    structure; benefit: a reviewer sees what the tools would call), as `A_PARTIAL` does for NRPS-like cores; if yes this reopens D11/D12 and `plan_engines`.
+
+## Outcome (part 1)
+
+The chip of T454 (`StructureScopeChip`, the one reader `structureScope()` of `utils/structureCompleteness.ts`) is drawn on three more places and no new reader of `structure_scope` exists: `utils/curatedClassification.ts` and `utils/curatedProfile.ts`
+put `scope: structureScope(benchmark, 'classes' | 'properties')` into the view of the superseded prediction's benchmark (`null` for a benchmark that records no scope, a report written before T454, nothing inferred), and
+`CuratedCompoundClasses.tsx` / `CuratedCompoundProfiles.tsx` draw the chip beside the benchmark heading (a `flex-wrap` row: it drops under the heading at 390 px); `BgcDataGrid.tsx`'s Structure cell draws it beside the "2D Model" / "Partial model" badge
+(`structureScope(bgc.structure_prediction, 'structure')`, only for a record that holds a SMILES, the cell gained `pr-3` so the chip does not touch the BGC-MAP value). No data contract changed (`PredictedBenchmark.structure_scope` and
+`PredictedProfileBenchmark.structure_scope` were already typed, in `models.py`, `bgc.ts` and the dictionary). Tests: the readers' `scope` in `curatedClassification.test.mjs` / `curatedProfile.test.mjs`, the render of the two blocks and the Explorer cell over the real
+BGC_008 and BGC_007a records (`curatedChemistryRender.test.mjs`: a benchmark that records no scope is the real record, the scoped one adds the field the producer carries), and the T454 block of `frontendGuidelines.test.mjs` (the three new sites, the two
+helper calls, six mutants). The real records are from before T454, so the scoped benchmark is derived (stated in the test).

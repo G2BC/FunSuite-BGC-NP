@@ -1,0 +1,88 @@
+{
+  "cli": {
+    "basis": "The BGC Mining values this command knew when it consolidated: the mining tools it was told were asked for (absent when the command was not told), the MIBiG search, BiG-SCAPE and CoreFinder it ran, and the consolidation's own numbers (command-line value or the documented default in force). The options of each mining tool are in that tool's own manifest under the sample; the later steps record theirs in their own reports.",
+    "bgc_mining": {
+      "bigscape": {
+        "run": false
+      },
+      "consolidation": {
+        "captain_max_distance_bp": 1000,
+        "min_overlap_bp": 1,
+        "min_overlap_fraction": 0.0
+      },
+      "corefinder": {
+        "run": false
+      },
+      "mibig_blast": {
+        "run": false
+      },
+      "mining_tools": [
+        "fbgm",
+        "starfish"
+      ]
+    },
+    "cpus": 2,
+    "source": "funsuite-cli",
+    "tool_methods": {
+      "f-BGM": [
+        "upstream:f-bgm@unknown"
+      ]
+    }
+  },
+  "snakemake": {
+    "basis": "The BGC Mining values this command knew when it consolidated: the mining tools it was told were asked for (absent when the command was not told), the MIBiG search, BiG-SCAPE and CoreFinder it ran, and the consolidation's own numbers (command-line value or the documented default in force). The options of each mining tool are in that tool's own manifest under the sample; the later steps record theirs in their own reports.",
+    "bgc_mining": {
+      "bigscape": {
+        "run": false
+      },
+      "consolidation": {
+        "captain_max_distance_bp": 1000,
+        "min_overlap_bp": 1,
+        "min_overlap_fraction": 0.0
+      },
+      "corefinder": {
+        "run": false
+      },
+      "mibig_blast": {
+        "run": false
+      },
+      "mining_tools": [
+        "fbgm",
+        "starfish"
+      ]
+    },
+    "cpus": 2,
+    "source": "funsuite-snakemake",
+    "tool_methods": {
+      "f-BGM": [
+        "upstream:f-bgm@unknown"
+      ]
+    }
+  },
+  "untold": {
+    "basis": "The BGC Mining values this command knew when it consolidated: the mining tools it was told were asked for (absent when the command was not told), the MIBiG search, BiG-SCAPE and CoreFinder it ran, and the consolidation's own numbers (command-line value or the documented default in force). The options of each mining tool are in that tool's own manifest under the sample; the later steps record theirs in their own reports.",
+    "bgc_mining": {
+      "bigscape": {
+        "run": false
+      },
+      "consolidation": {
+        "captain_max_distance_bp": 1000,
+        "min_overlap_bp": 1,
+        "min_overlap_fraction": 0.0
+      },
+      "corefinder": {
+        "run": false
+      },
+      "mibig_blast": {
+        "run": false
+      }
+    },
+    "cpus": 2,
+    "source": "funsuite-cli",
+    "tool_methods": {
+      "f-BGM": [
+        "upstream:f-bgm@unknown"
+      ]
+    }
+  }
+}

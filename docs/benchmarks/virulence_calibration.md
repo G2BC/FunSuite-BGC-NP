@@ -1,7 +1,7 @@
 # Virulence calibration: the five measurements, the two evaluation sets and the release gate (T688)
 
-**Status.** Measurements 1, 1b and 2 were run on 2026-11-05 and are recorded (1b is T716, §2b: the same strata against realistic negatives; it earned no floor on either track at the stated rate, and **since the user's answer of 2026-11-05 (T719 option B, board decision 82) it decides the plant track as well as the animal one**, so a PHI-base homologue is E4 and a `candidate` on both; 1b was run again on 2026-11-06 to record that, `m1` again with every number identical). The harness for measurements 3, 4 and 5 is built and tested on small tables; their records do not exist (3 waits for T683's
-annotator, 4 and 5 for the 3 to 6 genomes of the calibration budget, which the user has not yet approved). Board decision 79, T677 D3 = B. Specification: `docs/bgc_annotate.md` §32.14.
+**Status.** Measurements 1, 1b and 2 were run on 2026-11-05 and are recorded (1b is T716, §2b: the same strata against realistic negatives; it earned no floor on either track at the stated rate, and **since the user's answer of 2026-11-05 (T719 option B, board decision 82) it decides the plant track as well as the animal one**, so a PHI-base homologue is E4 and a `candidate` on both; 1b was run again on 2026-11-06 to record that, `m1` again with every number identical). **Measurement 3 (FunVFPred on *A. fumigatus*) was run on 2026-11-07** and is recorded (§4): no score threshold reaches the bar, the ROC-AUC on PHI-base's tested negatives is 0.54 and the **cap stands (E5)**. With 1, 1b, 2 and 3 recorded, every host context's requirement of the release gate is met (§0).
+The harness for measurements 4 and 5 is built and tested on small tables; their records do not exist (they need the 3 to 6 genomes of the calibration budget, which the user has not yet approved). Board decision 79, T677 D3 = B. Specification: `docs/bgc_annotate.md` §32.14.
 Maintainer script: `tests/benchmark/virulence_calibration.py` (pattern of T282 and T538). Tests: `tests/test_virulence_calibration.py`.
 
 **Records** (package resources, quoted here so that a record edited or re-run without this report fails a test):
@@ -11,7 +11,7 @@ Maintainer script: `tests/benchmark/virulence_calibration.py` (pattern of T282 a
 | 1, PHI-base transfer floors | `resources/virulence/phibase_transfer_calibration.json` | `ccab62a7f3750e5f86b87bb8860064c09487dc3e4c04e88f4c606a2fc62248b3` |
 | 1b, the same strata against realistic negatives (T716; run again 2026-11-06 with `decides` animal and plant, T719) | `resources/virulence/phibase_realistic_calibration.json` | `21cbe081b22e9c4c95d4d23b2d64a3d34c6a53959b7f0a7484fdbf903bb3588e` |
 | 2, EffectorP 3.0 on held-out proteins | `resources/virulence/effectorp_calibration.json` | `82ea05677ff1dc7d666964726774f318ea3f72c6acabf4afc7c0c0dad0e3be3c` |
-| 3, FunVFPred on *A. fumigatus* | not run | |
+| 3, FunVFPred on *A. fumigatus* (run 2026-11-07) | `resources/virulence/funvfpred_calibration.json` | `b48e2d4f18eeae1f7538153c5bfa49e23fe29eee392b16b3748782649fe8214e` |
 | 4, the secretome recall penalty | not run | |
 | 5, the false-positive load | not run | |
 
@@ -20,15 +20,16 @@ Maintainer script: `tests/benchmark/virulence_calibration.py` (pattern of T282 a
 | constant | before | now |
 |---|---|---|
 | `TOOL_DEFAULTS["bgc_annotate"]["phibase"]` | five flat floors, T270's, provisional | `floors[track][class][relation] = {e2, e3}` (identity, coverage, bit score or `None`), measured |
-| `policies.P19.release_gate.measurements` | empty | measurements 1 and 2 (date, source, sha256 of the record) |
+| `policies.P19.release_gate.measurements` | empty | measurements 1 and 2 (date, source, sha256 of the record); 1b (T716); **3 (2026-11-07)** |
+| `policies.P19.classifier_calibration.virulence_prediction.animal` (measurement 3) | `null` | `{level: E5, min_score: null, measured: 2026-11-07}`: the measurement confirmed the cap |
 | `policies.P19.classifier_calibration.effector_prediction.plant` | `null` | `{level: E4, min_score: null, measured: 2026-11-05}`: the measurement confirmed the cap |
-| policies version | 1.37.0 | 1.38.0; 1.39.0 (T716); 1.41.0 (T719 option B, with 1.40.0 of T696) |
+| policies version | 1.37.0 | 1.38.0; 1.39.0 (T716); 1.41.0 (T719 option B, with 1.40.0 of T696); **1.44.0 (measurement 3; 1.42.0 is T495's and 1.43.0 is T736's, on a sibling branch)** |
 | `policies.P19.release_gate.judgement_calls` (T716) | the targets, the prior term, the realistic rate and the undeclared host were constants of the code or unrecorded | data with a reason each, read by `virulence_calibration.judgement_calls()` |
 | `policies.P19.release_gate.measurements` (T716) | 1 and 2 | 1, 1b and 2; 1 re-run only to record `prior_term_tracks` (every number unchanged) |
 | `policies.P19.release_gate.judgement_calls.realistic_evaluation.decides` (T719, the user, 2026-11-05) | `[animal]` | `[animal, plant]`: `TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]` equals `adopted_floors_table`; the six plant homologue strata have no floor |
 
-In a run: under `--host-context plant` a gene with a `phi_hit` at E2-E3 (or a `virulence_family` at E1-E3) is **`supported`** where it was a `candidate` that said it waited for measurements 1 and 2; under `animal`, `both`
-and `unknown` it stays a `candidate` that names measurement 3 (FunVFPred). `phi_hit` levels move with the floors: animal-host rows and tested negatives are E4, a same-genus strong phenotype is E3 and no longer E2, a
+In a run (T688 measurements 1 and 2): under `--host-context plant` a gene with a `phi_hit` at E2-E3 (or a `virulence_family` at E1-E3) is **`supported`** where it was a `candidate` that said it waited for measurements 1 and 2; under `animal`, `both`
+and `unknown` it stayed a `candidate` that named measurement 3 (FunVFPred). **Since measurement 3 (2026-11-07, policies 1.44.0) the same is true under every host context, the default `unknown` included**: see §4, "What changes in a run". `phi_hit` levels move with the floors: animal-host rows and tested negatives are E4, a same-genus strong phenotype is E3 and no longer E2, a
 copy of the query (identity >= 0.95) with a strong phenotype is E2. No gene's role, level, class or EC changes. Checked live on the planted PHI-base tree of T679 and T686 (13 proteins, real DIAMOND 2.2.8 against
 PHI-base 4.19, 3 CPUs, 2 s a run; the tree's code is the previous commit and this branch, the same inputs):
 
@@ -54,10 +55,10 @@ export FUNSUITE_EFFECTORP_ENV=<third_party>/../funsuite-effectorp FUNSUITE_EFFEC
 python tests/benchmark/virulence_calibration.py m2 --phibase-root <FUNSUITE_PHIBASE_DIR> --effectorp-repo <EffectorP-3.0 clone> --work <dir> --write-record   # 54 s (both modes)
 export FUNSUITE_REFHITS_DIR=<third_party>/refhits
 python tests/benchmark/virulence_calibration.py m1b --phibase-root <FUNSUITE_PHIBASE_DIR> --refhits-dir $FUNSUITE_REFHITS_DIR --work <dir> --write-record   # 225 s, 3 CPUs (T716)
-# measurement 3: build the gold proteins, run T683's FunVFPred on them, score
+# measurement 3: build the gold proteins, run T683's FunVFPred on them (with the funsuite-funvfpred environment and assets: FUNSUITE_FUNVFPRED_ENV, FUNSUITE_FUNVFPRED_DIR, FUNSUITE_MIBIG_BLAST_ENV), score
 python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --list-gold gold.faa
-funsuite funvfpred --fasta gold.faa --output funvfpred/ --cpus 3 --training-overlap all   # T683, T715: writes funvfpred_scores.tsv (accession, score) and funvfpred_training_overlap.tsv (accession, stratum; no header)
-python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --scores funvfpred/funvfpred_scores.tsv --overlap funvfpred/funvfpred_training_overlap.tsv --write-record
+funsuite funvfpred --fasta gold.faa --output funvfpred/ --cpus 3 --training-overlap all   # T683, T715: 522 s for the 206 proteins at 3 CPUs; writes funvfpred_scores.tsv (accession, score), funvfpred_training_overlap.tsv (accession, stratum, best hit; no header) and funvfpred.json
+python tests/benchmark/virulence_calibration.py m3 --phibase-root <FUNSUITE_PHIBASE_DIR> --scores funvfpred/funvfpred_scores.tsv --overlap funvfpred/funvfpred_training_overlap.tsv --run funvfpred/funvfpred.json --write-record
 # measurements 4 and 5: on the tree of a benchmark genome whose annotation covers every gene (a Step 0 input, or BGC Annotate over a proteome), --host-context plant or both
 python tests/benchmark/virulence_calibration.py m4 --tree results/<sample> --write-record
 python tests/benchmark/virulence_calibration.py m5 --tree results/<sample> --genome-length-bp <bp> --write-record
@@ -290,12 +291,57 @@ lower bound of the precision reaches `max(0.75, prevalence)`. **No threshold doe
 4. The negatives are tested mutants with no phenotype, not proven non-effectors (an effector with a redundant function is a negative here), which lowers the measured precision; the same limit applies to every classifier
    evaluated on PHI-base.
 
-## 4. Measurements 3, 4 and 5 (the harness)
+## 4. Measurement 3: FunVFPred on *A. fumigatus* (run 2026-11-07)
 
-* **3, FunVFPred on *A. fumigatus*.** The gold set is built from PHI-base now: *A. fumigatus* (NCBI species 746128) proteins with a mammalian-host interaction, **206 proteins: 159 positive, 47 tested negative** (292 mammalian-host
-  interactions: 208 positive, 84 tested-negative; the card's "208 distinct proteins" is the number of positive interactions, and its "67 tested negatives" counts neither the 47 proteins nor the 84 interactions). `m3 --list-gold`
-  writes the proteins; the scores come from T683's annotator, and `--overlap` takes the per-protein overlap with FunVFPred's *Candida* training set, which `funsuite funvfpred --training-overlap all|training` declares (T715: the authors' 1,232 proteins or the 862 the forests were fitted on; `identical_or_near` at >= 95 % identity and >= 90 % coverage, as for EffectorP). The forest that scores is the one FunSuite retrains at setup (`--model authors` the unlicensed file). The report is MCC, PR-AUC and precision at fixed recall, the rule
-  `choose_classifier` with cap E5, and `classifier_calibration.virulence_prediction.animal`.
+**Gold set.** PHI-base 4.19's *Aspergillus fumigatus* proteins (NCBI species 746128) with an interaction on a mammalian host: **206 proteins, 159 positive** (a virulence phenotype: loss of pathogenicity, reduced or increased virulence) and **47 tested negative**
+(all their interactions `unaffected pathogenicity`); 292 mammalian-host interactions, 208 of them positive (the card's "208" and "84" are interactions, not proteins; §5). Prevalence 0.772. `m3 --list-gold` writes the 138,852 residues that were scored.
+
+**Run.** `funsuite funvfpred --fasta gold.faa --training-overlap all --cpus 3` (the retrained forest, sha256 `55624b288a90...`, MIT, the one a pipeline run answers with; FunVFPred at commit `1909ded`, UniRep, the pinned
+files of `third_party/funvfpred`): 206 proteins scored, none skipped, 512 s of driver time at 3 CPUs. The authors' unlicensed `rf_model.joblib` was not scored. The scores are multiples of 0.01 (100 trees), so the table is lossless; the forest calls
+**Virulent** when P(virulent) > 0.5, strictly (123 of the 206; the 5 proteins at exactly 0.50 are Non-Virulent), and the report is evaluated at that call.
+
+**Training overlap, declared per protein** against the authors' 1,232-protein *Candida* set (the 862 the forests were fitted on and the 370 they held out; `--training-overlap all`, the careful side): **0 identical or near** (>= 95 % identity, >= 90 % coverage of both), **41 homologous**
+(>= 40 %, >= 60 %: 29 positive and 12 negative), **165 none** (130 and 35). The best hit of each protein, with its part of the authors' split, is in the record. No protein is dropped, so the held-out stratum the rule reads is all 206.
+
+**Table 6. FunVFPred on the gold set** (`call` = the forest's own, P(virulent) > 0.5; the precision's interval is Wilson 95 %; accuracy is never reported):
+
+| stratum | proteins | positives | PR-AUC (baseline) | ROC-AUC | MCC at the call | precision at the call | recall | false-positive rate | precision at recall 0.25 / 0.5 / 0.8 | projected precision at prevalence 1 / 5 / 10 % |
+|---|---:|---:|---|---:|---:|---|---:|---:|---|---|
+| all = held out (none identical or near) | 206 | 159 | 0.797 (0.772) | 0.54 | 0.07 | 0.797 [0.717, 0.858] | 0.62 | 0.53 | 0.81 / 0.81 / 0.80 | 0.01 / 0.06 / 0.11 |
+| unseen: no homologue in the training set | 165 | 130 | 0.801 (0.788) | 0.52 | 0.05 | 0.804 [0.714, 0.871] | 0.60 | 0.54 | 0.81 / 0.81 / 0.80 | 0.01 / 0.06 / 0.11 |
+| homologous to a training protein | 41 | 29 | 0.767 (0.707) | 0.62 | 0.18 | 0.769 [0.580, 0.890] | 0.69 | 0.50 | 0.83 / 0.83 / 0.76 | 0.01 / 0.07 / 0.13 |
+| identical or near a training protein | 0 | 0 | - | - | - | - | - | - | - | - |
+
+**The rule** (`choose_classifier`, cap E5, raised level E3, as measurement 2): the classifier rises from E5 to E3 from the lowest score at which at least 30 held-out proteins are called and the Wilson lower bound of the precision reaches `max(0.75, prevalence)`;
+the prevalence of this set is 0.772, so the bar is 0.772. **No threshold does.** The best lower bound is 0.734 (score 0.52, 118 proteins called, precision 0.814). It does not rest on the prior term: against the 0.75 target alone the best lower bound is the same 0.734, still under it.
+**The cap stands: `classifier_calibration.virulence_prediction.animal` is `{level: E5, min_score: null}`**, recorded as measured (the plant constant stays `null`: FunVFPred is the animal-track classifier).
+
+**Reading.**
+
+1. On PHI-base's tested negatives FunVFPred has **no measurable skill**: PR-AUC 0.797 against a baseline of 0.772, ROC-AUC 0.54 (0.5 is chance), MCC 0.07 at its own call. It calls 98 of the 159 virulence genes (recall 0.62) and also **25 of the 47 tested negatives (false-positive rate 0.53)**; a rule
+   that called every protein virulent would be right 0.772 of the time, against its 0.797. At the prevalence of a proteome (1 %) the projected precision of its call is 0.012: a call is a candidate and nothing more.
+2. **The paper's own *A. fumigatus* evaluation does not transfer to this set.** The paper (Table 5, the same forest) reports an AUC-ROC of 0.81 and an MCC of 0.38 on 73 virulent and 73 non-virulent *A. fumigatus* proteins; here the ROC-AUC is 0.54 and the MCC 0.07. The sets differ: this one's negatives are
+   PHI-base's tested negatives (genes deleted in a mammalian-host model without effect, the same limit as measurement 2: a virulence factor with a redundant function is a negative here), and the paper's 73 + 73 proteins are not in the installed material, so the difference between 0.81 and 0.54 is
+   not explained here and the paper's evaluation was not reproduced.
+3. **The training overlap is not what limits it.** No protein is identical or near to a training protein, and the 41 homologous ones score slightly better (ROC-AUC 0.62 on 29 positives and 12 negatives, an interval much wider than the difference); the unseen 165 are at chance (0.52). Unlike measurement 2 (62 of 153 effectors identical or near, PR-AUC 0.94
+   against 0.22), the declared overlap here moves nothing.
+4. **The realistic-negative evaluation of 1b was not run** for this classifier (the card does not ask for it): the cap stands on the gold set, and drawing the negatives from proteins outside PHI-base can only lower the precision. The 206 proteins are one species and include paralogues, so the intervals are Wilson intervals on proteins, not on independent families.
+
+**What changes in a run.** With measurements 1, 1b, 2 and 3 recorded, `policies.P19.release_gate.supported_requires` is met for every host context (plant: 1 and 2; animal: 1 and 3; both and unknown: 1, 2 and 3). The effects, from the shipped rule (`tests/test_virulence_calibration.py`):
+
+| `--host-context` | before (policies 1.42.0) | now (1.44.0) |
+|---|---|---|
+| `plant` | `supported` can be set | unchanged |
+| `animal` | the gate is closed: a gene that would be supported is a `candidate` that names measurement 3 | the gate is **open**: `supported` is reachable |
+| `both`, `unknown` (the default) | closed (they need 1, 2 and 3) | **open** |
+
+What `supported` can rest on is unchanged, because it needs a **non-classifier** row at E1-E3 (P19; a classifier row, FunVFPred's included, is never `supported`, whatever its level): a `virulence_family` row (E3 `virulence_associated`, E2 or E3 `effector_specific`) or a `phi_hit` at E2-E3. On the animal partition of PHI-base
+**no `phi_hit` reaches E3** (measurements 1 and 1b found no floor; the animal near-identical stratum has 7 strong and 40 weak queries), so **under `--host-context animal` only a curated virulence family can make a gene `supported`**; under `both` and `unknown` the plant partition is searched too and a near-identical PHI-base hit
+(identity >= 0.95) can. FunVFPred's row stays `virulence_prediction` at **E5**, a `candidate`, in `never_informs_level`: **no classifier rises and no gene's role, level, class or EC changes.** The gate is a requirement that the measurement exists, as for measurement 2 (EffectorP's also found no skill and opened the plant gate); that it opens
+the default host is the design of the `unknown_host` call (`judgement_calls.unknown_host`: every measurement any host needs). If the PI wants `unknown` to stay closed until a classifier measures better, the lever is `supported_requires.unknown`.
+
+## 4b. Measurements 4 and 5 (the harness)
+
 * **4, the secretome recall penalty.** `m4 --tree` reads a BGC Annotate tree of a benchmark genome whose annotation covers every gene: the PHI-base reference proteins the genome holds are its genes with a positive `phi_hit` at
   identity >= 0.95 and coverage >= 0.90 (the gene is the reference or a copy of it), and the penalty is the share whose secretion class (T481) is not `classical`; a gene with no class is not assessed. Needs SignalP 6, a
   licensed copy, on the host. The literature value is 8 to 16 % (Jones et al. 2021, doi:10.1038/s41598-021-99363-0). Measurement 4 must exist before the secretion gate may lower any level
@@ -321,4 +367,5 @@ measurements 3 to 5 is recorded.
 * A same-species hit (the genome's own gene in PHI-base) is the near-identical stratum on the plant track and has no animal floor (7 strong, 40 weak queries); the replication in the animal track is too small to say.
 * The E2 and E3 targets (0.85 and 0.75), the prior term, the realistic rate and the undeclared host are data with a reason each (`policies.P19.release_gate.judgement_calls`, T716; decided by the orchestrator at the user's instruction to proceed, not by the user or the PI, who may overturn any of them): edit the data and re-run `m1` and `m1b`. The 30-query minimum and the 0.03 gain are constants of `virulence_calibration.py`.
 * EffectorP's overlap is by sequence, not by species; EffectorP's own validation set has 6 proteins in PHI-base.
-* Measurements 3, 4 and 5 are not run; until 3 exists `supported` cannot be set under `animal`, `both` or `unknown`, which includes the default.
+* Measurements 4 and 5 are not run (they need the genomes of the calibration budget, the user's compute decision); until 4 exists the secretion gate lowers no level (`secretion_lowering_requires`).
+* Measurement 3's gold set is one species (206 proteins, mammalian hosts) and its negatives are tested mutants; the paper's own *A. fumigatus* set is not reproduced (§4). A calibration on another Pezizomycotina species or on human-pathogen families would need proteins this asset does not hold.

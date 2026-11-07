@@ -760,6 +760,38 @@ class TestP1References:
         unchecked = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1"])]))  # no ec_status: the EC as written
         assert unchecked.level == "E3" and unchecked.conflicts
 
+    # T736: the reaction class P1 prints reads the same ECs, so the class check, P17's REF family and the reaction class of one reference agree.
+    # Relation R2 and identity 0.95 transfer all four EC fields (decision 56's table), so the number shown is the whole EC.
+    def test_the_reaction_class_shows_the_ec_enzyme_transferred_to_and_says_so(self):
+        stamps = {"3.1.1.1": ("transferred", "2.1.1.4")}  # written as an esterase, ENZYME's release follows it to a methyltransferase (consistent: T495)
+        gene = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1"], enzyme=stamps, relation="R2")]))
+        assert gene.level == "E1" and gene.reaction_class == "EC 2.1.1.4"  # the base printed EC 3.1.1.1, the number the release no longer holds
+        assert "reads its EC numbers as ENZYME release" in gene.summary and "follows 3.1.1.1 to 2.1.1.4" in gene.summary and "card T736" in gene.summary
+
+    def test_the_reaction_class_of_an_ec_enzyme_dropped_is_none_and_the_summary_says_why(self):
+        for status in ("deleted", "unknown", "ambiguous_transfer"):
+            stamps = {"2.1.1.4": (status, None)}
+            gene = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["2.1.1.4"], enzyme=stamps, relation="R2")]))
+            assert gene.level == "E1" and gene.reaction_class is None, status  # the base printed EC 2.1.1.4
+            assert "the release drops 2.1.1.4" in gene.summary, status
+
+    def test_a_dropped_ec_beside_a_surviving_one_leaves_the_survivor_and_names_the_dropped(self):
+        stamps = {"3.1.1.1": ("deleted", None), "2.1.1.4": ("active", "2.1.1.4")}
+        gene = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1", "2.1.1.4"], enzyme=stamps, relation="R2")]))
+        assert gene.reaction_class == "EC 2.1.1.4" and "the release drops 3.1.1.1" in gene.summary  # the base printed EC 2.1.1.4, 3.1.1.1
+
+    def test_a_transferred_ec_is_cut_after_it_is_followed_and_a_row_written_before_the_check_is_read_as_written(self):
+        stamps = {"3.1.1.1": ("transferred", "2.1.1.4")}
+        cut = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1"], enzyme=stamps, identity=0.5, relation="R2")]))  # identity 0.50 at R2 transfers three EC fields
+        assert cut.reaction_class == "EC 2.1.1.-" and "EC 2.1.1.4 gives EC 2.1.1.-" in cut.summary and "follows 3.1.1.1 to 2.1.1.4" in cut.summary
+        unchecked = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["2.1.1.4"], relation="R2")]))  # no ec_status: the EC as written, no ENZYME note
+        assert unchecked.reaction_class == "EC 2.1.1.4" and "reads its EC numbers as ENZYME release" not in unchecked.summary
+
+    def test_an_unchanged_ec_says_nothing_of_enzyme(self):
+        stamps = {"2.1.1.4": ("active", "2.1.1.4")}
+        gene = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["2.1.1.4"], enzyme=stamps, relation="R2")]))
+        assert gene.reaction_class == "EC 2.1.1.4" and "reads its EC numbers as ENZYME release" not in gene.summary
+
     def test_a_reference_whose_experiments_are_not_of_an_activity_is_e1_and_transfers_no_function(self):
         # T468 (decision 61): the annotator hands over an E1 candidate whose reference shows no activity with the reason on the row;
         # reconciliation gives the level E1, no reaction class, and says why in the gene's summary and in function_withheld

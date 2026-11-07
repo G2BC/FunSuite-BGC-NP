@@ -23,6 +23,7 @@ from __future__ import annotations
 import functools
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +33,11 @@ from .reporting import TimeLimit, ToolTimeoutError, run_process
 
 NOT_AVAILABLE = "not_available"
 BUILD_STAMP_NAME = "build_stamp.json"
+#: The keys a step report carries in its ``metadata`` (T651): the code of the step that wrote it (:func:`stamp_step`). ``funsuite_provenance_source`` and the
+#: reason stay in the manifest and ``final_report``, which are written once per tree; a step report says only which code wrote it.
+STEP_PROVENANCE_KEYS = ("funsuite_commit", "funsuite_dirty", "funsuite_dirty_files")
+#: Where a dataset (the server's merge, T651) lists the code of each step's report, by step id: ``metadata.step_provenance``.
+STEP_PROVENANCE_KEY = "step_provenance"
 #: The columns the summary tables add (``<sample>.genome_summary.tsv`` and ``<sample>.starship_summary.tsv``; the version is theirs or the first of the three).
 PROVENANCE_COLUMNS = ("funsuite_commit", "funsuite_dirty", "funsuite_dirty_files")
 
@@ -170,6 +176,75 @@ def _read_once() -> Provenance:
 def current_provenance() -> Provenance:
     """The provenance of the running code, read once per process. Callers reach it through the module (``provenance.current_provenance()``) so that a test can patch it."""
     return _read_once()
+
+
+def step_record() -> dict[str, Any]:
+    """The code that is writing a step report (T651): ``funsuite_commit``, ``funsuite_dirty``, ``funsuite_dirty_files`` of :func:`current_provenance`.
+
+    ``not_available`` and ``None`` where the commit or the flag is not known; it never fails a step."""
+    record = current_provenance().record()
+    return {key: record[key] for key in STEP_PROVENANCE_KEYS}
+
+
+def stamp_step(metadata: dict[str, Any]) -> None:
+    """Add the code that wrote a step report to the report's ``metadata`` (T651), in the one place the step builds it, so a tree whose steps were run at different
+    commits (a resumed Snakemake run, one step re-run alone) says which code wrote which step."""
+    metadata.update(step_record())
+
+
+def step_provenance_of(metadata: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The code a step report records in its ``metadata`` (:data:`STEP_PROVENANCE_KEYS`), or ``None`` for a report written before T651 ("not recorded", never inferred)."""
+    if not isinstance(metadata, Mapping) or "funsuite_commit" not in metadata:
+        return None
+    return {key: metadata.get(key) for key in STEP_PROVENANCE_KEYS}
+
+
+def commits_summary(by_step: Mapping[str, Mapping[str, Any]] | None) -> dict[str, Any]:
+    """What the code of the steps of one tree says as a whole (T651). ``by_step`` is the code of each step that recorded one, by step id.
+
+    * ``commits``: the distinct commits the steps record, in the order of the steps (``not_available`` is no commit);
+    * ``mixed_commits``: ``True`` when the steps were written by more than one commit, ``False`` when every step that recorded one names the same, ``None`` when none
+      names a commit (nothing recorded, or ``not_available`` everywhere): never inferred;
+    * ``dirty_steps``: the steps written with uncommitted changes in the checkout (``funsuite_dirty`` true), whose commit alone does not identify the code.
+    """
+    ordered = sorted(by_step or {}, key=_step_rank)
+    commits: list[str] = []
+    for step in ordered:
+        commit = (by_step or {}).get(step, {}).get("funsuite_commit")
+        if isinstance(commit, str) and commit != NOT_AVAILABLE and commit not in commits:
+            commits.append(commit)
+    return {
+        "commits": commits,
+        "mixed_commits": None if not commits else len(commits) > 1,
+        "dirty_steps": [step for step in ordered if (by_step or {}).get(step, {}).get("funsuite_dirty") is True],
+    }
+
+
+def steps_readme_text(by_step: Mapping[str, Mapping[str, Any]] | None) -> str:
+    """The lines of ``README.txt`` about the code of the steps (T651): empty when the steps were written by one commit with no uncommitted changes, or record none.
+
+    A tree whose steps were run at different commits (a resumed Snakemake run after a code change, one step run again alone) says which commit wrote which step;
+    a step written with uncommitted changes says that its commit alone does not identify its code.
+    """
+    summary = commits_summary(by_step)
+    lines: list[str] = []
+    if summary["mixed_commits"]:
+        lines.append("WARNING: the steps of this tree were written by different FunSuite commits (a resumed run, or a step run again alone):")
+        lines.extend(
+            f"  {step}: {record.get('funsuite_commit')}" for step, record in sorted((by_step or {}).items(), key=lambda item: _step_rank(item[0])) if record.get("funsuite_commit")
+        )
+    if summary["dirty_steps"]:
+        lines.append(
+            f"WARNING: {', '.join(summary['dirty_steps'])} {'was' if len(summary['dirty_steps']) == 1 else 'were'} written with uncommitted changes in the FunSuite checkout: "
+            "the commit alone does not identify the code that wrote it."
+        )
+    return "".join(f"{line}\n" for line in lines)
+
+
+def _step_rank(step: str) -> int:
+    from .pipeline_steps import STEP_IDS
+
+    return STEP_IDS.index(step) if step in STEP_IDS else len(STEP_IDS)
 
 
 def write_build_stamp(path: Path, provenance: Provenance) -> Path:

@@ -53,6 +53,32 @@
         },
         "tool_runs": {
           "type": "object"
+        },
+        "step_provenance": {
+          "type": "object",
+          "properties": {
+            "gene_prediction": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "bgc_mining": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "bgc_annotate": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "chemical_structure": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "curated_join": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "chemical_classification": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "bioactivity_properties": {
+              "$ref": "#/$defs/stepProvenance"
+            }
+          }
         }
       }
     },
@@ -161,6 +187,50 @@
         },
         "no_bgc_detected": {
           "type": "boolean"
+        },
+        "step_provenance": {
+          "type": "object",
+          "properties": {
+            "gene_prediction": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "bgc_mining": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "bgc_annotate": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "chemical_structure": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "curated_join": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "chemical_classification": {
+              "$ref": "#/$defs/stepProvenance"
+            },
+            "bioactivity_properties": {
+              "$ref": "#/$defs/stepProvenance"
+            }
+          }
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mixed_commits": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "dirty_steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -579,6 +649,30 @@
         },
         "summary": {
           "type": "string"
+        }
+      }
+    },
+    "stepProvenance": {
+      "type": "object",
+      "required": [
+        "funsuite_commit"
+      ],
+      "properties": {
+        "funsuite_commit": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64}|not_available)$"
+        },
+        "funsuite_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "funsuite_dirty_files": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       }
     }

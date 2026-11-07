@@ -1635,9 +1635,10 @@ def _reference_role(row: Row, res: Resources) -> tuple[str | None, str | None]:
 
 
 def _reaction_class(row: Row, res: Resources, thresholds: Mapping[str, Any]) -> tuple[str | None, str | None]:
-    """The reaction class of a confirmed E1 reference (P1) and the note on its EC depth: its EC numbers (Swiss-Prot), each cut to the fields
-    decision 56's table gives for the hit's taxon relation and identity (T438, the table and the function P17's REF family reads), its
-    tailoring reaction (MITE)."""
+    """The reaction class of a confirmed E1 reference (P1) and the note on its EC depth: its EC numbers (Swiss-Prot) as the pinned ENZYME release
+    normalised them (T736, the reading P1's class check and P17's REF family already use: a transferred EC by its single target, an EC the release
+    dropped stating none), each cut to the fields decision 56's table gives for the hit's taxon relation and identity (T438, the table and the function
+    P17's REF family reads), its tailoring reaction (MITE)."""
     rule = (res.policy("P1").get("reaction_class") or {}).get(str(row.qualifiers.get("database") or ""))
     if not rule:
         return None, None
@@ -1645,21 +1646,32 @@ def _reaction_class(row: Row, res: Resources, thresholds: Mapping[str, Any]) -> 
     if rule.get("reaction_key"):
         kinds = sorted({str(k) for reaction in values if isinstance(reaction, Mapping) for k in reaction.get(rule["reaction_key"]) or ()})
         return ", ".join(kinds) or None, None
-    ecs = sorted(str(value) for value in values if value)
-    if not ecs:
+    if not [value for value in values if value]:
         return None, None
+    checks = ec_con.row_checks(row, (f"qualifiers.{rule['qualifier']}",))
+    ecs = sorted({check.normalised for check in checks if check.normalised})
+    name = _row_name(row)
+    followed = list(dict.fromkeys(f"{check.written} to {check.normalised}" for check in checks if check.normalised and check.normalised != check.written))
+    dropped = list(dict.fromkeys(check.written for check in checks if not check.normalised))
+    notes: list[str] = []
+    if followed or dropped:
+        changes = [*([f"follows {_and(followed)}"] if followed else []), *([f"drops {_and(dropped)}"] if dropped else [])]
+        notes.append(
+            f"The reaction class of {name} reads its EC numbers as ENZYME release {row.qualifiers.get(RELEASE_QUALIFIER) or 'unrecorded'} normalised them: "
+            f"the release {' and '.join(changes)} (P1, card T736)."
+        )
+    if not ecs:
+        return None, " ".join(notes) or None
     assert res.ec_rule is not None
     digits, basis = ec_con.reference_ec_depth(row, res.ec_rule, thresholds)
     cut = sorted({ec_con.cut_ec(ec, digits) for ec in ecs})
     shown = [ec for ec in cut if ec]
-    note = None
     if cut != ecs:
-        name = _row_name(row)
-        note = (
+        notes.append(
             f"The reaction class of {name} (identity {(row.identity or 0.0):.2f}) is cut to {digits} EC field(s) by decision 56's {basis}: "
             f"{_and([f'EC {ec}' for ec in ecs])} gives {_and([f'EC {ec}' for ec in shown]) if shown else 'no reaction class'} (P1, card T438)."
         )
-    return (f"{rule.get('prefix', '')}{', '.join(shown)}" if shown else None), note
+    return (f"{rule.get('prefix', '')}{', '.join(shown)}" if shown else None), " ".join(notes) or None
 
 
 def _transfers(row: Row, res: Resources) -> bool:

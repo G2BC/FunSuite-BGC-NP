@@ -7,13 +7,15 @@
 * the rule that chooses the floors of measurement 1 and the level of a classifier (measurement 2), on strata built to show each case (a floor that is the loosest that passes, a stratum
   too small, a prior that is not beaten, a candidate the bootstrap does not confirm, an E2 that may not be looser than E3, a tested negative that has no E2, the near-identical stratum);
 * the records as records: their layout, that the rule reproduces their choice from their own grid, that ``TOOL_DEFAULTS`` holds exactly the floors measurement 1 chose and that P19 holds the
-  measurements and the classifier constant measurement 2 chose;
+  measurements and the classifier constants measurements 2 and 3 chose (the cap, both times: the measurements confirmed it);
 * **the release gate (item 7 of the card)**: ``association: supported`` can be set under a host context only when the measurements that context needs have a record in the package, a
   classifier constant exists only while the measurements it needs are recorded, and a policies file that lists a measurement with no record, or a constant with no measurement, fails here;
 * **measurement 1b (T716)**: the same strata against realistic negatives at a stated positive rate (the statistics, the rule, the adoption of its floors by the tracks the policies list, the record and
   what it found), and **the four judgement calls as data** (``policies.P19.release_gate.judgement_calls``: the targets, the prior term, the realistic rate, the undeclared host), which the records,
   the constants and the policies must agree on;
-* the harness of measurements 3 to 5 (the gold set's labels, the evaluation of a score table, the secretome penalty and the candidates per megabase) on small tables.
+* **measurement 3 (FunVFPred on *A. fumigatus*)**: the record's choice is the rule applied to the record's own proteins, the training overlap is declared for every protein, the cap stands even
+  without the prior term, and the call the table is evaluated at is the forest's own;
+* the harness of measurements 4 and 5 (the secretome penalty and the candidates per megabase) and the helpers of measurement 3 on small tables.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ import pytest
 
 from funsuite_bgc_np.bgc_annotate import reconcile as rc
 from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
+from funsuite_bgc_np.bgc_annotate.funvfpred import STARTING_CAP
 from funsuite_bgc_np.bgc_annotate.phibase import PhibaseRules
 from funsuite_bgc_np.defaults import TOOL_DEFAULTS
 
@@ -87,6 +90,17 @@ class TestStatistics:
             scores = np.round(rng.random(200) * 0.5 + labels * 0.3, 2)  # ties on purpose
             assert cal.average_precision(scores, labels) == pytest.approx(average_precision_score(labels, scores), abs=1e-9)
         assert cal.average_precision([0.1], [False]) is None
+
+    def test_roc_auc_is_scikit_learns_with_ties_counting_half(self):
+        from sklearn.metrics import roc_auc_score
+
+        rng = np.random.default_rng(11)
+        for _ in range(5):
+            labels = rng.random(150) < 0.7
+            scores = np.round(rng.random(150) * 0.5 + labels * 0.1, 2)  # ties on purpose, a positive-majority set like measurement 3's
+            assert cal.roc_auc(scores, labels) == pytest.approx(roc_auc_score(labels, scores), abs=1e-12)
+        assert cal.roc_auc([0.5, 0.5], [True, False]) == 0.5 and cal.roc_auc([0.9, 0.1], [True, False]) == 1.0
+        assert cal.roc_auc([0.1], [False]) is None and cal.roc_auc([], []) is None
 
     def test_precision_at_fixed_recall(self):
         scores, labels = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4], [True, False, True, False, True, False]
@@ -322,7 +336,7 @@ class TestTheRuleOfMeasurementTwo:
         assert cal.evaluate_scores({"P1": 0.5}, {"P1": True, "P2": False})["unscored"] == 1
 
 
-class TestTheHarnessOfMeasurementsThreeToFive:
+class TestTheHarnessOfMeasurementsFourAndFive:
     def test_the_secretome_penalty_counts_the_reference_proteins_that_fail_the_gate_and_not_the_unassessed(self):
         rows = [{"gene": f"g{i}", "secretion_class": c} for i, c in enumerate(["classical", "classical", "not_secreted", "sp_retained", None, "classical", "topology_not_assessed", "gpi_not_assessed"])]
         out = cal.secretome_penalty(rows, passing_classes=["classical"])
@@ -364,6 +378,20 @@ class TestTheScript:
         table = tmp_path / "scores.tsv"
         table.write_text("accession\tscore\nA1\t0.9\nB2\t0.1\nbad\n", encoding="utf-8")
         assert script.read_scores(table) == {"A1": 0.9, "B2": 0.1}  # the header and a short line are skipped
+
+    def test_the_overlap_table_of_funsuite_funvfpred_is_read_without_a_header(self, script, tmp_path):
+        table = tmp_path / "overlap.tsv"
+        table.write_text("P1\thomologous\t79.30\t0.9750\tpositive_O42825\t1\tvalidation\nP2\tnone\t\t\t\t\t\nP3\tidentical_or_near\n", encoding="utf-8")
+        read = script.read_overlap_table(table)
+        assert read["P1"] == {"accession": "P1", "stratum": "homologous", "identity_percent": 79.3, "coverage_of_shorter": 0.975, "training_protein": "positive_O42825", "training_label": 1, "training_split": "validation"}
+        assert read["P2"]["stratum"] == "none" and read["P2"]["identity_percent"] is None and read["P2"]["training_protein"] is None and read["P2"]["training_label"] is None
+        assert read["P3"]["stratum"] == "identical_or_near" and set(read) == {"P1", "P2", "P3"}  # a line with only the first two cells is read too
+
+    def test_the_table_is_evaluated_at_the_forests_own_call_strictly_above_one_half(self, script):
+        """A 100-tree forest says Virulent when P(virulent) > P(non-virulent): a protein at exactly 0.50 is Non-Virulent, and ``confusion`` calls ``score >= threshold``."""
+        counts = cal.confusion([0.5, 0.51, 0.49, 0.9], [True, True, False, False], script.FUNVFPRED_CALL_THRESHOLD)
+        assert counts == {"tp": 1, "fp": 1, "fn": 1, "tn": 1}  # 0.51 and 0.9 are called; the tie at 0.50 is not
+        assert cal.confusion([0.5], [True], 0.5)["tp"] == 1  # at plain 0.5 the tie would be called: the reason for the constant
 
     def test_the_record_writer_puts_records_in_the_packages_resources(self, script):
         assert script.REPO_RESOURCES == REPO / "src" / "funsuite_bgc_np" / "resources" / "virulence"
@@ -421,15 +449,19 @@ def record2():
     return cal.load_record(cal.M2)
 
 
+def record3():
+    return cal.load_record(cal.M3)
+
+
 class TestTheRecords:
-    def test_measurements_one_one_b_and_two_have_records_and_three_to_five_do_not_yet(self):
+    def test_measurements_one_one_b_two_and_three_have_records_and_four_and_five_do_not_yet(self):
         found = cal.recorded_measurements()
-        assert sorted(found) == ["1", "1b", "2"], "a record of measurement 3, 4 or 5 appeared: record it in policies.P19.release_gate.measurements and update this test"
+        assert sorted(found) == ["1", "1b", "2", "3"], "a record of measurement 4 or 5 appeared: record it in policies.P19.release_gate.measurements and update this test"
         for m, entry in found.items():
             record = cal.load_record(m)
-            assert record["measured_on"] == entry["date"] == {"1": "2026-11-05", "1b": "2026-11-06", "2": "2026-11-05"}[m] and record["script"] == "tests/benchmark/virulence_calibration.py"
+            assert record["measured_on"] == entry["date"] == {"1": "2026-11-05", "1b": "2026-11-06", "2": "2026-11-05", "3": "2026-11-07"}[m] and record["script"] == "tests/benchmark/virulence_calibration.py"
             assert entry["source"] == f"resources/virulence/{cal.RECORD_FILES[m]}" and re.fullmatch(r"[0-9a-f]{64}", entry["record_sha256"])
-        assert cal.load_record(cal.M3) is None and cal.record_sha256(cal.M5) is None
+        assert cal.load_record(cal.M4) is None and cal.record_sha256(cal.M5) is None
 
     def test_a_record_with_a_wrong_layout_is_refused(self):
         good = cal.record_bytes(cal.M1)
@@ -527,7 +559,78 @@ class TestTheRecords:
         constant = rule.calibration["effector_prediction"]["plant"]
         record = record2()
         assert (constant.level, constant.min_score, constant.measured, constant.source) == (record["classifier_choice"]["level"], record["classifier_choice"]["min_score"], record["measured_on"], f"resources/virulence/{cal.RECORD_FILES[cal.M2]}")
-        assert rule.calibration["effector_prediction"]["animal"] is None and all(c is None for c in rule.calibration["virulence_prediction"].values())
+        assert rule.calibration["effector_prediction"]["animal"] is None, "EffectorP's positive class does not occur on the animal track"
+
+    def test_measurement_three_the_classifier_choice_is_the_rule_on_the_records_own_proteins(self):
+        """The rule of measurement 2 applied to the proteins not identical or near to FunVFPred's training set, which are the record's own rows: the cap (E5) stands, and the record says why."""
+        record = record3()
+        columns = record["proteins"]["columns"]
+        rows = [dict(zip(columns, row, strict=True)) for row in record["proteins"]["rows"]]
+        assert len(rows) == record["gold"]["proteins"] == record["gold"]["positives"] + record["gold"]["negatives"] == 206 and record["gold"]["unscored"] == 0
+        assert sum(r["label"] for r in rows) == record["gold"]["positives"] == 159 and len({r["accession"] for r in rows}) == len(rows)
+        held = [r for r in rows if r["overlap"] != "identical_or_near"]
+        choice = cal.choose_classifier([r["score"] for r in held], [r["label"] for r in held], cap="E5")
+        assert choice.record() == record["classifier_choice"]
+        assert record["classifier_choice"]["level"] == "E5" and record["classifier_choice"]["min_score"] is None and record["classifier_choice"]["reason"].startswith("cap_stands")
+        assert record["criterion"]["cap"] == "E5" and record["criterion"]["e3_target"] == cal.target_e3() and record["criterion"]["min_queries"] == cal.MIN_QUERIES
+        # the prior of this set (0.77) is above the 0.75 target and decides the bar; the cap stands without it too, so the result does not rest on that judgement call
+        prevalence = sum(r["label"] for r in rows) / len(rows)
+        assert prevalence > cal.target_e3() and record["classifier_choice"]["bar"] == pytest.approx(round(prevalence, 4), abs=1e-4)
+        best = max(
+            cal.wilson_lower(p["tp"], p["tp"] + p["fp"])
+            for p in cal.pr_points([r["score"] for r in held], [r["label"] for r in held])
+            if p["tp"] + p["fp"] >= cal.MIN_QUERIES
+        )
+        assert best < cal.target_e3(), "even against the 0.75 target alone no threshold reaches the bar"
+
+    def test_measurement_three_declares_the_training_overlap_of_every_protein_and_never_reports_accuracy(self):
+        record = record3()
+        columns = record["proteins"]["columns"]
+        rows = [dict(zip(columns, row, strict=True)) for row in record["proteins"]["rows"]]
+        assert {r["overlap"] for r in rows} <= {"identical_or_near", "homologous", "none"} and all(r["overlap"] is not None for r in rows)
+        assert {k: v for k, v in record["gold"]["training_overlap_counts"].items()} == {
+            f"{stratum}/{label}": sum(1 for r in rows if r["overlap"] == stratum and ("positive" if r["label"] else "negative") == label)
+            for stratum in ("homologous", "none", "identical_or_near")
+            for label in ("positive", "negative")
+            if any(r["overlap"] == stratum and ("positive" if r["label"] else "negative") == label for r in rows)
+        }
+        # a protein "identical or near" a training protein is a protein of its set: the best hit says which, and no hit is claimed for a protein with none
+        assert all((r["training_protein"] is None) == (r["identity_percent"] is None) for r in rows)
+        for r in rows:
+            if r["overlap"] == "identical_or_near":
+                assert r["identity_percent"] >= 95.0 and r["coverage_of_shorter"] >= 0.90
+            elif r["overlap"] == "homologous":
+                assert 40.0 <= r["identity_percent"] and r["coverage_of_shorter"] >= 0.60
+        strata = record["evaluation"]
+        assert set(strata) == {"all", "held_out_not_identical_or_near", "unseen_no_homolog", "homologous_to_training", "identical_or_near_training"}
+        assert strata["identical_or_near_training"]["proteins"] == sum(1 for r in rows if r["overlap"] == "identical_or_near")
+        # the evaluation is the one the record's proteins give, at the forest's own call, and it never reports accuracy
+        evaluated = cal.evaluate_scores({r["accession"]: r["score"] for r in rows}, {r["accession"]: r["label"] for r in rows}, threshold=0.500001)
+        # (the paper's own accuracy and the forest's validation accuracy are in source.funvfpred as provenance, quoted from the tool's run record; this measurement reports none)
+        assert evaluated == strata["all"] and "accuracy" not in json.dumps([record["evaluation"], record["roc_auc"], record["classifier_choice"], record["criterion"]])
+        assert record["roc_auc"]["all"] == round(cal.roc_auc([r["score"] for r in rows], [r["label"] for r in rows]), 4)
+        calls = [r for r in rows if r["prediction"] == "Virulent"]
+        assert len(calls) == strata["all"]["at_tool_threshold"]["called"]  # the forest's own calls are the rows the evaluation counts as called
+        assert all((r["prediction"] == "Virulent") == (r["score"] > 0.5 + 1e-9) for r in rows)
+
+    def test_measurement_three_says_what_it_found_and_where_the_forest_is_no_better_than_the_prior(self):
+        record = record3()
+        every = record["evaluation"]["all"]
+        # PR-AUC is barely above its baseline (the share of positives), the ROC-AUC (which does not depend on that share) is near one half, and the forest calls more than half of the tested negatives
+        assert every["pr_auc_average_precision"] - every["pr_auc_baseline"] < 0.05 and 0.5 <= record["roc_auc"]["all"] < 0.6
+        assert every["at_tool_threshold"]["false_positive_rate"] > 0.5 and abs(every["at_tool_threshold"]["mcc"]) < 0.15
+        assert every["projected_precision"]["0.01"] < 0.05, "at the prevalence of a proteome a call is a candidate and nothing more"
+        source = record["source"]["funvfpred"]
+        assert source["model"]["kind"] == "retrained" and re.fullmatch(r"[0-9a-f]{64}", source["model"]["sha256"]) and source["paper_evaluation"]["species"] == "Aspergillus fumigatus"
+        assert record["source"]["overlap"]["scope"].startswith("all") and "limits" in record["source"] and re.fullmatch(r"[0-9a-f]{64}", record["source"]["scores"]["sha256"])
+
+    def test_measurement_three_the_policies_hold_the_constant_the_record_chose_and_it_is_the_cap(self):
+        rule = rc.load_resources().virulence
+        constant = rule.calibration["virulence_prediction"]["animal"]
+        record = record3()
+        assert (constant.level, constant.min_score, constant.measured, constant.source) == (record["classifier_choice"]["level"], record["classifier_choice"]["min_score"], record["measured_on"], f"resources/virulence/{cal.RECORD_FILES[cal.M3]}")
+        assert rule.calibration["virulence_prediction"]["plant"] is None, "FunVFPred is the animal-track classifier: no plant constant"
+        assert constant.level == STARTING_CAP, "the constant is the starting cap, so no FunVFPred row rises"
 
 
 # --------------------------------------------------------------------------- the release gate (item 7 of the card)
@@ -574,7 +677,12 @@ class TestTheReleaseGate:
             found = vtest.block(vtest.axis_run([vtest.phi()], host=host, res=shipped)).association
             assert (found == "supported") == (needs <= recorded), (host, needs, recorded)
         assert vtest.block(vtest.axis_run([vtest.phi()], host="plant", res=shipped)).association == "supported"
-        assert vtest.block(vtest.axis_run([vtest.phi()], host="animal", res=shipped)).association == "candidate"
+        # every host's requirements are recorded since measurement 3 (2026-11-07): the default host (unknown) is open too, and a gate that lacks the record is what keeps `candidate`
+        assert recorded == {"1", "1b", "2", "3"} and vtest.block(vtest.axis_run([vtest.phi()], host="animal", res=shipped)).association == "supported"
+        without_three = resources_with(policies=policies_with(measurements={"1", "1b", "2"}))
+        for host in ("animal", "both", "unknown"):
+            assert vtest.block(vtest.axis_run([vtest.phi()], host=host, res=without_three)).association == "candidate", host
+        assert vtest.block(vtest.axis_run([vtest.phi()], host="plant", res=without_three)).association == "supported"
 
     @pytest.mark.parametrize("host", ["plant", "animal", "both", "unknown"])
     def test_a_policies_file_that_lists_a_measurement_with_no_record_fails_the_gate_and_cannot_be_trusted_to_open_it(self, host):
@@ -620,18 +728,39 @@ class TestTheReleaseGate:
         assert dict(gate.classifier_requires) == {"effector_prediction": ("1", "2"), "virulence_prediction": ("1", "3")} and gate.secretion_lowering_requires == ("4",)
         assert set(gate.names) == set(cal.MEASUREMENTS)
 
-    def test_what_the_gate_changes_in_a_run_t688_records_two_measurements_and_t716_a_third(self):
-        """The effect on a run's output, stated: under ``plant`` a gene with a phi_hit at E3 is ``supported`` with no withheld sentence; under every other host it stays a candidate
-        that names the measurement it waits for; the gene's role, level and class are what they were (the axis is beside the role)."""
+    def test_what_the_gate_changes_in_a_run_t688_records_measurements_1_2_and_3_and_t716_a_fourth(self):
+        """The effect on a run's output, stated. With measurements 1, 1b, 2 and 3 recorded the gate is open under EVERY host context (T688 measurement 3, 2026-11-07): a gene with a phi_hit at E3
+        is ``supported`` with no withheld sentence under plant, animal, both and unknown. It is withheld where a record is missing, naming it. A classifier row is never ``supported``, and the gene's
+        role, level and class are what they were (the axis is beside the role)."""
         shipped = rc.load_resources()
-        plant = vtest.block(vtest.axis_run([vtest.phi(level="E3")], host="plant", res=shipped))
-        assert (plant.association, plant.association_withheld) == ("supported", None)
+        for host in ("plant", "animal", "both", "unknown"):
+            found = vtest.block(vtest.axis_run([vtest.phi(level="E3")], host=host, res=shipped))
+            assert (found.association, found.association_withheld) == ("supported", None), host
+            run = vtest.axis_run([vtest.phi(level="E3")], host=host, res=shipped)
+            assert run.summary["virulence"]["release_gate"]["open"] is True and run.summary["virulence"]["release_gate"]["recorded"] == ["1", "1b", "2", "3"], host
+            assert run.summary["virulence"]["release_gate"]["missing"] == [], host
+        # without the record of measurement 3 (what the shipped policies were until 2026-11-07) the three hosts that need it name it
+        without_three = resources_with(policies=policies_with(measurements={"1", "1b", "2"}))
         for host in ("animal", "both", "unknown"):
-            held = vtest.block(vtest.axis_run([vtest.phi(level="E3")], host=host, res=shipped))
+            held = vtest.block(vtest.axis_run([vtest.phi(level="E3")], host=host, res=without_three))
             assert held.association == "candidate" and "3 (FunVFPred on Aspergillus fumigatus)" in held.association_withheld, host
-        run = vtest.axis_run([vtest.phi(level="E3")], host="plant", res=shipped)
-        assert run.summary["virulence"]["release_gate"]["open"] is True and run.summary["virulence"]["release_gate"]["recorded"] == ["1", "1b", "2"]
-        assert vtest.axis_run([vtest.phi(level="E3")], host="animal", res=shipped).summary["virulence"]["release_gate"]["missing"] == ["3"]
+        assert vtest.axis_run([vtest.phi(level="E3")], host="animal", res=without_three).summary["virulence"]["release_gate"]["missing"] == ["3"]
+        # the classifier does not rise and is never supported: its constant is its cap
+        for feature_type, track, level in (("virulence_prediction", "animal", "E5"), ("effector_prediction", "plant", "E4")):
+            row = vtest.classifier(feature_type=feature_type, level=level, score=0.99)
+            found = vtest.block(vtest.axis_run([row], runs=vtest.CLASSIFIER_RUNS, host=track, res=shipped))
+            assert (found.association, found.association_level) == ("candidate", level), feature_type
+
+    def test_a_measurement_with_no_record_is_listed_by_hand_and_caught(self):
+        """The branch the hosts no longer reach: a measurement the package has no record of (4 or 5) listed as recorded is a problem that says so."""
+        problems = gate_problems_of(vtest.unmeasured(vtest.SHIPPED_POLICIES).replace("      measurements: {}\n", vtest.recorded_measurements(["4"])))
+        assert any("measurement 4 is listed as recorded and has no valid record" in p for p in problems)
+
+    def test_the_funvfpred_constant_with_measurement_three_missing_fails_the_gate(self):
+        constant = '{level: E5, min_score: null, measured: "2026-11-07", source: "resources/virulence/funvfpred_calibration.json"}'
+        text = policies_with(measurements={"1", "1b", "2"}).replace("      virulence_prediction: {plant: null, animal: null}\n", f"      virulence_prediction:\n        plant: null\n        animal: {constant}\n")
+        assert any("classifier_calibration.virulence_prediction.animal is set while measurement(s) 3 are not recorded" in p for p in gate_problems_of(text))
+        assert gate_problems_of(policies_with()) == []
 
 
 # --------------------------------------------------------------------------- measurement 1b: the same strata against realistic negatives (T716)
@@ -894,6 +1023,6 @@ class TestTheReport:
         text = REPORT.read_text(encoding="utf-8")
         for m, entry in cal.recorded_measurements().items():
             assert entry["record_sha256"] in text and entry["source"] in text, f"the report does not quote the record of measurement {m}"
-        for needle in ("Measurement 1:", "Measurement 1b:", "Measurement 2:", "Measurements 3, 4 and 5", "FunVFPred", "secretome recall penalty", "false-positive load", "tests/benchmark/virulence_calibration.py"):
+        for needle in ("Measurement 1:", "Measurement 1b:", "Measurement 2:", "Measurement 3:", "Measurements 4 and 5", "FunVFPred", "secretome recall penalty", "false-positive load", "tests/benchmark/virulence_calibration.py"):
             assert needle in text, needle
         assert "accuracy is never reported" in text.lower()  # an imbalanced task: MCC, PR-AUC and the precision at a fixed recall

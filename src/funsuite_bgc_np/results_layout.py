@@ -563,7 +563,7 @@ def migrate_tree(root: Path | str) -> dict:
             + "".join(f"{m.source} -> {m.target}\n" for m in trashed),
             encoding="utf-8",
         )
-    manifest = build_manifest(root, legacy_map={m.target: m.source for m in moves if m.reason in ("layout", "work")})
+    manifest = build_manifest(root, legacy_map={m.target: m.source for m in moves if m.reason in ("layout", "work")}, run=manifest_run_block(root))
     if dangling:
         manifest["removed_dangling_links"] = dangling  # relative to the tree as it was before the migration
     write_manifest(root, manifest)
@@ -594,11 +594,14 @@ def _step_of(relative: PurePosixPath) -> str | None:
 UNHASHED_FOLDERS: tuple[str, ...] = (FOLDERS["work"], TRASH_DIR)
 
 
-def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None, hash_files: bool = True, files: Iterable[Path] | None = None) -> dict:
+def build_manifest(
+    root: Path | str, *, legacy_map: dict[str, str] | None = None, hash_files: bool = True, files: Iterable[Path] | None = None, run: dict | None = None
+) -> dict:
     """The manifest of a tree: its layout version, the FunSuite code that wrote it (``funsuite_commit``, ``funsuite_dirty``, T645), and every file with its step, size and sha256 (``rows`` of a table is not counted yet).
 
     ``legacy_map`` records, for each path a migration moved, where it was (``layout_version`` 2 only), so a pointer a report stored in
-    layout 1 resolves.
+    layout 1 resolves. ``run`` (T448, ``run_record.run_block``) is what the run's reports record of what it asked for, the status of each step and the
+    tool versions, copied from them; the key is absent when the caller gives none, and a manifest written before it has none.
     """
     root = Path(root)
     layout = ResultsLayout(root)
@@ -622,6 +625,7 @@ def build_manifest(root: Path | str, *, legacy_map: dict[str, str] | None = None
         "hashed": bool(hash_files),
         "unhashed_folders": list(UNHASHED_FOLDERS) if hash_files else [],
         "legacy_map": dict(sorted((legacy_map or {}).items())),
+        **({"run": run} if run is not None else {}),
         "files": entries,
     }
 
@@ -725,16 +729,25 @@ def write_input_record(sample_root: Path | str, sources: Iterable[Path | str], *
     return target
 
 
-def refresh_manifest(sample_root: Path | str) -> Path | None:
+def manifest_run_block(root: Path | str, data: dict | None = None) -> dict:
+    """The ``run`` block of a tree's manifest (T448): :func:`~funsuite_bgc_np.run_record.run_block` of ``data`` or, without it, of the tree's own merged or BGC Mining report."""
+    from . import run_record  # run_record reads this module's resolver: imported here, when this module is complete
+
+    return run_record.run_block(data if data is not None else run_record.dataset_of(root))
+
+
+def refresh_manifest(sample_root: Path | str, data: dict | None = None) -> Path | None:
     """The manifest of a layout-2 tree at the end of a run (``None`` for layout 1: a manifest must never turn a layout-1 tree into layout 2).
 
     Every file outside ``z_work/`` and ``trash_to_review/`` carries its sha256 (T624: a run's gigabytes of caches are working data in ``z_work/``, which is
-    listed by size only), and ``funsuite results manifest --verify`` checks the tree against it.
+    listed by size only), and ``funsuite results manifest --verify`` checks the tree against it. Its ``run`` block (T448) is read from the dataset ``data``
+    (the merged report the export just read) or, without it, from the tree's own merged or BGC Mining report: what the run asked for, the status of each
+    step and the tool versions, all copied from what the steps recorded (``run_record.run_block``).
     """
     root = Path(sample_root)
     if ResultsLayout(root).version != 2 or not root.is_dir():
         return None
-    return write_manifest(root, build_manifest(root))
+    return write_manifest(root, build_manifest(root, run=manifest_run_block(root, data)))
 
 
 # ----- Snakemake (T623) ----------------------------------------------------------------------------------------------------------------------

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+from . import provenance
 from .results_layout import locate, write_path
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
@@ -422,6 +423,7 @@ def build_join(
         counts=counts,
         rule_version=str(TOOL_DEFAULTS["curated_join"]["rule_version"]),
         method=METHOD,
+        metadata=provenance.step_record(),  # T651: the code that wrote this report
     )
     return report, structure
 

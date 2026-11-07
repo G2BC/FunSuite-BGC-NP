@@ -580,16 +580,25 @@ class TestTheOverlapOfQueries:
         table = fv.write_overlap_table(result, tmp_path / "overlap.tsv")
         lines = table.read_text().splitlines()
         assert len(lines) == len(result) and not lines[0].startswith("accession"), "a header line would be read by m3 as the accession 'accession'"
-        # m3's own reading of --overlap (cmd_m3): every line of two or more cells is (accession, stratum)
+        # m3's own reading of --overlap (cmd_m3 -> read_overlap_table): every line of two or more cells is (accession, stratum, best hit)
         read = {row[0]: row[1] for row in csv.reader(table.open(encoding="utf-8"), delimiter="\t") if len(row) >= 2}
         assert read == {name: overlap.stratum for name, overlap in result.items()} and set(read.values()) <= set(fv.OVERLAP_STRATA)
+        spec = importlib.util.spec_from_file_location("virulence_calibration_overlap_table", BENCHMARK)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        script_read = module.read_overlap_table(table)
+        assert {name: entry["stratum"] for name, entry in script_read.items()} == read
+        assert script_read["q_near"]["identity_percent"] == 97.5 and script_read["q_near"]["coverage_of_shorter"] == 0.96 and script_read["q_near"]["training_protein"] == "positive_P2"
+        assert script_read["q_near"]["training_label"] == 1 and script_read["q_near"]["training_split"] == "train"
+        assert script_read["q_nothing"]["identity_percent"] is None and script_read["q_nothing"]["training_protein"] is None
         near = [line.split("\t") for line in lines if line.startswith("q_near")][0]
         assert near == ["q_near", "identical_or_near", "97.50", "0.9600", "positive_P2", "1", "train"]
         assert [line.split("\t") for line in lines if line.startswith("q_nothing")][0] == ["q_nothing", "none", "", "", "", "", ""]
 
     def test_the_reader_is_what_the_benchmark_harness_would_call(self):
         text = BENCHMARK.read_text(encoding="utf-8")
-        assert "--overlap" in text and "row[0]: row[1]" in text and "identical_or_near" in text, "m3 reads (accession, stratum) and drops identical_or_near from its held-out set"
+        assert "--overlap" in text and "read_overlap_table" in text and 'r["overlap"] != "identical_or_near"' in text, "m3 reads (accession, stratum) and drops identical_or_near from its held-out set"
 
 
 # --------------------------------------------------------------------------------------------------------------------

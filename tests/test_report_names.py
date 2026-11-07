@@ -200,7 +200,7 @@ class TestTheReportFieldsAreNamedByFunction:
         dictionary = (REPO_ROOT / "docs" / "data_dictionary.md").read_text(encoding="utf-8")
         ingestion = (REPO_ROOT / "web" / "src" / "tests" / "dataIngestion.test.mjs").read_text(encoding="utf-8")
         for key in ("bgc_mining", "chemical_structure", "chemical_classification", "bioactivity_properties"):
-            assert re.search(rf"\n  {key}: JsonObject", types), key
+            assert re.search(rf"\n  {key}\??: JsonObject", types), key  # optional since T448: a CLI or Snakemake record has the BGC Mining section only
             assert f"| `{key}` | `object` |" in dictionary, key
         for text in (types, dictionary):
             assert "chemical_structure_warnings" in text and "chemical-structure-first-drawable-call" in text

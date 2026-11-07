@@ -407,7 +407,9 @@ class TestTheMerge:
         merged = enrichment.data
         summary = merged["metadata"].pop(GENE_PREDICTION_SUMMARY_KEY)
         status = merged["metadata"].pop(pipeline_runner.STEP_STATUS_KEY)
-        assert merged == without  # the difference is those two keys
+        code = merged["metadata"].pop("step_provenance")  # T651: the code that wrote the report, the one thing a merge adds beside the summary and the status
+        assert list(code) == ["gene_prediction"] and set(code["gene_prediction"]) == {"funsuite_commit", "funsuite_dirty", "funsuite_dirty_files"}
+        assert merged == without  # the difference is those three keys
         # a dataset that records no Step 0 hand-off was not mined from this report's output: the merge says so (T553)
         assert GenePredictionSummary.model_validate(summary) == gene_prediction_summary(degraded_report(), read_by_bgc_mining=False)
         assert list(status) == [GENE_PREDICTION]
