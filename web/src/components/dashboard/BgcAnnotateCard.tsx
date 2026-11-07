@@ -1,9 +1,8 @@
 import React, { useMemo } from 'react';
 import { ArrowUpRight, ClipboardList } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
-import { annotationAbsenceNote, annotationSample, bgcAnnotateStates, donorIndependence, overviewWords } from '../../utils/annotationRecord';
+import { annotationSample, bgcAnnotateStates, donorIndependence, hasAnnotatorFailures, overviewWords } from '../../utils/annotationRecord';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../../utils/steps';
-import { AnnotationNotComputed } from '../annotation/BgcAnnotationPanel';
 import { AnnotatorStatesPanel } from '../annotation/AnnotatorStates';
 import { DonorIndependenceLine } from '../annotation/DonorIndependence';
 import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
@@ -12,8 +11,9 @@ import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/Annotation
  * BGC Annotate's results on the dashboard (T368, board decision 42 C223): the sample's clusters added up, in the words of the step page
  * (`utils/annotationRecord.ts` `annotationSample`, built on the same `annotationOverview`): how many clusters have a summary, their genes
  * per role and per evidence level, the genes of unknown role and the catalytic-integrity share where that annotator ran, and the way to
- * the step page, which lists the clusters one by one. T630 (board decision 73): no method sentence ("decided by reconciliation from ..."), and only a failed annotator is said. A sample with no summary, or from a run that ran no annotator, says so in the step
- * page's sentences and adds up nothing: an absent annotation is never drawn as a finding.
+ * the step page, which lists the clusters one by one. T630 (board decision 73): no method sentence ("decided by reconciliation from ..."), and only a failed annotator is said.
+ * T755: a sample with no summary, or from a run that ran no annotator, adds up nothing and says nothing ("Not computed" is the step page's): the card is drawn only for
+ * a failure (an annotator that failed, a failed reconciliation, summaries that could not be placed) and then holds that line alone. An absent annotation is never drawn as a finding.
  */
 export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenStep }) => {
   const { report, servedSampleId } = useBgcData();
@@ -22,6 +22,7 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   // the run's E1 genes and how many stay E1 without the same-strain and same-species donors (T535): the run's own record, read by the one reader
   const donors = useMemo(() => donorIndependence(report.metadata), [report.metadata]);
+  if (sample.state !== 'totals' && !hasAnnotatorFailures(states)) return null;
   return (
     <section
       aria-labelledby="dashboard-annotate-heading"
@@ -45,14 +46,7 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
         </button>
       </div>
 
-      {sample.state !== 'totals' ? (
-        <>
-          <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="dashboard-annotate-counts">
-            {overviewWords(sample.counts)}
-          </p>
-          <AnnotationNotComputed note={annotationAbsenceNote(states, sample.state, sample.note)} command states={states} />
-        </>
-      ) : (
+      {sample.state === 'totals' && (
         <>
           <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="dashboard-annotate-counts">
             {overviewWords(sample.counts)} {sample.totals.genes} {sample.totals.genes === 1 ? 'gene' : 'genes'} in the clusters with a summary.
@@ -100,9 +94,9 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
               </p>
             )}
           </div>
-          <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h4" />
         </>
       )}
+      <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h4" />
     </section>
   );
 };

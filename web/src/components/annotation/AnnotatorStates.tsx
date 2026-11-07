@@ -5,6 +5,7 @@ import {
   annotatorNotRun,
   annotatorStateGroups,
   annotatorTools,
+  hasAnnotatorFailures,
   splitNotRun,
   type AnnotateStatesView,
   type AnnotatorStateGroup,
@@ -43,9 +44,8 @@ const GroupRow: React.FC<{ group: AnnotatorStateGroup }> = ({ group }) => {
  */
 export const AnnotatorStatesPanel: React.FC<{ states: AnnotateStatesView; heading: string; as?: 'h3' | 'h4' | 'h5' }> = ({ states, heading, as: Heading = 'h4' }) => {
   const headingId = useId();
-  if (states.state !== 'recorded') return null;
+  if (states.state !== 'recorded' || !hasAnnotatorFailures(states)) return null;
   const groups = annotatorStateGroups(states).filter((group) => group.kind === 'failed');
-  if (groups.length === 0 && states.reconciliation.state !== 'failed' && states.notPlaced === null) return null;
   return (
     <section aria-labelledby={headingId} data-testid="annotator-states" className={BOX}>
       <Heading id={headingId} className="sr-only">

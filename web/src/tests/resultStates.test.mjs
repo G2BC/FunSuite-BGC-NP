@@ -249,6 +249,29 @@ describe('the Chemical Classification and Bioactivity & Properties pages say eac
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
+  it('draws the BGC Annotate column of the Chemical Classification and Bioactivity & Properties tables only when some row has something to say (T755)', async () => {
+    // the REAL summary of a cluster of the Af293 tree (annotateStates.scenarios.json); the dataset `cfok` carries no BGC Annotate record, so its clusters have none
+    const summary = JSON.parse(fs.readFileSync(path.join(here, 'annotateStates.scenarios.json'), 'utf-8')).normal.bgcs[0].annotation;
+    const cellsOf = (html) => (html.match(/data-testid="bgc-annotate-cell"/g) || []).length;
+    for (const focus of [CC, BIO]) {
+      const none = await page('cfok', focus);
+      assert.match(none, /<table/, `${focus}: the table is drawn`);
+      assert.doesNotMatch(none, /BGC Annotate</, `${focus}: every cell would be empty, so there is no column`);
+      assert.strictEqual(cellsOf(none), 0, focus);
+      assert.deepStrictEqual(emptyComponents(none), [], focus);
+      // DERIVED: the same dataset with a summary on each cluster: the column and one cell for each cluster
+      const context = contextOf('cfok');
+      context.report.bgcs = context.report.bgcs.map((b) => ({ ...b, annotation: summary }));
+      const withSummary = await render('pages/DiscoveryPage.tsx', 'DiscoveryPage', { navigate: () => {}, stageFocus: focus }, context);
+      assert.strictEqual((withSummary.match(/<th scope="col"[^>]*>BGC Annotate<\/th>/g) || []).length, 1, `${focus}: one column header`);
+      assert.strictEqual(cellsOf(withSummary), context.report.bgcs.length, `${focus}: a cell in every row`);
+      const head = withSummary.slice(withSummary.indexOf('<thead>'), withSummary.indexOf('</thead>'));
+      const firstRow = withSummary.slice(withSummary.indexOf('<tbody'), withSummary.indexOf('</tr>', withSummary.indexOf('<tbody')));
+      assert.ok((head.match(/<th /g) || []).length >= 1 && /BGC Annotate<\/th><th scope="col" class="py-2\.5 px-3 text-right">Action/.test(head), `${focus}: the column sits before Action`);
+      assert.ok(firstRow.includes('data-testid="bgc-annotate-cell"'), focus);
+    }
+  });
+
   it('draws no BGC-MAC chart, column, state row or word for a dataset where BGC-MAC scored some clusters (decision 55, T455)', async () => {
     for (const scenario of ['mac', 'cfdown_macfail', 'skipall']) {
       for (const focus of [CC, BIO, 'all']) {

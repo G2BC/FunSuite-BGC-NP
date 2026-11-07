@@ -1676,6 +1676,23 @@ export function annotationCell(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'
   };
 }
 
+/** Does a cell of the BGC Annotate column say anything: a summary, or the recorded cause of a failed reconciliation? The cells draw nothing else (T436 item 1). */
+export function annotationCellSays(cell: AnnotationCellView): boolean {
+  return cell.state === 'annotated' || cell.failure !== null;
+}
+
+/**
+ * Does a table that lists `bgcs` draw its BGC Annotate column (T755, board decisions 73 and 84)? Only when some row has something to say: a column in which
+ * every cell is empty (a dataset with no BGC Annotate report, a run that ran no annotator) is not drawn, as T431's `explorerColumns` leaves out the optional
+ * columns no cluster has a value for. THE one decision of the four tables that list clusters (the BGC Explorer, the dashboard's top hits and the Chemical
+ * Classification and Bioactivity & Properties tables): their head, their cells and their empty row's span ask it for the rows they list, so they agree.
+ * `metadata` is the dataset's (`bgcAnnotateStates` reads the failed reconciliation from it, as the cell does).
+ */
+export function annotateColumnShown(bgcs: readonly Pick<ConsolidatedBGC, 'annotation' | 'genes'>[], metadata?: unknown): boolean {
+  const states = bgcAnnotateStates(metadata);
+  return bgcs.some((bgc) => annotationCellSays(annotationCell(bgc, states)));
+}
+
 /** The sample's clusters added up: what the dashboard's card says. Every figure is the sum of the clusters' own summaries. */
 export interface AnnotationTotals {
   /** The clusters that have a summary of a run with an annotator. */
@@ -2562,6 +2579,15 @@ export function hasAnnotateStatesToSay(view: AnnotateStatesView): boolean {
     view.state === 'recorded' &&
     (annotatorStateGroups(view).length > 0 || optInLeftOut(view).length > 0 || view.reconciliation.state === 'failed' || view.notPlaced !== null)
   );
+}
+
+/**
+ * Is there a FAILURE to say about how the run ended: an annotator that failed, a failed reconciliation or summaries the merge could not place (T630, board
+ * decision 73: the only things a statement about the annotators keeps)? `AnnotatorStatesPanel` draws exactly these, and the dashboard's card (T755) draws
+ * nothing for a sample with no summary unless there is one.
+ */
+export function hasAnnotatorFailures(view: AnnotateStatesView): boolean {
+  return view.state === 'recorded' && (annotatorStateGroups(view).some((group) => group.kind === 'failed') || view.reconciliation.state === 'failed' || view.notPlaced !== null);
 }
 
 /** Why a value only one annotator sets is not shown, in the report's words for that annotator. */
