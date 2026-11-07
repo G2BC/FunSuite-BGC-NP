@@ -3757,6 +3757,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       ['components/network/GcfNetworkGraph.tsx', /aria-label=\{`BiG-SCAPE distances of \$\{selectedNode\.id\}, closest first/],
       ['pages/ProgressPage.tsx', /aria-label="Live pipeline execution logs \(scrolls\)"/],
       ['pages/ProgressPage.tsx', /aria-label="Error message of the failed job \(scrolls when long\)"/],
+      ['components/structure/ChemicalStructureViewer.tsx', /aria-label="Predicted structure \(scrolls when long\)"/],
       ['pages/AboutPipelinePage.tsx', /aria-label="Tool encyclopedia: integration status and references/],
       ['pages/DiscoveryPage.tsx', /aria-label="Chemical classification of each predicted structure/],
       ['pages/DiscoveryPage.tsx', /aria-label="Bioactivity properties of each predicted structure/],
@@ -3797,7 +3798,6 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       'components/structure/CatalyticDomainTable.tsx',
       'components/structure/AssemblyRibbon.tsx',
       'components/discovery/ChemicalSpaceScatter.tsx',
-      'components/structure/ChemicalStructureViewer.tsx',
     ];
     const all = scrollers();
     for (const file of HOLDERS) {
@@ -3886,13 +3886,12 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
 
   it('knows every bar that sticks or floats over the page, so a new one is given room too', () => {
     // A second sticky or fixed bar would hide a focused control the same way. The ones that exist: the header and the gene
-    // table's header row (inside its own scroller, until T629 merged that table into BGC Annotate's), each given room above, and two overlays that take the whole screen (the
-    // export menu's click-catcher and the structure viewer's full-screen mode). The job-finished dialog was a third until T415: it is a
-    // native modal <dialog> now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for it.
+    // table's header row (inside its own scroller, until T629 merged that table into BGC Annotate's), each given room above, and one overlay that takes the whole screen (the
+    // export menu's click-catcher). The job-finished dialog was a second until T415 and the structure viewer's full-screen mode a third until T219: both are
+    // native modal <dialog>s now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for them.
     const KNOWN = new Map([
       [path.join('components', 'layout', 'Navbar.tsx'), 'sticky=1'],
       [path.join('components', 'common', 'ExportButton.tsx'), 'fixed=1'],
-      [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), 'fixed=1'],
     ]);
     const found = new Map();
     for (const file of tsxFiles) {
@@ -8616,7 +8615,7 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
   // `overflow-x-auto` and `overflow-auto` scroll sideways; `overflow-y-auto` does not
   const SIDEWAYS = /(?:^|[\s"'`:])overflow-(?:x-)?(?:auto|scroll)(?=[\s"'`]|$)/;
   const SCROLL_MARGIN = /(?:^|[\s"'`:])scroll-m-1\.5(?=[\s"'`]|$)/;
-  // a full-window panel (the structure viewer's fullscreen state) keeps its controls inside its own padding: not a strip
+  // a full-window panel keeps its controls inside its own padding: not a strip (the structure viewer's fullscreen state was one until T219: it is a modal <dialog>)
   const FIXED = /(?:^|[\s"'`:])fixed(?=[\s"'`]|$)/;
   const TABLE_OR_FIGURE = new Set(['table', 'svg', 'canvas']);
   const SVG_TAGS = new Set(['svg', 'g', 'circle', 'rect', 'path', 'line', 'polyline', 'polygon', 'ellipse', 'text', 'tspan']);
@@ -8773,7 +8772,9 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
     assert.match(module[1], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(ribbon, /<div ref=\{scrollerRef\} className="overflow-x-auto pb-3 pt-1">/);
     const viewer = read('components/structure/ChemicalStructureViewer.tsx');
-    assert.match(viewer, /'fixed inset-4 z-50 overflow-auto p-8/);
+    // T219: the fullscreen state is a modal <dialog> whose one scroller is `overflow-y-auto` (it scrolls down, never sideways: no strip)
+    assert.match(viewer, /<dialog\b/);
+    assert.doesNotMatch(viewer, /fixed inset-4|overflow-x-auto|overflow-auto/);
     assert.deepStrictEqual(scanStrips(viewer, 'components/structure/ChemicalStructureViewer.tsx'), { strips: [], findings: [] });
   });
 
@@ -10261,7 +10262,8 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     if (/\bN\/A\b|Not recorded|Not run:|Not predicted:|noEngine\b/.test(viewer.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))) found.push('the viewer draws a tile or a sentence for a value the record does not hold');
     if (!viewer.includes('{breakAfterUnderscores(cell.text)}') || !viewer.includes('<wbr key={i} />')) found.push('a recorded token such as ripp_hunter_raichu breaks after an underscore (a wbr), not in the middle of a word');
     // The header: the title and the badge wrap, and the badge is a rounded box, never an oval.
-    if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
+    // (T219: the title is the dialog's h2 in the Fullscreen dialog and the card's h3 on the page; the row is one for both.)
+    if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*\{inDialog \? \(\s*<h2[\s\S]*?\) : \(\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
     // (T231: the badge is `StructureRouteBadge`'s `badge` variant, the route's word; a report written before the routing keeps its status text.)
     const badge = routeBadgeSource.match(/'(max-w-full px-2\.5[^']*)'/)?.[1] ?? '';
     if (!/<StructureRouteBadge[^>]*variant="badge"/.test(viewer.replace(/\n\s*/g, ' '))) found.push('the viewer draws the route with the badge variant of StructureRouteBadge');
@@ -14469,11 +14471,196 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
   });
 
   it('keeps the focus-scope rules of the page: no other dialog, no page-wide key listener, the two ring-less targets stay the two known ones', () => {
-    // the dialog is the only <dialog> of the app, so the one place that opens one is the hook
+    // the app has two <dialog>s (the completion dialog, T415, and the structure viewer's Fullscreen state, T219), so the one place that opens one is the hook
     const users = getAllFiles(webSrcDir, ['.tsx', '.ts']).filter((f) => /\.showModal\(\)/.test(fs.readFileSync(f, 'utf-8')) && !f.includes(`${path.sep}tests${path.sep}`));
     assert.deepStrictEqual(users.map((f) => path.relative(webSrcDir, f)), [path.join('utils', 'useModalDialog.ts')], 'showModal() is called by the hook only');
     const dialogs = getAllFiles(webSrcDir, ['.tsx']).filter((f) => /<dialog\b/.test(stripComments(fs.readFileSync(f, 'utf-8'))));
-    assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)), [path.join('pages', 'ProgressPage.tsx')]);
+    assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)).sort(), [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), path.join('pages', 'ProgressPage.tsx')], 'the two native dialogs of the app: the completion dialog (T415) and the structure viewer\'s Fullscreen state (T219)');
+  });
+});
+
+describe('The structure viewer\'s Fullscreen state is a modal dialog, so Tab cannot reach the page it covers and the track\'s keys act on nothing behind it (T219)', () => {
+  // Measured on T206's build (NC_007199.1, BGC_003, 1280 x 900): the Fullscreen state was `fixed inset-4 z-50` over the BGC page. No role, no
+  // `aria-modal`, nothing behind it inert, Escape did nothing and the focus neither moved in nor came back: Shift+Tab from its button reached a
+  // gene arrow of the covered track after 9 presses and Tab the covered "Zoom in genomic track" button after 23 (SC 2.4.11 Focus Not Obscured,
+  // SC 2.4.3), and `+ - 0` and the arrows acted on the track behind it. Board review of 2026-11-04: reuse T415's native `<dialog>` with
+  // `showModal()` (`utils/useModalDialog.ts`), not a hand-written trap. `showModal()` puts the dialog in the top layer and makes the page behind it
+  // inert, so Tab cannot leave it and the track's window key listener (`trackKeyAction`, T206: keys act only with the focus inside the track's
+  // card) sees a focus outside the card; the hook wraps Tab inside, closes on Escape and hands the focus back. This scan pins the markup and the
+  // wiring; `modalFocus.test.mjs` and the T415 block above pin the hook; the rendered check is the card's own.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const RING = ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'focus-visible:outline-none'];
+  const real = () => ({ viewer: read('components/structure/ChemicalStructureViewer.tsx'), keys: read('utils/trackKeys.ts'), track: read('components/visualizer/GenomicTrackCanvas.tsx') });
+
+  /** Every rule of the Fullscreen dialog, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { viewer, keys, track } = src;
+    const code = stripComments(viewer);
+
+    // ---- a native modal <dialog>, named by the viewer's own title, only while the state is on
+    if ((code.match(/<dialog\b/g) ?? []).length !== 1 || (code.match(/<\/dialog>/g) ?? []).length !== 1) found.push('the Fullscreen state is one native <dialog> element');
+    if (/fixed inset-4|role="dialog"|z-50|\bfixed\b/.test(code)) found.push('the Fullscreen state is no hand-made overlay: showModal() puts it in the top layer, so no fixed, inset-4, z-50 or role="dialog" div');
+    if (/\.showModal\(|\.show\(|\.close\(\)/.test(code)) found.push('the viewer opens and closes nothing itself: the hook calls showModal()');
+    if (/\binert\b|focusTrap|createPortal/.test(code)) found.push('no hand-written inert attribute, focus trap or portal: the native modal dialog does what they would');
+    if (!/\{isFullscreen && \(\s*<dialog\b/.test(code)) found.push('the dialog is rendered only while isFullscreen is true');
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(code);
+    if (!tag) found.push('the <dialog> opening tag');
+    else {
+      for (const attribute of ['ref={modal.dialogRef}', 'aria-labelledby={STRUCTURE_FULLSCREEN_TITLE_ID}', 'aria-modal="true"', 'onCancel={modal.onCancel}', 'onKeyDown={modal.onKeyDown}']) {
+        if (!tag[1].includes(attribute)) found.push(`the <dialog> declares ${attribute}`);
+      }
+      const classes = tokens((/className="([^"]*)"/.exec(tag[1]) ?? [, ''])[1]);
+      for (const token of ['open:flex', 'open:flex-col', 'm-auto', 'p-0', 'h-[calc(100dvh-2rem)]', 'w-[calc(100%-2rem)]', 'max-h-none', 'max-w-none', 'rounded-2xl', 'bg-white', 'dark:bg-dark-950', 'text-slate-900', 'dark:text-white', 'border-2', 'border-cyan-700', 'dark:border-cyan-500', 'backdrop:bg-black/70']) {
+        if (!classes.includes(token)) found.push(`the <dialog> class ${token}`);
+      }
+      // a bare display class overrides the UA's `dialog:not([open]) { display: none }`; the dialog is a flex column only while it is open
+      for (const token of ['flex', 'flex-col', 'grid', 'block', 'fixed', 'relative', 'absolute', 'inset-0', 'overflow-y-auto', 'overflow-auto', 'overflow-hidden']) {
+        if (classes.includes(token)) found.push(`the <dialog> class ${token} (use open:flex; the scroller is the labelled region)`);
+      }
+    }
+    if (!/const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';/.test(code)) found.push('the dialog\'s name is the id structure-fullscreen-title');
+    // the name is the viewer's own title: the card's h3 and the dialog's h2 say the same words
+    const h2 = /<h2\s+([\s\S]*?)>\s*([^<]*?)\s*<\/h2>/.exec(code);
+    const h3 = /<h3\s+[^>]*>\s*([^<]*?)\s*<\/h3>/.exec(code);
+    if (!h2) found.push('the dialog\'s heading is an h2');
+    else {
+      for (const attribute of ['id={STRUCTURE_FULLSCREEN_TITLE_ID}', 'ref={modal.titleRef}', 'tabIndex={-1}']) if (!h2[1].includes(attribute)) found.push(`the heading declares ${attribute}`);
+      const classes = tokens((/className="([^"]*)"/.exec(h2[1]) ?? [, ''])[1]);
+      for (const token of RING) if (!classes.includes(token)) found.push(`the heading (it takes the focus when the dialog opens) has the ring ${token}`);
+      if (!h3 || h3[1] !== h2[2] || h2[2] !== 'Predicted 2D Chemical Structure') found.push('the dialog is named by the viewer\'s own title, "Predicted 2D Chemical Structure"');
+    }
+
+    // ---- the hook: Escape, Close and the Exit button share one close; the focus goes in and comes back
+    if (!/import \{ useModalDialog \} from '\.\.\/\.\.\/utils\/useModalDialog';/.test(code)) found.push('the viewer uses the shared hook of T415');
+    if (!/const closeFullscreen = useCallback\(\(\) => setIsFullscreen\(false\), \[\]\);/.test(code) || !/const modal = useModalDialog\(isFullscreen, closeFullscreen\);/.test(code)) {
+      found.push('the viewer opens and closes the dialog through useModalDialog(isFullscreen, closeFullscreen)');
+    }
+    const hookAt = code.indexOf('const modal = useModalDialog(');
+    const guardAt = code.indexOf('if (!prediction) return null;');
+    if (!(hookAt > 0 && guardAt > hookAt)) found.push('the hooks come before the early return of a cluster with no record (a hook after it is a hooks-order error)');
+    const exit = /<button\s+type="button"\s+onClick=\{closeFullscreen\}\s+className="([^"]*)"\s+title="Exit Fullscreen"\s+aria-label="Exit Fullscreen"\s*>/.exec(code);
+    if (!exit) found.push('the Exit Fullscreen button closes through closeFullscreen, the one close of Escape too, and is named');
+    else {
+      for (const token of ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400']) if (!tokens(exit[1]).includes(token)) found.push(`the Exit Fullscreen button has the ring ${token}`);
+      if (!tokens(exit[1]).includes('p-1.5') || tokens(exit[1]).some((t) => /^(?:w|h|size)-[0-5]$/.test(t))) found.push('the Exit Fullscreen button keeps its 28 px target (a 16 px icon, 6 px padding, 1 px border)');
+    }
+    const open = /<button\s+type="button"\s+onClick=\{openFullscreen\}\s+aria-haspopup="dialog"\s+className="([^"]*)"\s+title="Fullscreen"\s+aria-label="Fullscreen"\s*>/.exec(code);
+    if (!open) found.push('the Fullscreen button opens through openFullscreen, announces a dialog and is named');
+    else for (const token of ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400']) if (!tokens(open[1]).includes(token)) found.push(`the Fullscreen button has the ring ${token}`);
+    if (!/const openFullscreen = \(event: React\.MouseEvent<HTMLButtonElement>\) => \{\s*event\.currentTarget\.focus\(\{ preventScroll: true \}\);\s*setIsFullscreen\(true\);\s*\};/.test(code)) {
+      found.push('the Fullscreen button takes the focus before the dialog opens, so Safari and Firefox (which do not focus a clicked button) get it back on close');
+    }
+    if (!/useEffect\(\(\) => \{\s*setIsFullscreen\(false\);\s*\}, \[bgcId, hasRecord\]\);/.test(code)) found.push('the dialog closes when the cluster changes (a state left true with the dialog gone would leave the Fullscreen button dead)');
+
+    // ---- the header does not scroll; the one scroller is the labelled region; the body is the card\'s body
+    if ((code.match(/overflow-y-auto/g) ?? []).length !== 1) found.push('exactly one part of the dialog scrolls');
+    const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{body\}\s*<\/div>/.exec(code);
+    if (!region) found.push('the scrolling part is a role="region" div that holds the body');
+    else {
+      for (const attribute of ['aria-label="Predicted structure (scrolls when long)"', 'tabIndex={0}']) if (!region[1].includes(attribute)) found.push(`the scrolling region declares ${attribute}`);
+      const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
+      for (const token of ['overflow-y-auto', 'min-h-0', 'flex-1', 'p-2', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
+      if (classes.some((t) => /^overflow-(?:x-)?hidden$/.test(t))) found.push('the scrolling region scrolls, never clips');
+    }
+    const dialogCode = code.slice(code.indexOf('<dialog'), code.indexOf('</dialog>'));
+    if (!(dialogCode.indexOf('{header(true)}') > 0 && dialogCode.indexOf('{header(true)}') < dialogCode.indexOf('role="region"'))) found.push('the header (Exit Fullscreen) comes before the scrolling region, outside it, so it stays in view in a short window');
+    if (!dialogCode.includes('<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">')) found.push('the dialog\'s column is padded, so the rings of the region and of the controls in it are not cut by the dialog');
+    if ((code.match(/\{body\}/g) ?? []).length !== 2 || !/\{header\(false\)\}\s*\{body\}/.test(code)) found.push('the card and the dialog show the same body (the card keeps its header and body, so the page behind the dialog does not change)');
+    if (!/const header = \(inDialog: boolean\) => \(\s*<div className="flex shrink-0 flex-col sm:flex-row/.test(code)) found.push('the header is one function of whether it is in the dialog');
+    if ((code.match(/<img\b/g) ?? []).length !== 1 || !code.includes('src={structureImageSrc(svgContent)}')) found.push('the drawing stays one <img> through structureImageSrc (T246), drawn by the shared body');
+    // the card's frame is the page's: nothing of the Fullscreen state in it
+    if (!/<div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white\/95 dark:bg-dark-900\/90 shadow-sm transition-all duration-300 p-6">/.test(code)) found.push('the card on the page has no Fullscreen class of its own (the dialog is a child of it)');
+
+    // ---- the track\'s keys act only with the focus inside its card, and the viewer adds no key listener
+    if (/addEventListener\(\s*'key/.test(code) || /onKeyDown=\{(?!modal\.onKeyDown)/.test(code)) found.push('the viewer handles no key itself: the hook\'s onKeyDown wraps Tab, the dialog\'s cancel event closes it');
+    if (!/export function trackKeyAction\(/.test(keys) || (track.match(/window\.addEventListener\('key/g) ?? []).length !== 1) found.push('the genomic track keeps its ONE window keydown listener, scoped by trackKeyAction to the focus being inside its card');
+    if (!/keyTargetOf\(e\.target, containerRef\.current\)/.test(track)) found.push('the track reads where the key was pressed against its own card (a focus in the dialog is outside it)');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['the overlay div again', mutate('viewer', '<dialog\n          ref={modal.dialogRef}', '<div className="fixed inset-4 z-50"\n          ref={modal.dialogRef}'), 'native <dialog>'],
+      ['the dialog closed by a div', mutate('viewer', '        </dialog>\n      )}', '        </div>\n      )}'), 'native <dialog>'],
+      ['a fixed dialog', mutate('viewer', 'className="m-auto h-[calc(100dvh-2rem)]', 'className="fixed m-auto h-[calc(100dvh-2rem)]'), 'no hand-made overlay'],
+      ['a role on the dialog', mutate('viewer', 'aria-modal="true"', 'aria-modal="true" role="dialog"'), 'no hand-made overlay'],
+      ['the dialog opened by the viewer', mutate('viewer', 'event.currentTarget.focus({ preventScroll: true });', 'event.currentTarget.focus({ preventScroll: true }); modal.dialogRef.current?.showModal();'), 'opens and closes nothing itself'],
+      ['a non-modal show', mutate('viewer', 'setIsFullscreen(true);\n  };', 'setIsFullscreen(true);\n    modal.dialogRef.current?.show();\n  };'), 'opens and closes nothing itself'],
+      ['a hand-written inert attribute', mutate('viewer', '        <dialog\n          ref={modal.dialogRef}', '        <dialog\n          inert\n          ref={modal.dialogRef}'), 'no hand-written inert'],
+      ['a focus trap', mutate('viewer', "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';", "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';\nconst focusTrap = () => {};"), 'no hand-written inert'],
+      ['rendered all the time', mutate('viewer', '{isFullscreen && (\n        <dialog', '{true && (\n        <dialog'), 'rendered only while isFullscreen'],
+      ['no aria-modal', mutate('viewer', '          aria-modal="true"\n', ''), 'aria-modal="true"'],
+      ['unnamed', mutate('viewer', '          aria-labelledby={STRUCTURE_FULLSCREEN_TITLE_ID}\n          aria-modal', '          aria-modal'), 'aria-labelledby'],
+      ['named by another id', mutate('viewer', "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';", "const STRUCTURE_FULLSCREEN_TITLE_ID = 'dialog-title';"), 'structure-fullscreen-title'],
+      ['no Escape', mutate('viewer', '          onCancel={modal.onCancel}\n', ''), 'onCancel'],
+      ['no Tab wrap', mutate('viewer', '          onKeyDown={modal.onKeyDown}\n', ''), 'onKeyDown'],
+      ['a key handler of its own', mutate('viewer', '          onKeyDown={modal.onKeyDown}\n', '          onKeyDown={(e) => e.stopPropagation()}\n'), 'handles no key itself'],
+      ['a bare flex class (shows the closed dialog)', mutate('viewer', 'shadow-2xl open:flex open:flex-col', 'shadow-2xl flex flex-col'), 'open:flex'],
+      ['a dialog that scrolls with its Exit button', mutate('viewer', 'max-w-none p-0 rounded-2xl', 'max-w-none p-0 overflow-y-auto rounded-2xl'), 'class overflow-y-auto'],
+      ['the UA\'s height limit', mutate('viewer', 'max-h-none max-w-none', 'max-w-none'), 'max-h-none'],
+      ['no backdrop', mutate('viewer', ' backdrop:bg-black/70 backdrop:backdrop-blur-sm', ''), 'backdrop:bg-black/70'],
+      ['one theme only', mutate('viewer', 'bg-white dark:bg-dark-950 text-slate-900 dark:text-white', 'bg-white text-slate-900'), 'dark:bg-dark-950'],
+      ['no text colour (the UA\'s black on a dark surface)', mutate('viewer', ' text-slate-900 dark:text-white border-2', ' border-2'), 'text-slate-900'],
+      ['the heading is no focus target', mutate('viewer', '                tabIndex={-1}\n', ''), 'tabIndex={-1}'],
+      ['the heading is not the one the hook focuses', mutate('viewer', '                ref={modal.titleRef}\n', ''), 'ref={modal.titleRef}'],
+      ['the heading is not the dialog\'s name', mutate('viewer', '                id={STRUCTURE_FULLSCREEN_TITLE_ID}\n', ''), 'id={STRUCTURE_FULLSCREEN_TITLE_ID}'],
+      ['the heading has no ring', mutate('viewer', 'text-slate-800 dark:text-slate-100 rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"', 'text-slate-800 dark:text-slate-100"'), 'the heading (it takes the focus'],
+      ['the dialog named by other words', mutate('viewer', '                Predicted 2D Chemical Structure\n              </h2>', '                Structure\n              </h2>'), 'named by the viewer\'s own title'],
+      ['the shared hook not used', mutate('viewer', "import { useModalDialog } from '../../utils/useModalDialog';\n", ''), 'shared hook'],
+      ['the hook given another close', mutate('viewer', 'useModalDialog(isFullscreen, closeFullscreen)', 'useModalDialog(isFullscreen, () => setIsFullscreen(false))'), 'through useModalDialog'],
+      ['the hook after the early return', (() => {
+        const hook = '  const modal = useModalDialog(isFullscreen, closeFullscreen);\n';
+        assert.strictEqual(base.viewer.split(hook).length, 2);
+        const moved = base.viewer.replace(hook, '').replace('  if (!prediction) return null;\n', `  if (!prediction) return null;\n${hook}`);
+        return { ...base, viewer: moved };
+      })(), 'hooks come before the early return'],
+      ['Exit does not use the one close', mutate('viewer', 'onClick={closeFullscreen}', 'onClick={() => setIsFullscreen(false)}'), 'Exit Fullscreen button closes through closeFullscreen'],
+      ['Exit unnamed', mutate('viewer', '            title="Exit Fullscreen"\n            aria-label="Exit Fullscreen"', '            title="Exit Fullscreen"'), 'Exit Fullscreen button closes through closeFullscreen'],
+      ['Exit without its ring', mutate('viewer', 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"', 'cursor-pointer focus:outline-none"\n            title="Exit Fullscreen"'), 'Exit Fullscreen button has the ring'],
+      ['Exit squeezed under 24 px', mutate('viewer', 'className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"', 'className="p-1 w-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"'), 'Exit Fullscreen button keeps its 28 px target'],
+      ['the Fullscreen button does not announce a dialog', mutate('viewer', '              aria-haspopup="dialog"\n', ''), 'Fullscreen button opens through openFullscreen'],
+      ['the Fullscreen button takes no focus first', mutate('viewer', '    event.currentTarget.focus({ preventScroll: true });\n', ''), 'takes the focus before the dialog opens'],
+      ['the focus taken with a scroll', mutate('viewer', 'event.currentTarget.focus({ preventScroll: true });', 'event.currentTarget.focus();'), 'takes the focus before the dialog opens'],
+      ['a cluster change leaves the state on', mutate('viewer', '  useEffect(() => {\n    setIsFullscreen(false);\n  }, [bgcId, hasRecord]);\n', ''), 'closes when the cluster changes'],
+      ['a second scroller', mutate('viewer', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8 overflow-y-auto">'), 'exactly one part'],
+      ['the scrolling region without a tab stop', mutate('viewer', '              tabIndex={0}\n', ''), 'tabIndex={0}'],
+      ['the scrolling region without a name', mutate('viewer', '              aria-label="Predicted structure (scrolls when long)"\n', ''), 'aria-label="Predicted structure'],
+      ['the scrolling region is no region', mutate('viewer', '            <div\n              role="region"\n', '            <div\n'), 'role="region" div'],
+      ['the scrolling region without its ring', mutate('viewer', 'overflow-y-auto p-2 rounded-xl focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none', 'overflow-y-auto p-2 rounded-xl'), 'scrolling region class'],
+      ['no room around the controls of the region', mutate('viewer', 'min-h-0 flex-1 overflow-y-auto p-2 rounded-xl', 'min-h-0 flex-1 overflow-y-auto rounded-xl'), 'scrolling region class p-2'],
+      ['a scrolling region that clips', mutate('viewer', 'min-h-0 flex-1 overflow-y-auto p-2 rounded-xl', 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2 rounded-xl'), 'scrolls, never clips'],
+      ['no room around the ring of the region', mutate('viewer', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4">'), 'column is padded'],
+      ['the header scrolls with the body', (() => {
+        const a = base.viewer.indexOf('            {header(true)}\n');
+        assert.ok(a > 0);
+        const without = base.viewer.replace('            {header(true)}\n', '');
+        return { ...base, viewer: without.replace('              {body}\n            </div>', '              {header(true)}\n              {body}\n            </div>') };
+      })(), 'header (Exit Fullscreen) comes before the scrolling region'],
+      ['the card loses its header', mutate('viewer', '      {header(false)}\n      {body}', '      {body}'), 'same body'],
+      ['the dialog shows no body', mutate('viewer', '              {body}\n            </div>\n          </div>\n        </dialog>', '            </div>\n          </div>\n        </dialog>'), 'same body'],
+      ['a second drawing of the structure', mutate('viewer', '<div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95', '<img src={structureImageSrc(svgContent)} alt="" />\n    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95'), 'one <img>'],
+      ['the drawing injected as markup', mutate('viewer', 'src={structureImageSrc(svgContent)}', 'src={svgContent}'), 'one <img>'],
+      ['the card keeps a Fullscreen frame', mutate('viewer', 'shadow-sm transition-all duration-300 p-6">', 'shadow-sm transition-all duration-300 p-6 ${isFullscreen ? \'fixed inset-4\' : \'\'}">'), 'no Fullscreen class of its own'],
+      ['the track takes a second listener', mutate('track', "window.addEventListener('keydown'", "window.addEventListener('keyup', () => {});\n    window.addEventListener('keydown'"), 'ONE window keydown listener'],
+      ['the track no longer reads its own card', mutate('track', 'keyTargetOf(e.target, containerRef.current)', "keyTargetOf(e.target, null)"), 'reads where the key was pressed'],
+      ['the key rule is gone', mutate('keys', 'export function trackKeyAction(', 'export function trackKeyAction2('), 'ONE window keydown listener'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
   });
 });
 
