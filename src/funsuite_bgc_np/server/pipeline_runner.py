@@ -38,6 +38,7 @@ with contextlib.suppress(ImportError, ValueError):
 from ..base import extract_sample_name
 from .. import provenance
 from ..results_layout import FOLDERS, locate, write_path
+from ..run_record import WEB_SOURCE, recorded_tool_methods
 from ..bgc_annotate.annotator import (
     ANNOTATORS,
     annotators_for_bgc_mining,
@@ -1607,7 +1608,7 @@ def _bgc_annotate_env(cpus: int | None = None) -> dict[str, str]:
 JOB_PARAMETERS_KEY = "parameters"
 #: Who wrote the record. The web launcher accepts no threshold (decision 21), so every value in it
 #: is the documented default that was in force when the job started.
-JOB_PARAMETERS_SOURCE = "funsuite-web"
+JOB_PARAMETERS_SOURCE = WEB_SOURCE
 JOB_PARAMETERS_BASIS = (
     "The web app sets no threshold: every value is the documented default in force when the job "
     "started, read from funsuite_bgc_np.defaults.TOOL_DEFAULTS and from the constants and settings "
@@ -2020,27 +2021,9 @@ def _bigscape_card_text(meta: Mapping[str, Any]) -> str:
 
 
 def _recorded_tool_methods(data: Mapping[str, Any]) -> dict[str, list[str]]:
-    """The ``method`` labels the dataset already carries, by tool: those of the Step 1 evidence
-    (``bgcs[].tool_predictions[]``), CoreFinder's evidence-only record (T611) and BiG-SCAPE's. Copied, never composed: a tool whose evidence
-    has no label (antiSMASH's) is absent."""
-    methods: dict[str, set[str]] = {}
-    for bgc in data.get("bgcs") or []:
-        for evidence in (bgc.get("tool_predictions") or []) if isinstance(bgc, dict) else []:
-            if isinstance(evidence, dict) and evidence.get("tool_name") and evidence.get("method"):
-                methods.setdefault(str(evidence["tool_name"]), set()).add(str(evidence["method"]))
-        # CoreFinder's answer for a BGC no detector called is kept as evidence only, not as a tool prediction (T611)
-        kept = ((bgc.get("metadata") or {}).get("corefinder_evidence")) if isinstance(bgc, dict) else None
-        if isinstance(kept, dict) and kept.get("tool_name") and kept.get("method"):
-            methods.setdefault(str(kept["tool_name"]), set()).add(str(kept["method"]))
-    # CoreFinder's run over a whole Step 0 sequence (T614) is recorded once per sequence, not on a BGC
-    sequences = ((data.get("metadata") or {}).get("corefinder") or {}).get("sequences")
-    for run in sequences if isinstance(sequences, list) else []:
-        if isinstance(run, dict) and run.get("status") == "ran" and run.get("method"):
-            methods.setdefault("CoreFinder", set()).add(str(run["method"]))
-    bigscape = (data.get("metadata") or {}).get("bigscape")
-    if isinstance(bigscape, dict) and bigscape.get("method"):
-        methods.setdefault("BiG-SCAPE", set()).add(str(bigscape["method"]))
-    return {tool: sorted(labels) for tool, labels in sorted(methods.items())}
+    """The ``method`` labels the dataset already carries, by tool (:func:`~funsuite_bgc_np.run_record.recorded_tool_methods`, which a CLI or Snakemake
+    consolidation calls too, T448): copied, never composed; a tool whose evidence has no label (antiSMASH's) is absent."""
+    return recorded_tool_methods(data.get("bgcs") or [], data.get("metadata"))
 
 
 def record_job_parameters(consolidated_json: Path, data: dict[str, Any], parameters: Mapping[str, Any]) -> None:

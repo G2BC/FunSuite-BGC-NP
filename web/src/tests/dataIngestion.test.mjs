@@ -2469,7 +2469,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
   });
 
-  // T126: `metadata.parameters` is free-form on the Python side (a `dict`, written by the web runner only); the
+  // T126: `metadata.parameters` is free-form on the Python side (a `dict`, written by the web runner and, a shorter record, by the consolidation of a CLI or Snakemake run, T448); the
   // fields the report names are typed in bgc.ts and documented in §1.C, and nothing requires the key.
   it('should type and document the thresholds a web job records, and not require them (T126)', () => {
     const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
@@ -2497,9 +2497,13 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
     // The key is the one the runner writes, and the metadata row says which reports have it.
     assert.match(runner, /JOB_PARAMETERS_KEY = "parameters"/);
-    assert.match(runner, /JOB_PARAMETERS_SOURCE = "funsuite-web"/);
+    assert.match(runner, /JOB_PARAMETERS_SOURCE = WEB_SOURCE/);
+    assert.match(fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'run_record.py'), 'utf-8'), /WEB_SOURCE = "funsuite-web"/);
     assert.match(dictionary, /carries `metadata\.parameters`/);
-    assert.match(section, /do not write it/);
+    // T448: a CLI or Snakemake consolidation writes the shorter record, and the dictionary says which reports have which
+    assert.match(section, /A CLI or Snakemake run records what it was asked, too \(T448\)/);
+    assert.match(section, /`funsuite-cli`/);
+    assert.match(section, /`funsuite-snakemake`/);
     // Optional everywhere: a report without it (the CLI, Snakemake, before T126) is a valid ConsolidatedSampleReport.
     assert.match(types, /parameters\?: JobParameters \| null/);
     assert.doesNotMatch(types, /\n {2}parameters: JobParameters/);
@@ -2520,7 +2524,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(table, 'defaults.py must hold TOOL_DEFAULTS["structure_routing"] = {min_at_modules, assembly_cap}');
     const keys = ['min_at_modules', 'assembly_cap'];
     assert.match(types, /export type JobRoutingParameters = Pick<RoutingProvenance, 'min_at_modules' \| 'assembly_cap'>;/);
-    assert.match(types, /chemical_structure: JsonObject & \{ routing\?: JobRoutingParameters \};/);
+    assert.match(types, /chemical_structure\?: JsonObject & \{ routing\?: JobRoutingParameters \};/);
     const jobSection = dictionarySection(dictionary, 'JobParameters');
     for (const key of ['routing', ...keys]) assert.ok(jobSection.includes(`\`${key}\``), `§1.C must document chemical_structure.${key}`);
     assert.match(jobSection, /`routing` \(T235\)/);

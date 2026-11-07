@@ -537,7 +537,7 @@ def export_final_output(sample_dir: Path | str) -> dict[str, Any]:
         writer.writerow(("file", "role", "bytes", "sha256"))
         for entry in [*written, {"name": f"{sample}.json", "role": "json", "bytes": (out / f"{sample}.json").stat().st_size, "sha256": _sha256(out / f"{sample}.json")}]:
             writer.writerow((entry["name"], entry["role"], entry["bytes"], entry["sha256"]))
-    refresh_manifest(sample_dir)  # the end of a run: the tree's own manifest (a layout-2 tree only)
+    refresh_manifest(sample_dir, data)  # the end of a run: the tree's own manifest, its `run` block read from the merged report held here (a layout-2 tree only)
     return final_report
 
 

@@ -98,6 +98,7 @@ from ..reporting import TimeLimit
 from ..defaults import TOOL_DEFAULTS
 from ..step_status import annotate_status
 from ..results_layout import FOLDERS, ResultsLayout, work_dir
+from ..run_record import WEB_SOURCE
 from ..step_reports import (
     BGC_ANNOTATE_CACHE_DIR,
     BGC_ANNOTATE_EVIDENCE_DIR,
@@ -443,8 +444,14 @@ def load_scope(consolidated_json: Path) -> AnnotationScope:
 
 
 def _recorded_mining_tools(metadata: Mapping[str, Any] | None) -> tuple[str, ...] | None:
-    """``metadata.parameters.bgc_mining.mining_tools`` (the web job's record, T126), or ``None`` when the report holds no such list."""
+    """``metadata.parameters.bgc_mining.mining_tools`` (the web job's record, T126), or ``None`` when the report holds no such list.
+
+    A CLI or Snakemake consolidation records the same list since T448 (``source`` ``funsuite-cli`` / ``funsuite-snakemake``), but the reason built from it names
+    the web job, and the CLI's and Snakemake's annotator lists are their own: only the web job's record is read here, so their reports keep the generic reason.
+    """
     parameters = (metadata or {}).get("parameters")
+    if not isinstance(parameters, Mapping) or parameters.get("source") != WEB_SOURCE:
+        return None
     mining = parameters.get("bgc_mining") if isinstance(parameters, Mapping) else None
     tools = mining.get("mining_tools") if isinstance(mining, Mapping) else None
     if not isinstance(tools, (list, tuple)) or not all(isinstance(tool, str) for tool in tools):

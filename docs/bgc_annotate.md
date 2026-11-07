@@ -6206,8 +6206,9 @@ level or role (§5 rule 3).
    HIT-EC" box)`, because the CLI, Snakemake and a web job reach the runner as one annotator list and it cannot tell them apart, so it names all three;
    a default annotator that reads a BGC Mining tool (`antismash_harvest` reads `antismash`) says, when the web job's record
    (`metadata.parameters.bgc_mining.mining_tools`) lacks that tool, `; it reads the output of BGC Mining's antismash, which is not among this job's
-   BGC Mining tools (fbgm, funbgcex), and a web job lists it only when antismash ran` (a report that records no tools, the CLI's and Snakemake's, keeps
-   the generic sentence). The reasons of every other annotator, the opt-in `cupp`'s and a host-gated annotator's own `host_gate_reason` (T677) are
+   BGC Mining tools (fbgm, funbgcex), and a web job lists it only when antismash ran` (a report that records no tools keeps the generic sentence, and so does one whose
+   `metadata.parameters.source` is not `funsuite-web`: since T448 a CLI or Snakemake consolidation records its tools list too, but the sentence names a web job and the annotator list of those
+   runs is their own). The reasons of every other annotator, the opt-in `cupp`'s and a host-gated annotator's own `host_gate_reason` (T677) are
    unchanged; the web prints the recorded reason as it is (`frontendGuidelines.test.mjs` fails a source that words a switch itself). Not done: the
    release's native-Intel-Mac speed (the osx-64 figures are Rosetta 2's).
 

@@ -6104,7 +6104,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.close()
 
     elif args.command == "results":
-        from .results_layout import MANIFEST_NAME, ResultsLayout, build_manifest, migrate_tree, plan_migration, write_manifest
+        from .results_layout import MANIFEST_NAME, ResultsLayout, build_manifest, manifest_run_block, migrate_tree, plan_migration, write_manifest
 
         tree = Path(args.sample_dir).expanduser().resolve()
         if not tree.is_dir():
@@ -6123,7 +6123,7 @@ def _main(argv: list[str] | None = None) -> int:
             print(f"{tree.name}: " + ("matches its manifest" if not any(problems.values()) else ", ".join(f"{len(v)} {k}" for k, v in problems.items() if v)))
             return 1 if any(problems.values()) else 0
         if args.action == "manifest":
-            path = write_manifest(tree, build_manifest(tree, legacy_map=None))
+            path = write_manifest(tree, build_manifest(tree, legacy_map=None, run=manifest_run_block(tree)))
             print(f"Wrote {path}")
         elif args.action == "clean-work":
             from .results_layout import clean_work
