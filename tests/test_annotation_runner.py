@@ -1376,8 +1376,8 @@ class TestTheEcChecks:
         assert _runs(tmp_path) == 3 and _table_rows(sample)[0]["qualifiers"]["ec_status"]["1.1.1.32"] == "transferred"
         # ExPASy releases again: 1.1.1.32 is now deleted and the header says another day
         changed = tuple((ec, ("Deleted entry.",) if ec == "1.1.1.32" else de) for ec, de in ENTRIES)
-        (root / "enzyme.dat").write_text(entries_text(changed).replace("02-Sep-2026", "01-Dec-2026"), encoding="utf-8")
-        (root / "enzclass.txt").write_text((root / "enzclass.txt").read_text(encoding="utf-8").replace("02-Sep-2026", "01-Dec-2026"), encoding="utf-8")
+        (root / "enzyme.dat").write_text(entries_text(changed).replace("04-Nov-2026", "01-Dec-2026"), encoding="utf-8")
+        (root / "enzclass.txt").write_text((root / "enzclass.txt").read_text(encoding="utf-8").replace("04-Nov-2026", "01-Dec-2026"), encoding="utf-8")
         report = _run(sample, [_ec_search(registry, tmp_path)])
         assert _runs(tmp_path) == 3  # nothing was searched again
         assert report.metadata["cache"]["reference_homology"]["proteins_searched_now"] == 0

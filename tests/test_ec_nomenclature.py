@@ -8,6 +8,7 @@ deleted EC, a preliminary (``n``) serial, a loop and a ``DE`` wrapped over lines
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import re
 from pathlib import Path
@@ -124,7 +125,7 @@ class TestSyntax:
 
 class TestTheReleaseFiles:
     def test_release_counts_and_classes(self, nomenclature: Nomenclature) -> None:
-        assert (nomenclature.release, nomenclature.release_label) == (RELEASE, "02-Sep-2026")
+        assert (nomenclature.release, nomenclature.release_label) == (RELEASE, "04-Nov-2026")
         assert len(nomenclature) == len(ENTRIES)
         assert nomenclature.counts() == {"active": 8, "preliminary": 2, "transferred": 9, "deleted": 1}
         assert nomenclature.class_count == 14
@@ -136,7 +137,7 @@ class TestTheReleaseFiles:
 
     def test_other_line_types_and_the_header_are_skipped(self) -> None:
         entries, release, label = ecn.parse_entries(entries_text())
-        assert (release, label) == (RELEASE, "02-Sep-2026") and len(entries) == len(ENTRIES)
+        assert (release, label) == (RELEASE, "04-Nov-2026") and len(entries) == len(ENTRIES)
         assert entries["1.1.1.1"].name == "alcohol dehydrogenase"
 
     @pytest.mark.parametrize(
@@ -159,13 +160,13 @@ class TestTheReleaseFiles:
 
     def test_the_two_files_must_agree_on_the_release_and_the_header_must_give_one(self) -> None:
         with pytest.raises(EnzymeFormatError, match="enzclass.txt is of release 2026-08-01"):
-            Nomenclature.from_text(entries_text(), CLASSES.replace("02-Sep-2026", "01-Aug-2026"))
+            Nomenclature.from_text(entries_text(), CLASSES.replace("04-Nov-2026", "01-Aug-2026"))
         with pytest.raises(EnzymeFormatError, match="no 'Release of"):
             Nomenclature.from_text(entries_text(header="CC   nothing\n//\n"), CLASSES)
         with pytest.raises(EnzymeFormatError, match="holds no record"):
-            Nomenclature.from_text("CC   Release of 02-Sep-2026\n//\n", CLASSES)
+            Nomenclature.from_text("CC   Release of 04-Nov-2026\n//\n", CLASSES)
         with pytest.raises(EnzymeFormatError, match="holds no class"):
-            Nomenclature.from_text(entries_text(), "Release:     02-Sep-2026\n")
+            Nomenclature.from_text(entries_text(), "Release:     04-Nov-2026\n")
         with pytest.raises(EnzymeFormatError, match="is not a month"):
             ecn.parse_entries("CC   Release of 02-Xyz-2026\n//\n")
 
@@ -430,7 +431,7 @@ class TestTheGeneEcs:
 
 class TestThePins:
     def test_the_pins_are_the_two_files_of_one_release(self) -> None:
-        assert enzyme_db.RELEASE == "2026-09-02" and enzyme_db.RELEASE_LABEL == "02-Sep-2026"
+        assert enzyme_db.RELEASE == "2026-11-04" and enzyme_db.RELEASE_LABEL == "04-Nov-2026"
         assert [pin.name for pin in enzyme_db.FILES] == ["enzyme.dat", "enzclass.txt"]
         for pin in enzyme_db.FILES:
             assert pin.url == f"https://ftp.expasy.org/databases/enzyme/{pin.name}"
@@ -547,7 +548,7 @@ class TestSetup:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, synthetic_pins
     ) -> None:
         served, _fetch, _ = synthetic_pins
-        newer = (served / "enzyme.dat").read_text(encoding="utf-8").replace("02-Sep-2026", "01-Dec-2026")
+        newer = (served / "enzyme.dat").read_text(encoding="utf-8").replace("04-Nov-2026", "01-Dec-2026")
 
         def moved(url: str, target: Path) -> tuple[int, str]:
             data = newer.encode() if url.endswith("enzyme.dat") else (served / "enzclass.txt").read_bytes()
@@ -558,7 +559,7 @@ class TestSetup:
 
         root = tmp_path / "enzyme"
         monkeypatch.setenv("FUNSUITE_ENZYME_DIR", str(root))
-        with pytest.raises(PinMismatch, match=r"serves release 01-Dec-2026 now, this package pins 02-Sep-2026.*Refresh the pin"):
+        with pytest.raises(PinMismatch, match=r"serves release 01-Dec-2026 now, this package pins 04-Nov-2026.*Refresh the pin"):
             enzyme_db.build_installation(root, fetch=moved)
         assert not (root / "manifest.json").exists() and not (root / "enzyme.dat").exists()  # nothing half installed
         assert [p.name for p in root.iterdir()] == []
@@ -569,7 +570,9 @@ class TestSetup:
         error it raises; a name not listed is the pinned file) and the record serves the pinned files."""
         import hashlib
 
-        monkeypatch.setattr(pinned_data_record, "FILES", {pin.name: pin.sha256 for pin in enzyme_db.FILES})
+        monkeypatch.setattr(
+            pinned_data_record, "ENZYME", dataclasses.replace(pinned_data_record.ENZYME, files={pin.name: pin.sha256 for pin in enzyme_db.FILES})
+        )  # the record holding the synthetic release by its bytes
         asked: list[str] = []
 
         def fetch(url: str, target: Path) -> tuple[int, str]:
@@ -593,16 +596,16 @@ class TestSetup:
         """T673: ExPASy serves a later release of enzyme.dat and fails on enzclass.txt; the record serves the pinned bytes, the installation is the pinned
         release, and the manifest says the record served both while its pins (what the pre-flight compares) are unchanged."""
         served, _fetch, _ = synthetic_pins
-        newer = (served / "enzyme.dat").read_text(encoding="utf-8").replace("02-Sep-2026", "01-Dec-2026").encode()
+        newer = (served / "enzyme.dat").read_text(encoding="utf-8").replace("04-Nov-2026", "01-Dec-2026").encode()
         fetch, asked = self._record_and_fetch(monkeypatch, served, {"enzyme.dat": newer, "enzclass.txt": RuntimeError("Failed to download enzclass.txt: <urlopen error timed out>")})
         root = tmp_path / "enzyme"
         monkeypatch.setenv("FUNSUITE_ENZYME_DIR", str(root))
         manifest = enzyme_db.build_installation(root, fetch=fetch)
         assert [(item["name"], item["source"], item["url"]) for item in manifest["downloaded"]] == [
-            ("enzyme.dat", pinned_data_record.SOURCE, pinned_data_record.file_url("enzyme.dat")),
-            ("enzclass.txt", pinned_data_record.SOURCE, pinned_data_record.file_url("enzclass.txt")),
+            ("enzyme.dat", pinned_data_record.ENZYME.source, pinned_data_record.ENZYME.file_url("enzyme.dat")),
+            ("enzclass.txt", pinned_data_record.ENZYME.source, pinned_data_record.ENZYME.file_url("enzclass.txt")),
         ]
-        assert asked == [enzyme_db.ENTRIES.url, pinned_data_record.file_url("enzyme.dat"), enzyme_db.CLASSES.url, pinned_data_record.file_url("enzclass.txt")]
+        assert asked == [enzyme_db.ENTRIES.url, pinned_data_record.ENZYME.file_url("enzyme.dat"), enzyme_db.CLASSES.url, pinned_data_record.ENZYME.file_url("enzclass.txt")]
         assert manifest["files"] == [enzyme_db.source_record(pin) for pin in enzyme_db.FILES] and manifest["release"] == RELEASE
         assert enzyme_db.check_enzyme_health()["ready"] is True
         out = capsys.readouterr().out
@@ -619,15 +622,15 @@ class TestSetup:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, synthetic_pins
     ) -> None:
         served, _fetch, _ = synthetic_pins
-        newer = (served / "enzyme.dat").read_text(encoding="utf-8").replace("02-Sep-2026", "01-Dec-2026").encode()
+        newer = (served / "enzyme.dat").read_text(encoding="utf-8").replace("04-Nov-2026", "01-Dec-2026").encode()
         fetch, _asked = self._record_and_fetch(monkeypatch, served, {"enzyme.dat": newer})
         (served / "enzyme.dat").write_bytes(newer)  # the record does not hold the pinned bytes either
         root = tmp_path / "enzyme"
         with pytest.raises(PinMismatch) as caught:
             enzyme_db.build_installation(root, fetch=fetch)
         message = str(caught.value)
-        assert f"neither {enzyme_db.ENTRIES.url} nor the Zenodo record {pinned_data_record.DOI}" in message
-        assert pinned_data_record.file_url("enzyme.dat") in message and "serves release 01-Dec-2026 now" in message
+        assert f"neither {enzyme_db.ENTRIES.url} nor the Zenodo record {pinned_data_record.ENZYME.doi}" in message
+        assert pinned_data_record.ENZYME.file_url("enzyme.dat") in message and "serves release 01-Dec-2026 now" in message
         assert [p.name for p in root.iterdir()] == []
 
     def test_a_header_that_no_longer_states_the_licence_is_refused(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, synthetic_pins) -> None:
@@ -644,10 +647,10 @@ class TestSetup:
         assert not (root / "manifest.json").exists()
 
     def test_files_of_another_release_than_the_pin_are_refused(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, synthetic_pins) -> None:
-        monkeypatch.setattr(enzyme_db, "RELEASE", "2026-10-01")
-        monkeypatch.setattr(enzyme_db, "RELEASE_LABEL", "01-Oct-2026")
+        monkeypatch.setattr(enzyme_db, "RELEASE", "2026-12-01")
+        monkeypatch.setattr(enzyme_db, "RELEASE_LABEL", "01-Dec-2026")
         _s, fetch, _ = synthetic_pins
-        with pytest.raises(ecn.EnzymeError, match="state release 02-Sep-2026, this package pins 01-Oct-2026"):
+        with pytest.raises(ecn.EnzymeError, match="state release 04-Nov-2026, this package pins 01-Dec-2026"):
             enzyme_db.build_installation(tmp_path / "enzyme", fetch=fetch)
 
     def test_open_installed_names_the_setup_command_and_reads_a_changed_file_again(
@@ -736,6 +739,10 @@ def test_the_installed_release_normalises_and_names(monkeypatch: pytest.MonkeyPa
     assert n.normalise("1.1.1.74") == (None, "deleted")
     assert n.status("3.5.1.n3").kind == "preliminary" and n.accepted_name("3.5.1.n3")
     assert n.normalise("3.2.1.-") == ("3.2.1.-", "partial") and n.normalise("2.4.1.0") == (None, "unknown")
+    # what the release of 04-Nov-2026 changed against 02-Sep-2026 (T751): a new active EC, a deleted one and a renamed one
+    assert n.normalise("1.1.1.446") == ("1.1.1.446", "active") and n.accepted_name("1.1.1.446") == "L-cysteinolate dehydrogenase"
+    assert n.normalise("2.1.1.55") == (None, "deleted")
+    assert n.accepted_name("1.1.1.316") == "L-galactose 1-dehydrogenase (NAD(+))"
     assert n.class_name("3.2.1.-") == "Glycosidases, i.e. enzymes hydrolyzing O- and S-glycosyl compounds"
     assert ecn.is_ancestor("2.3.-.-", "2.3.1.161") and ecn.parent("2.3.1.161", 3) == "2.3.1.-"
     # every transfer target is in the release, and no chain loops

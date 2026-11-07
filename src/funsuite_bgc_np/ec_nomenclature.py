@@ -18,7 +18,7 @@ Files (formats: ``enzuser.txt``, the user manual of ENZYME):
   ``dioxygenase`` after ``4,5-``). Two ``DE`` forms mark an EC that IUBMB withdrew: ``Deleted entry.`` and ``Transferred
   entry: x.x.x.x.`` (several targets: ``1.1.1.303 and 1.1.1.304``, ``2.7.11.1, 2.7.11.8 and 2.7.12.1``). An EC whose serial
   digit begins with ``n`` (``3.5.1.n3``) is **preliminary**: ENZYME and UniProt/Swiss-Prot use it, IUBMB has not published it.
-  The header (``CC`` lines before the first record) gives the release (``Release of 02-Sep-2026``) and the licence.
+  The header (``CC`` lines before the first record) gives the release (``Release of 04-Nov-2026``) and the licence.
 * ``enzclass.txt``: the classes, subclasses and sub-subclasses (``1. 1. 1.-    With NAD(+) or NADP(+) as acceptor.``).
 
 Statuses (:data:`KINDS`): ``active``, ``transferred`` (with its targets), ``deleted``, ``preliminary``, ``partial`` (an EC with
@@ -27,7 +27,7 @@ EC of a class that does not exist, or not an EC at all). :meth:`Nomenclature.nor
 may use, or ``None`` with the reason. It never guesses: an EC that transfers to several ECs is ambiguous, a chain is followed
 only through single targets, and a chain that ends in a deleted or unknown EC, or loops, gives ``None``.
 
-``enzyme_release`` is the ISO date of the release (``2026-09-02``), the only version ENZYME states; every reader of this
+``enzyme_release`` is the ISO date of the release (``2026-11-04``), the only version ENZYME states; every reader of this
 module records it beside the answer it gave.
 """
 
