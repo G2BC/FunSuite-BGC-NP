@@ -14219,7 +14219,7 @@ describe('The completion dialog and the banner of a finished job say what it pro
     // configurations (12 of 20 on the base), and a dialog that scrolls takes its Close button with it
     assert.ok(dialog.indexOf('Download Results &amp; Logs (.zip)') > 0 && dialog.indexOf('Download Results &amp; Logs (.zip)') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
     assert.ok(dialog.indexOf('Explore Results &rarr;') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
-    const box = /className="(min-h-24 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)"/.exec(dialog);
+    const box = /className="(min-h-24 \[@media\(max-height:500px\)\]:min-h-16 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)"/.exec(dialog);
     assert.ok(box, 'the content box');
     for (const token of ['border', 'border-slate-200', 'dark:border-slate-800', 'text-xs', 'text-slate-700', 'dark:text-slate-300']) assert.ok(tokens(box[1]).includes(token), `content box: ${token}`);
   });
@@ -14315,7 +14315,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
       for (const token of ['overflow-y-auto', 'min-h-24', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
     }
-    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3">']) {
+    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:gap-2">']) {
       if (!dialog.includes(part)) found.push(`the dialog's layout part ${part}`);
     }
     // ---- only a completed job opens it
@@ -14408,10 +14408,10 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       ['the scrolling region without a tab stop', mutate('page', '              tabIndex={0}\n              className="min-h-24', '              className="min-h-24'), 'tabIndex={0}'],
       ['the scrolling region without a name', mutate('page', '              aria-label="What the job produced (scrolls when long)"\n', ''), 'aria-label="What the job produced'],
       ['the scrolling region without its ring', mutate('page', 'text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n            >', 'text-slate-700 dark:text-slate-300"\n            >'), 'scrolling region class'],
-      ['a second scroller', mutate('page', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 overflow-y-auto">'), 'exactly one part'],
+      ['a second scroller', mutate('page', 'p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', 'p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4 overflow-y-auto">'), 'exactly one part'],
       ['the header scrolls with the list', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="flex items-center gap-3">'), 'layout part'],
       ['the actions scroll with the list', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'layout part'],
-      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
+      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
       ['the actions after the list', (() => {
         const a = base.page.indexOf('{/* Actions: before the list');
         const b = base.page.indexOf('{/* Content Box:');
@@ -14476,6 +14476,153 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
     assert.deepStrictEqual(users.map((f) => path.relative(webSrcDir, f)), [path.join('utils', 'useModalDialog.ts')], 'showModal() is called by the hook only');
     const dialogs = getAllFiles(webSrcDir, ['.tsx']).filter((f) => /<dialog\b/.test(stripComments(fs.readFileSync(f, 'utf-8'))));
     assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)).sort(), [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), path.join('pages', 'ProgressPage.tsx')], 'the two native dialogs of the app: the completion dialog (T415) and the structure viewer\'s Fullscreen state (T219)');
+  });
+});
+
+describe('The completion dialog keeps Close and its two actions in view in a window under 500 px high (T421)', () => {
+  // Measured on T415's build (headless Chrome 157, a completed job with five warnings served by the real JobManager, 640 x 360 and 568 x 320, light and
+  // dark, real keys): the fixed part (the header row with its 48 px icon, the title and sample, the two actions, p-6 / p-8 and the gaps) plus the list's
+  // 96 px minimum was 373 px at 640 x 360 and 372 px at 568 x 320 against the dialog's `max-h-[90dvh]` (320 and 284 px content), so the dialog's own
+  // `overflow: auto` scrolled it as a whole: Close was out of view after the list was scrolled to its end, and a Tab to the list scrolled the header
+  // away (87 px). The layout is already the structure viewer's Fullscreen dialog's (T219): a header that does not scroll, one labelled scroller, a padded
+  // column. What was missing is a compact fixed part in a short window, under the app's one short-window query (the sticky header's, index.css and
+  // Navbar.tsx): no decorative icon, p-4 and gap-2, the two actions in one row that wraps (the Download button sizes to its text, so a narrow window
+  // wraps the pair instead of its words), py-2 buttons (36 px targets), a list that may shrink to 64 px, and a dialog that may take the window less
+  // 1rem. A taller window is untouched (every rectangle of the dialog at 1280 x 800 and 390 x 844 equals the base's). The rendered check is the card's.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const SHORT = '[@media(max-height:500px)]';
+  const real = () => ({ page: read('pages/ProgressPage.tsx'), navbar: read('components/layout/Navbar.tsx'), css: read('index.css') });
+
+  /** Every rule of the short-window layout, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { page, navbar, css } = src;
+    const dialogAt = page.lastIndexOf('{/*', page.indexOf('COMPLETION ALERT MODAL'));
+    const headerAt = page.lastIndexOf('{/*', page.indexOf('HEADER & RUNTIME STATUS BANNER'));
+    const dialog = stripComments(page.slice(dialogAt, headerAt));
+
+    // ---- one query: the sticky header's (500 px in index.css and Navbar.tsx); no other height query in the dialog
+    const navbarQuery = /\[@media\(max-height:(\d+)px\)\]:static/.exec(navbar);
+    const cssQuery = /@media\s*\(max-height:\s*(\d+)px\)\s*\{\s*html\s*\{\s*scroll-padding-top:\s*0;\s*\}\s*\}/.exec(css);
+    const queries = [...dialog.matchAll(/\[@media\(max-height:(\d+)px\)\]/g)].map((m) => m[1]);
+    if (!navbarQuery || !cssQuery || navbarQuery[1] !== cssQuery[1] || queries.length === 0 || queries.some((q) => q !== navbarQuery[1])) found.push('the dialog\'s short-window variants are the app\'s one query, max-height 500 px (the sticky header\'s: index.css and Navbar.tsx)');
+    const withVariant = (classes, ...needed) => {
+      const set = tokens(classes);
+      return needed.filter((token) => !set.includes(`${SHORT}:${token}`));
+    };
+    const classOf = (opening) => tokens((/className=\{?[`"]([^`"]*)[`"]/.exec(opening) ?? [, ''])[1].replace(/\$\{[^}]*\}/g, ''));
+
+    // ---- the dialog may take the window less 1rem, and still has its 90dvh limit elsewhere
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(dialog);
+    const dialogClasses = tag ? classOf(tag[1]).join(' ') : '';
+    if (!tag || !dialogClasses.includes('max-h-[90dvh]')) found.push('the dialog keeps max-h-[90dvh] outside a short window');
+    if (withVariant(dialogClasses, 'max-h-[calc(100dvh-1rem)]').length) found.push('the dialog takes the window less 1rem in a short window');
+    // ---- the padded column is compact
+    const column = /<div className="([^"]*)">\s*\{\/\*\s*Header Icon/.exec(page.slice(dialogAt, headerAt));
+    if (!column || withVariant(column[1], 'gap-2', 'p-4').length) found.push('the dialog\'s column takes gap-2 and p-4 in a short window (the fixed part must leave room for the list)');
+    // ---- the decorative icon is hidden, and nothing that carries information is
+    const icon = /<div className=\{`([^`]*)`\}>\s*\{needsAttention \? \(\s*<AlertCircle[^>]*aria-hidden="true"\s*\/>\s*\) : \(\s*<CheckCircle2[^>]*aria-hidden="true"\s*\/>/.exec(dialog);
+    if (!icon) found.push('the header icon is a decorative, aria-hidden tile (the badge says the state in words)');
+    else if (withVariant(icon[1], 'hidden').length) found.push('the decorative header icon is hidden in a short window');
+    if ((dialog.match(/\[@media\(max-height:\d+px\)\]:hidden/g) ?? []).length !== 1) found.push('only the decorative icon is hidden in a short window: not Close, the badge, the title, the actions or the list');
+    // ---- Close, the title and the actions are fixed and keep their targets
+    const close = /<button\s+type="button"\s+onClick=\{dismissCompletionAlert\}\s+className="([^"]*)"/.exec(dialog);
+    if (!close || /max-height/.test(close[1]) || !tokens(close[1]).includes('shrink-0') || !tokens(close[1]).includes('p-2')) found.push('Close is a fixed 36 px target (shrink-0, p-2) with no short-window variant');
+    const actions = /<div className="([^"]*)">\s*<button\s+type="button"\s+onClick=\{handleDownloadZip\}/.exec(dialog);
+    if (!actions || !tokens(actions[1]).includes('shrink-0')) found.push('the actions row does not scroll (shrink-0)');
+    else if (withVariant(actions[1], 'flex-row', 'flex-wrap', 'gap-2').length) found.push('the two actions sit in one row that wraps in a short window (flex-row, flex-wrap, gap-2)');
+    const download = /<button\s+type="button"\s+onClick=\{handleDownloadZip\}\s+className="([^"]*)"/.exec(dialog);
+    const explore = /<button\s+type="button"\s+onClick=\{handleViewResults\}\s+className="([^"]*)"/.exec(dialog);
+    if (!download || withVariant(download[1], 'flex-auto', 'py-2').length) found.push('the Download button sizes to its text and takes py-2 in a short window (a narrow window wraps the pair, never the words)');
+    if (!explore || withVariant(explore[1], 'py-2').length) found.push('the Explore button takes py-2 in a short window (a 36 px target, never under 24 px)');
+    for (const [name, button] of [['Download', download], ['Explore', explore]]) {
+      if (button && tokens(button[1]).some((t) => /^(?:\[@media\(max-height:\d+px\)\]:)?(?:py-(?:0|px|0\.5|1)|h-[0-5]|size-[0-5])$/.test(t))) found.push(`the ${name} button keeps a 24 px target`);
+    }
+    // ---- the one scroller may shrink further in a short window, never to nothing
+    const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{\/\*/.exec(page.slice(dialogAt, headerAt));
+    const regionClasses = region ? classOf(region[1]).join(' ') : '';
+    if (!region || !tokens(regionClasses).includes('min-h-24') || withVariant(regionClasses, 'min-h-16').length) found.push('the list keeps min-h-24 and may shrink to min-h-16 in a short window (a list of 64 px or more at 320 px of height)');
+    if ((dialog.match(/overflow-y-auto/g) ?? []).length !== 1 || /overflow-hidden|overflow-auto|\bsticky\b|\bfixed\b/.test(dialog)) found.push('one part scrolls and nothing else clips, sticks or floats: the dialog never scrolls as a whole while its fixed part fits');
+    // ---- the fixed part is the header, the title and the actions, in this order, before the list
+    const order = ['aria-label="Dismiss completion alert"', 'id={COMPLETION_TITLE_ID}', 'Download Results &amp; Logs (.zip)', 'Explore Results &rarr;', 'role="region"'].map((marker) => dialog.indexOf(marker));
+    if (order.some((at) => at < 0) || order.some((at, i) => i > 0 && at <= order[i - 1])) found.push('the order Close, title, actions, list is kept (Tab and the reading order)');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['another height for the dialog\'s query', mutate('page', `${SHORT}:max-h-[calc(100dvh-1rem)]`, '[@media(max-height:400px)]:max-h-[calc(100dvh-1rem)]'), 'one query'],
+      ['the header\'s query moved', mutate('navbar', '[@media(max-height:500px)]:static', '[@media(max-height:600px)]:static'), 'one query'],
+      ['the stylesheet\'s query moved', mutate('css', '@media (max-height: 500px) {', '@media (max-height: 520px) {'), 'one query'],
+      ['no short-window variant at all', { ...base, page: base.page.split(`${SHORT}:`).join('') }, 'one query'],
+      ['the dialog keeps no 90dvh limit', mutate('page', 'max-h-[90dvh] ', ''), 'max-h-[90dvh]'],
+      ['the dialog does not take the window', mutate('page', ` ${SHORT}:max-h-[calc(100dvh-1rem)]`, ''), 'less 1rem'],
+      ['the column keeps its big padding', mutate('page', ` ${SHORT}:p-4">`, '">'), 'gap-2 and p-4'],
+      ['the column keeps its gap', mutate('page', ` ${SHORT}:gap-2 ${SHORT}:p-4`, ` ${SHORT}:p-4`), 'gap-2 and p-4'],
+      ['the icon stays', mutate('page', ` ${SHORT}:hidden \${completionTone.icon}`, ' ${completionTone.icon}'), 'decorative'],
+      ['the icon is no longer decorative', mutate('page', '<AlertCircle className="w-7 h-7" aria-hidden="true" />', '<AlertCircle className="w-7 h-7" />'), 'decorative'],
+      ['the badge is hidden in a short window', mutate('page', '<div className="min-w-0 flex-1">\n                <div className={`inline-flex', `<div className="min-w-0 flex-1 ${SHORT}:hidden">\n                <div className={\`inline-flex`), 'only the decorative icon'],
+      ['Close is hidden in a short window', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', `className="shrink-0 p-2 ${SHORT}:hidden rounded-xl text-slate-600`), 'Close is a fixed'],
+      ['Close may shrink', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="p-2 rounded-xl text-slate-600'), 'Close is a fixed'],
+      ['the actions stay stacked', mutate('page', ` ${SHORT}:flex-row ${SHORT}:flex-wrap ${SHORT}:gap-2">`, '">'), 'one row that wraps'],
+      ['the actions do not wrap', mutate('page', ` ${SHORT}:flex-wrap`, ''), 'one row that wraps'],
+      ['the actions scroll away', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'does not scroll'],
+      ['Download keeps flex-1 (its words wrap, not the pair)', mutate('page', ` ${SHORT}:flex-auto`, ''), 'sizes to its text'],
+      ['Download keeps py-3', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-gradient`, ' rounded-xl bg-gradient'), 'sizes to its text'],
+      ['Explore keeps py-3', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-slate-100`, ' rounded-xl bg-slate-100'), 'Explore button takes py-2'],
+      ['Explore under 24 px', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-slate-100`, ` ${SHORT}:py-2 ${SHORT}:py-0 rounded-xl bg-slate-100`), 'keeps a 24 px target'],
+      ['the list keeps 96 px', mutate('page', ` ${SHORT}:min-h-16`, ''), 'min-h-16'],
+      ['the list loses its normal minimum', mutate('page', 'className="min-h-24 ', 'className="'), 'min-h-24'],
+      ['a second scroller', mutate('page', 'p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80', 'p-4 rounded-2xl overflow-y-auto bg-slate-50 dark:bg-dark-950/80'), 'one part scrolls'],
+      ['the dialog clips', mutate('page', 'p-0 rounded-3xl bg-white', 'p-0 overflow-hidden rounded-3xl bg-white'), 'one part scrolls'],
+      ['a sticky header', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="sticky top-0 flex shrink-0 items-center gap-3">'), 'one part scrolls'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+
+  it('lets the installed Tailwind engine draw the short-window variants after the width variants that they override', async () => {
+    // `sm:p-8` (640 px and wider) and the short-window `p-4` are both media queries of one specificity: the later in the sheet wins, and a window of 640 x 360
+    // matches both. Tailwind orders its own screens before an arbitrary `[@media(...)]` variant, so the short-window class wins; a change of order would
+    // bring the 32 px padding back at 640 x 360 and the dialog would scroll again.
+    const nodeRequire = createRequire(import.meta.url);
+    const postcss = nodeRequire('postcss');
+    const tailwindcss = nodeRequire('tailwindcss');
+    const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+    const names = [`sm:p-8`, `${SHORT}:p-4`, 'sm:gap-6', `${SHORT}:gap-2`, 'sm:flex-row', `${SHORT}:flex-row`, 'flex', `${SHORT}:hidden`, 'flex-1', `${SHORT}:flex-auto`, 'min-h-24', `${SHORT}:min-h-16`, 'max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`];
+    const out = await postcss([tailwindcss({ ...config, content: [{ raw: names.join(' '), extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+    const esc = (name) => name.replace(/[^A-Za-z0-9_-]/g, (c) => `\\${c}`);
+    const at = (name) => out.css.indexOf(`.${esc(name)}`);
+    for (const name of names) assert.ok(at(name) >= 0, `Tailwind draws ${name}`);
+    for (const [wide, short] of [['sm:p-8', `${SHORT}:p-4`], ['sm:gap-6', `${SHORT}:gap-2`], ['sm:flex-row', `${SHORT}:flex-row`], ['flex', `${SHORT}:hidden`], ['flex-1', `${SHORT}:flex-auto`], ['min-h-24', `${SHORT}:min-h-16`], ['max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`]]) {
+      assert.ok(at(short) > at(wide), `${short} comes after ${wide} in the sheet`);
+    }
+    // the rules are in the max-height query, with the values the dialog's budget rests on: 16 px of padding on each side (the list's 4 px focus ring and the
+    // rings of the controls keep their room, T161), a 64 px list and a dialog of the window less 1rem
+    const inQuery = (name, declaration) => {
+      const at = out.css.indexOf(`.${esc(name)} {`);
+      if (at < 0) return false;
+      // the nearest `@media` rule that opens at the start of a line (a selector of the same block holds `\@media` in its escaped name)
+      const header = [...out.css.slice(0, at).matchAll(/(?:^|\n)(@media[^{]*)\{/g)].pop()?.[1].replace(/\s+/g, '');
+      const body = out.css.slice(out.css.indexOf('{', at) + 1, out.css.indexOf('}', at)).replace(/\s+/g, '');
+      return header === '@media(max-height:500px)' && body.replace(/;$/, '') === declaration;
+    };
+    assert.ok(inQuery(`${SHORT}:p-4`, 'padding:1rem'), 'p-4 is 1rem inside the max-height query');
+    assert.ok(inQuery(`${SHORT}:min-h-16`, 'min-height:4rem'), 'min-h-16 is 4rem inside the max-height query');
+    assert.ok(inQuery(`${SHORT}:gap-2`, 'gap:0.5rem'), 'gap-2 is 0.5rem inside the max-height query');
   });
 });
 
