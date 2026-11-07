@@ -54,5 +54,5 @@ second message line, which does not reach them; at 1280 px (a 1166-unit canvas) 
 measured 3 px short of it on the base): the same x, one row down, nothing lost. That is the price of an upper bound; an exact answer needs the drawn width, which only the browser has (a measuring layout effect that would have to wait for the
 page's font), not built.
 
-Tests: `trackLayout.test.mjs` (6 oracles including the real BGC_007 and BGC_008 lines at 320 px, 800 random layouts, a message wrapped to spare the counts leaves them where they were, and 16 mutants of the module), the T197 block of
+Tests: `trackLayout.test.mjs` (5 oracle tests including the real BGC_007 and BGC_008 lines at 320 px, 800 random layouts, a message wrapped to spare the counts leaves them where they were, and 16 mutants of the module), the T197 block of
 `frontendGuidelines.test.mjs` (the component passes the lines it draws, 3 mutants). CLAUDE.md names it.
