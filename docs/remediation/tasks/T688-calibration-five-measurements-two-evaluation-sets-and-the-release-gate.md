@@ -128,3 +128,5 @@ The paper's own *A. fumigatus* figures (ROC-AUC 0.81, MCC 0.38 on a 73 + 73 set)
 so under `--host-context animal` only a curated `virulence_family` can make a gene `supported`, and under `both`/`unknown` a near-identical plant-partition hit can too. No classifier rises, no gene's role, level, class or EC changes. The lever to keep the default closed is `supported_requires.unknown` (the PI's call).
 
 **Not done.** Measurements 4 and 5 (they need the 3 to 6 genomes of the calibration budget: the user's compute decision).
+
+**The user's decision on the gate (2026-11-07, board decision 83).** Asked whether the default `unknown` host context should open with measurement 3 recorded (the alternative kept it at `candidate` through `supported_requires.unknown`), the user answered "Open for every host": the gate opens as designed, and the convention of measurements 1 and 2 (a confirmed cap recorded as a constant at the cap) stands.
