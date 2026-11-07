@@ -1993,7 +1993,7 @@ def _fake_nextflow(tmp_path: Path, returncode: int = 0, underflow_first: int = 0
         'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; '
         '-work-dir) work="$2";; esac; shift; done\n'
         'mkdir -p "$work/ab/cdef12"; echo task > "$work/ab/cdef12/.command.sh"\n'
-        f'n=$(wc -l < "$(dirname "$0")/nextflow_calls.txt"); if [ "$n" -le {underflow_first} ]; then '
+        f'n=$(wc -l < "$(dirname "$0")/nextflow_calls.txt" | tr -d "[:space:]"); if [ "$n" -le {underflow_first} ]; then '
         'echo "WARN: Killing running tasks (1)"; echo "ERROR ~ Buffer underflow."; exit 1; fi\n'
         f"if [ {returncode} -ne 0 ]; then echo \"ERROR ~ Error executing process > 'SEARCH_PFAM'\" >&2; "
         f"exit {returncode}; fi\n"

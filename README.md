@@ -2218,6 +2218,16 @@ A skip outside the integration tier fails the run, so a green `-m "not integrati
 
 **CI.** `.github/workflows/ci.yml` runs on every pull request and push to `main`. One job builds the root environment from `environment.yml` and runs the unit and heuristic tiers, ruff, snakefmt and the Snakemake dry run. Ruff blocks on the selection pinned in `pyproject.toml` (`[tool.ruff.lint] select = ["E9", "F", "B", "PLE"]`: syntax errors, pyflakes, bugbear, pylint errors; T63) and reports ruff's built-in default rules (`ruff check --isolated`) as advisory. A `python310` job runs the unit and heuristic tiers on Python 3.10, the declared minimum (`requires-python`; the root environment pins 3.11, so the job rewrites that one line; its environment has no Snakemake, which needs 3.11, so `tests/test_workflow_patterns.py` runs only in the first job; T449a). A further job runs `npm ci`, `npm test` and `npm run build` under Node 24. The unit tier is hermetic: `~` is an empty directory of each test, so no test reads or writes `~/.funsuite`. The integration tier is not run in CI.
 
+**Local CI (November 2026, T753).** GitHub Actions has no minutes left for the project in November 2026, so every pull request is checked on this machine with `scripts/local_ci.py`, which reads `.github/workflows/ci.yml` and runs its jobs, in CI's order, each in a fresh worktree of one commit:
+
+```bash
+python scripts/local_ci.py                         # every job, on HEAD of this checkout
+python scripts/local_ci.py --ref my-branch         # a branch or commit
+python scripts/local_ci.py --jobs python310,web     # some jobs
+```
+
+Each Python job's environment is built from that commit's `environment.yml` (the Python 3.10 job's after its own rewrite) with `conda env create`, cached in `~/.cache/funsuite-local-ci/envs/` (`--cache-dir` or `FUNSUITE_LOCAL_CI_DIR`) while the file is unchanged; the first run downloads and solves both (a few GB). A step sees a clean environment (no `FUNSUITE_*`, `PYTHON*` or `CONDA_*` variable, no login profile, `CI=true`); a failed step ends its job; a construct of the workflow the runner does not reproduce stops it (exit 2) instead of being skipped. The logs and `summary.md` are under `~/.cache/funsuite-local-ci/runs/`; the exit code is 0 only when every blocking step passed. It differs from GitHub in the platform (this host's, not `ubuntu-latest`).
+
 ## License
 
 FunSuite-BGC-NP is licensed under the **GNU Affero General Public License, version 3 or (at your option) any later version** (SPDX `AGPL-3.0-or-later`): the full text is in [`LICENSE`](LICENSE), the third-party attribution and terms in [`NOTICE`](NOTICE), and the analysis behind the choice in [`docs/third_party_licenses.md`](docs/third_party_licenses.md) (board decision 13, 2026-09-29). Copyright (C) 2026 FunSuite-BGC-NP contributors. AGPL-3.0 was chosen because `src/funsuite_bgc_np/mibig_blast.py` contains antiSMASH's KnownClusterBlast scoring ported from its AGPL-3.0-or-later source, `classify_smips_anchor` in `src/funsuite_bgc_np/cassis.py` transliterates GPL-3.0-or-later code of `smips.pl` and `workflow/containers/starfish.def` adapts starfish's AGPL recipe: each of those three carries its upstream notice in its header. This is the project's reading of the licences, not legal advice.
