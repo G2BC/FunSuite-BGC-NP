@@ -19,6 +19,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
+from ..genbank_writer import write_genbank
 from ..results_layout import FOLDERS
 from .annotation_rows import AnnotationRowsRefused
 
@@ -99,7 +100,7 @@ def cluster_genbank(sample_dir: Path, bgc_id: str) -> bytes:
                 piece.id, piece.name = record.id, bgc_id[:16]  # a LOCUS name holds 16 characters
                 piece.description = f"{bgc_id} of {record.id}:{start + 1}-{end}"
                 out = io.StringIO()
-                SeqIO.write(piece, out, "genbank")
+                write_genbank(piece, out)
                 return out.getvalue().encode("utf-8")
     raise AnnotationRowsRefused(f"'{bgc_id}' is not a BGC region of {sample_dir.name}.gbk", HTTPStatus.NOT_FOUND)
 

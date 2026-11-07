@@ -211,6 +211,7 @@ from .consolidation.parsers.icsbgc import ICSBGC_RUN_MANIFEST
 from .defaults import TOOL_DEFAULTS, resolve_cpus
 from .mining import antismash_database_dir
 from .reporting import PipelineReporter, TimeLimit, run_installation
+from .toolchain import write_tool_record
 from .tool_assets import HOME, asset_root_hint, tool_asset_root
 
 # ``ICSBGC_RUN_MANIFEST`` (imported above) names the run manifest of ``results/<sample>/icsbgc/``,
@@ -1937,6 +1938,7 @@ def _write_run_manifest(
     }
     path = output_dir / ICSBGC_RUN_MANIFEST
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_tool_record(output_dir, "icsbgc")  # T748: what this run's pre-flight verified, for the consolidation to record (the manifest is the run's last file)
     return path
 
 

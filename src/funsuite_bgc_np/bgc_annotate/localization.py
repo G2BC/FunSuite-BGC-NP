@@ -16,9 +16,10 @@ tool run of its own (data dictionary §8.F):
   counted in the summary and give no row. A member the run did not have (a licensed member not installed: the run's
   record says why) is a ``not_requested`` tool run with that reason, and no row is made up for it.
 * **FunSuite's peroxisomal-signal rules** (``tool`` ``funsuite``, ``funsuite-heuristic:pts1`` / ``pts2``, level hint
-  E4): PTS1, the C-terminal tripeptide ``[SAC][KRH][LM]``, and PTS2, the nonapeptide ``[RK][LVI].{5}[HQ][LAF]`` within
-  the first 30 residues (spec §9 cites the consensus each extends; a row says whether its motif is also the classical
-  one).
+  E4): PTS1, the C-terminal tripeptide ``[SAC][KRH]L`` (Gould et al. 1989), and PTS2, the nonapeptide
+  ``[RK][LVI].{5}[HQ][LA]`` within the first 30 residues (the canonical consensus, Glover et al. 1994 as Kunze et al.
+  2011 cite it). Only the classical consensus: the Met at the last position of PTS1 and the Phe at the last position of
+  PTS2 are not written (card T330, option B, the user's decision of 2026-11-07, board decision 84).
 * **DeepLoc 2.1** (Fast model, ESM-1b), from the user's licensed copy when it is installed (decision 40, T293): run on
   the proteins of the scope through :class:`~funsuite_bgc_np.deeploc2.DeepLoc2Driver` (one driver process per chunk of
   the runner, bounded by the step's time limit, ``timeouts.bgc_annotate``), upstream's own table kept unchanged under
@@ -54,17 +55,25 @@ change, and DeepLoc is not run again for the others):
   the classical-secretion class, ``secretion_class``, does not count it as having no helix). The run's record names every such
   protein (``not_full_length`` and ``not_full_length_rest``), however many.
 
-The runner caches every protein's rows under one cache key (the InterProScan release and members, the rules, DeepLoc's
-installed copy and the FunSuite version) and, per protein, a digest of the rows its own result in the run gives
+The runner caches every protein's rows under one cache key (the InterProScan release and members, DeepLoc's installed
+copy and the FunSuite version) and, per protein, a digest of the rows its own result in the run gives
 (``AnnotatorDescription.protein_digests``, T345): a re-run with nothing changed runs no DeepLoc, and neither does a
 change of the scope for the proteins it keeps (the run of the scope is rewritten, their own results are not), so
 DeepLoc reads only the proteins it has not read, while the rows from the run follow the run (a protein whose own result
 changed is annotated again).
+
+The peroxisomal-signal rules are the annotator's reading, not part of its tool run (T330, ``AnnotatorDescription.reading_parameters``): the
+rule texts and :data:`PTS_ROWS_VERSION` give the reading key, kept in each chunk beside the cache key, and :meth:`Localization.reread` makes
+a cached chunk's rows again from what it kept (the protein sequences, DeepLoc's ``deeploc2_results.csv`` and TargetP's summary), so a new rule
+runs neither DeepLoc nor TargetP on the proteins of a tree annotated before; InterProScan, whose SignalP 6 matches this annotator reads, is
+never run here.
 """
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import re
 import threading
@@ -86,6 +95,7 @@ from ..deeploc2 import (
     DEEPLOC2_VERSION,
     ESM1B_FILES,
     FAST_MAX_RESIDUES,
+    RESULTS_CSV as DEEPLOC_TABLE_FILE,
     DeepLoc2Driver,
     DeepLoc2Input,
     check_deeploc2_health,
@@ -151,7 +161,8 @@ from .interproscan_ingest import (
 #: The annotator's id (spec §8) and the tool its not-requested record names: the run it reads first.
 ANNOTATOR = "localization"
 TOOL = "InterProScan"
-#: The version of this module's reading and rules: it is in the cache key, so a change annotates every protein again.
+#: The version of this module's tool runs' reading: it is in the cache key, so a change annotates every protein again (DeepLoc included). The
+#: peroxisomal-signal rules are not in it: they are the reading key (:data:`PTS_ROWS_VERSION`, T330), so a new rule re-reads the cached chunks.
 LOCALIZATION_VERSION = "1"
 #: What the qualifiers of an InterProScan row say of where it comes from (the card's ``source: interproscan6``).
 INTERPROSCAN_SOURCE = "interproscan6"
@@ -254,30 +265,26 @@ NOT_A_SOURCE = NOT_A_LOCALIZATION_SOURCE
 # --------------------------------------------------------------------------- the peroxisomal-signal rules
 
 #: PTS1: the C-terminal tripeptide (Gould et al. 1989, J. Cell Biol. 108:1657, read for T275: the consensus they state is
-#: Ser/Ala/Cys, Lys/His/Arg, Leu; Met at the last position is the card's extension, whose source T275 did not verify:
-#: spec §9 and §14, card T330).
-PTS1_RULE = re.compile(r"[SAC][KRH][LM]$")
-PTS1_CLASSICAL = re.compile(r"^[SAC][KRH]L$")
-PTS1_RULE_TEXT = "C-terminal tripeptide [SAC][KRH][LM]"
+#: Ser/Ala/Cys, Lys/His/Arg, Leu). Card T330, option B (the user's decision of 2026-11-07, board decision 84): the Met at the last position
+#: T275 had added has no verified source (Gould et al. did not test it), so it is no longer written.
+PTS1_RULE = re.compile(r"[SAC][KRH]L$")
+PTS1_RULE_TEXT = "C-terminal tripeptide [SAC][KRH]L"
 PTS1_METHOD = heuristic_method("pts1")
-#: PTS2: the canonical nonapeptide (R/K)(L/V/I)X5(H/Q)(L/A) (Glover et al. 1994, as Kunze et al. 2011 cite it; the signal
-#: Swinkels et al. 1991 found in rat thiolase) with Phe at the last position as in Petriv et al. 2004's consensus: the
-#: motif Kechasov et al. 2020 screened genomes with, wholly within the first 30 residues (spec §9 and §14, card T330).
-PTS2_RULE = re.compile(r"(?=([RK][LVI].{5}[HQ][LAF]))")
-PTS2_CLASSICAL = re.compile(r"^[RK][LVI].{5}[HQ][LA]$")
+#: PTS2: the canonical nonapeptide (R/K)(L/V/I)X5(H/Q)(L/A) (Glover et al. 1994, as Kunze et al. 2011 cite it; the signal Swinkels et al.
+#: 1991 found in rat thiolase), wholly within the first 30 residues (spec §9 and §14). The Phe at the last position (Petriv et al. 2004's
+#: wider consensus, Kechasov et al. 2020's screen) is no longer written (card T330, option B).
+PTS2_RULE = re.compile(r"(?=([RK][LVI].{5}[HQ][LA]))")
 PTS2_WINDOW = 30
-PTS2_RULE_TEXT = "nonapeptide [RK][LVI].{5}[HQ][LAF] wholly within the first 30 residues"
+PTS2_RULE_TEXT = "nonapeptide [RK][LVI].{5}[HQ][LA] wholly within the first 30 residues"
 PTS2_METHOD = heuristic_method("pts2")
+#: The version of the peroxisomal-signal rows (T330): in the reading key, so a new rule re-reads every cached chunk and runs no tool. "1" wrote
+#: PTS1 ``[SAC][KRH][LM]`` and PTS2 ``...[HQ][LAF]`` with a ``classical_consensus`` qualifier; "2" writes the classical consensus alone.
+PTS_ROWS_VERSION = "2"
 PTS_CONSENSUS_NOTE = {
-    "PTS1": (
-        "Gould et al. 1989 (J. Cell Biol. 108:1657, PMID 2654139) state the consensus Ser/Ala/Cys, Lys/His/Arg, Leu; "
-        "Met at the last position extends it, source not verified (spec §9, card T330)"
-    ),
+    "PTS1": "Gould et al. 1989 (J. Cell Biol. 108:1657, PMID 2654139) state the consensus Ser/Ala/Cys, Lys/His/Arg, Leu at the C terminus",
     "PTS2": (
         "the canonical consensus (R/K)(L/V/I)X5(H/Q)(L/A) (Glover et al. 1994, J. Biol. Chem. 269:7558, as Kunze et "
-        "al. 2011, J. Biol. Chem. 286:45048, cite it; the rat thiolase signal of Swinkels et al. 1991, EMBO J. "
-        "10:3255); Phe at the last position as in Petriv et al. 2004 (J. Mol. Biol. 341:119); the motif as Kechasov "
-        "et al. 2020 (Front. Cell Dev. Biol. 8:593922) screened genomes with it (spec §9)"
+        "al. 2011, J. Biol. Chem. 286:45048, cite it; the rat thiolase signal of Swinkels et al. 1991, EMBO J. 10:3255)"
     ),
 }
 
@@ -300,7 +307,6 @@ def peroxisomal_signal_rows(translation: str) -> list[dict[str, Any]]:
                 {
                     "rule": PTS1_RULE_TEXT,
                     "motif": motif,
-                    "classical_consensus": bool(PTS1_CLASSICAL.match(motif)),
                     "consensus": PTS_CONSENSUS_NOTE["PTS1"],
                 },
             )
@@ -321,7 +327,6 @@ def peroxisomal_signal_rows(translation: str) -> list[dict[str, Any]]:
                     "rule": PTS2_RULE_TEXT,
                     "motif": motif,
                     "window": PTS2_WINDOW,
-                    "classical_consensus": bool(PTS2_CLASSICAL.match(motif)),
                     "consensus": PTS_CONSENSUS_NOTE["PTS2"],
                 },
             )
@@ -1085,13 +1090,14 @@ class Localization(Annotator):
                     "deep_learning": list(members.get("deep_learning") or []),
                 },
                 "sources": [source.member for source in MEMBER_SOURCES],
-                "pts_rules": {"PTS1": PTS1_RULE_TEXT, "PTS2": PTS2_RULE_TEXT},
                 "deeploc": self._deeploc_parameters(deeploc),
                 # T681: a key only when the user chose TargetP, so a tree annotated without it keeps its cache key (DeepLoc is not run again)
                 **({"targetp": self._targetp_parameters(targetp)} if targetp.installed else {}),
                 "localization_version": LOCALIZATION_VERSION,
                 "funsuite_version": FUNSUITE_VERSION,
             },
+            # T330: the peroxisomal-signal rules are the reading, so a new rule re-reads the cached chunks (`reread`) and runs no DeepLoc or TargetP
+            reading_parameters={"pts_rules": {"PTS1": PTS1_RULE_TEXT, "PTS2": PTS2_RULE_TEXT}, "pts_rows_version": PTS_ROWS_VERSION},
             command=(),
             inputs=inputs,
             tool_runs=tuple(tool_runs),
@@ -1246,7 +1252,7 @@ class Localization(Annotator):
             table = driver.predict(request)
             elapsed = time.monotonic() - started
             # Upstream's own table, unchanged, beside the chunk (spec §2.1: raw/<annotator>/<chunk>/).
-            (workdir / "deeploc2_results.csv").write_text(table, encoding="utf-8")
+            (workdir / DEEPLOC_TABLE_FILE).write_text(table, encoding="utf-8")
             for record in parse_results(table, request):
                 rows[record["protein"]].extend(deeploc_rows(record, deeploc.version or DEEPLOC2_VERSION))
             with self._lock:
@@ -1275,6 +1281,41 @@ class Localization(Annotator):
                 self._targetp_seconds += elapsed
                 self._targetp_proteins += len(proteins)
                 self._targetp_runs += 1
+        return rows
+
+    def reread(self, proteins: Sequence[ProteinInput], raw_dir: Path, context: AnnotatorContext) -> RowsBySubject:
+        """The rows :meth:`annotate` makes, made again from what a cached chunk of this tool run kept (T330, the reading key): the rows from the
+        run (this run's, as ever), the peroxisomal-signal rules on the protein sequences (so a new rule is read here), DeepLoc's rows from the
+        table the chunk kept unchanged (``deeploc2_results.csv``) and TargetP's from its kept summary. No DeepLoc or TargetP process is started and
+        InterProScan is not read again: a tree annotated under another reading of the rules costs a read of these files. A chunk whose DeepLoc or
+        TargetP file is gone raises (the cache key says that tool ran for it), and the runner keeps the chunk and names the directory."""
+        with self._lock:
+            rows = {protein.seq_key: list(self._rows.get(protein.seq_key, [])) for protein in proteins}
+            deeploc = self._deeploc
+            targetp = self._targetp
+        wanted = {protein.seq_key for protein in proteins}
+        for protein in proteins:
+            rows[protein.seq_key].extend(peroxisomal_signal_rows(protein.translation))
+        if deeploc.installed and proteins:
+            kept = raw_dir / DEEPLOC_TABLE_FILE
+            if not kept.is_file():
+                raise FileNotFoundError(f"DeepLoc's table {DEEPLOC_TABLE_FILE} is not in the chunk's raw files {raw_dir}")
+            lines = list(csv.reader(io.StringIO(kept.read_text(encoding="utf-8"))))
+            subset = io.StringIO()
+            writer = csv.writer(subset, lineterminator="\n")
+            writer.writerows([row for number, row in enumerate(lines) if row and (number == 0 or row[0] in wanted)])
+            request = DeepLoc2Input(proteins=[(protein.seq_key, protein.translation) for protein in proteins])
+            for record in parse_results(subset.getvalue(), request):
+                rows[record["protein"]].extend(deeploc_rows(record, deeploc.version or DEEPLOC2_VERSION))
+        if targetp.installed and proteins:
+            kept = raw_dir / TARGETP_SUMMARY_FILE
+            if not kept.is_file():
+                raise FileNotFoundError(f"TargetP's summary {TARGETP_SUMMARY_FILE} is not in the chunk's raw files {raw_dir}")
+            text = kept.read_text(encoding="utf-8", errors="replace")
+            ids = [line.split("\t", 1)[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+            for call in parse_targetp_summary(text, ids):
+                if call.protein in wanted:
+                    rows[call.protein].extend(targetp_rows(call, targetp.version or TARGETP_VERSION))
         return rows
 
     # ------------------------------------------------------------------ finish
@@ -1453,7 +1494,7 @@ class Localization(Annotator):
         by_tool: dict[str, dict[str, Any]] = {}
         genes_by_type: dict[str, set[str]] = {}
         genes_by_tool: dict[str, set[str]] = {}
-        pts: dict[str, dict[str, Any]] = {"PTS1": {"genes": set(), "classical": 0, "extended": 0}, "PTS2": {"genes": set(), "classical": 0, "extended": 0}}
+        pts: dict[str, dict[str, Any]] = {"PTS1": {"genes": set(), "rows": 0}, "PTS2": {"genes": set(), "rows": 0}}
         calls: dict[str, dict[str, set[str]]] = {"localization": {}, "membrane_type": {}, "signal": {}}
         not_fungal: dict[str, set[str]] = {}
         clipped: set[str] = set()
@@ -1473,7 +1514,7 @@ class Localization(Annotator):
                 if feature_type == PEROXISOMAL_SIGNAL:
                     kind = str(row["feature_id"]).split(":", 1)[0]
                     pts[kind]["genes"].update(tags)
-                    pts[kind]["classical" if qualifiers.get("classical_consensus") else "extended"] += len(tags)
+                    pts[kind]["rows"] += len(tags)
                 elif feature_type == ER_RETENTION_SIGNAL:
                     er["classical" if qualifiers.get("classical_basis") else "broad_only"].update(tags)
                 elif feature_type == TM_TOPOLOGY_CHECK:
@@ -1572,7 +1613,7 @@ class Localization(Annotator):
                 "rules": {"PTS1": PTS1_RULE_TEXT, "PTS2": PTS2_RULE_TEXT},
                 "consensus": PTS_CONSENSUS_NOTE,
                 **{
-                    kind: {"genes": sorted(entry["genes"]), "classical_rows": entry["classical"], "extended_rows": entry["extended"]}
+                    kind: {"genes": sorted(entry["genes"]), "rows": entry["rows"]}
                     for kind, entry in pts.items()
                 },
                 "concordance": self._pts_concordance(pts, calls["localization"].get("Peroxisome", set()), deeploc.installed),

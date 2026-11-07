@@ -2834,6 +2834,47 @@ class TestGenbankExport:
         assert loaded_cds.qualifiers.get("core_gene") == ["true"]
         assert loaded_cds.qualifiers.get("gene_kind") == ["biosynthetic"]
 
+    @pytest.mark.filterwarnings("ignore:Annotation .* too long for:Bio.BiopythonWarning")  # a 120-character record id is longer than the ACCESSION and VERSION lines
+    @pytest.mark.parametrize("length", [20, 41, 43, 120])
+    def test_a_long_consolidated_id_is_read_back_as_it_was_written(self, tmp_path, length):
+        """T217 (board decision 84, option A): a SPAdes-style scaffold gives a long ``BGC_<n>_<scaffold>`` ID, and Biopython's writer cut it in the
+        middle of the token at column 80 (from 43 characters in ``/standard_name``), so every reader got it back with a blank in it. Every
+        qualifier that holds the ID (``/region_id``, ``/standard_name``, the ``cand_cluster``'s ``/parent_cluster``, the CDS's ``/cluster``)
+        is read back unchanged at 20, 41, 43 and 120 characters."""
+        scaffold = ("NODE_12_length_123456_cov_45.678901" + "_x" * 60)[: length - len("BGC_001_")]
+        identifier = f"BGC_001_{scaffold}"
+        assert len(identifier) == length
+        rec = SeqRecord(Seq("ATGGCCGCTGCAGCCGCCGCTGCAGCCGCCGCTTAA" * 60), id=scaffold, name=scaffold, description="Test Scaffold")
+        rec.annotations["molecule_type"] = "DNA"
+        rec.features.append(
+            SeqFeature(FeatureLocation(100, 1000, strand=1), type="CDS", qualifiers={"locus_tag": ["GENE_001"], "product": ["core synthetase"]})
+        )
+        bgc = ConsolidatedBGC(
+            consolidated_id=identifier,
+            scaffold=scaffold,
+            consensus_class="PKS",
+            consensus_tier="High",
+            max_start=50,
+            max_end=1500,
+            genes=[GeneFeature(locus_tag="GENE_001", start=101, end=1000, strand=1, is_core=True)],
+            tool_predictions=[ToolEvidence(tool_name="antismash", original_id="r1", raw_class="t1pks", start=50, end=1400)],
+            mobilome=MobilomeContext(),
+        )
+        report = ConsolidatedSampleReport(
+            sample_id="S", assembly_id=scaffold, created_at="2026-11-07T00:00:00Z", tools_detected=["antismash"], total_consolidated_bgcs=1, bgcs=[bgc]
+        )
+        path = export_consolidated_genbank({scaffold: rec}, report, tmp_path / "x.gbk")
+        [loaded] = list(SeqIO.parse(str(path), "genbank"))
+        region = next(f for f in loaded.features if f.type == "region")
+        candidate = next(f for f in loaded.features if f.type == "cand_cluster")
+        cds = next(f for f in loaded.features if f.type == "CDS")
+        assert region.qualifiers["region_id"] == [identifier] and region.qualifiers["standard_name"] == [identifier]
+        assert candidate.qualifiers["parent_cluster"] == [identifier]
+        assert cds.qualifiers["cluster"] == [identifier]
+        # a long token is on one line, longer than 80 columns, and no line of the file ends in a cut token: the file holds the ID whole
+        text = path.read_text(encoding="utf-8")
+        assert f'/standard_name="{identifier}"' in text
+
 
 class TestCaptainFactsInTheExports:
     """T195: the TSV, the GFF3 and the GenBank carry what ``mobilome.nearest_captain`` records, and nothing else.

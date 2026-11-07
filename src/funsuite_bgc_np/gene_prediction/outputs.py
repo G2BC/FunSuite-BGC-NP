@@ -40,6 +40,7 @@ from Bio.SeqRecord import SeqRecord
 
 from ..consolidation.genome_io import gff3_attribute_value, segments_location
 from ..consolidation.models import CurationRecord, RejectedModel, UnsupportedCandidate
+from ..genbank_writer import write_genbank as write_genbank_records
 from .gate import GateModel, implied_phases
 from .host_models import HOST_TOOL
 from .input_guard import GuardResult
@@ -237,7 +238,7 @@ def write_genbank(
         # A record id longer than 16 characters widens the LOCUS line (the 2018 GenBank standard allows an identifier of any length): the name stays
         # the id, so LOCUS and VERSION agree for every tool of BGC Mining (docs/bgc_mining.md §4.1.1). Biopython says so with a warning; it is expected.
         warnings.filterwarnings("ignore", message="Increasing length of locus line", category=BiopythonWarning)
-        SeqIO.write([record], str(path), "genbank")
+        write_genbank_records([record], path)
     return path
 
 

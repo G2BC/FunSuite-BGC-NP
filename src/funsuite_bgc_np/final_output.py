@@ -50,6 +50,7 @@ from .final_genes import (
     step0_kept_genes,
 )
 from .final_gff3 import gene_lines, read_antismash_domains, read_interproscan_matches
+from .genbank_writer import write_genbank
 from .results_layout import FOLDERS, ResultsLayout, refresh_manifest
 from .starship import COMPONENT_COLUMNS as STARSHIP_COMPONENT_COLUMNS
 from .starship import SUMMARY_COLUMNS as STARSHIP_BASE_COLUMNS
@@ -196,7 +197,7 @@ def write_final_genbank_and_gff3(
         comment = dict(record.annotations.get("structured_comment") or {})
         comment["FunSuite-Data"] = {key: str(value) for key, value in versions.items()}  # short values: Biopython wraps a long one into its neighbour
         record.annotations["structured_comment"] = comment
-    SeqIO.write(written, str(gbk), "genbank")
+    write_genbank(written, gbk)
     gff3 = out / f"{sample}.gff3"
     write_consolidated_gff3(report, gff3, include_outside_genes=True)
     # the BGC lines are the consolidation writer's; every gene comes from the final GenBank's own gene models (final_gff3)

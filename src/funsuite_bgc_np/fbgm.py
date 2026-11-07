@@ -43,6 +43,7 @@ from .consolidation.parsers.fbgm import (
 from .defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
 from .mining import resolve_genome_inputs
 from .reporting import PipelineReporter, TimeLimit, run_installation, run_process
+from .toolchain import write_tool_record
 from .tool_assets import asset_root_hint, tool_asset_root
 from .tool_envs import (
     env_bin_dir,
@@ -1007,6 +1008,7 @@ def run_fbgm(
     (sample_output / FBGM_MANIFEST_NAME).write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
+    write_tool_record(sample_output, "fbgm")  # T748: what this run's pre-flight verified, for the consolidation to record
 
     if reporter and log_file:
         reporter.progress(
