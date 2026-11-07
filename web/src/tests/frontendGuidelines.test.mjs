@@ -3964,8 +3964,8 @@ describe('The focus indicator has room at the bottom edge of the viewport and in
     const point = findOpeningTags(scatter, 'circle').find((c) => /role="button"/.test(c.attributes));
     assert.ok(point, 'a scatter point is a <circle role="button">');
     assert.match(point.attributes, /className="svg-own-focus-ring /, 'one indicator: the box outline of the point is off');
-    assert.match(point.attributes, /onFocus=\{\(e\) =>\s*setFocusRing\(e\.currentTarget\.matches\(':focus-visible'\) \? \{ cx, cy, r: r \* FOCUS_SCALE \+ 5 \} : null\)\s*\}/, 'a keyboard focus only (a click focuses the point too)');
-    assert.match(point.attributes, /onBlur=\{\(\) => setFocusRing\(null\)\}/);
+    assert.match(point.attributes, /onFocus=\{\(e\) => \{\s*const keyboard = e\.currentTarget\.matches\(':focus-visible'\);\s*setFocusRing\(keyboard \? \{ cx, cy, r: r \* FOCUS_SCALE \+ 5 \} : null\);/, 'a keyboard focus only (a click focuses the point too)');
+    assert.match(point.attributes, /onBlur=\{\(\) => \{\s*setFocusRing\(null\);/);
     // the ring clears the point at its grown size: the scale of the class and the constant are one number
     const scale = scatter.match(/const FOCUS_SCALE = ([\d.]+);/);
     assert.ok(scale, 'FOCUS_SCALE');
@@ -12031,6 +12031,76 @@ describe('The CASSIS island of Track 1 names the prediction it draws, in the rec
     some(swap('`CASSIS island [${islandSize}]`', '`Island [${islandSize}]`'), 'two wordings');
     some(swap('const islandName = cassisIslandName(bgc);', '// the prediction\n              const islandName = cassisIslandName(bgc);').replace('// the prediction\n', 'const note = "the prediction";\n'), 'calls the box');
     some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = cassisIslandName(bgc);\n              const n = bgc.cassis_boundary_evidence?.length;'), 'reads the list');
+  });
+});
+
+describe('The scatter\'s hover card appears at its point, inside the card, for the pointer and the keyboard focus (T210)', () => {
+  // T210: the card was placed with the point's DRAWING UNITS in the scatter card's px (38 to 71 px away from its point). It is placed by the
+  // pure `placePopover` (utils/scatterLayout, `scatterLayout.test.mjs`) in a layout effect from the card's own measured size, with the point's
+  // centre read from its screen box when the pointer enters or the keyboard focus arrives; it is kept inside the card, shown for the keyboard
+  // focus too and dismissed by Escape (WCAG 2.2 SC 1.4.13). Its values are the point's accessible name, so it is `aria-hidden`.
+  const file = 'components/discovery/ChemicalSpaceScatter.tsx';
+  const base = fs.readFileSync(path.join(webSrcDir, ...file.split('/')), 'utf-8');
+  const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  function findings(text) {
+    const found = [];
+    const body = code(text);
+    const hooksEnd = body.indexOf('if (!hasPlot) return null;');
+    const layout = body.indexOf('useLayoutEffect(() => {');
+    if (!(layout > 0 && layout < hooksEnd)) found.push('the placement is a layout effect above the early return (rules of hooks, and no frame at another place)');
+    if (!/const placed = placePopover\(\s*hoveredPoint,\s*\{ width: popover\.offsetWidth, height: popover\.offsetHeight \},\s*\{ width: card\.clientWidth, height: card\.clientHeight \},\s*\);\s*setPopoverAt\(\{ left: placed\.left, top: placed\.top \}\);\s*\}, \[hoveredPoint\]\);/.test(body)) {
+      found.push('placePopover gets the card\'s measured size and the scatter card\'s padding box, again for every hovered point');
+    }
+    if (!/const box = circle\.getBoundingClientRect\(\);\s*const cardBox = card\.getBoundingClientRect\(\);/.test(body) || !/box\.left \+ box\.width \/ 2 - cardBox\.left - card\.clientLeft/.test(body) || !/box\.top \+ box\.height \/ 2 - cardBox\.top - card\.clientTop/.test(body)) {
+      found.push('the point\'s centre is read from its screen box in the card\'s padding box');
+    }
+    if (!/radius: r \* FOCUS_SCALE \* pxPerUnit/.test(body)) found.push('the point\'s radius is the grown one, in the measured scale');
+    if (/setHoveredPoint\(\{ bgc: b, x: cx, y: cy \}\)|left: `\$\{hoveredPoint\.x\}px`|top: `\$\{hoveredPoint\.y\}px`/.test(body)) found.push('the card is no longer placed from drawing units');
+    if (/-translate-x-1\/2|-translate-y-full|\bmb-2\b/.test(body)) found.push('the card is placed by its edges, not by a translate that depends on its size');
+    if (!/onMouseEnter=\{\(e\) => setHoveredPoint\(pointInCard\(e\.currentTarget, b, r, 'hover'\)\)\}/.test(body)) found.push('the pointer shows the card of the point it entered');
+    if (!/const keyboard = e\.currentTarget\.matches\(':focus-visible'\);[\s\S]*?if \(keyboard\) setHoveredPoint\(pointInCard\(e\.currentTarget, b, r, 'focus'\)\);/.test(body)) found.push('the keyboard focus (not a click\'s) shows the card');
+    if (!/setHoveredPoint\(\(shown\) => \(shown\?\.source === 'focus' \? null : shown\)\)/.test(body)) found.push('a blur hides the card the focus showed, not one the pointer shows');
+    if (!/if \(e\.key === 'Escape'\) setHoveredPoint\(null\);/.test(body)) found.push('Escape dismisses the card');
+    if (!/ref=\{popoverRef\}\s+aria-hidden="true"/.test(body) || !/pointer-events-none/.test(body)) found.push('the card repeats the point\'s accessible name: aria-hidden and out of the pointer\'s way');
+    if (!/absolute z-20 w-max max-w-full /.test(body)) found.push('the card keeps its natural width, never wider than the scatter card (it is measured)');
+    if (!/ref=\{cardRef\}/.test(body)) found.push('the scatter card is the offset parent the placement measures');
+    return found;
+  }
+  const helper = fs.readFileSync(path.join(webSrcDir, 'utils', 'scatterLayout.ts'), 'utf-8');
+
+  it('places the card from the point\'s screen box and the card\'s measured size, for hover and keyboard focus, and Escape dismisses it', () => {
+    assert.deepStrictEqual(findings(base), []);
+    assert.match(helper, /export function placePopover\(/);
+    assert.doesNotMatch(helper, /getBoundingClientRect|document\.|window\./, 'the placement stays pure');
+  });
+
+  it('flags a card placed from drawing units, translated, unmeasured, shown for a click or never dismissed (the scan itself)', () => {
+    const some = (mutated, text) => {
+      const found = findings(mutated);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    const swap = (from, to) => {
+      assert.ok(base.includes(from), `mutation anchor missing: ${from}`);
+      return base.replace(from, to);
+    };
+    some(swap('onMouseEnter={(e) => setHoveredPoint(pointInCard(e.currentTarget, b, r, \'hover\'))}', 'onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}'), 'pointer shows the card');
+    some(swap('onMouseEnter={(e) => setHoveredPoint(pointInCard(e.currentTarget, b, r, \'hover\'))}', 'onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}'), 'drawing units');
+    some(swap("style={{ left: `${popoverAt?.left ?? 0}px`, top: `${popoverAt?.top ?? 0}px` }}", "style={{ left: `${hoveredPoint.x}px`, top: `${hoveredPoint.y}px` }}"), 'drawing units');
+    some(swap('absolute z-20 w-max max-w-full ', 'absolute z-20 -translate-x-1/2 -translate-y-full '), 'translate');
+    some(swap('absolute z-20 w-max max-w-full ', 'absolute z-20 '), 'natural width');
+    some(swap('{ width: popover.offsetWidth, height: popover.offsetHeight }', '{ width: 223, height: 102 }'), 'measured size');
+    some(swap('{ width: card.clientWidth, height: card.clientHeight }', '{ width: 446, height: 380 }'), 'measured size');
+    some(swap('  }, [hoveredPoint]);', '  }, []);'), 'again for every hovered point');
+    some(swap(' - card.clientLeft', ''), 'screen box');
+    some(swap('const box = circle.getBoundingClientRect();', 'const box = card.getBoundingClientRect();'), 'screen box');
+    some(swap('radius: r * FOCUS_SCALE * pxPerUnit', 'radius: r'), 'grown one');
+    some(swap("if (keyboard) setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));", ''), 'keyboard focus');
+    some(swap("if (keyboard) setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));", "setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));"), 'keyboard focus');
+    some(swap("setHoveredPoint((shown) => (shown?.source === 'focus' ? null : shown));", 'setHoveredPoint(null);'), 'blur');
+    some(swap("if (e.key === 'Escape') setHoveredPoint(null);", ''), 'Escape');
+    some(swap('aria-hidden="true"\n          data-testid="scatter-popover"', 'data-testid="scatter-popover"'), 'aria-hidden');
+    some(swap('      ref={cardRef}\n', ''), 'offset parent');
+    some(swap('  useLayoutEffect(() => {\n    const popover', '  if (!hasPlot) return null;\n  useLayoutEffect(() => {\n    const popover'), 'layout effect above');
   });
 });
 

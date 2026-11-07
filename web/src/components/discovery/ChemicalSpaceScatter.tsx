@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Compass, Info, ArrowUpRight } from 'lucide-react';
 import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { ExportButton } from '../common/ExportButton';
@@ -7,7 +7,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { REFERENCE_PX_PER_UNIT } from '../../utils/exportFrame';
-import { SCATTER_REFERENCE_WIDTH, placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
+import { SCATTER_REFERENCE_WIDTH, placePopover, placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
 import type { ScatterPlotArea, ScatterTexts } from '../../utils/scatterLayout';
 import { FOCUS_RING_HALF_WIDTH_PX } from '../../utils/selectedStroke';
 import { svgTextMetrics } from '../../utils/svgText';
@@ -71,11 +71,20 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   // (or the global outline of its box) was covered by any neighbour drawn later, and BGCs of one family sit on top of each
   // other in this plot (the ring of a focused point read 1.7:1 at a corner behind its neighbour).
   const [focusRing, setFocusRing] = useState<{ cx: number; cy: number; r: number } | null>(null);
+  // The card of the point under the pointer or holding the keyboard focus (T210): its centre and its grown radius in the box the scatter card's
+  // `absolute` offsets are measured from, CSS px, read from the screen when the pointer enters or the focus arrives (`pointInCard`), never from drawing units.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const [hoveredPoint, setHoveredPoint] = useState<{
     bgc: ConsolidatedBGC;
     x: number;
     y: number;
+    radius: number;
+    source: 'hover' | 'focus';
   } | null>(null);
+  // Where the card goes (`placePopover`, utils/scatterLayout), decided in a layout effect from the card's own measured size, so no frame is
+  // painted with it anywhere else.
+  const [popoverAt, setPopoverAt] = useState<{ left: number; top: number } | null>(null);
 
   // Filter clusters with MW and QED
   const validPoints = bgcs.filter((b) => {
@@ -102,6 +111,34 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   const pxPerUnit = useSvgPxPerUnit(svgRef, [hasPlot, canvas.width, canvas.height]);
   const tickMetrics = useMemo(() => svgTextMetrics(pxPerUnit), [pxPerUnit]);
   const titleMetrics = useMemo(() => svgTextMetrics(pxPerUnit, TITLE_PX), [pxPerUnit]);
+
+  useLayoutEffect(() => {
+    const popover = popoverRef.current;
+    const card = cardRef.current;
+    if (!hoveredPoint || !popover || !card) return;
+    const placed = placePopover(
+      hoveredPoint,
+      { width: popover.offsetWidth, height: popover.offsetHeight },
+      { width: card.clientWidth, height: card.clientHeight },
+    );
+    setPopoverAt({ left: placed.left, top: placed.top });
+  }, [hoveredPoint]);
+
+  // A point's centre in the box the card's `absolute` offsets are measured from (inside its border), from the point's own box on the screen, and its
+  // radius as it is drawn while hovered or focused: the radius in the figure's measured scale, grown by FOCUS_SCALE.
+  const pointInCard = (circle: SVGCircleElement, bgc: ConsolidatedBGC, r: number, source: 'hover' | 'focus') => {
+    const card = cardRef.current;
+    if (!card) return null;
+    const box = circle.getBoundingClientRect();
+    const cardBox = card.getBoundingClientRect();
+    return {
+      bgc,
+      x: box.left + box.width / 2 - cardBox.left - card.clientLeft,
+      y: box.top + box.height / 2 - cardBox.top - card.clientTop,
+      radius: r * FOCUS_SCALE * pxPerUnit,
+      source,
+    };
+  };
 
   // T429: a plot with no point is never drawn; the page's ToolStatesPanel says which tool (PIKAChU molecular weight, ADMET-AI QED) gave none.
   if (!hasPlot) return null;
@@ -268,6 +305,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
           const hasMapScore = mapScore !== null && mapScore !== undefined;
           const r = hasMapScore ? 5 + Math.min(5, mapScore * 6) : 5;
 
+          // The hover card of a point (T210) shows for the keyboard focus as it does for the pointer (WCAG 2.2 SC 1.4.13), not for a click, and
+          // Escape dismisses it without moving the pointer or the focus; it comes back with the next hover or focus.
           return (
             <circle
               key={b.consolidated_id}
@@ -282,18 +321,24 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               tabIndex={0}
               aria-label={`BGC ${b.consolidated_id}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
               className="svg-own-focus-ring cursor-pointer origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
-              onFocus={(e) =>
-                setFocusRing(e.currentTarget.matches(':focus-visible') ? { cx, cy, r: r * FOCUS_SCALE + 5 } : null)
-              }
-              onBlur={() => setFocusRing(null)}
+              onFocus={(e) => {
+                const keyboard = e.currentTarget.matches(':focus-visible');
+                setFocusRing(keyboard ? { cx, cy, r: r * FOCUS_SCALE + 5 } : null);
+                if (keyboard) setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));
+              }}
+              onBlur={() => {
+                setFocusRing(null);
+                setHoveredPoint((shown) => (shown?.source === 'focus' ? null : shown));
+              }}
               onClick={() => onInspectBgc(b.consolidated_id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onInspectBgc(b.consolidated_id);
                 }
+                if (e.key === 'Escape') setHoveredPoint(null);
               }}
-              onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}
+              onMouseEnter={(e) => setHoveredPoint(pointInCard(e.currentTarget, b, r, 'hover'))}
               onMouseLeave={() => setHoveredPoint(null)}
             />
           );
@@ -306,7 +351,10 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm flex flex-col justify-between h-full relative">
+    <div
+      ref={cardRef}
+      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm flex flex-col justify-between h-full relative"
+    >
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
@@ -328,14 +376,14 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
         {renderPlot(frame, 'live')}
       </div>
 
-      {/* Hover Card Popover */}
+      {/* Hover and focus card of a point, placed at the point and kept inside this card (T210); the same values are the point's accessible name */}
       {hoveredPoint && (
         <div
-          className="absolute z-20 p-2.5 rounded-xl bg-slate-900 text-white text-xs shadow-xl border border-slate-700 pointer-events-none transform -translate-x-1/2 -translate-y-full mb-2"
-          style={{
-            left: `${hoveredPoint.x}px`,
-            top: `${hoveredPoint.y}px`,
-          }}
+          ref={popoverRef}
+          aria-hidden="true"
+          data-testid="scatter-popover"
+          className="absolute z-20 w-max max-w-full p-2.5 rounded-xl bg-slate-900 text-white text-xs shadow-xl border border-slate-700 pointer-events-none"
+          style={{ left: `${popoverAt?.left ?? 0}px`, top: `${popoverAt?.top ?? 0}px` }}
         >
           <div className="font-mono font-bold text-cyan-400">
             {hoveredPoint.bgc.consolidated_id}

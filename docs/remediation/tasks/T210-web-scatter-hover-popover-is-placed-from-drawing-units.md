@@ -1,6 +1,6 @@
 # T210 · Web: the chemical-space scatter's hover popover is placed from drawing units, not from the point's place on the screen, so it appears away from the point (found in T201)
 
-**Status:** todo
+**Status:** done (t418-t210-t223-t224-t739-web-small-fixes, commit 2 of that branch; base defect measured in headless Chrome 157 on a verification-only 9-point variant of the T456 tree (`NC_007199.1s`: the real bioactivity_properties of BGC_008 with MW and QED spread over the plot): the card sat 70 px (1280) / 77 px (390) above its point, 20-40 px off sideways, 4 of 9 cards OUTSIDE the scatter card at 1280 and 7 of 9 at 390, one overflowed the 390 px page by 7 px, and no card for the keyboard focus; on the branch all 9 are inside the card, 5.4-6.4 px from the grown point (flipped below for the 3 top points), centred except where clamped to the card edge, no sideways page scroll, and the keyboard focus shows the card and Escape dismisses it, at 1280 and 390 px, light and dark; unverified: 320, 768 and 1024 px, a screen reader. WCAG 1.4.13 `hoverable` is not implemented: the card has `pointer-events-none` and repeats the point's accessible name, so nothing is available only in it)
 
 **Feature:** Chemical-space scatter
 
@@ -42,3 +42,7 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 821
 Done when: the popover is next to the hovered point at every width, never wider than the card, the tests and build pass, and the render check was done (say if it was not).
 
 Commit: `fix(web): the scatter's hover popover appears at its point and stays inside the card`
+
+## Outcome
+
+`placePopover` (pure, `utils/scatterLayout.ts`) places the card from the point's centre and grown radius, the card's measured size and the scatter card's size; `ChemicalSpaceScatter.tsx` reads the point's centre from its screen box (`pointInCard`) when the pointer enters or the keyboard focus arrives and places the card in a layout effect (no frame at another place). The card is `aria-hidden` (the point's accessible name has the same values), `w-max max-w-full`, and Escape dismisses it. Tests: `scatterLayout.test.mjs` (oracles, a random invariant over 4,000 cases, 15 mutants), `frontendGuidelines.test.mjs` (T210 block, 18 mutated sources; the T173 ring pin follows the new handler shape).
