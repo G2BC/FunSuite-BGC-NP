@@ -1349,7 +1349,7 @@ class TestQueryProteinCounts:
         assert found.source == "assembly"
         assert (found.dropped_too_short, found.dropped_no_translation, found.dropped_duplicate_name) == (1, 2, 0)
         assert {item["cds"]: item["source"] for item in found.untranslatable} == {"NONE": "assembly", "ABSENT": "assembly"}
-        assert all(item["reason"].endswith("have a stop codon first") for item in found.untranslatable)
+        assert all(item["reason"].endswith("none can be derived: internal stop codon") for item in found.untranslatable)
         assert extract_bgc_cds_proteins("k", bgc, assembly) == found.proteins
 
     def test_the_parsers_gene_annotations_are_no_protein_source(self, tmp_path: Path):
@@ -1421,9 +1421,10 @@ class TestQueryProteinCounts:
         reasons = {item["cds"]: item["reason"] for item in found.untranslatable}
         assert set(reasons) == {"BAD_CODON", "STOP_FIRST", "OTHER_SEQUENCE"}
         assert {item["source"] for item in found.untranslatable} == {"assembly"}
-        assert "TranslationError" in reasons["BAD_CODON"] and "ZZZ" in reasons["BAD_CODON"]
-        assert reasons["STOP_FIRST"].endswith("have a stop codon first")
-        assert "ValueError" in reasons["OTHER_SEQUENCE"] and "another sequence" in reasons["OTHER_SEQUENCE"]
+        assert reasons["BAD_CODON"].startswith("no /translation and none can be derived: translation failed (") and "ZZZ" in reasons["BAD_CODON"]
+        assert reasons["STOP_FIRST"] == "no /translation and none can be derived: internal stop codon"
+        assert reasons["OTHER_SEQUENCE"].startswith("no /translation and none can be derived: feature location could not be extracted (")
+        assert "another sequence" in reasons["OTHER_SEQUENCE"]
 
     def test_a_cds_with_no_strand_is_not_translated_forward_and_is_listed(self):
         """T176: ``SeqFeature.extract`` reads a part with strand 0 or None forward, an orientation nobody recorded.
@@ -1457,6 +1458,97 @@ class TestQueryProteinCounts:
         reasons = {item["cds"]: item["reason"] for item in found.untranslatable}
         assert set(reasons) == {"ZERO", "NONE"} and found.dropped_no_translation == 2
         assert all("strand unknown" in reason for reason in reasons.values())
+
+    CODING = "ATGAAGGTCCTCGTTCTAGGCTCGGGAGGCATCGGAAGCCGTTGA"  # MKVLVLGSGGIGSR* (standard table), 45 nt
+
+    @classmethod
+    def _found(cls, features, sequence: str, scaffold: str = "s1"):
+        """``collect_bgc_cds_proteins`` over a one-record assembly of ``sequence`` holding ``features`` (no /translation anywhere)."""
+        rec = SeqRecord(Seq(sequence), id=scaffold)
+        rec.features = features
+        bgc = RawBGC(tool_name="funbgcex", original_id="B1", scaffold=scaffold, start=1, end=len(sequence), raw_class="PKS")
+        return collect_bgc_cds_proteins("k", bgc, {scaffold: rec})
+
+    @staticmethod
+    def _cds(start: int, end: int, name: str, strand: int = 1, **qualifiers) -> SeqFeature:
+        return SeqFeature(
+            FeatureLocation(start, end, strand=strand), type="CDS", qualifiers={"locus_tag": [name], **{k: [v] for k, v in qualifiers.items()}}
+        )
+
+    def test_the_fallback_translation_honours_codon_start(self):
+        """T444: a CDS with no /translation is translated from the base its /codon_start names (INSDC: 1, 2 or 3), as Biopython's own CDS
+        translation does, not from its first base (the standard table from base 1 sent DIAMOND the protein of another frame)."""
+        lead = {1: "", 2: "G", 3: "GC"}
+        for codon_start in (2, 3):
+            leading = lead[codon_start]
+            found = self._found(
+                [self._cds(0, len(leading) + 45, "DECLARED", codon_start=str(codon_start)), self._cds(0, len(leading) + 45, "FIRST_BASE")],
+                leading + self.CODING,
+            )
+            proteins = dict(found.proteins)
+            assert proteins["k___DECLARED"] == "MKVLVLGSGGIGSR", codon_start
+            assert proteins.get("k___FIRST_BASE") != proteins["k___DECLARED"]  # what the CDS read before: another frame (the wrong protein, or none)
+            # on the minus strand the transcript starts at the other end of the location: the same protein from the reverse complement
+            reverse = str(Seq(leading + self.CODING).reverse_complement())
+            minus = self._found([self._cds(0, len(reverse), "MINUS", strand=-1, codon_start=str(codon_start))], reverse)
+            assert dict(minus.proteins) == {"k___MINUS": "MKVLVLGSGGIGSR"}, codon_start
+        # codon_start 1 (and none) is the first base: unchanged
+        plain = self._found([self._cds(0, 45, "ONE", codon_start="1"), self._cds(0, 45, "NONE")], self.CODING)
+        assert dict(plain.proteins) == {"k___ONE": "MKVLVLGSGGIGSR", "k___NONE": "MKVLVLGSGGIGSR"}
+
+    def test_the_fallback_translation_honours_transl_table(self):
+        """T444: /transl_table 4 (Mycoplasma: TGA is Trp) turns a TGA that the standard table reads as an internal stop into a W; without
+        the qualifier the same CDS has no protein and says why."""
+        # ATG AAG TGA GTC CTC GTT CTA GGC TCG GGA GGC ATC GGA TGA AGC TAA
+        sequence = "ATGAAGTGAGTCCTCGTTCTAGGCTCGGGAGGCATCGGATGAAGCTAA"
+        found = self._found(
+            [self._cds(0, 48, "TABLE4", transl_table="4"), self._cds(0, 48, "STANDARD"), self._cds(0, 48, "TABLE11", transl_table="11")],
+            sequence,
+        )
+        assert dict(found.proteins)["k___TABLE4"] == "MKWVLVLGSGGIGWS"
+        reasons = {item["cds"]: item["reason"] for item in found.untranslatable}
+        assert reasons["STANDARD"] == "no /translation and none can be derived: internal stop codon"
+        assert reasons["TABLE11"] == reasons["STANDARD"]  # table 11 reads TGA as a stop too
+        assert found.dropped_no_translation == 2
+
+    def test_a_frame_that_does_not_translate_is_listed_with_its_reason_not_dropped(self):
+        """T444: an invalid /codon_start, a location too short for one codon after it, an unknown /transl_table and a pseudogene without a
+        /translation each name their CDS and say why; a declared /translation is kept for a pseudogene."""
+        features = [
+            self._cds(0, 45, "GOOD"),
+            self._cds(0, 45, "BAD_START_NUMBER", codon_start="4"),
+            self._cds(0, 45, "BAD_START_TEXT", codon_start="two"),
+            self._cds(0, 4, "TOO_SHORT", codon_start="3"),
+            self._cds(0, 45, "BAD_TABLE", transl_table="99"),
+            SeqFeature(FeatureLocation(0, 45, strand=1), type="CDS", qualifiers={"locus_tag": ["PSEUDO"], "pseudo": [None]}),
+            SeqFeature(
+                FeatureLocation(0, 45, strand=1),
+                type="CDS",
+                qualifiers={"locus_tag": ["PSEUDO_DECLARED"], "pseudo": [None], "translation": [PROTEIN]},
+            ),
+        ]
+        found = self._found(features, self.CODING)
+        assert dict(found.proteins) == {"k___GOOD": "MKVLVLGSGGIGSR", "k___PSEUDO_DECLARED": PROTEIN}
+        reasons = {item["cds"]: item["reason"] for item in found.untranslatable}
+        assert set(reasons) == {"BAD_START_NUMBER", "BAD_START_TEXT", "TOO_SHORT", "BAD_TABLE", "PSEUDO"}
+        assert "invalid /codon_start qualifier (4)" in reasons["BAD_START_NUMBER"]
+        assert "invalid /codon_start qualifier ('two')" in reasons["BAD_START_TEXT"]
+        assert "fewer than one complete codon" in reasons["TOO_SHORT"]
+        assert "translation failed" in reasons["BAD_TABLE"]
+        assert reasons["PSEUDO"] == "no /translation and the CDS is flagged /pseudo or /pseudogene"
+        assert found.dropped_no_translation == 5 and found.untranslatable[0]["source"] == "assembly"
+
+    def test_the_region_genbank_fallback_translates_the_same_way(self, tmp_path: Path):
+        """T444: the region GenBank is read by the same function, so its CDS without /translation follow /codon_start too."""
+        rec = SeqRecord(Seq("G" + self.CODING), id="R1", name="R1", annotations={"molecule_type": "DNA"})
+        rec.features = [self._cds(0, 46, "SHIFTED", codon_start="2"), self._cds(0, 46, "UNSHIFTED")]
+        path = tmp_path / "region001.gbk"
+        SeqIO.write(rec, path, "genbank")
+        bgc = RawBGC(tool_name="antismash", original_id="r1", scaffold="R1", start=1, end=46, raw_class="x", gbk_path=path)
+        found = collect_bgc_cds_proteins("k", bgc)
+        proteins = dict(found.proteins)
+        assert found.source == "region_gbk" and found.untranslatable == []
+        assert proteins["k___SHIFTED"] == "MKVLVLGSGGIGSR" and proteins["k___UNSHIFTED"] != proteins["k___SHIFTED"]
 
     def test_the_real_region_genbank_is_read_without_a_problem(self):
         """The gliotoxin region of Af293 (real antiSMASH 8 output): 32 CDS, all with their /translation."""
@@ -1652,7 +1744,7 @@ class TestSearchDiagnostics:
         assert "the query proteins come from the CDS of the assembly that overlap its span instead" in about_broken[0]
         assert (
             "5 CDS without a derivable translation not searched: "
-            "NOTR0 (no /translation and its nucleotides have a stop codon first); "
+            "NOTR0 (no /translation and none can be derived: internal stop codon); "
         ) in about_broken[1]
         assert "; and 2 more (all listed in the summary" in about_broken[1]
         (about_lonely,) = [m for m in messages if m.startswith(f"{lonely_key}: ")]
@@ -1667,6 +1759,59 @@ class TestSearchDiagnostics:
         assert block["bgcs"]["region_gbk_unreadable"] == {"count": 2, "ids": [broken_key, lonely_key]}
         assert block["query_proteins"]["dropped_no_translation"] == 5
         assert "2 whose region GenBank could not be read (proteins from another source)" in describe_mibig_search(block)
+
+    def test_each_candidate_carries_what_the_search_did_for_it(self, tmp_path: Path, database: Path):
+        """T444: every candidate BGC the search saw gets a ``mibig_search`` record (searched, no_query_proteins, skipped_parser_hit) with
+        the counts and the CDS it could not translate, and it is the very row of the summary's ``per_bgc``."""
+        own = _diagnosed_bgc("region001", hit="BGC0000361.5")
+        # BGC_1: two proteins, one CDS without a /translation whose frame has an internal stop (not sent, listed with why)
+        searched = _diagnosed_bgc("BGC_1", "G1", "G2", "NOTR", start=91)  # starts on a codon boundary: the sequence is stop codons only
+        # BGC_2: its only CDS cannot be translated, so nothing is sent to DIAMOND for it
+        hopeless = _diagnosed_bgc("BGC_2", "ONLY", start=1000)
+        # BGC_3: no CDS inside its span
+        empty = RawBGC(tool_name="smips", original_id="a1", scaffold="scaffold_1", start=5001, end=5009, raw_class="x")
+        bgcs = [own, searched, hopeless, empty]
+        assembly = _assembly_of(bgcs, {"NOTR": None, "ONLY": None})
+        block = self._search(bgcs, tmp_path, database, [], assembly_records=assembly)
+
+        assert own.mibig_search.status == "skipped_parser_hit" and own.mibig_search.parser_hit_accession == "BGC0000361.5"
+        assert own.mibig_search.query_proteins is None and own.mibig_search.reason is None
+
+        record = searched.mibig_search
+        assert (record.status, record.reason, record.protein_source) == ("searched", None, "assembly")
+        assert (record.tool_name, record.original_id, record.query_proteins) == ("funbgcex", "BGC_1", 2)
+        assert record.dropped_no_translation == 1
+        assert [(c.cds, c.source) for c in record.untranslatable_cds] == [("NOTR", "assembly")]
+        assert record.untranslatable_cds[0].reason == "no /translation and none can be derived: internal stop codon"
+
+        assert hopeless.mibig_search.status == "no_query_proteins" and hopeless.mibig_search.query_proteins == 0
+        assert hopeless.mibig_search.reason == (
+            "no protein to search: 1 CDS without a derivable translation "
+            "(first: ONLY, no /translation and none can be derived: internal stop codon)"
+        )
+        assert empty.mibig_search.status == "no_query_proteins"
+        assert empty.mibig_search.reason == "no protein to search: neither its region GenBank nor the assembly holds a CDS inside its span"
+
+        # the same record is the summary's row (the report and the summary never disagree)
+        rows = {row["bgc_key"]: row for row in block["per_bgc"]}
+        for bgc in bgcs:
+            row, record = rows[bgc.mibig_search.bgc_key], bgc.mibig_search
+            assert row["status"] == record.status and row["reason"] == record.reason
+            assert row["query_proteins"] == record.query_proteins
+            assert (row["untranslatable_cds"] or []) == [c.model_dump() for c in record.untranslatable_cds]  # a parser-hit row lists none
+
+    def test_a_reused_search_still_records_the_status_of_this_run(self, tmp_path: Path, database: Path):
+        """T444: the rankings may be those of an earlier identical search, the extraction (and so the status) is always this run's."""
+        first = _diagnosed_bgc("BGC_1", "G1", "G2")
+        self._search([first], tmp_path, database, [])
+        summary = tmp_path / "out" / "s_mibig_blast.json"
+        again = _diagnosed_bgc("BGC_1", "G1", "G2")
+        with patch("funsuite_bgc_np.mibig_blast.run_diamond_search") as diamond:
+            annotate_raw_bgcs_with_mibig(
+                [again], assembly_records=_assembly_of([again]), custom_db_dir=database, sample_name="s", reuse_summary=summary
+            )
+        diamond.assert_not_called()
+        assert again.mibig_search.status == "searched" and again.mibig_search.query_proteins == 2
 
     def test_a_funbgcex_bgc_with_a_funbgcs_entry_is_searched_and_ranked_against_mibig(
         self, tmp_path: Path, database: Path

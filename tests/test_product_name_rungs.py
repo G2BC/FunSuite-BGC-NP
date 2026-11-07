@@ -421,6 +421,17 @@ class TestN1TheEnzymeName:
         assert gene.ec == ["EC:2.3.1.-"]
         assert (gene.predicted_product, gene.predicted_product_source) == ("acyltransferase", "funsuite:N4_family_name")
 
+    def test_a_preliminary_ec_is_named_by_its_own_enzyme_entry_never_by_its_sub_subclass_and_never_as_the_iubmb_s_t495(self):
+        # 3.5.1.n3 is "created and used only in ENZYME and UniProtKB/Swiss-Prot" (an `n` serial): the name is the entry's own DE line, as UniProt
+        # writes it. The sub-subclass name of enzclass.txt ("In linear amides") belongs to the PARTIAL EC 3.5.1.- and is never a product name.
+        gene = gene_of(run([egg_ec("3.5.1.n3"), hitec_ec("3.5.1.n3")]))
+        deformylase = "4-deoxy-4-formamido-L-arabinose-phosphoundecaprenol deformylase"
+        assert gene.ec == ["EC:3.5.1.n3"] and (gene.predicted_product, gene.predicted_product_source) == (deformylase, "funsuite:N1_enzyme_name")
+        assert NOM.accepted_name("3.5.1.n3") == deformylase and NOM.class_name("3.5.1.n3") == "In linear amides" != gene.predicted_product
+        assert "iubmb" not in " ".join([gene.summary, *gene.predicted_product_inferences]).lower()
+        partial = gene_of(run([egg_ec("3.5.1.-"), hitec_ec("3.5.1.-")]))
+        assert partial.ec == ["EC:3.5.1.-"] and partial.predicted_product is None  # the class name goes in the vote, not in a product name
+
     def test_one_family_alone_is_no_accepted_ec_and_gives_no_name(self):
         assert named([egg_ec("3.2.1.15")]) == (None, None)
 

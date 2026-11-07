@@ -79,7 +79,6 @@ from pathlib import Path
 from typing import Any
 
 from Bio import SeqIO
-from Bio.Data.CodonTable import TranslationError
 from Bio.SeqRecord import SeqRecord
 
 from .defaults import TOOL_DEFAULTS, resolve_cpus
@@ -501,12 +500,15 @@ class ExtractedProteins:
 
 
 def _feature_translation(feat: Any, sequence: Any) -> tuple[str, str]:
-    """``(protein, "")`` of a CDS: its ``/translation``, else its nucleotides translated to the first stop.
+    """``(protein, "")`` of a CDS: its ``/translation``, else the one :func:`derive_cds_translation` derives from its nucleotides.
 
-    ``("", reason)`` when neither gives a protein. ``Seq.translate`` raises ``TranslationError`` on
-    a codon that is no nucleotide triplet, ``SeqFeature.extract`` ``ValueError`` (a location
-    referencing another sequence, an undefined sequence) or ``TypeError`` (an unknown position);
-    those are the failures of one CDS and are recorded, anything else propagates.
+    The fallback is the package's one translator (T444): Biopython's own translation of the CDS in transcript order, honouring the
+    feature's ``/codon_start`` and ``/transl_table`` (the standard table from the first base was read before, so a CDS with a
+    ``/codon_start`` of 2 or 3, or a non-standard table, sent DIAMOND a wrong protein). It invents nothing: a trailing partial codon is
+    dropped, one terminal stop is stripped, and a CDS with an internal stop codon, an invalid ``/codon_start``, a codon that is no
+    nucleotide triplet, a location on another sequence or on no strand has no protein. ``("", reason)`` then; the reason is recorded
+    for the BGC (``ExtractedProteins.untranslatable``), never dropped silently. A CDS flagged ``/pseudo`` or ``/pseudogene`` with no
+    ``/translation`` has none either (BGC Annotate's loader makes the same decision).
     """
     declared = feat.qualifiers.get("translation", [None])[0]
     if declared:
@@ -514,16 +516,13 @@ def _feature_translation(feat: Any, sequence: Any) -> tuple[str, str]:
     if not feat.location:
         return "", "no /translation and no location to translate"
     # Imported here: consolidation.etl imports this module at import time.
-    from .consolidation.genome_io import location_strand_unknown
+    from .consolidation.genome_io import derive_cds_translation, feature_is_pseudo
 
-    if location_strand_unknown(feat.location):
-        return "", "no /translation and the CDS has no strand to translate it on (strand unknown)"
-    try:
-        protein = str(feat.extract(sequence).translate(to_stop=True))
-    except (TypeError, ValueError, TranslationError) as exc:
-        return "", f"no /translation and its nucleotides cannot be translated ({type(exc).__name__}: {exc})"
-    if not protein:
-        return "", "no /translation and its nucleotides have a stop codon first"
+    if feature_is_pseudo(feat):
+        return "", "no /translation and the CDS is flagged /pseudo or /pseudogene"
+    protein, reason = derive_cds_translation(feat, sequence)
+    if protein is None:
+        return "", f"no /translation and none can be derived: {reason}"
     return protein, ""
 
 
@@ -1347,6 +1346,59 @@ def _warn_about_extraction(bgc_key: str, found: ExtractedProteins, reporter: Pip
         )
 
 
+def no_query_proteins_reason(found: ExtractedProteins) -> str:
+    """Why a BGC has no protein to search (T444), in one sentence: what each source gave and what it lost.
+
+    Names an unusable region GenBank, the CDS without a derivable translation (the first with its reason; all of them are in
+    ``ExtractedProteins.untranslatable``), the proteins under the length floor and the repeated names. A BGC whose sources held no CDS
+    at all says so.
+    """
+    parts: list[str] = []
+    if found.region_gbk_problem:
+        parts.append(f"its region GenBank cannot be used ({found.region_gbk_problem})")
+    if found.untranslatable:
+        first = found.untranslatable[0]
+        more = len(found.untranslatable) - 1
+        parts.append(
+            f"{len(found.untranslatable)} CDS without a derivable translation (first: {first['cds']}, {first['reason']}"
+            f"{f'; and {more} more' if more else ''})"
+        )
+    if found.dropped_too_short:
+        parts.append(f"{found.dropped_too_short} protein(s) shorter than {MIN_QUERY_PROTEIN_LENGTH} residues")
+    if found.dropped_duplicate_name:
+        parts.append(f"{found.dropped_duplicate_name} CDS whose name repeats one already kept")
+    if not parts:
+        parts.append("neither its region GenBank nor the assembly holds a CDS inside its span")
+    return "no protein to search: " + "; ".join(parts)
+
+
+def prediction_search_record(bgc: Any, row: Mapping[str, Any]) -> Any:
+    """The :class:`~funsuite_bgc_np.consolidation.models.MibigPredictionSearch` of one candidate BGC from its ``per_bgc`` row (T444).
+
+    ``row`` is the record :func:`annotate_raw_bgcs_with_mibig` builds for the BGC; the counts and the CDS left out are the ones the
+    summary's ``search.diagnostics.per_bgc`` lists. The report's field is the same record, so the status that reaches
+    ``ConsolidatedBGC.mibig_search`` is the one the summary holds.
+    """
+    # Imported here: consolidation.etl imports this module at import time.
+    from .consolidation.models import MibigPredictionSearch
+
+    return MibigPredictionSearch(
+        bgc_key=row["bgc_key"],
+        tool_name=str(getattr(bgc, "tool_name", "") or ""),
+        original_id=str(getattr(bgc, "original_id", "") or ""),
+        status=row["status"],
+        reason=row.get("reason"),
+        protein_source=row.get("protein_source"),
+        query_proteins=row.get("query_proteins"),
+        dropped_no_translation=row.get("dropped_no_translation"),
+        dropped_too_short=row.get("dropped_too_short"),
+        dropped_duplicate_name=row.get("dropped_duplicate_name"),
+        untranslatable_cds=row.get("untranslatable_cds") or [],
+        region_gbk_problem=row.get("region_gbk_problem"),
+        parser_hit_accession=row.get("parser_hit_accession"),
+    )
+
+
 def annotate_raw_bgcs_with_mibig(
     raw_bgcs: list[Any],
     assembly_records: dict[str, SeqRecord] | None = None,
@@ -1397,6 +1449,11 @@ def annotate_raw_bgcs_with_mibig(
     A BGC whose region GenBank cannot be read, and the CDS of a BGC without a derivable
     translation, are warned once per BGC and recorded in its ``per_bgc`` row (T114).
 
+    Every candidate seen also gets ``mibig_search`` (T444, :func:`prediction_search_record`): the same row as a
+    :class:`~funsuite_bgc_np.consolidation.models.MibigPredictionSearch` (``searched``, ``no_query_proteins`` with its
+    ``reason``, ``skipped_parser_hit``), which the merger rolls up into ``ConsolidatedBGC.mibig_search``; it is made by this
+    run's extraction, also when the rankings are those of a reused search.
+
     Returns:
         int: Number of candidate BGCs annotated with MIBiG hits.
     """
@@ -1430,6 +1487,7 @@ def annotate_raw_bgcs_with_mibig(
                 {
                     **row,
                     "status": "skipped_parser_hit",
+                    "reason": None,
                     "parser_hit_accession": existing_hit["accession"],
                     "protein_source": None,
                     "query_proteins": None,
@@ -1450,6 +1508,7 @@ def annotate_raw_bgcs_with_mibig(
             {
                 **row,
                 "status": "searched" if found.proteins else "no_query_proteins",
+                "reason": None if found.proteins else no_query_proteins_reason(found),
                 "parser_hit_accession": None,
                 "protein_source": found.source,
                 "query_proteins": len(found.proteins),
@@ -1522,9 +1581,13 @@ def annotate_raw_bgcs_with_mibig(
             if query_fasta.is_file():
                 query_fasta.unlink()
 
-    # 3. Decorate RawBGC instances
+    # 3. Decorate RawBGC instances. Every candidate seen carries what the search did for it (T444), so a BGC with no hit is told apart from
+    # one that was not searched; the status is made by this run's extraction, also when the rankings are those of a reused search.
     annotated_count = 0
     all_summary_rows: list[dict[str, Any]] = []
+    rows_by_key = {row["bgc_key"]: row for row in bgc_rows}
+    for bgc_key, bgc in bgc_id_map.items():
+        bgc.mibig_search = prediction_search_record(bgc, rows_by_key[bgc_key])
 
     for bgc_key, bgc in bgc_id_map.items():
         ranking = ranked_results.get(bgc_key, [])

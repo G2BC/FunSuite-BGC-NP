@@ -1,6 +1,6 @@
 # T495 · The ENZYME pin outlives ExPASy's release, and three EC follow-ups of T489
 
-**Status:** partly done (t495-enzyme-re-pinned; **part 1 done** on the user's decision 78: ExPASy still serves the release of 02-Sep-2026 on 2026-11-04, byte for byte the pinned files, so the pin did not move and 0 ECs / 0 genes change; the two files are prepared, unmodified, with source, date and licence for a Zenodo record, and card T673 covers both TCDB and ENZYME; **parts 2 to 4 stay `todo`**)
+**Status:** done (t495-t652-t667-small-follow-ups, this commit's branch; **part 1** done earlier on the user's decision 78 (the pin did not move; the fallback to the Zenodo record is T673); **part 2** done and tested: `reconcile._consistent` reads the ENZYME-normalised ECs (policies 1.42.0), the unit tests fail on the base and pass, an offline A/B on the real Af293 rows and 40 Starship trees changes no decision; **part 3** checked and decided: CUPP documents nothing about its `0` serial, the four Af293 values equal CAZy's `-` listings, FunSuite keeps them `unknown` (the translation is the PI's call, `docs/bgc_annotate.md` §25 item 6); **part 4** checked, no change needed: a preliminary EC is named by its own entry's `DE`, never by its sub-subclass, and never as IUBMB's (§25 item 7, a test pins it). Not run: a whole-tree base-versus-branch reconciliation (unit tests on synthetic rows and a pure-function A/B over the stored rows only). Split: T736, the reaction class P1 prints still reads the written ECs)
 
 **Feature:** BGC Annotate (shared data asset, lane EC of the annotation pack of 2026-10-28)
 
@@ -79,3 +79,24 @@ downloads the two files from ftp.expasy.org. No installation is invalidated by t
 **Verified.** `ruff check src workflow tests` 0 findings; `pytest -m "not integration"`: 11,211 passed, 2 failed, 222 deselected; the 2 failures (`tests/test_starbase_batch.py`, both Ctrl-C tests) are an artefact of running pytest as a background job, whose SIGINT is ignored: run in the foreground the same two tests pass, run as a background job again they fail (nothing of this card is near them: the code change is a docstring). `tests/test_ec_nomenclature.py` passes. Nothing in `web/` or the workflow changed, so the web and Snakemake gates were not run.
 
 **Still open.** Parts 2 (`reconcile._consistent` reads the raw ECs), 3 (CUPP's `0` serial), 4 (a preliminary EC's name) and the fallback to the record (T673).
+
+## Outcome (parts 2 to 4, 2026-11-07)
+
+**Part 2.** `reconcile._consistent` no longer reads `qualifiers.ec` as written: `_stated_ecs` takes each EC through `ec_consensus.row_checks(row, ("qualifiers.ec",))`, the reader P17 uses, so a transferred EC counts
+by its single target, an EC the release dropped (deleted, ambiguous transfer, unknown) states none (nothing to contradict, as a reference with no EC) and a row with no `ec_status` is read as written.
+The P1 conflict note names the numbers (`ENZYME release 2026-09-02 follows 2.1.1.4 to 3.1.1.1`). Policies 1.42.0 (version line and the P1 rule text). It is a reading inside reconciliation, which always runs
+on the rows of the annotators that finished: no tool runs and no cached chunk is read again. Tests (`tests/test_annotation_reconcile.py::TestP1References`, helper `ref(enzyme=...)`): transferred into the class, transferred out of it,
+dropped (three statuses), one surviving EC and an unstamped row; the first three fail on the base. **A/B:** `$SCR/T495/ab_consistent.py` stamps the 6,816 `ref_hit` rows with an EC of the Af293 tree
+(`GCF_000002655.1`, read-only) with the installed ENZYME release 2026-09-02 and compares the old and the new `_consistent` for each of the 44 protein classes: 0 differences (no EC changed or dropped: 4,511 partial, 2,890
+active, 2 preliminary checks); the same on 40 of the 368 Starship trees of the curated batch: 0. The Rickiella tree is not on this host. **Noticed, split to T736:** `_reaction_class` reads `ec_transferable` as written.
+
+**Part 3.** The readme of CUPP 2023 (`third_party/cupp/readme.md`) describes `EC_Best` / `EC_Full` and "Unk" and says nothing of a `0` serial; the library's `.meta` file is binary. The Af293 CUPP table has four such values
+(`GT15:2.4.1.0`, `AA1:1.10.3.0`, `GH18:3.2.1.0`, `GH32:2.4.1.0`) and CAZy lists, for each of the four families, an activity with that EC written `x.y.z.-` (GT15 `2.4.1.-`, AA1 `1.10.3.-`, GH18 `3.2.1.-`, GH32 `2.4.1.-`; www.cazy.org
+pages read 2026-11-07), but nothing CUPP says confirms the encoding, so nothing is translated: the values stay `unknown`/dropped (§25 item 6). To translate them is a reading rule for `cupp_group` rows alone.
+
+**Part 4.** `Nomenclature.accepted_name` returns a preliminary entry's own `DE` line; `class_name` returns the sub-subclass name (`In linear amides` for `3.5.1.n3`), which only a partial EC's vote carries. P18's N1 therefore names a
+gene with an accepted `3.5.1.n3` `4-deoxy-4-formamido-L-arabinose-phosphoundecaprenol deformylase`, the entry's name as UniProt writes it, under `funsuite:N1_enzyme_name`; no name, inference or summary says IUBMB
+(`tests/test_product_name_rungs.py`). Refusing N1 for `n` serials would be a stricter rule the PI may ask for.
+
+**For the user.** Re-run `funsuite bgc-annotate <sample dir>` on a tree annotated before to record `reconciliation_version` 1.42.0 (served from the caches); the offline A/B:
+`PYTHONPATH=<worktree>/src python $SCR/T495/ab_consistent.py <worktree> <tree>/bgc_annotate/evidence/reference_homology.tsv`.

@@ -338,7 +338,7 @@ export const AboutPipelinePage: React.FC<{ navigate?: (route: string) => void }>
       methodology: 'Reaction Analysis through Illustrating Chemical Units',
       role: 'Draws the collinear assembly line as 2D SMILES and SVG diagrams from the module architecture and the substrate calls it is given.',
       status: 'wrapped',
-      statusNote: 'Upstream raichu 1.0.2 runs in its own environment. RAIChU performs only the reactions it is given, and FunSuite declares no tailoring reaction and no macrocyclisation, because no tool here localises those atoms. A module no predictor called keeps RAIChU\u2019s wildcard sentinel instead of a substituted monomer.',
+      statusNote: 'Upstream raichu 1.0.2 runs in its own environment. RAIChU performs only the reactions it is given, and FunSuite declares no tailoring reaction and no macrocyclisation, because no tool here localises those atoms. A module no predictor called keeps RAIChU\u2019s wildcard sentinel instead of a substituted monomer. Because no tailoring is modelled, every assembled structure is a core scaffold (the Core scaffold chip), and the classes and properties computed from it are those of the scaffold; a structure with no wildcard atom is not thereby the final metabolite.',
       citation: 'Terlouw et al. (2024) J. Cheminform.',
       doi: '10.1186/s13321-024-00898-x',
     },

@@ -615,14 +615,14 @@ def run_combined_strategy(
         if item.stage == STAGE_RESCUE:
             curation.append(CurationSeed(key=a.key, kind=item.kind, reason=_reason_for(item), intact_alignments=a.protein_alignments))  # type: ignore[arg-type]
     for decision in projection.adopted:
-        gated = decision.gated
-        assert gated is not None
-        key = (gated.candidate.tool, gated.candidate.candidate_id)
+        adopted_model = decision.gated  # T652: its own name; `gated` is the outcome of `apply_gate` (a predictor's or the consensus's candidates) everywhere else in this function
+        assert adopted_model is not None
+        key = (adopted_model.candidate.tool, adopted_model.candidate.candidate_id)
         if key in replaced_keys:
             continue
         origin = decision.model.provenance()
         extras[key] = GeneExtra(
-            sources=(PredictedGeneSource(tool=PROJECTED_TOOL, method=gated.candidate.method, candidate_id=gated.candidate.candidate_id),),
+            sources=(PredictedGeneSource(tool=PROJECTED_TOOL, method=adopted_model.candidate.method, candidate_id=adopted_model.candidate.candidate_id),),
             support=PredictedGeneSupport(predictors_agreeing=0, protein_alignments_intact=decision.model.references),
             curation="homology_projected",
             projected_from=origin,
@@ -673,22 +673,7 @@ def run_combined_strategy(
                         reason=f"replaced at a family locus by {chosen.tool} {chosen.candidate_id}: {site.choice.reason}", winner=chosen.key,
                     )
                 )
-        for site in family.sites:
-            if site.choice.host_conflict and site.chosen is not None:
-                site_host = _host_of_site(site, host_by_key)
-                if site_host is not None:
-                    curation.append(
-                        CurationSeed(
-                            key=site.chosen.key,
-                            kind=KIND_CONFLICT,  # type: ignore[arg-type]
-                            reason=(
-                                f"The host model {site_host.candidate.candidate_id} lies at a family locus ({', '.join(site.choice.families)}) and its domain coverage is more than the tolerance below the best "
-                                f"candidate's (domain_incomplete): {site.choice.reason}. {FAMILY_DOMAIN_CHOICE_METHOD}"
-                            ),
-                            start=site_host.contender.start, end=site_host.contender.end, strand=site_host.contender.strand, host_source=site_host.source,  # type: ignore[arg-type]
-                            details={**_host_details(site_host), "method": FAMILY_DOMAIN_CHOICE_METHOD},
-                        )
-                    )
+        curation.extend(seed for site in family.sites if (seed := _host_conflict_seed(site, host_by_key)) is not None)
     for action in curated.actions:
         support = outcome.assessments[action.kept.key].protein_alignments if action.kept.key in outcome.assessments else None
         curation.append(_seed_of_action(action, support))
@@ -799,11 +784,32 @@ def _projection_contenders(projection: Any, sequence: str, params: GateParameter
 
 
 def _host_of_site(site: SiteResult, host_by_key: Mapping[tuple[str, str], HostModel]) -> HostModel | None:
-    """The host model a site flagged ``domain_incomplete`` (the one with the highest coverage among the site's host candidates)."""
-    for item in site.choice.candidates:
-        if item.source == "host":
-            return host_by_key.get((item.tool, item.candidate_id))
-    return None
+    """The host model the family-domain choice outweighed at ``site`` (T652): ``SiteResult.host``, the contender :func:`~funsuite_bgc_np.gene_prediction.family_loci.pick` named (the host model
+    with the highest domain coverage of a site whose host models all lie more than the tolerance below the best), looked up among the host models of the step. ``None`` when the site is no host
+    conflict or the step has no such host model. It is not read from the choice record's listing, which is in position order and holds at most ``max_listed_candidates`` candidates."""
+    if site.host is None:
+        return None
+    return host_by_key.get(site.host.key)
+
+
+def _host_conflict_seed(site: SiteResult, host_by_key: Mapping[tuple[str, str], HostModel]) -> CurationSeed | None:
+    """The ``host_model_conflict`` record of a family site whose host model was outweighed by domain coverage (T570): ``None`` for a site that is no host conflict, has no chosen model, or whose
+    outweighed host model the host-model step does not hold."""
+    if not site.choice.host_conflict or site.chosen is None:
+        return None
+    site_host = _host_of_site(site, host_by_key)
+    if site_host is None:
+        return None
+    return CurationSeed(
+        key=site.chosen.key,
+        kind=KIND_CONFLICT,  # type: ignore[arg-type]
+        reason=(
+            f"The host model {site_host.candidate.candidate_id} lies at a family locus ({', '.join(site.choice.families)}) and its domain coverage is more than the tolerance below the best "
+            f"candidate's (domain_incomplete): {site.choice.reason}. {FAMILY_DOMAIN_CHOICE_METHOD}"
+        ),
+        start=site_host.contender.start, end=site_host.contender.end, strand=site_host.contender.strand, host_source=site_host.source,  # type: ignore[arg-type]
+        details={**_host_details(site_host), "method": FAMILY_DOMAIN_CHOICE_METHOD},
+    )  # fmt: skip
 
 
 def _family_extra(chosen: Contender, index: Mapping[Any, Sequence[Contender]], host_by_key: Mapping[tuple[str, str], HostModel], origins: Mapping[str, Any], info: PredictedGeneFamily) -> GeneExtra:

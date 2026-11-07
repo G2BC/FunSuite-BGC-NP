@@ -616,7 +616,7 @@ ingested at all since T370).
 - **P1 Sequence similarity is family evidence.** A `ref_hit` gives a family; a `reaction_class` is set only from an E1 reference
   (T270's characterized labels from MIBiG, MITE and Swiss-Prot). For a P450 the reference needs identity ≥ 0.70 (config).
   P450 clades (T278) and family models never name a reaction. *As built (T279, §23):* "class-consistent" is read on the
-  reference's EC numbers, when it states any: they must begin as the gene's class allows (`ec_prefixes` of the class map;
+  reference's EC numbers, when it states any (as the pinned ENZYME release normalised them since T495, §25 item 4): they must begin as the gene's class allows (`ec_prefixes` of the class map;
   a class that is no enzyme family allows none); an inconsistent E1 candidate counts as E3 and is a P1 conflict. A
   characterized reference's own role (its MIBiG gene-function category through §4.3's table, `Other` and two roles giving
   none; a MITE entry's tailoring reaction) is a role vote from an experimental E1 candidate only (T270's thresholds,
@@ -5920,8 +5920,16 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    (a transfer followed to its single target), and an EC the release deleted, transfers to several ECs (or to a deleted or unknown one) or
    does not hold is a rejected vote that says so, never a proposal (policies 1.15.0; between T489 and T474, policies 1.6.1 to 1.14.0,
    `GeneAnnotation.ec` was each `ec_number` row's `ec_normalised`). `ec_predictor_hitec` declares its `ec_prediction` rows' `feature_id` since
-   T474, so HIT-EC's ECs are checked the same way (its partial ECs are `partial`). The EC still never raises a level (§5 rule 3), and P1's
-   class-consistency check still reads a reference's ECs as the reference wrote them.
+   T474, so HIT-EC's ECs are checked the same way (its partial ECs are `partial`). The EC still never raises a level (§5 rule 3). **P1's
+   class-consistency check reads a reference's ECs as the release normalised them (T495 part 2, policies 1.42.0; `reconcile._stated_ecs`, built
+   on the same `ec_consensus.row_checks` as P17, so the two readings cannot disagree):** a transferred EC counts by its single target (a reference
+   written as `3.1.1.1` that the release follows to `2.1.1.4` is consistent with a methyltransferase class, and the reverse is a P1 conflict whose
+   note names both numbers), an EC the release dropped (deleted, an ambiguous transfer, unknown) states none and contradicts nothing, and a row
+   written before the check (no `ec_status`) is read as written. It is a reading of the rows reconciliation always reads: no tool runs and no
+   cached row is read again. A/B: no (reference, class) decision changes on the Af293 tree (6,816 `ref_hit` rows with an EC against the 44
+   classes of the class map, stamped with the pinned release) or on 40 of the Starship trees of the curated batch, because no reference EC
+   in them is transferred or deleted; the unit tests plant the three cases. The reaction class that P1 prints (`_reaction_class`) still
+   reads `ec_transferable` as written (card T736).
 5. **Measured on Af293** (`GCF_000002655.1`, 1,065 proteins, the tree of 23 October re-run from its cache with no tool searching:
    0 proteins searched, InterProScan not run; ENZYME of 2 September 2026): the 445 `ec_number` rows (274 distinct ECs) are all
    `active`, so `GeneAnnotation.ec` is unchanged on all 1,066 genes (332 with an EC); dbCAN-sub's 7 distinct ECs are active; CUPP's 18
@@ -5929,6 +5937,24 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    the reference hits of the tree (checked offline, `reference_homology` could not be re-read on this host because its
    installed databases are of the earlier builder): 6,816 rows name an EC, 436 distinct ECs, 352 active, 83 partial
    (`1.1.1.-`, `1.-.-.-`) and 1 preliminary (`1.14.19.n5`), none transferred or deleted.
+6. **CUPP's `0` serial (T495 part 3, decided: not read as a partial EC).** Neither CUPP's readme (its `EC_Best` / `EC_Full` columns, "Unk" for a
+   group with no EC) nor its library files (the `.meta` file is binary) say what a trailing `0` means. What the output shows: on the Af293
+   tree (CUPP 2023.1, `raw/cupp/<chunk>/query.faa.tsv`) the four distinct `x.y.z.0` values are `GT15:2.4.1.0`, `AA1:1.10.3.0`,
+   `GH18:3.2.1.0` and `GH32:2.4.1.0`, and CAZy's page of each of the four families (www.cazy.org, read 2026-11-07) lists a known activity with
+   exactly that EC written with a hyphen (`2.4.1.-`, `1.10.3.-`, `3.2.1.-`, `2.4.1.-`); ENZYME numbers serials from 1, so `x.y.z.0` can
+   never be an entry. The `0` is therefore most probably CUPP's spelling of CAZy's unspecified serial, but that is read from four outputs, not from
+   anything CUPP states. **FunSuite does not translate it**: a `0` serial stays `unknown` (reason in `ec_reason`), is dropped from
+   `ec_normalised` and proposes nothing, as the release's rules say, because mapping a tool's undocumented encoding would be FunSuite's own
+   assumption about CUPP and would add FAM votes (`EC:2.4.1.-`) for four Af293 families. Reading `x.y.z.0` as `x.y.z.-` for CUPP rows alone (a
+   `funsuite-heuristic` rule in the runner's EC check, `Annotator.ec_fields` of `cupp_group`; reading only, no CUPP run) is a small change the
+   PI or the user may ask for; it needs the decision, not code.
+7. **A preliminary EC's name (T495 part 4, checked: no change needed).** A preliminary EC (`3.5.1.n3`, ENZYME's `n` serial, "created and used
+   only in ENZYME and UniProtKB/Swiss-Prot") is a complete EC (depth 4) with its own `DE` line, and `Nomenclature.accepted_name` returns that
+   line for an active or a preliminary entry; the name of its sub-subclass (`In linear amides`, `enzclass.txt`) is `class_name`'s answer, used
+   only for a partial EC's vote and never as a product name. So P18's rung N1 names a gene with an accepted preliminary EC by the entry's own
+   name, as UniProt writes it (`4-deoxy-4-formamido-L-arabinose-phosphoundecaprenol deformylase`), labelled `funsuite:N1_enzyme_name` ("ENZYME
+   accepted name of the consensus EC"), and nothing in a name, an inference or a summary calls it IUBMB's (`tests/test_product_name_rungs.py`
+   pins both). Refusing N1 for an `n` serial would be a stricter reading the PI may ask for.
 
 ## 26. The EC-predictor annotator (`ec_predictor_hitec`, T471)
 

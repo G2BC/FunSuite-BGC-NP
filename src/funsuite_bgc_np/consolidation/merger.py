@@ -31,6 +31,7 @@ from .models import (
     CoreExtent,
     FunbgcsSimilarBgc,
     GeneFeature,
+    MibigBgcSearch,
     MobilomeContext,
     OutsideBgcGene,
     ReferenceFamily,
@@ -49,6 +50,26 @@ from .ontology import (
 from .parsers.base import RawBGC
 from .whole_sequence import NO_CORE_REASON, whole_sequence_record
 from .split import SplitParameters, anchors_of_part, holds_anchor, part_class, part_ids, plan_split, split_rule_version
+
+
+def rollup_mibig_search(predictions: Sequence[RawBGC]) -> MibigBgcSearch | None:
+    """Whether the MIBiG search covered a consolidated BGC, from what it did for each of its tool predictions (T444), or ``None``.
+
+    ``searched`` when at least one prediction had a protein sent to DIAMOND, else ``skipped_parser_hit`` when one kept its own tool's
+    MIBiG hit (antiSMASH's KnownClusterBlast), else ``no_query_proteins``, whose ``reason`` is the first prediction's. The predictions'
+    records are kept in the order of ``predictions``. ``None`` when no prediction carries a record: the search was skipped, or the BGC has
+    no tool prediction (the whole-sequence BGC of a Step 0 input); a view then reads "not recorded", never "not searched".
+    """
+    records = [p.mibig_search for p in predictions if p.mibig_search is not None]
+    if not records:
+        return None
+    states = {record.status for record in records}
+    if "searched" in states:
+        return MibigBgcSearch(status="searched", predictions=records)
+    if "skipped_parser_hit" in states:
+        return MibigBgcSearch(status="skipped_parser_hit", predictions=records)
+    reason = next((record.reason for record in records if record.reason), None)
+    return MibigBgcSearch(status="no_query_proteins", reason=reason, predictions=records)
 
 
 def merge_reference_family(predictions: Sequence[RawBGC]) -> ReferenceFamily | None:
@@ -735,6 +756,7 @@ class ConsensusMerger:
             gcf_id=assigned_gcf,
             reference_family=reference_family,
             mibig_top_hit=top_mibig,
+            mibig_search=rollup_mibig_search(predictions),
             funbgcs_similar_bgc=funbgcs_entry,
             method=CONSENSUS_SWEEP_METHOD,
             metadata=meta_dict,

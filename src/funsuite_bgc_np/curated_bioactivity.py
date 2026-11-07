@@ -121,11 +121,13 @@ def predicted_benchmark(
     admet: dict[str, Any] | None,
     withheld: Mapping[str, str],
     method: str | None,
+    structure_scope: str | None = None,
 ) -> PredictedProfileBenchmark:
     """The benchmark block of a superseded prediction: the local values (``molecular_weight`` and the ADMET-AI fields; ``None`` where a tool gave none), the reasons the external service was not asked."""
     return PredictedProfileBenchmark(
         smiles=smiles,
         structure_completeness=completeness,
+        structure_scope=structure_scope,  # type: ignore[arg-type]  # T454: the Step 2 record's, carried
         molecular_weight=values.get("molecular_weight"),  # type: ignore[arg-type]
         logp=values.get("logp"),  # type: ignore[arg-type]
         tpsa=values.get("tpsa"),  # type: ignore[arg-type]

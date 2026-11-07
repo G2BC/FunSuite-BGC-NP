@@ -3322,6 +3322,16 @@ class ADomainFeature(BaseModel):
         return data
 
 
+#: ``StructureCompleteness.status`` (``complete`` / ``partial``) in its precise words (T454, board decision 56 Q9.2): a SMILES with no wildcard atom is ``no_wildcards``, one with at least one is
+#: ``has_wildcards``. "Complete" never meant more than that.
+WildcardStatus = Literal["no_wildcards", "has_wildcards"]
+
+#: What a predicted structure is (T454, board decision 56 Q9.2): a ``core_scaffold`` is the product of the scaffold-forming enzymes alone, with no tailoring reaction modelled (RAIChU performs
+#: only the reactions it is given and FunSuite declares none: ``tailoring_modelled`` is ``False`` on every record), a ``tailored_product`` one for which tailoring was modelled. No FunSuite
+#: version writes the second today; it is in the contract so a future engine that models tailoring has the word.
+StructureScope = Literal["core_scaffold", "tailored_product"]
+
+
 class StructureCompleteness(BaseModel):
     """FunSuite's own check of whether a predicted SMILES is a whole molecule (T113, decision 19).
 
@@ -3337,11 +3347,16 @@ class StructureCompleteness(BaseModel):
     the ``module_index`` of the ``raichu_details.modules`` whose substrate stayed a sentinel;
     it is empty when the flag was set by a consumer that sees only the SMILES (an older report,
     Step 3 or Step 4 reading a report without the flag).
+
+    ``complete`` says ONLY that the SMILES has no wildcard atom, never that it is the whole natural product: a structure RAIChU assembled models no tailoring (``TierAStructurePrediction.structure_scope``,
+    T454). ``wildcard_status`` (T454, board decision 56 Q9.2) is ``status`` in that precise word, ``no_wildcards`` or ``has_wildcards``; ``status`` is kept for older readers until the next minor version. A flag written
+    before T454 has no ``wildcard_status``: it is read from ``status`` (the same fact, nothing outside the flag is used), and a flag that contradicts its own ``status`` is refused.
     """
 
     model_config = ConfigDict(extra="ignore")
 
     status: Literal["complete", "partial"]
+    wildcard_status: WildcardStatus | None = None
     wildcard_atoms: int = Field(ge=0)
     reason: str | None = None  # why the structure is partial; None when complete
     unassigned_modules: list[int] = Field(default_factory=list)
@@ -3356,6 +3371,11 @@ class StructureCompleteness(BaseModel):
             )
         if self.status == "partial" and not self.reason:
             raise ValueError("a partial structure_completeness carries the reason")
+        stated = "has_wildcards" if self.status == "partial" else "no_wildcards"
+        if self.wildcard_status is None:
+            self.wildcard_status = stated
+        elif self.wildcard_status != stated:
+            raise ValueError(f"structure_completeness {self.status!r} contradicts wildcard_status={self.wildcard_status!r}")
         return self
 
 
@@ -3876,6 +3896,7 @@ class StructureAlternative(BaseModel):
     smiles: str | None = None
     cyclic_smiles: list[str] = Field(default_factory=list)
     structure_completeness: StructureCompleteness | None = None
+    structure_scope: StructureScope | None = None  # T454: a core scaffold, like the headline; None = no SMILES or a report written before it
     method: MethodLabel | None = None  # upstream:raichu@<version> when RAIChU produced the SMILES
     error: str | None = None
     withheld: dict[str, str] = Field(default_factory=dict)
@@ -4074,6 +4095,7 @@ class CuratedReassembly(BaseModel):
     smiles: str | None = None
     cyclic_smiles: list[str] = Field(default_factory=list)
     structure_completeness: StructureCompleteness | None = None
+    structure_scope: StructureScope | None = None  # T454: a core scaffold, like the headline; None = no SMILES or a report written before it
     same_as_headline: bool | None = None
     reason: str | None = None
     error: str | None = None
@@ -4179,6 +4201,12 @@ class TierAStructurePrediction(BaseModel):
     written before T233. ``None`` / empty route fields in a report written before T228: a consumer never infers a route
     from a missing one.
 
+    ``structure_scope`` (T454, board decision 56 Q9.2) says what ``predicted_structure_smiles`` is: a ``core_scaffold`` while ``tailoring_modelled`` is ``False`` (always: RAIChU performs only the reactions it is given and
+    FunSuite declares none), a ``tailored_product`` for a structure whose tailoring was modelled (no version writes one). ``structure_completeness`` says only that the SMILES has no wildcard atom, so "complete" never
+    meant "the final metabolite"; Chemical Classification and Bioactivity & Properties copy the scope into their records (``tool_scope.carried_route``) and their classes and properties are of the scaffold. ``structure_scope``
+    is ``None`` for a record that holds no SMILES and for a report written before T454 (never inferred from ``tailoring_modelled``, whose ``False`` default a report without the key also carries);
+    ``structure_scope_method`` is ``funsuite-heuristic:structure-scope`` when it is set. A record without a scope leaves both keys out of its serialised form.
+
     ``analog_hit`` and ``hint_smiles`` (T229) are two separate records of what a BGC offers in place of a structure:
     the closest characterised cluster **by name** (:class:`AnalogHit`: MIBiG's KnownClusterBlast top hit and FunBGCeX's
     Similar BGC, no structure) and antiSMASH's own core structure (:class:`HintSmiles`: collinearity assumed, never
@@ -4238,6 +4266,8 @@ class TierAStructurePrediction(BaseModel):
     analog_hit: list[AnalogHit] = Field(default_factory=list)  # the closest characterised cluster, names only (T229)
     hint_smiles: list[HintSmiles] = Field(default_factory=list)  # antiSMASH's core structure, never used (T229)
     structure_source: Literal["assembled", "none"] | None = None  # where predicted_structure_smiles came from (T233); None = a report written before it
+    structure_scope: StructureScope | None = None  # what predicted_structure_smiles is (T454): a core_scaffold while no tailoring is modelled; None = no SMILES, or a report written before it (never inferred)
+    structure_scope_method: MethodLabel | None = None  # funsuite-heuristic:structure-scope when structure_scope is set (T454)
     structure_alternatives: list[StructureAlternative] = Field(default_factory=list)  # other assemblies where predictors disagree (T234); never scored
     alternatives_search: AlternativesSearch | None = None  # the disagreeing domains, the combinations and the cap (T234); None = no assembly to vary
     funbgcex_ripp_calls: list[FunbgcexRippCall] | None = None  # FunBGCeX's own RiPP precursor call where the hunter had no region (T372); None = not read
@@ -4255,10 +4285,13 @@ class TierAStructurePrediction(BaseModel):
 
     @model_serializer(mode="wrap")
     def _leave_out_the_join(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """The six T602/T617 fields only when the join was made: Chemical Structure's own report serialises as before."""
+        """The six T602/T617 fields only when the join was made, and the two T454 fields only when the record holds a SMILES: Chemical Structure's own report serialises as before for every record that holds none."""
         data = handler(self)
         if isinstance(data, dict):
             for key in ("structure_of_record", "curated_structures", "superseded_by_curated", "curated_substrate_calls", "curated_architecture", "curated_reassembly"):
+                if data.get(key) is None:
+                    data.pop(key, None)
+            for key in ("structure_scope", "structure_scope_method"):  # T454: only a record that holds a SMILES has a scope
                 if data.get(key) is None:
                     data.pop(key, None)
         return data
@@ -4524,6 +4557,78 @@ class FbgmEvidenceOnlyMetadata(BaseModel):
     records: list[FbgmEvidenceOnly] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------------------
+# How the MIBiG search covered each BGC (T444)
+# ---------------------------------------------------------------------------
+
+#: ``method`` of the per-BGC MIBiG search status (T444): FunSuite's own account of what its search sent to DIAMOND for the BGC, never a tool's output.
+MIBIG_SEARCH_STATUS_METHOD = heuristic_method("mibig-search-status")
+
+#: What the MIBiG search did for one tool prediction (and, rolled up, for one BGC): ``searched`` (at least one protein of it was sent to DIAMOND; a BGC with no
+#: ranked hit is then "searched, no hit"), ``no_query_proteins`` (no protein could be sent: nothing was searched, so no hit is not an answer) or
+#: ``skipped_parser_hit`` (the prediction already carried a MIBiG hit of its own tool, antiSMASH's KnownClusterBlast, and was not searched again).
+MibigSearchState = Literal["searched", "no_query_proteins", "skipped_parser_hit"]
+
+
+class MibigUntranslatableCds(BaseModel):
+    """A CDS the MIBiG search could not send to DIAMOND for lack of a protein (``MibigPredictionSearch.untranslatable_cds``, T444).
+
+    ``cds`` is the CDS's name (``/locus_tag``, else ``/gene``, ``/protein_id``), ``source`` where it was read (``region_gbk`` or ``assembly``) and ``reason`` why
+    it has no protein, in the producer's words: the CDS has no ``/translation`` and ``consolidation.genome_io.derive_cds_translation`` (the package's one
+    translator: Biopython's own translation of the CDS in transcript order, with its ``/codon_start`` and ``/transl_table``) gave none either.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    cds: str
+    source: str
+    reason: str
+
+
+class MibigPredictionSearch(BaseModel):
+    """What the MIBiG search did for one tool prediction of a BGC (``MibigBgcSearch.predictions``, T444).
+
+    The counts are those of ``search.diagnostics.per_bgc`` of ``consolidated/<sample>_mibig_blast.json``: ``query_proteins`` were sent to DIAMOND, the others
+    were not (``dropped_no_translation`` CDS with no protein, listed in ``untranslatable_cds`` with why; ``dropped_too_short`` under the 10-residue floor;
+    ``dropped_duplicate_name`` a name seen twice). They are ``None`` for ``skipped_parser_hit``, where nothing was extracted. ``reason`` says why nothing was
+    sent when ``status`` is ``no_query_proteins``. ``bgc_key`` is the key of the prediction in the search's query ids and in that summary.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    bgc_key: str
+    tool_name: str
+    original_id: str
+    status: MibigSearchState
+    reason: str | None = None
+    protein_source: str | None = None
+    query_proteins: int | None = None
+    dropped_no_translation: int | None = None
+    dropped_too_short: int | None = None
+    dropped_duplicate_name: int | None = None
+    untranslatable_cds: list[MibigUntranslatableCds] = Field(default_factory=list)
+    region_gbk_problem: str | None = None
+    parser_hit_accession: str | None = None
+
+
+class MibigBgcSearch(BaseModel):
+    """``ConsolidatedBGC.mibig_search`` (T444): whether the MIBiG search covered the BGC, so "no hit" is told apart from "not searched".
+
+    The BGC's ``status`` rolls up its tool predictions' (``predictions``): ``searched`` when at least one was searched, else ``skipped_parser_hit`` when one
+    kept its own tool's MIBiG hit, else ``no_query_proteins`` (the BGC's ``reason`` is then the first prediction's). A BGC with no ``mibig_top_hit`` and the
+    status ``searched`` is "searched, no hit"; with ``no_query_proteins`` it was not searched, and that is no answer. ``null`` on the BGC is "not recorded":
+    a report written before T444, a search that was skipped or one of a BGC with no tool prediction (the whole-sequence BGC of a Step 0 input); it is never
+    inferred from the hit.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    status: MibigSearchState
+    reason: str | None = None
+    method: MethodLabel = MIBIG_SEARCH_STATUS_METHOD
+    predictions: list[MibigPredictionSearch] = Field(default_factory=list)
+
+
 class ConsolidatedBGC(BaseModel):
     """Unified consensus BGC synthesizing predictions from across the tool ensemble."""
 
@@ -4579,6 +4684,10 @@ class ConsolidatedBGC(BaseModel):
     # a report written before it may hold FunBGCeX's FunBGCs entry (``FBGC#####``) in this field
     # and still loads unchanged (``is_funbgcs_accession`` tells one apart).
     mibig_top_hit: dict[str, Any] | None = None
+    # Whether the MIBiG search covered this BGC (T444): ``searched``, ``no_query_proteins`` (nothing was sent to DIAMOND, so no ``mibig_top_hit`` is no
+    # answer) or ``skipped_parser_hit``, with each tool prediction's own status. ``null`` is "not recorded" (a report written before T444, a skipped
+    # search): never inferred from ``mibig_top_hit``.
+    mibig_search: MibigBgcSearch | None = None
     # FunBGCeX's own "Similar BGC": an entry of the FunBGCs database, not of MIBiG (T134).
     funbgcs_similar_bgc: FunbgcsSimilarBgc | None = None
     structure_prediction: TierAStructurePrediction | None = None
@@ -5494,6 +5603,7 @@ class PredictedBenchmark(BaseModel):
 
     smiles: str
     structure_completeness: StructureCompleteness | None = None
+    structure_scope: StructureScope | None = None  # T454: the scope of the predicted scaffold, carried; None = not recorded
     npclassifier_pathway: str | None = None
     npclassifier_superclass: str | None = None
     npclassifier_class: str | None = None
@@ -5555,6 +5665,9 @@ class ChemicalClassification(BaseModel):
     ``metadata["withheld"]["classyfire"|"npclassifier"]`` holds the reason; ``bgc_mac_*`` and
     ``chamois`` read the region GenBank file, not the SMILES, and are unaffected.
 
+    ``structure_scope`` (T454) is the Step 2 record's, copied (``tool_scope.carried_route``): ``core_scaffold`` says the classes below are of the predicted core scaffold (no tailoring is modelled), not of the final
+    metabolite; ``None`` for a record with no SMILES and for a Step 2 report written before T454.
+
     ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2 record's, **copied,
     not judged** (``tool_scope.carried_route``): its locus route, where its SMILES came from and the reason that decided
     the route (T240: the first of its ``route_reasons`` that explains the route). All three are ``None`` for a Step 2 report written before the route existed (T228, T233): a
@@ -5573,6 +5686,7 @@ class ChemicalClassification(BaseModel):
     structure_route: StructureRoute | None = None  # Step 2's locus route (T230); None = a Step 2 report written before it
     structure_source: Literal["assembled", "none"] | None = None  # Step 2's structure_source (T230); None = idem
     structure_route_reason: RouteReason | None = None  # the Step 2 route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
+    structure_scope: StructureScope | None = None  # Step 2's structure_scope (T454): the classes below are of a core scaffold, not of the final metabolite; None = no SMILES or a Step 2 report written before it
     classyfire_kingdom: str | None = None
     classyfire_superclass: str | None = None
     classyfire_class: str | None = None
@@ -5742,6 +5856,7 @@ class PredictedProfileBenchmark(BaseModel):
 
     smiles: str
     structure_completeness: StructureCompleteness | None = None
+    structure_scope: StructureScope | None = None  # T454: the scope of the predicted scaffold, carried; None = not recorded
     molecular_weight: float | None = None
     logp: float | None = None
     tpsa: float | None = None
@@ -5776,6 +5891,9 @@ class BioactivityProperties(BaseModel):
     ``deeppk`` stay ``None`` and ``metadata["withheld"]["molecular_weight"|"admet_ai"|"deeppk"]``
     holds the reason: a mass, a QED or a toxicity endpoint of a fragment is not a property of any
     compound, and nothing is sent to Deep-PK for it.
+    ``structure_scope`` (T454) is the Step 2 record's, copied through the Step 3 record when that is the report Step 4 reads: ``core_scaffold`` says the molecular weight, logP, TPSA, QED and every ADMET-AI and Deep-PK value
+    are of the predicted core scaffold, not of the final metabolite; ``None`` for a record with no SMILES and for a report written before T454.
+
     ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2 record's, **copied, not
     judged** (``tool_scope.carried_route``), through the Step 3 record when that is the report Step 4 reads: its locus
     route, where its SMILES came from and the reason that decided the route (T240: the first of its ``route_reasons`` that
@@ -5799,6 +5917,7 @@ class BioactivityProperties(BaseModel):
     structure_route: StructureRoute | None = None  # Step 2's locus route (T230); None = a report written before it
     structure_source: Literal["assembled", "none"] | None = None  # Step 2's structure_source (T230); None = idem
     structure_route_reason: RouteReason | None = None  # the Step 2 route_reasons entry that decided the route, unchanged (T230, T240); None = none recorded
+    structure_scope: StructureScope | None = None  # Step 2's structure_scope (T454): the values below are of a core scaffold, not of the final metabolite; None = no SMILES or a Step 2 report written before it
     # Physicochemical & drug-likeness properties
     molecular_weight: float | None = None
     logp: float | None = None

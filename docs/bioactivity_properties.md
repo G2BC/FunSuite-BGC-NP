@@ -57,6 +57,7 @@ Bioactivity & Properties is the last pipeline step. It reads the Chemical Classi
 | :--- | :--- | :--- |
 | `predicted_structure_smiles` | SMILES from Chemical Structure (RAIChU), copied through (a partial structure's too) | inherited from Chemical Structure |
 | `structure_completeness` | the flag of the SMILES (T113, §2.1): the input record's `partial` flag as written, else Bioactivity & Properties' own RDKit check | `funsuite-heuristic:wildcard-atom` (`structure_completeness.method`) |
+| `structure_scope` | the Chemical Structure record's `structure_scope`, copied through the Chemical Classification record when that is the report read (T454, `tool_scope.carried_route`): `core_scaffold` says every value below is of the predicted core scaffold, not of the final metabolite (no tailoring is modelled; the scaffold is still profiled, with the label carried); `null` for a record with no SMILES and for a report written before T454 | inherited from Chemical Structure (`funsuite-heuristic:structure-scope`) |
 | `molecular_weight` | PIKAChU average mass (g/mol, 2 decimals) when a SMILES parses; else `null` | `upstream:pikachu-chem@<version>` or `not_computed` |
 | `logp` | ADMET-AI `logP` (RDKit Crippen `MolLogP`) | `upstream:admet-ai@<version>` or `not_computed` |
 | `tpsa` | ADMET-AI `tpsa` (RDKit `CalcTPSA`, Å²) | idem |
@@ -198,7 +199,7 @@ Top-level container conforming to `BioactivityPropertiesReport` (values below ar
 The Deep-PK part of the same report (`--deeppk` was given) is shown in [§3.4](#34-deep-pk-block); without `--deeppk` it is `null` and marked "not requested". With `--skip-admet-ai`, `metadata.admet_ai` is `{"enabled": false, "smiles_submitted": 0, "smiles_predicted": 0, "failures": {}, "reason": "skipped (...)"}`, every record's `admet_ai` is `null`, the six fields are `null` / `not_computed` and `not_computed` lists all seven physicochemical fields. A SMILES ADMET-AI could not parse appears in `metadata.admet_ai.failures` and in that record's `metadata.admet_ai_error`.
 
 ### 3.2 Tabular Summary: `bioactivity_predictions.tsv`
-Standardized 19-column tab-delimited file (`structure_completeness`, column 17, was added by T113; the last two columns, `structure_route` and `structure_source`, by T230: every earlier column keeps its place and name). `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` hold a value when the corresponding tool produced one; `rotatable_bonds` and columns 11-16 are always `N/A`. The last column, `structure_completeness` (T113), is `complete` or `partial` (a SMILES with a wildcard atom: every value column is then `N/A` because nothing was computed or sent, see §2.1) or `N/A` (no SMILES, or not assessed). The TSV does not carry provenance or the withheld reasons; consult the JSON record.
+Standardized 21-column tab-delimited file (`structure_completeness`, column 17, was added by T113; `structure_route` and `structure_source`, by T230; the last two columns, `wildcard_status` and `structure_scope`, by T454: every earlier column keeps its place and name). `molecular_weight`, `logp`, `tpsa`, `hbd`, `hba`, `qed` and `lipinski_violations` hold a value when the corresponding tool produced one; `rotatable_bonds` and columns 11-16 are always `N/A`. The last column, `structure_completeness` (T113), is `complete` or `partial` (a SMILES with a wildcard atom: every value column is then `N/A` because nothing was computed or sent, see §2.1) or `N/A` (no SMILES, or not assessed). The TSV does not carry provenance or the withheld reasons; consult the JSON record.
 1. `bgc_id`
 2. `predicted_structure_smiles`
 3. `molecular_weight`
@@ -218,6 +219,8 @@ Standardized 19-column tab-delimited file (`structure_completeness`, column 17, 
 17. `structure_completeness`
 18. `structure_route` (T230: the Chemical Structure record's locus route, `A_ASSEMBLE` ... `SKIP`, or `N/A` for a report written before the route existed; where it is not `A_ASSEMBLE`, columns 2-16 are `N/A` because the route holds no structure and the JSON record's `metadata.withheld` says so)
 19. `structure_source` (T230: `assembled` or `none`, or `N/A` for a report written before T233)
+20. `wildcard_status` (T454: the wildcard check in its precise words, `no_wildcards` or `has_wildcards`; `structure_completeness` in column 17 is kept, `complete` / `partial`; `N/A` when there is no SMILES or it was not assessed)
+21. `structure_scope` (T454, board decision 56 Q9.2: `core_scaffold` says columns 3-16 are the properties of the **predicted core scaffold** (no tailoring reaction is modelled), not of the final metabolite; `tailored_product` is in the contract and no version writes it; `N/A` when there is no SMILES and for a report written before T454, never inferred)
 
 ### 3.3 Raw ADMET-AI files: `admet_ai/`
 `admet_ai_input.csv` (one `smiles` column, the unique whole SMILES submitted; a partial structure is never written to it, §2.1) and `admet_ai_predictions.csv` (the upstream output, unchanged: SMILES, 11 physicochemical columns, 41 ADMET endpoints, 52 DrugBank percentile columns) are kept next to the reports for reproducibility.

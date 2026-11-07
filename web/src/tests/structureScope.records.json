@@ -1,0 +1,4013 @@
+{
+ "fragment": {
+  "bioactivity_properties": {
+   "antibacterial_score": null,
+   "antifungal_score": null,
+   "antiviral_score": null,
+   "bgc_id": "BGC_008_NC_007199.1",
+   "cytotoxic_anticancer_score": null,
+   "deeppk": null,
+   "hba": 4,
+   "hbd": 5,
+   "immunosuppressive_score": null,
+   "lipinski_violations": 0,
+   "logp": -0.27709999999999924,
+   "metadata": {
+    "admet_ai": {
+     "admet": {
+      "AMES": 0.7965396,
+      "BBB_Martins": 0.3925696,
+      "Bioavailability_Ma": 0.65694714,
+      "CYP1A2_Veith": 0.014255801,
+      "CYP2C19_Veith": 0.059303712,
+      "CYP2C9_Substrate_CarbonMangels": 0.0956225,
+      "CYP2C9_Veith": 0.03682875,
+      "CYP2D6_Substrate_CarbonMangels": 0.08826365,
+      "CYP2D6_Veith": 0.056018192,
+      "CYP3A4_Substrate_CarbonMangels": 0.44003358,
+      "CYP3A4_Veith": 0.13838199,
+      "Caco2_Wang": -5.6443834,
+      "Carcinogens_Lagunin": 0.15079157,
+      "Clearance_Hepatocyte_AZ": -9.377365,
+      "Clearance_Microsome_AZ": 31.219517,
+      "ClinTox": 0.4284126,
+      "DILI": 0.5122682,
+      "HIA_Hou": 0.75379306,
+      "Half_Life_Obach": 10.039041,
+      "HydrationFreeEnergy_FreeSolv": -19.251827,
+      "LD50_Zhu": 3.8502133,
+      "Lipophilicity_AstraZeneca": 1.794871,
+      "NR-AR": 0.080784775,
+      "NR-AR-LBD": 0.08582113,
+      "NR-AhR": 0.08826922,
+      "NR-Aromatase": 0.06256343,
+      "NR-ER": 0.1737456,
+      "NR-ER-LBD": 0.06799401,
+      "NR-PPAR-gamma": 0.039850287,
+      "PAMPA_NCATS": 0.15025261,
+      "PPBR_AZ": 70.59789,
+      "Pgp_Broccatelli": 0.10303049,
+      "SR-ARE": 0.19769274,
+      "SR-ATAD5": 0.11754508,
+      "SR-HSE": 0.05515957,
+      "SR-MMP": 0.047970954,
+      "SR-p53": 0.22987871,
+      "Skin_Reaction": 0.48412094,
+      "Solubility_AqSolDB": -2.8619657,
+      "VDss_Lombardo": -0.37065744,
+      "hERG": 0.38308817
+     },
+     "drugbank_percentiles": {
+      "AMES_drugbank_approved_percentile": 94.90333919156416,
+      "BBB_Martins_drugbank_approved_percentile": 25.06151142355009,
+      "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+      "Bioavailability_Ma_drugbank_approved_percentile": 27.803163444639722,
+      "CYP1A2_Veith_drugbank_approved_percentile": 33.84885764499121,
+      "CYP2C19_Veith_drugbank_approved_percentile": 42.81195079086116,
+      "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 35.85237258347979,
+      "CYP2C9_Veith_drugbank_approved_percentile": 50.72056239015818,
+      "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 44.07732864674868,
+      "CYP2D6_Veith_drugbank_approved_percentile": 50.82601054481547,
+      "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 49.45518453427066,
+      "CYP3A4_Veith_drugbank_approved_percentile": 62.70650263620387,
+      "Caco2_Wang_drugbank_approved_percentile": 20.597539543057998,
+      "Carcinogens_Lagunin_drugbank_approved_percentile": 45.9402460456942,
+      "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 9.314586994727593,
+      "Clearance_Microsome_AZ_drugbank_approved_percentile": 55.149384885764505,
+      "ClinTox_drugbank_approved_percentile": 88.01405975395431,
+      "DILI_drugbank_approved_percentile": 56.16871704745167,
+      "HIA_Hou_drugbank_approved_percentile": 21.15992970123023,
+      "Half_Life_Obach_drugbank_approved_percentile": 40.03514938488577,
+      "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 18.242530755711776,
+      "LD50_Zhu_drugbank_approved_percentile": 97.68014059753955,
+      "Lipinski_drugbank_approved_percentile": 63.44463971880493,
+      "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 58.383128295254835,
+      "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+      "NR-AR-LBD_drugbank_approved_percentile": 89.38488576449913,
+      "NR-AR_drugbank_approved_percentile": 88.04920913884008,
+      "NR-AhR_drugbank_approved_percentile": 69.77152899824253,
+      "NR-Aromatase_drugbank_approved_percentile": 68.08435852372584,
+      "NR-ER-LBD_drugbank_approved_percentile": 81.12478031634447,
+      "NR-ER_drugbank_approved_percentile": 79.75395430579965,
+      "NR-PPAR-gamma_drugbank_approved_percentile": 77.11775043936731,
+      "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+      "PAMPA_NCATS_drugbank_approved_percentile": 19.68365553602812,
+      "PPBR_AZ_drugbank_approved_percentile": 46.5377855887522,
+      "Pgp_Broccatelli_drugbank_approved_percentile": 53.18101933216169,
+      "QED_drugbank_approved_percentile": 43.16344463971881,
+      "SR-ARE_drugbank_approved_percentile": 61.15992970123023,
+      "SR-ATAD5_drugbank_approved_percentile": 88.2249560632689,
+      "SR-HSE_drugbank_approved_percentile": 74.2706502636204,
+      "SR-MMP_drugbank_approved_percentile": 54.30579964850616,
+      "SR-p53_drugbank_approved_percentile": 86.57293497363797,
+      "Skin_Reaction_drugbank_approved_percentile": 44.67486818980668,
+      "Solubility_AqSolDB_drugbank_approved_percentile": 55.289982425307564,
+      "VDss_Lombardo_drugbank_approved_percentile": 32.196836555360285,
+      "hERG_drugbank_approved_percentile": 56.8365553602812,
+      "hydrogen_bond_acceptors_drugbank_approved_percentile": 48.55887521968366,
+      "hydrogen_bond_donors_drugbank_approved_percentile": 91.493848857645,
+      "logP_drugbank_approved_percentile": 19.507908611599298,
+      "molecular_weight_drugbank_approved_percentile": 65.37785588752197,
+      "stereo_centers_drugbank_approved_percentile": 81.28295254833041,
+      "tpsa_drugbank_approved_percentile": 81.8980667838313
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "physchem": {
+      "BRENK_alert": 0.0,
+      "Lipinski": 4.0,
+      "NIH_alert": 0.0,
+      "PAINS_alert": 0.0,
+      "QED": 0.4752048747836254,
+      "hydrogen_bond_acceptors": 4.0,
+      "hydrogen_bond_donors": 5.0,
+      "logP": -0.27709999999999924,
+      "molecular_weight": 399.45100000000014,
+      "stereo_centers": 4.0,
+      "tpsa": 132.19
+     }
+    },
+    "chemoinformatics_engine": "pikachu-chem@1.1.6",
+    "consensus_class": "NRPS",
+    "deeppk_requested": false,
+    "monomer_count": 4,
+    "provenance": {
+     "bioactivity_scores": "not_computed",
+     "deeppk": "not_computed",
+     "hba": "upstream:admet-ai@2.0.1",
+     "hbd": "upstream:admet-ai@2.0.1",
+     "lipinski_violations": "upstream:admet-ai@2.0.1",
+     "logp": "upstream:admet-ai@2.0.1",
+     "molecular_weight": "upstream:pikachu-chem@1.1.6",
+     "predicted_targets": "not_computed",
+     "qed": "upstream:admet-ai@2.0.1",
+     "rotatable_bonds": "not_computed",
+     "tpsa": "upstream:admet-ai@2.0.1"
+    },
+    "source": "BioactivityPropertiesPredictor"
+   },
+   "method": "upstream:admet-ai@2.0.1",
+   "molecular_weight": 399.45,
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "predicted_targets": [],
+   "qed": 0.4752048747836254,
+   "rotatable_bonds": null,
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+    "status": "partial",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 1,
+    "wildcard_status": "has_wildcards"
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_route_reason": {
+    "code": "class_route",
+    "core": "AFUA_6G12050",
+    "gate": null,
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   "structure_scope": "core_scaffold",
+   "structure_source": "assembled",
+   "tpsa": 132.19
+  },
+  "chemical_classification": {
+   "bgc_id": "BGC_008_NC_007199.1",
+   "bgc_mac_prediction": "NRP",
+   "bgc_mac_probabilities": {
+    "NRP": 0.9221,
+    "Other": 0.5258,
+    "Polyketide": 0.0047,
+    "RiPP": 0.0001,
+    "Saccharide": 0.0019,
+    "Terpene": 0.023
+   },
+   "chamois": null,
+   "classyfire_class": null,
+   "classyfire_kingdom": null,
+   "classyfire_subclass": null,
+   "classyfire_superclass": null,
+   "confidence": null,
+   "funsuite_rule_based_class": "NRP",
+   "metadata": {
+    "bgc_mac_esm_batching": "length-sorted",
+    "chamois_requested": false,
+    "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+    "consensus_class": "NRPS",
+    "cyclic_smiles_count": 1,
+    "is_cyclic": true,
+    "monomer_count": 4,
+    "monomers": [
+     "Ala",
+     "Ala",
+     "Trp",
+     "Ala"
+    ],
+    "npclassifier": {
+     "class_results": [
+      "Cyclic peptides"
+     ],
+     "isglycoside": false,
+     "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+     "model_record": "zenodo-5068687",
+     "models": [
+      "NP_classifier_class_V1.hdf5",
+      "NP_classifier_pathway_V1.hdf5",
+      "NP_classifier_superclass_V1.hdf5"
+     ],
+     "pathway_results": [
+      "Amino acids and Peptides"
+     ],
+     "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "superclass_results": [
+      "Oligopeptides"
+     ],
+     "tensorflow": "2.10.0",
+     "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6"
+    },
+    "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "provenance": {
+     "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+     "chamois": "not_computed",
+     "classyfire": "not_computed",
+     "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+     "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+     "scaffold_family": "not_computed"
+    },
+    "raichu_details": {
+     "cyclic_products_count": 1,
+     "cyclisation_type": "condensative",
+     "macrocyclisations_declared": 0,
+     "modules": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+       "gene": "AFUA_6G12050",
+       "module_index": 0,
+       "module_type": "NRPS",
+       "predicted_substrate": "alanine",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "gene": "AFUA_6G12080",
+       "module_index": 1,
+       "module_type": "NRPS",
+       "predicted_substrate": "Ala",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "selection_method": "funsuite-heuristic:first-drawable-call",
+       "selection_rank": 2,
+       "selection_reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+       "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+       "substrate_source": "chemical-structure-first-drawable-call",
+       "substrate_tool": "Stachelhaus-NN",
+       "termination_domains": null,
+       "top_call": {
+        "confidence": 1.0,
+        "method": null,
+        "substrate": "4clBza",
+        "tool": "antiSMASH_NRPSPredictor"
+       }
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+       "gene": "AFUA_6G12080",
+       "module_index": 2,
+       "module_type": "NRPS",
+       "predicted_substrate": "tryptophan",
+       "raichu_substrate": "tryptophan",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+       "gene": "AFUA_6G12080",
+       "module_index": 3,
+       "module_type": "NRPS",
+       "predicted_substrate": "alanine",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": null,
+       "gene": null,
+       "module_index": 4,
+       "module_type": "NRPS",
+       "predicted_substrate": null,
+       "raichu_substrate": "**Unknown**",
+       "reduction_domains": null,
+       "substrate_method": "not_computed",
+       "substrate_source": "not_computed",
+       "substrate_tool": null,
+       "termination_domains": null
+      }
+     ],
+     "modules_count": 5,
+     "raichu_version": "1.0.2",
+     "region_file": "NC_007199.1.region005.gbk",
+     "region_parse_error": null,
+     "source_mode": "antismash_region",
+     "substrates_called": 4,
+     "tailoring_reactions_declared": 0,
+     "termination_domain_present": false
+    },
+    "region_genbank_file": "antismash/NC_007199.1.region005.gbk",
+    "source": "ChemicalClassifier"
+   },
+   "method": "funsuite-heuristic:class-rule",
+   "mibig_chemical_class": "NRPS:Type I",
+   "npclassifier_class": "Cyclic peptides",
+   "npclassifier_pathway": "Amino acids and Peptides",
+   "npclassifier_superclass": "Oligopeptides",
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "scaffold_family": null,
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+    "status": "partial",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 1,
+    "wildcard_status": "has_wildcards"
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_route_reason": {
+    "code": "class_route",
+    "core": "AFUA_6G12050",
+    "gate": null,
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   "structure_scope": "core_scaffold",
+   "structure_source": "assembled"
+  },
+  "consensus_class": "NRPS",
+  "consolidated_id": "BGC_008_NC_007199.1",
+  "scaffold": "NC_007199.1",
+  "structure_prediction": {
+   "a_domains": [
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Ala"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+     "domain_type": "A",
+     "end": 3015539,
+     "gene_name": "nrps11",
+     "locus_tag": "AFUA_6G12050",
+     "metadata": {
+      "consensus": "Ala",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DLFVLAGCIK"
+     },
+     "method": null,
+     "predicted_substrate": "Ala",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Ala",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "FEARFRERPDAPAVCAWDGSYTYRELNDRSSALAHKLRRRGVQAEVLVALLFEKSKFSVVAMHAVIKAGGAFQLWDPSLPVARLGGMFAESKAHLVLASAANARLAAEISENVMVVDESLVPPWESAPLNPGTQPENALYCVFTSGSTGKPKGFLMDHRAFCTCALGVGELLGLNGASRLIQFSANSFDLATFDHILPFLCGACLCIPSEEERKGDLTRAFNRYRATHAVLTPTVSRLLEPEKLTTLQVLLLAGEAPSREDIRRWASTVGLLNGYSPAEAGCITIVNPSLQESHPSKIGFPVSVVPWVVDPDDCNRLVPAGEVGELVLQGHTLARGYFGRPDQSKAAFIPTPAWVRQFGYETYGRLYRTGDLVRFDAEDESLVYIGRKDSQVKIR",
+     "signature_code": "DLFVLAGCIK",
+     "start": 3014355,
+     "strand": 1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "4clBza"
+      },
+      {
+       "confidence": 1.0,
+       "substrate": "2clBza"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+     "domain_type": "A",
+     "end": 3034416,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "X",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "GVIILAAGIK"
+     },
+     "method": null,
+     "predicted_substrate": "4clBza",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 0.6,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "RATDRRHHPAVIAADRALSYSELETLSLKVAYRLRGSGVQPGDLIPVCFCKSSWAIVAMLAINKLGAAFVPLDPSQPVNRLKSITRQLDATLAVTSPENQSLVEDLVTTTVVVSETTVSELVDVHNEIVLPACDPGAPAYCLFTSGSTGKPKGCVVDHAALASVATHSHALHLGPTSRVLQFASFTFGVSLIEVWCTLAAGGTVCLPSDSDRVSRLADAIRSMGVDWCILTPTVLATLEPEAVPNLRTILVAGEPLKKAQFSLWAERARLFQAYGFTEWAGICCVSPQIRSIGDVGIIGTPANARCWLVEPGNPNQLAPIGAVAELAVEGPSLAQGYLHDPEKTAATLIPPPRWRAQYGHADGKRIYTTGDLVYYDSNGMLRYVSRKDRQVKIR",
+     "signature_code": "GVIILAAGIK",
+     "start": 3033235,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Trp"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+     "domain_type": "A",
+     "end": 3031173,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "Trp",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DGMHVVGVSK"
+     },
+     "method": null,
+     "predicted_substrate": "Trp",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Trp",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Trp",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "ERPTSTAVWAWDGQLTYAELGELSDRLAEYLATKGVQPEVIVPVCLEKSYWTTVAMLGISKAGGAFALLDPSQPEQRLQSICHQLNSAVILTSEKNRDLAGKLASHPIVLSLQSSRRWGHGPAKQAPATARPDHTLYVAFTSGSTGTPKGVVIEHRSFCTSALALNRITGVNSESRMLQFAGYSFDGSIMEMLSALMAGACVCVPSEFQRRNELVAAAAKFELTHAHLTPSVARHLLRGNPEFTKTLVSVGEPMTASDVADWASNGQCKVMNGYGPAECAVSTTIQAAVTSASDPKNIGFPVAGVCWVVHPENHDILLPPGAVGELLIEGPTLARGYLNEPDKTAAAFIPLPAWIKDIRPEQPHGRLYKSGDLVRYNADGSFQYIGRRDSQIKLR",
+     "signature_code": "DGMHVVGVSK",
+     "start": 3029989,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Ala"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+     "domain_type": "A",
+     "end": 3026525,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "Ala",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DIVMSAGALK"
+     },
+     "method": null,
+     "predicted_substrate": "Ala",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Ala",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "KHCVERPHSPAVNAWDGAFTYGQLDELSSRLAVYLAAQGVGPNVVVPLCFEKTRWTPIAMMGVMKAGGAFLLLDPSYPLQRLKDICADIDCRLVVSSTTHEAMSRELASTVVVVGEDRHHWQLENTSHTITMPKVRPADALYVVFTSGSTGKPKGVVIEHRSYCSGALDHIRSYNLTPQSRVLQFSSYAFDISIVEQLSVLIAGGCICVISESQRKNSLGEAATALQANHAMLIPSVARLVRHEDLSTITSLSLAGECMQETDVSYWAQHVRLMNGYGPAECSALSLVQPCVLPHSDPHDIGYPVGSVAWVVDPHDHHKLVPNGAVGELLIEGPIVGRGYINNAEKTAEVFIEPPTWLRTLRGHCTSRLYKTGDLVRANPSGSLSILGRKDRQVKLR",
+     "signature_code": "DIVMSAGALK",
+     "start": 3025335,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    }
+   ],
+   "alternatives_search": {
+    "attempted": 1,
+    "cap": 8,
+    "combinations": 2,
+    "combinatorial_cap_exceeded": false,
+    "domains": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "locus_tag": "AFUA_6G12080",
+      "options": [
+       {
+        "also_spelled": [],
+        "predictors": [
+         {
+          "confidence": 0.6,
+          "method": "funsuite-heuristic:stachelhaus-nn",
+          "rank": 2,
+          "substrate": "Ala",
+          "tool": "Stachelhaus-NN"
+         }
+        ],
+        "raichu_substrate": "alanine",
+        "substrate": "Ala"
+       },
+       {
+        "also_spelled": [
+         "2clBza"
+        ],
+        "predictors": [
+         {
+          "confidence": 1.0,
+          "method": null,
+          "rank": 1,
+          "substrate": "4clBza",
+          "tool": "antiSMASH_NRPSPredictor"
+         }
+        ],
+        "raichu_substrate": "**Unknown**",
+        "substrate": "4clBza"
+       }
+      ],
+      "top_k_skipped": []
+     }
+    ],
+    "duplicates_dropped": 0,
+    "method": "funsuite-heuristic:assembly-alternatives",
+    "not_tried": 0
+   },
+   "analog_hit": [
+    {
+     "accession": "BGC0000355.5",
+     "cluster_type": "NRPS:Type I",
+     "method": "upstream:antiSMASH@8.0.4",
+     "name": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+     "scope": "cluster",
+     "similarity": 100,
+     "similarity_basis": "knownclusterblast_cluster_similarity",
+     "source": "mibig_knownclusterblast",
+     "structure": null
+    },
+    {
+     "accession": "FBGC00343",
+     "cluster_type": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "name": "fumiquinazoline C",
+     "scope": "cluster",
+     "similarity": 99.3,
+     "similarity_basis": "funbgcex_similarity_score",
+     "source": "funbgcex_similar_bgc",
+     "structure": null
+    }
+   ],
+   "bgc_id": "BGC_008_NC_007199.1",
+   "bgc_map_match_score": 0.3018,
+   "consensus_class": "NRPS",
+   "cores": [
+    {
+     "canonical_class": "NRPS_MODULAR",
+     "contig_edge": false,
+     "contributions": [
+      {
+       "canonical_class": "NRPS_MODULAR",
+       "part": "protein",
+       "scaffold_forming": true,
+       "structure_route": "A_ASSEMBLE"
+      }
+     ],
+     "domain_architecture": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+       "end": 3015539,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3014355,
+       "strand": 1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_PCP.1",
+       "end": 3016172,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3015966,
+       "strand": 1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_Condensation_DCL.1",
+       "end": 3017099,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3016275,
+       "strand": 1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "CT",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      }
+     ],
+     "end": 3017507,
+     "has_pt": false,
+     "has_sat": false,
+     "integrity": {
+      "checks": [],
+      "flag": "not_assessed"
+     },
+     "iterative_risk": "unknown",
+     "ks_subtype": null,
+     "locus_tag": "AFUA_6G12050",
+     "method": "funsuite-heuristic:core-evidence",
+     "module_counts": {
+      "agree": true,
+      "antismash": 1,
+      "funbgcex": 1
+     },
+     "modules": [
+      {
+       "complete": true,
+       "domains": [
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3016172,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12050"
+       ],
+       "start": 3014355,
+       "starter": true,
+       "strand": 1,
+       "type": "nrps"
+      }
+     ],
+     "region_file": "NC_007199.1.region005.gbk",
+     "release_domain": "CT",
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "core": null,
+       "gate": "G2",
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "core": null,
+       "gate": "G3",
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "core": null,
+       "gate": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "core": "AFUA_6G12050",
+       "gate": null,
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ],
+     "source_labels": [
+      {
+       "label": "NRPS",
+       "original_id": "region005",
+       "tool": "antiSMASH"
+      },
+      {
+       "label": "NRPS",
+       "original_id": "BGC9",
+       "tool": "FunBGCeX"
+      }
+     ],
+     "start": 3013593,
+     "strand": 1,
+     "structure_route": "A_ASSEMBLE",
+     "tailoring_modelled": false
+    },
+    {
+     "canonical_class": "NRPS_MODULAR",
+     "contig_edge": false,
+     "contributions": [
+      {
+       "canonical_class": "NRPS_MODULAR",
+       "part": "protein",
+       "scaffold_forming": true,
+       "structure_route": "A_ASSEMBLE"
+      }
+     ],
+     "domain_architecture": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "end": 3034416,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3033235,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.1",
+       "end": 3032814,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3032617,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.1",
+       "end": 3032493,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3031678,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+       "end": 3031173,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3029989,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.2",
+       "end": 3029583,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3029401,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Epimerization.1",
+       "end": 3029328,
+       "name": "Epimerization",
+       "source": "antiSMASH",
+       "start": 3028462,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.2",
+       "end": 3027927,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3027067,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+       "end": 3026525,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3025335,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.3",
+       "end": 3024902,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3024705,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.3",
+       "end": 3024512,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3023766,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "C",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "E",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "C",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "CT",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      }
+     ],
+     "end": 3035305,
+     "has_pt": false,
+     "has_sat": false,
+     "integrity": {
+      "checks": [],
+      "flag": "not_assessed"
+     },
+     "iterative_risk": "unknown",
+     "ks_subtype": null,
+     "locus_tag": "AFUA_6G12080",
+     "method": "funsuite-heuristic:core-evidence",
+     "module_counts": {
+      "agree": true,
+      "antismash": 3,
+      "funbgcex": 3
+     },
+     "modules": [
+      {
+       "complete": true,
+       "domains": [
+        "Condensation",
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3027927,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3024705,
+       "starter": false,
+       "strand": -1,
+       "type": "nrps"
+      },
+      {
+       "complete": true,
+       "domains": [
+        "Condensation",
+        "AMP-binding",
+        "PCP",
+        "Epimerization"
+       ],
+       "end": 3032493,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3028462,
+       "starter": false,
+       "strand": -1,
+       "type": "nrps"
+      },
+      {
+       "complete": true,
+       "domains": [
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3034416,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3032617,
+       "starter": true,
+       "strand": -1,
+       "type": "nrps"
+      }
+     ],
+     "region_file": "NC_007199.1.region005.gbk",
+     "release_domain": "CT",
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "core": null,
+       "gate": "G2",
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "core": null,
+       "gate": "G3",
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "core": null,
+       "gate": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "core": "AFUA_6G12080",
+       "gate": null,
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ],
+     "source_labels": [
+      {
+       "label": "NRPS",
+       "original_id": "region005",
+       "tool": "antiSMASH"
+      },
+      {
+       "label": "NRPS",
+       "original_id": "BGC9",
+       "tool": "FunBGCeX"
+      }
+     ],
+     "start": 3023316,
+     "strand": -1,
+     "structure_route": "A_ASSEMBLE",
+     "tailoring_modelled": false
+    }
+   ],
+   "hint_smiles": [
+    {
+     "candidate_cluster": 7,
+     "collinearity_assumed": true,
+     "docking_used": false,
+     "method": "upstream:antiSMASH@8.0.4",
+     "ordering": [
+      "AFUA_6G12050",
+      "AFUA_6G12080"
+     ],
+     "polymer": "(Ala) + (X - D-Trp - Ala)",
+     "region": "region005",
+     "smiles": "NC(C)C(=O)NC([*])C(=O)NC(CC1=CNc2c1cccc2)C(=O)NC(C)C(=O)O",
+     "source": "antismash.modules.nrps_pks.region_predictions",
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+      "status": "partial",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 1
+     },
+     "svg": "chemical_structure/hints/BGC_008_NC_007199.1_hint_1.svg",
+     "svg_content": "@file:svg-3",
+     "svg_method": "upstream:pikachu-chem@1.1.6",
+     "withheld": {
+      "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+     }
+    }
+   ],
+   "metadata": {
+    "bgc_map_esm_batching": "length-sorted",
+    "bgc_map_match_score": 0.3018,
+    "bgc_map_method": "upstream:bgc-map@zenodo-20688675",
+    "engine": "ensemble",
+    "first_drawable_calls": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "locus_tag": "AFUA_6G12080",
+      "method": "funsuite-heuristic:first-drawable-call",
+      "reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+      "top_call": {
+       "confidence": 1.0,
+       "method": null,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      "used_call": {
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     }
+    ],
+    "raichu_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "tools_executed": [
+     "Stachelhaus-NN",
+     "RAIChU"
+    ],
+    "total_domains_detected": 4,
+    "total_monomers_predicted": 4
+   },
+   "method": "upstream:raichu@1.0.2",
+   "mixed_locus": false,
+   "predicted_monomer_sequence": [
+    "Ala",
+    "Ala",
+    "Trp",
+    "Ala"
+   ],
+   "predicted_structure_cyclic_smiles": [
+    "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O"
+   ],
+   "predicted_structure_smiles": "OC(=O)C[*]",
+   "raichu_details": {
+    "cyclic_products_count": 1,
+    "cyclisation_type": "condensative",
+    "macrocyclisations_declared": 0,
+    "modules": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+      "gene": "AFUA_6G12050",
+      "module_index": 0,
+      "module_type": "NRPS",
+      "predicted_substrate": "alanine",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "gene": "AFUA_6G12080",
+      "module_index": 1,
+      "module_type": "NRPS",
+      "predicted_substrate": "Ala",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "selection_method": "funsuite-heuristic:first-drawable-call",
+      "selection_rank": 2,
+      "selection_reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+      "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate_source": "chemical-structure-first-drawable-call",
+      "substrate_tool": "Stachelhaus-NN",
+      "termination_domains": null,
+      "top_call": {
+       "confidence": 1.0,
+       "method": null,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      }
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+      "gene": "AFUA_6G12080",
+      "module_index": 2,
+      "module_type": "NRPS",
+      "predicted_substrate": "tryptophan",
+      "raichu_substrate": "tryptophan",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+      "gene": "AFUA_6G12080",
+      "module_index": 3,
+      "module_type": "NRPS",
+      "predicted_substrate": "alanine",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": null,
+      "gene": null,
+      "module_index": 4,
+      "module_type": "NRPS",
+      "predicted_substrate": null,
+      "raichu_substrate": "**Unknown**",
+      "reduction_domains": null,
+      "substrate_method": "not_computed",
+      "substrate_source": "not_computed",
+      "substrate_tool": null,
+      "termination_domains": null
+     }
+    ],
+    "modules_count": 5,
+    "raichu_version": "1.0.2",
+    "region_file": "NC_007199.1.region005.gbk",
+    "region_parse_error": null,
+    "source_mode": "antismash_region",
+    "substrates_called": 4,
+    "tailoring_reactions_declared": 0,
+    "termination_domain_present": false
+   },
+   "raichu_pathway_svg": "<scratch>/T258/regress/branch/results/NC_007199.1/chemical_structure/raichu/BGC_008_NC_007199.1_raichu_pathway.svg",
+   "raichu_product_svg": "<scratch>/T258/regress/branch/results/NC_007199.1/chemical_structure/raichu/BGC_008_NC_007199.1_raichu_product.svg",
+   "raichu_product_svg_content": "@file:svg-6",
+   "raichu_svg": "@file:svg-6",
+   "route_method": "funsuite-heuristic:structure-routing",
+   "route_reasons": [
+    {
+     "code": "integrity_not_assessed",
+     "core": null,
+     "gate": "G2",
+     "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+    },
+    {
+     "code": "iterative_risk_unknown",
+     "core": null,
+     "gate": "G3",
+     "message": "no curated iterative NRPS matches this assembly line"
+    },
+    {
+     "code": "tailoring_not_modelled",
+     "core": null,
+     "gate": null,
+     "message": "no tailoring reaction is declared: the backbone only"
+    },
+    {
+     "code": "class_route",
+     "core": "AFUA_6G12050",
+     "gate": null,
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    {
+     "code": "class_route",
+     "core": "AFUA_6G12080",
+     "gate": null,
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    }
+   ],
+   "status": "Eligible - Processed",
+   "structure_alternatives": [
+    {
+     "choices": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "locus_tag": "AFUA_6G12080",
+       "option": 1,
+       "predictors": [
+        {
+         "confidence": 1.0,
+         "method": null,
+         "rank": 1,
+         "substrate": "4clBza",
+         "tool": "antiSMASH_NRPSPredictor"
+        }
+       ],
+       "raichu_substrate": "**Unknown**",
+       "substrate": "4clBza"
+      }
+     ],
+     "cyclic_smiles": [
+      "C[C@H](NC(=O)[C@H](NC2=O)Cc(c[nH]3)c1c3cccc1)C(N[C@H](C(NC2[*])=O)C)=O"
+     ],
+     "error": null,
+     "method": "upstream:raichu@1.0.2",
+     "rank": 2,
+     "smiles": "C[C@H](NC(=O)[C@H](NC2=O)Cc(c[nH]3)c1c3cccc1)C(N[C@H](C(NC2[*])=O)C)=O",
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound; the assembly line has unassigned module(s) (module_index 1, 4): no predictor called their substrate, and RAIChU draws an unassigned module as a wildcard atom",
+      "status": "partial",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [
+       1,
+       4
+      ],
+      "wildcard_atoms": 1
+     },
+     "withheld": {
+      "admet_ai": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "bgc_map": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "classyfire": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "deeppk": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "molecular_weight": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "npclassifier": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it"
+     }
+    }
+   ],
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+    "status": "partial",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 1,
+    "wildcard_status": "has_wildcards"
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_scope": "core_scaffold",
+   "structure_scope_method": "funsuite-heuristic:structure-scope",
+   "structure_source": "assembled",
+   "tailoring_modelled": false,
+   "tractability_tier": "Tier A"
+  }
+ },
+ "older": {
+  "bioactivity_properties": {
+   "antibacterial_score": null,
+   "antifungal_score": null,
+   "antiviral_score": null,
+   "bgc_id": "BGC_008_NC_007199.1",
+   "cytotoxic_anticancer_score": null,
+   "deeppk": null,
+   "hba": 4,
+   "hbd": 5,
+   "immunosuppressive_score": null,
+   "lipinski_violations": 0,
+   "logp": -0.27709999999999924,
+   "metadata": {
+    "admet_ai": {
+     "admet": {
+      "AMES": 0.7965396,
+      "BBB_Martins": 0.3925696,
+      "Bioavailability_Ma": 0.65694714,
+      "CYP1A2_Veith": 0.014255801,
+      "CYP2C19_Veith": 0.059303712,
+      "CYP2C9_Substrate_CarbonMangels": 0.0956225,
+      "CYP2C9_Veith": 0.03682875,
+      "CYP2D6_Substrate_CarbonMangels": 0.08826365,
+      "CYP2D6_Veith": 0.056018192,
+      "CYP3A4_Substrate_CarbonMangels": 0.44003358,
+      "CYP3A4_Veith": 0.13838199,
+      "Caco2_Wang": -5.6443834,
+      "Carcinogens_Lagunin": 0.15079157,
+      "Clearance_Hepatocyte_AZ": -9.377365,
+      "Clearance_Microsome_AZ": 31.219517,
+      "ClinTox": 0.4284126,
+      "DILI": 0.5122682,
+      "HIA_Hou": 0.75379306,
+      "Half_Life_Obach": 10.039041,
+      "HydrationFreeEnergy_FreeSolv": -19.251827,
+      "LD50_Zhu": 3.8502133,
+      "Lipophilicity_AstraZeneca": 1.794871,
+      "NR-AR": 0.080784775,
+      "NR-AR-LBD": 0.08582113,
+      "NR-AhR": 0.08826922,
+      "NR-Aromatase": 0.06256343,
+      "NR-ER": 0.1737456,
+      "NR-ER-LBD": 0.06799401,
+      "NR-PPAR-gamma": 0.039850287,
+      "PAMPA_NCATS": 0.15025261,
+      "PPBR_AZ": 70.59789,
+      "Pgp_Broccatelli": 0.10303049,
+      "SR-ARE": 0.19769274,
+      "SR-ATAD5": 0.11754508,
+      "SR-HSE": 0.05515957,
+      "SR-MMP": 0.047970954,
+      "SR-p53": 0.22987871,
+      "Skin_Reaction": 0.48412094,
+      "Solubility_AqSolDB": -2.8619657,
+      "VDss_Lombardo": -0.37065744,
+      "hERG": 0.38308817
+     },
+     "drugbank_percentiles": {
+      "AMES_drugbank_approved_percentile": 94.90333919156416,
+      "BBB_Martins_drugbank_approved_percentile": 25.06151142355009,
+      "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+      "Bioavailability_Ma_drugbank_approved_percentile": 27.803163444639722,
+      "CYP1A2_Veith_drugbank_approved_percentile": 33.84885764499121,
+      "CYP2C19_Veith_drugbank_approved_percentile": 42.81195079086116,
+      "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 35.85237258347979,
+      "CYP2C9_Veith_drugbank_approved_percentile": 50.72056239015818,
+      "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 44.07732864674868,
+      "CYP2D6_Veith_drugbank_approved_percentile": 50.82601054481547,
+      "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 49.45518453427066,
+      "CYP3A4_Veith_drugbank_approved_percentile": 62.70650263620387,
+      "Caco2_Wang_drugbank_approved_percentile": 20.597539543057998,
+      "Carcinogens_Lagunin_drugbank_approved_percentile": 45.9402460456942,
+      "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 9.314586994727593,
+      "Clearance_Microsome_AZ_drugbank_approved_percentile": 55.149384885764505,
+      "ClinTox_drugbank_approved_percentile": 88.01405975395431,
+      "DILI_drugbank_approved_percentile": 56.16871704745167,
+      "HIA_Hou_drugbank_approved_percentile": 21.15992970123023,
+      "Half_Life_Obach_drugbank_approved_percentile": 40.03514938488577,
+      "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 18.242530755711776,
+      "LD50_Zhu_drugbank_approved_percentile": 97.68014059753955,
+      "Lipinski_drugbank_approved_percentile": 63.44463971880493,
+      "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 58.383128295254835,
+      "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+      "NR-AR-LBD_drugbank_approved_percentile": 89.38488576449913,
+      "NR-AR_drugbank_approved_percentile": 88.04920913884008,
+      "NR-AhR_drugbank_approved_percentile": 69.77152899824253,
+      "NR-Aromatase_drugbank_approved_percentile": 68.08435852372584,
+      "NR-ER-LBD_drugbank_approved_percentile": 81.12478031634447,
+      "NR-ER_drugbank_approved_percentile": 79.75395430579965,
+      "NR-PPAR-gamma_drugbank_approved_percentile": 77.11775043936731,
+      "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+      "PAMPA_NCATS_drugbank_approved_percentile": 19.68365553602812,
+      "PPBR_AZ_drugbank_approved_percentile": 46.5377855887522,
+      "Pgp_Broccatelli_drugbank_approved_percentile": 53.18101933216169,
+      "QED_drugbank_approved_percentile": 43.16344463971881,
+      "SR-ARE_drugbank_approved_percentile": 61.15992970123023,
+      "SR-ATAD5_drugbank_approved_percentile": 88.2249560632689,
+      "SR-HSE_drugbank_approved_percentile": 74.2706502636204,
+      "SR-MMP_drugbank_approved_percentile": 54.30579964850616,
+      "SR-p53_drugbank_approved_percentile": 86.57293497363797,
+      "Skin_Reaction_drugbank_approved_percentile": 44.67486818980668,
+      "Solubility_AqSolDB_drugbank_approved_percentile": 55.289982425307564,
+      "VDss_Lombardo_drugbank_approved_percentile": 32.196836555360285,
+      "hERG_drugbank_approved_percentile": 56.8365553602812,
+      "hydrogen_bond_acceptors_drugbank_approved_percentile": 48.55887521968366,
+      "hydrogen_bond_donors_drugbank_approved_percentile": 91.493848857645,
+      "logP_drugbank_approved_percentile": 19.507908611599298,
+      "molecular_weight_drugbank_approved_percentile": 65.37785588752197,
+      "stereo_centers_drugbank_approved_percentile": 81.28295254833041,
+      "tpsa_drugbank_approved_percentile": 81.8980667838313
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "physchem": {
+      "BRENK_alert": 0.0,
+      "Lipinski": 4.0,
+      "NIH_alert": 0.0,
+      "PAINS_alert": 0.0,
+      "QED": 0.4752048747836254,
+      "hydrogen_bond_acceptors": 4.0,
+      "hydrogen_bond_donors": 5.0,
+      "logP": -0.27709999999999924,
+      "molecular_weight": 399.45100000000014,
+      "stereo_centers": 4.0,
+      "tpsa": 132.19
+     }
+    },
+    "chemoinformatics_engine": "pikachu-chem@1.1.6",
+    "consensus_class": "NRPS",
+    "deeppk_requested": false,
+    "monomer_count": 4,
+    "provenance": {
+     "bioactivity_scores": "not_computed",
+     "deeppk": "not_computed",
+     "hba": "upstream:admet-ai@2.0.1",
+     "hbd": "upstream:admet-ai@2.0.1",
+     "lipinski_violations": "upstream:admet-ai@2.0.1",
+     "logp": "upstream:admet-ai@2.0.1",
+     "molecular_weight": "upstream:pikachu-chem@1.1.6",
+     "predicted_targets": "not_computed",
+     "qed": "upstream:admet-ai@2.0.1",
+     "rotatable_bonds": "not_computed",
+     "tpsa": "upstream:admet-ai@2.0.1"
+    },
+    "source": "BioactivityPropertiesPredictor"
+   },
+   "method": "upstream:admet-ai@2.0.1",
+   "molecular_weight": 399.45,
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "predicted_targets": [],
+   "qed": 0.4752048747836254,
+   "rotatable_bonds": null,
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": null,
+    "status": "complete",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 0
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_route_reason": {
+    "code": "class_route",
+    "core": "AFUA_6G12050",
+    "gate": null,
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   "structure_source": "assembled",
+   "tpsa": 132.19
+  },
+  "chemical_classification": {
+   "bgc_id": "BGC_008_NC_007199.1",
+   "bgc_mac_prediction": "NRP",
+   "bgc_mac_probabilities": {
+    "NRP": 0.9221,
+    "Other": 0.5258,
+    "Polyketide": 0.0047,
+    "RiPP": 0.0001,
+    "Saccharide": 0.0019,
+    "Terpene": 0.023
+   },
+   "chamois": null,
+   "classyfire_class": null,
+   "classyfire_kingdom": null,
+   "classyfire_subclass": null,
+   "classyfire_superclass": null,
+   "confidence": null,
+   "funsuite_rule_based_class": "NRP",
+   "metadata": {
+    "bgc_mac_esm_batching": "length-sorted",
+    "chamois_requested": false,
+    "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+    "consensus_class": "NRPS",
+    "cyclic_smiles_count": 1,
+    "is_cyclic": true,
+    "monomer_count": 4,
+    "monomers": [
+     "Ala",
+     "Ala",
+     "Trp",
+     "Ala"
+    ],
+    "npclassifier": {
+     "class_results": [
+      "Cyclic peptides"
+     ],
+     "isglycoside": false,
+     "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+     "model_record": "zenodo-5068687",
+     "models": [
+      "NP_classifier_class_V1.hdf5",
+      "NP_classifier_pathway_V1.hdf5",
+      "NP_classifier_superclass_V1.hdf5"
+     ],
+     "pathway_results": [
+      "Amino acids and Peptides"
+     ],
+     "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "superclass_results": [
+      "Oligopeptides"
+     ],
+     "tensorflow": "2.10.0",
+     "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6"
+    },
+    "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "provenance": {
+     "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+     "chamois": "not_computed",
+     "classyfire": "not_computed",
+     "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+     "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+     "scaffold_family": "not_computed"
+    },
+    "raichu_details": {
+     "cyclic_products_count": 1,
+     "cyclisation_type": "condensative",
+     "macrocyclisations_declared": 0,
+     "modules": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+       "gene": "AFUA_6G12050",
+       "module_index": 0,
+       "module_type": "NRPS",
+       "predicted_substrate": "alanine",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "gene": "AFUA_6G12080",
+       "module_index": 1,
+       "module_type": "NRPS",
+       "predicted_substrate": "Ala",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "selection_method": "funsuite-heuristic:first-drawable-call",
+       "selection_rank": 2,
+       "selection_reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+       "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+       "substrate_source": "chemical-structure-first-drawable-call",
+       "substrate_tool": "Stachelhaus-NN",
+       "termination_domains": null,
+       "top_call": {
+        "confidence": 1.0,
+        "method": null,
+        "substrate": "4clBza",
+        "tool": "antiSMASH_NRPSPredictor"
+       }
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+       "gene": "AFUA_6G12080",
+       "module_index": 2,
+       "module_type": "NRPS",
+       "predicted_substrate": "tryptophan",
+       "raichu_substrate": "tryptophan",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+       "gene": "AFUA_6G12080",
+       "module_index": 3,
+       "module_type": "NRPS",
+       "predicted_substrate": "alanine",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": null,
+       "gene": null,
+       "module_index": 4,
+       "module_type": "NRPS",
+       "predicted_substrate": null,
+       "raichu_substrate": "**Unknown**",
+       "reduction_domains": null,
+       "substrate_method": "not_computed",
+       "substrate_source": "not_computed",
+       "substrate_tool": null,
+       "termination_domains": null
+      }
+     ],
+     "modules_count": 5,
+     "raichu_version": "1.0.2",
+     "region_file": "NC_007199.1.region005.gbk",
+     "region_parse_error": null,
+     "source_mode": "antismash_region",
+     "substrates_called": 4,
+     "tailoring_reactions_declared": 0,
+     "termination_domain_present": false
+    },
+    "region_genbank_file": "antismash/NC_007199.1.region005.gbk",
+    "source": "ChemicalClassifier"
+   },
+   "method": "funsuite-heuristic:class-rule",
+   "mibig_chemical_class": "NRPS:Type I",
+   "npclassifier_class": "Cyclic peptides",
+   "npclassifier_pathway": "Amino acids and Peptides",
+   "npclassifier_superclass": "Oligopeptides",
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "scaffold_family": null,
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": null,
+    "status": "complete",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 0
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_route_reason": {
+    "code": "class_route",
+    "core": "AFUA_6G12050",
+    "gate": null,
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   "structure_source": "assembled"
+  },
+  "consensus_class": "NRPS",
+  "consolidated_id": "BGC_008_NC_007199.1",
+  "scaffold": "NC_007199.1",
+  "structure_prediction": {
+   "a_domains": [
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Ala"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+     "domain_type": "A",
+     "end": 3015539,
+     "gene_name": "nrps11",
+     "locus_tag": "AFUA_6G12050",
+     "metadata": {
+      "consensus": "Ala",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DLFVLAGCIK"
+     },
+     "method": null,
+     "predicted_substrate": "Ala",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Ala",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "FEARFRERPDAPAVCAWDGSYTYRELNDRSSALAHKLRRRGVQAEVLVALLFEKSKFSVVAMHAVIKAGGAFQLWDPSLPVARLGGMFAESKAHLVLASAANARLAAEISENVMVVDESLVPPWESAPLNPGTQPENALYCVFTSGSTGKPKGFLMDHRAFCTCALGVGELLGLNGASRLIQFSANSFDLATFDHILPFLCGACLCIPSEEERKGDLTRAFNRYRATHAVLTPTVSRLLEPEKLTTLQVLLLAGEAPSREDIRRWASTVGLLNGYSPAEAGCITIVNPSLQESHPSKIGFPVSVVPWVVDPDDCNRLVPAGEVGELVLQGHTLARGYFGRPDQSKAAFIPTPAWVRQFGYETYGRLYRTGDLVRFDAEDESLVYIGRKDSQVKIR",
+     "signature_code": "DLFVLAGCIK",
+     "start": 3014355,
+     "strand": 1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "4clBza"
+      },
+      {
+       "confidence": 1.0,
+       "substrate": "2clBza"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+     "domain_type": "A",
+     "end": 3034416,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "X",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "GVIILAAGIK"
+     },
+     "method": null,
+     "predicted_substrate": "4clBza",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 0.6,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "RATDRRHHPAVIAADRALSYSELETLSLKVAYRLRGSGVQPGDLIPVCFCKSSWAIVAMLAINKLGAAFVPLDPSQPVNRLKSITRQLDATLAVTSPENQSLVEDLVTTTVVVSETTVSELVDVHNEIVLPACDPGAPAYCLFTSGSTGKPKGCVVDHAALASVATHSHALHLGPTSRVLQFASFTFGVSLIEVWCTLAAGGTVCLPSDSDRVSRLADAIRSMGVDWCILTPTVLATLEPEAVPNLRTILVAGEPLKKAQFSLWAERARLFQAYGFTEWAGICCVSPQIRSIGDVGIIGTPANARCWLVEPGNPNQLAPIGAVAELAVEGPSLAQGYLHDPEKTAATLIPPPRWRAQYGHADGKRIYTTGDLVYYDSNGMLRYVSRKDRQVKIR",
+     "signature_code": "GVIILAAGIK",
+     "start": 3033235,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Trp"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+     "domain_type": "A",
+     "end": 3031173,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "Trp",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DGMHVVGVSK"
+     },
+     "method": null,
+     "predicted_substrate": "Trp",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Trp",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Trp",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "ERPTSTAVWAWDGQLTYAELGELSDRLAEYLATKGVQPEVIVPVCLEKSYWTTVAMLGISKAGGAFALLDPSQPEQRLQSICHQLNSAVILTSEKNRDLAGKLASHPIVLSLQSSRRWGHGPAKQAPATARPDHTLYVAFTSGSTGTPKGVVIEHRSFCTSALALNRITGVNSESRMLQFAGYSFDGSIMEMLSALMAGACVCVPSEFQRRNELVAAAAKFELTHAHLTPSVARHLLRGNPEFTKTLVSVGEPMTASDVADWASNGQCKVMNGYGPAECAVSTTIQAAVTSASDPKNIGFPVAGVCWVVHPENHDILLPPGAVGELLIEGPTLARGYLNEPDKTAAAFIPLPAWIKDIRPEQPHGRLYKSGDLVRYNADGSFQYIGRRDSQIKLR",
+     "signature_code": "DGMHVVGVSK",
+     "start": 3029989,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Ala"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+     "domain_type": "A",
+     "end": 3026525,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "Ala",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DIVMSAGALK"
+     },
+     "method": null,
+     "predicted_substrate": "Ala",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Ala",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "KHCVERPHSPAVNAWDGAFTYGQLDELSSRLAVYLAAQGVGPNVVVPLCFEKTRWTPIAMMGVMKAGGAFLLLDPSYPLQRLKDICADIDCRLVVSSTTHEAMSRELASTVVVVGEDRHHWQLENTSHTITMPKVRPADALYVVFTSGSTGKPKGVVIEHRSYCSGALDHIRSYNLTPQSRVLQFSSYAFDISIVEQLSVLIAGGCICVISESQRKNSLGEAATALQANHAMLIPSVARLVRHEDLSTITSLSLAGECMQETDVSYWAQHVRLMNGYGPAECSALSLVQPCVLPHSDPHDIGYPVGSVAWVVDPHDHHKLVPNGAVGELLIEGPIVGRGYINNAEKTAEVFIEPPTWLRTLRGHCTSRLYKTGDLVRANPSGSLSILGRKDRQVKLR",
+     "signature_code": "DIVMSAGALK",
+     "start": 3025335,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    }
+   ],
+   "alternatives_search": {
+    "attempted": 1,
+    "cap": 8,
+    "combinations": 2,
+    "combinatorial_cap_exceeded": false,
+    "domains": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "locus_tag": "AFUA_6G12080",
+      "options": [
+       {
+        "also_spelled": [],
+        "predictors": [
+         {
+          "confidence": 0.6,
+          "method": "funsuite-heuristic:stachelhaus-nn",
+          "rank": 2,
+          "substrate": "Ala",
+          "tool": "Stachelhaus-NN"
+         }
+        ],
+        "raichu_substrate": "alanine",
+        "substrate": "Ala"
+       },
+       {
+        "also_spelled": [
+         "2clBza"
+        ],
+        "predictors": [
+         {
+          "confidence": 1.0,
+          "method": null,
+          "rank": 1,
+          "substrate": "4clBza",
+          "tool": "antiSMASH_NRPSPredictor"
+         }
+        ],
+        "raichu_substrate": "**Unknown**",
+        "substrate": "4clBza"
+       }
+      ],
+      "top_k_skipped": []
+     }
+    ],
+    "duplicates_dropped": 0,
+    "method": "funsuite-heuristic:assembly-alternatives",
+    "not_tried": 0
+   },
+   "analog_hit": [
+    {
+     "accession": "BGC0000355.5",
+     "cluster_type": "NRPS:Type I",
+     "method": "upstream:antiSMASH@8.0.4",
+     "name": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+     "scope": "cluster",
+     "similarity": 100,
+     "similarity_basis": "knownclusterblast_cluster_similarity",
+     "source": "mibig_knownclusterblast",
+     "structure": null
+    },
+    {
+     "accession": "FBGC00343",
+     "cluster_type": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "name": "fumiquinazoline C",
+     "scope": "cluster",
+     "similarity": 99.3,
+     "similarity_basis": "funbgcex_similarity_score",
+     "source": "funbgcex_similar_bgc",
+     "structure": null
+    }
+   ],
+   "bgc_id": "BGC_008_NC_007199.1",
+   "bgc_map_match_score": 0.3018,
+   "consensus_class": "NRPS",
+   "cores": [
+    {
+     "canonical_class": "NRPS_MODULAR",
+     "contig_edge": false,
+     "contributions": [
+      {
+       "canonical_class": "NRPS_MODULAR",
+       "part": "protein",
+       "scaffold_forming": true,
+       "structure_route": "A_ASSEMBLE"
+      }
+     ],
+     "domain_architecture": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+       "end": 3015539,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3014355,
+       "strand": 1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_PCP.1",
+       "end": 3016172,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3015966,
+       "strand": 1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_Condensation_DCL.1",
+       "end": 3017099,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3016275,
+       "strand": 1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "CT",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      }
+     ],
+     "end": 3017507,
+     "has_pt": false,
+     "has_sat": false,
+     "integrity": {
+      "checks": [],
+      "flag": "not_assessed"
+     },
+     "iterative_risk": "unknown",
+     "ks_subtype": null,
+     "locus_tag": "AFUA_6G12050",
+     "method": "funsuite-heuristic:core-evidence",
+     "module_counts": {
+      "agree": true,
+      "antismash": 1,
+      "funbgcex": 1
+     },
+     "modules": [
+      {
+       "complete": true,
+       "domains": [
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3016172,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12050"
+       ],
+       "start": 3014355,
+       "starter": true,
+       "strand": 1,
+       "type": "nrps"
+      }
+     ],
+     "region_file": "NC_007199.1.region005.gbk",
+     "release_domain": "CT",
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "core": null,
+       "gate": "G2",
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "core": null,
+       "gate": "G3",
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "core": null,
+       "gate": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "core": "AFUA_6G12050",
+       "gate": null,
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ],
+     "source_labels": [
+      {
+       "label": "NRPS",
+       "original_id": "region005",
+       "tool": "antiSMASH"
+      },
+      {
+       "label": "NRPS",
+       "original_id": "BGC9",
+       "tool": "FunBGCeX"
+      }
+     ],
+     "start": 3013593,
+     "strand": 1,
+     "structure_route": "A_ASSEMBLE",
+     "tailoring_modelled": false
+    },
+    {
+     "canonical_class": "NRPS_MODULAR",
+     "contig_edge": false,
+     "contributions": [
+      {
+       "canonical_class": "NRPS_MODULAR",
+       "part": "protein",
+       "scaffold_forming": true,
+       "structure_route": "A_ASSEMBLE"
+      }
+     ],
+     "domain_architecture": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "end": 3034416,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3033235,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.1",
+       "end": 3032814,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3032617,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.1",
+       "end": 3032493,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3031678,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+       "end": 3031173,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3029989,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.2",
+       "end": 3029583,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3029401,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Epimerization.1",
+       "end": 3029328,
+       "name": "Epimerization",
+       "source": "antiSMASH",
+       "start": 3028462,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.2",
+       "end": 3027927,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3027067,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+       "end": 3026525,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3025335,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.3",
+       "end": 3024902,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3024705,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.3",
+       "end": 3024512,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3023766,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "C",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "E",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "C",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "CT",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      }
+     ],
+     "end": 3035305,
+     "has_pt": false,
+     "has_sat": false,
+     "integrity": {
+      "checks": [],
+      "flag": "not_assessed"
+     },
+     "iterative_risk": "unknown",
+     "ks_subtype": null,
+     "locus_tag": "AFUA_6G12080",
+     "method": "funsuite-heuristic:core-evidence",
+     "module_counts": {
+      "agree": true,
+      "antismash": 3,
+      "funbgcex": 3
+     },
+     "modules": [
+      {
+       "complete": true,
+       "domains": [
+        "Condensation",
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3027927,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3024705,
+       "starter": false,
+       "strand": -1,
+       "type": "nrps"
+      },
+      {
+       "complete": true,
+       "domains": [
+        "Condensation",
+        "AMP-binding",
+        "PCP",
+        "Epimerization"
+       ],
+       "end": 3032493,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3028462,
+       "starter": false,
+       "strand": -1,
+       "type": "nrps"
+      },
+      {
+       "complete": true,
+       "domains": [
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3034416,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3032617,
+       "starter": true,
+       "strand": -1,
+       "type": "nrps"
+      }
+     ],
+     "region_file": "NC_007199.1.region005.gbk",
+     "release_domain": "CT",
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "core": null,
+       "gate": "G2",
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "core": null,
+       "gate": "G3",
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "core": null,
+       "gate": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "core": "AFUA_6G12080",
+       "gate": null,
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ],
+     "source_labels": [
+      {
+       "label": "NRPS",
+       "original_id": "region005",
+       "tool": "antiSMASH"
+      },
+      {
+       "label": "NRPS",
+       "original_id": "BGC9",
+       "tool": "FunBGCeX"
+      }
+     ],
+     "start": 3023316,
+     "strand": -1,
+     "structure_route": "A_ASSEMBLE",
+     "tailoring_modelled": false
+    }
+   ],
+   "hint_smiles": [
+    {
+     "candidate_cluster": 7,
+     "collinearity_assumed": true,
+     "docking_used": false,
+     "method": "upstream:antiSMASH@8.0.4",
+     "ordering": [
+      "AFUA_6G12050",
+      "AFUA_6G12080"
+     ],
+     "polymer": "(Ala) + (X - D-Trp - Ala)",
+     "region": "region005",
+     "smiles": "NC(C)C(=O)NC([*])C(=O)NC(CC1=CNc2c1cccc2)C(=O)NC(C)C(=O)O",
+     "source": "antismash.modules.nrps_pks.region_predictions",
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+      "status": "partial",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 1
+     },
+     "svg": "chemical_structure/hints/BGC_008_NC_007199.1_hint_1.svg",
+     "svg_content": "@file:svg-3",
+     "svg_method": "upstream:pikachu-chem@1.1.6",
+     "withheld": {
+      "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+     }
+    }
+   ],
+   "metadata": {
+    "bgc_map_esm_batching": "length-sorted",
+    "bgc_map_match_score": 0.3018,
+    "bgc_map_method": "upstream:bgc-map@zenodo-20688675",
+    "engine": "ensemble",
+    "first_drawable_calls": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "locus_tag": "AFUA_6G12080",
+      "method": "funsuite-heuristic:first-drawable-call",
+      "reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+      "top_call": {
+       "confidence": 1.0,
+       "method": null,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      "used_call": {
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     }
+    ],
+    "raichu_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "tools_executed": [
+     "Stachelhaus-NN",
+     "RAIChU"
+    ],
+    "total_domains_detected": 4,
+    "total_monomers_predicted": 4
+   },
+   "method": "upstream:raichu@1.0.2",
+   "mixed_locus": false,
+   "predicted_monomer_sequence": [
+    "Ala",
+    "Ala",
+    "Trp",
+    "Ala"
+   ],
+   "predicted_structure_cyclic_smiles": [
+    "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O"
+   ],
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "raichu_details": {
+    "cyclic_products_count": 1,
+    "cyclisation_type": "condensative",
+    "macrocyclisations_declared": 0,
+    "modules": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+      "gene": "AFUA_6G12050",
+      "module_index": 0,
+      "module_type": "NRPS",
+      "predicted_substrate": "alanine",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "gene": "AFUA_6G12080",
+      "module_index": 1,
+      "module_type": "NRPS",
+      "predicted_substrate": "Ala",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "selection_method": "funsuite-heuristic:first-drawable-call",
+      "selection_rank": 2,
+      "selection_reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+      "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate_source": "chemical-structure-first-drawable-call",
+      "substrate_tool": "Stachelhaus-NN",
+      "termination_domains": null,
+      "top_call": {
+       "confidence": 1.0,
+       "method": null,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      }
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+      "gene": "AFUA_6G12080",
+      "module_index": 2,
+      "module_type": "NRPS",
+      "predicted_substrate": "tryptophan",
+      "raichu_substrate": "tryptophan",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+      "gene": "AFUA_6G12080",
+      "module_index": 3,
+      "module_type": "NRPS",
+      "predicted_substrate": "alanine",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": null,
+      "gene": null,
+      "module_index": 4,
+      "module_type": "NRPS",
+      "predicted_substrate": null,
+      "raichu_substrate": "**Unknown**",
+      "reduction_domains": null,
+      "substrate_method": "not_computed",
+      "substrate_source": "not_computed",
+      "substrate_tool": null,
+      "termination_domains": null
+     }
+    ],
+    "modules_count": 5,
+    "raichu_version": "1.0.2",
+    "region_file": "NC_007199.1.region005.gbk",
+    "region_parse_error": null,
+    "source_mode": "antismash_region",
+    "substrates_called": 4,
+    "tailoring_reactions_declared": 0,
+    "termination_domain_present": false
+   },
+   "raichu_pathway_svg": "<scratch>/T258/regress/branch/results/NC_007199.1/chemical_structure/raichu/BGC_008_NC_007199.1_raichu_pathway.svg",
+   "raichu_product_svg": "<scratch>/T258/regress/branch/results/NC_007199.1/chemical_structure/raichu/BGC_008_NC_007199.1_raichu_product.svg",
+   "raichu_product_svg_content": "@file:svg-6",
+   "raichu_svg": "@file:svg-6",
+   "route_method": "funsuite-heuristic:structure-routing",
+   "route_reasons": [
+    {
+     "code": "integrity_not_assessed",
+     "core": null,
+     "gate": "G2",
+     "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+    },
+    {
+     "code": "iterative_risk_unknown",
+     "core": null,
+     "gate": "G3",
+     "message": "no curated iterative NRPS matches this assembly line"
+    },
+    {
+     "code": "tailoring_not_modelled",
+     "core": null,
+     "gate": null,
+     "message": "no tailoring reaction is declared: the backbone only"
+    },
+    {
+     "code": "class_route",
+     "core": "AFUA_6G12050",
+     "gate": null,
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    {
+     "code": "class_route",
+     "core": "AFUA_6G12080",
+     "gate": null,
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    }
+   ],
+   "status": "Eligible - Processed",
+   "structure_alternatives": [
+    {
+     "choices": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "locus_tag": "AFUA_6G12080",
+       "option": 1,
+       "predictors": [
+        {
+         "confidence": 1.0,
+         "method": null,
+         "rank": 1,
+         "substrate": "4clBza",
+         "tool": "antiSMASH_NRPSPredictor"
+        }
+       ],
+       "raichu_substrate": "**Unknown**",
+       "substrate": "4clBza"
+      }
+     ],
+     "cyclic_smiles": [
+      "C[C@H](NC(=O)[C@H](NC2=O)Cc(c[nH]3)c1c3cccc1)C(N[C@H](C(NC2[*])=O)C)=O"
+     ],
+     "error": null,
+     "method": "upstream:raichu@1.0.2",
+     "rank": 2,
+     "smiles": "C[C@H](NC(=O)[C@H](NC2=O)Cc(c[nH]3)c1c3cccc1)C(N[C@H](C(NC2[*])=O)C)=O",
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound; the assembly line has unassigned module(s) (module_index 1, 4): no predictor called their substrate, and RAIChU draws an unassigned module as a wildcard atom",
+      "status": "partial",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [
+       1,
+       4
+      ],
+      "wildcard_atoms": 1
+     },
+     "withheld": {
+      "admet_ai": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "bgc_map": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "classyfire": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "deeppk": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "molecular_weight": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "npclassifier": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it"
+     }
+    }
+   ],
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": null,
+    "status": "complete",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 0
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_source": "assembled",
+   "tailoring_modelled": false,
+   "tractability_tier": "Tier A"
+  }
+ },
+ "scoped": {
+  "bioactivity_properties": {
+   "antibacterial_score": null,
+   "antifungal_score": null,
+   "antiviral_score": null,
+   "bgc_id": "BGC_008_NC_007199.1",
+   "cytotoxic_anticancer_score": null,
+   "deeppk": null,
+   "hba": 4,
+   "hbd": 5,
+   "immunosuppressive_score": null,
+   "lipinski_violations": 0,
+   "logp": -0.27709999999999924,
+   "metadata": {
+    "admet_ai": {
+     "admet": {
+      "AMES": 0.7965396,
+      "BBB_Martins": 0.3925696,
+      "Bioavailability_Ma": 0.65694714,
+      "CYP1A2_Veith": 0.014255801,
+      "CYP2C19_Veith": 0.059303712,
+      "CYP2C9_Substrate_CarbonMangels": 0.0956225,
+      "CYP2C9_Veith": 0.03682875,
+      "CYP2D6_Substrate_CarbonMangels": 0.08826365,
+      "CYP2D6_Veith": 0.056018192,
+      "CYP3A4_Substrate_CarbonMangels": 0.44003358,
+      "CYP3A4_Veith": 0.13838199,
+      "Caco2_Wang": -5.6443834,
+      "Carcinogens_Lagunin": 0.15079157,
+      "Clearance_Hepatocyte_AZ": -9.377365,
+      "Clearance_Microsome_AZ": 31.219517,
+      "ClinTox": 0.4284126,
+      "DILI": 0.5122682,
+      "HIA_Hou": 0.75379306,
+      "Half_Life_Obach": 10.039041,
+      "HydrationFreeEnergy_FreeSolv": -19.251827,
+      "LD50_Zhu": 3.8502133,
+      "Lipophilicity_AstraZeneca": 1.794871,
+      "NR-AR": 0.080784775,
+      "NR-AR-LBD": 0.08582113,
+      "NR-AhR": 0.08826922,
+      "NR-Aromatase": 0.06256343,
+      "NR-ER": 0.1737456,
+      "NR-ER-LBD": 0.06799401,
+      "NR-PPAR-gamma": 0.039850287,
+      "PAMPA_NCATS": 0.15025261,
+      "PPBR_AZ": 70.59789,
+      "Pgp_Broccatelli": 0.10303049,
+      "SR-ARE": 0.19769274,
+      "SR-ATAD5": 0.11754508,
+      "SR-HSE": 0.05515957,
+      "SR-MMP": 0.047970954,
+      "SR-p53": 0.22987871,
+      "Skin_Reaction": 0.48412094,
+      "Solubility_AqSolDB": -2.8619657,
+      "VDss_Lombardo": -0.37065744,
+      "hERG": 0.38308817
+     },
+     "drugbank_percentiles": {
+      "AMES_drugbank_approved_percentile": 94.90333919156416,
+      "BBB_Martins_drugbank_approved_percentile": 25.06151142355009,
+      "BRENK_alert_drugbank_approved_percentile": 25.869947275922673,
+      "Bioavailability_Ma_drugbank_approved_percentile": 27.803163444639722,
+      "CYP1A2_Veith_drugbank_approved_percentile": 33.84885764499121,
+      "CYP2C19_Veith_drugbank_approved_percentile": 42.81195079086116,
+      "CYP2C9_Substrate_CarbonMangels_drugbank_approved_percentile": 35.85237258347979,
+      "CYP2C9_Veith_drugbank_approved_percentile": 50.72056239015818,
+      "CYP2D6_Substrate_CarbonMangels_drugbank_approved_percentile": 44.07732864674868,
+      "CYP2D6_Veith_drugbank_approved_percentile": 50.82601054481547,
+      "CYP3A4_Substrate_CarbonMangels_drugbank_approved_percentile": 49.45518453427066,
+      "CYP3A4_Veith_drugbank_approved_percentile": 62.70650263620387,
+      "Caco2_Wang_drugbank_approved_percentile": 20.597539543057998,
+      "Carcinogens_Lagunin_drugbank_approved_percentile": 45.9402460456942,
+      "Clearance_Hepatocyte_AZ_drugbank_approved_percentile": 9.314586994727593,
+      "Clearance_Microsome_AZ_drugbank_approved_percentile": 55.149384885764505,
+      "ClinTox_drugbank_approved_percentile": 88.01405975395431,
+      "DILI_drugbank_approved_percentile": 56.16871704745167,
+      "HIA_Hou_drugbank_approved_percentile": 21.15992970123023,
+      "Half_Life_Obach_drugbank_approved_percentile": 40.03514938488577,
+      "HydrationFreeEnergy_FreeSolv_drugbank_approved_percentile": 18.242530755711776,
+      "LD50_Zhu_drugbank_approved_percentile": 97.68014059753955,
+      "Lipinski_drugbank_approved_percentile": 63.44463971880493,
+      "Lipophilicity_AstraZeneca_drugbank_approved_percentile": 58.383128295254835,
+      "NIH_alert_drugbank_approved_percentile": 37.188049209138846,
+      "NR-AR-LBD_drugbank_approved_percentile": 89.38488576449913,
+      "NR-AR_drugbank_approved_percentile": 88.04920913884008,
+      "NR-AhR_drugbank_approved_percentile": 69.77152899824253,
+      "NR-Aromatase_drugbank_approved_percentile": 68.08435852372584,
+      "NR-ER-LBD_drugbank_approved_percentile": 81.12478031634447,
+      "NR-ER_drugbank_approved_percentile": 79.75395430579965,
+      "NR-PPAR-gamma_drugbank_approved_percentile": 77.11775043936731,
+      "PAINS_alert_drugbank_approved_percentile": 47.59226713532514,
+      "PAMPA_NCATS_drugbank_approved_percentile": 19.68365553602812,
+      "PPBR_AZ_drugbank_approved_percentile": 46.5377855887522,
+      "Pgp_Broccatelli_drugbank_approved_percentile": 53.18101933216169,
+      "QED_drugbank_approved_percentile": 43.16344463971881,
+      "SR-ARE_drugbank_approved_percentile": 61.15992970123023,
+      "SR-ATAD5_drugbank_approved_percentile": 88.2249560632689,
+      "SR-HSE_drugbank_approved_percentile": 74.2706502636204,
+      "SR-MMP_drugbank_approved_percentile": 54.30579964850616,
+      "SR-p53_drugbank_approved_percentile": 86.57293497363797,
+      "Skin_Reaction_drugbank_approved_percentile": 44.67486818980668,
+      "Solubility_AqSolDB_drugbank_approved_percentile": 55.289982425307564,
+      "VDss_Lombardo_drugbank_approved_percentile": 32.196836555360285,
+      "hERG_drugbank_approved_percentile": 56.8365553602812,
+      "hydrogen_bond_acceptors_drugbank_approved_percentile": 48.55887521968366,
+      "hydrogen_bond_donors_drugbank_approved_percentile": 91.493848857645,
+      "logP_drugbank_approved_percentile": 19.507908611599298,
+      "molecular_weight_drugbank_approved_percentile": 65.37785588752197,
+      "stereo_centers_drugbank_approved_percentile": 81.28295254833041,
+      "tpsa_drugbank_approved_percentile": 81.8980667838313
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "physchem": {
+      "BRENK_alert": 0.0,
+      "Lipinski": 4.0,
+      "NIH_alert": 0.0,
+      "PAINS_alert": 0.0,
+      "QED": 0.4752048747836254,
+      "hydrogen_bond_acceptors": 4.0,
+      "hydrogen_bond_donors": 5.0,
+      "logP": -0.27709999999999924,
+      "molecular_weight": 399.45100000000014,
+      "stereo_centers": 4.0,
+      "tpsa": 132.19
+     }
+    },
+    "chemoinformatics_engine": "pikachu-chem@1.1.6",
+    "consensus_class": "NRPS",
+    "deeppk_requested": false,
+    "monomer_count": 4,
+    "provenance": {
+     "bioactivity_scores": "not_computed",
+     "deeppk": "not_computed",
+     "hba": "upstream:admet-ai@2.0.1",
+     "hbd": "upstream:admet-ai@2.0.1",
+     "lipinski_violations": "upstream:admet-ai@2.0.1",
+     "logp": "upstream:admet-ai@2.0.1",
+     "molecular_weight": "upstream:pikachu-chem@1.1.6",
+     "predicted_targets": "not_computed",
+     "qed": "upstream:admet-ai@2.0.1",
+     "rotatable_bonds": "not_computed",
+     "tpsa": "upstream:admet-ai@2.0.1"
+    },
+    "source": "BioactivityPropertiesPredictor"
+   },
+   "method": "upstream:admet-ai@2.0.1",
+   "molecular_weight": 399.45,
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "predicted_targets": [],
+   "qed": 0.4752048747836254,
+   "rotatable_bonds": null,
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": null,
+    "status": "complete",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 0,
+    "wildcard_status": "no_wildcards"
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_route_reason": {
+    "code": "class_route",
+    "core": "AFUA_6G12050",
+    "gate": null,
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   "structure_scope": "core_scaffold",
+   "structure_source": "assembled",
+   "tpsa": 132.19
+  },
+  "chemical_classification": {
+   "bgc_id": "BGC_008_NC_007199.1",
+   "bgc_mac_prediction": "NRP",
+   "bgc_mac_probabilities": {
+    "NRP": 0.9221,
+    "Other": 0.5258,
+    "Polyketide": 0.0047,
+    "RiPP": 0.0001,
+    "Saccharide": 0.0019,
+    "Terpene": 0.023
+   },
+   "chamois": null,
+   "classyfire_class": null,
+   "classyfire_kingdom": null,
+   "classyfire_subclass": null,
+   "classyfire_superclass": null,
+   "confidence": null,
+   "funsuite_rule_based_class": "NRP",
+   "metadata": {
+    "bgc_mac_esm_batching": "length-sorted",
+    "chamois_requested": false,
+    "classyfire_error": "skipped (--skip-classyfire, or classyfire.enabled: false in the config)",
+    "consensus_class": "NRPS",
+    "cyclic_smiles_count": 1,
+    "is_cyclic": true,
+    "monomer_count": 4,
+    "monomers": [
+     "Ala",
+     "Ala",
+     "Trp",
+     "Ala"
+    ],
+    "npclassifier": {
+     "class_results": [
+      "Cyclic peptides"
+     ],
+     "isglycoside": false,
+     "method": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+     "model_record": "zenodo-5068687",
+     "models": [
+      "NP_classifier_class_V1.hdf5",
+      "NP_classifier_pathway_V1.hdf5",
+      "NP_classifier_superclass_V1.hdf5"
+     ],
+     "pathway_results": [
+      "Amino acids and Peptides"
+     ],
+     "smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "superclass_results": [
+      "Oligopeptides"
+     ],
+     "tensorflow": "2.10.0",
+     "upstream_commit": "78e52f1d27484841b303417dc2847430036092d6"
+    },
+    "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "provenance": {
+     "bgc_mac": "upstream:bgc-mac@zenodo-20688675",
+     "chamois": "not_computed",
+     "classyfire": "not_computed",
+     "funsuite_rule_based_class": "funsuite-heuristic:class-rule",
+     "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+     "scaffold_family": "not_computed"
+    },
+    "raichu_details": {
+     "cyclic_products_count": 1,
+     "cyclisation_type": "condensative",
+     "macrocyclisations_declared": 0,
+     "modules": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+       "gene": "AFUA_6G12050",
+       "module_index": 0,
+       "module_type": "NRPS",
+       "predicted_substrate": "alanine",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "gene": "AFUA_6G12080",
+       "module_index": 1,
+       "module_type": "NRPS",
+       "predicted_substrate": "Ala",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "selection_method": "funsuite-heuristic:first-drawable-call",
+       "selection_rank": 2,
+       "selection_reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+       "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+       "substrate_source": "chemical-structure-first-drawable-call",
+       "substrate_tool": "Stachelhaus-NN",
+       "termination_domains": null,
+       "top_call": {
+        "confidence": 1.0,
+        "method": null,
+        "substrate": "4clBza",
+        "tool": "antiSMASH_NRPSPredictor"
+       }
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+       "gene": "AFUA_6G12080",
+       "module_index": 2,
+       "module_type": "NRPS",
+       "predicted_substrate": "tryptophan",
+       "raichu_substrate": "tryptophan",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+       "gene": "AFUA_6G12080",
+       "module_index": 3,
+       "module_type": "NRPS",
+       "predicted_substrate": "alanine",
+       "raichu_substrate": "alanine",
+       "reduction_domains": null,
+       "substrate_method": null,
+       "substrate_source": "antismash-region-gbk",
+       "substrate_tool": "antiSMASH",
+       "termination_domains": null
+      },
+      {
+       "domain_id": null,
+       "gene": null,
+       "module_index": 4,
+       "module_type": "NRPS",
+       "predicted_substrate": null,
+       "raichu_substrate": "**Unknown**",
+       "reduction_domains": null,
+       "substrate_method": "not_computed",
+       "substrate_source": "not_computed",
+       "substrate_tool": null,
+       "termination_domains": null
+      }
+     ],
+     "modules_count": 5,
+     "raichu_version": "1.0.2",
+     "region_file": "NC_007199.1.region005.gbk",
+     "region_parse_error": null,
+     "source_mode": "antismash_region",
+     "substrates_called": 4,
+     "tailoring_reactions_declared": 0,
+     "termination_domain_present": false
+    },
+    "region_genbank_file": "antismash/NC_007199.1.region005.gbk",
+    "source": "ChemicalClassifier"
+   },
+   "method": "funsuite-heuristic:class-rule",
+   "mibig_chemical_class": "NRPS:Type I",
+   "npclassifier_class": "Cyclic peptides",
+   "npclassifier_pathway": "Amino acids and Peptides",
+   "npclassifier_superclass": "Oligopeptides",
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "scaffold_family": null,
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": null,
+    "status": "complete",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 0,
+    "wildcard_status": "no_wildcards"
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_route_reason": {
+    "code": "class_route",
+    "core": "AFUA_6G12050",
+    "gate": null,
+    "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+   },
+   "structure_scope": "core_scaffold",
+   "structure_source": "assembled"
+  },
+  "consensus_class": "NRPS",
+  "consolidated_id": "BGC_008_NC_007199.1",
+  "scaffold": "NC_007199.1",
+  "structure_prediction": {
+   "a_domains": [
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Ala"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+     "domain_type": "A",
+     "end": 3015539,
+     "gene_name": "nrps11",
+     "locus_tag": "AFUA_6G12050",
+     "metadata": {
+      "consensus": "Ala",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DLFVLAGCIK"
+     },
+     "method": null,
+     "predicted_substrate": "Ala",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Ala",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "FEARFRERPDAPAVCAWDGSYTYRELNDRSSALAHKLRRRGVQAEVLVALLFEKSKFSVVAMHAVIKAGGAFQLWDPSLPVARLGGMFAESKAHLVLASAANARLAAEISENVMVVDESLVPPWESAPLNPGTQPENALYCVFTSGSTGKPKGFLMDHRAFCTCALGVGELLGLNGASRLIQFSANSFDLATFDHILPFLCGACLCIPSEEERKGDLTRAFNRYRATHAVLTPTVSRLLEPEKLTTLQVLLLAGEAPSREDIRRWASTVGLLNGYSPAEAGCITIVNPSLQESHPSKIGFPVSVVPWVVDPDDCNRLVPAGEVGELVLQGHTLARGYFGRPDQSKAAFIPTPAWVRQFGYETYGRLYRTGDLVRFDAEDESLVYIGRKDSQVKIR",
+     "signature_code": "DLFVLAGCIK",
+     "start": 3014355,
+     "strand": 1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "4clBza"
+      },
+      {
+       "confidence": 1.0,
+       "substrate": "2clBza"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+     "domain_type": "A",
+     "end": 3034416,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "X",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "GVIILAAGIK"
+     },
+     "method": null,
+     "predicted_substrate": "4clBza",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 0.6,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "RATDRRHHPAVIAADRALSYSELETLSLKVAYRLRGSGVQPGDLIPVCFCKSSWAIVAMLAINKLGAAFVPLDPSQPVNRLKSITRQLDATLAVTSPENQSLVEDLVTTTVVVSETTVSELVDVHNEIVLPACDPGAPAYCLFTSGSTGKPKGCVVDHAALASVATHSHALHLGPTSRVLQFASFTFGVSLIEVWCTLAAGGTVCLPSDSDRVSRLADAIRSMGVDWCILTPTVLATLEPEAVPNLRTILVAGEPLKKAQFSLWAERARLFQAYGFTEWAGICCVSPQIRSIGDVGIIGTPANARCWLVEPGNPNQLAPIGAVAELAVEGPSLAQGYLHDPEKTAATLIPPPRWRAQYGHADGKRIYTTGDLVYYDSNGMLRYVSRKDRQVKIR",
+     "signature_code": "GVIILAAGIK",
+     "start": 3033235,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Trp"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+     "domain_type": "A",
+     "end": 3031173,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "Trp",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DGMHVVGVSK"
+     },
+     "method": null,
+     "predicted_substrate": "Trp",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Trp",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Trp",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "ERPTSTAVWAWDGQLTYAELGELSDRLAEYLATKGVQPEVIVPVCLEKSYWTTVAMLGISKAGGAFALLDPSQPEQRLQSICHQLNSAVILTSEKNRDLAGKLASHPIVLSLQSSRRWGHGPAKQAPATARPDHTLYVAFTSGSTGTPKGVVIEHRSFCTSALALNRITGVNSESRMLQFAGYSFDGSIMEMLSALMAGACVCVPSEFQRRNELVAAAAKFELTHAHLTPSVARHLLRGNPEFTKTLVSVGEPMTASDVADWASNGQCKVMNGYGPAECAVSTTIQAAVTSASDPKNIGFPVAGVCWVVHPENHDILLPPGAVGELLIEGPTLARGYLNEPDKTAAAFIPLPAWIKDIRPEQPHGRLYKSGDLVRYNADGSFQYIGRRDSQIKLR",
+     "signature_code": "DGMHVVGVSK",
+     "start": 3029989,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    },
+    {
+     "alternative_substrates": [
+      {
+       "confidence": 1.0,
+       "substrate": "Ala"
+      }
+     ],
+     "confidence": 1.0,
+     "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+     "domain_type": "A",
+     "end": 3026525,
+     "gene_name": "nrps12",
+     "locus_tag": "AFUA_6G12080",
+     "metadata": {
+      "consensus": "Ala",
+      "source": "antiSMASH_Harvester",
+      "stachelhaus_code": "DIVMSAGALK"
+     },
+     "method": null,
+     "predicted_substrate": "Ala",
+     "predictor_calls": [
+      {
+       "confidence": 1.0,
+       "method": null,
+       "rank": 1,
+       "substrate": "Ala",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      {
+       "confidence": 1.0,
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     ],
+     "sequence": "KHCVERPHSPAVNAWDGAFTYGQLDELSSRLAVYLAAQGVGPNVVVPLCFEKTRWTPIAMMGVMKAGGAFLLLDPSYPLQRLKDICADIDCRLVVSSTTHEAMSRELASTVVVVGEDRHHWQLENTSHTITMPKVRPADALYVVFTSGSTGKPKGVVIEHRSYCSGALDHIRSYNLTPQSRVLQFSSYAFDISIVEQLSVLIAGGCICVISESQRKNSLGEAATALQANHAMLIPSVARLVRHEDLSTITSLSLAGECMQETDVSYWAQHVRLMNGYGPAECSALSLVQPCVLPHSDPHDIGYPVGSVAWVVDPHDHHKLVPNGAVGELLIEGPIVGRGYINNAEKTAEVFIEPPTWLRTLRGHCTSRLYKTGDLVRANPSGSLSILGRKDRQVKLR",
+     "signature_code": "DIVMSAGALK",
+     "start": 3025335,
+     "strand": -1,
+     "tool": "antiSMASH_NRPSPredictor"
+    }
+   ],
+   "alternatives_search": {
+    "attempted": 1,
+    "cap": 8,
+    "combinations": 2,
+    "combinatorial_cap_exceeded": false,
+    "domains": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "locus_tag": "AFUA_6G12080",
+      "options": [
+       {
+        "also_spelled": [],
+        "predictors": [
+         {
+          "confidence": 0.6,
+          "method": "funsuite-heuristic:stachelhaus-nn",
+          "rank": 2,
+          "substrate": "Ala",
+          "tool": "Stachelhaus-NN"
+         }
+        ],
+        "raichu_substrate": "alanine",
+        "substrate": "Ala"
+       },
+       {
+        "also_spelled": [
+         "2clBza"
+        ],
+        "predictors": [
+         {
+          "confidence": 1.0,
+          "method": null,
+          "rank": 1,
+          "substrate": "4clBza",
+          "tool": "antiSMASH_NRPSPredictor"
+         }
+        ],
+        "raichu_substrate": "**Unknown**",
+        "substrate": "4clBza"
+       }
+      ],
+      "top_k_skipped": []
+     }
+    ],
+    "duplicates_dropped": 0,
+    "method": "funsuite-heuristic:assembly-alternatives",
+    "not_tried": 0
+   },
+   "analog_hit": [
+    {
+     "accession": "BGC0000355.5",
+     "cluster_type": "NRPS:Type I",
+     "method": "upstream:antiSMASH@8.0.4",
+     "name": "fumiquinazoline A/fumiquinazoline C/fumiquinazoline D",
+     "scope": "cluster",
+     "similarity": 100,
+     "similarity_basis": "knownclusterblast_cluster_similarity",
+     "source": "mibig_knownclusterblast",
+     "structure": null
+    },
+    {
+     "accession": "FBGC00343",
+     "cluster_type": null,
+     "method": "upstream:funbgcex@1.0.1",
+     "name": "fumiquinazoline C",
+     "scope": "cluster",
+     "similarity": 99.3,
+     "similarity_basis": "funbgcex_similarity_score",
+     "source": "funbgcex_similar_bgc",
+     "structure": null
+    }
+   ],
+   "bgc_id": "BGC_008_NC_007199.1",
+   "bgc_map_match_score": 0.3018,
+   "consensus_class": "NRPS",
+   "cores": [
+    {
+     "canonical_class": "NRPS_MODULAR",
+     "contig_edge": false,
+     "contributions": [
+      {
+       "canonical_class": "NRPS_MODULAR",
+       "part": "protein",
+       "scaffold_forming": true,
+       "structure_route": "A_ASSEMBLE"
+      }
+     ],
+     "domain_architecture": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+       "end": 3015539,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3014355,
+       "strand": 1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_PCP.1",
+       "end": 3016172,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3015966,
+       "strand": 1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12050_Condensation_DCL.1",
+       "end": 3017099,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3016275,
+       "strand": 1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "CT",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      }
+     ],
+     "end": 3017507,
+     "has_pt": false,
+     "has_sat": false,
+     "integrity": {
+      "checks": [],
+      "flag": "not_assessed"
+     },
+     "iterative_risk": "unknown",
+     "ks_subtype": null,
+     "locus_tag": "AFUA_6G12050",
+     "method": "funsuite-heuristic:core-evidence",
+     "module_counts": {
+      "agree": true,
+      "antismash": 1,
+      "funbgcex": 1
+     },
+     "modules": [
+      {
+       "complete": true,
+       "domains": [
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3016172,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12050"
+       ],
+       "start": 3014355,
+       "starter": true,
+       "strand": 1,
+       "type": "nrps"
+      }
+     ],
+     "region_file": "NC_007199.1.region005.gbk",
+     "release_domain": "CT",
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "core": null,
+       "gate": "G2",
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "core": null,
+       "gate": "G3",
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "core": null,
+       "gate": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "core": "AFUA_6G12050",
+       "gate": null,
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ],
+     "source_labels": [
+      {
+       "label": "NRPS",
+       "original_id": "region005",
+       "tool": "antiSMASH"
+      },
+      {
+       "label": "NRPS",
+       "original_id": "BGC9",
+       "tool": "FunBGCeX"
+      }
+     ],
+     "start": 3013593,
+     "strand": 1,
+     "structure_route": "A_ASSEMBLE",
+     "tailoring_modelled": false
+    },
+    {
+     "canonical_class": "NRPS_MODULAR",
+     "contig_edge": false,
+     "contributions": [
+      {
+       "canonical_class": "NRPS_MODULAR",
+       "part": "protein",
+       "scaffold_forming": true,
+       "structure_route": "A_ASSEMBLE"
+      }
+     ],
+     "domain_architecture": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "end": 3034416,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3033235,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.1",
+       "end": 3032814,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3032617,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.1",
+       "end": 3032493,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3031678,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+       "end": 3031173,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3029989,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.2",
+       "end": 3029583,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3029401,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Epimerization.1",
+       "end": 3029328,
+       "name": "Epimerization",
+       "source": "antiSMASH",
+       "start": 3028462,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.2",
+       "end": 3027927,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3027067,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+       "end": 3026525,
+       "name": "AMP-binding",
+       "source": "antiSMASH",
+       "start": 3025335,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_PCP.3",
+       "end": 3024902,
+       "name": "PCP",
+       "source": "antiSMASH",
+       "start": 3024705,
+       "strand": -1,
+       "subtype": null
+      },
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_Condensation_DCL.3",
+       "end": 3024512,
+       "name": "Condensation",
+       "source": "antiSMASH",
+       "start": 3023766,
+       "strand": -1,
+       "subtype": "Condensation_DCL"
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "C",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "E",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "C",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "A",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "T",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      },
+      {
+       "domain_id": null,
+       "end": null,
+       "name": "CT",
+       "source": "FunBGCeX",
+       "start": null,
+       "strand": null,
+       "subtype": null
+      }
+     ],
+     "end": 3035305,
+     "has_pt": false,
+     "has_sat": false,
+     "integrity": {
+      "checks": [],
+      "flag": "not_assessed"
+     },
+     "iterative_risk": "unknown",
+     "ks_subtype": null,
+     "locus_tag": "AFUA_6G12080",
+     "method": "funsuite-heuristic:core-evidence",
+     "module_counts": {
+      "agree": true,
+      "antismash": 3,
+      "funbgcex": 3
+     },
+     "modules": [
+      {
+       "complete": true,
+       "domains": [
+        "Condensation",
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3027927,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3024705,
+       "starter": false,
+       "strand": -1,
+       "type": "nrps"
+      },
+      {
+       "complete": true,
+       "domains": [
+        "Condensation",
+        "AMP-binding",
+        "PCP",
+        "Epimerization"
+       ],
+       "end": 3032493,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3028462,
+       "starter": false,
+       "strand": -1,
+       "type": "nrps"
+      },
+      {
+       "complete": true,
+       "domains": [
+        "AMP-binding",
+        "PCP"
+       ],
+       "end": 3034416,
+       "final": false,
+       "iterative": false,
+       "locus_tags": [
+        "AFUA_6G12080"
+       ],
+       "start": 3032617,
+       "starter": true,
+       "strand": -1,
+       "type": "nrps"
+      }
+     ],
+     "region_file": "NC_007199.1.region005.gbk",
+     "release_domain": "CT",
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "integrity_not_assessed",
+       "core": null,
+       "gate": "G2",
+       "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+      },
+      {
+       "code": "iterative_risk_unknown",
+       "core": null,
+       "gate": "G3",
+       "message": "no curated iterative NRPS matches this assembly line"
+      },
+      {
+       "code": "tailoring_not_modelled",
+       "core": null,
+       "gate": null,
+       "message": "no tailoring reaction is declared: the backbone only"
+      },
+      {
+       "code": "class_route",
+       "core": "AFUA_6G12080",
+       "gate": null,
+       "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+      }
+     ],
+     "source_labels": [
+      {
+       "label": "NRPS",
+       "original_id": "region005",
+       "tool": "antiSMASH"
+      },
+      {
+       "label": "NRPS",
+       "original_id": "BGC9",
+       "tool": "FunBGCeX"
+      }
+     ],
+     "start": 3023316,
+     "strand": -1,
+     "structure_route": "A_ASSEMBLE",
+     "tailoring_modelled": false
+    }
+   ],
+   "hint_smiles": [
+    {
+     "candidate_cluster": 7,
+     "collinearity_assumed": true,
+     "docking_used": false,
+     "method": "upstream:antiSMASH@8.0.4",
+     "ordering": [
+      "AFUA_6G12050",
+      "AFUA_6G12080"
+     ],
+     "polymer": "(Ala) + (X - D-Trp - Ala)",
+     "region": "region005",
+     "smiles": "NC(C)C(=O)NC([*])C(=O)NC(CC1=CNc2c1cccc2)C(=O)NC(C)C(=O)O",
+     "source": "antismash.modules.nrps_pks.region_predictions",
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound",
+      "status": "partial",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [],
+      "wildcard_atoms": 1
+     },
+     "svg": "chemical_structure/hints/BGC_008_NC_007199.1_hint_1.svg",
+     "svg_content": "@file:svg-3",
+     "svg_method": "upstream:pikachu-chem@1.1.6",
+     "withheld": {
+      "admet_ai": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "bgc_map": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "classyfire": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "deeppk": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "molecular_weight": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it",
+      "npclassifier": "hint_smiles is antiSMASH's own structure for an assumed collinear module order, not a structure FunSuite predicted (decision D15): it is recorded and shown as a hint, and no scorer or service is run on it"
+     }
+    }
+   ],
+   "metadata": {
+    "bgc_map_esm_batching": "length-sorted",
+    "bgc_map_match_score": 0.3018,
+    "bgc_map_method": "upstream:bgc-map@zenodo-20688675",
+    "engine": "ensemble",
+    "first_drawable_calls": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "locus_tag": "AFUA_6G12080",
+      "method": "funsuite-heuristic:first-drawable-call",
+      "reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+      "top_call": {
+       "confidence": 1.0,
+       "method": null,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      },
+      "used_call": {
+       "method": "funsuite-heuristic:stachelhaus-nn",
+       "rank": 2,
+       "substrate": "Ala",
+       "tool": "Stachelhaus-NN"
+      }
+     }
+    ],
+    "raichu_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "tools_executed": [
+     "Stachelhaus-NN",
+     "RAIChU"
+    ],
+    "total_domains_detected": 4,
+    "total_monomers_predicted": 4
+   },
+   "method": "upstream:raichu@1.0.2",
+   "mixed_locus": false,
+   "predicted_monomer_sequence": [
+    "Ala",
+    "Ala",
+    "Trp",
+    "Ala"
+   ],
+   "predicted_structure_cyclic_smiles": [
+    "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O"
+   ],
+   "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+   "raichu_details": {
+    "cyclic_products_count": 1,
+    "cyclisation_type": "condensative",
+    "macrocyclisations_declared": 0,
+    "modules": [
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12050_AMP-binding.1",
+      "gene": "AFUA_6G12050",
+      "module_index": 0,
+      "module_type": "NRPS",
+      "predicted_substrate": "alanine",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+      "gene": "AFUA_6G12080",
+      "module_index": 1,
+      "module_type": "NRPS",
+      "predicted_substrate": "Ala",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "selection_method": "funsuite-heuristic:first-drawable-call",
+      "selection_rank": 2,
+      "selection_reason": "the top call 4clBza (antiSMASH_NRPSPredictor) is a substrate RAIChU has no name for and would be drawn as a wildcard atom; the headline assembly uses the first call RAIChU can draw, Ala (Stachelhaus-NN, rank 2); the top call stays an alternative",
+      "substrate_method": "funsuite-heuristic:stachelhaus-nn",
+      "substrate_source": "chemical-structure-first-drawable-call",
+      "substrate_tool": "Stachelhaus-NN",
+      "termination_domains": null,
+      "top_call": {
+       "confidence": 1.0,
+       "method": null,
+       "substrate": "4clBza",
+       "tool": "antiSMASH_NRPSPredictor"
+      }
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.2",
+      "gene": "AFUA_6G12080",
+      "module_index": 2,
+      "module_type": "NRPS",
+      "predicted_substrate": "tryptophan",
+      "raichu_substrate": "tryptophan",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.3",
+      "gene": "AFUA_6G12080",
+      "module_index": 3,
+      "module_type": "NRPS",
+      "predicted_substrate": "alanine",
+      "raichu_substrate": "alanine",
+      "reduction_domains": null,
+      "substrate_method": null,
+      "substrate_source": "antismash-region-gbk",
+      "substrate_tool": "antiSMASH",
+      "termination_domains": null
+     },
+     {
+      "domain_id": null,
+      "gene": null,
+      "module_index": 4,
+      "module_type": "NRPS",
+      "predicted_substrate": null,
+      "raichu_substrate": "**Unknown**",
+      "reduction_domains": null,
+      "substrate_method": "not_computed",
+      "substrate_source": "not_computed",
+      "substrate_tool": null,
+      "termination_domains": null
+     }
+    ],
+    "modules_count": 5,
+    "raichu_version": "1.0.2",
+    "region_file": "NC_007199.1.region005.gbk",
+    "region_parse_error": null,
+    "source_mode": "antismash_region",
+    "substrates_called": 4,
+    "tailoring_reactions_declared": 0,
+    "termination_domain_present": false
+   },
+   "raichu_pathway_svg": "<scratch>/T258/regress/branch/results/NC_007199.1/chemical_structure/raichu/BGC_008_NC_007199.1_raichu_pathway.svg",
+   "raichu_product_svg": "<scratch>/T258/regress/branch/results/NC_007199.1/chemical_structure/raichu/BGC_008_NC_007199.1_raichu_product.svg",
+   "raichu_product_svg_content": "@file:svg-6",
+   "raichu_svg": "@file:svg-6",
+   "route_method": "funsuite-heuristic:structure-routing",
+   "route_reasons": [
+    {
+     "code": "integrity_not_assessed",
+     "core": null,
+     "gate": "G2",
+     "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+    },
+    {
+     "code": "iterative_risk_unknown",
+     "core": null,
+     "gate": "G3",
+     "message": "no curated iterative NRPS matches this assembly line"
+    },
+    {
+     "code": "tailoring_not_modelled",
+     "core": null,
+     "gate": null,
+     "message": "no tailoring reaction is declared: the backbone only"
+    },
+    {
+     "code": "class_route",
+     "core": "AFUA_6G12050",
+     "gate": null,
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    {
+     "code": "class_route",
+     "core": "AFUA_6G12080",
+     "gate": null,
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    }
+   ],
+   "status": "Eligible - Processed",
+   "structure_alternatives": [
+    {
+     "choices": [
+      {
+       "domain_id": "nrpspksdomains_AFUA_6G12080_AMP-binding.1",
+       "locus_tag": "AFUA_6G12080",
+       "option": 1,
+       "predictors": [
+        {
+         "confidence": 1.0,
+         "method": null,
+         "rank": 1,
+         "substrate": "4clBza",
+         "tool": "antiSMASH_NRPSPredictor"
+        }
+       ],
+       "raichu_substrate": "**Unknown**",
+       "substrate": "4clBza"
+      }
+     ],
+     "cyclic_smiles": [
+      "C[C@H](NC(=O)[C@H](NC2=O)Cc(c[nH]3)c1c3cccc1)C(N[C@H](C(NC2[*])=O)C)=O"
+     ],
+     "error": null,
+     "method": "upstream:raichu@1.0.2",
+     "rank": 2,
+     "smiles": "C[C@H](NC(=O)[C@H](NC2=O)Cc(c[nH]3)c1c3cccc1)C(N[C@H](C(NC2[*])=O)C)=O",
+     "structure_completeness": {
+      "method": "funsuite-heuristic:wildcard-atom",
+      "reason": "incomplete structure: the SMILES has 1 wildcard atom(s) (`*`), so it is a fragment and not a whole compound; the assembly line has unassigned module(s) (module_index 1, 4): no predictor called their substrate, and RAIChU draws an unassigned module as a wildcard atom",
+      "status": "partial",
+      "toolkit": "pikachu-chem@1.1.6",
+      "unassigned_modules": [
+       1,
+       4
+      ],
+      "wildcard_atoms": 1
+     },
+     "withheld": {
+      "admet_ai": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "bgc_map": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "classyfire": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "deeppk": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "molecular_weight": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it",
+      "npclassifier": "an alternative assembly of an A domain whose predictors disagree is not the structure FunSuite predicted (decision D17): it is recorded for the reader, and no scorer or service is run on it"
+     }
+    }
+   ],
+   "structure_completeness": {
+    "method": "funsuite-heuristic:wildcard-atom",
+    "reason": null,
+    "status": "complete",
+    "toolkit": "pikachu-chem@1.1.6",
+    "unassigned_modules": [],
+    "wildcard_atoms": 0,
+    "wildcard_status": "no_wildcards"
+   },
+   "structure_route": "A_ASSEMBLE",
+   "structure_scope": "core_scaffold",
+   "structure_scope_method": "funsuite-heuristic:structure-scope",
+   "structure_source": "assembled",
+   "tailoring_modelled": false,
+   "tractability_tier": "Tier A"
+  }
+ },
+ "source": "BGC_008 of Af293 chromosome 6 (chemicalStructure.scenarios.json, mapok), read, not re-run; the T454 fields are made by structure_scope_for, carried_route and StructureCompleteness"
+}

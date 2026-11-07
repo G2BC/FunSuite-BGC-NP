@@ -69,7 +69,7 @@ BGC_SUMMARY_COLUMNS = (
     "evidence_tools", "split_from", "whole_sequence", "mibig_accession", "mibig_similarity", "mibig_analogue_status", "known_cluster", "curated_label",
     "curated_label_name", "curated_record", "curated_compounds", "nearest_captain", "starship_element", "starship_family", "starship_containment", "resistance_candidate_state", "resistance_candidates", "annotation_role_counts", "annotation_level_counts",
     "structure_route", "structure_source", "structure_of_record", "structure_of_record_reason", "smiles", "structure_completeness",
-    "classyfire_class", "npclassifier_pathway", "mibig_chemical_class", "funsuite_rule_based_class", "molecular_weight", "logp", "qed",
+    "wildcard_status", "structure_scope", "classyfire_class", "npclassifier_pathway", "mibig_chemical_class", "funsuite_rule_based_class", "molecular_weight", "logp", "qed",
     "antibacterial_score", "antifungal_score", "cytotoxic_anticancer_score",
 )
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
@@ -324,6 +324,7 @@ def bgc_summary_rows(data: dict[str, Any], curated: dict[str, dict[str, Any]]) -
             "structure_route": structure.get("structure_route"), "structure_source": structure.get("structure_source"),
             "structure_of_record": record.get("basis"), "structure_of_record_reason": record.get("reason"),
             "smiles": structure.get("predicted_structure_smiles"), "structure_completeness": _get(structure, "structure_completeness", "status"),
+            "wildcard_status": _get(structure, "structure_completeness", "wildcard_status"), "structure_scope": structure.get("structure_scope"),
             "classyfire_class": classification.get("classyfire_class"), "npclassifier_pathway": classification.get("npclassifier_pathway"),
             "mibig_chemical_class": _get(classification, "mibig_chemical_class", "class") if isinstance(classification.get("mibig_chemical_class"), dict) else classification.get("mibig_chemical_class"),
             "funsuite_rule_based_class": classification.get("funsuite_rule_based_class"),

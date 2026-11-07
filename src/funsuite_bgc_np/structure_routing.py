@@ -51,7 +51,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -86,6 +86,31 @@ A_ASSEMBLE, A_PARTIAL, B_HOMOLOGY, B_CLASS, REVIEW, SKIP = mapping.ROUTES
 TIER_A, TIER_BYPASSED = "Tier A", "Bypassed"
 #: ``structure_source`` of a record: where ``predicted_structure_smiles`` came from (decision D4: no homology transfer).
 STRUCTURE_ASSEMBLED, STRUCTURE_NONE = "assembled", "none"
+
+#: ``structure_scope`` (T454): what a predicted structure is. ``TAILORING_MODELLED`` is the one statement behind every ``tailoring_modelled: false`` of a record; ``SCOPE_METHOD`` labels
+#: the scope FunSuite derives from it (``TierAStructurePrediction.structure_scope_method``).
+TAILORING_MODELLED = False
+SCOPE_CORE_SCAFFOLD, SCOPE_TAILORED_PRODUCT = "core_scaffold", "tailored_product"
+SCOPE_METHOD = heuristic_method("structure-scope")
+#: What a person reads for each scope (the web's chip and the CLI's line; ``web/src/utils/structureCompleteness.ts`` mirrors both and ``web/src/tests/structureScope.test.mjs`` compares them): the label, and
+#: what the structure is. "Complete" says only that the SMILES has no wildcard atom; these words say what is drawn.
+SCOPE_WORDS: dict[str, str] = {SCOPE_CORE_SCAFFOLD: "Core scaffold", SCOPE_TAILORED_PRODUCT: "Tailored product"}
+SCOPE_MEANINGS: dict[str, str] = {
+    SCOPE_CORE_SCAFFOLD: "the predicted core scaffold: no tailoring reaction is modelled, so it is not the final metabolite",
+    SCOPE_TAILORED_PRODUCT: "a predicted product whose tailoring reactions were modelled",
+}
+
+
+def scope_words(scopes: Iterable[str | None], subject: str) -> str | None:
+    """The one line a command prints about the scope of the records it wrote (T454), or ``None`` when none is a core scaffold. ``subject`` is ``structures`` (Chemical Structure),
+    ``classes`` (Chemical Classification) or ``values`` (Bioactivity & Properties). It counts the scope the records carry and infers none."""
+    count = sum(1 for scope in scopes if scope == SCOPE_CORE_SCAFFOLD)
+    if not count:
+        return None
+    meaning, tag = SCOPE_MEANINGS[SCOPE_CORE_SCAFFOLD], "(structure_scope: core_scaffold)"
+    if subject == "structures":
+        return f"{count} structure(s) are {meaning} {tag}."
+    return f"The {subject} of {count} record(s) are those of {meaning} {tag}."
 
 #: Which route outranks which where several meet (decision D5: ``REVIEW`` > ``B_CLASS`` > ``B_HOMOLOGY`` > ``A_PARTIAL`` >
 #: ``A_ASSEMBLE``; ``SKIP`` is below all of them, so that non-scaffold cores combine as ``REVIEW`` > ``B_CLASS`` > ``SKIP``).
@@ -855,7 +880,7 @@ def route_locus(inputs: RoutingInputs) -> RoutingResult:
                         "route_reasons": _unique(reasons),
                         "contributions": [],
                         "iterative_risk": None,
-                        "tailoring_modelled": False,
+                        "tailoring_modelled": TAILORING_MODELLED,
                         "route_method": ROUTE_METHOD,
                     }
                 )
@@ -895,7 +920,7 @@ def route_locus(inputs: RoutingInputs) -> RoutingResult:
                     "route_reasons": _unique(reasons),
                     "contributions": entry.contributions,
                     "iterative_risk": entry.iterative_risk,
-                    "tailoring_modelled": False,
+                    "tailoring_modelled": TAILORING_MODELLED,
                     "route_method": ROUTE_METHOD,
                 }
             )
@@ -1077,6 +1102,16 @@ def structure_source_for(smiles: str | None) -> str:
     """``structure_source`` of a record (decision D4: ``assembled`` or ``none``, never a homology transfer): ``assembled``
     when RAIChU assembled the SMILES the record holds, which only an ``A_ASSEMBLE`` locus allows."""
     return STRUCTURE_ASSEMBLED if smiles else STRUCTURE_NONE
+
+
+def structure_scope_for(smiles: str | None, tailoring_modelled: bool = TAILORING_MODELLED) -> str | None:
+    """``structure_scope`` of a record (T454, board decision 56 Q9.2), the one place the word is chosen: ``core_scaffold`` for a SMILES whose
+    tailoring was not modelled (``tailoring_modelled`` is ``False`` on every record: RAIChU performs only the reactions it is given and FunSuite
+    declares none), ``tailored_product`` for one whose tailoring was (no engine writes one), ``None`` for a record that holds no SMILES. The
+    wildcard check (``structure_completeness``) is a separate fact: a fragment is a core scaffold with a wildcard atom."""
+    if not smiles or not smiles.strip():
+        return None
+    return SCOPE_TAILORED_PRODUCT if tailoring_modelled else SCOPE_CORE_SCAFFOLD
 
 
 # --- what a person reads, and the routes table (T235) -------------------------------------------------------------------

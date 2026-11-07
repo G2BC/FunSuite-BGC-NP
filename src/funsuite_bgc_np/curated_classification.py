@@ -133,12 +133,15 @@ def class_set_of(basis: str, compounds: Sequence[CuratedCompoundClassification])
     )
 
 
-def predicted_benchmark(smiles: str, completeness: StructureCompleteness | None, np_result: NPClassifierResult | None, withheld: Mapping[str, str]) -> PredictedBenchmark:
+def predicted_benchmark(
+    smiles: str, completeness: StructureCompleteness | None, np_result: NPClassifierResult | None, withheld: Mapping[str, str], structure_scope: str | None = None
+) -> PredictedBenchmark:
     """The benchmark block of a superseded prediction: NP-Classifier's local answer for the predicted SMILES (``None`` where it gave none), the reason ClassyFire was not asked."""
     kept = {service: reason for service, reason in withheld.items() if service in (CONSUMER_CLASSYFIRE, CONSUMER_NPCLASSIFIER)}
     return PredictedBenchmark(
         smiles=smiles,
         structure_completeness=completeness,
+        structure_scope=structure_scope,  # type: ignore[arg-type]  # T454: the Step 2 record's, carried
         npclassifier_pathway=NPClassifierResult.join(np_result.pathway_results) if np_result else None,
         npclassifier_superclass=NPClassifierResult.join(np_result.superclass_results) if np_result else None,
         npclassifier_class=NPClassifierResult.join(np_result.class_results) if np_result else None,

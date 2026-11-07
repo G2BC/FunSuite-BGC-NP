@@ -245,7 +245,7 @@ from .step_reports import (
     pre_five_step_problem,
     sample_dir_of_report,
 )
-from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words
+from .structure_routing import ROUTES_TSV_NAME, no_structure_words, route_count_words, scope_words
 
 SAMPLE_METADATA_FLAGS = ("organism", "strain", "taxonomy", "tax_id")
 
@@ -5571,6 +5571,8 @@ def _main(argv: list[str] | None = None) -> int:
                 f"RAIChU synthesized {raichu_count} chemical structure(s) (SMILES and SVG diagrams).",
                 log_file=log,
             )
+        if scope_line := scope_words((p.structure_scope for p in report.predictions), "structures"):
+            reporter.progress(scope_line, log_file=log)
         partial_count = int(report.metadata.get("raichu_structures_partial", 0) or 0)
         if partial_count:
             reporter.progress(
@@ -5596,7 +5598,7 @@ def _main(argv: list[str] | None = None) -> int:
                 f"{selection_meta['domains_selected']} A domain(s); {selection_meta['called_by_paras_above_floor']} called by PARAS "
                 f"above the floor; {selection_meta['drawn_differs_from_called']} drawn with another call than the called one "
                 f"(stage substrate-selection of chemical_structure_warnings); {selection_meta['implausible_for_taxon']} with a "
-                "substrate not met in fungi in the reference (implausible_for_taxon, a review marker, never a veto).",
+                "substrate not met in fungi in the references (implausible_for_taxon, a review marker, never a veto).",
                 log_file=log,
             )
         map_scored = sum(1 for p in report.predictions if getattr(p, "bgc_map_match_score", None) is not None)
@@ -5743,6 +5745,8 @@ def _main(argv: list[str] | None = None) -> int:
                 f" ({partial_count} partial structure(s) with a wildcard atom: sent to no service, "
                 "see metadata.withheld)"
             )
+        if scope_line := scope_words((c.structure_scope for c in report.classifications), "classes"):
+            chemical_classification_msg += f" {scope_line}"
         mac_count = sum(1 for c in report.classifications if c.bgc_mac_prediction)
         if mac_count > 0:
             chemical_classification_msg += f" ({mac_count} BGC-MAC classified: a secondary opinion that sets no class)"
@@ -5949,6 +5953,8 @@ def _main(argv: list[str] | None = None) -> int:
             if partial_count
             else ""
         )
+        if scope_line := scope_words((p.structure_scope for p in report.predictions), "values"):
+            partial_msg += f" {scope_line}"
         no_bgc = report.total_evaluated_bgcs == 0
         bioactivity_properties_msg = (
             f"0 BGCs in {bioactivity_properties_input.source_json}: nothing to profile (a genome with no BGC is a result, "
