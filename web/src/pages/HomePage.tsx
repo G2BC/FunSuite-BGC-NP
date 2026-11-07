@@ -16,6 +16,9 @@ import {
   Sprout,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
+import { OpenResultsFolderForm, ResultsFolderHeading, UnloadedSampleRow } from '../components/common/ResultsFolders';
+import { RunRow } from '../components/common/RunRow';
+import { folderLabel, groupRuns, splitSampleKey } from '../utils/resultsFolders';
 import { briefAvailability } from '../utils/availabilityReasons';
 import { licensedToolsInUse } from '../utils/licensedTools';
 import {
@@ -210,7 +213,24 @@ const DEFAULT_SELECTED_TOOLS: Record<string, boolean> = {
 };
 
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
-  const { loadSampleById, availableSamples } = useBgcData();
+  const { loadSampleById, availableSamples, resultsFolders, openResultsFolder, removeResultsFolder } = useBgcData();
+  // The runs, by the folder they came from (T759): the server's own first, then each opened folder with the samples it will not load.
+  const runs = useMemo(() => groupRuns(availableSamples, resultsFolders ?? null), [availableSamples, resultsFolders]);
+  const [removingFolder, setRemovingFolder] = useState<string | null>(null);
+  const openRun = async (id: string) => {
+    await loadSampleById(id);
+    navigate('#/dashboard');
+  };
+  const removeFolder = async (id: string) => {
+    setRemovingFolder(id);
+    try {
+      await removeResultsFolder(id);
+    } catch {
+      // the folder stays in the list; the next refresh shows what the server holds
+    } finally {
+      setRemovingFolder(null);
+    }
+  };
 
   const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -699,7 +719,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     </span>
                     <span className="ml-auto text-caption font-mono text-slate-600 dark:text-slate-400">{availableSamples.length} dataset{availableSamples.length !== 1 ? 's' : ''}</span>
                   </div>
-                  {availableSamples.length === 0 ? (
+                  {resultsFolders != null && <OpenResultsFolderForm onOpen={openResultsFolder} />}
+                  {availableSamples.length === 0 && runs.groups.length === 0 ? (
                     <p className="text-caption text-slate-600 dark:text-slate-400 text-center py-2.5">No processed runs yet — upload a genome above.</p>
                   ) : (
                     <div
@@ -708,48 +729,19 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       aria-label="Completed runs"
                       className="space-y-1 max-h-72 lg:max-h-none lg:grow lg:basis-0 lg:min-h-0 overflow-y-auto pr-1"
                     >
-                      {availableSamples.map((s) => (
-                        <button
-                          type="button"
-                          key={s.id}
-                          onClick={async () => {
-                            await loadSampleById(s.id);
-                            navigate('#/dashboard');
-                          }}
-                          className="w-full text-left flex items-center gap-2 min-h-8 px-2 py-1 rounded-xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-850 cursor-pointer transition group focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none focus-visible:-outline-offset-2"
-                          aria-label={
-                            s.unreadable
-                              ? `Sample ${s.id} cannot be read: ${s.error}. Open it to see the reason.`
-                              : `Load completed run for sample ${s.id}`
-                          }
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline gap-x-2 min-w-0">
-                              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition shrink-0 font-mono">
-                                {s.id}
-                              </span>
-                              {!s.unreadable && (s.organism || s.strain) && (
-                                <span className="text-caption text-slate-600 dark:text-slate-400 truncate min-w-0">
-                                  (<em className="text-slate-700 dark:text-slate-300">{s.organism}</em>
-                                  {s.organism && s.strain && ' '}
-                                  {s.strain && <span>{s.strain}</span>})
-                                </span>
-                              )}
-                            </div>
-                            {s.unreadable && (
-                              <div className="text-caption text-rose-800 dark:text-rose-300 break-words [overflow-wrap:anywhere]">
-                                <span className="font-bold">Unreadable dataset:</span> {s.error}
-                              </div>
-                            )}
-                          </div>
-                          <span
-                            className={`text-caption font-mono shrink-0 font-bold ${
-                              s.unreadable ? 'text-rose-800 dark:text-rose-300' : 'text-cyan-700 dark:text-cyan-400'
-                            }`}
-                          >
-                            {s.unreadable ? 'Details →' : 'Load →'}
-                          </span>
-                        </button>
+                      {runs.own.map((s) => (
+                        <RunRow key={s.id} sample={s} label={s.id} onOpen={() => openRun(s.id)} />
+                      ))}
+                      {runs.groups.map(({ folder, samples }) => (
+                        <div key={folder.id} role="group" aria-label={`Results folder ${folder.path}`} data-testid="results-folder" className="space-y-1">
+                          <ResultsFolderHeading folder={folder} removing={removingFolder === folder.id} onRemove={() => removeFolder(folder.id)} />
+                          {samples.map((s) => (
+                            <RunRow key={s.id} sample={s} label={splitSampleKey(s.id).name} from={folderLabel(folder.path)} onOpen={() => openRun(s.id)} />
+                          ))}
+                          {folder.unloaded.map((u) => (
+                            <UnloadedSampleRow key={u.relative} sample={u} />
+                          ))}
+                        </div>
                       ))}
                     </div>
                   )}

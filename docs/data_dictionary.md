@@ -4746,3 +4746,49 @@ data, the limits). The records are deterministic: a re-run on the same inputs wr
   provenance, the options, the driver's time, the paper's own *A. fumigatus* figures, the sha256 of `funvfpred.json`), `source.scores` and `source.overlap` (file name, sha256, scope `all` = the authors' 1,232 proteins, the rule), `evaluation` (by stratum: `all`, `held_out_not_identical_or_near`, `unseen_no_homolog`, `homologous_to_training`,
   `identical_or_near_training`, each as measurement 2's, at the forest's own call, evaluated at 0.500001), `roc_auc` (by stratum; it does not depend on the share of positives), `classifier_choice` (`E5` with `cap_stands` when no threshold reaches the bar) and `proteins` (`columns` and `rows`: the accession, label, score, the forest's
   call, the declared overlap stratum, and the best training hit: identity, coverage, the training protein, its label and its part of the authors' split). The sequences are not in the record.
+
+## 18. Opened results folders (T759)
+
+Results that are already on the machine the server runs on, outside its own results directory, opened from the Home page (`server/results_folders.py`; the web reads the answers in `web/src/utils/resultsFolders.ts`, and `web/src/tests/resultsFolders.records.json` is the server's own answer, kept equal to what the code writes by `tests/test_results_folders.py`). Nothing here is part of a results tree or of the dataset the web loads.
+
+**Availability.** Every endpoint below, and every `<folder id>/<name>` sample key, is served only when the server is bound to a loopback address (`127.0.0.1`, `::1`, `localhost`); otherwise the answer is `403` with the sentence "Opening a results folder is available only when this server listens on this machine ...". The Host/Origin guard of the server applies, a `POST` needs `Content-Type: application/json`, and no CORS header is ever sent.
+
+### 18.A The sample key
+
+A sample of an opened folder is named `<folder id>/<name>` wherever a request names a sample (`sample=` of `GET /api/results`, `annotation-context`, `annotation-evidence`, `annotation-exports`, `gene-prediction-files`, `final-output`, `download`). `<folder id>` is the first 12 hexadecimal characters of the sha256 of the folder's real path (the same folder is always the same id); `<name>` is the sample directory's name and is a plain name (no `/`, `\`, control character or leading `.`). A plain name without `/` is a sample of the server's own results directory, as before. The key is what the web keeps as `servedSampleId` and in `sessionStorage`; a page prints the name and never the key.
+
+### 18.B `GET /api/results/folders`
+
+`{"folders": [Folder, ...]}`, in the order the folders were opened. A **Folder**:
+
+| field | meaning |
+| --- | --- |
+| `id` | the folder id (above) |
+| `path` | the folder's real path (`~` expanded, made absolute, links followed) |
+| `added` | UTC time it was first opened |
+| `state` | `ok`, `missing` (not a directory now) or `unreadable` (the server may not read it); a folder that is not `ok` lists no sample and loads nothing |
+| `message` | the sentence for a `missing` or `unreadable` folder, else `null` |
+| `note` | a cap the scan hit, in words ("Stopped after 2,000 samples; open a narrower folder for the rest."), else `null` |
+| `scanned_at` | UTC time of the scan the listing comes from (a listing never scans again; opening the folder again does) |
+| `sample_count`, `loadable_count` | the samples found and the ones this version loads |
+| `samples` | the **Sample** entries, ordered by their place in the folder |
+
+A **Sample** is an entry of `GET /api/samples` (the same record the server's own samples have, `id` being the key, `unreadable` always `false`) with `name`, `organism`, `strain` (read from the BGC Mining report), `path` (the sample directory), `folder`, `folder_path`, `relative` (its place in the folder, `.` when the folder is the sample), `loadable` and, for a sample this version does not load, `error` (the reason) and `kind`: `older_version` (a tree from before the five-step layout, or written by a version whose reports cannot be read: "Written by an older FunSuite-BGC-NP ..."; the version the tree records in `results_manifest.json` is named when it records one), `no_report` (a tree with no BGC Mining report, which the web needs), `unreadable_report` (`load_merged_dataset`, the loader `GET /api/results` runs, fails on it: the reason is the loader's), `bad_name` (the directory name cannot be a sample name) or `duplicate_name` (another sample of the same folder has the same name). `GET /api/samples` lists every folder's samples after the server's own, the unloadable ones with `loadable: false`; the web leaves those out of the runs and shows them in their folder.
+
+### 18.C `POST /api/results/folders`
+
+Body `{"path": "<a folder on the server's machine>"}`. The path is `~`-expanded, made absolute and resolved (links followed); it must be an existing readable directory. The server looks for sample trees in it: the folder itself when it is one, else the trees below it to **3 directory levels** (`MAX_SCAN_DEPTH`; a Starbase batch folder holds its samples two levels down, `results/<sample>`). A directory is a sample tree when it holds a step report in either results layout (`step_reports` through `results_layout.locate`: Gene Prediction, BGC Mining, BGC Annotate, Chemical Structure, Chemical Classification, Bioactivity & Properties or the merged dataset) or the legacy flat `fungi_bgc_consolidated.json` or a report under a name from before the five steps; a sample tree is never entered, a link is not followed and a hidden directory is not looked in. The caps are `MAX_SCAN_DIRECTORIES` (20,000), `MAX_SCAN_SAMPLES` (2,000) and `SCAN_TIME_LIMIT_S` (60 s); the one that was hit is the folder's `note`, and what was found before it is kept. Each sample is checked with the loader described under `kind` above.
+
+Answer `200` `{"folder": Folder, "refreshed": bool, "warning": string | null}`: `refreshed` is true when the folder was already open (it is scanned again); `warning` says the folder is open but could not be remembered when the file below could not be written. Refusals carry `{"error", "status"}`: `400` (not a path, a file, or the server's own results directory, whose runs are listed already), `403` (not loopback; a directory the server may not read), `404` (no such path), `409` (50 folders are open), `422` (the folder holds no sample this version can load: the sentence names how many were found and the first one's reason; the folder is **not** added).
+
+### 18.D `POST /api/results/folders/remove`
+
+Body `{"id": "<folder id>"}`. Answer `200` `{"removed": true, "id"}` or `404`. Only the server's entry is forgotten; no file of the folder is touched, and a sample of it open in the web is closed.
+
+### 18.E The remembered folders: `<upload dir>/.results_folders.json`
+
+`{"version": 1, "folders": [{"path": "<real path>", "added": "<UTC time>"}, ...]}`, written atomically (a temporary file in the same directory, then a rename) whenever a folder is opened or removed, read when the server starts. A file of another version, not JSON, or whose paths are not absolute is ignored (no folder is remembered) and replaced by the next write. A folder read from it is scanned when it is first asked for, not at start (a large Starbase folder would delay the server), and is listed `missing` when its directory is gone. The name starts with `.`, so no staged sample (a plain name) can be this file.
+
+### 18.F What the file endpoints read
+
+A sample of an opened folder is read exactly as one of the server's own: by the same endpoints, with the same allow-lists, `tree_file` and `inside_tree` checks (a file is read only inside the sample's tree; a step folder that is itself a link out of the tree serves nothing, `403`). A sample whose listing says `loadable: false` is refused by every endpoint with `409` and its reason; nothing of it is read.

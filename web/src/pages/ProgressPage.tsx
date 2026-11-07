@@ -24,6 +24,7 @@ import {
   MinusCircle,
 } from 'lucide-react';
 import { useBgcData } from '../context/BgcDataContext';
+import { sampleNameOfKey } from '../utils/resultsFolders';
 import {
   getPipelineStatus,
   getPipelineLogs,
@@ -309,7 +310,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     const url = getResultsDownloadUrl(sample, activeJob?.id);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${sample}_results_and_logs.zip`;
+    a.download = `${sampleNameOfKey(sample)}_results_and_logs.zip`; // the key of a sample of an opened folder carries the folder id: the file is named by the sample
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -360,7 +361,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   }, [followed]);
   const shownStage = stages.find((stage) => stage.id === (viewedStage ?? followed)) ?? null;
   const shownCards = shownStage ? stageCards(shownStage, cards) : [];
-  const sampleDisplayName = activeJob?.sample_name || activeSampleName;
+  const sampleDisplayName = activeJob?.sample_name || sampleNameOfKey(activeSampleName);
   // A completed job with warnings is never shown as a clean success (T116): its results are in the
   // dataset, but something they should hold is missing or was not saved, and the warnings say what.
   const jobWarnings = activeJob?.warnings ?? [];

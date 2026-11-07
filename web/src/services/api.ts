@@ -6,6 +6,7 @@
 import { AnnotationExportsResponse, BgcContextRowsResponse, BgcGeneEvidenceRowsResponse, ConsolidatedSampleReport, StepStatus } from '../types/bgc';
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
 import type { HostContext } from '../utils/hostContext';
+import { parseOpenedFolder, parseResultsFolders, type OpenedFolder, type ResultsFolder } from '../utils/resultsFolders';
 
 export interface StagedUploadResult {
   success: boolean;
@@ -259,6 +260,11 @@ export interface SampleItem {
   /** True when the sample's consolidated JSON cannot be read (T116); `error` says why. */
   unreadable?: boolean;
   error?: string | null;
+  /** A sample of an opened results folder (T759): the folder's id and path, the sample's place in it, and whether this version loads it. */
+  folder?: string;
+  folder_path?: string;
+  relative?: string;
+  loadable?: boolean;
 }
 
 const BASE_URL = '';
@@ -581,6 +587,49 @@ export async function fetchSamplesList(): Promise<SampleItem[]> {
   if (!res.ok) return [];
   const data = await res.json();
   return data.samples || [];
+}
+
+/**
+ * The results folders the user opened on the Home page (T759; `GET /api/results/folders`). `null` when the server does not offer them: it refuses
+ * (403) unless it listens on a loopback address, and a server that does not answer, or answers something else, offers nothing either.
+ */
+export async function fetchResultsFolders(): Promise<ResultsFolder[] | null> {
+  try {
+    const res = await fetch(`${BASE_URL}/api/results/folders`);
+    if (!res.ok) return null;
+    return parseResultsFolders(await res.json());
+  } catch {
+    return null;
+  }
+}
+
+/** Open (or open again, which scans it again) the folder at `path` on the server's machine. A refusal throws the server's sentence. */
+export async function openResultsFolder(path: string): Promise<OpenedFolder> {
+  const res = await fetch(`${BASE_URL}/api/results/folders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `HTTP ${res.status} from the server while opening the folder.`);
+  }
+  const opened = parseOpenedFolder(await res.json());
+  if (!opened) throw new Error('The server replied with something that is not an opened folder.');
+  return opened;
+}
+
+/** Forget an opened folder (the server's entry only; no file of the folder is touched). A refusal throws the server's sentence. */
+export async function removeResultsFolder(id: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/api/results/folders/remove`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
+  });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `HTTP ${res.status} from the server while removing the folder.`);
+  }
 }
 
 /**

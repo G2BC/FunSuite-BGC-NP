@@ -6,7 +6,9 @@ import { mibigHitScore } from '../utils/mibigScore';
 import { knownClusterHit } from '../utils/knownCluster';
 import { passesCuratedFacets } from '../utils/curatedChemistry';
 import { tierCode } from '../utils/evidenceTier';
-import { responseErrorMessage } from '../services/api';
+import { fetchResultsFolders, openResultsFolder as openResultsFolderRequest, removeResultsFolder as removeResultsFolderRequest, responseErrorMessage } from '../services/api';
+import { availableSamplesOf, belongsToFolder } from '../utils/resultsFolders';
+import type { OpenedFolder, ResultsFolder } from '../utils/resultsFolders';
 import { withServedSample } from '../utils/sampleKey';
 
 /** A processed sample the server lists; `unreadable` is set when its consolidated JSON cannot be read (T116). */
@@ -19,6 +21,10 @@ export interface AvailableSample {
   unreadable?: boolean;
   /** Why the dataset cannot be read, when `unreadable`. */
   error?: string;
+  /** A sample of an opened results folder (T759): the folder's id and path and the sample's place in it. Only samples this version loads are here; the ones it does not are `ResultsFolder.unloaded`. */
+  folder?: string;
+  folderPath?: string;
+  relative?: string;
 }
 
 export interface RecentProject {
@@ -41,6 +47,12 @@ interface BgcContextType {
    */
   servedSampleId: string | null;
   availableSamples: AvailableSample[];
+  /** The results folders the user opened (T759); `null` when the server does not offer them (it refuses unless it listens on a loopback address). */
+  resultsFolders: ResultsFolder[] | null;
+  /** Open (or open again) the folder at `path` on the server's machine; a refusal throws the server's sentence. The sample list and the folder list are read again. */
+  openResultsFolder: (path: string) => Promise<OpenedFolder>;
+  /** Forget an opened folder; the sample open from it, if any, is closed. */
+  removeResultsFolder: (id: string) => Promise<void>;
   isLoading: boolean;
   error: string | null;
   loadSampleById: (id: string, options?: { silent?: boolean }) => Promise<void>;
@@ -99,6 +111,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   });
   const [servedSampleId, setServedSampleId] = useState<string | null>(null);
   const [availableSamples, setAvailableSamples] = useState<AvailableSample[]>([]);
+  const [resultsFolders, setResultsFolders] = useState<ResultsFolder[] | null>(null);
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => {
     try {
       const saved = localStorage.getItem('funsuite_recent_projects');
@@ -122,52 +135,55 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [structureBasisFilter, setStructureBasisFilter] = useState('All');
   const [minSimilarity, setMinSimilarity] = useState(0);
 
+  // Truthful empty state: nothing stays "active" unless the server actually returned it.
+  const clearActiveSample = useCallback(() => {
+    setReport(EMPTY_REPORT);
+    setActiveSampleName('');
+    setServedSampleId(null);
+    setSelectedBgcId(null);
+    sessionStorage.removeItem('funsuite_active_sample');
+    sessionStorage.removeItem('funsuite_active_sample_name');
+  }, []);
+
   // Initial load: Fetch available genuine samples from the backend.
   const refreshAvailableSamples = useCallback(async () => {
+    const foldersRequest = fetchResultsFolders();
     try {
       const res = await fetch('/api/samples');
       if (res.ok) {
         const data = await res.json();
         if (data.samples && Array.isArray(data.samples)) {
-          setAvailableSamples(
-            data.samples.map(
-              (s: {
-                id: string;
-                name: string;
-                organism?: string;
-                strain?: string;
-                unreadable?: boolean;
-                error?: string | null;
-              }): AvailableSample => ({
-                id: s.id,
-                name: s.name,
-                organism: s.organism || '',
-                strain: s.strain || '',
-                isReal: true,
-                ...(s.unreadable ? { unreadable: true, error: s.error || 'The dataset cannot be read.' } : {}),
-              })
-            )
-          );
+          setAvailableSamples(availableSamplesOf(data));
         }
       }
     } catch {
       // Backend not serving or offline
     }
+    setResultsFolders(await foldersRequest);
   }, []);
+
+  const openResultsFolder = useCallback(
+    async (path: string): Promise<OpenedFolder> => {
+      const opened = await openResultsFolderRequest(path);
+      await refreshAvailableSamples();
+      return opened;
+    },
+    [refreshAvailableSamples]
+  );
+
+  const removeResultsFolder = useCallback(
+    async (id: string): Promise<void> => {
+      await removeResultsFolderRequest(id);
+      // A sample open from the folder cannot be asked about any more (its rows, exports and downloads are the folder's): close it.
+      if (belongsToFolder(servedSampleId, id)) clearActiveSample();
+      await refreshAvailableSamples();
+    },
+    [clearActiveSample, refreshAvailableSamples, servedSampleId]
+  );
 
   const loadSampleById = useCallback(async (id?: string, options?: { silent?: boolean }) => {
     const targetId = (id || '').trim();
     const isSilent = options?.silent ?? false;
-
-    // Truthful empty state: nothing stays "active" unless the server actually returned it.
-    const clearActiveSample = () => {
-      setReport(EMPTY_REPORT);
-      setActiveSampleName('');
-      setServedSampleId(null);
-      setSelectedBgcId(null);
-      sessionStorage.removeItem('funsuite_active_sample');
-      sessionStorage.removeItem('funsuite_active_sample_name');
-    };
 
     if (!isSilent) {
       setIsLoading(true);
@@ -221,7 +237,7 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setIsLoading(false);
       }
     }
-  }, []);
+  }, [clearActiveSample]);
 
   // Restore active sample on mount if stored in session
   useEffect(() => {
@@ -402,6 +418,9 @@ export const BgcDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         activeSampleName,
         servedSampleId,
         availableSamples,
+        resultsFolders,
+        openResultsFolder,
+        removeResultsFolder,
         isLoading,
         error,
         loadSampleById,

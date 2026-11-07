@@ -19,6 +19,8 @@ import { STEPS } from '../utils/steps.ts';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
 const homeSource = fs.readFileSync(path.join(webRoot, 'src', 'pages', 'HomePage.tsx'), 'utf-8');
+// the row of the runs list is its own component since T759 (the server's own runs and the runs of an opened results folder share it)
+const runRowSource = fs.readFileSync(path.join(webRoot, 'src', 'components', 'common', 'RunRow.tsx'), 'utf-8');
 
 let vite;
 let load;
@@ -197,7 +199,8 @@ describe('the home page source keeps what the measurement rests on (T630)', () =
   });
 
   it('keeps the dual-theme pairs of the new row and the focus ring inside its scroller', () => {
-    const block = homeSource.slice(homeSource.indexOf('data-testid="completed-runs-list"'), homeSource.indexOf('WHOLE CANVAS VIEW'));
+    const block = homeSource.slice(homeSource.indexOf('data-testid="completed-runs-list"'), homeSource.indexOf('WHOLE CANVAS VIEW')) + runRowSource;
+    assert.match(homeSource, /<RunRow /, 'the list draws its rows with the row component');
     assert.match(block, /bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800/);
     assert.match(block, /text-slate-800 dark:text-slate-200/);
     assert.match(block, /text-slate-600 dark:text-slate-400/);

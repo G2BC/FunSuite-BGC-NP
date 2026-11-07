@@ -3217,9 +3217,10 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     assert.match(api, /unreadable\?: boolean;/);
     assert.match(context, /export interface AvailableSample \{/);
     assert.match(context, /unreadable\?: boolean;/);
-    assert.match(context, /\.\.\.\(s\.unreadable \? \{ unreadable: true, error: s\.error \|\| /);
+    // the mapping of the server's list into the page's samples is one function (T759), `availableSamplesOf`
+    assert.match(context, /availableSamplesOf\(data\)/);
+    assert.match(read('utils/resultsFolders.ts'), /\.\.\.\(s\.unreadable \? \{ unreadable: true, error: asText\(s\.error\) \?\? /);
     const lists = [
-      'pages/HomePage.tsx',
       'pages/DashboardPage.tsx',
       'pages/DiscoveryPage.tsx',
       'pages/ExplorerPage.tsx',
@@ -3231,10 +3232,16 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
       assert.match(src, /s\.unreadable/, `${rel} must mark an unreadable sample`);
       assert.match(src, /text-rose-800 dark:text-rose-300/, `${rel} must pair the unreadable colours for both themes`);
     }
-    // Home keeps the sample openable (the error screen then shows the server's full reason) and says what it does.
+    // Home draws each run with one row (`RunRow`, T759: the server's own runs and the runs of an opened folder); it keeps the sample openable
+    // (the error screen then shows the server's full reason) and says what it does.
     const home = read('pages/HomePage.tsx');
-    assert.match(home, /cannot be read: \$\{s\.error\}\. Open it to see the reason\./);
-    assert.match(home, /s\.unreadable \? 'Details →' : 'Load →'/);
+    assert.match(home, /runs\.own\.map\(/, 'pages/HomePage.tsx lists the samples');
+    assert.match(home, /<RunRow /);
+    const row = read('components/common/RunRow.tsx');
+    assert.match(row, /s\.unreadable/, 'the row must mark an unreadable sample');
+    assert.match(row, /text-rose-800 dark:text-rose-300/, 'the row must pair the unreadable colours for both themes');
+    assert.match(row, /cannot be read: \$\{s\.error\}\. Open it to see the reason\./);
+    assert.match(row, /s\.unreadable \? 'Details →' : 'Load →'/);
   });
 
   it('shows the words of the server when a sample cannot be loaded, not only an HTTP status', () => {
@@ -3802,8 +3809,9 @@ describe('A compact header on a phone, accessible names that hold the visible wo
 
   const SCROLLER = /(?:^|[\s"'`{])overflow-(?:x-|y-)?(?:auto|scroll)(?=[\s"'`}]|$)/;
   const TAGS = ['div', 'nav', 'ul', 'ol', 'p', 'section', 'pre', 'table', 'main', 'aside', 'dl'];
-  // A control a keyboard reaches inside a scroller. `renderNavButton(` is the navbar's own button factory.
-  const FOCUSABLE = /<button\b|<a\s[^>]*href|<input\b|<select\b|<textarea\b|<summary\b|tabIndex=\{0\}|tabIndex="0"|role="button"|renderNavButton\(/;
+  // A control a keyboard reaches inside a scroller. `renderNavButton(` is the navbar's own button factory; `<RunRow` is the Home page's run button and
+  // `<ResultsFolderHeading` holds its Remove button (T759: both are components of components/common, whose own buttons the generic scans read).
+  const FOCUSABLE = /<button\b|<a\s[^>]*href|<input\b|<select\b|<textarea\b|<summary\b|tabIndex=\{0\}|tabIndex="0"|role="button"|renderNavButton\(|<RunRow\b|<ResultsFolderHeading\b/;
   const subtree = (code, tag, found) => {
     const re = new RegExp(`<(/?)${tag}(?=[\\s>/])`, 'g');
     re.lastIndex = found.index + found.fullTag.length;
@@ -7317,7 +7325,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       };
       // full-width controls: the ring inside
       for (const [rel, needle, name, label] of [
-        ['pages/HomePage.tsx', 'Load completed run for sample', 'button', 'the launcher\'s run list'],
+        ['components/common/RunRow.tsx', 'Load completed run for sample', 'button', 'the launcher\'s run list'],
         ['pages/HelpPage.tsx', 'aria-expanded={isOpen}', 'button', 'the Help accordions'],
         ['components/dashboard/ClassDistribution.tsx', 'Filter by class', 'button', 'the dashboard\'s class list'],
         ['pages/VisualizerPage.tsx', 'role="tab"', 'button', 'the BGC page\'s tab strip'],
@@ -12658,7 +12666,8 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
   // is pinned, not changed.
   const ts = createRequire(import.meta.url)('typescript');
   const LISTS = ['pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ExplorerPage.tsx', 'components/network/GcfNetworkGraph.tsx'];
-  const HOME = 'pages/HomePage.tsx';
+  // Home's row is the `RunRow` component since T759 (the server's own runs and the runs of an opened folder share it): it is the file this block reads for Home.
+  const HOME = 'components/common/RunRow.tsx';
   const sourceOf = (rel) => fs.readFileSync(path.join(webSrcDir, ...rel.split('/')), 'utf-8');
   const CLIPS = /^(?:overflow-(?:x-|y-)?(?:hidden|clip)|truncate|text-ellipsis|whitespace-nowrap|line-clamp-\d+)$/;
 
@@ -12726,7 +12735,7 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
 
     const buttons = [];
     const findButtons = (n) => {
-      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'button' && attr(n, 'key')?.initializer?.getText(sf) === '{s.id}') buttons.push(n);
+      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'button' && (home || attr(n, 'key')?.initializer?.getText(sf) === '{s.id}')) buttons.push(n);
       ts.forEachChild(n, findButtons);
     };
     findButtons(sf);
@@ -12780,9 +12789,9 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
     }
     // The id and the organism: they break only when one alone is wider than the row. min-w-0 / anywhere would let the reason's
     // shrink squeeze a short id to one character a line.
-    const id = inside.find((e) => showsExpression(e, 's.id'));
+    const id = inside.find((e) => showsExpression(e, 'sampleNameOfKey(s.id)'));  // T759: the sample's name, never the key of a sample of an opened folder
     const organism = inside.find((e) => showsExpression(e, 's.organism'));
-    if (!id) found.push(`${label}: the sample button no longer prints {s.id}`);
+    if (!id) found.push(`${label}: the sample button no longer prints {sampleNameOfKey(s.id)}`);
     else {
       need(id, 'max-w-full', 'an id longer than the row is held to it');
       need(id, 'break-words', 'an id longer than the row breaks');
@@ -12832,10 +12841,10 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
       some(mutated('<span className="inline-flex max-w-full items-center gap-2">', '<span className="inline-flex items-center gap-2">'), 'never outgrows the button');
       some(mutated('<span className="inline-flex max-w-full items-center gap-2">', '<span className="max-w-full">'), 'share a flex row');
       assert.ok(source.includes('<span className="inline-flex max-w-full items-center gap-2">'), `group anchor missing in ${rel}`);
-      some(mutated('max-w-full break-words">{s.id}', 'min-w-0 max-w-full break-words">{s.id}'), 'keeps its whole word as its minimum width');
-      some(mutated('max-w-full break-words">{s.id}', 'max-w-full [overflow-wrap:anywhere]">{s.id}'), 'an id longer than the row breaks');
-      some(mutated('max-w-full break-words">{s.id}', 'max-w-full [overflow-wrap:anywhere] break-words">{s.id}'), 'squeeze the id');
-      some(mutated('max-w-full break-words">{s.id}', 'break-words">{s.id}'), 'an id longer than the row is held to it');
+      some(mutated('max-w-full break-words">{sampleNameOfKey(s.id)}', 'min-w-0 max-w-full break-words">{sampleNameOfKey(s.id)}'), 'keeps its whole word as its minimum width');
+      some(mutated('max-w-full break-words">{sampleNameOfKey(s.id)}', 'max-w-full [overflow-wrap:anywhere]">{sampleNameOfKey(s.id)}'), 'an id longer than the row breaks');
+      some(mutated('max-w-full break-words">{sampleNameOfKey(s.id)}', 'max-w-full [overflow-wrap:anywhere] break-words">{sampleNameOfKey(s.id)}'), 'squeeze the id');
+      some(mutated('max-w-full break-words">{sampleNameOfKey(s.id)}', 'break-words">{sampleNameOfKey(s.id)}'), 'an id longer than the row is held to it');
       some(mutated('max-w-full break-words">\n                      ({s.organism})', 'break-words">\n                      ({s.organism})'), 'an organism longer than the row is held to it');
       some(mutated('shadow-sm focus-visible', 'shadow-sm overflow-hidden focus-visible'), 'hides part of its text');
     }
@@ -14244,7 +14253,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['nothing is loading before the answer', mutate(HOOK, 'return { rows: CONTEXT_ROWS_LOADING_VIEW, retry };', "return { rows: { state: 'none', note: '' }, retry };")],
       ['the answer taken as it comes', mutate(HOOK, 'settle(contextRowsFromResponse(payload, bgcId))', 'settle(payload as never)')],
       ['a dataset from a file keeps the served sample', mutate('context/BgcDataContext.tsx', 'setReport(parsed);\n      setServedSampleId(null);', 'setReport(parsed);')],
-      ['an emptied dataset keeps the served sample', mutate('context/BgcDataContext.tsx', "setActiveSampleName('');\n      setServedSampleId(null);", "setActiveSampleName('');")],
+      ['an emptied dataset keeps the served sample', mutate('context/BgcDataContext.tsx', "setActiveSampleName('');\n    setServedSampleId(null);", "setActiveSampleName('');")],
       ['the served sample not handed on', mutate('context/BgcDataContext.tsx', '        servedSampleId,\n', '')],
       ['a refusal not announced', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "state === 'error' ? 'alert' : undefined", 'undefined')],
       ['a loading state not announced', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "state === 'loading' ? 'status'", "state === 'loading' ? undefined")],
@@ -20316,6 +20325,144 @@ describe('The gene\'s evidence drawer names the BGC Mining detectors that put th
       ['the glossary reworded in the Help page', mutate('help', '{detectorTypeGlossary(type)}', 'Detector type: {DETECTOR_TYPE_TOOLS[type]}.'), 'Help page glossary'],
       ['the glossary entry without the tools', mutate('tier', '`Detector type: ${DETECTOR_TYPE_TOOLS[type]}.`', '`Detector type: ${type}.`'), 'detectorTypeGlossary words'],
       ['a tooltip of its own', mutate('reader', 'glossary: DETECTOR_TYPE_ORDER.includes(code) ? detectorTypeGlossary(code as DetectorType) : null,', 'glossary: code,'), 'tooltip the Help glossary'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = findings(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+});
+
+// T759: the Home page opens a folder of results that is already on the server's machine. The field and the parts of the runs list that come from
+// opened folders are `components/common/ResultsFolders.tsx`; the server's answers are read in `utils/resultsFolders.ts` alone; the requests are
+// `services/api.ts`'s; the sample of an opened folder is keyed `<folder id>/<name>` and every page that prints a sample prints its name.
+describe('Opening a results folder on the Home page is drawn, asked and keyed in one place each (T759)', () => {
+  const SRC_FILES = {
+    form: 'components/common/ResultsFolders.tsx',
+    row: 'components/common/RunRow.tsx',
+    home: 'pages/HomePage.tsx',
+    api: 'services/api.ts',
+    context: 'context/BgcDataContext.tsx',
+    progress: 'pages/ProgressPage.tsx',
+    reader: 'utils/resultsFolders.ts',
+    dashboard: 'pages/DashboardPage.tsx',
+    discovery: 'pages/DiscoveryPage.tsx',
+    explorer: 'pages/ExplorerPage.tsx',
+    network: 'components/network/GcfNetworkGraph.tsx',
+    noDataset: 'components/common/NoDatasetScreen.tsx',
+  };
+  const real = () => Object.fromEntries(Object.entries(SRC_FILES).map(([key, rel]) => [key, fs.readFileSync(path.join(webSrcDir, ...rel.split('/')), 'utf-8')]));
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400';
+
+  function findings(files) {
+    const found = [];
+    const need = (ok, why) => {
+      if (!ok) found.push(why);
+    };
+    const { form, row, home, api, context, progress, reader } = files;
+    // the field: a visible label that is the input's, a submit button, no request of its own
+    need(/<label htmlFor="open-results-folder-path"[^>]*>\s*Open a results folder\s*<\/label>/.test(form), 'the field has a visible label "Open a results folder" that is the input\'s (htmlFor)');
+    need(/<input\s+id="open-results-folder-path"\s+type="text"/.test(form), 'the input carries the id the label names');
+    need(/autoComplete="off"/.test(form) && /spellCheck=\{false\}/.test(form), 'a path is not auto-completed or spell-checked');
+    need(/<form onSubmit=\{submit\}/.test(form) && /<button\s+type="submit"/.test(form), 'the field is a form with a submit button (Enter opens the folder)');
+    need(!/fetch\(/.test(form) && !/services\/api/.test(form), 'the components ask nothing of the server: they are handed the request');
+    need((form.match(new RegExp(RING.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length >= 3, 'the input, the Open button and the Remove button each draw the ring pair');
+    for (const m of form.matchAll(/<button\b[^>]*>/g)) need(/type="(?:button|submit)"/.test(form.slice(m.index, m.index + 400)), `a <button> without a type in ResultsFolders.tsx at ${m.index}`);
+    need(/aria-label=\{`Remove the folder \$\{folder\.path\} from the list`\}/.test(form), 'the Remove button names the folder it forgets');
+    need(/ml-auto shrink-0 min-h-6/.test(form), 'the Remove button is at least 24 px high');
+    need(/min-h-7/.test(form), 'the field and its button are at least 24 px high');
+    need(/<p role="alert" className="[^"]*text-rose-800 dark:text-rose-300/.test(form), 'the server\'s refusal is one announced line in the rose pair');
+    need(/<p role="status" className="[^"]*text-amber-900 dark:text-amber-200/.test(form) && /folder\.note && <p className="px-2 text-caption text-amber-900 dark:text-amber-200/.test(form), 'a note and a warning take the amber pair');
+    need(/placeholder:text-slate-600 dark:placeholder:text-slate-300/.test(form), 'the placeholder holds 4.5:1 in both themes');
+    need(/border border-slate-500 dark:border-slate-500 text-xs font-mono/.test(form), 'the field\'s border holds 3:1 in both themes');
+    const unloaded = form.slice(form.indexOf('export const UnloadedSampleRow'));
+    need(!/<button\b|<a\s|role="button"|onClick|tabIndex/.test(unloaded) && /Not loaded:/.test(unloaded), 'a sample this version does not load is text with the server\'s reason, not something to open');
+    need(!/\{folder\.id\}|\{sample\.id\}/.test(form), 'the folder id is a key and is never printed');
+    // the Home page: the field only when the server offers folders, the groups inside the one scroller, own runs first, names and not keys
+    need(/\{resultsFolders != null && <OpenResultsFolderForm onOpen=\{openResultsFolder\} \/>\}/.test(home), 'the field is drawn only for a server that offers opened folders');
+    need(home.indexOf('<OpenResultsFolderForm') < home.indexOf('data-testid="completed-runs-list"'), 'the field is above the list, outside the scroller');
+    need(home.indexOf('runs.own.map(') > 0 && home.indexOf('runs.own.map(') < home.indexOf('runs.groups.map('), 'the server\'s own runs come before the folders');
+    need(/<RunRow key=\{s\.id\} sample=\{s\} label=\{s\.id\}/.test(home) && /label=\{splitSampleKey\(s\.id\)\.name\}/.test(home), 'an own run prints its id, a folder run its name');
+    need(/from=\{folderLabel\(folder\.path\)\}/.test(home), 'a folder run says which folder it came from');
+    need((home.match(/overflow-y-auto/g) ?? []).length === 1, 'the runs list stays the only vertical scroller of the box');
+    need(/role="group" aria-label=\{`Results folder \$\{folder\.path\}`\}/.test(home), 'each folder is a named group of the list');
+    need(/\{folder\.unloaded\.map\(\(u\) => \(\s*<UnloadedSampleRow key=\{u\.relative\} sample=\{u\} \/>/.test(home), 'the samples a folder will not load are listed in the folder');
+    need(!/Completed Runs[\s\S]{0,40}folder/.test(home), 'the box\'s title is unchanged');
+    need(/<RunRow/.test(home) && !/Load completed run for sample/.test(home), 'the row is the component, not a second copy of its markup');
+    need(/Load completed run for sample \$\{label\}\$\{from \? ` from \$\{from\}` : ''\}/.test(row), 'the row names the folder in its accessible name');
+    // the requests: api.ts alone; JSON; the server's words
+    need(/\/api\/results\/folders`/.test(api) && /\/api\/results\/folders\/remove`/.test(api), 'services/api.ts asks the three endpoints');
+    need((api.match(/'Content-Type': 'application\/json'/g) ?? []).length >= 4, 'both POSTs send JSON');
+    need(/if \(!res\.ok\) return null;\s*return parseResultsFolders\(await res\.json\(\)\);/.test(api), 'a server that refuses the list offers no folders');
+    // the context: one reading of the list, the served sample closed when its folder is removed
+    need(/setAvailableSamples\(availableSamplesOf\(data\)\)/.test(context), 'the sample list is read by availableSamplesOf');
+    need(/if \(belongsToFolder\(servedSampleId, id\)\) clearActiveSample\(\);/.test(context), 'removing a folder closes the sample open from it');
+    need((context.match(/const clearActiveSample = useCallback/g) ?? []).length === 1 && (context.match(/setServedSampleId\(null\);\s*setSelectedBgcId\(null\)/g) ?? []).length === 1, 'one place empties the open sample');
+    need(/await refreshAvailableSamples\(\);\s*return opened;/.test(context), 'opening a folder reads the runs again');
+    need(/setResultsFolders\(await foldersRequest\)/.test(context), 'the folder list is read with the runs');
+    // the reader
+    need(/s\.loadable === false\) continue;/.test(reader), 'a sample this version will not load is not a run');
+    need(/export function splitSampleKey/.test(reader) && /key\.indexOf\('\/'\)/.test(reader), 'the key is split at its first slash, in the reader');
+    // every page that prints a sample prints its name
+    for (const key of ['dashboard', 'discovery', 'explorer', 'network', 'noDataset']) {
+      const src = files[key];
+      need(/\{sampleNameOfKey\(s\.id\)\}<\/span>/.test(src), `${SRC_FILES[key]} prints a sample by its name`);
+      need(!/\{s\.id\}<\/span>/.test(src), `${SRC_FILES[key]} prints the key of a sample`);
+    }
+    need(/sampleNameOfKey\(activeSampleName\)/.test(progress) && /a\.download = `\$\{sampleNameOfKey\(sample\)\}_results_and_logs\.zip`/.test(progress), 'the Progress page and the ZIP it saves name a sample, not its key');
+    // the requests of the opened folders are made in api.ts alone
+    for (const key of ['form', 'row', 'home', 'context', 'progress']) need(!/\/api\/results\/folders/.test(files[key]), `${SRC_FILES[key]} spells an endpoint of the opened folders`);  // the reader only quotes them in its comments
+    return found;
+  }
+
+  it('draws, asks and keys the opened folders as the card says', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('can fail: each rule is seen on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 60)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['a field with no visible label', mutate('form', '          Open a results folder\n', '          Folder\n'), 'visible label'],
+      ['a label that is not the input\'s', mutate('form', 'htmlFor="open-results-folder-path"', 'htmlFor="other"'), 'visible label'],
+      ['no Enter to open', mutate('form', '<form onSubmit={submit}', '<form'), 'submit button'],
+      ['a form button without a type', mutate('form', '          type="submit"\n          disabled={busy}', '          disabled={busy}'), 'without a type'],
+      ['the form asks the server itself', mutate('form', 'const [busy, setBusy] = useState(false);', "const [busy, setBusy] = useState(false);\n  void fetch('/x');"), 'ask nothing'],
+      ['a Remove button with no name', mutate('form', 'aria-label={`Remove the folder ${folder.path} from the list`}', ''), 'names the folder'],
+      ['a Remove button that is a sliver', mutate('form', 'ml-auto shrink-0 min-h-6', 'ml-auto shrink-0'), '24 px'],
+      ['no ring on the Remove button', mutate('form', 'cursor-pointer disabled:cursor-wait transition focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n      >\n        Remove', 'cursor-pointer disabled:cursor-wait transition"\n      >\n        Remove'), 'ring pair'],
+      ['the refusal in one theme', mutate('form', 'text-rose-800 dark:text-rose-300 break-words [overflow-wrap:anywhere]">\n          {problem}', 'text-rose-800 break-words [overflow-wrap:anywhere]">\n          {problem}'), 'rose pair'],
+      ['a placeholder that is too faint', mutate('form', 'dark:placeholder:text-slate-300', 'dark:placeholder:text-slate-600'), 'placeholder'],
+      ['a field border too faint', mutate('form', 'bg-white dark:bg-dark-900 border border-slate-500 dark:border-slate-500 text-xs font-mono', 'bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 text-xs font-mono'), 'border'],
+      ['a sample that is not loaded made a button', mutate('form', '    data-testid="unloaded-sample"', '    data-testid="unloaded-sample"\n    role="button"'), 'something to open'],
+      ['the folder id printed', mutate('form', "{folderLabel(folder.path)}", '{folder.id}'), 'never printed'],
+      ['the field drawn for every server', mutate('home', '{resultsFolders != null && <OpenResultsFolderForm', '{<OpenResultsFolderForm'), 'only for a server that offers'],
+      ['the field inside the scroller', mutate('home', '{resultsFolders != null && <OpenResultsFolderForm onOpen={openResultsFolder} />}', ''), 'only for a server that offers'],
+      ['the folders before the own runs', { ...base, home: base.home.replace('runs.own.map(', 'runs.groups.map(').replace(/runs\.groups\.map\(\(\{ folder, samples \}\)/, 'runs.own.map(({ folder, samples })') }, 'own runs come before'],
+      ['a folder run printed by its key', mutate('home', 'label={splitSampleKey(s.id).name}', 'label={s.id}'), 'prints its id'],
+      ['a folder run that does not say its folder', mutate('home', ' from={folderLabel(folder.path)}', ''), 'which folder'],
+      ['a second scroller', mutate('home', 'data-testid="results-folder" className="space-y-1"', 'data-testid="results-folder" className="space-y-1 overflow-y-auto"'), 'only vertical scroller'],
+      ['a folder that is not a named group', mutate('home', ' role="group" aria-label={`Results folder ${folder.path}`}', ''), 'named group'],
+      ['unloaded samples not listed', mutate('home', '{folder.unloaded.map((u) => (', '{[].map((u: never) => ('), 'will not load'],
+      ['the row markup copied back', mutate('home', '<RunRow key={s.id} sample={s} label={s.id}', '<span>Load completed run for sample</span><RunRow key={s.id} sample={s} label={s.id}'), 'not a second copy'],
+      ['the row not naming the folder', mutate('row', '${from ? ` from ${from}` : \'\'}', ''), 'accessible name'],
+      ['no remove endpoint', mutate('api', '/api/results/folders/remove`', '/api/results/folders/forget`'), 'three endpoints'],
+      ['a POST that sends no JSON header', mutate('api', "headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify({ path }),", 'body: JSON.stringify({ path }),'), 'send JSON'],
+      ['a refused list read as a list', mutate('api', 'if (!res.ok) return null;\n    return parseResultsFolders', 'if (!res.ok) return [];\n    return parseResultsFolders'), 'offers no folders'],
+      ['the list not read by the reader', mutate('context', 'setAvailableSamples(availableSamplesOf(data))', 'setAvailableSamples(data.samples)'), 'availableSamplesOf'],
+      ['the open sample kept when its folder goes', mutate('context', 'if (belongsToFolder(servedSampleId, id)) clearActiveSample();', ''), 'closes the sample'],
+      ['a second way to empty the sample', mutate('context', 'if (belongsToFolder(servedSampleId, id)) clearActiveSample();', "if (belongsToFolder(servedSampleId, id)) { setReport(EMPTY_REPORT); setActiveSampleName(''); setServedSampleId(null); setSelectedBgcId(null); }"), 'closes the sample'],
+      ['the runs not read again after opening', mutate('context', 'await refreshAvailableSamples();\n      return opened;', 'return opened;'), 'reads the runs again'],
+      ['the folder list not read with the runs', mutate('context', 'setResultsFolders(await foldersRequest);', ''), 'read with the runs'],
+      ['an unloadable sample offered as a run', mutate('reader', 's.loadable === false) continue;', 's.loadable === undefined) continue;'), 'not a run'],
+      ['the key split at the last slash', mutate('reader', "key.indexOf('/')", "key.lastIndexOf('/')"), 'first slash'],
+      ['a page printing the key', mutate('dashboard', '{sampleNameOfKey(s.id)}</span>', '{s.id}</span>'), 'prints a sample by its name'],
+      ['the Progress page naming the key', mutate('progress', 'sampleNameOfKey(activeSampleName)', 'activeSampleName'), 'name a sample, not its key'],
+      ['the ZIP named by the key', mutate('progress', '${sampleNameOfKey(sample)}_results_and_logs.zip', '${sample}_results_and_logs.zip'), 'name a sample, not its key'],
+      ['an endpoint spelled in a component', mutate('context', 'const clearActiveSample = useCallback', "const folderEndpoint = '/api/results/folders';\n  const clearActiveSample = useCallback"), 'spells an endpoint'],
     ];
     for (const [name, files, words] of mutants) {
       const got = findings(files);
