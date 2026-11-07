@@ -12880,7 +12880,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
     // T277: the catalytic-integrity annotator is among them; T270: the characterized-reference search too; T271: eggNOG-mapper;
     // T272: run_dbcan; T273: MEROPS; T274: TCDB; T278: the P450 annotator
-    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), KEGG orthologs at each KO's own score threshold \(KofamScan with the KOfam profiles\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) and EC numbers predicted from the sequence \(HIT-EC 2\.0\.0, run locally, a vote that sets no role and no level\), virulence phenotypes of PHI-base 4\.19 and curated virulence families \(a statement beside the role, for the host context you declare\) write evidence tables;/);
+    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), KEGG orthologs at each KO's own score threshold \(KofamScan with the KOfam profiles\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB, and the nearest TC prototype of ConTP 1\.0\.0, run locally: a vote for the role transport that sets no level\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) and EC numbers predicted from the sequence \(HIT-EC 2\.0\.0, run locally, a vote that sets no role and no level\), virulence phenotypes of PHI-base 4\.19 and curated virulence families \(a statement beside the role, for the host context you declare\) write evidence tables;/);
     // T279: reconciliation is built: the card says it gives each gene one role and level, and no longer that none has one
     assert.match(about, /then reconciliation turns that evidence into one role, one evidence level \(E1 to E5\) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate\.json\./);
     assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
@@ -15315,6 +15315,77 @@ describe('The completion dialog pins its header row when its fixed part does not
     assert.match(rule('after:h-2'), /height:0\.5rem/);
     assert.match(rule('after:shrink-0'), /flex-shrink:0/);
     assert.match(rule('after:block'), /display:block/);
+  });
+});
+
+describe('The About page lists ConTP, a default annotator under a non-commercial licence, with the licence words of NOTICE (T747)', () => {
+  // T541's agent found that the About page's encyclopedia and its paragraph of annotators named every default annotator of BGC Annotate's vote for the role `transport` but one: ConTP (T540), which is wrapped, on by
+  // default and under a licence that limits commercial use, so a reader of the About page must be told. The entry is the page's own data like the virulence tools' (T687): name, step, category, methodology, role,
+  // status `wrapped`, a status note with the licence words of `NOTICE`, the citation and the DOI that `NOTICE`, the README and `docs/third_party_licenses.md` give. Measured before: the page's text held ConTP 0 times
+  // (TargetP once, TCDB once), at 1280 and 390 px, light and dark.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const ABOUT = 'pages/AboutPipelinePage.tsx';
+  // NOTICE wraps its lines: its words are compared with the whitespace folded
+  const NOTICE = fs.readFileSync(path.join(webDir, '..', 'NOTICE'), 'utf-8').replace(/\s+/g, ' ');
+  const sources = () => ({ [ABOUT]: read(ABOUT), NOTICE });
+
+  function findings(all) {
+    const found = [];
+    const about = all[ABOUT] ?? '';
+    const entry = /\{\s*name: 'ConTP 1\.0\.0 \(annotator contp\)',[\s\S]*?\n    \},/.exec(about)?.[0] ?? '';
+    const field = (name) => new RegExp(`${name}: '((?:[^'\\\\]|\\\\.)*)',`).exec(entry)?.[1] ?? null;
+    if (!entry) found.push(`${ABOUT}: the encyclopedia has an entry for ConTP`);
+    if (!/step: BGC_ANNOTATE,/.test(entry)) found.push(`${ABOUT}: the ConTP entry is a step of BGC Annotate`);
+    if (!/status: 'wrapped',/.test(entry)) found.push(`${ABOUT}: ConTP is wrapped (upstream's own model code, run as it is)`);
+    if (field('category') !== 'Transporter Prediction') found.push(`${ABOUT}: the ConTP entry has its category`);
+    if (!/^ESM-2 650M embedding/.test(field('methodology') ?? '')) found.push(`${ABOUT}: the ConTP entry says what it runs`);
+    // what it is for: a vote for the role transport, never a role or a level of its own, and no "not a transporter" output
+    const role = field('role') ?? '';
+    if (!/A vote, beside a TCDB call and a Pfam transporter family, for the role transport/.test(role) || !/no "not a transporter" output/.test(role) || !/sets no role and no evidence level alone/.test(role)) found.push(`${ABOUT}: the ConTP entry says it is a vote for the role transport, has no "not a transporter" output and sets no role or level alone`);
+    // the licence: the words of NOTICE, never softened
+    const note = field('statusNote') ?? '';
+    if (!/ConTP Research and Non-Commercial License/.test(note) || !/commercial use is not without the authors\\' authorisation/.test(note) || !/research, teaching and internal evaluation are permitted/.test(note)) found.push(`${ABOUT}: the ConTP entry states its non-commercial licence`);
+    if (!/downloaded by funsuite setup after a printed notice, never shipped/.test(note) || !/the launcher\\'s box "Vote for transporters with ConTP" leaves it out/.test(note)) found.push(`${ABOUT}: the ConTP entry says it is downloaded at setup, never shipped, and which launcher box leaves it out`);
+    if (!/ConTP Research and Non-Commercial License/.test(all.NOTICE ?? '') || !/NON-COMMERCIAL/.test(all.NOTICE ?? '') || !/Commercial Use/.test(all.NOTICE ?? '')) found.push('NOTICE: it records the ConTP licence the page quotes');
+    // the reference: the DOI of NOTICE
+    if (field('citation') !== 'Feng et al. (2026) Commun. Biol.' || field('doi') !== '10.1038/s42003-026-11044-8') found.push(`${ABOUT}: the ConTP entry has its citation and DOI`);
+    if (!(all.NOTICE ?? '').includes('DOI 10.1038/s42003-026-11044-8')) found.push('NOTICE: it gives the DOI the entry has');
+    // the paragraph of annotators names it beside the transporter annotators
+    if (!/transporter classes and substrates \(DIAMOND against TCDB, and the nearest TC prototype of ConTP 1\.0\.0, run locally: a vote for the role transport that sets no level\)/.test(about)) found.push(`${ABOUT}: the paragraph of annotators names ConTP beside TCDB`);
+    // no softer word than NOTICE's, no claim it names a transporter
+    if (/free for commercial|no restriction|open[- ]source ConTP|a transporter predictor that decides|decides the role/i.test(entry)) found.push(`${ABOUT}: the ConTP entry softens the licence or overstates the vote`);
+    return found;
+  }
+
+  it('lists ConTP as a wrapped BGC Annotate annotator with its non-commercial licence, its DOI and its place in the paragraph of annotators', () => {
+    assert.deepStrictEqual(findings(sources()), []);
+  });
+
+  it('runs the scan over mutated sources (the scan itself)', () => {
+    const base = sources();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = findings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught(ABOUT, "name: 'ConTP 1.0.0 (annotator contp)',", "name: 'ConTP (annotator contp)',", 'has an entry for ConTP');
+    caught(ABOUT, "step: BGC_ANNOTATE,\n      category: 'Transporter Prediction',", "step: CHEMICAL_STRUCTURE,\n      category: 'Transporter Prediction',", 'a step of BGC Annotate');
+    caught(ABOUT, "status: 'wrapped',\n      statusNote: 'Upstream ConTP v1.0.0", "status: 'heuristic',\n      statusNote: 'Upstream ConTP v1.0.0", 'ConTP is wrapped');
+    caught(ABOUT, "category: 'Transporter Prediction'", "category: 'Transporters'", 'its category');
+    caught(ABOUT, "methodology: 'ESM-2 650M embedding", "methodology: 'An embedding", 'what it runs');
+    caught(ABOUT, 'A vote, beside a TCDB call and a Pfam transporter family, for the role transport', 'It decides the role transport', 'a vote for the role transport');
+    caught(ABOUT, 'It has no "not a transporter" output, so', 'It so', 'no "not a transporter" output');
+    caught(ABOUT, 'it sets no role and no evidence level alone.', 'it sets the role.', 'sets no role or level alone');
+    caught(ABOUT, 'Under the ConTP Research and Non-Commercial License: research, teaching and internal evaluation are permitted, commercial use is not without the authors\\\' authorisation.', 'Free to use.', 'non-commercial licence');
+    caught(ABOUT, 'commercial use is not without the authors\\\' authorisation', 'commercial use is allowed', 'non-commercial licence');
+    caught(ABOUT, 'downloaded by funsuite setup after a printed notice, never shipped', 'shipped with the package', 'downloaded at setup');
+    caught(ABOUT, 'the launcher\\\'s box "Vote for transporters with ConTP" leaves it out', 'a switch leaves it out', 'downloaded at setup');
+    assert.ok(!/--no-contp/.test(base[ABOUT]), 'the web spells no switch of its own (T527): the launcher\'s box is the web\'s way');
+    caught(ABOUT, "citation: 'Feng et al. (2026) Commun. Biol.',", "citation: 'Feng et al. (2025) Commun. Biol.',", 'citation and DOI');
+    caught(ABOUT, "doi: '10.1038/s42003-026-11044-8',", "doi: '10.1038/s42003-026-11044-9',", 'citation and DOI');
+    caught(ABOUT, 'and the nearest TC prototype of ConTP 1.0.0, run locally: a vote for the role transport that sets no level', 'and ConTP', 'names ConTP beside TCDB');
+    caught('NOTICE', 'DOI 10.1038/s42003-026-11044-8', 'DOI 10.1038/s42003-026-11044-9', 'gives the DOI the entry has');
+    caught('NOTICE', 'NON-COMMERCIAL: the "ConTP Research and Non-Commercial License"', 'a licence: the "ConTP Research and Non-Commercial License"', 'records the ConTP licence');
   });
 });
 
