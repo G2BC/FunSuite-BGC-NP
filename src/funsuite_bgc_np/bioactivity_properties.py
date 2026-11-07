@@ -1008,7 +1008,7 @@ class BioactivityPropertiesPredictor:
 
         # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
         report.step_status = bioactivity_status(report)
-        provenance.stamp_step(report.metadata)  # T651: the code that wrote this report
+        provenance.stamp_step(report.metadata, BIOACTIVITY_PROPERTIES)  # T651: the code that wrote this report; T745: and what its pre-flight verified
         log.log(
             logging.INFO if report.step_status.level == "complete" else logging.WARNING,
             "Bioactivity & Properties %s: %s", report.step_status.level, report.step_status.summary,

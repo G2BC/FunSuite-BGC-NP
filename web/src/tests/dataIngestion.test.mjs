@@ -2461,7 +2461,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null; step_status\?: StepStatusRecord \| null; step_provenance\?: StepProvenanceRecord \| null; gene_prediction\?: GenePredictionSummary \| null \}/);
+    assert.match(types, /export type ReportMetadata = JsonObject & \{ bigscape\?: BigscapeMetadata \| null; mibig_blast\?: MibigBlastMetadata \| null; corefinder\?: CorefinderMetadata \| null; parameters\?: JobParameters \| null; tool_runs\?: Record<string, ToolRun> \| null; captain_max_distance_bp\?: number \| null; step_status\?: StepStatusRecord \| null; step_provenance\?: StepProvenanceRecord \| null; step_toolchain\?: StepToolchainRecord \| null; gene_prediction\?: GenePredictionSummary \| null \}/);
     assert.match(types, /\n {2}metadata\?: ReportMetadata;\n\}\n?$/, 'ConsolidatedSampleReport.metadata must be ReportMetadata');
     // The unused network shapes and the never-produced 'Singleton' sentinel are gone.
     for (const dead of ['GcfNode', 'GcfEdge', 'GcfNetworkData']) {
@@ -2486,12 +2486,12 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(types, /export type StepProvenanceRecord = Partial<Record<'gene_prediction' \| 'bgc_mining' \| 'bgc_annotate' \| 'chemical_structure' \| 'curated_join' \| 'chemical_classification' \| 'bioactivity_properties', StepProvenance>>;/);
     // each of the seven writers stamps in the one place it builds its report
     for (const [file, call] of [
-      [['consolidation', 'etl.py'], 'provenance.stamp_step(report.metadata)'],
-      [['bgc_annotate', 'runner.py'], '**provenance.step_record()'],
-      [['chemical_structure.py'], 'provenance.stamp_step(chemical_structure_report.metadata)'],
-      [['chemical_classification.py'], 'provenance.stamp_step(report.metadata)'],
-      [['bioactivity_properties.py'], 'provenance.stamp_step(report.metadata)'],
-      [['gene_prediction', 'report.py'], 'provenance.stamp_step(closed["metadata"])'],
+      [['consolidation', 'etl.py'], 'provenance.stamp_step(report.metadata, BGC_MINING)'],
+      [['bgc_annotate', 'runner.py'], '**provenance.step_record(BGC_ANNOTATE)'],
+      [['chemical_structure.py'], 'provenance.stamp_step(chemical_structure_report.metadata, CHEMICAL_STRUCTURE)'],
+      [['chemical_classification.py'], 'provenance.stamp_step(report.metadata, CHEMICAL_CLASSIFICATION)'],
+      [['bioactivity_properties.py'], 'provenance.stamp_step(report.metadata, BIOACTIVITY_PROPERTIES)'],
+      [['gene_prediction', 'report.py'], 'provenance.stamp_step(closed["metadata"], GENE_PREDICTION)'],
       [['curated_join.py'], 'metadata=provenance.step_record()'],
     ]) {
       assert.ok(src(...file).includes(call), `${file.join('/')} must stamp its report with ${call}`);
@@ -2500,6 +2500,33 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(pydanticFields(models, 'StructureOfRecordReport').includes('metadata'));
     assert.ok(dictionarySection(dictionary, 'StructureOfRecordReport').includes('| `metadata` |'));
     assert.ok((dictionary.match(/record the FunSuite code that wrote this report/g) ?? []).length >= 6, 'six step reports document the three keys');
+  });
+
+  // T745: the environments and databases a step's tools ran with, captured at its pre-flight (`toolchain.py`), stamped in the step's report by the same call that stamps its code (T651)
+  // and copied by the merge into `metadata.step_toolchain`. The four models are typed in bgc.ts and documented in §16.P.2 to §16.P.5; an older report has none and loads unchanged.
+  it('should type and document the environments and databases of each step and stamp them in the step report (T745)', () => {
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const src = (...parts) => fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', ...parts), 'utf-8');
+    for (const [name, expected] of [
+      ['ToolchainEnvironment', ['variable', 'prefix', 'spec_sha256', 'spec_file']],
+      ['ToolchainDatabase', ['name', 'root', 'manifest', 'manifest_sha256', 'versions']],
+      ['ToolchainTool', ['tool', 'environments', 'databases', 'versions', 'problems']],
+      ['StepToolchain', ['method', 'tools']],
+    ]) {
+      const fields = pydanticFields(models, name);
+      assert.deepStrictEqual(fields, expected, `${name} fields`);
+      assert.deepStrictEqual([...tsInterfaceFields(types, name)].sort(), [...fields].sort(), `bgc.ts ${name} must declare exactly the models.py fields`);
+      const section = dictionarySection(dictionary, name);
+      for (const field of fields) assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${name} must document ${field}`);
+    }
+    assert.match(src('toolchain.py'), /TOOLCHAIN_KEY = "toolchain"/);
+    assert.match(src('toolchain.py'), /STEP_TOOLCHAIN_KEY = "step_toolchain"/);
+    assert.match(types, /export type StepToolchainRecord = Partial<Record<'gene_prediction' \| 'bgc_mining' \| 'bgc_annotate' \| 'chemical_structure' \| 'chemical_classification' \| 'bioactivity_properties', StepToolchain>>;/);
+    // the pre-flight notes what it verified, in the two places that verify a tool
+    assert.ok(src('setup_tools.py').includes('toolchain.note_verified(tool_name, health)'), 'ensure_tool_ready must note the tool it verified');
+    assert.ok(src('setup_tools.py').includes('toolchain.note_verified(tool, healths[tool])'), 'ensure_tools_ready_with must note the tools it verified');
   });
 
   // T126: `metadata.parameters` is free-form on the Python side (a `dict`, written by the web runner and, a shorter record, by the consolidation of a CLI or Snakemake run, T448); the

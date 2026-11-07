@@ -12,7 +12,8 @@ A CLI or Snakemake run wrote none, so the web could not tell "the run did not as
   (:func:`run_block`): the ``run`` block of ``results_manifest.json``, the tree's one manifest (``results_layout.refresh_manifest`` calls it). Nothing is run or
   probed to fill it, and a report written before any of it loads unchanged: ``null`` is "not recorded", never inferred.
 
-What stays out of the block: the environment each tool ran in and the databases it read. No step records them, so there is nothing to copy (T745).
+The environment each tool ran in and the databases it read (T745) are copied the same way: each step stamps them in its report at its pre-flight (:mod:`~funsuite_bgc_np.toolchain`),
+and the block lists each environment and database once with the tools and steps that used it.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from . import provenance
+from . import provenance, toolchain
 from .pipeline_steps import STEP_IDS
 from .results_layout import ResultsLayout
 from .step_reports import BGC_MINING_REPORT, MERGED_DATASET_REPORT
@@ -146,7 +147,9 @@ def run_block(data: Mapping[str, Any] | None) -> dict[str, Any]:
     * ``steps``: for each step that recorded a status level or the code that wrote its report, by step id: ``level`` and, since T651, ``funsuite_commit``,
       ``funsuite_dirty`` and ``funsuite_dirty_files`` (a key a step did not record is ``null``; ``null`` for the block: none did);
     * ``commits``, ``mixed_commits`` and ``dirty_steps`` (T651, :func:`~funsuite_bgc_np.provenance.commits_summary`): the distinct commits the steps record, whether
-      more than one wrote this tree (a resumed run, one step run again alone), and the steps written with uncommitted changes; all ``null`` when no step recorded its code.
+      more than one wrote this tree (a resumed run, one step run again alone), and the steps written with uncommitted changes; all ``null`` when no step recorded its code;
+    * ``environments`` and ``databases`` (T745, :func:`~funsuite_bgc_np.toolchain.run_block_parts`): each helper environment (variable, prefix, spec fingerprint) and each database
+      (root, manifest, manifest sha256, the release the manifest states) the steps' tools were verified with, once, with the ``tools`` and ``steps`` that used it; ``null`` when no step recorded one.
 
     Everything is copied from ``data``; a key the dataset lacks is ``null``, never a value made up.
     """
@@ -171,6 +174,9 @@ def run_block(data: Mapping[str, Any] | None) -> dict[str, Any]:
                 **{key: (code or {}).get(step, {}).get(key) for key in provenance.STEP_PROVENANCE_KEYS},
             }
     summary = provenance.commits_summary(code) if code is not None else {"commits": None, "mixed_commits": None, "dirty_steps": None}
+    chains = _as_dict(metadata.get(toolchain.STEP_TOOLCHAIN_KEY))
+    if chains is None and toolchain.step_toolchain_of(metadata) is not None:  # BGC Mining's own report holds the toolchain of its pre-flight in its metadata
+        chains = {"bgc_mining": toolchain.step_toolchain_of(metadata)}
     return {
         "method": RUN_RECORD_METHOD,
         "parameters": _as_dict(metadata.get("parameters")),
@@ -186,6 +192,7 @@ def run_block(data: Mapping[str, Any] | None) -> dict[str, Any]:
         ),
         "steps": steps,
         **summary,
+        **toolchain.run_block_parts(chains),
     }
 
 

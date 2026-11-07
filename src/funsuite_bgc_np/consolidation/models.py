@@ -32,6 +32,7 @@ from ..annotation_contract import (
     evidence_id_for,
 )
 from ..annotation_contract import vocabulary as annotation_vocabulary
+from ..toolchain import TOOLCHAIN_METHOD
 
 # ---------------------------------------------------------------------------
 # Provenance (`method`) vocabulary
@@ -4990,6 +4991,58 @@ class StepProvenance(BaseModel):
     funsuite_commit: str
     funsuite_dirty: bool | None = None
     funsuite_dirty_files: int | None = Field(default=None, ge=0)
+
+
+class ToolchainEnvironment(BaseModel):
+    """One helper environment a tool ran in (T745): the variable that names it, the prefix it named when the step's pre-flight ran and the spec fingerprint ``funsuite setup`` recorded in it.
+
+    ``prefix`` is ``None`` where the variable was not set (the tool then ran in the running environment); ``spec_sha256`` and ``spec_file`` are ``None`` for an environment created before
+    setup recorded fingerprints. Read at the pre-flight from the variable and ``<prefix>/share/funsuite/env-spec.sha256`` (``toolchain.environment_records``), never probed again."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    variable: str
+    prefix: str | None = None
+    spec_sha256: str | None = None
+    spec_file: str | None = None
+
+
+class ToolchainDatabase(BaseModel):
+    """One database (or model set) a tool read (T745): its asset root, manifest file, the manifest's sha256 and the release / version values the manifest states.
+
+    ``manifest_sha256`` is ``None`` where the manifest could not be read; ``versions`` holds only keys the manifest states, verbatim (``{}``: it states none of the keys looked for)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    root: str
+    manifest: str
+    manifest_sha256: str | None = None
+    versions: dict[str, str | int | float | bool] = Field(default_factory=dict)
+
+
+class ToolchainTool(BaseModel):
+    """What the pre-flight of one tool verified (T745): the environments it runs in, the databases it reads and the versions its health check probed (``None``: it probed none).
+
+    ``problems`` names a read that failed (never a failed pre-flight)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str
+    environments: list[ToolchainEnvironment] = Field(default_factory=list)
+    databases: list[ToolchainDatabase] = Field(default_factory=list)
+    versions: dict[str, str] | None = None
+    problems: list[str] = Field(default_factory=list)
+
+
+class StepToolchain(BaseModel):
+    """The environments and databases a step's tools ran with (T745): the record a step stamps in the ``metadata`` of its report (``toolchain.stamp_step_toolchain``) and the merge copies
+    into ``metadata.step_toolchain`` of the dataset, by step id. A report written before T745 has none ("not recorded", never inferred)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: MethodLabel = TOOLCHAIN_METHOD
+    tools: list[ToolchainTool]
 
 
 class BigscapeMetadata(BaseModel):

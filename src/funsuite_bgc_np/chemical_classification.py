@@ -1685,7 +1685,7 @@ class ChemicalClassifier:
 
         # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
         report.step_status = classification_status(report)
-        provenance.stamp_step(report.metadata)  # T651: the code that wrote this report
+        provenance.stamp_step(report.metadata, CHEMICAL_CLASSIFICATION)  # T651: the code that wrote this report; T745: and what its pre-flight verified
         log.log(
             logging.INFO if report.step_status.level == "complete" else logging.WARNING,
             "Chemical Classification %s: %s", report.step_status.level, report.step_status.summary,

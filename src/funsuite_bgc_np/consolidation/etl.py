@@ -1261,7 +1261,7 @@ class ConsolidationEngine:
         # The step's status level (T452): complete, degraded or failed, from the tool runs and the records of the MIBiG search,
         # BiG-SCAPE and CoreFinder above.
         report.step_status = mining_status(report, asked_tools)
-        provenance.stamp_step(report.metadata)  # T651: the code that wrote this report
+        provenance.stamp_step(report.metadata, BGC_MINING)  # T651: the code that wrote this report; T745: and the environments and databases its pre-flight verified
         # What this command was asked for, in the shape of a web job's record (T448); a web job replaces it with its own, written right after BGC Mining.
         report.metadata["parameters"] = self._command_parameters(
             report,

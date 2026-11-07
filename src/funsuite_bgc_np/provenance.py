@@ -178,18 +178,24 @@ def current_provenance() -> Provenance:
     return _read_once()
 
 
-def step_record() -> dict[str, Any]:
+def step_record(step: str | None = None) -> dict[str, Any]:
     """The code that is writing a step report (T651): ``funsuite_commit``, ``funsuite_dirty``, ``funsuite_dirty_files`` of :func:`current_provenance`.
 
-    ``not_available`` and ``None`` where the commit or the flag is not known; it never fails a step."""
+    ``not_available`` and ``None`` where the commit or the flag is not known; it never fails a step. With ``step`` (a step id) the record of the environments and databases
+    that step's pre-flight verified in this process is added under ``toolchain`` (T745, :mod:`~funsuite_bgc_np.toolchain`), when it has one."""
     record = current_provenance().record()
-    return {key: record[key] for key in STEP_PROVENANCE_KEYS}
+    stamped: dict[str, Any] = {key: record[key] for key in STEP_PROVENANCE_KEYS}
+    if step is not None:
+        from . import toolchain  # imported here: setup_tools imports toolchain, and this module is loaded early
+
+        stamped.update(toolchain.toolchain_record(step))
+    return stamped
 
 
-def stamp_step(metadata: dict[str, Any]) -> None:
+def stamp_step(metadata: dict[str, Any], step: str | None = None) -> None:
     """Add the code that wrote a step report to the report's ``metadata`` (T651), in the one place the step builds it, so a tree whose steps were run at different
-    commits (a resumed Snakemake run, one step re-run alone) says which code wrote which step."""
-    metadata.update(step_record())
+    commits (a resumed Snakemake run, one step re-run alone) says which code wrote which step. ``step`` (T745) adds the environments and databases it ran with, from its pre-flight."""
+    metadata.update(step_record(step))
 
 
 def step_provenance_of(metadata: Mapping[str, Any] | None) -> dict[str, Any] | None:

@@ -210,6 +210,7 @@ class TestTheManifestRunBlock:
     def test_what_a_report_does_not_record_is_null_never_inferred(self) -> None:
         assert run_record.run_block(None) == {
             "method": "funsuite-heuristic:run-record", "parameters": None, "tool_methods": None, "annotators": None, "steps": None, "commits": None, "mixed_commits": None, "dirty_steps": None,
+            "environments": None, "databases": None,  # T745
         }
         assert run_record.run_block({"metadata": {}, "bgcs": []})["tool_methods"] == {}  # recorded: no BGC carried a label
         bgc_mining_only = run_record.run_block({"bgcs": [], "step_status": {"level": "complete"}, "metadata": {}})

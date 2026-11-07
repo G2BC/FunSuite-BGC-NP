@@ -36,7 +36,7 @@ with contextlib.suppress(ImportError, ValueError):
     matplotlib.use("Agg", force=True)
 
 from ..base import extract_sample_name
-from .. import provenance
+from .. import provenance, toolchain
 from ..results_layout import FOLDERS, locate, write_path
 from ..run_record import WEB_SOURCE, recorded_tool_methods
 from ..bgc_annotate.annotator import (
@@ -83,6 +83,7 @@ from ..consolidation.models import (
     ChemicalStructureReport,
     GenePredictionReport,
     StepProvenance,
+    StepToolchain,
     StepStatus,
 )
 from ..deeppk import DeepPKConfig
@@ -841,6 +842,8 @@ def merge_step_reports(
     statuses: dict[str, dict[str, Any]] = {}
     # The code that wrote each step's report (T651), by step id; a report written before it has no entry ("not recorded").
     provenances: dict[str, dict[str, Any]] = {}
+    # The environments and databases each step's tools ran with (T745), by step id; a report written before it has no entry ("not recorded").
+    toolchains: dict[str, dict[str, Any]] = {}
 
     if gene_prediction_json_path and Path(gene_prediction_json_path).is_file():
         label = step_title(GENE_PREDICTION)
@@ -858,12 +861,12 @@ def merge_step_reports(
             ).model_dump(mode="json")
             if gene_prediction_report.step_status is not None:
                 statuses[GENE_PREDICTION] = gene_prediction_report.step_status.model_dump(mode="json")
-            _record_step_provenance(provenances, GENE_PREDICTION, gene_prediction_report.metadata, label, warnings)
+            _record_step_provenance(provenances, GENE_PREDICTION, gene_prediction_report.metadata, label, warnings, toolchains)
 
     mining_status = _validated_step_status(data.get("step_status"), step_title(BGC_MINING), warnings)
     if mining_status is not None:
         statuses[BGC_MINING] = mining_status
-    _record_step_provenance(provenances, BGC_MINING, data.get("metadata"), step_title(BGC_MINING), warnings)
+    _record_step_provenance(provenances, BGC_MINING, data.get("metadata"), step_title(BGC_MINING), warnings, toolchains)
 
     if bgc_annotate_json_path and Path(bgc_annotate_json_path).is_file():
         label = step_title(BGC_ANNOTATE)
@@ -893,7 +896,7 @@ def merge_step_reports(
                 metadata[RECONCILIATION_RECORD_KEY] = records
             if annotate_report.step_status is not None:
                 statuses[BGC_ANNOTATE] = annotate_report.step_status.model_dump(mode="json")
-            _record_step_provenance(provenances, BGC_ANNOTATE, annotate_report.metadata, label, warnings)
+            _record_step_provenance(provenances, BGC_ANNOTATE, annotate_report.metadata, label, warnings, toolchains)
 
     # (label, report path, list key in the report, field of the BGC it fills)
     reports = (
@@ -914,7 +917,7 @@ def merge_step_reports(
         recorded = _validated_step_status(header_status, label, warnings)
         if recorded is not None:
             statuses[_STEP_OF_BGC_FIELD[bgc_field]] = recorded
-        _record_step_provenance(provenances, _STEP_OF_BGC_FIELD[bgc_field], header_metadata, label, warnings)
+        _record_step_provenance(provenances, _STEP_OF_BGC_FIELD[bgc_field], header_metadata, label, warnings, toolchains)
         # The sample's results tree, as the report sees it: the parent of its directory (T138). A drawing the Step 2
         # report names is read only inside it (T245, T248).
         tree = Path(report).parent.parent
@@ -958,6 +961,11 @@ def merge_step_reports(
         if not isinstance(metadata, dict):
             metadata = data["metadata"] = {}
         metadata[provenance.STEP_PROVENANCE_KEY] = provenances
+    if toolchains:
+        metadata = data.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = data["metadata"] = {}
+        metadata[toolchain.STEP_TOOLCHAIN_KEY] = toolchains
     return Enrichment(data=data, failures=failures, warnings=warnings)
 
 
@@ -1000,17 +1008,24 @@ def _read_report_header(report: Path) -> tuple[Any, Any]:
 CURATED_JOIN_PROVENANCE_KEY = "curated_join"
 
 
-def _record_step_provenance(provenances: dict[str, dict[str, Any]], step: str, metadata: Any, label: str, warnings: list[str]) -> None:
+def _record_step_provenance(
+    provenances: dict[str, dict[str, Any]], step: str, metadata: Any, label: str, warnings: list[str], toolchains: dict[str, dict[str, Any]] | None = None
+) -> None:
     """Put the code that wrote ``step``'s report (T651: ``funsuite_commit``, ``funsuite_dirty``, ``funsuite_dirty_files`` of its ``metadata``) in ``provenances``,
-    checked against :class:`StepProvenance`. A report written before it records none and gets no entry ("not recorded", never inferred); one that breaks
-    the contract is a warning and is not merged."""
+    checked against :class:`StepProvenance`, and, when ``toolchains`` is given, the environments and databases its tools ran with (T745: ``metadata.toolchain``), checked against
+    :class:`StepToolchain`. A report written before either records none and gets no entry ("not recorded", never inferred); one that breaks the contract is a warning and is not merged."""
     raw = provenance.step_provenance_of(metadata)
-    if raw is None:
-        return
-    try:
-        provenances[step] = StepProvenance.model_validate(raw).model_dump(mode="json")
-    except ValueError as err:
-        warnings.append(f"{label}: the FunSuite code it records does not follow the contract and is not merged: {err}")
+    if raw is not None:
+        try:
+            provenances[step] = StepProvenance.model_validate(raw).model_dump(mode="json")
+        except ValueError as err:
+            warnings.append(f"{label}: the FunSuite code it records does not follow the contract and is not merged: {err}")
+    recorded = toolchain.step_toolchain_of(metadata)
+    if toolchains is not None and recorded is not None:
+        try:
+            toolchains[step] = StepToolchain.model_validate(recorded).model_dump(mode="json")
+        except ValueError as err:
+            warnings.append(f"{label}: the environments and databases it records do not follow the contract and are not merged: {err}")
 
 
 def _validated_step_status(raw: Any, label: str, warnings: list[str]) -> dict[str, Any] | None:
@@ -3207,6 +3222,9 @@ def run_pipeline_worker(
         mining_tools_list = [t for t in tool_list if t in mining_candidates] or ["antismash"]
         sanitized_tools = ",".join(mining_tools_list)
 
+        # What an earlier job of this server process verified is not this job's (T745): the pre-flights below record the environments and databases
+        # each step's report will carry, and the server runs one job at a time.
+        toolchain.reset()
         # Pre-flight: every Step 1 tool this job will call, before anything is marked running.
         # icsBGC's anchor scan alone needs no CASSIS stack: prepare_icsbgc below verifies the
         # PF05141 assets, as `funsuite bgc-mining --icsbgc-skip-cassis` does. Without the toggle icsbgc's

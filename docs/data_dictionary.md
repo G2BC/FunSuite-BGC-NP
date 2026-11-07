@@ -42,7 +42,7 @@ Several string fields of the reports hold a file-system path, written as the too
 
 **A link inside the tree, written relative (T245).** `hint_smiles[].svg` of a Chemical Structure record (§7.T) names PIKAChU's drawing of antiSMASH's core structure as a POSIX path relative to the sample's results tree (the parent of the report's directory: `chemical_structure/hints/<bgc>_hint_<n>.svg`), so it survives a move; the server reads it only when it stays inside that tree.
 
-**Provenance: where the tool that produced the record ran.** Absolute by design and left as they were: Step 0's `input.path` (`gene_prediction/gene_prediction.json`, §14.B: the sequence file as the guard saw it), the `command` lists of the f-BGM, FunBGCeX, CASSIS and SMIPS manifests, the `*_script` and `interproscan_install` entries of `tool_version`, starfish's `toolkit.bin` and `tool_version.executables.*`, `search.database_dir`, CoreFinder's `run.model_dir` and the Stachelhaus-NN table path. Two of them are also compared by a reuse check: CoreFinder's `run.model_dir` (a summary whose record differs is not reused and CoreFinder runs again) and, inside BiG-SCAPE's cache key, the `Pfam-A.hmm` path (a different path is a cache miss and BiG-SCAPE runs again). Both fail safe.
+**Provenance: where the tool that produced the record ran.** Absolute by design and left as they were: the `prefix` of each environment and the `root` of each database in a step report's `metadata.toolchain` (T745, §16.P), Step 0's `input.path` (`gene_prediction/gene_prediction.json`, §14.B: the sequence file as the guard saw it), the `command` lists of the f-BGM, FunBGCeX, CASSIS and SMIPS manifests, the `*_script` and `interproscan_install` entries of `tool_version`, starfish's `toolkit.bin` and `tool_version.executables.*`, `search.database_dir`, CoreFinder's `run.model_dir` and the Stachelhaus-NN table path. Two of them are also compared by a reuse check: CoreFinder's `run.model_dir` (a summary whose record differs is not reused and CoreFinder runs again) and, inside BiG-SCAPE's cache key, the `Pfam-A.hmm` path (a different path is a cache miss and BiG-SCAPE runs again). Both fail safe.
 
 ---
 
@@ -4619,6 +4619,44 @@ The code that wrote one step's report, as the merge copies it into the dataset (
 | `funsuite_dirty` | `boolean \| null` | No | `true` when tracked files differed from that commit; `null` = not known. |
 | `funsuite_dirty_files` | `integer \| null` | No | How many; `null` where `funsuite_dirty` is. |
 
+**The environments and databases of each step (T745).** The same call that stamps a step's code (`provenance.stamp_step(metadata, <step id>)`) adds `toolchain` to the `metadata` of the step's report: what the step's **pre-flight** verified, captured where it ran and never again (`toolchain.py`; `setup_tools.ensure_tool_ready` and `ensure_tools_ready_with` call `toolchain.note_verified` for a tool that is ready; nothing is probed at export and no tool is run). For each verified tool of the step (the tools `required_tools_for_step` names under any option, so a web job that verifies all five steps up front in one process gives each step its own) that has an environment, a database or a probed version to record: the helper environments it runs in (`SetupStep.env` and `helpers` that have a `FUNSUITE_<TOOL>_ENV` variable) with the prefix the variable named and the spec fingerprint `funsuite setup` recorded in `<prefix>/share/funsuite/env-spec.sha256`, the databases it reads (`toolchain.DATABASE_SOURCES`: asset root, manifest file, the manifest's sha256 and the release / version values it states) and the versions its health check probed. A step run as its own process (the Chemical Structure and BGC Annotate subprocesses of a web job, every Snakemake rule) records what that process verified; BGC Mining's report under Snakemake therefore lists the tools its consolidating process verified (the MIBiG search, BiG-SCAPE, CoreFinder), not those the per-tool rules verified in theirs. A step with nothing to record has no `toolchain` key, and a report written before T745 has none: "not recorded", never inferred, and it loads unchanged. The paths are provenance (absolute by design, §0b). The server's merge copies the record into the dataset (`metadata.step_toolchain`, by step id) as `StepToolchain` records (below), and the manifest's `run` block lists each environment and database once (§16.R).
+
+### 16.P.2 Sub-Entity: `StepToolchain` (`metadata.toolchain` of a step report, `metadata.step_toolchain[<step id>]` of the dataset)
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `string` | No | `funsuite-heuristic:preflight-toolchain`. |
+| `tools` | `ToolchainTool[]` | Yes | The tools the step's pre-flight verified in this process, by tool name. |
+
+### 16.P.3 Sub-Entity: `ToolchainTool`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `tool` | `string` | Yes | The tool name the pre-flight uses (`refhits`, `tcdb`, `raichu`, `mibig_blast` ...). |
+| `environments` | `ToolchainEnvironment[]` | No | The helper environments the tool runs in; `[]`: it has no named environment. |
+| `databases` | `ToolchainDatabase[]` | No | The databases (or model sets) it reads that have a manifest; `[]`: none recorded. |
+| `versions` | `object \| null` | No | The binary versions its health check probed (`{"diamond": "2.2.8"}`); `null`: it probed none. |
+| `problems` | `string[]` | No | A read of the record that failed (the pre-flight is never failed by it). |
+
+### 16.P.4 Sub-Entity: `ToolchainEnvironment`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `variable` | `string` | Yes | The `FUNSUITE_<TOOL>_ENV` variable that names the environment. |
+| `prefix` | `string \| null` | No | The prefix the variable named when the pre-flight ran; `null`: the variable was not set (the tool ran in the running environment). |
+| `spec_sha256` | `string \| null` | No | The spec fingerprint `funsuite setup` recorded in the environment; `null` for an environment created before setup recorded one, or when `prefix` is `null`. |
+| `spec_file` | `string \| null` | No | The `workflow/envs/` spec the fingerprint was made from, as recorded beside it. |
+
+### 16.P.5 Sub-Entity: `ToolchainDatabase`
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | Yes | What the database is (`TCDB`, `characterized-reference databases` ...). |
+| `root` | `string` | Yes | The asset root the pre-flight resolved (`FUNSUITE_<TOOL>_DIR` or the default). |
+| `manifest` | `string` | Yes | The manifest file `funsuite setup` wrote there. |
+| `manifest_sha256` | `string \| null` | No | The sha256 of that file; `null` when it could not be read. |
+| `versions` | `object` | No | The release / version values the manifest states, verbatim (`{"snapshot_date": "2026-11-04"}`); `{}` when it states none of the keys looked for. |
+
 ## 16.R The run block of the manifest (T448)
 
 `results_manifest.json` is the tree's one manifest (`results_layout.build_manifest`, written by `refresh_manifest` at the end of BGC Mining and of `funsuite export`, and by `funsuite results manifest|migrate`). Since T448 it also holds `run` (`run_record.run_block`), copied from the dataset the run produced and read from nowhere else: the merged report when the tree has one (the export passes the one it holds), else BGC Mining's. Nothing is run or probed to fill it, and a key the dataset lacks is `null`, never a value made up. A manifest written before T448 has no `run`; `verify_manifest` ignores it.
@@ -4631,8 +4669,10 @@ The code that wrote one step's report, as the merge copies it into the dataset (
 | `annotators` | list or `null` | BGC Annotate's tool runs as the merged dataset records them (`metadata.bgc_annotate.tool_runs`): `annotator`, `tool`, `tool_version`, `status`; `null` when no BGC Annotate report was merged |
 | `steps` | object or `null` | for each step that recorded a status level or the code that wrote its report, by step id: `level` and, since T651, `funsuite_commit`, `funsuite_dirty`, `funsuite_dirty_files` (`null` for a key the step did not record): `{"bgc_mining": {"level": "complete", "funsuite_commit": "<sha>", "funsuite_dirty": false, "funsuite_dirty_files": 0}}` |
 | `commits`, `mixed_commits`, `dirty_steps` | list, boolean, list, or `null` | T651, `provenance.commits_summary` of the steps' code (§16.P): the distinct commits, whether more than one wrote this tree, the steps written with uncommitted changes; `null` when no step recorded its code |
+| `environments` | list or `null` | T745 (§16.P): each helper environment the steps' pre-flights verified, once: `variable`, `prefix`, `spec_sha256`, `spec_file`, the `tools` that ran in it and the `steps` that recorded it (in pipeline order); `null` when no step recorded a toolchain (a tree written before T745) |
+| `databases` | list or `null` | T745 (§16.P): each database the steps' pre-flights verified, once: `name`, `root`, `manifest`, `manifest_sha256`, `versions` (the release the manifest states), the `tools` that read it and the `steps` that recorded it; `null` as above |
 
-Not in the block, because no step records it today (card T745): the environment each tool ran in (prefix and `env-spec.sha256`), the databases it read, and the versions of the tools that state none in a `method`.
+Copied from the step reports' `toolchain` (merged: `metadata.step_toolchain`), never probed at export. Not in the block: the versions of the tools that state none in a `method` (the probed binary versions are in each step's own `toolchain`).
 
 ## 17. Virulence calibration records (T688)
 

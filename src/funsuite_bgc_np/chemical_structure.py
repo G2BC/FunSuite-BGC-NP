@@ -6072,7 +6072,7 @@ class ChemicalStructurePredictor:
         )
         # The step's status level (T452): complete, degraded or failed, from what this run recorded above.
         chemical_structure_report.step_status = structure_status(chemical_structure_report)
-        provenance.stamp_step(chemical_structure_report.metadata)  # T651: the code that wrote this report
+        provenance.stamp_step(chemical_structure_report.metadata, CHEMICAL_STRUCTURE)  # T651: the code that wrote this report; T745: and what its pre-flight verified
         (logger.info if chemical_structure_report.step_status.level == "complete" else logger.warning)(
             "Chemical Structure %s: %s", chemical_structure_report.step_status.level, chemical_structure_report.step_status.summary
         )

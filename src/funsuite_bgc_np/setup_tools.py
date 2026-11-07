@@ -163,6 +163,7 @@ from .mining import (
     find_antismash_binaries,
     setup_antismash,
 )
+from . import toolchain
 from .defaults import PROBE_TIMEOUT_S
 from .pipeline_steps import BGC_ANNOTATE, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, GENE_PREDICTION
 from .reporting import PipelineReporter, TimeLimit, ToolTimeoutError, run_process
@@ -1963,7 +1964,9 @@ def ensure_tool_ready(
     ``deeptmhmm2`` (T655, ``interproscan`` only) false verifies BGC Annotate's InterProScan run without DeepTMHMM2.
     """
     health = _health_for(tool_name, settings, annotation_profile, deeptmhmm2)
-    if not health["ready"]:
+    if health["ready"]:
+        toolchain.note_verified(tool_name, health)  # T745: the environments and databases this pre-flight verified, for the report of the step that runs the tool
+    else:
         errors_str = "\n  - ".join(health["errors"])
         if auto_download:
             # Only used during explicit installation/setup commands; the tools this one
@@ -1978,6 +1981,7 @@ def ensure_tool_ready(
             if not health_after["ready"]:
                 err_after = "\n  - ".join(health_after["errors"])
                 raise RuntimeError(f"Tool '{tool_name}' setup failed:\n  - {err_after}")
+            toolchain.note_verified(tool_name, health_after)
             return
 
         configured = (
@@ -2036,6 +2040,8 @@ def ensure_tools_ready_with(python: Path, tools: Sequence[str], hint: str | None
         healths = check_tools_health_with(python, tools)
     failed = [tool for tool in tools if not healths[tool].get("ready")]
     if not failed:
+        for tool in tools:
+            toolchain.note_verified(tool, healths[tool])  # T745: verified where the step will run
         return
     blocks = []
     for tool in failed:
