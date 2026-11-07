@@ -258,6 +258,7 @@ from .substrate_selection import (
     FungalSubstrateReference,
     SelectionParameters,
     paras_alternatives,
+    read_fungal_substrate_table,
     score_type_for,
     select_substrate,
 )
@@ -4303,27 +4304,41 @@ class ChemicalStructurePredictor:
     # -- Which call the structure uses (T453, decision 56) -----------------------------------
 
     def _fungal_reference(self) -> FungalSubstrateReference | None:
-        """The fungal entries of the pinned Stachelhaus table (``implausible_for_taxon``), read once per predictor.
+        """The references ``implausible_for_taxon`` is read from, read once per predictor: the A-domain substrates of MIBiG 5.0rc1's
+        active entries (T469: the table committed with the package, so it is always there) and the fungal and other-taxa domains of
+        the pinned Stachelhaus table.
 
-        ``None`` when the table cannot be read (an engine that does not use the matcher does not pre-flight it); the reason is
-        then ``metadata.substrate_selection.taxon_reference_note`` and no call carries a marker: never a silent guess.
+        A source that cannot be read is left out and said in ``metadata.substrate_selection.taxon_reference_note`` (an engine that
+        does not use the matcher does not pre-flight the Stachelhaus table, so it has none): never a silent guess, and the marker is
+        then read from the sources that were; ``None`` (no call carries a marker) only when neither could be read.
         """
         if self._taxon_reference_read:
             return self._taxon_reference
         self._taxon_reference_read = True
+        parts: list[FungalSubstrateReference] = []
+        notes: list[str] = []
+        try:
+            rows, record = read_fungal_substrate_table()
+            parts.append(FungalSubstrateReference.from_mibig_table(rows, record, RaichuRunner.map_substrate))
+        except (ValueError, OSError) as exc:
+            notes.append(f"the A-domain substrates of MIBiG could not be read ({error_text(exc)})")
         runner = next((t for t in self._tools if isinstance(t, StachelhausNnRunner)), None)
         if runner is None:
-            self._taxon_reference_note = "no Stachelhaus-NN runner is registered, so there is no reference table to read"
-            return None
-        try:
-            matcher = runner.matcher
-            self._taxon_reference = FungalSubstrateReference.from_stachelhaus_rows(
-                matcher.reference_rows,
-                RaichuRunner.map_substrate,
-                f"{STACHELHAUS_REFERENCE_FILE} (sha256 {matcher.reference_sha256}): the domains whose kingdom column is Fungi",
-            )
-        except (ValueError, OSError) as exc:
-            self._taxon_reference_note = f"the Stachelhaus-NN reference table could not be read ({error_text(exc)})"
+            notes.append("no Stachelhaus-NN runner is registered, so the Stachelhaus table was not read")
+        else:
+            try:
+                matcher = runner.matcher
+                parts.append(
+                    FungalSubstrateReference.from_stachelhaus_rows(
+                        matcher.reference_rows,
+                        RaichuRunner.map_substrate,
+                        f"{STACHELHAUS_REFERENCE_FILE} (sha256 {matcher.reference_sha256}): the domains whose kingdom column is Fungi",
+                    )
+                )
+            except (ValueError, OSError) as exc:
+                notes.append(f"the Stachelhaus-NN reference table could not be read ({error_text(exc)})")
+        self._taxon_reference = FungalSubstrateReference.combined(parts) if parts else None
+        self._taxon_reference_note = "; ".join(notes) or None
         return self._taxon_reference
 
     def _select_substrates(self, domains: Sequence[ADomainFeature]) -> list[ADomainFeature]:

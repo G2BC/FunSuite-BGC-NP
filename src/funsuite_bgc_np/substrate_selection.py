@@ -21,7 +21,11 @@ The rule, in order (``TOOL_DEFAULTS["substrate_selection"]``, versioned; the flo
    vote fraction and PARASECT's interaction probability are different quantities: the only comparison this module makes is a
    ``vote_fraction`` against its floor, after checking the call's ``score_type``.
 4. **``implausible_for_taxon`` is a review marker, never a veto** (:class:`FungalSubstrateReference`): it is written on the call and
-   in the warnings and never changes which call is used.
+   in the warnings and never changes which call is used. It is read from two references that name a substrate per domain: the
+   Stachelhaus table (``funsuite setup --tools stachelhaus_nn``) and, since T469, the A-domain substrates of MIBiG 5.0rc1's active
+   entries, in a small table committed with the package (``resources/chemical_structure/fungal_a_domain_substrates.tsv``, made by its
+   maintainer script from the installed ``curated_bgc`` tables), so Chemical Structure reads no setup asset for it beyond the
+   Stachelhaus table it already needs.
 
 Nothing here predicts a substrate: every number is a predictor's own, and the choice among them says so
 (``funsuite-heuristic:substrate-selection``).
@@ -29,8 +33,14 @@ Nothing here predicts a substrate: every number is a predictor's own, and the ch
 
 from __future__ import annotations
 
+import csv
+import hashlib
+import io
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
 from typing import Any
 
 from .consolidation.models import (
@@ -336,23 +346,88 @@ def substrate_key(substrate: str, to_raichu: RaichuName) -> str:
     return (alias or to_raichu(text) or folded).casefold()
 
 
+#: The committed table of the A-domain substrates MIBiG 5.0rc1 records (T469), with its record, beside this package's other resources.
+FUNGAL_SUBSTRATE_TABLE = "fungal_a_domain_substrates.tsv"
+FUNGAL_SUBSTRATE_RECORD = "fungal_a_domain_substrates.record.json"
+FUNGAL_SUBSTRATE_FORMAT = "funsuite-fungal-a-domain-substrates/1"
+#: The columns of the table, in order. ``taxon_group`` is ``fungal`` (the entry's taxon has Fungi in its lineage in the pinned NCBI
+#: Taxonomy: ``MibigEntry.fungal``) or ``other``; ``entries`` the distinct MIBiG entries that name the substrate, ``domains`` the
+#: A-domain records that do (one domain may name several substrates); ``accessions`` the entries of a ``fungal`` row (``-`` for ``other``).
+FUNGAL_SUBSTRATE_COLUMNS = ("substrate", "taxon_group", "entries", "domains", "accessions")
+GROUP_FUNGAL = "fungal"
+GROUP_OTHER = "other"
+FUNGAL_SUBSTRATE_GROUPS = (GROUP_FUNGAL, GROUP_OTHER)
+
+
+def fungal_substrate_directory() -> Path:
+    """The directory of the committed MIBiG substrate table and its record (package data, never downloaded)."""
+    return Path(str(resources.files("funsuite_bgc_np") / "resources" / "chemical_structure"))
+
+
+def sha256_of(raw: bytes) -> str:
+    """The sha256 of the table's bytes (the one the record pins)."""
+    return hashlib.sha256(raw).hexdigest()
+
+
+def parse_fungal_substrate_table(raw: bytes) -> list[dict[str, str]]:
+    """The rows of the table in ``raw`` (a ``ValueError`` for another header, a group that is neither ``fungal`` nor ``other`` or a
+    count that is not a whole number)."""
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""), delimiter="\t")
+    if tuple(reader.fieldnames or ()) != FUNGAL_SUBSTRATE_COLUMNS:
+        raise ValueError(f"{FUNGAL_SUBSTRATE_TABLE}: the columns are {reader.fieldnames}, not {list(FUNGAL_SUBSTRATE_COLUMNS)}")
+    rows = list(reader)
+    for number, row in enumerate(rows, start=2):
+        if None in row or any(value is None for value in row.values()):
+            raise ValueError(f"{FUNGAL_SUBSTRATE_TABLE} line {number}: not {len(FUNGAL_SUBSTRATE_COLUMNS)} tab-separated fields")
+        if row["taxon_group"] not in FUNGAL_SUBSTRATE_GROUPS:
+            raise ValueError(f"{FUNGAL_SUBSTRATE_TABLE} line {number}: taxon_group {row['taxon_group']!r} is neither fungal nor other")
+        for column in ("entries", "domains"):
+            if not row[column].isdigit():
+                raise ValueError(f"{FUNGAL_SUBSTRATE_TABLE} line {number}: {column} {row[column]!r} is not a whole number")
+        if not row["substrate"].strip():
+            raise ValueError(f"{FUNGAL_SUBSTRATE_TABLE} line {number}: no substrate")
+    return rows
+
+
+def read_fungal_substrate_table(directory: Path | None = None) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    """``(rows, record)`` of the committed MIBiG substrate table, checked: the record is of this format and pins the sha256 of the
+    table's bytes. A table that is not the one the record pins (an edited or damaged package file) is a ``ValueError``, never read."""
+    directory = directory or fungal_substrate_directory()
+    raw = (directory / FUNGAL_SUBSTRATE_TABLE).read_bytes()
+    record = json.loads((directory / FUNGAL_SUBSTRATE_RECORD).read_text(encoding="utf-8"))
+    if record.get("format") != FUNGAL_SUBSTRATE_FORMAT:
+        raise ValueError(f"{FUNGAL_SUBSTRATE_RECORD}: format {record.get('format')!r}, not {FUNGAL_SUBSTRATE_FORMAT}")
+    if record.get("table_sha256") != sha256_of(raw):
+        raise ValueError(f"{FUNGAL_SUBSTRATE_TABLE} is not the table {FUNGAL_SUBSTRATE_RECORD} pins (sha256 differs)")
+    return parse_fungal_substrate_table(raw), record
+
+
 @dataclass(frozen=True)
 class FungalSubstrateReference:
-    """Which substrates the pinned references hold for fungi (``implausible_for_taxon``, decision 56, Q7).
+    """Which substrates the references hold for fungi (``implausible_for_taxon``, decision 56, Q7).
 
-    Built from the rows of a reference that names a substrate per entry and the taxon of the entry
-    (:meth:`from_stachelhaus_rows`: MASPR's ``adomain_context_training_data.tsv``, whose ``kingdom`` column says ``Fungi`` for 211
-    of its 2,293 domains). ``judge`` is ``False`` when a fungal entry names the substrate, ``True`` when only entries of other taxa
-    do (the substrate is not met in fungi in this reference: a review marker, never a veto), and ``None`` when the reference names
-    it nowhere, where nothing can be said. MIBiG 4.0 and FunBGCs, the other two references the decision names, hold no
-    per-domain substrate in the form ``funsuite setup`` builds them (``refhits``: a protein's name, function and compounds), so
-    they say nothing here (card T469).
+    Built from references that name a substrate per entry and the taxon of the entry: the Stachelhaus table
+    (:meth:`from_stachelhaus_rows`: MASPR's ``adomain_context_training_data.tsv``, whose ``kingdom`` column says ``Fungi`` for 211 of
+    its 2,293 domains) and, since T469, the A-domain substrates of MIBiG 5.0rc1's active entries
+    (:meth:`from_mibig_table`: the committed ``fungal_a_domain_substrates.tsv``, whose ``fungal`` rows are the entries whose taxon has
+    Fungi in its lineage), joined by :meth:`combined`. ``judge`` is ``False`` when a fungal entry of any of them names the substrate,
+    ``True`` when only entries of other taxa do (the substrate is not met in fungi in the references: a review marker, never a
+    veto), and ``None`` when they name it nowhere, where nothing can be said. FunBGCs, the third reference the decision names, holds a
+    curated protein name and metabolite per gene and no per-domain substrate, so it says nothing here.
+
+    Substrates are compared by spelling through :func:`substrate_key`: a code a table writes, PARAS's word and RAIChU's name of one
+    substrate are one key, and two spellings no key unifies (MIBiG's ``anthanillic acid``, antiSMASH's short code ``4clBza`` for
+    ``4-chlorobenzoic acid``) are two substrates, the second of which is then named nowhere: the marker stays silent rather than guess.
     """
 
     fungal: Mapping[str, int]
     other: Mapping[str, int]
     source: str
     to_raichu: RaichuName
+    #: What the source adds to :meth:`record` (the release and checksums of the MIBiG table); nothing for the Stachelhaus table.
+    details: Mapping[str, Any] = field(default_factory=dict)
+    #: The references this one is made of (:meth:`combined`); empty for a single source.
+    parts: tuple[FungalSubstrateReference, ...] = ()
 
     @classmethod
     def from_stachelhaus_rows(
@@ -369,6 +444,51 @@ class FungalSubstrateReference:
             counts[key] = counts.get(key, 0) + 1
         return cls(fungal, other, source, to_raichu)
 
+    @classmethod
+    def from_mibig_table(
+        cls, rows: Iterable[Mapping[str, str]], record: Mapping[str, Any], to_raichu: RaichuName
+    ) -> FungalSubstrateReference:
+        """The reference of the committed MIBiG table: each row counts its ``domains`` (A-domain records, as a Stachelhaus row is
+        one domain) under the key of its substrate, in the ``fungal`` or the ``other`` group."""
+        fungal: dict[str, int] = {}
+        other: dict[str, int] = {}
+        for row in rows:
+            substrate = (row.get("substrate") or "").strip()
+            if not substrate:
+                continue
+            counts = fungal if row.get("taxon_group") == GROUP_FUNGAL else other
+            key = substrate_key(substrate, to_raichu)
+            counts[key] = counts.get(key, 0) + int(row.get("domains") or 0)
+        source = record.get("source") or {}
+        details = {
+            "table": FUNGAL_SUBSTRATE_TABLE,
+            "table_sha256": record.get("table_sha256"),
+            "builder_version": record.get("builder_version"),
+            "database": source.get("database"),
+            "release": source.get("release"),
+            "table_counts": record.get("counts"),
+        }
+        text = (
+            f"{FUNGAL_SUBSTRATE_TABLE} (sha256 {record.get('table_sha256')}): the A-domain substrates of {source.get('database')} "
+            f"{source.get('release')}'s active entries, fungal when the entry's taxon has Fungi in its lineage"
+        )
+        return cls(fungal, other, text, to_raichu, details)
+
+    @classmethod
+    def combined(cls, references: Sequence[FungalSubstrateReference]) -> FungalSubstrateReference:
+        """One reference of several: the counts add, a substrate is ``False`` when any of them has a fungal entry for it, and
+        :meth:`record` lists each one apart (``sources``). A single reference is returned as it is."""
+        if len(references) == 1:
+            return references[0]
+        fungal: dict[str, int] = {}
+        other: dict[str, int] = {}
+        for reference in references:
+            for key, count in reference.fungal.items():
+                fungal[key] = fungal.get(key, 0) + count
+            for key, count in reference.other.items():
+                other[key] = other.get(key, 0) + count
+        return cls(fungal, other, "; ".join(reference.source for reference in references), references[0].to_raichu, {}, tuple(references))
+
     def judge(self, substrate: str) -> bool | None:
         """``implausible_for_taxon`` of ``substrate``: ``True`` / ``False`` / ``None`` (see the class)."""
         key = substrate_key(substrate, self.to_raichu)
@@ -377,21 +497,36 @@ class FungalSubstrateReference:
         return True if self.other.get(key) else None
 
     def counts(self, substrate: str) -> tuple[int, int]:
-        """``(fungal entries, other entries)`` that name ``substrate``."""
+        """``(fungal entries, other entries)`` that name ``substrate``, over every source."""
         key = substrate_key(substrate, self.to_raichu)
         return self.fungal.get(key, 0), self.other.get(key, 0)
 
-    def record(self) -> dict[str, Any]:
-        """What a report records of the reference (``metadata.substrate_selection.taxon_reference``)."""
+    def _summary(self) -> dict[str, Any]:
+        """The source and the counts of this reference (and what the source adds), without the rule: a part of a combined record."""
         return {
             "source": self.source,
             "fungal_entries": sum(self.fungal.values()),
             "other_entries": sum(self.other.values()),
             "fungal_substrates": len(self.fungal),
             "other_taxa_only_substrates": len(set(self.other) - set(self.fungal)),
+            **self.details,
+        }
+
+    def record(self) -> dict[str, Any]:
+        """What a report records of the reference (``metadata.substrate_selection.taxon_reference``): the counts over every source and,
+        for a combined reference, each source's own counts in ``sources``."""
+        record = {
+            **self._summary(),
             "rule": (
-                "False: a fungal entry names the substrate; True: only entries of other taxa do; null: the reference names it "
+                "False: a fungal entry names the substrate; True: only entries of other taxa do; null: the references name it "
                 "nowhere. A review marker, never a veto: it changes no call and no drawing."
+            ),
+            "matching": (
+                "by spelling, through one key per substrate (a table's code, PARAS's word and RAIChU's name are one key); a "
+                "spelling no key unifies is a different substrate and, if no reference writes it, null"
             ),
             "method": SUBSTRATE_SELECTION_METHOD,
         }
+        if self.parts:
+            record["sources"] = [part._summary() for part in self.parts]  # noqa: SLF001
+        return record

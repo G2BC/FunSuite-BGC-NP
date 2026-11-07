@@ -1,6 +1,6 @@
 # T469 · Substrate selection follow-ups: an acid at the second module of a multi-gene line, and a per-domain fungal substrate reference
 
-**Status:** todo (split off T453 on 2026-10-28; two parts, each decidable apart; part 1 needs a decision)
+**Status:** done for part 2 (branch `t469-fungal-substrate-reference`, off `t454-structure-scope-core-scaffold`, this commit; the committed MIBiG 5.0rc1 substrate table and the combined reference verified on the installed tables, unit tests on synthetic entries; no RAIChU run on a genome, no live pipeline run); **part 1 stays open for the user's decision** (recommended: (a), leave it as recorded; the record already states why anthranilic acid is not drawn at a later module)
 
 **Feature:** Chemical Structure (A-domain substrate selection)
 
@@ -29,3 +29,43 @@ Read MIBiG's per-module `a_substrates` (and the entry's organism) of the fungal 
 ## Board review (2026-11-04)
 
 Part 2's data now exists: T596/T601 installed MIBiG 5.0rc1 modules with A-domain substrates and `taxon.fungal` (`curated_bgc/records.py`), so read `curated_bgc` rather than the card's `refhits` plan. Part 1 is unchanged (T617 met the same RAIChU limit and kept a wildcard); the card's recommendation (a, leave it) still holds unless the user says otherwise.
+
+## Outcome (2026-11-07)
+
+**Part 1: not done, the user's decision.** Nothing changed: option (a) is what the code does (`RaichuRunner.STARTER_ONLY_SUBSTRATES`, `map_substrate_at`, the selection's reason), (b) reorders the
+modules of a multi-gene line and changes the collinearity assumption of every route, (c) is a question to RAIChU's authors. T617 met the same RAIChU limit and kept a wildcard; the card's
+recommendation (a) holds.
+
+**Part 2: done, with a committed table in place of the card's `refhits` plan and of a `curated_bgc` read.**
+- **Source.** The board review pointed at `curated_bgc` (T596/T601): `mibig_entries.jsonl` holds MIBiG 5.0rc1's modules with the A-domain substrates and the entry's `taxon.fungal`. The maintainer script
+  `resources/chemical_structure/build_fungal_a_domain_substrates.py` reads it through the typed reader (`iter_mibig_entries`, `a_domain_substrates`) and writes
+  `fungal_a_domain_substrates.tsv` (331 rows: 96 fungal and 235 other substrate names, one row per name and group with the entries, the A-domain records and, for fungal rows, the accessions) and
+  `fungal_a_domain_substrates.record.json` (the table's sha256, MIBiG's release `5.0rc1 (pre-release)`, the archive's and the installed table's sha256, the counts and what was left out). Only
+  **active** entries count (91 fungal and 453 other, 285 and 2,724 A-domain records); 13 retired and 1 pending fungal entries (27 and 4 others) name substrates and are counted in the record, not in the
+  table (decision 68, D-C3).
+- **Why committed and not read from the installation (the pre-flight question).** Reading the installed table at run time would make `curated_bgc` a pre-flight requirement of Chemical Structure on
+  every path (CLI, web job, the Snakemake `onstart` gate, the `funsuite-raichu` interpreter). Its health check also verifies the KnownClusterBlast 5.0 build in the antiSMASH databases, the `refhits`
+  databases and the NCBI Taxonomy (measured from the `funsuite-raichu` interpreter: 0.3 s and ready on this host's complete installation, and, on a tree without them, a failure naming the missing
+  KnownClusterBlast 5.0 directory), and `setup --tools curated_bgc` makes about 1,700 PubChem requests: the import works in that interpreter, but a standalone `funsuite chemical-structure`
+  on a host that installed the Stachelhaus table and RAIChU only would newly stop on three more installations for the sake of a review marker, so the committed table was preferred. So `required_tools_for_step("chemical_structure", ...)`
+  is **unchanged**; the table is package data (names, counts and accessions, CC BY 4.0, `NOTICE` and `docs/third_party_licenses.md` list it, flagged for decision 13's review like the other
+  5.0rc1-derived tables), pinned by the record's sha256 (the runtime refuses another table), and `build_fungal_a_domain_substrates.py --check` (and the `integration` test) compares it with today's installation.
+- **Code.** `substrate_selection.py`: `read_fungal_substrate_table`, `FungalSubstrateReference.from_mibig_table` and `combined` (the counts add; `False` when a fungal entry of either source names the
+  substrate; `record()` lists each source in `sources`); `chemical_structure.py` `_fungal_reference` builds the MIBiG reference always and adds the Stachelhaus rows when the runner is registered and
+  readable, each source that could not be read being said in `metadata.substrate_selection.taxon_reference_note`. The marker stays a review marker: the order, the called and the drawn substrate are
+  unchanged (a test compares the order with and without markers). The web words say "in the references" (`IMPLAUSIBLE_WORDS`).
+- **Acceptance.** `anthranilic acid` is `false` (two fungal active entries), `Orn` / `ornithine` is `false` (two), `4-chlorobenzoic acid` and `2-chlorobenzoic acid` are `false` (one each), a
+  dichlorobenzoate nobody records is `null`, `dHpg` and `Hpg` stay `true`; the counts of both sources are in `metadata.substrate_selection.taxon_reference` (`sources`) and the dictionary (§7.O, §7.O5) names
+  the source. Measured on PARAS's 37 standard-model substrates (installed tables): Stachelhaus alone 20 `false`, 8 `true`, 9 `null`; combined 27 `false`, 10 `true`, 0 `null`; `lysine`, `ornithine` and
+  `beta-alanine` were `true` and are `false`.
+- **Left, in T733:** antiSMASH's short codes (`4clBza`) are another spelling than MIBiG's `4-chlorobenzoic acid` and stay `null` (251 of 282 codes name nothing, 206 of 282 long names do), and so do
+  MIBiG's own typos. `N5-hydroxyornithine`, the fungal siderophore building block the card names, is still `true`: no fungal active entry writes it.
+- **Verified (2026-11-07).** Unit tier from a clean worktree: 12,518 passed, 3 failed, 229 deselected (14 min); the three were the reader list of
+  `tests/test_curated_bgc.py` (which lists every module that names `funsuite_bgc_np.curated_bgc`: it now lists the maintainer script, as a script no step runs) and the two Ctrl-C tests of
+  `tests/test_starbase_batch.py` (known flakes under parallel load); all three pass alone (215 passed with `test_substrate_selection.py` and the new `test_fungal_substrate_reference.py`, 30 tests, 1 `integration`).
+  `build_fungal_a_domain_substrates.py --check` against the installed `curated_bgc` tables (the `integration` test): the committed files are what the installation gives. `ruff check src workflow tests`: 0.
+  `npm --prefix web test` 2,908 passed, 18 skipped, 0 failed; `npm --prefix web run build` ok (one constant of words changed: no browser render). Live check on the installed tables (no pipeline run, no RAIChU run):
+  the combined reference over the real Stachelhaus table, the committed table, PARAS's 37 standard-model substrates and antiSMASH's 282 substrate names, and a predictor's `_select_substrates` on FmqA's real call set
+  (`4clBza` null, `Ala` false, `anthranilic acid` false), an `Orn` call (false) and a `dHpg` call (true, with the warning).
+- **Unverified:** a full Chemical Structure run on a genome (the card needs none: the marker changes no call and no drawing; a base-against-branch A/B of a record is the one place the markers differ, in
+  `implausible_for_taxon` and `taxon_reference` only), and the web rendering of the changed words.

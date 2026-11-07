@@ -5598,7 +5598,7 @@ def _main(argv: list[str] | None = None) -> int:
                 f"{selection_meta['domains_selected']} A domain(s); {selection_meta['called_by_paras_above_floor']} called by PARAS "
                 f"above the floor; {selection_meta['drawn_differs_from_called']} drawn with another call than the called one "
                 f"(stage substrate-selection of chemical_structure_warnings); {selection_meta['implausible_for_taxon']} with a "
-                "substrate not met in fungi in the reference (implausible_for_taxon, a review marker, never a veto).",
+                "substrate not met in fungi in the references (implausible_for_taxon, a review marker, never a veto).",
                 log_file=log,
             )
         map_scored = sum(1 for p in report.predictions if getattr(p, "bgc_map_match_score", None) is not None)
