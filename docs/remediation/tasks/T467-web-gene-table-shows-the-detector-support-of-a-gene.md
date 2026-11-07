@@ -1,6 +1,6 @@
 # T467 · Web: the Genes tab shows which BGC Mining detectors put a gene in the cluster
 
-**Status:** todo (split off from T443 part a, 2026-10-28; T443 part b is done and left the web to this card: `GeneSupport.in_core` / `core_basis`, `ConsolidatedBGC.core` / `envelope` and `metadata.core_extent` are typed in `bgc.ts` and documented, no view reads them; the page can also show the core extent beside the envelope's `max_start`-`max_end` where it shows an extent, and each core run, from the same readers)
+**Status:** done (t213-t220-t221-t211-t466-t467-t436-t222-web-follow-ups, this commit; option B of the user's decision 84: a line in the evidence drawer, no column; the card's items 1 and 3 in part: the reader is `geneDetectorSupport`; `in_core` is not shown; `npm --prefix web test` and `run build` green, rendered in headless Chrome at 1280 and 390 px, light and dark, on the Af293 tree with `detector_support` DERIVED into its consolidated JSON (the tree predates T443): the line for genes with support, none for a gene without)
 
 **Feature:** BGC Mining (web)
 
@@ -26,3 +26,11 @@ T443 part (a) records, for every gene of a consensus BGC, which detectors predic
 ## Board review (2026-11-04)
 
 `GeneFeatureTable` was deleted by T629; the one gene table is Step 2's `GeneRoleTable` (five data-first columns), and `utils/sequenceGenes.ts` (T639) already reads `detector_support` as tool names for the Step 0 page. Before building, ask the user whether a detector-support column belongs in the one-gene-table design of decision 73, or whether T639's names suffice.
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+"B": a line in the gene's evidence drawer (`AnnotationEvidenceDrawer`) naming the BGC Mining detectors that put the gene in the cluster, read from `GeneFeature.detector_support` through one reader (the one that already reads it: `utils/sequenceGenes.ts`), the type codes as recorded with their glossary entry (decision 56); nothing drawn for a gene with no recorded support (decision 73); no new table column.
+
+## Outcome
+
+`geneDetectorSupport(gene)` (`web/src/utils/sequenceGenes.ts`) gives the types of a gene's `detector_support` as recorded (`rule_hmm`, `curated_homology`, `learned`, `promoter`, `anchor`; a code this build does not know after them, with no glossary entry), each with the display names of its tools, and the detectors the rule does not classify by name; `null` for a gene with no recorded support or none predicted. `AnnotationEvidenceDrawer.tsx` draws the line only for a non-null view (a required `detectorSupport` prop, `GeneRoleTable` hands it `geneDetectorSupport(openGene)`): a `BGC Mining detectors` term and a labelled list, each code in font-mono with the Help glossary entry as its `title` and, for a screen reader, in an `sr-only` span. The glossary entry is `detectorTypeGlossary(code)` of `utils/evidenceTier.ts`, which the Help page now uses too, so the two cannot differ. Tests: `sequenceGenes.test.mjs` (the 26 real genes of NC_007199.1 and the Starship's g00090, 11 mutants), `detectorSupportRender.test.mjs` (the drawer rendered from the real records), `frontendGuidelines.test.mjs` (the drawer, the table, the one-reader scan, 14 mutants). Not done (not asked): the gene's `in_core` / `core_basis` beside its support, and a Help-page rewrite. Docs: `docs/bgc_mining.md` §4.2.1 "Where it lives", CLAUDE.md.

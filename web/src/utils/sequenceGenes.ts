@@ -12,8 +12,9 @@
  *
  * Pure: types and the readers above, so `sequenceGenes.test.mjs` runs it without a browser.
  */
-import type { ConsolidatedBGC, ConsolidatedSampleReport, GeneFeature } from '../types/bgc';
+import type { ConsolidatedBGC, ConsolidatedSampleReport, DetectorType, GeneFeature } from '../types/bgc';
 import { formatToolDisplayName } from './colorScales.ts';
+import { detectorTypeGlossary } from './evidenceTier.ts';
 import { isAnnotatorTool } from './detectorTools.ts';
 import {
   geneCorefinderLabel,
@@ -133,6 +134,52 @@ const detectorsOf = (gene: GeneFeature): string[] => {
       : (gene.origins ?? []).map((origin) => origin.tool_name).filter((name) => !isAnnotatorTool(name));
   return [...new Set(names.map(formatToolDisplayName))];
 };
+
+/** One detector type behind a gene (T467), as the record gives it: the code as it is, its glossary entry and the tools of that type. */
+export interface GeneDetectorTypeView {
+  /** `rule_hmm`, `curated_homology`, `learned`, `promoter`, `anchor`, or a code this build does not know, shown as recorded. */
+  code: string;
+  /** The Help page's glossary entry of the code (`Detector type: antiSMASH (profile-HMM rules).`); `null` for a code this build does not know. */
+  glossary: string | null;
+  /** The display names of the tools that gave the gene this type; `[]` when the record lists the type and no tool for it. */
+  tools: string[];
+}
+
+/** The BGC Mining detectors that put one gene inside one of their predictions (T467, board decision 84), by type. */
+export interface GeneDetectorSupportView {
+  types: GeneDetectorTypeView[];
+  /** The display names of detectors the support rule does not classify (`detector_type` null); they count nowhere. */
+  unclassified: string[];
+}
+
+const DETECTOR_TYPE_ORDER: readonly string[] = ['rule_hmm', 'curated_homology', 'learned', 'promoter', 'anchor'];
+
+/**
+ * The detector support of a gene (`GeneFeature.detector_support`, T443 a), for the evidence drawer's line (T467, board decision 84, option B):
+ * the type codes as recorded, in the order of the glossary (`rule_hmm` to `anchor`; a code this build does not know after them), each with the tools
+ * that gave it. `null` draws nothing (decision 73): a gene whose support is not recorded (a report written before T443) and a gene no detector
+ * predicted (an envelope gene that only overlaps its edge, or a gene outside every BGC) have no detector to name. Read here and nowhere else, like the
+ * detector names of the Gene Prediction sequence table (`detectorsOf`).
+ */
+export function geneDetectorSupport(gene: Pick<GeneFeature, 'detector_support'>): GeneDetectorSupportView | null {
+  const support = gene.detector_support;
+  if (support === undefined || support === null || !Array.isArray(support.detectors) || support.detectors.length === 0) return null;
+  const detectors = support.detectors;
+  const recorded = new Set<string>([...(support.support_types ?? []), ...detectors.flatMap((detector) => (detector.detector_type ? [detector.detector_type] : []))]);
+  const rank = (code: string): number => {
+    const at = DETECTOR_TYPE_ORDER.indexOf(code);
+    return at < 0 ? DETECTOR_TYPE_ORDER.length : at;
+  };
+  const types = [...recorded]
+    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    .map((code) => ({
+      code,
+      glossary: DETECTOR_TYPE_ORDER.includes(code) ? detectorTypeGlossary(code as DetectorType) : null,
+      tools: [...new Set(detectors.filter((detector) => detector.detector_type === code).map((detector) => formatToolDisplayName(detector.tool_name)))],
+    }));
+  const unclassified = [...new Set(detectors.filter((detector) => !detector.detector_type).map((detector) => formatToolDisplayName(detector.tool_name)))];
+  return { types, unclassified };
+}
 
 function marksByGene(report: SequenceReport, words: CaptainWords): Map<string, SequenceMark[]> {
   const marks = new Map<string, SequenceMark[]>();

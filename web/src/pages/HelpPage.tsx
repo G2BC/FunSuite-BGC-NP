@@ -17,7 +17,7 @@ import { ROUTE_TONES } from '../components/common/StructureRoute';
 import { BGC_ANNOTATE_COMMAND } from '../utils/annotationRecord';
 import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat';
 import { ROUTE_MEANINGS, ROUTE_WORDS, STRUCTURE_ROUTES } from '../utils/structureRoute';
-import { DETECTOR_TYPE_TOOLS, tierGlossary } from '../utils/evidenceTier';
+import { DETECTOR_TYPE_TOOLS, detectorTypeGlossary, tierGlossary } from '../utils/evidenceTier';
 
 export const HelpPage: React.FC = () => {
   const [openSection, setOpenSection] = useState<string>('sec1');
@@ -379,7 +379,7 @@ export const HelpPage: React.FC = () => {
                     {(Object.keys(DETECTOR_TYPE_TOOLS) as Array<keyof typeof DETECTOR_TYPE_TOOLS>).map((type) => (
                       <div key={type} className="space-y-1">
                         <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{type}</dt>
-                        <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">Detector type: {DETECTOR_TYPE_TOOLS[type]}.</dd>
+                        <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{detectorTypeGlossary(type)}</dd>
                       </div>
                     ))}
                   </dl>

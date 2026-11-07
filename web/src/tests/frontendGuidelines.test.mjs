@@ -20217,3 +20217,70 @@ describe('The web prints an annotator\'s recorded not-requested reason unchanged
     assert.deepStrictEqual(one("export const a = 'The reason the report records';"), []);
   });
 });
+
+describe('The gene\'s evidence drawer names the BGC Mining detectors that put the gene in its cluster, in one line and nothing when there is none (T467, board decision 84, option B)', () => {
+  // The user's answer on 2026-11-07: a line in the drawer, read through one reader (`geneDetectorSupport` of `utils/sequenceGenes.ts`, which already reads `detector_support` for the Step 0
+  // table), the type codes as recorded with their Help glossary entry (decision 56); nothing drawn for a gene with no recorded support (decision 73); no new table column.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const real = () => ({
+    drawer: read('components/annotation/AnnotationEvidenceDrawer.tsx'),
+    table: read('components/annotation/GeneRoleTable.tsx'),
+    help: read('pages/HelpPage.tsx'),
+    tier: read('utils/evidenceTier.ts'),
+    reader: read('utils/sequenceGenes.ts'),
+  });
+  const stripped = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  function findings({ drawer, table, help, tier, reader }) {
+    const found = [];
+    const drawerCode = stripped(drawer);
+    if (!/detectorSupport: GeneDetectorSupportView \| null;/.test(drawer)) found.push('the drawer takes the detector view as a required prop (null draws nothing)');
+    if (!/\(\{ gene, name, place, productView, detectorSupport, evidence,/.test(drawer)) found.push('the drawer reads the prop');
+    if (!/\{detectorSupport && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-detectors">\s*<Term>BGC Mining detectors<\/Term>/.test(drawer)) found.push('the line is drawn only for a gene with a detector view, with its term');
+    if (!/<ul aria-label=\{`BGC Mining detectors that put \$\{gene\.locusTag\} in its cluster, by type`\} className="list-none flex flex-wrap gap-x-4 gap-y-1">/.test(drawer)) found.push('the types are a labelled list that wraps');
+    if (!/<span className="font-mono font-semibold" title=\{type\.glossary \?\? undefined\}>\s*\{type\.code\}\s*<\/span>/.test(drawer)) found.push('the code is shown as recorded, in font-mono, with the glossary entry as its tooltip');
+    if (!/\{type\.glossary && <span className="sr-only"> \(\{type\.glossary\}\)<\/span>\}/.test(drawer)) found.push('the glossary entry is also there for a screen reader');
+    if (!/\{type\.tools\.length > 0 && <span className="text-slate-700 dark:text-slate-300">: \{type\.tools\.join\(', '\)\}<\/span>\}/.test(drawer)) found.push('the tools of a type are named, in both themes');
+    if (/\.detector_support|detector_type/.test(drawerCode)) found.push('the drawer reads the record itself: geneDetectorSupport does');
+    // the table hands the view of the open gene and draws no column of it
+    if (!/detectorSupport=\{geneDetectorSupport\(openGene\)\}/.test(table) || !/import \{ geneDetectorSupport \} from '\.\.\/\.\.\/utils\/sequenceGenes';/.test(table)) found.push('the gene table hands the drawer geneDetectorSupport(openGene)');
+    if (/>\s*Detector support\s*<|>\s*BGC Mining detectors\s*</.test(table) || /\.detector_support/.test(stripped(table))) found.push('no new column in the gene table (the line is the drawer\'s)');
+    // the glossary entry is the Help page\'s: one function, used by both
+    if (!/export const detectorTypeGlossary = \(type: DetectorType\): string => `Detector type: \$\{DETECTOR_TYPE_TOOLS\[type\]\}\.`;/.test(tier)) found.push('detectorTypeGlossary words the glossary entry from DETECTOR_TYPE_TOOLS');
+    if (!/\{detectorTypeGlossary\(type\)\}/.test(help)) found.push('the Help page glossary takes the entry from detectorTypeGlossary');
+    if (!/glossary: DETECTOR_TYPE_ORDER\.includes\(code\) \? detectorTypeGlossary\(code as DetectorType\) : null,/.test(reader)) found.push('the reader gives the tooltip the Help glossary\'s entry');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['an optional prop', mutate('drawer', 'detectorSupport: GeneDetectorSupportView | null;', 'detectorSupport?: GeneDetectorSupportView | null;'), 'required prop'],
+      ['the prop not read', mutate('drawer', 'productView, detectorSupport, evidence,', 'productView, evidence,'), 'reads the prop'],
+      ['a line for every gene', mutate('drawer', '{detectorSupport && (', '{true && ('), 'only for a gene with a detector view'],
+      ['no list label', mutate('drawer', 'by type`} className="list-none', 'by type`} className="'), 'labelled list'],
+      ['a code that is not font-mono', mutate('drawer', '<span className="font-mono font-semibold" title={type.glossary ?? undefined}>', '<span className="font-semibold" title={type.glossary ?? undefined}>'), 'font-mono'],
+      ['a code without its tooltip', mutate('drawer', ' title={type.glossary ?? undefined}>', '>'), 'font-mono'],
+      ['no glossary for a screen reader', mutate('drawer', '{type.glossary && <span className="sr-only"> ({type.glossary})</span>}', ''), 'screen reader'],
+      ['tools without a dark pair', mutate('drawer', '<span className="text-slate-700 dark:text-slate-300">: {type.tools.join', '<span className="text-slate-700">: {type.tools.join'), 'both themes'],
+      ['the drawer reads the vector', mutate('drawer', 'by type`} className="list-none', 'by type`} data-n={gene.detector_support?.detectors.length} className="list-none'), 'reads the record itself'],
+      ['the table does not hand it', mutate('table', 'detectorSupport={geneDetectorSupport(openGene)}', 'detectorSupport={null}'), 'hands the drawer'],
+      ['a column of it', mutate('table', 'export const GeneRoleTable', 'const Extra = () => <th scope="col">Detector support</th>;\nexport const GeneRoleTable'), 'no new column'],
+      ['the glossary reworded in the Help page', mutate('help', '{detectorTypeGlossary(type)}', 'Detector type: {DETECTOR_TYPE_TOOLS[type]}.'), 'Help page glossary'],
+      ['the glossary entry without the tools', mutate('tier', '`Detector type: ${DETECTOR_TYPE_TOOLS[type]}.`', '`Detector type: ${type}.`'), 'detectorTypeGlossary words'],
+      ['a tooltip of its own', mutate('reader', 'glossary: DETECTOR_TYPE_ORDER.includes(code) ? detectorTypeGlossary(code as DetectorType) : null,', 'glossary: code,'), 'tooltip the Help glossary'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = findings(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+});
