@@ -1,6 +1,6 @@
 // T616 (the user's instruction of 2026-10-31: "when execute step 0, always skip big-scape"): with Gene Prediction BGC Mining never runs BiG-SCAPE, and the web
 // says so in the words the producer recorded, with no component of its own. `bigscapeStep0.records.json` holds the two records the code writes (a Python test,
-// `tests/test_step0_skips_bigscape.py`, keeps it equal to what the real consolidation of a Step 0 input and `job_parameters` write now): the dataset's
+// `tests/test_step0_skips_bigscape.py`, keeps it equal to what the real consolidation of a Gene Prediction input and `job_parameters` write now): the dataset's
 // `metadata.bigscape` (`skipped` and the reason that names the rule) and the web job's `metadata.parameters.bgc_mining.bigscape`.
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
@@ -24,7 +24,7 @@ describe('A Gene Prediction input records BiG-SCAPE as skipped, and the web word
 
   it('reads the producer\'s record: skipped, with the reason that names the rule', () => {
     assert.strictEqual(records.metadata_bigscape.status, 'skipped');
-    assert.match(reason, /Gene Prediction \(Step 0\)/);
+    assert.match(reason, /on a Gene Prediction input/);
     assert.match(reason, /always skips/);
     const state = miningToolState(dataset({ bigscape: records.metadata_bigscape }), 'bigscape');
     assert.strictEqual(state.kind, 'skipped');
@@ -37,7 +37,7 @@ describe('A Gene Prediction input records BiG-SCAPE as skipped, and the web word
     assert.deepStrictEqual(words, { word: 'BiG-SCAPE skipped', title: `BiG-SCAPE skipped: ${reason}`, ran: false });
   });
 
-  it('keeps a job\'s parameters readable when the report holds no BiG-SCAPE record (an older report of a Step 0 job)', () => {
+  it('keeps a job\'s parameters readable when the report holds no BiG-SCAPE record (an older report of a Gene Prediction job)', () => {
     const parameters = { bgc_mining: { bigscape: records.parameters_bigscape } };
     assert.deepStrictEqual(records.parameters_bigscape, { run: false, skipped_with_step_0: true, reason });
     const state = miningToolState(dataset({ parameters }), 'bigscape');
@@ -67,7 +67,7 @@ describe('The launcher says BiG-SCAPE is not run with Gene Prediction (T616)', (
     const python = /^BIGSCAPE_STEP_0_REASON = "(.*)"$/m.exec(etl);
     assert.ok(python, 'etl.py names the reason');
     assert.match(python[1], /always skips it/);
-    assert.match(python[1], /Gene Prediction \(Step 0\)/);
+    assert.match(python[1], /on a Gene Prediction input/);
     assert.match(BIGSCAPE_WITH_STEP_0_NOTE, /always skips BiG-SCAPE/);
   });
 });

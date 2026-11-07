@@ -6,7 +6,7 @@ rules below, not by convenience:
 * never Af293 (``GCF_000002655.1`` is the project's regression fixture and ``CLAUDE.md`` forbids calibrating on it); *A. fumigatus* A1163 stands in wherever *A. fumigatus* is wanted;
 * at least one genome of each Pezizomycotina class whose BUSCO dataset the lean install carries (Eurotiomycetes, Sordariomycetes, Dothideomycetes, Leotiomycetes), so that the lineage-set
   measurement (6) can be made on every class set;
-* the documented producers of T693's panel where an annotated assembly exists (so measurements 2 and 3 share genomes), reference-quality assemblies with the assembly's own gene models (no Step 0 run);
+* the documented producers of T693's panel where an annotated assembly exists (so measurements 2 and 3 share genomes), reference-quality assemblies with the assembly's own gene models (no Gene Prediction run);
 * medium genomes (28 to 43 Mb), so that the whole panel is hours of one laptop and not days of a cluster.
 
 Genomes are downloaded by a pinned accession (the version is part of it) from NCBI's FTP, checked against the ``md5checksums.txt`` the directory carries, and their sha256 is recorded.
@@ -88,7 +88,7 @@ PANEL: tuple[dict[str, Any], ...] = (
     },
 )
 
-#: Producers of T693's panel for which NO annotated assembly exists on NCBI on 2026-11-05 (the assembly has no gene models; a Step 0 gene prediction would be a different measurement).
+#: Producers of T693's panel for which NO annotated assembly exists on NCBI on 2026-11-05 (the assembly has no gene models; a Gene Prediction would be a different measurement).
 NOT_ANNOTATED: tuple[dict[str, str], ...] = (
     {"species": "Pezicula radicicola", "case": "FKS1 (prfks1a)", "assembly": "GCA_003008705.1", "reason": "the only assembly of the species has no gene annotation at NCBI"},
     {"species": "Aspergillus pseudoterreus", "case": "ALS (ptsB)", "assembly": "GCA_002927005.1", "reason": "the only assembly of the species has no gene annotation at NCBI"},

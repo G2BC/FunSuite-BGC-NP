@@ -9,7 +9,7 @@ in the image of ``workflow/containers/starfish.def``.
 
 **The toolkit is the latest MetaEuk, HMMER and bedtools (T569, board decision 65, U28: "try to
 use the latest version always, step 0 and 1"):** MetaEuk 7.bba0d80, HMMER 3.4 and bedtools 2.31.1,
-for Step 0 (Gene Prediction, which runs the same chain on a Starship, see
+for Gene Prediction (which runs the same chain on a Starship, see
 ``gene_prediction/starfish_families.py``) and for BGC Mining. The package pins the older three
 (6.a5d39d9, 3.3.2, 2.30.0) exactly, so on every platform the helper env installs the package's
 other run requirements with the latest three, and a post-deploy script replays the package
@@ -144,7 +144,7 @@ STARFISH_CITATION = (
 STARFISH_YR_HMM = "YRsuperfams.p1-512.hmm"
 STARFISH_YR_REFS = "YRsuperfamRefs.faa"
 #: Assets BGC Mining's chain reads (``annotate -p/-P`` and the family ``hmmsearch``): the YR profiles and references. The
-#: other files of the upstream ``db/`` (the duf3723, fre, myb, nlr and plp profiles and references) are Step 0's
+#: other files of the upstream ``db/`` (the duf3723, fre, myb, nlr and plp profiles and references) are Gene Prediction's
 #: (:data:`STARFISH_FAMILY_ASSETS`, T569): ``funsuite setup`` copies them all and pins them all.
 REQUIRED_STARFISH_ASSETS: tuple[str, ...] = (STARFISH_YR_HMM, STARFISH_YR_REFS)
 #: Upstream commit whose ``db/`` files the pins below were taken from (release 1.1.0; also the
@@ -157,7 +157,7 @@ STARFISH_ASSET_SHA256: dict[str, str] = {
     STARFISH_YR_REFS: "6f9c334f9c327cc7da7344e7ef2d1df02802015a50f2b69c195b5bcd3bbff7c6",
 }
 #: The profile HMM and reference proteins of each of starfish's five other gene families (``db/`` of clone ``37a0544``; the
-#: user's decision of 2026-10-29 that all six families are well predicted in Step 0, T568 S5, T569): DUF3723, the ferric
+#: user's decision of 2026-10-29 that all six families are well predicted in Gene Prediction, T568 S5, T569): DUF3723, the ferric
 #: reductase (FRE), the Myb DNA-binding domain (the MYB reference set is the SRG file), the NACHT/HET NLRs and the patatin-like
 #: phospholipases. ``annotate -p`` takes the HMM and ``-P`` the proteins. sha256 taken from the clone on 2026-10-30 (the two
 #: YR files above are the ones pinned since T65).
@@ -391,7 +391,7 @@ def starfish_asset_checksum_problems(db_dir: Path, names: Iterable[str] | None =
     """Assets of ``db_dir`` that are missing or differ from their pins (:data:`STARFISH_ALL_ASSET_SHA256`).
 
     ``names`` are the files to check; ``None`` checks the two YR files BGC Mining reads (:data:`REQUIRED_STARFISH_ASSETS`),
-    :data:`STARFISH_ALL_ASSETS` every pinned file (what ``funsuite setup`` installs and Step 0's gene families read).
+    :data:`STARFISH_ALL_ASSETS` every pinned file (what ``funsuite setup`` installs and Gene Prediction's gene families read).
     """
     problems = []
     for name in REQUIRED_STARFISH_ASSETS if names is None else names:
@@ -409,7 +409,7 @@ def starfish_asset_checksum_problems(db_dir: Path, names: Iterable[str] | None =
 
 
 def check_starfish_assets(families: bool = False) -> bool:
-    """Whether the YR profiles and references (``families=False``, BGC Mining) or every pinned file of ``db/`` (``families=True``, Step 0's
+    """Whether the YR profiles and references (``families=False``, BGC Mining) or every pinned file of ``db/`` (``families=True``, Gene Prediction's
     six gene families) are present and non-empty."""
     db_dir = get_starfish_db_dir()
     if not db_dir.is_dir():
@@ -473,7 +473,7 @@ def _chain_env(toolkit: Path | None) -> dict[str, str] | None:
 
 
 def verify_starfish_dependencies(families: bool = False) -> None:
-    """Pre-flight: the two YR assets (``families=True``: every pinned file of ``db/``, what Step 0's gene families read, T569) and the
+    """Pre-flight: the two YR assets (``families=True``: every pinned file of ``db/``, what Gene Prediction's gene families read, T569) and the
     four binaries of the chain, nothing downloaded.
 
     Mandatory Rule: all downloads and configurations must occur during installation and
@@ -502,14 +502,14 @@ pinned sha256; FunSuite ships none of them. They are the authentic starfish asse
 
 | Files | Gene family (`starfish annotate -i`) | Read by |
 |---|---|---|
-| `YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa` | `tyr`: tyrosine recombinases, the Starship captains (14 profiles) | Step 0 (Gene Prediction) and BGC Mining |
-| `duf3723.hmm`, `duf3723.mycoDB.faa` | `duf3723` | Step 0 |
-| `fre.hmm`, `fre.mycoDB.faa` | `fre`: ferric reductases | Step 0 |
-| `myb.hmm`, `myb.SRG.fa` | `myb`: Myb DNA-binding | Step 0 |
-| `nlr.hmm`, `nlr.mycoDB.faa` | `nlr`: NACHT / HET | Step 0 |
-| `plp.hmm`, `plp.mycoDB.faa` | `plp`: patatin-like phospholipases | Step 0 |
+| `YRsuperfams.p1-512.hmm`, `YRsuperfamRefs.faa` | `tyr`: tyrosine recombinases, the Starship captains (14 profiles) | Gene Prediction and BGC Mining |
+| `duf3723.hmm`, `duf3723.mycoDB.faa` | `duf3723` | Gene Prediction |
+| `fre.hmm`, `fre.mycoDB.faa` | `fre`: ferric reductases | Gene Prediction |
+| `myb.hmm`, `myb.SRG.fa` | `myb`: Myb DNA-binding | Gene Prediction |
+| `nlr.hmm`, `nlr.mycoDB.faa` | `nlr`: NACHT / HET | Gene Prediction |
+| `plp.hmm`, `plp.mycoDB.faa` | `plp`: patatin-like phospholipases | Gene Prediction |
 
-Step 0 always runs starfish on all six families (one `starfish annotate` each) and records one Starship component for every family locus; BGC Mining (a genome input, no Step 0)
+Gene Prediction always runs starfish on all six families (one `starfish annotate` each) and records one Starship component for every family locus; BGC Mining (a genome input, no Gene Prediction)
 reads the YR pair alone.
 
 Cite: Gluck-Thaler E., Vogan A. A. (2024). Systematic identification of cargo-carrying genetic elements reveals new dimensions of eukaryotic diversity. *Nucleic Acids Research*
@@ -527,7 +527,7 @@ def bootstrap_starfish(
     unless ``FUNSUITE_STARFISH_CLONE_DIR`` names another) when it is missing and copies
     its ``db/`` files into ``<assets>/db`` (:func:`starfish_assets_dir` unless ``assets_dir`` is
     given). Every asset pinned in :data:`STARFISH_ALL_ASSET_SHA256` (the two YR files BGC Mining reads
-    and, since T569, the ten files of the five other gene families Step 0 reads) must have the
+    and, since T569, the ten files of the five other gene families Gene Prediction reads) must have the
     sha256 of clone ``37a0544``, in the clone and in ``<assets>/db``: a copy there with
     another checksum is replaced from the clone, and a clone that fails or holds other files
     fails the installation. FunSuite ships no copy of them (AGPL-3.0; T65). The ``starfish``
@@ -586,7 +586,7 @@ def bootstrap_starfish(
     problems = starfish_asset_checksum_problems(db_target, STARFISH_ALL_ASSETS)
     if problems:
         raise RuntimeError(f"starfish assets not installed: {'; '.join(problems)}.")
-    # an older installation left a README here that called the five accessory profiles unused and their reference proteins "not bundled": both false since T569 (Step 0 reads all twelve files)
+    # an older installation left a README here that called the five accessory profiles unused and their reference proteins "not bundled": both false since T569 (Gene Prediction reads all twelve files)
     (db_target / "README.md").write_text(STARFISH_DB_README, encoding="utf-8")
     if reporter:
         reporter.initialization(
@@ -1047,8 +1047,8 @@ def _run_step(
         )
 
 
-#: Public names for the pieces Step 0's gene-family finder reuses (T569): the chain environment (the toolkit's ``bin/`` first on
-#: ``PATH``) and the step runner with its closing-"done"-line, expected-output and no-YR-gene checks, so Step 0 repeats none of them.
+#: Public names for the pieces Gene Prediction's gene-family finder reuses (T569): the chain environment (the toolkit's ``bin/`` first on
+#: ``PATH``) and the step runner with its closing-"done"-line, expected-output and no-YR-gene checks, so Gene Prediction repeats none of them.
 chain_environment = _chain_env
 run_chain_step = _run_step
 

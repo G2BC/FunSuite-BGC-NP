@@ -1,7 +1,7 @@
-"""Adapter for MetaEuk (Levy Karin et al. 2020, 7.bba0d80), Step 0's protein search over the evidence database (T563).
+"""Adapter for MetaEuk (Levy Karin et al. 2020, 7.bba0d80), Gene Prediction's protein search over the evidence database (T563).
 
 Shells out to ``funsuite metaeuk``, which runs MetaEuk as its own process in the ``funsuite-metaeuk`` helper environment (``workflow/envs/metaeuk.yaml``, reached through
-``FUNSUITE_METAEUK_ENV``) on the one sequence the Step 0 input guard accepts, against the MetaEuk database that ``funsuite setup --tools gene_evidence`` built from the light set
+``FUNSUITE_METAEUK_ENV``) on the one sequence the Gene Prediction input guard accepts, against the MetaEuk database that ``funsuite setup --tools gene_evidence`` built from the light set
 and the OrthoDB v13.0 Pezizomycotina partition (``FUNSUITE_GENE_EVIDENCE_DIR``), at MetaEuk's own default settings (``--min-intron 1`` is impossible). Nothing is downloaded at run
 time. The output directory receives MetaEuk's own files (``raw/metaeuk/``), the OrthoDB proteins miniprot aligns (``evidence/metaeuk_preselection.tsv``), every hit
 (``evidence/metaeuk_hits.tsv``), MetaEuk's predictions as an EVidenceModeler protein-alignment track (``evidence/metaeuk_protein_alignments.gff3``) and the run record

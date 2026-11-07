@@ -243,8 +243,8 @@ class AnnotatorContext:
     #: resolves to give each reference hit its taxon relation. Empty: nothing is recorded (an annotator that does not read it ignores it).
     sample_taxon: Mapping[str, Any] = field(default_factory=dict)
     options: Mapping[str, Any] = field(default_factory=dict)
-    #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Gene Prediction (Step 0) input), ``None`` for any other input or a report that records none (T692:
-    #: ``self_resistance`` is not assessable on a single Step 0 sequence, which holds no second allele).
+    #: ``metadata.input_from_step`` of the consolidated report (``gene_prediction`` for a Gene Prediction input), ``None`` for any other input or a report that records none (T692:
+    #: ``self_resistance`` is not assessable on a single Gene Prediction sequence, which holds no second allele).
     input_from_step: str | None = None
 
 
@@ -330,10 +330,10 @@ class Annotator(ABC):
     @classmethod
     def required_tools_for(cls, input_from_step: str | None, host_context: str | None = None) -> tuple[str, ...]:
         """The tools the pre-flight verifies for a run whose BGC Mining input came from ``input_from_step`` (``metadata.input_from_step`` of the consolidated
-        report: ``gene_prediction`` for a Step 0 single-sequence input, ``None`` for a genome or a report that records none) and whose host context is
+        report: ``gene_prediction`` for a Gene Prediction single-sequence input, ``None`` for a genome or a report that records none) and whose host context is
         ``host_context`` (``plant``, ``animal``, ``both`` or ``unknown``; ``None``: the caller names none, so the host narrows nothing). :attr:`required_tools`
-        unless the annotator reads nothing of an asset for such an input (T701 made ``self_resistance`` the one such annotator; since T698 it searches a Step 0 element's
-        own proteome, so no annotator leaves a tool out for a Step 0 input today) or does not run under such a host context (T683: ``effector_predict`` runs under plant or both,
+        unless the annotator reads nothing of an asset for such an input (T701 made ``self_resistance`` the one such annotator; since T698 it searches a Gene Prediction element's
+        own proteome, so no annotator leaves a tool out for a Gene Prediction input today) or does not run under such a host context (T683: ``effector_predict`` runs under plant or both,
         ``funvfpred`` under animal or both, and each records ``not_requested`` with the reason under any other, so a run that never uses one needs none
         installed: the curated-Starship batch declares no host). :func:`annotator_tools` asks this, so the CLI, the web job and the Snakemake gate agree."""
         return cls.required_tools
@@ -551,7 +551,7 @@ def annotators_for_bgc_mining(bgc_mining_tools: Iterable[str], names: Sequence[s
 def annotator_tools(names: Sequence[str] | None, input_from_step: str | None = None, host_context: str | None = None) -> list[str]:
     """The tool names the pre-flight verifies for the annotators named (``None``: the defaults), each once, in the
     order of the annotators: their required tools for this input and host context (:meth:`Annotator.required_tools_for`: ``input_from_step`` is
-    ``gene_prediction`` for a Gene Prediction (Step 0) single-sequence input, which leaves out what an annotator reads of no asset for it, T701;
+    ``gene_prediction`` for a Gene Prediction single-sequence input, which leaves out what an annotator reads of no asset for it, T701;
     ``host_context`` leaves out the tools of a host-gated annotator that does not run under it, T683; ``None``, the default, narrows nothing, and every
     execution path names its own: the CLI's ``--host-context``, the web job's, Snakemake's ``bgc_annotate.host_context``),
     and their optional licensed tools the user chose at setup (a tool

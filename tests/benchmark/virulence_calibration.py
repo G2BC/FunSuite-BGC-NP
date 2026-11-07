@@ -1283,7 +1283,7 @@ def read_table(path: Path) -> list[dict[str, str]]:
 
 def cmd_m4(args: argparse.Namespace) -> int:
     """``python tests/benchmark/virulence_calibration.py m4 --tree <sample results dir> [--min-identity 0.95] [--min-coverage 0.9] [--write-record]`` on a BGC Annotate
-    tree of a benchmark genome whose annotation covers every gene (a Step 0 input, or a run on a proteome): the PHI-base reference proteins the genome holds are
+    tree of a benchmark genome whose annotation covers every gene (a Gene Prediction input, or a run on a proteome): the PHI-base reference proteins the genome holds are
     the genes with a ``phi_hit`` row of a virulence phenotype at the identity and coverage given (the gene is the reference or a copy of it); the penalty is the
     share of them whose secretion class (T481) is not one the gate raises for. Needs genomes: the user's compute decision."""
     import json as _json

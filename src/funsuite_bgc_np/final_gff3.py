@@ -1,6 +1,6 @@
 """The final GFF3: every gene of the sequence with its ``mRNA``, ``exon`` and ``CDS`` lines (T620, T612 part c; GFF3 1.26).
 
-Built from the final GenBank's records (``<sample>.gbk``, which holds every gene of the input or of Step 0 with its exons), so the gene models are the ones of
+Built from the final GenBank's records (``<sample>.gbk``, which holds every gene of the input or of Gene Prediction with its exons), so the gene models are the ones of
 that file and nothing is derived from a gene's span: a ``gene`` line over the gene, an ``mRNA`` (its own feature when the GenBank has one, else the CDS's
 locations) with ``exon`` lines, and the ``CDS`` lines with the phase of each segment (``/codon_start`` honoured). A gene of a BGC gets ``bgc=<ids>`` and the
 ``fs_*`` attributes of BGC Annotate (lower-case: GFF3 reserves capitalised attribute names); the BGCs themselves are the consolidation's ``biosynthetic_gene_cluster`` lines.

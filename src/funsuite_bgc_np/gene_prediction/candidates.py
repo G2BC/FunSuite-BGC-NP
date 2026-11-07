@@ -1,6 +1,6 @@
-"""Candidate gene models: what a Step 0 predictor proposed, before the intact-model gate (T549, ``docs/gene_prediction.md`` §4.2).
+"""Candidate gene models: what a Gene Prediction predictor proposed, before the intact-model gate (T549, ``docs/gene_prediction.md`` §4.2).
 
-A predictor (geneML, Tiberius, ...) writes its own GFF3. The runners of Step 0 keep that file unchanged under ``raw/<tool>/``,
+A predictor (geneML, Tiberius, ...) writes its own GFF3. The runners of Gene Prediction keep that file unchanged under ``raw/<tool>/``,
 make a **normalised copy** of it (:func:`normalise_gff3`) and read the copy with FunSuite's own GFF3 reader
 (``consolidation.genome_io.read_gff3_gene_models``, the reader every FASTA + GFF3 input goes through) into
 :class:`GeneCandidate` objects, **one per transcript**: the gate (T551) chooses between a gene's transcripts and between the

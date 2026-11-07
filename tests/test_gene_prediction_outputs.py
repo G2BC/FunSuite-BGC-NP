@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: the files of the step and its report (T551, ``docs/gene_prediction.md`` §6-§7).
+"""Gene Prediction: the files of the step and its report (T551, ``docs/gene_prediction.md`` §6-§7).
 
 The GenBank is the input record with the genes added (its ``source`` feature, structured comment and sequence kept), the GFF3 gives the ``CDS``
 lines of one protein one ``ID`` and no ``Name``, the proteins carry FunSuite's sequence key, the rejections go to a table with the rule and the value,

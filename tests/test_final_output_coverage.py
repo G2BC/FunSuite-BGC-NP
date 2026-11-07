@@ -1,6 +1,6 @@
-"""T638: a Step 0 run records and checks that every gene Step 0 kept is annotated (BGC Annotate, CoreFinder) and exported; a shortfall is ``degraded`` (the user's decision of 2026-11-01).
+"""T638: a Gene Prediction run records and checks that every gene Gene Prediction kept is annotated (BGC Annotate, CoreFinder) and exported; a shortfall is ``degraded`` (the user's decision of 2026-11-01).
 
-A tiny synthetic Step 0 sample (``final_genes_testkit``); the GenBank and GFF3 are read back, so a gene that the writer left bare is caught. No tool runs."""
+A tiny synthetic Gene Prediction sample (``final_genes_testkit``); the GenBank and GFF3 are read back, so a gene that the writer left bare is caught. No tool runs."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def test_one_gene_without_its_annotation_degrades_the_output_and_names_the_locus
     assert _rows(out / "S.genome_summary.tsv")[0]["gene_coverage_complete"] == "false" and (out / "S.gbk").is_file() and (out / "S.gff3").is_file()  # every file is still written
     assert cli.main(["export", str(root)]) == 0  # a degraded step is not a failure: exit 0 (the exit codes are unchanged)
     line = capsys.readouterr().out.strip().splitlines()[-1]
-    assert line.startswith("⚠ Final output degraded — Gene coverage incomplete: of the 3 gene(s) Step 0 kept") and "S_g3" in line
+    assert line.startswith("⚠ Final output degraded — Gene coverage incomplete: of the 3 gene(s) Gene Prediction kept") and "S_g3" in line
     assert final_genes.coverage_line(coverage) == line
 
 
@@ -68,7 +68,7 @@ def test_the_summary_names_a_few_tags_and_the_record_all_of_them():
 
 
 def test_the_genes_a_report_does_not_list_are_the_ones_missing_from_every_file(tmp_path):
-    """The shortfall T636 closed, kept as a test: a Step 0 report that records no genes outside the BGCs exports the BGC gene alone, and the 2 others are named in four counts."""
+    """The shortfall T636 closed, kept as a test: a Gene Prediction report that records no genes outside the BGCs exports the BGC gene alone, and the 2 others are named in four counts."""
     _, final = _export(tmp_path, report(outside=False))
     coverage = final["gene_coverage"]
     assert [coverage[c] for c in COUNTS] == [1, 1, 1, 1, 1] and coverage["status"] == "degraded"

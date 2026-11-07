@@ -1,4 +1,4 @@
-"""Helixer + HelixerPost: the installation, the pre-flight, the local-model arguments and the runner of Step 0's fourth predictor (T556).
+"""Helixer + HelixerPost: the installation, the pre-flight, the local-model arguments and the runner of Gene Prediction's fourth predictor (T556).
 
 Helixer (Holst et al., "Helixer: ab initio prediction of primary eukaryotic gene models combining deep learning and a hidden Markov model", *Nature Methods* 2025,
 doi:10.1038/s41592-025-02939-1; https://github.com/weberlab-hhu/Helixer, tag ``v0.3.7``, GPL-3.0) predicts, base by base, a CNN-BiLSTM network's class probabilities, which
@@ -28,9 +28,9 @@ limit, Helixer's own files kept unchanged under ``raw/helixer/``, a normalised G
 * **``--species`` is a label.** It names the temporary files, the ``##species`` header line and the prefix of the gene ids (``<species>_<sequence>_000001``); the
   integration test shows the gene and CDS coordinates do not depend on it. The run passes the input's organism (letters, digits, ``.``, ``_`` and ``-`` only) or ``unknown``.
 * **The sequence is predicted as chunks of 21,384 bp** (the model's ``--subsequence-length`` for fungi, a multiple of its timestep width, 9) with an overlap of half a chunk
-  whose core is three quarters of it: a sequence's genes depend on its own length only through where the chunks fall, and Step 0 gives one sequence per file.
+  whose core is three quarters of it: a sequence's genes depend on its own length only through where the chunks fall, and Gene Prediction gives one sequence per file.
 * **Threads.** ``--cpus`` sets ``OMP_NUM_THREADS`` and the other pools of ``defaults.thread_environment`` and TensorFlow's own ``TF_NUM_INTRAOP_THREADS`` /
-  ``TF_NUM_INTEROP_THREADS`` (Helixer has no thread option). No GPU is used (Step 0 is CPU only, decision T543 D4).
+  ``TF_NUM_INTEROP_THREADS`` (Helixer has no thread option). No GPU is used (Gene Prediction is CPU only, decision T543 D4).
 * **Candidates.** One transcript per gene, no score, no protein file (the gate derives its own translation). Helixer predicts UTRs and may start or end a gene at the
   sequence's edge or without a start or stop codon: whether a model is intact is the gate's question.
 """

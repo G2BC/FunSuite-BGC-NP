@@ -1,4 +1,4 @@
-"""Step 0's strategies (``docs/gene_prediction.md`` §4): which of them can run, the single-predictor strategies and the combining ones (T559).
+"""Gene Prediction's strategies (``docs/gene_prediction.md`` §4): which of them can run, the single-predictor strategies and the combining ones (T559).
 
 A strategy is selected by name (``funsuite gene-prediction --strategy``, ``gene_prediction.strategy``). The **single-predictor** strategies run one predictor and stop at its
 candidates: they exist for tests and comparison (T549 ``geneml``, T550 ``tiberius``, T555 ``vipsania``, T556 ``helixer``, T557 ``annevo``). The **combining** strategies are the decided

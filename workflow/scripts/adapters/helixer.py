@@ -1,12 +1,12 @@
-"""Adapter for Helixer v0.3.7 with HelixerPost v0.3.0 (Holst et al. 2025, model ``fungi_v0.3_a_0100``), Step 0's fourth gene predictor (T556).
+"""Adapter for Helixer v0.3.7 with HelixerPost v0.3.0 (Holst et al. 2025, model ``fungi_v0.3_a_0100``), Gene Prediction's fourth gene predictor (T556).
 
 Shells out to ``funsuite helixer``, which runs Vipsania (and HelixerPost) as their own processes in the ``funsuite-helixer`` helper environment (``workflow/envs/helixer.yaml``, reached through
 ``FUNSUITE_HELIXER_ENV``) with the local weights ``funsuite setup --tools helixer`` installs in ``third_party/helixer`` (``FUNSUITE_HELIXER_DIR``), on the one sequence the
-Step 0 input guard accepts. Nothing is downloaded at run time (the run names ``--model-filepath``: with ``--lineage`` Helixer would fetch a model list and models). The output directory receives
+Gene Prediction input guard accepts. Nothing is downloaded at run time (the run names ``--model-filepath``: with ``--lineage`` Helixer would fetch a model list and models). The output directory receives
 Vipsania's own files (``raw/helixer/``) and every transcript it proposed as a candidate (``candidates/helixer.tsv``, ``candidates/helixer.gff3``,
 ``candidates/helixer.run.json``; ``src/funsuite_bgc_np/gene_prediction/helixer.py``).
 
-This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor through the single-predictor strategy
+This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Gene Prediction runs the same predictor through the single-predictor strategy
 ``helixer`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy helixer``) and as a member of ``combined``; the rule `gene_prediction` (T552) runs the strategy, not this adapter.
 """
 

@@ -1,6 +1,6 @@
-"""Step 0 · Gene Prediction: the identity of a predicted gene survives FunSuite's own readers on both routes (T551, decision 34).
+"""Gene Prediction: the identity of a predicted gene survives FunSuite's own readers on both routes (T551, decision 34).
 
-BGC Mining reads Step 0's genes from the GenBank (``extract_gene_identity`` and ``load_or_synthesize_genome_records`` on a GenBank) or from the
+BGC Mining reads Gene Prediction's genes from the GenBank (``extract_gene_identity`` and ``load_or_synthesize_genome_records`` on a GenBank) or from the
 input FASTA and the GFF3 (``read_gff3_gene_models`` and ``create_records_from_fasta_gff``). "The same" means the locus tag, the coordinates, the
 strand, the CDS segments and the translation; no ``translation unavailable`` note, no ``/pseudo`` and no transcript with more than one ID may appear.
 The synthetic genes cover both strands, one to three exons, a model cut at each end of the sequence and an ambiguity code; the real fragment of *A.

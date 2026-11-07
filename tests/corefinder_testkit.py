@@ -1,6 +1,6 @@
-"""A stand-in for the BGC-Finder process of CoreFinder, for the tests that consolidate a Gene Prediction (Step 0) input (T614).
+"""A stand-in for the BGC-Finder process of CoreFinder, for the tests that consolidate a Gene Prediction input (T614).
 
-With Step 0 CoreFinder always runs (its input is the whole sequence), so a unit test that consolidates such an input needs the process, which a unit
+With Gene Prediction CoreFinder always runs (its input is the whole sequence), so a unit test that consolidates such an input needs the process, which a unit
 tier has not (torch, ESM-2 and the classifier). :func:`install_corefinder_stand_in` replaces **only** the BGC-Finder process (``corefinder.run_process``) and
 the asset and package checks (``verify_corefinder_dependencies``, ``corefinder_assets_dir``): the real consolidation exports the sequence GenBank,
 ``annotate_with_corefinder`` runs its own checks, reads the ``<input>_annotations.pkl`` the stand-in leaves, writes the summary with its run record (so a

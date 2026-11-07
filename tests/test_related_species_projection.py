@@ -1,4 +1,4 @@
-"""T566: Step 0's related-species ortholog projection (``docs/gene_prediction.md`` §5a; T561 N8 and N9).
+"""T566: Gene Prediction's related-species ortholog projection (``docs/gene_prediction.md`` §5a; T561 N8 and N9).
 
 The unit tier tests FunSuite's side without the tools: the closeness order on a six-organism table and on the real OrthoDB lineage table, the candidates built from **real miniprot
 output** (``fixtures/gene_prediction/real/miniprot_ssb000004_excerpt.gff``: the real program on Starship SSB000004.1), the adoption rules and their tie-breaks, the NCBI fallback (only

@@ -12,7 +12,7 @@ gene rows (on the genes of the consolidated BGCs, spec §1)
   ``regulatory``, ``other``), from either way the report records it: the gene's ``origins`` from the
   ``corefinder_annotation`` rule's run on the antiSMASH regions (Snakemake), or ``annotations.corefinder_function`` from
   consolidation's own CoreFinder run of the BGC (``funsuite consolidate --run-corefinder``, ``bgc-mining``, a web job);
-  ML, E4 (P3); ``biosynthetic`` is an independent core vote (P10). With Step 0 CoreFinder reads the whole sequence (T614): its labels of the genes of the
+  ML, E4 (P3); ``biosynthetic`` is an independent core vote (P10). With Gene Prediction CoreFinder reads the whole sequence (T614): its labels of the genes of the
   BGCs and of the genes no BGC lists (``genes_outside_bgcs``, ``source.scope`` ``sequence``) are read the same way, and the sequence's product class gives
   a ``corefinder_product_class`` row to each BGC on it, whose source says ``scope`` ``whole_sequence`` (a BGC a detector called has it as a tool
   prediction, the BGC no detector called as its evidence record);
@@ -25,16 +25,16 @@ gene rows (on the genes of the consolidated BGCs, spec §1)
 * ``starship_captain``: a starfish candidate captain that is a gene of a consolidated BGC or a gene no BGC lists (decision 36: the captain gene
   and its family only; no element, cargo or position inside an element; T628: a gene outside every BGC too), E3. Its row carries the state of the
   Starship component the gene is (``component_state`` intact, disrupted, truncated; board decision 72), as evidence and a note, never in a name;
-* ``starship_family_gene`` (T628, board decision 72, D6, D7): a gene of one of starfish's other five families on a Step 0 sequence (DUF3723, FRE,
+* ``starship_family_gene`` (T628, board decision 72, D6, D7): a gene of one of starfish's other five families on a Gene Prediction sequence (DUF3723, FRE,
   MYB, NLR, PLP), one row for each source that calls it (a starfish profile, or a Pfam entry of the family at the domain-coverage floor), E3, with the
   same component qualifiers; a remnant (no gene) has no row;
 * ``starship_cargo_position`` (T685, board decision 79): where a gene that is not starfish machinery lies in the Starship element it is on, E5, a position that informs
-  no level and no role (``starship_cargo``: on a Step 0 input the input record is the element; a genome input delimits none, so it gets no row and the summary says why).
+  no level and no role (``starship_cargo``: on a Gene Prediction input the input record is the element; a genome input delimits none, so it gets no row and the summary says why).
 
 BGC rows (spec §3.2)
 
 * ``corefinder_product_class``: CoreFinder's product class of the input it labelled (ML, E4); for a BGC no detector called (the
-  whole-sequence BGC of a Step 0 input) it is read from the BGC's ``metadata.corefinder_evidence`` record, which keeps CoreFinder's
+  whole-sequence BGC of a Gene Prediction input) it is read from the BGC's ``metadata.corefinder_evidence`` record, which keeps CoreFinder's
   answer as evidence only (T611: no tool prediction, no class), and the source says ``evidence_only``;
 * ``gcf_membership``: each BiG-SCAPE family a tool prediction of the BGC was put in, with the other consolidated BGCs
   of the family and the below-cutoff edges of the BGC's records (E4, BGC context);
@@ -45,8 +45,8 @@ BGC rows (spec §3.2)
 * ``funbgcs_similar_bgc``: FunBGCeX's "Similar BGC", an entry of the FunBGCs database (names only), E4;
 * ``captain_proximity``: the BGC's ``mobilome.nearest_captain`` as consolidation recorded it (read, never recomputed;
   ``boundary_method`` ``not_computed``), E5: context, never a role (P5);
-* ``starship_cargo_bgc`` (T685): a consolidated BGC that lies in, or overlaps, the Starship element of a Step 0 input, with its containment (``contained`` or ``partial``
-  with the overlapping fraction), E5, a position and never a detection (``whole_sequence`` marks the BGC a Step 0 run made of the whole sequence).
+* ``starship_cargo_bgc`` (T685): a consolidated BGC that lies in, or overlaps, the Starship element of a Gene Prediction input, with its containment (``contained`` or ``partial``
+  with the overlapping fraction), E5, a position and never a detection (``whole_sequence`` marks the BGC a Gene Prediction run made of the whole sequence).
 
 A source the run did not have is not an error: the report's ``metadata.annotator_summaries.context_ingest`` says, per
 source, what the consolidated report records (ingested, not run, skipped with its reason, failed), so "not run" never
@@ -338,14 +338,14 @@ class _Reading:
     summary: dict[str, Any]
     notes: list[str]
     databases: list[AnnotationDatabase]
-    #: What the rows depend on besides the consolidated report (the files of a Step 0 element, T685): part of the annotator's parameters, so of its cache key.
+    #: What the rows depend on besides the consolidated report (the files of a Gene Prediction element, T685): part of the annotator's parameters, so of its cache key.
     parameters: dict[str, Any] = field(default_factory=dict)
     #: The tree files read besides the consolidated report (relative to the results tree).
     inputs: tuple[str, ...] = ()
 
 
 class _Reader:
-    """One pass over the consolidated report. ``sample_dir`` (the results tree) is read only for a Step 0 input's element (T685)."""
+    """One pass over the consolidated report. ``sample_dir`` (the results tree) is read only for a Gene Prediction input's element (T685)."""
 
     def __init__(self, report: ConsolidatedSampleReport, proteins: Mapping[str, ProteinInput], sample_dir: Path | None = None) -> None:
         self.report = report
@@ -407,8 +407,8 @@ class _Reader:
             for (region, product, method), tags in inputs.items():
                 self._product(bgc, product, method, {"via": VIA_COREFINDER_RULE, "corefinder_input": region,
                                                      "genes_labelled_in_this_bgc": len(tags)}, products)
-            # Consolidation's own CoreFinder run of the BGC (--run-corefinder, or, with Step 0, over the whole sequence the BGC lies on, T614): a tool
-            # prediction and gene annotations, or, for a BGC no detector called (the whole-sequence BGC of a Step 0 input, T611), the record that keeps
+            # Consolidation's own CoreFinder run of the BGC (--run-corefinder, or, with Gene Prediction, over the whole sequence the BGC lies on, T614): a tool
+            # prediction and gene annotations, or, for a BGC no detector called (the whole-sequence BGC of a Gene Prediction input, T611), the record that keeps
             # CoreFinder's answer as evidence only (``ConsolidatedBGC.metadata["corefinder_evidence"]``): the labels of its genes and its product class are
             # read the same way. A prediction that says ``scope`` ``whole_sequence`` (and the record of a BGC on a sequence CoreFinder ran on) is the class of the
             # sequence, and the rows say so.
@@ -446,7 +446,7 @@ class _Reader:
                                                                "genes_labelled_in_this_bgc": labelled,
                                                                **({"scope": scope} if scope else {}),
                                                                **({"evidence_only": True} if evidence_only else {})}, products)
-        # The genes of a Step 0 sequence no BGC lists (T614): CoreFinder labelled them with the others
+        # The genes of a Gene Prediction sequence no BGC lists (T614): CoreFinder labelled them with the others
         outside_labelled: set[str] = set()
         for gene in self.report.genes_outside_bgcs or []:
             label = str((gene.annotations or {}).get(COREFINDER_ANNOTATION_KEY) or "")
@@ -484,7 +484,7 @@ class _Reader:
             "product_classes": dict(sorted((p, len(b)) for p, b in _invert(products).items())),
         }
         if sequences or recorded.get("scope") == "sequence":
-            # CoreFinder's input was the whole Step 0 sequence (T614): the genes outside every BGC it labelled are counted apart
+            # CoreFinder's input was the whole Gene Prediction sequence (T614): the genes outside every BGC it labelled are counted apart
             summary["scope"] = "sequence"
             summary["genes_labelled_outside_bgcs"] = len(outside_labelled)
         if recorded:
@@ -496,7 +496,7 @@ class _Reader:
         return summary
 
     def _sequence_runs(self) -> dict[str, CorefinderSequenceRun]:
-        """The Step 0 sequences CoreFinder ran on (T614: ``metadata.corefinder.sequences``, status ``ran``), by sequence id (the id of the record)."""
+        """The Gene Prediction sequences CoreFinder ran on (T614: ``metadata.corefinder.sequences``, status ``ran``), by sequence id (the id of the record)."""
         recorded = (self.report.metadata or {}).get("corefinder")
         sequences = recorded.get("sequences") if isinstance(recorded, dict) else None
         runs = [CorefinderSequenceRun.model_validate(entry) for entry in sequences or [] if isinstance(entry, dict)]
@@ -590,7 +590,7 @@ class _Reader:
             for gene in bgc.genes:
                 scaffold_of.setdefault(gene.locus_tag, set()).add(bgc.scaffold)
                 bgc_of.setdefault(gene.locus_tag, bgc)
-        # the genes of a Step 0 sequence no BGC lists (T614) are annotated too, so a captain or a family gene among them gets its row (T628, board decision 72, D7)
+        # the genes of a Gene Prediction sequence no BGC lists (T614) are annotated too, so a captain or a family gene among them gets its row (T628, board decision 72, D7)
         outside = {gene.locus_tag: gene for gene in self.report.genes_outside_bgcs or []}
         for tag, gene in outside.items():
             scaffold_of.setdefault(tag, set()).add(gene.scaffold)
@@ -598,10 +598,10 @@ class _Reader:
         on_outside: list[str] = []
         predicted: list[str] = []
         elsewhere: list[str] = []
-        # With Step 0's starfish run (T569, decision 36) an `existing` captain IS the Step 0 gene model: its coordinates are the gene's own and no metaeuk model was renamed.
+        # With Gene Prediction's starfish run (T569, decision 36) an `existing` captain IS the Gene Prediction gene model: its coordinates are the gene's own and no metaeuk model was renamed.
         from_step_0 = (self.report.metadata or {}).get("starfish_from_step") == "gene_prediction"
         coord_source = (
-            "Step 0 gene model"
+            "Gene Prediction gene model"
             if from_step_0
             else "starfish (metaeuk's gene model, renamed to the input gene it overlaps)"
         )
@@ -650,7 +650,7 @@ class _Reader:
             )
             if self._gene(bgc_of.get(captain.gene_id), captain.gene_id, fact):
                 (on_scope if captain.gene_id in bgc_of else on_outside).append(captain.gene_id)
-        # T621 (board decision 70, D-O5): a Step 0 captain-family gene whose Pfam call (or starfish profile) covers the model enough is a captain candidate too: a starship_captain
+        # T621 (board decision 70, D-O5): a Gene Prediction captain-family gene whose Pfam call (or starfish profile) covers the model enough is a captain candidate too: a starship_captain
         # row of its own (source `pfam`, E3), so a candidate no starfish run called still gets the role (P5); both sources on one gene make E2 (reconciliation).
         floor = float(TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"])
         pfam_candidates: list[str] = []
@@ -687,14 +687,14 @@ class _Reader:
                     "start": candidate.start,
                     "end": candidate.end,
                     "strand": candidate.strand,
-                    "coord_source": "Step 0 gene model",
+                    "coord_source": "Gene Prediction gene model",
                     "policy": CAPTAIN_POLICY + "; a Pfam captain-family call is a candidate, never a captain call (T621)",
                     **self._component_qualifiers(candidate.locus_tag, "tyr"),
                 },
             )
             if self._gene(bgc_of.get(candidate.locus_tag), candidate.locus_tag, fact):
                 pfam_candidates.append(candidate.locus_tag)
-        # T628 (board decision 72, D6, D7): a gene of one of starfish's other five families on the Step 0 sequence is Starship machinery too: a starship_family_gene row for each source that
+        # T628 (board decision 72, D6, D7): a gene of one of starfish's other five families on the Gene Prediction sequence is Starship machinery too: a starship_family_gene row for each source that
         # calls it (a starfish profile; a Pfam entry of the family at a domain coverage of at least the same floor), E3, E2 when both agree (reconciliation); a remnant has no gene and no row
         family_genes: dict[str, list[str]] = {}
         family_below_floor: list[str] = []
@@ -731,7 +731,7 @@ class _Reader:
                         "start": component.start,
                         "end": component.end,
                         "strand": component.strand,
-                        "coord_source": "Step 0 gene model",
+                        "coord_source": "Gene Prediction gene model",
                         "policy": CAPTAIN_POLICY,
                         **self._component_qualifiers(tag, component.family),
                     },
@@ -818,17 +818,17 @@ class _Reader:
         return found
 
     def starship_cargo(self) -> dict[str, Any]:
-        """The position of every gene that is not starfish machinery, and of every consolidated BGC, in the Starship element of a Step 0 input (``starship_cargo.py``).
+        """The position of every gene that is not starfish machinery, and of every consolidated BGC, in the Starship element of a Gene Prediction input (``starship_cargo.py``).
 
         A genome input delimits no element (starfish needs empty insertion sites in other genomes): no row is written and the summary says why, so the absence of a row is never "not
-        cargo". On a Step 0 input the input record is the element; the distances are to the record's ends and the rows say so. The rows are E5: a position, no role, no level."""
+        cargo". On a Gene Prediction input the input record is the element; the distances are to the record's ends and the rows say so. The rows are E5: a position, no role, no level."""
         reading = cargo.read_input_element(self.sample_dir, self.report.metadata, [c.model_dump(mode="json") for c in self.report.starfish_captains])
         self.cargo_parameters, self.cargo_inputs = dict(reading.cache_inputs), reading.inputs
         summary: dict[str, Any] = {"rule": cargo.GENE_METHOD, "bgc_rule": cargo.BGC_METHOD, "rule_version": cargo.RULE_VERSION, "input": reading.kind}
         element = reading.element
         if element is None:
             summary.update(status="not_assessable", why=reading.why_not)
-            if reading.kind == cargo.STEP_0_KIND:  # a Step 0 input whose element cannot be read is a problem of the tree, not a property of the input
+            if reading.kind == cargo.STEP_0_KIND:  # a Gene Prediction input whose element cannot be read is a problem of the tree, not a property of the input
                 self.notes.append(f"starship_cargo: {reading.why_not}")
             return summary
         captains = [dict(c) for c in reading.captains]
@@ -895,7 +895,7 @@ class _Reader:
             policy=cargo.POSITION_POLICY,
         )
         if self.report.genes_outside_bgcs is None:
-            summary["genes_outside_bgcs"] = "not recorded: this Step 0 report predates T614, so only the genes of the BGCs have a cargo row"
+            summary["genes_outside_bgcs"] = "not recorded: this Gene Prediction report predates T614, so only the genes of the BGCs have a cargo row"
         return summary
 
     # -- BiG-SCAPE
@@ -1285,7 +1285,7 @@ CORE_CALL_READERS: dict[str, Callable[[ToolEvidence], Iterable[tuple[str, _Fact 
 
 
 def read_context(report: ConsolidatedSampleReport, proteins: Mapping[str, ProteinInput], sample_dir: Path | None = None) -> _Reading:
-    """The rows and the summary of the consolidated ``report`` for the scope's ``proteins`` (by sequence key). ``sample_dir`` is the results tree, read only for the element of a Step 0 input (T685)."""
+    """The rows and the summary of the consolidated ``report`` for the scope's ``proteins`` (by sequence key). ``sample_dir`` is the results tree, read only for the element of a Gene Prediction input (T685)."""
     return _Reader(report, proteins, sample_dir).read()
 
 

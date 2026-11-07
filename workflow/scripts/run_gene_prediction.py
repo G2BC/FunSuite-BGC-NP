@@ -1,4 +1,4 @@
-"""Step 0, Gene Prediction runner using StrategyFactory (T552).
+"""Gene Prediction runner using StrategyFactory (T552).
 
 Runs the strategy named by ``gene_prediction.strategy`` (``funsuite gene-prediction --strategy <name>``) on the one sequence of a
 sample and checks that the files BGC Mining reads are there: the annotated GenBank ``<sample>.gbk`` and the report
@@ -51,18 +51,18 @@ def run_gene_prediction_job(
     threads: int | None = None,
     starfish: bool = True,
 ) -> tuple[Path, Path]:
-    """Run the configured Step 0 strategy on one sample and return ``(GenBank, report)``.
+    """Run the configured Gene Prediction strategy on one sample and return ``(GenBank, report)``.
 
     ``strategy`` is the ``gene_prediction.strategy`` name resolved by ``StrategyFactory``; an unknown one raises ``ValueError`` naming the key and the strategies that exist. A command that exits 0 without the declared files
     is an error, never a silent success.
     """
     chosen = StrategyFactory.get_gene_prediction_strategy(strategy)
-    logger.info(f"Executing Step 0 (Gene Prediction) with strategy: {chosen.name}; sample: {sample_id}")
+    logger.info(f"Executing Gene Prediction with strategy: {chosen.name}; sample: {sample_id}")
     config: dict[str, object] = {"timeout_min": timeout_min, "sample_id": sample_id}
     if max_sequence_bp is not None:
         config["max_sequence_bp"] = int(max_sequence_bp)
     if starfish:
-        config["starfish"] = True  # `funsuite gene-prediction --starfish`: accepted and a no-op since T628 (Step 0 always runs starfish)
+        config["starfish"] = True  # `funsuite gene-prediction --starfish`: accepted and a no-op since T628 (Gene Prediction always runs starfish)
     chosen.predict(
         input_path=input_path,
         output_dir=output_dir,
@@ -74,18 +74,18 @@ def run_gene_prediction_job(
     missing = [path for path in (genbank, report) if not path.is_file()]
     if missing:
         raise FileNotFoundError(
-            f"'funsuite gene-prediction' finished but wrote no {', '.join(str(path) for path in missing)}: Step 0 writes the annotated "
+            f"'funsuite gene-prediction' finished but wrote no {', '.join(str(path) for path in missing)}: Gene Prediction writes the annotated "
             "GenBank only when a predictor answered (docs/gene_prediction.md §6)."
         )
     if starfish:
-        # BGC Mining skips starfish on the strength of this record (T569; Step 0 always runs it since T628): a Step 0 that did not make it must stop the sample here, not leave BGC Mining without captains
+        # BGC Mining skips starfish on the strength of this record (T569; Gene Prediction always runs it since T628): a Gene Prediction that did not make it must stop the sample here, not leave BGC Mining without captains
         record = json.loads(report.read_text(encoding="utf-8")).get("starfish")
         if not record:
             raise RuntimeError(
-                f"Step 0 always runs starfish (T628) but {report} holds no starfish record (starfish failed in Step 0, or no predictor answered): see the log of the "
-                "gene_prediction rule. BGC Mining does not run starfish when Step 0 ran."
+                f"Gene Prediction always runs starfish (T628) but {report} holds no starfish record (starfish failed in Gene Prediction, or no predictor answered): see the log of the "
+                "gene_prediction rule. BGC Mining does not run starfish when Gene Prediction ran."
             )
-    logger.info(f"✓ Step 0 finished for {sample_id}: {genbank}")
+    logger.info(f"✓ Gene Prediction finished for {sample_id}: {genbank}")
     return genbank, report
 
 
@@ -107,14 +107,14 @@ def main_snakemake(smk: object) -> None:
 
 
 def main_cli() -> None:
-    parser = argparse.ArgumentParser(description="Run Step 0 (Gene Prediction) on one sample.")
+    parser = argparse.ArgumentParser(description="Run Gene Prediction on one sample.")
     parser.add_argument("input", type=Path, help="The sample's input: a folder holding one GenBank or FASTA file, or that file")
     parser.add_argument("--output-dir", type=Path, required=True, help="Output directory (results/<sample>/gene_prediction)")
     parser.add_argument("--sample-id", required=True, help="The sample the outputs are named after (<sample>.gbk)")
     parser.add_argument(
         "--strategy",
         default="combined",
-        help="Step 0 strategy (gene_prediction.strategy); the ones that can run now: " + ", ".join(StrategyFactory.list_gene_prediction_strategies()),
+        help="Gene Prediction strategy (gene_prediction.strategy); the ones that can run now: " + ", ".join(StrategyFactory.list_gene_prediction_strategies()),
     )
     parser.add_argument(
         "--max-sequence-bp", type=int, default=None, help="Longest sequence accepted (gene_prediction.max_sequence_bp; default: the command's own)"
@@ -122,7 +122,7 @@ def main_cli() -> None:
     parser.add_argument(
         "--starfish",
         action="store_true",
-        help="Accepted and does nothing: Step 0 always runs starfish's six gene families and the captain calls on its genes (T628; funsuite gene-prediction --starfish)",
+        help="Accepted and does nothing: Gene Prediction always runs starfish's six gene families and the captain calls on its genes (T628; funsuite gene-prediction --starfish)",
     )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite gene-prediction --cpus; default: every available CPU)")

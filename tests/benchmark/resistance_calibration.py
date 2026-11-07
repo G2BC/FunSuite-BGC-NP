@@ -418,7 +418,7 @@ def cmd_panel(args: argparse.Namespace) -> int:
         "note": (
             "PROPOSED by the T696 card agent (the user asked the card to choose the genomes, 2026-11-05). The PI owes the held-out list that T441 and T619 share and may replace this panel; a record that rests on it "
             "names its sha256. Rules of the choice: never Af293 (the project's regression fixture); at least one genome of each Pezizomycotina class whose BUSCO set the lean install carries; the documented producers of "
-            "T693's panel where an annotated assembly exists; reference-quality assemblies with the assembly's own gene models (no Step 0 run); medium genomes."
+            "T693's panel where an annotated assembly exists; reference-quality assemblies with the assembly's own gene models (no Gene Prediction run); medium genomes."
         ),
         "not_annotated_producers": list(g.NOT_ANNOTATED),
         "genomes": genomes,

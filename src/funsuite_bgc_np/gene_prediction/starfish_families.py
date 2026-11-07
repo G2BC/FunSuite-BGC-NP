@@ -1,7 +1,7 @@
-"""starfish's six gene families in Step 0, and the captain calls on Step 0's own genes (T569, board decision 65, U23/U25/U28/U31, T568 S1-S7).
+"""starfish's six gene families in Gene Prediction, and the captain calls on Gene Prediction's own genes (T569, board decision 65, U23/U25/U28/U31, T568 S1-S7).
 
-starfish (Gluck-Thaler & Vogan 2024, *Nucleic Acids Research* 52(10):5496-5513; AGPL-3.0) stays in BGC Mining. Every Step 0 run
-does it (since T628, board decision 72, D1: ``funsuite gene-prediction --starfish`` is accepted and does nothing; it was opt-in under T569): Step 0 runs starfish's gene finder on its one sequence, **as a member of the strategy** (role
+starfish (Gluck-Thaler & Vogan 2024, *Nucleic Acids Research* 52(10):5496-5513; AGPL-3.0) stays in BGC Mining. Every Gene Prediction run
+does it (since T628, board decision 72, D1: ``funsuite gene-prediction --starfish`` is accepted and does nothing; it was opt-in under T569): Gene Prediction runs starfish's gene finder on its one sequence, **as a member of the strategy** (role
 ``family_finder``, never a predictor), and BGC Mining then **skips** starfish and reads this result (:mod:`.hand_off`,
 ``consolidation.etl.extract_predictions``). Two phases, because the second needs the genes the first helps to choose:
 
@@ -10,7 +10,7 @@ starfish's six gene families on the guarded sequence, without ``-g`` (there are 
 (``YRsuperfamRefs.faa`` for the YR/captain family ``tyr``; ``duf3723``, ``fre``, ``myb``, ``nlr`` and ``plp`` with their own ``db/`` files), then the
 family's profile HMM confirms each model (``hmmsearch --max -E 0.001``). A confirmed model is a **family locus**: coordinates, strand, the profile that
 confirmed it with its E-value and score, and its protein. **Nothing here is a gene:** starfish's MetaEuk models are never written to the GenBank (3.2% of
-them pass the intact-model gate, T568), ``starfish consolidate`` is never run (it replaces every Step 0 model a MetaEuk model overlaps), and no gene is ever
+them pass the intact-model gate, T568), ``starfish consolidate`` is never run (it replaces every Gene Prediction model a MetaEuk model overlaps), and no gene is ever
 made from a domain hit (S4). The loci are evidence for the family-domain choice of T570 and for the captain calls below. The upstream gotcha that decides the
 layout: ``annotate`` reads ``<outdir>/metaeukData/<genome id>.fas`` as "MetaEuk already ran" (``main/annotate:101``), so two families run into one ``-o`` directory
 silently re-use the first family's MetaEuk output (measured 2026-10-30: the other four families found nothing on *A. fumigatus*, which has eight DUF3723
@@ -18,24 +18,24 @@ genes). Each family therefore has its own directory: ``geneFinder/`` for ``tyr``
 ``families/<family>/`` for the five others.
 
 **Phase 2, the captain calls (:func:`call_starfish_captains`),** once the strategy's genes are final and tagged. Captains are named **as BGC Mining names them**
-(the user, 2026-10-29: "step 1 run starfish for this task and step 0 should do the same"), with BGC Mining's own pieces and none of Step 0's:
+(the user, 2026-10-29: "step 1 run starfish for this task and step 0 should do the same"), with BGC Mining's own pieces and none of Gene Prediction's:
 
-* the YR loci (family ``tyr``) are the candidate captains. A YR locus that a kept Step 0 model overlaps on its strand is that model (:func:`link_loci_to_models`:
-  the largest overlap, then the lowest start, then the lowest locus tag; ``gene_origin`` ``existing``, coordinates and name Step 0's own); a YR locus no kept model
+* the YR loci (family ``tyr``) are the candidate captains. A YR locus that a kept Gene Prediction model overlaps on its strand is that model (:func:`link_loci_to_models`:
+  the largest overlap, then the lowest start, then the lowest locus tag; ``gene_origin`` ``existing``, coordinates and name Gene Prediction's own); a YR locus no kept model
   overlaps is starfish's own YR protein there (``predicted``, starfish's coordinates; it stays a gene-less locus);
-* ``starfish sketch`` (upstream, ``-m`` the same ``STARFISH_DEFAULT_SKETCH_MERGE_BP`` as BGC Mining) groups them into neighbourhoods on a GFF of Step 0's final models (read
-  from Step 0's GenBank by ``starfish.build_starfish_inputs``, the code that reads BGC Mining's input) plus the starfish YR models of the empty loci, appended
+* ``starfish sketch`` (upstream, ``-m`` the same ``STARFISH_DEFAULT_SKETCH_MERGE_BP`` as BGC Mining) groups them into neighbourhoods on a GFF of Gene Prediction's final models (read
+  from Gene Prediction's GenBank by ``starfish.build_starfish_inputs``, the code that reads BGC Mining's input) plus the starfish YR models of the empty loci, appended
   verbatim;
-* the family search is ``hmmsearch`` with ``starfish.STARFISH_FAMILY_HMMSEARCH_OPTIONS`` of the captain proteins (Step 0's translations, or starfish's own
+* the family search is ``hmmsearch`` with ``starfish.STARFISH_FAMILY_HMMSEARCH_OPTIONS`` of the captain proteins (Gene Prediction's translations, or starfish's own
   at an empty locus) against the 14 profiles of ``YRsuperfams.p1-512.hmm``, parsed by ``consolidation.parsers.starfish.select_family_hits``: the profile with the lowest
   full-sequence E-value, none above 0.001 (``captain_family`` null);
 * the captains are read back by ``StarfishParser.parse_candidate_captains``, the parser BGC Mining uses on its own run, from a run directory that has BGC Mining's
   layout (``funsuite_starfish_run.json``, ``input/``, ``geneFinder/``). The only files FunSuite writes where starfish would is ``<genome>_tyr.filt_intersect.ids``
-  and ``.filt_intersect.new2overlap.ids`` (what ``annotate -g`` writes when a YR model overlaps an input gene): Step 0 knows its genes only now, so the overlap is
+  and ``.filt_intersect.new2overlap.ids`` (what ``annotate -g`` writes when a YR model overlaps an input gene): Gene Prediction knows its genes only now, so the overlap is
   ``funsuite-heuristic:starfish-locus-overlap`` and the manifest says so.
 
 ``report.starfish_captains`` is that parser's output as :class:`~funsuite_bgc_np.consolidation.models.StarfishCaptain`, the model BGC Mining's report holds.
-BGC Mining reads the same directory (``consolidate_sample(starfish_dir=...)``), so Step 0 and BGC Mining give the same ``captain_family`` for the same captain
+BGC Mining reads the same directory (``consolidate_sample(starfish_dir=...)``), so Gene Prediction and BGC Mining give the same ``captain_family`` for the same captain
 protein by construction: one search, one parser.
 
 **The hook for the combined strategy (T559, T570).** :func:`run_starfish_families` is the call that goes before the combination (it needs only the guard); its result is
@@ -109,8 +109,8 @@ TOOL = "starfish"
 LABEL = "starfish (gene families)"
 #: What `funsuite gene-prediction --starfish` says (T628, board decision 72, D1): the option is accepted for older scripts and changes nothing.
 STARFISH_ALWAYS_ON_NOTE = (
-    "note: --starfish does nothing: Step 0 always runs starfish's six gene families (T628, board decision 72), as CoreFinder always runs with Step 0; no option turns it off. "
-    "BGC Mining then skips starfish and reads Step 0's run"
+    "note: --starfish does nothing: Gene Prediction always runs starfish's six gene families (T628, board decision 72), as CoreFinder always runs with Gene Prediction; no option turns it off. "
+    "BGC Mining then skips starfish and reads Gene Prediction's run"
 )
 #: Where phase 1 and phase 2 write, relative to the step's output directory: a single-genome starfish run directory with the layout of BGC Mining's.
 RUN_DIR = "starfish"
@@ -195,7 +195,7 @@ class FamilyLocusRaw:
 
 @dataclass(frozen=True)
 class KeptModel:
-    """A kept Step 0 model as the captain calls see it: its locus tag, span, strand and protein."""
+    """A kept Gene Prediction model as the captain calls see it: its locus tag, span, strand and protein."""
 
     tag: str
     start: int
@@ -210,7 +210,7 @@ class KeptModel:
 
 @dataclass(frozen=True)
 class LocusLink:
-    """The kept Step 0 models that overlap a family locus on its strand, the one that is its gene first (:func:`link_loci_to_models`)."""
+    """The kept Gene Prediction models that overlap a family locus on its strand, the one that is its gene first (:func:`link_loci_to_models`)."""
 
     locus: FamilyLocusRaw
     models: tuple[str, ...]
@@ -543,7 +543,7 @@ def run_starfish_families(
             "families": [family.key for family in families],
             "loci": counts,
             "annotate": "each family's own starfish annotate, at starfish's defaults (MetaEuk -s 7.5 -e 0.0001 --max-intron 2000 --metaeuk-tcov 0.25, hmmsearch --max -E 0.001), without -g",
-            "consolidate": "never run in Step 0",
+            "consolidate": "never run in Gene Prediction",
             "toolkit": result.toolkit,
             "tool_version": {name: versions.get(name) for name in ("starfish", "metaeuk", "hmmer", "bedtools")},
             "db_dir": str(db_dir),
@@ -653,7 +653,7 @@ def call_starfish_captains(
 ) -> StarfishCaptainCalls:
     """Phase 2 (module docstring): the captain calls on the genes the step kept, with BGC Mining's own search and parser.
 
-    ``genbank`` is Step 0's finished GenBank (``<sample>.gbk``; the genes are read from it as BGC Mining reads any input). The run directory ``<output_dir>/starfish/``
+    ``genbank`` is Gene Prediction's finished GenBank (``<sample>.gbk``; the genes are read from it as BGC Mining reads any input). The run directory ``<output_dir>/starfish/``
     gets ``geneFinder/<genome>_tyr.filt_intersect.{ids,new2overlap.ids,fas}``, ``geneFinder/<genome>.{bed,mat}`` (``starfish sketch``),
     ``geneFinder/<genome>_tyr_vs_YRsuperfams.out`` (``hmmsearch``) and ``funsuite_starfish_run.json``; the captains are read back by ``StarfishParser``. A failure of
     ``sketch`` or the family search returns ``ok`` False with a failed run record. Phase 1 must have answered.
@@ -707,7 +707,7 @@ def call_starfish_captains(
     captain_ids = sorted(captains_by_gene)
 
     try:
-        # Step 0's final models, read from its GenBank the way BGC Mining reads any input, plus starfish's own YR models of the empty loci (verbatim rows).
+        # Gene Prediction's final models, read from its GenBank the way BGC Mining reads any input, plus starfish's own YR models of the empty loci (verbatim rows).
         inputs = build_starfish_inputs(StarfishGenome(genbank=genbank), input_dir, genome_id)
         contig = next(iter(families.contig_names), f"{genome_id}{STARFISH_SEPARATOR}{guard.record_id}")
         sketch_gff = input_dir / "ome2step0GFF.txt"
@@ -759,9 +759,9 @@ def call_starfish_captains(
                 "genes": inputs.genes,
                 "notes": [
                     *inputs.notes,
-                    "Step 0 run: the genes are Step 0's final models; the YR loci were found by `starfish annotate` without -g before they existed",
+                    "Gene Prediction run: the genes are Gene Prediction's final models; the YR loci were found by `starfish annotate` without -g before they existed",
                     f"the .{INTERSECT_SET}.ids and .{INTERSECT_SET}.new2overlap.ids files were written by FunSuite ({STARFISH_LOCUS_LINK_METHOD}): "
-                    "a YR model that a kept Step 0 model overlaps on its strand is that model; consolidate was not run",
+                    "a YR model that a kept Gene Prediction model overlaps on its strand is that model; consolidate was not run",
                 ],
             },
             "files": {
@@ -838,14 +838,14 @@ def call_starfish_captains(
         tool_version={name: (str(versions[name]) if versions.get(name) else None) for name in ("starfish", "metaeuk", "hmmer", "bedtools")},
         method=upstream_method(TOOL, version),
         notes=[
-            "no starfish model is written as a gene and starfish consolidate is never run in Step 0",
-            "a YR locus a kept Step 0 model overlaps on its strand is that model (gene_origin existing); an empty YR locus is starfish's own protein (predicted), never a gene",
+            "no starfish model is written as a gene and starfish consolidate is never run in Gene Prediction",
+            "a YR locus a kept Gene Prediction model overlaps on its strand is that model (gene_origin existing); an empty YR locus is starfish's own protein (predicted), never a gene",
         ],
     )
     run = families.run.model_copy(
         update={
             "note": (
-                f"{len(families.loci)} family locus/loci; {len(captains)} candidate captain(s) on {sum(1 for c in captains if c.gene_origin == 'existing')} Step 0 gene(s) "
+                f"{len(families.loci)} family locus/loci; {len(captains)} candidate captain(s) on {sum(1 for c in captains if c.gene_origin == 'existing')} Gene Prediction gene(s) "
                 f"and {sum(1 for c in captains if c.gene_origin == 'predicted')} empty locus/loci; no starfish model is written as a gene"
             ),
             "wall_time_s": round((families.run.wall_time_s or 0) + (time.monotonic() - started), 3),
@@ -862,6 +862,6 @@ def call_starfish_captains(
 
 def read_captains(starfish_dir: Path, sample_name: str, known_scaffolds: set[str] | None = None) -> list[StarfishCaptain]:
     """The candidate captains of a single-genome starfish run directory, read by BGC Mining's own parser (``StarfishParser.parse_candidate_captains``) into the
-    report model: the one reading, whether BGC Mining ran starfish or Step 0 did."""
+    report model: the one reading, whether BGC Mining ran starfish or Gene Prediction did."""
     parsed = StarfishParser().parse_candidate_captains(starfish_dir, sample_name, known_scaffolds=known_scaffolds)
     return [StarfishCaptain.model_validate(captain.model_dump()) for captain in parsed]

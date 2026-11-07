@@ -2470,7 +2470,7 @@ def test_required_tools_for_consolidation_follow_the_options_the_run_gets(option
 
 
 def test_the_helper_lists_what_the_consolidation_engine_runs() -> None:
-    """The helper and ``consolidate_sample`` take the same three switches, named alike; the helper's fourth argument is Step 0's input (T616),
+    """The helper and ``consolidate_sample`` take the same three switches, named alike; the helper's fourth argument is Gene Prediction's input (T616),
     which ``consolidate_sample`` reads as ``input_from_step``."""
     import inspect
 

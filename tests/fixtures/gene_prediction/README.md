@@ -1,6 +1,6 @@
 # Gene prediction fixtures (T546, T554)
 
-Synthetic inputs of Step 0's input guard (`src/funsuite_bgc_np/gene_prediction/input_guard.py`, `docs/gene_prediction.md` §2).
+Synthetic inputs of Gene Prediction's input guard (`src/funsuite_bgc_np/gene_prediction/input_guard.py`, `docs/gene_prediction.md` §2).
 **Nothing here is real data and no tool wrote it** (unlike the other directories of `tests/fixtures/`): the sequences are
 random A, C, G, T from a seeded generator, the organism is "synthetic construct" (NCBI taxon 32630), and no file is a
 Starship. `make_synthetic_fixtures.py` writes them deterministically; `tests/test_gene_prediction_input_guard.py` checks that
@@ -38,7 +38,7 @@ Real data and the logs of real runs, unlike the synthetic files above. `tests/te
 | `geneml_af293_chr1_frag60k.cds_structures.txt` | the CDS structures of geneML's 36 transcripts (22 genes) for that fragment, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2: the regression golden. Record it again with `python tests/test_gene_prediction_regression.py --record geneml`. `tiberius_af293_chr1_frag60k.cds_structures.txt` is the same for Tiberius (14 transcripts in 14 genes, T550) |
 
 | `af293_chr6_gliotoxin60k.fasta` | 60,000 bp of *Aspergillus fumigatus* Af293 chromosome 6 (RefSeq NC_007199.1, 1-based 2,330,001-2,390,000), around the gliotoxin cluster (2,346,986-2,373,250); one record `Af293_chr6_2330001_2390000`. Made by slicing the RefSeq record; the sequence is public (T551). |
-| `geneml_af293_chr6_gliotoxin60k.cds_structures.txt` | the CDS structures of geneML's 31 transcripts (24 genes) for that slice, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2 through `funsuite gene-prediction --strategy geneml` (T551). `tests/test_gene_prediction_locus_tags_tools.py` (integration tier) turns them into a Step 0 GenBank of a record named `SSB000001.1` and runs antiSMASH, FunBGCeX, CASSIS and BiG-SCAPE on it (the `.`-in-a-locus-tag question of T544 D9), so no predictor runs there |
+| `geneml_af293_chr6_gliotoxin60k.cds_structures.txt` | the CDS structures of geneML's 31 transcripts (24 genes) for that slice, recorded 2026-10-29 on macOS arm64 with geneML 1.3.2 through `funsuite gene-prediction --strategy geneml` (T551). `tests/test_gene_prediction_locus_tags_tools.py` (integration tier) turns them into a Gene Prediction GenBank of a record named `SSB000001.1` and runs antiSMASH, FunBGCeX, CASSIS and BiG-SCAPE on it (the `.`-in-a-locus-tag question of T544 D9), so no predictor runs there |
 
 `.gitignore` ignores `*.fasta`: the fragments are tracked with `git add -f`.
 
@@ -85,7 +85,7 @@ integration tests then read them from there and skip when they are not; the unit
 
 ## `golden/` (T554): the recorded outputs of the real runs
 
-`golden/GOLDEN.tsv` has one row for each run of `GOLDEN_RUNS` in `tests/gene_prediction_golden_kit.py`: the Starship, the strategy, the options, `--cpus` (4), the Step 0 policy
+`golden/GOLDEN.tsv` has one row for each run of `GOLDEN_RUNS` in `tests/gene_prediction_golden_kit.py`: the Starship, the strategy, the options, `--cpus` (4), the Gene Prediction policy
 version, the number of genes, the sha256 of the GFF3, the GenBank, the proteins and `rejected_models.tsv`, the version, commit and model of every tool that answered,
 the evidence identity (the light set's sha256 and the evidence policy) and the platform it was recorded on. `golden/<sample>/<label>/` holds the GFF3 of the kept models of
 every run and, for `combined`, also the GenBank, the proteins and the rejections. The labels are `combined` (the default strategy), `geneml`, `tiberius`, `vipsania`,

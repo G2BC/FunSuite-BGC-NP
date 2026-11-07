@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Maintainer script (T567): write the two committed Pfam lists of Step 0's domain scan from ``pfam_a.dat`` of the pinned release.
+"""Maintainer script (T567): write the two committed Pfam lists of Gene Prediction's domain scan from ``pfam_a.dat`` of the pinned release.
 
 Not run at setup or run time: the lists are committed and the scan reads them (``gene_prediction/pfam_scan.py``); this script records how
 ``pfam_mobile_element_families.tsv`` was made, so that a newer Pfam release can be reviewed (read the families it adds and drops).
@@ -14,7 +14,7 @@ RNase H of a retroelement, or is an accessory domain of one (a transposase's DNA
 property of the family, decided here once from the family's own Pfam name (``ID``) and description (``DE``), never by matching text at run
 time. A family that is a host gene derived from a transposable element (CENP-B, RAG1, THAP9, telomerase reverse transcriptase) or that only
 contains the word (HAT repeats, thyroid cancer protein 1) is left out, each with the reason in ``EXCLUDED``. The result is
-``curation_status: proposed``: the PI reviews the list (a change is a decision of the project and a new Step 0 policy version).
+``curation_status: proposed``: the PI reviews the list (a change is a decision of the project and a new Gene Prediction policy version).
 
 **The rule** is the union of ``INCLUDE`` (whole-word, case-insensitive, over ``ID`` and ``DE``) and ``ADDED`` (named by accession, with the reason),
 minus ``EXCLUDED``. ``starfish``'s own families (``pfam_starfish_families.tsv``) are never in it: DUF3435 is the Starship captain's domain and has

@@ -1,10 +1,10 @@
 {
   "metadata_bigscape": {
-    "reason": "BiG-SCAPE is not run on a Gene Prediction (Step 0) input: BGC Mining always skips it when it reads Step 0's output",
+    "reason": "BiG-SCAPE is not run on a Gene Prediction input: BGC Mining always skips it when it reads Gene Prediction's output",
     "status": "skipped"
   },
   "parameters_bigscape": {
-    "reason": "BiG-SCAPE is not run on a Gene Prediction (Step 0) input: BGC Mining always skips it when it reads Step 0's output",
+    "reason": "BiG-SCAPE is not run on a Gene Prediction input: BGC Mining always skips it when it reads Gene Prediction's output",
     "run": false,
     "skipped_with_step_0": true
   }

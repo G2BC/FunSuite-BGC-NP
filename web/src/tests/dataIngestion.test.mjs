@@ -785,7 +785,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(section.includes(`| \`${field}\` |`), `data dictionary ${entity} must document ${field}`);
       }
     }
-    assert.ok(pydanticFields(models, 'ConsolidatedSampleReport').includes('starship_components'), 'the consolidated report carries Step 0\'s components');
+    assert.ok(pydanticFields(models, 'ConsolidatedSampleReport').includes('starship_components'), 'the consolidated report carries Gene Prediction\'s components');
     assert.ok(pydanticFields(models, 'GenePredictionSummary').includes('starship_components'), 'the Gene Prediction summary carries them for the page');
 
     const mobilomePy = pydanticFields(models, 'MobilomeContext');
@@ -2569,7 +2569,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
     const fields = [...tsInterfaceFields(types, 'JobParameters')].sort();
     assert.deepStrictEqual(fields, ['basis', 'bgc_annotate', 'bgc_mining', 'bioactivity_properties', 'chemical_classification', 'chemical_structure', 'cpus', 'gene_prediction', 'source', 'tool_methods']);
-    // T553: opt-in Step 0's entry comes first (it runs first): `{ requested: false }` for a job whose box was not ticked, the request when it was
+    // T553: opt-in Gene Prediction's entry comes first (it runs first): `{ requested: false }` for a job whose box was not ticked, the request when it was
     assert.match(runner, /GENE_PREDICTION: gene_prediction\.as_record\(\) if gene_prediction is not None else not_requested_record\(\),\n\s+BGC_MINING: bgc_mining,/);
     // T252: the steps are keyed by their id, the runner's own constants, never by a number; BGC Annotate's entry (T266) follows
     // BGC Mining's, in the order of the steps.
@@ -3262,7 +3262,7 @@ describe('the BGC Mining run records are typed in models.py, bgc.ts and the data
     assert.match(types, /mibig_search\?: MibigBgcSearch \| null;/);
   });
 
-  // T614: with Step 0 BGC Annotate annotates every protein Step 0 kept; the genes no BGC lists and CoreFinder's per-sequence record are typed and documented in all three places
+  // T614: with Gene Prediction BGC Annotate annotates every protein Gene Prediction kept; the genes no BGC lists and CoreFinder's per-sequence record are typed and documented in all three places
   it('types and documents the genes outside every BGC and CoreFinder\'s run over a sequence (T614)', () => {
     // an OutsideBgcGene adds `scaffold` to the GeneFeature it extends, in both places: the interface is read here as `extends GeneFeature`
     const extended = (name) => {
@@ -3552,7 +3552,7 @@ describe('Each step records a status level, in all three places (T452)', () => {
     assert.ok(tsInterfaceFields(types, 'ConsolidatedSampleReport').includes('step_status'));
     assert.match(runner, /STEP_STATUS_KEY = "step_status"/);
     assert.match(runner, /metadata\[STEP_STATUS_KEY\] = statuses/);
-    // the opt-in Step 0 (T547) has its own id in the record, first, beside the five
+    // the opt-in Gene Prediction (T547) has its own id in the record, first, beside the five
     assert.ok(types.includes("export type StepStatusRecord = Partial<Record<'gene_prediction' | 'bgc_mining' | 'bgc_annotate' | 'chemical_structure' | 'chemical_classification' | 'bioactivity_properties', StepStatus>>;"));
     assert.match(jobs, /"stage_status": \{stage: self\.stage_status\[stage\] for stage in STAGE_IDS if stage in self\.stage_status\}/);
     assert.ok(api.includes('stage_status: Partial<Record<StepId, StepStatus>>;'));
@@ -3761,10 +3761,10 @@ describe('the evidence tier is the same in models.py, bgc.ts and the data dictio
   });
 });
 
-// T547 (board decision 65): the report of the opt-in Step 0, Gene Prediction (`GenePredictionReport`, docs/gene_prediction.md §7). models.py declares
+// T547 (board decision 65): the report of the opt-in Gene Prediction (`GenePredictionReport`, docs/gene_prediction.md §7). models.py declares
 // the entities, bgc.ts types them, the dictionary (§14) documents them, and `genePrediction.report.json` holds four reports built by the real
 // models (`tests/gene_prediction_testkit.py`, kept equal to the file by a Python test) whose every key must be a field of the entity it sits in.
-describe('the Step 0 report is the same in models.py, bgc.ts and the data dictionary (T547)', () => {
+describe('the Gene Prediction report is the same in models.py, bgc.ts and the data dictionary (T547)', () => {
   const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
   const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
   const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
@@ -3782,7 +3782,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'HostIdentityCheck',
     // T566: the related-species projection (the protein a projected gene comes from, the NCBI fallbacks, the record of the stage)
     'ProjectedFrom', 'RelatedSpeciesFallback', 'RelatedSpeciesRecord',
-    // T569: starfish's six gene families in Step 0 (the captains on Step 0's genes are the StarfishCaptain of BGC Mining's report)
+    // T569: starfish's six gene families in Gene Prediction (the captains on Gene Prediction's genes are the StarfishCaptain of BGC Mining's report)
     'StarfishFamilyLocus', 'StarfishStepRecord',
     // T567: the Pfam domain scan of the DNA (the loci, among them the uncurated starfish-family domains)
     'PfamScanRecord', 'PfamDomainLocus',
@@ -3822,8 +3822,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     assert.deepStrictEqual(pydanticFields(models, 'PredictedGene'), [
       'locus_tag', 'start', 'end', 'strand', 'segments', 'codon_start', 'partial_5', 'partial_3', 'protein_key', 'sources', 'support', 'flags', 'curation', 'host_source', 'projected_from', 'family',
     ]);
-    // a Step 0 gene carries identity and provenance only: nothing functional (decision 34)
-    for (const left of ['product', 'gene_name', 'function', 'annotation', 'role']) assert.ok(!pydanticFields(models, 'PredictedGene').includes(left), `${left} is not a Step 0 field`);
+    // a Gene Prediction gene carries identity and provenance only: nothing functional (decision 34)
+    for (const left of ['product', 'gene_name', 'function', 'annotation', 'role']) assert.ok(!pydanticFields(models, 'PredictedGene').includes(left), `${left} is not a Gene Prediction field`);
   });
 
   it('names every closed vocabulary once in models.py, once in bgc.ts and once in the dictionary', () => {
@@ -3843,7 +3843,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
       assert.ok(words.length >= 1, `${py} lists its words`);
       assert.deepStrictEqual(tsWords(ts), words, `bgc.ts ${ts} must list the words of models.py ${py}, in order`);
       // the dictionary names every word (in backticks) somewhere in §14
-      const section = dictionary.slice(dictionary.indexOf('## 14. Step 0'));
+      const section = dictionary.slice(dictionary.indexOf('## 14. Gene Prediction'));
       for (const word of words) assert.ok(section.includes(`\`${word}\``), `data dictionary §14 must name ${py}: ${word}`);
     }
     // the tuples the code reads equal the literals (the Python test compares them to `get_args`)
@@ -3851,7 +3851,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     assert.match(models, /GENE_PREDICTION_NO_GENE_FLAG = "no_gene_predicted"/);
   });
 
-  it('records the status of Step 0 by its own id beside the other steps', () => {
+  it('records the status of Gene Prediction by its own id beside the other steps', () => {
     assert.match(types, /export type StepStatusRecord = Partial<Record<'gene_prediction' \| 'bgc_mining' \| 'bgc_annotate' \| 'chemical_structure' \| 'chemical_classification' \| 'bioactivity_properties', StepStatus>>;/);
     assert.match(runner, /GENE_PREDICTION_JSON = GENE_PREDICTION_REPORT/);
     // T553: the summary also says whether BGC Mining read this very output (the merge's own comparison with the BGC Mining report)

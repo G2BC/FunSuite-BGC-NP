@@ -1,9 +1,9 @@
-"""With Step 0, BGC Annotate annotates every protein Step 0 kept, CoreFinder included (T614, ``docs/bgc_annotate.md`` §1, ``docs/bgc_mining.md`` §2.3).
+"""With Gene Prediction, BGC Annotate annotates every protein Gene Prediction kept, CoreFinder included (T614, ``docs/bgc_annotate.md`` §1, ``docs/bgc_mining.md`` §2.3).
 
 The user's request of 2026-10-31: "if execute step 0, all predicted proteins must be annotated in step 2, including corefinder", decided as: the scope of
-BGC Annotate is every protein Step 0 kept (the genes of the BGCs and the genes no BGC lists); CoreFinder always runs with Step 0, one input per Step 0
+BGC Annotate is every protein Gene Prediction kept (the genes of the BGCs and the genes no BGC lists); CoreFinder always runs with Gene Prediction, one input per Gene Prediction
 sequence (the whole record, every CDS); a sequence with more than 127 CDS skips CoreFinder with the reason recorded and is never split; an input that did not
-come from Step 0 is annotated exactly as before. These tests run the real consolidation on the Step 0 trees the step's own writer makes (a synthetic
+come from Gene Prediction is annotated exactly as before. These tests run the real consolidation on the Gene Prediction trees the step's own writer makes (a synthetic
 sequence, no predictor) with only the BGC-Finder process stood in for (``tests/corefinder_testkit.py``), and the real BGC Annotate runner with the annotator that
 reads the consolidated report (``context_ingest``; the other annotators are scope-agnostic: they annotate ``AnnotationScope.proteins``).
 """
@@ -57,7 +57,7 @@ def consolidated(step: Step0, **kwargs) -> ConsolidatedSampleReport:
 
 
 def two_gene_sample(tmp_path: Path) -> tuple[Step0, str, str]:
-    """A Step 0 sample whose first gene f-BGM calls a BGC over: the second gene is no BGC's."""
+    """A Gene Prediction sample whose first gene f-BGM calls a BGC over: the second gene is no BGC's."""
     step = Step0(tmp_path)
     write_fbgm_call(step)
     return step, f"{step_record_id()}_g00010", f"{step_record_id()}_g00020"
@@ -100,7 +100,7 @@ class TestTheConsolidationRecordsEveryGeneAndCoreFinderLabelsThem:
         assert len(corefinder_stand_in.commands) == 1
         source, names = corefinder_stand_in.inputs[0]
         assert source.parent.name == SEQUENCES_DIR and source.name == f"{step_record_id()}.gbk" and names == [in_bgc, outside]
-        assert not (step.sample_dir / "consolidated" / "clusters").exists()  # no cluster is exported with Step 0
+        assert not (step.sample_dir / "consolidated" / "clusters").exists()  # no cluster is exported with Gene Prediction
 
     def test_a_bgc_a_detector_called_takes_the_sequence_s_class_as_a_tool_prediction_that_says_so(self, tmp_path, corefinder_stand_in):
         """The user's decision of 2026-10-31 ("Yes, for detector BGCs"): the BGC takes CoreFinder's whole-sequence answer as a genome input's BGC takes its cluster's."""
@@ -122,7 +122,7 @@ class TestTheConsolidationRecordsEveryGeneAndCoreFinderLabelsThem:
         assert meta.sequences is not None and (meta.sequences[0].raw_class, meta.sequences[0].mapped_class) == ("Terpene", "Terpene")
 
     def test_a_bgc_whose_detectors_said_other_takes_the_class(self, tmp_path, corefinder_stand_in, monkeypatch):
-        # a lone f-BGM call that names no core enzyme is evidence only on a Step 0 input (T641): the rule is off here, this is about CoreFinder's class for a BGC detectors said Other
+        # a lone f-BGM call that names no core enzyme is evidence only on a Gene Prediction input (T641): the rule is off here, this is about CoreFinder's class for a BGC detectors said Other
         monkeypatch.setitem(TOOL_DEFAULTS["fbgm_step0_evidence_only"], "enabled", False)
         corefinder_stand_in.product = "Terpene"
         step = Step0(tmp_path)
@@ -174,7 +174,7 @@ class TestTheConsolidationRecordsEveryGeneAndCoreFinderLabelsThem:
         assert report.metadata["corefinder"]["status"] == "completed" and len(corefinder_stand_in.commands) == 1
 
     def test_a_genome_input_is_untouched(self, tmp_path, corefinder_stand_in):
-        """Not from Step 0: no genes outside the BGCs, no CoreFinder unless asked, and the JSON has not even the key (its bytes are the old ones)."""
+        """Not from Gene Prediction: no genes outside the BGCs, no CoreFinder unless asked, and the JSON has not even the key (its bytes are the old ones)."""
         step, _, _ = two_gene_sample(tmp_path)
         report = consolidated(step, input_from_step=None, asked_tools=["fbgm"])
         assert report.genes_outside_bgcs is None and "corefinder" not in report.metadata and corefinder_stand_in.commands == []
@@ -225,7 +225,7 @@ def read_in_windows(tmp_path, cds: int, *, bgcs: list | None = None) -> Consolid
 
 
 class TestALongSequenceIsReadInWindows:
-    """T637 (the user's decision of 2026-11-01, D1 = B "Non-overlapping windows"): BGC-Finder scores at most 127 CDS per input, so a Step 0 sequence of more is cut into
+    """T637 (the user's decision of 2026-11-01, D1 = B "Non-overlapping windows"): BGC-Finder scores at most 127 CDS per input, so a Gene Prediction sequence of more is cut into
     ceil(n / 127) windows of consecutive CDS in coordinate order, as equal as possible, and every gene is labelled once by its window; a sequence of 127 CDS or fewer is
     one input, the whole sequence, as before."""
 
@@ -337,7 +337,7 @@ class TestALongSequenceIsReadInWindows:
         assert len(corefinder_stand_in.commands) == 5 and second.metadata["corefinder"]["reused"] is False
 
     def test_a_cluster_scope_run_still_refuses_a_cluster_of_more_than_127_cds(self, tmp_path):
-        """Windows are for Step 0 sequences only: a genome input's cluster over the classifier's cap is refused as upstream does."""
+        """Windows are for Gene Prediction sequences only: a genome input's cluster over the classifier's cap is refused as upstream does."""
         from funsuite_bgc_np.corefinder import inspect_corefinder_input
 
         path = tmp_path / "cluster.gbk"
@@ -439,7 +439,7 @@ class TestBgcAnnotateAnnotatesEveryProteinStep0Kept:
         scope = load_scope(step.sample_dir / step_reports.BGC_MINING_REPORT)
         assert set(scope.genes) == {in_bgc, outside}
         assert scope.genes[in_bgc].bgc_ids == (f"BGC_001_{step_record_id()}",) and scope.genes[outside].bgc_ids == ()
-        assert scope.genes[outside].seq_key is not None and len(scope.proteins) == 2  # a protein of its own, read from Step 0's GenBank
+        assert scope.genes[outside].seq_key is not None and len(scope.proteins) == 2  # a protein of its own, read from Gene Prediction's GenBank
         assert scope.genes_outside_bgcs == 1
         described = scope.description()
         assert (described["input_from_step"], described["genes"], described["genes_in_bgcs"], described["genes_outside_bgcs"]) == ("gene_prediction", 2, 1, 1)
@@ -656,7 +656,7 @@ class TestTheEvidenceRowOfAGeneNoBgcLists:
 
 
 class TestCoreFinderAlwaysRunsWithStep0OnEveryPath:
-    """CLI, library, Snakemake and web job: with Step 0 CoreFinder is part of the run, verified before anything runs, and cannot be switched off."""
+    """CLI, library, Snakemake and web job: with Gene Prediction CoreFinder is part of the run, verified before anything runs, and cannot be switched off."""
 
     def test_the_consolidate_command_refuses_skip_corefinder_with_from_gene_prediction(self, tmp_path):
         step = Step0(tmp_path)
@@ -694,7 +694,7 @@ class TestCoreFinderAlwaysRunsWithStep0OnEveryPath:
 
         step = Step0(tmp_path)
         for options in ({"skip_corefinder": True}, {"run_corefinder": False}):
-            with pytest.raises(ValueError, match="CoreFinder always runs with Step 0"):
+            with pytest.raises(ValueError, match="CoreFinder always runs with Gene Prediction"):
                 mining.discover_bgcs([step.input_dir], output_dir=step.results, tools=["antismash"], from_gene_prediction=True, **options)
 
     def test_a_web_job_with_step_0_records_corefinder_as_always_on(self):
@@ -714,8 +714,8 @@ class TestCoreFinderAlwaysRunsWithStep0OnEveryPath:
         enabled = {"gene_prediction": {"enabled": True, "strategy": "geneml"}}
         assert _parse_common(enabled)["GENE_PREDICTION_ENABLED"] is True
         message = _refusal({**enabled, "consolidation": {"skip_corefinder": True}})
-        assert "'consolidation.skip_corefinder' is true but Step 0 is enabled" in message and "CoreFinder always runs with Step 0" in message
-        # without Step 0 the key is the user's, as it always was; and Step 0 alone needs no antiSMASH region files for CoreFinder
+        assert "'consolidation.skip_corefinder' is true but Gene Prediction is enabled" in message and "CoreFinder always runs with Gene Prediction" in message
+        # without Gene Prediction the key is the user's, as it always was; and Gene Prediction alone needs no antiSMASH region files for CoreFinder
         assert _parse_common({"consolidation": {"skip_corefinder": True}})["GENE_PREDICTION_ENABLED"] is False
         assert _parse_common({**enabled, "tools": {"bgc_mining": ["fbgm", "consolidate"]}})["GENE_PREDICTION_ENABLED"] is True
 
@@ -729,7 +729,7 @@ class TestCoreFinderAlwaysRunsWithStep0OnEveryPath:
 
 
 class TestTheSequencesClassIsNoVoteOnOneLocus:
-    """Gate G6 of the structure routing reads CoreFinder's class as a vote on the locus: the class of a whole Step 0 sequence, which holds loci of other classes, is none."""
+    """Gate G6 of the structure routing reads CoreFinder's class as a vote on the locus: the class of a whole Gene Prediction sequence, which holds loci of other classes, is none."""
 
     @staticmethod
     def entry(raw_class: str, scope: str | None):
@@ -795,13 +795,13 @@ class TestCoreFinderNamesTheClassOnlyWithABiosyntheticGene:
 
     @pytest.fixture(autouse=True)
     def _fbgm_call_stays_a_bgc(self, monkeypatch):
-        """The detector BGC of these tests is a lone f-BGM call with no core enzyme, which T641 keeps as evidence on a Step 0 input; its rule is switched off so the
+        """The detector BGC of these tests is a lone f-BGM call with no core enzyme, which T641 keeps as evidence on a Gene Prediction input; its rule is switched off so the
         call stays the detector BGC whose class T642's rule decides."""
         monkeypatch.setitem(TOOL_DEFAULTS["fbgm_step0_evidence_only"], "enabled", False)
 
     @staticmethod
     def one_gene_bgc(tmp_path, corefinder_stand_in, label: str, product: str = "Terpene"):
-        """The BGC f-BGM calls over the first gene of the Step 0 sample, its detectors saying ``Other``; CoreFinder labels that gene ``label``."""
+        """The BGC f-BGM calls over the first gene of the Gene Prediction sample, its detectors saying ``Other``; CoreFinder labels that gene ``label``."""
         corefinder_stand_in.product = product
         corefinder_stand_in.labels = {f"{step_record_id()}_g00010": label}
         step = Step0(tmp_path)

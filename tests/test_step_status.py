@@ -476,12 +476,12 @@ class TestRestProvenance:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Step 0, Gene Prediction (T547): failed, degraded, complete and zero genes
+# Gene Prediction (T547): failed, degraded, complete and zero genes
 # ---------------------------------------------------------------------------------------------------------------------
 
 
 def _report(strategy: str, members: list[Any], runs: list[Any], genes: list[Any] | None = None) -> GenePredictionReport:
-    """A Step 0 report that is not closed: no status and no flag, so ``gene_prediction_status`` is asked about what the tools did."""
+    """A Gene Prediction report that is not closed: no status and no flag, so ``gene_prediction_status`` is asked about what the tools did."""
     return GenePredictionReport(
         sample_id="S",
         created_at="t",

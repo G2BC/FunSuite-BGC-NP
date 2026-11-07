@@ -44,7 +44,7 @@ _BIOACTIVITY = stage_of(BIOACTIVITY_PROPERTIES)
 
 
 ALL_PIPELINE_TOOLS = [
-    # Gene Prediction (Step 0, T553, board decision 65): opt-in, so both cards are `bypassed` ("not requested") unless the launcher's box was ticked (no
+    # Gene Prediction (T553, board decision 65): opt-in, so both cards are `bypassed` ("not requested") unless the launcher's box was ticked (no
     # card may claim it ran, T11). The first is the step's runner (`funsuite gene-prediction`: the input guard, the strategy's predictors, the
     # intact-model gate, the locus tags and the files), filled from its report; the second the host-genome models (looked up and fetched from NCBI
     # at run time, or read from the server's cache or an uploaded file; it is `bypassed` too when the box asked for none).
@@ -117,11 +117,11 @@ ALL_PIPELINE_TOOLS = [
 _ALSO_RUNS: dict[str, tuple[str, ...]] = {CHEMICAL_CLASSIFICATION: ("MIBiG-hit class", "FunSuite rule class")}
 
 #: The stages of a web job, one per step, in their order (T253, ``docs/pipeline_five_steps.md`` §3.7): the one catalogue the progress page reads (T122:
-#: the page keeps no list of its own). Opt-in Step 0 (Gene Prediction, T546, T553) is the first, ``optIn``: a job that did not tick the launcher's box
+#: the page keeps no list of its own). Opt-in Gene Prediction (T546, T553) is the first, ``optIn``: a job that did not tick the launcher's box
 #: lists it in no ``requested_stages`` and its cards are ``bypassed``. ``id`` is the step's kebab-case id, ``order`` its number, ``badge`` and ``title``
 #: come from ``pipeline_steps`` (the one place they live), ``after`` names the stages it waits for (§5: BGC Annotate and Chemical Structure both wait
-#: for BGC Mining only, so they run at the same time; **BGC Mining waits for Step 0 here**, although ``pipeline_steps.STEPS`` gives it no ``after``,
-#: because the edge exists only in a job that asks for Step 0 and the page drops the edge of a stage the job did not request), and ``alsoRuns`` what
+#: for BGC Mining only, so they run at the same time; **BGC Mining waits for Gene Prediction here**, although ``pipeline_steps.STEPS`` gives it no ``after``,
+#: because the edge exists only in a job that asks for Gene Prediction and the page drops the edge of a stage the job did not request), and ``alsoRuns`` what
 #: it runs without a card. A stage with no card and nothing in ``alsoRuns`` would be one the web job does not run, and the page would say so; every
 #: stage has a card since BGC Annotate's runner joined the job (T266).
 OPT_IN_STAGES: frozenset[str] = frozenset({_GENE_PREDICTION})
@@ -233,7 +233,7 @@ class Job:
     #: reach the dataset is not "completed with warnings": it is ``failed`` with the reason.
     warnings: list[str] = field(default_factory=list)
     cancel_requested: bool = False
-    #: Step 0 (Gene Prediction, opt-in, T553) as this job was asked for it: the strategy, how the host genome's models are had and the size limit
+    #: Gene Prediction (opt-in, T553) as this job was asked for it: the strategy, how the host genome's models are had and the size limit
     #: (:meth:`~funsuite_bgc_np.server.gene_prediction_job.GenePredictionRequest.as_record`), or ``None`` when the launcher's box was not ticked. The web
     #: reads ``requested_stages`` of this record: a stage the job did not request is "not requested", never "waiting".
     gene_prediction: dict[str, Any] | None = None

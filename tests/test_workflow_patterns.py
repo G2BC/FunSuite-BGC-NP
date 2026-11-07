@@ -532,16 +532,16 @@ EXPECTED_ENV_EXTRAS: dict[str, set[str]] = {
     "contp.yaml": set(),  # helper env of ConTP 1.0.0, run by the batch driver of the contp annotator (T540)
     "effectorp.yaml": set(),  # helper env of EffectorP 3.0 (python and OpenJDK 17), run as its own process by the effector_predict annotator (T682)
     "funvfpred.yaml": set(),  # helper env of FunVFPred, whose batch driver the funvfpred annotator runs by path (T683)
-    "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Step 0 runs as its own process (T548)
-    "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Step 0 (T548)
-    "vipsania.yaml": set(),  # helper env of Vipsania 1.1.0, run as its own process by Step 0 (T555)
-    "annevo.yaml": set(),  # helper env of ANNEVO v2.3.2, run as its own process by Step 0 (T557)
-    "helixer.yaml": set(),  # helper env of Helixer v0.3.7 and HelixerPost v0.3.0, run as their own processes by Step 0 (T556)
-    "metaeuk.yaml": set(),  # helper env of MetaEuk 7.bba0d80, run as its own process by Step 0 (T562)
-    "miniprot.yaml": set(),  # helper env of miniprot 0.18-r281, run as its own process by Step 0's protein alignment (T558)
-    "tsebra.yaml": set(),  # helper env of TSEBRA 1.1.2.5, run as its own process by Step 0's strategy `combined` (T559)
-    "evm.yaml": set(),  # helper env of EVidenceModeler 2.1.0, run as its own programs by Step 0's strategy `combined_evm` (T559)
-    "minimap2.yaml": set(),  # helper env of minimap2 2.31 and GenomeTools 1.6.6, run as their own processes by Step 0's host-model step (T564)
+    "geneml.yaml": set(),  # helper env of geneML 1.3.2, whose `geneml` command Gene Prediction runs as its own process (T548)
+    "tiberius.yaml": set(),  # helper env of Tiberius v2.0.9, run as its own process by Gene Prediction (T548)
+    "vipsania.yaml": set(),  # helper env of Vipsania 1.1.0, run as its own process by Gene Prediction (T555)
+    "annevo.yaml": set(),  # helper env of ANNEVO v2.3.2, run as its own process by Gene Prediction (T557)
+    "helixer.yaml": set(),  # helper env of Helixer v0.3.7 and HelixerPost v0.3.0, run as their own processes by Gene Prediction (T556)
+    "metaeuk.yaml": set(),  # helper env of MetaEuk 7.bba0d80, run as its own process by Gene Prediction (T562)
+    "miniprot.yaml": set(),  # helper env of miniprot 0.18-r281, run as its own process by Gene Prediction's protein alignment (T558)
+    "tsebra.yaml": set(),  # helper env of TSEBRA 1.1.2.5, run as its own process by Gene Prediction's strategy `combined` (T559)
+    "evm.yaml": set(),  # helper env of EVidenceModeler 2.1.0, run as its own programs by Gene Prediction's strategy `combined_evm` (T559)
+    "minimap2.yaml": set(),  # helper env of minimap2 2.31 and GenomeTools 1.6.6, run as their own processes by Gene Prediction's host-model step (T564)
     "interproscan_native.yaml": set(),  # helper env of the member tools of InterProScan 6.0.3.0 run WITHOUT containers, Linux x86_64 (T656)
     "interproscan_signalp.yaml": set(),  # helper env of SignalP 6's runtime for that native install (T656)
     "interproscan_deeptmhmm2.yaml": set(),  # helper env of DeepTMHMM2's runtime for that native install (T657)
@@ -2229,9 +2229,9 @@ def _run_onstart(config: dict) -> None:
         "_deeptmhmm2_switched_off": lambda: _setting_is_false(((config.get("bgc_annotate") or {}).get("deeptmhmm2") or {}).get("enabled")),
         # common.smk's `_host_context` (T683): `bgc_annotate.host_context`, `unknown` when the key is absent
         "_host_context": lambda: (config.get("bgc_annotate") or {}).get("host_context") or "unknown",
-        # common.smk's switch of Step 0 (T552): the gate of a config without `gene_prediction.enabled` is what it was
+        # common.smk's switch of Gene Prediction (T552): the gate of a config without `gene_prediction.enabled` is what it was
         "GENE_PREDICTION_ENABLED": bool((config.get("gene_prediction") or {}).get("enabled")),
-        # and its starfish switch (T569; implied by Step 0 since T628): the gate leaves starfish to Step 0
+        # and its starfish switch (T569; implied by Gene Prediction since T628): the gate leaves starfish to Gene Prediction
         "GENE_PREDICTION_STARFISH": bool((config.get("gene_prediction") or {}).get("enabled")),
         "workflow": types.SimpleNamespace(
             deployment_settings=types.SimpleNamespace(deployment_method=set(), apptainer_args="")
@@ -2755,11 +2755,11 @@ class TestOnstartBgcAnnotateGate(unittest.TestCase):
 
     def test_the_gate_verifies_busco_for_a_step_0_run_as_for_a_genome(self):
         """`gene_prediction.enabled` decides the input kind of the whole run, which Snakemake cannot read from a report at `onstart` (T701), and since T698 (the user's narrowing of
-        T689 D5, 2026-11-06) the two-allele test searches a Step 0 element's own proteins, so the gate asks the same tools for both inputs."""
+        T689 D5, 2026-11-06) the two-allele test searches a Gene Prediction element's own proteins, so the gate asks the same tools for both inputs."""
         listed = _no_bgc_mining(bgc_annotate=["self_resistance", "reference_homology"])
         genome = _gate({"tools": listed})["tools"]["bgc_annotate"]
         self.assertIn("busco_lineages", genome)
-        with mock.patch("funsuite_bgc_np.starfish.verify_starfish_dependencies"):  # Step 0 verifies starfish's db/ files in the same block
+        with mock.patch("funsuite_bgc_np.starfish.verify_starfish_dependencies"):  # Gene Prediction verifies starfish's db/ files in the same block
             step_0 = _gate({"tools": listed, "gene_prediction": {"enabled": True}})["tools"]["bgc_annotate"]
         self.assertEqual(genome, step_0)
         self.assertIn("busco_lineages", step_0)
@@ -4150,7 +4150,7 @@ class TestThresholdsDefinedOnce(unittest.TestCase):
         self.assertIn('bigscape_classify=config.get("bigscape", {}).get("classify"),', consolidation)
         self.assertIn('mibig_evalue=config.get("mibig_blast", {}).get("evalue"),', consolidation)
         threshold_keys = {key for keys in TOOL_DEFAULTS.values() for key in keys}
-        # Step 0's rule (T552) reads `gene_prediction.max_sequence_bp`, a key of the fixed section: with no fallback, so the table stays its one default
+        # Gene Prediction's rule (T552) reads `gene_prediction.max_sequence_bp`, a key of the fixed section: with no fallback, so the table stays its one default
         blocks = {**blocks, **_parse_rule_blocks(RULES_DIR / "gene_prediction.smk")}
         for rule, block in blocks.items():
             for key in re.findall(r'\.get\(\s*"(\w+)",', block):

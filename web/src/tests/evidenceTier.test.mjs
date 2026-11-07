@@ -9,7 +9,7 @@ import * as tier from '../utils/evidenceTier.ts';
 
 // T443 part (d): the evidence tier of a BGC is shown as the report recorded it, read by ONE module (`utils/evidenceTier.ts`). This file runs the reader over the
 // REAL records of `evidenceTier.records.json` (the Af293 re-consolidation of this branch and the base's older-report record of the same BGCs, the real merger's
-// output for an icsbgc anchor, a CASSIS window and a BGC with no gene record, and the whole-sequence BGC of a real Step 0 Starship) and over mutants of the module.
+// output for an icsbgc anchor, a CASSIS window and a BGC with no gene record, and the whole-sequence BGC of a real Gene Prediction Starship) and over mutants of the module.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'utils', 'evidenceTier.ts'), 'utf-8');

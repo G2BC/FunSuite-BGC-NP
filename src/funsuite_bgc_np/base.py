@@ -96,7 +96,7 @@ class BaseTool(ABC):
 
 #: The canonical order of each step's registered tools, keyed by the step id (``pipeline_steps``).
 STEP_TOOL_ORDER: dict[str, list[str]] = {
-    # Step 0, Gene Prediction (T548, opt-in): the predictors wrapped so far, in the order the strategies list them. The runners (T549 geneML,
+    # Gene Prediction (T548, opt-in): the predictors wrapped so far, in the order the strategies list them. The runners (T549 geneML,
     # T550 Tiberius) and the other members (T555-T558) extend it; no BaseTool is registered for them (they are not BGC Mining mining tools).
     GENE_PREDICTION: [
         "geneml",
@@ -134,7 +134,7 @@ STEP_TOOL_ORDER: dict[str, list[str]] = {
 
 #: Directories of ``results/<sample>/`` that never hold a BGC Mining mining tool's predictions
 #: (T108): the results of the steps after BGC Mining (``step_reports``: ``bgc_annotate/``,
-#: ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``) and of opt-in Step 0 before it
+#: ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``) and of opt-in Gene Prediction before it
 #: (``gene_prediction/``, T547: its annotated GenBank is BGC Mining's input when asked, never one of the mining tools' outputs, and
 #: its predictors' own files, geneML's GFF3 among them, are never read as a mining tool's), the log directory, the MIBiG
 #: search, the BiG-SCAPE and CoreFinder rule outputs, the InterProScan and SMIPS runs of the standalone ``funsuite
@@ -245,7 +245,7 @@ def extract_sample_name(input_path: str | Path) -> str:
         Authoritative sample name string.
     """
     inp = Path(input_path).expanduser().resolve()
-    # The directories of `results/<sample>/` that hold a step's outputs, not a sample: a mining tool's, and Step 0's
+    # The directories of `results/<sample>/` that hold a step's outputs, not a sample: a mining tool's, and Gene Prediction's
     # `gene_prediction/` (T552), whose annotated GenBank is BGC Mining's input when asked (`gene_prediction.hand_off`): the
     # tools are given that folder, and its sample is the directory above it.
     output_directories = set(STEP_TOOL_ORDER.get(BGC_MINING, [])) | {GENE_PREDICTION_DIR.name}

@@ -1,9 +1,9 @@
-"""MetaEuk in its helper environment: the installation, the pre-flight, the target database of Step 0's protein evidence (T562) and the search
+"""MetaEuk in its helper environment: the installation, the pre-flight, the target database of Gene Prediction's protein evidence (T562) and the search
 runner (T563, below: "The search").
 
 MetaEuk (Levy Karin, Mirdita and Soeding, "MetaEuk - sensitive, high-throughput gene discovery, and annotation for large-scale eukaryotic
 metagenomics", *Microbiome* 2020, doi:10.1186/s40168-020-00808-x; https://github.com/soedinglab/metaeuk, GPL-3.0) is the protein search of
-Step 0 (board decision 65, T561 N5): it searches the light set and the OrthoDB Pezizomycotina partition per sequence, and its hits choose the
+Gene Prediction (board decision 65, T561 N5): it searches the light set and the OrthoDB Pezizomycotina partition per sequence, and its hits choose the
 OrthoDB proteins that miniprot aligns. The release is ``7-bba0d80`` (2024-05-30, commit ``bba0d801c0959d70de6735f0d6b8fff6dd4cab0a``), the
 newest on 2026-10-29 (the user's rule U28: the latest MetaEuk); ``metaeuk version`` prints ``7.bba0d80``. bioconda's ``metaeuk`` 7.bba0d80
 (``workflow/envs/metaeuk.yaml``) is installed in the helper environment ``funsuite-metaeuk``, which carries no funsuite package and no

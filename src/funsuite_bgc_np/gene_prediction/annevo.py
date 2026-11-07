@@ -1,4 +1,4 @@
-"""ANNEVO: the licence notice, the installation and its opt-out, the pre-flight and the runner of Step 0's fifth predictor (T557).
+"""ANNEVO: the licence notice, the installation and its opt-out, the pre-flight and the runner of Gene Prediction's fifth predictor (T557).
 
 ANNEVO (Zhang, Xu, Wang et al., "Highly accurate ab initio gene annotation with ANNEVO", *Nature Methods* 23:740-748, 2026, doi:10.1038/s41592-026-03036-7;
 https://github.com/xjtu-omics/ANNEVO, tag ``v2.3.2``) predicts the genes of a sequence with a deep network and decodes them with a hidden Markov model. It is **not
@@ -127,7 +127,7 @@ ANNEVO_NOTICE_LINES: tuple[str, ...] = (
     "(Pengyu Zhang, pengyuzhang@stu.xjtu.edu.cn, or Kai Ye, kaiye@xjtu.edu.cn).",
     "Its definition: 'Commercial Use' means 'any use by a commercial entity, or use intended for commercial advantage or monetary compensation. This includes, but is not limited to, "
     "use in commercial products or services, contract research, fee-for-service activities, or collaborations where results are intended for commercial purposes'.",
-    "If you are outside that grant, opt out now: 'funsuite setup --skip annevo' (Step 0's default strategy then runs without ANNEVO and its report says so). FunSuite never "
+    "If you are outside that grant, opt out now: 'funsuite setup --skip annevo' (Gene Prediction's default strategy then runs without ANNEVO and its report says so). FunSuite never "
     "redistributes ANNEVO: its files are downloaded from upstream at a pinned commit.",
 )
 
@@ -172,7 +172,7 @@ HELPER_ENV_HINT = (
 )
 SETUP_HINT = f"Run 'funsuite setup --tools {TOOL}' (or 'funsuite bootstrap-{TOOL}') during installation."
 OPTED_OUT_MESSAGE = (
-    f"ANNEVO is opted out ('funsuite setup --skip {TOOL}' recorded it in {{path}}): Step 0 runs without it. To use it, check that your use is within its "
+    f"ANNEVO is opted out ('funsuite setup --skip {TOOL}' recorded it in {{path}}): Gene Prediction runs without it. To use it, check that your use is within its "
     f"licence (academic institutions and non-profit organizations, non-commercial research) and run 'funsuite setup --tools {TOOL}'."
 )
 

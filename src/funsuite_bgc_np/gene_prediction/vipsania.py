@@ -1,4 +1,4 @@
-"""Vipsania: the installation, the pre-flight, the local-model arguments and the runner of Step 0's third predictor (T555).
+"""Vipsania: the installation, the pre-flight, the local-model arguments and the runner of Gene Prediction's third predictor (T555).
 
 Vipsania (Krieg and Stanke, "Vipsania: an unsupervised deep learning ab initio gene finder", bioRxiv 2026, doi:10.64898/2026.08.26.747235;
 https://github.com/gaius-augustus/vipsania, tag ``v1.1.0``, MIT) predicts genes with a recurrent network trained by masked language modelling
@@ -39,7 +39,7 @@ Vipsania's own:
   200,000 (it is what costs the time: ~90 s on a 60 kb fragment here) and a longer one is cut into chunks of 200,000 with a reprediction of the
   boundaries. The chunk lengths of the groups are in the log and the run record (``group_chunk_lengths``); the maximal chunk length must equal the
   context the run asked for or the run fails. Because the network reads the whole chunk, a sequence's genes can depend on its neighbours in a
-  multi-sequence file: Step 0 accepts one sequence per file (the guard), and a test shows what changes next to another record.
+  multi-sequence file: Gene Prediction accepts one sequence per file (the guard), and a test shows what changes next to another record.
 * **Threads.** ``--cpus`` sets ``OMP_NUM_THREADS`` and the other pools of ``defaults.thread_environment`` and TensorFlow's own
   ``TF_NUM_INTRAOP_THREADS`` / ``TF_NUM_INTEROP_THREADS`` (Vipsania has no thread option; TensorFlow uses every core otherwise).
 * **A sequence Vipsania did not annotate is not an answer.** It skips a sequence under 1000 bp with exit 0, no GFF3 and the log line ``annotated

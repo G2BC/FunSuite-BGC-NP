@@ -13,7 +13,7 @@ here from the pinned specs in ``workflow/envs/``:
   with Nextflow, FunBGCeX, CoreFinder, ADMET-AI and BGC-MAC/BGC-MAP, plus the helper
   environments without the funsuite package (MEME 4.11.2, the MASPR driver's runtime, the NP-Classifier
   driver's runtime, the PARAS / PARASECT driver's runtime, eggNOG-mapper's, KofamScan's, run_dbcan's, MMseqs2's, HIT-EC's, ConTP's, geneML's, Tiberius',
-  Vipsania's, Helixer's and ANNEVO's (Step 0, T548, T555-T557), MetaEuk's (Step 0, T562), the runtime of the
+  Vipsania's, Helixer's and ANNEVO's (Gene Prediction, T548, T555-T557), MetaEuk's (Gene Prediction, T562), the runtime of the
   user's own DeepLoc 2.1 copy, the starfish toolkit, CHAMOIS). Each is created with
   ``conda env create`` (mamba when available), its ``<name>.post-deploy.sh`` runs inside it as
   Snakemake runs it, and the variables are stored with ``conda env config vars`` so every
@@ -357,8 +357,8 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=FUNVFPRED_ENV_VAR,
     ),
-    # The runtime of the geneML wrapper (T548, Step 0 · Gene Prediction): geneML 1.3.2 (GPL-3.0, run only as its own process) on conda-forge's
-    # TensorFlow 2.21.0 CPU build, python 3.13; its wheel and trained model are installed hash-checked by geneml.post-deploy.sh. Step 0's
+    # The runtime of the geneML wrapper (T548, Gene Prediction): geneML 1.3.2 (GPL-3.0, run only as its own process) on conda-forge's
+    # TensorFlow 2.21.0 CPU build, python 3.13; its wheel and trained model are installed hash-checked by geneml.post-deploy.sh. Gene Prediction's
     # geneML runner (T549) starts its `geneml` command from any funsuite environment. Every package has a native osx-arm64 and linux-64
     # build, so no Rosetta; there is no Intel-macOS TensorFlow (osx-64), so the environment is not created there.
     CondaEnvSpec(
@@ -368,9 +368,9 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=GENEML_ENV_VAR,
     ),
-    # The runtime of the Tiberius wrapper (T548, Step 0 · Gene Prediction): Tiberius v2.0.9 (MIT) on conda-forge's TensorFlow 2.19.1 CPU build,
+    # The runtime of the Tiberius wrapper (T548, Gene Prediction): Tiberius v2.0.9 (MIT) on conda-forge's TensorFlow 2.19.1 CPU build,
     # python 3.12; the tag's archive, bricks2marble and hidten are installed hash-checked by tiberius.post-deploy.sh, the `fungi` weights by
-    # `funsuite setup --tools tiberius` into third_party/tiberius. Step 0's Tiberius runner (T550) starts it from any funsuite environment.
+    # `funsuite setup --tools tiberius` into third_party/tiberius. Gene Prediction's Tiberius runner (T550) starts it from any funsuite environment.
     # Native osx-arm64 and linux-64 builds, so no Rosetta; no Intel-macOS TensorFlow (osx-64).
     CondaEnvSpec(
         "tiberius",
@@ -379,9 +379,9 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=TIBERIUS_ENV_VAR,
     ),
-    # The runtime of the Vipsania wrapper (T555, Step 0 · Gene Prediction): Vipsania 1.1.0 (MIT) on conda-forge's TensorFlow 2.19.1 CPU build, python 3.12;
+    # The runtime of the Vipsania wrapper (T555, Gene Prediction): Vipsania 1.1.0 (MIT) on conda-forge's TensorFlow 2.19.1 CPU build, python 3.12;
     # its wheel, bricks2marble and hidten are installed hash-checked by vipsania.post-deploy.sh, the `fh1kg88z` weights by `funsuite setup --tools vipsania`
-    # into third_party/vipsania. Step 0's Vipsania runner starts it from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta;
+    # into third_party/vipsania. Gene Prediction's Vipsania runner starts it from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta;
     # no Intel-macOS TensorFlow (osx-64).
     CondaEnvSpec(
         "vipsania",
@@ -390,10 +390,10 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=VIPSANIA_ENV_VAR,
     ),
-    # The runtime of the Helixer wrapper (T556, Step 0 · Gene Prediction): Helixer v0.3.7 and HelixerPost v0.3.0 (GPL-3.0, run only as their own processes) on
+    # The runtime of the Helixer wrapper (T556, Gene Prediction): Helixer v0.3.7 and HelixerPost v0.3.0 (GPL-3.0, run only as their own processes) on
     # conda-forge's TensorFlow 2.15.0 CPU build and HDF5 1.12.1 (the newest hdf5-sys 0.8.1 accepts), python 3.10, with rustc and cargo to build HelixerPost; Helixer, GeenuFF,
     # dustdas, tensorflow-addons, keras-layer-normalization and SQLAlchemy 1.3.22 are installed hash-checked and HelixerPost is built from its checked archive and a pinned
-    # Cargo.lock by helixer.post-deploy.sh. Step 0's Helixer runner starts `Helixer.py` from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta;
+    # Cargo.lock by helixer.post-deploy.sh. Gene Prediction's Helixer runner starts `Helixer.py` from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta;
     # no Intel-macOS TensorFlow (osx-64).
     CondaEnvSpec(
         "helixer",
@@ -403,9 +403,9 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         variable=HELIXER_ENV_VAR,
         linux_file=HELIXER_LINUX_ENV_FILE,
     ),
-    # The runtime of the ANNEVO wrapper (T557, Step 0 · Gene Prediction): ANNEVO v2.3.2 (ANNEVO Non-Commercial License v1.0, installed by default after a printed notice; opt out with
+    # The runtime of the ANNEVO wrapper (T557, Gene Prediction): ANNEVO v2.3.2 (ANNEVO Non-Commercial License v1.0, installed by default after a printed notice; opt out with
     # `funsuite setup --skip annevo`) on conda-forge's CPU pytorch 2.1.0, python 3.10; no post-deploy script (ANNEVO is not a package: its pinned files are fetched into
-    # third_party/annevo by `funsuite setup --tools annevo`). Step 0's ANNEVO runner starts it from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta.
+    # third_party/annevo by `funsuite setup --tools annevo`). Gene Prediction's ANNEVO runner starts it from any funsuite environment. Native osx-arm64 and linux-64 builds, so no Rosetta.
     CondaEnvSpec(
         "annevo",
         ANNEVO_ENV_FILE,
@@ -413,9 +413,9 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=ANNEVO_ENV_VAR,
     ),
-    # The runtime of Step 0's protein search (T562, U28: the latest MetaEuk): bioconda's `metaeuk` 7.bba0d80 (GPL-3.0, run only as its own
+    # The runtime of Gene Prediction's protein search (T562, U28: the latest MetaEuk): bioconda's `metaeuk` 7.bba0d80 (GPL-3.0, run only as its own
     # process) and nothing else; no funsuite package and no database. `funsuite setup --tools gene_evidence` runs its `createdb` over the
-    # light set and the OrthoDB partition, and Step 0's MetaEuk search (T563) starts its modules (`predictexons`, `reduceredundancy`, `unitesetstofasta`, `groupstoacc`). Every platform has a bioconda build
+    # light set and the OrthoDB partition, and Gene Prediction's MetaEuk search (T563) starts its modules (`predictexons`, `reduceredundancy`, `unitesetstofasta`, `groupstoacc`). Every platform has a bioconda build
     # (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
     CondaEnvSpec(
         "metaeuk",
@@ -424,7 +424,7 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=METAEUK_ENV_VAR,
     ),
-    # The tools of Step 0's host-model placement and validation (T564, U14): minimap2 2.31 (MIT) places the input sequence on the host assembly
+    # The tools of Gene Prediction's host-model placement and validation (T564, U14): minimap2 2.31 (MIT) places the input sequence on the host assembly
     # and GenomeTools 1.6.6 checks the lifted models' GFF3 (`gt gff3validator`), both from bioconda, run only as their own processes. No funsuite
     # package, no database. Every platform has bioconda builds (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
     CondaEnvSpec(
@@ -434,7 +434,7 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=MINIMAP2_ENV_VAR,
     ),
-    # The runtime of Step 0's protein-to-genome alignment (T558): miniprot 0.18 (r281; MIT) from bioconda and nothing else, run only as its own process by `funsuite miniprot`
+    # The runtime of Gene Prediction's protein-to-genome alignment (T558): miniprot 0.18 (r281; MIT) from bioconda and nothing else, run only as its own process by `funsuite miniprot`
     # (and the strategy `combined`, T559). No funsuite package and no database. Every platform has a bioconda build (linux-64, linux-aarch64, osx-64, osx-arm64), so no Rosetta.
     CondaEnvSpec(
         "miniprot",
@@ -443,7 +443,7 @@ TOOL_ENV_SPECS: tuple[CondaEnvSpec, ...] = (
         carries_funsuite=False,
         variable=MINIPROT_ENV_VAR,
     ),
-    # The consensus tools of Step 0's strategies (T559): TSEBRA 1.1.2.5 (Artistic-2.0; the strategy `combined`, the default) and EVidenceModeler 2.1.0 (BSD-3-Clause; `combined_evm`), each from
+    # The consensus tools of Gene Prediction's strategies (T559): TSEBRA 1.1.2.5 (Artistic-2.0; the strategy `combined`, the default) and EVidenceModeler 2.1.0 (BSD-3-Clause; `combined_evm`), each from
     # bioconda alone, run only as their own processes. No funsuite package and no database. TSEBRA is noarch; EVidenceModeler has builds for linux-64, osx-64 and osx-arm64, so no Rosetta.
     CondaEnvSpec(
         "tsebra",

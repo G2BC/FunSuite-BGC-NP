@@ -1,11 +1,11 @@
-"""With Step 0, BGC Mining always skips BiG-SCAPE (T616, ``docs/bgc_mining.md`` §2.2, ``docs/gene_prediction.md`` §3).
+"""With Gene Prediction, BGC Mining always skips BiG-SCAPE (T616, ``docs/bgc_mining.md`` §2.2, ``docs/gene_prediction.md`` §3).
 
-The user's instruction of 2026-10-31: "when execute step 0, always skip big-scape", the mirror of CoreFinder always running with Step 0 (T614). The
+The user's instruction of 2026-10-31: "when execute step 0, always skip big-scape", the mirror of CoreFinder always running with Gene Prediction (T614). The
 consolidation applies the rule itself from ``input_from_step`` and records ``metadata.bigscape`` as ``skipped`` with a reason that names it (the web words the
-recorded reason unchanged); ``discover_bgcs`` and the CLI refuse an explicit request for BiG-SCAPE together with Step 0; the pre-flight lists no ``bigscape``; the
+recorded reason unchanged); ``discover_bgcs`` and the CLI refuse an explicit request for BiG-SCAPE together with Gene Prediction; the pre-flight lists no ``bigscape``; the
 web job forces the skip and records it in ``metadata.parameters`` (``tests/test_server_gene_prediction.py``); the workflow plans no job (``tests/test_workflow_config.py``).
-An input of a genome is unchanged. The trees are the Step 0 trees the step's own writer makes (a synthetic sequence, no predictor); the BGC-Finder process of CoreFinder is
-stood in for (``tests/corefinder_testkit.py``, which every Step 0 consolidation needs) and so is the BiG-SCAPE stage, so a run that started it would fail the test.
+An input of a genome is unchanged. The trees are the Gene Prediction trees the step's own writer makes (a synthetic sequence, no predictor); the BGC-Finder process of CoreFinder is
+stood in for (``tests/corefinder_testkit.py``, which every Gene Prediction consolidation needs) and so is the BiG-SCAPE stage, so a run that started it would fail the test.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_bgc_mining_from_gene_prediction import Step0  # noqa: E402
 from test_whole_starship_bgc import STEP_0, write_fbgm_call  # noqa: E402
 
-# With Step 0 CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
+# With Gene Prediction CoreFinder always runs (T614): the BGC-Finder process is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("corefinder_stand_in")
 
 #: The one place a test finds what the stage did: BiG-SCAPE is never started for real (a start fails the test), and the stage that would make its record is a spy.
@@ -80,7 +80,7 @@ class StageRecorder(PipelineReporter):
 
 
 def sample_with_a_candidate(root: Path) -> Step0:
-    """A Step 0 sample whose first gene f-BGM calls a BGC over: BiG-SCAPE has a candidate to cluster, so only the rule can stop it."""
+    """A Gene Prediction sample whose first gene f-BGM calls a BGC over: BiG-SCAPE has a candidate to cluster, so only the rule can stop it."""
     step = Step0(root)
     write_fbgm_call(step)
     return step
@@ -105,9 +105,9 @@ class TestTheConsolidationAppliesTheRule:
         assert on_disk["bgcs"][0].get("gcf_id") is None and on_disk["bgcs"][0].get("reference_family") is None  # no family, no reference family: nothing was clustered
 
     def test_the_reason_names_the_rule_and_the_step_by_its_function(self):
-        assert "Gene Prediction (Step 0)" in BIGSCAPE_STEP_0_REASON and "always skips" in BIGSCAPE_STEP_0_REASON
+        assert "Gene Prediction" in BIGSCAPE_STEP_0_REASON and "always skips" in BIGSCAPE_STEP_0_REASON
         assert BIGSCAPE_STEP_0_REASON != BIGSCAPE_SKIPPED_REASON and "--skip-bigscape" not in BIGSCAPE_STEP_0_REASON
-        assert "Gene Prediction (Step 0)" in BIGSCAPE_STEP_0_REFUSAL and "always skips BiG-SCAPE" in BIGSCAPE_STEP_0_REFUSAL
+        assert "Gene Prediction" in BIGSCAPE_STEP_0_REFUSAL and "always skips BiG-SCAPE" in BIGSCAPE_STEP_0_REFUSAL
 
     def test_the_rule_names_itself_even_when_the_caller_also_asked_to_skip(self, tmp_path, bigscape):
         step = sample_with_a_candidate(tmp_path)
@@ -139,7 +139,7 @@ class TestTheConsolidationAppliesTheRule:
     def test_a_genome_input_still_runs_it_when_asked(self, tmp_path, bigscape):
         step = sample_with_a_candidate(tmp_path)
         report = consolidated(step, input_from_step=None, run_bigscape=True, skip_bigscape=False)
-        assert bigscape == [1]  # the same tree, the same candidate: only the Step 0 record differs
+        assert bigscape == [1]  # the same tree, the same candidate: only the Gene Prediction record differs
         assert report.metadata["bigscape"]["status"] == "completed" and "input_from_step" not in report.metadata
 
     def test_a_genome_input_skipped_on_request_keeps_its_own_reason(self, tmp_path, bigscape):
@@ -234,7 +234,7 @@ class TestDiscoverBgcs:
     def test_asking_for_it_with_step_0_is_refused_naming_the_rule_before_any_tool_runs(self, tmp_path, mock_tool, bigscape, tools, options):
         step = Step0(tmp_path)
         before = sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*"))
-        with pytest.raises(ValueError, match=r"BiG-SCAPE cannot be asked for together with Gene Prediction \(Step 0\)"):
+        with pytest.raises(ValueError, match=r"BiG-SCAPE cannot be asked for together with Gene Prediction"):
             mining.discover_bgcs([step.input_dir], output_dir=step.results, tools=tools, from_gene_prediction=True, skip_mibig_blast=True, **options)
         assert mock_tool.seen == [] and bigscape == []
         assert sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*")) == before  # nothing is made
@@ -296,7 +296,7 @@ class TestTheCommands:
             main(["bgc-mining", str(step.input_dir), "--from-gene-prediction", "--output-dir", str(step.results), "--tools", "funbgcex,bigscape"])
         assert caught.value.code == 2
         error = capsys.readouterr().err
-        assert "--tools:" in error and "BiG-SCAPE cannot be asked for together with Gene Prediction (Step 0)" in error
+        assert "--tools:" in error and "BiG-SCAPE cannot be asked for together with Gene Prediction" in error
         assert not (step.sample_dir / "funbgcex").exists() and not (step.sample_dir / "consolidated").exists()  # no tool ran, nothing was consolidated
 
     def test_bgc_mining_says_the_rule_in_its_help(self, capsys):
@@ -313,8 +313,8 @@ class TestTheCommands:
 
 
 class TestTheRecordsTheWebTestsRead:
-    """``web/src/tests/bigscapeStep0.records.json`` holds the two records the web reads, as the code writes them: ``metadata.bigscape`` of a real consolidation of a Step 0 input
-    and ``metadata.parameters.bgc_mining.bigscape`` of the web job's own ``job_parameters`` with Step 0 asked; this keeps both equal to what the code writes now."""
+    """``web/src/tests/bigscapeStep0.records.json`` holds the two records the web reads, as the code writes them: ``metadata.bigscape`` of a real consolidation of a Gene Prediction input
+    and ``metadata.parameters.bgc_mining.bigscape`` of the web job's own ``job_parameters`` with Gene Prediction asked; this keeps both equal to what the code writes now."""
 
     FILE = Path(__file__).resolve().parents[1] / "web" / "src" / "tests" / "bigscapeStep0.records.json"
 

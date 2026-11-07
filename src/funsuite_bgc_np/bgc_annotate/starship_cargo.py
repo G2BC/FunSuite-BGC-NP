@@ -8,10 +8,10 @@ and §32.8 forbid, with the three points the literature does not establish.
 **What FunSuite can delimit.** starfish's element search needs empty insertion sites in other genomes, so a run on one genome delimits no element: ``StarfishCaptain.boundaries``
 is ``None`` and the ``sketch`` neighbourhood is never a boundary. Therefore:
 
-* **Gene Prediction (Step 0) input** (``metadata.input_from_step`` ``gene_prediction``): the input record IS the element, as the person gave it. Its identity comes from the
+* **Gene Prediction input** (``metadata.input_from_step`` ``gene_prediction``): the input record IS the element, as the person gave it. Its identity comes from the
   ``##Starbase-Data##`` comment when the input has one (``starship.parse_starbase_comment``: accession, family, navis, haplotype; every boundary row is kept and none is
   canonical, Starbase OQ-004), else from the record id. The distances are to the record's two ends, and the row says so (``boundary_basis`` ``input_record_ends``). Every gene
-  that is not starfish machinery is cargo of it; every consolidated BGC lies in it (``contained``), the whole-sequence BGC of a Step 0 run too (``whole_sequence`` true: it is a unit of
+  that is not starfish machinery is cargo of it; every consolidated BGC lies in it (``contained``), the whole-sequence BGC of a Gene Prediction run too (``whole_sequence`` true: it is a unit of
   analysis and never a detection).
 * **Genome input**: not assessable. No row is written and the annotator's summary says why; the absence of a row is never "not cargo".
 
@@ -19,7 +19,7 @@ is ``None`` and the ``sketch`` neighbourhood is never a boundary. Therefore:
 state and at whatever domain coverage), or another model that overlaps such a locus has its own role (``starship_machinery``) or its own unresolved family evidence, and gets no
 cargo row. Every position is 1-based inclusive; a distance is the number of bases of the element between the feature and that end.
 
-The module is pure but for :func:`read_input_element`, which reads the two files a Step 0 element is made from (Step 0's report and the BGC Mining GenBank's Starbase comment).
+The module is pure but for :func:`read_input_element`, which reads the two files a Gene Prediction element is made from (Gene Prediction's report and the BGC Mining GenBank's Starbase comment).
 """
 
 from __future__ import annotations
@@ -52,9 +52,9 @@ GENOME_NOT_ASSESSABLE = (
     "BGC Mining's input is a genome: starfish delimits no Starship element on a single genome (its element search needs empty insertion sites in other genomes), "
     "so the position of a gene or a BGC in an element is not assessable here. No row is written, and the absence of one says nothing about whether a gene is cargo (T685)"
 )
-#: What the element is on a Step 0 input, said in every row.
+#: What the element is on a Gene Prediction input, said in every row.
 ELEMENT_BASIS = (
-    "the input record of Step 0 is the element: it was given as one Starship sequence and FunSuite delimited no boundary; the distances are to the ends of the record, "
+    "the input record of Gene Prediction is the element: it was given as one Starship sequence and FunSuite delimited no boundary; the distances are to the ends of the record, "
     "and Starbase's boundary rows are all kept with none canonical (Starbase OQ-004)"
 )
 #: The limit of what a position says, in every row (the three points the literature does not establish are in the docs, §13.10).
@@ -81,7 +81,7 @@ def _value(text: Any) -> str | None:
 
 @dataclass(frozen=True)
 class StarshipElement:
-    """The element of a Step 0 input and what anchors a claim about it.
+    """The element of a Gene Prediction input and what anchors a claim about it.
 
     ``element_id`` is Starbase's accession when the input's comment gives one (``id_source`` ``starbase_accession``), else the record id (``input_record``). ``family`` is the
     comment's ``Family``, never starfish's captain profile (that is a captain's, listed apart as ``captain_families``). ``assembly_accession`` is the accession of the sequence that was
@@ -176,22 +176,22 @@ def read_input_element(
 ) -> InputElementReading:
     """The element a sample's input makes, or why there is none.
 
-    A genome input (no ``metadata.input_from_step`` ``gene_prediction``) gives none: the reason is :data:`GENOME_NOT_ASSESSABLE`. A Step 0 input needs Step 0's report in the tree (its
+    A genome input (no ``metadata.input_from_step`` ``gene_prediction``) gives none: the reason is :data:`GENOME_NOT_ASSESSABLE`. A Gene Prediction input needs Gene Prediction's report in the tree (its
     ``input`` block gives the record id, length and sequence hash; its sha256 must be the one BGC Mining recorded, ``metadata.gene_prediction_report_sha256``, or the report is not
     the one the consolidation read) and, when the BGC Mining GenBank carries one, the ``Starbase-Data`` comment. ``consolidated_captains`` are BGC Mining's own starfish calls (the
-    fallback ``starship.captains_of`` takes for a Step 0 report with no starfish run). Anything unreadable is a reason, never a guess.
+    fallback ``starship.captains_of`` takes for a Gene Prediction report with no starfish run). Anything unreadable is a reason, never a guess.
     """
     meta = metadata or {}
     if not reads_step_zero(meta):
         return InputElementReading(GENOME_KIND, why_not=GENOME_NOT_ASSESSABLE)
     if sample_dir is None:
-        return InputElementReading(STEP_0_KIND, why_not="the input is Step 0's output, but the results tree was not given, so Step 0's report cannot be read for the length of the element")
+        return InputElementReading(STEP_0_KIND, why_not="the input is Gene Prediction's output, but the results tree was not given, so Gene Prediction's report cannot be read for the length of the element")
     layout = ResultsLayout(sample_dir)
     report_path = layout.locate(GENE_PREDICTION_REPORT)
     if not report_path.is_file():
         return InputElementReading(
             STEP_0_KIND,
-            why_not=f"Step 0's report ({_tree_path(report_path, sample_dir)}) is not in the results tree, so the length of the element is not known",
+            why_not=f"Gene Prediction's report ({_tree_path(report_path, sample_dir)}) is not in the results tree, so the length of the element is not known",
         )
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -203,14 +203,14 @@ def read_input_element(
         if not record_id or length < 1:
             raise ValueError("the input block names no record or no length")
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return InputElementReading(STEP_0_KIND, why_not=f"Step 0's report ({_tree_path(report_path, sample_dir)}) cannot be read for the input record: {exc}")
+        return InputElementReading(STEP_0_KIND, why_not=f"Gene Prediction's report ({_tree_path(report_path, sample_dir)}) cannot be read for the input record: {exc}")
     report_sha = _sha256_file(report_path)
     recorded = meta.get("gene_prediction_report_sha256")
     if recorded and recorded != report_sha:
         return InputElementReading(
             STEP_0_KIND,
             why_not=(
-                f"Step 0's report ({_tree_path(report_path, sample_dir)}) is not the one BGC Mining read (sha256 {report_sha[:12]} against the recorded {str(recorded)[:12]}): "
+                f"Gene Prediction's report ({_tree_path(report_path, sample_dir)}) is not the one BGC Mining read (sha256 {report_sha[:12]} against the recorded {str(recorded)[:12]}): "
                 "run `funsuite consolidate --from-gene-prediction` again"
             ),
         )
@@ -362,7 +362,7 @@ def bgc_qualifiers(
     """The qualifiers of a ``starship_cargo_bgc`` row, or ``None`` when the BGC shares no base with the element.
 
     ``containment`` is ``contained`` (all of the BGC's extent lies in the element) or ``partial`` with ``overlap_fraction`` and ``overlap_bp``; the extent is the BGC's envelope
-    (``max_start`` to ``max_end``, the union of its tools' predictions). ``whole_sequence`` is true for the BGC a Step 0 run made of the whole sequence because no tool called one: it is
+    (``max_start`` to ``max_end``, the union of its tools' predictions). ``whole_sequence`` is true for the BGC a Gene Prediction run made of the whole sequence because no tool called one: it is
     trivially contained and is no detection.
     """
     found = containment(start, end, element.start, element.end)

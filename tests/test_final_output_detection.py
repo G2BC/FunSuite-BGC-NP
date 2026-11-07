@@ -1,4 +1,4 @@
-"""T644: the summaries say whether a detector found a BGC, apart from the whole-sequence BGC of a Step 0 sequence (a tiny synthetic sample; no tool runs)."""
+"""T644: the summaries say whether a detector found a BGC, apart from the whole-sequence BGC of a Gene Prediction sequence (a tiny synthetic sample; no tool runs)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def _rule(applied: bool) -> dict:
 
 
 def _whole_sequence_report() -> dict:
-    """The whole-sequence BGC of a Step 0 sequence no detector called (T589): every gene in it, no tool prediction, class Other, and the consolidation's record that the rule applied."""
+    """The whole-sequence BGC of a Gene Prediction sequence no detector called (T589): every gene in it, no tool prediction, class Other, and the consolidation's record that the rule applied."""
     data = report()
     bgc = data["bgcs"][0]
     bgc["genes"] = [*bgc["genes"], *({k: v for k, v in gene.items() if k != "scaffold"} for gene in data["genes_outside_bgcs"])]
@@ -48,7 +48,7 @@ def test_a_whole_sequence_bgc_is_counted_as_a_bgc_but_not_as_detected(tmp_path):
     assert tuple(DETECTION_COLUMNS)[0] == "no_bgc_detected"
     written = json.loads((out / "S.json").read_text(encoding="utf-8"))
     assert final["no_bgc_detected"] is True and written["final_report"]["no_bgc_detected"] is True and validate(written, final_report_schema()) == []
-    # the flag agrees with the consolidation's own record of the rule for a Step 0 input
+    # the flag agrees with the consolidation's own record of the rule for a Gene Prediction input
     assert data["metadata"]["whole_starship_bgc"]["applied"] is True and (genome["no_bgc_detected"] == "yes") == data["metadata"]["whole_starship_bgc"]["applied"]
     assert "no_bgc_detected" in (out / "README.txt").read_text(encoding="utf-8") and "detection: the older counts" in (out / "README.txt").read_text(encoding="utf-8")
 
@@ -75,7 +75,7 @@ def test_the_starship_summary_carries_the_flag_first_among_the_new_columns(tmp_p
     root = tree(tmp_path, _whole_sequence_report(), starbase=True)
     export_final_output(root)
     row = _rows(root / "h_final_output" / "S.starship_summary.tsv")[0]
-    tail = (*GENE_COVERAGE_COLUMNS[1:], *STARSHIP_DETECTION_COLUMNS)  # genes_kept is Step 0's own column; the coverage columns, then the detection ones
+    tail = (*GENE_COVERAGE_COLUMNS[1:], *STARSHIP_DETECTION_COLUMNS)  # genes_kept is Gene Prediction's own column; the coverage columns, then the detection ones
     before_code = tuple(row)[: -(1 + len(PROVENANCE_COLUMNS))]  # T645: funsuite_version and the provenance columns stay last
     assert before_code[-len(tail):] == tail and STARSHIP_DETECTION_COLUMNS[0] == "no_bgc_detected" and "genes_in_detected_bgcs" not in row
     assert (row["bgc_count"], row["no_bgc_detected"], row["bgcs_detected"], row["whole_sequence_bgc"], row["classes_detected"]) == ("1", "yes", "0", "yes", "")

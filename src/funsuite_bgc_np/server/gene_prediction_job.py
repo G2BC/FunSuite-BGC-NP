@@ -1,9 +1,9 @@
-"""Step 0 (Gene Prediction, opt-in) in a web job: the request a job carries, what the launcher is told, the command the server runs (T553).
+"""Gene Prediction (opt-in) in a web job: the request a job carries, what the launcher is told, the command the server runs (T553).
 
-A web job runs Step 0 only when the launcher's box is ticked (``gene_prediction: true`` in the JSON of ``POST /api/pipeline/start``; the CHAMOIS
+A web job runs Gene Prediction only when the launcher's box is ticked (``gene_prediction: true`` in the JSON of ``POST /api/pipeline/start``; the CHAMOIS
 pattern of decision 15, T542 D2). The server then runs **the same command as the CLI**, ``funsuite gene-prediction``, as a subprocess of its own
 interpreter before BGC Mining, under the job's stop switch (:class:`~funsuite_bgc_np.reporting.ProcessStop`: a cancel terminates it and the
-tools it started, T305), and BGC Mining reads Step 0's annotated GenBank by name (``discover_bgcs(from_gene_prediction=True)``, T552), so the
+tools it started, T305), and BGC Mining reads Gene Prediction's annotated GenBank by name (``discover_bgcs(from_gene_prediction=True)``, T552), so the
 strategy, the input guard, the intact-model gate, the locus tags and the hand-off are the CLI's own code, not a second implementation.
 
 **What the launcher sends** (this module checks it, :func:`parse_gene_prediction_request`):
@@ -38,7 +38,7 @@ from ..gene_prediction.runner import safe_file_name
 from ..gene_prediction.strategies import PREDICTOR_LABELS, is_combining, runnable_strategies
 from ..pipeline_steps import GENE_PREDICTION, step_title
 
-#: The ids of Step 0's two cards in ``job_manager.ALL_PIPELINE_TOOLS``: the step's runner (guard, predictors, gate, locus tags and outputs) and the host-genome models.
+#: The ids of Gene Prediction's two cards in ``job_manager.ALL_PIPELINE_TOOLS``: the step's runner (guard, predictors, gate, locus tags and outputs) and the host-genome models.
 GENE_PREDICTION_CARD = "gene_prediction"
 HOST_MODELS_CARD = "host_models"
 
@@ -107,11 +107,11 @@ STRATEGY_HELP: dict[str, str] = {
 
 
 class GenePredictionRefused(ValueError):
-    """A launch that asks for Step 0 in a way the server cannot run; the message is what the launcher shows (400)."""
+    """A launch that asks for Gene Prediction in a way the server cannot run; the message is what the launcher shows (400)."""
 
 
 def strategy_options() -> list[dict[str, Any]]:
-    """Every strategy Step 0 knows, the decided default first, each with whether it can run now and, when it cannot, why (T552's wording: it names the
+    """Every strategy Gene Prediction knows, the decided default first, each with whether it can run now and, when it cannot, why (T552's wording: it names the
     cards that build it)."""
     runnable = runnable_strategies()
     names = [DEFAULT_STRATEGY, *(name for name in sorted(STRATEGY_TOOLS) if name != DEFAULT_STRATEGY)]
@@ -161,7 +161,7 @@ def gene_prediction_options() -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class GenePredictionRequest:
-    """Step 0 as one web job asks for it (``Job.gene_prediction``, ``metadata.parameters.gene_prediction``): the strategy, how the host genome's models are
+    """Gene Prediction as one web job asks for it (``Job.gene_prediction``, ``metadata.parameters.gene_prediction``): the strategy, how the host genome's models are
     had and, for ``file``, the stored upload (a path the server made, never one a request named)."""
 
     strategy: str
@@ -202,7 +202,7 @@ def check_strategy(name: Any) -> str:
         name = DEFAULT_STRATEGY
         if name not in runnable_strategies():
             raise GenePredictionRefused(
-                f"Step 0 was asked for with no strategy, and its decided default {DEFAULT_STRATEGY!r} cannot run: {_not_runnable_reason(DEFAULT_STRATEGY)} "
+                f"Gene Prediction was asked for with no strategy, and its decided default {DEFAULT_STRATEGY!r} cannot run: {_not_runnable_reason(DEFAULT_STRATEGY)} "
                 f"Send gene_prediction_strategy with one of: {', '.join(runnable_strategies())}."
             )
     if not isinstance(name, str):
@@ -215,18 +215,18 @@ def check_strategy(name: Any) -> str:
 
 
 def sample_name_problem(sample_name: str) -> str | None:
-    """Why Step 0 cannot name its files after ``sample_name``, or ``None``: the outputs are ``<sample>.gbk``, ``.gff3`` and ``.faa``, so the name holds
+    """Why Gene Prediction cannot name its files after ``sample_name``, or ``None``: the outputs are ``<sample>.gbk``, ``.gff3`` and ``.faa``, so the name holds
     letters, digits, '.', '-' and '_' only (``funsuite gene-prediction --sample-id``); a name the step would change is never silently changed."""
     if safe_file_name(sample_name) != sample_name:
         return (
-            f"Step 0 names its output files after the sample, so the sample name {sample_name!r} holds only letters, digits, '.', '-' and '_' "
+            f"Gene Prediction names its output files after the sample, so the sample name {sample_name!r} holds only letters, digits, '.', '-' and '_' "
             f"(it would become {safe_file_name(sample_name)!r}). Rename the sample before starting."
         )
     return None
 
 
 def parse_gene_prediction_request(data: Mapping[str, Any], host_models_dir: Path, sample_name: str) -> GenePredictionRequest | None:
-    """The Step 0 request of the JSON body of ``POST /api/pipeline/start``: ``None`` when the box was not ticked, a :class:`GenePredictionRequest`
+    """The Gene Prediction request of the JSON body of ``POST /api/pipeline/start``: ``None`` when the box was not ticked, a :class:`GenePredictionRequest`
     when it was, a :class:`GenePredictionRefused` when it cannot be run (the message is the launcher's).
 
     ``host_models_dir`` is where the server keeps the host-model upload of the staged genome. ``gene_prediction`` must be a JSON boolean (anything else is
@@ -238,7 +238,7 @@ def parse_gene_prediction_request(data: Mapping[str, Any], host_models_dir: Path
     stray = sorted(key for key in ("gene_prediction_strategy", "gene_prediction_host_models") if key in data)
     if not asked:
         if stray:
-            raise GenePredictionRefused(f"{', '.join(stray)} belong to gene_prediction: true (Step 0 is opt-in and the box was not ticked)")
+            raise GenePredictionRefused(f"{', '.join(stray)} belong to gene_prediction: true (Gene Prediction is opt-in and the box was not ticked)")
         return None
     problem = sample_name_problem(sample_name)
     if problem:
@@ -298,7 +298,7 @@ def gene_prediction_command(
         sample_name,
         "--strategy",
         request.strategy,
-        "--starfish",  # accepted and a no-op since T628 (Step 0 always runs starfish); named so the job's command says what runs
+        "--starfish",  # accepted and a no-op since T628 (Gene Prediction always runs starfish); named so the job's command says what runs
         *host,
         "--cpus",
         str(resolve_cpus(cpus)),

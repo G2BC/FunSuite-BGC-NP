@@ -1,12 +1,12 @@
-"""Adapter for Vipsania (Krieg and Stanke 2026, 1.1.0, model ``fh1kg88z`` of the clade Fungi), Step 0's third gene predictor (T555).
+"""Adapter for Vipsania (Krieg and Stanke 2026, 1.1.0, model ``fh1kg88z`` of the clade Fungi), Gene Prediction's third gene predictor (T555).
 
 Shells out to ``funsuite vipsania``, which runs Vipsania as its own process in the ``funsuite-vipsania`` helper environment (``workflow/envs/vipsania.yaml``, reached through
 ``FUNSUITE_VIPSANIA_ENV``) with the local weights ``funsuite setup --tools vipsania`` installs in ``third_party/vipsania`` (``FUNSUITE_VIPSANIA_DIR``), on the one sequence the
-Step 0 input guard accepts. Nothing is downloaded at run time (the run names ``--model_dir``: without it Vipsania would fetch the model into ``~/.cache``). The output directory receives
+Gene Prediction input guard accepts. Nothing is downloaded at run time (the run names ``--model_dir``: without it Vipsania would fetch the model into ``~/.cache``). The output directory receives
 Vipsania's own files (``raw/vipsania/``) and every transcript it proposed as a candidate (``candidates/vipsania.tsv``, ``candidates/vipsania.gff3``,
 ``candidates/vipsania.run.json``; ``src/funsuite_bgc_np/gene_prediction/vipsania.py``).
 
-This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Step 0 runs the same predictor through the single-predictor strategy
+This adapter is the standalone tool (a sample folder or one file with exactly one sequence). The opt-in Gene Prediction runs the same predictor through the single-predictor strategy
 ``vipsania`` of ``StrategyFactory.get_gene_prediction_strategy`` (``funsuite gene-prediction --strategy vipsania``) and as a member of ``combined``; the rule `gene_prediction` (T552) runs the strategy, not this adapter.
 """
 

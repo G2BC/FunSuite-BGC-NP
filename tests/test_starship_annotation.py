@@ -1,7 +1,7 @@
 """BGC Annotate and the Starship components (T628, board decision 72, D4 to D7; ``docs/bgc_annotate.md`` §6.2 P5 and P18, §29).
 
-Step 0's Starship components reach BGC Annotate through the consolidated report (``starship_components``, carried like the captain candidates of T621): ``context_ingest`` writes a
-``starship_captain`` row for a starfish YR call and a ``starship_family_gene`` row for a gene of one of starfish's other five families, **inside or outside a BGC** (D7: every Step 0
+Gene Prediction's Starship components reach BGC Annotate through the consolidated report (``starship_components``, carried like the captain candidates of T621): ``context_ingest`` writes a
+``starship_captain`` row for a starfish YR call and a ``starship_family_gene`` row for a gene of one of starfish's other five families, **inside or outside a BGC** (D7: every Gene Prediction
 protein is annotated); reconciliation (P5) gives every such gene the role ``starship_machinery`` over any other class; the top rung of P18 names it (D4 to D6) and a disrupted or truncated
 component keeps its name and says its state in the gene's summary (D5). The tests build synthetic rows and reports (no tool runs).
 """
@@ -35,7 +35,7 @@ FLOOR = TOOL_DEFAULTS["bgc_annotate"]["starship_min_domain_coverage"]
 
 
 def captain_row(family: str | None = "prometheusFam", source: str = "starfish", gene: str = "G1", **extra: Any) -> AnnotationEvidence:
-    """A ``starship_captain`` row as ``context_ingest`` writes it: starfish's YR call (the family is the label) or a Step 0 Pfam captain-family call."""
+    """A ``starship_captain`` row as ``context_ingest`` writes it: starfish's YR call (the family is the label) or a Gene Prediction Pfam captain-family call."""
     qualifiers = {"captain_source": source, "captain_family": family if source == "starfish" else None, **extra}
     return ev("context_ingest", "starship_captain", f"captain:{family or 'no_family_hit'}" if source == "starfish" else "captain:pfam:DUF3435", feature_label=family if source == "starfish" else "DUF3435", gene=gene, qualifiers=qualifiers)
 
@@ -110,7 +110,7 @@ class TestTheRoleAndTheName:
 
 
 class TestACaptainOnAStarshipSequenceIsACaptainNotACandidate:
-    """T634 (board decision 74, 2026-11-01): the words follow the run's input. On a Starship sequence (Step 0's output) a starfish YR call is a captain; on a whole genome it stays a
+    """T634 (board decision 74, 2026-11-01): the words follow the run's input. On a Starship sequence (Gene Prediction's output) a starfish YR call is a captain; on a whole genome it stays a
     candidate captain. One input flag (`step_0`), the class map's `label_step_0` and `Resources.captain_words`; only words change."""
 
     def test_the_class_label_follows_the_input_and_nothing_else_moves(self):

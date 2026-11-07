@@ -229,7 +229,7 @@ describe('the one line a Starship Machinery tab with nothing to list says (T629)
     assert.strictEqual(sm.starshipMachineryLine(sm.starshipMachineryView(sequence, R.bgc)), `No captain on ${R.bgc.scaffold}.`);
     const none = starshipReport({ starfish_captains: [], starship_captain_candidates: [], starship_components: [], tools_detected: ['starfish'] });
     assert.strictEqual(sm.starshipMachineryLine(sm.starshipMachineryView(none, R.bgc)), 'starfish found no captain.');
-    // the same records read as a genome (no `input_from_step`) say candidate captain, and a dataset with Step 0 records alone (components, a summary) is still a genome
+    // the same records read as a genome (no `input_from_step`) say candidate captain, and a dataset with Gene Prediction records alone (components, a summary) is still a genome
     const genome = { ...clone(none), metadata: { gene_prediction: clone(R.gene_prediction) } };
     assert.strictEqual(sm.starshipMachineryLine(sm.starshipMachineryView(genome, R.bgc)), 'starfish found no candidate captain.');
   });
@@ -352,7 +352,7 @@ describe('the battery can fail: mutated copies of the two readers disagree with 
         reordered.starfish_captains.reverse();
         reordered.starship_components = [clone(COMPONENTS[1]), clone(COMPONENTS[0]), clone(COMPONENTS[2])];
         const empty = starshipReport({ starfish_captains: [], starship_captain_candidates: [], starship_components: [] });
-        // DERIVED: a MYB component on a captain's gene is no captain's component; a summary the dataset holds without Step 0's input is no sequence; a coverage at .5051
+        // DERIVED: a MYB component on a captain's gene is no captain's component; a summary the dataset holds without Gene Prediction's input is no sequence; a coverage at .5051
         const myb = starshipReport({ starship_components: [{ ...clone(COMPONENTS[2]), locus_tag: R.starfish_captains[0].gene_id }] });
         const noStep0 = starshipReport({ metadata: { gene_prediction: clone(R.gene_prediction) } });
         const rounded = starshipReport();

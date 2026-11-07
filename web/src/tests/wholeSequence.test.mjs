@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as whole from '../utils/wholeSequence.ts';
 
-// T589 (the user's rule of 2026-10-30): a Step 0 Starship that no BGC Mining tool called is analysed as ONE BGC spanning the whole sequence,
+// T589 (the user's rule of 2026-10-30): a Gene Prediction Starship that no BGC Mining tool called is analysed as ONE BGC spanning the whole sequence,
 // and every view says it is a FunSuite rule's unit of analysis and never a detection. `utils/wholeSequence.ts` is the one reader of
 // `whole_sequence` and `metadata.whole_starship_bgc`; this file runs it over the REAL records of SSB000029.1 (`wholeSequence.records.json`:
 // 77,903 bp, 27 genes, antiSMASH and f-BGM called nothing, consolidated by the real code) and over mutants of the module.
@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'utils', 'wholeSequence.ts'), 'utf-8');
 const records = JSON.parse(fs.readFileSync(path.join(here, 'wholeSequence.records.json'), 'utf-8'));
 const REASON =
-  'No BGC Mining tool called a BGC on this sequence from Gene Prediction (Step 0) (asked: antismash, fbgm, funbgcex), so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).';
+  'No BGC Mining tool called a BGC on this sequence from Gene Prediction (asked: antismash, fbgm, funbgcex), so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).';
 
 /** What is wrong with a copy of the module (the real one, or a mutant): empty when nothing is. */
 function findings(mod) {

@@ -58,7 +58,7 @@ def rollup_mibig_search(predictions: Sequence[RawBGC]) -> MibigBgcSearch | None:
     ``searched`` when at least one prediction had a protein sent to DIAMOND, else ``skipped_parser_hit`` when one kept its own tool's
     MIBiG hit (antiSMASH's KnownClusterBlast), else ``no_query_proteins``, whose ``reason`` is the first prediction's. The predictions'
     records are kept in the order of ``predictions``. ``None`` when no prediction carries a record: the search was skipped, or the BGC has
-    no tool prediction (the whole-sequence BGC of a Step 0 input); a view then reads "not recorded", never "not searched".
+    no tool prediction (the whole-sequence BGC of a Gene Prediction input); a view then reads "not recorded", never "not searched".
     """
     records = [p.mibig_search for p in predictions if p.mibig_search is not None]
     if not records:
@@ -436,12 +436,12 @@ class ConsensusMerger:
         detectors_asked: Sequence[str] = (),
         fbgm_evidence_only: int = 0,
     ) -> tuple[list[ConsolidatedBGC], str | None]:
-        """The one consensus BGC of a Step 0 Starship no tool called (T589): ``([bgc], None)``, or ``([], why not)``.
+        """The one consensus BGC of a Gene Prediction Starship no tool called (T589): ``([bgc], None)``, or ``([], why not)``.
 
         The BGC spans the record (1 to its length) with every CDS of it; it has no tool prediction, so no detector support, tier
         ``Low``, class ``Other`` and an empty core (a FunSuite rule, ``WholeSequenceBgc``). It is built by the same code as any consensus BGC,
         with no prediction to read, so its envelope, core record, split record, captain proximity and organism are made as theirs. Only
-        a single-record assembly with a known length and at least one gene is made: what Step 0 hands over is one sequence; anything else is not guessed.
+        a single-record assembly with a known length and at least one gene is made: what Gene Prediction hands over is one sequence; anything else is not guessed.
         """
         if isinstance(assembly_record, dict):
             records = {rec.id: rec for rec in assembly_record.values() if getattr(rec, "id", "")}
@@ -453,7 +453,7 @@ class ConsensusMerger:
             records = {}
         if len(records) != 1:
             return [], (
-                f"the input holds {len(records)} sequence record(s) and the rule needs exactly one (Step 0 takes one sequence); "
+                f"the input holds {len(records)} sequence record(s) and the rule needs exactly one (Gene Prediction takes one sequence); "
                 "no whole-sequence BGC is made"
             )
         (scaffold, record), = records.items()
@@ -464,7 +464,7 @@ class ConsensusMerger:
             scaffold=scaffold, max_start=1, max_end=length, predictions=[], assembly_record=assembly_record, unplaced_bgcs=[]
         )
         if not genes:
-            return [], "Step 0 kept no gene on the sequence, so there is nothing to analyse as a BGC; no whole-sequence BGC is made"
+            return [], "Gene Prediction kept no gene on the sequence, so there is nothing to analyse as a BGC; no whole-sequence BGC is made"
         bgc = self._build_bgc(
             f"BGC_001_{scaffold}", scaffold, [], genes, 1, length, list(captains or []), assembly_record, [],
             anchors=[], split_from=None, split_version=split_rule_version(self.split_parameters),
@@ -478,7 +478,7 @@ class ConsensusMerger:
         return [bgc], None
 
     def genes_outside_bgcs(self, assembly_record: Any | None, bgcs: Sequence[ConsolidatedBGC]) -> list[OutsideBgcGene]:
-        """Every gene of the input that no BGC of ``bgcs`` lists, in record then position order (T614: with Step 0 BGC Annotate annotates every protein Step 0 kept).
+        """Every gene of the input that no BGC of ``bgcs`` lists, in record then position order (T614: with Gene Prediction BGC Annotate annotates every protein Gene Prediction kept).
 
         The genes are made by the same code as a BGC's (:meth:`_consolidate_genes` over the whole record, with no prediction to read): the input's identity (locus
         tag, labels, coordinates, strand), the kind ``NO_GENE_KIND`` and no detector support. A gene a BGC lists, in any of its parts, is not outside. Each record of the

@@ -139,8 +139,8 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
 
   it('says why there is no file to offer: the server\'s refusal in its own words, and a dataset opened from a file', async () => {
     const files = await load('utils/genePredictionFiles.ts');
-    const refused = await render('components/genePrediction/GenePredictionFilesCard.tsx', 'GenePredictionFilesCard', { sampleId: 'S', view: files.filesFailed("Sample 'S' has no Step 0 files"), onRetry: () => {} }, null);
-    assert.ok(fullText(parseHtml(refused)).includes("Sample 'S' has no Step 0 files") && refused.includes('role="alert"') && refused.includes('Ask the server again'));
+    const refused = await render('components/genePrediction/GenePredictionFilesCard.tsx', 'GenePredictionFilesCard', { sampleId: 'S', view: files.filesFailed("Sample 'S' has no Gene Prediction files"), onRetry: () => {} }, null);
+    assert.ok(fullText(parseHtml(refused)).includes("Sample 'S' has no Gene Prediction files") && refused.includes('role="alert"') && refused.includes('Ask the server again'));
     assert.ok(!/<a [^>]*download/.test(refused));
     const fromFile = await render('components/genePrediction/GenePredictionFilesCard.tsx', 'GenePredictionFilesCard', { sampleId: null, view: files.FILES_LOADING_VIEW, onRetry: () => {} }, null);
     assert.ok(fullText(parseHtml(fromFile)).includes('opened from a file') && !/<a [^>]*download/.test(fromFile));
@@ -171,7 +171,7 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
   it('says why a dataset has no record: the unticked real job, a job that asked and a dataset that records nothing; no section, no table, no download', async () => {
     for (const [metadata, sentence] of [
       [real.unticked.metadata, 'did not run for this dataset: the job did not tick its box (the step is opt-in)'],
-      [{ parameters: { gene_prediction: { requested: true, strategy: 'geneml', host_models: 'ncbi', offline: false, host_models_file: null, max_sequence_bp: 1 } } }, 'The job asked for Gene Prediction, but the dataset holds no Step 0 record'.replace('Step 0', 'Gene Prediction')],
+      [{ parameters: { gene_prediction: { requested: true, strategy: 'geneml', host_models: 'ncbi', offline: false, host_models_file: null, max_sequence_bp: 1 } } }, 'The job asked for Gene Prediction, but the dataset holds no Gene Prediction record'],
       [{}, 'This dataset records no Gene Prediction run.'],
     ]) {
       const html = await page(contextOf('SSB000004U', metadata));

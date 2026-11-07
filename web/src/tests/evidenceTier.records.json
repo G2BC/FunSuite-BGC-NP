@@ -1,7 +1,7 @@
 {
  "_source": {
   "af293": "funsuite consolidate on a copy of the Af293 tool outputs (antiSMASH 8.0.4 full, f-BGM, FunBGCeX, icsbgc), base origin/main 4869a196 for the older-report records, this branch for the others",
-  "starship": "whole_sequence is the real merger's whole-sequence BGC for the Step 0 GenBank of the Starbase curated sequence SSB000384.1",
+  "starship": "whole_sequence is the real merger's whole-sequence BGC for the Gene Prediction GenBank of the Starbase curated sequence SSB000384.1",
   "synthetic": "anchor_only, promoter_only and predictions_scope are the real ConsensusMerger output for a synthetic icsbgc, CASSIS and no-gene prediction"
  },
  "anchor_only": {
@@ -365,7 +365,7 @@
    "gene_count": 4,
    "input_from_step": "gene_prediction",
    "method": "funsuite-heuristic:whole-starship-bgc",
-   "reason": "No BGC Mining tool called a BGC on this sequence from Gene Prediction (Step 0), so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).",
+   "reason": "No BGC Mining tool called a BGC on this sequence from Gene Prediction, so the whole sequence is analysed as one BGC (a FunSuite rule, not a detection).",
    "rule_version": "2",
    "start": 1
   }

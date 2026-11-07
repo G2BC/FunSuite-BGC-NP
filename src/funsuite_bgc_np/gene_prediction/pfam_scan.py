@@ -1,4 +1,4 @@
-"""Step 0's Pfam domain lookup on the DNA (T567, board decisions 65 and 67, ``docs/gene_prediction.md`` §5a).
+"""Gene Prediction's Pfam domain lookup on the DNA (T567, board decisions 65 and 67, ``docs/gene_prediction.md`` §5a).
 
 The user proposed on 2026-10-29 a lookup for conserved domains directly on the DNA, for loci without an annotated host and for loci left empty:
 it needs no host and no related proteome. **It finds domains and never makes a gene** (T568 S4, "don't do it": no gene model is adopted, rescued or

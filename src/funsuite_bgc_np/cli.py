@@ -923,7 +923,7 @@ def _ensure_classyfire_ready(config: ClassyFireConfig) -> None:
 
 
 def _add_gene_prediction_input_options(parser: argparse.ArgumentParser, *, check_input: bool = True) -> None:
-    """The input of Step 0 and of its standalone predictor commands (T546, T549): one sample folder or one file, where the outputs go and the
+    """The input of Gene Prediction and of its standalone predictor commands (T546, T549): one sample folder or one file, where the outputs go and the
     length limit of the guard. ``check_input``: the command has ``--check-input``, the one run that needs no ``--output-dir``."""
     parser.add_argument(
         "sample_dir",
@@ -955,7 +955,7 @@ def _add_gene_prediction_input_options(parser: argparse.ArgumentParser, *, check
 
 
 def _add_host_model_options(parser: argparse.ArgumentParser, *, lookup_flag: bool) -> None:
-    """The host-genome model options of Step 0 (T564): ``--host-assembly``, ``--host-models``, ``--offline`` and, for ``gene-prediction``,
+    """The host-genome model options of Gene Prediction (T564): ``--host-assembly``, ``--host-models``, ``--offline`` and, for ``gene-prediction``,
     ``--use-host-models`` (``funsuite host-models`` always runs the host step)."""
     if lookup_flag:
         parser.add_argument(
@@ -1002,7 +1002,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # Gene Prediction (T546, board decision 65): opt-in Step 0, one small genomic sequence per input file. The input guard and the single-predictor
+    # Gene Prediction (T546, board decision 65): opt-in Gene Prediction, one small genomic sequence per input file. The input guard and the single-predictor
     # strategies exist so far (T549 geneML, T550 Tiberius); the gate, the outputs and the default strategy come with the cards after them.
     gene_prediction_parser = subparsers.add_parser(
         "gene-prediction",
@@ -1031,7 +1031,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--strategy",
         default=DEFAULT_STRATEGY,
         metavar="NAME",
-        help="The gene-prediction strategy to run (default: %(default)s, the decided default of Step 0: the five predictors, the protein evidence, TSEBRA and the rescue). "
+        help="The gene-prediction strategy to run (default: %(default)s, the decided default of Gene Prediction: the five predictors, the protein evidence, TSEBRA and the rescue). "
         f"Strategies that can run: {', '.join(runnable_strategies())} (`combined_evm`: EVidenceModeler in place of TSEBRA; the others are one predictor each, for tests and comparison).",
     )
     _add_cpus_option(gene_prediction_parser, "the predictors and tools may use (one sequence at a time, one tool at a time)")
@@ -1046,20 +1046,20 @@ def build_parser() -> argparse.ArgumentParser:
     gene_prediction_parser.add_argument(
         "--starfish",
         action="store_true",
-        help="Accepted and does nothing: Step 0 ALWAYS runs starfish's gene finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP) on the "
-        "sequence (T569; always on since T628, board decision 72, as CoreFinder always runs with Step 0): one upstream `starfish annotate` for each family finds its "
+        help="Accepted and does nothing: Gene Prediction ALWAYS runs starfish's gene finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP) on the "
+        "sequence (T569; always on since T628, board decision 72, as CoreFinder always runs with Gene Prediction): one upstream `starfish annotate` for each family finds its "
         "loci (starfish's models are evidence, never written as genes, and `starfish consolidate` is never run), `starfish sketch` plus the family `hmmsearch` of "
-        "BGC Mining then name the candidate captains and their family on Step 0's own genes, and every family locus becomes a Starship component with its state "
+        "BGC Mining then name the candidate captains and their family on Gene Prediction's own genes, and every family locus becomes a Starship component with its state "
         "(intact, disrupted, truncated or remnant: report.starship_components, evidence/starship_components.tsv). Also report.starfish, report.starfish_captains, "
         "<output-dir>/starfish/ and evidence/starfish_family_loci.tsv. `funsuite bgc-mining --from-gene-prediction` then skips starfish and reads this result. "
         "No option turns starfish off.",
     )
     _add_log_dir_option(gene_prediction_parser, LOGS_BESIDE_GENE_PREDICTION_OUTPUT)
 
-    # Host-genome models standalone command (T564): the host step of Step 0 without the predictors around it
+    # Host-genome models standalone command (T564): the host step of Gene Prediction without the predictors around it
     host_models_parser = subparsers.add_parser(
         "host-models",
-        help="Step 0's host-genome models (T564, minimap2 2.31 and GenomeTools 1.6.6 in funsuite-minimap2; NCBI at run time): find the host "
+        help="Gene Prediction's host-genome models (T564, minimap2 2.31 and GenomeTools 1.6.6 in funsuite-minimap2; NCBI at run time): find the host "
         "assembly of ONE small genomic sequence (--host-assembly, DBLINK Assembly:, the Starbase comment, the organism name), choose its "
         "annotation (a GenBank assembly with a current annotated paired RefSeq assembly uses RefSeq), place the sequence on it "
         "(coordinates, contig or assembly route, accepted at a full-length identity of 0.99), lift the host models onto it and judge them "
@@ -1107,7 +1107,7 @@ def build_parser() -> argparse.ArgumentParser:
         "vipsania",
         help="Vipsania (Krieg and Stanke 2026, 1.1.0, model fh1kg88z of the clade Fungi; MIT code, weights of an unstated licence, run only as its own process in the "
         "funsuite-vipsania environment with the local weights `funsuite setup` installed): predict the protein-coding genes of ONE small genomic sequence (the same "
-        "single-sequence guard as `funsuite gene-prediction`). The slowest predictor of Step 0 (about 1.5 minutes for a 60 kb sequence at 4 CPUs: from 20,000 bp up it is predicted at a chunk of "
+        "single-sequence guard as `funsuite gene-prediction`). The slowest predictor of Gene Prediction (about 1.5 minutes for a 60 kb sequence at 4 CPUs: from 20,000 bp up it is predicted at a chunk of "
         "200,000 bp whatever its length) and the hungriest in memory (about 3.4 to 4.8 GiB for a sequence of one chunk). Keeps Vipsania's own files under <output-dir>/raw/vipsania/ and writes every "
         "transcript it proposed as a candidate (candidates/vipsania.tsv, a normalised candidates/vipsania.gff3 and candidates/vipsania.run.json).",
     )
@@ -1121,7 +1121,7 @@ def build_parser() -> argparse.ArgumentParser:
         "helixer",
         help="Helixer v0.3.7 + HelixerPost v0.3.0 (Holst et al. 2025, model fungi_v0.3_a_0100; GPL-3.0 programs run only as their own processes in the funsuite-helixer "
         "environment, CC-BY-4.0 model `funsuite setup` installed): predict the protein-coding genes of ONE small genomic sequence (the same single-sequence guard as "
-        "`funsuite gene-prediction`). Always run with the local model file (--model-filepath; Helixer's --lineage would download models). The quickest predictor of Step 0 and "
+        "`funsuite gene-prediction`). Always run with the local model file (--model-filepath; Helixer's --lineage would download models). The quickest predictor of Gene Prediction and "
         "the lowest in precision in benchmark v1. Keeps Helixer's own files under <output-dir>/raw/helixer/ and writes every transcript it proposed as a candidate "
         "(candidates/helixer.tsv, a normalised candidates/helixer.gff3 and candidates/helixer.run.json).",
     )
@@ -1143,11 +1143,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_timeout_option(annevo_parser, "annevo", "the ANNEVO run")
     _add_log_dir_option(annevo_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
-    # MetaEuk standalone command (T563): the protein search of Step 0 over the evidence database, without the step around it
+    # MetaEuk standalone command (T563): the protein search of Gene Prediction over the evidence database, without the step around it
     metaeuk_parser = subparsers.add_parser(
         "metaeuk",
         help="MetaEuk (Levy Karin et al. 2020, 7.bba0d80; GPL-3.0, run only as its own process in the funsuite-metaeuk environment): search ONE small genomic "
-        "sequence (the same single-sequence guard as `funsuite gene-prediction`) against Step 0's protein evidence (the light set and the OrthoDB v13.0 "
+        "sequence (the same single-sequence guard as `funsuite gene-prediction`) against Gene Prediction's protein evidence (the light set and the OrthoDB v13.0 "
         "Pezizomycotina partition that `funsuite setup --tools gene_evidence` built) at MetaEuk's own default settings. Writes the OrthoDB proteins miniprot "
         "aligns (evidence/metaeuk_preselection.tsv), every hit (evidence/metaeuk_hits.tsv), MetaEuk's predictions as an EVidenceModeler protein-alignment track "
         "(evidence/metaeuk_protein_alignments.gff3), its own files under <output-dir>/raw/metaeuk/ and evidence/metaeuk.run.json. MetaEuk's models are "
@@ -1158,10 +1158,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_timeout_option(metaeuk_parser, "metaeuk", "the MetaEuk search")
     _add_log_dir_option(metaeuk_parser, LOGS_BESIDE_GENE_PREDICTOR_OUTPUT)
 
-    # miniprot standalone command (T558): the protein-to-genome alignment of Step 0's evidence, without the step around it. It reads what `funsuite metaeuk` left in the same --output-dir.
+    # miniprot standalone command (T558): the protein-to-genome alignment of Gene Prediction's evidence, without the step around it. It reads what `funsuite metaeuk` left in the same --output-dir.
     miniprot_parser = subparsers.add_parser(
         "miniprot",
-        help="miniprot (Li 2023, 0.18-r281; MIT, run only as its own process in the funsuite-miniprot environment): align Step 0's protein evidence to ONE small genomic sequence "
+        help="miniprot (Li 2023, 0.18-r281; MIT, run only as its own process in the funsuite-miniprot environment): align Gene Prediction's protein evidence to ONE small genomic sequence "
         "(the same single-sequence guard as `funsuite gene-prediction`) with splicing, frameshifts and in-frame stops: the light set in full and the OrthoDB proteins that "
         "`funsuite metaeuk` selected (read from evidence/metaeuk_preselection.tsv of the same --output-dir, which that command must have written; they are extracted from the "
         "partition `funsuite setup --tools orthodb_pezizomycotina` installed). Writes miniprot's own GFF3 under <output-dir>/raw/miniprot/, every alignment with its class "
@@ -1187,10 +1187,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--from-gene-prediction",
         action="store_true",
         default=False,
-        help="Read Step 0's annotated GenBank, <output-dir>/<sample>/gene_prediction/<sample>.gbk, in place of the genome folder's own file "
-        "(opt-in Step 0: run `funsuite gene-prediction <genome_folder> --output-dir <output-dir>/<sample>/gene_prediction` first). The "
-        "folder is the Step 0 input, one GenBank or FASTA file, and must still be the file Step 0 read: a missing, failed, edited or stale "
-        "Step 0 output is refused before any tool runs, naming `funsuite gene-prediction`. The report records metadata.input_from_step. "
+        help="Read Gene Prediction's annotated GenBank, <output-dir>/<sample>/gene_prediction/<sample>.gbk, in place of the genome folder's own file "
+        "(opt-in Gene Prediction: run `funsuite gene-prediction <genome_folder> --output-dir <output-dir>/<sample>/gene_prediction` first). The "
+        "folder is the Gene Prediction input, one GenBank or FASTA file, and must still be the file Gene Prediction read: a missing, failed, edited or stale "
+        "Gene Prediction output is refused before any tool runs, naming `funsuite gene-prediction`. The report records metadata.input_from_step. "
         "With it CoreFinder always runs and BiG-SCAPE is never run (recorded as skipped; naming bigscape in --tools is refused). "
         "Without the flag nothing changes.",
     )
@@ -1216,7 +1216,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help=(
             "Run optional post-consolidation CoreFinder analysis over consolidated BGCs. With --from-gene-prediction CoreFinder always runs, over each whole "
-            "Step 0 sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
+            "Gene Prediction sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
             "127 CDS is read in non-overlapping windows of consecutive CDS, as equal as possible, each gene labelled once by its window."
         ),
     )
@@ -1224,7 +1224,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-corefinder",
         action="store_true",
         default=False,
-        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (refused with --from-gene-prediction: CoreFinder always runs with Step 0).",
+        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (refused with --from-gene-prediction: CoreFinder always runs with Gene Prediction).",
     )
     mine_parser.add_argument(
         "--skip-bigscape",
@@ -1939,8 +1939,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--from-gene-prediction",
         action="store_true",
         default=False,
-        help="The assembly is Step 0's annotated GenBank, <sample_dir>/gene_prediction/<sample>.gbk (opt-in Step 0), read by name and "
-        "refused when it is missing, failed or not the file Step 0 wrote; the report records metadata.input_from_step. Not with "
+        help="The assembly is Gene Prediction's annotated GenBank, <sample_dir>/gene_prediction/<sample>.gbk (opt-in Gene Prediction), read by name and "
+        "refused when it is missing, failed or not the file Gene Prediction wrote; the report records metadata.input_from_step. Not with "
         "--assembly, --fasta or --gff. With it CoreFinder always runs and BiG-SCAPE is never run (recorded as skipped, with the rule as its reason). "
         "The Snakemake bgc_consolidation rule passes it when gene_prediction.enabled is true.",
     )
@@ -1948,8 +1948,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--sample-input",
         default=None,
         metavar="PATH",
-        help="With --from-gene-prediction: the sample's own input (the folder with one sequence file, or the file) Step 0 read; its sha256 "
-        "must equal the one Step 0's report recorded, else Step 0's output is stale and refused. Without it the report records that the "
+        help="With --from-gene-prediction: the sample's own input (the folder with one sequence file, or the file) Gene Prediction read; its sha256 "
+        "must equal the one Gene Prediction's report recorded, else Gene Prediction's output is stale and refused. Without it the report records that the "
         "input was not compared.",
     )
     consolidate_parser.add_argument(
@@ -1972,7 +1972,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help=(
             "Run optional post-consolidation CoreFinder analysis over consolidated BGCs. With --from-gene-prediction CoreFinder always runs, over each whole "
-            "Step 0 sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
+            "Gene Prediction sequence (every CDS, one input per sequence) and not over the BGCs, and labels every protein BGC Annotate annotates; a sequence with more than "
             "127 CDS is read in non-overlapping windows of consecutive CDS, as equal as possible, each gene labelled once by its window."
         ),
     )
@@ -1980,7 +1980,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-corefinder",
         action="store_true",
         default=False,
-        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (refused with --from-gene-prediction: CoreFinder always runs with Step 0).",
+        help="Skip post-consolidation CoreFinder analysis over consolidated BGCs (refused with --from-gene-prediction: CoreFinder always runs with Gene Prediction).",
     )
     consolidate_parser.add_argument(
         "--skip-bigscape",
@@ -3074,7 +3074,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     bootstrap_orthodb_parser = subparsers.add_parser(
         "bootstrap-orthodb-pezizomycotina",
-        help="Build Step 0's OrthoDB v13.0 Pezizomycotina partition (1,425 organisms, 16,547,483 proteins, 8,269,117,541 bytes, md5 "
+        help="Build Gene Prediction's OrthoDB v13.0 Pezizomycotina partition (1,425 organisms, 16,547,483 proteins, 8,269,117,541 bytes, md5 "
         "b5c7a3ed8ab185401e76dc6c11089494) in third_party/orthodb (FUNSUITE_ORTHODB_DIR): stream the official odb13v0_aa_fasta.gz (39.2 GB) through "
         "md5, gunzip and the pinned organism list in one pass, or register an existing file with --from-file (installation only; CC-BY-4.0).",
     )
@@ -3822,7 +3822,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TOOLS",
         help=(
             "Comma-separated tools to opt out of (installed by default; only 'annevo' today: ANNEVO's licence grants use to academic institutions and non-profit organizations "
-            "for non-commercial research only). The choice is recorded: Step 0's default strategy then runs without the tool and its report says so, and a later plain "
+            "for non-commercial research only). The choice is recorded: Gene Prediction's default strategy then runs without the tool and its report says so, and a later plain "
             "'funsuite setup' keeps it. 'funsuite setup --tools annevo' opts back in. Cannot be combined with --check-only."
         ),
     )
@@ -3841,7 +3841,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="PATH",
         help=(
-            "Register an existing OrthoDB v13.0 Pezizomycotina partition (Pezizomycotina_odb13.fa, 8,269,117,541 bytes) for Step 0's protein "
+            "Register an existing OrthoDB v13.0 Pezizomycotina partition (Pezizomycotina_odb13.fa, 8,269,117,541 bytes) for Gene Prediction's protein "
             "evidence instead of building it (tool 'orthodb_pezizomycotina', T562): its md5 must be b5c7a3ed8ab185401e76dc6c11089494; nothing is "
             "downloaded. It is hard-linked into third_party/orthodb (FUNSUITE_ORTHODB_DIR) when on the same disk, else copied."
         ),
@@ -4078,7 +4078,7 @@ def _apply_interproscan(value: str | None) -> None:
 
 
 def _gene_prediction_sample_id(args: argparse.Namespace) -> str:
-    """The sample a Step 0 run belongs to: ``--sample-id`` when given (T552), else the name of the sample folder, else the stem of the ``--assembly`` file
+    """The sample a Gene Prediction run belongs to: ``--sample-id`` when given (T552), else the name of the sample folder, else the stem of the ``--assembly`` file
     (``SSB000001.1.gbk`` is ``SSB000001.1``)."""
     if getattr(args, "sample_id", None) is not None:
         return args.sample_id  # named by the caller (T552: the Snakemake sheet's sample_id); `_gene_prediction_command` checked it
@@ -4103,7 +4103,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     check_input = bool(getattr(args, "check_input", False))
     # T564: the host-genome models are looked up when the run asks for them (the explicit host, a model file or --use-host-models)
     host_requested = not standalone and bool(args.host_assembly or args.host_models or args.use_host_models)
-    # T569/T628: Step 0 always runs starfish's six gene families (board decision 72, D1; `--starfish` is accepted and changes nothing: no switch turns it off)
+    # T569/T628: Gene Prediction always runs starfish's six gene families (board decision 72, D1; `--starfish` is accepted and changes nothing: no switch turns it off)
     starfish_requested = not standalone
     if getattr(args, "starfish", False) and not standalone:
         print(STARFISH_ALWAYS_ON_NOTE, file=sys.stderr)
@@ -4386,7 +4386,7 @@ def _combined_command(
 def _metaeuk_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     """``funsuite metaeuk`` (T563): the input guard, then the MetaEuk search over the evidence database.
 
-    The search is evidence, not a predictor: it leaves ``evidence/`` and ``raw/metaeuk/`` and no candidate, and Step 0 keeps no gene from it. Exit 1: the
+    The search is evidence, not a predictor: it leaves ``evidence/`` and ``raw/metaeuk/`` and no candidate, and Gene Prediction keeps no gene from it. Exit 1: the
     input was refused or the search failed; exit 2 (a usage error): the arguments are inconsistent.
     """
     if bool(args.sample_dir) == bool(args.assembly):
@@ -4519,7 +4519,7 @@ def _run_starfish_families_step(
 def _miniprot_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     """``funsuite miniprot`` (T558): the input guard, then the miniprot alignment of the protein evidence.
 
-    The alignment is evidence, not a predictor: it leaves ``evidence/``, ``raw/miniprot/`` and ``candidates/miniprot.tsv`` and Step 0 keeps no gene from it. It needs the MetaEuk
+    The alignment is evidence, not a predictor: it leaves ``evidence/``, ``raw/miniprot/`` and ``candidates/miniprot.tsv`` and Gene Prediction keeps no gene from it. It needs the MetaEuk
     run of the same sequence in ``--output-dir`` (its pre-selection). Exit 1: the input was refused or the alignment failed; exit 2 (a usage error): the arguments are inconsistent.
     """
     if bool(args.sample_dir) == bool(args.assembly):
@@ -4644,7 +4644,7 @@ def _run_host_models_step(
 
 
 def _host_models_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """``funsuite host-models`` (T564): the host-genome model step of Step 0 alone, on the guarded sequence. Exit 0 when the models were used, or
+    """``funsuite host-models`` (T564): the host-genome model step of Gene Prediction alone, on the guarded sequence. Exit 0 when the models were used, or
     when the lookup found no usable host on its own (``no_host``, ``no_annotation``: the result is the report, and the related-species route of
     T566 is for that case); exit 1 when the input was refused, NCBI could not be reached or the cache lacked an entry, the sequence did not place on
     the host, or a host the person named could not be used."""
@@ -4721,26 +4721,26 @@ def _main(argv: list[str] | None = None) -> int:
             )
         step_0_ran_starfish = False
         if args.from_gene_prediction:
-            # Step 0's annotated GenBank is read by name, never found (T552): a missing, failed, edited or stale output is refused here, before
+            # Gene Prediction's annotated GenBank is read by name, never found (T552): a missing, failed, edited or stale output is refused here, before
             # the reporter, the pre-flight or any tool, and makes nothing.
             try:
                 step_0_hand_off = resolve_for_genome(args.genome_folder, args.output_dir)
             except HandOffRefused as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
-            # starfish ran in Step 0 on this input (T569): BGC Mining skips it, so its toolkit is not part of this run's pre-flight
+            # starfish ran in Gene Prediction on this input (T569): BGC Mining skips it, so its toolkit is not part of this run's pre-flight
             step_0_ran_starfish = step_0_hand_off.starfish is not None
         reporter = _reporter(args)
         if len(tool_names) == 1 and tool_names[0] == "all":
             tool_names = [t.name for t in registry.list_tools(step=BGC_MINING) if t.name != "corefinder"]
 
         # CoreFinder is an optional post-consolidation token classifier (not run by default); with --from-gene-prediction it always runs (T614, decided
-        # 2026-10-31): its input is then each whole Step 0 sequence, and it labels every protein BGC Annotate annotates
+        # 2026-10-31): its input is then each whole Gene Prediction sequence, and it labels every protein BGC Annotate annotates
         run_cf = (getattr(args, "run_corefinder", False) or ("corefinder" in tool_names)) and not getattr(args, "skip_corefinder", False)
         if args.from_gene_prediction:
             if getattr(args, "skip_corefinder", False):
                 parser.error(
-                    "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Step 0 kept; a sequence with more than "
+                    "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Gene Prediction kept; a sequence with more than "
                     f"{MAX_CDS_PER_INPUT} CDS is read in non-overlapping windows, so every gene is labelled)."
                 )
             run_cf = True
@@ -4767,7 +4767,7 @@ def _main(argv: list[str] | None = None) -> int:
                 # cassis.pl is not run: prepare_icsbgc below verifies the PF05141 assets alone.
                 continue
             if t == "starfish" and step_0_ran_starfish:
-                continue  # skipped: Step 0 ran it on this input (T569)
+                continue  # skipped: Gene Prediction ran it on this input (T569)
             if t == "antismash":
                 # The MEME Suite of antiSMASH's CASSIS is verified only for a profile that runs it.
                 ensure_tool_ready(
@@ -5175,25 +5175,25 @@ def _main(argv: list[str] | None = None) -> int:
         input_from_step = None
         starfish_dir = None
         if args.sample_input and not args.from_gene_prediction:
-            parser.error("--sample-input belongs to --from-gene-prediction: it names the input Step 0's output is compared with")
+            parser.error("--sample-input belongs to --from-gene-prediction: it names the input Gene Prediction's output is compared with")
         if args.from_gene_prediction:
-            # Step 0's annotated GenBank is the assembly, named and checked (T552): refused before the reporter and any work.
+            # Gene Prediction's annotated GenBank is the assembly, named and checked (T552): refused before the reporter and any work.
             if args.assembly or args.fasta or args.gff:
-                parser.error("--from-gene-prediction names the assembly itself (Step 0's GenBank): do not give --assembly, --fasta or --gff")
+                parser.error("--from-gene-prediction names the assembly itself (Gene Prediction's GenBank): do not give --assembly, --fasta or --gff")
             try:
                 hand_off = resolve_hand_off(sample_dir, sample_input=Path(args.sample_input).expanduser() if args.sample_input else None)
             except HandOffRefused as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
             assembly_path, input_from_step = hand_off.genbank, hand_off.metadata()
-            starfish_dir = hand_off.starfish.directory if hand_off.starfish is not None else None  # Step 0 ran starfish on this input (T569)
+            starfish_dir = hand_off.starfish.directory if hand_off.starfish is not None else None  # Gene Prediction ran starfish on this input (T569)
         reporter = _reporter(args)
         run_cf = getattr(args, "run_corefinder", False) and not getattr(args, "skip_corefinder", False)
         if args.from_gene_prediction:
-            # CoreFinder always runs with Step 0 (T614, decided 2026-10-31): over each whole sequence, labelling every protein BGC Annotate annotates
+            # CoreFinder always runs with Gene Prediction (T614, decided 2026-10-31): over each whole sequence, labelling every protein BGC Annotate annotates
             if getattr(args, "skip_corefinder", False):
                 parser.error(
-                    "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Step 0 kept; a sequence with more than "
+                    "--skip-corefinder: CoreFinder always runs with --from-gene-prediction (it labels every protein Gene Prediction kept; a sequence with more than "
                     f"{MAX_CDS_PER_INPUT} CDS is read in non-overlapping windows, so every gene is labelled)."
                 )
             run_cf = True
@@ -5410,9 +5410,9 @@ def _main(argv: list[str] | None = None) -> int:
         # downloads during initialization), a licensed tool only when the user chose it at `funsuite setup` (T668: DeepLoc 2.1,
         # SignalP 6, Phobius; a tool chosen must work); one that was not chosen is said so, and the run goes on without it.
         annotator_names = [annotator.name for annotator in annotators]
-        # The input's kind decides what is verified (T701, decision 80): a Gene Prediction (Step 0) single-sequence input leaves out the assets an annotator reads nothing of for it.
+        # The input's kind decides what is verified (T701, decision 80): a Gene Prediction single-sequence input leaves out the assets an annotator reads nothing of for it.
         for tool in tools_left_out_for_input(annotator_names, scope.input_from_step):
-            reporter.initialization(f"{tool}: not verified, the input is a Gene Prediction (Step 0) single sequence and no annotator of this run reads it")
+            reporter.initialization(f"{tool}: not verified, the input is a Gene Prediction single sequence and no annotator of this run reads it")
         # The host context decides what is verified too (T683, decision 79): a host-gated annotator (EffectorP for plant or both, FunVFPred for animal or both) that does not run under
         # it records itself not requested and needs its files and environment installed no more than a tool the run never calls; a host that declares none (the curated-Starship batch)
         # needs neither.
@@ -6156,7 +6156,7 @@ def _main(argv: list[str] | None = None) -> int:
             from .results_layout import clean_work
 
             print(f"{tree.name}: removed {clean_work(tree)} file(s) from z_work/")
-        coverage = final.get("gene_coverage")  # T638: a Step 0 input whose genes are not all annotated and exported; every file is written, the level says what is missing
+        coverage = final.get("gene_coverage")  # T638: a Gene Prediction input whose genes are not all annotated and exported; every file is written, the level says what is missing
         if coverage is not None and coverage["status"] != "complete":
             from .final_genes import coverage_line
 

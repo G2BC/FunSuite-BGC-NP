@@ -110,7 +110,7 @@ class BgcAnnotateStrategy(ABC):
 
 
 class GenePredictionStrategy(ABC):
-    """Strategy interface for Step 0, Gene Prediction, selected by ``gene_prediction.strategy`` (T549, T552)."""
+    """Strategy interface for Gene Prediction, selected by ``gene_prediction.strategy`` (T549, T552)."""
 
     name: str
 

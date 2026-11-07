@@ -1,4 +1,4 @@
-"""The pinned Pfam-A release ``funsuite setup --tools pfam`` installs for Step 0's domain scan (T567; the reader is
+"""The pinned Pfam-A release ``funsuite setup --tools pfam`` installs for Gene Prediction's domain scan (T567; the reader is
 :mod:`funsuite_bgc_np.gene_prediction.pfam_scan`).
 
 One file, ``Pfam-A.hmm`` (the HMMER3 profile HMMs of every family), of Pfam release **38.2** (30,134 families, dated 2026-01-22) is
@@ -24,7 +24,7 @@ committed lists of ``resources/gene_prediction/pfam_*.tsv`` name families of thi
 2. ``shasum -a 256`` the gzip, and the decompressed ``Pfam-A.hmm`` (``gunzip -c ... | shasum -a 256``), with their sizes
    (``stat -f %z`` on macOS, ``stat -c %s`` on Linux) and the number of ``NAME`` lines.
 3. Change :data:`RELEASE`, :data:`HMM_SIZE`, :data:`HMM_SHA256`, :data:`FAMILIES` and :data:`DOWNLOAD`; rebuild the two lists with
-   ``resources/gene_prediction/build_pfam_lists.py`` and read the families it adds or drops; bump the Step 0 policy version.
+   ``resources/gene_prediction/build_pfam_lists.py`` and read the families it adds or drops; bump the Gene Prediction policy version.
 4. ``funsuite setup --tools pfam`` installs it (the pre-flight refuses an installation of another release, naming that command).
 """
 

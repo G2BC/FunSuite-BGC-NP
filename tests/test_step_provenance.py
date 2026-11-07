@@ -2,7 +2,7 @@
 
 ``provenance.current_provenance`` is patched (``tests/conftest.py`` makes it ``not_available``): no test reads the host's git. The trees are the smallest each writer
 accepts: a two-row f-BGM table over the starfish fixture, the context-ingest tree of the annotation tests, an empty Chemical Structure input, one-row Classification
-and Bioactivity inputs, and the Step 0 report the gene-prediction kit builds. Nothing starts a tool.
+and Bioactivity inputs, and the Gene Prediction report the gene-prediction kit builds. Nothing starts a tool.
 """
 
 from __future__ import annotations

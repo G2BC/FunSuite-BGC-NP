@@ -1,4 +1,4 @@
-"""Stand-in for MetaEuk in the unit tests of the Step 0 protein search (T563): the one process it replaces is ``metaeuk`` itself.
+"""Stand-in for MetaEuk in the unit tests of the Gene Prediction protein search (T563): the one process it replaces is ``metaeuk`` itself.
 
 **Every output a fake module writes is a real output of MetaEuk 7.bba0d80** (``tests/fixtures/gene_prediction/real/metaeuk_*``: a run on a 60 kb fragment of
 *Aspergillus fumigatus* Af293 chromosome 1, and a run of ``funsuite metaeuk`` on a Starbase Starship against the whole evidence database), copied by

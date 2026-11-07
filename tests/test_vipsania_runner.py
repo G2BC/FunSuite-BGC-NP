@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: Vipsania's installation and pre-flight, its runner, ``funsuite vipsania`` and the strategy ``vipsania`` (T555, ``docs/gene_prediction.md`` §4.4).
+"""Gene Prediction: Vipsania's installation and pre-flight, its runner, ``funsuite vipsania`` and the strategy ``vipsania`` (T555, ``docs/gene_prediction.md`` §4.4).
 
 ``funsuite setup --tools vipsania`` creates the helper environment ``funsuite-vipsania`` (``workflow/envs/vipsania.yaml`` and ``vipsania.post-deploy.sh``, which install the three
 PyPI wheels hash-checked) and downloads the two files of the ``fh1kg88z`` model into ``third_party/vipsania`` (``FUNSUITE_VIPSANIA_DIR``), each pinned by size and sha256. A run
@@ -58,7 +58,7 @@ from gene_prediction_runner_testkit import (  # noqa: E402
     write_scenario,
 )
 
-# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+# Gene Prediction always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("starfish_stand_in")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

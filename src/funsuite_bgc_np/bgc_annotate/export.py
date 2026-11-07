@@ -11,10 +11,10 @@ the evidence tables (``evidence/``) and the tools' own files (``raw/``) are neve
 - ``fungi_bgc_annotated.tsv``: the consolidation's BGC table (``fungi_bgc_consolidated.tsv``, its columns and bytes)
   with each BGC's summary in ``BGC_ANNOTATION_EXPORT_FIELDS`` after them;
 - ``fungi_bgc_annotated.gff3``: the consolidation's GFF3 with each gene's summary on its ``CDS`` line (its input
-  ``protein_id``, its ``product`` and ``product_source``, ``GENE_ANNOTATION_EXPORT_FIELDS`` and the template summary as ``Note``); with Step 0
+  ``protein_id``, its ``product`` and ``product_source``, ``GENE_ANNOTATION_EXPORT_FIELDS`` and the template summary as ``Note``); with Gene Prediction
   (T614) also one ``CDS`` line, with no ``Parent``, for each gene no BGC lists;
 - ``fungi_bgc_annotated_genes.tsv``: the gene table, one row per gene of each BGC, ``ANNOTATION_FEATURE_COLUMNS``
-  (the sample, the BGC, the input ``locus_tag`` and ``protein_id`` first; spec §2.1), and, with Step 0 (T614), one row with an empty BGC for each
+  (the sample, the BGC, the input ``locus_tag`` and ``protein_id`` first; spec §2.1), and, with Gene Prediction (T614), one row with an empty BGC for each
   gene no BGC lists;
 - ``fungi_bgc_curated_compounds.tsv`` (T601): the compounds of the curated match of each BGC, one row per BGC, record and compound (every compound of an S1 to S3 record, none a
   headline), ``CURATED_COMPOUND_COLUMNS``, read from the BGC-level rows ``curated_match:<record id>``;
@@ -180,7 +180,7 @@ class AnnotationFeature:
     ``ec_support`` each with the method families that support it (``EC:1.14.14.-[ORTH+ML]``, policy P17, card T474), ``flags`` the names of the
     flags reconciliation set, ``conflicts`` the policy of each conflict it recorded. ``tools_run`` tells "searched, no
     hit" (listed, no row) from "not run" (not listed); ``evidence_ids`` are the rows of ``evidence/`` behind the values.
-    A gene that two BGCs list has one row in each, the same but for ``bgc_id``. With Step 0 (T614) a gene no BGC lists has one row too, with ``bgc_id`` ``""``
+    A gene that two BGCs list has one row in each, the same but for ``bgc_id``. With Gene Prediction (T614) a gene no BGC lists has one row too, with ``bgc_id`` ``""``
     (the empty cell of the gene table): it is annotated like the others and has no BGC context.
     """
 
@@ -365,7 +365,7 @@ class AnnotationFeatures:
         return tuple(gene for gene in self.genes if gene.bgc_id == bgc_id)
 
     def outside_bgcs(self) -> tuple[AnnotationFeature, ...]:
-        """The rows of the genes no BGC lists (``bgc_id`` ``""``, T614: with Step 0 every protein Step 0 kept is annotated), in the BGC Mining report's order."""
+        """The rows of the genes no BGC lists (``bgc_id`` ``""``, T614: with Gene Prediction every protein Gene Prediction kept is annotated), in the BGC Mining report's order."""
         return self.for_bgc("")
 
     def gene(self, locus_tag: str, bgc_id: str | None = None) -> AnnotationFeature | None:

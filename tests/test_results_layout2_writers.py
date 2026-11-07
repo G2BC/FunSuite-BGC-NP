@@ -384,7 +384,7 @@ def test_a_symbolic_link_is_not_a_second_stored_copy(tmp_path: Path) -> None:
 
 
 def test_step0_starfishs_per_family_metaeuk_data_is_working_data_in_layout_2_only(tmp_path: Path) -> None:
-    """T627: each ``starfish annotate`` of Step 0 (``geneFinder/`` for YR, ``families/<family>/``) leaves ``metaeukData/<ome>.fas`` beside the identical
+    """T627: each ``starfish annotate`` of Gene Prediction (``geneFinder/`` for YR, ``families/<family>/``) leaves ``metaeukData/<ome>.fas`` beside the identical
     ``<ome>_<family>.fas``: working data, moved to ``z_work/b_step0_gene_prediction/starfish/<run>/`` by a run (layout 2) and by a migration; a run whose
     folder has no twin keeps it, and a layout-1 tree keeps everything."""
     from funsuite_bgc_np.results_layout import find_duplicates, stash_step0_starfish_copies, step0_starfish_copy_paths

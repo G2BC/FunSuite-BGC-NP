@@ -329,7 +329,7 @@ def _in_bgc_gene_order(tags: Iterable[str], bgc: ConsolidatedBGC) -> list[str]:
     return ordered + sorted(wanted.difference(ordered), key=str)
 
 
-#: ``GeneFeature.annotations`` key of the window (1-based) of a long Step 0 sequence that labelled the gene (T637); absent for a gene of a sequence read as one input and of a genome input.
+#: ``GeneFeature.annotations`` key of the window (1-based) of a long Gene Prediction sequence that labelled the gene (T637); absent for a gene of a sequence read as one input and of a genome input.
 COREFINDER_WINDOW_KEY = "corefinder_window"
 
 
@@ -340,7 +340,7 @@ def apply_corefinder_labels(
     (``corefinder_role``, ``corefinder_function``) and the gene kind in ``is_core`` / ``function`` by the merger's rule,
     :func:`~funsuite_bgc_np.consolidation.merger.gene_kind_after_label`: this run is the last label read, so its tailoring, transport or regulatory call
     replaces an earlier tool's kind. A gene CoreFinder names no label for is left as it is. Returns the number of genes labelled. The one place both a BGC's genes
-    (a run over a cluster) and the genes of a whole Step 0 sequence (T614, BGC genes and the genes no BGC lists) are labelled. ``window`` (T637, the 1-based index of the
+    (a run over a cluster) and the genes of a whole Gene Prediction sequence (T614, BGC genes and the genes no BGC lists) are labelled. ``window`` (T637, the 1-based index of the
     window of a long sequence whose answer this is) is recorded on each gene it labels as ``annotations["corefinder_window"]``: the window that labelled the gene."""
     labelled = 0
     for gene in genes:
@@ -427,7 +427,7 @@ def _evidence_only_count(report: ConsolidatedSampleReport) -> dict[str, int]:
 def corefinder_names_the_class(bgc: ConsolidatedBGC, product: str, basis_extra: Mapping[str, Any] | None = None) -> bool:
     """Let CoreFinder's ``product`` name the class of ``bgc`` when its detectors said ``Other`` (T42, T473); ``True`` when it did.
 
-    The one rule of both runs (a run over a cluster, :meth:`ConsolidationEngine.integrate_corefinder_results`, and, with Step 0, a run over the whole sequence,
+    The one rule of both runs (a run over a cluster, :meth:`ConsolidationEngine.integrate_corefinder_results`, and, with Gene Prediction, a run over the whole sequence,
     :meth:`ConsolidationEngine.integrate_corefinder_sequence_results`, T614): a class other than ``Other`` replaces ``consensus_class`` ``Other`` and never one a
     detector named. A part of a split BGC (T473) keeps its ``metadata.class_basis`` true about where the class came from, with ``basis_extra`` added to it (the
     sequence run says which sequence the class is the answer for).
@@ -446,7 +446,7 @@ def corefinder_names_the_class(bgc: ConsolidatedBGC, product: str, basis_extra: 
     return True
 
 
-#: Why CoreFinder's class of an input larger than the BGC (a whole Step 0 sequence, T614; a window of it, T637) did not name a BGC's class (T642, the user's decision of
+#: Why CoreFinder's class of an input larger than the BGC (a whole Gene Prediction sequence, T614; a window of it, T637) did not name a BGC's class (T642, the user's decision of
 #: 2026-11-01, D1 = B "Only with a biosynthetic gene"): the answer is kept as evidence, in the tool prediction's ``metadata.class_kept_as_evidence``.
 CLASS_KEPT_NO_BIOSYNTHETIC_GENE = "CoreFinder labelled no gene of this BGC biosynthetic"
 
@@ -658,7 +658,7 @@ def write_consolidated_gff3(
     """Write GFF3 feature track for genome browsers.
 
     ``include_outside_genes`` (T614, BGC Annotate's export only: ``consolidated/`` keeps its bytes) adds, after the BGCs, the genes of
-    ``report.genes_outside_bgcs`` (a gene of a Step 0 sequence no BGC lists), with no ``Parent``, written as a gene of a BGC is: its ``ID`` is its locus tag, and
+    ``report.genes_outside_bgcs`` (a gene of a Gene Prediction sequence no BGC lists), with no ``Parent``, written as a gene of a BGC is: its ``ID`` is its locus tag, and
     BGC Annotate's summary is on it when the report carries one.
 
     A BGC is one ``biosynthetic_gene_cluster`` line and each of its genes the lines of :func:`_gene_gff3_lines` (T627): ``gene``, ``mRNA``, and, for a gene whose
@@ -736,15 +736,15 @@ SINGLE_GENOME_GCF_REASON = (
 #: Why ``metadata["mibig_blast"]`` / ``metadata["bigscape"]`` say ``skipped`` when the caller asked for no search / no clustering (T431).
 MIBIG_SKIPPED_REASON = "the MIBiG search was skipped on request (--skip-mibig-blast)"
 BIGSCAPE_SKIPPED_REASON = "BiG-SCAPE was skipped on request (--skip-bigscape)"
-#: Why ``metadata["bigscape"]`` says ``skipped`` for an input that came from Step 0, Gene Prediction (T616, the user's rule of 2026-10-31: "when execute step 0,
+#: Why ``metadata["bigscape"]`` says ``skipped`` for an input that came from Gene Prediction (T616, the user's rule of 2026-10-31: "when execute Gene Prediction,
 #: always skip big-scape"). One rule for every path (the CLI, ``discover_bgcs``, the Snakemake workflow, the web job): the consolidation applies it itself from
-#: ``input_from_step``, so a report of a Step 0 input never holds a BiG-SCAPE run, whatever the caller asked. The web words the recorded reason unchanged.
-BIGSCAPE_STEP_0_REASON = "BiG-SCAPE is not run on a Gene Prediction (Step 0) input: BGC Mining always skips it when it reads Step 0's output"
-#: The refusal of an explicit request for BiG-SCAPE together with Step 0 (``funsuite bgc-mining --from-gene-prediction --tools ...,bigscape``,
+#: ``input_from_step``, so a report of a Gene Prediction input never holds a BiG-SCAPE run, whatever the caller asked. The web words the recorded reason unchanged.
+BIGSCAPE_STEP_0_REASON = "BiG-SCAPE is not run on a Gene Prediction input: BGC Mining always skips it when it reads Gene Prediction's output"
+#: The refusal of an explicit request for BiG-SCAPE together with Gene Prediction (``funsuite bgc-mining --from-gene-prediction --tools ...,bigscape``,
 #: ``discover_bgcs(from_gene_prediction=True, run_bigscape=True)``, a web job's ``run_bigscape`` or ``bigscape`` in its tools): naming the rule, as the
-#: mirror of T614's refusal of ``--skip-corefinder`` with Step 0. ``skip_bigscape=False`` is never read as a request: every caller passes it as the default.
+#: mirror of T614's refusal of ``--skip-corefinder`` with Gene Prediction. ``skip_bigscape=False`` is never read as a request: every caller passes it as the default.
 BIGSCAPE_STEP_0_REFUSAL = (
-    "BiG-SCAPE cannot be asked for together with Gene Prediction (Step 0): with Step 0 BGC Mining always skips BiG-SCAPE (it is recorded as skipped in "
+    "BiG-SCAPE cannot be asked for together with Gene Prediction: with Gene Prediction BGC Mining always skips BiG-SCAPE (it is recorded as skipped in "
     "metadata.bigscape). Drop the request for BiG-SCAPE, or run BGC Mining without Gene Prediction."
 )
 
@@ -882,13 +882,13 @@ class ConsolidationEngine:
 
         ``input_from_step`` (T552) is what the caller records of an input that came from an earlier step instead of the
         sample's own file: ``funsuite bgc-mining --from-gene-prediction`` and ``funsuite consolidate --from-gene-prediction``
-        pass :meth:`~funsuite_bgc_np.gene_prediction.hand_off.HandOff.metadata` (``input_from_step``, the sha256 of Step 0's
+        pass :meth:`~funsuite_bgc_np.gene_prediction.hand_off.HandOff.metadata` (``input_from_step``, the sha256 of Gene Prediction's
         report and of the original input), and the keys are written to the report's ``metadata`` as given. It is a keyword of the
         calling code and never a user option (``mining.CONSOLIDATION_ARGUMENTS``); ``None`` records nothing, as before.
-        An input that came from Step 0 never runs BiG-SCAPE (T616, decided 2026-10-31): whatever ``run_bigscape`` / ``skip_bigscape`` say, the
+        An input that came from Gene Prediction never runs BiG-SCAPE (T616, decided 2026-10-31): whatever ``run_bigscape`` / ``skip_bigscape`` say, the
         report records ``metadata["bigscape"]`` as ``skipped`` with :data:`BIGSCAPE_STEP_0_REASON`; an input of a genome is unchanged.
 
-        ``starfish_dir`` (T569) is the single-genome starfish run directory Step 0 (Gene Prediction) made on this input
+        ``starfish_dir`` (T569) is the single-genome starfish run directory Gene Prediction made on this input
         (``<results>/<sample>/gene_prediction/starfish/``, checked by :func:`~funsuite_bgc_np.gene_prediction.hand_off.resolve_hand_off`): BGC Mining
         skipped starfish and the consolidation reads the candidate captains from it with the same parser, ``StarfishParser``, as from a run of its own
         (``tool_runs['starfish']`` says ``ran_in_step`` ``gene_prediction``). A ``starfish/`` directory of an earlier BGC Mining run in the sample is not read
@@ -977,7 +977,7 @@ class ConsolidationEngine:
         annotations = self.extract_corefinder_annotations(
             sample_dir, sample_name, known_scaffolds, reporter=reporter, log_file=log_file
         )
-        # An input that came from Step 0 (T614): BGC Annotate annotates every protein Step 0 kept and CoreFinder always runs, over each whole sequence (decided by the user, 2026-10-31).
+        # An input that came from Gene Prediction (T614): BGC Annotate annotates every protein Gene Prediction kept and CoreFinder always runs, over each whole sequence (decided by the user, 2026-10-31).
         step_0 = from_step_0(input_from_step)
         # ... and an f-BGM call no other detector supports and that names no putative core enzyme is kept as evidence, not made a BGC (T641, decided 2026-11-01): set aside
         # before anything searches or merges the predictions, so no BGC id, search or sweep ever sees it (f-BGM's relative top-1 % threshold calls the best gene of a short Starship)
@@ -1081,7 +1081,7 @@ class ConsolidationEngine:
             else:
                 bigscape_meta = {"status": "skipped", "reason": "no candidate BGCs to cluster"}
         else:
-            # Recorded since T431 (it was left out): a view says "skipped on request" and not "no run recorded". An input that came from Step 0
+            # Recorded since T431 (it was left out): a view says "skipped on request" and not "no run recorded". An input that came from Gene Prediction
             # names the rule instead (T616), whether or not the caller also asked to skip it.
             bigscape_meta = {"status": "skipped", "reason": BIGSCAPE_STEP_0_REASON if step_0 else BIGSCAPE_SKIPPED_REASON}
 
@@ -1094,8 +1094,8 @@ class ConsolidationEngine:
             captains=captains,
             annotations=annotations,
         )
-        # 3.5 A Step 0 Starship no tool called is analysed as one BGC spanning the whole sequence (T589, the user's rule of 2026-10-30).
-        # Only for an input that came from Step 0, only when no tool called a BGC, and only while TOOL_DEFAULTS says so; the report records
+        # 3.5 A Gene Prediction Starship no tool called is analysed as one BGC spanning the whole sequence (T589, the user's rule of 2026-10-30).
+        # Only for an input that came from Gene Prediction, only when no tool called a BGC, and only while TOOL_DEFAULTS says so; the report records
         # the rule whether or not it applied. The BGC is no detection: it has no tool prediction, so the MIBiG search and BiG-SCAPE above
         # (which read predictions) did not see it.
         if from_step_0(input_from_step):
@@ -1113,7 +1113,7 @@ class ConsolidationEngine:
                     consolidated = whole_bgcs
                     whole_applied = True
                     whole_reason = whole_bgcs[0].whole_sequence.reason  # type: ignore[union-attr]
-                    # (BiG-SCAPE is never run on a Step 0 input, T616: its record already says why, so only the MIBiG search's reason is completed here)
+                    # (BiG-SCAPE is never run on a Gene Prediction input, T616: its record already says why, so only the MIBiG search's reason is completed here)
                     if isinstance(mibig_meta, dict) and mibig_meta.get("status") == "skipped" and str(mibig_meta.get("reason", "")).startswith("no candidate BGCs"):
                         mibig_meta["reason"] = f"{mibig_meta['reason']}: the whole-sequence BGC of a Gene Prediction sequence is a unit of analysis, not a prediction"
                     whole_note = (
@@ -1170,12 +1170,12 @@ class ConsolidationEngine:
             tier_summary=tier_counts,
             class_summary=class_counts,
             bgcs=consolidated,
-            # The genes of the Step 0 sequence no BGC lists (T614): BGC Annotate annotates them too; ``None`` (not recorded) for any other input
+            # The genes of the Gene Prediction sequence no BGC lists (T614): BGC Annotate annotates them too; ``None`` (not recorded) for any other input
             genes_outside_bgcs=self.merger.genes_outside_bgcs(assembly_recs, consolidated) if step_0 else None,
             starfish_captains=captains,
-            # Step 0's captain-family genes with their Pfam / starfish evidence (T621): the BGC Annotate role starship_machinery reads them
+            # Gene Prediction's captain-family genes with their Pfam / starfish evidence (T621): the BGC Annotate role starship_machinery reads them
             starship_captain_candidates=starship_candidate_records(sample_dir, [c.gene_id for c in captains]) if step_0 else [],
-            # Step 0's Starship components, one per family locus of starfish's six families, each with its state (T628, board decision 72); ``None`` = not recorded
+            # Gene Prediction's Starship components, one per family locus of starfish's six families, each with its state (T628, board decision 72); ``None`` = not recorded
             starship_components=starship_component_records(sample_dir) if step_0 else None,
             # tool_runs (T141): what each parser that ran produced, so a tool that ran and called
             # nothing is not only a name in tools_detected.
@@ -1215,9 +1215,9 @@ class ConsolidationEngine:
         report.metadata["core_extent"] = core_extent_metadata().model_dump(mode="json")
         # The rule every BGC's evidence tier followed, with the numbers it ran with (T443 part d)
         report.metadata["tier_rule"] = evidence_tier_metadata().model_dump(mode="json")
-        if whole_record is not None:  # the rule of a Step 0 input and what it did (T589); absent for an input that did not come from Step 0
+        if whole_record is not None:  # the rule of a Gene Prediction input and what it did (T589); absent for an input that did not come from Gene Prediction
             report.metadata["whole_starship_bgc"] = whole_record
-        if step_0:  # the f-BGM calls of a Step 0 input kept as evidence (T641); absent for an input that did not come from Step 0
+        if step_0:  # the f-BGM calls of a Gene Prediction input kept as evidence (T641); absent for an input that did not come from Gene Prediction
             report.metadata[FBGM_EVIDENCE_KEY] = fbgm_evidence_metadata(fbgm_set_aside, enabled=fbgm_enabled).model_dump(mode="json")
         # The rule that decided which MIBiG hit may name a BGC, with the numbers it ran with (T479)
         report.metadata["mibig_label_rule"] = mibig_label_rule_metadata()
@@ -1229,12 +1229,12 @@ class ConsolidationEngine:
         if reporter and report.genes_outside_bgcs is not None:
             listed = sum(len(bgc.genes) for bgc in report.bgcs)
             reporter.progress(
-                f"Step 0 sequence: {len(report.genes_outside_bgcs)} gene(s) outside every BGC besides the {listed} gene(s) the BGC(s) list; "
+                f"Gene Prediction sequence: {len(report.genes_outside_bgcs)} gene(s) outside every BGC besides the {listed} gene(s) the BGC(s) list; "
                 "BGC Annotate annotates all of them",
                 log_file=log_file,
             )
 
-        # 4.5 Post-Consolidation CoreFinder execution: over all consolidated BGCs (one cluster GenBank each) or, with Step 0, over each whole sequence (T614: always, whatever
+        # 4.5 Post-Consolidation CoreFinder execution: over all consolidated BGCs (one cluster GenBank each) or, with Gene Prediction, over each whole sequence (T614: always, whatever
         # the flags say; a sequence with more than 127 CDS is skipped with the reason recorded)
         if step_0 or (run_corefinder and not skip_corefinder and len(report.bgcs) > 0):
             self.run_and_integrate_corefinder(
@@ -1333,7 +1333,7 @@ class ConsolidationEngine:
     ) -> dict[str, Any]:
         """``metadata.parameters`` of a CLI or Snakemake consolidation (T448): the keys of a web job's ``bgc_mining`` section for what this command knows, with the values it ran with.
 
-        A stage it did not run says so and carries no number (none was in force), as the web job's record does; an input that came from Step 0 never runs BiG-SCAPE
+        A stage it did not run says so and carries no number (none was in force), as the web job's record does; an input that came from Gene Prediction never runs BiG-SCAPE
         and always runs CoreFinder over each whole sequence (T616, T614), and the record says that too.
         """
         mibig: dict[str, Any] = {"run": mibig_run}
@@ -1457,7 +1457,7 @@ class ConsolidationEngine:
         directory under ``sample_dir``. A directory that is missing or outside ``sample_dir`` is a
         ``FileNotFoundError`` / ``ValueError`` naming it.
 
-        ``starfish_dir`` (T569) replaces the sample's own ``starfish/`` directory: the candidate captains are read from Step 0's run with
+        ``starfish_dir`` (T569) replaces the sample's own ``starfish/`` directory: the candidate captains are read from Gene Prediction's run with
         ``StarfishParser`` and the sample's own ``starfish/`` (an earlier BGC Mining run's) is not read.
 
         ``tool_dirs``, when given, is filled with the directory each parser read its results from, by tool name (T748): the consolidation reads the
@@ -1499,10 +1499,10 @@ class ConsolidationEngine:
 
         for parser in self.parsers:
             if isinstance(parser, StarfishParser) and starfish_dir is not None:
-                # BGC Mining skipped starfish: Step 0 ran it on this input (T569). Same parser, Step 0's run directory.
+                # BGC Mining skipped starfish: Gene Prediction ran it on this input (T569). Same parser, Gene Prediction's run directory.
                 if not parser.can_parse(starfish_dir):
                     raise FileNotFoundError(
-                        f"Step 0's starfish run directory {starfish_dir} holds no single-genome starfish manifest; run `funsuite gene-prediction --starfish` again"
+                        f"Gene Prediction's starfish run directory {starfish_dir} holds no single-genome starfish manifest; run `funsuite gene-prediction --starfish` again"
                     )
                 run_captains = [
                     StarfishCaptain.model_validate(c.model_dump())
@@ -1512,13 +1512,13 @@ class ConsolidationEngine:
                 tools_detected.append(parser.tool_name)
                 run_dir = os.path.relpath(starfish_dir, sample_dir)  # relative to the sample's results directory (a results tree is relocatable, T138)
                 note = (
-                    f"skipped in BGC Mining: starfish ran in Step 0 (Gene Prediction) on this input; {len(run_captains)} candidate captain(s) read from "
+                    f"skipped in BGC Mining: starfish ran in Gene Prediction on this input; {len(run_captains)} candidate captain(s) read from "
                     f"{run_dir} (a single-genome run delimits no Starship element and calls no BGC)"
                 )
                 if tool_runs is not None:
                     tool_runs[parser.tool_name] = {"predictions": 0, "notes": [note], "ran_in_step": "gene_prediction", "run_dir": run_dir}
                 if reporter:
-                    reporter.progress(f"Read {len(run_captains)} starfish candidate captain(s) from Step 0 (starfish was skipped in BGC Mining)", log_file=log_file)
+                    reporter.progress(f"Read {len(run_captains)} starfish candidate captain(s) from Gene Prediction (starfish was skipped in BGC Mining)", log_file=log_file)
                 continue
             # Check candidate directories by the parser's tool name and by any legacy result
             # directory name it declares (``BaseParser.output_dir_names``).
@@ -1861,7 +1861,7 @@ class ConsolidationEngine:
         stages: ConsolidationStages | None = None,
         sequence_scope: bool = False,
     ) -> None:
-        """Export CoreFinder's inputs and run it post-consolidation: one cluster GenBank per consolidated BGC, or, with ``sequence_scope``, the whole Step 0 sequence.
+        """Export CoreFinder's inputs and run it post-consolidation: one cluster GenBank per consolidated BGC, or, with ``sequence_scope``, the whole Gene Prediction sequence.
 
         **Cluster scope (the default; a genome input).** The clusters go to ``<target_out>/clusters/`` and the run to ``<target_out>/corefinder/``,
         the consolidation's own output, never to ``<sample_dir>/corefinder/``, the output of
@@ -1873,7 +1873,7 @@ class ConsolidationEngine:
         only read. A completed run that records another run (or none, written before T105) is
         reported with the reason and not used.
 
-        **Sequence scope (T614: with Step 0 CoreFinder always runs, and its input is the sequence).** One input per sequence of the assembly, the whole record with
+        **Sequence scope (T614: with Gene Prediction CoreFinder always runs, and its input is the sequence).** One input per sequence of the assembly, the whole record with
         every CDS (``<target_out>/sequences/<record id>.gbk``, :func:`~funsuite_bgc_np.consolidation.genome_io.export_sequence_genbanks`), run into the same
         ``<target_out>/corefinder/`` and reused by the same rule (only this consolidation's own earlier run: the ``corefinder_annotation`` rule's run is of
         antiSMASH regions). **A sequence with more than** :data:`~funsuite_bgc_np.corefinder.MAX_CDS_PER_INPUT` **CDS (the published classifier scores at most 127) is read in
@@ -2173,7 +2173,7 @@ class ConsolidationEngine:
         reporter: PipelineReporter | None = None,
         log_file: Path | None = None,
     ) -> list[CorefinderSequenceRun]:
-        """Merge a CoreFinder run over Step 0 sequences into ``report`` (T614): one :class:`CorefinderSequenceRun` per sequence it labelled.
+        """Merge a CoreFinder run over Gene Prediction sequences into ``report`` (T614): one :class:`CorefinderSequenceRun` per sequence it labelled.
 
         ``inputs`` maps a region of the summary (the stem of an input's GenBank) to the id of the record, ``sequence_lengths`` the id to the record's length in bp, and
         ``windows`` (T637) the region of each window of a long sequence to its :class:`SequenceWindow`: a sequence of at most 127 CDS is one input (its region has no
@@ -2358,7 +2358,7 @@ class ConsolidationEngine:
         """Merge CoreFinder annotations into an existing ConsolidatedSampleReport.
 
         Adds CoreFinder as ToolEvidence for matching BGCs **a detector called**; for a BGC no detector called (the whole-sequence
-        BGC of a Step 0 input, :func:`~funsuite_bgc_np.consolidation.corefinder_evidence.evidence_only_reason`, T611) its answer is
+        BGC of a Gene Prediction input, :func:`~funsuite_bgc_np.consolidation.corefinder_evidence.evidence_only_reason`, T611) its answer is
         kept as evidence only, ``metadata["corefinder_evidence"]``: no ``tool_predictions`` entry, no change of class or tier. For every
         matching BGC it records CoreFinder's label of each
         gene it names: ``is_tailoring`` for a tailoring call, ``annotations`` (``corefinder_role``,
@@ -2442,7 +2442,7 @@ class ConsolidationEngine:
                     if isinstance(g, dict) and g.get("locus_tag")
                 }
 
-                # A BGC no detector called (the whole-sequence BGC of a Step 0 input, T589) keeps CoreFinder's answer as evidence only (T611):
+                # A BGC no detector called (the whole-sequence BGC of a Gene Prediction input, T589) keeps CoreFinder's answer as evidence only (T611):
                 # no tool prediction, no class, no tier; its labels of the genes below reach the genes as for any BGC.
                 evidence_only = evidence_only_reason(bgc)
                 existing_ev = next(

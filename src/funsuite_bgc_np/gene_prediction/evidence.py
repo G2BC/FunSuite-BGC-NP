@@ -1,8 +1,8 @@
-"""MetaEuk's protein evidence as Step 0 uses it (T563): the reading of MetaEuk's own outputs, the pre-selection of OrthoDB proteins for
+"""MetaEuk's protein evidence as Gene Prediction uses it (T563): the reading of MetaEuk's own outputs, the pre-selection of OrthoDB proteins for
 miniprot, and the evidence track for EVidenceModeler. Pure functions over text and files; nothing here starts a process
 (:mod:`.metaeuk` does).
 
-**What MetaEuk is in Step 0** (board decision 65, T561 N5 = A, decided 2026-10-29): a protein search over all the evidence (the light set
+**What MetaEuk is in Gene Prediction** (board decision 65, T561 N5 = A, decided 2026-10-29): a protein search over all the evidence (the light set
 and the OrthoDB v13.0 Pezizomycotina partition, T562) on the one guarded sequence. Its hits choose the OrthoDB proteins that miniprot
 aligns (the light set is aligned in full), and its predictions enter EVM as a protein-evidence track. **MetaEuk never calls a lesion and its
 models are never written as genes**: nothing in this module makes a candidate, a gene or a flag. A MetaEuk model chains stop-to-stop

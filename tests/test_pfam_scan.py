@@ -1,4 +1,4 @@
-"""T567: Step 0's Pfam domain scan of the DNA (``docs/gene_prediction.md`` §5a; decisions 65 and 67).
+"""T567: Gene Prediction's Pfam domain scan of the DNA (``docs/gene_prediction.md`` §5a; decisions 65 and 67).
 
 The unit tier needs no Pfam installation: the coordinate mapping is checked against the genetic code on random sequences and on a planted domain in every frame and on both strands, the
 search runs real pyhmmer against a toy profile built here (thread invariance included), the loci, their link to the kept models and the two committed lists are tested as pure functions, and

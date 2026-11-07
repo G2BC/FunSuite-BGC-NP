@@ -1,5 +1,5 @@
 """Run FunSuite-BGC-NP over a list of Starships through local FunSuite web servers' job API: the route the six-Starship pilot of 2026-11-01 ran,
-with the pilot's options (Step 0 combined with NCBI host models; antiSMASH, f-BGM, FunBGCeX, icsBGC, starfish, CoreFinder; every opt-in but
+with the pilot's options (Gene Prediction combined with NCBI host models; antiSMASH, f-BGM, FunBGCeX, icsBGC, starfish, CoreFinder; every opt-in but
 eggNOG-mapper's sensitive search: PARAS, HIT-EC, ConTP, CUPP, CHAMOIS, Deep-PK) and DeepTMHMM2 left out of BGC Annotate (T655).
 
 One Starship runs at a time by default; --workers N starts N servers on consecutive ports and runs one Starship on each at the same time, from one
@@ -56,7 +56,7 @@ HERE = Path(__file__).resolve().parent
 COLLECTED_TABLES = ("genome_summary", "starship_summary", "bgc_summary", "compounds", "genes", "starship_components")
 
 # The pilot's options (scratchpad pilot_drive.py of 2026-11-01). Standalone CASSIS takes no part: it needs anchor locus tags before the run, and
-# Step 0 makes them. icsBGC still delimits its own anchors with cassis.pl.
+# Gene Prediction makes them. icsBGC still delimits its own anchors with cassis.pl.
 JOB_OPTIONS = {
     "tools": "antismash,fbgm,funbgcex,icsbgc,starfish,corefinder",
     "icsbgc_skip_cassis": False,

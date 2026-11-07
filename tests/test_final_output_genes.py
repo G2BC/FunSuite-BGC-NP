@@ -1,4 +1,4 @@
-"""T636: the final output carries every Step 0 gene, with its BGC Annotate summary and CoreFinder's label, in genes.tsv, the GenBank and the GFF3 (a tiny synthetic sample; no tool runs)."""
+"""T636: the final output carries every Gene Prediction gene, with its BGC Annotate summary and CoreFinder's label, in genes.tsv, the GenBank and the GFF3 (a tiny synthetic sample; no tool runs)."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ def test_a_gene_corefinder_did_not_label_says_why(tmp_path):
         gene["annotations"] = {}
     facts = corefinder_facts(stripped)
     assert {f["status"] for f in facts.values()} == {"skipped: 200 CDS, above the 127-CDS cap"} and {f["scope"] for f in facts.values()} == {""}
-    # a Step 0 report with no CoreFinder record at all is not_run (CoreFinder always runs with Step 0); a failed run says its error
+    # a Gene Prediction report with no CoreFinder record at all is not_run (CoreFinder always runs with Gene Prediction); a failed run says its error
     none = report(corefinder={})
     for gene in [*none["bgcs"][0]["genes"], *none["genes_outside_bgcs"]]:
         gene["annotations"] = {}
@@ -113,11 +113,11 @@ def test_an_older_step0_report_exports_the_bgc_genes_and_says_so(tmp_path):
     export_final_output(root)
     out = root / "h_final_output"
     assert [r["locus_tag"] for r in _rows(out / "S.genes.tsv")] == ["S_g1"]
-    assert "This report records no genes outside the BGCs (a Step 0 report written before T614)" in (out / "README.txt").read_text(encoding="utf-8")
+    assert "This report records no genes outside the BGCs (a Gene Prediction report written before T614)" in (out / "README.txt").read_text(encoding="utf-8")
 
 
 def test_a_whole_sequence_bgc_lists_every_gene_once_and_nothing_is_outside(tmp_path):
-    """The whole-sequence BGC of a Step 0 Starship (T589): every gene is a gene of the BGC, ``genes_outside_bgcs`` is ``[]``: the rows are as before, now with the CoreFinder columns."""
+    """The whole-sequence BGC of a Gene Prediction Starship (T589): every gene is a gene of the BGC, ``genes_outside_bgcs`` is ``[]``: the rows are as before, now with the CoreFinder columns."""
     data = report()
     data["bgcs"][0]["genes"] = [*data["bgcs"][0]["genes"], *({k: v for k, v in gene.items() if k != "scaffold"} for gene in data["genes_outside_bgcs"])]
     data["bgcs"][0]["whole_sequence"] = {"rule_version": "1", "reason": "no detector called a BGC", "input_from_step": "gene_prediction", "start": 1, "end": 160, "gene_count": 3}

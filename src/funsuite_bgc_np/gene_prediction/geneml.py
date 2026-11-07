@@ -1,4 +1,4 @@
-"""geneML: the installation, the pre-flight and the runner of Step 0's first predictor (T548, T549).
+"""geneML: the installation, the pre-flight and the runner of Gene Prediction's first predictor (T548, T549).
 
 geneML (Vader et al., "geneML: gene annotation across diverse fungal species using deep learning", bioRxiv 2026,
 doi:10.64898/2026.05.18.725946; https://github.com/hexagonbio/geneML, tag ``v1.3.2``, GPL-3.0-only) predicts the protein-coding

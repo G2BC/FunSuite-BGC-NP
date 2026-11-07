@@ -1,4 +1,4 @@
-"""Step 0's report, its summary in the dataset and the places that name it (T547).
+"""Gene Prediction's report, its summary in the dataset and the places that name it (T547).
 
 ``docs/gene_prediction.md`` §7, ``docs/data_dictionary.md`` §14. The models are ``consolidation/models.py``'s; the status level is
 ``step_status.gene_prediction_status`` (its cases are in ``tests/test_step_status.py``). Every report here is built by
@@ -165,7 +165,7 @@ class TestAGeneModel:
 
     def test_a_field_the_contract_does_not_name_is_refused(self) -> None:
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-            self._gene(product="hypothetical protein")  # Step 0 writes no functional note
+            self._gene(product="hypothetical protein")  # Gene Prediction writes no functional note
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -352,7 +352,7 @@ def _write_report(sample: Path, report: GenePredictionReport | dict[str, Any] | 
 
 
 def _tree(tmp_path: Path) -> Path:
-    """A results tree as it was written before Step 0 existed: BGC Mining's report only."""
+    """A results tree as it was written before Gene Prediction existed: BGC Mining's report only."""
     sample = tmp_path / "S"
     (sample / "consolidated").mkdir(parents=True)
     return sample
@@ -410,7 +410,7 @@ class TestTheMerge:
         code = merged["metadata"].pop("step_provenance")  # T651: the code that wrote the report, the one thing a merge adds beside the summary and the status
         assert list(code) == ["gene_prediction"] and set(code["gene_prediction"]) == {"funsuite_commit", "funsuite_dirty", "funsuite_dirty_files"}
         assert merged == without  # the difference is those three keys
-        # a dataset that records no Step 0 hand-off was not mined from this report's output: the merge says so (T553)
+        # a dataset that records no Gene Prediction hand-off was not mined from this report's output: the merge says so (T553)
         assert GenePredictionSummary.model_validate(summary) == gene_prediction_summary(degraded_report(), read_by_bgc_mining=False)
         assert list(status) == [GENE_PREDICTION]
         assert StepStatus.model_validate(status[GENE_PREDICTION]) == degraded_report().step_status
@@ -460,7 +460,7 @@ class TestTheMerge:
 
 class TestOlderReportsLoadUnchanged:
     def test_no_report_of_the_other_steps_gained_a_required_field(self) -> None:
-        """Step 0 adds models and one key of the dataset's metadata; every report that existed before loads from its minimum."""
+        """Gene Prediction adds models and one key of the dataset's metadata; every report that existed before loads from its minimum."""
         from funsuite_bgc_np.consolidation.models import (
             BgcAnnotateReport,
             BioactivityPropertiesReport,

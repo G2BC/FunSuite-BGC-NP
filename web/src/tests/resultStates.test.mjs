@@ -929,7 +929,7 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     assert.match(textOf(home), /BiG-SCAPE skipped/);
     assert.ok(!textOf(home).includes(step0.reason));
     const grid = await explorer(withRule());
-    assert.doesNotMatch(textOf(grid), /GCF ID \(BiG-SCAPE\)\s+Skipped|BiG-SCAPE is not run on a Gene Prediction \(Step 0\) input/);
+    assert.doesNotMatch(textOf(grid), /GCF ID \(BiG-SCAPE\)\s+Skipped|BiG-SCAPE is not run on a Gene Prediction input/);
     for (const html of [net, home, grid]) assert.deepStrictEqual(empties(html), []);
   });
 

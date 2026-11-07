@@ -1,4 +1,4 @@
-"""Step 0's input guard and the skeleton of ``funsuite gene-prediction`` (T546).
+"""Gene Prediction's input guard and the skeleton of ``funsuite gene-prediction`` (T546).
 
 ``docs/gene_prediction.md`` §2 and §3. Synthetic inputs only (``tests/fixtures/gene_prediction/``, written by
 ``make_synthetic_fixtures.py``): the 81,849 bp and 1,192,581 bp cases are generated here. Nothing downloads and no tool runs.
@@ -25,7 +25,7 @@ from funsuite_bgc_np.gene_prediction.input_guard import (
     GuardResult,
 )
 
-# Step 0 always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
+# Gene Prediction always runs starfish's six gene families (T628, board decision 72): the chain is stood in for in every test of this module
 pytestmark = pytest.mark.usefixtures("starfish_stand_in")
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "gene_prediction"
@@ -364,7 +364,7 @@ class TestTheCommand:
         assert code == 0 and err == ""
         assert "Step 0/5 — Gene Prediction" in out and "SYN000001.1" in out and "6,000 bp" in out
         assert f"limit {DEFAULT_LIMIT:,} bp" in out and "sha256" in out
-        assert "Step 0/5 complete" not in out  # the check is not a Step 0 run
+        assert "Step 0/5 complete" not in out  # the check is not a Gene Prediction run
         assert (tmp_path / "logs0").is_dir()
 
     def test_check_input_refuses_with_exit_1_and_each_reason_on_stderr(self, capsys, tmp_path):

@@ -1,6 +1,6 @@
-"""Step 0's files, offered as downloads (T553): the annotated GenBank, the GFF3, the proteins, the rejected models and the report.
+"""Gene Prediction's files, offered as downloads (T553): the annotated GenBank, the GFF3, the proteins, the rejected models and the report.
 
-Step 0 (Gene Prediction, opt-in) writes ``<sample>/gene_prediction/<sample>.gbk``, ``<sample>.gff3``, ``<sample>.faa``, ``rejected_models.tsv`` and
+Gene Prediction (opt-in) writes ``<sample>/gene_prediction/<sample>.gbk``, ``<sample>.gff3``, ``<sample>.faa``, ``rejected_models.tsv`` and
 ``gene_prediction.json`` (``gene_prediction.outputs.output_files``, ``docs/gene_prediction.md`` §6). The web offers them through one endpoint,
 ``GET /api/results/gene-prediction-files`` (the pattern of BGC Annotate's ``annotation-exports``, T368):
 
@@ -53,7 +53,7 @@ def _inside(path: Path, directory: Path) -> bool:
 
 
 def _sample_id(sample_dir: Path) -> str | None:
-    """The sample id Step 0's report names (the stem of its output files), or ``None`` when the report is missing, unreadable or names an id the step would
+    """The sample id Gene Prediction's report names (the stem of its output files), or ``None`` when the report is missing, unreadable or names an id the step would
     not have written as a file name. Only the id is read, so the allow-list never takes a name from a file it has not matched."""
     report = locate(sample_dir, GENE_PREDICTION_REPORT)
     try:
@@ -73,23 +73,23 @@ def _role_paths(sample_dir: Path) -> dict[str, Path]:
 
 def file_path(sample_dir: Path, role: str) -> Path:
     """The file of ``role`` in the sample's ``gene_prediction/`` directory, or :class:`AnnotationRowsRefused`: 400 for a role the allow-list does not
-    know, 404 when Step 0 has not run on the sample (or wrote no such file), 403 when the file resolves outside the directory."""
+    know, 404 when Gene Prediction has not run on the sample (or wrote no such file), 403 when the file resolves outside the directory."""
     if role not in FILE_ROLES:
         raise AnnotationRowsRefused(
-            f"'{role}' is not a file Step 0 offers: ask for {', '.join(FILE_ROLES)} (the listing, without 'file', names the ones the sample has)",
+            f"'{role}' is not a file Gene Prediction offers: ask for {', '.join(FILE_ROLES)} (the listing, without 'file', names the ones the sample has)",
             HTTPStatus.BAD_REQUEST,
         )
     directory = gene_prediction_dir(sample_dir)
     path = _role_paths(sample_dir).get(role)
     if path is None or not path.is_file():
         raise AnnotationRowsRefused(
-            f"Sample '{sample_dir.name}' has no Step 0 {role} file ({GENE_PREDICTION_DIR.as_posix()}): Gene Prediction (opt-in) has not run on this sample, "
+            f"Sample '{sample_dir.name}' has no Gene Prediction {role} file ({GENE_PREDICTION_DIR.as_posix()}): Gene Prediction (opt-in) has not run on this sample, "
             "or its last run wrote no gene file",
             HTTPStatus.NOT_FOUND,
         )
     if not _inside(path, directory):
         raise AnnotationRowsRefused(
-            f"The Step 0 {role} file of sample '{sample_dir.name}' is not served: it resolves outside {GENE_PREDICTION_DIR.as_posix()}, and the server follows "
+            f"The Gene Prediction {role} file of sample '{sample_dir.name}' is not served: it resolves outside {GENE_PREDICTION_DIR.as_posix()}, and the server follows "
             "no link out of it",
             HTTPStatus.FORBIDDEN,
         )
@@ -101,7 +101,7 @@ def content_type_of(role: str) -> str:
 
 
 def list_files(sample_dir: Path) -> dict[str, Any]:
-    """The listing of the sample's Step 0 files (see the module docstring); 404 when there is none."""
+    """The listing of the sample's Gene Prediction files (see the module docstring); 404 when there is none."""
     directory = gene_prediction_dir(sample_dir)
     listed: list[GenePredictionFile] = []
     for role, path in _role_paths(sample_dir).items():
@@ -109,7 +109,7 @@ def list_files(sample_dir: Path) -> dict[str, Any]:
             listed.append(GenePredictionFile(role=role, name=path.name, kind=FILE_ROLES[role][0], size_bytes=path.stat().st_size))
     if not listed:
         raise AnnotationRowsRefused(
-            f"Sample '{sample_dir.name}' has no Step 0 files ({GENE_PREDICTION_DIR.as_posix()}): Gene Prediction (opt-in) has not run on this sample, or its "
+            f"Sample '{sample_dir.name}' has no Gene Prediction files ({GENE_PREDICTION_DIR.as_posix()}): Gene Prediction (opt-in) has not run on this sample, or its "
             "last run wrote no gene file",
             HTTPStatus.NOT_FOUND,
         )

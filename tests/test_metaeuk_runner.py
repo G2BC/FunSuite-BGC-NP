@@ -1,4 +1,4 @@
-"""Step 0 · Gene Prediction: MetaEuk's search of the protein evidence, the pre-selection of OrthoDB proteins for miniprot and the EVM track
+"""Gene Prediction: MetaEuk's search of the protein evidence, the pre-selection of OrthoDB proteins for miniprot and the EVM track
 (T563, ``docs/gene_prediction.md`` section 4.5).
 
 The unit tier runs FunSuite's side of the contract against a stand-in ``metaeuk`` command whose every output is a **real output of MetaEuk 7.bba0d80**
@@ -623,7 +623,7 @@ class TestTheRunner:
         assert "metaeuk" not in PREDICTOR_RUNNERS and "metaeuk" not in strategies.runnable_strategies()
         for module in (candidates_module, runner_module):  # `strategies` names MetaEuk since T559: it runs the search as a stage of `combined`, as evidence only
             assert "metaeuk" not in inspect.getsource(module).lower().replace("metaeuk is not", ""), module.__name__
-        assert not any(path.suffix in (".gbk", ".gb") for path in out.rglob("*"))  # no GenBank: Step 0 keeps no gene from this search
+        assert not any(path.suffix in (".gbk", ".gb") for path in out.rglob("*"))  # no GenBank: Gene Prediction keeps no gene from this search
 
     def test_a_rerun_holds_only_its_own_files(self, tmp_path, fake, guard):
         fake.scenario()

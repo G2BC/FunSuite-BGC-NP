@@ -1,7 +1,7 @@
 # ==============================================================================
 # Final output rule (T620, T612 part c): the deliverables of a sample, built once from the merged dataset
 # ==============================================================================
-# `funsuite export` reads `results/<sample>/merged/fungi_bgc_merged.json` (and the Step 0 report, BGC Mining's GenBank and the join
+# `funsuite export` reads `results/<sample>/merged/fungi_bgc_merged.json` (and the Gene Prediction report, BGC Mining's GenBank and the join
 # when the tree holds them) and writes `results/<sample>/h_final_output/`: `<sample>.json`, `.gbk`, `.gff3`, the summary TSVs, README.txt and
 # manifest.tsv. It runs no tool and downloads nothing, so the onstart gate has nothing for it and it needs no config section.
 

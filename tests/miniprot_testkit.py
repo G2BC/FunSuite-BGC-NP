@@ -1,4 +1,4 @@
-"""Stand-in for miniprot in the unit tests of Step 0's protein alignment (T558): the one process it replaces is ``miniprot`` itself.
+"""Stand-in for miniprot in the unit tests of Gene Prediction's protein alignment (T558): the one process it replaces is ``miniprot`` itself.
 
 **Every output the fake writes is a real output of miniprot 0.18-r281** (``tests/fixtures/gene_prediction/real/miniprot_af293_locus3k/``: the real program on six 3 kb windows
 of *Aspergillus fumigatus* Af293 chromosome 1 against the 16 proteins they hit, the sequence intact and with one frameshift or one in-frame stop, on both strands, and its log),

@@ -1,6 +1,6 @@
 // T638 / T640: `utils/geneCoverage.ts` reads `final_report.gene_coverage` of the final output's JSON (written by `funsuite export` for a Gene Prediction input, data dictionary §16). The
-// records are DERIVED from the exporter's own sentences (`final_genes.py` `gene_coverage`: "Gene coverage complete: all N gene(s) Step 0 kept have a BGC Annotate summary and a CoreFinder
-// label and are in genes.tsv, the GenBank and the GFF3." and "Gene coverage incomplete: of the N gene(s) Step 0 kept, ... Missing: <locus tags>."), because the reference tree's final
+// records are DERIVED from the exporter's own sentences (`final_genes.py` `gene_coverage`: "Gene coverage complete: all N gene(s) Gene Prediction kept have a BGC Annotate summary and a CoreFinder
+// label and are in genes.tsv, the GenBank and the GFF3." and "Gene coverage incomplete: of the N gene(s) Gene Prediction kept, ... Missing: <locus tags>."), because the reference tree's final
 // JSON was written before T638 and records none (the first case below).
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
@@ -14,13 +14,13 @@ const COMPLETE = {
   step0_kept: 35,
   complete: true,
   status: 'complete',
-  summary: 'Gene coverage complete: all 35 gene(s) Step 0 kept have a BGC Annotate summary and a CoreFinder label and are in genes.tsv, the GenBank and the GFF3.',
+  summary: 'Gene coverage complete: all 35 gene(s) Gene Prediction kept have a BGC Annotate summary and a CoreFinder label and are in genes.tsv, the GenBank and the GFF3.',
 };
 const SHORT = {
   ...COMPLETE,
   complete: false,
   status: 'degraded',
-  summary: 'Gene coverage incomplete: of the 35 gene(s) Step 0 kept, 1 is in genes.tsv. Missing: SSB000756.1_g00010, SSB000756.1_g00020.',
+  summary: 'Gene coverage incomplete: of the 35 gene(s) Gene Prediction kept, 1 is in genes.tsv. Missing: SSB000756.1_g00010, SSB000756.1_g00020.',
 };
 
 describe('the gene coverage of the final output is read from its JSON, and a shortfall is one degraded line (T638, T640)', () => {
