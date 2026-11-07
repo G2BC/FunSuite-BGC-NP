@@ -115,6 +115,11 @@ measurement 3) and **wave 3** (T745, T457 items 1 and 3, T733's aliasing, T729, 
 | T450, T217, T330, T469 part 1, T587, T470, T588, ENZYME re-pin, compute approvals | as in the table above | as above |
 | Small web choices | T213, T220, T221, T222, T211, T466, T467 | in each card |
 
+**Answered on 2026-11-07, evening (board decision 84):** every question of the table above. Being built: T330, T217, T470 and T748 (one branch);
+T213, T220, T221, T211, T466, T467, T436 item 1 and T222 (one branch); then T750 (the supercluster split) with T587 (same-strain host models),
+T450 with T751 (the ENZYME re-pin; every host runs `funsuite setup` once), and T752 (the "Step 0" prose) last, alone, because it touches most files.
+Closed with no code: T441's neighbours (as built), T730 part 2, T469 part 1, T742, T436 item 4, T495 parts 3 and 4. Next free card id: **T753**.
+
 ## Waits for the PI
 
 T348 (class map; gates T282's role metrics), T386, T476 (the naming tables), T571, T535 item 6, T457 item 2, T282 (the gold set, with T441),

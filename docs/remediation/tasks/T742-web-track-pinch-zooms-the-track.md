@@ -1,6 +1,6 @@
 # T742 · Web: a two-finger pinch over the genomic track zooms the page, not the track (split off from T209)
 
-**Status:** todo
+**Status:** closed (the user's answer of 2026-11-07, board decision 84: option A, the track keeps T209's one-finger pan and its zoom buttons and keys; nothing built)
 
 **Feature:** Genomic track
 
@@ -25,3 +25,8 @@ reachable from the browser's own zoom controls; (C) B only inside the card once 
 
 `web/src/components/visualizer/GenomicTrackCanvas.tsx`, `web/src/utils/trackPointer.ts` (a second holder), `web/src/utils/trackLayout.ts`, `web/src/tests/trackPointer.test.mjs`,
 `web/src/tests/trackLayout.test.mjs`, `web/src/tests/frontendGuidelines.test.mjs` (the T209 block pins `touch-pinch-zoom`).
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+The user's answer: "A". The track is left as T209 built it: one finger pans it, its buttons and the `+` / `-` / `0` keys zoom it, and a pinch over it is the
+page's own zoom (`touch-action: pan-y pinch-zoom`, WCAG 2.2 SC 1.4.4). Options B and C are not built.
