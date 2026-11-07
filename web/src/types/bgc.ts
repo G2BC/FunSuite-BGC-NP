@@ -1831,6 +1831,13 @@ export interface RaichuModuleProvenance {
   termination_domains?: string[] | null;
 }
 
+// The precise words of `StructureCompleteness.status` (T454): no wildcard atom / at least one.
+export type WildcardStatus = 'no_wildcards' | 'has_wildcards';
+
+// What a predicted structure is (T454, board decision 56 Q9.2): a `core_scaffold` is the product of the scaffold-forming enzymes alone, with no tailoring reaction modelled (RAIChU performs
+// only the reactions it is given and FunSuite declares none), a `tailored_product` one whose tailoring was modelled (no FunSuite version writes it). `utils/structureCompleteness.ts` is the one reader.
+export type StructureScope = 'core_scaffold' | 'tailored_product';
+
 // FunSuite's own check of whether a predicted SMILES is a whole molecule (T113, decision 19).
 // RAIChU draws a wildcard (dummy) atom, `[*]`, for a module no predictor called, so the SMILES of
 // such a BGC is a fragment, not a compound. `status` is `partial` when the SMILES has at least one
@@ -1842,8 +1849,13 @@ export interface RaichuModuleProvenance {
 // it; each record says so in `metadata.withheld[<consumer>]` (`utils/structureCompleteness.ts`).
 // Absent on a BGC without a SMILES and on reports older than T113: their values are shown as
 // written, and nothing here is recomputed.
+//
+// `complete` says ONLY that the SMILES has no wildcard atom, never that it is the whole natural product (T454, decision 56 Q9.2): `wildcard_status` is `status` in the precise word
+// (`no_wildcards` / `has_wildcards`), and what the structure is lives in `structure_scope`. A flag written before T454 has no `wildcard_status`: the server fills it from `status`, a file
+// opened from disk does not have it, and `utils/structureCompleteness.ts` reads either.
 export interface StructureCompleteness {
   status: 'complete' | 'partial';
+  wildcard_status?: WildcardStatus | null;
   wildcard_atoms: number;
   reason?: string | null;
   unassigned_modules?: number[];
@@ -2169,6 +2181,8 @@ export interface StructureAlternative {
   smiles?: string | null;
   cyclic_smiles: string[];
   structure_completeness?: StructureCompleteness | null;
+  /** T454: a core scaffold, like the headline; null/absent for no SMILES and for a report written before it. */
+  structure_scope?: StructureScope | null;
   /** `upstream:raichu@<version>` when RAIChU produced the SMILES. */
   method?: MethodLabel | null;
   error?: string | null;
@@ -2314,6 +2328,8 @@ export interface CuratedReassembly {
   smiles?: string | null;
   cyclic_smiles?: string[];
   structure_completeness?: StructureCompleteness | null;
+  /** T454: a core scaffold, like the headline; null/absent for no SMILES and for a report written before it. */
+  structure_scope?: StructureScope | null;
   same_as_headline?: boolean | null;
   reason?: string | null;
   error?: string | null;
@@ -2369,6 +2385,10 @@ export interface TierAStructurePrediction {
   // Is the SMILES a whole molecule (T113)? For a `partial` one `bgc_map_match_score` is null and
   // `metadata.withheld.bgc_map` holds the reason: BGC-MAP was not run on it.
   structure_completeness?: StructureCompleteness | null;
+  // What the SMILES is (T454, decision 56 Q9.2): `core_scaffold` while no tailoring is modelled (always: `tailoring_modelled` is false), `structure_scope_method` is
+  // `funsuite-heuristic:structure-scope`. Absent when the record holds no SMILES and in a report written before T454 (never inferred); `utils/structureCompleteness.ts` is the one reader.
+  structure_scope?: StructureScope | null;
+  structure_scope_method?: MethodLabel | null;
   raichu_pathway_svg?: string | null;
   raichu_pathway_svg_content?: string | null;
   raichu_product_svg?: string | null;
@@ -2511,6 +2531,8 @@ export interface CuratedClassSet {
 export interface PredictedBenchmark {
   smiles: string;
   structure_completeness?: StructureCompleteness | null;
+  /** T454: the scope of the predicted scaffold, carried; null/absent = not recorded. */
+  structure_scope?: StructureScope | null;
   npclassifier_pathway?: string | null;
   npclassifier_superclass?: string | null;
   npclassifier_class?: string | null;
@@ -2536,6 +2558,9 @@ export interface ChemicalClassification {
   structure_route?: StructureRoute | null;
   structure_source?: 'assembled' | 'none' | null;
   structure_route_reason?: RouteReason | null;
+  // The Chemical Structure record's `structure_scope`, copied (T454): `core_scaffold` says the NP-Classifier and ClassyFire classes are of the predicted core scaffold, not of the
+  // final metabolite. Null/absent for no SMILES and for a Chemical Structure report written before T454 (never inferred). `utils/structureCompleteness.ts` is the one reader.
+  structure_scope?: StructureScope | null;
   // When a service has no answer for this record although the run asked for it and the structure was
   // not withheld, `metadata.classyfire_error` / `metadata.npclassifier_error` (T141) say why: the
   // report's own warning for this SMILES (e.g. `HTTP 500 from ClassyFire ...`, or upstream NP-Classifier's own
@@ -2676,6 +2701,8 @@ export interface CuratedCompoundProfile {
 export interface PredictedProfileBenchmark {
   smiles: string;
   structure_completeness?: StructureCompleteness | null;
+  /** T454: the scope of the predicted scaffold, carried; null/absent = not recorded. */
+  structure_scope?: StructureScope | null;
   molecular_weight?: number | null;
   logp?: number | null;
   tpsa?: number | null;
@@ -2715,6 +2742,9 @@ export interface BioactivityProperties {
   structure_route?: StructureRoute | null;
   structure_source?: 'assembled' | 'none' | null;
   structure_route_reason?: RouteReason | null;
+  // The Chemical Structure record's `structure_scope`, copied (T454): `core_scaffold` says every value below is of the predicted core scaffold, not of the final metabolite.
+  // Null/absent for no SMILES and for a report written before T454 (never inferred). `utils/structureCompleteness.ts` is the one reader.
+  structure_scope?: StructureScope | null;
   molecular_weight?: number | null;
   logp?: number | null;
   tpsa?: number | null;

@@ -7,7 +7,8 @@ import { ToolStateCell } from '../common/ToolStateNote';
 import { StereoFreeClassCaption } from '../common/ClassyFireMatchNote';
 import { showsStereoFreeClass } from '../../utils/classyfireMatch';
 import { diagramMissingReason } from '../../utils/chemicalStructureRecord';
-import { isPartialStructure } from '../../utils/structureCompleteness';
+import { bgcStructureScope, isPartialStructure } from '../../utils/structureCompleteness';
+import { StructureScopeChip } from '../common/StructureScopeChip';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
 import { structureOfRecordView } from '../../utils/structureOfRecord';
 import { structureToolState } from '../../utils/toolStates';
@@ -26,6 +27,11 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
   const moleculeBgcs = bgcs.filter(
     (b) => b.structure_prediction?.predicted_structure_smiles
   );
+
+  // The scopes the clusters record, one view each (T454): a gallery of one report holds one, an older report none
+  const scopes = moleculeBgcs
+    .map((b) => bgcStructureScope(b, 'structures'))
+    .filter((view, index, all): view is NonNullable<typeof view> => view !== null && all.findIndex((other) => other?.scope === view.scope) === index);
 
   const handleCopy = (id: string, smiles: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -55,7 +61,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Atom className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Natural Product Chemical Library &amp; 2D Scaffolds
@@ -63,6 +69,10 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
             {moleculeBgcs.length} {moleculeBgcs.length === 1 ? 'Structure' : 'Structures'}
           </span>
+          {/* T454: what the structures are (core scaffolds: no tailoring is modelled), once for the gallery, one chip for each scope its clusters record */}
+          {scopes.map((view) => (
+            <StructureScopeChip key={view.scope} view={view} />
+          ))}
         </div>
       </div>
 

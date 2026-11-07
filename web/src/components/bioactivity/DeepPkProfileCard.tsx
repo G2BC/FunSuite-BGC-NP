@@ -7,6 +7,8 @@ import {
   deepPkState,
   groupDeepPkEndpoints,
 } from '../../utils/deeppk';
+import { structureScope } from '../../utils/structureCompleteness';
+import { StructureScopeChip } from '../common/StructureScopeChip';
 
 const CARD =
   'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3';
@@ -67,6 +69,8 @@ export const DeepPkProfileCard: React.FC<{ bioactivity?: BioactivityProperties |
       <h4 id="deeppk-heading" className="text-sm font-bold text-slate-800 dark:text-slate-100">
         Deep-PK: pharmacokinetics &amp; toxicity
       </h4>
+      {/* T454: the endpoints are predicted for the core scaffold, not for the final metabolite */}
+      <StructureScopeChip view={structureScope(bioactivity, 'properties')} />
     </div>
   );
 

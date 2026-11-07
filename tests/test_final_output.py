@@ -25,7 +25,8 @@ def _report() -> dict:
         "genes": [gene], "tool_predictions": [{"tool_name": "antiSMASH"}], "core": {"start": 1, "end": 90, "status": "ok"},
         "annotation": {"bgc_id": "B1", "tools_run": ["antismash_harvest"], "method": "funsuite-heuristic:annotation-reconcile", "role_counts": {"tailoring": 1, "other": 0}, "level_counts": {"E3": 1},
                        "curated_match": {"label": "S1", "label_name": "same_cluster", "known_cluster": "curated_match", "best": {"record_id": "R1"}}},
-        "structure_prediction": {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "predicted_structure_smiles": "CC"},
+        "structure_prediction": {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "predicted_structure_smiles": "CC", "structure_scope": "core_scaffold",
+                                "structure_completeness": {"status": "complete", "wildcard_status": "no_wildcards", "wildcard_atoms": 0}},
         "chemical_classification": {"classyfire_class": "Peptides"}, "bioactivity_properties": {"molecular_weight": 30.07, "qed": 0.4},
     }
     return {"sample_id": "S", "organism": "A b", "tax_id": "taxon:1", "tier_summary": {"multi_evidence": 1, "single_evidence": 0, "anchor_only": 0}, "class_summary": {"NRPS": 1},
@@ -60,6 +61,9 @@ def test_round_trip_numbers_equal_the_report(tmp_path):
     assert (row["tools"], row["evidence_tools"]) == ("antiSMASH", "")
     # T443 d: the tier is the evidence tier's word and the genome summary counts the tiers by their words (they were tier_high / tier_medium / tier_low)
     assert row["tier"] == "multi_evidence"
+    # T454: "complete" says only that the SMILES has no wildcard atom; what it is (a core scaffold) is a column beside it
+    assert (row["structure_completeness"], row["wildcard_status"], row["structure_scope"]) == ("complete", "no_wildcards", "core_scaffold")
+    assert list(BGC_SUMMARY_COLUMNS[BGC_SUMMARY_COLUMNS.index("structure_completeness"):][:3]) == ["structure_completeness", "wildcard_status", "structure_scope"]
     genome_row = _rows(out / "S.genome_summary.tsv")[0]
     assert (genome_row["tier_multi_evidence"], genome_row["tier_single_evidence"], genome_row["tier_anchor_only"], genome_row["tier_no_detector"]) == ("1", "0", "0", "")
     assert not {"tier_high", "tier_medium", "tier_low"} & set(genome_row)

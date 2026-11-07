@@ -247,6 +247,9 @@ class TestTheRecordPerRoute:
         assert record.structure_route == A_ASSEMBLE and (record.tractability_tier, record.status) == ("Tier A", TractabilityGate.STATUS_ELIGIBLE)
         assert recorder.raichu_calls == ["BGC_001_scaffold_1"]
         assert record.predicted_structure_smiles == "NC(C)C(=O)O" and record.structure_source == "assembled"
+        # T454: what the SMILES is (no tailoring is modelled), beside the wildcard check, which says only that it has no wildcard atom
+        assert (record.structure_scope, record.structure_scope_method, record.tailoring_modelled) == ("core_scaffold", "funsuite-heuristic:structure-scope", False)
+        assert record.structure_completeness is not None and record.structure_completeness.wildcard_status == "no_wildcards"
         assert record.predicted_monomer_sequence == ["Leu"] * 4 and len(record.a_domains) == 4
         assert record.metadata["tools_executed"] == ["Stachelhaus-NN", "RAIChU"]
 
@@ -256,6 +259,7 @@ class TestTheRecordPerRoute:
         monkeypatch.setattr(RaichuRunner, "predict_structure", lambda self, **kw: {"smiles": None, "details": {"error": "boom"}})
         _, failed = predict(bgc_with_genes("N1", "N2"))
         assert failed.structure_source == "none" and failed.predicted_structure_smiles is None
+        assert failed.structure_scope is None and failed.structure_scope_method is None  # nothing assembled, nothing to scope
         _, skipped = predict(bgc_with_genes("N1", "N2"), skip_raichu=True)
         assert skipped.structure_source == "none" and skipped.structure_route == A_ASSEMBLE
         assert skipped.metadata["tools_executed"] == ["Stachelhaus-NN"]
@@ -270,6 +274,7 @@ class TestTheRecordPerRoute:
         assert record.structure_route == A_PARTIAL and (record.tractability_tier, record.status) == ("Tier A", TractabilityGate.STATUS_ELIGIBLE)
         assert recorder.raichu_calls == []  # RAIChU never ran
         assert record.predicted_structure_smiles is None and record.structure_source == "none" and record.method is None
+        assert record.structure_scope is None and "structure_scope" not in record.model_dump(mode="json")  # T454: the key is left out, as before
         assert record.predicted_monomer_sequence == [] and record.raichu_details == {} and record.raichu_product_svg is None
         assert {d.locus_tag for d in record.a_domains} == {"L1"}  # not OTHER_GENE
         assert all(d.metadata["low_confidence"] is True and d.metadata["low_confidence_reason"] == LOW_CONFIDENCE_NRPS_LIKE for d in record.a_domains)

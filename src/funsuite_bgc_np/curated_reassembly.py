@@ -41,6 +41,7 @@ from .consolidation.models import (
     TierAStructurePrediction,
 )
 from .reporting import TimeLimit, run_process
+from .structure_routing import structure_scope_for
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +183,7 @@ def reassembly_from_result(
         smiles=smiles,
         cyclic_smiles=[str(s) for s in item.get("cyclic_smiles") or []],
         structure_completeness=StructureCompleteness.model_validate(completeness) if completeness else None,
+        structure_scope=structure_scope_for(smiles),  # T454: RAIChU models no tailoring here either
         same_as_headline=smiles == (prediction.predicted_structure_smiles or "").strip(),
         reason=(
             f"RAIChU left {len(undrawable)} module(s) as wildcard atoms: it has no name for {', '.join(undrawable)}" if undrawable else None

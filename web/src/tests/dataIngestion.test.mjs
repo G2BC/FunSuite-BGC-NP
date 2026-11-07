@@ -1279,6 +1279,7 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('| `structure_completeness` |'));
     assert.deepStrictEqual(pydanticFields(models, 'StructureCompleteness'), [
       'status',
+      'wildcard_status',
       'wildcard_atoms',
       'reason',
       'unassigned_modules',
@@ -1597,6 +1598,46 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
 
   // T230: Steps 3 and 4 copy the Chemical Structure route; the three fields are hand-synced across models.py, bgc.ts and the data dictionary for both
   // records (the whole-entity comparisons above already require the same field set), the producers write the two TSV columns after the
+  // T454 (board decision 56 Q9.2): "complete" says only "no wildcard atom"; what the structure IS is its scope. Both are typed and documented in all three places, on every record that carries them.
+  it('should type and document the wildcard status and the structure scope of the records that carry them (T454)', () => {
+    const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
+    const types = fs.readFileSync(path.join(webDir, 'src', 'types', 'bgc.ts'), 'utf-8');
+    const dictionary = fs.readFileSync(path.join(repoRoot, 'docs', 'data_dictionary.md'), 'utf-8');
+    const chemicalClassification = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
+    const bioactivityProperties = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'bioactivity_properties.py'), 'utf-8');
+    // the two word lists, in the three places
+    assert.match(models, /WildcardStatus = Literal\["no_wildcards", "has_wildcards"\]/);
+    assert.match(models, /StructureScope = Literal\["core_scaffold", "tailored_product"\]/);
+    assert.match(types, /export type WildcardStatus = 'no_wildcards' \| 'has_wildcards';/);
+    assert.match(types, /export type StructureScope = 'core_scaffold' \| 'tailored_product';/);
+    // the wildcard word is the status's twin: typed, optional, documented, and refused when it contradicts the status
+    assert.ok(pydanticFields(models, 'StructureCompleteness').includes('wildcard_status'));
+    assert.ok(tsInterfaceFields(types, 'StructureCompleteness').includes('wildcard_status'));
+    assert.match(types, /wildcard_status\?: WildcardStatus \| null;/);
+    assert.match(dictionarySection(dictionary, 'StructureCompleteness'), /\| `wildcard_status` \| `string \\\| null` \| No \|/);
+    assert.match(models, /contradicts wildcard_status/);
+    // the scope is on the Chemical Structure record (with its method), on its two ranked assemblies, on the two later steps' records and on the two benchmarks: optional, null by default, typed, documented
+    for (const entity of ['TierAStructurePrediction', 'StructureAlternative', 'CuratedReassembly', 'ChemicalClassification', 'PredictedBenchmark', 'BioactivityProperties', 'PredictedProfileBenchmark']) {
+      assert.ok(pydanticFields(models, entity).includes('structure_scope'), `models.py ${entity}.structure_scope`);
+      assert.ok(tsInterfaceFields(types, entity).includes('structure_scope'), `bgc.ts ${entity}.structure_scope`);
+      assert.ok(dictionarySection(dictionary, entity).includes('| `structure_scope` |'), `the dictionary documents ${entity}.structure_scope`);
+      const body = models.slice(models.indexOf(`\nclass ${entity}(`));
+      assert.match(body, /\n {4}structure_scope: StructureScope \| None = None/, `${entity}.structure_scope is null by default (an older report loads)`);
+      assert.match(types.slice(types.indexOf(`export interface ${entity} {`)), /structure_scope\?: StructureScope \| null;/);
+    }
+    assert.ok(pydanticFields(models, 'TierAStructurePrediction').includes('structure_scope_method'));
+    assert.ok(tsInterfaceFields(types, 'TierAStructurePrediction').includes('structure_scope_method'));
+    assert.ok(dictionarySection(dictionary, 'TierAStructurePrediction').includes('| `structure_scope_method` |'));
+    assert.match(dictionary, /funsuite-heuristic:structure-scope/);
+    // a Chemical Structure record that holds no SMILES leaves both keys out of its serialised form (its report is byte for byte what it was)
+    assert.ok(models.includes('for key in ("structure_scope", "structure_scope_method"):'), 'the record leaves the two keys out when it holds no scope');
+    // the two TSVs gained their trailing columns, the dictionary lists them, and the producers write them in that order
+    assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `class_disagreement` \| `string` \|[^\n]*\n\| `wildcard_status` \| `string` \|[^\n]*\n\| `structure_scope` \| `string` \|/);
+    assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_source` \| `string` \|[^\n]*\n\| `wildcard_status` \| `string` \|[^\n]*\n\| `structure_scope` \| `string` \|/);
+    assert.match(chemicalClassification, /"class_disagreement",\s*"wildcard_status",\s*"structure_scope",\s*\]/);
+    assert.match(bioactivityProperties, /"structure_source",\s*"wildcard_status",\s*"structure_scope",\s*\]/);
+  });
+
   // columns of earlier versions, and the web reads none of them yet (phase 3).
   it('should type and document the route a Chemical Classification and a Bioactivity & Properties record carry (T230)', () => {
     const models = fs.readFileSync(path.join(repoRoot, 'src', 'funsuite_bgc_np', 'consolidation', 'models.py'), 'utf-8');
@@ -1630,8 +1671,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     }
     // the TSV columns come after the ones of earlier versions, and the dictionary lists them
     // BGC-MAC's two secondary-opinion columns (decision 55, T455) come after the route and the source, and ClassyFire's match (T462) follows; T603 appends the kcb class, the curated class set and the disagreement
-    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*"kcb_cluster_type",\s*"curated_class_set",\s*"class_disagreement",\s*\]/);
-    assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*\]/);
+    assert.match(chemicalClassification, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"bgc_mac_top_probability",\s*"bgc_mac_role",\s*"classyfire_matched_on",\s*"kcb_cluster_type",\s*"curated_class_set",\s*"class_disagreement",\s*"wildcard_status",\s*"structure_scope",\s*\]/);
+    assert.match(bioactivityProperties, /"structure_completeness",\s*"structure_route",\s*"structure_source",\s*"wildcard_status",\s*"structure_scope",\s*\]/);
     assert.match(dictionarySection(dictionary, 'ChemicalClassificationReport') + dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `chemical_classification.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     assert.match(dictionary.slice(dictionary.indexOf('### E. Tabular Deliverable: `bioactivity_predictions.tsv`')), /\| `structure_route` \| `string` \|[^\n]*\n\| `structure_source` \| `string` \|/);
     // no component or helper reads the Chemical Classification / Bioactivity & Properties record's route fields yet (T231 and T236 read the Chemical Structure record's only; the Chemical Classification and Bioactivity & Properties pages say nothing of the route)

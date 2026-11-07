@@ -25,7 +25,8 @@ import {
   synthesisEngineCell,
   type CellText,
 } from '../../utils/chemicalStructureRecord';
-import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure } from '../../utils/structureCompleteness';
+import { PARTIAL_STRUCTURE_CONSEQUENCE, partialStructure, structureScope } from '../../utils/structureCompleteness';
+import { StructureScopeChip } from '../common/StructureScopeChip';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
 
 interface ChemicalStructureViewerProps {
@@ -130,6 +131,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
               </h3>
               {/* T231: the structure route in the interface's plain words; a report written before the routing keeps the status it stored */}
               <StructureRouteBadge prediction={prediction} variant="badge" />
+              {/* T454: what the structure is (a core scaffold: no tailoring is modelled); nothing for a record without a scope */}
+              <StructureScopeChip view={structureScope(prediction, 'structure')} />
             </div>
             {/* T630 (board decision 73): the route's word is the badge above and the recorded reason is said once (the note below for a cluster with no
                 structure engine, the routing panel's "Decided by" for the others); no subtitle, no method sentence */}

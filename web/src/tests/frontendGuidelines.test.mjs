@@ -18424,3 +18424,129 @@ describe('The resistance track is data first, told apart from antifungal suscept
     }
   });
 });
+
+describe('A structure without tailoring is labelled a core scaffold wherever it, its classes or its properties are shown, read by ONE module (T454, board decision 56 Q9.2)', () => {
+  // `structure_scope` and `wildcard_status` are read ONLY in `utils/structureCompleteness.ts` (`structureScope`, `bgcStructureScope`, `wildcardStatus`); `components/common/StructureScopeChip.tsx` draws the chip
+  // (the label, the sentence as its tooltip and its screen-reader text: data first, decision 73) on the structure card, the chemotaxonomy card, the three properties cards and the molecule gallery; the words
+  // are the helper's constants and are typed nowhere else. `structureScope.test.mjs` runs the reader over real records and `structureScopeRender.test.mjs` renders the components; this block pins the wiring and the
+  // one-reader rule over mutated sources.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const HELPER = 'utils/structureCompleteness.ts';
+  const CHIP = 'components/common/StructureScopeChip.tsx';
+  const SITES = [
+    ['components/structure/ChemicalStructureViewer.tsx', "<StructureScopeChip view={structureScope(prediction, 'structure')} />"],
+    ['components/classification/ChemotaxonomyTree.tsx', "<StructureScopeChip view={structureScope(classification, 'classes')} />"],
+    ['components/bioactivity/PhysicochemicalMetrics.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
+    ['components/bioactivity/LipinskiAuditCard.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
+    ['components/bioactivity/DeepPkProfileCard.tsx', "<StructureScopeChip view={structureScope(bioactivity, 'properties')} />"],
+    ['components/discovery/MoleculeGallery.tsx', '<StructureScopeChip key={view.scope} view={view} />'],
+  ];
+  const allRels = () => {
+    const out = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(path.join(webSrcDir, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'tests') visit(rel);
+        } else if (/\.tsx?$/.test(entry.name)) out.push(rel);
+      }
+    };
+    visit('');
+    return out;
+  };
+  const sources = () => Object.fromEntries(allRels().map((rel) => [rel, read(rel)]));
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  const KEYS = new Set(['structure_scope', 'structure_scope_method', 'wildcard_status']);
+  const WORDS = /not the final metabolite|^core scaffold$|^tailored product$/i;
+
+  /** Nobody but the helper reads the scope or the wildcard word (the types declare them); the sentence and the labels are typed nowhere else. */
+  function readerFindings(all) {
+    const found = [];
+    for (const [name, code] of Object.entries(all)) {
+      if (name === HELPER || name === 'types/bgc.ts') continue;
+      const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+      const at = (node) => `${name}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+      walk(sf, (node) => {
+        if (ts.isPropertyAccessExpression(node) && KEYS.has(node.name.text)) found.push(`${at(node)} reads .${node.name.text}: ask ${HELPER}`);
+        if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && KEYS.has(node.argumentExpression.text)) found.push(`${at(node)} reads ['${node.argumentExpression.text}']: ask ${HELPER}`);
+        if (ts.isStringLiteralLike(node) && WORDS.test(node.text.trim())) found.push(`${at(node)} types the scope's words: they are the constants of ${HELPER}`);
+        if (ts.isJsxText(node) && WORDS.test(node.text.trim())) found.push(`${at(node)} types the scope's words in JSX: they are the constants of ${HELPER}`);
+      });
+    }
+    return found;
+  }
+
+  /** The pinned shapes of the chip and of each place that draws it. */
+  function wiringFindings(all) {
+    const found = [];
+    const must = (rel, pattern, message) => {
+      if (!pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
+    };
+    for (const [rel, call] of SITES) {
+      must(rel, /import \{ StructureScopeChip \} from '\.\.\/common\/StructureScopeChip';/, 'imports the chip');
+      if (!(all[rel] ?? '').includes(call)) found.push(`${rel}: draws the chip as ${call}`);
+    }
+    must('components/discovery/MoleculeGallery.tsx', /bgcStructureScope\(b, 'structures'\)/, 'the gallery asks the BGC reader, for its structures');
+    must(CHIP, /if \(!view\) return null;/, 'a record with no scope draws nothing');
+    must(CHIP, /data-testid="structure-scope-chip"/, 'the chip has its test id');
+    must(CHIP, /title=\{view\.meaning\}/, 'the sentence is the tooltip');
+    must(CHIP, /<span className="sr-only">: \{view\.meaning\}<\/span>/, 'the sentence is also read by a screen reader');
+    must(CHIP, /\{view\.label\}/, 'the label is the helper\'s');
+    must(HELPER, /export function structureScope\(/, 'the helper reads the scope');
+    must(HELPER, /export function bgcStructureScope\(/, 'the helper reads the BGC\'s scope');
+    must(HELPER, /export function wildcardStatus\(/, 'the helper reads the wildcard word');
+    const chip = all[CHIP] ?? '';
+    const tokens = (chip.match(/className="([^"]*border-slate-500[^"]*)"/) ?? [])[1]?.split(/\s+/) ?? [];
+    if (tokens.length === 0) found.push(`${CHIP}: the chip has its outline`);
+    for (const [light, dark] of [['border-slate-500', 'dark:border-slate-400'], ['text-slate-800', 'dark:text-slate-200'], ['bg-slate-50', 'dark:bg-dark-800'], ['text-caption', null]]) {
+      if (tokens.length > 0 && !tokens.includes(light)) found.push(`${CHIP}: the chip lost ${light}`);
+      if (dark && tokens.length > 0 && !tokens.includes(dark)) found.push(`${CHIP}: the chip has no dark: pair ${dark}`);
+    }
+    if (/(?:^|[\s'"`])(?:opacity-\d|animate-pulse)/.test(chip)) found.push(`${CHIP}: a state is never drawn with opacity (T157)`);
+    if (/text-\[(?:9|10)px\]/.test(chip)) found.push(`${CHIP}: text under the 12.33 px floor`);
+    if (/<button|tabIndex|onClick/.test(chip)) found.push(`${CHIP}: the chip is not a control`);
+    return found;
+  }
+
+  it('reads structure_scope and wildcard_status in utils/structureCompleteness.ts only, and types the words nowhere else', () => {
+    assert.deepStrictEqual(readerFindings(sources()), []);
+  });
+
+  it('draws the chip on the structure card, the chemotaxonomy card, the three properties cards and the gallery', () => {
+    const all = sources();
+    for (const rel of [HELPER, CHIP, ...SITES.map(([rel]) => rel)]) assert.ok(all[rel], `${rel} exists`);
+    assert.deepStrictEqual(wiringFindings(all), []);
+  });
+
+  it('fails a read outside the helper, typed words and a component that loses its wiring (the scans themselves)', () => {
+    const all = sources();
+    const caught = (found, text) => assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.structure_scope === "core_scaffold";' }), 'reads .structure_scope');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.structure_completeness?.wildcard_status;' }), 'reads .wildcard_status');
+    caught(readerFindings({ ...all, 'components/Other.tsx': "export const f = (r) => r['structure_scope'];" }), "reads ['structure_scope']");
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const f = (r) => r.structure_scope_method;' }), 'reads .structure_scope_method');
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const L = "Core scaffold";' }), "types the scope's words");
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const T = "Properties of the scaffold, not the final metabolite";' }), "types the scope's words");
+    caught(readerFindings({ ...all, 'components/Other.tsx': 'export const C = () => <span>Core scaffold</span>;' }), "types the scope's words in JSX");
+    assert.deepStrictEqual(readerFindings({ ...all, 'components/Other.tsx': '// r.structure_scope Core scaffold' }), []);
+    const drop = (rel, from, to = '') => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return wiringFindings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    for (const [rel, call] of SITES) caught(drop(rel, call), `draws the chip as ${call}`);
+    caught(drop('components/discovery/MoleculeGallery.tsx', "bgcStructureScope(b, 'structures')", "bgcStructureScope(b, 'structure')"), 'the gallery asks the BGC reader');
+    caught(drop(CHIP, 'if (!view) return null;'), 'a record with no scope draws nothing');
+    caught(drop(CHIP, 'title={view.meaning}'), 'the sentence is the tooltip');
+    caught(drop(CHIP, '<span className="sr-only">: {view.meaning}</span>'), 'also read by a screen reader');
+    caught(drop(CHIP, 'dark:border-slate-400 ', ''), 'no dark: pair dark:border-slate-400');
+    caught(drop(CHIP, ' dark:text-slate-200', ''), 'no dark: pair dark:text-slate-200');
+    caught(drop(CHIP, 'dark:bg-dark-800 ', ''), 'no dark: pair dark:bg-dark-800');
+    caught(drop(CHIP, 'text-caption', 'text-[10px]'), 'the chip lost text-caption');
+    caught(drop(CHIP, 'items-center rounded-xl', 'items-center opacity-60 rounded-xl'), 'never drawn with opacity');
+    caught(drop(CHIP, '<span\n      data-testid', '<button onClick={() => {}} data-testid'), 'the chip is not a control');
+  });
+});

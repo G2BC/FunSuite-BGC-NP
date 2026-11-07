@@ -1,6 +1,8 @@
 import React from 'react';
 import { CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
 import { BioactivityProperties } from '../../types/bgc';
+import { structureScope } from '../../utils/structureCompleteness';
+import { StructureScopeChip } from '../common/StructureScopeChip';
 
 interface LipinskiAuditCardProps {
   bioactivity?: BioactivityProperties | null;
@@ -18,11 +20,13 @@ export const LipinskiAuditCard: React.FC<LipinskiAuditCardProps> = ({ bioactivit
   const qed = bioactivity.qed;
   const violations = bioactivity.lipinski_violations;
   const title = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
       <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
         Drug-Likeness & Lipinski Rule of 5
       </h4>
+      {/* T454: the values are of the predicted core scaffold, not of the final metabolite */}
+      <StructureScopeChip view={structureScope(bioactivity, 'properties')} />
     </div>
   );
 

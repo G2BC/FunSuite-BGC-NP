@@ -276,6 +276,8 @@ from .structure_routing import (
     ROUTE_METHOD,
     ROUTES_TSV_COLUMNS,
     ROUTES_TSV_NAME,
+    SCOPE_METHOD,
+    TAILORING_MODELLED,
     EnginePlan,
     RoutingInputs,
     RoutingParameters,
@@ -288,6 +290,7 @@ from .structure_routing import (
     plan_engines,
     route_locus,
     routes_table,
+    structure_scope_for,
     structure_source_for,
     tractability_tier_for,
 )
@@ -4594,7 +4597,7 @@ class ChemicalStructurePredictor:
             "structure_route": result.structure_route,
             "route_reasons": result.route_reasons,
             "mixed_locus": result.mixed_locus,
-            "tailoring_modelled": False,
+            "tailoring_modelled": TAILORING_MODELLED,
             "route_method": ROUTE_METHOD,
         }
 
@@ -4990,6 +4993,7 @@ class ChemicalStructurePredictor:
                 note["used_call"]["rank"],
             )
 
+        structure_scope = structure_scope_for(predicted_smiles)  # T454: a core scaffold while no tailoring is modelled
         prediction = TierAStructurePrediction(
             bgc_id=bgc.consolidated_id,
             consensus_class=bgc.consensus_class,
@@ -5007,6 +5011,8 @@ class ChemicalStructurePredictor:
             raichu_details=raichu_details,
             method=structure_method,
             structure_source=structure_source_for(predicted_smiles),
+            structure_scope=structure_scope,
+            structure_scope_method=SCOPE_METHOD if structure_scope else None,
             hint_smiles=evidence.hints,
             analog_hit=analog_hits(bgc.mibig_top_hit, bgc.funbgcs_similar_bgc),
             structure_alternatives=alternatives,
@@ -5211,6 +5217,7 @@ class ChemicalStructurePredictor:
                     smiles=smiles,
                     cyclic_smiles=list(result.get("cyclic_smiles") or []) if smiles else [],
                     structure_completeness=self.assess_structure_completeness(smiles, alt_details),
+                    structure_scope=structure_scope_for(smiles),
                     method=upstream_method("raichu", self._raichu.version) if smiles else None,
                     error=error,
                     withheld=dict.fromkeys(ALTERNATIVE_WITHHELD_CONSUMERS, ALTERNATIVE_WITHHELD_REASON),
