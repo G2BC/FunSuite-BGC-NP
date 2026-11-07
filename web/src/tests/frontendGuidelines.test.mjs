@@ -8676,7 +8676,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       // T431: four columns are drawn only when their tool gave a value (captain, QED, Top Bioactivity, GCF ID), so the empty row spans the columns
       // drawn: the 15 less one for each of those that is not (T451: the MIBiG reference family column is the fifth optional one).
       assert.match(grid, /<td colSpan=\{columnCount\}/, 'the empty row spans the columns drawn');
-      assert.match(grid, /const columnCount = 15 - \(columns\.captain \? 0 : 1\) - \(columns\.gcf \? 0 : 1\) - \(columns\.reference \? 0 : 1\) - \(columns\.qed \? 0 : 1\) - \(columns\.topBioactivity \? 0 : 1\);/);
+      // T755: BGC Annotate's column is the sixth optional one, drawn when some row has something to say
+      assert.match(grid, /const columnCount =\s*15 - \(columns\.captain \? 0 : 1\) - \(columns\.gcf \? 0 : 1\) - \(columns\.reference \? 0 : 1\) - \(columns\.qed \? 0 : 1\) - \(columns\.topBioactivity \? 0 : 1\) - \(showAnnotate \? 0 : 1\);/);
       assert.strictEqual(heads.length, 15, 'the head has 15 columns when every optional one is drawn');
     });
 
@@ -16026,8 +16027,9 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
   // download)". The BGC page's tab (T281) and the step page (T351) already showed them; the dashboard (the BGC Mining step page), the BGC
   // Explorer, the GCF network's details drawer and the Chemical Classification and Bioactivity & Properties tables now show them too. Every
   // page gets a view from `utils/annotationRecord.ts` (`annotationCell` for a cluster, `annotationSample` for the sample): the T281 scan
-  // above fails a page that reads the record itself. A cluster with no summary says "Not computed" and why in a few words and draws no role
-  // or count; the sample's card adds up the summaries and nothing else.
+  // above fails a page that reads the record itself. A cluster with no summary draws nothing (T436 item 1) and no role or count; the sample's
+  // card adds up the summaries and nothing else, and (T755) is not drawn at all for a sample with none unless something failed; a table's BGC
+  // Annotate column is drawn only when some row has something to say (`annotateColumnShown`, the one decision of the four tables).
   const read = (...parts) => fs.readFileSync(path.join(webSrcDir, ...parts), 'utf-8');
   const CELL = path.join('components', 'annotation', 'BgcAnnotateCell.tsx');
   const CARD = path.join('components', 'dashboard', 'BgcAnnotateCard.tsx');
@@ -16072,7 +16074,11 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     must(found, code, /<h3 id="dashboard-annotate-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h3>/, 'the heading is the catalogue\'s label');
     must(found, code, /<button\s+type="button"\s+onClick=\{onOpenStep\}\s+className="inline-flex min-h-\[24px\] items-center gap-1 [^"]*border border-cyan-700 dark:border-cyan-500 [^"]*focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"/, 'the way to the step page is a typed button of 24 px with a border of 3:1 and the ring pair');
     must(found, code, /Open \{stepTitle\(BGC_ANNOTATE\)\}/, 'the button names the step from the catalogue');
-    must(found, code, /\{sample\.state !== 'totals' \? \(\s*<>\s*<p [^>]*data-testid="dashboard-annotate-counts">\s*\{overviewWords\(sample\.counts\)\}\s*<\/p>\s*<AnnotationNotComputed note=\{annotationAbsenceNote\(states, sample\.state, sample\.note\)\} command states=\{states\} \/>/, 'a sample with nothing to add up says the step page\'s sentence with the command, and adds up nothing');
+    // T755 (the dashboard's card follows board decisions 73 and 84): a sample with nothing to add up draws NOTHING unless something failed, and then only the failure
+    must(found, code, /const donors = useMemo\(\(\) => donorIndependence\(report\.metadata\), \[report\.metadata\]\);\s*if \(sample\.state !== 'totals' && !hasAnnotatorFailures\(states\)\) return null;/, 'a sample with no summary and no failure draws no card (the early return follows every hook)');
+    must(found, code, /\{sample\.state === 'totals' && \(\s*<>\s*<p [^>]*data-testid="dashboard-annotate-counts">\s*\{overviewWords\(sample\.counts\)\} \{sample\.totals\.genes\}/, 'the counts and the totals are drawn for a sample with summaries only');
+    must(found, code, /<\/>\s*\)\}\s*<AnnotatorStatesPanel states=\{states\} heading="Annotators that did not run, or ran without all their tools" as="h4" \/>\s*<\/section>/, 'the failures are said once, last, for a sample with summaries or without');
+    if (/AnnotationNotComputed|annotationAbsenceNote|Not computed|sample\.note/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the card says "Not computed" or the step page\'s sentence: a sample with no summary has no line (T755)');
     must(found, code, /\{overviewWords\(sample\.counts\)\} \{sample\.totals\.genes\} \{sample\.totals\.genes === 1 \? 'gene' : 'genes'\} in the clusters with a summary\./, 'the counts are the helper\'s words and the genes are the totals\'');
     must(found, code, /\{sample\.totals\.roles\.map\(\(role\) => \(\s*<li key=\{role\.key\} className="inline-flex items-baseline gap-1\.5">\s*<AnnotationRoleChip role=\{role\.key\} \/>/, 'the roles are chips with their totals');
     must(found, code, /\.filter\(\(level\) => level\.count > 0\)\s*\.map\(\(level\) => \(\s*<li key=\{level\.key\} className="inline-flex items-baseline gap-1\.5">\s*<EvidenceLevelBadge level=\{level\.key\} \/>/, 'the levels that hold a gene are badges with their totals');
@@ -16094,12 +16100,15 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     if (dash.indexOf('<BgcAnnotateCard') < dash.indexOf('<ToolOverlapMatrix') || dash.indexOf('<BgcAnnotateCard') > dash.indexOf('<TopHitsTable')) found.push('the card sits after the tool matrix and before the top hits');
     if (/'#\/bgc-annotate'|"#\/bgc-annotate"/.test(dash)) found.push('the dashboard types the step page\'s address');
     const hits = s[TOP_HITS];
-    must(found, hits, /<th scope="col" className="pb-3 px-3">BGC Annotate<\/th>/, 'the top hits table has a BGC Annotate column header');
-    must(found, hits, /<td colSpan=\{showCaptain \? 8 : 7\} className="py-8/, 'the empty row spans the 8 columns (7 without the captain column, T431)');
-    must(found, hits, /<td className="py-3 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each top hit shows the cell');
+    must(found, hits, /\{showAnnotate && <th scope="col" className="pb-3 px-3">BGC Annotate<\/th>\}/, 'the top hits table has a BGC Annotate column header, drawn when some row has something to say (T755)');
+    must(found, hits, /const showAnnotate = annotateColumnShown\(topHits, report\.metadata\);\s*const columnCount = 6 \+ \(showCaptain \? 1 : 0\) \+ \(showAnnotate \? 1 : 0\);/, 'the column is decided by the one helper over the rows listed, and the span follows it (6 columns, one more for the captain, one for BGC Annotate)');
+    must(found, hits, /<td colSpan=\{columnCount\} className="py-8/, 'the empty row spans the columns drawn (T431, T755)');
+    must(found, hits, /\{showAnnotate && \(\s*<td className="py-3 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>\s*\)\}/, 'each top hit shows the cell when the column is drawn');
     const grid = s[GRID];
-    must(found, grid, /<th scope="col" className="py-3\.5 px-3">BGC Annotate<\/th>/, 'the Explorer has a BGC Annotate column header');
-    must(found, grid, /<td className="py-3\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>/, 'each Explorer row shows the cell');
+    must(found, grid, /\{showAnnotate && <th scope="col" className="py-3\.5 px-3">BGC Annotate<\/th>\}/, 'the Explorer has a BGC Annotate column header, drawn when some row has something to say (T755)');
+    must(found, grid, /const showAnnotate = annotateColumnShown\(effectiveBgcs, report\.metadata\);/, 'the Explorer decides the column with the one helper, over every row it lists (all pages)');
+    must(found, grid, /- \(columns\.topBioactivity \? 0 : 1\) - \(showAnnotate \? 0 : 1\);/, 'the empty row spans the columns drawn, BGC Annotate\'s included (T755)');
+    must(found, grid, /\{showAnnotate && \(\s*<td className="py-3\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{bgc\} \/>\s*<\/td>\s*\)\}/, 'each Explorer row shows the cell when the column is drawn');
     const heads = [...grid.slice(grid.indexOf('<thead>'), grid.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
     if (heads[2] !== 'Nearest {captainWords(report).singular}') found.push('the captain column stays the third (T193)');
     if (heads.indexOf('BGC Annotate') !== heads.indexOf('Consensus Tier') + 1) found.push('the BGC Annotate column follows Consensus Tier');
@@ -16107,6 +16116,10 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     must(found, discovery, /import \{ BgcAnnotateCell \} from '\.\.\/components\/annotation\/BgcAnnotateCell';/, 'the step pages import the cell');
     if (count(discovery, /<th scope="col" className="py-2\.5 px-3">BGC Annotate<\/th>/g) !== 2) found.push('the Chemical Classification and the Bioactivity & Properties tables each have a BGC Annotate header');
     if (count(discovery, /<td className="py-2\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{b\} \/>\s*<\/td>/g) !== 2) found.push('and each shows the cell in every row');
+    // T755: both tables draw the column only when some row has something to say, decided once by the helper
+    must(found, discovery, /const showAnnotate = annotateColumnShown\(bgcs, report\.metadata\);/, 'the step pages decide the column with the one helper');
+    if (count(discovery, /\{showAnnotate && <th scope="col" className="py-2\.5 px-3">BGC Annotate<\/th>\}/g) !== 2) found.push('both tables draw the header only when the column is drawn');
+    if (count(discovery, /\{showAnnotate && \(\s*<td className="py-2\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{b\} \/>\s*<\/td>\s*\)\}/g) !== 2) found.push('both tables draw the cell only when the column is drawn');
     const network = s[NETWORK];
     must(found, network, /import \{ BgcAnnotateRow \} from '\.\.\/annotation\/BgcAnnotateCell';/, 'the network imports the row');
     must(found, network, /const drawerBgc = useMemo\(\s*\(\) => \(selectedNode \? \(\(report\.bgcs \|\| \[\]\)\.find\(\(b\) => b\.consolidated_id === selectedNode\.bgc_id\) \?\? null\) : null\),\s*\[report\.bgcs, selectedNode\],\s*\);/, 'the drawer finds the selected node\'s cluster in the dataset');
@@ -16175,9 +16188,11 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
       ['the button is under 24 px', mutate(CARD, 'inline-flex min-h-[24px] items-center', 'inline-flex items-center')],
       ['the button border is under 3:1', mutate(CARD, 'border border-cyan-700 dark:border-cyan-500', 'border border-cyan-500/30')],
       ['the button has no dark ring', mutate(CARD, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n        >\n          <span>Open', 'focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:outline-none"\n        >\n          <span>Open')],
-      ['a sample with no summary adds up zeros', mutate(CARD, "{sample.state !== 'totals' ? (", '{false ? (')],
-      ['the not-computed note loses its command', mutate(CARD, '<AnnotationNotComputed note={annotationAbsenceNote(states, sample.state, sample.note)} command states={states} />', '<AnnotationNotComputed note={annotationAbsenceNote(states, sample.state, sample.note)} states={states} />')],
-      ['the not-computed note is typed', mutate(CARD, '<AnnotationNotComputed note={annotationAbsenceNote(states, sample.state, sample.note)} command states={states} />', '<AnnotationNotComputed note="No annotation" command states={states} />')],
+      ['a sample with no summary adds up zeros', mutate(CARD, "{sample.state === 'totals' && (", '{true && (')],
+      ['a sample with no summary and no failure still draws the card (T755)', mutate(CARD, "  if (sample.state !== 'totals' && !hasAnnotatorFailures(states)) return null;\n", '')],
+      ['the early return ignores a failure (T755)', mutate(CARD, "!hasAnnotatorFailures(states)", 'true')],
+      ['the card says Not computed again (T755)', mutate(CARD, "{sample.state === 'totals' && (", "{sample.state !== 'totals' && <p>Not computed: {sample.note}</p>}\n      {sample.state === 'totals' && (")],
+      ['the card keeps the counts line of a sample with no summary (T755)', mutate(CARD, "      <AnnotatorStatesPanel states={states} heading=\"Annotators that did not run, or ran without all their tools\" as=\"h4\" />\n    </section>", "      {sample.state !== 'totals' && <p data-testid=\"dashboard-annotate-counts\">{overviewWords(sample.counts)}</p>}\n      <AnnotatorStatesPanel states={states} heading=\"Annotators that did not run, or ran without all their tools\" as=\"h4\" />\n    </section>")],
       ['the counts are typed', mutate(CARD, '{overviewWords(sample.counts)} {sample.totals.genes}', '{sample.counts.clusters} clusters {sample.totals.genes}')],
       ['a level with no gene is listed', mutate(CARD, '.filter((level) => level.count > 0)\n', '')],
       ['the integrity is always said', mutate(CARD, '{sample.totals.integrity !== null && (', '{true && (')],
@@ -16188,21 +16203,34 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
       ['the dashboard drops the card', mutate(DASHBOARD, '        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n', '')],
       ['the dashboard types the step page\'s address', mutate(DASHBOARD, 'const route = stepRoute(BGC_ANNOTATE);\n    if (route !== null) navigate(route);', "navigate('#/bgc-annotate');")],
       ['the card sits before the tool matrix', mutate(DASHBOARD, '      {/* Row 3: BGC Annotate\'s results for the sample (T368) */}\n      <div>\n        <BgcAnnotateCard onOpenStep={openAnnotateStep} />\n      </div>\n', '')],
-      ['the top hits lose the column header', mutate(TOP_HITS, '<th scope="col" className="pb-3 px-3">BGC Annotate</th>', '')],
+      ['the top hits lose the column header', mutate(TOP_HITS, '{showAnnotate && <th scope="col" className="pb-3 px-3">BGC Annotate</th>}', '')],
       ['the top hits lose the cell', mutate(TOP_HITS, '<BgcAnnotateCell bgc={bgc} />', '')],
-      ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={showCaptain ? 8 : 7} className="py-8', '<td colSpan={7} className="py-8')],
-      ['the Explorer loses the column header', mutate(GRID, '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '')],
+      ['the top hits draw the column whatever the rows say (T755)', mutate(TOP_HITS, '{showAnnotate && <th scope="col" className="pb-3 px-3">BGC Annotate</th>}', '<th scope="col" className="pb-3 px-3">BGC Annotate</th>')],
+      ['the top hits draw the cell whatever the rows say (T755)', mutate(TOP_HITS, '{showAnnotate && (\n                    <td className="py-3 px-3 align-top">', '{true && (\n                    <td className="py-3 px-3 align-top">')],
+      ['the top hits decide the column on the whole dataset (T755)', mutate(TOP_HITS, 'annotateColumnShown(topHits, report.metadata)', 'annotateColumnShown(allBgcs, report.metadata)')],
+      ['the top hits\' empty row spans the old width', mutate(TOP_HITS, '<td colSpan={columnCount} className="py-8', '<td colSpan={7} className="py-8')],
+      ['the top hits\' span ignores the BGC Annotate column (T755)', mutate(TOP_HITS, ' + (showAnnotate ? 1 : 0);', ';')],
+      ['the Explorer loses the column header', mutate(GRID, '{showAnnotate && <th scope="col" className="py-3.5 px-3">BGC Annotate</th>}', '')],
       ['the Explorer loses the cell', mutate(GRID, '<BgcAnnotateCell bgc={bgc} />', '')],
-      ['the Explorer\'s BGC Annotate header moves before Consensus Tier', mutate(GRID, '<th scope="col" className="py-3.5">Consensus Tier</th>\n              <th scope="col" className="py-3.5 px-3">BGC Annotate</th>', '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>\n              <th scope="col" className="py-3.5">Consensus Tier</th>')],
+      ['the Explorer draws the column whatever the rows say (T755)', mutate(GRID, '{showAnnotate && <th scope="col" className="py-3.5 px-3">BGC Annotate</th>}', '<th scope="col" className="py-3.5 px-3">BGC Annotate</th>')],
+      ['the Explorer decides the column on this page only (T755)', mutate(GRID, 'annotateColumnShown(effectiveBgcs, report.metadata)', 'annotateColumnShown(paginatedBgcs, report.metadata)')],
+      ['the Explorer\'s span ignores the BGC Annotate column (T755)', mutate(GRID, ' - (showAnnotate ? 0 : 1);', ';')],
+      ['the Explorer\'s BGC Annotate header moves before Consensus Tier', mutate(GRID, '<th scope="col" className="py-3.5">Consensus Tier</th>\n              {showAnnotate && <th scope="col" className="py-3.5 px-3">BGC Annotate</th>}', '{showAnnotate && <th scope="col" className="py-3.5 px-3">BGC Annotate</th>}\n              <th scope="col" className="py-3.5">Consensus Tier</th>')],
       ['the classification table loses the cell', (() => {
         const code = base[DISCOVERY];
         const at = code.indexOf('<BgcAnnotateCell bgc={b} />');
         return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '<BgcAnnotateCell bgc={b} />'.length) };
       })()],
+      ['the step pages draw the column whatever the rows say (T755)', mutate(DISCOVERY, 'const showAnnotate = annotateColumnShown(bgcs, report.metadata);', 'const showAnnotate = true;')],
+      ['the classification table draws its header whatever the rows say (T755)', (() => {
+        const code = base[DISCOVERY];
+        const at = code.indexOf('{showAnnotate && <th scope="col" className="py-2.5 px-3">BGC Annotate</th>}');
+        return { ...base, [DISCOVERY]: code.slice(0, at) + '<th scope="col" className="py-2.5 px-3">BGC Annotate</th>' + code.slice(at + '{showAnnotate && <th scope="col" className="py-2.5 px-3">BGC Annotate</th>}'.length) };
+      })()],
       ['the bioactivity table loses its header', (() => {
         const code = base[DISCOVERY];
-        const at = code.lastIndexOf('<th scope="col" className="py-2.5 px-3">BGC Annotate</th>');
-        return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '<th scope="col" className="py-2.5 px-3">BGC Annotate</th>'.length) };
+        const at = code.lastIndexOf('{showAnnotate && <th scope="col" className="py-2.5 px-3">BGC Annotate</th>}');
+        return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '{showAnnotate && <th scope="col" className="py-2.5 px-3">BGC Annotate</th>}'.length) };
       })()],
       ['the network drawer loses its row', mutate(NETWORK, '{drawerBgc && <BgcAnnotateRow bgc={drawerBgc} />}', '')],
       ['the network drawer says there is no cluster record', mutate(NETWORK, '{drawerBgc && <BgcAnnotateRow bgc={drawerBgc} />}', '{drawerBgc ? <BgcAnnotateRow bgc={drawerBgc} /> : <span>No cluster record</span>}')],
@@ -16761,7 +16789,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
       if (pattern.test(all[rel] ?? '')) found.push(`${rel}: ${message}`);
     };
     // the statement: drawn for a recorded run only, and only when there is something to say
-    must(STATES, /if \(groups\.length === 0 && states\.reconciliation\.state !== 'failed' && states\.notPlaced === null\) return null;/, 'the panel draws nothing when the dataset records no tool run or the run has nothing to say');
+    must(STATES, /if \(states\.state !== 'recorded' \|\| !hasAnnotatorFailures\(states\)\) return null;/, 'the panel draws nothing when the dataset records no tool run or the run has no failure to say (T755: the helper is the one decision, the dashboard card asks it too)');
 
     must(STATES, /data-testid="annotator-states"/, 'the panel is the one statement of how the run ended');
     must(STATES, /<section aria-labelledby=\{headingId\} data-testid="annotator-states"/, 'the panel is a section named by its heading');
@@ -16860,7 +16888,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     catches(readerFindings, { ...base, 'components/Other.tsx': 'export const f = (s) => s.not_placed;' }, 'reads .not_placed');
     assert.deepStrictEqual(readerFindings({ 'components/Other.tsx': 'export const f = (a) => a.bgc_annotate.errors;' }), [], 'the launcher\'s availability.bgc_annotate is not the record');
     // the statement drawn empty, or without the reason, or in one theme
-    catches(findings, mutated(STATES, "if (groups.length === 0 && states.reconciliation.state !== 'failed' && states.notPlaced === null) return null;", ''), 'draws nothing when the dataset records no tool run');
+    catches(findings, mutated(STATES, "if (states.state !== 'recorded' || !hasAnnotatorFailures(states)) return null;", "if (states.state !== 'recorded') return null;"), 'draws nothing when the dataset records no tool run or the run has no failure');
     catches(findings, mutated(STATES, '<p data-testid="annotator-state-reason">{group.reason}</p>', ''), 'prints the reason the report records');
     catches(findings, mutated(STATES, "<ToolStateChip kind={group.kind} word={failed ? 'Failed' : 'Not requested'} />", ''), 'says its state in a word');
     catches(findings, mutated(STATES, '<section aria-labelledby={headingId} data-testid="annotator-states" className={BOX}>', '<section aria-labelledby={headingId} data-testid="annotator-states" className={BOX}>\n      <p data-testid="annotator-opt-in-line">Not requested (opt-in): cupp</p>'), 'the opt-in annotator left out is not said');
@@ -16871,7 +16899,7 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotationCard.tsx`, '      {summary.annotatorsRun.length > 0 && (', '      {summary.annotatorsNotRun.length > 0 && (\n        <p>{summary.annotatorsNotRun.join(\', \')}</p>\n      )}\n      {summary.annotatorsRun.length > 0 && ('), 'says nothing of an annotator that did not run');
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotationCard.tsx`, '{summary.genes > 0 && (', '{true && ('), 'draws no empty role or level list');
     catches(findings, mutated(STATES, "group.kind === 'failed');\n  const reconcileFailed", "group.kind !== 'ran');\n  const reconcileFailed"), 'only the annotators that FAILED are said');
-    catches(findings, mutated(STATES, "group.kind === 'failed');\n  if (groups.length === 0", "group.kind !== 'ran');\n  if (groups.length === 0"), 'only the annotators that FAILED are said');
+    catches(findings, mutated(STATES, "group.kind === 'failed');\n  return (\n    <section aria-labelledby={headingId}", "group.kind !== 'ran');\n  return (\n    <section aria-labelledby={headingId}"), 'only the annotators that FAILED are said');
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, '{showAnnotators && (\n                    <td', '{(\n                    <td'), 'annotators that FAILED');
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, 'const Count:', 'const ran = (row) => `Ran: ${row.summary.annotatorsRun}`;\nconst Count:'), 'does not list the annotators that ran');
     catches(findings, mutated(`${ANNOTATION_DIR}/BgcAnnotateTable.tsx`, 'const Count:', 'const NONE = 1;\nconst Count:'), 'a dash standing for nothing');

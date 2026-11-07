@@ -35,7 +35,7 @@ import { AnnotatorFailures, AnnotatorStatesPanel } from './AnnotatorStates';
  */
 
 /**
- * The not-computed state of the step's page and of the dashboard's card, in both themes. With `states` (the dataset's record of how the run ended, T432) it also names the
+ * The not-computed state of the step's page (the dashboard's card draws nothing for it since T755), in both themes. With `states` (the dataset's record of how the run ended, T432) it also names the
  * annotators that failed or were not requested, with the reason the report records, once, under the note. (The BGC page's tab draws `ClusterNotComputed`: T629.)
  */
 export const AnnotationNotComputed: React.FC<{ note: string; command?: boolean; states?: AnnotateStatesView }> = ({

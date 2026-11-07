@@ -29,6 +29,10 @@ import {
   ANNOTATOR_NO_REASON_RECORDED,
   ANNOTATE_STATES_NOT_RECORDED,
   ANNOTATION_NO_REPORT_FOUND,
+  annotateColumnShown,
+  annotationCellSays,
+  annotationCell,
+  hasAnnotatorFailures,
   BGC_LEVEL_ANNOTATORS,
   OPT_IN_ANNOTATORS,
   annotationAbsenceNote,
@@ -631,6 +635,106 @@ export const BgcDataProvider = ({ children }) => children;`;
     const html = await render('components/dashboard/BgcAnnotateCard.tsx', 'BgcAnnotateCard', { onOpenStep: () => {} }, contextOf('failed'));
     assert.match(text(html), /Failed merops/);
     assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('the dashboard card draws nothing for a sample with no summary and no failure, and only the failure when there is one (T755, board decisions 73 and 84)', async () => {
+    const card = (name) => render('components/dashboard/BgcAnnotateCard.tsx', 'BgcAnnotateCard', { onOpenStep: () => {} }, contextOf(name));
+    // a run that ran no annotator (its summaries say `tools_run []`) and a sample with no BGC Annotate report: no "Not computed" sentence, no counts line, no card
+    for (const name of ['noann', 'norecord']) {
+      assert.strictEqual(await card(name), '', `${name}: no card at all`);
+    }
+    // DERIVED: a run whose annotators all ran and whose dataset holds no summary (not placed, nothing failed): the same
+    const unsummarised = { ...contextOf('normal'), report: { ...contextOf('normal').report, bgcs: scenarios.normal.bgcs.map((b) => ({ ...b, annotation: null })) } };
+    assert.strictEqual(await render('components/dashboard/BgcAnnotateCard.tsx', 'BgcAnnotateCard', { onOpenStep: () => {} }, unsummarised), '');
+    // a failed reconciliation (DERIVED from a real report) leaves no summary: the card holds the heading, the way to the step page and the one failure row
+    const failed = await card('reconcile_failed');
+    const t = text(failed);
+    assert.match(failed, /data-testid="dashboard-annotate"/);
+    assert.match(failed, /data-testid="annotator-states"[^]*?data-annotators="annotation_reconcile"/);
+    assert.match(t, /annotation_reconcile/);
+    assert.ok(t.includes(states('reconcile_failed').reconciliation.reason), 'the recorded reason, unchanged');
+    assert.doesNotMatch(t, /Not computed|has not run on this sample|ran no annotator|with no summary|dashboard-annotate-counts/);
+    assert.doesNotMatch(failed, /data-testid="dashboard-annotate-counts"|data-testid="annotation-not-computed"/);
+    assert.match(t, /Open BGC Annotate/);
+    assert.deepStrictEqual(emptyComponents(failed), []);
+    // a sample with summaries keeps its counts, totals and a failed annotator's line; one without a failure has no statement
+    const normal = await card('normal');
+    assert.match(normal, /data-testid="dashboard-annotate-counts"/);
+    assert.doesNotMatch(normal, /data-testid="annotator-states"/);
+    const failedAnnotator = await card('failed');
+    assert.match(failedAnnotator, /data-testid="dashboard-annotate-counts"/);
+    assert.match(failedAnnotator, /data-testid="annotator-states"[^]*?data-annotators="merops"/);
+  });
+
+  it('hasAnnotatorFailures is true for a failed annotator, a failed reconciliation or unplaced summaries, and for nothing else (T755)', () => {
+    assert.strictEqual(hasAnnotatorFailures(states('failed')), true);
+    assert.strictEqual(hasAnnotatorFailures(states('reconcile_failed')), true);
+    for (const name of ['normal', 'noann', 'mixed']) assert.strictEqual(hasAnnotatorFailures(states(name)), false, `${name}: only a not-requested or partly run annotator`);
+    assert.strictEqual(hasAnnotatorFailures(states('norecord')), false, 'no record');
+    assert.strictEqual(hasAnnotatorFailures(bgcAnnotateStates(undefined)), false);
+    const unplaced = structuredClone(scenarios.normal.metadata);
+    unplaced.bgc_annotate.not_placed = { count: 2, words: '2 summaries could not be placed' };
+    if (bgcAnnotateStates(unplaced).notPlaced !== null) assert.strictEqual(hasAnnotatorFailures(bgcAnnotateStates(unplaced)), true);
+  });
+
+  it('a table draws the BGC Annotate column only when some row has something to say: the helper over the real scenarios (T755)', () => {
+    for (const name of ['normal', 'failed', 'mixed']) assert.strictEqual(annotateColumnShown(scenarios[name].bgcs, scenarios[name].metadata), true, `${name}: its clusters have a summary`);
+    // the summary of a run that ran no annotator says nothing in a cell (`tools_run []`: the absence of an annotation is no finding)
+    assert.strictEqual(annotateColumnShown(scenarios.noann.bgcs, scenarios.noann.metadata), false, 'noann');
+    // the failed reconciliation is DERIVED: its clusters have no summary, and the cell names the recorded cause, so the column has a row to say it in
+    assert.strictEqual(annotateColumnShown(scenarios.reconcile_failed.bgcs, scenarios.reconcile_failed.metadata), true);
+    // a sample the server found no report for: every cell is empty
+    assert.strictEqual(annotateColumnShown(scenarios.norecord.bgcs, scenarios.norecord.metadata), false);
+    // DERIVED: the summaries of a run whose annotators all ran are stripped
+    const stripped = scenarios.normal.bgcs.map((b) => ({ ...b, annotation: null }));
+    assert.strictEqual(annotateColumnShown(stripped, scenarios.normal.metadata), false, 'no summary and no failure: no column');
+    assert.strictEqual(annotateColumnShown(stripped, scenarios.reconcile_failed.metadata), true, 'no summary but a failed reconciliation: the column names the cause');
+    assert.strictEqual(annotateColumnShown([stripped[0], scenarios.normal.bgcs[0]], scenarios.normal.metadata), true, 'one row with a summary is enough');
+    assert.strictEqual(annotateColumnShown([], scenarios.normal.metadata), false, 'a table with no row has no column');
+    assert.strictEqual(annotateColumnShown(stripped, undefined), false, 'a dataset that records nothing');
+    // the helper is exactly "some cell draws something"
+    for (const name of ['normal', 'reconcile_failed', 'norecord', 'failed']) {
+      const view = states(name);
+      assert.strictEqual(annotateColumnShown(scenarios[name].bgcs, scenarios[name].metadata), scenarios[name].bgcs.some((b) => annotationCellSays(annotationCell(b, view))), name);
+    }
+  });
+
+  it('the Explorer and the dashboard\'s top hits draw the BGC Annotate column only when a row has something to say, and the empty row spans the columns drawn (T755)', async () => {
+    const explorer = (name, ctx = contextOf(name)) => render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: ctx.report.bgcs, onInspectBgc: () => {} }, { ...ctx, filteredBgcs: ctx.report.bgcs });
+    const topHits = (name, ctx = contextOf(name)) => render('components/dashboard/TopHitsTable.tsx', 'TopHitsTable', { bgcs: ctx.report.bgcs, onInspectBgc: () => {} }, ctx);
+    const heads = (html) => [...html.slice(html.indexOf('<thead>'), html.indexOf('</thead>')).matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
+    const cells = (html) => (html.match(/data-testid="bgc-annotate-cell"/g) ?? []).length;
+    const stripped = (name) => ({ ...contextOf(name), report: { ...contextOf(name).report, bgcs: scenarios[name].bgcs.map((b) => ({ ...b, annotation: null })) } });
+    for (const [label, render_] of [['Explorer', explorer], ['top hits', topHits]]) {
+      const withSummary = await render_('normal');
+      assert.ok(heads(withSummary).includes('BGC Annotate'), `${label}: a summary is a row with something to say`);
+      assert.strictEqual(cells(withSummary), 3, `${label}: one cell for each of the three clusters`);
+      for (const [name, ctx] of [['noann', contextOf('noann')], ['norecord', contextOf('norecord')], ['normal without a summary', stripped('normal')]]) {
+        const none = await render_(name, ctx);
+        assert.ok(!heads(none).includes('BGC Annotate'), `${label} ${name}: every cell is empty, so there is no column`);
+        assert.strictEqual(cells(none), 0, `${label} ${name}`);
+        assert.doesNotMatch(none, /BGC Annotate</, `${label} ${name}: nothing of the step is said`);
+        assert.deepStrictEqual(emptyComponents(none), [], `${label} ${name}`);
+      }
+      // the failure keeps its column and its short line (DERIVED reconciliation failure: no summary, a recorded cause)
+      const failed = await render_('reconcile_failed');
+      assert.ok(heads(failed).includes('BGC Annotate'), `${label}: a failed reconciliation names its cause in the column`);
+      assert.match(text(failed), /Its reconciliation failed, so the dataset holds no summary/);
+    }
+    // the head and the rows agree: as many header cells as cells of the first row
+    for (const [label, render_] of [['Explorer', explorer], ['top hits', topHits]]) {
+      for (const [name, ctx] of [['normal', contextOf('normal')], ['noann', contextOf('noann')]]) {
+        const html = await render_(name, ctx);
+        const firstRow = html.slice(html.indexOf('<tbody'), html.indexOf('</tr>', html.indexOf('<tbody')));
+        assert.strictEqual((firstRow.match(/<td[ >]/g) ?? []).length, heads(html).length, `${label} ${name}: the head and the row have the same columns`);
+      }
+    }
+    // the empty row spans the columns drawn: the top hits with no row at all (a table with no row has no BGC Annotate column)
+    const noRow = await render('components/dashboard/TopHitsTable.tsx', 'TopHitsTable', { bgcs: [], onInspectBgc: () => {} }, { ...contextOf('normal'), report: { ...contextOf('normal').report, bgcs: [] } });
+    assert.deepStrictEqual(heads(noRow).includes('BGC Annotate'), false);
+    assert.match(noRow, new RegExp(`<td colSpan="${heads(noRow).length}" class="py-8`));
+    const noRowExplorer = await render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: [], onInspectBgc: () => {} }, { ...contextOf('normal'), report: { ...contextOf('normal').report, bgcs: [] }, filteredBgcs: [] });
+    assert.match(noRowExplorer, new RegExp(`<td colSpan="${heads(noRowExplorer).length}" class="py-12`));
   });
 
   it('every recorded reason of a FAILED tool is printed on the page, verbatim, and the reasons of the tools that were not requested are not (T630)', async () => {

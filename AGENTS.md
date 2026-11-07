@@ -95,7 +95,7 @@ Whenever workflows, rules, tools, environments, or pipeline scripts are added, u
    - Maintain a root `Snakefile` that includes `workflow/Snakefile` for backward compatibility.
 2. **Idiomatic Python Design Patterns**:
    - **Adapter Pattern**: External CLI tools must implement the abstract `ToolAdapter` interface (`workflow/scripts/adapters/`) with a uniform `run(input, output, config, threads, log) -> Path` contract.
-   - **Strategy Pattern**: Multi-stage pipeline steps (Steps 1–5) must implement swappable strategy classes (`workflow/scripts/strategies/`) selectable via `config/config.yaml`.
+   - **Strategy Pattern**: Multi-stage pipeline steps (the five steps) must implement swappable strategy classes (`workflow/scripts/strategies/`) selectable via `config/config.yaml`.
    - **Factory Pattern**: Centralized factories (`workflow/scripts/factory.py`) must be used to register and instantiate tool adapters and execution strategies.
 3. **Declarative Rules & Dual-Mode Scripts**:
    - Snakemake rules must use declarative directives (`input:`, `output:`, `log:`, `conda:`, `threads:`, `resources:`, `params:`, `script:`).

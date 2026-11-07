@@ -18,6 +18,7 @@ import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { bioactivityScores, isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 import { PartialStructureSummary } from '../components/common/PartialStructure';
 import { BgcAnnotateCell } from '../components/annotation/BgcAnnotateCell';
+import { annotateColumnShown } from '../utils/annotationRecord';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures } from '../utils/structureCompleteness';
 import { bioactivityToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '../utils/toolStates';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
@@ -42,6 +43,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
   }, [stageFocus]);
 
   const bgcs = report.bgcs || [];
+  // BGC Annotate's column of the two tables below is drawn only when some row has something to say (T755)
+  const showAnnotate = annotateColumnShown(bgcs, report.metadata);
 
   if (isLoading) {
     return (
@@ -294,7 +297,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     <th scope="col" className="py-2.5 px-3">Consensus Class</th>
                     <th scope="col" className="py-2.5 px-3">MIBiG-hit Biosynthetic Class</th>
                     <th scope="col" className="py-2.5 px-3">Rule-based Class</th>
-                    <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
+                    {showAnnotate && <th scope="col" className="py-2.5 px-3">BGC Annotate</th>}
                     <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -326,9 +329,11 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                             '—'
                           )}
                         </td>
-                        <td className="py-2.5 px-3 align-top">
-                          <BgcAnnotateCell bgc={b} />
-                        </td>
+                        {showAnnotate && (
+                          <td className="py-2.5 px-3 align-top">
+                            <BgcAnnotateCell bgc={b} />
+                          </td>
+                        )}
                         <td className="py-2.5 px-3 text-right">
                           <button
                             type="button"
@@ -403,7 +408,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     <th scope="col" className="py-2.5 px-3">QED</th>
                     <th scope="col" className="py-2.5 px-3">Lipinski</th>
                     {scoresAnswered && <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>}
-                    <th scope="col" className="py-2.5 px-3">BGC Annotate</th>
+                    {showAnnotate && <th scope="col" className="py-2.5 px-3">BGC Annotate</th>}
                     <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -505,9 +510,11 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                             )}
                           </td>
                         )}
-                        <td className="py-2.5 px-3 align-top">
-                          <BgcAnnotateCell bgc={b} />
-                        </td>
+                        {showAnnotate && (
+                          <td className="py-2.5 px-3 align-top">
+                            <BgcAnnotateCell bgc={b} />
+                          </td>
+                        )}
                         <td className="py-2.5 px-3 text-right">
                           <button
                             type="button"

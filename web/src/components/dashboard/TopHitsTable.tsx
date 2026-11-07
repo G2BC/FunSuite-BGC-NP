@@ -5,6 +5,7 @@ import { ConsensusCell } from '../common/WholeSequenceNote';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
 import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
+import { annotateColumnShown } from '../../utils/annotationRecord';
 import { formatBp } from '../../utils/coordinateMath';
 import { starfishRan, starfishRunState } from '../../utils/toolStates';
 import { captainWords } from '../../utils/captainOrientation';
@@ -32,6 +33,9 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
       return (b.max_end - b.max_start) - (a.max_end - a.max_start);
     })
     .slice(0, 7);
+  // BGC Annotate's column is drawn only when one of these rows has something to say (T755)
+  const showAnnotate = annotateColumnShown(topHits, report.metadata);
+  const columnCount = 6 + (showCaptain ? 1 : 0) + (showAnnotate ? 1 : 0);
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/80 p-5 shadow-sm dark:shadow-lg backdrop-blur-sm flex flex-col">
@@ -60,7 +64,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
               <th scope="col" className="pb-3">Class</th>
               <th scope="col" className="pb-3">Coordinates &amp; Length</th>
               <th scope="col" className="pb-3">Consensus Tier</th>
-              <th scope="col" className="pb-3 px-3">BGC Annotate</th>
+              {showAnnotate && <th scope="col" className="pb-3 px-3">BGC Annotate</th>}
               {showCaptain && <th scope="col" className="pb-3">Nearest {captainWords(report).singular}</th>}
               <th scope="col" className="pb-3">Curated reference match</th>
               <th scope="col" className="pb-3 text-right pr-2">Action</th>
@@ -69,7 +73,7 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {topHits.length === 0 ? (
               <tr>
-                <td colSpan={showCaptain ? 8 : 7} className="py-8 text-center text-slate-500 dark:text-slate-400 italic">
+                <td colSpan={columnCount} className="py-8 text-center text-slate-500 dark:text-slate-400 italic">
                   No candidate clusters available.
                 </td>
               </tr>
@@ -103,9 +107,11 @@ export const TopHitsTable: React.FC<TopHitsTableProps> = ({ bgcs, onInspectBgc }
                   <td className="py-3 whitespace-nowrap">
                     <ConsensusCell bgc={bgc} />
                   </td>
-                  <td className="py-3 px-3 align-top">
-                    <BgcAnnotateCell bgc={bgc} />
-                  </td>
+                  {showAnnotate && (
+                    <td className="py-3 px-3 align-top">
+                      <BgcAnnotateCell bgc={bgc} />
+                    </td>
+                  )}
                   {showCaptain && (
                     <td className="py-3 whitespace-nowrap">
                       <NearestCaptainCell bgc={bgc} />
