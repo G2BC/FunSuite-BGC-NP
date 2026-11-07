@@ -6691,8 +6691,9 @@ can only *unlock* a role that a class of the class map or a characterized refere
    `bgc_annotate.contp.enabled`, the `ContpAdapter` registered as `contp`, `timeouts.contp`, the `onstart` gate through
    `required_tools_for_step`) and the web runner (`contp` JSON boolean, `metadata.parameters.bgc_annotate.contp` with `requested`, the version,
    commit, the checkpoints' sha256 and the options; `launcher_tool_availability()["contp"]`). A web job sent with `contp: false` records `requested: false`
-   and runs without the annotator, which its report lists `not_requested`. **The launcher has no box for it yet** (a follow-up card, T541: the
-   server default is on and a job unticks nothing).
+   and runs without the annotator, which its report lists `not_requested`. **The launcher's box** (T541, `HomePage.tsx`, the HIT-EC box's pattern) is *Vote for
+   transporters with ConTP*, ticked by default: it says the licence in the words of `NOTICE`, shows whether this server's pre-flight (`launcher_tool_availability()["contp"]`) would pass,
+   blocks the launch of a ticked box that would fail it (naming `funsuite setup --tools contp` and the box to untick) and sends `contp: false` only when unticked.
 8. **P7 and the Af293 measurement** (§6.2 P7). The role `transport` needs a transmembrane segment that a TM source assessed **and one of three
    votes**: a TCDB call, a ConTP call (a `called` row whose nearest prototype is of a solute-transport subclass not on T539's list) or a Pfam transporter family (data in `annotation_policies.yaml`,
    `curation_status: proposed`); with no TM source that assessed the protein a TC subfamily, or a ConTP call and a TCDB call together, keep the
@@ -6714,7 +6715,7 @@ can only *unlock* a role that a class of the class map or a characterized refere
    identification: its substrate labels are the head's on its training distribution (taxon-agnostic, no fungal benchmark), the distance is not
    a probability, and the cut-off is a heuristic whose false calls on soluble TCDB-adjacent proteins (an eIF4A helicase at 0.25) are
    harmless only because the vote cannot create a role and a segment is still required where a TM source assessed the protein. Not done: the
-   launcher box (T541), CUDA, calibrating the cut-off and the Pfam list on the gold set (T282 / T538) and the PI's review of the Pfam list.
+   CUDA, calibrating the cut-off and the Pfam list on the gold set (T282 / T538) and the PI's review of the Pfam list.
 
 ## 31. The curated-match decision (`curated_match`, T600, board decisions 56 and 68)
 

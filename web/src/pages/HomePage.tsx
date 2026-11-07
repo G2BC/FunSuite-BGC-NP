@@ -265,6 +265,11 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   // needs a third independent method family): the box starts ticked for every job and the Defaults button and a replaced genome tick it
   // again; unticked, the job is sent `hitec: false` (the server's default is on), as PARAS's box is.
   const [hitec, setHitec] = useState<boolean>(true);
+  // ConTP (T541, T540: the user's answers of 2026-10-29): BGC Annotate's transporter annotator, local (nothing is sent anywhere), under a non-commercial licence. ON BY
+  // DEFAULT (the KOfam precedent): the box starts ticked for every job and the Defaults button and a replaced genome tick it again; unticked, the job is sent
+  // `contp: false` (the server's default is on), as HIT-EC's box is. A server where `funsuite setup --tools contp` was not run, or whose user does not accept the
+  // licence, would fail the pre-flight of a job that asks for it: the box is the way out.
+  const [contp, setContp] = useState<boolean>(true);
   // DeepTMHMM2 in BGC Annotate's InterProScan run (T655, the user's decision of 2026-11-01): the transmembrane-topology member, local (nothing is sent anywhere), and the
   // run's critical path on an engine that emulates its image. ON BY DEFAULT: the box starts ticked for every job and the Defaults button and a replaced genome tick it
   // again; unticked, the job is sent `deeptmhmm2: false` (the server's default is on), as HIT-EC's box is.
@@ -422,6 +427,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     if (hitec && availability && !availability.hitec.ready) {
       return `HIT-EC: this server cannot run it: ${availability.hitec.errors[0] ?? 'its pre-flight failed.'} Untick "Predict EC numbers with HIT-EC" or run 'funsuite setup --tools hitec' on the server.`;
     }
+    // ConTP: ticked (the default), it must pass the server's local pre-flight (the job would stop there, before BGC Mining).
+    if (contp && availability && !availability.contp.ready) {
+      return `ConTP: this server cannot run it: ${availability.contp.errors[0] ?? 'its pre-flight failed.'} Untick "Vote for transporters with ConTP" or run 'funsuite setup --tools contp' on the server.`;
+    }
     // CUPP: ticked, it must pass the server's local pre-flight (the job would fail before BGC Mining).
     if (cupp && availability && !availability.cupp.ready) {
       return `CUPP: this server cannot run it: ${availability.cupp.errors[0] ?? 'its pre-flight failed.'} Untick "Add CUPP groups for the CAZymes" or run 'funsuite setup --tools cupp' on the server.`;
@@ -531,6 +540,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
       if (eggnogSensitive) options.eggnog_sensitive = true;
       // HIT-EC is on by default on the server too (T497): only an unticked box is sent.
       if (!hitec) options.hitec = false;
+      // ConTP is on by default on the server too (T541): only an unticked box is sent.
+      if (!contp) options.contp = false;
       // DeepTMHMM2 is on by default on the server too (T655): only an unticked box is sent.
       if (!deeptmhmm2) options.deeptmhmm2 = false;
       // The host context is sent only when one is declared (T677): the server's default is `unknown`.
@@ -780,6 +791,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     setParas(true);
                     setCupp(false);
                     setHitec(true);
+                    setContp(true);
                     setEggnogSensitive(false);
                     setDeeptmhmm2(true);
                     setHostContext(DEFAULT_HOST_CONTEXT);
@@ -1004,6 +1016,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                         setParas(true);
                         setCupp(false);
                         setHitec(true);
+                        setContp(true);
                         setEggnogSensitive(false);
                         setDeeptmhmm2(true);
                         setHostContext(DEFAULT_HOST_CONTEXT);
@@ -1306,6 +1319,65 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <p className="text-rose-700 dark:text-rose-300">
                         Not ready on this server: {availability.hitec.errors[0] ?? 'HIT-EC pre-flight failed.'}
                         {hitec ? " Ticked, the job would stop at its pre-flight: untick the box or run 'funsuite setup --tools hitec' on the server." : ''}
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {/* BGC Annotate option (T541, T540): ConTP is a second vote that a protein is a transporter, locally, under a non-commercial licence; on by default, so the box is ticked */}
+                <section
+                  aria-labelledby="contp-option-heading"
+                  className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800"
+                >
+                  <h4 id="contp-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">
+                    {stepLabel(BGC_ANNOTATE)} &mdash; transporter vote
+                  </h4>
+                  <label htmlFor="contp-opt-in" className="flex items-start gap-2 min-h-6 py-0.5 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <input
+                      id="contp-opt-in"
+                      type="checkbox"
+                      checked={contp}
+                      onChange={(e) => setContp(e.target.checked)}
+                      aria-describedby="contp-status"
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                    />
+                    <span>Vote for transporters with ConTP (on by default; runs locally, sends nothing anywhere; non-commercial licence)</span>
+                  </label>
+                  <div id="contp-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
+                    <p className="text-slate-700 dark:text-slate-300">
+                      ConTP is under the &quot;ConTP Research and Non-Commercial License&quot;: it permits research, teaching and internal evaluation and does
+                      not permit commercial use without the written authorisation of the copyright holder (the notice is in NOTICE and is printed by{' '}
+                      <span className="font-mono">funsuite setup</span>).
+                    </p>
+                    {contp ? (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        {stepTitle(BGC_ANNOTATE)} will run ConTP 1.0.0 once on every protein of the consolidated BGCs, on this server: nothing is
+                        uploaded. It names the nearest of 1,064 TC prototypes and the substrates of each protein within a distance of 0.55 of its
+                        prototype (a FunSuite rule, provisional; ConTP has no &quot;not a transporter&quot; answer). A call is a vote for the role
+                        transport beside a TCDB call and a Pfam transporter family: it never sets a level, never creates a role, and a protein still
+                        needs a transmembrane segment that a topology source assessed.
+                      </p>
+                    ) : (
+                      <p className="text-slate-700 dark:text-slate-300">
+                        Unticked: ConTP does not run for this job (the job is sent with ConTP turned off). {stepTitle(BGC_ANNOTATE)} then runs its
+                        other annotators, a transporter needs a TCDB call or a Pfam transporter family for its role, and its tab lists{' '}
+                        <span className="font-mono">contp</span> among the annotators not requested.
+                      </p>
+                    )}
+                    {availabilityError ? (
+                      <p className="text-slate-600 dark:text-slate-400">
+                        Could not check this server&apos;s ConTP installation; the job&apos;s pre-flight still verifies it.
+                      </p>
+                    ) : !availability ? (
+                      <p className="text-slate-600 dark:text-slate-400">Checking whether ConTP can run on this server…</p>
+                    ) : availability.contp.ready ? (
+                      <p className="text-emerald-800 dark:text-emerald-300">
+                        Ready on this server (its environment, packages and the checksummed model files were checked locally).
+                      </p>
+                    ) : (
+                      <p className="text-rose-700 dark:text-rose-300">
+                        Not ready on this server: {availability.contp.errors[0] ?? 'ConTP pre-flight failed.'}
+                        {contp ? " Ticked, the job would stop at its pre-flight: untick the box or run 'funsuite setup --tools contp' on the server." : ''}
                       </p>
                     )}
                   </div>
