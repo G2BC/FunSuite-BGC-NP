@@ -33,7 +33,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqFeature import FeatureLocation, SeqFeature
 from Bio.SeqRecord import SeqRecord
-from annotation_interproscan_testkit import FakeInterProScan, chunk_dirs
+from annotation_interproscan_testkit import BUFFER_UNDERFLOW_TEXT, OTHER_ERROR_TEXT, FakeInterProScan, chunk_dirs
 
 from funsuite_bgc_np import interproscan, step_reports
 from funsuite_bgc_np.annotation_contract import sequence_key, vocabulary
@@ -926,6 +926,120 @@ class TestTheInput:
         fake._smips_process = answer_for_another_gene
         run = _tool_run(_run(sample, fake))
         assert run.status == "failed" and "SMIPS names AFUA_6G09611, a gene the InterProScan run it read was not given" in run.reason
+
+
+# --------------------------------------------------------------------------- a run Nextflow's splitFasta race killed (card T726)
+
+
+class TestARunThatDiedOfNextflowsBufferUnderflow:
+    """Card T726: five InterProScan members call ``splitFasta(by: batch_size, file: true)`` on the same FASTA in one Nextflow session and
+    share one cache marker file that Nextflow writes and reads without a lock, so a run can die of ``ERROR ~ Buffer underflow.``. The
+    chunk is run again once in a new session, and only for that error. The stand-in Nextflow prints the lines of a real failed log
+    (the curated-batch Starship SSB000288.1) and leaves a failed session's work directory, ``-log`` file and ``.nextflow``; no real
+    InterProScan run could be made, because the race cannot be triggered on demand."""
+
+    def test_the_chunk_is_run_again_once_and_the_rows_are_those_of_a_clean_run(self, tmp_path):
+        clean_sample = _tree(tmp_path / "clean")
+        clean = _run(clean_sample, FakeInterProScan())
+        sample = _tree(tmp_path / "retried")
+        fake = FakeInterProScan(fail_first=1)
+        report = _run(sample, fake)
+        assert _tool_run(report).status == "done" and len(fake.chunks) == 2 and fake.chunks[0] == fake.chunks[1]  # the same proteins, twice
+        assert _table(sample) == _table(clean_sample)  # rows identical to a clean run's
+        assert report.metadata["cache"][ANNOTATOR]["cache_key"] == clean.metadata["cache"][ANNOTATOR]["cache_key"]  # the retry is in no key
+        [chunk] = chunk_dirs(sample)
+        record = json.loads(next(chunk.glob(f"*{RECORD[len(SAMPLE):]}")).read_text(encoding="utf-8"))
+        [retry] = record["retries"]
+        assert (retry["attempt"], retry["reason"], retry["signature"]) == (1, "nextflow_buffer_underflow", "ERROR ~ Buffer underflow.")
+        assert "subworkflows/cath/main.nf' at line: 18" in retry["check_script"] and retry["join_mismatch"] is True and retry["returncode"] == 1
+        assert retry["log"] == "interproscan.log" and "ERROR ~ Buffer underflow." in retry["log_tail"]
+        assert retry["nextflow_log"] == "interproscan_nextflow.attempt1.log" and (chunk / retry["nextflow_log"]).read_text() == "nextflow log of attempt 1\n"
+        [run] = record["runs"]
+        assert (run["returncode"], run["attempt"]) == (0, 2) and "reason" not in run
+        assert interproscan.interproscan_run_problems(chunk) == []  # a failed attempt is no run of the record
+        log = (chunk / "interproscan.log").read_text(encoding="utf-8")
+        assert sum(line.startswith("$ ") for line in log.splitlines()) == 2 and "ERROR ~ Buffer underflow." in log and "attempt 1 died of Nextflow's Buffer underflow" in log
+        assert not (chunk / "interproscan_work").exists() and not (chunk / ".nextflow").exists()  # nothing of the failed session is left or reused
+        assert not fake.work_dirs[0].exists()
+
+    def test_it_is_said_in_the_summary_the_log_and_the_assembled_run(self, tmp_path):
+        sample = _tree(tmp_path)
+        lines: list[str] = []
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        with FakeInterProScan(fail_first=1).active():
+            report = run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [InterProScanIngest()], cpus=2, log=lines.append)
+        [chunk] = chunk_dirs(sample)
+        retries = _summary(report)["run"]["retries"]
+        assert [(r["chunk"], r["attempt"], r["reason"]) for r in retries] == [(chunk.name, 1, "nextflow_buffer_underflow")]
+        assert retries[0]["signature"] == "ERROR ~ Buffer underflow." and retries[0]["join_mismatch"] is True
+        assert "log_tail" not in retries[0]  # the full entry, with the log, is in the run's record
+        assert _other_notes(report) == []  # the log says it, never a report warning (the user, 2026-11-07: "only log")
+        [line] = [line for line in lines if "after Nextflow's Buffer underflow in" in line]
+        assert line.startswith(f"{ANNOTATOR}: InterProScan retried once after Nextflow's Buffer underflow in 1 chunk(s)") and chunk.name in line
+        assembled = json.loads((_assembled(sample) / RECORD).read_text(encoding="utf-8"))
+        assert [(r["chunk"], r["attempt"], r["nextflow_log"]) for r in assembled["retries"]] == [
+            (chunk.name, 1, "interproscan_nextflow.attempt1.log")
+        ]
+
+    def test_a_run_without_a_retry_records_none(self, tmp_path):
+        sample = _tree(tmp_path)
+        report = _run(sample, FakeInterProScan())
+        [chunk] = chunk_dirs(sample)
+        assert "retries" not in _summary(report)["run"] and "retries" not in json.loads((_assembled(sample) / RECORD).read_text("utf-8"))
+        assert "retries" not in json.loads(next(chunk.glob("*_interproscan_run.json")).read_text("utf-8")) and _other_notes(report) == []
+
+    def test_a_cached_chunk_that_was_retried_still_says_so(self, tmp_path):
+        sample = _tree(tmp_path)
+        _run(sample, FakeInterProScan(fail_first=1))
+        fake = FakeInterProScan()
+        again = _run(sample, fake)
+        assert fake.chunks == []  # served from the cache: nothing ran
+        assert [r["attempt"] for r in _summary(again)["run"]["retries"]] == [1]
+
+    def test_another_error_is_not_run_again(self, tmp_path):
+        sample = _tree(tmp_path)
+        fake = FakeInterProScan(fail_first=1, fail_text=OTHER_ERROR_TEXT)
+        run = _tool_run(_run(sample, fake))
+        assert len(fake.chunks) == 1 and run.status == "failed"  # not retried
+        assert "InterProScan failed (exit code 1" in run.reason and "started again" not in run.reason and "Buffer underflow" not in run.reason
+
+    def test_a_failure_with_no_message_is_not_run_again(self, tmp_path):
+        fake = FakeInterProScan(fail=True)
+        assert _tool_run(_run(_tree(tmp_path), fake)).status == "failed" and len(fake.chunks) == 1
+
+    def test_two_failures_of_it_fail_and_both_attempts_are_named(self, tmp_path):
+        sample = _tree(tmp_path)
+        fake = FakeInterProScan(fail_first=2)
+        report = _run(sample, fake)
+        run = _tool_run(report)
+        assert len(fake.chunks) == 2 and run.status == "failed"  # one retry only
+        assert "InterProScan failed (exit code 1" in run.reason and "This was attempt 2" in run.reason
+        assert "started again once after Nextflow's Buffer underflow" in run.reason and "this attempt died of Nextflow's Buffer underflow as well" in run.reason
+        assert not _assembled(sample).exists()
+
+    def test_a_retry_that_fails_otherwise_says_both(self, tmp_path):
+        sample = _tree(tmp_path)
+        fake = FakeInterProScan(fail_first=1)
+        original = fake._failed_session
+
+        def second_attempt_fails_with_another_error(cmd, kwargs):
+            original(cmd, {**kwargs, "stdout": None})
+            kwargs["stdout"].write(BUFFER_UNDERFLOW_TEXT if len(fake.chunks) == 1 else OTHER_ERROR_TEXT)
+            kwargs["stdout"].flush()
+
+        fake._failed_session = second_attempt_fails_with_another_error
+        fake.fail_first = 2
+        run = _tool_run(_run(sample, fake))
+        assert len(fake.chunks) == 2 and "This was attempt 2" in run.reason and "started again once" in run.reason
+        assert "died of Nextflow's Buffer underflow as well" not in run.reason
+
+    def test_the_number_of_retries_is_a_constant_of_the_code_and_zero_turns_it_off(self, tmp_path, monkeypatch):
+        from funsuite_bgc_np.defaults import TOOL_DEFAULTS
+
+        assert TOOL_DEFAULTS["interproscan_schedule"]["buffer_underflow_retries"] == 1 == interproscan.buffer_underflow_retries()
+        monkeypatch.setitem(TOOL_DEFAULTS["interproscan_schedule"], "buffer_underflow_retries", 0)
+        fake = FakeInterProScan(fail_first=1)
+        assert _tool_run(_run(_tree(tmp_path), fake)).status == "failed" and len(fake.chunks) == 1
 
 
 # --------------------------------------------------------------------------- one sequence, every locus tag; re-ingest

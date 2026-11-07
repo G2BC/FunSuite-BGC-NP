@@ -101,6 +101,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -2853,6 +2854,155 @@ def run_parameters(
     }
 
 
+#: Why a run was started again (card T726): the ``reason`` of an entry of a run record's ``retries``.
+BUFFER_UNDERFLOW_REASON = "nextflow_buffer_underflow"
+#: Nextflow's own error line (``ERROR ~ <message>``) for a ``KryoException("Buffer underflow.")``: ``splitFasta(file: true)`` read the
+#: marker file of its chunk cache while another member of the same session was still writing it (``AbstractSplitter.apply()`` ->
+#: ``CacheableCollector.checkCached()`` -> ``KryoHelper.deserialize``, which ``checkCached`` guards against ``IOException`` only; card T726).
+_BUFFER_UNDERFLOW_LINE = re.compile(r"^\s*ERROR ~ Buffer underflow\.?\s*$")
+#: The words every report of the retry uses.
+BUFFER_UNDERFLOW_WORDS = "Nextflow's Buffer underflow"
+_ATTEMPT_LOG_TAIL = 15
+
+
+def buffer_underflow_retries() -> int:
+    """How many times a run that died of Nextflow's ``Buffer underflow`` is started again
+    (``TOOL_DEFAULTS["interproscan_schedule"]["buffer_underflow_retries"]``, card T726; 0 turns the retry off)."""
+    return max(0, int(TOOL_DEFAULTS["interproscan_schedule"]["buffer_underflow_retries"]))
+
+
+def nextflow_buffer_underflow(log: str | Path, start: int = 0) -> dict[str, Any] | None:
+    """Whether the part of ``log`` from byte ``start`` (the current attempt's) holds Nextflow's ``ERROR ~ Buffer underflow.``: the
+    signature of the ``splitFasta`` cache race (card T726), and nothing else (another Nextflow error, or none, gives ``None``).
+
+    Returns the signature line, the ``-- Check script`` line Nextflow prints after it (the member whose ``splitFasta`` read the marker
+    first; ``None`` when absent), whether ``Join mismatch`` was printed (a consequence: CATH's ``join(failOnMismatch: true)`` reports the
+    unpaired item when the aborted run closes its channels, so it is recorded and never required) and the last lines of the attempt's log.
+    """
+    tail: deque[str] = deque(maxlen=_ATTEMPT_LOG_TAIL)
+    signature: str | None = None
+    check_script: str | None = None
+    join_mismatch = False
+    try:
+        with open(log, "rb") as handle:
+            handle.seek(max(0, int(start)))
+            for raw in handle:
+                line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                tail.append(line)
+                if signature is None:
+                    if _BUFFER_UNDERFLOW_LINE.match(line):
+                        signature = line.strip()
+                    continue
+                if check_script is None and "Check script" in line:
+                    check_script = line.strip()
+                if "Join mismatch" in line:
+                    join_mismatch = True
+    except OSError:
+        return None
+    if signature is None:
+        return None
+    return {"signature": signature, "check_script": check_script, "join_mismatch": join_mismatch, "log_tail": list(tail)}
+
+
+def _seconds_between(started: str, finished: str) -> float:
+    return round((datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds(), 1)
+
+
+@dataclass
+class UnderflowRetryOutcome:
+    """What :func:`run_with_buffer_underflow_retry` ended with: the last attempt's exit status and times, ``retries`` (one entry
+    for each attempt that was followed by another, empty when the first attempt was the only one) and ``signature``, the
+    :func:`nextflow_buffer_underflow` answer for the LAST attempt (``None``: it did not die of it)."""
+
+    returncode: int
+    started: str
+    finished: str
+    retries: list[dict[str, Any]] = field(default_factory=list)
+    signature: dict[str, Any] | None = None
+
+
+def run_with_buffer_underflow_retry(
+    attempt: Callable[[], tuple[int, str, str]],
+    *,
+    log: Path,
+    out_dir: Path,
+    work_dir: Path,
+    nextflow_log: Path,
+    stale: Sequence[Path] = (),
+    progress: Callable[[str], None] | None = None,
+    on_retry: Callable[[list[dict[str, Any]]], None] | None = None,
+    retries: int | None = None,
+) -> UnderflowRetryOutcome:
+    """Run one Nextflow command of InterProScan, and run it again in a NEW Nextflow session when it died of the ``splitFasta`` cache
+    race (card T726, ``docs/bgc_annotate.md`` §12 item 14).
+
+    ``attempt()`` runs the command once, appending to ``log``, and returns ``(exit status, start, end)`` (ISO times). An attempt
+    is run again only when its status is not 0 and :func:`nextflow_buffer_underflow` finds the error in its own part of the log, at most
+    ``retries`` times (default :func:`buffer_underflow_retries`); every other failure, a time limit (``ToolTimeoutError``) and a cancel
+    are returned or raised exactly as without this function. Before the next attempt the failed session's task directories
+    (``work_dir``), ``<out_dir>/.nextflow`` and the ``stale`` outputs are removed so that nothing of it is reused, and its Nextflow log
+    is kept as ``<name>.attempt<N><suffix>`` (the run log holds every attempt, in order). Each failed attempt is recorded in ``retries``
+    of the outcome (``attempt``, ``reason``, ``signature``, ``check_script``, ``join_mismatch``, ``returncode``, ``started``,
+    ``finished``, ``seconds``, ``log``, ``nextflow_log``, ``log_tail``), passed to ``on_retry`` as it is made and said in ``progress``.
+    The attempts share the caller's one time limit."""
+    allowed = buffer_underflow_retries() if retries is None else max(0, int(retries))
+    records: list[dict[str, Any]] = []
+    while True:
+        offset = log.stat().st_size if log.is_file() else 0
+        returncode, started, finished = attempt()
+        found = nextflow_buffer_underflow(log, offset) if returncode != 0 else None
+        if found is None or len(records) >= allowed:
+            return UnderflowRetryOutcome(returncode, started, finished, records, found)
+        number = len(records) + 1
+        kept: str | None = None
+        if nextflow_log.is_file():
+            target = nextflow_log.with_name(f"{nextflow_log.stem}.attempt{number}{nextflow_log.suffix}")
+            try:
+                target.unlink(missing_ok=True)
+                os.replace(nextflow_log, target)
+                kept = target.name
+            except OSError:
+                kept = None  # the copy is a courtesy: the run log holds the attempt's output and the record its tail
+        records.append(
+            {
+                "attempt": number,
+                "reason": BUFFER_UNDERFLOW_REASON,
+                "signature": found["signature"],
+                "check_script": found["check_script"],
+                "join_mismatch": found["join_mismatch"],
+                "returncode": returncode,
+                "started": started,
+                "finished": finished,
+                "seconds": _seconds_between(started, finished),
+                "log": log.name,
+                "nextflow_log": kept,
+                "log_tail": found["log_tail"],
+            }
+        )
+        if on_retry is not None:
+            on_retry(records)
+        message = (
+            f"{BUFFER_UNDERFLOW_WORDS} ('{found['signature']}') stopped the run after {records[-1]['seconds']:.0f} s: "
+            "InterProScan's members that call splitFasta on the same FASTA share one cache marker file, and one of them read it while "
+            "another was writing it (a race inside Nextflow, card T726). Running InterProScan again, once, in a new Nextflow session "
+            f"(attempt {number + 1} of {allowed + 1}); the failed attempt stays in {log.name}" + (f" and {kept}" if kept else "")
+        )
+        if progress is not None:
+            progress(message)
+        with open(log, "a", encoding="utf-8") as handle:
+            handle.write(f"# FunSuite (card T726): attempt {number} died of {BUFFER_UNDERFLOW_WORDS}; attempt {number + 1} follows in a new session\n")
+        shutil.rmtree(work_dir, ignore_errors=True)
+        shutil.rmtree(out_dir / ".nextflow", ignore_errors=True)
+        for path in stale:
+            path.unlink(missing_ok=True)
+
+
+def underflow_retry_words(retries: Sequence[Mapping[str, Any]]) -> str:
+    """The sentence a report uses for a run (or a chunk) that was started again: one retry, or the count."""
+    count = len(retries)
+    return f"retried {'once' if count == 1 else f'{count} times'} after {BUFFER_UNDERFLOW_WORDS}"
+
+
 def run_interproscan_on_proteins(
     proteins: Sequence[Any],
     out_dir: str | Path,
@@ -2885,7 +3035,10 @@ def run_interproscan_on_proteins(
     one task (:func:`scheduling_settings`, T591; ``schedule`` overrides them for a measurement), the
     licensed members' ``licensed.conf`` and :func:`run_config_text`. Nextflow's task directories are removed after a
     successful run and kept after a failed one, which raises ``RuntimeError`` with the log's tail. ``limit`` bounds the
-    run (past it Nextflow is stopped with its process group). Returns the record.
+    run (past it Nextflow is stopped with its process group). A run that Nextflow stopped with ``ERROR ~ Buffer underflow.`` (the
+    ``splitFasta`` cache race of members that share one FASTA, card T726) is started again once in a new session
+    (:func:`run_with_buffer_underflow_retry`): the failed attempt is the record's ``retries`` and ``runs`` is the attempt that made the
+    outputs (a record without a retry has no ``retries``). Returns the record.
     """
     from .cassis import write_smips_proteins  # the one proteome writer (SMIPS's)
 
@@ -3039,43 +3192,73 @@ def run_interproscan_on_proteins(
             f"(label mem_high): Nextflow's executor is given {executor_memory} MiB so that the task can start, one deep-learning "
             "task at a time (recorded as scheduling.executor_memory_floored)"
         )
-    started = datetime.now(timezone.utc)
-    try:
-        with open(log, "a", encoding="utf-8") as handle:
-            handle.write(f"$ {' '.join(cmd)}\n")
-            handle.flush()
-            proc = run_process(
-                cmd,
-                cwd=out_dir,
-                stdout=handle,
-                stderr=subprocess.STDOUT,
-                env=interproscan_run_environment(install, engine, scratch=out_dir),
-                limit=limit,
-            )
-    finally:
-        remove_native_scratch(out_dir)
-    finished = datetime.now(timezone.utc)
+    tsv, json_file = out_dir / RUN_TSV, out_dir / RUN_JSON
+
+    def _attempt() -> tuple[int, str, str]:
+        started_at = datetime.now(timezone.utc)
+        try:
+            with open(log, "a", encoding="utf-8") as handle:
+                handle.write(f"$ {' '.join(cmd)}\n")
+                handle.flush()
+                proc = run_process(
+                    cmd,
+                    cwd=out_dir,
+                    stdout=handle,
+                    stderr=subprocess.STDOUT,
+                    env=interproscan_run_environment(install, engine, scratch=out_dir),
+                    limit=limit,
+                )
+        finally:
+            remove_native_scratch(out_dir)
+        return proc.returncode, started_at.isoformat(), datetime.now(timezone.utc).isoformat()
+
+    def _record_retries(records: list[dict[str, Any]]) -> None:
+        # written as soon as it is made: an attempt that is interrupted (a time limit, a cancel) still leaves the first failure's record
+        manifest["retries"] = [dict(record) for record in records]
+        manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    # Card T726: a run Nextflow stopped with `ERROR ~ Buffer underflow.` (the splitFasta cache race of members that share one FASTA) is run
+    # again once, in a new session; any other failure is not retried.
+    outcome = run_with_buffer_underflow_retry(
+        _attempt,
+        log=log,
+        out_dir=out_dir,
+        work_dir=work_dir,
+        nextflow_log=out_dir / RUN_NEXTFLOW_LOG,
+        stale=(tsv, json_file, trace),
+        progress=_progress,
+        on_retry=_record_retries,
+    )
     manifest["runs"].append(
         {
             "command": cmd,
-            "returncode": proc.returncode,
-            "started": started.isoformat(),
-            "finished": finished.isoformat(),
-            "seconds": round((finished - started).total_seconds(), 1),
+            "returncode": outcome.returncode,
+            "started": outcome.started,
+            "finished": outcome.finished,
+            "seconds": _seconds_between(outcome.started, outcome.finished),
             "log": log.name,
             "nextflow_log": RUN_NEXTFLOW_LOG,
             "trace": RUN_TRACE,
+            **({"attempt": len(outcome.retries) + 1} if outcome.retries else {}),
+            **({"reason": BUFFER_UNDERFLOW_REASON} if outcome.signature else {}),
         }
     )
-    tsv, json_file = out_dir / RUN_TSV, out_dir / RUN_JSON
     tasks = trace_summary(trace)
-    if proc.returncode != 0 or not tsv.is_file() or not json_file.is_file():
+    if outcome.returncode != 0 or not tsv.is_file() or not json_file.is_file():
         manifest["results"] = {"tasks_by_label": tasks}
         manifest_file.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        retried = ""
+        if outcome.retries:
+            retried = (
+                f"\nThis was attempt {len(outcome.retries) + 1}: the run had been started again once after {BUFFER_UNDERFLOW_WORDS} "
+                f"(card T726; the first attempt's log is in {log.name}, its record in 'retries' of {manifest_file.name})"
+                + (f", and this attempt died of {BUFFER_UNDERFLOW_WORDS} as well" if outcome.signature else "")
+                + "."
+            )
         raise RuntimeError(
-            f"InterProScan failed (exit code {proc.returncode}; {RUN_TSV} "
+            f"InterProScan failed (exit code {outcome.returncode}; {RUN_TSV} "
             f"{'written' if tsv.is_file() else 'missing'}, {RUN_JSON} {'written' if json_file.is_file() else 'missing'}).\n"
-            f"Command: {' '.join(cmd)}\nLog: {log} (task directories kept in {work_dir})\n{_log_tail(log)}"
+            f"Command: {' '.join(cmd)}\nLog: {log} (task directories kept in {work_dir}){retried}\n{_log_tail(log)}"
         )
     try:
         panther = panther_subfamilies(json_file)

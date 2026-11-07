@@ -1980,10 +1980,11 @@ def test_build_interproscan_and_smips_commands_match_upstream_usage() -> None:
     ]
 
 
-def _fake_nextflow(tmp_path: Path, returncode: int = 0) -> Path:
+def _fake_nextflow(tmp_path: Path, returncode: int = 0, underflow_first: int = 0) -> Path:
     """A stand-in for nextflow: records NXF_OFFLINE and its argv, leaves a task directory in
     -work-dir and writes one InterProScan 6 TSV row (15 columns, column 10 the match source)
-    to <outdir>/<outprefix>.tsv, as the pipeline's WRITE_TSV does."""
+    to <outdir>/<outprefix>.tsv, as the pipeline's WRITE_TSV does. ``underflow_first``: its first N calls die as Nextflow does
+    of the ``splitFasta`` cache race (card T726), exit status 1."""
     return _executable(
         tmp_path / "bin" / "nextflow",
         'if [ "$1" = -version ]; then echo "      version 26.04.3 build 12259"; exit 0; fi\n'
@@ -1992,6 +1993,8 @@ def _fake_nextflow(tmp_path: Path, returncode: int = 0) -> Path:
         'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; '
         '-work-dir) work="$2";; esac; shift; done\n'
         'mkdir -p "$work/ab/cdef12"; echo task > "$work/ab/cdef12/.command.sh"\n'
+        f'n=$(wc -l < "$(dirname "$0")/nextflow_calls.txt"); if [ "$n" -le {underflow_first} ]; then '
+        'echo "WARN: Killing running tasks (1)"; echo "ERROR ~ Buffer underflow."; exit 1; fi\n'
         f"if [ {returncode} -ne 0 ]; then echo \"ERROR ~ Error executing process > 'SEARCH_PFAM'\" >&2; "
         f"exit {returncode}; fi\n"
         "printf 'G1\\tmd5\\t37\\tPfam\\tPF00109\\tKS\\t10\\t30\\t1.0E-9\\tPfam\\t24-09-2026"
@@ -2317,6 +2320,40 @@ def test_bgc_mining_refuses_smips_and_interproscan(tmp_path: Path, capsys: pytes
     for option in ("--smips-interproscan-tsv", "--interproscan-skip-deep-learning", "--cassis-anchors-from-smips"):
         with pytest.raises(SystemExit):
             parser.parse_args(["bgc-mining", "data/genomes/x", option])
+
+
+def test_run_smips_runs_interproscan_again_once_after_the_buffer_underflow(tmp_path: Path) -> None:
+    """Card T726: the standalone SMIPS run starts the same Nextflow InterProScan run, so it has the same race and the same remedy."""
+    genome = _smips_genome(tmp_path)
+    perl = _fake_perl(tmp_path)
+    nextflow = _fake_nextflow(tmp_path, underflow_first=1)
+    install = _fake_interproscan_install(tmp_path / "ipr")
+    with _smips_run_environment(tmp_path, perl), _with_on_path(nextflow.parent):
+        out = run_smips(genome, output_dir=tmp_path / "results", interproscan=install, cpus=3)
+    assert len((nextflow.parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()) == 2
+    manifest = load_smips_manifest(out)
+    [retry] = manifest["retries"]
+    assert (retry["attempt"], retry["reason"], retry["signature"], retry["returncode"]) == (
+        1, "nextflow_buffer_underflow", "ERROR ~ Buffer underflow.", 1
+    )
+    interproscan_run = manifest["runs"][0]
+    assert (interproscan_run["step"], interproscan_run["returncode"], interproscan_run["attempt"]) == ("interproscan", 0, 2)
+    assert manifest["runs"][1]["step"] == "smips" and manifest["runs"][1]["returncode"] == 0
+    assert not (out / "interproscan_work").exists() and is_smips_complete(out) is True
+    row = (out / SMIPS_INTERPROSCAN_TSV).read_text(encoding="utf-8").rstrip("\n").split("\t")
+    assert row[0] == "G1" and len(row) == 15
+    # twice: the run fails, and says so
+    again = _fake_nextflow(tmp_path / "again", underflow_first=2)
+    with (
+        _smips_run_environment(tmp_path, perl),
+        _with_on_path(again.parent),
+        pytest.raises(RuntimeError, match=r"InterProScan failed \(exit code 1") as failure,
+    ):
+        run_smips(genome, output_dir=tmp_path / "results2", interproscan=install, cpus=3)
+    assert "retried once after Nextflow's Buffer underflow" in str(failure.value) and "failed the same way" in str(failure.value)
+    assert len((again.parent / "nextflow_calls.txt").read_text(encoding="utf-8").splitlines()) == 2
+    [retry] = load_smips_manifest(tmp_path / "results2" / "smips")["retries"]  # the sample is named after the output directory
+    assert retry["attempt"] == 1
 
 
 def test_run_smips_fails_loudly(tmp_path: Path) -> None:
