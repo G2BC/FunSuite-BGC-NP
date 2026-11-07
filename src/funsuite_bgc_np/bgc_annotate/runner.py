@@ -92,7 +92,7 @@ from ..consolidation.models import (
 )
 from ..consolidation.ontology import scaffold_version_stem
 from ..host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_OPTION, check_host_context
-from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest
+from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest, HoldoutTally, kcb_not_applied
 from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import TimeLimit
 from ..defaults import TOOL_DEFAULTS
@@ -1367,7 +1367,10 @@ def run_bgc_annotate(
     # T605: the ref_hit rows that are a pair of an S1 or S2 curated match get the syntenic_ortholog qualifier, after every annotator is done (the match is made from the rows of two of them).
     _stamp_syntenic_evidence(completed, scope, say)
     # T535: the KnownClusterBlast rows of context_ingest get the taxon relation of the MIBiG entry they name, once curated_match (which holds the curated MIBiG table and the genome's taxon) is done
-    _stamp_kcb_entry_taxa(completed, summaries, say, scope)
+    # T731 item 4: under a hold-out, the rows of an excluded relation or taxon are then left out of the tables and of what reconciliation reads (the same rows curated_match did not read)
+    held_out_kcb = _stamp_kcb_entry_taxa(completed, summaries, say, scope, reference_holdout)
+    if held_out_kcb and KCB_SOURCE_ANNOTATOR in bgc_rows_by_annotator:
+        bgc_rows_by_annotator[KCB_SOURCE_ANNOTATOR] = [row for row in bgc_rows_by_annotator[KCB_SOURCE_ANNOTATOR] if row.evidence_id not in held_out_kcb]
     for annotator, outcome in completed:
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
@@ -1504,18 +1507,29 @@ def _stamp_syntenic_evidence(completed: Sequence[tuple[Annotator, _Outcome]], sc
         say(f"syntenic_ortholog: {pairs} pair(s) of S1 and S2 curated matches, {stamped} ref_hit row(s) stamped")
 
 
-def _stamp_kcb_entry_taxa(completed: Sequence[tuple[Annotator, _Outcome]], summaries: dict[str, Any], say: Callable[[str], None], scope: AnnotationScope | None = None) -> None:
+def _stamp_kcb_entry_taxa(
+    completed: Sequence[tuple[Annotator, _Outcome]],
+    summaries: dict[str, Any],
+    say: Callable[[str], None],
+    scope: AnnotationScope | None = None,
+    reference_holdout: HoldoutRequest | None = None,
+) -> frozenset[str]:
     """Write the taxon relation of the MIBiG entry on the KnownClusterBlast rows (``mibig_hit``) of ``context_ingest`` (T535 item 2, :mod:`.kcb_entry_taxon`): in place, on the rows that are about
     to be written, never in an annotator's cache. ``curated_match`` makes it (it holds the curated MIBiG table and the genome's taxon); a run without it leaves the rows as they were. Reconciliation
     reads the qualifiers from the same rows when it chooses the BGC's analogue, so a stamp that fails leaves the analogue's relation "not recorded" and the step's summary says why.
     ``context_ingest``'s summary records what was done (``mibig_hit_taxon_relation``). The genome's own record ids (T731 item 3) are the scaffolds of the scope's BGCs: a hit to an entry curated
-    on one of them is the genome's own cluster (``R0``, ``same_locus_record``)."""
+    on one of them is the genome's own cluster (``R0``, ``same_locus_record``).
+
+    **The hold-out (T731 item 4, board decision 83).** When the run asked for one, the rows of an excluded relation or taxon are then removed from ``context_ingest``'s rows (in place), by the rule of
+    :mod:`.reference_holdout` through ``curated_match``'s filter, and the summary records it (``mibig_hit_holdout``: the request, the tally, the BGCs left with no row, what is not held out). The result is the
+    evidence ids removed (empty in production), which the caller takes out of the rows reconciliation reads. A hold-out that could not be applied is recorded as not applied, with the reason, and the rows stay."""
     by_name = {annotator.name: (annotator, outcome) for annotator, outcome in completed}
     ingest = by_name.get(KCB_SOURCE_ANNOTATOR)
     if ingest is None or ingest[1].bgc_rows is None:
-        return
+        return frozenset()
     curated = by_name.get(CURATED_MATCH_NAME)
     stamp = getattr(curated[0], "stamp_kcb_hit_taxa", None) if curated is not None else None
+    genome_records = None if scope is None else sorted({bgc.scaffold for bgc in scope.bgcs if bgc.scaffold})
     if stamp is None:
         record = kcb_taxon_not_stamped(
             f"{CURATED_MATCH_NAME} did not finish in this step run: the taxon relation of a KnownClusterBlast hit's entry is made where the curated MIBiG table and the genome's taxon are "
@@ -1523,7 +1537,7 @@ def _stamp_kcb_entry_taxa(completed: Sequence[tuple[Annotator, _Outcome]], summa
         )
     else:
         try:
-            tally = stamp(ingest[1].bgc_rows, None if scope is None else sorted({bgc.scaffold for bgc in scope.bgcs if bgc.scaffold}))
+            tally = stamp(ingest[1].bgc_rows, genome_records)
         except Exception as exc:  # the stamp is an account of the rows, not the rows: never fail the step on it
             say(f"taxon relation of the KnownClusterBlast hits not written: {type(exc).__name__}: {exc}")
             record = kcb_taxon_not_stamped(f"{type(exc).__name__}: {exc}")
@@ -1534,7 +1548,46 @@ def _stamp_kcb_entry_taxa(completed: Sequence[tuple[Annotator, _Outcome]], summa
                     f"KnownClusterBlast hits: {tally.rows} row(s) given the taxon relation of their MIBiG entry "
                     f"({', '.join(f'{code} {n}' for code, n in sorted(tally.by_relation.items()))}; {tally.non_independent} non-independent)"
                 )
-    summaries[KCB_SOURCE_ANNOTATOR] = {**summaries.get(KCB_SOURCE_ANNOTATOR, {}), "mibig_hit_taxon_relation": record}
+    summary = {**summaries.get(KCB_SOURCE_ANNOTATOR, {}), "mibig_hit_taxon_relation": record}
+    removed: frozenset[str] = frozenset()
+    if reference_holdout is not None and reference_holdout.active:
+        holdout_record, removed = _hold_out_kcb_rows(ingest[1].bgc_rows, curated[0] if curated is not None else None, genome_records, say)
+        summary["mibig_hit_holdout"] = holdout_record
+    summaries[KCB_SOURCE_ANNOTATOR] = summary
+    return removed
+
+
+def _hold_out_kcb_rows(
+    rows: list[AnnotationEvidence], curated: Annotator | None, genome_records: Sequence[str] | None, say: Callable[[str], None]
+) -> tuple[dict[str, Any], frozenset[str]]:
+    """``(the record of the KnownClusterBlast hold-out, the evidence ids removed)``; ``rows`` (``context_ingest``'s BGC rows) lose the removed ones in place (T731 item 4)."""
+    hold = getattr(curated, "hold_out_kcb_rows", None)
+    if hold is None:
+        reason = (
+            f"{CURATED_MATCH_NAME} did not finish in this step run: the taxon relation of a KnownClusterBlast hit's entry is made where the curated MIBiG table and the genome's taxon are held, "
+            "so the hits could not be held out and stay as they were made"
+        )
+        say(f"HOLD-OUT NOT APPLIED to the KnownClusterBlast hits: {reason}")
+        return kcb_not_applied(reason), frozenset()
+    tally = HoldoutTally()
+    try:
+        kept = hold(rows, genome_records, tally)
+    except Exception as exc:  # recorded, never silent: a benchmark that quotes a held-out MIBiG result must know the hits stayed
+        reason = f"{type(exc).__name__}: {exc}"
+        say(f"HOLD-OUT NOT APPLIED to the KnownClusterBlast hits: {reason}")
+        return kcb_not_applied(reason), frozenset()
+    kept_ids = {id(row) for row in kept}
+    removed = frozenset(row.evidence_id for row in rows if id(row) not in kept_ids)
+    before = {str(row.bgc_id) for row in rows if row.feature_type == "mibig_hit"}
+    rows[:] = kept
+    after = {str(row.bgc_id) for row in rows if row.feature_type == "mibig_hit"}
+    record = curated.kcb_holdout_record(tally, len(before - after))  # type: ignore[union-attr]
+    say(
+        f"HOLD-OUT of the KnownClusterBlast hits: {tally.hits_removed} of {tally.hits_read} hit row(s) left out "
+        f"({', '.join(f'{reason} {count}' for reason, count in tally.removed.items() if count) or 'none'}), {len(before - after)} BGC(s) left with no hit row, "
+        f"{tally.kept_taxon_not_assessed} kept for want of a taxon; Chemical Structure's analog hit (BGC Mining's mibig_top_hit) is not held out"
+    )
+    return record, removed
 
 
 def _export(

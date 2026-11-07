@@ -1109,7 +1109,7 @@ ingested at all since T370).
   tabulates the accepted ECs by the families that agree (Table S-F3), the single-family ones by family and the rejected by reason.
   *The numbers are provisional* (`ec_consensus_min_families`, `ec_consensus_min_depth`, `ec_consensus_block_on_degraded`,
   `ec_ml_min_probability`, `ec_ref_min_coverage`, the depth table): T441 (leave-own-species-out, by identity bin 0.30 / 0.50 / 0.70 and
-  EC depth, with the HIT-EC sweep 0.4 / 0.5 / 0.7 / 0.9 and "not assessed" below the minimum n of T460) and T282 calibrate them; the
+  EC depth, with the HIT-EC sweep 0.4 / 0.5 / 0.7 / 0.9 and "not assessed at this depth" below the minimum n, 30 since T723) and T282 calibrate them; the
   code path that sets the family, the depth and the threshold is data, and the per-family votes are in `ec_votes`, so the
   measurement needs no new field (T441 is not built; the card T507 holds what remains).
 
@@ -3832,9 +3832,14 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       `--exclude-reference-taxon X` leaves out the hits whose reference's lineage contains X (the taxid must be in the pinned taxonomy; a merged taxid is read as the taxon it became). *Neighbours*:
       with `species` or `genus`, every hit at an identity of 95 % or more (`refhits_db.BENCHMARK_NEIGHBOUR_MIN_PIDENT`, DIAMOND's `pident` over the alignment, as in the benchmark
       databases' neighbour search) is left out whatever its organism: the neighbour rule of the `<db>_benchmark` databases (§5 rule 5, `resources/refhits/leakage.tsv`) applied to the genome's own
-      proteins, a reference that copies the held-out protein being its neighbour. TCDB and MEROPS are not filtered (the design's choice), and neither are eggNOG-mapper, PHI-base or BGC Mining's
-      KnownClusterBlast hits of MIBiG 4.0 (consolidation's `mibig_top_hit`, `context_ingest`'s `mibig_hit` rows and the analogue reconciliation picks among them): the record lists them
-      (`not_held_out`), and part (b) of T441 must treat the KnownClusterBlast route before a held-out MIBiG result is quoted.
+      proteins, a reference that copies the held-out protein being its neighbour. TCDB and MEROPS are not filtered (the design's choice), and neither are eggNOG-mapper and PHI-base: the record lists them
+      (`not_held_out`). **KnownClusterBlast's hits (T731 item 4, board decision 83, the user's decision of 2026-11-07):** `context_ingest`'s `mibig_hit` rows carry the taxon relation of their MIBiG entry (T535), so a mode or an excluded taxon
+      also leaves out the rows of an excluded relation or taxon, **before `curated_match` reads them and before reconciliation chooses `mibig_analogue`** (`kcb_entry_taxon.hold_out_rows`, called by the runner after the relation is written
+      and by `curated_match` on the rows it reads; the verdict is `HoldoutFilter.kcb_verdict` = `taxon_verdict` on the entry's relation and taxid, the rule of the DIAMOND hits, never a second one; an entry on one of the genome's own records is
+      `R0` and goes with the mode). It is counted with the same tally and recorded as `annotator_summaries.context_ingest.mibig_hit_holdout` (data dictionary §8.J3a); a hit has no identity, so the neighbour rule does not apply, and a BGC that
+      loses its row does not gain the hit ranked second (`bgcs_left_without_a_row`: a held-out KnownClusterBlast result is a lower bound). **Not held out: BGC Mining's own `mibig_top_hit`** (consolidation, made before BGC Annotate
+      runs) **and so Chemical Structure's analog hit, which reads it**; the record's `not_held_out` says so. If `curated_match` did not finish the rows cannot be judged (it holds the curated MIBiG table and the genome's taxon): they stay, and
+      the record says `applied: false` with the reason.
     - **A genome with no taxon cannot be held out.** `--holdout species|genus` needs the genome's NCBI taxon (sample sheet, GenBank `/db_xref` taxon, `--tax-id`): the command line refuses a report that
       records neither a `tax_id` nor an organism (exit 2), and the annotator fails, naming the reason, when the taxon does not resolve in the pinned taxonomy. A mode that silently excluded
       nothing would pass for a hold-out; this one is refused. A taxid the pinned taxonomy does not know fails the annotator the same way.
@@ -3852,7 +3857,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       taxon, the databases, `when`, `not_held_out`, `limits`, and the `tally` (hits read, hits removed by reason and by database, hits kept for want of a taxon, queries with a removed hit, queries possibly
       depleted, chunks whose tables are gone), counted from the kept tables with the filter that read the rows, so a chunk served from the cache is counted as one read now. The same record is in
       `refhits.json` of the standalone command. `curated_match`'s summary records the mode it applied.
-    - **Tests**: `tests/test_reference_holdout.py` (the filter on hand-made hits; the annotator on the fixture's real DIAMOND tables of nine Af293 proteins against a synthetic taxonomy, expectations counted
+    - **Tests**: `tests/test_kcb_holdout.py` (T731 item 4: the shared verdict, the mode and the taxon asked, the own-record R0, the tables, the analogue and `curated_match`'s read in the runner, with eight mutants), `tests/test_reference_holdout.py` (the filter on hand-made hits; the annotator on the fixture's real DIAMOND tables of nine Af293 proteins against a synthetic taxonomy, expectations counted
       in the test by a rule that shares no code with the module; no re-search on a change of the mode; the CLI, Snakemake, strategy and web-job wiring). Not measured here: part (b) runs it on the held-out genomes.
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
@@ -5603,11 +5608,16 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     (an ATPase with a pre-2018 EC kept as 7.x, an oxidoreductase EC on a 2.A porter vetoed, a class 5 carrier not vetoed). The class map is unchanged: `reconciliation_version` does not move. (3) HIT-EC proposes for most proteins (338 single-family votes, 631 proposals of 1 or 2 fields): the votes are the
     record, the consensus needs a second family. (4) `bgc_annotate.json` grows from 12.56 to 13.34 MB (the votes with their sources).
     **Not measured**: precision and recall by identity bin and EC depth (T441's leave-own-species-out on Swiss-Prot Fungi's experimental
-    ECs, T445's rule, T460's minimum n) and the HIT-EC sweep 0.4, 0.5, 0.7, 0.9: neither T441 nor T460 is built. `ec_calibration.py` is
-    the path and the report structure: `calibrate(decisions, truth, min_n=...)` gives, for the consensus and for each family, the
-    precision and recall by identity bin (`<0.30`, `0.30-0.50`, `0.50-0.70`, `>=0.70`) and EC depth (3, 4), or `not_assessed` with `n`
-    below `min_n` (an argument with no default: T460 sets it), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5,
-    0.7, 0.9), truth, min_n=...)` decides every gene again for each value of any one setting.
+    ECs, T445's rule) and the HIT-EC sweep 0.4, 0.5, 0.7, 0.9: T441 part (b) is not built. `ec_calibration.py` is
+    the path and the report structure: `calibrate(decisions, truth)` gives, for the consensus and for each family, the
+    precision and recall by identity bin (`<0.30`, `0.30-0.50`, `0.50-0.70`, `>=0.70`) and EC depth (3, 4), or, below the minimum n,
+    a `not_assessed` cell that prints "not assessed at this depth" and holds no rate (**T723, the minimum-n rule, board decision 83: 30
+    items for every stage, provisional, in one module, `funsuite_bgc_np/minimum_n.py`, `TOOL_DEFAULTS["calibration_min_n"]`; the stage
+    `ec_consensus`; `min_n` is that number unless a caller passes another**; the same rule gives `virulence_calibration.MIN_QUERIES` (stage
+    `virulence_floor`, 30: the shipped records keep `min_queries: 30`); `curated_holdout.Interval.text()` (T607's recorded text, which prints
+    a rate for any n) and the TCDB, GPI-proxy and resistance harnesses do not read it yet: they wait for T441 part (b), which re-runs them on
+    the held-out genomes), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5, 0.7, 0.9), truth)` decides every gene again for
+    each value of any one setting.
 
 14. **The BGC's MIBiG analogue (T480, decision 58 U4, comparison rows C15 and C17; `mibig_entry_similarity.choose_analogue`,
     `funsuite-heuristic:mibig-analogue`).** `BgcAnnotationSummary.mibig_analogue` (`MibigAnalogue`, data dictionary §8.E1) is the best
@@ -6739,6 +6749,20 @@ never a novelty claim.
      (T599, `curated_collinearity_min_pairs`) the match keeps the gene order, |Kendall tau| of at least 0.80 (the case of FBGC00592, which T479's rule calls eligible and whose
      tau is 0.17 over five blocks); the reference has at least `mibig_label_min_ref_genes` (3, T479's number, read and never retyped) genes and the match pairs a backbone gene.
      A missing transporter or regulator does not cost the label.
+   - **S1 by the own-strain rule (T737, `rule_version` 3; the user's rule of 2026-11-07, board decision 83)**: an entry of the genome's **own strain** (`s1_own_strain_relations`, T437's R0 and R1) whose
+     matched genes are **near-identical** (a mean identity over the matched pairs of THAT entry of at least `s1_own_strain_min_mean_identity`, 0.95: the paralog guard) is S1 **whatever the coverage, the
+     missing genes and the gene order**: the entry's genes are the genome's genes, so a match at that identity is the same locus however the cluster was cut (a BGC split in two by T443c, a cluster a detector
+     cut short, a gene model the entry lacks). It waives `taxon_relation` and `mean_identity` (replaced by the own-strain relations and floor), `reference_coverage`, `backbone_missing`, `tailoring_missing`,
+     `collinearity` and `reference_gene_list_incomplete`; it **keeps** the two checks every label from S1 to S3 needs, a reference of at least three genes (a one- or two-gene entry is no cluster) and a matched
+     backbone (decision 56: a hit propagates only when the backbone is hit; the RiPP exemption stands; `s1_own_strain_requires_backbone_hit` is the user's switch), and **a supercluster reference stays capped at S3**
+     (its entry joins several compounds, so "this cluster" is not its compound set); a retired or pending entry still never decides (D-C3). An entry of **another strain** (R2 and beyond) is judged by the
+     thresholds only, and a same-strain entry under the identity floor falls to them too. The record says which rule labelled it: `CuratedMatchSourceRecord.label_basis` (`thresholds` | `own_strain_near_identical`)
+     with `label_waived` (the S1 checks the thresholds would have failed and the rule waived), `CuratedMatchRecord.label_basis` (`thresholds` when any source that gave the label did so by them) and, in the
+     annotator's summary, `records_by_label_basis` and `own_strain_records_by_bgc`; `label_failed` has no `S1` key for such a source. S1 then gives everything S1 gives (items 4 and 6 and the steps after: the curated
+     facts T601, the structure of record T602, the syntenic names T605, `known_cluster` `curated_match`). Not applied to an entry curated on the genome's own record id (that is KnownClusterBlast's `R0`, T731
+     item 3, for a hit; a curated-table entry's relation is the taxa's). On the kept Af293 tree (53 unsplit BGCs) it changes no label: the own-strain entries that are not S1 by the thresholds are paralog-level
+     hits (mean identity 0.3 to 0.6, left out by the guard), two supercluster references (the cap) and a two-gene entry (the floor); it moves 11 of 17 half-BGC records when each BGC with an own-strain S1 record is cut in
+     two (T737's Outcome).
    - **S2 `orthologous_cluster`**: up to the same genus (R0 to R3), coverage at least 0.80, a backbone identity (the lowest of the matched backbone genes) of at least 0.80,
      no missing backbone gene, at most one missing tailoring gene. What it may claim is `s2_claim`: `curated_analogue` (the reference compound replaces predictions, not
      claimed identical, missing and extra genes listed: board decision 68 D-C2) or `analog_of` (the reversion D-C2 names if T607 measures an S2 precision under 0.80);

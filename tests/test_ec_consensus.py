@@ -1012,9 +1012,10 @@ class TestTheCalibrationHook:
         decisions = cal.decide_cases(self._cases(), rc.load_resources().ec_rule, TOOL_DEFAULTS["bgc_annotate"])
         report = cal.calibrate(decisions, self._truth(), min_n=2)
         cell = report["cells"]["consensus"][">=0.70"]["4"]
-        assert cell["status"] == "not_assessed" and cell["n"] == 1 and "fewer than the 2" in cell["reason"] and "T460" in cell["reason"]
+        assert cell["status"] == "not_assessed" and cell["n"] == 1 and "fewer than the 2" in cell["reason"] and "T723" in cell["reason"]
+        assert cell["text"] == "not assessed at this depth" and cell["min_n"] == 2
         assert "precision" not in cell
-        with pytest.raises(ValueError, match="min_n"):
+        with pytest.raises(ValueError, match="minimum n"):
             cal.calibrate(decisions, self._truth(), min_n=0)
 
     def test_the_hitec_sweep_decides_every_gene_again_for_each_probability(self):

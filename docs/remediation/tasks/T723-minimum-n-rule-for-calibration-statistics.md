@@ -1,6 +1,6 @@
 # T723 · The minimum-n rule for calibration statistics, in one place (T460, split from T441 part (a))
 
-**Status:** todo (split off T441 part (a) on 2026-11-07 because the hold-out mode alone already touched about twenty files; nothing is built; one number needs the PI or the user, below)
+**Status:** done (branch t731-t737-t723-holdout-kcb-own-strain-min-n, the `T723` commit; the number is the user's, 30 for every stage, provisional, board decision 83 of 2026-11-07; verified by `tests/test_minimum_n.py` and the neighbouring suites; `curated_holdout.Interval.text()` and the TCDB / GPI / resistance harnesses are deliberately left for T441 part (b))
 
 **Feature:** Validation (calibration reporting)
 
@@ -47,4 +47,10 @@ about +-0.15 wide at 0.9). Do not guess: record the number the PI gives.
 
 ## Outcome
 
-*Written by the session that runs this card.*
+*2026-11-07.* Built as the Task says. `funsuite_bgc_np/minimum_n.py` (pure) reads the new fixed section `TOOL_DEFAULTS["calibration_min_n"]` (`version` 1, `curation_status` provisional, `default` 30, `stages` `ec_consensus` and `virulence_floor`, `overrides` empty by
+decision: one number for every stage): `minimum_for(stage)` (an unknown stage raises `MinimumNError`, a `ValueError`), `check`, `enough`, `not_assessed`, `cell(n, minimum, statistic)` (the statistic is a mapping or a function called only when the cell is assessed, so a cell below the minimum computes no
+rate) and `text_of`, with `NOT_ASSESSED_AT_DEPTH = "not assessed at this depth"`. `ec_calibration.calibrate` / `sweep` take `min_n=None` and read stage `ec_consensus`; an assessed cell is byte for byte what it was, a not-assessed one gains `min_n` and `text`. `virulence_calibration.MIN_QUERIES` is
+`minimum_for("virulence_floor")`, 30, so the three records of `resources/virulence/*_calibration.json` keep `min_queries: 30` (a test compares them). Docs: `docs/bgc_annotate.md` (the EC-consensus calibration paragraph and the P17 summary line), `CLAUDE.md`, `CHANGELOG.md`; no data record gained a field.
+
+**Left, as the Task says (item 4), for the card that runs them on the held-out genomes (T441 part (b)):** `curated_holdout.Interval.text()` / `wilson()` (T607's `holdout.json` prints `1/1 = 1.00 [0.21, 1.00]` for any n >= 1: pointing it here changes recorded text), `tcdb_calibration.py` and `gpi_proxy.py` (a PPV on any n), `resistance_calibration.py` (precision and recall at a chosen point).
+

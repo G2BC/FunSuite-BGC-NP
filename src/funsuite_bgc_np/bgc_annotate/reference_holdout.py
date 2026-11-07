@@ -19,9 +19,17 @@ rule is written:
 removed a reference that would now rank among the 25 may be missing from the kept table: a query whose table was full and lost a hit is counted (``queries_possibly_depleted``); an exact
 hold-out searches again. The ranks of the rows are the ranks among the hits that stay.
 
-**What it does not hold out** (``not_held_out``): the other annotators' databases (TCDB and MEROPS, which the design does not filter, eggNOG-mapper, PHI-base) and BGC Mining's KnownClusterBlast
-hits of MIBiG 4.0 (consolidation's ``mibig_top_hit``, ``context_ingest``'s ``mibig_hit`` rows and the analogue reconciliation picks among them); ``curated_match`` follows the mode through
-:meth:`HoldoutRequest.excluded_relations` and the entry rows derived from the held-out ``ref_hit`` rows.
+**KnownClusterBlast's hits (T731 item 4, board decision 83, the user's decision of 2026-11-07: "also removes KnownClusterBlast's MIBiG hits of the excluded relation or taxon before the analogue is
+chosen").** ``context_ingest``'s ``mibig_hit`` rows carry the taxon relation of the MIBiG entry they name since T535 (:mod:`~funsuite_bgc_np.bgc_annotate.kcb_entry_taxon`). Under a mode or an excluded taxon the rows of an
+excluded relation or taxon are left out **by the same rule** (:meth:`HoldoutFilter.kcb_verdict` is :meth:`HoldoutFilter.taxon_verdict` on the relation and taxid of the entry) before reconciliation chooses
+``mibig_analogue`` and before ``curated_match`` reads them, and are counted with the same tally (:meth:`HoldoutFilter.kcb_record`, ``annotator_summaries.context_ingest.mibig_hit_holdout``). A KnownClusterBlast hit
+has no per-hit identity, so the neighbour rule does not apply to it, and the hits of the hold-out are the rows ``context_ingest`` made (the BGC's top hit and the rank-1 hit of each tool prediction): a BGC that loses
+its row does not gain the hit ranked second, which is not a row (a limit, recorded).
+
+**What it does not hold out** (``not_held_out``): the other annotators' databases (TCDB and MEROPS, which the design does not filter, eggNOG-mapper, PHI-base) and BGC Mining's own KnownClusterBlast hits
+(consolidation's ``mibig_top_hit`` and its tool predictions' ``mibig_hits``, made before BGC Annotate runs). **Chemical Structure's analog hit (``structure_routing.analog_hits``) reads ``mibig_top_hit`` and so is not
+held out**: BGC Annotate cannot change what BGC Mining recorded. ``curated_match`` follows the mode through :meth:`HoldoutRequest.excluded_relations`, the entry rows derived from the held-out ``ref_hit`` rows and the
+held-out KnownClusterBlast rows.
 
 The module is pure but for the taxonomy it is given (:class:`~funsuite_bgc_np.taxonomy.Taxonomy`): it downloads nothing and runs no tool.
 """
@@ -38,7 +46,7 @@ from ..taxonomy import Taxonomy, as_taxid
 from . import curated_holdout as ho
 
 HOLDOUT_METHOD = "funsuite-heuristic:reference-holdout"
-HOLDOUT_RULE_VERSION = "1"
+HOLDOUT_RULE_VERSION = "2"  # 2 (T731 item 4): the rule also leaves out KnownClusterBlast's mibig_hit rows; the rows of the reference databases are left out as in version 1
 #: The key of ``AnnotatorContext.options`` the runner puts a hold-out under (only when one is asked for), for every annotator; ``reference_homology`` and ``curated_match`` read it.
 REFERENCE_HOLDOUT_OPTION = "reference_holdout"
 NONE, SPECIES, GENUS = "none", "species", "genus"
@@ -56,9 +64,17 @@ REASONS: tuple[str, ...] = (REASON_RELATION, REASON_TAXON, REASON_NEIGHBOUR)
 
 #: The databases a hold-out reads, said in the record: ``reference_homology``'s four (``refhits_db.SOURCES``).
 HELD_OUT_DATABASES: tuple[str, ...] = tuple(source.key for source in refdb.SOURCES)
+#: The "database" of the KnownClusterBlast rows in a tally (``removed_by_database``): ``context_ingest``'s ``mibig_hit`` rows, held out by the same rule (T731 item 4).
+KCB_DATABASE = "knownclusterblast"
 NOT_HELD_OUT: tuple[str, ...] = (
     "TCDB and MEROPS (the design does not filter them), eggNOG-mapper and PHI-base (other databases of other annotators)",
-    "BGC Mining's KnownClusterBlast hits of MIBiG 4.0 (consolidation's mibig_top_hit, context_ingest's mibig_hit rows and the analogue reconciliation picks among them)",
+    "BGC Mining's own KnownClusterBlast hits of MIBiG (consolidation's mibig_top_hit and the tool predictions' mibig_hits): they are made before BGC Annotate runs and cannot be held out from it, so "
+    "Chemical Structure's analog hit (structure_routing.analog_hits), which reads mibig_top_hit, is NOT held out (T731 item 4); context_ingest's mibig_hit rows are held out, apart (annotator_summaries.context_ingest.mibig_hit_holdout)",
+)
+KCB_LIMIT = (
+    "context_ingest writes the BGC's top hit and the rank-1 hit of each tool prediction as rows; a BGC whose row is left out does not gain the hit ranked second, which is not a row, so a held-out "
+    "KnownClusterBlast result is a lower bound of what a search without the excluded organisms would give (bgcs_left_without_a_row counts the BGCs that lost every row). A KnownClusterBlast hit has no "
+    "per-hit identity: the neighbour rule does not apply to it. Chemical Structure's analog hit is read from BGC Mining's mibig_top_hit and is not held out."
 )
 DEPLETION_NOTE = (
     "the kept DIAMOND tables hold at most %d targets per query and database; a left-out hit may have kept back a reference that would now rank, which a re-read cannot add "
@@ -170,6 +186,15 @@ class HoldoutTally:
     def hits_removed(self) -> int:
         return sum(self.removed.values())
 
+    def note(self, database: str, query: str, reason: str | None, unassessed: bool) -> None:
+        """Count one hit read: ``reason`` is why it was left out (``None``: it stays), ``unassessed`` that it stays for want of a taxon."""
+        self.hits_read += 1
+        self.kept_taxon_not_assessed += 1 if unassessed else 0
+        if reason is not None:
+            self.removed[reason] = self.removed.get(reason, 0) + 1
+            self.removed_by_database[database] = self.removed_by_database.get(database, 0) + 1
+            self.queries_with_removed_hit.add(query)
+
     def record(self) -> dict[str, Any]:
         return {
             "hits_read": self.hits_read,
@@ -211,20 +236,35 @@ class HoldoutFilter:
         lineage = self.taxonomy.lineage(taxid)
         return any(node.taxid in self._excluded_ids for node in lineage.nodes)
 
+    def taxon_verdict(self, code: str, taxid: int | None) -> tuple[str | None, bool]:
+        """``(reason the reference is left out, or None, whether it stays for want of a taxon)`` from the taxon relation ``code`` of a reference's organism to the genome and that organism's ``taxid``:
+        the ONE rule of the taxon, for a DIAMOND hit (:meth:`verdict`) and for a KnownClusterBlast row (:meth:`kcb_verdict`). The order is the taxon relation, then the excluded taxa."""
+        if self.request.mode != NONE and code in self.request.excluded_relations:
+            return REASON_RELATION, False
+        if self._excluded_ids and taxid is not None and self._in_excluded_taxon(taxid):
+            return REASON_TAXON, False
+        unassessed = (self.request.mode != NONE and code == taxrel.NOT_ASSESSED) or (bool(self._excluded_ids) and taxid is None)
+        return None, unassessed
+
     def verdict(self, meta: Mapping[str, Any], hit: Mapping[str, Any]) -> tuple[str | None, bool]:
         """``(reason the hit is left out, or None, whether it stays for want of a taxon)``. The order is the taxon relation, the excluded taxa, then the neighbour rule; a hit is counted once."""
         identity = round(float(hit["pident"]) / 100.0, 6)
         q_coverage = round(float(hit["qcovhsp"]) / 100.0, 6)
         t_coverage = round(float(hit["scovhsp"]) / 100.0, 6)
         relation, taxon = self.relations.relation(meta, identity, q_coverage, t_coverage)
-        if self.request.mode != NONE and relation.code in self.request.excluded_relations:
-            return REASON_RELATION, False
-        if self._excluded_ids and taxon.taxid is not None and self._in_excluded_taxon(taxon.taxid):
-            return REASON_TAXON, False
+        reason, unassessed = self.taxon_verdict(relation.code, taxon.taxid)
+        if reason is not None:
+            return reason, False
         if self.request.neighbours_removed and float(hit["pident"]) >= refdb.BENCHMARK_NEIGHBOUR_MIN_PIDENT:
             return REASON_NEIGHBOUR, False
-        unassessed = (self.request.mode != NONE and relation.code == taxrel.NOT_ASSESSED) or (bool(self._excluded_ids) and taxon.taxid is None)
         return None, unassessed
+
+    def kcb_verdict(self, qualifiers: Mapping[str, Any]) -> tuple[str | None, bool]:
+        """The verdict on a KnownClusterBlast ``mibig_hit`` row (T731 item 4) from the relation and the entry taxid its entry carries (:func:`~funsuite_bgc_np.bgc_annotate.kcb_entry_taxon.entry_taxon_qualifiers`):
+        :meth:`taxon_verdict` on them. A row that records no relation is ``not_assessed`` and stays, counted. The neighbour rule has no identity to read and does not apply."""
+        value = qualifiers.get("entry_taxid")
+        taxid = value if isinstance(value, int) and not isinstance(value, bool) else None
+        return self.taxon_verdict(str(qualifiers.get("taxon_relation") or taxrel.NOT_ASSESSED), taxid)
 
     def apply(
         self,
@@ -251,16 +291,11 @@ class HoldoutFilter:
                 meta = references.get(str(hit["sseqid"]))
                 reason, unassessed = (None, False) if meta is None else self.verdict(meta, hit)
                 if tally is not None:
-                    tally.hits_read += 1
-                    tally.kept_taxon_not_assessed += 1 if unassessed else 0
+                    tally.note(key, query, reason, unassessed)
                 if reason is None:
                     stay.append(hit)
                     continue
                 counts[1] += 1
-                if tally is not None:
-                    tally.removed[reason] = tally.removed.get(reason, 0) + 1
-                    tally.removed_by_database[key] = tally.removed_by_database.get(key, 0) + 1
-                    tally.queries_with_removed_hit.add(query)
             if tally is not None:
                 tally.queries_possibly_depleted.update(query for query, (rows, removed) in per_query.items() if rows >= capacity and removed)
             kept[key] = stay
@@ -283,3 +318,24 @@ class HoldoutFilter:
             "rule_version": HOLDOUT_RULE_VERSION,
             "method": HOLDOUT_METHOD,
         }
+
+    def kcb_record(self, tally: HoldoutTally | None = None, bgcs_left_without_a_row: int | None = None) -> dict[str, Any]:
+        """The hold-out of the KnownClusterBlast rows as ``annotator_summaries.context_ingest.mibig_hit_holdout`` records it (T731 item 4): the record of :meth:`record` (the same request, relations, taxa,
+        genome taxon, ``tally`` and ``not_held_out``) with the database ``knownclusterblast``, no neighbour rule (a hit has no identity) and the limits of a row list. In the tally a *query* is a BGC."""
+        return {
+            **self.record(tally),
+            "applied": True,
+            **({"bgcs_left_without_a_row": bgcs_left_without_a_row} if bgcs_left_without_a_row is not None else {}),
+            "databases": [KCB_DATABASE],
+            "neighbour_min_identity": None,
+            "neighbour_rule": "not applicable: a KnownClusterBlast hit has no per-hit identity",
+            "when": "after every annotator is done and the taxon relation of each hit's MIBiG entry is written (kcb_entry_taxon), before reconciliation chooses the BGC's analogue and the tables are written; "
+            "curated_match leaves out the same rows when it reads them",
+            "limits": [KCB_LIMIT],
+        }
+
+
+def kcb_not_applied(reason: str) -> dict[str, Any]:
+    """The record of a run that asked for a hold-out and could not hold out the KnownClusterBlast rows (``curated_match``, which holds the curated MIBiG table and the genome's taxon, did not finish): the rows are
+    kept, as they were made, and the record says so with the reason (never an empty tally that reads as "nothing to remove")."""
+    return {"applied": False, "reason": reason, "databases": [KCB_DATABASE], "not_held_out": list(NOT_HELD_OUT), "rule_version": HOLDOUT_RULE_VERSION, "method": HOLDOUT_METHOD}

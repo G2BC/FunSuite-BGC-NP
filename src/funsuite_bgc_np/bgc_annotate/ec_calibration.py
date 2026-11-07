@@ -4,10 +4,10 @@ The numbers of P17 (``ec_consensus_min_families``, ``ec_consensus_min_depth``, `
 the depth table ``ec_depth_by_relation``) are provisional. This module is the code path that measures them and the structure of
 the report; it measures nothing by itself, because the ground truth it needs does not exist yet: Swiss-Prot Fungi ECs with an
 experimental ``CATALYTIC ACTIVITY`` line (T445's rule; T490 records each EC's evidence codes), read under **leave-own-species-out**
-(T441 builds the held-out sets and T460 sets the minimum number of items a cell needs; neither is built, which is why ``min_n`` is a
-required argument here and not a default). So a run that wants the numbers hands over the genes' decisions (or the inputs to decide
-them again) and the truth, and gets, per method (the consensus and each family) and per identity bin and EC depth, the precision and
-the recall, or ``not_assessed`` with the number of items when a cell holds fewer than ``min_n``:
+(T441 builds the held-out sets; the minimum number of items a cell needs is :mod:`funsuite_bgc_np.minimum_n`, 30 for the stage
+``ec_consensus`` since T723, board decision 83, provisional). So a run that wants the numbers hands over the genes' decisions (or the inputs to
+decide them again) and the truth, and gets, per method (the consensus and each family) and per identity bin and EC depth, the precision and
+the recall, or ``not_assessed`` (the text "not assessed at this depth", never a rate) with the number of items when a cell holds fewer than ``min_n``:
 
 * :func:`calibrate`: the decisions of :func:`.ec_consensus.decide` against the truth;
 * :func:`sweep`: the same for a grid of one setting (the HIT-EC sweep of the card: 0.4, 0.5, 0.7, 0.9 of ``ec_ml_min_probability``),
@@ -25,7 +25,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .. import ec_nomenclature as ecn
+from .. import minimum_n
 from . import ec_consensus as ec_con
+
+#: The stage of the minimum-n rule this module reads (``TOOL_DEFAULTS["calibration_min_n"]``).
+STAGE = "ec_consensus"
 
 #: The identity bins of the card (the identity of the closest left reference of the held-out species), lower edges.
 IDENTITY_EDGES: tuple[float, ...] = (0.30, 0.50, 0.70)
@@ -72,13 +76,14 @@ def predictions(decision: ec_con.EcDecision) -> dict[str, set[str]]:
     return out
 
 
-def calibrate(decisions: Mapping[str, ec_con.EcDecision], truth: Sequence[Truth], *, min_n: int, families: Sequence[str] = ()) -> dict[str, Any]:
+def calibrate(decisions: Mapping[str, ec_con.EcDecision], truth: Sequence[Truth], *, min_n: int | None = None, families: Sequence[str] = ()) -> dict[str, Any]:
     """The report: ``cells[method][identity bin][depth]`` for the consensus and every family (``families`` adds the ones with no
     prediction at all). A cell is ``{"status": "assessed", "n", "predicted", "targets", "true_positives", "precision", "recall"}``
-    (a ratio is ``None`` when its denominator is 0) or ``{"status": "not_assessed", "n", "reason"}`` when fewer than ``min_n``
-    genes of the bin have a truth EC at that depth. ``n`` counts genes of the truth with an EC of at least that depth."""
-    if min_n < 1:
-        raise ValueError("min_n is at least 1 (T460 sets the minimum number of items a cell needs)")
+    (a ratio is ``None`` when its denominator is 0) or ``{"status": "not_assessed", "n", "min_n", "text": "not assessed at this depth",
+    "reason"}`` when fewer than ``min_n`` genes of the bin have a truth EC at that depth (no rate is computed for it). ``n`` counts genes
+    of the truth with an EC of at least that depth. ``min_n`` is :func:`~funsuite_bgc_np.minimum_n.minimum_for` of this stage (30) unless
+    a caller passes its own."""
+    min_n = minimum_n.minimum_for(STAGE) if min_n is None else minimum_n.check(min_n)
     predicted_by_gene = {gene: predictions(decision) for gene, decision in decisions.items()}
     methods = [CONSENSUS, *sorted({family for found in predicted_by_gene.values() for family in found if family != CONSENSUS} | set(families))]
     cells: dict[str, dict[str, dict[str, dict[str, Any]]]] = {m: {b: {} for b in (*IDENTITY_BINS, UNBINNED)} for m in methods}
@@ -88,28 +93,12 @@ def calibrate(decisions: Mapping[str, ec_con.EcDecision], truth: Sequence[Truth]
             for depth in DEPTHS:
                 targets = {item.gene: _truncated(item.ecs, depth) for item in members}
                 scored = [gene for gene, found in targets.items() if found]
-                if len(scored) < min_n:
-                    cells[method][bin_name][str(depth)] = {
-                        "status": "not_assessed",
-                        "n": len(scored),
-                        "reason": f"{len(scored)} gene(s) with a reference EC of {depth} fields in the bin, fewer than the {min_n} a cell needs (T460)",
-                    }
-                    continue
-                predicted = true_positive = target_total = 0
-                for gene in scored:
-                    guess = _truncated(predicted_by_gene.get(gene, {}).get(method, ()), depth)
-                    predicted += len(guess)
-                    true_positive += len(guess & targets[gene])
-                    target_total += len(targets[gene])
-                cells[method][bin_name][str(depth)] = {
-                    "status": "assessed",
-                    "n": len(scored),
-                    "predicted": predicted,
-                    "targets": target_total,
-                    "true_positives": true_positive,
-                    "precision": true_positive / predicted if predicted else None,
-                    "recall": true_positive / target_total if target_total else None,
-                }
+                cells[method][bin_name][str(depth)] = minimum_n.cell(
+                    len(scored),
+                    min_n,
+                    lambda scored=scored, targets=targets, method=method, depth=depth: _scores(scored, targets, predicted_by_gene, method, depth),
+                    what=f"gene(s) with a reference EC of {depth} fields in the bin",
+                )
     return {
         "method": "funsuite-heuristic:ec-consensus-calibration",
         "min_n": min_n,
@@ -118,6 +107,23 @@ def calibrate(decisions: Mapping[str, ec_con.EcDecision], truth: Sequence[Truth]
         "genes": len(truth),
         "methods": methods,
         "cells": cells,
+    }
+
+
+def _scores(scored: Sequence[str], targets: Mapping[str, set[str]], predicted_by_gene: Mapping[str, Mapping[str, set[str]]], method: str, depth: int) -> dict[str, Any]:
+    """The numbers of an assessed cell: the predictions of ``method`` for the scored genes against their truth ECs at ``depth``."""
+    predicted = true_positive = target_total = 0
+    for gene in scored:
+        guess = _truncated(predicted_by_gene.get(gene, {}).get(method, ()), depth)
+        predicted += len(guess)
+        true_positive += len(guess & targets[gene])
+        target_total += len(targets[gene])
+    return {
+        "predicted": predicted,
+        "targets": target_total,
+        "true_positives": true_positive,
+        "precision": true_positive / predicted if predicted else None,
+        "recall": true_positive / target_total if target_total else None,
     }
 
 
@@ -156,10 +162,10 @@ def sweep(
     grid: Sequence[Any],
     truth: Sequence[Truth],
     *,
-    min_n: int,
+    min_n: int | None = None,
 ) -> dict[str, dict[str, Any]]:
     """:func:`calibrate` for each value of ``grid`` of one setting, by the value (``str``): the HIT-EC sweep of the card is
-    ``sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5, 0.7, 0.9), truth, min_n=...)``. The setting must be one the
+    ``sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5, 0.7, 0.9), truth)``. The setting must be one the
     rule reads."""
     if setting not in values:
         raise KeyError(f"{setting!r} is no setting of TOOL_DEFAULTS['bgc_annotate']")

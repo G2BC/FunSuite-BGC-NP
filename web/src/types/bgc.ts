@@ -537,6 +537,9 @@ export interface CuratedMatchBackbone {
   identity_mean: number | null;
 }
 
+/** Which rule gave a curated-match label (T737): `thresholds` (S1 to S4) or `own_strain_near_identical` (the user's rule of 2026-11-07, board decision 83). */
+export type CuratedMatchLabelBasis = 'thresholds' | 'own_strain_near_identical';
+
 /** One database's account of a match (`CuratedMatchSourceRecord`, §8.E6): the entry, how it was judged and the label it earns alone. */
 export interface CuratedMatchSourceRecord {
   source: CuratedMatchSource;
@@ -548,6 +551,10 @@ export interface CuratedMatchSourceRecord {
   not_deciding_reason: string | null;
   label: CuratedMatchLabel;
   label_failed: Record<string, string[]>;
+  /** The rule that gave the label (T737): the S1 to S4 thresholds, or the own-strain rule (an entry of the genome's own strain with near-identical matched genes). Absent in a report written before T737 (read as `thresholds`). */
+  label_basis?: CuratedMatchLabelBasis;
+  /** The S1 checks the thresholds would have failed and the own-strain rule waived (`[]` or absent for the thresholds). */
+  label_waived?: string[];
   supercluster: Record<string, unknown> | null;
   taxon: CuratedMatchTaxon;
   reference_genes: number | null;
@@ -697,6 +704,8 @@ export interface CuratedMatchRecord {
   label: CuratedMatchLabel;
   label_name: CuratedMatchLabelName;
   label_source: 'mibig' | 'funbgcs' | 'both' | 'none';
+  /** The rule that gave the record's label (T737): `thresholds` when any source that gave it did so by the thresholds. Absent in a report written before T737 (read as `thresholds`). */
+  label_basis?: CuratedMatchLabelBasis;
   source_labels: Record<CuratedMatchSource, CuratedMatchLabel | null>;
   deciding_sources: CuratedMatchSource[];
   claim: 'curated_compound_set' | 'curated_analogue' | 'analog_of' | 'none';

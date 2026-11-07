@@ -745,13 +745,20 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
     # is judged on the contiguous matched sub-span of its genes and its label is at most `supercluster_max_label`. The BGC-level rows list every S1-S3 record and
     # the best `s4_listed_max` S4 records of a BGC (the rest are counted, never silently dropped).
     "curated_match": {
-        "rule_version": "2",  # 2 (T510): a RiPP entry whose precursor no gene paired is not judged on its backbone (backbone.ripp_exempt), as T479 waives its core-gene check
+        "rule_version": "3",  # 3 (T737): the own-strain rule below. 2 (T510): a RiPP entry whose precursor no gene paired is not judged on its backbone (backbone.ripp_exempt), as T479 waives its core-gene check
         "s1_taxon_relations": ["R0", "R1", "R2"],
         "s1_min_reference_coverage": 0.90,
         "s1_min_mean_identity": 0.95,
         "s1_max_missing_backbone": 0,
         "s1_max_missing_tailoring": 0,
         "s1_min_abs_tau": 0.80,
+        # T737 (the user's rule of 2026-11-07, board decision 83): an entry of the genome's OWN strain (`s1_own_strain_relations`) whose matched genes are near-identical (mean identity over the
+        # matched pairs of that entry at least `s1_own_strain_min_mean_identity`: the paralog guard) is S1 whatever the coverage, the missing genes and the gene order. It keeps the two checks every
+        # label from S1 to S3 needs (a reference of at least `mibig_label_min_ref_genes` genes; a matched backbone, unless `s1_own_strain_requires_backbone_hit` is turned off), and a supercluster
+        # reference stays capped. An entry of another strain (R2 and beyond) is judged by the thresholds above and below only.
+        "s1_own_strain_relations": ["R0", "R1"],
+        "s1_own_strain_min_mean_identity": 0.95,
+        "s1_own_strain_requires_backbone_hit": True,
         "s2_taxon_relations": ["R0", "R1", "R2", "R3"],
         "s2_min_reference_coverage": 0.80,
         "s2_min_backbone_identity": 0.80,
@@ -1047,6 +1054,18 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "adoption_order": ["closeness_rank", "identity_desc", "cds_length_desc", "start_asc"],
         },
     },
+    # The minimum number of items a calibration statistic needs (T723, T460; board decision 83, the user's answer of 2026-11-07: "a calibration statistic needs at least 30 items, one number for every
+    # stage, provisional, in one module"), a constant of the code (see FIXED_SECTIONS: no flag and no config key). Below `default` (or the stage's entry of `overrides`) a report cell prints "not assessed at
+    # this depth", never a rate or an interval (`funsuite_bgc_np/minimum_n.py` is the one module that reads this). `stages` names the stages that read it (an unknown stage is an error, never a silent default);
+    # `overrides` maps a stage to its own number, empty by decision: one number for every stage. PROVISIONAL (`curation_status`): the PI may want a smaller number for a truth set that is small by
+    # construction or a larger one for a precision claim (a Wilson interval at n = 30 is about +-0.15 wide at 0.9).
+    "calibration_min_n": {
+        "version": "1",
+        "curation_status": "provisional",
+        "default": 30,
+        "stages": ["ec_consensus", "virulence_floor"],
+        "overrides": {},
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
@@ -1084,6 +1103,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "curated_bioactivity",
         "self_resistance",
         "gene_prediction",
+        "calibration_min_n",
     }
 )
 
