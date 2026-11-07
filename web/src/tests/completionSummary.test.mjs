@@ -88,6 +88,12 @@ const job = (status, ended = ALL_STAGES, running = []) => ({
 /** The snippet `_report_paras_status` writes (pipeline_runner.py) for a job that asked PARAS. */
 const PARAS_SNIPPET = 'PARAS (paras, vote_fraction): 0 A-domain record(s) carry its call; 0 protein(s) asked in 1 driver run(s), 0 A domain(s) found';
 
+/** What `_report_npclassifier_status` and `_report_classyfire_status` write when no whole predicted SMILES reached them. */
+const NO_SMILES_TO_CLASSIFY = 'No predicted SMILES to classify';
+/** The snippets the same two functions write for one classified BGC (pipeline_runner.py). */
+const NPCLASSIFIER_SNIPPET = '1 BGC(s) classified, 0 SMILES failed';
+const CLASSYFIRE_SNIPPET = '1 BGC(s) classified, 0 SMILES unclassified/failed, 1 quer(y/ies) submitted, 0 cache hit(s)';
+
 // The cards of T266's live job (120 kb of NC_007199.1: one BGC, route Class only), in the words the runner writes them.
 const CLASS_ONLY = {
   consensus: ['completed', 'Merged candidate clusters into consensus dataset'],
@@ -97,6 +103,9 @@ const CLASS_ONLY = {
   raichu: ['completed', '0 SMILES and 0 product SVG(s) for 0 Assembled BGC(s)'],
   bgcmap: ['bypassed', 'No RAIChU SMILES to score'],
   pikachu: ['completed', '0 molecular weight(s) from predicted SMILES'],
+  // Chemical Classification (T466, board decision 84: one line for each tool): no predicted SMILES, so neither tool had anything to classify
+  npclassifier: ['bypassed', NO_SMILES_TO_CLASSIFY],
+  classyfire: ['bypassed', NO_SMILES_TO_CLASSIFY],
   antismash: ['completed', 'antismash mining execution finished'],
   // PARAS is on by default since T453 (board decision 56): its card is a result card, filled from the report's `metadata.paras`
   paras: ['completed', PARAS_SNIPPET],
@@ -111,6 +120,8 @@ const WITH_STRUCTURE = {
   raichu: ['completed', '1 SMILES and 1 product SVG(s) for 1 Assembled BGC(s)'],
   bgcmap: ['completed', '1 of 1 structure(s) scored'],
   pikachu: ['completed', '1 molecular weight(s) from predicted SMILES'],
+  npclassifier: ['completed', NPCLASSIFIER_SNIPPET],
+  classyfire: ['completed', CLASSYFIRE_SNIPPET],
 };
 
 const line = (stage, card, status, tone, words) => ({ stageId: stage, cardId: card, status, tone, words });
@@ -129,8 +140,8 @@ function battery(mod) {
   };
   const lines = (over, jobStages = STAGES) => mod.completionLines(jobStages, tools(over));
 
-  check('the result cards are the five that carry what a step produced (BGC-MAC left them: decision 55) and PARAS (on by default since T453), in the order of the steps', () => {
-    assert.deepStrictEqual([...mod.RESULT_CARD_IDS], ['consensus', 'bgc_annotate', 'tractability', 'raichu', 'paras', 'pikachu']);
+  check('the result cards are the five that carry what a step produced (BGC-MAC left them: decision 55), PARAS (on by default since T453) and the two classifiers, one line each (T466), in the order of the steps', () => {
+    assert.deepStrictEqual([...mod.RESULT_CARD_IDS], ['consensus', 'bgc_annotate', 'tractability', 'raichu', 'paras', 'npclassifier', 'classyfire', 'pikachu']);
   });
 
   check('a job with no structure (T266): each card says what it recorded, and none claims a structure', () => {
@@ -140,6 +151,8 @@ function battery(mod) {
       line('chemical-structure', 'tractability', 'completed', 'produced', '1 BGC(s) routed: 1 Class only; 0 of 1 carry a structure'),
       line('chemical-structure', 'raichu', 'completed', 'produced', '0 SMILES and 0 product SVG(s) for 0 Assembled BGC(s)'),
       line('chemical-structure', 'paras', 'completed', 'produced', PARAS_SNIPPET),
+      line('chemical-classification', 'npclassifier', 'bypassed', 'none', `did not run: ${NO_SMILES_TO_CLASSIFY}`),
+      line('chemical-classification', 'classyfire', 'bypassed', 'none', `did not run: ${NO_SMILES_TO_CLASSIFY}`),
       line('bioactivity-properties', 'pikachu', 'completed', 'produced', '0 molecular weight(s) from predicted SMILES'),
     ]);
     const text = lines(CLASS_ONLY).map((l) => `${l.stageTitle} ${l.cardName} ${l.words}`).join('\n');
@@ -151,6 +164,24 @@ function battery(mod) {
     assert.ok(got.includes('1 SMILES and 1 product SVG(s) for 1 Assembled BGC(s)'));
     assert.ok(got.includes('1 molecular weight(s) from predicted SMILES'));
     assert.ok(got.includes('3 BGC(s) routed: 1 Assembled, 2 Class only; 1 of 3 carry a structure'));
+  });
+
+  check('Chemical Classification has one line for each of its two tools again (T466): the cards\' own counts, never parsed, and a tool that failed says so', () => {
+    const got = brief(lines(WITH_STRUCTURE)).filter((l) => l.stageId === 'chemical-classification');
+    assert.deepStrictEqual(got, [
+      line('chemical-classification', 'npclassifier', 'completed', 'produced', NPCLASSIFIER_SNIPPET),
+      line('chemical-classification', 'classyfire', 'completed', 'produced', CLASSYFIRE_SNIPPET),
+    ]);
+    const names = lines(WITH_STRUCTURE).filter((l) => l.stageId === 'chemical-classification').map((l) => l.cardName);
+    assert.deepStrictEqual(names, ['NPClassifier', 'ClassyFire']);
+    // ClassyFire's server answered HTTP 500 (T429's job): NP-Classifier's line is its own count, ClassyFire's is a failure under no success heading
+    const down = brief(lines({ ...WITH_STRUCTURE, classyfire: ['failed', 'All 1 SMILES unclassified or failed at https://example.org (HTTP 500)'] })).filter((l) => l.stageId === 'chemical-classification');
+    assert.deepStrictEqual(down, [
+      line('chemical-classification', 'npclassifier', 'completed', 'produced', NPCLASSIFIER_SNIPPET),
+      line('chemical-classification', 'classyfire', 'failed', 'problem', 'failed: All 1 SMILES unclassified or failed at https://example.org (HTTP 500)'),
+    ]);
+    // a step the server lists no tool for has no line, and the line of a tool whose card the record lacks is not invented
+    assert.deepStrictEqual(mod.completionLines(STAGES, tools(WITH_STRUCTURE).filter((t) => t.id !== 'classyfire')).filter((l) => l.stageId === 'chemical-classification').map((l) => l.cardId), ['npclassifier']);
   });
 
   check('a line names its step by the server\'s title and its card without the parenthesis', () => {
@@ -180,6 +211,8 @@ function battery(mod) {
       line('chemical-structure', 'tractability', 'failed', 'problem', 'failed: Structure routing failed; see the log'),
       line('chemical-structure', 'raichu', 'stopped', 'problem', 'stopped: Stopped: the job was cancelled'),
       line('chemical-structure', 'paras', 'pending', 'none', 'no result recorded (the card never started): the card records no reason'),
+      line('chemical-classification', 'npclassifier', 'pending', 'none', 'no result recorded (the card never started): the card records no reason'),
+      line('chemical-classification', 'classyfire', 'pending', 'none', 'no result recorded (the card never started): the card records no reason'),
       line('bioactivity-properties', 'pikachu', 'pending', 'none', 'no result recorded (the card never started): the card records no reason'),
     ]);
     // a card that did not run and gave no reason says so, never an invented one
@@ -237,14 +270,14 @@ function battery(mod) {
   check('the lines follow the order of the steps, then the order of the cards in the record (the server\'s)', () => {
     const reversed = [...tools(WITH_STRUCTURE)].reverse();
     const got = mod.completionLines(STAGES, reversed).map((l) => l.cardId);
-    assert.deepStrictEqual(got, ['consensus', 'bgc_annotate', 'paras', 'raichu', 'tractability', 'pikachu']);
+    assert.deepStrictEqual(got, ['consensus', 'bgc_annotate', 'paras', 'raichu', 'tractability', 'classyfire', 'npclassifier', 'pikachu']);
     const shuffledStages = [...STAGES].reverse();
-    assert.deepStrictEqual(mod.completionLines(shuffledStages, tools(WITH_STRUCTURE)).map((l) => l.cardId), ['pikachu', 'tractability', 'raichu', 'paras', 'bgc_annotate', 'consensus']);
+    assert.deepStrictEqual(mod.completionLines(shuffledStages, tools(WITH_STRUCTURE)).map((l) => l.cardId), ['pikachu', 'npclassifier', 'classyfire', 'tractability', 'raichu', 'paras', 'bgc_annotate', 'consensus']);
   });
 
   check('a card the server did not send is not invented', () => {
     const fewer = tools(CLASS_ONLY).filter((t) => t.id !== 'raichu' && t.id !== 'pikachu');
-    assert.deepStrictEqual(mod.completionLines(STAGES, fewer).map((l) => l.cardId), ['consensus', 'bgc_annotate', 'tractability', 'paras']);
+    assert.deepStrictEqual(mod.completionLines(STAGES, fewer).map((l) => l.cardId), ['consensus', 'bgc_annotate', 'tractability', 'paras', 'npclassifier', 'classyfire']);
     assert.deepStrictEqual(mod.completionLines(STAGES, []), []);
     assert.deepStrictEqual(mod.completionLines([], tools(CLASS_ONLY)), []);
   });
@@ -315,6 +348,8 @@ function battery(mod) {
       ['tractability', 'none'],
       ['raichu', 'problem'],
       ['paras', 'none'],
+      ['npclassifier', 'none'],
+      ['classyfire', 'none'],
       ['pikachu', 'none'],
     ]);
   });
@@ -450,6 +485,8 @@ describe('The completion text of a finished job comes from its record and its to
       tractability: 'chemical-structure',
       raichu: 'chemical-structure',
       paras: 'chemical-structure',
+      npclassifier: 'chemical-classification',
+      classyfire: 'chemical-classification',
       pikachu: 'bioactivity-properties',
     };
     assert.deepStrictEqual([...summary.RESULT_CARD_IDS].sort(), Object.keys(expected).sort());
@@ -478,6 +515,12 @@ describe('The completion text of a finished job comes from its record and its to
       'No annotator ran',
       '"No A domain kept in the report"',
       '"No RAIChU SMILES to score"',
+      // T466: the two classifiers' lines, as `_report_npclassifier_status` and `_report_classyfire_status` write them
+      '"No predicted SMILES to classify"',
+      '{classified} BGC(s) classified, {failed} SMILES failed{held}',
+      '{classified} BGC(s) classified{flat}, {failed} SMILES unclassified/failed, ',
+      "{meta.get('classyfire_queries_submitted', 0)} quer(y/ies) submitted, ",
+      "{meta.get('classyfire_cache_hits', 0)} cache hit(s){held}",
     ]) {
       assert.ok(runner.includes(fragment), `pipeline_runner.py no longer writes ${JSON.stringify(fragment)}`);
     }
@@ -506,8 +549,11 @@ describe('The battery can fail: mutated copies of utils/completionSummary.ts dis
     return import(pathToFileURL(path.join(folder, 'completionSummary.ts')).href);
   };
   const MUTANTS = [
-    ['RAIChU is left out of the result cards', "'raichu', 'paras', 'pikachu'", "'paras', 'pikachu'"],
-    ['PIKAChU is left out of the result cards', "'tractability', 'raichu', 'paras', 'pikachu'", "'tractability', 'raichu', 'paras'"],
+    ['RAIChU is left out of the result cards', "'raichu', 'paras', 'npclassifier'", "'paras', 'npclassifier'"],
+    ['PIKAChU is left out of the result cards', "'classyfire', 'pikachu'", "'classyfire'"],
+    ['NP-Classifier is left out of the result cards (Chemical Classification has no line again, T466)', "'paras', 'npclassifier', 'classyfire'", "'paras', 'classyfire'"],
+    ['ClassyFire is left out of the result cards', "'npclassifier', 'classyfire', 'pikachu'", "'npclassifier', 'pikachu'"],
+    ['both classifiers are left out of the result cards', "'paras', 'npclassifier', 'classyfire', 'pikachu'", "'paras', 'pikachu'"],
     ['the routing card is left out (it carries the count of BGCs)', "'bgc_annotate', 'tractability', 'raichu'", "'bgc_annotate', 'raichu'"],
     ['a card that did not run is worded as finished', "bypassed: 'did not run',", "bypassed: 'finished',"],
     ['a failed card is worded as did not run', "failed: 'failed',", "failed: 'did not run',"],

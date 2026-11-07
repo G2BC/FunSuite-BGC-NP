@@ -1561,7 +1561,7 @@ describe('PARAS is on by default everywhere: launcher box, stage card and the ca
     const entry = jobManager.split('\n').find((l) => l.includes('"id": "paras"'));
     if (!entry || !/"stage": _STRUCTURE\b/.test(entry) || /"optIn": True/.test(entry)) found.push('a Chemical Structure card in job_manager.py that is not opt-in');
     if (!/_report_paras_status\(job_manager, job_id, report, report_json\)/.test(runner)) found.push('the card is filled from the Chemical Structure report');
-    if (/id: 'paras'|paras: '/.test(progress) || !/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'raichu', 'paras', 'pikachu'/.test(completion)) found.push('the completion text prints it from the card, as a result card (T453)');
+    if (/id: 'paras'|paras: '/.test(progress) || !/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'raichu', 'paras', 'npclassifier', 'classyfire', 'pikachu'/.test(completion)) found.push('the completion text prints it from the card, as a result card (T453)');
     // the About page names that it is on by default and the order
     if (!about.includes("name: 'PARAS / PARASECT (tool id: paras)'") || !about.includes('On by default:')) found.push('the About page says it is on by default');
     // the call as recorded: the score kind and the alternatives only when the producer wrote them, the numbers unchanged
@@ -1601,7 +1601,7 @@ describe('PARAS is on by default everywhere: launcher box, stage card and the ca
     some(mutated('home', 'paras && availability && !availability.paras.ready', 'false'), 'blocks the launch');
     some(mutated('jobManager', '"name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE},', '"name": "PARAS (A-domain substrates, local)", "stage": _STRUCTURE, "optIn": True},'), 'not opt-in');
     some(mutated('runner', '_report_paras_status(job_manager, job_id, report, report_json)', 'pass'), 'filled from the Chemical Structure report');
-    some(mutated('completion', "'raichu', 'paras', 'pikachu'", "'raichu', 'pikachu'"), 'completion text');
+    some(mutated('completion', "'raichu', 'paras', 'npclassifier'", "'raichu', 'npclassifier'"), 'completion text');
     some(mutated('progress', "export const ProgressPage", "const OPTIONAL = { paras: 'PARAS A-domain substrate calls' };\nexport const ProgressPage"), 'completion text');
     some(mutated('route', '...(scoreKind !== null && scoreType === null ? { scoreKind } : {})', 'scoreKind'), 'reads as before');
     some(mutated('table', 'as the predictor gave it{call.scoreKind ? `; score kind ${call.scoreKind}` : \'\'}', 'as the predictor gave it'), 'score kind is printed');
@@ -14707,6 +14707,8 @@ describe('The completion dialog and the banner of a finished job say what it pro
     if (!/<span\s+className=\{`min-w-0 leading-relaxed \[overflow-wrap:anywhere\] \$\{/.test(component)) found.push('a line\'s text may shrink and breaks anywhere (a path or a long reason)');
     if (!/line\.tone === 'problem' \? 'text-rose-800 dark:text-rose-300 font-semibold' : ''/.test(component)) found.push('a failed or stopped line is bold rose with its dark pair (and says failed or stopped in words)');
     if (/\bopacity-|animate-pulse|text-\[|overflow-hidden|truncate|shrink-0[^`]*flex-wrap|flex-wrap[^`]*shrink-0/.test(componentCode)) found.push('no opacity, pulse, arbitrary size, clipping or shrink-0 on a wrapping row (T157, T171)');
+    // T466 (board decision 84, "one per tool"): Chemical Classification has a line for NP-Classifier and one for ClassyFire, each the card's own logSnippet
+    if (!/RESULT_CARD_IDS: readonly string\[\] = \[[^\]]*'paras', 'npclassifier', 'classyfire', 'pikachu'\];/.test(helper)) found.push('the result cards include NP-Classifier and ClassyFire, one line for each tool (T466)');
     // the helper words a card that produced nothing in a word of its status, and counts nothing
     if (!/bypassed: 'did not run',/.test(helper) || !/failed: 'failed',/.test(helper) || !/stopped: 'stopped',/.test(helper)) found.push('a card that produced nothing is worded by its status');
     if (/parseInt|Number\(|\.match\(|new RegExp|\\d/.test(stripComments(helper))) found.push('the helper reads no number out of a card\'s words');
@@ -14748,6 +14750,8 @@ describe('The completion dialog and the banner of a finished job say what it pro
       ['a faded line', mutate('component', '<li key={line.cardId} className="flex items-start gap-2">', '<li key={line.cardId} className="flex items-start gap-2 opacity-60">'), 'no opacity'],
       ['a clipped line', mutate('component', '<ul className="space-y-1.5" data-testid="completion-results">', '<ul className="space-y-1.5 overflow-hidden" data-testid="completion-results">'), 'no opacity'],
       ['a failed card worded as did not run', mutate('helper', "failed: 'failed',", "failed: 'did not run',"), 'worded by its status'],
+      ['NP-Classifier left out of the result cards', mutate('helper', "'paras', 'npclassifier', 'classyfire', 'pikachu'", "'paras', 'classyfire', 'pikachu'"), 'NP-Classifier and ClassyFire'],
+      ['ClassyFire left out of the result cards', mutate('helper', "'paras', 'npclassifier', 'classyfire', 'pikachu'", "'paras', 'npclassifier', 'pikachu'"), 'NP-Classifier and ClassyFire'],
       ['the helper counting', mutate('helper', 'const recorded = (tool: Pick<ToolTelemetry, \'logSnippet\'>): string => (tool.logSnippet ?? \'\').trim();', "const recorded = (tool: Pick<ToolTelemetry, 'logSnippet'>): string => String(parseInt(tool.logSnippet ?? '', 10));"), 'reads no number'],
     ];
     for (const [name, files, words] of mutants) {
