@@ -30,7 +30,10 @@ at a pinned commit, plus the negative training sets shipped with the tool) by DI
 for all proteins, the held-out stratum (not identical or near), the unseen stratum, EffectorP's own validation proteins and, where UniProt records a
 signal peptide, the secreted ones. The rule (``choose_classifier``) maps the held-out stratum to a level for ``classifier_calibration``.
 
-**m3, FunVFPred on *A. fumigatus*** (T683's score table; the gold set is built here). **m4, the secretome recall penalty** and **m5, the false-positive load**
+**m3, FunVFPred on *A. fumigatus*** (run 2026-11-07). The gold set is PHI-base's *A. fumigatus* proteins with a mammalian-host phenotype (positive: a virulence phenotype; negative: all
+tested negatives), built here (``--list-gold`` writes them as FASTA for ``funsuite funvfpred``). The scores, the per-protein training overlap with FunVFPred's 1,232 *Candida* proteins and
+the run record are ``funsuite funvfpred --training-overlap all``'s own files. Reported: MCC, PR-AUC, ROC-AUC and the precision at fixed recall, never accuracy, for all proteins and by overlap
+stratum; the rule of m2 (``choose_classifier``, cap E5) is applied to the proteins that are not identical or near to a training protein. **m4, the secretome recall penalty** and **m5, the false-positive load**
 read a BGC Annotate results tree and need genomes (the user's compute decision): the commands are in the docstring of each ``cmd_`` function.
 """
 
@@ -1083,12 +1086,58 @@ def _in_species(lineage: Any, species_taxid: int) -> bool:
     return node is not None and node.taxid == species_taxid
 
 
-def cmd_m3(args: argparse.Namespace) -> int:
-    """``python tests/benchmark/virulence_calibration.py m3 --phibase-root R --scores funvfpred_scores.tsv [--threshold T] [--write-record]``.
+#: The call the forest itself makes: ``Virulent`` when P(virulent) > P(non-virulent) (``funvfpred.parse_call``), i.e. strictly above 0.5. ``confusion`` calls ``score >= threshold`` with a tolerance of 1e-12, and a
+#: 100-tree forest's probabilities are multiples of 0.01 (a tie, 0.50, is Non-Virulent), so the table is evaluated at 0.5 plus a millionth: the same call, as a number.
+FUNVFPRED_CALL_THRESHOLD = 0.500001
+FUNVFPRED_OVERLAP_COLUMNS = ("accession", "stratum", "identity_percent", "coverage_of_shorter", "training_protein", "training_label", "training_split")
 
-    ``--scores`` is T683's output on the *A. fumigatus* proteome (accession, score) where the accession is the UniProt accession of a PHI-base protein: run T683's
-    ``funsuite funvfpred --fasta <PHI-base A. fumigatus proteins>`` on the proteins ``--list-gold`` writes. Without ``--scores`` only the gold set is built and
-    counted. Training overlap (FunVFPred's *Candida* training proteins) is declared per protein with ``--overlap`` (accession, stratum) when T683 supplies it."""
+
+def read_overlap_table(path: Path) -> dict[str, dict[str, Any]]:
+    """``funsuite funvfpred --training-overlap``'s table: no header, ``accession<TAB>stratum`` first, then the best hit (identity, coverage, the training protein, its label and its part of the authors' split)."""
+    table: dict[str, dict[str, Any]] = {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        for row in csv.reader(handle, delimiter="\t"):
+            if len(row) < 2:
+                continue
+            cells = [*row, *([""] * (len(FUNVFPRED_OVERLAP_COLUMNS) - len(row)))]
+            entry = dict(zip(FUNVFPRED_OVERLAP_COLUMNS, cells, strict=False))
+            entry["identity_percent"] = float(entry["identity_percent"]) if entry["identity_percent"] != "" else None
+            entry["coverage_of_shorter"] = float(entry["coverage_of_shorter"]) if entry["coverage_of_shorter"] != "" else None
+            entry["training_label"] = int(entry["training_label"]) if entry["training_label"] != "" else None
+            for key in ("training_protein", "training_split"):
+                entry[key] = entry[key] or None
+            table[row[0]] = entry
+    return table
+
+
+def funvfpred_run_source(path: Path) -> dict[str, Any]:
+    """What the record keeps of ``funsuite funvfpred``'s own ``funvfpred.json``: the tool, the forest that answered (its sha256 and the authors' split it was fitted on), the options and the paper's own *A. fumigatus* result.
+    The interpreter's path, the machine's, is left out."""
+    run = json.loads(path.read_text(encoding="utf-8"))
+    driver = {key: value for key, value in run["driver"].items() if key != "python"}
+    return {
+        "tool": run["tool"],
+        "tool_version": run["tool_version"],
+        "commit": run["commit"],
+        "gui_commit": run["gui_commit"],
+        "paper": run["paper"],
+        "model": run["model"],
+        "options": run["options"],
+        "driver": driver,
+        "wall_time_s": run["wall_time_s"],
+        "training_clade": run["training_clade"],
+        "trained_at_class_ratio": run["trained_at_class_ratio"],
+        "paper_evaluation": run["paper_evaluation"],
+        "run_record_sha256": sha256_of(path),
+    }
+
+
+def cmd_m3(args: argparse.Namespace) -> int:
+    """``python tests/benchmark/virulence_calibration.py m3 --phibase-root R --scores funvfpred_scores.tsv --overlap funvfpred_training_overlap.tsv --run funvfpred.json [--write-record]``.
+
+    ``--scores`` and ``--overlap`` are the tables ``funsuite funvfpred --fasta gold.faa --output D --training-overlap all`` writes (``--list-gold gold.faa`` writes the *A. fumigatus* proteins;
+    the accession is the UniProt accession of a PHI-base protein), ``--run`` its ``funvfpred.json``. Without ``--scores`` only the gold set is built and counted. The evaluation is
+    reported by training overlap (FunVFPred's authors' 1,232 *Candida* proteins) and the rule of measurement 2 (``choose_classifier``, cap E5) is applied to the proteins that are not identical or near to one."""
     from funsuite_bgc_np import __version__ as funsuite_version
     from funsuite_bgc_np.bgc_annotate import virulence_calibration as cal
     from funsuite_bgc_np.taxonomy import Taxonomy
@@ -1104,36 +1153,126 @@ def cmd_m3(args: argparse.Namespace) -> int:
         say(f"gold proteins written to {args.list_gold}")
     if not args.scores:
         return 0
+    if args.write_record and not (args.overlap and args.run):
+        raise SystemExit("--write-record needs --overlap (the training overlap is declared per protein) and --run (the funvfpred.json that names the forest)")
     scores = read_scores(args.scores)
-    overlap = {}
-    if args.overlap:
-        overlap = {row[0]: row[1] for row in csv.reader(args.overlap.open(encoding="utf-8"), delimiter="\t") if len(row) >= 2}
-    evaluation = {"all": cal.evaluate_scores(scores, gold, threshold=args.threshold)}
+    overlap = read_overlap_table(args.overlap) if args.overlap else {}
+    shared = sorted(set(scores) & set(gold))
     if overlap:
-        for stratum in sorted(set(overlap.values())):
-            members = {a for a, s in overlap.items() if s == stratum}
-            evaluation[f"overlap={stratum}"] = cal.evaluate_scores({a: s for a, s in scores.items() if a in members}, {a: g for a, g in gold.items() if a in members}, threshold=args.threshold)
-        held = {a for a, s in overlap.items() if s != "identical_or_near"}
-        labelled = [a for a in gold if a in scores and a in held]
-    else:
-        labelled = [a for a in gold if a in scores]
-    choice = cal.choose_classifier([scores[a] for a in labelled], [gold[a] for a in labelled], cap="E5")
-    say(json.dumps({"evaluation": evaluation, "choice": choice.record()}, indent=1)[:4000])
-    if args.write_record:
-        record = {
-            "format": cal.RECORD_FORMAT,
-            "method": cal.METHOD,
-            "measurement": cal.M3,
-            "title": "FunVFPred on Aspergillus fumigatus: mammalian-host PHI-base proteins against tested negatives",
-            "measured_on": now(),
-            "script": SCRIPT,
-            "funsuite_version": funsuite_version,
-            "criterion": {"text": "as measurement 2 (choose_classifier), cap E5, raised level E3", "e3_target": cal.target_e3(), "min_queries": cal.MIN_QUERIES, "cap": "E5", "raised_level": "E3"},
-            "source": {"phibase": phi.provenance(), "scores": str(args.scores), "scores_sha256": sha256_of(args.scores), "gold": counts},
-            "evaluation": evaluation,
-            "classifier_choice": choice.record(),
+        absent = [a for a in shared if a not in overlap]
+        if absent:
+            raise SystemExit(f"{len(absent)} scored gold protein(s) have no training-overlap entry ({absent[0]}...)")
+    threshold = args.threshold if args.threshold is not None else FUNVFPRED_CALL_THRESHOLD
+    table = [
+        {
+            "accession": a,
+            "label": bool(gold[a]),
+            "score": float(scores[a]),
+            "prediction": "Virulent" if scores[a] > 0.5 + 1e-9 else "Non-Virulent",
+            "overlap": overlap[a]["stratum"] if overlap else None,
+            "identity_percent": overlap[a]["identity_percent"] if overlap else None,
+            "coverage_of_shorter": overlap[a]["coverage_of_shorter"] if overlap else None,
+            "training_protein": overlap[a]["training_protein"] if overlap else None,
+            "training_label": overlap[a]["training_label"] if overlap else None,
+            "training_split": overlap[a]["training_split"] if overlap else None,
         }
-        write_record(cal.RECORD_FILES[cal.M3], record)
+        for a in shared
+    ]
+
+    def evaluate(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+        return cal.evaluate_scores({r["accession"]: r["score"] for r in rows}, {r["accession"]: r["label"] for r in rows}, threshold=threshold)
+
+    if overlap:
+        strata = {
+            "all": table,
+            "held_out_not_identical_or_near": [r for r in table if r["overlap"] != "identical_or_near"],
+            "unseen_no_homolog": [r for r in table if r["overlap"] == "none"],
+            "homologous_to_training": [r for r in table if r["overlap"] == "homologous"],
+            "identical_or_near_training": [r for r in table if r["overlap"] == "identical_or_near"],
+        }
+    else:
+        strata = {"all": table, "held_out_not_identical_or_near": table}
+    evaluation = {name: evaluate(rows) for name, rows in strata.items()}
+    auc = {name: (None if (value := cal.roc_auc([r["score"] for r in rows], [r["label"] for r in rows])) is None else round(value, 4)) for name, rows in strata.items()}
+    held = strata["held_out_not_identical_or_near"]
+    choice = cal.choose_classifier([r["score"] for r in held], [r["label"] for r in held], cap="E5")
+    for name, result in evaluation.items():
+        point = result.get("at_tool_threshold") or {}
+        say(
+            f"{name:32s} n={result['proteins']:4d} pos={result['positives']:4d} PR-AUC={result['pr_auc_average_precision']} (baseline {result['pr_auc_baseline']}) ROC-AUC={auc[name]} "
+            f"MCC={point.get('mcc')} precision={point.get('precision')} recall={point.get('recall')} fpr={point.get('false_positive_rate')}"
+        )
+    say(f"rule: {choice.record()}")
+    if not args.write_record:
+        return 0
+    run = funvfpred_run_source(args.run)
+    record = {
+        "format": cal.RECORD_FORMAT,
+        "method": cal.METHOD,
+        "measurement": cal.M3,
+        "title": "FunVFPred on Aspergillus fumigatus: PHI-base proteins with a mammalian-host phenotype against tested negatives, with the training overlap declared per protein",
+        "measured_on": now(),
+        "script": SCRIPT,
+        "funsuite_version": funsuite_version,
+        "criterion": {
+            "text": (
+                "The classifier starts at its cap (E5). It rises to E3 from the lowest score at which, on the held-out stratum (proteins not identical or near to a protein of the authors' "
+                "1,232-protein Candida set), at least min_queries proteins are called and the lower end of the Wilson 95 % interval of the precision reaches max(e3_target, prevalence "
+                "of the evaluation set); of the thresholds that pass, the one that calls the most true positives. Otherwise the cap stands. Reported, never used by the rule: MCC and "
+                "precision at the forest's own call, PR-AUC and ROC-AUC, precision at fixed recall, and the precision projected to the prevalences listed (the evaluation set is "
+                "far richer in positives than a proteome)."
+            ),
+            "e3_target": cal.target_e3(),
+            "min_queries": cal.MIN_QUERIES,
+            "cap": "E5",
+            "raised_level": "E3",
+            "projected_prevalences": list(cal.PROJECTED_PREVALENCES),
+            "fixed_recalls": list(cal.FIXED_RECALLS),
+            "tool_threshold": 0.5,
+            "call": "Virulent when P(virulent) > 0.5, strictly (the forest's own call: a tie of 50 trees in 100 is Non-Virulent), evaluated at 0.500001",
+        },
+        "source": {
+            "funvfpred": run,
+            "phibase": phi.provenance(),
+            "scores": {"file": args.scores.name, "sha256": sha256_of(args.scores)},
+            "overlap": {
+                "file": args.overlap.name,
+                "sha256": sha256_of(args.overlap),
+                "scope": "all: the authors' 1,232 proteins (the 862 the forests were fitted on and the 370 they held out), the careful side for a calibration",
+                "rule": {
+                    "identical_or_near": f">= {OVERLAP_NEAR[0]:g} % identity and >= {OVERLAP_NEAR[1]:g} coverage of both proteins (the smaller of the two)",
+                    "homologous": f">= {OVERLAP_HOMOLOG[0]:g} % identity and >= {OVERLAP_HOMOLOG[1]:g} coverage",
+                    "diamond": "--ultra-sensitive --evalue 1e-3 --max-target-seqs 5 --max-hsps 1, best hit by bit score (funvfpred.training_overlap)",
+                },
+                "species_held_out": "not established: the training proteins are Candida (Saccharomycotina) and the query proteins Aspergillus, so the overlap is declared by sequence",
+            },
+            "limits": [
+                "the negatives are tested mutants that showed no phenotype in a mammalian host, not proven non-virulence genes: a virulence factor with a redundant function is a negative here, which lowers the measured precision (the same limit as measurement 2)",
+                "the gold set is 77 % positive, so a rule that always said positive scores 0.77: the bar includes it (max(0.75, prevalence)); the ROC-AUC does not depend on it",
+                "the 206 proteins are one species and include paralogues, so the intervals are Wilson intervals on proteins, not on independent families (no cluster bootstrap, unlike measurement 1)",
+                "the paper's own Aspergillus fumigatus evaluation (73 virulent and 73 non-virulent proteins, Table 5) is a different set and is not reproduced here; its numbers are in source.funvfpred.paper_evaluation",
+                "the forest that scored is the one FunSuite retrains at setup (a run's own); the authors' unlicensed file was not scored",
+                "the realistic-negative evaluation of measurement 1b was not run for this classifier: the cap stands on the gold set, and drawing the negatives from proteins outside PHI-base can only lower the precision",
+            ],
+        },
+        "gold": {
+            **counts,
+            "definition": (
+                "PHI-base 4.19 proteins of Aspergillus fumigatus (NCBI species 746128) with an interaction on a mammalian host (host class Mammalia): positive when one shows a virulence phenotype "
+                "(loss of pathogenicity, reduced virulence, increased virulence), negative when all are unaffected pathogenicity; a protein with only a lethal or chemistry phenotype is not in the set"
+            ),
+            "unscored": len(set(gold) - set(scores)),
+            "training_overlap_counts": {f"{k[0]}/{'positive' if k[1] else 'negative'}": v for k, v in sorted(Counter((r["overlap"], r["label"]) for r in table).items())},
+        },
+        "evaluation": evaluation,
+        "roc_auc": auc,
+        "classifier_choice": choice.record(),
+        "proteins": {
+            "columns": list(table[0]),
+            "rows": [[r[c] for c in table[0]] for r in table],
+        },
+    }
+    write_record(cal.RECORD_FILES[cal.M3], record)
     return 0
 
 
@@ -1248,8 +1387,9 @@ def main(argv: list[str] | None = None) -> int:
     m3 = sub.add_parser("m3", parents=[common], help=cmd_m3.__doc__.splitlines()[0])
     m3.add_argument("--phibase-root", required=True, type=Path)
     m3.add_argument("--scores", type=Path)
-    m3.add_argument("--overlap", type=Path)
-    m3.add_argument("--threshold", type=float)
+    m3.add_argument("--overlap", type=Path, help="funsuite funvfpred --training-overlap all's funvfpred_training_overlap.tsv (no header)")
+    m3.add_argument("--run", type=Path, help="the funvfpred.json that funsuite funvfpred writes (names the forest that scored)")
+    m3.add_argument("--threshold", type=float, help="the call threshold of the report (default: the forest's own, strictly above 0.5)")
     m3.add_argument("--list-gold", type=Path, help="write the gold proteins as FASTA (what T683 is run on)")
     m3.set_defaults(func=cmd_m3)
 

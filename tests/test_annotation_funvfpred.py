@@ -652,7 +652,9 @@ class TestE5UntilLocallyCalibrated:
         assert "virulence_prediction" in res.policies["never_informs_level"]["feature_types"]
         assert {"policy": "P3", "feature_type": "virulence_prediction", "max": "E5"} in res.policies["caps"]
         assert vocabulary().feature_types["virulence_prediction"].emitters[0].evidence_class == "ml_prediction"
-        assert res.virulence.calibration.get("virulence_prediction", {}).get("animal") is None, "no measured constant exists at this release: no classifier rises"
+        # T688 measurement 3 (2026-11-07) confirmed the cap: the constant is the cap itself, so no classifier rises (a constant above E5 would need a measurement the record does not hold)
+        constant = res.virulence.calibration.get("virulence_prediction", {}).get("animal")
+        assert constant is not None and constant.level == "E5" and constant.min_score is None, "the measured constant of FunVFPred is its cap"
 
     def test_a_virulent_call_alone_is_a_candidate_at_e5_and_gives_the_gene_no_role_and_no_level(self, annotated):
         sample, _ = annotated

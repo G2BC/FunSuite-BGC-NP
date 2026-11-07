@@ -63,6 +63,8 @@ def unmeasured(text: str) -> str:
     assert n == 1, "T688's measurements are not where the test expects them"
     text, n = re.subn(r"      effector_prediction:\n        plant: \{[^\n]*\}\n        animal: null\n", "      effector_prediction: {plant: null, animal: null}\n", text)
     assert n == 1, "T688's classifier constant is not where the test expects it"
+    text, n = re.subn(r"      virulence_prediction:\n        plant: null\n        animal: \{[^\n]*\}\n", "      virulence_prediction: {plant: null, animal: null}\n", text)
+    assert n == 1, "T688's FunVFPred constant (measurement 3) is not where the test expects it"
     return text
 
 
@@ -198,12 +200,16 @@ class TestThePolicy:
         assert rule.gate.missing_for_secretion_lowering() == ("4",)
         assert all(c is None for by_track in rule.calibration.values() for c in by_track.values()) and set(rule.calibration) == {"effector_prediction", "virulence_prediction"}
 
-    def test_the_shipped_policies_record_t688s_measurements_1_and_2_and_t716s_1b(self):
+    def test_the_shipped_policies_record_t688s_measurements_1_2_and_3_and_t716s_1b(self):
+        """Measurement 3 (FunVFPred on A. fumigatus, 2026-11-07) was the last one a host context's ``supported_requires`` names: with it every host context is met and every classifier may rise
+        (to its measured constant, which is its cap for both: the measurements confirmed them). Measurements 4 and 5 are not recorded, so the secretion gate lowers nothing."""
         rule = rc.load_resources().virulence
-        assert sorted(rule.gate.measurements) == ["1", "1b", "2"] and rule.gate.missing_for_supported("plant") == ()
-        assert rule.gate.missing_for_supported("animal") == ("3",) and rule.gate.missing_for_supported("both") == rule.gate.missing_for_supported("unknown") == ("3",)
-        assert rule.gate.missing_for_classifier("effector_prediction") == () and rule.gate.missing_for_classifier("virulence_prediction") == ("3",)
+        assert sorted(rule.gate.measurements) == ["1", "1b", "2", "3"]
+        assert all(rule.gate.missing_for_supported(host) == () for host in ("plant", "animal", "both", "unknown"))
+        assert rule.gate.missing_for_classifier("effector_prediction") == () and rule.gate.missing_for_classifier("virulence_prediction") == ()
         assert rule.gate.missing_for_secretion_lowering() == ("4",)
+        assert (rule.calibration["effector_prediction"]["plant"].level, rule.calibration["virulence_prediction"]["animal"].level) == ("E4", "E5")
+        assert rule.calibration["effector_prediction"]["animal"] is None and rule.calibration["virulence_prediction"]["plant"] is None
 
     def test_the_axis_reads_the_secretion_gate_t681_wrote_and_does_not_type_it_again(self):
         res = rc.load_resources()
@@ -838,10 +844,11 @@ class TestOnARealResultsTree:
         assert [(x.role_counts, x.level_counts) for x in before.bgcs] == [(x.role_counts, x.level_counts) for x in after.bgcs]
         blocks = [g.virulence for g in after.genes if g.virulence is not None]
         assert len(blocks) == len(after.genes)  # phibase finished: every gene is assessed
-        assert {b.association for b in blocks} == {"candidate", "tested_negative", "none"}
+        # the shipped release gate is open for every host once measurement 3 is recorded (T688, 2026-11-07), so the planted PHI-base genes at E3 are `supported`, as they were `candidate` while it was closed
+        assert {b.association for b in blocks} == {"supported", "tested_negative", "none"}
         assert all(g.virulence is None for g in before.genes if "phibase" not in g.tools_run)  # the baseline run reached no gene
         summary = after.metadata["reconciliation"]["virulence"]
-        assert summary["host_context"] == "both" and summary["by_association"]["candidate"] >= 1 and summary["annotators"]["phibase"]["state"] == "ran"
+        assert summary["host_context"] == "both" and summary["by_association"]["supported"] >= 1 and summary["annotators"]["phibase"]["state"] == "ran"
         assert summary["annotators"]["effector_predict"]["state"] == "not_in_run"
 
     def test_the_exports_carry_the_block_for_a_gene_of_a_bgc_and_nothing_for_a_tree_without_the_axis(self, af293, registry):
@@ -851,13 +858,13 @@ class TestOnARealResultsTree:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         assert list(rows[0])[: len(ANNOTATION_FEATURE_COLUMNS)] == list(ANNOTATION_FEATURE_COLUMNS)
         associations = {r["virulence_association"] for r in rows}
-        assert {"candidate", "tested_negative", "none"} <= associations
-        candidate = next(r for r in rows if r["virulence_association"] == "candidate")
-        assert candidate["virulence_level"] == "E3" and candidate["virulence_evidence_kinds"] == "curated_reference" and candidate["effector_candidate"] == ""
+        assert {"supported", "tested_negative", "none"} <= associations
+        supported = next(r for r in rows if r["virulence_association"] == "supported")
+        assert supported["virulence_level"] == "E3" and supported["virulence_evidence_kinds"] == "curated_reference" and supported["effector_candidate"] == ""
         gff3 = (exports / "fungi_bgc_annotated.gff3").read_text(encoding="utf-8")
-        assert "fs_virulence_association=candidate" in gff3 and "fs_virulence_association=tested_negative" in gff3 and "fs_virulence_level=E3" in gff3
+        assert "fs_virulence_association=supported" in gff3 and "fs_virulence_association=tested_negative" in gff3 and "fs_virulence_level=E3" in gff3
         genbank = "".join(p.read_text(encoding="utf-8") for p in sorted((exports / "clusters").glob("*.gbk")))
-        assert '/fs_virulence_association="candidate"' in genbank and '/fs_virulence_evidence_kinds="curated_reference"' in genbank
+        assert '/fs_virulence_association="supported"' in genbank and '/fs_virulence_evidence_kinds="curated_reference"' in genbank
         with open(exports / "fungi_bgc_annotated.tsv", encoding="utf-8", newline="") as handle:
             header = next(csv.reader(handle, delimiter="\t"))
         assert header[-7:] == [*BGC_STARSHIP_EXPORT_FIELDS, *BGC_RESISTANCE_EXPORT_FIELDS, "annotation_method"]  # T694 put the resistance-candidate columns after the cargo position
@@ -877,7 +884,7 @@ class TestTheServerCitesTheRowsOfTheBlock:
         from funsuite_bgc_np.server.annotation_rows import gene_evidence_rows
 
         after = self.run_with_axis(af293, registry)
-        gene = next(g for g in after.genes if g.virulence is not None and g.virulence.association == "candidate")
+        gene = next(g for g in after.genes if g.virulence is not None and g.virulence.association == "supported")
         assert not set(gene.virulence.evidence_ids) & set(gene.evidence_ids)  # the axis rows decide no value of the gene
         served = gene_evidence_rows(af293, gene.bgc_ids[0])
         assert set(gene.virulence.evidence_ids) <= set(served["gene_rows"][gene.locus_tag])
