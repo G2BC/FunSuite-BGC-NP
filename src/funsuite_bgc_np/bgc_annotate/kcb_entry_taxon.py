@@ -18,6 +18,10 @@ accessions, and the relation is ``R0`` (T437 defines R0 as the genome's own reco
 gave stays in ``taxon_relation_by_taxa``. A match needs no taxonomy: a genome with no taxon is ``R0`` too. Another contig of the same assembly, or another assembly of the same BioSample, needs
 an NCBI assembly lookup at setup and is not built (card T731).
 
+**The hold-out (T731 item 4, board decision 83).** Under ``--holdout species|genus`` or ``--exclude-reference-taxon`` the rows whose entry has an excluded relation or taxon are left out
+(:func:`hold_out_rows`, by the rule of :mod:`~funsuite_bgc_np.bgc_annotate.reference_holdout`, never a second one) before reconciliation chooses ``mibig_analogue`` and before ``curated_match`` reads them. The relation
+it reads is the one this module computes (:func:`entry_taxon_qualifiers`), the same a stamped row carries, so the rows ``curated_match`` reads (not yet stamped) and the rows the runner removes (stamped) are judged alike.
+
 The qualifiers are written by the runner, in place, once every annotator is done (:func:`funsuite_bgc_np.bgc_annotate.runner._stamp_kcb_entry_taxa`, the pattern of T493's KO evidence and T605's
 syntenic orthologues), never in ``context_ingest``'s cache: that annotator reads the consolidated report alone and needs no taxonomy, and the relation depends on installed assets and on the
 genome's taxon, so it is made where ``curated_match`` already holds them. A run without ``curated_match`` leaves the rows as they were ("not recorded", read as ``not_assessed``). The evidence id does not hash qualifiers.
@@ -32,6 +36,7 @@ from typing import Any
 
 from .. import taxon_relation as taxrel
 from .curated_match import KCB_ROWS, NOT_ASSESSED, ReferenceCatalog, TaxonomyRelations
+from .reference_holdout import KCB_DATABASE, HoldoutFilter, HoldoutTally
 
 #: The annotator whose ``mibig_hit`` rows are stamped (the ones the consolidated report's KnownClusterBlast hits become).
 SOURCE_ANNOTATOR = "context_ingest"
@@ -175,6 +180,33 @@ def stamp_rows(rows: Iterable[Any], catalog: ReferenceCatalog, taxa: TaxonomyRel
     return tally
 
 
+def hold_out_rows(
+    rows: Iterable[Any],
+    holdout: HoldoutFilter,
+    catalog: ReferenceCatalog,
+    taxa: TaxonomyRelations,
+    snapshot: str | None,
+    genome_records: Collection[str] | None = None,
+    tally: HoldoutTally | None = None,
+) -> list[Any]:
+    """``rows`` without the ``mibig_hit`` rows a hold-out leaves out (T731 item 4), in their order; every other row, and a ``mibig_hit`` row that records no accession, stays untouched.
+
+    The verdict is :meth:`~funsuite_bgc_np.bgc_annotate.reference_holdout.HoldoutFilter.kcb_verdict` on :func:`entry_taxon_qualifiers` (the relation of the row's entry to the genome, ``R0`` for an entry on one of
+    ``genome_records``). ``tally`` counts each row read (in the tally a query is the row's BGC); nothing is written on a row."""
+    kept: list[Any] = []
+    for row in rows:
+        accession = str(row.qualifiers.get("accession") or "") if row.feature_type == KCB_ROWS else ""
+        if not accession:
+            kept.append(row)
+            continue
+        reason, unassessed = holdout.kcb_verdict(entry_taxon_qualifiers(accession, catalog, taxa, snapshot, genome_records))
+        if tally is not None:
+            tally.note(KCB_DATABASE, str(getattr(row, "bgc_id", None) or ""), reason, unassessed)
+        if reason is None:
+            kept.append(row)
+    return kept
+
+
 __all__ = [
     "BASIS_NOT_IN_TABLE",
     "ENTRY_TAXID_SOURCE",
@@ -187,6 +219,7 @@ __all__ = [
     "bare_accession",
     "bare_record",
     "entry_taxon_qualifiers",
+    "hold_out_rows",
     "locus_record_matches",
     "not_stamped",
     "stamp_rows",

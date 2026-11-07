@@ -3795,9 +3795,14 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       `--exclude-reference-taxon X` leaves out the hits whose reference's lineage contains X (the taxid must be in the pinned taxonomy; a merged taxid is read as the taxon it became). *Neighbours*:
       with `species` or `genus`, every hit at an identity of 95 % or more (`refhits_db.BENCHMARK_NEIGHBOUR_MIN_PIDENT`, DIAMOND's `pident` over the alignment, as in the benchmark
       databases' neighbour search) is left out whatever its organism: the neighbour rule of the `<db>_benchmark` databases (§5 rule 5, `resources/refhits/leakage.tsv`) applied to the genome's own
-      proteins, a reference that copies the held-out protein being its neighbour. TCDB and MEROPS are not filtered (the design's choice), and neither are eggNOG-mapper, PHI-base or BGC Mining's
-      KnownClusterBlast hits of MIBiG 4.0 (consolidation's `mibig_top_hit`, `context_ingest`'s `mibig_hit` rows and the analogue reconciliation picks among them): the record lists them
-      (`not_held_out`), and part (b) of T441 must treat the KnownClusterBlast route before a held-out MIBiG result is quoted.
+      proteins, a reference that copies the held-out protein being its neighbour. TCDB and MEROPS are not filtered (the design's choice), and neither are eggNOG-mapper and PHI-base: the record lists them
+      (`not_held_out`). **KnownClusterBlast's hits (T731 item 4, board decision 83, the user's decision of 2026-11-07):** `context_ingest`'s `mibig_hit` rows carry the taxon relation of their MIBiG entry (T535), so a mode or an excluded taxon
+      also leaves out the rows of an excluded relation or taxon, **before `curated_match` reads them and before reconciliation chooses `mibig_analogue`** (`kcb_entry_taxon.hold_out_rows`, called by the runner after the relation is written
+      and by `curated_match` on the rows it reads; the verdict is `HoldoutFilter.kcb_verdict` = `taxon_verdict` on the entry's relation and taxid, the rule of the DIAMOND hits, never a second one; an entry on one of the genome's own records is
+      `R0` and goes with the mode). It is counted with the same tally and recorded as `annotator_summaries.context_ingest.mibig_hit_holdout` (data dictionary §8.J3a); a hit has no identity, so the neighbour rule does not apply, and a BGC that
+      loses its row does not gain the hit ranked second (`bgcs_left_without_a_row`: a held-out KnownClusterBlast result is a lower bound). **Not held out: BGC Mining's own `mibig_top_hit`** (consolidation, made before BGC Annotate
+      runs) **and so Chemical Structure's analog hit, which reads it**; the record's `not_held_out` says so. If `curated_match` did not finish the rows cannot be judged (it holds the curated MIBiG table and the genome's taxon): they stay, and
+      the record says `applied: false` with the reason.
     - **A genome with no taxon cannot be held out.** `--holdout species|genus` needs the genome's NCBI taxon (sample sheet, GenBank `/db_xref` taxon, `--tax-id`): the command line refuses a report that
       records neither a `tax_id` nor an organism (exit 2), and the annotator fails, naming the reason, when the taxon does not resolve in the pinned taxonomy. A mode that silently excluded
       nothing would pass for a hold-out; this one is refused. A taxid the pinned taxonomy does not know fails the annotator the same way.
@@ -3815,7 +3820,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       taxon, the databases, `when`, `not_held_out`, `limits`, and the `tally` (hits read, hits removed by reason and by database, hits kept for want of a taxon, queries with a removed hit, queries possibly
       depleted, chunks whose tables are gone), counted from the kept tables with the filter that read the rows, so a chunk served from the cache is counted as one read now. The same record is in
       `refhits.json` of the standalone command. `curated_match`'s summary records the mode it applied.
-    - **Tests**: `tests/test_reference_holdout.py` (the filter on hand-made hits; the annotator on the fixture's real DIAMOND tables of nine Af293 proteins against a synthetic taxonomy, expectations counted
+    - **Tests**: `tests/test_kcb_holdout.py` (T731 item 4: the shared verdict, the mode and the taxon asked, the own-record R0, the tables, the analogue and `curated_match`'s read in the runner, with eight mutants), `tests/test_reference_holdout.py` (the filter on hand-made hits; the annotator on the fixture's real DIAMOND tables of nine Af293 proteins against a synthetic taxonomy, expectations counted
       in the test by a rule that shares no code with the module; no re-search on a change of the mode; the CLI, Snakemake, strategy and web-job wiring). Not measured here: part (b) runs it on the held-out genomes.
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)

@@ -564,7 +564,8 @@ def _add_holdout_options(parser: argparse.ArgumentParser) -> None:
         "(T437's taxon relations R0 to R2), 'genus' also those of its genus (R3), and either also every hit at "
         f"{NEIGHBOUR_MIN_IDENTITY * 100:.0f} %% identity or more (the neighbour rule of the <db>_benchmark databases applied to the genome's proteins). A hit whose reference has no resolvable taxon is kept "
         "and counted. The genome's NCBI taxon must be recorded (sample sheet, GenBank /db_xref taxon, --tax-id): without it the mode is refused, never run as 'none'. TCDB, MEROPS, "
-        "eggNOG-mapper, PHI-base and BGC Mining's KnownClusterBlast hits are not held out. It is applied when the kept DIAMOND tables are read (the annotator's reading key): a change of "
+        "eggNOG-mapper and PHI-base are not held out. BGC Annotate's KnownClusterBlast rows (context_ingest's mibig_hit rows) of an excluded relation or taxon are also left out, before the analogue is chosen and "
+        "before curated_match reads them (T731); BGC Mining's own mibig_top_hit, which Chemical Structure's analog hit reads, cannot be held out and is not. It is applied when the kept DIAMOND tables are read (the annotator's reading key): a change of "
         "the mode searches nothing, and the report records it (metadata.reference_holdout). Default: none (production).",
     )
     parser.add_argument(
@@ -5449,7 +5450,7 @@ def _main(argv: list[str] | None = None) -> int:
         if reference_holdout.active:
             reporter.progress(
                 f"Reference hold-out ({reference_holdout.mode}): reference_homology (and curated_match, which follows it) leave out {reference_holdout.words()} "
-                "when the kept DIAMOND tables are read; no search is repeated.",
+                "when the kept DIAMOND tables are read, and the KnownClusterBlast rows of the same entries are left out of context_ingest's rows (T731); no search is repeated.",
                 log_file=log,
             )
         if not annotators:

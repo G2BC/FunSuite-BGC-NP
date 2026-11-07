@@ -1,6 +1,6 @@
 # T731 · What T535 left of the taxon relation: `level_independent` in the gene table and the final output, "same assembly" for `self_match`, KnownClusterBlast hits under the hold-out
 
-**Status:** items 1 and 3 done (branch t512-t507-t510-reference-reading-small-follow-ups, commit `T731` of this branch; item 3 is the offline half, a shared record id: the user's decision of 2026-11-07, board decision 83, "same assembly / BioSample counts as a self-match" and "Keep R0"); items 2 and 4 open (item 4 waits for the user); what remains of item 3 is another contig of the same assembly or another assembly of the same BioSample, which needs an NCBI assembly lookup at setup and is not built
+**Status:** items 1, 3 and 4 done (branch t731-t737-t723-holdout-kcb-own-strain-min-n, the `T731 item 4` commit; item 1 and the offline half of item 3 are the earlier commit of branch t512-t507-t510-reference-reading-small-follow-ups; item 4 is board decision 83, the user's decision of 2026-11-07; verified by `tests/test_kcb_holdout.py` (13 tests, 8 mutants killed) and the neighbouring suites, not on a real tree); item 2 (the web's E1 line on a Step 0 input) stays open: the first option touches `reconcile.py`, `annotationRecord.ts`, `DonorIndependence.tsx`, the donor-independence web test, the data dictionary and the spec (more than the four files the user allowed); what remains of item 3 is another contig of the same assembly or another assembly of the same BioSample, which needs an NCBI assembly lookup at setup and is not built
 
 **Feature:** BGC Annotate · exports, `kcb_entry_taxon`, hold-out · scientific audit C03 · decisions 56 and 57
 
@@ -53,3 +53,18 @@ On Af293 it changes nothing today: the gliotoxin entry BGC0003307 is curated on 
 entries) and a lookup of each entry's locus accession against them; it is not built, and a card for it needs the user's go because it adds a setup-time download.
 
 **Items 2 and 4 stay open.** Item 4 (KnownClusterBlast hits under the hold-out) waits for the user's decision on whether the hold-out stops at BGC Annotate's rows.
+
+*Item 4, 2026-11-07 (board decision 83: `--holdout species|genus` stays a benchmark-only mode, off in every normal run, and also removes KnownClusterBlast's MIBiG hits of the excluded relation or taxon before the analogue is chosen; Chemical Structure's analog hit, read from BGC Mining, cannot be held out and says so).*
+
+**Item 4 (done).** Under `--holdout species|genus` and `--exclude-reference-taxon` the `mibig_hit` rows of `context_ingest` whose MIBiG entry has an excluded taxon relation (or lies in an excluded taxon) are left out
+**by the one rule of `reference_holdout.py`**: `HoldoutFilter.kcb_verdict` is `HoldoutFilter.taxon_verdict` on the entry's relation and taxid (`kcb_entry_taxon.entry_taxon_qualifiers`, so an entry on one of the genome's own
+records is `R0` and goes with the mode), and `HoldoutFilter.verdict` (the DIAMOND path) calls the same `taxon_verdict` before its neighbour rule (a test checks the two agree for every relation and taxon). `kcb_entry_taxon.hold_out_rows` applies it in two places:
+`curated_match` on the rows it reads (`CuratedMatchAnnotator.hold_out_kcb_rows`, before `decide_bgc`) and the runner once the taxon relation is written (`_stamp_kcb_entry_taxa`), which removes the same rows from `context_ingest`'s
+table and from what reconciliation reads, so `mibig_analogue` is chosen among the rows that stay. The tally is T441 (a)'s (`HoldoutTally.note`, shared with the DIAMOND path; a *query* is a BGC) and the record is
+`annotator_summaries.context_ingest.mibig_hit_holdout` (`HoldoutFilter.kcb_record`: `applied`, the request, the tally, `bgcs_left_without_a_row`, `neighbour_rule` = not applicable, since a hit has no identity, `limits`, `not_held_out`).
+`not_held_out` now says that BGC Mining's own `mibig_top_hit`, which Chemical Structure's analog hit reads, cannot be held out from BGC Annotate. If `curated_match` did not finish the rows cannot be judged and stay, recorded as `applied: false` with the reason (never an
+empty tally). `HOLDOUT_RULE_VERSION` is 2. Production (`none`) writes no key and the tables are the same bytes (a test). A limit, recorded: a BGC that loses its row does not gain the hit ranked second, which `context_ingest` never wrote as a row, so a held-out
+KnownClusterBlast result is a lower bound. `context_ingest`'s own `known_cluster` summary describes BGC Mining's hits as made and is not recomputed.
+
+**Item 2 (open).** The first option (record `e1.in_bgcs` / `e1.outside_bgcs` apart) needs the record (`reconcile._independence_summary`), the reader and the line (`annotationRecord.ts`, `DonorIndependence.tsx`), their web test, the data dictionary and the spec: more than the
+four files the user allowed, so it stays for a card that can run the web gates.
