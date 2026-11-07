@@ -42,7 +42,7 @@ Locked environments (T450): beside a spec, ``<spec stem>.<platform>.pin.txt`` is
 environment that passed ``funsuite setup --check-only``. Snakemake reads that file itself (``snakemake/deployment/conda.py``: the platform is conda's, so
 ``osx-64`` for the Rosetta environments, whose rule copies are built under ``CONDA_SUBDIR=osx-64``; the pin's bytes enter ``Env._get_hash``, and a failed
 install from it falls back to the yaml with a warning), and so does :func:`ensure_tool_env`: a named environment is created with ``conda create --file`` from
-the pin of its platform when one exists, the post-deploy script unchanged, and the pin is part of :func:`spec_fingerprint`. An explicit list carries conda
+the pin of its platform when one exists (a pin it cannot install stops setup, never a yaml fallback: the user, 2026-11-07, decision 84), the post-deploy script unchanged, and the pin is part of :func:`spec_fingerprint`. An explicit list carries conda
 packages only, so **a spec with a ``pip:`` section is never pinned** (Snakemake would build its environment from the pin and install none of the PyPI packages
 nor the editable ``-e ../..``): ``tests/test_env_pins.py`` fails a pin beside one. ``scripts/linux_host/export_env_pins.sh`` writes the pins from the named
 environments of a host, reading them only.
@@ -1105,11 +1105,14 @@ def ensure_tool_env(spec: CondaEnvSpec, reporter: PipelineReporter | None = None
             except RuntimeError as exc:
                 _remove_env(spec)  # nothing of a partly installed environment stays
                 why = next((line.strip() for line in reversed(str(exc).splitlines()) if line.strip()), "no message")
-                _say(
-                    reporter,
-                    f"conda env '{spec.name}' could not be created from {pin.name} ({why}); creating it from {spec.file} instead, "
-                    "so its packages are not the pinned ones (as Snakemake does when a pin fails)",
-                )
+                # The user, 2026-11-07 (board decision 84): a pin that cannot be installed stops setup. Solving the
+                # environment from the yaml instead would give this host an environment that is not the locked one.
+                raise RuntimeError(
+                    f"conda env '{spec.name}' could not be created from its pin {_relative(pin)} ({why}). "
+                    f"Setup does not solve it from {spec.file} instead: that would not be the locked environment. "
+                    "Write a new pin from a host where the environment passes 'funsuite setup --check-only' "
+                    "(conda list -n <env> --explicit --md5, or scripts/linux_host/export_env_pins.sh on Linux; docs/linux_host.md section 4.11)."
+                ) from exc
         if not pinned:
             _say(
                 reporter,

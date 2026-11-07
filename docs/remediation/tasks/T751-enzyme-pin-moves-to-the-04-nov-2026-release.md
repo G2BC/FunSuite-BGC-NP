@@ -46,3 +46,8 @@ would have been named by it (rung N1 writes the accepted name as written). It ca
 
 **Not done / for the user:** `funsuite setup --tools enzyme` on this Mac and on EBC (it replaces the two files; with T450's change, simply `funsuite setup`). Not measured: the 368-Starship trees
 (the Af293 tree is the card's measurement). Re-running `funsuite bgc-annotate <sample dir>` on a tree annotated before records `enzyme_release` 2026-11-04 from the caches.
+
+## Decided after the build (the user, 2026-11-07, board decision 84)
+
+The guard on rung N1 stays ("Keep the guard"): ExPASy's 04-Nov-2026 `enzyme.dat` writes EC 1.2.8.2's accepted name as
+`DE   TEMPLATE: aldehyde dehydrogenase (FAD-independent).` (checked in the downloaded file), and no gene is named `TEMPLATE: ...`.

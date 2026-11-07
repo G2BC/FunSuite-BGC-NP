@@ -57,11 +57,11 @@ is a pinned environment): `annevo`, `chamois`, `dbcan`, `effectorp`, `eggnog`, `
 of `dbcan`'s pin comes from Anaconda's `defaults` channel (`repo.anaconda.com/pkgs/main`, `libtiff`), as its spec lists `defaults`.
 
 **Setup.** `setup_envs.py`: `native_subdir`, `target_subdir`, `pin_file`, `pin_packages`, `installed_packages`; `spec_fingerprint(spec, with_pin=True)` counts the pin byte for byte (a spec with no pin has the
-fingerprint it always had); `ensure_tool_env` creates from the pin with `conda create --yes --name N --file PIN` (CONDA_SUBDIR as before) and, if that fails, removes the partial environment, says
-so and creates from the spec; `_is_the_pinned_environment` keeps an existing environment whose recorded fingerprint is the pin-less one and whose conda-meta packages equal the pin. Run on this
+fingerprint it always had); `ensure_tool_env` creates from the pin with `conda create --yes --name N --file PIN` (CONDA_SUBDIR as before) and, if that fails, removes the partial environment and stops setup naming the pin
+(the user's answer below); `_is_the_pinned_environment` keeps an existing environment whose recorded fingerprint is the pin-less one and whose conda-meta packages equal the pin. Run on this
 Mac's 23 pinned named environments (`$SCR/T450/adopt.py`, read only): all 23 `recorded == the fingerprint without the pin`, `packages_equal` true, so **0 of 23 are rebuilt** by the first
 `funsuite setup`; the only named environment that is rebuilt is `funsuite-mibig-blast` (T487's spec change; `$SCR/T450/reasons.py`). Seven mutants of `setup_envs.py` (adoption always, adoption without the
-recorded fingerprint, a fingerprint that ignores the pin, creation that ignores the pin, no fallback, the Rosetta platform lost, a pin name without the spec stem) are each caught by `tests/test_env_pins.py`.
+recorded fingerprint, a fingerprint that ignores the pin, creation that ignores the pin, a yaml fallback after a failed pin, the Rosetta platform lost, a pin name without the spec stem) are each caught by `tests/test_env_pins.py`.
 
 **The exporter** (`scripts/linux_host/export_env_pins.sh`, bash 3.2 and 5): one row per spec in `manifest.tsv` (`exported`, or `skipped` with the reason: a `pip:` section, a twin another spec supersedes
 on this system, no environment of that name, packages of more than one platform), the pin named by the spec stem and the platform of its packages (noarch-only: the host's), `--list` (no conda),
@@ -86,3 +86,10 @@ timings are in the batch folders on the hosts, which this session was not given.
 `mmseqs version` and (Rosetta) `meme -version` answer; one environment built by Snakemake itself from `mmseqs2.yaml`'s pin: equal. `snakemake -n --configfile .tests/integration/config/config.yaml` and the same
 with `.tests/integration/config/gene_prediction.yaml` added: exit 0. `ruff check src workflow tests`: 0. Unit tier (with T751): 13,088 passed, 231 deselected, 3 failed = `test_a_variable_the_package_reads_is_cleared_or_declared_not_a_location` (setup now reads `CONDA_SUBDIR`; declared in `NOT_LOCATIONS`, fixed in the last commit) and the 2 Ctrl-C tests of `tests/test_starbase_batch.py`, which fail only as a background job and pass in the foreground. `snakefmt` and the web gates were not run (no rule file, no `web/` file changed). **Not run:** `funsuite setup`, the post-deploy
 scripts on an environment built from a pin (they are the unchanged scripts, but that exact sequence was not run), `snakemake --use-conda` for any real rule, anything on the Linux host.
+
+## Decided after the build (the user, 2026-11-07, board decision 84)
+
+- **A pin that cannot be installed stops setup** ("Fail setup loudly"): `ensure_tool_env` removes the partial environment and raises naming the environment, the pin and
+  how to write a new one; it never solves the yaml instead (that would give the host an environment that is not the locked one). Snakemake's own behaviour for its rule
+  environments (a warning and the yaml) is Snakemake's, and none of them is pinned yet.
+- **T754 later, after November** ("Later, after November"): the 19 specs with a `pip:` section stay unpinned until the next change that rebuilds environments anyway.

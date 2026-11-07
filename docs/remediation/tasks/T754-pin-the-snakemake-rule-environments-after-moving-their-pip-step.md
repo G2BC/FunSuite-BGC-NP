@@ -1,6 +1,6 @@
 # T754 · Pin the twelve Snakemake rule environments: move their pip step into post-deploy scripts first
 
-**Status:** todo (found by T450, 2026-11-07; no board row)
+**Status:** todo (found by T450, 2026-11-07; no board row) The user, 2026-11-07 (board decision 84): later, after November, with the next change that rebuilds environments anyway.
 
 **Feature:** Reproducibility (environments) · follow-up of T450
 

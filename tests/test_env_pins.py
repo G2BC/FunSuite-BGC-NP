@@ -356,7 +356,7 @@ class TestCreatingFromAPin:
         self.ensure(spec, prefix, existing=False, run=lambda cmd, **kw: calls.append(cmd))
         assert calls == [["mamba", "env", "create", "--yes", "--name", "funsuite-tool", "--file", str(spec.path)]]
 
-    def test_a_pin_that_cannot_be_installed_falls_back_to_the_spec_and_says_so(self, tmp_path: Path, capsys) -> None:
+    def test_a_pin_that_cannot_be_installed_stops_setup_and_never_solves_the_spec(self, tmp_path: Path) -> None:
         spec = tmp_spec(tmp_path)
         write_pin(spec, "osx-arm64")
         prefix = tmp_path / "env"
@@ -368,12 +368,14 @@ class TestCreatingFromAPin:
             if cmd[:2] == ["conda", "create"]:
                 raise RuntimeError("'conda create --yes ...' exited with 1:\nPackagesNotFoundError: a-1-0.conda")
 
-        self.ensure(spec, prefix, existing=False, run=run)
-        assert [c[:3] for c in calls] == [["conda", "create", "--yes"], ["mamba", "env", "create"]]
-        self.removed.assert_called_once()  # the partly installed environment is removed first
+        with pytest.raises(RuntimeError) as raised:
+            self.ensure(spec, prefix, existing=False, run=run)
+        assert [c[:3] for c in calls] == [["conda", "create", "--yes"]]  # no `env create` from the yaml
+        self.removed.assert_called_once()  # the partly installed environment is removed
         assert self.removed.call_args.args[0][:3] == ["conda", "env", "remove"]
-        out = capsys.readouterr().out
-        assert "could not be created from tool.osx-arm64.pin.txt" in out and "PackagesNotFoundError" in out and "not the pinned ones" in out
+        message = str(raised.value)
+        assert "could not be created from its pin" in message and "tool.osx-arm64.pin.txt" in message
+        assert "PackagesNotFoundError" in message and "does not solve it from" in message and "new pin" in message
 
     def test_a_rosetta_environment_is_created_from_its_osx_64_pin_under_conda_subdir(self, tmp_path: Path) -> None:
         spec = tmp_spec(tmp_path, "meme", rosetta=True)
