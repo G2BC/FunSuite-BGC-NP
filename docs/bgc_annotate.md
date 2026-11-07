@@ -6032,8 +6032,16 @@ rule as part of BGC Annotate. It is the first card of the EC lane (the EC consen
    written before the check (no `ec_status`) is read as written. It is a reading of the rows reconciliation always reads: no tool runs and no
    cached row is read again. A/B: no (reference, class) decision changes on the Af293 tree (6,816 `ref_hit` rows with an EC against the 44
    classes of the class map, stamped with the pinned release) or on 40 of the Starship trees of the curated batch, because no reference EC
-   in them is transferred or deleted; the unit tests plant the three cases. The reaction class that P1 prints (`_reaction_class`) still
-   reads `ec_transferable` as written (card T736).
+   in them is transferred or deleted; the unit tests plant the three cases. **The reaction class that P1 prints reads them the same way (T736,
+   policies 1.43.0):** `reconcile._reaction_class` cuts the reference's `ec_transferable` ECs as the release normalised them (through the same
+   `ec_consensus.row_checks`), so the class check, P17's REF family and the reaction class of one reference agree: a transferred EC shows its single
+   target (written `3.1.1.1`, followed to `2.1.1.4`: `EC 2.1.1.4`), an EC the release dropped states none (a reference whose only ECs were dropped has no
+   reaction class), and the gene's summary says so (`The reaction class of <reference> reads its EC numbers as ENZYME release <release> normalised
+   them: the release follows 3.1.1.1 to 2.1.1.4 and drops ... (P1, card T736).`, written only when the release changed or dropped an EC); a row written
+   before the check is read as written. Reconciliation only: no tool runs, no cached row is read again. A/B on the 6,816 Swiss-Prot Fungi `ref_hit` rows
+   with an EC of the kept Af293 tree (stamped with the pinned release, every EC set to transfer: the tree predates T468's `ec_transferable`): 0 rows have
+   an EC the release changed or dropped, the 6,816 reaction classes are identical and no note is written; the unit tests plant the transferred, the dropped
+   (deleted, unknown, ambiguous transfer), the survivor-beside-a-dropped, the cut and the unstamped case, each shown to fail on the base.
 5. **Measured on Af293** (`GCF_000002655.1`, 1,065 proteins, the tree of 23 October re-run from its cache with no tool searching:
    0 proteins searched, InterProScan not run; ENZYME of 2 September 2026): the 445 `ec_number` rows (274 distinct ECs) are all
    `active`, so `GeneAnnotation.ec` is unchanged on all 1,066 genes (332 with an EC); dbCAN-sub's 7 distinct ECs are active; CUPP's 18
