@@ -14,7 +14,7 @@ import { VirulenceRunLine } from '../components/annotation/VirulenceAxis';
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { AnnotationExportsCard } from '../components/common/AnnotationExports';
 import { annotationAbsenceNote, annotationOverview, bgcAnnotateStates, donorIndependence, outsideBgcGenes, overviewWords, resistanceRun, virulenceRun } from '../utils/annotationRecord';
-import { bgcRoute } from '../utils/bgcRoute';
+import { bgcOpener } from '../utils/openBgc';
 import { readsStepZeroOutput } from '../utils/genePrediction';
 import { useAnnotationExports } from '../utils/useAnnotationExports';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
@@ -46,13 +46,10 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   // With Gene Prediction the genes no BGC lists are annotated too (T614): the dataset's record of them, read by the one reader
   const outside = useMemo(() => outsideBgcGenes(report, readsStepZeroOutput(report)), [report]);
 
-  const openBgc = (bgcId: string) => {
-    setSelectedBgcId(bgcId);
-    navigate(bgcRoute(bgcId, 'annotate'));
-    // A row is far down this page and a route change keeps the scroll position, so the BGC page would open that far down its own
-    // content (measured: 1,345 to 1,959 px for the ninth row): it opens at its top, with the track and its tabs in view.
-    window.scrollTo({ top: 0 });
-  };
+  // A row opens the cluster on its BGC Annotate tab. The window lands where `utils/openBgc.ts` says (the top, from this page): a route
+  // change keeps the scroll position, so the BGC page would otherwise open as far down as the row (measured: 1,345 to 1,959 px, T351).
+  const openBgcOn = bgcOpener(navigate, setSelectedBgcId);
+  const openBgc = (bgcId: string) => openBgcOn(bgcId, 'annotate');
 
   // A dataset is loaded but no tool called a BGC: there is no cluster to list (T140).
   if (bgcs.length === 0 && report.sample_id) {

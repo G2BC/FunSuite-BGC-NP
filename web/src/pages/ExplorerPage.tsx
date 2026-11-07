@@ -5,6 +5,7 @@ import { BgcDataGrid } from '../components/explorer/BgcDataGrid';
 import { useBgcData } from '../context/BgcDataContext';
 import { OrganismPanel } from '../components/common/OrganismPanel';
 import { NoBgcNotice } from '../components/common/NoBgcNotice';
+import { bgcOpener } from '../utils/openBgc';
 
 export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, isLoading, availableSamples, loadSampleById } = useBgcData();
@@ -96,10 +97,7 @@ export const ExplorerPage: React.FC<{ navigate: (route: string) => void }> = ({ 
     );
   }
 
-  const handleInspectBgc = (id: string) => {
-    setSelectedBgcId(id);
-    navigate(`#/bgcs/${id}`);
-  };
+  const handleInspectBgc = bgcOpener(navigate, setSelectedBgcId);
 
   return (
     <div className="space-y-6">

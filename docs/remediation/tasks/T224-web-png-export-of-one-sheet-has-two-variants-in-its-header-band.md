@@ -1,6 +1,6 @@
 # T224 · Web: the PNG export of one sheet has two variants in its header band, whichever the window (found in T202)
 
-**Status:** todo
+**Status:** done (t418-t210-t223-t224-t739-web-small-fixes, commit 4 of that branch; reproduced and fixed, measured in headless Chrome 157 at 1280 px, light: the FIRST PNG export of a fresh Chrome process started in parallel with two others and two CPU burners gave a second file for 3 of 9 Tracks and 2 of 6 scatters on the base (differing rows 165-248 of the 4x image = the title, 1,410 and 4,659 pixels, largest channel difference 85 and 92), later exports of the same process and fresh processes on an idle machine gave one; with `text-rendering="geometricPrecision"` on the sheet's root 21 of 21 first exports of each figure were one file; the SVG of the sheet is still one file from every window and theme (4 of 4 hashes equal); unverified: the root cause inside Chrome (the title's glyph spacing differs, hinted against exact advances is the working hypothesis), the GCF network PNG (6 of 6 identical on the base here, so no variant to compare), Firefox and Safari)
 
 **Feature:** Figure export
 
@@ -40,3 +40,7 @@ funsuite view "$RESULTS" --upload-dir "$(mktemp -d)" --host 127.0.0.1 --port 822
 Done when: the PNG of one sheet is the same file in every Chrome process the check was run in, or this card says why it cannot be.
 
 Commit: `fix(web): the PNG export rasterises the sheet's header the same way in every browser process`
+
+## Outcome
+
+Reproduced only under load (a fresh process's first export while the machine is busy: the card's "intermittent" and "a Chrome started earlier"), with `$SCR/T418/trial.sh` (three parallel fresh Chromes beside two `yes` burners, one first PNG export each). The fix is one attribute on the sheet's root, `text-rendering="geometricPrecision"` (glyph outlines at the exact size instead of hinted advances), set in `buildPublicationSvgDocument` so the SVG file and the PNG share it; it is pinned in `exportSheet.test.mjs`. The PNG's glyph spacing differs slightly from the old one (one of the two old variants); nothing else on the sheet moves.

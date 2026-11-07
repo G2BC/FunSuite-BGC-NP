@@ -15,16 +15,14 @@ import { useFinalOutputFiles } from '../utils/useFinalOutputFiles';
 import { starfishRunState } from '../utils/toolStates';
 import { useBgcData } from '../context/BgcDataContext';
 import { BGC_ANNOTATE, BGC_MINING, stepRoute } from '../utils/steps';
+import { bgcOpener } from '../utils/openBgc';
 
 export const DashboardPage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, setClassFilter, isLoading, availableSamples, loadSampleById, servedSampleId } = useBgcData();
   const finalOutput = useFinalOutputFiles(servedSampleId);
   const bgcs = report.bgcs || [];
 
-  const handleInspectBgc = (id: string) => {
-    setSelectedBgcId(id);
-    navigate(`#/bgcs/${id}`);
-  };
+  const handleInspectBgc = bgcOpener(navigate, setSelectedBgcId);
 
   if (isLoading) {
     return (

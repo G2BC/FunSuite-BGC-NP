@@ -401,8 +401,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
   return (
     <div className="space-y-8 pb-12">
       {/* COMPLETION ALERT MODAL: a native modal <dialog> (T415). showModal() puts it in the top layer and makes the page behind inert; the
-          hook moves the focus to the heading, wraps Tab, closes on Escape and hands the focus back. The Close button is in the header,
-          which does not scroll, so it stays in view in a short window; only the list of what the job produced scrolls. */}
+          hook moves the focus to the heading, wraps Tab, closes on Escape and hands the focus back. The Close button is in the header and the
+          two actions under the title; none of them scrolls, and only the list of what the job produced does (the layout of the structure
+          viewer's Fullscreen dialog, T219). In a window under 500 px high (the app's one short-window query, the sticky header's too) the
+          fixed part is compact (T421): no decorative icon, p-4, gap-2, the actions in one row that wraps, py-2 buttons, a list that may
+          shrink to min-h-16, and a dialog that may take the window less 1rem, so that Close and the actions are in view at 640 x 360 and
+          568 x 320 (before, the fixed part and the list's 96 px did not fit in 288 px: the dialog scrolled as a whole and took Close with it). */}
       {showCompletionAlert && (
         <dialog
           ref={modal.dialogRef}
@@ -410,12 +414,12 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           aria-modal="true"
           onCancel={modal.onCancel}
           onKeyDown={modal.onKeyDown}
-          className={`m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90dvh] p-0 rounded-3xl bg-white dark:bg-dark-900 text-slate-900 dark:text-white border-2 shadow-2xl open:flex open:flex-col backdrop:bg-black/70 backdrop:backdrop-blur-sm ${completionTone.frame}`}
+          className={`m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90dvh] [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)] p-0 rounded-3xl bg-white dark:bg-dark-900 text-slate-900 dark:text-white border-2 shadow-2xl open:flex open:flex-col backdrop:bg-black/70 backdrop:backdrop-blur-sm ${completionTone.frame}`}
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">
             {/* Header Icon, status badge & Close button */}
             <div className="flex shrink-0 items-center gap-3">
-              <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-sm ${completionTone.icon}`}>
+              <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-sm [@media(max-height:500px)]:hidden ${completionTone.icon}`}>
                 {needsAttention ? (
                   <AlertCircle className="w-7 h-7" aria-hidden="true" />
                 ) : (
@@ -454,11 +458,11 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
             </div>
 
             {/* Actions: before the list of what the job produced, so they stay in view when the list scrolls (T304) */}
-            <div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:gap-2">
               <button
                 type="button"
                 onClick={handleDownloadZip}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-emerald-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
+                className="flex-1 [@media(max-height:500px)]:flex-auto inline-flex items-center justify-center gap-2 px-5 py-3 [@media(max-height:500px)]:py-2 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-emerald-500/25 transition cursor-pointer transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900 focus-visible:outline-none"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Download Results &amp; Logs (.zip)</span>
@@ -467,7 +471,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               <button
                 type="button"
                 onClick={handleViewResults}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 [@media(max-height:500px)]:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-dark-800 dark:hover:bg-dark-750 dark:text-slate-200 dark:hover:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
               >
                 <span>Explore Results &rarr;</span>
               </button>
@@ -478,7 +482,7 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
               role="region"
               aria-label="What the job produced (scrolls when long)"
               tabIndex={0}
-              className="min-h-24 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+              className="min-h-24 [@media(max-height:500px)]:min-h-16 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
             >
               {/* What the job produced: the steps its record shows as finished and the tool cards' own lines (T304). */}
               <CompletionResults stages={stages} job={activeJob} tools={cards} />

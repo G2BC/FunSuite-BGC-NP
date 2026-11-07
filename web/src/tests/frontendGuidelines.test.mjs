@@ -3513,7 +3513,7 @@ describe('Pages fit a 390 px and a 320 px viewport: nothing out of sight widens 
   it('shows the running-job pill as its icon below 1024 px, with the same name and tooltip, so the header fits', () => {
     // With the words ("Executing Steps →", 182 px) beside the brand the header was 435 px wide at 390 and at 320 px, and
     // 766 px wide from 640 to 757 px (the About / How to use buttons are there from 640 px, and a 768 px window with a scrollbar was still 4 px short): `lg` (1024 px) is the first width with room.
-    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
+    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => goTo\('#\/progress'\)\}[\s\S]*?<\/button>/);
     assert.ok(pill, 'the Executing pill must stay in the navbar');
     assert.match(pill[0], /aria-label="Executing Steps: the pipeline is running, open the live progress"/);
     assert.match(pill[0], /title="Pipeline is currently executing/);
@@ -3593,7 +3593,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(navbar, /const infoItems = \[\s*\{ id: 'about', label: 'About Pipeline', icon: BookOpen, path: '#\/pipeline' \},\s*\{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#\/help' \},\s*\];/);
     assert.match(navbar, /\{infoItems\.map\(\(item\) => renderNavButton\(item, 'md:hidden'\)\)\}/);
     assert.match(navbar, /\$\{extraClass\}/, 'the strip button takes the md:hidden class');
-    const rowOne = [...navbar.matchAll(/onClick=\{\(\) => navigate\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
+    const rowOne = [...navbar.matchAll(/onClick=\{\(\) => goTo\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
     assert.strictEqual(rowOne.length, 2, 'both first-row buttons');
     for (const [, , classes] of rowOne) assert.match(classes, /^hidden md:flex /, 'text buttons from 768 px, as before');
     assert.match(navbar, /w-px h-5 bg-slate-200 dark:bg-slate-700 hidden md:block mx-1/);
@@ -3602,7 +3602,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
   });
 
   it('names the running-job pill with the words it shows', () => {
-    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => navigate\('#\/progress'\)\}[\s\S]*?<\/button>/);
+    const pill = navbar.match(/<button[^>]*\n\s*type="button"\n\s*onClick=\{\(\) => goTo\('#\/progress'\)\}[\s\S]*?<\/button>/);
     assert.ok(pill);
     const label = pill[0].match(/aria-label="([^"]*)"/)[1];
     const visible = pill[0].match(/<span className="hidden lg:inline">\s*([A-Za-z ]+?)\s*<span aria-hidden/)[1];
@@ -3757,6 +3757,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       ['components/network/GcfNetworkGraph.tsx', /aria-label=\{`BiG-SCAPE distances of \$\{selectedNode\.id\}, closest first/],
       ['pages/ProgressPage.tsx', /aria-label="Live pipeline execution logs \(scrolls\)"/],
       ['pages/ProgressPage.tsx', /aria-label="Error message of the failed job \(scrolls when long\)"/],
+      ['components/structure/ChemicalStructureViewer.tsx', /aria-label="Predicted structure \(scrolls when long\)"/],
       ['pages/AboutPipelinePage.tsx', /aria-label="Tool encyclopedia: integration status and references/],
       ['pages/DiscoveryPage.tsx', /aria-label="Chemical classification of each predicted structure/],
       ['pages/DiscoveryPage.tsx', /aria-label="Bioactivity properties of each predicted structure/],
@@ -3797,7 +3798,6 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       'components/structure/CatalyticDomainTable.tsx',
       'components/structure/AssemblyRibbon.tsx',
       'components/discovery/ChemicalSpaceScatter.tsx',
-      'components/structure/ChemicalStructureViewer.tsx',
     ];
     const all = scrollers();
     for (const file of HOLDERS) {
@@ -3886,13 +3886,12 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
 
   it('knows every bar that sticks or floats over the page, so a new one is given room too', () => {
     // A second sticky or fixed bar would hide a focused control the same way. The ones that exist: the header and the gene
-    // table's header row (inside its own scroller, until T629 merged that table into BGC Annotate's), each given room above, and two overlays that take the whole screen (the
-    // export menu's click-catcher and the structure viewer's full-screen mode). The job-finished dialog was a third until T415: it is a
-    // native modal <dialog> now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for it.
+    // table's header row (inside its own scroller, until T629 merged that table into BGC Annotate's), each given room above, and one overlay that takes the whole screen (the
+    // export menu's click-catcher). The job-finished dialog was a second until T415 and the structure viewer's full-screen mode a third until T219: both are
+    // native modal <dialog>s now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for them.
     const KNOWN = new Map([
       [path.join('components', 'layout', 'Navbar.tsx'), 'sticky=1'],
       [path.join('components', 'common', 'ExportButton.tsx'), 'fixed=1'],
-      [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), 'fixed=1'],
     ]);
     const found = new Map();
     for (const file of tsxFiles) {
@@ -3965,8 +3964,8 @@ describe('The focus indicator has room at the bottom edge of the viewport and in
     const point = findOpeningTags(scatter, 'circle').find((c) => /role="button"/.test(c.attributes));
     assert.ok(point, 'a scatter point is a <circle role="button">');
     assert.match(point.attributes, /className="svg-own-focus-ring /, 'one indicator: the box outline of the point is off');
-    assert.match(point.attributes, /onFocus=\{\(e\) =>\s*setFocusRing\(e\.currentTarget\.matches\(':focus-visible'\) \? \{ cx, cy, r: r \* FOCUS_SCALE \+ 5 \} : null\)\s*\}/, 'a keyboard focus only (a click focuses the point too)');
-    assert.match(point.attributes, /onBlur=\{\(\) => setFocusRing\(null\)\}/);
+    assert.match(point.attributes, /onFocus=\{\(e\) => \{\s*const keyboard = e\.currentTarget\.matches\(':focus-visible'\);\s*setFocusRing\(keyboard \? \{ cx, cy, r: r \* FOCUS_SCALE \+ 5 \} : null\);/, 'a keyboard focus only (a click focuses the point too)');
+    assert.match(point.attributes, /onBlur=\{\(\) => \{\s*setFocusRing\(null\);/);
     // the ring clears the point at its grown size: the scale of the class and the constant are one number
     const scale = scatter.match(/const FOCUS_SCALE = ([\d.]+);/);
     assert.ok(scale, 'FOCUS_SCALE');
@@ -4814,7 +4813,8 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
     assert.match(track, /const clipSuffix = useId\(\)\.replace\(/, 'the clip path id is unique to the canvas');
     // The clip path is declared in the canvas's own <defs>, a direct child of the svg: the exporter copies those once and skips them
     // in the figure's body (a <defs> nested in a group would be copied twice, with a duplicate id).
-    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolDataMinX\}\s+y=\{toolTrackStartY\}\s+width=\{canvasWidth - toolDataMinX\}\s+height=\{uniqueTools\.length \* toolRowHeight\}/);
+    // (T518: the rectangle's x and width come from utils/trackLayout `dataAreaRect`, whose width is never negative.)
+    assert.match(track, /<defs>\s*<clipPath id=\{toolClipId\}>\s*<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}\s+height=\{uniqueTools\.length \* toolRowHeight\}/);
     assert.doesNotMatch(body, /<defs>|<clipPath/, 'no <defs> nested in the track group');
     assert.match(read('utils', 'exportUtils.ts'), /const defs = src\.querySelector\('defs'\);/, 'the exporter copies the first <defs> of the figure');
     // Both kinds of mark (the filled bar, the dashed anchor marker and its diamond) are drawn only inside the clip group.
@@ -8616,7 +8616,7 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
   // `overflow-x-auto` and `overflow-auto` scroll sideways; `overflow-y-auto` does not
   const SIDEWAYS = /(?:^|[\s"'`:])overflow-(?:x-)?(?:auto|scroll)(?=[\s"'`]|$)/;
   const SCROLL_MARGIN = /(?:^|[\s"'`:])scroll-m-1\.5(?=[\s"'`]|$)/;
-  // a full-window panel (the structure viewer's fullscreen state) keeps its controls inside its own padding: not a strip
+  // a full-window panel keeps its controls inside its own padding: not a strip (the structure viewer's fullscreen state was one until T219: it is a modal <dialog>)
   const FIXED = /(?:^|[\s"'`:])fixed(?=[\s"'`]|$)/;
   const TABLE_OR_FIGURE = new Set(['table', 'svg', 'canvas']);
   const SVG_TAGS = new Set(['svg', 'g', 'circle', 'rect', 'path', 'line', 'polyline', 'polygon', 'ellipse', 'text', 'tspan']);
@@ -8773,7 +8773,9 @@ describe('A tab or module of a strip that scrolls sideways is brought wholly int
     assert.match(module[1], /focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/);
     assert.match(ribbon, /<div ref=\{scrollerRef\} className="overflow-x-auto pb-3 pt-1">/);
     const viewer = read('components/structure/ChemicalStructureViewer.tsx');
-    assert.match(viewer, /'fixed inset-4 z-50 overflow-auto p-8/);
+    // T219: the fullscreen state is a modal <dialog> whose one scroller is `overflow-y-auto` (it scrolls down, never sideways: no strip)
+    assert.match(viewer, /<dialog\b/);
+    assert.doesNotMatch(viewer, /fixed inset-4|overflow-x-auto|overflow-auto/);
     assert.deepStrictEqual(scanStrips(viewer, 'components/structure/ChemicalStructureViewer.tsx'), { strips: [], findings: [] });
   });
 
@@ -10261,7 +10263,8 @@ describe('The Chemical Structure tab states only values the Chemical Structure s
     if (/\bN\/A\b|Not recorded|Not run:|Not predicted:|noEngine\b/.test(viewer.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))) found.push('the viewer draws a tile or a sentence for a value the record does not hold');
     if (!viewer.includes('{breakAfterUnderscores(cell.text)}') || !viewer.includes('<wbr key={i} />')) found.push('a recorded token such as ripp_hunter_raichu breaks after an underscore (a wbr), not in the middle of a word');
     // The header: the title and the badge wrap, and the badge is a rounded box, never an oval.
-    if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
+    // (T219: the title is the dialog's h2 in the Fullscreen dialog and the card's h3 on the page; the row is one for both.)
+    if (!/<div className="flex flex-wrap items-center gap-x-2 gap-y-1">\s*\{inDialog \? \(\s*<h2[\s\S]*?\) : \(\s*<h3/.test(viewer)) found.push('the title and the status badge wrap onto two rows when they do not fit (flex-wrap)');
     // (T231: the badge is `StructureRouteBadge`'s `badge` variant, the route's word; a report written before the routing keeps its status text.)
     const badge = routeBadgeSource.match(/'(max-w-full px-2\.5[^']*)'/)?.[1] ?? '';
     if (!/<StructureRouteBadge[^>]*variant="badge"/.test(viewer.replace(/\n\s*/g, ' '))) found.push('the viewer draws the route with the badge variant of StructureRouteBadge');
@@ -11948,6 +11951,156 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
     where('dark other chip text', ratio(c.slate[200], mix(dark[950], 0.6, dark[900])), 4.5);
     where('light other bar (slate-600) on the track', ratio(c.slate[600], c.slate[100]), 3);
     where('dark other bar (slate-300) on the track', ratio(c.slate[300], dark[950]), 3);
+  });
+});
+
+describe('The CASSIS island of Track 1 names the prediction it draws, in the record\'s words, from the one reader of the list (T418)', () => {
+  // T418: the dashed box and its caption are one prediction of cassis.pl among the several the card under the track lists. The box is a named image
+  // (`role="img"`, `aria-label`, a `<title>` child, so a pointer gets the same words as a screen reader); the words come from
+  // `cassisIslandName` of `utils/cassisBoundaries.ts` (`cassisBoundaries.test.mjs` holds its oracles over real records), and the canvas prints them
+  // without reading the list. It changes no pixel: the caption, the box and their geometry are what T169/T178/T197 pinned.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const CANVAS = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  /** The attributes (name -> initializer text) and the children's text of the `<rect>` drawn with the island's rose dashed stroke. */
+  function islandRect(code) {
+    const sf = ts.createSourceFile('x.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    walk(sf, (node) => {
+      const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxElement(node) ? node.openingElement : null;
+      if (!opening || opening.tagName.getText(sf) !== 'rect') return;
+      const attributes = Object.fromEntries(opening.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(sf), a.initializer ? a.initializer.getText(sf) : 'true']));
+      if (attributes.stroke !== '"#f43f5e"' || attributes.strokeDasharray !== '"4 3"') return;
+      found.push({ attributes, children: ts.isJsxElement(node) ? node.children.map((c) => c.getText(sf).trim()).filter(Boolean) : [] });
+    });
+    return found;
+  }
+  function findings(code) {
+    const found = [];
+    const body = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+    if (!code.includes("import { cassisIslandName } from '../../utils/cassisBoundaries';")) found.push('the canvas imports cassisIslandName from the one reader of the list');
+    if ((body.match(/\bcassisIslandName\(/g) ?? []).length !== 1 || !body.includes('const islandName = cassisIslandName(bgc);')) found.push('the canvas asks cassisIslandName(bgc) once, for the BGC on screen');
+    if (/cassis_boundary_evidence|boundary_selection|cassisBoundaries\(/.test(body)) found.push('the canvas reads the list: only the helper does');
+    const rects = islandRect(code);
+    if (rects.length !== 1) found.push(`exactly one island box is drawn (found ${rects.length})`);
+    else {
+      const [{ attributes, children }] = rects;
+      if (attributes.role !== "{islandName ? 'img' : undefined}") found.push('the island box is a role="img" when it has a name');
+      if (attributes['aria-label'] !== '{islandName ?? undefined}') found.push('the island box has the name as its aria-label');
+      if (children.length !== 1 || children[0] !== '{islandName && <title>{islandName}</title>}') found.push('the island box has the same words as its <title>');
+      if (attributes.fill !== '"rgba(244, 63, 94, 0.08)"' || attributes.rx !== '{6}') found.push('the box keeps its fill and corner (no pixel changes)');
+    }
+    if (!body.includes('`CASSIS Co-regulated Island [${islandSize}]`') || !body.includes('`CASSIS island [${islandSize}]`')) found.push('the caption keeps its two wordings (no pixel changes)');
+    if (/\bthe prediction\b|\bthe CASSIS prediction\b/i.test(body)) found.push('nothing on the canvas calls the box "the" prediction: the card lists the others');
+    return found;
+  }
+
+  it('names the island box from the helper, with the same words as an accessible name and as a title, and changes no pixel', () => {
+    assert.deepStrictEqual(findings(read(CANVAS)), []);
+  });
+
+  it('keeps the helper the only reader of the list and of its fields', () => {
+    const helper = read('utils/cassisBoundaries.ts');
+    assert.match(helper, /export function cassisIslandName\(/);
+    assert.match(helper, /entry\.implementation === 'cassis_pl' && entry\.start === start && entry\.end === end/);
+    assert.match(helper, /export const CASSIS_ISLAND_WORDS = 'CASSIS island';/);
+  });
+
+  it('flags an island that is unnamed, named from another place or reworded (the scan itself)', () => {
+    const base = read(CANVAS);
+    const some = (code, text) => {
+      const found = findings(code);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    const swap = (from, to) => {
+      assert.ok(base.includes(from), `mutation anchor missing: ${from}`);
+      return base.replace(from, to);
+    };
+    some(swap("import { cassisIslandName } from '../../utils/cassisBoundaries';\n", ''), 'imports cassisIslandName');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = null as string | null;'), 'asks cassisIslandName(bgc) once');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = cassisIslandName(bgc) ?? bgc.cassis_boundary_evidence?.[0]?.anchor;'), 'asks cassisIslandName(bgc) once');
+    some(swap("role={islandName ? 'img' : undefined}\n", ''), 'role="img"');
+    some(swap('aria-label={islandName ?? undefined}\n', ''), 'aria-label');
+    some(swap('{islandName && <title>{islandName}</title>}', ''), '<title>');
+    some(swap('{islandName && <title>{islandName}</title>}', '<title>CASSIS island</title>'), '<title>');
+    some(swap('fill="rgba(244, 63, 94, 0.08)"', 'fill="rgba(244, 63, 94, 0.2)"'), 'no pixel changes');
+    some(swap('`CASSIS island [${islandSize}]`', '`Island [${islandSize}]`'), 'two wordings');
+    some(swap('const islandName = cassisIslandName(bgc);', '// the prediction\n              const islandName = cassisIslandName(bgc);').replace('// the prediction\n', 'const note = "the prediction";\n'), 'calls the box');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = cassisIslandName(bgc);\n              const n = bgc.cassis_boundary_evidence?.length;'), 'reads the list');
+  });
+});
+
+describe('The scatter\'s hover card appears at its point, inside the card, for the pointer and the keyboard focus (T210)', () => {
+  // T210: the card was placed with the point's DRAWING UNITS in the scatter card's px (38 to 71 px away from its point). It is placed by the
+  // pure `placePopover` (utils/scatterLayout, `scatterLayout.test.mjs`) in a layout effect from the card's own measured size, with the point's
+  // centre read from its screen box when the pointer enters or the keyboard focus arrives; it is kept inside the card, shown for the keyboard
+  // focus too and dismissed by Escape (WCAG 2.2 SC 1.4.13). Its values are the point's accessible name, so it is `aria-hidden`.
+  const file = 'components/discovery/ChemicalSpaceScatter.tsx';
+  const base = fs.readFileSync(path.join(webSrcDir, ...file.split('/')), 'utf-8');
+  const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  function findings(text) {
+    const found = [];
+    const body = code(text);
+    const hooksEnd = body.indexOf('if (!hasPlot) return null;');
+    const layout = body.indexOf('useLayoutEffect(() => {');
+    if (!(layout > 0 && layout < hooksEnd)) found.push('the placement is a layout effect above the early return (rules of hooks, and no frame at another place)');
+    if (!/const placed = placePopover\(\s*hoveredPoint,\s*\{ width: popover\.offsetWidth, height: popover\.offsetHeight \},\s*\{ width: card\.clientWidth, height: card\.clientHeight \},\s*\);\s*setPopoverAt\(\{ left: placed\.left, top: placed\.top \}\);\s*\}, \[hoveredPoint\]\);/.test(body)) {
+      found.push('placePopover gets the card\'s measured size and the scatter card\'s padding box, again for every hovered point');
+    }
+    if (!/const box = circle\.getBoundingClientRect\(\);\s*const cardBox = card\.getBoundingClientRect\(\);/.test(body) || !/box\.left \+ box\.width \/ 2 - cardBox\.left - card\.clientLeft/.test(body) || !/box\.top \+ box\.height \/ 2 - cardBox\.top - card\.clientTop/.test(body)) {
+      found.push('the point\'s centre is read from its screen box in the card\'s padding box');
+    }
+    if (!/radius: r \* FOCUS_SCALE \* pxPerUnit/.test(body)) found.push('the point\'s radius is the grown one, in the measured scale');
+    if (/setHoveredPoint\(\{ bgc: b, x: cx, y: cy \}\)|left: `\$\{hoveredPoint\.x\}px`|top: `\$\{hoveredPoint\.y\}px`/.test(body)) found.push('the card is no longer placed from drawing units');
+    if (/-translate-x-1\/2|-translate-y-full|\bmb-2\b/.test(body)) found.push('the card is placed by its edges, not by a translate that depends on its size');
+    if (!/onMouseEnter=\{\(e\) => setHoveredPoint\(pointInCard\(e\.currentTarget, b, r, 'hover'\)\)\}/.test(body)) found.push('the pointer shows the card of the point it entered');
+    if (!/const keyboard = e\.currentTarget\.matches\(':focus-visible'\);[\s\S]*?if \(keyboard\) setHoveredPoint\(pointInCard\(e\.currentTarget, b, r, 'focus'\)\);/.test(body)) found.push('the keyboard focus (not a click\'s) shows the card');
+    if (!/setHoveredPoint\(\(shown\) => \(shown\?\.source === 'focus' \? null : shown\)\)/.test(body)) found.push('a blur hides the card the focus showed, not one the pointer shows');
+    if (!/if \(e\.key === 'Escape'\) setHoveredPoint\(null\);/.test(body)) found.push('Escape dismisses the card');
+    if (!/ref=\{popoverRef\}\s+aria-hidden="true"/.test(body) || !/pointer-events-none/.test(body)) found.push('the card repeats the point\'s accessible name: aria-hidden and out of the pointer\'s way');
+    if (!/absolute z-20 w-max max-w-full /.test(body)) found.push('the card keeps its natural width, never wider than the scatter card (it is measured)');
+    if (!/ref=\{cardRef\}/.test(body)) found.push('the scatter card is the offset parent the placement measures');
+    return found;
+  }
+  const helper = fs.readFileSync(path.join(webSrcDir, 'utils', 'scatterLayout.ts'), 'utf-8');
+
+  it('places the card from the point\'s screen box and the card\'s measured size, for hover and keyboard focus, and Escape dismisses it', () => {
+    assert.deepStrictEqual(findings(base), []);
+    assert.match(helper, /export function placePopover\(/);
+    assert.doesNotMatch(helper, /getBoundingClientRect|document\.|window\./, 'the placement stays pure');
+  });
+
+  it('flags a card placed from drawing units, translated, unmeasured, shown for a click or never dismissed (the scan itself)', () => {
+    const some = (mutated, text) => {
+      const found = findings(mutated);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    const swap = (from, to) => {
+      assert.ok(base.includes(from), `mutation anchor missing: ${from}`);
+      return base.replace(from, to);
+    };
+    some(swap('onMouseEnter={(e) => setHoveredPoint(pointInCard(e.currentTarget, b, r, \'hover\'))}', 'onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}'), 'pointer shows the card');
+    some(swap('onMouseEnter={(e) => setHoveredPoint(pointInCard(e.currentTarget, b, r, \'hover\'))}', 'onMouseEnter={() => setHoveredPoint({ bgc: b, x: cx, y: cy })}'), 'drawing units');
+    some(swap("style={{ left: `${popoverAt?.left ?? 0}px`, top: `${popoverAt?.top ?? 0}px` }}", "style={{ left: `${hoveredPoint.x}px`, top: `${hoveredPoint.y}px` }}"), 'drawing units');
+    some(swap('absolute z-20 w-max max-w-full ', 'absolute z-20 -translate-x-1/2 -translate-y-full '), 'translate');
+    some(swap('absolute z-20 w-max max-w-full ', 'absolute z-20 '), 'natural width');
+    some(swap('{ width: popover.offsetWidth, height: popover.offsetHeight }', '{ width: 223, height: 102 }'), 'measured size');
+    some(swap('{ width: card.clientWidth, height: card.clientHeight }', '{ width: 446, height: 380 }'), 'measured size');
+    some(swap('  }, [hoveredPoint]);', '  }, []);'), 'again for every hovered point');
+    some(swap(' - card.clientLeft', ''), 'screen box');
+    some(swap('const box = circle.getBoundingClientRect();', 'const box = card.getBoundingClientRect();'), 'screen box');
+    some(swap('radius: r * FOCUS_SCALE * pxPerUnit', 'radius: r'), 'grown one');
+    some(swap("if (keyboard) setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));", ''), 'keyboard focus');
+    some(swap("if (keyboard) setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));", "setHoveredPoint(pointInCard(e.currentTarget, b, r, 'focus'));"), 'keyboard focus');
+    some(swap("setHoveredPoint((shown) => (shown?.source === 'focus' ? null : shown));", 'setHoveredPoint(null);'), 'blur');
+    some(swap("if (e.key === 'Escape') setHoveredPoint(null);", ''), 'Escape');
+    some(swap('aria-hidden="true"\n          data-testid="scatter-popover"', 'data-testid="scatter-popover"'), 'aria-hidden');
+    some(swap('      ref={cardRef}\n', ''), 'offset parent');
+    some(swap('  useLayoutEffect(() => {\n    const popover', '  if (!hasPlot) return null;\n  useLayoutEffect(() => {\n    const popover'), 'layout effect above');
   });
 });
 
@@ -14219,7 +14372,7 @@ describe('The completion dialog and the banner of a finished job say what it pro
     // configurations (12 of 20 on the base), and a dialog that scrolls takes its Close button with it
     assert.ok(dialog.indexOf('Download Results &amp; Logs (.zip)') > 0 && dialog.indexOf('Download Results &amp; Logs (.zip)') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
     assert.ok(dialog.indexOf('Explore Results &rarr;') < dialog.indexOf('<CompletionResults'), 'the actions come before the results list');
-    const box = /className="(min-h-24 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)"/.exec(dialog);
+    const box = /className="(min-h-24 \[@media\(max-height:500px\)\]:min-h-16 overflow-y-auto p-4 rounded-2xl bg-slate-50 dark:bg-dark-950\/80 [^"]*)"/.exec(dialog);
     assert.ok(box, 'the content box');
     for (const token of ['border', 'border-slate-200', 'dark:border-slate-800', 'text-xs', 'text-slate-700', 'dark:text-slate-300']) assert.ok(tokens(box[1]).includes(token), `content box: ${token}`);
   });
@@ -14315,7 +14468,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
       for (const token of ['overflow-y-auto', 'min-h-24', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
     }
-    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3">']) {
+    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:gap-2">']) {
       if (!dialog.includes(part)) found.push(`the dialog's layout part ${part}`);
     }
     // ---- only a completed job opens it
@@ -14408,10 +14561,10 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       ['the scrolling region without a tab stop', mutate('page', '              tabIndex={0}\n              className="min-h-24', '              className="min-h-24'), 'tabIndex={0}'],
       ['the scrolling region without a name', mutate('page', '              aria-label="What the job produced (scrolls when long)"\n', ''), 'aria-label="What the job produced'],
       ['the scrolling region without its ring', mutate('page', 'text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n            >', 'text-slate-700 dark:text-slate-300"\n            >'), 'scrolling region class'],
-      ['a second scroller', mutate('page', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 overflow-y-auto">'), 'exactly one part'],
+      ['a second scroller', mutate('page', 'p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', 'p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4 overflow-y-auto">'), 'exactly one part'],
       ['the header scrolls with the list', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="flex items-center gap-3">'), 'layout part'],
       ['the actions scroll with the list', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'layout part'],
-      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
+      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
       ['the actions after the list', (() => {
         const a = base.page.indexOf('{/* Actions: before the list');
         const b = base.page.indexOf('{/* Content Box:');
@@ -14471,11 +14624,343 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
   });
 
   it('keeps the focus-scope rules of the page: no other dialog, no page-wide key listener, the two ring-less targets stay the two known ones', () => {
-    // the dialog is the only <dialog> of the app, so the one place that opens one is the hook
+    // the app has two <dialog>s (the completion dialog, T415, and the structure viewer's Fullscreen state, T219), so the one place that opens one is the hook
     const users = getAllFiles(webSrcDir, ['.tsx', '.ts']).filter((f) => /\.showModal\(\)/.test(fs.readFileSync(f, 'utf-8')) && !f.includes(`${path.sep}tests${path.sep}`));
     assert.deepStrictEqual(users.map((f) => path.relative(webSrcDir, f)), [path.join('utils', 'useModalDialog.ts')], 'showModal() is called by the hook only');
     const dialogs = getAllFiles(webSrcDir, ['.tsx']).filter((f) => /<dialog\b/.test(stripComments(fs.readFileSync(f, 'utf-8'))));
-    assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)), [path.join('pages', 'ProgressPage.tsx')]);
+    assert.deepStrictEqual(dialogs.map((f) => path.relative(webSrcDir, f)).sort(), [path.join('components', 'structure', 'ChemicalStructureViewer.tsx'), path.join('pages', 'ProgressPage.tsx')], 'the two native dialogs of the app: the completion dialog (T415) and the structure viewer\'s Fullscreen state (T219)');
+  });
+});
+
+describe('The completion dialog keeps Close and its two actions in view in a window under 500 px high (T421)', () => {
+  // Measured on T415's build (headless Chrome 157, a completed job with five warnings served by the real JobManager, 640 x 360 and 568 x 320, light and
+  // dark, real keys): the fixed part (the header row with its 48 px icon, the title and sample, the two actions, p-6 / p-8 and the gaps) plus the list's
+  // 96 px minimum was 373 px at 640 x 360 and 372 px at 568 x 320 against the dialog's `max-h-[90dvh]` (320 and 284 px content), so the dialog's own
+  // `overflow: auto` scrolled it as a whole: Close was out of view after the list was scrolled to its end, and a Tab to the list scrolled the header
+  // away (87 px). The layout is already the structure viewer's Fullscreen dialog's (T219): a header that does not scroll, one labelled scroller, a padded
+  // column. What was missing is a compact fixed part in a short window, under the app's one short-window query (the sticky header's, index.css and
+  // Navbar.tsx): no decorative icon, p-4 and gap-2, the two actions in one row that wraps (the Download button sizes to its text, so a narrow window
+  // wraps the pair instead of its words), py-2 buttons (36 px targets), a list that may shrink to 64 px, and a dialog that may take the window less
+  // 1rem. A taller window is untouched (every rectangle of the dialog at 1280 x 800 and 390 x 844 equals the base's). The rendered check is the card's.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const SHORT = '[@media(max-height:500px)]';
+  const real = () => ({ page: read('pages/ProgressPage.tsx'), navbar: read('components/layout/Navbar.tsx'), css: read('index.css') });
+
+  /** Every rule of the short-window layout, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { page, navbar, css } = src;
+    const dialogAt = page.lastIndexOf('{/*', page.indexOf('COMPLETION ALERT MODAL'));
+    const headerAt = page.lastIndexOf('{/*', page.indexOf('HEADER & RUNTIME STATUS BANNER'));
+    const dialog = stripComments(page.slice(dialogAt, headerAt));
+
+    // ---- one query: the sticky header's (500 px in index.css and Navbar.tsx); no other height query in the dialog
+    const navbarQuery = /\[@media\(max-height:(\d+)px\)\]:static/.exec(navbar);
+    const cssQuery = /@media\s*\(max-height:\s*(\d+)px\)\s*\{\s*html\s*\{\s*scroll-padding-top:\s*0;\s*\}\s*\}/.exec(css);
+    const queries = [...dialog.matchAll(/\[@media\(max-height:(\d+)px\)\]/g)].map((m) => m[1]);
+    if (!navbarQuery || !cssQuery || navbarQuery[1] !== cssQuery[1] || queries.length === 0 || queries.some((q) => q !== navbarQuery[1])) found.push('the dialog\'s short-window variants are the app\'s one query, max-height 500 px (the sticky header\'s: index.css and Navbar.tsx)');
+    const withVariant = (classes, ...needed) => {
+      const set = tokens(classes);
+      return needed.filter((token) => !set.includes(`${SHORT}:${token}`));
+    };
+    const classOf = (opening) => tokens((/className=\{?[`"]([^`"]*)[`"]/.exec(opening) ?? [, ''])[1].replace(/\$\{[^}]*\}/g, ''));
+
+    // ---- the dialog may take the window less 1rem, and still has its 90dvh limit elsewhere
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(dialog);
+    const dialogClasses = tag ? classOf(tag[1]).join(' ') : '';
+    if (!tag || !dialogClasses.includes('max-h-[90dvh]')) found.push('the dialog keeps max-h-[90dvh] outside a short window');
+    if (withVariant(dialogClasses, 'max-h-[calc(100dvh-1rem)]').length) found.push('the dialog takes the window less 1rem in a short window');
+    // ---- the padded column is compact
+    const column = /<div className="([^"]*)">\s*\{\/\*\s*Header Icon/.exec(page.slice(dialogAt, headerAt));
+    if (!column || withVariant(column[1], 'gap-2', 'p-4').length) found.push('the dialog\'s column takes gap-2 and p-4 in a short window (the fixed part must leave room for the list)');
+    // ---- the decorative icon is hidden, and nothing that carries information is
+    const icon = /<div className=\{`([^`]*)`\}>\s*\{needsAttention \? \(\s*<AlertCircle[^>]*aria-hidden="true"\s*\/>\s*\) : \(\s*<CheckCircle2[^>]*aria-hidden="true"\s*\/>/.exec(dialog);
+    if (!icon) found.push('the header icon is a decorative, aria-hidden tile (the badge says the state in words)');
+    else if (withVariant(icon[1], 'hidden').length) found.push('the decorative header icon is hidden in a short window');
+    if ((dialog.match(/\[@media\(max-height:\d+px\)\]:hidden/g) ?? []).length !== 1) found.push('only the decorative icon is hidden in a short window: not Close, the badge, the title, the actions or the list');
+    // ---- Close, the title and the actions are fixed and keep their targets
+    const close = /<button\s+type="button"\s+onClick=\{dismissCompletionAlert\}\s+className="([^"]*)"/.exec(dialog);
+    if (!close || /max-height/.test(close[1]) || !tokens(close[1]).includes('shrink-0') || !tokens(close[1]).includes('p-2')) found.push('Close is a fixed 36 px target (shrink-0, p-2) with no short-window variant');
+    const actions = /<div className="([^"]*)">\s*<button\s+type="button"\s+onClick=\{handleDownloadZip\}/.exec(dialog);
+    if (!actions || !tokens(actions[1]).includes('shrink-0')) found.push('the actions row does not scroll (shrink-0)');
+    else if (withVariant(actions[1], 'flex-row', 'flex-wrap', 'gap-2').length) found.push('the two actions sit in one row that wraps in a short window (flex-row, flex-wrap, gap-2)');
+    const download = /<button\s+type="button"\s+onClick=\{handleDownloadZip\}\s+className="([^"]*)"/.exec(dialog);
+    const explore = /<button\s+type="button"\s+onClick=\{handleViewResults\}\s+className="([^"]*)"/.exec(dialog);
+    if (!download || withVariant(download[1], 'flex-auto', 'py-2').length) found.push('the Download button sizes to its text and takes py-2 in a short window (a narrow window wraps the pair, never the words)');
+    if (!explore || withVariant(explore[1], 'py-2').length) found.push('the Explore button takes py-2 in a short window (a 36 px target, never under 24 px)');
+    for (const [name, button] of [['Download', download], ['Explore', explore]]) {
+      if (button && tokens(button[1]).some((t) => /^(?:\[@media\(max-height:\d+px\)\]:)?(?:py-(?:0|px|0\.5|1)|h-[0-5]|size-[0-5])$/.test(t))) found.push(`the ${name} button keeps a 24 px target`);
+    }
+    // ---- the one scroller may shrink further in a short window, never to nothing
+    const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{\/\*/.exec(page.slice(dialogAt, headerAt));
+    const regionClasses = region ? classOf(region[1]).join(' ') : '';
+    if (!region || !tokens(regionClasses).includes('min-h-24') || withVariant(regionClasses, 'min-h-16').length) found.push('the list keeps min-h-24 and may shrink to min-h-16 in a short window (a list of 64 px or more at 320 px of height)');
+    if ((dialog.match(/overflow-y-auto/g) ?? []).length !== 1 || /overflow-hidden|overflow-auto|\bsticky\b|\bfixed\b/.test(dialog)) found.push('one part scrolls and nothing else clips, sticks or floats: the dialog never scrolls as a whole while its fixed part fits');
+    // ---- the fixed part is the header, the title and the actions, in this order, before the list
+    const order = ['aria-label="Dismiss completion alert"', 'id={COMPLETION_TITLE_ID}', 'Download Results &amp; Logs (.zip)', 'Explore Results &rarr;', 'role="region"'].map((marker) => dialog.indexOf(marker));
+    if (order.some((at) => at < 0) || order.some((at, i) => i > 0 && at <= order[i - 1])) found.push('the order Close, title, actions, list is kept (Tab and the reading order)');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['another height for the dialog\'s query', mutate('page', `${SHORT}:max-h-[calc(100dvh-1rem)]`, '[@media(max-height:400px)]:max-h-[calc(100dvh-1rem)]'), 'one query'],
+      ['the header\'s query moved', mutate('navbar', '[@media(max-height:500px)]:static', '[@media(max-height:600px)]:static'), 'one query'],
+      ['the stylesheet\'s query moved', mutate('css', '@media (max-height: 500px) {', '@media (max-height: 520px) {'), 'one query'],
+      ['no short-window variant at all', { ...base, page: base.page.split(`${SHORT}:`).join('') }, 'one query'],
+      ['the dialog keeps no 90dvh limit', mutate('page', 'max-h-[90dvh] ', ''), 'max-h-[90dvh]'],
+      ['the dialog does not take the window', mutate('page', ` ${SHORT}:max-h-[calc(100dvh-1rem)]`, ''), 'less 1rem'],
+      ['the column keeps its big padding', mutate('page', ` ${SHORT}:p-4">`, '">'), 'gap-2 and p-4'],
+      ['the column keeps its gap', mutate('page', ` ${SHORT}:gap-2 ${SHORT}:p-4`, ` ${SHORT}:p-4`), 'gap-2 and p-4'],
+      ['the icon stays', mutate('page', ` ${SHORT}:hidden \${completionTone.icon}`, ' ${completionTone.icon}'), 'decorative'],
+      ['the icon is no longer decorative', mutate('page', '<AlertCircle className="w-7 h-7" aria-hidden="true" />', '<AlertCircle className="w-7 h-7" />'), 'decorative'],
+      ['the badge is hidden in a short window', mutate('page', '<div className="min-w-0 flex-1">\n                <div className={`inline-flex', `<div className="min-w-0 flex-1 ${SHORT}:hidden">\n                <div className={\`inline-flex`), 'only the decorative icon'],
+      ['Close is hidden in a short window', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', `className="shrink-0 p-2 ${SHORT}:hidden rounded-xl text-slate-600`), 'Close is a fixed'],
+      ['Close may shrink', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="p-2 rounded-xl text-slate-600'), 'Close is a fixed'],
+      ['the actions stay stacked', mutate('page', ` ${SHORT}:flex-row ${SHORT}:flex-wrap ${SHORT}:gap-2">`, '">'), 'one row that wraps'],
+      ['the actions do not wrap', mutate('page', ` ${SHORT}:flex-wrap`, ''), 'one row that wraps'],
+      ['the actions scroll away', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'does not scroll'],
+      ['Download keeps flex-1 (its words wrap, not the pair)', mutate('page', ` ${SHORT}:flex-auto`, ''), 'sizes to its text'],
+      ['Download keeps py-3', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-gradient`, ' rounded-xl bg-gradient'), 'sizes to its text'],
+      ['Explore keeps py-3', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-slate-100`, ' rounded-xl bg-slate-100'), 'Explore button takes py-2'],
+      ['Explore under 24 px', mutate('page', ` ${SHORT}:py-2 rounded-xl bg-slate-100`, ` ${SHORT}:py-2 ${SHORT}:py-0 rounded-xl bg-slate-100`), 'keeps a 24 px target'],
+      ['the list keeps 96 px', mutate('page', ` ${SHORT}:min-h-16`, ''), 'min-h-16'],
+      ['the list loses its normal minimum', mutate('page', 'className="min-h-24 ', 'className="'), 'min-h-24'],
+      ['a second scroller', mutate('page', 'p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80', 'p-4 rounded-2xl overflow-y-auto bg-slate-50 dark:bg-dark-950/80'), 'one part scrolls'],
+      ['the dialog clips', mutate('page', 'p-0 rounded-3xl bg-white', 'p-0 overflow-hidden rounded-3xl bg-white'), 'one part scrolls'],
+      ['a sticky header', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="sticky top-0 flex shrink-0 items-center gap-3">'), 'one part scrolls'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+
+  it('lets the installed Tailwind engine draw the short-window variants after the width variants that they override', async () => {
+    // `sm:p-8` (640 px and wider) and the short-window `p-4` are both media queries of one specificity: the later in the sheet wins, and a window of 640 x 360
+    // matches both. Tailwind orders its own screens before an arbitrary `[@media(...)]` variant, so the short-window class wins; a change of order would
+    // bring the 32 px padding back at 640 x 360 and the dialog would scroll again.
+    const nodeRequire = createRequire(import.meta.url);
+    const postcss = nodeRequire('postcss');
+    const tailwindcss = nodeRequire('tailwindcss');
+    const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+    const names = [`sm:p-8`, `${SHORT}:p-4`, 'sm:gap-6', `${SHORT}:gap-2`, 'sm:flex-row', `${SHORT}:flex-row`, 'flex', `${SHORT}:hidden`, 'flex-1', `${SHORT}:flex-auto`, 'min-h-24', `${SHORT}:min-h-16`, 'max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`];
+    const out = await postcss([tailwindcss({ ...config, content: [{ raw: names.join(' '), extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+    const esc = (name) => name.replace(/[^A-Za-z0-9_-]/g, (c) => `\\${c}`);
+    const at = (name) => out.css.indexOf(`.${esc(name)}`);
+    for (const name of names) assert.ok(at(name) >= 0, `Tailwind draws ${name}`);
+    for (const [wide, short] of [['sm:p-8', `${SHORT}:p-4`], ['sm:gap-6', `${SHORT}:gap-2`], ['sm:flex-row', `${SHORT}:flex-row`], ['flex', `${SHORT}:hidden`], ['flex-1', `${SHORT}:flex-auto`], ['min-h-24', `${SHORT}:min-h-16`], ['max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`]]) {
+      assert.ok(at(short) > at(wide), `${short} comes after ${wide} in the sheet`);
+    }
+    // the rules are in the max-height query, with the values the dialog's budget rests on: 16 px of padding on each side (the list's 4 px focus ring and the
+    // rings of the controls keep their room, T161), a 64 px list and a dialog of the window less 1rem
+    const inQuery = (name, declaration) => {
+      const at = out.css.indexOf(`.${esc(name)} {`);
+      if (at < 0) return false;
+      // the nearest `@media` rule that opens at the start of a line (a selector of the same block holds `\@media` in its escaped name)
+      const header = [...out.css.slice(0, at).matchAll(/(?:^|\n)(@media[^{]*)\{/g)].pop()?.[1].replace(/\s+/g, '');
+      const body = out.css.slice(out.css.indexOf('{', at) + 1, out.css.indexOf('}', at)).replace(/\s+/g, '');
+      return header === '@media(max-height:500px)' && body.replace(/;$/, '') === declaration;
+    };
+    assert.ok(inQuery(`${SHORT}:p-4`, 'padding:1rem'), 'p-4 is 1rem inside the max-height query');
+    assert.ok(inQuery(`${SHORT}:min-h-16`, 'min-height:4rem'), 'min-h-16 is 4rem inside the max-height query');
+    assert.ok(inQuery(`${SHORT}:gap-2`, 'gap:0.5rem'), 'gap-2 is 0.5rem inside the max-height query');
+  });
+});
+
+describe('The structure viewer\'s Fullscreen state is a modal dialog, so Tab cannot reach the page it covers and the track\'s keys act on nothing behind it (T219)', () => {
+  // Measured on T206's build (NC_007199.1, BGC_003, 1280 x 900): the Fullscreen state was `fixed inset-4 z-50` over the BGC page. No role, no
+  // `aria-modal`, nothing behind it inert, Escape did nothing and the focus neither moved in nor came back: Shift+Tab from its button reached a
+  // gene arrow of the covered track after 9 presses and Tab the covered "Zoom in genomic track" button after 23 (SC 2.4.11 Focus Not Obscured,
+  // SC 2.4.3), and `+ - 0` and the arrows acted on the track behind it. Board review of 2026-11-04: reuse T415's native `<dialog>` with
+  // `showModal()` (`utils/useModalDialog.ts`), not a hand-written trap. `showModal()` puts the dialog in the top layer and makes the page behind it
+  // inert, so Tab cannot leave it and the track's window key listener (`trackKeyAction`, T206: keys act only with the focus inside the track's
+  // card) sees a focus outside the card; the hook wraps Tab inside, closes on Escape and hands the focus back. This scan pins the markup and the
+  // wiring; `modalFocus.test.mjs` and the T415 block above pin the hook; the rendered check is the card's own.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const RING = ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'focus-visible:outline-none'];
+  const real = () => ({ viewer: read('components/structure/ChemicalStructureViewer.tsx'), keys: read('utils/trackKeys.ts'), track: read('components/visualizer/GenomicTrackCanvas.tsx') });
+
+  /** Every rule of the Fullscreen dialog, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { viewer, keys, track } = src;
+    const code = stripComments(viewer);
+
+    // ---- a native modal <dialog>, named by the viewer's own title, only while the state is on
+    if ((code.match(/<dialog\b/g) ?? []).length !== 1 || (code.match(/<\/dialog>/g) ?? []).length !== 1) found.push('the Fullscreen state is one native <dialog> element');
+    if (/fixed inset-4|role="dialog"|z-50|\bfixed\b/.test(code)) found.push('the Fullscreen state is no hand-made overlay: showModal() puts it in the top layer, so no fixed, inset-4, z-50 or role="dialog" div');
+    if (/\.showModal\(|\.show\(|\.close\(\)/.test(code)) found.push('the viewer opens and closes nothing itself: the hook calls showModal()');
+    if (/\binert\b|focusTrap|createPortal/.test(code)) found.push('no hand-written inert attribute, focus trap or portal: the native modal dialog does what they would');
+    if (!/\{isFullscreen && \(\s*<dialog\b/.test(code)) found.push('the dialog is rendered only while isFullscreen is true');
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(code);
+    if (!tag) found.push('the <dialog> opening tag');
+    else {
+      for (const attribute of ['ref={modal.dialogRef}', 'aria-labelledby={STRUCTURE_FULLSCREEN_TITLE_ID}', 'aria-modal="true"', 'onCancel={modal.onCancel}', 'onKeyDown={modal.onKeyDown}']) {
+        if (!tag[1].includes(attribute)) found.push(`the <dialog> declares ${attribute}`);
+      }
+      const classes = tokens((/className="([^"]*)"/.exec(tag[1]) ?? [, ''])[1]);
+      for (const token of ['open:flex', 'open:flex-col', 'm-auto', 'p-0', 'h-[calc(100dvh-2rem)]', 'w-[calc(100%-2rem)]', 'max-h-none', 'max-w-none', 'rounded-2xl', 'bg-white', 'dark:bg-dark-950', 'text-slate-900', 'dark:text-white', 'border-2', 'border-cyan-700', 'dark:border-cyan-500', 'backdrop:bg-black/70']) {
+        if (!classes.includes(token)) found.push(`the <dialog> class ${token}`);
+      }
+      // a bare display class overrides the UA's `dialog:not([open]) { display: none }`; the dialog is a flex column only while it is open
+      for (const token of ['flex', 'flex-col', 'grid', 'block', 'fixed', 'relative', 'absolute', 'inset-0', 'overflow-y-auto', 'overflow-auto', 'overflow-hidden']) {
+        if (classes.includes(token)) found.push(`the <dialog> class ${token} (use open:flex; the scroller is the labelled region)`);
+      }
+    }
+    if (!/const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';/.test(code)) found.push('the dialog\'s name is the id structure-fullscreen-title');
+    // the name is the viewer's own title: the card's h3 and the dialog's h2 say the same words
+    const h2 = /<h2\s+([\s\S]*?)>\s*([^<]*?)\s*<\/h2>/.exec(code);
+    const h3 = /<h3\s+[^>]*>\s*([^<]*?)\s*<\/h3>/.exec(code);
+    if (!h2) found.push('the dialog\'s heading is an h2');
+    else {
+      for (const attribute of ['id={STRUCTURE_FULLSCREEN_TITLE_ID}', 'ref={modal.titleRef}', 'tabIndex={-1}']) if (!h2[1].includes(attribute)) found.push(`the heading declares ${attribute}`);
+      const classes = tokens((/className="([^"]*)"/.exec(h2[1]) ?? [, ''])[1]);
+      for (const token of RING) if (!classes.includes(token)) found.push(`the heading (it takes the focus when the dialog opens) has the ring ${token}`);
+      if (!h3 || h3[1] !== h2[2] || h2[2] !== 'Predicted 2D Chemical Structure') found.push('the dialog is named by the viewer\'s own title, "Predicted 2D Chemical Structure"');
+    }
+
+    // ---- the hook: Escape, Close and the Exit button share one close; the focus goes in and comes back
+    if (!/import \{ useModalDialog \} from '\.\.\/\.\.\/utils\/useModalDialog';/.test(code)) found.push('the viewer uses the shared hook of T415');
+    if (!/const closeFullscreen = useCallback\(\(\) => setIsFullscreen\(false\), \[\]\);/.test(code) || !/const modal = useModalDialog\(isFullscreen, closeFullscreen\);/.test(code)) {
+      found.push('the viewer opens and closes the dialog through useModalDialog(isFullscreen, closeFullscreen)');
+    }
+    const hookAt = code.indexOf('const modal = useModalDialog(');
+    const guardAt = code.indexOf('if (!prediction) return null;');
+    if (!(hookAt > 0 && guardAt > hookAt)) found.push('the hooks come before the early return of a cluster with no record (a hook after it is a hooks-order error)');
+    const exit = /<button\s+type="button"\s+onClick=\{closeFullscreen\}\s+className="([^"]*)"\s+title="Exit Fullscreen"\s+aria-label="Exit Fullscreen"\s*>/.exec(code);
+    if (!exit) found.push('the Exit Fullscreen button closes through closeFullscreen, the one close of Escape too, and is named');
+    else {
+      for (const token of ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400']) if (!tokens(exit[1]).includes(token)) found.push(`the Exit Fullscreen button has the ring ${token}`);
+      if (!tokens(exit[1]).includes('p-1.5') || tokens(exit[1]).some((t) => /^(?:w|h|size)-[0-5]$/.test(t))) found.push('the Exit Fullscreen button keeps its 28 px target (a 16 px icon, 6 px padding, 1 px border)');
+    }
+    const open = /<button\s+type="button"\s+onClick=\{openFullscreen\}\s+aria-haspopup="dialog"\s+className="([^"]*)"\s+title="Fullscreen"\s+aria-label="Fullscreen"\s*>/.exec(code);
+    if (!open) found.push('the Fullscreen button opens through openFullscreen, announces a dialog and is named');
+    else for (const token of ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400']) if (!tokens(open[1]).includes(token)) found.push(`the Fullscreen button has the ring ${token}`);
+    if (!/const openFullscreen = \(event: React\.MouseEvent<HTMLButtonElement>\) => \{\s*event\.currentTarget\.focus\(\{ preventScroll: true \}\);\s*setIsFullscreen\(true\);\s*\};/.test(code)) {
+      found.push('the Fullscreen button takes the focus before the dialog opens, so Safari and Firefox (which do not focus a clicked button) get it back on close');
+    }
+    if (!/useEffect\(\(\) => \{\s*setIsFullscreen\(false\);\s*\}, \[bgcId, hasRecord\]\);/.test(code)) found.push('the dialog closes when the cluster changes (a state left true with the dialog gone would leave the Fullscreen button dead)');
+
+    // ---- the header does not scroll; the one scroller is the labelled region; the body is the card\'s body
+    if ((code.match(/overflow-y-auto/g) ?? []).length !== 1) found.push('exactly one part of the dialog scrolls');
+    const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{body\}\s*<\/div>/.exec(code);
+    if (!region) found.push('the scrolling part is a role="region" div that holds the body');
+    else {
+      for (const attribute of ['aria-label="Predicted structure (scrolls when long)"', 'tabIndex={0}']) if (!region[1].includes(attribute)) found.push(`the scrolling region declares ${attribute}`);
+      const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
+      for (const token of ['overflow-y-auto', 'min-h-0', 'flex-1', 'p-2', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
+      if (classes.some((t) => /^overflow-(?:x-)?hidden$/.test(t))) found.push('the scrolling region scrolls, never clips');
+    }
+    const dialogCode = code.slice(code.indexOf('<dialog'), code.indexOf('</dialog>'));
+    if (!(dialogCode.indexOf('{header(true)}') > 0 && dialogCode.indexOf('{header(true)}') < dialogCode.indexOf('role="region"'))) found.push('the header (Exit Fullscreen) comes before the scrolling region, outside it, so it stays in view in a short window');
+    if (!dialogCode.includes('<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">')) found.push('the dialog\'s column is padded, so the rings of the region and of the controls in it are not cut by the dialog');
+    if ((code.match(/\{body\}/g) ?? []).length !== 2 || !/\{header\(false\)\}\s*\{body\}/.test(code)) found.push('the card and the dialog show the same body (the card keeps its header and body, so the page behind the dialog does not change)');
+    if (!/const header = \(inDialog: boolean\) => \(\s*<div className="flex shrink-0 flex-col sm:flex-row/.test(code)) found.push('the header is one function of whether it is in the dialog');
+    if ((code.match(/<img\b/g) ?? []).length !== 1 || !code.includes('src={structureImageSrc(svgContent)}')) found.push('the drawing stays one <img> through structureImageSrc (T246), drawn by the shared body');
+    // the card's frame is the page's: nothing of the Fullscreen state in it
+    if (!/<div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white\/95 dark:bg-dark-900\/90 shadow-sm transition-all duration-300 p-6">/.test(code)) found.push('the card on the page has no Fullscreen class of its own (the dialog is a child of it)');
+
+    // ---- the track\'s keys act only with the focus inside its card, and the viewer adds no key listener
+    if (/addEventListener\(\s*'key/.test(code) || /onKeyDown=\{(?!modal\.onKeyDown)/.test(code)) found.push('the viewer handles no key itself: the hook\'s onKeyDown wraps Tab, the dialog\'s cancel event closes it');
+    if (!/export function trackKeyAction\(/.test(keys) || (track.match(/window\.addEventListener\('key/g) ?? []).length !== 1) found.push('the genomic track keeps its ONE window keydown listener, scoped by trackKeyAction to the focus being inside its card');
+    if (!/keyTargetOf\(e\.target, containerRef\.current\)/.test(track)) found.push('the track reads where the key was pressed against its own card (a focus in the dialog is outside it)');
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 70)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['the overlay div again', mutate('viewer', '<dialog\n          ref={modal.dialogRef}', '<div className="fixed inset-4 z-50"\n          ref={modal.dialogRef}'), 'native <dialog>'],
+      ['the dialog closed by a div', mutate('viewer', '        </dialog>\n      )}', '        </div>\n      )}'), 'native <dialog>'],
+      ['a fixed dialog', mutate('viewer', 'className="m-auto h-[calc(100dvh-2rem)]', 'className="fixed m-auto h-[calc(100dvh-2rem)]'), 'no hand-made overlay'],
+      ['a role on the dialog', mutate('viewer', 'aria-modal="true"', 'aria-modal="true" role="dialog"'), 'no hand-made overlay'],
+      ['the dialog opened by the viewer', mutate('viewer', 'event.currentTarget.focus({ preventScroll: true });', 'event.currentTarget.focus({ preventScroll: true }); modal.dialogRef.current?.showModal();'), 'opens and closes nothing itself'],
+      ['a non-modal show', mutate('viewer', 'setIsFullscreen(true);\n  };', 'setIsFullscreen(true);\n    modal.dialogRef.current?.show();\n  };'), 'opens and closes nothing itself'],
+      ['a hand-written inert attribute', mutate('viewer', '        <dialog\n          ref={modal.dialogRef}', '        <dialog\n          inert\n          ref={modal.dialogRef}'), 'no hand-written inert'],
+      ['a focus trap', mutate('viewer', "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';", "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';\nconst focusTrap = () => {};"), 'no hand-written inert'],
+      ['rendered all the time', mutate('viewer', '{isFullscreen && (\n        <dialog', '{true && (\n        <dialog'), 'rendered only while isFullscreen'],
+      ['no aria-modal', mutate('viewer', '          aria-modal="true"\n', ''), 'aria-modal="true"'],
+      ['unnamed', mutate('viewer', '          aria-labelledby={STRUCTURE_FULLSCREEN_TITLE_ID}\n          aria-modal', '          aria-modal'), 'aria-labelledby'],
+      ['named by another id', mutate('viewer', "const STRUCTURE_FULLSCREEN_TITLE_ID = 'structure-fullscreen-title';", "const STRUCTURE_FULLSCREEN_TITLE_ID = 'dialog-title';"), 'structure-fullscreen-title'],
+      ['no Escape', mutate('viewer', '          onCancel={modal.onCancel}\n', ''), 'onCancel'],
+      ['no Tab wrap', mutate('viewer', '          onKeyDown={modal.onKeyDown}\n', ''), 'onKeyDown'],
+      ['a key handler of its own', mutate('viewer', '          onKeyDown={modal.onKeyDown}\n', '          onKeyDown={(e) => e.stopPropagation()}\n'), 'handles no key itself'],
+      ['a bare flex class (shows the closed dialog)', mutate('viewer', 'shadow-2xl open:flex open:flex-col', 'shadow-2xl flex flex-col'), 'open:flex'],
+      ['a dialog that scrolls with its Exit button', mutate('viewer', 'max-w-none p-0 rounded-2xl', 'max-w-none p-0 overflow-y-auto rounded-2xl'), 'class overflow-y-auto'],
+      ['the UA\'s height limit', mutate('viewer', 'max-h-none max-w-none', 'max-w-none'), 'max-h-none'],
+      ['no backdrop', mutate('viewer', ' backdrop:bg-black/70 backdrop:backdrop-blur-sm', ''), 'backdrop:bg-black/70'],
+      ['one theme only', mutate('viewer', 'bg-white dark:bg-dark-950 text-slate-900 dark:text-white', 'bg-white text-slate-900'), 'dark:bg-dark-950'],
+      ['no text colour (the UA\'s black on a dark surface)', mutate('viewer', ' text-slate-900 dark:text-white border-2', ' border-2'), 'text-slate-900'],
+      ['the heading is no focus target', mutate('viewer', '                tabIndex={-1}\n', ''), 'tabIndex={-1}'],
+      ['the heading is not the one the hook focuses', mutate('viewer', '                ref={modal.titleRef}\n', ''), 'ref={modal.titleRef}'],
+      ['the heading is not the dialog\'s name', mutate('viewer', '                id={STRUCTURE_FULLSCREEN_TITLE_ID}\n', ''), 'id={STRUCTURE_FULLSCREEN_TITLE_ID}'],
+      ['the heading has no ring', mutate('viewer', 'text-slate-800 dark:text-slate-100 rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"', 'text-slate-800 dark:text-slate-100"'), 'the heading (it takes the focus'],
+      ['the dialog named by other words', mutate('viewer', '                Predicted 2D Chemical Structure\n              </h2>', '                Structure\n              </h2>'), 'named by the viewer\'s own title'],
+      ['the shared hook not used', mutate('viewer', "import { useModalDialog } from '../../utils/useModalDialog';\n", ''), 'shared hook'],
+      ['the hook given another close', mutate('viewer', 'useModalDialog(isFullscreen, closeFullscreen)', 'useModalDialog(isFullscreen, () => setIsFullscreen(false))'), 'through useModalDialog'],
+      ['the hook after the early return', (() => {
+        const hook = '  const modal = useModalDialog(isFullscreen, closeFullscreen);\n';
+        assert.strictEqual(base.viewer.split(hook).length, 2);
+        const moved = base.viewer.replace(hook, '').replace('  if (!prediction) return null;\n', `  if (!prediction) return null;\n${hook}`);
+        return { ...base, viewer: moved };
+      })(), 'hooks come before the early return'],
+      ['Exit does not use the one close', mutate('viewer', 'onClick={closeFullscreen}', 'onClick={() => setIsFullscreen(false)}'), 'Exit Fullscreen button closes through closeFullscreen'],
+      ['Exit unnamed', mutate('viewer', '            title="Exit Fullscreen"\n            aria-label="Exit Fullscreen"', '            title="Exit Fullscreen"'), 'Exit Fullscreen button closes through closeFullscreen'],
+      ['Exit without its ring', mutate('viewer', 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"', 'cursor-pointer focus:outline-none"\n            title="Exit Fullscreen"'), 'Exit Fullscreen button has the ring'],
+      ['Exit squeezed under 24 px', mutate('viewer', 'className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"', 'className="p-1 w-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-750 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400"\n            title="Exit Fullscreen"'), 'Exit Fullscreen button keeps its 28 px target'],
+      ['the Fullscreen button does not announce a dialog', mutate('viewer', '              aria-haspopup="dialog"\n', ''), 'Fullscreen button opens through openFullscreen'],
+      ['the Fullscreen button takes no focus first', mutate('viewer', '    event.currentTarget.focus({ preventScroll: true });\n', ''), 'takes the focus before the dialog opens'],
+      ['the focus taken with a scroll', mutate('viewer', 'event.currentTarget.focus({ preventScroll: true });', 'event.currentTarget.focus();'), 'takes the focus before the dialog opens'],
+      ['a cluster change leaves the state on', mutate('viewer', '  useEffect(() => {\n    setIsFullscreen(false);\n  }, [bgcId, hasRecord]);\n', ''), 'closes when the cluster changes'],
+      ['a second scroller', mutate('viewer', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8 overflow-y-auto">'), 'exactly one part'],
+      ['the scrolling region without a tab stop', mutate('viewer', '              tabIndex={0}\n', ''), 'tabIndex={0}'],
+      ['the scrolling region without a name', mutate('viewer', '              aria-label="Predicted structure (scrolls when long)"\n', ''), 'aria-label="Predicted structure'],
+      ['the scrolling region is no region', mutate('viewer', '            <div\n              role="region"\n', '            <div\n'), 'role="region" div'],
+      ['the scrolling region without its ring', mutate('viewer', 'overflow-y-auto p-2 rounded-xl focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none', 'overflow-y-auto p-2 rounded-xl'), 'scrolling region class'],
+      ['no room around the controls of the region', mutate('viewer', 'min-h-0 flex-1 overflow-y-auto p-2 rounded-xl', 'min-h-0 flex-1 overflow-y-auto rounded-xl'), 'scrolling region class p-2'],
+      ['a scrolling region that clips', mutate('viewer', 'min-h-0 flex-1 overflow-y-auto p-2 rounded-xl', 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2 rounded-xl'), 'scrolls, never clips'],
+      ['no room around the ring of the region', mutate('viewer', '<div className="flex min-h-0 flex-1 flex-col gap-4 p-6 sm:p-8">', '<div className="flex min-h-0 flex-1 flex-col gap-4">'), 'column is padded'],
+      ['the header scrolls with the body', (() => {
+        const a = base.viewer.indexOf('            {header(true)}\n');
+        assert.ok(a > 0);
+        const without = base.viewer.replace('            {header(true)}\n', '');
+        return { ...base, viewer: without.replace('              {body}\n            </div>', '              {header(true)}\n              {body}\n            </div>') };
+      })(), 'header (Exit Fullscreen) comes before the scrolling region'],
+      ['the card loses its header', mutate('viewer', '      {header(false)}\n      {body}', '      {body}'), 'same body'],
+      ['the dialog shows no body', mutate('viewer', '              {body}\n            </div>\n          </div>\n        </dialog>', '            </div>\n          </div>\n        </dialog>'), 'same body'],
+      ['a second drawing of the structure', mutate('viewer', '<div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95', '<img src={structureImageSrc(svgContent)} alt="" />\n    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95'), 'one <img>'],
+      ['the drawing injected as markup', mutate('viewer', 'src={structureImageSrc(svgContent)}', 'src={svgContent}'), 'one <img>'],
+      ['the card keeps a Fullscreen frame', mutate('viewer', 'shadow-sm transition-all duration-300 p-6">', 'shadow-sm transition-all duration-300 p-6 ${isFullscreen ? \'fixed inset-4\' : \'\'}">'), 'no Fullscreen class of its own'],
+      ['the track takes a second listener', mutate('track', "window.addEventListener('keydown'", "window.addEventListener('keyup', () => {});\n    window.addEventListener('keydown'"), 'ONE window keydown listener'],
+      ['the track no longer reads its own card', mutate('track', 'keyTargetOf(e.target, containerRef.current)', "keyTargetOf(e.target, null)"), 'reads where the key was pressed'],
+      ['the key rule is gone', mutate('keys', 'export function trackKeyAction(', 'export function trackKeyAction2('), 'ONE window keydown listener'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
   });
 });
 
@@ -14526,7 +15011,7 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
     if (code.indexOf('useMemo(') > code.indexOf('if (bgcs.length === 0 && report.sample_id)')) found.push('every hook runs before the early returns (error #310, T83)');
     must(found, code, /if \(bgcs\.length === 0 && report\.sample_id\) \{\s*return \(\s*<div className="space-y-6">\s*<OrganismPanel \/>\s*<NoBgcNotice navigate=\{navigate\} nothingTo="annotate or list" \/>/, 'a dataset with no BGC says so (NoBgcNotice), not "no dataset"');
     must(found, code, /if \(bgcs\.length === 0\) \{\s*return <NoDatasetScreen navigate=\{navigate\} icon=\{ClipboardList\} to=\{`see \$\{stepTitle\(BGC_ANNOTATE\)\}'s summary of each cluster`\} \/>;/, 'no dataset at all has its own truthful screen');
-    must(found, code, /const openBgc = \(bgcId: string\) => \{\s*setSelectedBgcId\(bgcId\);\s*navigate\(bgcRoute\(bgcId, 'annotate'\)\);\s*\/\/[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*window\.scrollTo\(\{ top: 0 \}\);\s*\};/, 'a row opens the BGC page on its BGC Annotate tab, at its top (a route change keeps the scroll position)');
+    must(found, code, /const openBgcOn = bgcOpener\(navigate, setSelectedBgcId\);\s*const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/, 'a row opens the BGC page on its BGC Annotate tab through the one helper, which lands the window (T456, utils/openBgc.ts)');
     must(found, code, /\{overview\.state === 'rows' \? \(\s*<>\s*<AnnotatorStatesPanel states=\{states\} heading="Annotators that did not run, or ran without all their tools" as="h3" \/>\s*<BgcAnnotateTable rows=\{overview\.rows\} states=\{states\} onOpen=\{openBgc\} resistanceSurfaced=\{resistance\.state === 'recorded' && resistance\.surfaced\} \/>\s*<\/>\s*\) : \(\s*<AnnotationNotComputed note=\{annotationAbsenceNote\(states, overview\.state, overview\.note\)\} command states=\{states\} \/>\s*\)\}/, 'the table only when there are rows; otherwise the not-computed note with the command');
     must(found, code, /aria-labelledby="bgc-annotate-page-heading"/, 'the section is named by its heading');
     must(found, code, /<h2 id="bgc-annotate-page-heading" className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">\s*\{stepLabel\(BGC_ANNOTATE\)\}\s*<\/h2>/, 'the heading is the catalogue\'s label, in both themes');
@@ -14635,9 +15120,9 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
       ['a hook after an early return', pageFindings, mutate(page, '  // every hook runs before the early returns below', '  if (bgcs.length === 0 && report.sample_id) return null;\n  // every hook runs before the early returns below')],
       ['a loaded dataset with no BGC reads as no dataset', pageFindings, mutate(page, '<NoBgcNotice navigate={navigate} nothingTo="annotate or list" />', '<NoDatasetScreen navigate={navigate} icon={ClipboardList} to="x" />')],
       ['no dataset shows an empty page', pageFindings, mutate(page, 'return <NoDatasetScreen navigate={navigate} icon={ClipboardList} to={`see ${stepTitle(BGC_ANNOTATE)}\'s summary of each cluster`} />;', 'return null;')],
-      ['a row opens the BGC page with no tab', pageFindings, mutate(page, "navigate(bgcRoute(bgcId, 'annotate'));", 'navigate(bgcRoute(bgcId));')],
-      ['a row leaves the BGC page scrolled down where the row was', pageFindings, mutate(page, '    window.scrollTo({ top: 0 });\n', '')],
-      ['a row opens the Chemical Structure tab', pageFindings, mutate(page, "navigate(bgcRoute(bgcId, 'annotate'));", "navigate(bgcRoute(bgcId, 'structure'));")],
+      ['a row opens the BGC page with no tab', pageFindings, mutate(page, "openBgcOn(bgcId, 'annotate')", 'openBgcOn(bgcId)')],
+      ['a row opens the BGC page by a handler of its own', pageFindings, mutate(page, 'const openBgcOn = bgcOpener(navigate, setSelectedBgcId);', 'const openBgcOn = (id, tab) => navigate(`#/bgcs/${id}`);')],
+      ['a row opens the Chemical Structure tab', pageFindings, mutate(page, "openBgcOn(bgcId, 'annotate')", "openBgcOn(bgcId, 'structure')")],
       ['the table is drawn with no summary', pageFindings, mutate(page, "{overview.state === 'rows' ? (", '{true ? (')],
       ['the not-computed note loses its command', pageFindings, mutate(page, '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />', '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} states={states} />')],
       ['the not-computed note is typed', pageFindings, mutate(page, '<AnnotationNotComputed note={annotationAbsenceNote(states, overview.state, overview.note)} command states={states} />', '<AnnotationNotComputed note="Nothing was annotated" command states={states} />')],
@@ -17561,7 +18046,7 @@ describe('T604 the profile of the curated compounds', () => {
     if (!/OBSERVED_LABEL/.test(note)) found.push('the observations carry their label');
     // T627: the observations are listed once, on the Chemical Structure tab's panel; this note counts them and links there
     if (/compound\.observations\b|\.observations\.map/.test(note) || !/compound\.observationCount/.test(note)) found.push('the note counts the curated observations and does not list them (the panel lists them, T627)');
-    if (!/bgcRoute\(bgcId, 'structure'\)/.test(note) || !/stepLabel\(CHEMICAL_STRUCTURE\)/.test(note)) found.push('the note links to the Chemical Structure tab, where the observations are listed (T627)');
+    if (!/bgcLinkProps\(bgcId, 'structure'\)/.test(note) || !/stepLabel\(CHEMICAL_STRUCTURE\)/.test(note)) found.push('the note links to the Chemical Structure tab, where the observations are listed (T627)');
     return found;
   }
 
@@ -17590,7 +18075,7 @@ describe('T604 the profile of the curated compounds', () => {
     catches(mutated(NOTE, '{view.benchmark && (', '{true && ('), 'only when the record has one');
     catches(mutated(NOTE, 'OBSERVED_LABEL', "'x'"), 'carry their label');
     catches(mutated(NOTE, 'compound.observationCount > 0', 'compound.observations.length > 0'), 'does not list them');
-    catches(mutated(NOTE, "bgcRoute(bgcId, 'structure')", "'#/'"), 'links to the Chemical Structure tab');
+    catches(mutated(NOTE, "bgcLinkProps(bgcId, 'structure')", "href: '#/'"), 'links to the Chemical Structure tab');
   });
 });
 
@@ -18623,5 +19108,374 @@ describe('The run\'s two numbers for the genes that rest on references of the ge
     caught(CARD, '    <DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />', "    <p>E1 without same-strain or same-species donors</p>\n    <DonorIndependenceLine view={donors} testId=\"dashboard-annotate-donors\" />", 'spells the record or the words');
     caught(TABLE, '<LevelsWithoutDonors summary={row.summary} />', '', 'under its own levels');
     caught(HELPER, 'levelsWithoutDonors: CountView<EvidenceLevel>[] | null;', 'levelsWithoutDonors: CountView<EvidenceLevel>[];', 'may be null');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T518: an SVG <rect> is never given a width that can be negative
+// ---------------------------------------------------------------------------------------------
+describe('No SVG <rect> is given a width that can be negative (T518)', () => {
+  const ts = createRequire(import.meta.url)('typescript');
+
+  /** Whether `node` holds a binary subtraction. */
+  const hasSubtraction = (node) => {
+    let found = false;
+    const walk = (n) => {
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.MinusToken) found = true;
+      if (!found) ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return found;
+  };
+
+  /** Whether `node` holds a `Math.max(<a literal of at least 0>, ...)`: a floor, so what is inside cannot take the width below it. */
+  const hasFloor = (node, sf) => {
+    let found = false;
+    const walk = (n) => {
+      if (ts.isCallExpression(n) && n.expression.getText(sf) === 'Math.max' && n.arguments.some((a) => ts.isNumericLiteral(a) && Number(a.text) >= 0)) found = true;
+      if (!found) ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return found;
+  };
+
+  /**
+   * The `<rect width={...}>` of `code` whose width is a subtraction with no `Math.max(0, ...)` (T518): `width={canvasWidth - toolDataMinX}`
+   * was a negative number in the render that has a canvas of 244 units and a tool-name gutter of 311 (the genomic track at 320 px), and an
+   * SVG `<rect>` with a negative `width` is an error in the console, not a smaller rectangle. An identifier is followed to its
+   * `const` / `let` declaration in the file (one level: `width={pw}` with `const pw = x2 - x1`). A width that comes out of a helper
+   * (`width={area.width}`) is the helper's to keep non-negative (utils/trackLayout `dataAreaRect`), and its test's. Findings:
+   * `{ file, line, token, why }`, the token being the width's expression as written.
+   */
+  function rectWidthFindings(code, file = 'x.tsx') {
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const declarations = new Map();
+    const collect = (n) => {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+        const list = declarations.get(n.name.text) ?? [];
+        list.push(n.initializer);
+        declarations.set(n.name.text, list);
+      }
+      ts.forEachChild(n, collect);
+    };
+    collect(sf);
+    const found = [];
+    const visit = (node) => {
+      if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) && node.tagName.getText(sf) === 'rect') {
+        const width = node.attributes.properties.filter(ts.isJsxAttribute).find((a) => a.name.getText(sf) === 'width');
+        const expression = width && width.initializer && ts.isJsxExpression(width.initializer) ? width.initializer.expression : null;
+        if (expression) {
+          const candidates = ts.isIdentifier(expression) ? declarations.get(expression.text) ?? [] : [expression];
+          if (candidates.some((c) => hasSubtraction(c) && !hasFloor(c, sf))) {
+            found.push({
+              file,
+              line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+              token: expression.getText(sf),
+              why: 'a rect width that is a subtraction with no Math.max(0, ...): negative in a render that is never painted, and an error in the console; give it a floor, or have a pure helper own the number',
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  }
+
+  // Rect widths that are a subtraction on purpose, each with the guard that keeps them from being negative. `uses` pins the count and
+  // `guard` is the line (in `guard.file`) that must still be there.
+  const RECT_WIDTH_ALLOWED = [
+    {
+      file: 'components/visualizer/GenomicTrackCanvas.tsx',
+      token: 'pw',
+      uses: 2,
+      why: 'the width of a tool-evidence bar, x2 - x1, where x2 = x1 + Math.max(4, ...) (10 for an anchor-only mark) in the row\'s marks: at least 4 canvas px',
+      guard: { file: 'components/visualizer/GenomicTrackCanvas.tsx', text: 'const x2 = x1 + Math.max(anchorOnly ? 10 : 4, bpToX(p.end) - x1);' },
+    },
+    {
+      file: 'components/dashboard/SequenceTrack.tsx',
+      token: 'band.x2 - band.x1',
+      uses: 1,
+      why: 'the width of a band of the sequence track, which utils/sequenceTrack.ts places with x2 = Math.max(xAt(end), x1 + BOX_MIN_PX): at least BOX_MIN_PX',
+      guard: { file: 'utils/sequenceTrack.ts', text: 'const x2 = Math.max(xAt(band.end), x1 + BOX_MIN_PX);' },
+    },
+  ];
+
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const components = () =>
+    getAllFiles(webSrcDir, ['.tsx'])
+      .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+      .map((file) => ({ file: path.relative(webSrcDir, file).split(path.sep).join('/'), code: fs.readFileSync(file, 'utf-8') }));
+
+  it('finds no rect in the running app whose width is a subtraction with no floor, but the ones that say why', () => {
+    const all = components().flatMap(({ file, code }) => rectWidthFindings(code, file));
+    const unclaimed = all.filter((f) => !RECT_WIDTH_ALLOWED.some((a) => a.file === f.file && a.token === f.token));
+    assert.deepStrictEqual(unclaimed, [], 'a <rect> width that can be negative: add a Math.max(0, ...) or a pure helper that owns the number (T518)');
+    for (const allowed of RECT_WIDTH_ALLOWED) {
+      assert.strictEqual(all.filter((f) => f.file === allowed.file && f.token === allowed.token).length, allowed.uses, `${allowed.file} ${allowed.token}: the pinned count of this allowed width`);
+      assert.ok(read(allowed.guard.file).includes(allowed.guard.text), `${allowed.guard.file} no longer has the guard of ${allowed.token}: ${allowed.guard.text}`);
+      assert.ok(allowed.why.length > 40, 'an allowed width says why');
+    }
+  });
+
+  it('reads the clip path of Track 3\'s data area through utils/trackLayout dataAreaRect, the width the bug was in', () => {
+    const track = read('components/visualizer/GenomicTrackCanvas.tsx');
+    assert.match(track, /const toolArea = dataAreaRect\(canvasWidth, toolDataMinX\);/);
+    assert.match(track, /<rect\s+x=\{toolArea\.x\}\s+y=\{toolTrackStartY\}\s+width=\{toolArea\.width\}/);
+    assert.doesNotMatch(track, /width=\{canvasWidth - toolDataMinX\}/, 'the subtraction is the helper\'s');
+    assert.match(read('utils/trackLayout.ts'), /export function dataAreaRect\(canvasWidth: number, dataMinX: number\): \{ x: number; width: number \} \{\s+return \{ x: dataMinX, width: Math\.max\(0, canvasWidth - dataMinX\) \};/);
+  });
+
+  it('reads the track\'s scale through the reading that belongs to the canvas it was taken for, not the held one (T518)', () => {
+    const hook = read('utils/useSvgPxPerUnit.ts');
+    assert.match(hook, /import \{ sameDeps, scaleUnder \} from '\.\/svgScaleReading';/);
+    assert.match(hook, /return scaleUnder\(reading, deps\);/, 'the answer is the reading of these dependencies, else 1');
+    assert.match(hook, /setReading\(\(held\) => \(held !== null && held\.scale === scale && sameDeps\(held\.deps, deps\) \? held : \{ scale, deps \}\)\)/, 'the reading is stored with the dependencies it was taken under');
+    assert.doesNotMatch(hook, /useState<number>/, 'a bare number is a reading of no viewBox');
+    assert.match(hook, /getScreenCTM\(\)\?\.a/);
+    assert.match(hook, /new ResizeObserver\(measure\)/);
+  });
+
+  describe('the scan can fail: it finds each mutated source', () => {
+    const rect = (width) => `const A = () => (<svg><rect x={0} y={0} width={${width}} height={4} /></svg>);`;
+    const declared = (init) => `const A = () => { const w = ${init}; return (<svg><rect x={0} y={0} width={w} height={4} /></svg>); };`;
+    const count = (code) => rectWidthFindings(code, 'x.tsx').length;
+
+    it('fails a width that is a subtraction', () => {
+      assert.strictEqual(count(rect('canvasWidth - toolDataMinX')), 1);
+      assert.strictEqual(count(rect('(canvasWidth - toolDataMinX) / 2')), 1);
+      assert.strictEqual(count(rect('a - b - c')), 1);
+      assert.strictEqual(count(rect('open ? a - b : 0')), 1);
+      assert.strictEqual(count(rect('Math.min(a - b, 10)')), 1, 'a Math.min is no floor');
+      assert.strictEqual(count(rect('Math.max(a, b - c)')), 1, 'a Math.max with no literal is no floor');
+      assert.strictEqual(count(rect('Math.max(-1, a - b)')), 1, 'a floor under 0 is none');
+    });
+
+    it('fails a width that is an identifier declared as a subtraction', () => {
+      assert.strictEqual(count(declared('x2 - x1')), 1);
+      assert.strictEqual(count(declared('rows[i].x2 - px1')), 1);
+      assert.strictEqual(count(declared('Math.min(10, x2 - x1)')), 1);
+    });
+
+    it('fails a self-closing rect and one with children', () => {
+      assert.strictEqual(count('const A = () => (<rect width={a - b}><title>x</title></rect>);'), 1);
+      assert.strictEqual(count('const A = () => (<rect width={a - b} />);'), 1);
+    });
+
+    it('passes a floor, a helper, a constant and a product', () => {
+      assert.strictEqual(count(rect('Math.max(0, canvasWidth - toolDataMinX)')), 0);
+      assert.strictEqual(count(rect('Math.max(12, x2 - x1)')), 0);
+      assert.strictEqual(count(rect('Math.max(2, scaleX(g.end) - gx)')), 0);
+      assert.strictEqual(count(rect('area.width')), 0);
+      assert.strictEqual(count(rect('canvasWidth')), 0);
+      assert.strictEqual(count(rect('colWidth * 0.7')), 0);
+      assert.strictEqual(count(rect('"100%"')), 0);
+      assert.strictEqual(count(declared('Math.max(0, x2 - x1)')), 0);
+      assert.strictEqual(count(declared('width * 2')), 0);
+      assert.strictEqual(count('const A = () => (<rect width="10" />);'), 0, 'a string attribute');
+    });
+
+    it('reads rects only, and the width only', () => {
+      assert.strictEqual(count('const A = () => (<line width={a - b} />);'), 0);
+      assert.strictEqual(count('const A = () => (<g><rect x={a - b} y={c - d} height={e - f} /></g>);'), 0, 'x, y and height are not the width');
+    });
+
+    it('is the real source with the helper taken out of the track: the mutant is found', () => {
+      const track = read('components/visualizer/GenomicTrackCanvas.tsx');
+      const mutant = track.replace('width={toolArea.width}', 'width={canvasWidth - toolDataMinX}');
+      assert.notStrictEqual(mutant, track, 'mutation anchor');
+      const found = rectWidthFindings(mutant, 'components/visualizer/GenomicTrackCanvas.tsx');
+      assert.ok(found.some((f) => f.token === 'canvasWidth - toolDataMinX'), JSON.stringify(found));
+      const noFloor = read('components/visualizer/MiniMap.tsx').replace('const windowWidth = Math.max(12, windowX2 - windowX1);', 'const windowWidth = windowX2 - windowX1;');
+      assert.ok(rectWidthFindings(noFloor, 'components/visualizer/MiniMap.tsx').some((f) => f.token === 'windowWidth'), 'the minimap\'s window loses its floor');
+    });
+
+    it('stops listing a guard that is no longer there', () => {
+      for (const allowed of RECT_WIDTH_ALLOWED) {
+        const source = read(allowed.guard.file);
+        assert.ok(source.replace(allowed.guard.text, 'const x2 = x1;') !== source, `the guard text of ${allowed.token} is in ${allowed.guard.file}`);
+      }
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// T456: a link to a BGC goes through utils/openBgc.ts, the one place that builds its address and scrolls the window
+// ---------------------------------------------------------------------------------------------
+describe('A link to a BGC goes through utils/openBgc.ts: no second way to build its address or to scroll the window (T456)', () => {
+  // The app routes by `location.hash` and a route change keeps the scroll offset, so a link far down a page opened the BGC page that far down
+  // its own: BGC Annotate's table scrolled to the top (T351), the Explorer's, the Dashboard's, the step pages' and the GCF network's did not.
+  // `utils/openBgc.ts` is the rule (`bgcLanding`, `openBgc.test.mjs`) and the only caller of the address builder `bgcRoute` and of
+  // `window.scrollTo`. This scan reads every source of the running app with the TypeScript compiler and fails a second way: a call or an
+  // import of `bgcRoute`, a use of `BGC_ROUTE_PREFIX`, a string or template that begins with `#/bgcs/`, a scroll of the window. `parseBgcRoute`
+  // (the reader of the route) is free to use; so is an element's own scroll (`scroller.scrollTo({ left })`, a log's `scrollTop`).
+  const ts = createRequire(import.meta.url)('typescript');
+  const OWNERS = new Set(['utils/bgcRoute.ts', 'utils/openBgc.ts']);
+  const WINDOW_SCROLL_CALL = /^(?:(?:window|globalThis|self)\.)?(?:scrollTo|scroll|scrollBy)$|^document(?:\.documentElement|\.body|\.scrollingElement)?\.(?:scrollTo|scroll|scrollBy)$/;
+  const WINDOW_SCROLL_PROPERTY = /^document(?:\.documentElement|\.body|\.scrollingElement)\.(?:scrollTop|scrollLeft)$/;
+
+  /** The ways `code` builds a BGC's address or scrolls the window itself: `{ file, line, token, why }`. */
+  function secondWayFindings(code, file = 'x.tsx') {
+    const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const found = [];
+    const add = (node, why) => found.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, token: node.getText(sf).slice(0, 70), why });
+    const visit = (node) => {
+      if (ts.isIdentifier(node) && (node.text === 'bgcRoute' || node.text === 'BGC_ROUTE_PREFIX')) {
+        add(node, 'the address of a BGC page is built by utils/openBgc.ts alone: open it with bgcOpener / openBgc, or give a real link bgcLinkProps');
+      }
+      if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node)) && node.text.startsWith('#/bgcs/')) {
+        add(node, 'a BGC address typed by hand: build it with bgcOpener / bgcLinkProps and read it with parseBgcRoute');
+      }
+      if (ts.isCallExpression(node) && WINDOW_SCROLL_CALL.test(node.expression.getText(sf))) {
+        add(node, 'the window is scrolled by utils/openBgc.ts alone: a link to a BGC lands by its rule (bgcLanding)');
+      }
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && WINDOW_SCROLL_PROPERTY.test(node.left.getText(sf))) {
+        add(node, 'the page is scrolled by assigning its scroll offset: utils/openBgc.ts is the one place');
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return found;
+  }
+
+  const sourcesNow = () =>
+    Object.fromEntries(
+      getAllFiles(webSrcDir, ['.ts', '.tsx'])
+        .filter((file) => !file.includes(`${path.sep}tests${path.sep}`))
+        .map((file) => [path.relative(webSrcDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf-8')]),
+    );
+
+  /** What is wrong with how the pages that link to a BGC are wired to the helper: sentences, empty when nothing is. */
+  function wiringFindings(sources) {
+    const found = [];
+    const HANDLER = /bgcOpener\(navigate, setSelectedBgcId\)/;
+    for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+      if (!/const handleInspectBgc = bgcOpener\(navigate, setSelectedBgcId\);/.test(sources[file] ?? '')) found.push(`${file}: the page's link to a BGC is bgcOpener(navigate, setSelectedBgcId), defined above its early returns`);
+      if (!/import \{ bgcOpener \} from '\.\.\/utils\/openBgc';/.test(sources[file] ?? '')) found.push(`${file}: imports bgcOpener from utils/openBgc`);
+    }
+    if (!/const openBgcOn = bgcOpener\(navigate, setSelectedBgcId\);\s*const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/.test(sources['pages/BgcAnnotatePage.tsx'] ?? '')) found.push('pages/BgcAnnotatePage.tsx: a row opens the cluster on its BGC Annotate tab through bgcOpener');
+    if (!/const openBgc = bgcOpener\(navigate, setSelectedBgcId\);\s*const handlePrev = \(\) => \{\s*if \(prevBgc\) openBgc\(prevBgc\.consolidated_id\);\s*\};\s*const handleNext = \(\) => \{\s*if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);\s*\};/.test(sources['pages/VisualizerPage.tsx'] ?? '')) found.push('pages/VisualizerPage.tsx: Prev / Next BGC go through bgcOpener (they keep the window: bgcLanding)');
+    // T734: every tab of the strip, and the header's own buttons, lands at the top through the helper: the pages by `pageOpener`, the BGC Visualizer tab by `openBgc(..., 'strip')`
+    const navbar = sources['components/layout/Navbar.tsx'] ?? '';
+    if (!/open: selectedBgcId \? \(\) => openBgc\(\{ navigate, selectBgc: setSelectedBgcId \}, selectedBgcId, undefined, 'strip'\) : undefined,/.test(navbar) || !/onClick=\{\(\) => \(item\.open \? item\.open\(\) : goTo\(item\.path\)\)\}/.test(navbar)) found.push('components/layout/Navbar.tsx: the BGC Visualizer tab opens the selected cluster through openBgc from the strip, the other tabs through goTo');
+    if (!/const goTo = pageOpener\(navigate\);/.test(navbar) || !/import \{ openBgc, pageOpener \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: goTo is pageOpener(navigate) from utils/openBgc');
+    if (/\bnavigate\(/.test(navbar.replace(/pageOpener\(navigate\)/g, ''))) found.push('components/layout/Navbar.tsx: a click of the strip or the header calls navigate itself: it must go through goTo so the window lands at the top (T734)');
+    if ((navbar.match(/\bgoTo\(/g) ?? []).length !== 5) found.push("components/layout/Navbar.tsx: five clicks land through goTo (the tabs, the brand, the run pill, About Pipeline, How to Use)");
+    if (!/\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '') || !/import \{ bgcLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '')) found.push('components/bioactivity/CuratedCompoundProfiles.tsx: the link to the Chemical Structure tab is a real <a> with bgcLinkProps');
+    // the pages that list clusters hand their tables the handler, never a function of their own that navigates
+    for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+      if (/onInspectBgc=\{\(/.test(sources[file] ?? '')) found.push(`${file}: a table is handed an inline handler for a BGC link`);
+    }
+    // the helper is where it should be: the rule, the one builder call pair and the one scroll
+    const helper = sources['utils/openBgc.ts'] ?? '';
+    if ((helper.match(/\bbgcRoute\(/g) ?? []).length !== 2) found.push('utils/openBgc.ts: exactly two calls of the address builder (openBgc, bgcLinkProps)');
+    if ((helper.match(/window\.scrollTo\(/g) ?? []).length !== 1) found.push('utils/openBgc.ts: exactly one scroll of the window');
+    if (!/behavior: 'instant'/.test(helper)) found.push("utils/openBgc.ts: the scroll is instant (nothing animates, so nothing to switch off under prefers-reduced-motion)");
+    return found;
+  }
+
+  it('finds no second way to build a BGC address or to scroll the window in the running app', () => {
+    const sources = sourcesNow();
+    const all = Object.entries(sources)
+      .filter(([file]) => !OWNERS.has(file))
+      .flatMap(([file, code]) => secondWayFindings(code, file));
+    assert.deepStrictEqual(all, [], 'a second way to open a BGC (T456): go through utils/openBgc.ts');
+    for (const owner of OWNERS) assert.ok(sources[owner], `${owner} is a source of the app`);
+  });
+
+  it('wires every page that links to a BGC to the helper', () => {
+    assert.deepStrictEqual(wiringFindings(sourcesNow()), []);
+  });
+
+  describe('the scan can fail: it finds each mutated source', () => {
+    const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+    const count = (code, file = 'components/x.tsx') => secondWayFindings(code, file).length;
+
+    it('fails the builder, its import and the prefix', () => {
+      assert.strictEqual(count("const a = bgcRoute(id, 'annotate');"), 1);
+      assert.strictEqual(count("import { bgcRoute } from '../utils/bgcRoute';"), 1);
+      assert.strictEqual(count("const href = `${BGC_ROUTE_PREFIX}${id}`;"), 1);
+    });
+    it('fails an address typed by hand, in a string, a template, a JSX attribute and a comparison', () => {
+      assert.strictEqual(count("navigate('#/bgcs/' + id);"), 1);
+      assert.strictEqual(count('navigate(`#/bgcs/${id}`);'), 1);
+      assert.strictEqual(count('const A = () => <a href="#/bgcs/BGC_001">x</a>;'), 1);
+      assert.strictEqual(count("if (currentRoute.startsWith('#/bgcs/')) go();"), 1);
+      assert.strictEqual(count("window.location.hash = `#/bgcs/${id}?tab=annotate`;"), 1);
+    });
+    it('fails a scroll of the window, whatever the spelling', () => {
+      assert.strictEqual(count('window.scrollTo({ top: 0 });'), 1);
+      assert.strictEqual(count('window.scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('window.scroll({ top: 0 });'), 1);
+      assert.strictEqual(count('window.scrollBy(0, -100);'), 1);
+      assert.strictEqual(count('document.documentElement.scrollTo({ top: 0 });'), 1);
+      assert.strictEqual(count('document.documentElement.scrollTop = 0;'), 1);
+      assert.strictEqual(count('document.body.scrollTop = 0;'), 1);
+      assert.strictEqual(count('document.scrollingElement.scrollTo(0, 0);'), 1);
+      assert.strictEqual(count('globalThis.scrollTo(0, 0);'), 1);
+    });
+    it('passes what is not a BGC link: the reader of the route, an element\'s own scroll, the Explorer\'s and the other pages\' routes, comments', () => {
+      assert.strictEqual(count("import { parseBgcRoute } from '../utils/bgcRoute';\nconst bgc = parseBgcRoute(currentRoute);"), 0);
+      assert.strictEqual(count('scroller.scrollTo({ left });'), 0);
+      assert.strictEqual(count('consoleRef.current.scrollTop = consoleRef.current.scrollHeight;'), 0);
+      assert.strictEqual(count('el.scrollIntoView({ block: "nearest" });'), 0);
+      assert.strictEqual(count("navigate('#/bgcs');"), 0, 'the Explorer is not a BGC page');
+      assert.strictEqual(count("navigate('#/gcf-network');"), 0);
+      assert.strictEqual(count('// a link to #/bgcs/<id> goes through bgcRoute\nconst a = 1;'), 0, 'a comment');
+      assert.strictEqual(count("const t = 'Open #/bgcs/<id>';"), 0, 'a string that does not begin with the prefix');
+      assert.strictEqual(count('const A = () => <p>the address is #/bgcs/&lt;id&gt;</p>;'), 0, 'JSX text');
+    });
+    it('skips the two owners on purpose: scanned, they hold exactly what the scan looks for', () => {
+      assert.ok(secondWayFindings(read('utils/openBgc.ts'), 'utils/openBgc.ts').length > 0, 'the helper itself holds what the scan looks for');
+      assert.ok(secondWayFindings(read('utils/bgcRoute.ts'), 'utils/bgcRoute.ts').length > 0, 'the builder itself holds what the scan looks for');
+    });
+
+    const mutated = (file, from, to) => {
+      const sources = sourcesNow();
+      assert.ok(sources[file].includes(from), `mutation anchor missing in ${file}: ${from}`);
+      return { ...sources, [file]: sources[file].replace(from, to) };
+    };
+    const secondWays = (sources) =>
+      Object.entries(sources)
+        .filter(([file]) => !OWNERS.has(file))
+        .flatMap(([file, code]) => secondWayFindings(code, file));
+
+    it('is the real sources with a link of the old kind put back: each mutant is found', () => {
+      const HANDLER = 'const handleInspectBgc = bgcOpener(navigate, setSelectedBgcId);';
+      const OLD = '  const handleInspectBgc = (id: string) => {\n    setSelectedBgcId(id);\n    navigate(`#/bgcs/${id}`);\n  };';
+      for (const page of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
+        const sources = mutated(page, `  ${HANDLER}`, OLD);
+        assert.ok(secondWays(sources).some((f) => f.file === page), `${page}: the hand-written link is found`);
+        assert.ok(wiringFindings(sources).some((w) => w.startsWith(page)), `${page}: the wiring check notices it`);
+      }
+      const annotate = mutated('pages/BgcAnnotatePage.tsx', "const openBgc = (bgcId: string) => openBgcOn(bgcId, 'annotate');", "const openBgc = (bgcId: string) => { openBgcOn(bgcId, 'annotate'); window.scrollTo({ top: 0 }); };");
+      assert.ok(secondWays(annotate).some((f) => f.file === 'pages/BgcAnnotatePage.tsx' && /scrolled by/.test(f.why)));
+      const visualizer = mutated('pages/VisualizerPage.tsx', 'if (prevBgc) openBgc(prevBgc.consolidated_id);', "if (prevBgc) { setSelectedBgcId(prevBgc.consolidated_id); navigate(`#/bgcs/${prevBgc.consolidated_id}`); }");
+      assert.ok(secondWays(visualizer).length > 0 && wiringFindings(visualizer).some((w) => w.startsWith('pages/VisualizerPage.tsx')));
+      const navbarPath = mutated('components/layout/Navbar.tsx', "      path: '#/visualizer',\n", "      path: selectedBgcId ? `#/bgcs/${selectedBgcId}` : '#/visualizer',\n");
+      assert.ok(secondWays(navbarPath).some((f) => f.file === 'components/layout/Navbar.tsx'));
+      const navbarRead = mutated('components/layout/Navbar.tsx', 'parseBgcRoute(currentRoute) !== null', "currentRoute.startsWith('#/bgcs/')");
+      assert.ok(secondWays(navbarRead).some((f) => f.file === 'components/layout/Navbar.tsx'));
+      const navbarOpen = mutated('components/layout/Navbar.tsx', 'onClick={() => (item.open ? item.open() : goTo(item.path))}', 'onClick={() => navigate(item.path)}');
+      assert.ok(wiringFindings(navbarOpen).some((w) => w.startsWith('components/layout/Navbar.tsx')));
+      // T734: a strip or header click that navigates by itself keeps the offset of the page it leaves
+      for (const [from, to] of [["goTo('#/help')", "navigate('#/help')"], ["goTo('#/pipeline')", "navigate('#/pipeline')"], ["goTo('#/progress')", "navigate('#/progress')"], ["goTo('#/')", "navigate('#/')"], ['const goTo = pageOpener(navigate);', 'const goTo = navigate;'], ["selectedBgcId, undefined, 'strip')", 'selectedBgcId)']]) {
+        assert.ok(wiringFindings(mutated('components/layout/Navbar.tsx', from, to)).some((w) => w.startsWith('components/layout/Navbar.tsx')), `a Navbar with ${to} is noticed`);
+      }
+      const anchor = mutated('components/bioactivity/CuratedCompoundProfiles.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={bgcRoute(bgcId, \'structure\')}');
+      assert.ok(secondWays(anchor).some((f) => f.file === 'components/bioactivity/CuratedCompoundProfiles.tsx'));
+      assert.ok(wiringFindings(anchor).some((w) => w.startsWith('components/bioactivity/CuratedCompoundProfiles.tsx')));
+      const typed = mutated('components/bioactivity/CuratedCompoundProfiles.tsx', "{...bgcLinkProps(bgcId, 'structure')}", 'href={`#/bgcs/${bgcId}?tab=structure`}');
+      assert.ok(secondWays(typed).some((f) => f.file === 'components/bioactivity/CuratedCompoundProfiles.tsx'));
+      const inline = mutated('pages/DashboardPage.tsx', '<TopHitsTable onInspectBgc={handleInspectBgc} />', '<TopHitsTable onInspectBgc={(id) => navigate(id)} />');
+      assert.ok(wiringFindings(inline).some((w) => /inline handler/.test(w)));
+    });
+
+    it('is the helper with a second scroll or a second builder call: the wiring check notices', () => {
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n}", "if (landing === 'top') (deps.scrollToTop ?? browserScrollToTop)();\n  window.scrollTo(0, 0);\n}")).some((w) => /one scroll/.test(w)));
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', "behavior: 'instant'", "behavior: 'smooth'")).some((w) => /instant/.test(w)));
+      assert.ok(wiringFindings(mutated('utils/openBgc.ts', 'href: bgcRoute(bgcId, tab),', "href: `#/bgcs/${bgcId}`,")).some((w) => /two calls/.test(w)));
+    });
   });
 });
