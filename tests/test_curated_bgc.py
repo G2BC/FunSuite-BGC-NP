@@ -1018,6 +1018,7 @@ def test_only_bgc_annotates_reference_homology_requires_and_reads_the_tables():
         "bgc_annotate/funbgcs_entry_similarity.py",
         "bgc_annotate/mibig_entry_similarity.py",  # T615: the entry order and the curated gene names of the MIBiG pairs
         "bgc_annotate/refhits.py",
+        "resources/naming/build_compound_stems.py",  # T512: a maintainer script that writes a committed list from the installed tables, run by hand; no pipeline step imports it
     ]  # T600 reads all four tables
 
 
