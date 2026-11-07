@@ -92,6 +92,29 @@ T726's retry is said in the log only; the whole-sequence BGC stays a BGC for the
 item 3); curated entries of the genome's own strain are retrieved when their genes are near-identical, other strains within the similarity thresholds
 (new card **T737**, lane A, after T731); the benchmark hold-out also removes KnownClusterBlast hits (T731 item 4, lane A); T734: the strip's tabs open a page at the top (lane C); T698's host-assembly part is parked; T723's minimum n is 30 (lane A).
 
+## State at the end of 2026-11-07
+
+Every decision-free card of this file is built, in three pull requests to merge in order: **#503** (lanes A, B and C: T441 part a, T535,
+T512 part 2, T507 item 4, T510, T731 items 1, 3 and 4, T737, T723, T444, T454, T469 part 2, T495 parts 2-4, T652, T667, T219, T421, T518,
+T456, T418, T210, T223, T224, T739, T734, T209, T208, T541), **#504** (wave 2: T527, T436 items 2-3, T730 part 1, T736, T448, T651, T688
+measurement 3) and **wave 3** (T745, T457 items 1 and 3, T733's aliasing, T729, T731 item 2, T746, T747, T300).
+
+**Open and decision-free:** T748 (BGC Mining's toolchain record under Snakemake).
+
+**Waits for the user** (each card states the options and a recommendation):
+
+| Card | Question | Recommendation |
+| --- | --- | --- |
+| T737 | Keep the 3-gene floor, the supercluster cap and the backbone check under the own-strain rule? | keep all three |
+| T742 | Pinch to zoom the genomic track (gives up the page's pinch-zoom over it)? | leave it |
+| T730 part 2 | A-domain substrate calls for a class-only locus? | no |
+| T436 items 1 and 4 | Confirm the listing cells' wording; a test hook for a real reconciliation failure? | yes; only if wanted |
+| T441 | "The 95 % neighbours": as built (references >= 95 % identical to the genome's protein) or neighbours of the removed references (a setup search)? | as built |
+| T300 follow-up | Should the "Step 0" prose (about 1,150 lines) say "Gene Prediction"? | your call |
+| CUPP / ENZYME names (T495) | Read CUPP's `x.y.z.0` as `x.y.z.-`? Refuse preliminary ECs in product names? | leave both |
+| T450, T217, T330, T469 part 1, T587, T470, T588, ENZYME re-pin, compute approvals | as in the table above | as above |
+| Small web choices | T213, T220, T221, T222, T211, T466, T467 | in each card |
+
 ## Waits for the PI
 
 T348 (class map; gates T282's role metrics), T386, T476 (the naming tables), T571, T535 item 6, T457 item 2, T282 (the gold set, with T441),
@@ -110,4 +133,4 @@ T283, T287, T289, T290, T324, T697 (clinical antifungal-resistance markers), T69
 - `workflow/envs/*`: T450 and T300's three comments, in one batch.
 - `CLAUDE.md` and `docs/data_dictionary.md`: most cards; integrate the lanes on one branch.
 
-Next free card id: **T738** (T723-T736 were taken or reserved by the lanes and T726; T737 is the curated-retrieval rule of decision 83).
+Next free card id: **T750** (T723-T749 were taken or reserved by the work of 2026-11-07).
