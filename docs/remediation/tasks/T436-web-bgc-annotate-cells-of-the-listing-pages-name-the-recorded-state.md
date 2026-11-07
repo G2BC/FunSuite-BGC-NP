@@ -40,7 +40,11 @@ Verify: `npm --prefix web test`, `npm --prefix web run build`, `python -m pytest
 
 ## Outcome
 
-(empty until the card is run)
+Partly done (branch `t527-t436-t730-t736-small-follow-ups`). Item 2 is done with T527 (commit 1): `runner.not_requested_reason` names the missing BGC Mining input of `antismash_harvest` in a web job
+whose recorded `metadata.parameters.bgc_mining.mining_tools` lacks antiSMASH, and the switch of `ec_predictor_hitec` / `contp`; the web quotes the recorded reason. Item 3 is done (commit 2): the sentence of
+`README.md` (T429's bullet) and the same sentence in the T429 paragraph of `CLAUDE.md` that said BGC Mining, BGC Annotate and Chemical Structure "still draw some components with nothing in them" now point at the
+T430-T432 bullets. **Open:** item 1 (the BGC Annotate cell of the listing pages: decision 73 narrowed it to a failed reconciliation's recorded cause and no "Not computed" sentence otherwise, which waits for
+the user's confirmation) and item 4 (no real reconciliation-failure tree: a design choice about a test hook in `load_reconcile_resources`).
 
 ## Board review (2026-11-04)
 
