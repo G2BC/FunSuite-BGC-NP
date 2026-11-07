@@ -644,7 +644,7 @@ def _fake_recording_nextflow(tmp_path: Path) -> Path:
         'if [ "$1" = -version ]; then echo "      version 26.04.3 build 12259"; exit 0; fi\n'
         'calls="$(dirname "$0")/calls.txt"\n'
         'echo "ARGV $@" >> "$calls"; echo "PATH $PATH" >> "$calls"; echo "NXF_HOME $NXF_HOME" >> "$calls"; echo "TMPDIR $TMPDIR" >> "$calls"\n'
-        'echo "LIB $FUNSUITE_INTERPROSCAN_LIB" >> "$calls"; echo "HOME_FILES $(ls -A "$NXF_HOME" 2>/dev/null | wc -l)" >> "$calls"\n'
+        'echo "LIB $FUNSUITE_INTERPROSCAN_LIB" >> "$calls"; echo "HOME_FILES $(ls -A "$NXF_HOME" 2>/dev/null | wc -l | tr -d "[:space:]")" >> "$calls"\n'
         'out=""; prefix=""; work=""\n'
         'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; -work-dir) work="$2";; esac; shift; done\n'
         'mkdir -p "$work/ab/cdef12"\n'

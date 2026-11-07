@@ -1378,7 +1378,7 @@ def _fake_run_nextflow(
         'out=""; prefix=""; work=""; nflog=/dev/null\n'
         'while [ $# -gt 0 ]; do case "$1" in --outdir) out="$2";; --outprefix) prefix="$2";; -work-dir) work="$2";; -log) nflog="$2";; esac; shift; done\n'
         'mkdir -p "$work/ab/cdef12"; echo task > "$work/ab/cdef12/.command.sh"\n'
-        f'n=$(wc -l < "$(dirname "$0")/nextflow_calls.txt"); if [ "$n" -le {underflow_first} ]; then\n'
+        f'n=$(wc -l < "$(dirname "$0")/nextflow_calls.txt" | tr -d "[:space:]"); if [ "$n" -le {underflow_first} ]; then\n'
         '  echo "WARN: Killing running tasks (1)"; echo "ERROR ~ Buffer underflow."; echo\n'
         "  echo \" -- Check script '/ips/pipeline/subworkflows/prints/main.nf' at line: 11 or see the log file for more details\"\n"
         '  echo "log of call $n" > "$nflog"; exit 1\n'
