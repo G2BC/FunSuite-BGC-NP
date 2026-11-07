@@ -27,6 +27,15 @@ heading, the web's badge ``"Step 0"``, a guide's title and a table that numbers 
 ``BIGSCAPE_STEP_0_REASON``: they are not prose and a rename would move pytest ids and contracts); the user's verbatim words; the
 resource files whose bytes are hashed into a version (``reconciliation_version``, the Pfam lists, the calibration panel); history
 (``docs/remediation/``, ``docs/pipeline_five_steps.md``, ``CHANGELOG.md``); ``workflow/envs/*`` (T450) and recorded tool outputs.
+
+**The prose (T755).** The number scan above read only ``src/``, ``workflow/`` and ``tests/``: ``docs/``, the README, CLAUDE.md,
+AGENTS.md, ``config/`` and ``scripts/`` were never in :data:`NUMBER_ROOTS` (T300 left the docs' prose to the docs card, T254, which
+renamed the guides and wrote no scan), so a line such as "Step 1's parser" survived there. :func:`test_no_doc_names_a_step_by_its_old_number`
+reads :data:`DOC_NUMBER_ROOTS` for the same pattern. Kept on purpose: the step's own label, the number where the steps show theirs
+(``# Step 3 \u2014 Chemical Structure`` as a guide's title or a heading, ``Step 3: Chemical Structure`` as the web's tab, ``Step 3 \u00b7
+Chemical Structure`` in a table: :data:`STEP_LABEL`, built from the registry, so the title must be that step's own); the lines of
+:data:`DOC_KEPT_LINES` and the fragments of :data:`DOC_KEPT_FRAGMENTS` (history, the rule quoted, a verbatim quote of a rule-env comment that
+cannot be edited, T450); and three trees outside the scan, each with its reason in :data:`DOC_SKIPPED_PREFIXES`.
 """
 
 from __future__ import annotations
@@ -35,6 +44,8 @@ import re
 from pathlib import Path
 
 import pytest
+
+from funsuite_bgc_np.pipeline_steps import ANALYSIS_STEPS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -61,8 +72,23 @@ ZERO_SKIPPED_PREFIXES = (
     "CHANGELOG.md",  # history
 )
 
+#: The prose trees scanned for an old step number (T755): what a reader opens besides the code.
+DOC_NUMBER_ROOTS = ("docs", "README.md", "CLAUDE.md", "AGENTS.md", "NOTICE", "config", "scripts", ".github", ".tests")
+DOC_NUMBER_SUFFIXES = TEXT_SUFFIXES | {".sh", ".json", ".tsv", ".def"}
+DOC_SKIPPED_PREFIXES = (
+    "docs/remediation/",  # the task board: history
+    "docs/pipeline_five_steps.md",  # the renaming record: history
+    "docs/bgc_annotate.md",  # its "Names (decision 30)" paragraph declares its own numbering ("In this file Step 2 is BGC Annotate"); approved as written (decision 39, T300 left-on-purpose item d)
+    "tests/fixtures/",  # recorded tool outputs
+)
+
 #: ``Step 3`` / ``Steps 2-4`` / ``STEP 2`` (capital S): an old step number. ``Step 3/5`` is the stage-order heading.
 STEP_NUMBER = re.compile(r"\b(?:Steps?|STEPS?) [1-5]\b(?!/)")
+
+#: A step's own label, number and TITLE together (T755): ``Step 3 \u2014 Chemical Structure`` (a guide's title, a heading), ``Step 3: Chemical
+#: Structure`` (the web's tab) and ``Step 3 \u00b7 Chemical Structure`` (a table), the one place besides the registry where a step shows its number.
+#: Built from the registry, so ``Step 3 \u2014 BGC Mining`` is not a label.
+STEP_LABEL = re.compile("|".join(rf"\bStep {step.number}(?: \u2014 |: | \u00b7 ){re.escape(step.title)}" for step in ANALYSIS_STEPS))
 
 #: A command of T251's removed names, written as a user would type it (``funsuite mine``; ``funsuite mine-consolidate``
 #: and ``funsuite bioactivity-properties`` are live commands, so a following ``-`` or word character ends the match).
@@ -131,6 +157,36 @@ ZERO_ALLOWED: dict[str, list[tuple[str | None, str]]] = {
 }
 
 
+#: ``{path: [(text that must be on the line, reason)]}``: whole lines of the docs that keep an old step number (T755): history that records the
+#: renumbering itself.
+DOC_KEPT_LINES: dict[str, list[tuple[str, str]]] = {
+    "docs/chemical_structure_routing.md": [
+        ("| E1 | Line 7: structure prediction", "an erratum of the reference card, which numbered the steps as they were on 2026-10-08: history"),
+        ("| E4 | Lines 47, 61, 64, 82, 122", "an erratum of the reference card, which numbered the steps as they were on 2026-10-08: history"),
+        ("| E16 | Lines 146 and 147", "an erratum of the reference card, which numbered the steps as they were on 2026-10-08: history"),
+    ],
+}
+
+#: ``{path: [(fragment, reason)]}``: a fragment cut from the line before the scan reads it (T755), for the sentence that must say the old
+#: number: the rule quoted, history, a verbatim quote of a comment that cannot be edited.
+DOC_KEPT_FRAGMENTS: dict[str, list[tuple[str, str]]] = {
+    "CLAUDE.md": [
+        ('("Step 2" is BGC Annotate, never the structure step)', "the rule's own example, quoted"),
+        ("fails a capital `Step 1` to `Step 5`", "describes this scan"),
+    ],
+    "README.md": [
+        ("`Step 4: Bioactivity & ADMET`", "a tab label as the web showed it when T180 measured it (history)"),
+        ("`Step 3: Chemotaxonomy`", "a tab label as the web showed it when T180 measured it (history)"),
+    ],
+    "docs/bioactivity_properties.md": [
+        ('("Step 4 (`funsuite bioactivity`) runs here', "a verbatim quote of the header comment of workflow/envs/admet_ai.yaml, which changes only with that env's next real spec change (T450)"),
+    ],
+    "docs/chemical_structure_routing.md": [
+        ("structure prediction was Step 2", "history: the repository's four steps on 2026-10-08"),
+    ],
+}
+
+
 def _is_text(path: Path) -> bool:
     return path.suffix in TEXT_SUFFIXES or path.name in TEXT_NAMES
 
@@ -159,6 +215,45 @@ def number_findings(files: list[Path]) -> list[str]:
         rel = path.relative_to(REPO_ROOT).as_posix()
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
             if STEP_NUMBER.search(line) and not _allowed(rel, line):
+                found.append(f"{rel}:{number}: {line.strip()[:140]}")
+    return found
+
+
+def _doc_files() -> list[Path]:
+    found: list[Path] = []
+    for root in DOC_NUMBER_ROOTS:
+        base = REPO_ROOT / root
+        if not base.exists():
+            continue
+        paths = [base] if base.is_file() else sorted(p for p in base.rglob("*") if p.is_file())
+        for path in paths:
+            rel = path.relative_to(REPO_ROOT).as_posix()
+            if "__pycache__" in path.parts or "node_modules" in path.parts or rel.startswith(DOC_SKIPPED_PREFIXES):
+                continue
+            if path.suffix in DOC_NUMBER_SUFFIXES or path.name == "NOTICE":
+                found.append(path)
+    return found
+
+
+def _doc_prose(rel: str, line: str) -> str:
+    """The line with the step labels and the kept fragments cut out: what is left is prose."""
+    line = STEP_LABEL.sub("", line)
+    for fragment, _reason in DOC_KEPT_FRAGMENTS.get(rel, []):
+        line = line.replace(fragment, "")
+    return line
+
+
+def doc_number_findings(files: list[Path]) -> list[str]:
+    """``path:line: text`` for every line of a doc that names a step by its number and is not a label or kept (:data:`DOC_KEPT_LINES`)."""
+    found: list[str] = []
+    for path in files:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if "tep" not in text and "TEP" not in text:
+            continue
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        kept = DOC_KEPT_LINES.get(rel, [])
+        for number, line in enumerate(text.splitlines(), start=1):
+            if STEP_NUMBER.search(_doc_prose(rel, line)) and not any(needle in line for needle, _reason in kept):
                 found.append(f"{rel}:{number}: {line.strip()[:140]}")
     return found
 
@@ -220,6 +315,12 @@ def test_no_sentence_names_a_step_by_its_old_number() -> None:
     """Done when (T300): no log line, help text, error message, docstring, comment or test message says "Step 2", "Step 3"
     or "Step 4" for a step: the step's title says it (``pipeline_steps.step_title``)."""
     assert number_findings(_files(NUMBER_ROOTS)) == []
+
+
+def test_no_doc_names_a_step_by_its_old_number() -> None:
+    """Done when (T755): no doc, README, CLAUDE.md, AGENTS.md, config or script says "Step 1" to "Step 5" for a step but as the step's
+    own label (``Step 3 \u2014 Chemical Structure``); the step's title names it ("BGC Mining's parser", not "Step 1's parser")."""
+    assert doc_number_findings(_doc_files()) == []
 
 
 def test_no_sentence_tells_a_reader_to_run_a_retired_command() -> None:
@@ -386,3 +487,95 @@ def test_every_zero_allowed_entry_and_verbatim_fragment_still_matches_a_line() -
     texts = [path.read_text(encoding="utf-8", errors="replace").lower() for path in _zero_files() if "step" in path.read_text(encoding="utf-8", errors="replace").lower()]
     for pattern, reason in ZERO_VERBATIM:
         assert any(re.search(pattern, text, re.IGNORECASE) for text in texts), (pattern, reason)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "# Step 3 \u2014 Chemical Structure",
+        "## Step 1 \u2014 BGC Mining Tools",
+        "  1. **Step 1: BGC Mining** (`#/bgc-mining`, also `#/dashboard`): Population metrics",
+        "| Step 5 \u00b7 Bioactivity & Properties | Predicts properties |",
+        "# Step 4 \u2014 Chemical Classification (NPClassifier, ClassyFire)",
+        "the BGC page's \"Step 2: BGC Annotate\" tab, and Step 3/5 \u2014 Chemical Structure in the terminal",
+    ],
+)
+def test_the_doc_scan_leaves_a_steps_own_label(line: str) -> None:
+    assert not STEP_NUMBER.search(STEP_LABEL.sub("", line)), line
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Step 1's parser reads the layout",
+        "the reports of Steps 4 and 5",
+        "# Step 3 \u2014 BGC Mining",  # a label carries its own step's title
+        "Step 2: Chemical Structure",
+        "It runs in Step 2 only.",
+        "Chemical Structure (Step 3) starts after BGC Mining",
+        "so Step 4 (and Step 5) wait for BGC Annotate",
+    ],
+)
+def test_the_doc_scan_sees_a_number_that_is_not_a_label(line: str) -> None:
+    assert STEP_NUMBER.search(STEP_LABEL.sub("", line)), line
+
+
+def test_a_planted_old_number_in_a_doc_is_found_and_labels_kept_text_and_history_are_not(tmp_path: Path, monkeypatch) -> None:
+    """The mutant: a planted "Step 1's output" in a doc, a README and a script is found; a guide's title, a tab label, a kept fragment, a kept
+    history row and the three skipped trees are not."""
+    monkeypatch.setitem(globals(), "REPO_ROOT", tmp_path)
+    doc = tmp_path / "docs" / "toy.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text(
+        "# Step 3 \u2014 Chemical Structure\n"
+        "BGC Mining feeds the next step and Step 1's output is read.\n"
+        "The tab `Step 4: Chemical Classification` lists them.\n"
+        "A wrong label: Step 4 \u2014 BGC Mining.\n"
+        "Steps 4 and 5 wait for the join.\n",
+        encoding="utf-8",
+    )
+    readme = tmp_path / "README.md"
+    readme.write_text("| **Step 1 \u2014 BGC Mining** | Detect |\nthe Step 5 table\n", encoding="utf-8")
+    script = tmp_path / "scripts" / "toy.sh"
+    script.parent.mkdir()
+    script.write_text("echo 'Deep-PK needs Step 5'\n", encoding="utf-8")
+    claude = tmp_path / "CLAUDE.md"
+    claude.write_text('names a step by its function ("Step 2" is BGC Annotate, never the structure step), then Step 4 says it.\nStep 3 alone.\n', encoding="utf-8")
+    routing = tmp_path / "docs" / "chemical_structure_routing.md"
+    routing.write_text(
+        '| E1 | Line 7: structure prediction "is Step 3 in current orchestration" | history |\n'
+        "four steps (structure prediction was Step 2), and Step 3 is wrong here.\n",
+        encoding="utf-8",
+    )
+    skipped = [tmp_path / "docs" / "remediation" / "T1.md", tmp_path / "docs" / "pipeline_five_steps.md", tmp_path / "docs" / "bgc_annotate.md"]
+    skipped[0].parent.mkdir()
+    for path in skipped:
+        path.write_text("Step 2 reads Step 1's output.\n", encoding="utf-8")
+    files = _doc_files()
+    assert sorted(path.relative_to(tmp_path).as_posix() for path in files) == [
+        "CLAUDE.md",
+        "README.md",
+        "docs/chemical_structure_routing.md",
+        "docs/toy.md",
+        "scripts/toy.sh",
+    ]
+    assert sorted(doc_number_findings(files)) == [
+        "CLAUDE.md:1: names a step by its function (\"Step 2\" is BGC Annotate, never the structure step), then Step 4 says it.",
+        "CLAUDE.md:2: Step 3 alone.",
+        "README.md:2: the Step 5 table",
+        "docs/chemical_structure_routing.md:2: four steps (structure prediction was Step 2), and Step 3 is wrong here.",
+        "docs/toy.md:2: BGC Mining feeds the next step and Step 1's output is read.",
+        "docs/toy.md:4: A wrong label: Step 4 \u2014 BGC Mining.",
+        "docs/toy.md:5: Steps 4 and 5 wait for the join.",
+        "scripts/toy.sh:1: echo 'Deep-PK needs Step 5'",
+    ]
+
+
+def test_every_doc_kept_entry_still_matches_a_line() -> None:
+    """A kept line or fragment whose text is gone from its file is a stale entry: drop it (the list shrinks, never rots)."""
+    for entries in (DOC_KEPT_LINES, DOC_KEPT_FRAGMENTS):
+        for rel, items in entries.items():
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            for needle, reason in items:
+                assert needle in text, (rel, reason)
+                assert STEP_NUMBER.search(next(line for line in text.splitlines() if needle in line)), (rel, needle, "the entry no longer hides a step number")

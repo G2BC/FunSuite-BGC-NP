@@ -85,8 +85,8 @@ TCDB|https://www.tcdb.org/|TCDB (setup)
 PubChem|https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/aspirin/cids/TXT|curated compound structures (setup)
 NCBI E-utilities|https://eutils.ncbi.nlm.nih.gov/entrez/eutils/einfo.fcgi|Gene Prediction host models, MIBiG nuccore (setup and run)
 NCBI Datasets|https://api.ncbi.nlm.nih.gov/datasets/v2/version|Gene Prediction host models (run)
-ClassyFire|https://cfb.fiehnlab.ucdavis.edu/|Step 4 (run; the step degrades without it)
-Deep-PK|https://biosig.lab.uq.edu.au/deeppk/|Step 5 (run; the step degrades without it)
+ClassyFire|https://cfb.fiehnlab.ucdavis.edu/|Chemical Classification (run; the step degrades without it)
+Deep-PK|https://biosig.lab.uq.edu.au/deeppk/|Bioactivity & Properties (run; the step degrades without it)
 '
 n=0
 while IFS='|' read -r label url need; do
