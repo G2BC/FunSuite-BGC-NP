@@ -4028,10 +4028,13 @@ describe('A focused control is never left under the sticky header (T170, WCAG 2.
     // A second sticky or fixed bar would hide a focused control the same way. The ones that exist: the header and the gene
     // table's header row (inside its own scroller, until T629 merged that table into BGC Annotate's), each given room above, and one overlay that takes the whole screen (the
     // export menu's click-catcher). The job-finished dialog was a second until T415 and the structure viewer's full-screen mode a third until T219: both are
-    // native modal <dialog>s now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for them.
+    // native modal <dialog>s now, in the top layer, above the header, so no `fixed` class and no scroll padding is needed for them. The dialog's own header row
+    // is sticky inside the dialog's scroll (T729), with the room a focused control needs below it as the dialog's scroll-padding-top.
     const KNOWN = new Map([
       [path.join('components', 'layout', 'Navbar.tsx'), 'sticky=1'],
       [path.join('components', 'common', 'ExportButton.tsx'), 'fixed=1'],
+      // the header row of the completion dialog, pinned inside the dialog's own scroll (T729): the room is the dialog's scroll-padding-top
+      [path.join('pages', 'ProgressPage.tsx'), 'sticky=1'],
     ]);
     const found = new Map();
     for (const file of tsxFiles) {
@@ -14734,6 +14737,9 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
   const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
   const RENDER = '<CompletionResults stages={stages} job={activeJob} tools={cards} />';
   const RING = ['focus-visible:ring-2', 'focus-visible:ring-cyan-700', 'dark:focus-visible:ring-cyan-400', 'focus-visible:outline-none'];
+  // since T729 the header row (badge and Close) is a direct child of the dialog, pinned with `sticky` and padded by itself; the column under it keeps the rest
+  const HEADER_ROW = '<div className="sticky top-0 z-10 flex shrink-0 items-center gap-3 bg-white dark:bg-dark-900 px-6 pt-6 sm:px-8 sm:pt-8 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:pt-4">';
+  const COLUMN = '<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 px-6 pt-4 sm:px-8 sm:pt-6 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:pt-2 after:block after:h-2 after:shrink-0 after:content-[\'\']">';
 
   /** Every rule of the dialog, the ended-job panel and the heading, as the problems found in `src` (empty when all hold). */
   function scan(src) {
@@ -14787,7 +14793,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
     if (!(closeAt > 0 && regionAt > closeAt && actionsAt > closeAt && regionAt > actionsAt)) found.push('the Close button comes first (in the header), the actions next and the scrolling region last');
     // the opening tag runs to the `>` on a line of its own (an arrow function in an attribute has a `>` of its own)
     const closeStart = dialog.lastIndexOf('<button', closeAt);
-    const closeEnd = dialog.indexOf('\n              >', closeAt);
+    const closeEnd = closeAt > 0 ? closeAt + Math.max(0, dialog.slice(closeAt).search(/\n\s*>/)) : -1;
     const closeButton = closeAt > 0 && closeStart >= 0 && closeEnd > closeAt ? [null, dialog.slice(closeStart, closeEnd).replace(/\n/g, ' ')] : null;
     if (!closeButton) found.push('the Close button');
     else {
@@ -14804,7 +14810,7 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       const classes = tokens((/className="([^"]*)"/.exec(region[1]) ?? [, ''])[1]);
       for (const token of ['overflow-y-auto', 'min-h-24', ...RING]) if (!classes.includes(token)) found.push(`the scrolling region class ${token}`);
     }
-    for (const part of ['<div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', '<div className="flex shrink-0 items-center gap-3">', '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:gap-2">']) {
+    for (const part of [COLUMN, HEADER_ROW, '<div className="shrink-0 min-w-0">', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch sm:items-center gap-3 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:gap-2">']) {
       if (!dialog.includes(part)) found.push(`the dialog's layout part ${part}`);
     }
     // ---- only a completed job opens it
@@ -14892,15 +14898,15 @@ describe('The completion dialog is a modal dialog, a cancelled or failed job is 
       ['the heading has no ring', mutate('page', 'rounded-md focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none ${completionTone.title}', 'rounded-md ${completionTone.title}'), 'the heading (it takes the focus'],
       ['the page closes it by its own handler', mutate('page', 'onClick={dismissCompletionAlert}', 'onClick={() => setShowCompletionAlert(false)}'), 'one dismiss function'],
       ['Close floats over the scroller', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="absolute top-4 right-4 shrink-0 p-2 rounded-xl text-slate-600'), 'no absolute control'],
-      ['Close without its ring', mutate('page', 'hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n                title="Dismiss alert"', 'hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer"\n                title="Dismiss alert"'), 'Close has the ring'],
+      ['Close without its ring', mutate('page', 'hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n              title="Dismiss alert"', 'hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer"\n              title="Dismiss alert"'), 'Close has the ring'],
       ['Close squeezed', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="p-2 rounded-xl text-slate-600'), 'does not shrink'],
       ['the scrolling region without a tab stop', mutate('page', '              tabIndex={0}\n              className="min-h-24', '              className="min-h-24'), 'tabIndex={0}'],
       ['the scrolling region without a name', mutate('page', '              aria-label="What the job produced (scrolls when long)"\n', ''), 'aria-label="What the job produced'],
       ['the scrolling region without its ring', mutate('page', 'text-slate-700 dark:text-slate-300 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n            >', 'text-slate-700 dark:text-slate-300"\n            >'), 'scrolling region class'],
-      ['a second scroller', mutate('page', 'p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', 'p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4 overflow-y-auto">'), 'exactly one part'],
-      ['the header scrolls with the list', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="flex items-center gap-3">'), 'layout part'],
+      ['a second scroller', mutate('page', COLUMN, COLUMN.replace('after:block', 'overflow-y-auto after:block')), 'exactly one part'],
+      ['the header scrolls with the list', mutate('page', HEADER_ROW, HEADER_ROW.replace('sticky top-0 z-10 flex shrink-0', 'flex')), 'layout part'],
       ['the actions scroll with the list', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="flex flex-col sm:flex-row items-stretch'), 'layout part'],
-      ['no room around the ring of the region', mutate('page', 'flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">', 'flex-col gap-4 sm:gap-6">'), 'layout part'],
+      ['no room around the ring of the region', mutate('page', COLUMN, COLUMN.replace(' px-6 pt-4 sm:px-8 sm:pt-6 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:pt-2', '')), 'layout part'],
       ['the actions after the list', (() => {
         const a = base.page.indexOf('{/* Actions: before the list');
         const b = base.page.indexOf('{/* Content Box:');
@@ -15009,8 +15015,8 @@ describe('The completion dialog keeps Close and its two actions in view in a win
     if (!tag || !dialogClasses.includes('max-h-[90dvh]')) found.push('the dialog keeps max-h-[90dvh] outside a short window');
     if (withVariant(dialogClasses, 'max-h-[calc(100dvh-1rem)]').length) found.push('the dialog takes the window less 1rem in a short window');
     // ---- the padded column is compact
-    const column = /<div className="([^"]*)">\s*\{\/\*\s*Header Icon/.exec(page.slice(dialogAt, headerAt));
-    if (!column || withVariant(column[1], 'gap-2', 'p-4').length) found.push('the dialog\'s column takes gap-2 and p-4 in a short window (the fixed part must leave room for the list)');
+    const column = /<div className="([^"]*)">\s*\{\/\*\s*Title: the dialog/.exec(page.slice(dialogAt, headerAt));
+    if (!column || withVariant(column[1], 'gap-2', 'px-4', 'pt-2').length) found.push('the dialog\'s column takes gap-2, px-4 and pt-2 in a short window (the fixed part must leave room for the list)');
     // ---- the decorative icon is hidden, and nothing that carries information is
     const icon = /<div className=\{`([^`]*)`\}>\s*\{needsAttention \? \(\s*<AlertCircle[^>]*aria-hidden="true"\s*\/>\s*\) : \(\s*<CheckCircle2[^>]*aria-hidden="true"\s*\/>/.exec(dialog);
     if (!icon) found.push('the header icon is a decorative, aria-hidden tile (the badge says the state in words)');
@@ -15033,7 +15039,8 @@ describe('The completion dialog keeps Close and its two actions in view in a win
     const region = /<div\s+role="region"\s+([\s\S]*?)>\s*\{\/\*/.exec(page.slice(dialogAt, headerAt));
     const regionClasses = region ? classOf(region[1]).join(' ') : '';
     if (!region || !tokens(regionClasses).includes('min-h-24') || withVariant(regionClasses, 'min-h-16').length) found.push('the list keeps min-h-24 and may shrink to min-h-16 in a short window (a list of 64 px or more at 320 px of height)');
-    if ((dialog.match(/overflow-y-auto/g) ?? []).length !== 1 || /overflow-hidden|overflow-auto|\bsticky\b|\bfixed\b/.test(dialog)) found.push('one part scrolls and nothing else clips, sticks or floats: the dialog never scrolls as a whole while its fixed part fits');
+    // since T729 the header row (badge and Close) is the one sticky element, pinned inside the dialog's own scroll when the fixed part does not fit
+    if ((dialog.match(/overflow-y-auto/g) ?? []).length !== 1 || /overflow-hidden|overflow-auto|\bfixed\b/.test(dialog) || (dialog.match(/(?<![\w:-])sticky(?![\w-])/g) ?? []).length !== 1) found.push('one part scrolls and nothing else clips or floats, and the header row alone sticks: the dialog never scrolls as a whole while its fixed part fits');
     // ---- the fixed part is the header, the title and the actions, in this order, before the list
     const order = ['aria-label="Dismiss completion alert"', 'id={COMPLETION_TITLE_ID}', 'Download Results &amp; Logs (.zip)', 'Explore Results &rarr;', 'role="region"'].map((marker) => dialog.indexOf(marker));
     if (order.some((at) => at < 0) || order.some((at, i) => i > 0 && at <= order[i - 1])) found.push('the order Close, title, actions, list is kept (Tab and the reading order)');
@@ -15057,11 +15064,11 @@ describe('The completion dialog keeps Close and its two actions in view in a win
       ['no short-window variant at all', { ...base, page: base.page.split(`${SHORT}:`).join('') }, 'one query'],
       ['the dialog keeps no 90dvh limit', mutate('page', 'max-h-[90dvh] ', ''), 'max-h-[90dvh]'],
       ['the dialog does not take the window', mutate('page', ` ${SHORT}:max-h-[calc(100dvh-1rem)]`, ''), 'less 1rem'],
-      ['the column keeps its big padding', mutate('page', ` ${SHORT}:p-4">`, '">'), 'gap-2 and p-4'],
-      ['the column keeps its gap', mutate('page', ` ${SHORT}:gap-2 ${SHORT}:p-4`, ` ${SHORT}:p-4`), 'gap-2 and p-4'],
+      ['the column keeps its big padding', mutate('page', ` ${SHORT}:px-4 ${SHORT}:pt-2 after:block`, ' after:block'), 'gap-2, px-4 and pt-2'],
+      ['the column keeps its gap', mutate('page', ` ${SHORT}:gap-2 ${SHORT}:px-4 ${SHORT}:pt-2`, ` ${SHORT}:px-4 ${SHORT}:pt-2`), 'gap-2, px-4 and pt-2'],
       ['the icon stays', mutate('page', ` ${SHORT}:hidden \${completionTone.icon}`, ' ${completionTone.icon}'), 'decorative'],
       ['the icon is no longer decorative', mutate('page', '<AlertCircle className="w-7 h-7" aria-hidden="true" />', '<AlertCircle className="w-7 h-7" />'), 'decorative'],
-      ['the badge is hidden in a short window', mutate('page', '<div className="min-w-0 flex-1">\n                <div className={`inline-flex', `<div className="min-w-0 flex-1 ${SHORT}:hidden">\n                <div className={\`inline-flex`), 'only the decorative icon'],
+      ['the badge is hidden in a short window', mutate('page', '<div className="min-w-0 flex-1">\n              <div className={`inline-flex', `<div className="min-w-0 flex-1 ${SHORT}:hidden">\n              <div className={\`inline-flex`), 'only the decorative icon'],
       ['Close is hidden in a short window', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', `className="shrink-0 p-2 ${SHORT}:hidden rounded-xl text-slate-600`), 'Close is a fixed'],
       ['Close may shrink', mutate('page', 'className="shrink-0 p-2 rounded-xl text-slate-600', 'className="p-2 rounded-xl text-slate-600'), 'Close is a fixed'],
       ['the actions stay stacked', mutate('page', ` ${SHORT}:flex-row ${SHORT}:flex-wrap ${SHORT}:gap-2">`, '">'), 'one row that wraps'],
@@ -15075,7 +15082,8 @@ describe('The completion dialog keeps Close and its two actions in view in a win
       ['the list loses its normal minimum', mutate('page', 'className="min-h-24 ', 'className="'), 'min-h-24'],
       ['a second scroller', mutate('page', 'p-4 rounded-2xl bg-slate-50 dark:bg-dark-950/80', 'p-4 rounded-2xl overflow-y-auto bg-slate-50 dark:bg-dark-950/80'), 'one part scrolls'],
       ['the dialog clips', mutate('page', 'p-0 rounded-3xl bg-white', 'p-0 overflow-hidden rounded-3xl bg-white'), 'one part scrolls'],
-      ['a sticky header', mutate('page', '<div className="flex shrink-0 items-center gap-3">', '<div className="sticky top-0 flex shrink-0 items-center gap-3">'), 'one part scrolls'],
+      ['a second sticky part', mutate('page', '<div className="flex shrink-0 flex-col sm:flex-row items-stretch', '<div className="sticky top-0 flex shrink-0 flex-col sm:flex-row items-stretch'), 'one part scrolls'],
+      ['the header row does not stick', mutate('page', 'sticky top-0 z-10 flex shrink-0', 'flex shrink-0'), 'one part scrolls'],
     ];
     for (const [name, files, words] of mutants) {
       const got = scan(files);
@@ -15091,12 +15099,12 @@ describe('The completion dialog keeps Close and its two actions in view in a win
     const postcss = nodeRequire('postcss');
     const tailwindcss = nodeRequire('tailwindcss');
     const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
-    const names = [`sm:p-8`, `${SHORT}:p-4`, 'sm:gap-6', `${SHORT}:gap-2`, 'sm:flex-row', `${SHORT}:flex-row`, 'flex', `${SHORT}:hidden`, 'flex-1', `${SHORT}:flex-auto`, 'min-h-24', `${SHORT}:min-h-16`, 'max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`];
+    const names = [`sm:px-8`, `${SHORT}:px-4`, 'sm:pt-6', `${SHORT}:pt-2`, 'sm:gap-6', `${SHORT}:gap-2`, 'sm:flex-row', `${SHORT}:flex-row`, 'flex', `${SHORT}:hidden`, 'flex-1', `${SHORT}:flex-auto`, 'min-h-24', `${SHORT}:min-h-16`, 'max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`];
     const out = await postcss([tailwindcss({ ...config, content: [{ raw: names.join(' '), extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
     const esc = (name) => name.replace(/[^A-Za-z0-9_-]/g, (c) => `\\${c}`);
     const at = (name) => out.css.indexOf(`.${esc(name)}`);
     for (const name of names) assert.ok(at(name) >= 0, `Tailwind draws ${name}`);
-    for (const [wide, short] of [['sm:p-8', `${SHORT}:p-4`], ['sm:gap-6', `${SHORT}:gap-2`], ['sm:flex-row', `${SHORT}:flex-row`], ['flex', `${SHORT}:hidden`], ['flex-1', `${SHORT}:flex-auto`], ['min-h-24', `${SHORT}:min-h-16`], ['max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`]]) {
+    for (const [wide, short] of [['sm:px-8', `${SHORT}:px-4`], ['sm:pt-6', `${SHORT}:pt-2`], ['sm:gap-6', `${SHORT}:gap-2`], ['sm:flex-row', `${SHORT}:flex-row`], ['flex', `${SHORT}:hidden`], ['flex-1', `${SHORT}:flex-auto`], ['min-h-24', `${SHORT}:min-h-16`], ['max-h-[90dvh]', `${SHORT}:max-h-[calc(100dvh-1rem)]`]]) {
       assert.ok(at(short) > at(wide), `${short} comes after ${wide} in the sheet`);
     }
     // the rules are in the max-height query, with the values the dialog's budget rests on: 16 px of padding on each side (the list's 4 px focus ring and the
@@ -15109,9 +15117,199 @@ describe('The completion dialog keeps Close and its two actions in view in a win
       const body = out.css.slice(out.css.indexOf('{', at) + 1, out.css.indexOf('}', at)).replace(/\s+/g, '');
       return header === '@media(max-height:500px)' && body.replace(/;$/, '') === declaration;
     };
-    assert.ok(inQuery(`${SHORT}:p-4`, 'padding:1rem'), 'p-4 is 1rem inside the max-height query');
+    assert.ok(inQuery(`${SHORT}:px-4`, 'padding-left:1rem;padding-right:1rem'), 'px-4 is 1rem a side inside the max-height query');
+    assert.ok(inQuery(`${SHORT}:pt-2`, 'padding-top:0.5rem'), 'pt-2 is 0.5rem inside the max-height query');
     assert.ok(inQuery(`${SHORT}:min-h-16`, 'min-height:4rem'), 'min-h-16 is 4rem inside the max-height query');
     assert.ok(inQuery(`${SHORT}:gap-2`, 'gap:0.5rem'), 'gap-2 is 0.5rem inside the max-height query');
+  });
+});
+
+describe('The completion dialog pins its header row when its fixed part does not fit, so Close is in view at any window height (T729)', () => {
+  // Measured on T421's build (headless Chrome 157, a completed job served by the real JobManager, light and dark, real keys): where the fixed part
+  // (header row, title and sample, the two actions, the padding) plus the list's 64 px does not fit the dialog, the dialog's own `overflow: auto`
+  // scrolls it as a whole, as it did before T421, and the header row scrolled away with the rest: Close was out of view after the dialog was scrolled
+  // to its end at 568 x 240, 480 x 280 and 360 x 300 (the smallest height with no scroll is 260 px at 568 px wide, 300 at 480 and 340 at 360: 400 % zoom of
+  // a laptop window is 320 x 256 CSS px). The options of the card were (a) the title and actions in the one scroller under a fixed header row, (b) a
+  // list that shrinks to nothing, (c) a sticky header row. (b) was measured and refused: the list is p-4 inside a 2 px border, so under 64 px it shows no
+  // line of text at all (a tab stop that shows nothing). (a) needs a second structure in the markup, whose scroller would hold the dialog's heading under
+  // a label that says "what the job produced", and moves the actions into the scroll. (c) is the layout the dialog already has plus one pinned row: the
+  // header row (badge and Close) is lifted out of the padded column to be the dialog's first child (the dialog is the scroller, so `sticky top-0` holds for
+  // the whole scroll, whatever the column's own height), padded by itself as the column was, opaque in the dialog's own colour pair, above the Download
+  // button's transform (z-10). Nothing moves where the dialog fits: every named element's rectangle at 1280 x 800, 390 x 844, 640 x 360, 568 x 320 and
+  // 667 x 375, light and dark, a clean job, one with five warnings and one with a failed card, equals the T421 build's to 0.05 px (only the two wrappers
+  // differ, which are new boxes). Two details that the scroll needs: `scroll-padding-top` is the header row's height plus the ring (a Tab to the Explore
+  // button or the list left it under the pinned row otherwise: 0 stops under it measured with it), and the 16 px under the list are a flex item of the
+  // column (`after:` block, 8 px, plus the gap above it), not padding: padding under a shrunk flex column is not scrollable overflow, so the list ended
+  // flush with the dialog's border and its ring was cut (room 1 px; 17 px with the item), and `scroll-padding-bottom` leaves a focused list its ring.
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const tokens = (classes) => classes.split(/\s+/).filter(Boolean);
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
+  const SHORT = '[@media(max-height:500px)]';
+  const real = () => ({ page: read('pages/ProgressPage.tsx') });
+  const remOf = (token, prefix) => {
+    const m = new RegExp(`^${prefix.replace(/[[\]().*+?^${}|\\]/g, '\\$&')}(?:\\[(\\d+(?:\\.\\d+)?)rem\\]|(\\d+(?:\\.\\d+)?))$`).exec(token);
+    if (!m) return null;
+    return m[1] !== undefined ? Number(m[1]) * 16 : Number(m[2]) * 4;
+  };
+  // the sizes the room is measured from (px): Close is a 36 px target (p-2 around a 20 px icon), the ring is 4 px (2 px ring, 2 px offset), a badge of two
+  // lines (360 px wide window) makes the row up to 8 px taller than Close
+  const CLOSE_ROW_PX = 36;
+  const RING_PX = 4;
+  const BADGE_WRAP_PX = 8;
+
+  /** Every rule of the pinned header row, as the problems found in `src` (empty when all hold). */
+  function scan(src) {
+    const found = [];
+    const { page } = src;
+    const dialogAt = page.lastIndexOf('{/*', page.indexOf('COMPLETION ALERT MODAL'));
+    const headerAt = page.lastIndexOf('{/*', page.indexOf('HEADER & RUNTIME STATUS BANNER'));
+    const dialog = stripComments(page.slice(dialogAt, headerAt));
+
+    const tag = /<dialog\s+([\s\S]*?)\n\s*>/.exec(dialog);
+    const dialogClasses = tag ? tokens((/className=\{`([^`]*)`\}/.exec(tag[1]) ?? [, ''])[1].replace(/\$\{[^}]*\}/g, '')) : [];
+    // ---- the header row is the dialog's first child, with Close in it, before the column
+    const afterTag = tag ? dialog.slice(dialog.indexOf(tag[0]) + tag[0].length) : '';
+    const header = /^\s*(?:\{\}\s*)*<div className="([^"]*)">/.exec(afterTag);
+    const headerClasses = header ? tokens(header[1]) : [];
+    const columnAt = afterTag.search(/<div className="flex min-h-0 flex-1 flex-col/);
+    const closeAt = afterTag.indexOf('aria-label="Dismiss completion alert"');
+    if (!header || !(closeAt > 0 && columnAt > closeAt)) found.push('the header row (badge and Close) is the dialog\'s first child, before the padded column: a direct child of the scroller, so sticky holds for the whole scroll');
+    const columnTag = columnAt >= 0 ? /<div className="([^"]*)">/.exec(afterTag.slice(columnAt)) : null;
+    const columnClasses = columnTag ? tokens(columnTag[1]) : [];
+    // ---- pinned, above the transformed Download button, opaque in the dialog's own colour pair
+    for (const token of ['sticky', 'top-0', 'z-10', 'shrink-0']) if (!headerClasses.includes(token)) found.push(`the header row is pinned: ${token}`);
+    for (const token of ['bg-white', 'dark:bg-dark-900']) {
+      if (!headerClasses.includes(token)) found.push(`the pinned header row is opaque in the dialog's colour pair: ${token}`);
+      if (!dialogClasses.includes(token)) found.push(`the dialog keeps ${token}, the colour the header row repeats`);
+    }
+    // ---- the header row is padded by itself as the column was: top and sides, none below (the column's pt is the gap that was there)
+    const sizes = [['', ''], ['sm:', ''], ['', SHORT + ':']];
+    const sized = (classes, kind) => {
+      const at = (variant) => classes.map((t) => (t.startsWith(variant) ? remOf(t.slice(variant.length), kind) : null)).find((v) => v !== null && v !== undefined) ?? null;
+      return { base: at(''), sm: at('sm:'), short: at(`${SHORT}:`) };
+    };
+    const hPt = sized(headerClasses, 'pt-'), hPx = sized(headerClasses, 'px-');
+    const cPt = sized(columnClasses, 'pt-'), cPx = sized(columnClasses, 'px-'), cGap = sized(columnClasses, 'gap-');
+    // the three paddings the column had (p-6, sm:p-8, short p-4) and the gaps (gap-4, sm:gap-6, short gap-2)
+    const WANT = { base: 24, sm: 32, short: 16 };
+    const GAP = { base: 16, sm: 24, short: 8 };
+    for (const k of ['base', 'sm', 'short']) {
+      if (hPt[k] !== WANT[k] || hPx[k] !== WANT[k]) found.push(`the header row is padded as the column was at ${k} (pt and px ${WANT[k]} px), by itself`);
+      if (cPx[k] !== WANT[k]) found.push(`the column keeps its side padding at ${k} (px ${WANT[k]} px)`);
+      if (cGap[k] !== GAP[k]) found.push(`the column keeps its gap at ${k} (${GAP[k]} px)`);
+      if (cPt[k] !== GAP[k]) found.push(`the column's top padding is the gap the header row had under it at ${k} (${GAP[k]} px)`);
+    }
+    if (headerClasses.some((t) => /^(?:\[@media\(max-height:\d+px\)\]:|sm:)?p(?:b|y)?-/.test(t) && !/p[xt]-/.test(t)) || columnClasses.some((t) => /^(?:\[@media\(max-height:\d+px\)\]:|sm:)?p(?:b|y)?-\d/.test(t))) found.push('no padding below the header row or the column: the 16 px under the list are a flex item (padding under a shrunk flex column is not scrollable overflow)');
+    // ---- the room under the list is a flex item: its height plus the gap above it is the padding the column had (24, 32, 16 px), and the item is drawn
+    const spacer = columnClasses.filter((t) => t.startsWith('after:'));
+    if (!['after:block', 'after:shrink-0', "after:content-['']"].every((t) => spacer.includes(t)) || !spacer.some((t) => t.startsWith('after:h-'))) found.push('the room under the list is an ::after flex item of the column (block, h-2, shrink-0, content): padding would not be scrollable overflow');
+    else {
+      const h = remOf(spacer.find((t) => t.startsWith('after:h-')).slice('after:'.length), 'h-');
+      for (const k of ['base', 'sm', 'short']) if (h + GAP[k] !== WANT[k]) found.push(`the ::after item (${h} px) plus the gap (${GAP[k]} px) is the padding the column had at ${k} (${WANT[k]} px)`);
+    }
+    // ---- the scroll padding keeps a focused control from ending under the pinned row, and a focused list from ending flush with the bottom
+    const pt = dialogClassesAt(dialogClasses, 'scroll-pt-', '');
+    const ptShort = dialogClassesAt(dialogClasses, 'scroll-pt-', `${SHORT}:`);
+    const pb = dialogClassesAt(dialogClasses, 'scroll-pb-', '');
+    if (pt === null || ptShort === null) found.push('the dialog has scroll-padding-top, and a short-window one');
+    else {
+      if (pt < WANT.sm + CLOSE_ROW_PX + RING_PX + BADGE_WRAP_PX) found.push(`scroll-padding-top clears the header row at sm and wider (pt ${WANT.sm} + Close ${CLOSE_ROW_PX} + ring ${RING_PX} + a wrapped badge ${BADGE_WRAP_PX})`);
+      if (ptShort < WANT.short + CLOSE_ROW_PX + RING_PX + BADGE_WRAP_PX) found.push(`the short window's scroll-padding-top clears the compact header row (pt ${WANT.short} + Close ${CLOSE_ROW_PX} + ring ${RING_PX} + a wrapped badge ${BADGE_WRAP_PX})`);
+    }
+    if (pb === null || pb < RING_PX + 4) found.push(`scroll-padding-bottom leaves a focused list its ${RING_PX} px ring and some room`);
+    return found;
+  }
+  function dialogClassesAt(classes, prefix, variant) {
+    for (const t of classes) if (t.startsWith(variant) && !(variant === '' && t.includes(':'))) {
+      const v = remOf(t.slice(variant.length), prefix);
+      if (v !== null) return v;
+    }
+    return null;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(scan(real()), []);
+  });
+
+  it('catches each rule on a mutated source', () => {
+    const base = real();
+    const mutate = (from, to) => {
+      assert.strictEqual(base.page.split(from).length, 2, `the mutant applies once: ${from.slice(0, 80)}`);
+      return { page: base.page.replace(from, to) };
+    };
+    const HEADER = 'sticky top-0 z-10 flex shrink-0 items-center gap-3 bg-white dark:bg-dark-900 px-6 pt-6 sm:px-8 sm:pt-8 ' + SHORT + ':px-4 ' + SHORT + ':pt-4';
+    const mutants = [
+      ['the header row does not stick', mutate('sticky top-0 z-10 flex shrink-0', 'flex shrink-0'), 'is pinned: sticky'],
+      ['sticks nowhere', mutate('sticky top-0 z-10', 'sticky z-10'), 'is pinned: top-0'],
+      ['under the Download button', mutate('sticky top-0 z-10', 'sticky top-0'), 'is pinned: z-10'],
+      ['the header row may shrink', mutate('top-0 z-10 flex shrink-0 items-center', 'top-0 z-10 flex items-center'), 'is pinned: shrink-0'],
+      ['a see-through header row', mutate(' bg-white dark:bg-dark-900 px-6 pt-6', ' px-6 pt-6'), 'opaque in the dialog'],
+      ['no dark background', mutate(' bg-white dark:bg-dark-900 px-6 pt-6', ' bg-white px-6 pt-6'), 'dark:bg-dark-900'],
+      ['the header row inside the column', (() => {
+        const col = base.page.indexOf('<div className="flex min-h-0 flex-1 flex-col');
+        const colEnd = base.page.indexOf('>', col) + 1;
+        const head = base.page.indexOf('<div className="sticky top-0');
+        const moved = base.page.slice(col, colEnd);
+        return { page: base.page.slice(0, head) + moved + '\n' + base.page.slice(head, col) + base.page.slice(colEnd) };
+      })(), 'first child'],
+      ['the header row loses its top padding', mutate(`px-6 pt-6 sm:px-8 sm:pt-8 ${SHORT}:px-4 ${SHORT}:pt-4`, `px-6 sm:px-8 ${SHORT}:px-4 ${SHORT}:pt-4`), 'padded as the column was at base'],
+      ['the header row keeps the wide padding in a short window', mutate(`${SHORT}:px-4 ${SHORT}:pt-4">`, '">'), 'padded as the column was at short'],
+      ['the header row has a bottom padding', mutate(`${SHORT}:px-4 ${SHORT}:pt-4">`, `${SHORT}:px-4 ${SHORT}:pt-4 pb-4">`), 'no padding below'],
+      ['the column keeps a bottom padding', mutate('px-6 pt-4 sm:px-8 sm:pt-6', 'px-6 pt-4 pb-6 sm:px-8 sm:pt-6'), 'no padding below'],
+      ['the column loses its top padding', mutate('px-6 pt-4 sm:px-8 sm:pt-6', 'px-6 sm:px-8 sm:pt-6'), 'top padding is the gap'],
+      ['the column sides differ from the header row', mutate(`${SHORT}:gap-2 ${SHORT}:px-4`, `${SHORT}:gap-2 ${SHORT}:px-2`), 'side padding at short'],
+      ['no room item under the list', mutate(' after:block after:h-2 after:shrink-0', ''), '::after flex item'],
+      ['the room item is not drawn', mutate(" after:content-['']", ''), '::after flex item'],
+      ['the room item may shrink', mutate(' after:shrink-0', ''), '::after flex item'],
+      ['the room item is too tall', mutate('after:h-2', 'after:h-4'), 'plus the gap'],
+      ['no scroll padding above', mutate('scroll-pt-24 ', ''), 'scroll-padding-top'],
+      ['a scroll padding the header row covers', mutate('scroll-pt-24', 'scroll-pt-12'), 'clears the header row at sm'],
+      ['a short window\'s scroll padding the compact row covers', mutate(`${SHORT}:scroll-pt-[4.5rem]`, `${SHORT}:scroll-pt-12`), 'compact header row'],
+      ['no short-window scroll padding', mutate(` ${SHORT}:scroll-pt-[4.5rem]`, ''), 'scroll-padding-top'],
+      ['no scroll padding below', mutate(' scroll-pb-4', ''), 'scroll-padding-bottom'],
+      ['the dialog loses its white', mutate('p-0 rounded-3xl bg-white', 'p-0 rounded-3xl'), 'the dialog keeps bg-white'],
+    ];
+    assert.ok(HEADER.length > 0);
+    for (const [name, files, words] of mutants) {
+      const got = scan(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+
+  it('lets the installed Tailwind engine draw the pinned row, its room and the ::after item, after the variants they override', async () => {
+    // `sm:px-8 / sm:pt-8` (640 px and wider) and the short-window `px-4 / pt-4` are media queries of one specificity: the later in the sheet wins, and a window of
+    // 640 x 360 matches both; the same for `pt-4 / sm:pt-6 / short:pt-2` of the column and the two scroll paddings. An `after:` utility is a `::after` rule
+    // whose `content` the `after:content-['']` class sets (without it the item is not generated), and `sticky`, `top-0` and `z-10` are the plain rules.
+    const nodeRequire = createRequire(import.meta.url);
+    const postcss = nodeRequire('postcss');
+    const tailwindcss = nodeRequire('tailwindcss');
+    const config = (await import(pathToFileURL(path.join(webDir, 'tailwind.config.js')).href)).default;
+    const names = ['sticky', 'top-0', 'z-10', 'pt-6', 'sm:pt-8', `${SHORT}:pt-4`, 'pt-4', 'sm:pt-6', `${SHORT}:pt-2`, 'scroll-pt-24', `${SHORT}:scroll-pt-[4.5rem]`, 'scroll-pb-4', 'after:block', 'after:h-2', 'after:shrink-0', "after:content-['']"];
+    const out = await postcss([tailwindcss({ ...config, content: [{ raw: names.join(' '), extension: 'html' }] })]).process('@tailwind utilities;', { from: undefined });
+    const esc = (name) => name.replace(/[^A-Za-z0-9_-]/g, (c) => `\\${c}`);
+    const at = (name) => out.css.indexOf(`.${esc(name)}`);
+    for (const name of names) assert.ok(at(name) >= 0, `Tailwind draws ${name}`);
+    for (const [first, second] of [['pt-6', 'sm:pt-8'], ['sm:pt-8', `${SHORT}:pt-4`], ['pt-4', 'sm:pt-6'], ['sm:pt-6', `${SHORT}:pt-2`], ['scroll-pt-24', `${SHORT}:scroll-pt-[4.5rem]`]]) {
+      assert.ok(at(second) > at(first), `${second} comes after ${first} in the sheet`);
+    }
+    const rule = (name) => {
+      const i = out.css.indexOf(`.${esc(name)}`);
+      return out.css.slice(out.css.indexOf('{', i) + 1, out.css.indexOf('}', i)).replace(/\s+/g, '');
+    };
+    assert.match(rule('sticky'), /position:sticky/);
+    assert.match(rule('top-0'), /top:0px/);
+    assert.match(rule('z-10'), /z-index:10/);
+    assert.match(rule('scroll-pt-24'), /scroll-padding-top:6rem/);
+    assert.match(rule(`${SHORT}:scroll-pt-[4.5rem]`), /scroll-padding-top:4\.5rem/);
+    assert.match(rule('scroll-pb-4'), /scroll-padding-bottom:1rem/);
+    // the ::after rules: the item is a block of 0.5rem that does not shrink and has content
+    for (const name of ['after:block', 'after:h-2', 'after:shrink-0', "after:content-['']"]) {
+      assert.match(out.css.slice(out.css.indexOf(`.${esc(name)}`), out.css.indexOf('{', out.css.indexOf(`.${esc(name)}`))), /::after\s*$/, `${name} is an ::after rule`);
+    }
+    assert.match(rule("after:content-['']"), /--tw-content:'';content:var\(--tw-content\)/);
+    assert.match(rule('after:h-2'), /height:0\.5rem/);
+    assert.match(rule('after:shrink-0'), /flex-shrink:0/);
+    assert.match(rule('after:block'), /display:block/);
   });
 });
 
