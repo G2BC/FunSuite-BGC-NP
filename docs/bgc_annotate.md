@@ -5541,7 +5541,15 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     `REF+ML` accepts the parent (7 accepted votes); T437 and T438 lift it. (2) Two of the three class vetoes are oxidoreductases (1.16.1.-,
     1.14.19.18) on proteins whose only class is `tcdb_transport_system` from a TCDB class 5 row (redox carriers): its `ec_prefixes`
     (`7.`) leave no room for them, so the veto is right by the class map and probably wrong about the protein (curation of the class map,
-    card T348). (3) HIT-EC proposes for most proteins (338 single-family votes, 631 proposals of 1 or 2 fields): the votes are the
+    card T348). **Settled by T507 item 4: the prefix stays `7.`.** T539 (class map 1.6.0) took TCDB classes 4 and 5, 1.C, 1.I and 3.D out of `tcdb_transport_system`: only the
+    solute subclasses 1.A, 1.B, 2.A and 3.A cast the vote that names it, so a class 5 row names no class and nothing contradicts its oxidoreductase EC (a re-read of the
+    Af293 tree with the current code has no class veto). ENZYME's class 7 (release 02-Sep-2026: 98 active translocases in 7.1 hydrons 15, 7.2 inorganic cations 32, 7.3 anions 7,
+    7.4 amino acids and peptides 14, 7.5 carbohydrates 14, 7.6 other compounds 16, and 77 transferred entries that now point into it, 3.6.3.8 to 7.2.2.10, 3.6.3.14 to 7.1.2.2)
+    is what a protein of those subclasses carries: of the 438 Swiss-Prot Fungi entries TCDB lists in a voting family, 27 have a 7.x EC, all ATP-driven (7.1, 7.2, 7.4, 7.6), and 6 have
+    another (the intein-borne `3.1.-.-` of the V-ATPase VMA1, the chaperones BCS1 and LHS1's `3.6.1.-`, and the multicopper oxidases FET3, FET5 and fio1, 1.16.3.1). Those six are the
+    lever's case, not `ec_prefixes`: widening the prefix to `1.` would let an oxidoreductase EC through on every porter, so the data to change is T539's list of entries that hold an
+    enzyme (`resources/tcdb/transport_calls.yaml`), which the benchmark script writes. `tests/test_ec_transport_class.py` pins the prefix, the vote's subclasses and three genes
+    (an ATPase with a pre-2018 EC kept as 7.x, an oxidoreductase EC on a 2.A porter vetoed, a class 5 carrier not vetoed). The class map is unchanged: `reconciliation_version` does not move. (3) HIT-EC proposes for most proteins (338 single-family votes, 631 proposals of 1 or 2 fields): the votes are the
     record, the consensus needs a second family. (4) `bgc_annotate.json` grows from 12.56 to 13.34 MB (the votes with their sources).
     **Not measured**: precision and recall by identity bin and EC depth (T441's leave-own-species-out on Swiss-Prot Fungi's experimental
     ECs, T445's rule, T460's minimum n) and the HIT-EC sweep 0.4, 0.5, 0.7, 0.9: neither T441 nor T460 is built. `ec_calibration.py` is
