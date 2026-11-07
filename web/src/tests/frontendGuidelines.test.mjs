@@ -19618,7 +19618,7 @@ describe('The run\'s two numbers for the genes that rest on references of the ge
     must(COMPONENT, /data-testid=\{testId\} data-state=\{view\.state\}/, 'the line says its state to the tests');
     must(COMPONENT, /const levels = summary\.levelsWithoutDonors\?\.filter\(\(level\) => level\.count > 0\) \?\? \[\];\s*if \(levels\.length === 0\) return null;/, 'a cluster whose summary records no counts draws nothing');
     must(COMPONENT, /<EvidenceLevelBadge level=\{level\.key\} \/>/, 'a level is the badge of every other list of levels');
-    mustNot(COMPONENT, /\.annotation\b|level_counts_independent|donor_independence|metadata|dangerouslySetInnerHTML|<a\s|opacity-\d|animate-pulse|\btext-white\b/, 'reads a record, injects markup, links, dims or uses white text');
+    mustNot(COMPONENT, /\.annotation\b|level_counts_independent|donor_independence|in_bgcs|outside_bgcs|metadata|dangerouslySetInnerHTML|<a\s|opacity-\d|animate-pulse|\btext-white\b/, 'reads a record, injects markup, links, dims or uses white text');
     mustNot(COMPONENT, /text-slate-[45]00(?!\s)/, 'a bare low-contrast text colour');
     // the wiring: the helper's reader on the dataset's metadata, once per page, before the early returns
     must(PAGE, /const donors = useMemo\(\(\) => donorIndependence\(report\.metadata\), \[report\.metadata\]\);/, 'the page reads the run\'s record through the helper');
@@ -19629,7 +19629,11 @@ describe('The run\'s two numbers for the genes that rest on references of the ge
     // the helper: the views the components draw
     must(HELPER, /export function donorIndependence\(metadata\?: unknown\): DonorIndependenceView \{/, 'the run\'s reader');
     must(HELPER, /levelsWithoutDonors: CountView<EvidenceLevel>\[\] \| null;/, 'a cluster\'s counts are a view that may be null');
-    for (const rel of [PAGE, CARD, TABLE]) mustNot(rel, /donor_independence|level_counts_independent|without same-strain|same-species donors/, 'spells the record or the words of the line itself');
+    // T731 item 2: the line is the clusters' genes where the report records them apart, else the whole run; the genes outside every cluster come from the report, never from the browser
+    must(HELPER, /const clusters = donorE1Counts\(record\.e1\.in_bgcs\);\s*const own = clusters \?\? donorE1Counts\(record\.e1\);/, 'the line counts the genes of the clusters when the report records them apart, else the whole run (T731 item 2)');
+    must(HELPER, /const others = clusters === null \? null : donorE1Counts\(record\.e1\.outside_bgcs\);/, 'the genes outside every cluster are read from the report, only beside the clusters\' (T731 item 2)');
+    must(HELPER, /const title = view\.scope === 'clusters' \? DONOR_INDEPENDENCE_TITLE_CLUSTERS : DONOR_INDEPENDENCE_TITLE;/, 'the tooltip says whose genes the numbers are (T731 item 2)');
+    for (const rel of [PAGE, CARD, TABLE]) mustNot(rel, /donor_independence|level_counts_independent|in_bgcs|outside_bgcs|without same-strain|same-species donors/, 'spells the record or the words of the line itself');
     return found;
   }
 
@@ -19658,6 +19662,12 @@ describe('The run\'s two numbers for the genes that rest on references of the ge
     caught(CARD, '    <DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />', "    <p>E1 without same-strain or same-species donors</p>\n    <DonorIndependenceLine view={donors} testId=\"dashboard-annotate-donors\" />", 'spells the record or the words');
     caught(TABLE, '<LevelsWithoutDonors summary={row.summary} />', '', 'under its own levels');
     caught(HELPER, 'levelsWithoutDonors: CountView<EvidenceLevel>[] | null;', 'levelsWithoutDonors: CountView<EvidenceLevel>[];', 'may be null');
+    caught(HELPER, 'const own = clusters ?? donorE1Counts(record.e1);', 'const own = donorE1Counts(record.e1);', 'counts the genes of the clusters');
+    caught(HELPER, 'const clusters = donorE1Counts(record.e1.in_bgcs);', 'const clusters = null;', 'counts the genes of the clusters');
+    caught(HELPER, 'const others = clusters === null ? null : donorE1Counts(record.e1.outside_bgcs);', 'const others = null;', 'outside every cluster are read from the report');
+    caught(HELPER, "const title = view.scope === 'clusters' ? DONOR_INDEPENDENCE_TITLE_CLUSTERS : DONOR_INDEPENDENCE_TITLE;", 'const title = DONOR_INDEPENDENCE_TITLE;', 'whose genes the numbers are');
+    caught(COMPONENT, 'export const DonorIndependenceLine', 'const outside = (m) => m.record.e1.outside_bgcs;\nexport const DonorIndependenceLine', 'reads a record');
+    caught(CARD, '    <DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />', '    <p>{report.metadata.reconciliation.donor_independence.e1.in_bgcs.all_genes}</p>\n    <DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />', 'spells the record');
   });
 });
 
