@@ -6200,7 +6200,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     }
     assert.ok(examples.some((l) => l.includes('the ring must reach 3:1 against the surface in both themes')));
     // the rules that name cyan-500 as a ring are gone from the project guidance too
-    for (const rel of [path.join('..', 'CLAUDE.md'), path.join('..', '.claude', 'rules', 'frontend.md'), path.join('..', 'README.md')]) {
+    for (const rel of [path.join('..', 'CLAUDE.md'), path.join('..', '.claude', 'rules', 'frontend.md'), path.join('..', 'README.md'), path.join('..', 'docs', 'web_app.md')]) {
       const text = fs.readFileSync(path.join(webDir, rel), 'utf-8');
       assert.doesNotMatch(text, /focus-visible:ring-cyan-500/, rel);
     }

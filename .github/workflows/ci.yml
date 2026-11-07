@@ -1,5 +1,5 @@
-# Continuous integration (T60): the local verification gates of CLAUDE.md / README.md
-# "Running Tests", run on every pull request and on pushes to main.
+# Continuous integration (T60): the local verification gates of CLAUDE.md / docs/development.md
+# "Running tests", run on every pull request and on pushes to main.
 #
 # The python job builds the root environment from environment.yml (the only root-level spec,
 # T05), so a spec that no longer solves fails here too. It runs the unit and heuristic test

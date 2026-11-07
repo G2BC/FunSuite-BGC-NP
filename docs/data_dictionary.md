@@ -25,7 +25,7 @@ Records carrying `method`: `ConsolidatedBGC`, `ToolEvidence`, `MibigHit`, `Funbg
 
 ## 0b. Path fields: pointers and provenance
 
-Several string fields of the reports hold a file-system path, written as the tool saw it (absolute). They are of two kinds, and **neither is relativised: the schema is unchanged** (T138). This matters when a results tree is copied or moved (README, *Moving or copying a results tree*).
+Several string fields of the reports hold a file-system path, written as the tool saw it (absolute). They are of two kinds, and **neither is relativised: the schema is unchanged** (T138). This matters when a results tree is copied or moved (`docs/results.md`, *Moving or copying a results tree*).
 
 **Pointers to a file inside `results/<sample>/`.** After a move they name a place that no longer exists; nothing the web app displays depends on them (`merge_step_reports` runs in memory on every `GET /api/results`, writing nothing, and takes a RAIChU diagram's text from the recorded path only when it is a `.svg` that resolves, links followed, to a `.svg` file inside the sample's results tree (the parent of the report's directory), otherwise from the tree's own `chemical_structure/raichu/` by BGC id, under the same rule (T248); the web app reads no other path field):
 

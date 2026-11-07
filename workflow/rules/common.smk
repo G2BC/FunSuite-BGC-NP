@@ -220,7 +220,7 @@ def get_sample_metadata(wildcards):
 # `use_container: true` in the config attaches the image configured under `containers:`
 # to `starfish_mining`; the default (false) leaves every rule on its conda env alone and the
 # workflow behaves exactly as before. The image is built during installation
-# (`workflow/containers/starfish.def`, see README) and never downloaded during a run, per the
+# (`workflow/containers/starfish.def`, see docs/snakemake.md) and never downloaded during a run, per the
 # AGENTS.md mandatory rule: an active tool's entry must be a local `.sif` that exists
 # (checked by `get_container` when the rules are parsed, T81), and the onstart gate
 # verifies the programs inside it (`gate_container_images`).

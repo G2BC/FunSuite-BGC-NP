@@ -898,7 +898,7 @@ def _activated(prefix: Path, command: Sequence[str]) -> list[str]:
     if conda is None:
         raise RuntimeError(
             "conda not found ($CONDA_EXE unset and no conda on PATH): 'funsuite setup' must run "
-            "from a conda installation (see README, Installation)."
+            "from a conda installation (see docs/installation.md)."
         )
     script = (
         'eval "$("$1" shell.bash hook)" && conda activate "$2" '
@@ -1082,7 +1082,7 @@ def ensure_tool_env(spec: CondaEnvSpec, reporter: PipelineReporter | None = None
         if creator is None:
             raise RuntimeError(
                 "neither mamba nor conda was found: 'funsuite setup' creates the tool "
-                "environments with them (see README, Installation)."
+                "environments with them (see docs/installation.md)."
             )
         platform_note = f" for {target} (Rosetta 2)" if target else ""
         create_env = {**os.environ, "CONDA_SUBDIR": target} if target else None
@@ -1277,7 +1277,7 @@ def prebuild_snakemake_env(env_file: str, reporter: PipelineReporter | None = No
     ``snakemake --use-conda`` creates rule environments (and runs their post-deploy scripts)
     before the ``onstart`` pre-flight, so they have to exist before the first run. They are
     built under ``<repo>/.snakemake/conda``, where a run from the repository root with the
-    default ``--conda-prefix`` finds them (README: run Snakemake from the repository root).
+    default ``--conda-prefix`` finds them (docs/snakemake.md: run Snakemake from the repository root).
     A rule environment whose named twin is a ``rosetta`` environment is built for osx-64 on
     Apple silicon too (``CONDA_SUBDIR``, which conda and mamba read when Snakemake runs them);
     Snakemake names it after the spec's contents only, so the run reuses it as built.

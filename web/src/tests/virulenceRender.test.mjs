@@ -312,12 +312,12 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.match(t, /the host context shown on the BGC Annotate page lists, as a tooltip, the tools that were not requested/);
     for (const phrase of FORBIDDEN) assert.ok(!t.toLowerCase().includes(phrase));
     assert.doesNotMatch(t, /\b[Cc]ards? T\d+/, 'the About page names no internal card');
-    // README.md carries the same statuses (the project keeps the two in sync)
-    const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf-8');
+    // docs/tools.md carries the same statuses (the project keeps the two in sync)
+    const readme = fs.readFileSync(path.join(repoRoot, 'docs', 'tools.md'), 'utf-8');
     for (const [name, status] of [['PHI-base (annotator `phibase`', 'wrapped'], ['Virulence families (annotator `virulence_families`', 'heuristic'], ['TargetP 2.0 (tool id `targetp`)', 'licensed, optional'], ['EffectorP (annotator `effector_predict`', 'wrapped'], ['FunVFPred (annotator `funvfpred`', 'wrapped'], ['Virulence axis (policy P19', 'heuristic']]) {
       const line = readme.split('\n').find((l) => l.startsWith(`| ${name}`));
-      assert.ok(line, `README.md lists ${name}`);
-      assert.ok(line.includes(status), `README.md says ${name} is ${status}`);
+      assert.ok(line, `docs/tools.md lists ${name}`);
+      assert.ok(line.includes(status), `docs/tools.md says ${name} is ${status}`);
     }
   });
 });

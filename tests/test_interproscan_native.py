@@ -988,9 +988,9 @@ def test_the_native_sha256_check_is_part_of_setup_and_check_only() -> None:
     assert setup_tools.DEEP_SHA256_CHECKS["interproscan"] is interproscan.interproscan_deep_problems
 
 
-def test_the_variables_have_their_rows_in_the_readme_and_claude_md() -> None:
-    for document in ("README.md", "CLAUDE.md"):
-        text = (REPO_ROOT / document).read_text(encoding="utf-8")
+def test_the_variables_have_their_rows_in_the_docs_and_claude_md() -> None:
+    for document in (("docs/installation.md", "docs/setup_assets.md"), ("CLAUDE.md",)):
+        text = "".join((REPO_ROOT / name).read_text(encoding="utf-8") for name in document)
         for variable in (native.NATIVE_ENV_VAR, native.SIGNALP_ENV_VAR, native.DEEPTMHMM2_ENV_VAR, native.LIB_VARIABLE):
             assert variable in text, (document, variable)
     third_party = (REPO_ROOT / "docs" / "third_party_licenses.md").read_text(encoding="utf-8")
