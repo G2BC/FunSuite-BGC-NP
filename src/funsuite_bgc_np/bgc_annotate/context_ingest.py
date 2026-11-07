@@ -1,10 +1,10 @@
-"""BGC Annotate (Step 2): ingest the Step 1 context the consolidated report records (T269; spec §3, §4.1, §5, §7 and §13,
+"""BGC Annotate: ingest the BGC Mining context the consolidated report records (T269; spec §3, §4.1, §5, §7 and §13,
 "The context ingest").
 
 The annotator ``context_ingest`` runs no tool and reads one file: BGC Mining's consolidated report
 (``consolidated/fungi_bgc_consolidated.json``), never a tool's own output again. Consolidation already read CoreFinder,
 BiG-SCAPE, the MIBiG search, FunBGCeX and starfish into it; this module turns what the report records about the
-consolidated BGCs and their genes into evidence rows, each with the ``method`` its Step 1 source recorded:
+consolidated BGCs and their genes into evidence rows, each with the ``method`` its BGC Mining source recorded:
 
 gene rows (on the genes of the consolidated BGCs, spec §1)
 
@@ -1312,7 +1312,7 @@ def _rows_summary(reading: _Reading, proteins: Mapping[str, ProteinInput]) -> di
 
 @register_annotator
 class ContextIngest(Annotator):
-    """``context_ingest`` (T269, spec §8, §13): the Step 1 context the consolidated report records, as evidence rows.
+    """``context_ingest`` (T269, spec §8, §13): the BGC Mining context the consolidated report records, as evidence rows.
     Runs no tool: :meth:`describe` reads the report once (its sha256 is in the cache key); :meth:`annotate` and
     :meth:`annotate_bgcs` hand out the rows."""
 

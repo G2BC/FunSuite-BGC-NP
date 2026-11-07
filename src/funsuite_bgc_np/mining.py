@@ -944,7 +944,7 @@ class AntiSMASHTool(BaseTool):
 
 registry.register(AntiSMASHTool())
 
-#: Step 1 tool modules that register themselves with ``registry`` when imported.
+#: BGC Mining tool modules that register themselves with ``registry`` when imported.
 BGC_MINING_TOOL_MODULES: tuple[str, ...] = (
     "corefinder",
     "fbgm",
@@ -954,12 +954,12 @@ BGC_MINING_TOOL_MODULES: tuple[str, ...] = (
     "starfish",
 )
 
-#: The Step 1 tools that run ``cassis.pl`` and read the sample's antiSMASH output to skip the anchors antiSMASH's own
+#: The BGC Mining tools that run ``cassis.pl`` and read the sample's antiSMASH output to skip the anchors antiSMASH's own
 #: CASSIS already delimited (T260, decision 35). ``discover_bgcs`` names ``<sample>/antismash`` to them when antiSMASH
 #: is part of the run (``STEP_TOOL_ORDER`` runs it first); the Snakemake rules of the two declare it as an input.
 ANTISMASH_CASSIS_READERS: tuple[str, ...] = ("cassis", "icsbgc")
 
-#: The Step 1 tools that read the sample's standalone CASSIS run, to take the anchors it already gave to ``cassis.pl``
+#: The BGC Mining tools that read the sample's standalone CASSIS run, to take the anchors it already gave to ``cassis.pl``
 #: instead of running it on them a second time (T321, decision 42). ``discover_bgcs`` names that run's directory to
 #: them when ``cassis`` is part of the run (``STEP_TOOL_ORDER`` runs it before ``icsbgc``); the Snakemake rule declares
 #: it as an input.
@@ -972,7 +972,7 @@ TOOL_UNAVAILABLE: dict[str, str] = {}
 
 
 def register_bgc_mining_tools() -> dict[str, str]:
-    """Import every Step 1 tool module so it registers itself; record import failures.
+    """Import every BGC Mining tool module so it registers itself; record import failures.
 
     Returns a copy of ``TOOL_UNAVAILABLE``. Import errors are recorded, never swallowed:
     a missing dependency is a pre-flight failure, not a silently shorter tool list.
@@ -990,7 +990,7 @@ def register_bgc_mining_tools() -> dict[str, str]:
 def _tool_unavailable_error(unavailable: dict[str, str]) -> RuntimeError:
     lines = "\n  - ".join(f"{name}: {reason}" for name, reason in sorted(unavailable.items()))
     return RuntimeError(
-        f"Step 1 tool(s) unavailable in this environment (tool_unavailable):\n  - {lines}\n\n"
+        f"BGC Mining tool(s) unavailable in this environment (tool_unavailable):\n  - {lines}\n\n"
         "Rule: All downloads and configurations must occur during installation and NOT during initialization.\n"
         "Run 'funsuite setup' or install the missing dependencies, or request only available tools."
     )
@@ -1031,7 +1031,7 @@ def _consolidation_switch(options: dict[str, Any], stage: str, default: bool) ->
 def bgc_mining_option_names() -> frozenset[str]:
     """Every option ``discover_bgcs`` accepts in its ``**kwargs``.
 
-    The ``run_options`` of the Step 1 tools it runs (CoreFinder runs only inside the
+    The ``run_options`` of the BGC Mining tools it runs (CoreFinder runs only inside the
     consolidation) and the options of ``consolidate_sample``, less what ``discover_bgcs`` sets
     itself.
     """
@@ -1045,7 +1045,7 @@ def bgc_mining_option_names() -> frozenset[str]:
 
 
 def check_bgc_mining_options(options: Mapping[str, Any]) -> None:
-    """Refuse an option that no Step 1 tool and not the consolidation takes (T104).
+    """Refuse an option that no BGC Mining tool and not the consolidation takes (T104).
 
     ``discover_bgcs`` hands one bag of every tool's options to every ``Tool.run``, and each
     picks its own (``BaseTool.run_options``), so a misspelt key would otherwise be dropped by
@@ -1066,7 +1066,7 @@ def check_bgc_mining_options(options: Mapping[str, Any]) -> None:
         close = difflib.get_close_matches(key, sorted(accepted), n=1)
         named.append(f"{key!r} (did you mean {close[0]!r}?)" if close else repr(key))
     message = (
-        f"discover_bgcs() got option(s) that no Step 1 tool and not the consolidation takes: "
+        f"discover_bgcs() got option(s) that no BGC Mining tool and not the consolidation takes: "
         f"{', '.join(named)}"
     )
     if TOOL_UNAVAILABLE:
@@ -1088,7 +1088,7 @@ def discover_bgcs(
     from_gene_prediction: bool = False,
     **kwargs: Any,
 ) -> list[Path] | dict[str, list[Path]]:
-    """Run Step 1 BGC mining tools for a collection of genome folders.
+    """Run BGC Mining BGC mining tools for a collection of genome folders.
 
     InterProScan and SMIPS are no BGC Mining tools (decision 41, T316): BGC Annotate runs them on the proteins of
     the consolidated BGCs.
@@ -1101,7 +1101,7 @@ def discover_bgcs(
 
     With ``consolidate=True`` a consolidation error (BiG-SCAPE, MIBiG BLAST, a parser)
     for any genome raises ``RuntimeError`` naming every failed sample. The consolidation reports each
-    stage it runs as one more tool of Step 1, numbered after the mining tools (``Tool 1/1:
+    stage it runs as one more tool of BGC Mining, numbered after the mining tools (``Tool 1/1:
     ANTISMASH``, then ``Tool 2/4: MIBiG DIAMOND search``, T168).
 
     ``from_gene_prediction`` (T552, ``funsuite bgc-mining --from-gene-prediction``) gives the consolidation Step 0's annotated GenBank of the
@@ -1114,13 +1114,13 @@ def discover_bgcs(
     ``metadata.bigscape`` as ``skipped`` with the rule's reason, and asking for BiG-SCAPE (``run_bigscape=True``, or ``bigscape`` in ``tools``) is a
     ``ValueError`` naming the rule, as skipping CoreFinder is (T614). ``skip_bigscape`` is accepted, as the default every caller passes.
 
-    ``kwargs`` holds every Step 1 tool's options and the consolidation's at once; each tool
+    ``kwargs`` holds every BGC Mining tool's options and the consolidation's at once; each tool
     picks its own (``BaseTool.run_options``) and the consolidation the ones
     ``consolidate_sample`` names. A key that none of them takes is a ``TypeError`` raised
     before any tool runs (T104), and ``run_<stage>`` / ``skip_<stage>`` for ``mibig_blast``,
     ``bigscape`` and ``corefinder`` may be given in either spelling, or both when they agree.
     """
-    # Register Step 1 tools; an import failure is recorded, not hidden.
+    # Register BGC Mining tools; an import failure is recorded, not hidden.
     unavailable = register_bgc_mining_tools()
     # Every option is checked before any tool runs or anything is written (T104).
     check_bgc_mining_options(kwargs)
@@ -1128,7 +1128,7 @@ def discover_bgcs(
     corefinder_requested = False
     bigscape_requested = False
     if tools == "all" or (isinstance(tools, list) and "all" in tools):
-        # "all" means every Step 1 tool: refuse to run a silently shorter list.
+        # "all" means every BGC Mining tool: refuse to run a silently shorter list.
         if unavailable:
             raise _tool_unavailable_error(unavailable)
         # Initial pre-consolidation mining runs cluster detection tools;
@@ -1188,7 +1188,7 @@ def discover_bgcs(
     run_cf = _consolidation_switch(consolidation_options, "corefinder", corefinder_requested or bool(from_gene_prediction))
     if from_gene_prediction:
         run_cf = True
-    # `kwargs` holds every Step 1 tool's options at once; consolidate_sample takes only its own
+    # `kwargs` holds every BGC Mining tool's options at once; consolidate_sample takes only its own
     # named ones (no **kwargs since T97), so the others (f-BGM, FunBGCeX, CASSIS, ... options)
     # stay with the tools.
     consolidation_options = own_options(consolidation_options, CONSOLIDATE_SAMPLE_OPTIONS)
@@ -1312,7 +1312,7 @@ def discover_bgcs(
                     details=str(result_dir),
                 )
 
-    # Automatic Step 1 Consensus Merging (Consolidate Stage)
+    # Automatic BGC Mining Consensus Merging (Consolidate Stage)
     if consolidate:
         from .consolidation import consolidate_sample
 

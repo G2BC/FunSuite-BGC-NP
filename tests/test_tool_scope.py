@@ -1,4 +1,4 @@
-"""The scoping rule of Steps 3 and 4 and what they carry of the Step 2 route (T230; decisions D1, D4, D11, D12, D14).
+"""The scoping rule of Chemical Classification and Bioactivity & Properties and what they carry of the Chemical Structure route (T230; decisions D1, D4, D11, D12, D14).
 
 Pure unit tests of ``funsuite_bgc_np.tool_scope``. The behaviour of the two steps on top of it is in
 ``tests/test_chemical_classification.py`` (``TestStructureRouteInChemicalClassification``) and ``tests/test_bioactivity_properties.py`` (``TestStructureRouteInBioactivityProperties``).
@@ -76,7 +76,7 @@ class TestWhichToolsSeeWhat:
             "classyfire_kingdom", "classyfire_superclass", "classyfire_class", "classyfire_subclass",
             "npclassifier_pathway", "npclassifier_superclass", "npclassifier_class",
         }
-        assert tool_scope.BIOACTIVITY_PROPERTIES_BGC_TOOLS == ()  # Step 4 has no BGC-level tool today
+        assert tool_scope.BIOACTIVITY_PROPERTIES_BGC_TOOLS == ()  # Bioactivity & Properties has no BGC-level tool today
 
     @pytest.mark.parametrize("smiles", [None, "", "   ", "\n"])
     def test_a_missing_or_blank_smiles_reaches_no_compound_tool(self, smiles: str | None) -> None:
@@ -185,7 +185,7 @@ def _reason(code: str, core: str | None = None, message: str = "", gate: str | N
 
 
 def _line(tag: str, labels: str, klass: str, route: str) -> dict:
-    """A ``class_route`` line as Step 2 writes it."""
+    """A ``class_route`` line as Chemical Structure writes it."""
     return _reason("class_route", tag, f"{labels} -> {klass}: {route}")
 
 
@@ -202,7 +202,7 @@ _FLAG = _reason(
 
 
 def _stored(route: str, locus: list[dict], *cores: tuple[str, str | None, list[dict]], mixed: bool = False) -> dict:
-    """A Step 2 record as ``chemical_structure.json`` holds it: ``route_reasons`` is the locus-level reasons and then those of
+    """A Chemical Structure record as ``chemical_structure.json`` holds it: ``route_reasons`` is the locus-level reasons and then those of
     each core in order, a repeat once (``structure_routing._unique``); ``cores`` repeat the cores' own reasons."""
     listed: list[dict] = []
     for reason in [*locus, *(r for _, _, reasons in cores for r in reasons)]:
@@ -422,7 +422,7 @@ ORACLE: dict[str, tuple[dict, tuple[str, str | None], bool]] = {
 
 
 class TestTheReasonThatDecidedTheRoute:
-    """T240, option 2 of the card (answered 2026-10-16): Steps 3 and 4 carry the reason that decided the route."""
+    """T240, option 2 of the card (answered 2026-10-16): Chemical Classification and Bioactivity & Properties carry the reason that decided the route."""
 
     @pytest.mark.parametrize("name", sorted(ORACLE))
     def test_the_carried_reason_is_the_one_that_decides(self, name: str) -> None:
@@ -495,5 +495,5 @@ class TestTheReasonThatDecidedTheRoute:
     def test_a_chemical_classification_record_carries_what_it_was_given_and_the_record_is_not_recomputed(self) -> None:
         record, _, _ = ORACLE["demo BGC_008, A_ASSEMBLE, first reason integrity_not_assessed"]
         chemical_classification = {"structure_route": "A_ASSEMBLE", "structure_source": "assembled", "structure_route_reason": record["route_reasons"][0]}
-        # a report written by the T230 build holds the first entry; Step 4 copies it as it is (it cannot know better)
+        # a report written by the T230 build holds the first entry; Bioactivity & Properties copies it as it is (it cannot know better)
         assert carried_route({**chemical_classification, **{k: record[k] for k in ("route_reasons", "cores")}}).reason == RouteReason.model_validate(record["route_reasons"][0])

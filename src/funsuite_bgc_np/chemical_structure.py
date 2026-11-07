@@ -1,6 +1,6 @@
-"""Step 2: Structure Prediction: the structure route, AntiSMASH Harvester, MASPR, Stachelhaus-NN and RAIChU.
+"""Chemical Structure: the structure route, AntiSMASH Harvester, MASPR, Stachelhaus-NN and RAIChU.
 
-This module is Step 2 of the FunSuite-BGC-NP pipeline, translating consolidated biosynthetic gene cluster (BGC)
+This module is the Chemical Structure step of the FunSuite-BGC-NP pipeline, translating consolidated biosynthetic gene cluster (BGC)
 predictions into what can honestly be said about their chemistry.
 
 Biological Logic (Collinear Assembly Lines):
@@ -15,7 +15,7 @@ nothing can be assembled from them.
 
 The structure route (T228, T233):
 ---------------------------------
-Each core enzyme of a BGC gets a **route** from the evidence the Step 1 tools left on disk
+Each core enzyme of a BGC gets a **route** from the evidence the BGC Mining tools left on disk
 (:mod:`funsuite_bgc_np.structure_routing`: ``A_ASSEMBLE``, ``A_PARTIAL``, ``B_HOMOLOGY``, ``B_CLASS``, ``REVIEW``,
 ``SKIP``; the classes, gates G1 to G6 and the roll-up of ``docs/chemical_structure_routing.md``), and the locus route
 **decides what runs** (:func:`~funsuite_bgc_np.structure_routing.plan_engines`, :meth:`ChemicalStructurePredictor.predict_bgc`):
@@ -41,7 +41,7 @@ interface says the route (phase 3).
 The routes table (T235): next to ``chemical_structure.json`` every run writes ``structure_routes.tsv`` (one ``locus`` row per BGC
 and one ``core`` row per core protein: the route, its reason codes, the module counts and ``contig_edge``,
 :func:`~funsuite_bgc_np.structure_routing.routes_table`), from the same predictions as the JSON, with no time or path in it, so
-the same report gives the same bytes. :meth:`ChemicalStructurePredictor.process_sample` is the one place that writes the Step 2
+the same report gives the same bytes. :meth:`ChemicalStructurePredictor.process_sample` is the one place that writes the Chemical Structure
 outputs; the CLI, the Snakemake rule and the web runner all reach it through ``funsuite chemical-structure``.
 
 Routing evidence (T227): before anything runs, :meth:`ChemicalStructurePredictor.predict_bgc` harvests, for every
@@ -60,7 +60,7 @@ this module is given them. This module reads no curated table and never BGC Anno
 structures, are BGC Annotate's and meet this step's prediction only in the join that runs after both (T602, ``curated_join.py``: the structure of record,
 with this prediction kept as a benchmark), which never rewrites this step's report. Once every record is made, ``process_sample`` draws each distinct hint SMILES once with
 PIKAChU's ``svg_from_smiles`` (T245, :mod:`funsuite_bgc_np.structure_drawing`) into ``chemical_structure/hints/`` beside the
-report and records the file on the hint (``svg``, relative to the results tree): a picture for the Step 2 tab, which
+report and records the file on the hint (``svg``, relative to the results tree): a picture for the Chemical Structure tab, which
 decides nothing.
 
 Alternative assemblies (T234, decision D17): where the A-domain predictors of an ``A_ASSEMBLE`` locus disagree about a
@@ -90,7 +90,7 @@ Prediction Engines:
 -------------------
 1. AntiSMASH Specificity Harvester (antiSMASH NRPS/PKS predictors):
    Harvests high-confidence consensus substrates, Stachelhaus 10-residue codes (aa10),
-   34-residue signatures (aa34), and PKS Minowa/ATSignature predictions directly from Step 1.
+   34-residue signatures (aa34), and PKS Minowa/ATSignature predictions directly from BGC Mining.
 2. Stachelhaus-NN matcher (FunSuite heuristic, ``method`` = ``funsuite-heuristic:stachelhaus-nn``):
    Nearest-neighbour matching of an A-domain's 10-residue Stachelhaus code against the
    2293-record A-domain table published with MASPR (``adomain_context_training_data.tsv`` at
@@ -107,7 +107,7 @@ Prediction Engines:
    ``confidence`` is ``null``: upstream returns a ranking, not probabilities.
    ``funsuite maspr`` writes the same calls to a JSON that ``--maspr-output`` feeds into any engine.
 4. Ensemble Engine (Default):
-   Uses the antiSMASH NRPSPredictor call for an A-domain when Step 1 harvested one and the
+   Uses the antiSMASH NRPSPredictor call for an A-domain when BGC Mining harvested one and the
    Stachelhaus-NN matcher otherwise; AT-domain specificities come only from antiSMASH.
    Every value carries the ``tool`` that produced it and a ``method`` label; a domain no
    producer could call keeps ``null`` values with ``method`` = ``not_computed``.
@@ -121,12 +121,12 @@ Prediction Engines:
 
 Partial structures (T113, decision 19): a module no predictor called keeps RAIChU's
 ``**Unknown**`` / ``WILDCARD`` sentinel, and RAIChU draws a wildcard atom (``[*]``) for it, so the
-SMILES of that BGC is a fragment, not a compound. Step 2 keeps the fragment visible and flags it
+SMILES of that BGC is a fragment, not a compound. Chemical Structure keeps the fragment visible and flags it
 (``structure_completeness``: ``status`` ``partial``, the wildcard atoms counted by PIKAChU on the
 parsed structure, the unassigned ``module_index`` values, ``method`` =
 ``funsuite-heuristic:wildcard-atom``; RAIChU's own output is untouched), and withholds it from
 BGC-MAP: ``bgc_map_match_score`` stays ``null`` and ``metadata.withheld.bgc_map`` holds the reason
-(:mod:`funsuite_bgc_np.structure_completeness` is the one place the rule lives; Steps 3 and 4 apply
+(:mod:`funsuite_bgc_np.structure_completeness` is the one place the rule lives; Chemical Classification and Bioactivity & Properties apply
 it to their own scorers and services).
 
 Why a tool gave a record nothing (T430, decision 52): the web must say which tool did not answer and why, so a record says it
@@ -301,7 +301,7 @@ from .tool_assets import asset_dir_variable, asset_root_hint, tool_asset_root
 if TYPE_CHECKING:  # routing_evidence imports this module, so the runtime import is local to the methods that use it
     from .routing_evidence import RoutingEvidenceSources
 
-#: Step 2's records go to stderr, once each (T119): ``propagate`` is off, because PIKAChU's own
+#: Chemical Structure's records go to stderr, once each (T119): ``propagate`` is off, because PIKAChU's own
 #: module-level ``logging.info()`` installs a root handler that would print every later record again.
 logger = configure_step_logger(f"funsuite.{CHEMICAL_STRUCTURE}", step_title(CHEMICAL_STRUCTURE))
 
@@ -433,7 +433,7 @@ def routing_inputs(
 def chemical_structure_warning(
     stage: str, message: str, *, bgc_id: str | None = None, file: str | None = None, log: bool = True
 ) -> dict[str, Any]:
-    """One recorded Step 2 problem, logged at WARNING (T115); the caller stores the returned entry.
+    """One recorded Chemical Structure problem, logged at WARNING (T115); the caller stores the returned entry.
 
     A failure that leaves a prediction incomplete is never a debug line: the entry goes to the
     affected BGC's ``metadata.chemical_structure_warnings`` and to the report's ``metadata.chemical_structure_warnings``.
@@ -508,7 +508,7 @@ class AntiSmashHarvester:
     """Automated harvester for antiSMASH NRPS/PKS catalytic domain predictions.
 
     Scans results/<sample>/antismash/ outputs (*_genomic.json and *.gbk) generated
-    during Step 1 and extracts:
+    during BGC Mining and extracts:
     - Adenylation (A) domains with consensus amino acid substrates and Stachelhaus codes
     - Acyltransferase (AT) domains with Minowa and ATSignature acyl extender predictions
     - Exact genomic coordinates, strand, boundaries, and translated sequences.
@@ -544,7 +544,7 @@ class AntiSmashHarvester:
 
         p = Path(antismash_dir).expanduser().resolve()
         if not p.is_dir():
-            # A directory the caller named (Step 2 auto-detects one only when it exists).
+            # A directory the caller named (Chemical Structure auto-detects one only when it exists).
             harvest.problems.append(
                 chemical_structure_warning(
                     "antismash-dir",
@@ -565,7 +565,7 @@ class AntiSmashHarvester:
         gbk_domains: dict[str, dict[str, Any]] = {}
         # Parent CDS translation per locus tag. A domain feature carries only its own
         # slice; MASPR's extractor needs the surrounding protein (T37), and nothing else
-        # in Step 2 has access to it once the GenBank is closed.
+        # in Chemical Structure has access to it once the GenBank is closed.
         cds_proteins: dict[str, str] = {}
 
         for gf in gbk_files:
@@ -1143,7 +1143,7 @@ class StachelhausNnRunner(BaseTierATool):
     Isolates Adenylation (A) and Acyltransferase (AT) domains in eligible NRPS, PKS and
     Hybrid clusters and attaches a substrate to each one from, in order of preference,
     an external predictions file (``precomputed_file``), the antiSMASH NRPSPredictor /
-    PKSPredictor values harvested in Step 1, or (A domains only) the
+    PKSPredictor values harvested in BGC Mining, or (A domains only) the
     :class:`StachelhausNearestNeighbour` heuristic. A domain no producer could call keeps
     ``predicted_substrate`` / ``confidence`` = ``None`` with ``method`` = ``not_computed``;
     no default substrate or confidence is invented.
@@ -1199,9 +1199,9 @@ class StachelhausNnRunner(BaseTierATool):
         the modular assembly-line order across NRPS, PKS, and Hybrids.
 
         A domain's ``sequence`` is the translation its producer wrote for it (antiSMASH's
-        ``/translation`` of the ``aSDomain``, or the ``sequence`` of a Step 1 domain entry), or
+        ``/translation`` of the ``aSDomain``, or the ``sequence`` of a BGC Mining domain entry), or
         ``None`` with ``metadata["sequence_note"]`` saying why (T167): never a slice of the gene
-        protein, and never the whole gene protein standing in for a domain. The Step 1 domain
+        protein, and never the whole gene protein standing in for a domain. The BGC Mining domain
         entries of antiSMASH, FunBGCeX and f-BGM carry no sequence, so a domain taken from them has
         none. A Pfam accession of the input file is no source (decision 34, T261): the consolidated
         gene carries none.
@@ -1259,7 +1259,7 @@ class StachelhausNnRunner(BaseTierATool):
                         )
                     )
 
-            # 2. Structured domain annotations in gene.domains (FunBGCeX / Step 1)
+            # 2. Structured domain annotations in gene.domains (FunBGCeX / BGC Mining)
             if not gene_domains and gene.domains:
                 a_count = 0
                 at_count = 0
@@ -1338,7 +1338,7 @@ class StachelhausNnRunner(BaseTierATool):
         """``(sequence, metadata)`` of one catalytic domain: its producer's translation, else ``None`` (T167).
 
         ``own`` is the amino acid sequence the producer wrote for this domain (antiSMASH's
-        ``/translation`` of the ``aSDomain`` feature, or the ``sequence`` of a Step 1 domain entry):
+        ``/translation`` of the ``aSDomain`` feature, or the ``sequence`` of a BGC Mining domain entry):
         returned as written, with no extra key. With none, the sequence is ``None`` and
         ``metadata["sequence_note"]`` (``note``) says why. The sequence is never cut out of the gene
         protein from the domain's coordinates: a genomic offset divided by 3 is not a protein position
@@ -1508,7 +1508,7 @@ class StachelhausNnRunner(BaseTierATool):
                 else:
                     method = None if substrate else METHOD_NOT_COMPUTED
             elif dom.domain_type == "AT" or engine == "antismash":
-                # antiSMASH PKSPredictor (AT) / NRPSPredictor (A) values harvested in Step 1,
+                # antiSMASH PKSPredictor (AT) / NRPSPredictor (A) values harvested in BGC Mining,
                 # or nothing at all: no substrate or confidence is invented here.
                 substrate = self._harvested_substrate(dom)
                 conf = dom.confidence if substrate else None
@@ -1671,7 +1671,7 @@ class MasprRunner(BaseTierATool):
     in a given gene sequence", upstream ``README.md``): its ``aden_predict`` binary aligns the
     query against its reference adenylation domain and returns one A-domain per hit, and
     upstream answers one ranked label list per hit, in protein order. So each gene's protein is
-    sent once and the answers are aligned by position with Step 2's A domains of that gene.
+    sent once and the answers are aligned by position with Chemical Structure's A domains of that gene.
     The protein is the parent CDS translation harvested from the antiSMASH GenBank (the
     harvest's ``protein``, :meth:`harvested_proteins`); the consolidated gene carries none (T356).
 
@@ -1681,7 +1681,7 @@ class MasprRunner(BaseTierATool):
     ~300-400 aa and is rejected with "no alignment to a domain found". Upstream's extractor is
     also lossy on long multi-modular fungal NRPS proteins (it found 1 of 5 annotated A domains
     in a 5,714 aa protein of *P. cf. maximae*). When the whole-protein answer does not match
-    the domains Step 2 isolated, each domain is therefore retried on its own **window of the
+    the domains Chemical Structure isolated, each domain is therefore retried on its own **window of the
     same protein**: the antiSMASH feature extended downstream by :attr:`flank` residues
     (default :data:`MASPR_DEFAULT_FLANK`), which is what makes the domain complete enough for
     upstream to align; the answer is accepted only when exactly one A-domain comes back. This
@@ -1704,7 +1704,7 @@ class MasprRunner(BaseTierATool):
     by calling upstream's route function. The window retry depends on the whole-protein answer,
     so :meth:`prepare` sends each gene's protein **with the windows of its domains as follow-up
     queries** (:class:`~funsuite_bgc_np.maspr.MasprQuery`): the driver asks them only when its
-    answer for the protein is a refusal or ranks another number of A-domains than Step 2 isolated,
+    answer for the protein is a refusal or ranks another number of A-domains than Chemical Structure isolated,
     which is the test :meth:`_whole_protein_rankings` applies afterwards. A sample therefore takes
     **one** driver process, one load of the model, whether or not its genes match.
     :meth:`predict` runs :meth:`prepare` for its own BGC first (a no-op for what is answered), so
@@ -1735,7 +1735,7 @@ class MasprRunner(BaseTierATool):
         self.root = Path(root).expanduser().resolve() if root else maspr_root()
         self.threads = threads
         #: Bounds every driver process this runner starts (``None``: each gets a fresh
-        #: ``TOOL_TIMEOUTS_MIN["maspr"]`` budget); Step 2 and ``funsuite maspr`` set one budget.
+        #: ``TOOL_TIMEOUTS_MIN["maspr"]`` budget); Chemical Structure and ``funsuite maspr`` set one budget.
         self.time_limit = time_limit
         #: Receives every output line of the driver (the caller's run log); they also go to the logger.
         self.on_line = on_line
@@ -1820,7 +1820,7 @@ class MasprRunner(BaseTierATool):
     def harvested_proteins(
         antismash_data: dict[str, list[dict[str, Any]]] | None,
     ) -> dict[str, str]:
-        """``{locus_tag: parent CDS translation}`` from a Step 1 antiSMASH harvest: the one source of a gene's protein.
+        """``{locus_tag: parent CDS translation}`` from a BGC Mining antiSMASH harvest: the one source of a gene's protein.
 
         The protein MASPR and PARAS are sent. The consolidated gene carries no translation (decision 34:
         ``GeneFeature.annotations`` holds CoreFinder's labels only), so none is read from it (T356). Read
@@ -1913,7 +1913,7 @@ class MasprRunner(BaseTierATool):
     def _whole_protein_rankings(
         self, doms: Sequence[ADomainFeature], protein: str | None
     ) -> list[list[str]] | None:
-        """The whole-protein answer when upstream found exactly the A domains Step 2 isolated, else ``None``."""
+        """The whole-protein answer when upstream found exactly the A domains Chemical Structure isolated, else ``None``."""
         answer = self._answers.get(protein) if protein else None
         return answer if isinstance(answer, list) and len(answer) == len(doms) else None
 
@@ -1930,7 +1930,7 @@ class MasprRunner(BaseTierATool):
     ) -> list[MasprQuery]:
         """The driver queries :meth:`predict` over ``items`` needs and nobody has answered yet.
 
-        Per gene with a protein: the protein, expecting as many A-domains as Step 2 isolated, with
+        Per gene with a protein: the protein, expecting as many A-domains as Chemical Structure isolated, with
         the slice of each of those domains as its follow-ups (:meth:`_retries`). Per gene with no
         protein: its domains' own slices, asked outright (nothing to compare them with). A gene
         shared by overlapping BGCs gives the same query, kept once (key: protein, expected count,
@@ -1964,7 +1964,7 @@ class MasprRunner(BaseTierATool):
         ``items`` are ``(bgc, domains)`` pairs as :meth:`predict` takes them. One driver process,
         which loads the model once (T194): it is asked every gene's protein and, as that protein's
         follow-ups, the windows (or own slices) of its domains, which it asks only for a gene whose
-        answer did not match the A domains Step 2 isolated, the case in which :meth:`predict` would
+        answer did not match the A domains Chemical Structure isolated, the case in which :meth:`predict` would
         ask for them next. What is already answered is not sent again, so calling this twice, or
         per BGC, costs nothing (and no process when nothing is missing).
         """
@@ -1983,7 +1983,7 @@ class MasprRunner(BaseTierATool):
         """Relabel every uncalled A domain MASPR can call; leave the rest ``not_computed``.
 
         Domains an external predictions file already filled keep that file's values.
-        ``antismash_data`` is the Step 1 harvest, whose parent CDS translations are the protein
+        ``antismash_data`` is the BGC Mining harvest, whose parent CDS translations are the protein
         sequences sent to upstream (the consolidated gene carries none).
         """
         if not domains:
@@ -2018,7 +2018,7 @@ class MasprRunner(BaseTierATool):
                 if not query:
                     if isinstance(gene_result, list):
                         notes[dom.domain_id] = (
-                            f"MASPR found {len(gene_result)} A-domain(s) in {locus_tag}, Step 2 "
+                            f"MASPR found {len(gene_result)} A-domain(s) in {locus_tag}, Chemical Structure "
                             f"isolated {len(doms)}, and the domain has no sequence to retry with"
                         )
                     elif isinstance(gene_result, str):
@@ -2119,7 +2119,7 @@ def locus_proteins(
 
 
 class ParasRunner:
-    """PARAS / PARASECT calls on the A domains Step 2 isolated: a fourth predictor of ``predictor_calls`` (T243, D13, D17, D19).
+    """PARAS / PARASECT calls on the A domains Chemical Structure isolated: a fourth predictor of ``predictor_calls`` (T243, D13, D17, D19).
 
     **On by default since T453** (board decision 56; ``funsuite chemical-structure --no-paras``, ``chemical_structure.paras.enabled: false``, the launcher's
     box unticked turn it off): a run that does not ask for it makes no :class:`ParasRunner`; it was opt-in at T243. The model is ``paras`` (the standard PARAS model, 37
@@ -2132,9 +2132,9 @@ class ParasRunner:
     asked again is answered from what was kept, and a protein nobody prepared is sent in a process of its own.
 
     **The join.** Upstream finds the A domains of a protein itself and numbers them from the N terminus (``domain_nr``). They
-    are joined to Step 2's A domains of that protein by ``(locus_tag, domain_nr)``: Step 2's domains are numbered by where their
+    are joined to Chemical Structure's A domains of that protein by ``(locus_tag, domain_nr)``: Chemical Structure's domains are numbered by where their
     own sequence (antiSMASH's translation of the ``aSDomain``) lies in the protein, and every pair must overlap in the protein
-    (1-based inclusive residues, the check). A protein whose PARAS domains are not exactly Step 2's (another count, a domain
+    (1-based inclusive residues, the check). A protein whose PARAS domains are not exactly Chemical Structure's (another count, a domain
     that cannot be placed in the protein, a pair that does not overlap) gets **no** PARAS call on any of its domains, never a
     pairing by order alone: each of them carries the reason in ``metadata.paras_note`` and the BGC a ``paras`` entry of
     ``chemical_structure_warnings``.
@@ -2149,7 +2149,7 @@ class ParasRunner:
     to the alternative assemblies only while the combinations fit the cap. Which call the structure *uses* is the selection rule's. A domain
     no other predictor called takes PARAS's call as its headline (``tool = PARAS``), as it takes the Stachelhaus-NN match
     when antiSMASH has none. ``metadata.paras_domain`` keeps what upstream said about the domain (its number, its residues,
-    the matched Step 2 residues, its signatures and the SMILES of the call).
+    the matched Chemical Structure residues, its signatures and the SMILES of the call).
     """
 
     def __init__(
@@ -2171,7 +2171,7 @@ class ParasRunner:
         self.root = Path(root).expanduser().resolve() if root else paras_root()
         self.threads = threads
         #: Bounds every driver process this runner starts (``None``: each gets a fresh ``TOOL_TIMEOUTS_MIN["paras"]``
-        #: budget); Step 2 gives it its own budget, ``timeouts.chemical_structure``.
+        #: budget); Chemical Structure gives it its own budget, ``timeouts.chemical_structure``.
         self.time_limit = time_limit
         #: Receives every output line of the driver (the caller's run log); they also go to the logger.
         self.on_line = on_line
@@ -2221,7 +2221,7 @@ class ParasRunner:
                 root=self.root, threads=self.threads, time_limit=self.time_limit, log=logger, on_line=self.on_line
             )
         elif self.time_limit is not None:
-            self._driver.time_limit = self.time_limit  # the budget Step 2 set after the driver was made
+            self._driver.time_limit = self.time_limit  # the budget Chemical Structure set after the driver was made
         return self._driver
 
     # -- asking -------------------------------------------------------------------------------
@@ -2280,7 +2280,7 @@ class ParasRunner:
     def _join(
         self, locus_tag: str, protein: str | None, doms: Sequence[ADomainFeature]
     ) -> tuple[dict[str, tuple[dict[str, Any], tuple[int, int]]], str | None]:
-        """``({domain_id: (PARAS record, Step 2 residues)}, None)`` when every A domain of the protein pairs with one of
+        """``({domain_id: (PARAS record, Chemical Structure residues)}, None)`` when every A domain of the protein pairs with one of
         upstream's, else ``({}, why not)``."""
         if not protein:
             return {}, f"no protein sequence for {locus_tag}: PARAS was not asked about it"
@@ -2303,13 +2303,13 @@ class ParasRunner:
             if place is None:
                 return {}, (
                     f"the A domain {dom.domain_id} has no sequence that lies exactly once in the protein of {locus_tag}, so "
-                    "PARAS's domains cannot be checked against Step 2's: no PARAS call is recorded for this protein"
+                    "PARAS's domains cannot be checked against Chemical Structure's: no PARAS call is recorded for this protein"
                 )
             places.append((place, dom))
         places.sort(key=lambda item: item[0])
         if len(rows) != len(places):
             return {}, (
-                f"PARAS found {len(rows)} A domain(s) in {locus_tag}, Step 2 isolated {len(places)}: no PARAS call is "
+                f"PARAS found {len(rows)} A domain(s) in {locus_tag}, Chemical Structure isolated {len(places)}: no PARAS call is "
                 "recorded for this protein (its domains are never paired by order alone)"
             )
         joined: dict[str, tuple[dict[str, Any], tuple[int, int]]] = {}
@@ -2318,7 +2318,7 @@ class ParasRunner:
             if row["domain_nr"] != number or overlap <= 0:
                 return {}, (
                     f"PARAS's A domain {row['domain_nr']} of {locus_tag} (residues {row['domain_start']}-{row['domain_end']}) "
-                    f"does not overlap Step 2's A domain {number}, {dom.domain_id} (residues {start}-{end}): no PARAS call "
+                    f"does not overlap Chemical Structure's A domain {number}, {dom.domain_id} (residues {start}-{end}): no PARAS call "
                     "is recorded for this protein"
                 )
             joined[dom.domain_id] = (row, (start, end))
@@ -2414,7 +2414,7 @@ class ParasRunner:
     # -- the record ---------------------------------------------------------------------------
 
     def report_metadata(self, predictions: Sequence[TierAStructurePrediction] = ()) -> dict[str, Any]:
-        """``metadata.paras`` of the Step 2 report: which model, file, checksum and versions answered, and what came of it.
+        """``metadata.paras`` of the Chemical Structure report: which model, file, checksum and versions answered, and what came of it.
 
         ``domains_joined`` / ``domains_not_joined`` count the distinct A domains PARAS's answer was (or could not be) joined
         to in this run, the ones only the route's gate G5 read included; ``calls_recorded`` counts the A-domain records of
@@ -2461,7 +2461,7 @@ def _called_substrate(substrate: object) -> bool:
 
 
 def _default_sample_subdir(consolidated_json: Path, name: str) -> Path | None:
-    """``<sample>/<name>`` next to a Step 1 report, when it exists."""
+    """``<sample>/<name>`` next to a BGC Mining report, when it exists."""
     sample_dir = (
         consolidated_json.parent.parent
         if consolidated_json.parent.name in ("consolidated", FOLDERS["bgc_mining"])
@@ -2472,12 +2472,12 @@ def _default_sample_subdir(consolidated_json: Path, name: str) -> Path | None:
 
 
 def _default_antismash_dir(consolidated_json: Path) -> Path | None:
-    """``<sample>/antismash`` next to a Step 1 report, when it exists."""
+    """``<sample>/antismash`` next to a BGC Mining report, when it exists."""
     return _default_sample_subdir(consolidated_json, "antismash")
 
 
 def _default_funbgcex_dir(consolidated_json: Path) -> Path | None:
-    """``<sample>/funbgcex`` next to a Step 1 report, when it exists (T227: the per-protein routing evidence)."""
+    """``<sample>/funbgcex`` next to a BGC Mining report, when it exists (T227: the per-protein routing evidence)."""
     return _default_sample_subdir(consolidated_json, "funbgcex")
 
 
@@ -2522,13 +2522,13 @@ def predict_sample_with_maspr(
 
     Upstream runs in one driver process for the whole sample (T194: the proteins of every gene,
     each with the windows the driver asks only when that protein's answer does not match the A
-    domains Step 2 isolated). ``timeout_min`` (``--timeout-min``; default
+    domains Chemical Structure isolated). ``timeout_min`` (``--timeout-min``; default
     ``TOOL_TIMEOUTS_MIN["maspr"]``) bounds it; ``on_line`` receives the driver's output lines (the
     run log).
     """
     in_p = Path(input_path).expanduser().resolve()
     if not in_p.is_file():
-        raise FileNotFoundError(f"Step 1 consolidated database not found: {in_p}")
+        raise FileNotFoundError(f"BGC Mining consolidated database not found: {in_p}")
     as_dir = Path(antismash_dir).expanduser().resolve() if antismash_dir else _default_antismash_dir(in_p)
     antismash_data = AntiSmashHarvester.harvest_domains(as_dir)
 
@@ -2669,7 +2669,7 @@ RAICHU_PINNED_VERSION = "1.0.2"
 #: ``substrate_source`` values recorded for each module in ``raichu_details["modules"]``.
 #: Every module carries one, so every SMILES states where each of its substrates came from.
 SUBSTRATE_SOURCE_REGION_GBK = "antismash-region-gbk"  # RAIChU's own parse of the region file
-SUBSTRATE_SOURCE_DOMAIN_CALL = "chemical-structure-domain-call"  # a Step 2 domain call; see substrate_tool
+SUBSTRATE_SOURCE_DOMAIN_CALL = "chemical-structure-domain-call"  # a Chemical Structure domain call; see substrate_tool
 SUBSTRATE_SOURCE_UNMAPPED = "unmapped-domain-call"  # a call RAIChU has no substrate for
 #: The top call is one RAIChU has no substrate for and the headline used the first call that RAIChU can draw (T238, D19);
 #: ``selection_method`` / ``top_call`` / ``selection_reason`` of the module record say which call was set aside and why.
@@ -2937,7 +2937,7 @@ def _require_raichu() -> SimpleNamespace:
 
     RAIChU is never optional at the point of use: ``funsuite chemical-structure`` pre-flights the
     ``raichu`` entry before any work starts (``ensure_tool_ready``), and ``--skip-raichu``
-    or ``--engine maspr`` are the supported ways to run Step 2 without it. A missing
+    or ``--engine maspr`` are the supported ways to run Chemical Structure without it. A missing
     install is therefore an installation failure, not a reason to return empty results.
     """
     try:
@@ -2964,7 +2964,7 @@ def _require_raichu() -> SimpleNamespace:
             f"assembled ({exc}). Nothing is installed at run time: create and use the "
             "'funsuite-raichu' environment (workflow/envs/raichu.yaml) or run "
             "'funsuite setup', then retry. Pass --skip-raichu or --engine maspr to run "
-            "Step 2 without structure synthesis."
+            "Chemical Structure without structure synthesis."
         ) from exc
 
     return SimpleNamespace(
@@ -3219,7 +3219,7 @@ class RaichuRunner:
 
         ``provenance`` always names a ``substrate_source``:
 
-        - ``chemical-structure-domain-call``: a Step 2 producer called a substrate RAIChU knows;
+        - ``chemical-structure-domain-call``: a Chemical Structure producer called a substrate RAIChU knows;
           ``substrate_tool`` / ``substrate_method`` name that producer.
         - ``chemical-structure-first-drawable-call`` (T238, decision D19): the domain's top call is a substrate
           RAIChU has no name for and another call of ``predictor_calls`` is one it has, so the headline
@@ -3305,7 +3305,7 @@ class RaichuRunner:
     def region_substrate_set_aside(dom: ADomainFeature | None, region_substrate: str, forced: bool) -> str | None:
         """The substrate antiSMASH's region file resolved for a module, **when the selection sets it aside** (T453), else ``None``.
 
-        RAIChU's parse of the region file already holds a substrate for the module (``region_substrate``, not a sentinel) and Step 2 never
+        RAIChU's parse of the region file already holds a substrate for the module (``region_substrate``, not a sentinel) and Chemical Structure never
         overwrote it. Under the selection rule it is set aside only where the domain's **called** substrate is one RAIChU can draw at that
         module and is another (PARAS at a vote fraction of 0.60 or more against antiSMASH's call): a called substrate RAIChU cannot draw,
         a domain with no selection and an alternative assembly's forced domain leave the region's substrate alone.
@@ -3585,17 +3585,17 @@ class RaichuRunner:
 
         RAIChU's ``load_antismash_gbk`` already reads antiSMASH's module architecture,
         domain order and substrate calls. Its ``**Unknown**`` / ``WILDCARD`` sentinels
-        mark the modules antiSMASH left unassigned, and only those are offered a Step 2
+        mark the modules antiSMASH left unassigned, and only those are offered a Chemical Structure
         domain call (the Stachelhaus-NN matcher, or an external predictions file). A
         substrate RAIChU already resolved is never overwritten, and no termination
         domain is injected.
 
-        A Step 2 domain is matched to a RAIChU module by gene (RAIChU names every domain
+        A Chemical Structure domain is matched to a RAIChU module by gene (RAIChU names every domain
         with its locus tag) and by position within that gene in protein order, which is
-        how RAIChU orders modules on either strand. A gene RAIChU has that Step 2 did not
+        how RAIChU orders modules on either strand. A gene RAIChU has that Chemical Structure did not
         harvest gets no call and keeps its sentinel.
 
-        ``forced`` (T234) names the domains (``domain_id``) whose Step 2 call must win over
+        ``forced`` (T234) names the domains (``domain_id``) whose Chemical Structure call must win over
         the region file's substrate: the alternative assemblies of an A domain on which the
         predictors disagree assemble the substrate each predictor called, not antiSMASH's
         again. The module then takes the call's RAIChU substrate, or the sentinel when RAIChU
@@ -3622,7 +3622,7 @@ class RaichuRunner:
         if not functional_mods:
             return None
 
-        # Step 2 domains per (gene, type) in protein order.
+        # Chemical Structure domains per (gene, type) in protein order.
         by_gene: dict[tuple[str, str], list[ADomainFeature]] = {}
         for dom in order_domain_features(domains):
             dtype = dom.domain_type.upper()
@@ -3924,12 +3924,12 @@ class RaichuRunner:
 
 
 # ==============================================================================
-# 7. STEP 2 STRUCTURE PREDICTOR ORCHESTRATOR
+# 7. CHEMICAL STRUCTURE PREDICTOR ORCHESTRATOR
 # ==============================================================================
 
 
 class ChemicalStructurePredictor:
-    """Orchestrator for Step 2 Structure Prediction.
+    """Orchestrator for the Chemical Structure step.
 
     Coordinates the Tractability Gate routing, execution of active Tier A tools,
     harvesting of antiSMASH NRPS/PKS specificities, and synthesis of collinear
@@ -3945,7 +3945,7 @@ class ChemicalStructurePredictor:
         paras: ParasRunner | None = None,
         gene_scope: GeneScope = DEFAULT_GENE_SCOPE,
     ) -> None:
-        """Initialize Step 2 Structure Predictor.
+        """Initialize the Chemical Structure predictor.
 
         ``gene_scope`` (T443 part b, ``funsuite chemical-structure --gene-scope``): the genes of each BGC the step reads, the
         ``core`` extent (the default: the genes the detectors agree on) or the whole ``envelope`` (today's union of every
@@ -4000,7 +4000,7 @@ class ChemicalStructurePredictor:
         self._time_limit: TimeLimit | None = None
 
     def time_limit(self) -> TimeLimit:
-        """The Step 2 budget: started by :meth:`process_sample`, else on first use."""
+        """The Chemical Structure budget: started by :meth:`process_sample`, else on first use."""
         if self._time_limit is None:
             self._time_limit = TimeLimit.start(
                 "chemical_structure", self.timeout_min, tool="the BGC-MAP, MASPR and PARAS driver runs (Chemical Structure, funsuite chemical-structure)"
@@ -4168,7 +4168,7 @@ class ChemicalStructurePredictor:
         routing_evidence: _Evidence | None = None,
         **kwargs: Any,
     ) -> TierAStructurePrediction:
-        """Process a single consolidated BGC through Step 2: harvest the evidence, route it, run what the route allows.
+        """Process a single consolidated BGC through Chemical Structure: harvest the evidence, route it, run what the route allows.
 
         The structure route (T228, :mod:`funsuite_bgc_np.structure_routing`) is computed first, from the evidence of the
         BGC's core proteins, and **it decides what runs** (T233, :func:`~funsuite_bgc_np.structure_routing.plan_engines`):
@@ -4190,7 +4190,7 @@ class ChemicalStructurePredictor:
             skip_bgc_map: Whether to skip BGC-MAP cross-modal structure matching.
             defer_bgc_map: Queue the BGC-MAP score instead of computing it now; the caller runs
                 :meth:`score_pending_bgc_map` once for every queued BGC (``process_sample``).
-            routing_sources: The sample's Step 1 files the routing evidence is read from (T227);
+            routing_sources: The sample's BGC Mining files the routing evidence is read from (T227);
                 ``process_sample`` passes one for the whole sample, a lone call reads ``antismash_dir`` only.
             routing_evidence: The evidence ``process_sample`` already harvested for this BGC (it routes the whole
                 sample up front when MASPR is asked); omitted, it is harvested here.
@@ -5369,7 +5369,7 @@ class ChemicalStructurePredictor:
                         except StructureDrawingUnavailable as exc:
                             unavailable = chemical_structure_warning(
                                 "routing-evidence",
-                                f"no hint_smiles could be drawn: {exc}; their svg is null and the Step 2 tab shows them as text",
+                                f"no hint_smiles could be drawn: {exc}; their svg is null and the Chemical Structure tab shows them as text",
                             )
                             self.chemical_structure_warnings.append(unavailable)
                     if unavailable is None:
@@ -5381,7 +5381,7 @@ class ChemicalStructurePredictor:
                                 chemical_structure_warning(
                                     "routing-evidence",
                                     f"the hint_smiles {hint.smiles} of {hint.region} was not drawn ({reason}); its svg is "
-                                    "null and the Step 2 tab shows it as text",
+                                    "null and the Chemical Structure tab shows it as text",
                                     bgc_id=prediction.bgc_id,
                                 )
                             )
@@ -5798,7 +5798,7 @@ class ChemicalStructurePredictor:
         funbgcex_dir: Path | str | None = None,
         **kwargs: Any,
     ) -> ChemicalStructureReport:
-        """Ingest Step 1 consolidated database and generate Step 2 structure predictions.
+        """Ingest BGC Mining consolidated database and generate Chemical Structure structure predictions.
 
         Args:
             input_path: Path to fungi_bgc_consolidated.json.
@@ -5820,7 +5820,7 @@ class ChemicalStructurePredictor:
         """
         in_p = Path(input_path).expanduser().resolve()
         if not in_p.is_file():
-            raise FileNotFoundError(f"Step 1 consolidated database not found: {in_p}")
+            raise FileNotFoundError(f"BGC Mining consolidated database not found: {in_p}")
         self._time_limit = None
         self.time_limit()  # the budget of this sample starts now
 
@@ -5849,7 +5849,7 @@ class ChemicalStructurePredictor:
             else:
                 svg_target = write_path(sample_dir_of_report(in_p), CHEMICAL_STRUCTURE_DIR) / "raichu"
 
-        logger.info("Ingesting Step 1 database: %s", in_p)
+        logger.info("Ingesting BGC Mining database: %s", in_p)
         with open(in_p, "r", encoding="utf-8") as f:
             raw_data = json.load(f)
 
@@ -5952,7 +5952,7 @@ class ChemicalStructurePredictor:
             self.export_specificity_tsv(predictions, tsv_target)
 
         # structure_routes.tsv (T235): beside chemical_structure.json, whatever --output-tsv says about the other table. It is
-        # written here, with the other Step 2 outputs, so the CLI, Snakemake and the web job all produce it the same way.
+        # written here, with the other Chemical Structure outputs, so the CLI, Snakemake and the web job all produce it the same way.
         routes_target: Path | None = None
         if output_path:
             routes_target = Path(output_path).expanduser().resolve().parent / ROUTES_TSV_NAME
@@ -6082,10 +6082,10 @@ class ChemicalStructurePredictor:
             out_p.parent.mkdir(parents=True, exist_ok=True)
             with open(out_p, "w", encoding="utf-8") as f:
                 f.write(chemical_structure_report.model_dump_json(indent=2))
-            logger.info("Saved Step 2 structure prediction report to %s", out_p)
+            logger.info("Saved %s report to %s", step_title(CHEMICAL_STRUCTURE), out_p)
 
             # A layout-2 tree keeps one copy of each file (T623): this augmented copy of BGC Mining's report is written in a layout-1 tree only (a layout-2 reader
-            # takes the step's own report first, and Steps 4 and 5 never need the copy when that one exists).
+            # takes the step's own report first, and Chemical Classification and Bioactivity & Properties never need the copy when that one exists).
             if ResultsLayout(out_p.parent.parent).version != 2:
                 updated_db_path = (
                     out_p.parent / "fungi_bgc_consolidated_with_structures.json"

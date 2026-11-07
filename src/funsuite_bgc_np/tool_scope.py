@@ -1,17 +1,17 @@
-"""Which tool sees which record, and what Steps 3 and 4 carry of the Step 2 route (T230; decisions D1, D4, D11, D12, D14).
+"""Which tool sees which record, and what Chemical Classification and Bioactivity & Properties carry of the Chemical Structure route (T230; decisions D1, D4, D11, D12, D14).
 
-The tools of Steps 3 and 4 are of two kinds (``docs/chemical_structure_routing.md`` section 3.2):
+The tools of Chemical Classification and Bioactivity & Properties are of two kinds (``docs/chemical_structure_routing.md`` section 3.2):
 
-* **Compound-level** tools score or classify a structure: NP-Classifier and ClassyFire (Step 3), the PIKAChU
-  molecular weight, ADMET-AI and Deep-PK (Step 4). They run **only on a non-empty, non-partial SMILES**
+* **Compound-level** tools score or classify a structure: NP-Classifier and ClassyFire, the PIKAChU
+  molecular weight, ADMET-AI and Deep-PK. They run **only on a non-empty, non-partial SMILES**
   (:func:`reaches_compound_tools`; T113, decision 19: a wildcard atom makes a fragment, not a compound).
 * **BGC-level** tools read the region GenBank file or the report and need no structure: BGC-MAC, CHAMOIS, the MIBiG
-  chemical class and the FunSuite rule-based class (Step 3; Step 4 has none today, its bioactivity scores and targets
-  are ``null``). They run for **every** route, ``SKIP`` included (decision D14): the route decides whether Step 2
+  chemical class and the FunSuite rule-based class (Chemical Classification; Bioactivity & Properties has none today, its bioactivity scores and targets
+  are ``null``). They run for **every** route, ``SKIP`` included (decision D14): the route decides whether Chemical Structure
   assembles a structure, never whether a BGC is classified.
 
-The route is **carried, not judged**: Step 3 and Step 4 copy ``structure_route``, ``structure_source`` and the reason that
-decided the route from the Step 2 record they read (:func:`carried_route`; T240: the first of ``route_reasons`` that explains
+The route is **carried, not judged**: Chemical Classification and Bioactivity & Properties copy ``structure_route``, ``structure_source`` and the reason that
+decided the route from the Chemical Structure record they read (:func:`carried_route`; T240: the first of ``route_reasons`` that explains
 the route, :func:`~funsuite_bgc_np.structure_routing.deciding_reason`, the same notion as the sentence of a bypassed record)
 and never infer a route from a missing one (a report written before T228 gives ``None``). It also adds nothing to what is
 scored: a record that holds a SMILES is scored by the rule above whatever its route says, and one that holds none has
@@ -19,7 +19,7 @@ no compound-level value. Since T233 only an ``A_ASSEMBLE`` locus holds a SMILES,
 values are empty and the record says why in ``metadata.withheld[<consumer>]`` (:func:`route_withheld_reason`), the T113
 pattern: the route that has no structure, not a failure of the tool.
 
-The **structure scope** (T454, board decision 56 Q9.2) is carried with the route (:attr:`RouteCarry.scope`): the Step 2 record's ``structure_scope``, ``core_scaffold`` for a SMILES RAIChU assembled without
+The **structure scope** (T454, board decision 56 Q9.2) is carried with the route (:attr:`RouteCarry.scope`): the Chemical Structure record's ``structure_scope``, ``core_scaffold`` for a SMILES RAIChU assembled without
 modelling any tailoring. It adds nothing to what is scored and changes no value; it says what the classes and properties of a record are OF (the predicted core scaffold, not the final metabolite), and
 ``structure_completeness`` keeps saying only whether the SMILES has a wildcard atom.
 """
@@ -55,7 +55,7 @@ ROUTE_WITH_STRUCTURE = "A_ASSEMBLE"
 #: ``structure_source`` values (``TierAStructurePrediction.structure_source``, T233).
 SOURCES: tuple[str, ...] = ("assembled", "none")
 
-#: The key of a route count for a BGC whose Step 2 record carries no route (a report written before T228).
+#: The key of a route count for a BGC whose Chemical Structure record carries no route (a report written before T228).
 NOT_RECORDED = "not_recorded"
 
 #: How a ``metadata.withheld`` reason of a route begins (``route B_CLASS: no structure is predicted for this route``);
@@ -95,7 +95,7 @@ def route_withheld_reason(route: str | None, smiles: str | None) -> str | None:
     """Why a compound-level value is empty because of the route, or ``None``.
 
     The reason is given for a record whose route is known and is not ``A_ASSEMBLE`` and that holds no SMILES:
-    ``route <name>: no structure is predicted for this route``. ``None`` when the route is unknown (an older Step 2
+    ``route <name>: no structure is predicted for this route``. ``None`` when the route is unknown (an older Chemical Structure
     report: no reason is invented), when the record holds a SMILES (the structure rule decides, not the route), and for
     an ``A_ASSEMBLE`` locus without one (RAIChU gave none: the route does not explain that, so the per-tool reasons do).
     """
@@ -121,15 +121,15 @@ def count_route_withheld(withheld_maps: Iterable[Mapping[str, Any] | None], cons
 
 @dataclass(frozen=True)
 class RouteCarry:
-    """What a Step 3 or Step 4 record carries of the Step 2 route (all ``None`` for a report that records none)."""
+    """What a Chemical Classification or Bioactivity & Properties record carries of the Chemical Structure route (all ``None`` for a report that records none)."""
 
     route: StructureRoute | None = None
     source: Literal["assembled", "none"] | None = None
-    #: The reason that decided the route (T240), one entry of the Step 2 record's ``route_reasons`` unchanged (its code, gate,
+    #: The reason that decided the route (T240), one entry of the Chemical Structure record's ``route_reasons`` unchanged (its code, gate,
     #: core and message): the first that explains the route, else the first listed.
     reason: RouteReason | None = None
-    #: The Step 2 record's ``structure_scope`` (T454), copied: the classes and properties a Step 3 or Step 4 record holds are of a ``core_scaffold`` (no tailoring is modelled), not of the final metabolite.
-    #: ``None`` for a record that holds no SMILES and for a Step 2 report written before T454: the scope is never inferred.
+    #: The Chemical Structure record's ``structure_scope`` (T454), copied: the classes and properties a Chemical Classification or Bioactivity & Properties record holds are of a ``core_scaffold`` (no tailoring is modelled), not of the final metabolite.
+    #: ``None`` for a record that holds no SMILES and for a Chemical Structure report written before T454: the scope is never inferred.
     scope: StructureScope | None = None
 
     def count_key(self) -> str:
@@ -155,7 +155,7 @@ def _as_reasons(raw: Any) -> list[RouteReason]:
 
 
 def deciding_reason_of(record: Mapping[str, Any], route: str | None) -> RouteReason | None:
-    """The reason that decided ``route`` in a stored Step 2 record (T240, option 2 of the card), or ``None``.
+    """The reason that decided ``route`` in a stored Chemical Structure record (T240, option 2 of the card), or ``None``.
 
     Runs on the record as ``chemical_structure.json`` holds it: its ``route_reasons`` and, when it lists them, its ``cores``
     (their route and reasons tell a gate-6 conflict that made an assembly line ``REVIEW`` from the flag recorded beside a
@@ -176,12 +176,12 @@ def deciding_reason_of(record: Mapping[str, Any], route: str | None) -> RouteRea
 
 
 def carried_route(record: Mapping[str, Any] | None) -> RouteCarry:
-    """The route a Step 2 record (or a Step 3 record, or a ``structure_prediction`` of a Step 1 report) carries.
+    """The route a Chemical Structure record (or a Chemical Classification record, or a ``structure_prediction`` of a BGC Mining report) carries.
 
     ``structure_route`` and ``structure_source`` are taken as written when they are one of the documented values and
     are ``None`` otherwise (a missing key, an older report, a value of another spelling): a route is never inferred.
-    The reason is the record's ``structure_route_reason`` (a Step 3 record: already the one that decided, copied as it is)
-    or else, for a Step 2 record, the one that decided its route (:func:`deciding_reason_of`: the first entry of
+    The reason is the record's ``structure_route_reason`` (a Chemical Classification record: already the one that decided, copied as it is)
+    or else, for a Chemical Structure record, the one that decided its route (:func:`deciding_reason_of`: the first entry of
     ``route_reasons`` that explains the route, not the first entry as T230 carried), validated as a :class:`RouteReason`;
     ``None`` when there is none. ``structure_scope`` (T454) is taken as written when it is one of the two documented values and is
     ``None`` otherwise, like the route: a record written before it, or one that holds no SMILES, carries no scope.

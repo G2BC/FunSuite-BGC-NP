@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): CAZyme families and subfamilies with run_dbcan (T272; spec ``docs/bgc_annotate.md`` §3, §4.1,
+"""BGC Annotate: CAZyme families and subfamilies with run_dbcan (T272; spec ``docs/bgc_annotate.md`` §3, §4.1,
 §5, §7, §8, §9 and §19, "The dbCAN annotator").
 
 The annotator ``dbcan`` runs run_dbcan 5.2.9 with its pinned dbCAN databases (:mod:`funsuite_bgc_np.dbcan`: the helper

@@ -348,7 +348,7 @@ def step0_starfish_copy_paths(starfish_dir: Path | str) -> list[PurePosixPath]:
 
     Phase 1 runs one ``starfish annotate`` for each family in its own directory (``geneFinder/`` for YR, ``families/<family>/`` for the others), and each leaves
     ``metaeukData/<ome>.fas`` / ``.gff`` (MetaEuk's input, "MetaEuk already ran") next to the identical ``<ome>_<family>.fas`` / ``.gff`` it copies them to
-    (as Step 1's ``geneFinder/`` does, :func:`tool_copy_paths`). A folder is listed when at least one of its files has an identical sibling in its run
+    (as BGC Mining's ``geneFinder/`` does, :func:`tool_copy_paths`). A folder is listed when at least one of its files has an identical sibling in its run
     directory; a folder none of whose files does is not (a reader may need it).
     """
     starfish_dir = Path(starfish_dir)

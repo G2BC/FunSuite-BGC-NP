@@ -70,7 +70,7 @@ def _tuple_of(source: str, name: str) -> tuple[str, ...]:
 
 
 def _parse_common(config: dict, *, without: tuple[str, ...] = ()) -> dict:
-    """Execute the parse-time checks of common.smk (from the Step 1 producers on) against ``config``.
+    """Execute the parse-time checks of common.smk (from the BGC Mining producers on) against ``config``.
 
     ``without`` names module-level calls (``"_check_config_keys()"``) left out of the run.
     """

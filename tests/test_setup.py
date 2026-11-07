@@ -152,7 +152,7 @@ def test_a_selection_pulls_in_what_it_requires_but_not_what_it_only_follows() ->
     assert [s.tool for s in setup_plan(["chemical_structure"])] == ["stachelhaus_nn", "raichu", "bgc_mac_map"]
     # Deep-PK is opt-in when running (T95), but installing governs setup, never running: it stays.
     assert [s.tool for s in setup_plan(["BGC_MAP", " bioactivity_properties "])] == ["bgc_mac_map", "admet_ai", "deeppk"]
-    # Step 3's tools, CHAMOIS included (T51).
+    # Chemical Classification's tools, CHAMOIS included (T51).
     assert [s.tool for s in setup_plan(["chemical_classification"])] == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
     assert [s.tool for s in setup_plan(["chamois"])] == ["chamois"]
     with pytest.raises(ValueError, match="no-such-tool"):
@@ -296,12 +296,12 @@ def test_tool_envs_match_their_specs() -> None:
     assert TOOL_ENVS["admet_ai"].variable == "FUNSUITE_ADMET_AI_ENV"
     assert TOOL_ENVS["admet_ai"].variable_value(Path("/p")) == "/p"
     assert all(TOOL_ENVS[k].carries_funsuite for k in ("funbgcex", "corefinder", "admet_ai"))
-    # BGC-MAC/BGC-MAP (T85): Steps 2 and 3 run its batch driver with this env's interpreter.
+    # BGC-MAC/BGC-MAP (T85): Chemical Structure and Chemical Classification run its batch driver with this env's interpreter.
     assert TOOL_ENVS["bgc_mac_map"].variable == "FUNSUITE_BGC_MAC_MAP_ENV"
     assert TOOL_ENVS["bgc_mac_map"].variable_value(Path("/p")) == "/p"
     assert TOOL_ENVS["bgc_mac_map"].name == "funsuite-bgc-mac-map"
     assert TOOL_ENVS["bgc_mac_map"].carries_funsuite
-    # RAIChU runs inside its env; the web runner reaches it through a variable for Step 2 (T87).
+    # RAIChU runs inside its env; the web runner reaches it through a variable for Chemical Structure (T87).
     assert TOOL_ENVS["raichu"].variable == "FUNSUITE_RAICHU_ENV"
     # CHAMOIS (T51): a helper env without the funsuite package (FunSuite never imports chamois),
     # reached through its prefix from any funsuite environment.
@@ -485,7 +485,7 @@ def test_cli_setup_takes_the_interproscan_engine_and_a_value_error_is_a_usage_er
 
 def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> None:
     """T191: `funsuite setup --tools npclassifier` builds funsuite-npclassifier (no Rosetta, no funsuite
-    package), installs the clone and the models, pre-builds the Step 3 rule env and stores the variable."""
+    package), installs the clone and the models, pre-builds the Chemical Classification rule env and stores the variable."""
     calls, mocks = phases
     assert setup_all_tools(tools=["npclassifier"]).ok
     assert [t for k, t in calls if k == "env"] == ["npclassifier"]
@@ -496,7 +496,7 @@ def test_npclassifier_creates_its_helper_env_and_stores_its_variable(phases) -> 
 
 def test_paras_creates_its_helper_env_and_stores_its_variable(phases) -> None:
     """T232: `funsuite setup --tools paras` builds funsuite-paras (no Rosetta, no funsuite package), installs
-    the four models and stores the variable; since T243 the Step 2 rule runs it when `chemical_structure.paras.enabled` is true, so
+    the four models and stores the variable; since T243 the Chemical Structure rule runs it when `chemical_structure.paras.enabled` is true, so
     the rule's environment (raichu.yaml) is built too, as MASPR's is."""
     calls, mocks = phases
     assert setup_all_tools(tools=["paras"]).ok
@@ -1130,8 +1130,8 @@ def test_env_probes_run_with_a_closed_stdin(tmp_path: Path) -> None:
 
 
 def test_check_tools_health_with_runs_one_probe_with_the_named_interpreter(tmp_path: Path) -> None:
-    """The web runner's Step 2 pre-flight (T87): every tool is checked by the interpreter of the
-    environment Step 2 runs in, in one subprocess, that env's bin/ first on PATH and without
+    """The web runner's Chemical Structure pre-flight (T87): every tool is checked by the interpreter of the
+    environment Chemical Structure runs in, in one subprocess, that env's bin/ first on PATH and without
     PYTHONPATH; a tool the probe never reported is not ready."""
     python = tmp_path / "env" / "bin" / "python"
     python.parent.mkdir(parents=True)

@@ -12,7 +12,7 @@
   keys, D-O3: an analysis GenBank, not an INSDC submission file);
 * ``<sample>.gff3``: the BGCs (the consolidation's ``biosynthetic_gene_cluster`` lines) and every gene of the sequence with its ``mRNA``, ``exon`` and ``CDS`` lines from the final GenBank's gene models
   (:mod:`~funsuite_bgc_np.final_gff3`), BGC Annotate's ``fs_*`` attributes and ``bgc=<ids>`` on a BGC gene: valid GFF3 1.26;
-* ``<sample>.bgc_summary.tsv``: one row per BGC across Steps 1-5 (the curated-match label and the structure of record included);
+* ``<sample>.bgc_summary.tsv``: one row per BGC across all five steps (the curated-match label and the structure of record included);
 * ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
 * ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Step 0 sequence, one row per gene no BGC lists (T636), each with CoreFinder's label, status and scope;
 * ``<sample>.genome_summary.tsv``: one wide row (D-O4 = A), so a cohort's files concatenate;
@@ -93,7 +93,7 @@ STARSHIP_SUMMARY_COLUMNS = (
 
 ROLES = {
     "json": "the merged report of every step that ran, with final_report",
-    "bgc_summary": "one row per BGC across Steps 1-5",
+    "bgc_summary": "one row per BGC across all five steps",
     "compounds": "one row per BGC and structure (curated or predicted)",
     "genes": "one row per gene of a BGC and, for a Step 0 sequence, one row per gene no BGC lists",
     "genome_summary": "one wide row for the sample",
@@ -121,7 +121,7 @@ def clean_gff3(text: str, lengths: dict[str, int] | None = None) -> str:
 
 
 def _region_extras(bgc: dict[str, Any], entry: dict[str, Any]) -> dict[str, str]:
-    """The qualifiers Steps 2-5 add to a BGC's ``region`` feature (empty values left out)."""
+    """The qualifiers BGC Annotate, Chemical Structure, Chemical Classification and Bioactivity & Properties add to a BGC's ``region`` feature (empty values left out)."""
     annotation = bgc.get("annotation") or {}
     match = annotation.get("curated_match") or {}
     cargo = annotation.get("starship_cargo") or {}

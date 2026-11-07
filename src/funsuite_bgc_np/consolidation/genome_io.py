@@ -67,7 +67,7 @@ GFF_EXTS = (".gff3", ".gff")
 
 #: The two directories ``export_cluster_genbanks`` writes under the consolidated output directory,
 #: which consolidation owns: the sliced GenBank of each consolidated BGC that CoreFinder can read
-#: (``clusters/``) and those it cannot (``clusters_excluded/``). Step 3 reads a BGC's slice from the
+#: (``clusters/``) and those it cannot (``clusters_excluded/``). Chemical Classification reads a BGC's slice from the
 #: first one, through :func:`cluster_slice_mismatch` (T108).
 CLUSTERS_DIR = "clusters"
 CLUSTERS_EXCLUDED_DIR = "clusters_excluded"
@@ -1021,7 +1021,7 @@ def export_consolidated_genbank(
     report: ConsolidatedSampleReport,
     output_file: Path,
 ) -> Path:
-    """Export complete genomic assembly augmented with all Step 1 consensus predictions.
+    """Export complete genomic assembly augmented with all BGC Mining consensus predictions.
 
     Adds:
     - type="region": Consensus super-BGC with consensus class, tier, tool list, CASSIS, MIBiG and, when
@@ -1070,7 +1070,7 @@ def export_consolidated_genbank(
             "tools": [tools_str],
             "note": [
                 (
-                    f"Step 1 Consensus {bgc.consensus_class} BGC ({bgc.consensus_tier} tier) "
+                    f"BGC Mining Consensus {bgc.consensus_class} BGC ({bgc.consensus_tier} tier) "
                     f"supported by {len(tools_list)} tool(s): {tools_str}"
                 )
             ],

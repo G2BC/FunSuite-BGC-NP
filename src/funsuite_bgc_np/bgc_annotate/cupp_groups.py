@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): CUPP groups of the CAZymes, with the CUPP 2023 release (T339; spec ``docs/bgc_annotate.md``
+"""BGC Annotate: CUPP groups of the CAZymes, with the CUPP 2023 release (T339; spec ``docs/bgc_annotate.md``
 §3, §4.1, §5, §8, §9 and §24, "The CUPP annotator"; board decision 42, option A).
 
 The annotator ``cupp`` is **opt-in** (decision 38, following decision 15): it runs only when asked for (``funsuite

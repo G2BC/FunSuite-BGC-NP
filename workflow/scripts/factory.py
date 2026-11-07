@@ -150,7 +150,7 @@ class ToolAdapterFactory:
 
     _adapters: dict[str, Type[ToolAdapter]] = {
         # ADMET-AI (T40): `funsuite admet-ai`, the upstream `admet_predict` command over the unique
-        # SMILES of any Step 1/2/3 report (workflow/envs/admet_ai.yaml). Step 4 itself
+        # SMILES of any BGC Mining, Chemical Structure or Chemical Classification report (workflow/envs/admet_ai.yaml). Bioactivity & Properties itself
         # (`funsuite bioactivity-properties`) runs the same command in-process; this adapter is the
         # standalone tool for any SMILES list.
         "admet_ai": AdmetAiAdapter,
@@ -162,7 +162,7 @@ class ToolAdapterFactory:
         "bigscape": BigScapeAdapter,
         "cassis": CassisAdapter,
         # CHAMOIS (T51): `funsuite chamois`, the upstream `chamois predict --cds` command over
-        # region GenBank files (FUNSUITE_CHAMOIS_ENV, workflow/envs/chamois.yaml). Step 3 itself
+        # region GenBank files (FUNSUITE_CHAMOIS_ENV, workflow/envs/chamois.yaml). Chemical Classification itself
         # (`funsuite chemical-classification`) runs the same command in-process; this adapter is the standalone
         # tool for any region GenBank files.
         "chamois": ChamoisAdapter,
@@ -173,13 +173,13 @@ class ToolAdapterFactory:
         # Since decision 41 (T316) no rule uses it: SMIPS runs in the bgc_annotate rule on the BGC proteins.
         "smips": SmipsAdapter,
         # ClassyFire REST service (T39): `funsuite classyfire`, RDKit InChIKey -> entity lookup on
-        # the Fiehn HTTPS mirror then the Wishart origin, query submission + poll on a miss. Step 3
+        # the Fiehn HTTPS mirror then the Wishart origin, query submission + poll on a miss. Chemical Classification
         # itself (`funsuite chemical-classification`) calls the service in-process; this adapter is the standalone
         # tool for any SMILES list.
         "classyfire": ClassyFireAdapter,
         "corefinder": CoreFinderAdapter,
         # Deep-PK REST service (T91): `funsuite deeppk`, one job over the unique SMILES, polled
-        # to a deadline. Step 4 itself (`funsuite bioactivity-properties`) calls the service in-process;
+        # to a deadline. Bioactivity & Properties itself (`funsuite bioactivity-properties`) calls the service in-process;
         # this adapter is the standalone tool for any SMILES list.
         "deeppk": DeepPKAdapter,
         "fbgm": FbgmAdapter,
@@ -197,12 +197,12 @@ class ToolAdapterFactory:
         "maspr": MasprAdapter,
         "mibig_blast": MibigBlastAdapter,
         # Upstream NP-Classifier (T38, T191): `funsuite npclassifier`, one local driver process in
-        # the funsuite-npclassifier env (no service). Step 3 itself (`funsuite chemical-classification`) runs the
+        # the funsuite-npclassifier env (no service). Chemical Classification itself (`funsuite chemical-classification`) runs the
         # same driver; this adapter is the standalone tool for any SMILES list.
         "npclassifier": NPClassifierAdapter,
         # PARAS / PARASECT (T232): `funsuite paras`, upstream's A-domain predictors (parasect.api's run_paras /
         # run_parasect) called by a batch driver in the funsuite-paras helper env on the models
-        # `funsuite setup --tools paras` installs (no network, no re-training). Standalone for now: Step 2
+        # `funsuite setup --tools paras` installs (no network, no re-training). Standalone for now: Chemical Structure
         # does not call it yet (T243).
         "paras": ParasAdapter,
         # DeepLoc 2.1 (T293, decision 40): `funsuite deeploc2`, the user's own licensed copy run by a batch
@@ -257,7 +257,7 @@ class ToolAdapterFactory:
         # on a sample's BGC proteins or a protein FASTA: an animal / human-track virulence classifier, E5 until locally calibrated. Standalone, with no host gate: the bgc_annotate rule
         # runs the same program as its funvfpred annotator, gated to host_context animal or both.
         "funvfpred": FunvfpredAdapter,
-        # No "raichu" adapter: Step 2 is a pipeline stage, not an external CLI tool, so
+        # No "raichu" adapter: Chemical Structure is a pipeline stage, not an external CLI tool, so
         # it is a Strategy (``_structure_strategies`` below) that shells out to
         # ``funsuite chemical-structure``. A second, never-instantiated adapter duplicating it
         # was deleted in T44.
@@ -328,7 +328,7 @@ class StrategyFactory:
     that is not registered raises ``ValueError`` listing the valid choices.
     """
 
-    # Step 1 (T96, decision 16): the `bgc_consolidation` rule runs run_consolidation.py, which asks
+    # BGC Mining (T96, decision 16): the `bgc_consolidation` rule runs run_consolidation.py, which asks
     # get_mining_strategy for the strategy named by `consolidation.strategy` in config/config.yaml
     # and calls its `mine`. workflow/rules/common.smk repeats these names (MINING_STRATEGIES) to
     # refuse an unknown one when the workflow is parsed; a test keeps the two equal.

@@ -1,4 +1,4 @@
-"""BGC Annotate: ingest the Step 1 context the consolidated report records (T269; ``docs/bgc_annotate.md`` §3, §4.1, §5,
+"""BGC Annotate: ingest the BGC Mining context the consolidated report records (T269; ``docs/bgc_annotate.md`` §3, §4.1, §5,
 §7 and §13, "The context ingest").
 
 The annotator ``context_ingest`` runs no tool and reads the consolidated report alone. These tests read a trimmed real
@@ -8,7 +8,7 @@ FunBGCeX's per-gene core calls (T327) and the starfish captains) inside a synthe
 fact with the ``method`` its source recorded,
 CoreFinder's labels at E4, the miners' core calls of the miners no other annotator reads, the BiG-SCAPE families with
 their other BGCs and edges, MIBiG and FunBGCs names only, the starfish rows captain-only (decision 36), a source the run
-did not have said and not invented, a value without a method giving no row, a re-ingest that adds nothing, the Step 1
+did not have said and not invented, a value without a method giving no row, a re-ingest that adds nothing, the BGC Mining
 fix that carries CoreFinder's method onto the gene origins, and the workflow and web wiring.
 """
 
@@ -752,7 +752,7 @@ class TestTheRun:
         assert _run(sample).metadata["cache"][ANNOTATOR]["cache_key"] != first
 
 
-# --------------------------------------------------------------------------- Step 1 carries CoreFinder's method
+# --------------------------------------------------------------------------- BGC Mining carries CoreFinder's method
 
 
 class TestCoreFinderMethodInTheReport:

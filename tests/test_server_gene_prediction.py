@@ -258,7 +258,7 @@ class TestTheStageAndTheJobRecord:
         after = {stage["id"]: stage["after"] for stage in PIPELINE_STAGES}
         assert after["bgc-mining"] == ["gene-prediction"]
         assert after["bgc-annotate"] == after["chemical-structure"] == ["bgc-mining"]  # BGC Annotate and Chemical Structure still run side by side
-        # T602 (the user's decision of 2026-10-31, "join after both"): Step 4 waits for BOTH Chemical Structure and BGC Annotate, the join being the structure of record
+        # T602 (the user's decision of 2026-10-31, "join after both"): Chemical Classification waits for BOTH Chemical Structure and BGC Annotate, the join being the structure of record
         assert after["chemical-classification"] == ["chemical-structure", "bgc-annotate"] and after["bioactivity-properties"] == ["chemical-classification"]
 
     def test_step_0_is_a_subprocess_stage_timed_as_one_and_has_its_two_cards(self) -> None:

@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): catalytic-site and integrity checks on HMM alignments (T277; spec ``docs/bgc_annotate.md``
+"""BGC Annotate: catalytic-site and integrity checks on HMM alignments (T277; spec ``docs/bgc_annotate.md``
 §3, §4.1, §4.4, §5, §7, §8, §9 and §16, "The catalytic-integrity annotator").
 
 A family label is not a working enzyme: homology and EC predictors keep the original function on proteins whose

@@ -1,4 +1,4 @@
-"""Step 2 Chemical Structure Prediction runner using StrategyFactory.
+"""Chemical Structure prediction runner using StrategyFactory.
 
 The rule's ``threads`` become ``funsuite chemical-structure --cpus``: the torch/BLAS pools of the BGC-MAP
 driver and of the MASPR driver run with that many threads (RAIChU and the Stachelhaus-NN matcher
@@ -55,7 +55,7 @@ def main_snakemake(smk: object) -> None:
 
     chemical_structure_config["timeout_min"] = rule_timeout_min(smk, "chemical_structure")
     strategy = StrategyFactory.get_structure_strategy(engine)
-    logger.info(f"Executing Step 2 Structure Prediction with strategy: {strategy.name}")
+    logger.info(f"Executing Chemical Structure with strategy: {strategy.name}")
     strategy.predict(
         consolidated_json=consolidated_json,
         output_json=output_json,
@@ -67,7 +67,7 @@ def main_snakemake(smk: object) -> None:
 
 
 def main_cli() -> None:
-    parser = argparse.ArgumentParser(description="Run Step 2 Structure Prediction.")
+    parser = argparse.ArgumentParser(description="Run Chemical Structure.")
     parser.add_argument("consolidated_json", type=Path, help="Input consolidated BGC JSON")
     parser.add_argument("--output", type=Path, required=True, help="Output JSON path")
     parser.add_argument("--output-tsv", type=Path, required=True, help="Output TSV path")
@@ -80,7 +80,7 @@ def main_cli() -> None:
     parser.add_argument("--no-paras", action="store_true", help="Do not ask PARAS (chemical_structure.paras.enabled: false)")
     parser.add_argument("--paras-model", default=None, help="PARAS model (chemical_structure.paras.model; default paras; not with --no-paras)")
     parser.add_argument("--gene-scope", choices=["core", "envelope"], default=None, help="The genes of each BGC the step reads (chemical_structure.gene_scope; default: funsuite chemical-structure's own, core)")
-    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Step 2 past this many minutes (timeouts.chemical_structure; default: funsuite chemical-structure's own)")
+    parser.add_argument("--timeout-min", type=float, default=None, help="Stop Chemical Structure past this many minutes (timeouts.chemical_structure; default: funsuite chemical-structure's own)")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite chemical-structure --cpus; default: every available CPU)")
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     args = parser.parse_args()

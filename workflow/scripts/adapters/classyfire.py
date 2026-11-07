@@ -1,4 +1,4 @@
-"""Adapter for the ClassyFire REST service (Djoumbou Feunang et al. 2016), Step 3 (T39).
+"""Adapter for the ClassyFire REST service (Djoumbou Feunang et al. 2016), Chemical Classification (T39).
 
 Shells out to ``funsuite classyfire``, which computes the standard InChIKey of each unique
 SMILES with RDKit, looks the entity up on the Fiehn lab HTTPS mirror
@@ -62,7 +62,7 @@ def classyfire_cli_options(config: dict[str, Any] | None, prefix: str = "--") ->
 class ClassyFireAdapter(ToolAdapter):
     """Adapter wrapping the ``funsuite classyfire`` command.
 
-    ``input_path`` is a Step 2 predictions JSON, a Step 1 consolidated JSON, a Step 3 report
+    ``input_path`` is a Chemical Structure predictions JSON, a BGC Mining consolidated JSON, a Chemical Classification report
     or a text file with one SMILES per line. ``config`` keys: ``mirror``, ``endpoint``,
     ``submit_queries``, ``timeout_s``, ``max_retries``, ``requests_per_second``,
     ``poll_interval_s``, ``poll_timeout_s``, ``cache_dir`` (as in ``config/config.yaml``) and

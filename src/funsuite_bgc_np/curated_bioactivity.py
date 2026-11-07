@@ -1,6 +1,6 @@
 """Bioactivity & Properties of the curated compounds of a BGC (T604, board decision 68 D-C1 and D-C6 A).
 
-Step 5 profiles the structure of record (``curated_join.py``, T602). For a BGC whose structure of record is curated it makes one record per curated compound
+Bioactivity & Properties profiles the structure of record (``curated_join.py``, T602). For a BGC whose structure of record is curated it makes one record per curated compound
 (:class:`~funsuite_bgc_np.consolidation.models.CuratedCompoundProfile`): the predicted properties (PIKAChU mass, ADMET-AI, Deep-PK) computed on the curated structure, labelled predictions
 by their tool provenance, **beside** MIBiG's curated bioactivities of the compound, labelled ``observed (curated)`` (:func:`observations`). An observation is never turned into a score and a
 score never replaces an observation.
@@ -127,7 +127,7 @@ def predicted_benchmark(
     return PredictedProfileBenchmark(
         smiles=smiles,
         structure_completeness=completeness,
-        structure_scope=structure_scope,  # type: ignore[arg-type]  # T454: the Step 2 record's, carried
+        structure_scope=structure_scope,  # type: ignore[arg-type]  # T454: the Chemical Structure record's, carried
         molecular_weight=values.get("molecular_weight"),  # type: ignore[arg-type]
         logp=values.get("logp"),  # type: ignore[arg-type]
         tpsa=values.get("tpsa"),  # type: ignore[arg-type]

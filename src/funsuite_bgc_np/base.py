@@ -21,7 +21,7 @@ from .pipeline_steps import (
 from .reporting import PipelineReporter
 from .step_reports import GENE_PREDICTION_DIR
 
-#: The keywords ``mining.discover_bgcs`` passes to every Step 1 ``Tool.run`` itself (the genome,
+#: The keywords ``mining.discover_bgcs`` passes to every BGC Mining ``Tool.run`` itself (the genome,
 #: the tool's output directory, the reporter, its log and position): never a tool option.
 TOOL_RUN_ARGUMENTS: frozenset[str] = frozenset(
     {"input_path", "genome_folder", "output_dir", "reporter", "log_file", "tool_idx", "total_tools"}
@@ -44,7 +44,7 @@ def keyword_options(func: Callable[..., Any], *, exclude: Iterable[str] = ()) ->
 
 
 def own_options(options: Mapping[str, Any], names: Iterable[str]) -> dict[str, Any]:
-    """The entries of ``options`` (every Step 1 tool's at once) whose key is in ``names``."""
+    """The entries of ``options`` (every BGC Mining tool's at once) whose key is in ``names``."""
     wanted = frozenset(names)
     return {key: value for key, value in options.items() if key in wanted}
 
@@ -58,8 +58,8 @@ class BaseTool(ABC):
     step_name: str
     description: str
     #: The keyword options ``run`` takes out of the ones ``mining.discover_bgcs`` hands to every
-    #: Step 1 tool at once (each tool ignores the others'). ``discover_bgcs`` refuses a key that
-    #: no Step 1 tool it runs and not the consolidation takes, before any tool runs (T104).
+    #: BGC Mining tool at once (each tool ignores the others'). ``discover_bgcs`` refuses a key that
+    #: no BGC Mining tool it runs and not the consolidation takes, before any tool runs (T104).
     run_options: frozenset[str] = frozenset()
 
     @abstractmethod
@@ -97,7 +97,7 @@ class BaseTool(ABC):
 #: The canonical order of each step's registered tools, keyed by the step id (``pipeline_steps``).
 STEP_TOOL_ORDER: dict[str, list[str]] = {
     # Step 0, Gene Prediction (T548, opt-in): the predictors wrapped so far, in the order the strategies list them. The runners (T549 geneML,
-    # T550 Tiberius) and the other members (T555-T558) extend it; no BaseTool is registered for them (they are not Step 1 mining tools).
+    # T550 Tiberius) and the other members (T555-T558) extend it; no BaseTool is registered for them (they are not BGC Mining mining tools).
     GENE_PREDICTION: [
         "geneml",
         "tiberius",
@@ -132,7 +132,7 @@ STEP_TOOL_ORDER: dict[str, list[str]] = {
 }
 
 
-#: Directories of ``results/<sample>/`` that never hold a Step 1 mining tool's predictions
+#: Directories of ``results/<sample>/`` that never hold a BGC Mining mining tool's predictions
 #: (T108): the results of the steps after BGC Mining (``step_reports``: ``bgc_annotate/``,
 #: ``chemical_structure/``, ``chemical_classification/``, ``bioactivity_properties/``) and of opt-in Step 0 before it
 #: (``gene_prediction/``, T547: its annotated GenBank is BGC Mining's input when asked, never one of the mining tools' outputs, and

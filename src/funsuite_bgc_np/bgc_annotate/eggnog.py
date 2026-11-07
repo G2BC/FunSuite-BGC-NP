@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (T271,
+"""BGC Annotate: orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (T271,
 decision 33; spec ``docs/bgc_annotate.md`` §3, §4.1, §5, §8, §9 and §18, "The eggNOG-mapper annotator").
 
 The annotator ``eggnog_mapper`` runs eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data (:mod:`funsuite_bgc_np.eggnog`:

@@ -330,7 +330,7 @@ def gate_container_images(use_apptainer):
     return images
 
 
-# Step 1 producers. Mining tools read the genome; corefinder, mibig_blast and bigscape
+# BGC Mining producers. Mining tools read the genome; corefinder, mibig_blast and bigscape
 # read the mining outputs (and must therefore never depend on their own directory);
 # bgc_consolidation reads all of them.
 BGC_MINING_MINING_TOOLS = [
@@ -944,14 +944,14 @@ def _check_chemical_structure_gene_scope():
 
 _check_chemical_structure_gene_scope()
 
-#: Values of `consolidation.strategy` (T96): the Step 1 strategies registered in
+#: Values of `consolidation.strategy` (T96): the BGC Mining strategies registered in
 #: workflow/scripts/factory.py (`StrategyFactory.list_mining_strategies()`), which
 #: tests/test_workflow_patterns.py keeps equal to this tuple.
 MINING_STRATEGIES = ("consensus",)
 
 
 def _check_consolidation_strategy():
-    """`consolidation.strategy` names the Step 1 strategy the bgc_consolidation rule runs through
+    """`consolidation.strategy` names the BGC Mining strategy the bgc_consolidation rule runs through
     StrategyFactory. A name that is not registered, or a null value, stops the workflow when it is
     parsed, naming the key and the valid choices, instead of failing inside a job."""
     strategy = (config.get("consolidation") or {}).get("strategy", "consensus")
@@ -1582,7 +1582,7 @@ def get_primary_mining_dirs(wildcards):
 
 
 def get_sample_mining_dirs(wildcards):
-    """Every active Step 1 producer for a sample: mining plus corefinder/mibig_blast/bigscape.
+    """Every active BGC Mining producer for a sample: mining plus corefinder/mibig_blast/bigscape.
 
     Input of bgc_consolidation, so annotation and GCF clustering run before consolidation.
     """

@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): harvest every annotation of the single BGC Mining antiSMASH run (T267; spec §4.1, §5, §7).
+"""BGC Annotate: harvest every annotation of the single BGC Mining antiSMASH run (T267; spec §4.1, §5, §7).
 
 The annotator ``antismash_harvest`` runs no tool. It reads the antiSMASH JSON report BGC Mining wrote under
 ``<sample>/antismash/`` (decision 35: one 13-toggle run of antiSMASH 8.0.4 per sample) and turns each module output into
@@ -11,12 +11,12 @@ evidence rows of the vocabulary's antiSMASH feature types, as ``antismash_module
 * BGC rows (``evidence/antismash_harvest.bgc.tsv``) for the consolidated BGCs that hold an antiSMASH region (the
   consolidated report's own link: a ``tool_predictions`` entry of ``antiSMASH_8`` with the region's id): the
   KnownClusterBlast, ClusterCompare and ClusterBlast rankings, the NRPS/PKS, terpene and T2PKS product predictions and the
-  motif facts of each CASSIS prediction (the borders are Step 1's).
+  motif facts of each CASSIS prediction (the borders are BGC Mining's).
 
 A module the map marks ``not_ingested`` is read and gives no row: its entries are counted in the summary with the map's
 reason. That is the TFBS finder since T370 (decision 42): every one of its position weight matrices is a bacterial
 regulator's. What the map does not know is kept as ``antismash_other`` rows with the JSON path and a snippet of at most 2 KB, and a
-warning; what is not antiSMASH's output (the input file's own qualifiers, decision 34), Step 1's catalogue (regions,
+warning; what is not antiSMASH's output (the input file's own qualifiers, decision 34), BGC Mining's catalogue (regions,
 protoclusters, candidate clusters) and the projections of a module into features are declared and counted. The run's
 summary (``metadata.annotator_summaries.antismash_harvest`` of the report) says, for every key the JSON holds, what
 became of it, and counts the module outputs on genes outside the consolidated BGCs, which are not ingested (spec §1.2).
@@ -1222,7 +1222,7 @@ class _Reader:
 
     def _cassis(self, record: _Record, module: Any, path: str, *, cassis: Any, **_: Any) -> None:
         """The motif and site facts of each CASSIS prediction of the record (``read_antismash_cassis_anchors``), a BGC row
-        of every consolidated BGC that holds its anchor gene; the borders themselves are Step 1's. The ``promoters`` CASSIS
+        of every consolidated BGC that holds its anchor gene; the borders themselves are BGC Mining's. The ``promoters`` CASSIS
         searched are counted, not ingested."""
         name = CASSIS_MODULE
         kind, level = self.map.part(name, "prediction")

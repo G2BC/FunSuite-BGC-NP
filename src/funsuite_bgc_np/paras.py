@@ -141,7 +141,7 @@ PARAS_FILE_MD5: dict[str, str] = {
 #: first (upstream's default).
 PARAS_MODEL_KEYS: tuple[str, ...] = tuple(MODELS)
 PARAS_DEFAULT_MODEL = "paras"
-#: Ranked substrates kept per domain (upstream prints 3; Step 2 keeps five per A domain).
+#: Ranked substrates kept per domain (upstream prints 3; Chemical Structure keeps five per A domain).
 PARAS_DEFAULT_TOP_N = 5
 
 #: What each model's number is, recorded in the answer: never read across the two kinds.
@@ -856,7 +856,7 @@ def domain_record(
     ``upstream_end`` are upstream's own (the slice ``protein[start:end]``, 0-based start: the numbers its
     output file prints). ``confidence`` is the model's own number for the top substrate, whose meaning is
     ``score_kind`` (:data:`SCORE_KINDS`); ``alternative_substrates`` lists the top ``n`` substrates with
-    the call first, as Step 2 records its predictors' lists.
+    the call first, as Chemical Structure records its predictors' lists.
     """
     top = row["predictions"][0]
     return {

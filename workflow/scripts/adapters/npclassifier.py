@@ -1,4 +1,4 @@
-"""Adapter for upstream NP-Classifier (Kim et al. 2021), Step 3 (T38, T191).
+"""Adapter for upstream NP-Classifier (Kim et al. 2021), Chemical Classification (T38, T191).
 
 Shells out to ``funsuite npclassifier``, which runs upstream's classifier locally: one driver
 process of the ``funsuite-npclassifier`` helper environment (``workflow/envs/npclassifier.yaml``,
@@ -34,7 +34,7 @@ RETIRED_NPCLASSIFIER_MESSAGE = (
     "the GNPS2 REST service, so there is no endpoint, request timeout, retry count, request rate or "
     "answer cache to set. Upstream's classifier runs locally in the funsuite-npclassifier environment "
     "that 'funsuite setup --tools npclassifier' installs; the run is bounded by timeouts.npclassifier "
-    "(`funsuite npclassifier --timeout-min`) and, inside Step 3, by timeouts.chemical_classification. Drop the key(s)."
+    "(`funsuite npclassifier --timeout-min`) and, inside Chemical Classification, by timeouts.chemical_classification. Drop the key(s)."
 )
 
 
@@ -48,7 +48,7 @@ def refuse_retired_npclassifier_keys(config: dict[str, Any] | None) -> None:
 class NPClassifierAdapter(ToolAdapter):
     """Adapter wrapping the ``funsuite npclassifier`` command.
 
-    ``input_path`` is a Step 2 predictions JSON, a Step 1 consolidated JSON, a Step 3 report
+    ``input_path`` is a Chemical Structure predictions JSON, a BGC Mining consolidated JSON, a Chemical Classification report
     or a text file with one SMILES per line. ``config`` keys: ``output_name`` (default
     ``npclassifier_results.json``). The run is bounded by ``timeouts.npclassifier``
     (``--timeout-min``) and uses the job's threads (``--cpus``). The REST keys of earlier versions

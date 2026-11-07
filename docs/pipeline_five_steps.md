@@ -287,8 +287,8 @@ leave them in `running_stages` (where the job stopped), and once a job is no lon
 nothing (its worker may still finish a step). `GET /api/pipeline/logs` sends `running_stages` where it sent `current_step`. A stage with no card and
 nothing in `alsoRuns` is shown as not run by a web job, never as waiting or finished; BGC Annotate was such a stage until T266 gave it a
 card (`bgc_annotate`, "Annotation runner") and a web runner (§5). The runner's stage banners and the job texts that named a step by its old number (the card snippets "see the Step 1 log", the
-completion lines "All 4 pipeline steps ...", the merge labels "Step 3 classifications") now say the step heading or title; the other prose of
-the server is T300's.
+completion lines "All 4 pipeline steps ...", the merge labels "Step 3 classifications") now say the step heading or title; T300 renamed the
+rest of the server's prose.
 
 ### 3.8 Web sources (T253)
 
@@ -372,8 +372,12 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
 
 - the comments of `workflow/envs/npclassifier.yaml` and `paras.yaml` that cite an old docs path (a comment-only
   edit of a rule env renames the env Snakemake builds; `tests/test_docs_layout.py` lists the two);
-- literal quotes of what the code still prints (`Step 2 Complete: ...`, `Step 3 Complete`, `Step 4 Complete`, the
-  warning `... the Step 2 tab shows it as text`): T300 rewrites those strings and their quotes;
+- literal quotes of what the code printed before T300 (`Step 2 Complete: ...`, `Step 3 Complete`, `Step 4 Complete`,
+  the warning `... the Step 2 tab shows it as text`): T300 rewrote those strings and their quotes in the guides (they
+  read `Chemical Structure complete: ...`, `Chemical Classification complete: ...`, `Bioactivity & Properties
+  complete: ...`) and the package, the workflow and the tests name each step by its title; `tests/test_step_words.py`
+  fails a new capital `Step 1` to `Step 5` there (the registry `pipeline_steps.py` and `Step N/5` headings excepted) and
+  a retired command (`funsuite mine`, `structure`, `classify`, `bioactivity`, `step1`-`step4`, `predict*`, `annotate`);
 - the interface labels of earlier measurements (`Step 3: Chemotaxonomy`, T180), the quotes of the external design
   draft in the routing errata (E1, E4, E16, now annotated with the five-step numbers), and `docs/bgc_annotate.md`'s
   own step numbers (written for the five steps and approved as written, decision 39).

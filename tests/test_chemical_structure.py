@@ -1,4 +1,4 @@
-"""Unit and integration test suite for Step 2 Structure Prediction.
+"""Unit and integration test suite for Chemical Structure.
 
 Validates the biological routing logic of the Tractability Gate, the Strategy
 Pattern plugin architecture (BaseTierATool), and A/AT-domain specificity
@@ -588,7 +588,7 @@ class TestFullSampleProcessing:
         mock_terpene_bgc: ConsolidatedBGC,
         mock_hybrid_bgc: ConsolidatedBGC,
     ) -> None:
-        """T235: `structure_routes.tsv` is written with the other Step 2 outputs, beside `chemical_structure.json` (whatever
+        """T235: `structure_routes.tsv` is written with the other Chemical Structure outputs, beside `chemical_structure.json` (whatever
         `--output-tsv` says about the other table), has one `locus` row per BGC and the route of the JSON, names itself in the
         report's metadata, and is the same bytes when the run is repeated."""
         sample_report = ConsolidatedSampleReport(
@@ -633,7 +633,7 @@ class TestFullSampleProcessing:
         mock_terpene_bgc: ConsolidatedBGC,
     ) -> None:
         """T85: BGC-MAP runs once per sample in funsuite-bgc-mac-map, not once per BGC, and each
-        score reaches the Step 2 report and the augmented consolidated database."""
+        score reaches the Chemical Structure report and the augmented consolidated database."""
         # T233: a hybrid PKS-NRPS is bypassed now, so the second assembled BGC is a second NRPS
         second_nrps = mock_nrps_bgc.model_copy(update={"consolidated_id": "BGC_003_scaffold_1"})
         sample_report = ConsolidatedSampleReport(
@@ -1868,7 +1868,7 @@ class TestRegionSelection:
 
 
 class TestRegionPairing:
-    """Step 2 calls fill RAIChU's sentinels by gene and protein position (T44 review, findings 2-3)."""
+    """Chemical Structure calls fill RAIChU's sentinels by gene and protein position (T44 review, findings 2-3)."""
 
     @pytest.mark.integration
     @needs_raichu
@@ -2102,7 +2102,7 @@ NRPS_GENE_PROTEINS = {"NRPS_GENE_1": "MKLLV...VALINE_ACTIVATING_SEQ...", "NRPS_G
 
 
 def protein_harvest(proteins: dict[str, str], *bgcs: ConsolidatedBGC) -> dict[str, list[dict[str, Any]]]:
-    """The Step 1 antiSMASH harvest a real run reads, the one place MASPR and PARAS find a gene's protein (T356: the
+    """The BGC Mining antiSMASH harvest a real run reads, the one place MASPR and PARAS find a gene's protein (T356: the
     consolidated gene carries no translation). Each gene of ``proteins`` gets one entry per catalytic domain the extractor
     isolates from the ``bgcs``' own domain lists (same id, span and strand, so a run that extracts from the harvest finds the
     same domains), or a single ``<locus>_A1`` entry when no BGC holds one; every entry carries the gene's parent CDS
@@ -2186,7 +2186,7 @@ class TestMasprRunner:
         )
         d1, d2 = _maspr_a_domain("G1_A1", "G1", sub1), _maspr_a_domain("G1_A2", "G1", sub2)
         out = runner.predict(bgc, [d1, d2], antismash_data=protein_harvest({"G1": translation}))
-        # MASPR found 1 A-domain in the gene but Step 2 isolated 2 -> each domain is retried on
+        # MASPR found 1 A-domain in the gene but Chemical Structure isolated 2 -> each domain is retried on
         # its own window of the SAME protein (the bare 400 aa feature is what upstream rejects).
         assert [d.predicted_substrate for d in out] == ["Leu", "Orn"]
         assert {d.metadata["maspr_query"] for d in out} == {"window"}
@@ -2231,7 +2231,7 @@ class TestMasprRunner:
     def test_a_sample_takes_one_driver_process_and_asks_only_the_windows_a_mismatch_needs(
         self, mock_mobilome, tmp_path: Path
     ):
-        """T194: G1's protein answers with the one A domain Step 2 isolated, so its window is never asked;
+        """T194: G1's protein answers with the one A domain Chemical Structure isolated, so its window is never asked;
         G2's answers with one where two were isolated, so both its windows are, in the same process."""
         bgc, d = self._two_gene_bgc(mock_mobilome)
         win = d["win"]
@@ -2260,7 +2260,7 @@ class TestMasprRunner:
             ("No A-domains found in the input sequence.", True),   # a refusal never matches
             ([], True),                                           # no A-domain ranked
             ([["Val"]], True),                                    # one where two were isolated
-            ([["Val"], ["Leu"]], False),                          # exactly the two Step 2 isolated
+            ([["Val"], ["Leu"]], False),                          # exactly the two Chemical Structure isolated
             ([["Val"], ["Leu"], ["Orn"]], True),                  # three where two were isolated
         ],
     )
@@ -2355,7 +2355,7 @@ class TestMasprRunner:
             genes=[GeneFeature(locus_tag="G1", start=1, end=500, strand=1, is_core=True)],
         )
         harvest = protein_harvest({"G1": translation})
-        # flank 25 -> window is feature + 25; the gene query returns 2 while Step 2 isolated 1
+        # flank 25 -> window is feature + 25; the gene query returns 2 while Chemical Structure isolated 1
         runner, client = _maspr_runner({translation: [["Val"], ["Leu"]], translation[1:126]: [["Orn"]]}, tmp_path, k=1)
         runner.flank = 25
         (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)], antismash_data=harvest)
@@ -2407,7 +2407,7 @@ class TestMasprRunner:
         notes = {d.domain_id: d.metadata["maspr_note"] for d in out}
         assert notes["NOSEQ_A1"] == "no protein sequence for NOSEQ"
         assert notes["ERR_A1"] == "No A-domains found in the input sequence."  # upstream's text, verbatim
-        assert "found 2 A-domain(s) in TWO, Step 2 isolated 1" in notes["TWO_A1"]
+        assert "found 2 A-domain(s) in TWO, Chemical Structure isolated 1" in notes["TWO_A1"]
         assert "no sequence to retry with" in notes["TWO_A1"]
         assert [w["domain_id"] for w in runner.warnings] == ["NOSEQ_A1", "ERR_A1", "TWO_A1"]
 
@@ -2512,7 +2512,7 @@ class TestMasprRunner:
             max_start=1, max_end=2000, tool_predictions=[], mobilome=mock_mobilome,
             genes=[GeneFeature(locus_tag="G1", start=1, end=2000, strand=1, is_core=True)],
         )
-        # the gene answers 2 while Step 2 isolated 1, and the window query is refused
+        # the gene answers 2 while Chemical Structure isolated 1, and the window query is refused
         runner, _ = _maspr_runner({protein: [["Val"], ["Leu"]]}, tmp_path, k=1)
         (out,) = runner.predict(bgc, [_maspr_a_domain("G1_A1", "G1", sub)], antismash_data=protein_harvest({"G1": protein}))
         assert out.predicted_substrate is None and out.method == METHOD_NOT_COMPUTED
@@ -4067,7 +4067,7 @@ class TestDomainSequenceIsItsOwnTranslation:
         assert "sequence_note" in dom.metadata
 
     def test_a_bgc_mining_domain_without_a_sequence_gets_none_on_either_strand_and_names_its_producer(self) -> None:
-        """The Step 1 domain entries of antiSMASH, FunBGCeX and f-BGM carry no start, end or sequence, so
+        """The BGC Mining domain entries of antiSMASH, FunBGCeX and f-BGM carry no start, end or sequence, so
         the domain spans the gene; the removed code then returned (almost) the whole protein as the
         domain's sequence."""
         for gene in (self._minus_strand_gene(), self._intron_gene()):
@@ -4196,7 +4196,7 @@ class TestDomainSequenceIsItsOwnTranslation:
         assert out.predicted_substrate == "Phe"  # the call reads the Stachelhaus code, never the sequence
 
     def test_maspr_is_not_asked_about_a_wrong_window_of_the_protein(self, tmp_path: Path) -> None:
-        """MASPR found two A domains where Step 2 isolated one, so it retries the domain on its own
+        """MASPR found two A domains where Chemical Structure isolated one, so it retries the domain on its own
         window of the protein, which needs the domain's sequence. The removed slice was a real substring
         of the protein (the wrong one), so the retry asked about the wrong residues; now there is nothing
         to retry with and the run says so."""

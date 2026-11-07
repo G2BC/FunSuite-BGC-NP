@@ -28,7 +28,7 @@ downloads the two files fair-esm would fetch from the same URLs, size and sha256
 (:data:`ESM1B_FILES`). Upstream's Fast model reads at most 1022 residues: a longer protein is read as its
 first and last 511 (``clip_middle`` in ``deeploc2.py``); the JSON records each protein's length.
 
-**Pipeline wiring** (Step 2 BGC Annotate's localization evidence, Snakemake, web) is card T275's; this
+**Pipeline wiring** (BGC Annotate's localization evidence, Snakemake, web) is card T275's; this
 module is the install, the pre-flight and the standalone command.
 """
 

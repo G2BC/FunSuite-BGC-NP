@@ -341,11 +341,11 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("interproscan", after=("signalp6", "phobius"), helpers=("smips", "interproscan_native", "interproscan_deeptmhmm2")),
     SetupStep("smips", requires=("interproscan",), helpers=("smips",)),
     SetupStep("starfish", helpers=("starfish_toolkit",), rule_envs=("starfish.yaml",)),
-    # Step 2 runs in the raichu rule env, Step 3 in bgc_mac_map.yaml. The web runner runs Step 2
-    # in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and checks all three Step 2 tools
+    # Chemical Structure runs in the raichu rule env, Chemical Classification in bgc_mac_map.yaml. The web runner runs Chemical Structure
+    # in funsuite-raichu too, through FUNSUITE_RAICHU_ENV (T87), and checks all three Chemical Structure tools
     # with that environment's interpreter. stachelhaus_nn downloads one file of the MASPR
     # repository (T72) and needs nothing of the `maspr` step. BGC-MAC/BGC-MAP runs in its own env through
-    # FUNSUITE_BGC_MAC_MAP_ENV (T85): its batch driver. BGC-MAP is a Step 2 tool; BGC-MAC is opt-in in Step 3 since
+    # FUNSUITE_BGC_MAC_MAP_ENV (T85): its batch driver. BGC-MAP is a Chemical Structure tool; BGC-MAC is opt-in in Chemical Classification since
     # decision 55 (T455: `--bgc-mac`, the web never runs it). Opt-in governs running, never installing: setup installs
     # and verifies the shared env and assets either way.
     SetupStep("stachelhaus_nn", rule_envs=("raichu.yaml",)),
@@ -357,24 +357,24 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
     SetupStep("maspr", after=("bgc_mac_map",), helpers=("maspr",), rule_envs=("raichu.yaml",)),
     # NP-Classifier (T191): upstream's classifier runs in the helper environment
     # funsuite-npclassifier (FUNSUITE_NPCLASSIFIER_ENV) from any funsuite environment, from the
-    # clone and the three Zenodo models setup installs in third_party/npclassifier; the Step 3
+    # clone and the three Zenodo models setup installs in third_party/npclassifier; the Chemical Classification
     # rule (bgc_mac_map.yaml) only launches its driver.
     SetupStep("npclassifier", helpers=("npclassifier",), rule_envs=("bgc_mac_map.yaml",)),
     # PARAS / PARASECT (T232): upstream's A-domain predictors run in the helper environment
     # funsuite-paras (FUNSUITE_PARAS_ENV) from any funsuite environment, on the four Zenodo models
-    # (and their metadata file) setup installs in third_party/paras. Step 2 calls them unless told not to
+    # (and their metadata file) setup installs in third_party/paras. Chemical Structure calls them unless told not to
     # (`--no-paras`, `chemical_structure.paras.enabled: false`; on by default since T453, opt-in at T243): its rule runs in
     # raichu.yaml and only launches the driver. Turning it off governs running, never installing: setup installs and verifies it.
     SetupStep("paras", helpers=("paras",), rule_envs=("raichu.yaml",)),
     SetupStep("classyfire", rule_envs=("bgc_mac_map.yaml",)),
-    # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Step 3
+    # CHAMOIS (T51) runs from FUNSUITE_CHAMOIS_ENV, from any funsuite environment (the Chemical Classification
     # rule runs in bgc_mac_map.yaml); its model and HMMs ship inside the conda package. It is
     # opt-in at run time (T101) but still installed and verified offline here: opt-in governs
     # running, never installing (nothing is configured at run time).
     SetupStep("chamois", helpers=("chamois",), rule_envs=("bgc_mac_map.yaml",)),
     # `admet_predict` comes from FUNSUITE_ADMET_AI_ENV (T86).
     SetupStep("admet_ai", helpers=("admet_ai",), rule_envs=("admet_ai.yaml",)),
-    # Deep-PK (T91) is a web service: nothing to install; the Step 4 rule env is admet_ai.yaml.
+    # Deep-PK (T91) is a web service: nothing to install; the Bioactivity & Properties rule env is admet_ai.yaml.
     # It is opt-in at run time (T95) but still set up and verified offline here: `funsuite setup`
     # never contacts the service, and opt-in governs running, never installing.
     SetupStep("deeppk", rule_envs=("admet_ai.yaml",)),
@@ -825,7 +825,7 @@ def _setting_is_false(value: Any) -> bool:
 def chemical_classification_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     """Keyword arguments of ``required_tools_for_step("chemical_classification", ...)`` that a Snakemake config asks for (T118).
 
-    The same settings the Step 3 strategy turns into ``funsuite chemical-classification`` flags
+    The same settings the Chemical Classification strategy turns into ``funsuite chemical-classification`` flags
     (``workflow/scripts/strategies/classification_strategies.py``): ``npclassifier.enabled: false``
     becomes ``--skip-npclassifier`` and ``classyfire.enabled: false`` ``--skip-classyfire`` (only a
     literal ``false`` counts), and ``chemical_classification.chamois.enabled`` becomes ``--chamois`` (opt-in, T101:
@@ -846,9 +846,9 @@ def chemical_classification_options_from_config(config: Mapping[str, Any]) -> di
 
 
 def chemical_structure_paras_from_config(config: Mapping[str, Any]) -> tuple[bool, str]:
-    """``(asked, model)``: whether a Snakemake config asks Step 2 for PARAS and which model (T243).
+    """``(asked, model)``: whether a Snakemake config asks Chemical Structure for PARAS and which model (T243).
 
-    The ``chemical_structure.paras`` section the Step 2 strategy turns into ``funsuite chemical-structure --paras --paras-model <model>``
+    The ``chemical_structure.paras`` section the Chemical Structure strategy turns into ``funsuite chemical-structure --paras --paras-model <model>``
     or ``--no-paras``: **on by default** (T453, board decision 56), off only for ``enabled`` of ``false``, ``"false"``, ``"no"``, ``"off"``
     or ``"0"`` (as ADMET-AI's switch: ``snakemake --config`` gives the rule a string); ``model`` defaults to the standard PARAS model.
     The ``onstart`` gate verifies PARAS exactly when the rule will ask for it; ``tests/test_workflow_patterns.py`` keeps the
@@ -863,7 +863,7 @@ def chemical_structure_paras_from_config(config: Mapping[str, Any]) -> tuple[boo
 def bioactivity_properties_options_from_config(config: Mapping[str, Any]) -> dict[str, bool]:
     """Keyword arguments of ``required_tools_for_step("bioactivity_properties", ...)`` that a Snakemake config asks for (T152).
 
-    The same two switches the Step 4 rule's adapters turn into ``funsuite bioactivity-properties`` flags
+    The same two switches the Bioactivity & Properties rule's adapters turn into ``funsuite bioactivity-properties`` flags
     (``workflow/scripts/adapters/admet_ai.py`` and ``deeppk.py``, run by the strategy in
     ``bioactivity_strategies.py``), with their spellings: ``bioactivity_properties.admet_ai.enabled`` of ``false``,
     ``"false"``, ``"no"``, ``"off"`` or ``"0"`` becomes ``--skip-admet-ai`` (``_is_false``), and
@@ -1403,7 +1403,7 @@ def check_tool_health(
         # biopython reads the gene models through consolidation/genome_io.py.
         _check_packages(status, {"Bio": "biopython"})
 
-        # Step 1 reads the YR pair. Step 0's six gene families (T569) read every pinned file of db/: `bootstrap_starfish` pins and checks them all at
+        # BGC Mining reads the YR pair. Step 0's six gene families (T569) read every pinned file of db/: `bootstrap_starfish` pins and checks them all at
         # setup, and Step 0's `--starfish` pre-flight (`verify_starfish_dependencies(families=True)`) names a missing one.
         assets_ready = check_starfish_assets()
         status["assets"]["models_and_databases"] = assets_ready
@@ -1801,7 +1801,7 @@ def check_tool_health(
         return _composite_health(name, required_tools_for_step(CHEMICAL_STRUCTURE))
 
     elif name == CHEMICAL_CLASSIFICATION:
-        # Step 3: the NP-Classifier clone, models and helper environment (FUNSUITE_NPCLASSIFIER_ENV's
+        # Chemical Classification: the NP-Classifier clone, models and helper environment (FUNSUITE_NPCLASSIFIER_ENV's
         # interpreter, T191) and the ClassyFire REST adapter (endpoint URLs, cache directory and the
         # rdkit package of the running environment; no local assets). BGC-MAC (checkpoints and ESM-2
         # 650M weights, packages probed in FUNSUITE_BGC_MAC_MAP_ENV's interpreter; opt-in since
@@ -1811,7 +1811,7 @@ def check_tool_health(
         return _composite_health(name, required_tools_for_step(CHEMICAL_CLASSIFICATION))
 
     elif name == BIOACTIVITY_PROPERTIES:
-        # Step 4's PIKAChU molecular weight and its RDKit check for a SMILES with a wildcard atom
+        # Bioactivity & Properties' PIKAChU molecular weight and its RDKit check for a SMILES with a wildcard atom
         # (T113: such a fragment is withheld from every scorer); ADMET-AI is the separate
         # "admet_ai" gate that ``required_tools_for_step("bioactivity_properties")`` adds unless --skip-admet-ai.
         _check_packages(status, {"pikachu": "pikachu-chem", "rdkit": "rdkit"})
@@ -1886,7 +1886,7 @@ def check_tool_health(
     elif name == "deeppk":
         # REST service (T91): nothing is installed locally beyond rdkit (cache keys). The check
         # validates the package, the endpoint URL, pred_type and the cache directory without
-        # touching the network; an unreachable service stops Step 4 at run time.
+        # touching the network; an unreachable service stops Bioactivity & Properties at run time.
         from .deeppk import DeepPKConfig, check_deeppk_health
 
         return _rest_health(name, DeepPKConfig, check_deeppk_health, settings)
@@ -2000,9 +2000,9 @@ def ensure_tool_ready(
 
 
 def chemical_structure_python() -> Path:
-    """Interpreter that runs Step 2 (``funsuite chemical-structure``) for the web runner (T87).
+    """Interpreter that runs Chemical Structure (``funsuite chemical-structure``) for the web runner (T87).
 
-    Step 2 imports RAIChU in-process, and RAIChU exists only in conda env ``funsuite-raichu``
+    Chemical Structure imports RAIChU in-process, and RAIChU exists only in conda env ``funsuite-raichu``
     (BGC-MAP runs from there in ``funsuite-bgc-mac-map``, T85): the interpreter of the environment ``FUNSUITE_RAICHU_ENV`` names when it
     is set (strict: a missing interpreter there fails the pre-flight), else this one, as inside
     that environment. The path may not exist; :func:`ensure_tools_ready_with` reports it.
@@ -2011,7 +2011,7 @@ def chemical_structure_python() -> Path:
 
 
 def raichu_env_hint() -> str:
-    """Where the Step 2 pre-flight looked and where RAIChU lives: the line it adds to a failure."""
+    """Where the Chemical Structure pre-flight looked and where RAIChU lives: the line it adds to a failure."""
     bin_dir = env_bin_dir(RAICHU_ENV_VAR)
     where = (
         f"{RAICHU_ENV_VAR} names {bin_dir}"
@@ -2019,7 +2019,7 @@ def raichu_env_hint() -> str:
         else f"{RAICHU_ENV_VAR} is not set, so this environment ({sys.prefix}) was checked"
     )
     return (
-        f"{where}. Step 2 runs where RAIChU is installed, only in conda env '{RAICHU_ENV_NAME}' "
+        f"{where}. Chemical Structure runs where RAIChU is installed, only in conda env '{RAICHU_ENV_NAME}' "
         f"({RAICHU_ENV_FILE} + raichu.post-deploy.sh), which 'funsuite setup --tools raichu' "
         f"creates and stores in {RAICHU_ENV_VAR}.{unset_variable_note(RAICHU_ENV_VAR)}"
     )
@@ -2027,7 +2027,7 @@ def raichu_env_hint() -> str:
 
 def ensure_tools_ready_with(python: Path, tools: Sequence[str], hint: str | None = None) -> None:
     """Pre-flight of a step that runs with the interpreter ``python``: ``ensure_tool_ready`` for
-    each of ``tools``, evaluated where the step will run (T87: Step 2 in ``funsuite-raichu``).
+    each of ``tools``, evaluated where the step will run (T87: Chemical Structure in ``funsuite-raichu``).
 
     In this interpreter the checks run here; with another one they run in a subprocess of it
     (``setup_envs.check_tools_health_with``). Nothing is downloaded: a tool that is not ready
@@ -2518,7 +2518,7 @@ def _expand_setup_name(name: str) -> list[str]:
         # installs and checks them: opt-in governs running, never installing.
         return required_tools_for_step(CHEMICAL_CLASSIFICATION, bgc_mac=True, chamois=True)
     if name == BIOACTIVITY_PROPERTIES:
-        # Deep-PK is opt-in when running (T95), but Step 4's setup still verifies it (offline).
+        # Deep-PK is opt-in when running (T95), but Bioactivity & Properties' setup still verifies it (offline).
         return ["admet_ai", "deeppk"]
     return [name]
 

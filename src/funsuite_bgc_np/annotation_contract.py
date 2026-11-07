@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the vocabulary, the sequence key and the evidence id of the data contract (T263).
+"""BGC Annotate: the vocabulary, the sequence key and the evidence id of the data contract (T263).
 
 The rules here are ``docs/bgc_annotate.md`` §1.5 (the sequence key), §3 (the evidence row and its id) and §4 (the
 vocabulary); the models that carry them are in :mod:`funsuite_bgc_np.consolidation.models` (``AnnotationEvidence``,

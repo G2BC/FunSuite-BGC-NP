@@ -1,8 +1,8 @@
-"""Step 4: Bioactivity and Properties.
+"""Bioactivity & Properties.
 
 What this step computes
 -----------------------
-* ``molecular_weight`` for every BGC that carries a predicted SMILES (RAIChU, Step 2).
+* ``molecular_weight`` for every BGC that carries a predicted SMILES (RAIChU, Chemical Structure).
   The SMILES is parsed with PIKAChU (``pikachu.general.read_smiles``, explicit
   hydrogens) and the average molecular mass is the sum of PIKAChU's
   ``element_to_amu`` table over the parsed atoms. PIKAChU 1.x has no dedicated
@@ -51,7 +51,7 @@ What this step computes
 
 Partial structures (T113, decision 19)
 ---------------------------------------
-A SMILES with a wildcard atom (Step 2 flags it ``structure_completeness.status == "partial"``: an
+A SMILES with a wildcard atom (Chemical Structure flags it ``structure_completeness.status == "partial"``: an
 unassigned module that RAIChU drew as ``[*]``) is a fragment, not a compound, so a molecular
 weight, a QED or a toxicity endpoint of it is not a property of any compound. The record keeps
 the SMILES and the flag but nothing is computed or sent for it: ``molecular_weight``, the
@@ -60,20 +60,20 @@ ADMET-AI fields and ``deeppk`` stay ``null`` and ``metadata.withheld.molecular_w
 the run did not skip it, ``deeppk`` only when it was requested). The partial SMILES is left out of
 the ADMET-AI CSV and of the Deep-PK job, so no value and no request exists for it; the report
 counts them in ``structures_partial`` / ``molecular_weights_withheld`` / ``admet_ai_withheld`` /
-``deeppk_withheld``. The flag is the one the input record carries (a Step 3 record copies Step 2's);
+``deeppk_withheld``. The flag is the one the input record carries (a Chemical Classification record copies Chemical Structure's);
 a record without it (a report older than T113) or with ``complete`` is checked against its SMILES
 with RDKit here (:func:`~funsuite_bgc_np.structure_completeness.completeness_from_record`), so a
 wildcard SMILES is never scored retroactively.
 
-The Step 2 route (T230, decisions D1 and D14)
+The Chemical Structure route (T230, decisions D1 and D14)
 ---------------------------------------------
-Each record also carries the Step 2 record's ``structure_scope`` (T454, board decision 56 Q9.2), copied the same way (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`) and written into the TSV as its last two columns
+Each record also carries the Chemical Structure record's ``structure_scope`` (T454, board decision 56 Q9.2), copied the same way (:attr:`~funsuite_bgc_np.tool_scope.RouteCarry.scope`) and written into the TSV as its last two columns
 (``wildcard_status``, ``structure_scope``): ``core_scaffold`` says the molecular weight, logP, TPSA, QED and every ADMET-AI and Deep-PK value are of the predicted core scaffold, not of the final metabolite (no
 tailoring is modelled); ``None`` / ``N/A`` for a record with no SMILES and for a report written before T454, never inferred.
 
-Each record carries the Step 2 record's ``structure_route``, ``structure_source`` and ``structure_route_reason`` (the reason
-that decided the route, T240: the first of its ``route_reasons`` that explains the route), copied as the record Step 4 reads has them (a Step 3 record carries them from Step 2, a Step 2
-record and a Step 1 report's ``structure_prediction`` are the source) and written into the TSV as its last two columns
+Each record carries the Chemical Structure record's ``structure_route``, ``structure_source`` and ``structure_route_reason`` (the reason
+that decided the route, T240: the first of its ``route_reasons`` that explains the route), copied as the record Bioactivity & Properties reads has them (a Chemical Classification record carries them from Chemical Structure, a Chemical Structure
+record and a BGC Mining report's ``structure_prediction`` are the source) and written into the TSV as its last two columns
 (``structure_route``, ``structure_source``; ``N/A`` for a report written before the route existed, never an inferred route).
 The route is carried, not judged (:mod:`~funsuite_bgc_np.tool_scope`). Since T233 only an ``A_ASSEMBLE`` locus holds a
 SMILES, so on every other route the molecular weight, the ADMET-AI fields and ``deeppk`` stay ``null`` and
@@ -81,7 +81,7 @@ SMILES, so on every other route the molecular weight, the ADMET-AI fields and ``
 this route`` (``admet_ai`` only when the run did not skip it, ``deeppk`` only when it was requested, as for a partial
 structure). The report counts them apart from the partial structures, in ``route_withheld``, and the routes in
 ``route_counts``. A record that holds a SMILES is scored by the SMILES rule alone
-(:func:`~funsuite_bgc_np.tool_scope.reaches_compound_tools`): the route adds and removes nothing. Step 4 has no BGC-level tool
+(:func:`~funsuite_bgc_np.tool_scope.reaches_compound_tools`): the route adds and removes nothing. Bioactivity & Properties has no BGC-level tool
 today (its bioactivity scores and targets are ``null``), so there is no value the route lets through for a ``SKIP`` locus.
 
 What this step does NOT compute (``null``, provenance ``not_computed``)
@@ -98,15 +98,15 @@ when only the molecular weight was computed, else ``not_computed``; ``metadata.p
 states the source of every field.
 
 A missing ``pikachu-chem`` package is a loud failure (``PikachuUnavailableError``),
-never a silent empty result; ``funsuite setup`` verifies it and the Step 4 pre-flight
+never a silent empty result; ``funsuite setup`` verifies it and the Bioactivity & Properties pre-flight
 checks it before any work starts.
 
 Input report (T136)
 -------------------
-Step 4 reads ``chemical_classification/chemical_classification.json``, else ``chemical_structure/chemical_structure.json``,
+Bioactivity & Properties reads ``chemical_classification/chemical_classification.json``, else ``chemical_structure/chemical_structure.json``,
 else ``chemical_structure/fungi_bgc_consolidated_with_structures.json``, else
 ``consolidated/fungi_bgc_consolidated.json``. Only the SMILES, the class string and the structure flag
-of each record matter to it, so a Step 2 report gives the same values as a Step 3 report; a Step 1 report
+of each record matter to it, so a Chemical Structure report gives the same values as a Chemical Classification report; a BGC Mining report
 usually holds no SMILES. A run that read an earlier step's report while the previous step's is missing
 logs a WARNING naming the file, the missing report, the command that writes it and what stays null.
 A sample with no report, a file that is not JSON and JSON of another shape raise
@@ -208,7 +208,7 @@ ADMET_AI_FIELDS: tuple[str, ...] = ("logp", "tpsa", "hbd", "hba", "qed", "lipins
 # Physicochemical fields no wired tool produces: ADMET-AI has no rotatable-bonds column.
 NEVER_COMPUTED_PHYSCHEM_FIELDS: tuple[str, ...] = tuple(f for f in PHYSCHEM_FIELDS if f not in ADMET_AI_FIELDS)
 
-# Bioactivity propensity fields of ``BioactivityProperties`` that Step 4 never fills (T11).
+# Bioactivity propensity fields of ``BioactivityProperties`` that Bioactivity & Properties never fills (T11).
 BIOACTIVITY_SCORE_FIELDS: tuple[str, ...] = (
     "antibacterial_score",
     "antifungal_score",
@@ -267,7 +267,7 @@ def molecular_weight_from_smiles(smiles: str) -> tuple[float | None, str | None]
     """
     if _PIKACHU_IMPORT_ERROR is not None or _pikachu_read_smiles is None or _PIKACHU_ATOM_PROPERTIES is None:
         raise PikachuUnavailableError(
-            "Step 4 needs the 'pikachu-chem' package to parse predicted SMILES "
+            "Bioactivity & Properties needs the 'pikachu-chem' package to parse predicted SMILES "
             f"(import failed: {_PIKACHU_IMPORT_ERROR}). Run 'funsuite setup' during installation."
         )
     try:
@@ -299,7 +299,7 @@ def setup_logger(log_file: Path | None = None) -> logging.Logger:
 
 @dataclass(frozen=True)
 class BioactivityPropertiesInput:
-    """The report Step 4 reads (:func:`read_bioactivity_properties_input`)."""
+    """The report Bioactivity & Properties reads (:func:`read_bioactivity_properties_input`)."""
 
     #: The JSON file that was read.
     source_json: Path
@@ -307,7 +307,7 @@ class BioactivityPropertiesInput:
     sample_dir: Path
     #: One dict per BGC (:func:`_records_from_report`).
     records: list[dict[str, Any]]
-    #: ``classifications`` (Step 3), ``predictions`` (Step 2) or ``bgcs`` (Step 1): the list that was read.
+    #: ``classifications``, ``predictions`` or ``bgcs``: the list that was read.
     kind: str
 
 
@@ -318,7 +318,7 @@ def read_bioactivity_properties_input(input_path: Path) -> BioactivityProperties
     ``chemical_structure/chemical_structure.json``, else
     ``chemical_structure/fungi_bgc_consolidated_with_structures.json``, else
     ``consolidated/fungi_bgc_consolidated.json``. A missing report, an unreadable file and a
-    document that is not a Step 1, 2 or 3 report raise
+    document that is not a BGC Mining, Chemical Structure or Chemical Classification report raise
     :class:`~funsuite_bgc_np.step_reports.ReportInputError`, each naming the file or directory (and,
     for a missing report, the command that writes it). A tree written before the five-step renumbering (its
     classification or structure report under the old name only) raises
@@ -333,8 +333,8 @@ def read_bioactivity_properties_input(input_path: Path) -> BioactivityProperties
             sample_dir,
             (CHEMICAL_CLASSIFICATION_REPORT, CHEMICAL_STRUCTURE_REPORT, BGC_MINING_WITH_STRUCTURES_REPORT, BGC_MINING_REPORT),
             next_command=(
-                f"Run `funsuite chemical-classification {sample_dir}` first (Step 3 writes the report Step 4 reads; "
-                f"it needs the Step 2 report that `funsuite chemical-structure {sample_dir}` writes)."
+                f"Run `funsuite chemical-classification {sample_dir}` first (Chemical Classification writes the report Bioactivity & Properties reads; "
+                f"it needs the Chemical Structure report that `funsuite chemical-structure {sample_dir}` writes)."
             ),
         )
     else:
@@ -351,7 +351,7 @@ def read_bioactivity_properties_input(input_path: Path) -> BioactivityProperties
 
 
 def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any]]:
-    """One ``{bgc_id, consensus_class, monomers, smiles, structure_completeness, route}`` per BGC of a Step 1/2/3 report.
+    """One ``{bgc_id, consensus_class, monomers, smiles, structure_completeness, route}`` per BGC of a BGC Mining, Chemical Structure or Chemical Classification report.
 
     ``route`` is the :class:`~funsuite_bgc_np.tool_scope.RouteCarry` of the record read (T230): empty for a report
     written before the route existed.
@@ -363,16 +363,16 @@ def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any
         raw_data,
         ("classifications", "predictions", "bgcs"),
         source_json,
-        reports="a Step 3 report with a `classifications` list, a Step 2 report with a `predictions` "
-        "list or a Step 1 report with a `bgcs` list",
+        reports="a Chemical Classification report with a `classifications` list, a Chemical Structure report with a `predictions` "
+        "list or a BGC Mining report with a `bgcs` list",
     )
-    # Case 0: Step 3 Chemical Classification Report
+    # Case 0: Chemical Classification Report
     if kind == "classifications":
         for item in raw_data["classifications"]:
             meta = item.get("metadata", {}) if isinstance(item.get("metadata"), dict) else {}
-            # Step 3 always writes metadata.consensus_class. The Step 3 `mibig_chemical_class`
+            # Chemical Classification always writes metadata.consensus_class. The Chemical Classification `mibig_chemical_class`
             # is never a fallback here: it is a MIBiG biosynthetic class (`PKS`, `terpene`, ...),
-            # not the Step 1 consensus class this field records (T106).
+            # not the BGC Mining consensus class this field records (T106).
             records.append(
                 {
                     "bgc_id": item.get("bgc_id", "unknown"),
@@ -388,7 +388,7 @@ def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any
                     "route": carried_route(item),
                 }
             )
-    # Case 1: Step 2 Structure Report
+    # Case 1: Chemical Structure Report
     elif kind == "predictions":
         for pred in raw_data["predictions"]:
             records.append(
@@ -401,7 +401,7 @@ def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any
                     "route": carried_route(pred),
                 }
             )
-    # Case 2: Step 1 Consolidated Sample Report (optionally augmented with structures)
+    # Case 2: BGC Mining Consolidated Sample Report (optionally augmented with structures)
     else:
         for bgc in raw_data["bgcs"]:
             struct_pred = bgc.get("structure_prediction") or {}
@@ -419,7 +419,7 @@ def _records_from_report(raw_data: Any, source_json: Path) -> list[dict[str, Any
 
 
 class BioactivityPropertiesPredictor:
-    """Step 4 orchestrator: ADMET-AI profile, Deep-PK endpoints and PIKAChU molecular weight.
+    """Bioactivity & Properties orchestrator: ADMET-AI profile, Deep-PK endpoints and PIKAChU molecular weight.
 
     ``skip_admet_ai=True`` (``funsuite bioactivity-properties --skip-admet-ai``) never calls
     ``admet_predict``; the ADMET-AI fields then stay ``None`` and are declared
@@ -469,7 +469,7 @@ class BioactivityPropertiesPredictor:
         structure_scope: str | None = None,
         curated_superseded: str | None = None,
     ) -> BioactivityProperties:
-        """Build the Step 4 record for one BGC.
+        """Build the Bioactivity & Properties record for one BGC.
 
         ``molecular_weight`` is filled when ``smiles`` is given and PIKAChU parses it;
         ``logp``/``tpsa``/``hbd``/``hba``/``qed``/``lipinski_violations`` when ``admet`` (the
@@ -486,13 +486,13 @@ class BioactivityPropertiesPredictor:
         a caller error (``ValueError``): the record states under ``metadata.withheld`` that nothing
         was computed or sent.
 
-        ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Step 2
+        ``structure_route``, ``structure_source`` and ``structure_route_reason`` (T230) are the Chemical Structure
         record's, written into the record as they are (``tool_scope.carried_route``). A record whose
         route is known and is not ``A_ASSEMBLE`` and that holds no SMILES records
         ``route <name>: no structure is predicted for this route`` under ``metadata.withheld`` for the
         consumers that would otherwise have run, as a partial structure does; no value changes.
 
-        ``structure_scope`` (T454) is the Step 2 record's too: ``core_scaffold`` says every value of the record is of the predicted core scaffold, not of the final metabolite; it changes no value.
+        ``structure_scope`` (T454) is the Chemical Structure record's too: ``core_scaffold`` says every value of the record is of the predicted core scaffold, not of the final metabolite; it changes no value.
 
         ``curated_superseded`` (T602, board decision 68 D-C1) is the basis (``curated`` or ``curated_analogue``) of a BGC whose structure of record is curated: its predicted scaffold is kept as a
         benchmark, profiled locally (PIKAChU, ADMET-AI) and never sent to Deep-PK, an external service: ``metadata.withheld.deeppk`` says so and a Deep-PK answer passed for it is a caller error.
@@ -702,26 +702,26 @@ class BioactivityPropertiesPredictor:
 
     @staticmethod
     def _warn_if_earlier_report_missing(log: logging.Logger, step_input: BioactivityPropertiesInput) -> None:
-        """One WARNING when the report read is not Step 3's and Step 3's does not exist (T136).
+        """One WARNING when the report read is not Chemical Classification's and Chemical Classification's does not exist (T136).
 
-        A Snakemake run hands Step 4 the Step 2 report with Step 3's beside it: the normal path,
-        which says nothing. The warning is for a sample Step 3 has not run on.
+        A Snakemake run hands Bioactivity & Properties the Chemical Structure report with Chemical Classification's beside it: the normal path,
+        which says nothing. The warning is for a sample Chemical Classification has not run on.
         """
         sample_dir, records = step_input.sample_dir, step_input.records
         if step_input.kind == "classifications" or locate(sample_dir, CHEMICAL_CLASSIFICATION_REPORT).is_file():
             return
         if step_input.kind == "predictions":
             log.warning(
-                "Step 4 read %s, a Step 2 report: %s is missing (run `funsuite chemical-classification %s` to write it). "
-                "Step 4 needs only the predicted SMILES, which the Step 2 report carries, so its values do "
-                "not change; the sample has no Step 3 classification.",
+                "Bioactivity & Properties read %s, a Chemical Structure report: %s is missing (run `funsuite chemical-classification %s` to write it). "
+                "Bioactivity & Properties needs only the predicted SMILES, which the Chemical Structure report carries, so its values do "
+                "not change; the sample has no Chemical Classification classification.",
                 step_input.source_json, locate(sample_dir, CHEMICAL_CLASSIFICATION_REPORT).as_posix(), sample_dir,
             )
             return
         with_structure = sum(1 for rec in records if rec.get("smiles"))
         structure_first = "" if locate(sample_dir, CHEMICAL_STRUCTURE_REPORT).is_file() else f"`funsuite chemical-structure {sample_dir}`, then "
         log.warning(
-            "Step 4 read %s, a Step 1 report: %s is missing (run %s`funsuite chemical-classification %s` to write it). "
+            "Bioactivity & Properties read %s, a BGC Mining report: %s is missing (run %s`funsuite chemical-classification %s` to write it). "
             "%d of %d BGC(s) carry a predicted structure in it; the molecular weight, the ADMET-AI "
             "profile and the Deep-PK endpoints (they need a structure) stay null for the other %d.",
             step_input.source_json, locate(sample_dir, CHEMICAL_CLASSIFICATION_REPORT).as_posix(), structure_first, sample_dir,
@@ -735,7 +735,7 @@ class BioactivityPropertiesPredictor:
         output_tsv: Path | None = None,
         log_file: Path | None = None,
     ) -> BioactivityPropertiesReport:
-        """Process a sample results directory or JSON file through Step 4 Bioactivity and Properties.
+        """Process a sample results directory or JSON file through Bioactivity & Properties.
 
         Raises :class:`~funsuite_bgc_np.step_reports.ReportInputError` (before anything is
         written) when the sample has no report, the file is not JSON or it is not a report.
@@ -751,7 +751,7 @@ class BioactivityPropertiesPredictor:
         out_json = output_path or write_path(sample_dir, BIOACTIVITY_PROPERTIES_REPORT)
         out_tsv = output_tsv or out_dir / "bioactivity_predictions.tsv"
 
-        log.info("Executing Step 4 Bioactivity and Properties for sample: %s", sample_id)
+        log.info("Executing %s for sample: %s", step_title(BIOACTIVITY_PROPERTIES), sample_id)
         log.info("Reading input data from: %s", source_json)
         self._warn_if_earlier_report_missing(log, step_input)
 
@@ -982,7 +982,7 @@ class BioactivityPropertiesPredictor:
                     for p in predictions
                     if is_partial(p.structure_completeness) and CONSUMER_DEEPPK in p.metadata.get(WITHHELD_KEY, {})
                 ),
-                # The Step 2 route of each BGC as the input carried it (T230): a count per route, and
+                # The Chemical Structure route of each BGC as the input carried it (T230): a count per route, and
                 # `not_recorded` for a report written before the route existed. A route that holds no
                 # structure withholds the compound-level consumers (`metadata.withheld`): the number of
                 # records per consumer, apart from the partial structures counted above.
@@ -1017,11 +1017,11 @@ class BioactivityPropertiesPredictor:
         # Write JSON report
         with open(out_json, "w", encoding="utf-8") as f:
             json.dump(report.model_dump(), f, indent=2)
-        log.info("Saved Step 4 bioactivity JSON to: %s", out_json)
+        log.info("Saved %s JSON to: %s", step_title(BIOACTIVITY_PROPERTIES), out_json)
 
         # Write TSV report
         self.export_tsv(predictions, out_tsv)
-        log.info("Saved Step 4 bioactivity TSV to: %s", out_tsv)
+        log.info("Saved %s TSV to: %s", step_title(BIOACTIVITY_PROPERTIES), out_tsv)
         if any(p.curated_compounds for p in predictions):
             compounds_tsv = self.export_curated_tsv(predictions, out_tsv.with_name(CURATED_COMPOUNDS_TSV))
             log.info("Saved the curated compounds' properties (one row per compound) to: %s", compounds_tsv)
@@ -1063,12 +1063,12 @@ class BioactivityPropertiesPredictor:
 
     @staticmethod
     def export_tsv(predictions: list[BioactivityProperties], tsv_path: Path) -> Path:
-        """Export the Step 4 records as the 19-column TSV; every value Step 4 does not compute is ``N/A``.
+        """Export the Bioactivity & Properties records as the 19-column TSV; every value Bioactivity & Properties does not compute is ``N/A``.
 
         ``structure_completeness`` (T113) is ``complete`` or ``partial`` (a wildcard atom: every
         value column is then ``N/A`` because nothing was computed, the reason is in the JSON
         record's ``metadata.withheld``) or ``N/A`` (no SMILES, or not assessed). The last two
-        columns, ``structure_route`` and ``structure_source`` (T230), are the Step 2 record's,
+        columns, ``structure_route`` and ``structure_source`` (T230), are the Chemical Structure record's,
         copied: the route (``A_ASSEMBLE`` ... ``SKIP``) and where the SMILES came from
         (``assembled`` or ``none``), each ``N/A`` for a report written before the route existed.
         Appended after the columns of earlier versions, which keep their place and name. The last two columns, ``wildcard_status`` (T454: ``no_wildcards`` or ``has_wildcards``, the precise

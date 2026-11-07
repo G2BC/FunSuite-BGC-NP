@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the animal / human-track virulence classifier FunVFPred, default but host-gated, E5 until locally calibrated (T683; spec
+"""BGC Annotate: the animal / human-track virulence classifier FunVFPred, default but host-gated, E5 until locally calibrated (T683; spec
 ``docs/bgc_annotate.md`` §3, §5, §8 and §32.15; board decision 79, T677 D2, D3 = B and D4).
 
 The annotator ``funvfpred`` runs FunVFPred (Kaur & Acharya, *iScience* 29(9):117217, 2026, doi:10.1016/j.isci.2026.117217;

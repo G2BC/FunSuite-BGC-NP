@@ -1,13 +1,13 @@
 """Is a predicted SMILES a whole molecule? The wildcard-fragment policy of T113 (decision 19).
 
-Step 2 keeps RAIChU's ``**Unknown**`` / ``WILDCARD`` sentinel for a module no predictor called,
+Chemical Structure keeps RAIChU's ``**Unknown**`` / ``WILDCARD`` sentinel for a module no predictor called,
 and RAIChU draws a wildcard (dummy) atom, ``[*]``, in its place: the SMILES of such a BGC, for
 example ``OC(=O)C[*]``, is a fragment. A molecular weight, a QED, a toxicity endpoint, a ChemOnt
 class or a BGC-MAP match probability of a fragment with a dummy atom is not a property of any
 compound, and giving it to NP-Classifier, ClassyFire or Deep-PK (the last two over the network) hands a
 classifier or a third party a string that is not a structure. The policy, in one place:
 
-* **Flag** (Step 2): the SMILES stays in the report, with a :class:`StructureCompleteness` next to
+* **Flag**: the SMILES stays in the report, with a :class:`StructureCompleteness` next to
   it (``status``, the number of wildcard atoms, the unassigned modules, the parser that counted
   them and ``method: funsuite-heuristic:wildcard-atom``). The flag is FunSuite's; RAIChU's output
   is untouched and no structure is invented.
@@ -46,8 +46,8 @@ WILDCARD_METHOD = heuristic_method("wildcard-atom")
 STATUS_COMPLETE = "complete"
 STATUS_PARTIAL = "partial"
 
-#: The parsers that can count wildcard atoms. RDKit is what every consumer of Steps 3 and 4 and
-#: the BGC-MAP driver runs with; Step 2 runs in ``funsuite-raichu``, which carries PIKAChU (the
+#: The parsers that can count wildcard atoms. RDKit is what every consumer of Chemical Classification and Bioactivity & Properties and
+#: the BGC-MAP driver runs with; Chemical Structure runs in ``funsuite-raichu``, which carries PIKAChU (the
 #: toolkit that wrote the SMILES) and no RDKit, so it counts with PIKAChU.
 TOOLKIT_RDKIT = "rdkit"
 TOOLKIT_PIKACHU = "pikachu"
@@ -127,7 +127,7 @@ def count_wildcard_atoms(smiles: str, toolkit: str = TOOLKIT_RDKIT) -> int | Non
             from pikachu.general import read_smiles
         except ImportError as exc:  # pragma: no cover - guarded by the pre-flight
             raise RuntimeError(
-                "The wildcard check of Step 2 needs PIKAChU (`pikachu-chem`); it comes with the "
+                "The wildcard check of Chemical Structure needs PIKAChU (`pikachu-chem`); it comes with the "
                 "`structure` extra in workflow/envs/raichu.yaml. Nothing is pip-installed at run time."
             ) from exc
         try:
@@ -184,9 +184,9 @@ def flag_as_written(flag: Any) -> StructureCompleteness | None:
 
 
 def completeness_from_record(flag: Any, smiles: str | None) -> StructureCompleteness | None:
-    """The flag a consumer acts on for a record's ``smiles`` (Steps 3 and 4 reading a report).
+    """The flag a consumer acts on for a record's ``smiles`` (Chemical Classification and Bioactivity & Properties reading a report).
 
-    A ``partial`` flag the record already carries is honoured as written (it keeps Step 2's
+    A ``partial`` flag the record already carries is honoured as written (it keeps Chemical Structure's
     unassigned modules). Anything else, a ``complete`` flag or none at all (a report older than
     T113), is checked against the SMILES itself with RDKit, so a wildcard SMILES is never scored
     because its record predates the flag. When the SMILES cannot be parsed the record's own flag

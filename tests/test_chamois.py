@@ -1,4 +1,4 @@
-"""Tests of the CHAMOIS wrapper (T51) and of its place in Step 3.
+"""Tests of the CHAMOIS wrapper (T51) and of its place in Chemical Classification.
 
 The unit tests read the real CHAMOIS 0.2.2 output in ``tests/fixtures/chamois/`` (two real
 antiSMASH regions, see its README) and run the wrapper against a fake ``funsuite-chamois``
@@ -337,7 +337,7 @@ class TestHealth:
         assert "chamois" not in required_tools_for_step("chemical_classification")
 
     def test_the_composite_classify_check_reads_right_with_chamois_off(self, fake_env) -> None:
-        """`chemical_classification` is Step 3 without CHAMOIS; CHAMOIS is its own tool, ready or not, and setup
+        """`chemical_classification` is Chemical Classification without CHAMOIS; CHAMOIS is its own tool, ready or not, and setup
         still selects and checks it (opt-in governs running, never installing)."""
         from unittest import mock
 
@@ -351,12 +351,12 @@ class TestHealth:
 
 
 # ---------------------------------------------------------------------------------------------
-# Step 3: one CHAMOIS run per sample, a separate producer from ClassyFire
+# Chemical Classification: one CHAMOIS run per sample, a separate producer from ClassyFire
 # ---------------------------------------------------------------------------------------------
 
 
 def _consolidated(bgc_id: str, scaffold: str, start: int, end: int, region_id: str | None) -> dict:
-    """A Step 1 record: the scaffold, the 1-based span and, when given, the antiSMASH region."""
+    """A BGC Mining record: the scaffold, the 1-based span and, when given, the antiSMASH region."""
     evidence = (
         [ToolEvidence(tool_name="antiSMASH_8", original_id=region_id, raw_class="NRPS", start=start, end=end)]
         if region_id
@@ -375,7 +375,7 @@ def _consolidated(bgc_id: str, scaffold: str, start: int, end: int, region_id: s
 
 
 def _sample(tmp_path: Path, *, second_region: bool = False, named_region_missing: bool = False) -> Path:
-    """Step 2 report + Step 1 report + antiSMASH regions (spans: ``Orig. start + 1`` .. ``Orig. end``).
+    """Chemical Structure report + BGC Mining report + antiSMASH regions (spans: ``Orig. start + 1`` .. ``Orig. end``).
 
     BGC_003 is a BGC antiSMASH did not predict (no antiSMASH evidence, no region of its scaffold): CHAMOIS skips it (T631).
     ``named_region_missing`` adds BGC_006, whose antiSMASH evidence names a region the tree holds no file of: a miss, not a skip."""
@@ -472,7 +472,7 @@ class TestChemicalClassification:
 
     def test_a_skip_locus_gets_its_chamois_prediction_like_any_other_route(self, fake_env, tmp_path: Path) -> None:
         """T230, decision D14: ``SKIP`` is no structure routing only. CHAMOIS reads the region GenBank, so a record
-        whose Step 2 route is ``SKIP`` (and one with no route at all) is staged, predicted and recorded exactly alike."""
+        whose Chemical Structure route is ``SKIP`` (and one with no route at all) is staged, predicted and recorded exactly alike."""
         fake_env["export_with"](["bgc00001", "bgc00002"])
         plain_dir = _sample(tmp_path / "plain")
         plain = _classify(plain_dir, chamois=True)
@@ -1034,7 +1034,7 @@ def test_real_chamois_reproduces_the_fixture(tmp_path: Path) -> None:
 
 @pytest.mark.integration
 def test_real_shared_region_gives_the_result_of_one_run_per_bgc(tmp_path: Path) -> None:
-    """Problem 37 (T101): two BGCs read the gliotoxin region. Step 3 stages it once; the real
+    """Problem 37 (T101): two BGCs read the gliotoxin region. Chemical Classification stages it once; the real
     CHAMOIS gives both BGCs exactly the classes and probabilities a run that stages every BGC
     (the behaviour before T101) gives them."""
     _real_env_or_skip()

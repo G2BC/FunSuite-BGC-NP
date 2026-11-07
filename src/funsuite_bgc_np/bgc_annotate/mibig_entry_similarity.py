@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): a BGC's similarity to the fungal entries of MIBiG 5.0rc1, from the ``ref_hit`` rows that
+"""BGC Annotate: a BGC's similarity to the fungal entries of MIBiG 5.0rc1, from the ``ref_hit`` rows that
 ``reference_homology`` already writes, and the BGC's MIBiG analogue across both MIBiG sources (T480; board decision 58 U4;
 spec ``docs/bgc_annotate.md`` §17 item 13 and §23 item 14, comparison rows C15 and C17).
 

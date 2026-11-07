@@ -1,4 +1,4 @@
-"""Adapter for the Deep-PK REST service (Myung et al. 2024), Step 4 (T91).
+"""Adapter for the Deep-PK REST service (Myung et al. 2024), Bioactivity & Properties (T91).
 
 Shells out to ``funsuite deeppk``, which submits the unique SMILES as one job to the Deep-PK
 web service (``https://biosig.lab.uq.edu.au/deeppk/api/predict`` by default), polls it to a
@@ -6,7 +6,7 @@ deadline and records, per molecule and endpoint, the service's own prediction, p
 interpretation with provenance ``upstream:deep-pk@<retrieval date>``. Nothing is installed
 locally and nothing is computed here: a molecule the service refuses or cannot process is listed
 under ``failures`` in the output JSON, never filled in; an unreachable service fails the command.
-The SMILES leave the machine. Step 4 itself (``funsuite bioactivity-properties``) calls the same client
+The SMILES leave the machine. Bioactivity & Properties itself (``funsuite bioactivity-properties``) calls the same client
 in-process; this adapter is the standalone tool for any SMILES list. See
 ``src/funsuite_bgc_np/deeppk.py`` for the verified request/answer contract.
 """
@@ -19,7 +19,7 @@ from typing import Any
 from .base import ToolAdapter
 
 #: Flag ``funsuite bioactivity-properties`` takes when ``deeppk.enabled`` is true (opt-in, T95): without it
-#: Step 4 sends nothing to the Deep-PK server.
+#: Bioactivity & Properties sends nothing to the Deep-PK server.
 DEEPPK_ENABLE_FLAG = "--deeppk"
 
 #: ``config/config.yaml`` ``deeppk:`` key -> CLI option suffix of ``funsuite deeppk``
@@ -79,7 +79,7 @@ def deeppk_bioactivity_options(config: dict[str, Any] | None) -> list[str]:
 class DeepPKAdapter(ToolAdapter):
     """Adapter wrapping the ``funsuite deeppk`` command.
 
-    ``input_path`` is a Step 2 predictions JSON, a Step 1 consolidated JSON, a Step 3 report
+    ``input_path`` is a Chemical Structure predictions JSON, a BGC Mining consolidated JSON, a Chemical Classification report
     or a text file with one SMILES per line. ``config`` keys: ``endpoint``, ``pred_type``,
     ``timeout_s``, ``max_retries``, ``poll_interval_s``, ``job_timeout_s``, ``cache_dir`` (as in
     ``config/config.yaml``) and ``output_name`` (default ``deeppk_results.json``).

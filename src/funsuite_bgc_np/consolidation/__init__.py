@@ -1,4 +1,4 @@
-"""BGC Data Consolidation Engine for FungiBGC-View (Step 1 Consensus Merging)."""
+"""BGC Data Consolidation Engine for FungiBGC-View (BGC Mining Consensus Merging)."""
 
 from .consolidator import (
     CONSENSUS_SWEEP_METHOD,

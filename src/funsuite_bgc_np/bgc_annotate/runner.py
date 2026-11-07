@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the runner every annotator plugs into (T265; ``docs/bgc_annotate.md`` §1-§3, §8).
+"""BGC Annotate: the runner every annotator plugs into (T265; ``docs/bgc_annotate.md`` §1-§3, §8).
 
 The runner reads the scope from the consolidated report BGC Mining wrote (§1: the genes of every consolidated BGC and
 no others), the translations of those genes from the GenBank BGC Mining wrote beside it (through

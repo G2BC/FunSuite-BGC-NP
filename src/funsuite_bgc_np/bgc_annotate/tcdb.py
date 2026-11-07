@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): transporter classes from TCDB with DIAMOND (T274; spec ``docs/bgc_annotate.md`` §3, §4.1, §5,
+"""BGC Annotate: transporter classes from TCDB with DIAMOND (T274; spec ``docs/bgc_annotate.md`` §3, §4.1, §5,
 §7, §8, §9 and §21, "The TCDB annotator").
 
 The annotator ``tcdb`` searches every protein of the consolidated BGCs (spec §1; decision 41: the BGC proteins of every

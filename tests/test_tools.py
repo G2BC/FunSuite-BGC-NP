@@ -16,7 +16,7 @@ class DummyBgcMiningTool(BaseTool):
     name = "dummy1"
     step = "bgc_mining"
     step_name = "BGC Mining (Identification and Annotation)"
-    description = "Dummy Step 1 tool"
+    description = "Dummy BGC Mining tool"
 
     def check_dependencies(self) -> bool:
         return True
@@ -34,7 +34,7 @@ class DummyChemicalStructureTool(BaseTool):
     name = "dummy2"
     step = "chemical_structure"
     step_name = "Chemical Structure Prediction"
-    description = "Dummy Step 2 tool"
+    description = "Dummy Chemical Structure tool"
 
     def check_dependencies(self) -> bool:
         return True
@@ -97,7 +97,7 @@ def test_resolve_tools_for_step() -> None:
 
 
 def test_bgc_mining_canonical_tool_order() -> None:
-    """Verify all Step 1 tools are registered and sorted in canonical biological order."""
+    """Verify all BGC Mining tools are registered and sorted in canonical biological order."""
     import importlib
 
     for mod in (
@@ -1067,7 +1067,7 @@ def test_npclassifier_is_a_known_chemical_classification_tool_gated_on_its_local
     )
 
     assert "npclassifier" in KNOWN_TOOLS and "npclassifier" not in REST_SETTINGS_TOOLS
-    # CHAMOIS (T51) is opt-in (decision 15, T101) and BGC-MAC is opt-in too (decision 55, T455): Step 3 verifies each only
+    # CHAMOIS (T51) is opt-in (decision 15, T101) and BGC-MAC is opt-in too (decision 55, T455): Chemical Classification verifies each only
     # when the run asks for it.
     assert required_tools_for_step("chemical_classification") == ["npclassifier", "classyfire"]
     assert required_tools_for_step("chemical_classification", bgc_mac=True) == ["bgc_mac_map", "npclassifier", "classyfire"]
@@ -1199,7 +1199,7 @@ def test_required_tools_for_step() -> None:
     assert required_tools_for_step("chemical_structure", engine="raichu") == ["raichu", "bgc_mac_map"]
     assert required_tools_for_step("chemical_structure", engine="antismash", skip_bgc_map=True) == []
     assert required_tools_for_step("chemical_structure", skip_raichu=True, skip_bgc_map=True) == ["stachelhaus_nn"]
-    # CHAMOIS (T51) joins Step 3 only when the run asks for it (opt-in, decision 15, T101).
+    # CHAMOIS (T51) joins Chemical Classification only when the run asks for it (opt-in, decision 15, T101).
     assert required_tools_for_step("chemical_classification") == ["npclassifier", "classyfire"]
     assert required_tools_for_step("chemical_classification", bgc_mac=True, chamois=True) == ["bgc_mac_map", "npclassifier", "classyfire", "chamois"]
     assert required_tools_for_step("chemical_classification", chamois=True) == ["npclassifier", "classyfire", "chamois"]
@@ -1542,7 +1542,7 @@ def test_cli_setup_command(tmp_path: Path) -> None:
 
 
 def test_all_bgc_mining_tools_implement_is_complete(tmp_path: Path) -> None:
-    """Verify that all Step 1 tools implement the is_complete method."""
+    """Verify that all BGC Mining tools implement the is_complete method."""
     import importlib
 
     from funsuite_bgc_np.base import STEP_TOOL_ORDER, registry

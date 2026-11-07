@@ -1,12 +1,12 @@
-"""T243: PARAS / PARASECT as a fourth A-domain predictor of Step 2 (``predictor_calls``), opt-in.
+"""T243: PARAS / PARASECT as a fourth A-domain predictor of Chemical Structure (``predictor_calls``), opt-in.
 
 What is pinned here (the user's three answers of 2026-10-19, recorded in the card):
 
 * **Opt-in.** Nothing asks PARAS unless the run does (``funsuite chemical-structure --paras``, ``chemical_structure.paras.enabled``, the launcher's
   box): ``required_tools_for_step("chemical_structure")`` lists it only then, and a predictor without a :class:`ParasRunner` writes the report it
   wrote before T243 (no ``paras`` key, no new field on any call).
-* **The join.** One driver process per sample, whole proteins, joined to Step 2's A domains by ``(locus_tag, domain_nr)`` with
-  the coordinate check; a protein whose PARAS domains are not exactly Step 2's gets no PARAS call and a ``paras`` warning,
+* **The join.** One driver process per sample, whole proteins, joined to Chemical Structure's A domains by ``(locus_tag, domain_nr)`` with
+  the coordinate check; a protein whose PARAS domains are not exactly Chemical Structure's gets no PARAS call and a ``paras`` warning,
   never a pairing by order.
 * **The rank.** PARAS's call goes last in ``predictor_calls`` (after antiSMASH, the Stachelhaus-NN match and MASPR), so the
   first-drawable headline (D19) takes it only where no earlier call can be drawn; it is the headline of a domain nobody else
@@ -73,7 +73,7 @@ PARAS_STANDARD_SUBSTRATES = (
 )  # fmt: skip
 #: The one PARAS name RAIChU's ``metadata.txt`` does not list (T453): every other of the 37 is drawable.
 NO_RAICHU_NAME = {"2-aminoisobutyric acid"}
-#: antiSMASH's / MASPR's three-letter code of the PARAS names that have one (the spellings Step 2 meets for the same substrate).
+#: antiSMASH's / MASPR's three-letter code of the PARAS names that have one (the spellings Chemical Structure meets for the same substrate).
 THREE_LETTER = {
     "alanine": "Ala", "arginine": "Arg", "asparagine": "Asn", "aspartic acid": "Asp", "cysteine": "Cys",
     "glutamic acid": "Glu", "glutamine": "Gln", "glycine": "Gly", "histidine": "His", "isoleucine": "Ile",
@@ -184,7 +184,7 @@ class TestTheJoin:
         # vote fraction of 0.05 or more, at most 3, as upstream ranked them; the whole top 5 stays in `metadata.paras_domain.ranked`
         assert [(a.substrate, a.confidence, a.rank) for a in call.alternatives] == [("leucine", 0.2, 2), ("valine", 0.15, 3), ("serine", 0.09, 4)]
         assert second.predictor_calls[-1].substrate == "tryptophan"
-        # what upstream said about the domain, and where Step 2's own domain lies in the protein (1-based inclusive)
+        # what upstream said about the domain, and where Chemical Structure's own domain lies in the protein (1-based inclusive)
         assert first.metadata["paras_domain"] == {
             "model": "paras", "protein": "GA", "domain_nr": 1, "domain_start": 91, "domain_end": 430,
             "chemical_structure_start": 101, "chemical_structure_end": 420, "signature": "DVWHVSLIDK", "extended_signature": "S" * 34,
@@ -206,11 +206,11 @@ class TestTheJoin:
     @pytest.mark.parametrize(
         ("rows", "why"),
         [
-            ({"GA": ROWS["GA"][:1]}, "PARAS found 1 A domain(s) in GA, Step 2 isolated 2"),
+            ({"GA": ROWS["GA"][:1]}, "PARAS found 1 A domain(s) in GA, Chemical Structure isolated 2"),
             ({"GA": [*ROWS["GA"], paras_row("GA", 3, 960, 990, ("glycine", 0.5))]}, "PARAS found 3 A domain(s) in GA"),
             ({"GA": []}, "PARAS found 0 A domain(s) in GA"),
             # the counts agree and the first pair does not overlap: no pairing by order alone
-            ({"GA": [paras_row("GA", 1, 450, 600, ("proline", 0.4)), ROWS["GA"][1]]}, "does not overlap Step 2's A domain 1"),
+            ({"GA": [paras_row("GA", 1, 450, 600, ("proline", 0.4)), ROWS["GA"][1]]}, "does not overlap Chemical Structure's A domain 1"),
         ],
     )
     def test_a_protein_whose_paras_domains_are_not_chemical_structures_gets_no_call_and_a_warning(self, rows: dict, why: str) -> None:
@@ -419,7 +419,7 @@ class TestTheVocabulary:
 # ---------------------------------------------------------------------------------------------
 
 
-#: The Step 1 antiSMASH harvest of gene GA: its two A domains, each with the gene's parent CDS translation (``protein``), the
+#: The BGC Mining antiSMASH harvest of gene GA: its two A domains, each with the gene's parent CDS translation (``protein``), the
 #: one place PARAS's protein is read from (T356: the consolidated gene carries no translation).
 GA_HARVEST = {
     "GA": [
@@ -655,8 +655,8 @@ class TestOnByDefault:
 
         monkeypatch.setenv("FUNSUITE_PARAS_DIR", str(tmp_path / "no-models"))
         monkeypatch.setenv("FUNSUITE_PARAS_ENV", str(tmp_path / "no-env"))
-        monkeypatch.setattr("funsuite_bgc_np.cli.ChemicalStructurePredictor", lambda **k: pytest.fail("Step 2 must not start"))
-        # the other Step 2 tools pass: only PARAS is checked for real, and it is missing
+        monkeypatch.setattr("funsuite_bgc_np.cli.ChemicalStructurePredictor", lambda **k: pytest.fail("Chemical Structure must not start"))
+        # the other Chemical Structure tools pass: only PARAS is checked for real, and it is missing
         real_gate = setup_tools.ensure_tool_ready
         monkeypatch.setattr(
             "funsuite_bgc_np.cli.ensure_tool_ready", lambda tool, **k: real_gate(tool, **k) if tool == "paras" else None
@@ -685,7 +685,7 @@ def load_mutant(module_name: str, mutate: Callable[[str], str]) -> types.ModuleT
 
 
 def guard_join(module: types.ModuleType) -> None:
-    """A protein whose PARAS domains are not Step 2's gets no call: another count, or a pair that does not overlap."""
+    """A protein whose PARAS domains are not Chemical Structure's gets no call: another count, or a pair that does not overlap."""
     for rows in ({"GA": ROWS["GA"][:1] + [paras_row("GA", 2, 10, 40, ("glycine", 0.5))]},
                  {"GA": [paras_row("GA", 1, 450, 600, ("proline", 0.4)), ROWS["GA"][1]]},
                  {"GA": [*ROWS["GA"], paras_row("GA", 3, 960, 990, ("glycine", 0.5))]}):  # fmt: skip
@@ -695,7 +695,7 @@ def guard_join(module: types.ModuleType) -> None:
         except ValueError as exc:  # zip(strict=True) of a mutant that pairs by order
             raise AssertionError(f"the join crashed instead of refusing: {exc}") from exc
         if any(len(d.predictor_calls) != 1 for d in out):
-            raise AssertionError("a protein whose PARAS domains are not Step 2's got a PARAS call")
+            raise AssertionError("a protein whose PARAS domains are not Chemical Structure's got a PARAS call")
 
 
 def guard_rank(module: types.ModuleType) -> None:

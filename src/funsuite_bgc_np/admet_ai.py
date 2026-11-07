@@ -39,7 +39,7 @@ Environment (T86): ``admet_predict`` and its stack live only in ``workflow/envs/
 ``FUNSUITE_ADMET_AI_ENV``; when it is set, ``admet_predict`` is taken from that environment's
 ``bin/`` only and the version and package checks probe its interpreter, so the root environment
 (``funsuite bioactivity-properties``, the web runner, the Snakemake ``onstart`` gate) runs ADMET-AI. Unset,
-the running environment must carry it (inside ``funsuite-admet-ai`` or the Step 4 rule env).
+the running environment must carry it (inside ``funsuite-admet-ai`` or the Bioactivity & Properties rule env).
 """
 
 from __future__ import annotations
@@ -358,7 +358,7 @@ def run_admet_predict(
     """Run ``admet_predict`` once over the unique SMILES and parse its CSV.
 
     ``time_limit`` bounds the run (default: a fresh ``TOOL_TIMEOUTS_MIN["admet_ai"]`` budget;
-    Step 4 passes its own): past it ``admet_predict`` and its workers are killed and
+    Bioactivity & Properties passes its own): past it ``admet_predict`` and its workers are killed and
     ``ToolTimeoutError`` is raised (T88).
 
     ``threads`` is the job's CPU allocation (``None``: every available CPU, T100): the command
@@ -367,7 +367,7 @@ def run_admet_predict(
     thing (data-loader processes, upstream default 0 on CPU) and is only forwarded when given.
 
     ``workdir`` receives ``admet_ai_input.csv`` and ``admet_ai_predictions.csv`` (the raw
-    upstream output is kept next to the Step 4 reports). The command's stdout/stderr is
+    upstream output is kept next to the Bioactivity & Properties reports). The command's stdout/stderr is
     appended to ``log_file`` when given. A missing binary raises
     :class:`AdmetAiUnavailableError`; a non-zero exit or a missing/invalid output raises
     :class:`AdmetAiError`. An empty SMILES list is a caller error (``ValueError``): the

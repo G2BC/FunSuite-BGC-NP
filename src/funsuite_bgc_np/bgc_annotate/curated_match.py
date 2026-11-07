@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the curated-match decision, S1 to S4, across MIBiG 5.0rc1 and FunBGCs (T600; curated retrieval pack of 2026-10-30; board decisions 56 and 68,
+"""BGC Annotate: the curated-match decision, S1 to S4, across MIBiG 5.0rc1 and FunBGCs (T600; curated retrieval pack of 2026-10-30; board decisions 56 and 68,
 D-C2, D-C3 and D-C7; spec ``docs/bgc_annotate.md`` §31).
 
 **What this decides.** ``reference_homology`` already says how well a BGC matches each entry of the two curated databases (T480: ``mibig_entry_similarity``; T598:

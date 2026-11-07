@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): InterProScan and SMIPS on the proteins of the consolidated BGCs (T268, T316; spec §3, §4.1,
+"""BGC Annotate: InterProScan and SMIPS on the proteins of the consolidated BGCs (T268, T316; spec §3, §4.1,
 §5, §7 and §12, "The InterProScan run").
 
 The annotator ``interproscan_ingest`` runs InterProScan 6 on the proteins of the consolidated BGCs (decision 41: the

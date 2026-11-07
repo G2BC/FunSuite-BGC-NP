@@ -1,4 +1,4 @@
-"""Tests for Step 1 Consensus Merging and Consolidation Engine."""
+"""Tests for BGC Mining Consensus Merging and Consolidation Engine."""
 
 from __future__ import annotations
 
@@ -4031,7 +4031,7 @@ BGC_MINING_RULES = Path(__file__).resolve().parents[1] / "workflow" / "rules" / 
 
 
 def _bgc_mining_rule_outputs() -> set[str]:
-    """The ``results/{sample}/<name>`` directories the Step 1 rules declare as their output."""
+    """The ``results/{sample}/<name>`` directories the BGC Mining rules declare as their output."""
     text = BGC_MINING_RULES.read_text(encoding="utf-8")
     return set(re.findall(r'directory\(L\("results/\{sample\}/([^"/]+)"\)\)', text))
 
@@ -4280,7 +4280,7 @@ class _StageRecorder(PipelineReporter):
 class TestConsolidationReportsItsStages:
     """T153: the MIBiG search, BiG-SCAPE, the consensus merge and CoreFinder are started and completed
     on the reporter as they run, so the web job's cards turn running and completed with their own
-    stage, not all at the end of Step 1. A stage that does not run, or that fails, is never completed."""
+    stage, not all at the end of BGC Mining. A stage that does not run, or that fails, is never completed."""
 
     SAMPLE = "SAMPLE_T153"
     MIBIG = "MIBiG DIAMOND search (KnownClusterBlast scoring)"
@@ -4463,7 +4463,7 @@ class TestCorefinderRuleOutputIsNotACandidate:
             "classification",
             "bioactivity",
         }
-        # every directory the Step 1 annotation rules write is one of them, the mining rules' are not
+        # every directory the BGC Mining annotation rules write is one of them, the mining rules' are not
         rules = _bgc_mining_rule_outputs()
         assert {"corefinder", "mibig_blast", "bigscape"} <= NON_MINING_RESULT_DIRS
         assert not ({"antismash", "fbgm", "funbgcex", "icsbgc", "cassis", "starfish"} & NON_MINING_RESULT_DIRS)

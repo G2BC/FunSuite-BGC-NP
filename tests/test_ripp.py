@@ -1,4 +1,4 @@
-"""Unit tests for the Fungal RiPP (Ribosomal Peptide) Engine & Step 2 Integration."""
+"""Unit tests for the Fungal RiPP (Ribosomal Peptide) Engine & Chemical Structure Integration."""
 
 from __future__ import annotations
 
@@ -260,7 +260,7 @@ def test_an_annotated_cds_candidate_keeps_its_strand_and_has_none_when_the_cds_h
         )
         assert mixed["strand"] is None
         assert (mixed["start"], mixed["locus_tag"]) == (160, "AMA_001")  # the rest of the record is as before
-        # The hunt still carries it forward: Step 2 reads its sequence and core, never its strand.
+        # The hunt still carries it forward: Chemical Structure reads its sequence and core, never its strand.
         gbk = _precursor_genbank(
             Path(td), lambda a, b: CompoundLocation([FeatureLocation(a, a + 30, strand=-1), FeatureLocation(a + 36, b, strand=1)])
         )
@@ -449,7 +449,7 @@ def test_chemical_structure_routes_ripp_cluster(monkeypatch):
         assert pred.predicted_monomer_sequence == [] and pred.raichu_product_svg is None
         assert pred.raichu_details.get("core_peptide") == "RWGIGCNP"
         assert pred.raichu_details.get("source_mode") == "fungal_ripp_hunter"
-        # T22: Step 2 propagates the hedged field names and the method label.
+        # T22: Chemical Structure propagates the hedged field names and the method label.
         assert pred.raichu_details.get("ripp_family_hypothesis") == "Amatoxin/Phallotoxin (MSDIN)"
         assert pred.raichu_details.get("cleavage_hypothesis") == "prolyl_cleavage"
         assert pred.raichu_details.get("ripp_hunter_method") == RIPP_HUNTER_METHOD
@@ -851,7 +851,7 @@ class TestTheRecordCarriesFunbgcexsOwnRippCall:
         assert with_call == without
 
     def test_skip_ripp_without_a_region_still_carries_the_call(self, tmp_path, ripp_with_call):
-        """`--skip-ripp` leaves the hunter out; FunBGCeX's call is a Step 1 file read, not the hunter, so it is carried."""
+        """`--skip-ripp` leaves the hunter out; FunBGCeX's call is a BGC Mining file read, not the hunter, so it is carried."""
         predictor = ChemicalStructurePredictor(tools=[])
         pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True, skip_ripp=True)
         assert pred.funbgcex_ripp_calls == [_funbgcex_call()]

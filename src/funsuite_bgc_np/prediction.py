@@ -1,7 +1,7 @@
-"""Step 4: Bioactivity & Properties prediction entry point for library users.
+"""Bioactivity & Properties prediction entry point for library users.
 
-Thin wrapper around :class:`BioactivityPropertiesPredictor`. Step 4 only reads
-the JSON reports of Steps 1-3 (or a sample results directory containing them); there
+Thin wrapper around :class:`BioactivityPropertiesPredictor`. Bioactivity & Properties only reads
+the JSON reports of BGC Mining, Chemical Structure and Chemical Classification (or a sample results directory containing them); there
 is no "feature file" mode, so any other input raises instead of writing a placeholder
 table (T11). ADMET-AI (T40) runs unless ``skip_admet_ai=True``; a missing
 ``admet_predict`` raises :class:`~funsuite_bgc_np.admet_ai.AdmetAiUnavailableError`. The
@@ -26,7 +26,7 @@ def predict_bioactivity(
     skip_admet_ai: bool = False,
     deeppk: bool = False,
 ) -> Path:
-    """Run Step 4 on a sample directory or step JSON report and return the TSV path.
+    """Run Bioactivity & Properties on a sample directory or step JSON report and return the TSV path.
 
     Raises ``FileNotFoundError`` when ``input_file`` does not exist and ``ValueError``
     when it is neither a directory nor a ``.json`` report.

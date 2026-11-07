@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): predicted product names, policy P18 (T476; spec ``docs/bgc_annotate.md`` §29 and §6.2 P18; board decision 58
+"""BGC Annotate: predicted product names, policy P18 (T476; spec ``docs/bgc_annotate.md`` §29 and §6.2 P18; board decision 58
 U3, the user's answer "product naming is high priority; enzyme names come from a specialised enzyme database, the other products
 from a ranked scientific method"; comparison rows A15, A12 and B19).
 

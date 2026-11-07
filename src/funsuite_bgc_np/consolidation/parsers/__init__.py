@@ -46,7 +46,7 @@ PARSERS_BY_NAME: dict[str, type[BaseParser]] = _build_parser_index()
 
 
 def load_all_parsers() -> list[BaseParser]:
-    """Instantiate all registered Step 1 tool parsers."""
+    """Instantiate all registered BGC Mining tool parsers."""
     return [parser_cls() for parser_cls in ALL_PARSERS]
 
 
@@ -63,7 +63,7 @@ def find_parser_for_tool(tool_name: str) -> BaseParser:
     parser_cls = PARSERS_BY_NAME.get(normalize_tool_name(tool_name))
     if parser_cls is None:
         known = ", ".join(cls.tool_name for cls in ALL_PARSERS)
-        raise KeyError(f"Unknown Step 1 tool {tool_name!r}; registered parsers: {known}")
+        raise KeyError(f"Unknown BGC Mining tool {tool_name!r}; registered parsers: {known}")
     return parser_cls()
 
 

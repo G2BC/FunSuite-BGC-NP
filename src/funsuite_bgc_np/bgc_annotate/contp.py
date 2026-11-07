@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the TC family and substrate ConTP 1.0.0 names for each protein, and the transporter vote it may cast (T540;
+"""BGC Annotate: the TC family and substrate ConTP 1.0.0 names for each protein, and the transporter vote it may cast (T540;
 spec ``docs/bgc_annotate.md`` §3, §4.1, §5 and §30, "The transporter annotator"; the user's answers of 2026-10-29).
 
 The annotator ``contp`` scores every protein of the consolidated BGCs (spec §1; decision 41: the BGC proteins of every BGC Mining

@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): what an annotator is, and the registry of the annotators that are built (T265).
+"""BGC Annotate: what an annotator is, and the registry of the annotators that are built (T265).
 
 An annotator turns the proteins of the consolidated BGCs (``docs/bgc_annotate.md`` §1) into evidence rows (§3): it
 emits evidence, never a role or a level (§3.3). Each card of T267-T279 builds one, as a subclass of :class:`Annotator`

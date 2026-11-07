@@ -3,11 +3,11 @@ element's summary.
 
 Everything is read, never re-derived: the input GenBank's ``##Starbase-Data##`` comment (curated values, shown as recorded; no boundary row is chosen as canonical,
 Starbase's own note OQ-004), Step 0's report (each gene's ``family``, ``family_domain``, ``starfish_captains``) and its ``evidence/pfam_domain_hits.tsv`` (Pfam,
-gathering cut-offs). A Pfam-only ``tyr`` call is a *captain-family domain*, never a captain: starfish's YR profiles classify a captain. The Step 2 role
+gathering cut-offs). A Pfam-only ``tyr`` call is a *captain-family domain*, never a captain: starfish's YR profiles classify a captain. The BGC Annotate role
 ``starship_machinery`` and the GBK/GFF3 repeat features are T621.
 
 T628 (board decision 72): every starfish YR call is a captain, whichever step made it (Step 0's own run, phase 2, or, for a Step 0 report with no starfish run, BGC Mining's
-``starfish_captains``, Step 1's), none of them "the" captain; each is listed with its family, score, domain coverage, state and span. The Starship components of Step 0's report
+``starfish_captains``, BGC Mining's), none of them "the" captain; each is listed with its family, score, domain coverage, state and span. The Starship components of Step 0's report
 (one per family locus of starfish's six families, each ``intact``, ``disrupted``, ``truncated`` or ``remnant``) are read from its ``starship_components`` and written beside the
 summary (``<sample>.starship_components.tsv``) and on the final GenBank and GFF3. ``split_across_frames`` is no longer evidence anywhere: a six-frame scan crosses introns by nature,
 and the state of a component is the measure of damage.
@@ -84,7 +84,7 @@ def _pfam_hits(sample_dir: Path) -> list[dict[str, str]]:
 
 def captains_of(report: dict[str, Any], mining_captains: list[dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], str | None]:
     """Every starfish YR call of the sample (T628, board decision 72, D4): Step 0's own (``starfish_captains`` of its report, phase 2) when its run made one, else BGC Mining's
-    (``mining_captains``, Step 1's search on Step 0's genes) for a Step 0 report written before starfish ran there. Returns the captains and where they came from (``step0``,
+    (``mining_captains``, BGC Mining's search on Step 0's genes) for a Step 0 report written before starfish ran there. Returns the captains and where they came from (``step0``,
     ``bgc_mining``, ``None``). None is chosen as the captain: the list is every call."""
     own = [dict(c) for c in report.get("starfish_captains") or []]
     if own or report.get("starfish"):
@@ -409,7 +409,7 @@ def gff3_lines(block: dict[str, Any], record_id: str, record_length: int, sequen
 
 def candidate_records(sample_dir: Path, mining_captain_ids: list[str] | None = None) -> list[dict[str, Any]]:
     """The ``StarshipCaptainCandidate`` records of a sample with a Step 0 report (``[]`` without one): what the consolidation writes beside ``starfish_captains``. ``mining_captain_ids`` are the genes
-    of BGC Mining's own starfish calls (Step 1), counted as starfish calls for a Step 0 report that ran no starfish (T628)."""
+    of BGC Mining's own starfish calls, counted as starfish calls for a Step 0 report that ran no starfish (T628)."""
     path = ResultsLayout(sample_dir).locate(GENE_PREDICTION_REPORT)
     if not path.is_file():
         return []

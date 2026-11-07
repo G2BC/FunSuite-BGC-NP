@@ -144,7 +144,7 @@ def _warn(reporter: PipelineReporter | None, message: str, log_file: Path | None
 #: (``start_tool`` / ``complete_tool``, T153). ``JobPipelineReporter`` maps a name to the web
 #: card of the same tool by what it contains, so the four (``mibig_blast``, ``bigscape``, ``consensus``,
 #: ``corefinder``) turn ``running`` when that stage starts and ``completed``, with their own run time,
-#: when it ends (the MIBiG search has its own card since T168, so a Step 1 card reads ``running`` while
+#: when it ends (the MIBiG search has its own card since T168, so a BGC Mining card reads ``running`` while
 #: DIAMOND runs). A test keeps the names and the cards together.
 STAGE_MIBIG = "MIBiG DIAMOND search (KnownClusterBlast scoring)"
 STAGE_BIGSCAPE = "BiG-SCAPE Clustering"
@@ -868,7 +868,7 @@ class ConsolidationEngine:
         mine`` and the web runner pass) reads every tool directory present. The names are recorded
         as ``metadata["only"]`` of the report; without ``only`` the key is absent.
 
-        ``tools_before`` (T168) is how many tools of Step 1 the caller already ran: ``discover_bgcs``
+        ``tools_before`` (T168) is how many tools of BGC Mining the caller already ran: ``discover_bgcs``
         passes its mining tools so the stages' ``Tool i/n`` lines continue their numbers
         (:class:`ConsolidationStages`). It is a keyword of the calling code and never a user option:
         ``funsuite bgc-mining`` refuses it (``mining.CONSOLIDATION_ARGUMENTS``) and ``funsuite consolidate``
@@ -927,7 +927,7 @@ class ConsolidationEngine:
 
         if reporter:
             reporter.progress(
-                f"Starting Step 1 BGC Consensus Merging for sample {sample_name}...",
+                f"Starting BGC Consensus Merging for sample {sample_name}...",
                 log_file=log_file,
             )
 
@@ -1001,7 +1001,7 @@ class ConsolidationEngine:
 
         # The stages this consolidation runs, told to the reporter as they start and end (T153): the
         # web job's cards of BiG-SCAPE, the consensus merge and CoreFinder turn running and completed
-        # from these calls, not from the end of Step 1.
+        # from these calls, not from the end of BGC Mining.
         stages = ConsolidationStages(
             reporter,
             [
@@ -1172,7 +1172,7 @@ class ConsolidationEngine:
             # The genes of the Step 0 sequence no BGC lists (T614): BGC Annotate annotates them too; ``None`` (not recorded) for any other input
             genes_outside_bgcs=self.merger.genes_outside_bgcs(assembly_recs, consolidated) if step_0 else None,
             starfish_captains=captains,
-            # Step 0's captain-family genes with their Pfam / starfish evidence (T621): the Step 2 role starship_machinery reads them
+            # Step 0's captain-family genes with their Pfam / starfish evidence (T621): the BGC Annotate role starship_machinery reads them
             starship_captain_candidates=starship_candidate_records(sample_dir, [c.gene_id for c in captains]) if step_0 else [],
             # Step 0's Starship components, one per family locus of starfish's six families, each with its state (T628, board decision 72); ``None`` = not recorded
             starship_components=starship_component_records(sample_dir) if step_0 else None,
@@ -1299,7 +1299,7 @@ class ConsolidationEngine:
             # One copy of each file (T620, T612 b): the byte-identical `<input stem>_consolidated.gbk` this once copied beside it is gone; nothing read it.
             if reporter:
                 reporter.progress(
-                    f"Exported augmented GenBank assembly with Step 1 annotations to {gbk_out.name}",
+                    f"Exported augmented GenBank assembly with BGC Mining annotations to {gbk_out.name}",
                     log_file=log_file,
                 )
 
@@ -2583,5 +2583,5 @@ def consolidate_sample(
 
 
 #: The keyword names :func:`consolidate_sample` accepts. ``mining.discover_bgcs`` receives every
-#: Step 1 tool's options in one ``**kwargs`` and forwards only these to the consolidation.
+#: BGC Mining tool's options in one ``**kwargs`` and forwards only these to the consolidation.
 CONSOLIDATE_SAMPLE_OPTIONS: frozenset[str] = frozenset(inspect.signature(consolidate_sample).parameters)

@@ -181,7 +181,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   Classification Tool for Natural Products", J. Nat. Prod. 2021, 84(11): 2795-2807, DOI
   10.1021/acs.jnatprod.1c00399. `funsuite setup --tools npclassifier` downloads them (size and
   sha256-checked) next to a clone of mwang87/NP-Classifier (MIT, commit 78e52f1), whose code
-  Step 3 runs unmodified in its own environment; FunSuite does not redistribute either. Cite the
+  Chemical Classification runs unmodified in its own environment; FunSuite does not redistribute either. Cite the
   paper wherever the classes they produce are published.
 
 - PARAS and PARASECT models (model.paras.gz, all_substrates_model.paras.gz, model.parasect.gz,
@@ -191,7 +191,7 @@ General Public License, as section 13 of the AGPL-3.0 provides.
   training database parasect.db and its tables) is CC BY 4.0 too (LICENSE-DATABASE.txt of the
   repository); its code is AGPL-3.0 (section 3). `funsuite setup --tools paras` downloads the
   models (size, md5 and sha256-checked) and installs the hash-checked PyPI release paras 2.0.2 in
-  its own environment, whose code the Step 2 helper `funsuite paras` runs unmodified in a separate
+  its own environment, whose code the Chemical Structure helper `funsuite paras` runs unmodified in a separate
   process; FunSuite redistributes neither. Cite the paper wherever the substrates they predict are
   published.
 
@@ -638,7 +638,7 @@ GitHub API (checked 2026-09-29). Under default copyright law that grants no righ
 or redistribute them. FunSuite ships none of them: `funsuite setup` downloads each one from its
 authors' public repository, at the pinned commit, for the user.
 
-- MASPR runtime and its Stachelhaus-NN table (abhinadduri/MASPR, commit bf975f7). Step 2 with the
+- MASPR runtime and its Stachelhaus-NN table (abhinadduri/MASPR, commit bf975f7). Chemical Structure with the
   `maspr` engine imports MASPR's substrate_smiles.py in-process (loaded from the clone with
   importlib); the table (adomain_context_training_data.tsv) is downloaded at a sha256-pinned
   commit; the model runs in a batch driver process in its own environment (T190: it imports

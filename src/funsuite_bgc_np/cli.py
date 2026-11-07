@@ -398,7 +398,7 @@ def _no_directory(args: argparse.Namespace) -> Path | None:
 
 
 def _report_sample_dir(raw: str) -> Path:
-    """The sample directory of a Step 2-4 input: the directory itself, or the one a report in a step
+    """The sample directory of a Chemical Structure, Chemical Classification and Bioactivity & Properties input: the directory itself, or the one a report in a step
     directory (``consolidated/``, ``chemical_structure/`` ...) belongs to (as the steps resolve it)."""
     path = Path(raw).expanduser().resolve()
     if not (path.is_file() or path.suffix.lower() == ".json"):
@@ -457,7 +457,7 @@ def _logs_beside_argument(name: str) -> LogHome:
 
 
 def _logs_beside_tool_sample(tool: str, input_name: str = "genome_folder") -> LogHome:
-    """A single Step 1 tool command: the sample directory its output ``<sample>/<tool>`` is in."""
+    """A single BGC Mining tool command: the sample directory its output ``<sample>/<tool>`` is in."""
 
     def beside(args: argparse.Namespace) -> Path | None:
         given = getattr(args, input_name)
@@ -1049,7 +1049,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Accepted and does nothing: Step 0 ALWAYS runs starfish's gene finder for its six gene families (YR captains, DUF3723, FRE, MYB, NLR, PLP) on the "
         "sequence (T569; always on since T628, board decision 72, as CoreFinder always runs with Step 0): one upstream `starfish annotate` for each family finds its "
         "loci (starfish's models are evidence, never written as genes, and `starfish consolidate` is never run), `starfish sketch` plus the family `hmmsearch` of "
-        "Step 1 then name the candidate captains and their family on Step 0's own genes, and every family locus becomes a Starship component with its state "
+        "BGC Mining then name the candidate captains and their family on Step 0's own genes, and every family locus becomes a Starship component with its state "
         "(intact, disrupted, truncated or remnant: report.starship_components, evidence/starship_components.tsv). Also report.starfish, report.starfish_captains, "
         "<output-dir>/starfish/ and evidence/starfish_family_loci.tsv. `funsuite bgc-mining --from-gene-prediction` then skips starfish and reads this result. "
         "No option turns starfish off.",
@@ -1438,7 +1438,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Dedicated tool commands for maximum isolation & replaceability
     antismash_parser = subparsers.add_parser(
-        "antismash", help="Step 1, Tool: identify BGCs with antiSMASH."
+        "antismash", help=f"{step_title(BGC_MINING)}, Tool: identify BGCs with antiSMASH."
     )
     antismash_parser.add_argument(
         "genome_folder", help="Folder containing genome sequences."
@@ -1490,7 +1490,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_log_dir_option(antismash_parser, LOGS_BESIDE_MINING)
 
     fbgm_parser = subparsers.add_parser(
-        "fbgm", help="Step 1, Tool: identify BGCs with f-BGM (deep learning)."
+        "fbgm", help=f"{step_title(BGC_MINING)}, Tool: identify BGCs with f-BGM (deep learning)."
     )
     fbgm_parser.add_argument(
         "genome_folder", help="Folder containing genome sequences."
@@ -1534,7 +1534,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     funbgcex_parser = subparsers.add_parser(
         "funbgcex",
-        help="Step 1, Tool: identify BGCs with FunBGCeX (manually curated fungal BGC database).",
+        help=f"{step_title(BGC_MINING)}, Tool: identify BGCs with FunBGCeX (manually curated fungal BGC database).",
     )
     funbgcex_parser.add_argument(
         "genome_folder", help="Folder containing genome sequences (GenBank format)."
@@ -1630,7 +1630,7 @@ def build_parser() -> argparse.ArgumentParser:
     icsbgc_parser = subparsers.add_parser(
         "icsbgc",
         help=(
-            "Step 1: scan for isocyanide synthase (ICS) anchor genes (PF05141, pyhmmer) and "
+            f"{step_title(BGC_MINING)}: scan for isocyanide synthase (ICS) anchor genes (PF05141, pyhmmer) and "
             "delimit each with the upstream cassis.pl (MEME/FIMO), as Fungal_ICSBGCs does: "
             "--meme 1.0e+005 --fimo 0.00006 --frequency 14 --gap-length 2, one run per anchor "
             "in results/<sample>/icsbgc/boundaries/."
@@ -1690,7 +1690,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cassis_parser = subparsers.add_parser(
         "cassis",
-        help="Step 1: promoter-motif BGC borders around anchor genes with the upstream cassis.pl (MEME/FIMO), run once per anchor (--anchor, --anchors-file, --anchors-from-smips); borders come only from cassis.pl, read by the consolidation parser (T33).",
+        help=f"{step_title(BGC_MINING)}: promoter-motif BGC borders around anchor genes with the upstream cassis.pl (MEME/FIMO), run once per anchor (--anchor, --anchors-file, --anchors-from-smips); borders come only from cassis.pl, read by the consolidation parser (T33).",
     )
     cassis_parser.add_argument(
         "genome_folder",
@@ -1844,7 +1844,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     starfish_parser = subparsers.add_parser(
         "starfish",
-        help="Step 1: candidate Starship captains (YR genes), their family and sketch neighbourhoods in one genome with the upstream starfish Gene Finder chain (annotate -> consolidate -> sketch + family hmmsearch); no element boundaries.",
+        help=f"{step_title(BGC_MINING)}: candidate Starship captains (YR genes), their family and sketch neighbourhoods in one genome with the upstream starfish Gene Finder chain (annotate -> consolidate -> sketch + family hmmsearch); no element boundaries.",
     )
     starfish_parser.add_argument(
         "genome_folder",
@@ -1882,7 +1882,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_log_dir_option(bootstrap_starfish_parser, LOGS_IN_CWD)
 
     corefinder_parser = subparsers.add_parser(
-        "corefinder", help="Step 1, Tool: annotate BGC regions with CoreFinder."
+        "corefinder", help=f"{step_title(BGC_MINING)}, Tool: annotate BGC regions with CoreFinder."
     )
     corefinder_parser.add_argument(
         "input_path", help="antiSMASH result directory or a GenBank region file."
@@ -1909,7 +1909,7 @@ def build_parser() -> argparse.ArgumentParser:
     consolidate_parser = subparsers.add_parser(
         "mine-consolidate",
         aliases=["consolidate"],
-        help="Step 1: Consolidate heterogeneous BGC predictions into a unified consensus JSON database.",
+        help=f"{step_title(BGC_MINING)}: Consolidate heterogeneous BGC predictions into a unified consensus JSON database.",
     )
     consolidate_parser.add_argument(
         "sample_dir",
@@ -2395,7 +2395,7 @@ def build_parser() -> argparse.ArgumentParser:
     # MASPR Standalone Command (T37)
     maspr_parser = subparsers.add_parser(
         "maspr",
-        help="MASPR (upstream): predict NRPS A-domain substrates for the A domains the structure route allows (the NRPS assembly line that passed gates G1, G3, G4 and G6, and the NRPS-like cores) of a Step 1 sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite chemical-structure --maspr-output` consumes.",
+        help="MASPR (upstream): predict NRPS A-domain substrates for the A domains the structure route allows (the NRPS assembly line that passed gates G1, G3, G4 and G6, and the NRPS-like cores) of a BGC Mining sample with upstream's predictor (maspr_server.py's route function, called by a local batch driver in the funsuite-maspr env: no server, no port); writes a predictions JSON that `funsuite chemical-structure --maspr-output` consumes.",
     )
     maspr_parser.add_argument(
         "sample_dir_or_json",
@@ -3592,7 +3592,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--input",
         dest="input_path",
         default=None,
-        help="Step 2 predictions JSON, Step 1 consolidated JSON, Step 3 report, or a text file "
+        help="Chemical Structure predictions JSON, BGC Mining consolidated JSON, Chemical Classification report, or a text file "
         "with one SMILES per line (first token; '#' lines ignored).",
     )
     np_parser.add_argument(
@@ -3621,7 +3621,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--input",
         dest="input_path",
         default=None,
-        help="Step 2 predictions JSON, Step 1 consolidated JSON, Step 3 report, or a text file "
+        help="Chemical Structure predictions JSON, BGC Mining consolidated JSON, Chemical Classification report, or a text file "
         "with one SMILES per line (first token; '#' lines ignored).",
     )
     cf_parser.add_argument(
@@ -3650,7 +3650,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--input",
         dest="input_path",
         default=None,
-        help="Step 2 predictions JSON, Step 1 consolidated JSON, Step 3 report, or a text file "
+        help="Chemical Structure predictions JSON, BGC Mining consolidated JSON, Chemical Classification report, or a text file "
         "with one SMILES per line (first token; '#' lines ignored).",
     )
     deeppk_parser.add_argument(
@@ -3679,7 +3679,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--input",
         dest="input_path",
         default=None,
-        help="Step 2 predictions JSON, Step 1 consolidated JSON, Step 3 report, or a text file "
+        help="Chemical Structure predictions JSON, BGC Mining consolidated JSON, Chemical Classification report, or a text file "
         "with one SMILES per line (first token; '#' lines ignored).",
     )
     admet_parser.add_argument(
@@ -3862,7 +3862,7 @@ def build_parser() -> argparse.ArgumentParser:
         (
             mine_parser,
             None,
-            "any one tool of this command: each Step 1 tool run (antiSMASH, f-BGM, FunBGCeX, icsBGC, "
+            "any one tool of this command: each BGC Mining tool run (antiSMASH, f-BGM, FunBGCeX, icsBGC, "
             "CASSIS with all its anchors, SMIPS, starfish) and each of the consolidation's DIAMOND, "
             "BiG-SCAPE and CoreFinder runs gets this limit, it is not one limit for the whole command",
         ),
@@ -3879,9 +3879,9 @@ def build_parser() -> argparse.ArgumentParser:
         (bigscape_parser, "bigscape", "BiG-SCAPE"),
         (mibig_parser, "mibig_blast", "the DIAMOND search"),
         (annotate_parser, "bgc_annotate", "every annotator run of BGC Annotate"),
-        (structure_parser, "chemical_structure", "the BGC-MAP runs of Step 2 and, with --engine maspr, its MASPR driver runs"),
-        (classify_parser, "chemical_classification", "the BGC-MAC, CHAMOIS and NP-Classifier runs of Step 3 (each)"),
-        (bioactivity_parser, "bioactivity_properties", "the ADMET-AI run of Step 4"),
+        (structure_parser, "chemical_structure", "the BGC-MAP runs of Chemical Structure and, with --engine maspr, its MASPR driver runs"),
+        (classify_parser, "chemical_classification", "the BGC-MAC, CHAMOIS and NP-Classifier runs of Chemical Classification (each)"),
+        (bioactivity_parser, "bioactivity_properties", "the ADMET-AI run of Bioactivity & Properties"),
         (mac_parser, "bgc_mac_map", "BGC-MAC"),
         (map_parser, "bgc_mac_map", "BGC-MAP"),
         (admet_parser, "admet_ai", "admet_predict"),
@@ -4128,7 +4128,7 @@ def _gene_prediction_command(parser: argparse.ArgumentParser, args: argparse.Nam
     for tool in tools if runnable else []:
         ensure_tool_ready(tool, reporter=reporter, auto_download=False)
     if starfish_requested and runnable:
-        # starfish's six families read every pinned file of its db/, not only Step 1's YR pair (T569): a missing one stops the run here, naming `funsuite setup`
+        # starfish's six families read every pinned file of its db/, not only BGC Mining's YR pair (T569): a missing one stops the run here, naming `funsuite setup`
         try:
             verify_starfish_dependencies(families=True)
         except RuntimeError as exc:
@@ -5215,7 +5215,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.complete_initialization()
         log = reporter.start_tool(BGC_MINING, 1, 1, "Consensus Consolidation")
         reporter.progress(
-            f"Consolidating Step 1 multi-tool predictions in {args.sample_dir}...",
+            f"Consolidating BGC Mining multi-tool predictions in {args.sample_dir}...",
             log_file=log,
         )
         report = consolidate_sample(
@@ -5634,7 +5634,7 @@ def _main(argv: list[str] | None = None) -> int:
 
         # The routes in plain words (decision D3; the codes are in chemical_structure.json and structure_routes.tsv), then how
         # many records carry a structure and why the others carry none.
-        reporter.progress(f"Step 2 Complete: {report.total_bgcs} BGC(s) evaluated.", log_file=log)
+        reporter.progress(f"{step_title(CHEMICAL_STRUCTURE)} complete: {report.total_bgcs} BGC(s) evaluated.", log_file=log)
         reporter.progress(
             f"Structure routes: {route_count_words(report.route_counts, report.total_bgcs)}. The route decides the engines: "
             "RAIChU runs for Assembled only; Partial records building blocks without a SMILES; the other routes run no engine.",
@@ -5661,7 +5661,7 @@ def _main(argv: list[str] | None = None) -> int:
             reporter.progress(
                 f"{paras_meta['tool']} ({paras_meta['model']}, {paras_meta['score_kind']}): {paras_meta['proteins_asked']} "
                 f"protein(s) asked in {paras_meta['driver_runs']} driver run(s), {paras_meta['domains_found']} A domain(s) "
-                f"found; joined to {paras_meta['domains_joined']} of Step 2's A domains, {paras_meta['domains_not_joined']} "
+                f"found; joined to {paras_meta['domains_joined']} of Chemical Structure's A domains, {paras_meta['domains_not_joined']} "
                 f"could not be joined (metadata.chemical_structure_warnings, stage paras); {paras_meta['calls_recorded']} A-domain "
                 "record(s) carry its call.",
                 log_file=log,
@@ -5694,7 +5694,7 @@ def _main(argv: list[str] | None = None) -> int:
         hints_drawn = int(report.metadata.get("hint_svgs_drawn", 0) or 0)
         hints_failed = int(report.metadata.get("hint_svgs_failed", 0) or 0)
         if hints_drawn or hints_failed:
-            # T245: antiSMASH's core structure of each hint, drawn by PIKAChU for the Step 2 tab (a hint, never a prediction).
+            # T245: antiSMASH's core structure of each hint, drawn by PIKAChU for the Chemical Structure tab (a hint, never a prediction).
             reporter.progress(
                 f"antiSMASH's core structure hints drawn by PIKAChU: {hints_drawn} of {hints_drawn + hints_failed} hint "
                 f"entries, in {HINT_SVG_DIR_NAME}/ beside {out_p.name} (recorded as the svg of each hint; a hint is never scored)"
@@ -5811,7 +5811,7 @@ def _main(argv: list[str] | None = None) -> int:
             f"0 BGCs in {chemical_classification_input.source_json}: nothing to classify (a genome with no BGC is a result, "
             "not an error: exit status 0)."
             if no_bgc
-            else f"Step 3 Complete: {report.total_classified_bgcs} BGC(s) processed."
+            else f"{step_title(CHEMICAL_CLASSIFICATION)} complete: {report.total_classified_bgcs} BGC(s) processed."
         )
         if raichu_classified > 0:
             chemical_classification_msg += f" ({raichu_classified} RAIChU synthesized structure(s) parsed)"
@@ -5898,7 +5898,7 @@ def _main(argv: list[str] | None = None) -> int:
             parser.error(f"Input path does not exist: {in_p}")
 
         if not (in_p.is_dir() or in_p.suffix == ".json"):
-            # Step 4 has no feature-file mode: it only reads the JSON reports of Steps 1-3.
+            # Bioactivity & Properties has no feature-file mode: it only reads the JSON reports of BGC Mining, Chemical Structure and Chemical Classification.
             parser.error(
                 f"Bioactivity & Properties expects a sample results directory or a BGC Mining, Chemical Structure or Chemical Classification JSON report, got: {in_p}"
             )
@@ -5987,7 +5987,7 @@ def _main(argv: list[str] | None = None) -> int:
             )
         except AdmetAiError as exc:
             # Deep-PK is not here: its failure is recorded per BGC and the report still written (T433, decision 53).
-            reporter.progress(f"Step 4 aborted: {exc}", log_file=log)
+            reporter.progress(f"{step_title(BIOACTIVITY_PROPERTIES)} aborted: {exc}", log_file=log)
             reporter.fail_step(BIOACTIVITY_PROPERTIES, str(exc))
             reporter.close()
             print(f"error: {exc}", file=sys.stderr)
@@ -6037,7 +6037,7 @@ def _main(argv: list[str] | None = None) -> int:
             "not an error: exit status 0)."
             if no_bgc
             else (
-                f"Step 4 Complete: {report.total_evaluated_bgcs} BGC(s) processed; "
+                f"{step_title(BIOACTIVITY_PROPERTIES)} complete: {report.total_evaluated_bgcs} BGC(s) processed; "
                 f"{mw_computed} PIKAChU molecular weight(s); {admet_msg}; {deeppk_msg}."
                 f"{partial_msg} Bioactivity propensity scores are not computed (null)."
             )
@@ -7766,7 +7766,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter.close()
         print(
             f"MASPR: {len(result['predictions'])} A-domain call(s), {len(result['uncalled'])} uncalled -> {out_p}\n"
-            f"Feed them into Step 2 with: funsuite chemical-structure {consolidated_json} --maspr-output {out_p}"
+            f"Feed them into Chemical Structure with: funsuite chemical-structure {consolidated_json} --maspr-output {out_p}"
         )
 
     elif args.command == "bootstrap-maspr":

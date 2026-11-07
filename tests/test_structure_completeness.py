@@ -4,7 +4,7 @@ A SMILES with a wildcard (dummy) atom, which RAIChU draws for an unassigned modu
 not a compound. These tests cover the shared helper (``structure_completeness``), the data
 contract (``StructureCompleteness``, older reports still load) and the entry point of every
 scorer and service that could receive such a SMILES: BGC-MAP (``canonical_smiles`` and the
-runner), NPClassifier, ClassyFire, ADMET-AI and Deep-PK. The orchestrators (Steps 2, 3 and 4) are
+runner), NPClassifier, ClassyFire, ADMET-AI and Deep-PK. The orchestrators (Chemical Structure, Chemical Classification and Bioactivity & Properties) are
 tested in ``test_chemical_structure.py`` / ``test_chemical_classification.py`` / ``test_bioactivity_properties.py``. No network and no model is
 used: every transport raises when it is called, which is how "no request reaches a service" is
 checked.
@@ -87,7 +87,7 @@ class TestCountingAtoms:
         assert count_wildcard_atoms("   ", toolkit) is None
 
     def test_both_toolkits_agree_on_what_chemical_structure_and_the_consumers_see(self) -> None:
-        """Step 2 counts with PIKAChU (funsuite-raichu has no RDKit), every consumer with RDKit."""
+        """Chemical Structure counts with PIKAChU (funsuite-raichu has no RDKit), every consumer with RDKit."""
         corpus = [FRAGMENT, WHOLE, TWO_WILDCARDS, "OC(=O)C*", "NCC(=O)NC(C)C(=O)O", "C[*:1]", "c1ccccc1[*]"]
         for smiles in corpus:
             assert count_wildcard_atoms(smiles, TOOLKIT_RDKIT) == count_wildcard_atoms(smiles, TOOLKIT_PIKACHU), smiles

@@ -1,4 +1,4 @@
-"""BGC Annotate (Step 2): the curated virulence-family table and the rules that read it (T680, board decision 79; spec ``docs/bgc_annotate.md`` §32.7).
+"""BGC Annotate: the curated virulence-family table and the rules that read it (T680, board decision 79; spec ``docs/bgc_annotate.md`` §32.7).
 
 The annotator :mod:`~funsuite_bgc_np.bgc_annotate.virulence_families` runs no tool: it reads rows other annotators wrote in the same step run (the
 ``domain`` rows of ``interproscan_ingest``, the ``peptidase_family`` rows of ``merops``, the ``cazy_family`` rows of ``dbcan``) against the curated
