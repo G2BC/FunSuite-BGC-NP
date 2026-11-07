@@ -83,6 +83,7 @@ from .annotator import (
 )
 from . import funbgcs_entry_similarity as funbgcs_similarity
 from . import mibig_entry_similarity as entry_similarity
+from . import reference_holdout as holdout_mod
 
 #: The annotator's id (spec §8) and the tool it runs.
 ANNOTATOR = "reference_homology"
@@ -269,13 +270,18 @@ def hit_rows(
     thresholds: Mapping[str, float],
     rules: EvidenceRules | None = None,
     relations: taxrel.RelationContext | None = None,
+    holdout: holdout_mod.HoldoutFilter | None = None,
+    tally: holdout_mod.HoldoutTally | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """``ref_hit`` rows by query (sequence key or FASTA id): every DIAMOND hit, database by database in
     :data:`~funsuite_bgc_np.refhits_db.SOURCES` order, best first (bit score, then E-value, then reference id), each
     with its rank in its database and the reference's metadata. ``experimental`` of a row is the E1 level flag and
     ``experimental_activity`` the function flag (:func:`reference_evidence`, T468). ``relations`` (T437) gives every row the taxon relation of
     its reference to the genome (:meth:`~funsuite_bgc_np.taxon_relation.RelationContext.qualifiers`); ``None`` (the standalone command on a
-    FASTA, which has no genome) writes none of those qualifiers: "not recorded", read as ``not_assessed``."""
+    FASTA, which has no genome) writes none of those qualifiers: "not recorded", read as ``not_assessed``. ``holdout`` (T441 part (a), :mod:`~funsuite_bgc_np.bgc_annotate.reference_holdout`)
+    leaves out the hits a hold-out mode removes BEFORE the rows are ranked (``tally`` counts them); ``None`` is production: every hit is a row."""
+    if holdout is not None:
+        hits_by_db = holdout.apply(hits_by_db, references_by_db, tally=tally)
     method = upstream_method("diamond", version)
     evidence_class = _evidence_class()
     rule = level_rule(thresholds)
@@ -352,9 +358,11 @@ def search_rows(
     limit: Any,
     version: str,
     relations: taxrel.RelationContext | None = None,
+    holdout: holdout_mod.HoldoutFilter | None = None,
+    tally: holdout_mod.HoldoutTally | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], int, list[list[str]]]:
     """Search ``proteins`` (``(query id, sequence)``) and build their rows: ``(rows by query, hits, commands)``. The
-    query FASTA is written outside ``workdir``, which keeps only DIAMOND's tables."""
+    query FASTA is written outside ``workdir``, which keeps only DIAMOND's tables (whole: a hold-out is applied to the rows, never to the kept tables)."""
     with tempfile.TemporaryDirectory() as tmp:
         query = Path(tmp) / "query.faa"
         query.write_text("".join(f">{name}\n{sequence}\n" for name, sequence in proteins), encoding="utf-8")
@@ -366,25 +374,31 @@ def search_rows(
             raise ValueError(f"DIAMOND named the query {stray[0]!r} in {key}, which this search did not ask about")
     databases = search.databases()
     references = {db.key: search.references(db.key, {str(hit["sseqid"]) for hit in hits.get(db.key) or []}) for db in databases}
-    rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults(), relations)
+    rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults(), relations, holdout, tally)
     return rows, sum(len(found) for found in hits.values()), commands
 
 
-def reading_parameters(relations: taxrel.RelationContext | None = None) -> dict[str, Any]:
+def reading_parameters(relations: taxrel.RelationContext | None = None, holdout: holdout_mod.HoldoutRequest | None = None) -> dict[str, Any]:
     """What this annotator's rows depend on besides DIAMOND's own tables (the runner's reading key, T333, applied to this
     annotator by T468): the level-hint thresholds, the rules that say what counts as experimental evidence and as a shown
     activity, this module's rows version and the vocabulary that gives each row its evidence class. A change of any of them makes the
     runner read every cached chunk's kept tables again (:meth:`ReferenceHomology.reread`) instead of running DIAMOND again; none of
     them decides how DIAMOND runs, which is the cache key's (``describe``'s ``parameters``: its options, the databases, their
     builder). **Since T437** it also holds the taxon relation's inputs (``relations``: the genome's taxon, the pinned taxonomy, the synonym table
-    and the relation rules), so a different genome taxon, a new taxonomy pin or an edited synonym table re-reads the chunks and runs no search."""
-    return {
+    and the relation rules), so a different genome taxon, a new taxonomy pin or an edited synonym table re-reads the chunks and runs no search. **Since T441 (a)** a hold-out
+    (``holdout``: :class:`~funsuite_bgc_np.bgc_annotate.reference_holdout.HoldoutRequest`) is in it too, under ``holdout``, **only when one is asked for**: a production run's key is
+    what it was, and a change of the mode re-reads the kept DIAMOND tables and searches nothing."""
+    parameters = {
         "thresholds": ref_hit_thresholds(),
         "evidence_rules": EvidenceRules.from_defaults().record(),
         "rows_version": ROWS_VERSION,
         "vocabulary_version": vocabulary().version,
         "taxon_relation": relations.record() if relations is not None else None,
     }
+    record = holdout.reading_record() if holdout is not None else None
+    if record is not None:
+        parameters["holdout"] = record
+    return parameters
 
 
 @register_annotator
@@ -421,6 +435,7 @@ class ReferenceHomology(Annotator):
         self._funbgcs_summary: dict[str, Any] | None = None
         self._relations: taxrel.RelationContext | None = None
         self._taxonomy: Taxonomy | None = None
+        self._holdout: holdout_mod.HoldoutFilter | None = None
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
         search = self.search_class(benchmark=self.benchmark)
@@ -430,10 +445,17 @@ class ReferenceHomology(Annotator):
         # T437: the genome's taxon and the pinned taxonomy, once per run (a missing index is the pre-flight's failure; nothing downloads here)
         taxonomy = Taxonomy.open_installed()
         relations = taxrel.RelationContext.build(taxonomy, context.sample_taxon)
+        # T441 (a): a hold-out the caller asked for (never one in production), refused when it cannot be run as asked (a taxid the taxonomy does not know, a genome with no taxon)
+        request = (context.options or {}).get(holdout_mod.REFERENCE_HOLDOUT_OPTION) or holdout_mod.HoldoutRequest()
+        try:
+            holdout = holdout_mod.HoldoutFilter(request, relations, taxonomy) if request.active else None
+        except holdout_mod.HoldoutError:
+            taxonomy.close()
+            raise
         with self._lock:
             if self._taxonomy is not None:
                 self._taxonomy.close()
-            self._taxonomy, self._relations = taxonomy, relations
+            self._taxonomy, self._relations, self._holdout = taxonomy, relations, holdout
             self._search, self._version = search, version
             self._seconds, self._searched, self._hits = 0.0, 0, 0
         genome = relations.sample
@@ -454,6 +476,8 @@ class ReferenceHomology(Annotator):
             )
             for db in databases
         )
+        if holdout is not None:
+            context.log(f"{ANNOTATOR}: HOLD-OUT {request.mode}: {request.words(holdout.record()['excluded_taxa'])} are left out of the rows when the kept DIAMOND tables are read")
         context.log(
             f"{ANNOTATOR}: DIAMOND {version} against "
             + ", ".join(f"{db.title} {db.release} ({db.entries} proteins)" for db in databases)
@@ -475,7 +499,7 @@ class ReferenceHomology(Annotator):
                 **mibig_release_record(),
             },
             # What decides only how DIAMOND's kept tables are read into rows (T468): a change re-reads the cached chunks.
-            reading_parameters=reading_parameters(relations),
+            reading_parameters=reading_parameters(relations, request if holdout is not None else None),
             command=tuple(
                 refdb.blastp_command(
                     "diamond",
@@ -490,13 +514,13 @@ class ReferenceHomology(Annotator):
 
     def annotate(self, proteins: Sequence[ProteinInput], workdir: Path, context: AnnotatorContext) -> RowsBySubject:
         with self._lock:
-            search, version, relations = self._search, self._version, self._relations
+            search, version, relations, holdout = self._search, self._version, self._relations, self._holdout
         assert search is not None, "annotate() before describe()"
         if not proteins:
             return {}
         started = time.monotonic()
         rows, hits, _commands = search_rows(
-            search, [(p.seq_key, p.translation) for p in proteins], workdir, context.cpus, context.limit, version, relations
+            search, [(p.seq_key, p.translation) for p in proteins], workdir, context.cpus, context.limit, version, relations, holdout
         )
         elapsed = time.monotonic() - started
         with self._lock:
@@ -510,7 +534,7 @@ class ReferenceHomology(Annotator):
         every database, read and left as they are), by the same reading as :meth:`annotate` (T468): the runner calls it when only
         :func:`reading_parameters` changed, so DIAMOND does not run. A table that is not there is an error, and the chunk stays as it was."""
         with self._lock:
-            search, version, relations = self._search, self._version, self._relations
+            search, version, relations, holdout = self._search, self._version, self._relations, self._holdout
         assert search is not None, "reread() before describe()"
         wanted = {p.seq_key for p in proteins}
         databases = search.databases()
@@ -521,8 +545,29 @@ class ReferenceHomology(Annotator):
                 raise FileNotFoundError(f"{table.name} is not in {raw_dir}")
             hits[database.key] = [hit for hit in refdb.parse_hits(table.read_text(encoding="utf-8")) if str(hit["qseqid"]) in wanted]
         references = {db.key: search.references(db.key, {str(hit["sseqid"]) for hit in hits[db.key]}) for db in databases}
-        rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults(), relations)
+        rows = hit_rows(hits, references, databases, version, ref_hit_thresholds(), EvidenceRules.from_defaults(), relations, holdout)
         return {protein.seq_key: rows.get(protein.seq_key, []) for protein in proteins}
+
+    def holdout_tally(self, context: AnnotatorContext) -> holdout_mod.HoldoutTally:
+        """What the hold-out removes from the scope's proteins, counted from the kept DIAMOND tables of the chunks (``context.chunk_dirs``) with the same filter that read the rows, so a
+        chunk served from the cache is counted as one read now. A chunk whose tables are gone is counted in ``chunks_without_tables``."""
+        with self._lock:
+            search, holdout = self._search, self._holdout
+        assert search is not None and holdout is not None, "holdout_tally() without a hold-out"
+        databases = search.databases()
+        wanted = set(context.proteins)
+        tables: dict[str, list[dict[str, Any]]] = {db.key: [] for db in databases}
+        tally = holdout_mod.HoldoutTally()
+        for chunk in context.chunk_dirs:
+            files = [chunk / f"diamond_{db.key}.tsv" for db in databases]
+            if not all(file.is_file() for file in files):
+                tally.chunks_without_tables += 1
+                continue
+            for db, file in zip(databases, files, strict=True):
+                tables[db.key].extend(hit for hit in refdb.parse_hits(file.read_text(encoding="utf-8")) if str(hit["qseqid"]) in wanted)
+        references = {db.key: search.references(db.key, {str(hit["sseqid"]) for hit in tables[db.key]}) for db in databases}
+        holdout.apply(tables, references, tally=tally)
+        return tally
 
     def derive_bgc_rows(
         self, rows: Mapping[str, Sequence[Mapping[str, Any]]], bgcs: Sequence[BgcInput], context: AnnotatorContext
@@ -575,6 +620,15 @@ class ReferenceHomology(Annotator):
         summary["taxon_scope"] = {db.key: search.manifest["databases"][db.key].get("taxon_scope") for db in databases}
         summary.update(mibig_release_record())
         summary["evidence_rules"] = EvidenceRules.from_defaults().record()
+        if self._holdout is not None:
+            # T441 (a): what was asked, how it was read, what it removed from the scope's hits (counted from the kept tables) and what it did not touch
+            tally = self.holdout_tally(context)
+            summary["holdout"] = self._holdout.record(tally)
+            context.log(
+                f"{ANNOTATOR}: hold-out {self._holdout.request.mode}: {tally.hits_removed} of {tally.hits_read} hit(s) left out "
+                f"({', '.join(f'{count} {reason}' for reason, count in tally.removed.items())}); {tally.kept_taxon_not_assessed} kept for want of a taxon; "
+                f"{len(tally.queries_possibly_depleted)} protein(s) may have lost a reference that would now rank (the kept tables hold {holdout_mod.max_targets()} targets a query)"
+            )
         if self._entry_summary is not None:
             summary["mibig_entry_similarity"] = self._entry_summary
         if self._funbgcs_summary is not None:
@@ -800,11 +854,13 @@ def run_refhits(
     benchmark: bool = False,
     identities: Mapping[str, tuple[Sequence[str], Sequence[str]]] | None = None,
     search: refdb.ReferenceSearch | None = None,
+    holdout: holdout_mod.HoldoutFilter | None = None,
 ) -> dict[str, Any]:
     """``funsuite refhits``: search ``proteins`` against the four databases (``benchmark``: their benchmark copies) and
-    write :data:`STANDALONE_TABLE`, :data:`STANDALONE_RECORD` and DIAMOND's tables (``raw/``) in ``out_dir``. The
+    write :data:`STANDALONE_TABLE`, :data:`STANDALONE_RECORD` and DIAMOND's tables (``raw/``, whole) in ``out_dir``. The
     rows and level hints are the annotator's. ``identities`` maps a query (a sequence key) to its locus tags and BGC
-    ids, for a sample's BGC proteins. Returns the record."""
+    ids, for a sample's BGC proteins. ``holdout`` (T441 part (a), ``--holdout`` / ``--exclude-reference-taxon``) leaves out of the table the hits a hold-out mode removes, as the annotator
+    does, and the record says what it removed; ``None`` is production. Returns the record."""
     out_dir.mkdir(parents=True, exist_ok=True)
     raw = out_dir / "raw"
     if raw.exists():
@@ -813,8 +869,11 @@ def run_refhits(
     search = search or refdb.ReferenceSearch(benchmark=benchmark)
     version = search.version(limit)
     started = time.monotonic()
-    rows, hits, commands = search_rows(search, list(proteins), raw, threads, limit, version)
+    tally = holdout_mod.HoldoutTally() if holdout is not None else None
+    rows, hits, commands = search_rows(search, list(proteins), raw, threads, limit, version, holdout.relations if holdout is not None else None, holdout, tally)
     seconds = round(time.monotonic() - started, 3)
+    if tally is not None:
+        hits -= tally.hits_removed  # `hits` is the hits that stay (the table's lines); DIAMOND's own count is `holdout.tally.hits_read`
     lines = ["\t".join(STANDALONE_COLUMNS)]
     levels: dict[str, int] = {}
     for query, _sequence in proteins:
@@ -865,6 +924,7 @@ def run_refhits(
         "level_hints": dict(sorted(levels.items())),
         "wall_time_s": seconds,
         "table": STANDALONE_TABLE,
+        **({"holdout": holdout.record(tally)} if holdout is not None else {}),
     }
     (out_dir / STANDALONE_RECORD).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return record

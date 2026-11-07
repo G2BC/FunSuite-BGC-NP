@@ -55,5 +55,9 @@ rule bgc_annotate:
         # `bgc_annotate.host_context` (T677 D2): passed as `funsuite bgc-annotate --host-context`, the sample's host (plant, animal, both; `unknown` when
         # undeclared, which names no flag). The annotators whose positive class needs a host read it; the report records it in its metadata.
         host_context=lambda wildcards: _host_context(),
+        # `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon` (T441 part (a)): passed as `funsuite bgc-annotate --holdout` (named only when it is not `none`) and one
+        # `--exclude-reference-taxon` for each taxid. They hold references out of reference_homology (and curated_match) when the kept DIAMOND tables are read; production names neither.
+        holdout=lambda wildcards: _holdout(),
+        exclude_reference_taxon=lambda wildcards: _exclude_reference_taxon(),
     script:
         "../scripts/run_bgc_annotate.py"

@@ -92,6 +92,7 @@ from ..consolidation.models import (
 )
 from ..consolidation.ontology import scaffold_version_stem
 from ..host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_OPTION, check_host_context
+from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest
 from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import TimeLimit
 from ..defaults import TOOL_DEFAULTS
@@ -1245,6 +1246,7 @@ def run_bgc_annotate(
     log: Callable[[str], None] | None = None,
     annotator_options: Mapping[str, Mapping[str, Any]] | None = None,
     host_context: str = DEFAULT_HOST_CONTEXT,
+    reference_holdout: HoldoutRequest | None = None,
 ) -> BgcAnnotateReport:
     """Run ``annotators`` on ``scope`` and write the step's outputs beside ``output_json`` (``bgc_annotate.json``).
 
@@ -1254,6 +1256,10 @@ def run_bgc_annotate(
     annotator is handed in those options, under ``host_context``; it is validated before anything runs and recorded in
     ``metadata.host_context``. The runner itself gates nothing on it: an annotator of the virulence track reads it
     (:func:`~funsuite_bgc_np.host_context.host_context_of`) and records itself ``not_requested`` when its positive class needs a host.
+    ``reference_holdout`` (T441 part (a), :class:`~funsuite_bgc_np.bgc_annotate.reference_holdout.HoldoutRequest`: ``--holdout`` and
+    ``--exclude-reference-taxon``) is handed to every annotator under ``AnnotatorContext.options["reference_holdout"]`` when it asks for one, and
+    ``None`` or the default request is production: no key is added. ``reference_homology`` leaves the hits out when it reads its kept tables (its
+    reading key) and ``curated_match`` follows the mode; the request is recorded in ``metadata.reference_holdout`` whatever it is.
 
     Each annotator runs as the module says (cache, chunks, ``cpus`` CPUs in all); one that fails is a ``failed``
     tool run and writes no table, the others go on. A built annotator not in ``annotators`` is a ``not_requested``
@@ -1264,6 +1270,7 @@ def run_bgc_annotate(
     step (``timeouts.bgc_annotate``).
     """
     host_context = check_host_context(host_context)  # before anything is written: a typo is a usage error, never a silent "unknown"
+    reference_holdout = reference_holdout or HoldoutRequest()
     output_json = Path(output_json).expanduser().resolve()
     output_dir = output_json.parent
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1319,6 +1326,8 @@ def run_bgc_annotate(
         handed_bgc = {name: finished_bgc_rows[name] for name in annotator.reads_bgc_rows if name in finished_bgc_rows}
         handed_summaries = {name: finished_summaries[name] for name in annotator.reads_bgc_rows if name in finished_summaries}
         asked = {**dict((annotator_options or {}).get(annotator.name) or {}), HOST_CONTEXT_OPTION: host_context}
+        if reference_holdout.active:
+            asked[REFERENCE_HOLDOUT_OPTION] = reference_holdout
         outcome = _AnnotatorRun(
             annotator, scope, output_dir, replace(context, runs=dict(made), rows=handed, bgc_rows=handed_bgc, summaries=handed_summaries, options=asked)
         ).run(cpus)
@@ -1417,6 +1426,8 @@ def run_bgc_annotate(
             "cpus": cpus,
             # T677 D2: the host the run was told about (`unknown`: nothing declared, so an annotator whose positive class needs a host records why it did not run)
             HOST_CONTEXT_OPTION: host_context,
+            # T441 (a): the hold-out of the reference databases the run was asked for (`none` and no taxon: production, the mode of every web job)
+            REFERENCE_HOLDOUT_OPTION: reference_holdout.asked(),
             "scope": scope.description(),
             "cache": caches,
             "annotator_summaries": summaries,

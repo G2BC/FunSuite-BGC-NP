@@ -1378,6 +1378,8 @@ funsuite bgc-annotate results/NC_007199.1 --eggnog-sensitive   # eggNOG-mapper a
 funsuite bgc-annotate results/NC_007199.1 --no-contp           # leave the default-on ConTP transporter annotator (T540, a NON-COMMERCIAL licence) out
 funsuite bgc-annotate results/NC_007199.1 --no-deeptmhmm2       # leave DeepTMHMM2, the slowest InterProScan member, out of the run (T655; Snakemake: bgc_annotate.deeptmhmm2.enabled: false; web job: {"deeptmhmm2": false})
 funsuite bgc-annotate results/NC_007199.1 --host-context plant  # declare where the host lives: plant | animal (humans included) | both | unknown (default; T677, decision 79; Snakemake: bgc_annotate.host_context; web job: {"host_context": "plant"})
+funsuite bgc-annotate results/NC_007199.1 --holdout species     # BENCHMARK ONLY (T441 a): leave the genome's own species (genus: also its genus) and every hit at 95 % identity or more out of the four reference databases, when the kept DIAMOND tables are read (no search is repeated; needs the genome's taxon; Snakemake: bgc_annotate.holdout; no web option, a web job runs production)
+funsuite bgc-annotate results/NC_007199.1 --exclude-reference-taxon 5062   # leave out the references of a taxon (repeatable; Snakemake: bgc_annotate.exclude_reference_taxon)
 
 # After the steps of a CLI tree (T368): BGC Mining's report with every step's results merged in, written to results/NC_007199.1/merged/fungi_bgc_merged.json
 funsuite merge-reports results/NC_007199.1                    # no tool runs; consolidated/ is not touched; a web job and the Snakemake rule merged_dataset write the same file
@@ -1389,6 +1391,7 @@ funsuite export results/NC_007199.1                           # T620: h_final_ou
 funsuite refhits results/NC_007199.1
 funsuite refhits --fasta proteins.faa --output results/proteins_refhits --cpus 8
 funsuite refhits --fasta gold_proteins.faa --output results/gold_refhits --benchmark   # the benchmark databases (no leakage proteins)
+funsuite refhits --fasta proteins.faa --output results/held_out --holdout genus --tax-id 330879   # the same hold-out as bgc-annotate (T441 a), for the genome of the FASTA; raw/ keeps DIAMOND's tables whole
 
 # The PHI-base search alone (T679; needs `funsuite setup --tools phibase` once): the BGC proteins of a sample, or any protein FASTA; one line per claim of each hit in
 # phibase.tsv (a virulence PHENOTYPE of a mutant, never a function: level hints E2 to E4, a tested negative as polarity negative), phibase.json and DIAMOND's tables (raw/)

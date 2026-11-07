@@ -1204,6 +1204,9 @@ report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
 **The host context** (T677 D2, decision 79) is an option of the step on every path, not of one annotator: `funsuite bgc-annotate --host-context`,
 the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_context` and the launcher's list (§32.2).
 
+**The hold-out of the reference databases** (T441 part (a), board decision 56 Q8) is an option of the step too, for benchmarks and never a web option: `funsuite bgc-annotate --holdout {none,species,genus}` and
+`--exclude-reference-taxon <taxid>`, the Snakemake keys `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon`; `reference_homology` and `curated_match` read it (§17 item 17).
+
 **Default** (decision 38): run by every Step 2 run, verified at pre-flight.
 
 | Annotator | Card | What it does |
@@ -3731,6 +3734,42 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       BGC_005's call has no row. The analogue changes for one BGC: **BGC_003** was `none_eligible` (KnownClusterBlast's imizoquin, 20 %, ineligible, and no MIBiG 5 entry) and is now a curated match named by
       FBGC00189; the others keep their analogue (KnownClusterBlast before the FunBGCs entry on a tie) and gain the FunBGCs entries among their alternatives. The BGC rows table grows from 0.14 to 0.53 MB
       (the pairs carry positions). **The Af293 whole genome with the T443c split (FBGC00287 on the two parts of the fumagillin and pseurotin locus, acceptance 2) was not verified**: no current whole-genome tree with the split and kept rows is on this host (the newest, T538's, is unsplit, 53 BGCs, written before the core extent, and its cache is not served by the current reading). Applying the pure function to that tree's kept DIAMOND tables (no search; the labels are not assessable there, the report records no core extent) gives BGC_044 FBGC00058 12 of 12 genes and BGC_050, which holds the fumitremorgin, fumagillin and pseurotin genes in one BGC, FBGC00043 (fumitremorgin A) 8 of 8 and **FBGC00287 (fumagillin/pseurotin) 20 of its 21 genes**: on the two T443c parts each part's row can only carry its own pathway's genes and lists the other's among `ref_genes_unmatched` (`TestTheGenesTheEntryHasThatNoPairReaches` runs that shape on a synthetic entry).
+17. **The hold-out of the reference databases (T441 part (a), board decision 56 Q8; T535 item 1; `bgc_annotate/reference_holdout.py`, `funsuite-heuristic:reference-holdout`, rule version 1).**
+    A genome that is the source organism of many of its own references (Af293 and the *A. fumigatus* entries of Swiss-Prot Fungi, MIBiG and FunBGCs) measures retrieval, not transfer
+    (audit C03). The hold-out mode leaves out of `reference_homology`'s four databases (MIBiG 5.0rc1, MITE, Swiss-Prot Fungi, FunBGCs) the hits the genome could have contributed, so the
+    pipeline can be run beside its production numbers on the same tree. **It is for benchmarks, never production:** `funsuite bgc-annotate --holdout {none,species,genus}` and
+    `--exclude-reference-taxon <taxid>` (repeatable), the standalone `funsuite refhits` with the same two options (and `--tax-id` for the genome of a `--fasta`), and the Snakemake keys
+    `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon` (a list of taxids; checked when the workflow is parsed, both need `reference_homology` in `tools.bgc_annotate`). **A web job
+    runs production** (decision 21: no threshold, no hold-out): `funsuite bgc-annotate` is given neither option, the launcher has no control for either and the job's
+    `metadata.parameters.bgc_annotate.reference_holdout` records `{"mode": "none", "exclude_reference_taxon": []}`.
+    - **The rules, none of them new.** *Taxon*: T437's relation of the hit's reference to the genome (`taxon_relation.py`, the pinned taxdump), with T607's table of excluded relations
+      (`curated_holdout.excluded_relations`, one rule for the curated match and for this): `species` leaves out R0 to R2 (the genome's own record, the same strain, the same species), `genus`
+      R0 to R3. A hit whose relation is `not_assessed` (the reference's taxon does not resolve) is **kept and counted** (`hits_kept_taxon_not_assessed`), never guessed. *Taxon asked*:
+      `--exclude-reference-taxon X` leaves out the hits whose reference's lineage contains X (the taxid must be in the pinned taxonomy; a merged taxid is read as the taxon it became). *Neighbours*:
+      with `species` or `genus`, every hit at an identity of 95 % or more (`refhits_db.BENCHMARK_NEIGHBOUR_MIN_PIDENT`, DIAMOND's `pident` over the alignment, as in the benchmark
+      databases' neighbour search) is left out whatever its organism: the neighbour rule of the `<db>_benchmark` databases (§5 rule 5, `resources/refhits/leakage.tsv`) applied to the genome's own
+      proteins, a reference that copies the held-out protein being its neighbour. TCDB and MEROPS are not filtered (the design's choice), and neither are eggNOG-mapper, PHI-base or BGC Mining's
+      KnownClusterBlast hits of MIBiG 4.0 (consolidation's `mibig_top_hit`, `context_ingest`'s `mibig_hit` rows and the analogue reconciliation picks among them): the record lists them
+      (`not_held_out`), and part (b) of T441 must treat the KnownClusterBlast route before a held-out MIBiG result is quoted.
+    - **A genome with no taxon cannot be held out.** `--holdout species|genus` needs the genome's NCBI taxon (sample sheet, GenBank `/db_xref` taxon, `--tax-id`): the command line refuses a report that
+      records neither a `tax_id` nor an organism (exit 2), and the annotator fails, naming the reason, when the taxon does not resolve in the pinned taxonomy. A mode that silently excluded
+      nothing would pass for a hold-out; this one is refused. A taxid the pinned taxonomy does not know fails the annotator the same way.
+    - **When it is applied: when the kept DIAMOND tables are read, so no search is repeated.** The hold-out is in `reading_parameters` (`holdout`, **only when one is asked for**: a production
+      run's reading key is what it was, a tree annotated before this card is served as it is) and `ReferenceHomology.reread` makes the rows again from `raw/reference_homology/<chunk>/diamond_<db>.tsv`,
+      which are never filtered (a standalone `refhits` run keeps its `raw/` whole too). A change of the mode costs a read of the tables, DIAMOND runs on nothing, and going back to `none` gives
+      the production bytes. The ranks of the rows are the ranks among the hits that stay. **The limit, recorded:** DIAMOND keeps at most 25 targets per query and database, so after the left-out hits are
+      removed a reference that would now rank among the 25 may be missing from the table; `holdout.tally.queries_possibly_depleted` counts the queries whose table was full and lost a hit, and an
+      exact hold-out searches again (part (b) decides).
+    - **What follows from the rows.** The MIBiG and FunBGCs entry-similarity rows (items 13 and 16) are derived on every run from the `ref_hit` rows that stay, so an entry left out has no row; `p450`'s
+      cache key already holds a digest of the reference rows it reads; reconciliation reads the rows as they are. `curated_match` (§31) takes the mode as T607's own exclusion
+      (`decide_bgc(excluded_relations=...)`, the mode's relations, applied to the entries themselves) so that no entry of the genome's species or genus decides a label or corroborates one.
+    - **What a run records.** `metadata.reference_holdout` of `bgc_annotate.json` (`mode`, `exclude_reference_taxon`; written for every run, `none` for production), and, when a hold-out was asked for,
+      `metadata.annotator_summaries.reference_homology.holdout` (data dictionary §8.J1): the request, the relations left out, the taxa left out with their names, the neighbour identity, the genome's
+      taxon, the databases, `when`, `not_held_out`, `limits`, and the `tally` (hits read, hits removed by reason and by database, hits kept for want of a taxon, queries with a removed hit, queries possibly
+      depleted, chunks whose tables are gone), counted from the kept tables with the filter that read the rows, so a chunk served from the cache is counted as one read now. The same record is in
+      `refhits.json` of the standalone command. `curated_match`'s summary records the mode it applied.
+    - **Tests**: `tests/test_reference_holdout.py` (the filter on hand-made hits; the annotator on the fixture's real DIAMOND tables of nine Af293 proteins against a synthetic taxonomy, expectations counted
+      in the test by a rule that shares no code with the module; no re-search on a change of the mode; the CLI, Snakemake, strategy and web-job wiring). Not measured here: part (b) runs it on the held-out genomes.
 
 ## 18. The eggNOG-mapper annotator (`eggnog_mapper`, T271)
 

@@ -22,7 +22,9 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
     sensitive search (still on the Fungi-only database). ``config["deeptmhmm2"]`` false (T655, ``bgc_annotate.deeptmhmm2.enabled: false``) adds
     ``--no-deeptmhmm2``: DeepTMHMM2 is left out of the InterProScan run (it is on when the key is absent). ``config["host_context"]``
     (T677 D2, ``bgc_annotate.host_context``: ``plant``, ``animal`` or ``both``; ``unknown`` or absent names no flag, the command's default)
-    adds ``--host-context``: the host the annotators whose positive class needs one read.
+    adds ``--host-context``: the host the annotators whose positive class needs one read. ``config["holdout"]`` (T441 part (a), ``bgc_annotate.holdout``: ``species`` or ``genus``;
+    ``none`` or absent names no flag) adds ``--holdout`` and each taxid of ``config["exclude_reference_taxon"]`` (``bgc_annotate.exclude_reference_taxon``) one
+    ``--exclude-reference-taxon``: references of the genome's own species or genus, or of a taxon, are left out of ``reference_homology``.
     """
 
     name: str = "ensemble"
@@ -38,6 +40,8 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
     ) -> Path:
         output_json.parent.mkdir(parents=True, exist_ok=True)
         host_context = str((config or {}).get("host_context") or "unknown")
+        holdout = str((config or {}).get("holdout") or "none")
+        excluded_taxa = [str(int(taxid)) for taxid in ((config or {}).get("exclude_reference_taxon") or [])]
         cmd = [
             "funsuite",
             "bgc-annotate",
@@ -48,6 +52,8 @@ class EnsembleAnnotationStrategy(BgcAnnotateStrategy):
             *(["--eggnog-sensitive"] if (config or {}).get("eggnog_sensitive") else []),
             *(["--no-deeptmhmm2"] if not (config or {}).get("deeptmhmm2", True) else []),
             *(["--host-context", host_context] if host_context != "unknown" else []),
+            *(["--holdout", holdout] if holdout != "none" else []),
+            *(arg for taxid in excluded_taxa for arg in ("--exclude-reference-taxon", taxid)),
         ]
         run_step_command(
             cmd,

@@ -31,3 +31,8 @@ the cached tree (every other annotator from its cache).
 ## Board review (2026-11-04)
 
 Item 1 (`--exclude-reference-taxon`) moves to T441, the same hold-out mechanism. Items 2-5 stay here: `self_match` / `conspecific_match` (absent from `src`), `fs_level_independent` in the exports, the dashboard tiles, `funsuite refhits --tax-id`. Item 6 is the PI's (one session with T348).
+
+### Update (2026-11-07, T441 part (a), branch `t441a-holdout-mode-and-minimum-n`)
+
+Item 1 is built there (`--exclude-reference-taxon`, with `--holdout`; `bgc_annotate/reference_holdout.py`, `docs/bgc_annotate.md` §17 item 17). Item 5 is half done as a by-product: `funsuite refhits --tax-id <taxid>` exists
+(for `--fasta`, accepted only with it) and the hold-out reads the genome's relation from it, but the standalone table still writes no relation columns (`taxon_relation`, `non_independent`); that part stays here.

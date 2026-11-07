@@ -546,6 +546,14 @@ bgc_annotate:
   # "host context undeclared"; the host-agnostic annotators ignore it. It is passed as `funsuite bgc-annotate --host-context` and recorded in the
   # report's `metadata.host_context`. One value for the whole run: set it for the genomes of this config's samples.
   host_context: "unknown"
+  # Hold-out of the characterized-reference databases (T441 part (a), board decision 56 Q8; `funsuite bgc-annotate --holdout` and `--exclude-reference-taxon`): for
+  # benchmarks, never for production. `holdout`: `none` (the default), `species` (leave out of the four databases of reference_homology, MIBiG, MITE, Swiss-Prot Fungi
+  # and FunBGCs, the hits to references of the genome's own record, strain and species, T437's relations R0 to R2) or `genus` (also R3), and, for either, every hit at 95 %
+  # identity or more (the neighbour rule of the benchmark databases). The genome's NCBI taxon must be recorded. `exclude_reference_taxon`: a list of NCBI taxids whose references are
+  # left out (the hit's reference lineage contains the taxid). Applied when the kept DIAMOND tables are read, so a change searches nothing; the report records it
+  # (`metadata.reference_holdout`). Both need `reference_homology` in `tools.bgc_annotate`. A web job runs production.
+  holdout: "none"
+  exclude_reference_taxon: []
   mem_mb: 12000 # DeepLoc 2.1's driver (localization, when your licensed copy is installed) peaks at 6-11 GB (T275)
   time_min: 1440 # InterProScan with every member on the BGC proteins takes hours on a CPU (T316)
 

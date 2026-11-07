@@ -10,6 +10,7 @@ workflow config ``--timeout-min`` (T88). The evidence tables, the tools' own fil
 import argparse
 import logging
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 script_dir = Path(__file__).resolve().parent
@@ -41,12 +42,15 @@ def run_bgc_annotate_job(
     eggnog_sensitive: bool = False,
     deeptmhmm2: bool = True,
     host_context: str = "unknown",
+    holdout: str = "none",
+    exclude_reference_taxon: Sequence[int] = (),
 ) -> Path:
     """Run the configured BGC Annotate strategy on one sample and return the report path. ``host_context`` (T677 D2,
     ``bgc_annotate.host_context``: plant, animal, both or unknown) is the sample's host (``funsuite bgc-annotate --host-context``). ``eggnog_sensitive`` (T594,
     ``bgc_annotate.eggnog_mapper.sensitive``) asks for eggNOG-mapper's sensitive search (``funsuite bgc-annotate --eggnog-sensitive``);
     ``deeptmhmm2`` false (T655, ``bgc_annotate.deeptmhmm2.enabled: false``) leaves DeepTMHMM2 out of the InterProScan run
-    (``funsuite bgc-annotate --no-deeptmhmm2``)."""
+    (``funsuite bgc-annotate --no-deeptmhmm2``). ``holdout`` and ``exclude_reference_taxon`` (T441 part (a), ``bgc_annotate.holdout`` and
+    ``bgc_annotate.exclude_reference_taxon``) hold references out of ``reference_homology`` (``funsuite bgc-annotate --holdout`` and ``--exclude-reference-taxon``)."""
     chosen = StrategyFactory.get_annotate_strategy(strategy)
     logger.info(
         f"Executing BGC Annotate with strategy: {chosen.name}; annotators: {', '.join(annotators) or 'none'}"
@@ -60,6 +64,8 @@ def run_bgc_annotate_job(
             "eggnog_sensitive": bool(eggnog_sensitive),
             "deeptmhmm2": bool(deeptmhmm2),
             "host_context": str(host_context),
+            "holdout": str(holdout),
+            "exclude_reference_taxon": [int(taxid) for taxid in exclude_reference_taxon],
         },
         log_file=log_file,
         threads=threads,
@@ -79,6 +85,8 @@ def main_snakemake(smk: object) -> None:
         eggnog_sensitive=bool(_param(params, "eggnog_sensitive", False)),
         deeptmhmm2=bool(_param(params, "deeptmhmm2", True)),
         host_context=str(_param(params, "host_context", "unknown")),
+        holdout=str(_param(params, "holdout", "none")),
+        exclude_reference_taxon=[int(taxid) for taxid in (_param(params, "exclude_reference_taxon", []) or [])],
     )
 
 
@@ -113,6 +121,20 @@ def main_cli() -> None:
         choices=("unknown", "plant", "animal", "both"),
         help="The sample's host (bgc_annotate.host_context; funsuite bgc-annotate --host-context)",
     )
+    parser.add_argument(
+        "--holdout",
+        default="none",
+        choices=("none", "species", "genus"),
+        help="Hold-out mode of the reference databases (bgc_annotate.holdout; funsuite bgc-annotate --holdout)",
+    )
+    parser.add_argument(
+        "--exclude-reference-taxon",
+        dest="exclude_reference_taxon",
+        action="append",
+        type=int,
+        default=[],
+        help="An NCBI taxid whose references are left out, repeatable (bgc_annotate.exclude_reference_taxon; funsuite bgc-annotate --exclude-reference-taxon)",
+    )
     parser.add_argument("--log", type=Path, default=None, help="Log file")
     parser.add_argument("--threads", type=int, default=None, help="CPUs (funsuite bgc-annotate --cpus; default: every available CPU)")
     parser.add_argument(
@@ -133,6 +155,8 @@ def main_cli() -> None:
         eggnog_sensitive=args.eggnog_sensitive,
         deeptmhmm2=not args.no_deeptmhmm2,
         host_context=args.host_context,
+        holdout=args.holdout,
+        exclude_reference_taxon=args.exclude_reference_taxon,
     )
 
 
