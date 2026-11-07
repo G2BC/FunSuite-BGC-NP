@@ -1097,7 +1097,7 @@ class _AnnotatorRun:
                 AnnotationToolRun(
                     annotator=self.name,
                     tool=self.annotator.tool,
-                    tool_version=description.tool_version,
+                    tool_version=description.recorded_version,
                     version_source=description.version_source,
                     databases=list(description.databases),
                     command=list(description.command),
@@ -1230,7 +1230,7 @@ class _AnnotatorRun:
             run = AnnotationToolRun(
                 annotator=self.name,
                 tool=self.annotator.tool,
-                tool_version=description.tool_version if description else None,
+                tool_version=description.recorded_version if description else None,
                 version_source=description.version_source if description else None,
                 databases=list(description.databases) if description else [],
                 command=list(description.command) if description else [],

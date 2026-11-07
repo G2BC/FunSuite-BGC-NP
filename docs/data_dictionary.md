@@ -2369,7 +2369,7 @@ One annotator's run on the sample (spec §3.4); an annotator that runs several t
 | :--- | :--- | :--- | :--- |
 | `annotator` | `string` | Yes | An annotator of the vocabulary (§8.J), `annotation_reconcile` included: reconciliation records one run in every report (T279, `tool` `funsuite`, its three resource files as `databases`; `keys_searched` the proteins it summarised, `keys_with_rows` those whose summary rests on at least one row; `failed` with the reason when it failed, and the report then has no summary). |
 | `tool` | `string` | Yes | The tool, `funsuite` for a FunSuite rule. |
-| `tool_version` | `string \| null` | No | Captured from the running tool's own version output; required when `status` is `done`. |
+| `tool_version` | `string \| null` | No | Captured from the running tool's own version output; required when `status` is `done`. For a tool whose release is a pre-release by upstream's own word the run record says so beside the version (T457, audit C18: eggNOG-mapper records `3.0.0-beta6 (pre-release)`, as MIBiG is `5.0rc1 (pre-release)`); the evidence rows of that annotator keep the bare version in their `tool_version` and `method` (a row's `method` must name its own `tool_version`, and the evidence id hashes it), and the annotator's summary gives both, `version` and `version_label`. |
 | `version_source` | `string \| null` | No | `live`, or `pinned` when the tool exposes no version and the one pinned at setup is recorded; given with `tool_version`. |
 | `databases` | `list[AnnotationDatabase]` | Yes | The databases searched (§8.G). |
 | `command` | `list[string]` | Yes | The command line; `[]` for an annotator that runs no tool. |

@@ -162,7 +162,7 @@ from .hitec import HITEC_COMMIT, HITEC_VERSION, SAMPLE_DIR as HITEC_SAMPLE_DIR, 
 from .contp import CONTP_COMMIT, CONTP_VERSION, LICENCE_NOTICE as CONTP_LICENCE_NOTICE, SAMPLE_DIR as CONTP_SAMPLE_DIR, bootstrap_contp
 from .cupp import LIBRARY_VERSION as CUPP_LIBRARY_VERSION
 from .eggnog import DATA_RELEASE as EGGNOG_DATA_RELEASE
-from .eggnog import EGGNOG_DIR, EMAPPER_VERSION
+from .eggnog import EGGNOG_DIR, release_label as eggnog_release_label
 from .eggnog_fungi import SCOPE_NOTE as EGGNOG_FUNGI_NOTE
 from .kofamscan import DATABASE_RELEASE as KOFAM_DATABASE_RELEASE
 from .kofamscan import KOFAMSCAN_DIR, KOFAMSCAN_VERSION
@@ -2586,7 +2586,7 @@ def build_parser() -> argparse.ArgumentParser:
     # eggNOG-mapper (T271, decision 33): orthology, KEGG, COG, GO and EC, standalone; BGC Annotate's eggnog_mapper annotator
     # runs the same search on every protein of the consolidated BGCs.
     eggnog_help = (
-        f"Annotate proteins with eggNOG-mapper {EMAPPER_VERSION} and the eggNOG 7 data (release "
+        f"Annotate proteins with eggNOG-mapper {eggnog_release_label()} and the eggNOG 7 data (release "
         f"emapper-{EGGNOG_DATA_RELEASE}) `funsuite setup --tools eggnog` installs: emapper.py -m diamond --itype proteins "
         "with upstream's defaults (--tax_scope auto ...; DIAMOND block size 2 and one index chunk) on the Fungi-only DIAMOND database "
         "`funsuite setup --tools eggnog` derives, at DIAMOND's default sensitivity (--sensitive: the opt-in sensitive search), "
@@ -6649,7 +6649,7 @@ def _main(argv: list[str] | None = None) -> int:
         reporter = _reporter(args)
         ensure_tool_ready("eggnog", reporter=reporter, auto_download=False)
         reporter.complete_initialization()
-        name = f"eggNOG-mapper {EMAPPER_VERSION} (eggNOG 7, emapper-{EGGNOG_DATA_RELEASE})"
+        name = f"eggNOG-mapper {eggnog_release_label()} (eggNOG 7, emapper-{EGGNOG_DATA_RELEASE})"
         log = reporter.start_tool(BGC_ANNOTATE, 1, 1, name)
         reporter.progress(
             f"Annotating {what} with eggNOG-mapper ({'sensitive' if args.sensitive else 'default'} sensitivity, Fungi-only database). "
@@ -6668,7 +6668,7 @@ def _main(argv: list[str] | None = None) -> int:
         )
         print(
             f"eggnog: {record['queries_annotated']} of {record['queries']} protein(s) annotated, "
-            f"{record['queries_with_seed_ortholog']} with a seed ortholog (eggNOG-mapper {record['tool_version']}, eggNOG "
+            f"{record['queries_with_seed_ortholog']} with a seed ortholog (eggNOG-mapper {record['tool_version_label']}, eggNOG "
             f"{record['database_release']}; values {record['values_by_feature_type']})"
         )
         reporter.progress(f"Saved the eggNOG-mapper annotations to: {out_dir}", log_file=log)

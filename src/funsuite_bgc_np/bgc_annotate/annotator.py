@@ -190,6 +190,14 @@ class AnnotatorDescription:
     tool_runs: tuple[ToolRunDescription, ...] = ()
     tables: Mapping[str, str] = field(default_factory=dict)
     protein_digests: Mapping[str, str] = field(default_factory=dict)
+    #: The version as a person reads it, for a tool whose release is a pre-release (``3.0.0-beta6 (pre-release)``, T457): what the report's tool run records as ``tool_version``.
+    #: Not in the cache key, which holds ``tool_version``, and not in an evidence row, whose ``method`` must name the row's own ``tool_version``.
+    tool_version_label: str | None = None
+
+    @property
+    def recorded_version(self) -> str:
+        """The version the report's tool run records: the label where the tool has one, else ``tool_version``."""
+        return self.tool_version_label or self.tool_version
 
 
 @dataclass(frozen=True)

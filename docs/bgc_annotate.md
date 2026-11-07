@@ -3880,7 +3880,11 @@ of Af293 lost none), and an E-value is that of the smaller database, so it is lo
    `eggnogmapper/version.py` says `__VERSION__ = '3.0.0-beta6'`, `__DB_VERSION__ = '7.0.0'`: it reads only the eggNOG 7
    data of data release `emapper-3.0` (every 3.0.x reuses them) on `https://data.cgmlab.org/eggnog-mapper/emapper-3.0/data/`.
    Neither PyPI (2.1.13) nor bioconda (2.1.15) carries v3. Upstream's README still says v3 "has not been officially
-   released"; the user chose the latest version, accepting it (decision 33). **The 404 the card names** (issue #604,
+   released"; the user chose the latest version, accepting it (decision 33). **It is labelled a pre-release wherever its version is shown or
+   recorded (T457, audit C18)**, as MIBiG 5.0rc1 is: `eggnog.release_label()` is `3.0.0-beta6 (pre-release)`, which is the run record's
+   `tool_version` (`AnnotatorDescription.tool_version_label`), the summary's `version_label` (beside the bare `version`), the `funsuite eggnog`
+   help and record, the pre-flight's versions and the run log; the cache key, the chunk manifests and every evidence row keep the bare
+   `3.0.0-beta6` (a row's `method` names its `tool_version`, and the evidence id hashes it), so no cached tree is searched again. **The 404 the card names** (issue #604,
    2026-05-25) came from an earlier beta's downloader, which fetched `https://downloads.eggnogdb.org/emapper/emapperdb-7.0.0/`
    and stopped on a missing `manifest.json`; beta6's downloader fetches the data server above, which answers every file
    (its `manifest.json` still answers 404, which beta6's downloader handles: it warns that the downloads "will NOT be
