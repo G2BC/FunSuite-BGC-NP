@@ -118,7 +118,7 @@ measurement 3) and **wave 3** (T745, T457 items 1 and 3, T733's aliasing, T729, 
 **Answered on 2026-11-07, evening (board decision 84):** every question of the table above. Being built: T330, T217, T470 and T748 (one branch);
 T213, T220, T221, T211, T466, T467, T436 item 1 and T222 (one branch); then T750 (the supercluster split) with T587 (same-strain host models),
 T450 with T751 (the ENZYME re-pin; every host runs `funsuite setup` once), and T752 (the "Step 0" prose) last, alone, because it touches most files.
-Closed with no code: T441's neighbours (as built), T730 part 2, T469 part 1, T742, T436 item 4, T495 parts 3 and 4. Next free card id: **T753**.
+Closed with no code: T441's neighbours (as built), T730 part 2, T469 part 1, T742, T436 item 4, T495 parts 3 and 4. T753 is the local CI runner (`scripts/local_ci.py`): GitHub Actions has no minutes left for November 2026. T754 (pin the specs with a `pip:` section) waits until after November. Next free card id: **T755**.
 
 ## Waits for the PI
 

@@ -5,7 +5,7 @@ ENZYME is the SIB Swiss Institute of Bioinformatics' repository of the IUBMB enz
 EC number, and which ECs were transferred to another number or deleted. Two files of https://ftp.expasy.org/databases/enzyme/
 are installed byte for byte, each pinned by size and sha256, into the asset root ``FUNSUITE_ENZYME_DIR`` (default
 ``third_party/enzyme``): ``enzyme.dat`` (the records) and ``enzclass.txt`` (the classes, subclasses and sub-subclasses), and
-``manifest.json`` last: the pins, the release read from the header of ``enzyme.dat`` (``Release of 02-Sep-2026``, and the same
+``manifest.json`` last: the pins, the release read from the header of ``enzyme.dat`` (``Release of 04-Nov-2026``, and the same
 date in ``enzclass.txt``), the counts by status, the licence statement the header carries and the citation. A run only
 verifies (:func:`check_enzyme_health`) and reads; nothing is downloaded at run time.
 
@@ -21,13 +21,17 @@ ones (the directory lists the current six files), so a pin cannot be fetched for
 working (its manifest and sha256 are the pinned ones). Reports on disk name the release that normalised their ECs
 (``enzyme_release``).
 
-**Checked again on 2026-11-04 (T495 part 1, decision 78):** ExPASy still serves the release of 02-Sep-2026 (``Last-Modified:
-Wed, 02 Sep 2026 14:00:00 GMT`` on both files, ``Release of 02-Sep-2026`` in both headers, the ENZYME home page "Release of
-02-Sep-26 (6980 active entries)"), byte for byte the pinned files, so the pin did not move. The two files, unmodified, are
-kept with their source, date and licence in the Zenodo record of the pinned data (``10.5281/zenodo.23954803``,
-:mod:`~funsuite_bgc_np.pinned_data_record`): when ExPASy fails or serves a later release, setup reads the same file from the record
-and checks it against the same pin (card T673), and the manifest's ``downloaded`` says which source served each file. A later
-release is a new pin *and* a new record version: the old record keeps the bytes of the old pin.
+**History of the pin.** The pin was the release of 02-Sep-2026 (T489, checked again on 2026-11-04 by T495 part 1: ExPASy still served those
+bytes). ExPASy published the release of **04-Nov-2026** that afternoon (``Last-Modified: Wed, 04 Nov 2026 15:00:00 GMT`` on both files), and
+the user decided on 2026-11-07 (board decision 84, "Move new files") to move the pin to it (T751): ``enzyme.dat`` 9,622,539 bytes and
+``enzclass.txt`` 20,805, downloaded from ftp.expasy.org on 2026-11-07 and byte for byte the files of version 2 of the Zenodo record of the
+pinned data (``10.5281/zenodo.24010963``, :mod:`~funsuite_bgc_np.pinned_data_record`). The release adds 31 active ECs, deletes EC 2.1.1.55 and
+renames three ECs (1.1.1.316, 2.3.1.204, 3.2.1.215); its ``enzclass.txt`` differs from the old one by a stray full stop. When ExPASy fails
+or serves a later release, setup reads the same file from the record and checks it against the same pin (card T673), and the manifest's
+``downloaded`` says which source served each file. A later release is a new pin *and* a new record version: the old record keeps the bytes
+of the old pin. **An installation of the release of 02-Sep-2026 fails its pre-flight** (its manifest names another release): re-running
+``funsuite setup --tools enzyme`` replaces the two files and the manifest; no other asset changes, and no cached annotator answer is read
+again, because the normalisation is a function of the cached answer and the release.
 
 **Refreshing the pin** (a newer ENZYME; never on its own, because every EC a report records names the release that checked it):
 
@@ -40,7 +44,8 @@ release is a new pin *and* a new record version: the old record keeps the bytes 
 5. Re-running ``funsuite bgc-annotate`` normalises the ECs again, from the cache, against the new release (no tool runs: the
    normalisation is a function of the cached answer and the release).
 6. Add the two files, as they were downloaded, to a new version of the Zenodo record of the pinned data (with the README section and
-   ``SHA256SUMS``), and point :mod:`~funsuite_bgc_np.pinned_data_record` at that version (its ``RECORD_ID``, ``DOI`` and ``FILES``; T673).
+   ``SHA256SUMS``), and point :data:`~funsuite_bgc_np.pinned_data_record.ENZYME` at that version (its ``record_id`` and the files'
+   sha256; TCDB's :data:`~funsuite_bgc_np.pinned_data_record.TCDB` keeps its own version; T673, T751).
 """
 
 from __future__ import annotations
@@ -73,21 +78,21 @@ from .tool_assets import asset_root_hint
 BUILDER_VERSION = "1"
 DATABASE = "ExPASy ENZYME"
 #: The release the pins are of (the header of both files): ISO date, and as ENZYME writes it.
-RELEASE = "2026-09-02"
-RELEASE_LABEL = "02-Sep-2026"
+RELEASE = "2026-11-04"
+RELEASE_LABEL = "04-Nov-2026"
 _DIRECTORY = "https://ftp.expasy.org/databases/enzyme"
-#: The files as ExPASy served them on 2026-10-28 (last modified 2026-09-02 16:00 on the directory listing).
+#: The files as ExPASy served them on 2026-11-07 (``Last-Modified: Wed, 04 Nov 2026 15:00:00 GMT``; T751).
 ENTRIES = PinnedFile(
     ENTRIES_FILE,
     f"{_DIRECTORY}/{ENTRIES_FILE}",
-    9595340,
-    "6e1f553fcaa15ba7018344d4181012002547cf15febeb9d3a03dacdd75963001",
+    9622539,
+    "8864b3b5312248ffbc30dbc8443f925d71a031eec62886648f2415f38ed06942",
 )
 CLASSES = PinnedFile(
     CLASSES_FILE,
     f"{_DIRECTORY}/{CLASSES_FILE}",
-    20806,
-    "a7e77777ac5260f6c86e6127211f036f202cbfb8e11bcc5e638979e538a14782",
+    20805,
+    "aab30cca937cb1cd4f546eaf4694580bb457f1558d5ed9c9967e6aaae553ac9c",
 )
 FILES: tuple[PinnedFile, ...] = (ENTRIES, CLASSES)
 #: What the header of ``enzyme.dat`` must still say (the licence the data are distributed under).
@@ -155,8 +160,10 @@ def fetch_pinned(
             )
         return size, digest
 
-    fallback = pinned_data_record.url_for_sha256(pin.sha256)
-    downloaded = pinned_data_record.fetch_with_fallback(pin.name, pin.url, "ftp.expasy.org", fallback, attempt, lambda m: _say(f"{TOOL}: {m}", reporter))
+    fallback = pinned_data_record.ENZYME.url_for_sha256(pin.sha256)
+    downloaded = pinned_data_record.fetch_with_fallback(
+        pinned_data_record.ENZYME, pin.name, pin.url, "ftp.expasy.org", fallback, attempt, lambda m: _say(f"{TOOL}: {m}", reporter)
+    )
     return target, downloaded
 
 

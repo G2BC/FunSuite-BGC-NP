@@ -8,15 +8,15 @@ import hashlib
 import json
 from pathlib import Path
 
-RELEASE = "2026-09-02"
-RELEASE_LABEL = "02-Sep-2026"
+RELEASE = "2026-11-04"
+RELEASE_LABEL = "04-Nov-2026"
 
 HEADER = """CC   -----------------------------------------------------------------------
 CC
 CC   ENZYME nomenclature database
 CC
 CC   -----------------------------------------------------------------------
-CC   Release of 02-Sep-2026
+CC   Release of 04-Nov-2026
 CC   -----------------------------------------------------------------------
 CC
 CC   Copyrighted by the SIB Swiss Institute of Bioinformatics and
@@ -55,7 +55,7 @@ CLASSES = """-------------------------------------------------------------------
 
 Description: Definition of enzyme classes, subclasses and sub-subclasses
 Name:        enzclass.txt
-Release:     02-Sep-2026
+Release:     04-Nov-2026
 
 ----------------------------------------------------------------------------
 

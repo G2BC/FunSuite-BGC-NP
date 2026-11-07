@@ -84,5 +84,5 @@ edit left the opening sentence without its separator ("...2026-11-06)**Version 1
 Setup does not read version 2: `pinned_data_record.DOI` stays version 1's until a re-pin card moves TCDB's and ENZYME's pins to it.
 
 **Not done, for a card of its own:** moving the ENZYME pin to release 04-Nov-2026 (every EC a report records names the release that checked it, and a new
-release is a new record version too); the acceptance's live run on the Linux host.
+release is a new record version too: **done by T751 on 2026-11-07**, which also made the record's pins per database: ENZYME reads version 2, TCDB version 1); the acceptance's live run on the Linux host.
 

@@ -578,8 +578,8 @@ class TestSetup:
         assert manifest["entries"] == 89 and sorted(p.name for p in root.iterdir()) == INSTALLED
         sources = {item["name"]: (item["source"], item["url"]) for item in manifest["downloaded"]}
         assert sources == {
-            "tcdb.fasta": (pinned_data_record.SOURCE, "https://zenodo.invalid/tcdb.fasta"),
-            "families.tsv": (pinned_data_record.SOURCE, "https://zenodo.invalid/families.tsv"),
+            "tcdb.fasta": (pinned_data_record.TCDB.source, "https://zenodo.invalid/tcdb.fasta"),
+            "families.tsv": (pinned_data_record.TCDB.source, "https://zenodo.invalid/families.tsv"),
             "substrates.tsv": ("tcdb.org", tdb.SUBSTRATES.url),
             "browse.html": ("tcdb.org", tdb.SYSTEM_PAGE.url),
         }
@@ -598,7 +598,7 @@ class TestSetup:
         message = str(caught.value)
         assert isinstance(caught.value, tdb.PinMismatch)
         assert "neither https://example.invalid/tcdb.fasta nor the Zenodo record" in message and "https://zenodo.invalid/tcdb.fasta" in message
-        assert "HTTP Error 404" in message and pinned_data_record.DOI in message
+        assert "HTTP Error 404" in message and pinned_data_record.TCDB.doi in message
         assert sorted(p.name for p in root.iterdir()) == ["keep.txt"]
 
     def test_tables_in_another_order_or_a_page_with_other_families_are_the_pinned_snapshot(self, tmp_path, monkeypatch, fake_diamond):

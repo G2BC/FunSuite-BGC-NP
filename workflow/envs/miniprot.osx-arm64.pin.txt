@@ -1,0 +1,7 @@
+# This file may be used to create an environment using:
+# $ conda create --name <env> --file <this file>
+# platform: osx-arm64
+# created-by: conda 26.7.3
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.3.2-h8088a28_3.conda#f39288f0ea63ae962e1a2e4f355a0d75
+https://conda.anaconda.org/bioconda/osx-arm64/miniprot-0.18-hba9b596_0.tar.bz2#bce3dafba88101fdd5c3af7815fcae4c

@@ -1,0 +1,18 @@
+# This file may be used to create an environment using:
+# $ conda create --name <env> --file <this file>
+# platform: osx-arm64
+# created-by: conda 26.7.3
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/osx-arm64/libcxx-23.1.4-h55c6f16_2.conda#08f01709cd5f8fd7af2c29e4e3ce1846
+https://conda.anaconda.org/conda-forge/osx-arm64/llvm-openmp-23.1.4-hdb3d66b_0.conda#9a6ec2a53da5d75951b88c51018c27fa
+https://conda.anaconda.org/conda-forge/osx-arm64/perl-5.32.1-10_hb001647_perl5.conda#91c1e7fbb919b74499ce900a083fd517
+https://conda.anaconda.org/conda-forge/osx-arm64/libdb-6.2.32-hbdafb3b_0.tar.bz2#d7793672c6d9d8290a36c5f46047e8b2
+https://conda.anaconda.org/conda-forge/osx-arm64/perl-dbi-1.651-pl5321h88b7d96_0.conda#5be152b5bccc6dcf4cab496262e216b6
+https://conda.anaconda.org/conda-forge/noarch/perl-exporter-5.74-pl5321hd8ed1ab_0.tar.bz2#fd2eac4e35f8c970870a3961c1df3e29
+https://conda.anaconda.org/conda-forge/noarch/perl-extutils-makemaker-7.70-pl5321hd8ed1ab_0.conda#ec3e57ed34f7765bfc7054a05868ce5d
+https://conda.anaconda.org/conda-forge/noarch/perl-carp-1.50-pl5321hd8ed1ab_0.tar.bz2#bdddc03e28019b902da71b722f2288d7
+https://conda.anaconda.org/conda-forge/osx-arm64/perl-db_file-1.858-pl5321h5505292_0.conda#e3d285bde5528d1a92dc59d3a7dee871
+https://conda.anaconda.org/conda-forge/noarch/perl-business-isbn-data-20210112.006-pl5321hd8ed1ab_0.tar.bz2#a70f08650ec3919ee5e599834f1349d3
+https://conda.anaconda.org/conda-forge/noarch/perl-business-isbn-3.007-pl5321hd8ed1ab_0.tar.bz2#a7a3d7614e1a73b8d9c20030651d6006
+https://conda.anaconda.org/conda-forge/noarch/perl-uri-5.40-pl5321h707e725_0.conda#dd6899cd2f96921e8f82d08aea729991
+https://conda.anaconda.org/bioconda/osx-arm64/evidencemodeler-2.1.0-h28ef24b_5.tar.bz2#59bbc9bdef4b048d23ddb9c8ee8b3024
