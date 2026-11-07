@@ -10,15 +10,15 @@ How the pieces fit: this document states **what** a step does and **why** a resu
 2. [Inputs and the three ways to run it](#2-inputs-and-the-three-ways-to-run-it)
 3. [The pipeline at a glance](#3-the-pipeline-at-a-glance)
 4. [Steps: features and rules](#4-steps-features-and-rules)
-   - [4.0 Gene Prediction](#40-gene-prediction-step-0-opt-in)
-   - [4.1 BGC Mining](#41-bgc-mining-step-1)
-   - [4.2 BGC Annotate](#42-bgc-annotate-step-2)
+   - [4.0 Gene Prediction](#40-gene-prediction-opt-in)
+   - [4.1 BGC Mining](#41-bgc-mining)
+   - [4.2 BGC Annotate](#42-bgc-annotate)
    - [4.3 The virulence axis](#43-the-virulence-axis-inside-bgc-annotate)
    - [4.4 The resistance track](#44-the-resistance-track-inside-bgc-annotate)
-   - [4.5 Chemical Structure](#45-chemical-structure-step-3)
+   - [4.5 Chemical Structure](#45-chemical-structure)
    - [4.6 The curated join](#46-the-curated-join)
-   - [4.7 Chemical Classification](#47-chemical-classification-step-4)
-   - [4.8 Bioactivity & Properties](#48-bioactivity--properties-step-5)
+   - [4.7 Chemical Classification](#47-chemical-classification)
+   - [4.8 Bioactivity & Properties](#48-bioactivity--properties)
 5. [Cross-cutting rules](#5-cross-cutting-rules)
 6. [Outputs and the web app](#6-outputs-and-the-web-app)
 7. [Glossary](#7-glossary)
@@ -99,13 +99,13 @@ All three write the same results tree, run the same pre-flight, and produce repo
 
 | Step | What it makes | Starts after | Default |
 | --- | --- | --- | --- |
-| **Gene Prediction** (Step 0) | The intact genes of one genomic sequence, with host-genome models when the host is known. | nothing | opt-in |
-| **BGC Mining** (Step 1) | Candidate BGCs from several detectors, merged into consensus BGCs with a core, a tier, a reference hit and (for several genomes) families. | the input, or Gene Prediction | on |
-| **BGC Annotate** (Step 2) | For every gene of every BGC: role, evidence level, integrity, EC, product name, secretion class, and the virulence and resistance blocks; for every BGC: counts, curated-match label. | BGC Mining | on |
-| **Chemical Structure** (Step 3) | A route for each cluster, and a structure where the route allows one. | BGC Mining | on |
+| **Gene Prediction** | The intact genes of one genomic sequence, with host-genome models when the host is known. | nothing | opt-in |
+| **BGC Mining** | Candidate BGCs from several detectors, merged into consensus BGCs with a core, a tier, a reference hit and (for several genomes) families. | the input, or Gene Prediction | on |
+| **BGC Annotate** | For every gene of every BGC: role, evidence level, integrity, EC, product name, secretion class, and the virulence and resistance blocks; for every BGC: counts, curated-match label. | BGC Mining | on |
+| **Chemical Structure** | A route for each cluster, and a structure where the route allows one. | BGC Mining | on |
 | **Curated join** | The structure of record of each cluster: the curated structure where a reliable curated match exists, else the prediction. | both BGC Annotate and Chemical Structure | on |
-| **Chemical Classification** (Step 4) | Chemical classes of the structure (NPClassifier, ClassyFire), of the cluster (MIBiG class, rule-based class) and of each curated compound. | the join | on |
-| **Bioactivity & Properties** (Step 5) | Molecular weight, ADMET-AI properties, optional Deep-PK; the same for each curated compound. | Chemical Classification | on |
+| **Chemical Classification** | Chemical classes of the structure (NPClassifier, ClassyFire), of the cluster (MIBiG class, rule-based class) and of each curated compound. | the join | on |
+| **Bioactivity & Properties** | Molecular weight, ADMET-AI properties, optional Deep-PK; the same for each curated compound. | Chemical Classification | on |
 | **Merge and export** | The merged report the web serves, and the final-output folder. | all of the above | on |
 
 BGC Annotate and Chemical Structure start together after BGC Mining and neither reads the other (Chemical Structure never reads BGC Annotate); under Snakemake with a core limit the two rules of one sample run one after the other, in a web job at the same time. Chemical Classification waits for both through the curated join. Detail: [`pipeline_five_steps.md`](pipeline_five_steps.md).
@@ -114,7 +114,7 @@ BGC Annotate and Chemical Structure start together after BGC Mining and neither 
 
 ## 4. Steps: features and rules
 
-### 4.0 Gene Prediction (Step 0, opt-in)
+### 4.0 Gene Prediction (opt-in)
 
 Specification: [`gene_prediction.md`](gene_prediction.md). Command: `funsuite gene-prediction <folder> --output-dir <dir>`.
 
@@ -169,7 +169,7 @@ Outputs: `<sample>.gbk`, `.gff3`, `.faa`, `rejected_models.tsv`, `unsupported_ca
 
 ---
 
-### 4.1 BGC Mining (Step 1)
+### 4.1 BGC Mining
 
 Specification: [`bgc_mining.md`](bgc_mining.md). Command: `funsuite bgc-mining <genome folder> --output-dir <dir>` (or `funsuite consolidate` to re-merge existing tool outputs).
 
@@ -233,7 +233,7 @@ Outputs: the consolidated report (`fungi_bgc_consolidated.json`, `.tsv`, `.gff3`
 
 ---
 
-### 4.2 BGC Annotate (Step 2)
+### 4.2 BGC Annotate
 
 Specification: [`bgc_annotate.md`](bgc_annotate.md) (the vocabulary is `src/funsuite_bgc_np/annotation_vocab.yaml`, the policies `annotation_policies.yaml`, the protein classes `annotation_class_map.yaml`). Command: `funsuite bgc-annotate <sample dir> --cpus N`.
 
@@ -416,7 +416,7 @@ Specification: [`bgc_annotate.md`](bgc_annotate.md) §33 and [`benchmarks/resist
 
 ---
 
-### 4.5 Chemical Structure (Step 3)
+### 4.5 Chemical Structure
 
 Specification: [`chemical_structure.md`](chemical_structure.md), [`chemical_structure_routing.md`](chemical_structure_routing.md) (the design and its decisions) and [`chemical_structure_routing_mapping.md`](chemical_structure_routing_mapping.md) (the approved label-to-class tables). Command: `funsuite chemical-structure <sample dir>`; it runs in the `funsuite-raichu` environment (RAIChU is imported in process).
 
@@ -498,7 +498,7 @@ Specification: [`pipeline_five_steps.md`](pipeline_five_steps.md) §5.2; command
 
 ---
 
-### 4.7 Chemical Classification (Step 4)
+### 4.7 Chemical Classification
 
 Specification: [`chemical_classification.md`](chemical_classification.md). Command: `funsuite chemical-classification <sample dir>`.
 
@@ -533,7 +533,7 @@ Specification: [`chemical_classification.md`](chemical_classification.md). Comma
 
 ---
 
-### 4.8 Bioactivity & Properties (Step 5)
+### 4.8 Bioactivity & Properties
 
 Specification: [`bioactivity_properties.md`](bioactivity_properties.md). Command: `funsuite bioactivity-properties <sample dir>`.
 
