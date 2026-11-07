@@ -3851,7 +3851,7 @@ One fetch of host-genome data at run time (T564; the exception to the rule of no
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `source` | `string` | Yes | `ncbi` (fetched at run time), `file` (`--host-models FILE`) or `none`. |
-| `status` | `string` | Yes | `used`, `not_requested`, `no_host` (no host assembly could be identified), `no_annotation` (T564: a host assembly was found and NCBI records no annotation for it or its paired assembly), `unavailable` (the fetch failed, or `--offline` found the cache without an entry: step `degraded`, with `reason`) or `placement_failed` (the sequence did not place on the host assembly at the accepted identity; when every assembly tried came from the organism's name, the host is not sequenced: the `host_curation` run is `answered` with a note naming the assemblies and the step stays `complete`, T653, `HostModelsRecord.no_sequenced_host()`). |
+| `status` | `string` | Yes | `used`, `not_requested`, `no_host` (no host assembly could be identified; since T587 also: every assembly the lookup reached was turned away because it is not of the input's species and strain), `no_annotation` (T564: a host assembly was found and NCBI records no annotation for it or its paired assembly), `unavailable` (the fetch failed, or `--offline` found the cache without an entry: step `degraded`, with `reason`) or `placement_failed` (the sequence did not place on the host assembly at the accepted identity; when every assembly tried came from the organism's name, the host is not sequenced: the `host_curation` run is `answered` with a note naming the assemblies and the step stays `complete`, T653, `HostModelsRecord.no_sequenced_host()`). |
 | `reason` | `string \| null` | No | Why, when `status` is not `used`. |
 | `annotation_source` | `string \| null` | No | `refseq`, `genbank` or `user_supplied`, in that order of precedence. |
 | `assembly_accession` | `string \| null` | No | The host assembly whose annotation is used (a GenBank assembly with a current annotated paired RefSeq assembly is replaced by the RefSeq one). |
@@ -3965,8 +3965,30 @@ One step of the host lookup (T564, `docs/gene_prediction.md` §5a): `--host-asse
 | :--- | :--- | :--- | :--- |
 | `source` | `string` | Yes | `option`, `sample_sheet`, `dblink`, `starbase_comment`, `organism_name` or `file`. |
 | `value` | `string \| null` | No | What the source named: an accession, or (for `starbase_comment`) the text it holds; `null` when it names nothing. |
-| `outcome` | `string` | Yes | `used` (the host the run went on with), `not_given`, `not_an_accession` (a name that is not a `GCA_` / `GCF_` accession, e.g. a JGI portal name), `not_found` (NCBI has no such assembly), `no_annotation`, `placement_failed` or `unavailable`. |
+| `outcome` | `string` | Yes | `used` (the host the run went on with), `not_given`, `not_an_accession` (a name that is not a `GCA_` / `GCF_` accession, e.g. a JGI portal name), `not_found` (NCBI has no such assembly), `no_annotation`, `placement_failed`, `unavailable` or (T587) `not_same_strain` (the assembly is not of the same species AND the same strain as the input, or the check could not show it: it counts as no host assembly found; `identity` says why). |
 | `reason` | `string \| null` | No | The reason in words. |
+| `identity` | `HostIdentityCheck \| null` | No | T587: the check of the assembly against the input's species and strain, for every assembly the lookup examined (§14.T1); `null` in a record written before T587. |
+
+### T1. Sub-Entity: `HostIdentityCheck`
+
+Whether an assembly may be the host of the input (`HostLookupAttempt.identity`, T587, board decision 84 of 2026-11-07, `gene_prediction/host_identity.py`, policy 1.19.0): Step 0 uses a host assembly's gene models only when the assembly is of the **same species AND the same strain** as the input, and any other assembly counts as no host assembly found. The species is the NCBI taxon at the species rank of the pinned NCBI Taxonomy; the strain goes through one normalising function (case, blanks and punctuation removed); a culture-collection synonym matches only where a record states it.
+
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `verdict` | `string` | Yes | `same_species_and_strain` (the only verdict that lets an assembly be a host), `different_species`, `species_not_assessed` (the input's or the assembly's taxon does not resolve or has no species in its lineage), `different_strain` (both record a strain and no recorded name of the assembly is the input's) or `strain_not_recorded` (the input, the assembly or both record none: `strain_missing_on`). |
+| `reason` | `string` | Yes | The sentence, with both sides' strings. |
+| `input_organism` | `string \| null` | No | The input's organism name as the record states it. |
+| `input_taxon_id` | `integer \| null` | No | The input's NCBI taxon id: the record's (`Taxonomy-TaxID`, `db_xref="taxon:..."`) or the one its organism name names exactly (T595's rule). |
+| `input_taxon_source` | `string \| null` | No | `record` or `name_lookup`; `null` when the input has no taxon. |
+| `input_species_taxid` | `integer \| null` | No | The species-rank ancestor of `input_taxon_id` in the pinned taxonomy. |
+| `input_strain` | `string \| null` | No | The input's strain (the Starbase comment's `Taxonomy-Strain`, else the source feature's `/strain`), whitespace folded; `null`: none recorded. |
+| `assembly_organism` | `string \| null` | No | The Datasets report's `organism.organism_name`. |
+| `assembly_taxon_id` | `integer \| null` | No | The report's `organism.tax_id`. |
+| `assembly_species_taxid` | `integer \| null` | No | Its species-rank ancestor. |
+| `assembly_strains` | `list[string]` | Yes | Every strain, isolate and culture-collection name the report and its BioSample state, verbatim. |
+| `matched_strain` | `string \| null` | No | The name of the assembly that is the input's strain; required for `same_species_and_strain`. |
+| `strain_missing_on` | `list[string]` | Yes | `input` and/or `assembly` for `strain_not_recorded` (required then), else `[]`. |
+| `method` | `string` | Yes | `funsuite-heuristic:host-same-strain`. |
 
 ### U. Sub-Entity: `HostAnnotation`
 

@@ -3747,6 +3747,8 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
     'HostFetch', 'HostModelsRecord', 'HostPlacement', 'CurationRecord', 'GenePredictionSummary', 'GenePredictorSummary',
     // T564: the host lookup, the annotation NCBI states and the validation of the lifted GFF3
     'HostLookupAttempt', 'HostAnnotation', 'HostValidation',
+    // T587: the check of a host assembly's species and strain (a lookup attempt carries it)
+    'HostIdentityCheck',
     // T566: the related-species projection (the protein a projected gene comes from, the NCBI fallbacks, the record of the stage)
     'ProjectedFrom', 'RelatedSpeciesFallback', 'RelatedSpeciesRecord',
     // T569: starfish's six gene families in Step 0 (the captains on Step 0's genes are the StarfishCaptain of BGC Mining's report)
@@ -3869,6 +3871,7 @@ describe('the Step 0 report is the same in models.py, bgc.ts and the data dictio
         if (report.host_models.placement !== null) exact(report.host_models.placement, 'HostPlacement', `${name}.host_models.placement`);
         each(report.host_models.fetches, 'HostFetch', `${name}.host_models.fetches`);
         each(report.host_models.lookup, 'HostLookupAttempt', `${name}.host_models.lookup`);
+        for (const attempt of report.host_models.lookup) if (attempt.identity !== null) exact(attempt.identity, 'HostIdentityCheck', `${name}.host_models.lookup.identity`);
         if (report.host_models.annotation !== null) exact(report.host_models.annotation, 'HostAnnotation', `${name}.host_models.annotation`);
         if (report.host_models.validation !== null) exact(report.host_models.validation, 'HostValidation', `${name}.host_models.validation`);
         // T564: every status, lookup source and outcome the record uses is a word of the vocabulary

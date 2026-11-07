@@ -6,7 +6,9 @@ board decision 65, U12 and U14, ``docs/gene_prediction.md`` §5a).
 
 1. **Find the host** (:mod:`~funsuite_bgc_np.gene_prediction.host_lookup`): ``--host-assembly``, the sample sheet, ``DBLINK Assembly:``, the Starbase
    comment, then the organism name. Every step is recorded in ``host_models.lookup``. An assembly with a current paired RefSeq assembly that is
-   annotated is replaced by the RefSeq one (RefSeq before GenBank, T561 N2).
+   annotated is replaced by the RefSeq one (RefSeq before GenBank, T561 N2). **An assembly is a host only if it is of the same species AND the same strain as the input**
+   (T587, board decision 84: :mod:`~funsuite_bgc_np.gene_prediction.host_identity`); any other assembly, and one whose species or strain is not shown, is ``not_same_strain`` in the lookup,
+   counts as no host assembly found and leaves the genes to the predictors.
 2. **Place the input on it**, the cheapest reliable route first. ``coordinates``: the Starbase element rows name a sequence of the assembly and an
    interval; only a window around it is fetched (``efetch`` GenBank, with features) and the input is aligned to it. ``contig``: a sequence is named
    without usable coordinates; it is fetched whole (FASTA), the input is aligned to it and a window around the placed span is fetched with its
@@ -44,6 +46,7 @@ from ..consolidation.models import (
     HostAnnotation,
     HostAnnotationSource,
     HostFetch,
+    HostIdentityCheck,
     HostLookupAttempt,
     HostLookupOutcome,
     HostModelsRecord,
@@ -88,6 +91,7 @@ from .host_models import (
     write_gff3,
     write_lifted,
 )
+from .host_identity import SAME, check_host_identity
 from .input_guard import GuardResult
 from .lift import Placement, alignment_map, choose_placements, parse_paf
 from .minimap2 import (
@@ -99,6 +103,7 @@ from .minimap2 import (
     validate_gff3,
 )
 from .ncbi_fetch import NcbiFetcher, NcbiNotFound, NcbiUnavailable, extract_member, package_members
+from .related_species import LineageLookup, NameFinder
 
 #: The strategy member and run record of the host-model step (role ``host_curation``, spec §7).
 LABEL = "Host-genome models (NCBI)"
@@ -406,7 +411,7 @@ def _failure(
 
 def no_sequenced_host_note(record: HostModelsRecord) -> str:
     """The note of a run whose host is not sequenced (:meth:`HostModelsRecord.no_sequenced_host`): the assemblies tried and the identity asked."""
-    accessions = [attempt.value for attempt in record.lookup if attempt.value]
+    accessions = [attempt.value for attempt in record.lookup if attempt.value and attempt.outcome == "placement_failed"]
     count = f"the {len(accessions)} assembl{'y' if len(accessions) == 1 else 'ies'}"
     return (
         f"no sequenced host holds this sequence: {count} of its organism found by name ({', '.join(accessions)}) did not place it at "
@@ -586,10 +591,13 @@ def run_host_models(
     fetcher: NcbiFetcher | None = None,
     hints: HostHints | None = None,
     progress: Progress | None = None,
+    lineage_of: LineageLookup | None = None,
+    name_finder: NameFinder | None = None,
 ) -> HostModelsResult:
     """Find the host, place the input on it, lift and judge its models (the module docstring) and write ``host_model_defects.tsv`` and ``host_models/``.
 
-    ``guard`` is the accepted input; ``options`` carries ``--host-assembly``, ``--host-models``, ``--offline`` and the cache directory. The result
+    ``guard`` is the accepted input; ``options`` carries ``--host-assembly``, ``--host-models``, ``--offline`` and the cache directory. ``lineage_of`` and ``name_finder`` are the pinned NCBI
+    Taxonomy's lookups that decide whether an assembly is of the input's species (T587; a test passes stand-ins). The result
     always has a record: a host that cannot be used is a status with its reason (``no_host``, ``no_annotation``, ``unavailable``,
     ``placement_failed``), never an exception; only a program that cannot run (:class:`~.minimap2.Minimap2Error`) raises."""
     import time
@@ -614,10 +622,19 @@ def run_host_models(
     requested: str | None = None
     used: tuple[AnnotatedAssembly, HostSide, Any, str | None] | None = None
 
-    def attempt(source: Any, value: str | None, outcome: HostLookupOutcome, reason: str | None = None) -> None:
-        lookup.append(HostLookupAttempt(source=source, value=value, outcome=outcome, reason=reason))
+    def attempt(source: Any, value: str | None, outcome: HostLookupOutcome, reason: str | None = None, identity: HostIdentityCheck | None = None) -> None:
+        lookup.append(HostLookupAttempt(source=source, value=value, outcome=outcome, reason=reason, identity=identity))
         if outcome != "used" and value:
             outcomes.append((outcome, f"{source} {value}: {reason}"))
+
+    def same_organism(source: Any, accession: str, report: Any) -> HostIdentityCheck | None:
+        """The identity check of an assembly report (T587): the check when the assembly is of the input's species and strain, else ``None`` after recording why it is not a host."""
+        check = check_host_identity(hints, report, lineage_of=lineage_of, name_finder=name_finder)
+        if check.verdict == SAME:
+            return check
+        attempt(source, accession, "not_same_strain", f"not used: {check.reason}", check)
+        ctx.progress(f"  {accession}: not a host ({check.verdict}): {check.reason}")
+        return None
 
     def try_assembly(source: Any, accession: str, extra: str | None = None) -> bool:
         nonlocal used, requested
@@ -634,6 +651,9 @@ def run_host_models(
             return False
         except NcbiUnavailable as exc:
             attempt(source, accession, "unavailable", str(exc))
+            return False
+        identity = same_organism(source, accession, annotated.report)
+        if identity is None:
             return False
         a = annotated.annotation()
         ctx.progress(
@@ -655,7 +675,7 @@ def run_host_models(
                 attempt(source, accession, "placement_failed", "; ".join(notes) or "no route placed the input")
             return False
         placed = f"placed by the {side.route} route at identity {side.placement.identity:.4f}"
-        attempt(source, accession, "used", f"{extra}; {placed}" if extra else placed)
+        attempt(source, accession, "used", f"{extra}; {placed}" if extra else placed, identity)
         requested = accession
         used = (annotated, side, source, accession)
         return True
@@ -700,6 +720,8 @@ def run_host_models(
                 if accession in tried:
                     continue
                 tried.add(accession)
+                if same_organism("organism_name", accession, report) is None:  # the listing holds the report: an assembly of another species or strain costs no request
+                    continue
                 strain = (report.get("organism") or {}).get("infraspecific_names") or {}
                 label = f"{name.value} {strain.get('strain') or strain.get('isolate') or ''}".strip()
                 wanted = normalise_name(hints.strain)

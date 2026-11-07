@@ -6121,8 +6121,14 @@ HostModelsStatus = Literal["used", "not_requested", "no_host", "no_annotation", 
 HostLookupSource = Literal["option", "sample_sheet", "dblink", "starbase_comment", "organism_name", "file"]
 #: What one step of the lookup found: ``used`` (the host the run went on with), ``not_given`` (nothing there), ``not_an_accession`` (a name that
 #: is not an INSDC assembly accession, e.g. a JGI portal id), ``not_found`` (NCBI has no such assembly), ``no_annotation``, ``placement_failed``
-#: (the sequence did not place on that assembly) or ``unavailable`` (the fetch failed).
-HostLookupOutcome = Literal["used", "not_given", "not_an_accession", "not_found", "no_annotation", "placement_failed", "unavailable"]
+#: (the sequence did not place on that assembly), ``unavailable`` (the fetch failed) or, since T587 (board decision 84), ``not_same_strain`` (the assembly is not of the same species AND the same strain as
+#: the input, or the check could not be made: it counts as no host assembly found; ``HostLookupAttempt.identity`` says why).
+HostLookupOutcome = Literal["used", "not_given", "not_an_accession", "not_found", "no_annotation", "placement_failed", "unavailable", "not_same_strain"]
+#: What the check of a host assembly's identity found (T587): ``same_species_and_strain`` (the only verdict that lets an assembly be a host), ``different_species``, ``species_not_assessed`` (the input's or the
+#: assembly's taxon has no species in the pinned NCBI Taxonomy), ``different_strain`` (both record a strain and no recorded name of the assembly is the input's) or ``strain_not_recorded`` (the input, the assembly or
+#: both record none: ``HostIdentityCheck.strain_missing_on`` says which).
+HostIdentityVerdict = Literal["same_species_and_strain", "different_species", "species_not_assessed", "different_strain", "strain_not_recorded"]
+HOST_IDENTITY_METHOD = heuristic_method("host-same-strain")
 #: The annotation a host model comes from, in the order of precedence (spec §5a): RefSeq > GenBank > a file the user gave.
 HostAnnotationSource = Literal["refseq", "genbank", "user_supplied"]
 #: What a curation record says happened to a locus (spec §5a): an intact host model adopted where the consensus had none
@@ -6554,9 +6560,46 @@ class HostPlacement(BaseModel):
     deleted_bp: int | None = Field(default=None, ge=0)
 
 
+class HostIdentityCheck(BaseModel):
+    """Whether an assembly may be the host of the input (``HostLookupAttempt.identity``, T587, board decision 84 of 2026-11-07): Step 0 uses a host assembly's gene models only when it is of the **same species AND
+    the same strain** as the input; any other assembly counts as no host assembly found, and a strain recorded on one side only (or on neither) cannot show it.
+
+    The species is the NCBI taxon, compared at the species rank of the pinned NCBI Taxonomy (``funsuite setup --tools taxdump``): the input's ``tax_id`` (``input_taxon_source`` ``record``), else its organism name looked
+    up exactly as a scientific name when that names one taxon (``name_lookup``, T595's rule); the assembly's ``organism.tax_id`` from the Datasets report. A name is never compared with a name when a taxon id exists.
+    The strain is compared through one normalising function (case, blanks and punctuation removed: ``CBS 506.65`` is ``CBS:506.65``); the input's is its ``/strain`` (or the Starbase comment's
+    ``Taxonomy-Strain``), the assembly's are every strain, isolate and culture-collection name its Datasets report and BioSample state (``assembly_strains``, verbatim), so a culture-collection synonym matches only
+    where a record states it (``matched_strain``). ``verdict`` is :data:`HostIdentityVerdict`, ``reason`` the sentence, ``method`` ``funsuite-heuristic:host-same-strain``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    verdict: HostIdentityVerdict
+    reason: str
+    input_organism: str | None = None
+    input_taxon_id: int | None = Field(default=None, ge=1)
+    input_taxon_source: Literal["record", "name_lookup"] | None = None
+    input_species_taxid: int | None = Field(default=None, ge=1)
+    input_strain: str | None = None
+    assembly_organism: str | None = None
+    assembly_taxon_id: int | None = Field(default=None, ge=1)
+    assembly_species_taxid: int | None = Field(default=None, ge=1)
+    assembly_strains: list[str] = Field(default_factory=list)
+    matched_strain: str | None = None
+    strain_missing_on: list[Literal["input", "assembly"]] = Field(default_factory=list)
+    method: MethodLabel = HOST_IDENTITY_METHOD
+
+    @model_validator(mode="after")
+    def _check_identity(self) -> HostIdentityCheck:
+        if self.verdict == "same_species_and_strain" and not self.matched_strain:
+            raise ValueError("a host of the same species and strain names the strain that matched")
+        if self.verdict == "strain_not_recorded" and not self.strain_missing_on:
+            raise ValueError("strain_not_recorded says on which side(s) the strain is missing")
+        return self
+
+
 class HostLookupAttempt(BaseModel):
     """One step of the host lookup (``HostModelsRecord.lookup``, T564): where a host was looked for, what was found there (``value``: an
-    accession or a name; ``None`` when the source gave nothing) and what came of it (``outcome``, with a ``reason`` in words)."""
+    accession or a name; ``None`` when the source gave nothing) and what came of it (``outcome``, with a ``reason`` in words).
+    ``identity`` (T587) is the check of the assembly against the input's species and strain, recorded for every assembly that was examined (``null`` in a record written before it)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -6564,6 +6607,7 @@ class HostLookupAttempt(BaseModel):
     value: str | None = None
     outcome: HostLookupOutcome
     reason: str | None = None
+    identity: HostIdentityCheck | None = None
 
 
 class HostAnnotation(BaseModel):
@@ -6650,8 +6694,8 @@ class HostModelsRecord(BaseModel):
         """``True`` when the lookup found assemblies by the organism's name alone and none holds the sequence (``placement_failed`` on every
         candidate, none named by the option, the sample sheet, the record's DBLINK or the Starbase comment): the host of a strain-specific element
         is not sequenced, which is an answer of the step, not a failure (T653, the user's decision of 2026-11-01). A host named anywhere that does
-        not place is still a failure."""
-        tried = [attempt for attempt in self.lookup if attempt.value]
+        not place is still a failure. An assembly the identity check turned away (``not_same_strain``, T587) was never placed, so it is not a named host that failed to place."""
+        tried = [attempt for attempt in self.lookup if attempt.value and attempt.outcome != "not_same_strain"]
         return self.status == "placement_failed" and bool(tried) and all(attempt.source == "organism_name" for attempt in tried)
 
 

@@ -1,7 +1,7 @@
 {
   "complete": {
     "strategy": "combined",
-    "policy_version": "1.18.0",
+    "policy_version": "1.19.0",
     "max_sequence_bp_used": 1192580,
     "input_record_id": "SYN000001.1",
     "input_length_bp": 80000,
@@ -150,7 +150,7 @@
   },
   "degraded": {
     "strategy": "combined",
-    "policy_version": "1.18.0",
+    "policy_version": "1.19.0",
     "max_sequence_bp_used": 1192580,
     "input_record_id": "SYN000002.1",
     "input_length_bp": 25000,
@@ -197,7 +197,7 @@
   },
   "zero_genes": {
     "strategy": "geneml",
-    "policy_version": "1.18.0",
+    "policy_version": "1.19.0",
     "max_sequence_bp_used": 1192580,
     "input_record_id": "SYN000003.1",
     "input_length_bp": 5000,
@@ -236,7 +236,7 @@
   },
   "failed": {
     "strategy": "tiberius",
-    "policy_version": "1.18.0",
+    "policy_version": "1.19.0",
     "max_sequence_bp_used": 1192580,
     "input_record_id": "SYN000004.1",
     "input_length_bp": 5000,
