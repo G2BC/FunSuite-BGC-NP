@@ -145,13 +145,15 @@ def ref(
     mite_reaction: list[dict[str, Any]] | None = None,
     withheld: str | None = None,
     relation: str | None = None,
+    enzyme: dict[str, tuple[str, str | None]] | None = None,
 ) -> AnnotationEvidence:
     """A ``ref_hit`` row as T270 writes it, with T468's level and function flags: hint E1 for an E1 candidate, E3 at identity >= 0.30,
     else E4. ``experimental`` is the level (any experimental evidence of the function), ``activity`` the function that transfers
     (a shown activity; default: the same as ``experimental``), ``ec_transferable`` the ECs that may transfer (default: all of ``ec``
     where an activity is shown, else none). ``withheld`` is the ``function_withheld`` reason the annotator writes on an E1 hit whose
     reference shows no activity. ``relation`` (T437) is the taxon relation of the reference's organism to the genome (R0-R5 or ``not_assessed``) as
-    ``reference_homology`` writes it: the row then carries ``taxon_relation`` and ``non_independent`` (R0-R2); ``None``: a row written before T437."""
+    ``reference_homology`` writes it: the row then carries ``taxon_relation`` and ``non_independent`` (R0-R2); ``None``: a row written before T437.
+    ``enzyme`` (T495) is what the runner's ENZYME check stamped (T489): ``{written EC: (status, normalised EC or None)}``, absent: a row written before the check."""
     hint = "E1" if e1 else ("E3" if identity >= 0.30 else "E4")
     activity = experimental if activity is None else activity
     if ec_transferable is None:
@@ -179,6 +181,14 @@ def ref(
             "mite_reaction": mite_reaction or [],
             **({"function_withheld": withheld} if withheld else {}),
             **({"taxon_relation": relation, "non_independent": relation in ("R0", "R1", "R2")} if relation else {}),
+            **(
+                {
+                    "ec_status": {ec: status for ec, (status, _) in enzyme.items()},
+                    "ec_normalised": {ec: normalised for ec, (_, normalised) in enzyme.items()},
+                }
+                if enzyme
+                else {}
+            ),
         },
     )
 
@@ -722,6 +732,33 @@ class TestP1References:
         assert gene.level == "E3" and gene.reaction_class is None
         (conflict,) = gene.conflicts
         assert conflict.policy == "P1" and "EC 3.1.1.1" in conflict.note
+
+    # T495 part 2: the class-consistency check reads the ECs the pinned ENZYME release normalised (T489's stamps), not the ones the source wrote.
+    METHYLTRANSFERASE = [pfam("PF00891"), integrity("PF00891", "competent")]
+
+    def test_a_reference_ec_that_enzyme_transferred_into_the_class_is_consistent(self):
+        stamps = {"3.1.1.1": ("transferred", "2.1.1.4")}  # written as an esterase, ENZYME's release follows it to a methyltransferase
+        gene = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1"], enzyme=stamps)]))
+        assert gene.level == "E1" and not gene.conflicts
+
+    def test_a_reference_ec_that_enzyme_transferred_out_of_the_class_is_inconsistent_and_the_conflict_names_the_target(self):
+        stamps = {"2.1.1.4": ("transferred", "3.1.1.1")}  # written as a methyltransferase, followed to an esterase
+        gene = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["2.1.1.4"], enzyme=stamps)]))
+        assert gene.level == "E3"
+        (conflict,) = gene.conflicts
+        assert conflict.policy == "P1" and "EC 3.1.1.1" in conflict.note and "2.1.1.4 to 3.1.1.1" in conflict.note
+
+    def test_a_reference_ec_that_enzyme_dropped_states_none_and_contradicts_nothing(self):
+        for status in ("deleted", "unknown", "ambiguous_transfer"):
+            stamps = {"3.1.1.1": (status, None)}
+            gene = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1"], enzyme=stamps)]))
+            assert gene.level == "E1" and not gene.conflicts, status
+
+    def test_one_surviving_ec_is_enough_and_a_row_written_before_the_check_is_read_as_written(self):
+        stamps = {"3.1.1.1": ("deleted", None), "2.1.1.4": ("active", "2.1.1.4")}
+        assert gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1", "2.1.1.4"], enzyme=stamps)])).level == "E1"
+        unchecked = gene_of(run([*self.METHYLTRANSFERASE, ref(ec=["3.1.1.1"])]))  # no ec_status: the EC as written
+        assert unchecked.level == "E3" and unchecked.conflicts
 
     def test_a_reference_whose_experiments_are_not_of_an_activity_is_e1_and_transfers_no_function(self):
         # T468 (decision 61): the annotator hands over an E1 candidate whose reference shows no activity with the reason on the row;

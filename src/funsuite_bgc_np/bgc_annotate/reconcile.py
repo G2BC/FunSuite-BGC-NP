@@ -95,7 +95,7 @@ from ..consolidation.models import (
     SecretionReason,
 )
 from ..defaults import TOOL_DEFAULTS
-from ..ec_nomenclature import Nomenclature
+from ..ec_nomenclature import RELEASE_QUALIFIER, Nomenclature
 from ..host_context import DEFAULT_HOST_CONTEXT
 from .. import taxon_relation as taxrel
 from ..go_ontology import STATUS_KINDS as GO_STATUS_KINDS
@@ -1514,22 +1514,30 @@ def _e1_integrity_gate(integrity: str | None, by_pfam: Mapping[str, str], integr
     return E1IntegrityGate("; ".join(reasons) or None, checked, warned)
 
 
-def _ecs(row: Row) -> list[str]:
-    return [str(value) for value in row.qualifiers.get("ec") or () if value]
+def _stated_ecs(row: Row) -> tuple[list[str], list[str]]:
+    """The EC numbers a reference states and the changes the pinned ENZYME release made to them (T495 part 2): each EC of ``qualifiers.ec`` as the runner's
+    check (T489) normalised it, a transferred EC by its single target, an EC the release dropped (deleted, an ambiguous transfer, unknown) stating none;
+    a row written before the check keeps the EC as written when it parses. The second list is the words of the changes (``3.1.1.1 to 2.1.1.4``)."""
+    checks = ec_con.row_checks(row, ("qualifiers.ec",))
+    stated = list(dict.fromkeys(check.normalised for check in checks if check.normalised))
+    changed = [f"{check.written} to {check.normalised}" for check in checks if check.normalised and check.normalised != check.written]
+    return stated, list(dict.fromkeys(changed))
 
 
 def _consistent(reference: Row, klass: ProteinClass | None) -> tuple[bool, str | None]:
     """P1/§5 "class-consistent": a characterized reference whose EC numbers do not begin as the gene's class allows is
-    not; one that states none, or a gene whose class states no EC, has nothing to contradict it."""
-    ecs = _ecs(reference)
+    not; one that states none, or a gene whose class states no EC, has nothing to contradict it. The reference's ECs are read as the pinned
+    ENZYME release normalised them (T495 part 2, policies 1.42.0): a transferred EC counts by its target, an EC the release dropped states none."""
+    ecs, changed = _stated_ecs(reference)
     if klass is None or not ecs or (not klass.ec_prefixes and klass.enzyme):
         return True, None
     if klass.ec_prefixes and any(ec.startswith(klass.ec_prefixes) for ec in ecs):
         return True, None
     allowed = f"EC {', '.join(klass.ec_prefixes)}" if klass.ec_prefixes else "no EC number: it is no enzyme family"
+    followed = f" (ENZYME release {reference.qualifiers.get(RELEASE_QUALIFIER) or 'unrecorded'} follows {', '.join(changed)})" if changed else ""
     return False, (
         f"the characterized reference {reference.qualifiers.get('name') or reference.feature_id} states EC "
-        f"{', '.join(sorted(ecs))}; the class {klass.label} allows {allowed}"
+        f"{', '.join(sorted(ecs))}{followed}; the class {klass.label} allows {allowed}"
     )
 
 
