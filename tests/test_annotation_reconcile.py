@@ -284,7 +284,8 @@ def run(
     strands: dict[str, int] | None = None,
 ):
     """Reconcile ``rows`` for ``genes`` (default: the genes the rows name, in one BGC, in that order); with ``module``, by
-    that module's ``reconcile`` (a mutant of :mod:`rc`, :func:`mutant_reconcile`); ``strands`` gives genes a strand (T484)."""
+    that module's ``reconcile`` (a mutant of :mod:`rc`, :func:`mutant_reconcile`); ``strands`` gives genes a strand (T484); a gene of ``genes`` that
+    ``bgcs`` does not list is a gene outside every BGC (a Step 0 input annotates them too, T614)."""
     genes = genes or list(dict.fromkeys(row.locus_tag for row in rows)) or ["G1"]
     bgcs = bgcs or {BGC: genes}
     member_of: dict[str, list[str]] = {}
@@ -295,7 +296,7 @@ def run(
     for row in rows:
         by_key.setdefault(str(row.seq_key), []).append(row)
     result = (module.reconcile if module is not None else reconcile)(
-        [GeneInput(tag, None, tuple(sorted(member_of[tag])), key(tag), None, strand=(strands or {}).get(tag)) for tag in genes],
+        [GeneInput(tag, None, tuple(sorted(member_of.get(tag, ()))), key(tag), None, strand=(strands or {}).get(tag)) for tag in genes],
         [BgcContext(bgc_id, tuple(tags), captain) for bgc_id, tags in bgcs.items()],
         by_key,
         bgc_rows or {},
@@ -704,13 +705,59 @@ class TestDonorIndependence:
     def test_the_run_summary_says_both_numbers_and_the_reason_when_none_could_be_assessed(self):
         result = run([*self.BASE, ref(ec=["2.1.1.-"], relation="R2")])
         block = result.summary["donor_independence"]
-        assert block["assessed"] is True and block["e1"] == {"all_genes": 1, "assessed_genes": 1, "not_assessed_genes": 0, "without_same_strain_or_species_donors": 0}
+        whole = {"all_genes": 1, "assessed_genes": 1, "not_assessed_genes": 0, "without_same_strain_or_species_donors": 0}
+        none = {key: 0 for key in whole}
+        # a genome input: every gene is in a BGC, so the clusters' counts are the run's and no gene is outside (T731 item 2)
+        assert block["assessed"] is True and block["e1"] == {**whole, "in_bgcs": whole, "outside_bgcs": none}
         assert block["genes_with_lower_level_without_donors"] == 1 and block["lower_level_locus_tags"] == ["G1"]
         assert "E1 1 of 1 gene(s) assessed, 0 without same-strain or same-species donors" in rc.reconciliation_line(report_of(result))
         none = run([*self.BASE, ref(ec=["2.1.1.-"], relation=None)]).summary["donor_independence"]
         assert none["assessed"] is False and "genome records no NCBI taxid" in none["reason"]
         no_search = run(self.BASE, tool_runs=[done("catalytic_integrity"), done("interproscan_ingest")]).summary["donor_independence"]
         assert no_search["assessed"] is False and "did not run" in no_search["reason"]
+
+    @staticmethod
+    def _step_zero_case():
+        """Five E1 genes: G1 and G2 in a BGC, G3 to G5 outside every BGC; the donors' relations decide which stay E1 without them."""
+
+        def gene_rows(tag: str, relation: str) -> list[AnnotationEvidence]:
+            return [pfam("PF00891", gene=tag), integrity("PF00891", "competent", gene=tag), ref(tag, ec=["2.1.1.-"], relation=relation)]
+
+        rows = [*gene_rows("G1", "R2"), *gene_rows("G2", "R3"), *gene_rows("G3", "R2"), *gene_rows("G4", "not_assessed"), *gene_rows("G5", "R3")]
+        return rows, ["G1", "G2", "G3", "G4", "G5"], {BGC: ["G1", "G2"]}
+
+    def test_the_e1_counts_tell_the_clusters_genes_from_the_genes_outside_them(self):
+        """T731 item 2: a Step 0 input annotates every protein it kept; the web's line sits beside the lists of the clusters' genes, so the block
+        records the four E1 counts of the BGCs' genes (``in_bgcs``) and of the others (``outside_bgcs``) beside the whole run's."""
+        rows, genes, bgcs = self._step_zero_case()
+        e1 = run(rows, genes, bgcs=bgcs).summary["donor_independence"]["e1"]
+        # the cluster holds G1 (an E1 that rests on a same-species donor: lower without it) and G2 (a donor of another genus: stays E1)
+        assert e1["in_bgcs"] == {"all_genes": 2, "assessed_genes": 2, "not_assessed_genes": 0, "without_same_strain_or_species_donors": 1}
+        # outside: G3 falls, G4 is not assessed (its relation is), G5 stays
+        assert e1["outside_bgcs"] == {"all_genes": 3, "assessed_genes": 2, "not_assessed_genes": 1, "without_same_strain_or_species_donors": 1}
+        # the whole run's four counts are the two groups' sum, as before the split
+        whole = {key: e1["in_bgcs"][key] + e1["outside_bgcs"][key] for key in e1["in_bgcs"]}
+        assert {key: e1[key] for key in whole} == whole == {"all_genes": 5, "assessed_genes": 4, "not_assessed_genes": 1, "without_same_strain_or_species_donors": 2}
+
+    def test_each_part_of_the_split_is_needed(self, monkeypatch):
+        rows, genes, bgcs = self._step_zero_case()
+        right = run(rows, genes, bgcs=bgcs).summary["donor_independence"]["e1"]
+        for old, new in [
+            ('"in_bgcs": _e1_counts(inside)', '"in_bgcs": _e1_counts(genes)'),
+            ('"outside_bgcs": _e1_counts(outside)', '"outside_bgcs": _e1_counts(inside)'),
+            ("outside = [gene for gene in genes if not gene.bgc_ids]\n    out[", "outside = []\n    out["),
+            ("inside = [gene for gene in genes if gene.bgc_ids]\n    outside", "inside = list(genes)\n    outside"),
+            ('"all_genes": sum(1 for gene in genes if gene.level == "E1"),\n        "assessed_genes": sum(1 for gene in assessed if gene.level == "E1"),\n        "not_assessed_genes"', '"all_genes": sum(1 for gene in assessed if gene.level == "E1"),\n        "assessed_genes": sum(1 for gene in assessed if gene.level == "E1"),\n        "not_assessed_genes"'),
+        ]:
+            module = mutant_reconcile(monkeypatch, old, new)
+            assert run(rows, genes, bgcs=bgcs, module=module).summary["donor_independence"]["e1"] != right, old
+
+    def test_a_run_with_no_gene_outside_the_clusters_records_zeros_there_and_a_run_that_assessed_none_still_splits(self):
+        rows = [*self.BASE, ref(ec=["2.1.1.-"], relation=None)]  # the genome records no taxon: nothing is assessed
+        block = run(rows).summary["donor_independence"]
+        assert block["assessed"] is False
+        assert block["e1"]["in_bgcs"] == {"all_genes": 1, "assessed_genes": 0, "not_assessed_genes": 1, "without_same_strain_or_species_donors": 0}
+        assert block["e1"]["outside_bgcs"] == {"all_genes": 0, "assessed_genes": 0, "not_assessed_genes": 0, "without_same_strain_or_species_donors": 0}
 
     def test_an_independent_level_is_a_level_and_the_report_validates_its_counts(self):
         result = run([*self.BASE, ref(ec=["2.1.1.-"], relation="R2")])

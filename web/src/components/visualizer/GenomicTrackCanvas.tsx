@@ -42,6 +42,7 @@ import {
   islandGeometry,
   layoutRuler,
   leftBufferBp,
+  messageRowSpans,
   placeBarText,
   placeCaptainLabels,
   placeEdgeCounters,
@@ -624,7 +625,8 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
 
     // The counts of the captains out of view at either end (`◀ 30`, `12 ▶`) are drawn at the canvas's edge on the markers' row, unless a
     // marker is there (a captain cut by the edge, or one near it on a narrow canvas), then on the labels' row, unless a label is: never over
-    // either (T197, utils/trackLayout `placeEdgeCounters`). The words are the same, and so is the place where nothing is in the way.
+    // either, nor over the first two lines of Track 2's message, which stand on those two rows (T197, T746, utils/trackLayout `placeEdgeCounters`). The words are
+    // the same, and so is the place where nothing is in the way.
     const lowerText = `◀ ${lower}`;
     const higherText = `${higher} ▶`;
     const counterBoxes = placeEdgeCounters(
@@ -634,7 +636,9 @@ const CaptainTrack: React.FC<CaptainTrackProps> = React.memo(
       ],
       drawn.map((d) => ({ x1: Math.max(0, d.x1), x2: Math.min(canvasWidth, d.x1 + d.w) })),
       labelBoxes.flatMap((box) => (box ? [{ x1: box.x1, x2: box.x2 }] : [])),
-      { canvasWidth, margin: COUNTER_MARGIN, clearance: COUNTER_CLEARANCE }
+      { canvasWidth, margin: COUNTER_MARGIN, clearance: COUNTER_CLEARANCE },
+      // the message's first two lines are on the two rows a count can take (T746): a count the first reaches takes the second row, and is left out when both are in its way
+      messageRowSpans([...messageLines, ...detailLines], canvasWidth, metrics.charWidth)
     );
     const counterY = (row: 'marker' | 'label') => trackY + (row === 'marker' ? 4 : 21);
 

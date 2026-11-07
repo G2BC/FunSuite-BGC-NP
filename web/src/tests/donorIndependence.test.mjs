@@ -28,17 +28,72 @@ const CASES = JSON.parse(fs.readFileSync(path.join(here, 'donorIndependence.reco
 const scenarios = JSON.parse(fs.readFileSync(path.join(here, 'annotateStates.scenarios.json'), 'utf-8'));
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const metadataWith = (name) => ({ reconciliation: { donor_independence: clone(CASES[name].donor_independence) } });
+// A report written before T731 item 2 records the E1 genes of the whole run only: the case's record with the two groups taken out (DERIVED, and said so where it is used)
+const beforeTheSplit = (name) => {
+  const metadata = metadataWith(name);
+  delete metadata.reconciliation.donor_independence.e1.in_bgcs;
+  delete metadata.reconciliation.donor_independence.e1.outside_bgcs;
+  return metadata;
+};
+const SAME = 'without same-strain or same-species donors';
 
 describe('The reader: the run\'s two numbers and each cluster\'s levels without the same-strain and same-species donors (T535)', () => {
   it('reads an assessed run: the E1 genes, those that stay E1 without the donors, and those it could not assess', () => {
     const one = record.donorIndependence(metadataWith('one_gene_rests_on_a_same_species_donor_alone'));
-    assert.deepStrictEqual({ ...one, words: undefined }, { state: 'assessed', e1: 1, withoutDonors: 0, notAssessed: 0, lowered: 1, words: undefined });
+    assert.deepStrictEqual({ ...one, words: undefined }, { state: 'assessed', e1: 1, withoutDonors: 0, notAssessed: 0, lowered: 1, words: undefined, scope: 'clusters', outside: null });
     assert.strictEqual(one.words, 'E1: 1 · 0 without same-strain or same-species donors');
     const kept = record.donorIndependence(metadataWith('one_stays_one_falls'));
     assert.strictEqual(kept.words, 'E1: 2 · 1 without same-strain or same-species donors');
     const partial = record.donorIndependence(metadataWith('one_not_assessed'));
     assert.strictEqual(partial.words, 'E1: 2 · 0 without same-strain or same-species donors · 1 not assessed');
     assert.strictEqual(partial.notAssessed, 1);
+  });
+
+  it('reads the genes of the clusters, and the E1 genes outside every cluster apart, when the report records them (T731 item 2)', () => {
+    // REAL: the reconciliation's own record of five E1 genes, two in a BGC and three outside every BGC (a Gene Prediction input annotates them too)
+    const view = record.donorIndependence(metadataWith('step_zero_clusters_and_outside'));
+    assert.strictEqual(view.state, 'assessed');
+    assert.deepStrictEqual({ e1: view.e1, withoutDonors: view.withoutDonors, notAssessed: view.notAssessed, scope: view.scope, outside: view.outside }, { e1: 2, withoutDonors: 1, notAssessed: 0, scope: 'clusters', outside: { e1: 3, withoutDonors: 1, notAssessed: 1 } });
+    assert.strictEqual(view.words, `E1: 2 · 1 ${SAME} · outside the clusters: E1 3 · 1 ${SAME} · 1 not assessed`);
+    // the line is the clusters' (the lists of the pages are), never the run's 5, and its tooltip says whose genes they are
+    assert.ok(!view.words.includes('E1: 5'));
+    const line = record.donorIndependenceLine(view);
+    assert.strictEqual(line.title, record.DONOR_INDEPENDENCE_TITLE_CLUSTERS);
+    assert.match(line.title, /genes of the clusters/);
+    assert.match(line.title, /outside every cluster/);
+    // a genome input has no gene outside a cluster: the line says nothing of them, and a nought is not a finding
+    for (const name of ['one_gene_rests_on_a_same_species_donor_alone', 'one_stays_one_falls', 'one_not_assessed']) {
+      const genome = record.donorIndependence(metadataWith(name));
+      assert.strictEqual(genome.outside, null, name);
+      assert.ok(!genome.words.includes('outside'), name);
+      assert.strictEqual(genome.scope, 'clusters', name);
+      assert.deepStrictEqual(CASES[name].donor_independence.e1.outside_bgcs, { all_genes: 0, assessed_genes: 0, not_assessed_genes: 0, without_same_strain_or_species_donors: 0 }, `${name}: the report records zeros there`);
+    }
+    // a run that could assess no gene is the clusters' E1 too (never the run's)
+    const none = record.donorIndependence(metadataWith('no_taxon_recorded'));
+    assert.strictEqual(none.state, 'not_assessed');
+    assert.deepStrictEqual({ e1: none.e1, scope: none.scope }, { e1: CASES.no_taxon_recorded.donor_independence.e1.in_bgcs.all_genes, scope: 'clusters' });
+    assert.strictEqual(record.donorIndependenceLine(none).title, `${CASES.no_taxon_recorded.donor_independence.reason} ${record.DONOR_INDEPENDENCE_TITLE_CLUSTERS}`);
+  });
+
+  it('reads a report written before the split as the whole run, with the old tooltip (DERIVED: the same record with the two groups taken out)', () => {
+    const older = record.donorIndependence(beforeTheSplit('step_zero_clusters_and_outside'));
+    assert.strictEqual(older.state, 'assessed');
+    assert.deepStrictEqual({ e1: older.e1, withoutDonors: older.withoutDonors, notAssessed: older.notAssessed, scope: older.scope, outside: older.outside }, { e1: 5, withoutDonors: 2, notAssessed: 1, scope: 'run', outside: null });
+    assert.strictEqual(older.words, `E1: 5 · 2 ${SAME} · 1 not assessed`);
+    assert.strictEqual(record.donorIndependenceLine(older).title, record.DONOR_INDEPENDENCE_TITLE);
+    assert.match(record.DONOR_INDEPENDENCE_TITLE, /every annotated gene of the run, genes outside the clusters included/);
+    // the numbers of every case before the split are the numbers of after it for a genome input
+    for (const name of ['one_gene_rests_on_a_same_species_donor_alone', 'one_stays_one_falls', 'one_not_assessed']) {
+      assert.strictEqual(record.donorIndependence(beforeTheSplit(name)).words, record.donorIndependence(metadataWith(name)).words, name);
+    }
+    const none = record.donorIndependence(beforeTheSplit('no_taxon_recorded'));
+    assert.deepStrictEqual({ state: none.state, scope: none.scope }, { state: 'not_assessed', scope: 'run' });
+    // a group that is there but not numbers is not read: the whole run's counts stand, said to be the whole run's
+    const broken = metadataWith('step_zero_clusters_and_outside');
+    broken.reconciliation.donor_independence.e1.in_bgcs.all_genes = null;
+    const fallback = record.donorIndependence(broken);
+    assert.deepStrictEqual({ e1: fallback.e1, scope: fallback.scope, outside: fallback.outside }, { e1: 5, scope: 'run', outside: null });
   });
 
   it('reads a run that could assess no gene with the reason the report records, and never as zero', () => {
@@ -61,11 +116,16 @@ describe('The reader: the run\'s two numbers and each cluster\'s levels without 
     }
     assert.strictEqual(record.donorIndependenceLine({ state: 'not_recorded' }).words, 'E1 without same-strain or same-species donors: not recorded');
     // a block that is assessed but whose counts are not numbers is not a number of zero
-    const broken = metadataWith('one_stays_one_falls');
-    broken.reconciliation.donor_independence.e1.without_same_strain_or_species_donors = 'many';
-    assert.strictEqual(record.donorIndependence(broken).state, 'not_assessed');
-    broken.reconciliation.donor_independence.e1.all_genes = null;
-    assert.deepStrictEqual(record.donorIndependence(broken), { state: 'not_recorded' });
+    for (const make of [beforeTheSplit, metadataWith]) {
+      const broken = make('one_stays_one_falls');
+      const e1 = broken.reconciliation.donor_independence.e1;
+      const group = e1.in_bgcs ?? e1;
+      group.without_same_strain_or_species_donors = 'many';
+      assert.strictEqual(record.donorIndependence(broken).state, 'not_assessed', make.name);
+      e1.all_genes = null;
+      group.all_genes = null;
+      assert.deepStrictEqual(record.donorIndependence(broken), { state: 'not_recorded' }, make.name);
+    }
   });
 
   it('reads a cluster\'s counts only when the summary records every level, never a copy of the cluster\'s own counts', () => {
@@ -165,6 +225,26 @@ export const BgcDataProvider = ({ children }) => children;`;
     }
   });
 
+  it('on a Step 0 input the line is the clusters\' genes, the genes outside every cluster follow, and the tooltip says whose they are (T731 item 2)', async () => {
+    const context = contextOf('normal', { donors: 'step_zero_clusters_and_outside' });
+    for (const [html, testId] of [[await card(context), 'dashboard-annotate-donors'], [await page(context), 'bgc-annotate-donors']]) {
+      assert.match(html, new RegExp(`data-testid="${testId}" data-state="assessed"`));
+      assert.ok(text(html).includes(`E1: 2 · 1 ${SAME} · outside the clusters: E1 3 · 1 ${SAME} · 1 not assessed`), testId);
+      assert.ok(!text(html).includes('E1: 5'), `${testId}: not the run's five`);
+      const title = /title="([^"]*)" aria-describedby="([^"]*)"/.exec(html);
+      assert.ok(title !== null && title[1].includes('it counts the genes of the clusters'), `${testId}: the tooltip names the clusters' genes`);
+      assert.ok(!title[1].includes('every annotated gene of the run'), testId);
+      assert.deepStrictEqual(emptyComponents(html), [], testId);
+    }
+    // DERIVED: the same record as a report written before the split wrote it (no groups): the whole run's five, and the old tooltip
+    const older = contextOf('normal');
+    older.report.metadata = { ...older.report.metadata, ...beforeTheSplit('step_zero_clusters_and_outside') };
+    const html = await page(older);
+    assert.ok(text(html).includes(`E1: 5 · 2 ${SAME} · 1 not assessed`));
+    assert.ok(!text(html).includes('outside the clusters'));
+    assert.ok(/title="[^"]*it counts every annotated gene of the run, genes outside the clusters included\./.test(html));
+  });
+
   it('says "not assessed" with the recorded reason as the tooltip when the run could assess no gene', async () => {
     const html = await page(contextOf('normal', { donors: 'no_taxon_recorded' }));
     assert.match(html, /data-testid="bgc-annotate-donors" data-state="not_assessed"/);
@@ -212,6 +292,13 @@ const battery = (m) => {
   const bgc = (name) => ({ consolidated_id: 'B', genes: [], annotation: clone(CASES[name].bgc_summary) });
   check('an assessed run says both numbers', () => m.donorIndependence(metadataWith('one_stays_one_falls')).words === 'E1: 2 · 1 without same-strain or same-species donors');
   check('the genes it could not assess are counted apart', () => m.donorIndependence(metadataWith('one_not_assessed')).words === 'E1: 2 · 0 without same-strain or same-species donors · 1 not assessed');
+  check('the genes of the clusters are the line\'s, when the report records the groups', () => m.donorIndependence(metadataWith('step_zero_clusters_and_outside')).e1 === 2);
+  check('the genes outside every cluster are said apart', () => m.donorIndependence(metadataWith('step_zero_clusters_and_outside')).words === `E1: 2 · 1 ${SAME} · outside the clusters: E1 3 · 1 ${SAME} · 1 not assessed`);
+  check('their numbers are their own', () => m.donorIndependence(metadataWith('step_zero_clusters_and_outside')).outside?.e1 === 3);
+  check('a genome input says nothing of genes outside', () => !m.donorIndependence(metadataWith('one_stays_one_falls')).words.includes('outside'));
+  check('a report before the split is read as the whole run', () => m.donorIndependence(beforeTheSplit('step_zero_clusters_and_outside')).words === `E1: 5 · 2 ${SAME} · 1 not assessed`);
+  check('and says so in its tooltip', () => m.donorIndependenceLine(m.donorIndependence(beforeTheSplit('step_zero_clusters_and_outside'))).title === m.DONOR_INDEPENDENCE_TITLE);
+  check('a report with the groups says so in its tooltip', () => m.donorIndependenceLine(m.donorIndependence(metadataWith('step_zero_clusters_and_outside'))).title === m.DONOR_INDEPENDENCE_TITLE_CLUSTERS);
   check('a run that assessed no gene is not zero', () => m.donorIndependence(metadataWith('no_taxon_recorded')).state === 'not_assessed');
   check('and keeps the reason the report records', () => m.donorIndependence(metadataWith('no_taxon_recorded')).reason === CASES.no_taxon_recorded.donor_independence.reason);
   check('a run without the search says so too', () => m.donorIndependence(metadataWith('reference_homology_did_not_run')).state === 'not_assessed');
@@ -249,11 +336,17 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
   });
 
   const MUTANTS = [
-    ['a run that assessed no gene reads as assessed', "if (record.assessed !== true || withoutDonors === null)", "if (withoutDonors === null)"],
-    ['the genes that could not be assessed are not counted', 'if (notAssessed > 0) parts.push(', 'if (false) parts.push('],
-    ['the first number is the second', 'const parts = [`E1: ${e1}`,', 'const parts = [`E1: ${withoutDonors}`,'],
+    ['a run that assessed no gene reads as assessed', "if (record.assessed !== true || own.withoutDonors === null)", "if (own.withoutDonors === null)"],
+    ['the genes that could not be assessed are not counted', 'if (own.notAssessed > 0) parts.push(', 'if (false) parts.push('],
+    ['the first number is the second', 'const parts = [`E1: ${own.e1}`,', 'const parts = [`E1: ${own.withoutDonors}`,'],
     ['a block with no E1 record is read', "if (!isObject(record) || !isObject(record.e1)) return { state: 'not_recorded' };", "if (!isObject(record)) return { state: 'not_recorded' };"],
-    ['the reason the report records is lost', "return { state: 'not_assessed', reason: text(record.reason), e1 };", "return { state: 'not_assessed', reason: null, e1 };"],
+    ['the reason the report records is lost', "return { state: 'not_assessed', reason: text(record.reason), e1: own.e1, scope };", "return { state: 'not_assessed', reason: null, e1: own.e1, scope };"],
+    ['the run\'s genes are the line\'s whatever the report records apart', 'const own = clusters ?? donorE1Counts(record.e1);', 'const own = donorE1Counts(record.e1);'],
+    ['the genes outside every cluster are never said', 'if (others !== null && others.e1 > 0) {', 'if (false) {'],
+    ['a nought outside is said', 'if (others !== null && others.e1 > 0) {', 'if (others !== null) {'],
+    ['the outside genes are the clusters\'', 'outside = { e1: others.e1,', 'outside = { e1: own.e1,'],
+    ['an older report is read as the clusters\'', "const scope = clusters === null ? 'run' : 'clusters';", "const scope = 'clusters';"],
+    ['the tooltip does not tell the scopes apart', "const title = view.scope === 'clusters' ? DONOR_INDEPENDENCE_TITLE_CLUSTERS : DONOR_INDEPENDENCE_TITLE;", 'const title = DONOR_INDEPENDENCE_TITLE;'],
     ['an old tree is told "none"', "words: `E1 ${DONOR_INDEPENDENCE_WORDS}: not recorded`", "words: `E1 ${DONOR_INDEPENDENCE_WORDS}: none`"],
     ['a partial record is a count', 'EVIDENCE_LEVELS.every((level) => count(independentCounts[level]) !== null)', 'EVIDENCE_LEVELS.some((level) => count(independentCounts[level]) !== null)'],
     ['a cluster with no counts shows its own', "? EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(independentCounts[level]) ?? 0 }))\n      : null;", "? EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(independentCounts[level]) ?? 0 }))\n      : levels;"],

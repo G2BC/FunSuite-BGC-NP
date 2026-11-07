@@ -36,6 +36,7 @@ import {
   keepTextInCanvas,
   layoutRuler,
   leftBufferBp,
+  messageRowSpans,
   placeBarText,
   placeCaptainLabels,
   placeEdgeCounters,
@@ -1454,6 +1455,160 @@ describe('the counts of the captains out of view, never drawn over a marker or a
       if (boxes[0] && boxes[1] && boxes[0].row === boxes[1].row) assert.ok(boxes[0].x2 + 8 <= boxes[1].x1 + 1e-9, 'two counts of one row are 8 apart');
     }
   });
+});
+
+describe('the counts of the captains out of view keep off the first two lines of Track 2\'s message (T746)', () => {
+  // The real lines of BGC_007 and BGC_008 of the T208 scratch dataset (`T209_track`, three starfish captains) in a 320 px window (a 238-unit canvas), as headless Chrome 157 wrapped them: the first line of
+  // BGC_007, "Nearest candidate captain:", measured x 34 to 204 and the counts `◀ 1` / `2 ▶` stood at 12 to 36 and 202 to 226 on its row (y 228 to 246): they overlapped it by 1.7 px.
+  const CANVAS = 238;
+  const LAYOUT = { canvasWidth: CANVAS, margin: 12, clearance: 2 };
+  const BGC_007 = ['Nearest candidate captain:', 'AFUA_6G09300', '(prometheusFam), 92,071', 'bp, BGC 3\u2032 of captain', 'Oriented against first', 'gene \u00b7 FunSuite heuristic:'];
+  const BGC_008 = ['Nearest candidate captain:', 'tyr1 (galacticaFam),', '95,650 bp, BGC 3\u2032 of', 'captain', 'Oriented against first', 'gene \u00b7 FunSuite heuristic:'];
+  const COUNTS_007 = [{ side: 'left', width: 3 * CHAR }, { side: 'right', width: 3 * CHAR }];
+
+  it('puts the extents of the first two lines on the two rows a count can take, centred, an estimate of CHAR a character', () => {
+    const rows = messageRowSpans(BGC_007, CANVAS, CHAR);
+    const width = (line) => Array.from(line).length * CHAR;
+    assert.deepStrictEqual(rows.marker, [{ x1: CANVAS / 2 - width(BGC_007[0]) / 2, x2: CANVAS / 2 + width(BGC_007[0]) / 2 }]);
+    assert.deepStrictEqual(rows.label, [{ x1: CANVAS / 2 - width(BGC_007[1]) / 2, x2: CANVAS / 2 + width(BGC_007[1]) / 2 }]);
+    assert.deepStrictEqual(messageRowSpans([], CANVAS, CHAR), { marker: [], label: [] }, 'no message, no obstacle');
+    assert.strictEqual(messageRowSpans(['one line'], CANVAS, CHAR).label.length, 0, 'one line leaves the labels\' row free');
+    assert.strictEqual(messageRowSpans(BGC_007, CANVAS, CHAR).marker.length + messageRowSpans(BGC_007, CANVAS, CHAR).label.length, 2, 'a third line is below both rows');
+    // a character is a code point: the prime and the arrows count once, an astral one too
+    assert.strictEqual(messageRowSpans(['′◀\u{1d7d8}'], CANVAS, CHAR).marker[0].x2 - messageRowSpans(['′◀\u{1d7d8}'], CANVAS, CHAR).marker[0].x1, 3 * CHAR);
+  });
+
+  it('are what the real 320 px window needed: the first line reaches both counts, so both take the second row (the base drew them on the first, over it)', () => {
+    const rows = messageRowSpans(BGC_007, CANVAS, CHAR);
+    // without the message (the base), both are on the markers' row where the line is
+    assert.deepStrictEqual(placeEdgeCounters(COUNTS_007, [], [], LAYOUT).map((box) => box.row), ['marker', 'marker']);
+    assert.deepStrictEqual(placeEdgeCounters(COUNTS_007, [], [], LAYOUT, rows), [
+      { x1: 12, x2: 36, row: 'label' },
+      { x1: CANVAS - 12 - 24, x2: CANVAS - 12, row: 'label' },
+    ]);
+    // BGC_008 has the left count only
+    assert.deepStrictEqual(placeEdgeCounters([COUNTS_007[0], { side: 'right', width: 0 }], [], [], LAYOUT, messageRowSpans(BGC_008, CANVAS, CHAR))[0], { x1: 12, x2: 36, row: 'label' });
+  });
+
+  it('never leave a count out for an estimate: with both lines in the way it stays where it always was, and a marker or a label still decides', () => {
+    const wide = { marker: [{ x1: 4, x2: CANVAS - 4 }], label: [{ x1: 4, x2: CANVAS - 4 }] };
+    assert.deepStrictEqual(placeEdgeCounters(COUNTS_007, [], [], LAYOUT, wide).map((box) => box.row), ['marker', 'marker']);
+    // a marker on the first row sends it to the second, which a line of the message may not have: the first pass finds none free, the second honours the marker alone
+    const marker = { x1: 0, x2: 30 };
+    assert.strictEqual(placeEdgeCounters(COUNTS_007, [marker], [], LAYOUT, wide)[0].row, 'label');
+    assert.strictEqual(placeEdgeCounters(COUNTS_007, [marker], [{ x1: 4, x2: 240 }], LAYOUT, wide)[0], null, 'a label there too: left out, as before');
+    // where the message is not in the way nothing moves (the 1280 px figure, a 980-unit canvas)
+    const rows = messageRowSpans(['No candidate captain within 100,000 bp of this BGC (3 candidate captains on contig NC_007199.1, all farther).'], 980, CHAR);
+    assert.deepStrictEqual(placeEdgeCounters([{ side: 'left', width: 24 }, { side: 'right', width: 24 }], [], [], { canvasWidth: 980, margin: 12, clearance: 2 }, rows).map((box) => box.row), ['marker', 'marker']);
+  });
+
+  it('keep the first row when the second is not needed, and clear every line of their row by the clearance whenever a row is free of them (random layouts)', () => {
+    const next = generator(74611);
+    for (let trial = 0; trial < 800; trial += 1) {
+      const canvas = 200 + Math.floor(next() * 800);
+      const span = () => { const x1 = -30 + next() * (canvas + 30); return { x1, x2: x1 + 4 + next() * 100 }; };
+      const markers = Array.from({ length: Math.floor(next() * 3) }, span);
+      const labels = Array.from({ length: Math.floor(next() * 3) }, span);
+      const lines = Array.from({ length: Math.floor(next() * 4) }, () => 'x'.repeat(1 + Math.floor(next() * (canvas / CHAR - 3))));
+      const messages = messageRowSpans(lines, canvas, CHAR);
+      const counts = [{ side: 'left', width: (3 + Math.floor(next() * 3)) * CHAR }, { side: 'right', width: (3 + Math.floor(next() * 3)) * CHAR }];
+      const layout = { canvasWidth: canvas, margin: 12, clearance: 2 };
+      const boxes = placeEdgeCounters(counts, markers, labels, layout, messages);
+      const base = placeEdgeCounters(counts, markers, labels, layout);
+      const clashes = (box, others) => others.some((o) => o.x1 < box.x2 + 2 && o.x2 > box.x1 - 2);
+      boxes.forEach((box, i) => {
+        // a message never leaves a count out, and never takes one away from where markers and labels alone would put it unless a row is free of it
+        assert.strictEqual(box === null, base[i] === null, `count ${i}: the message decides nothing about whether it is drawn`);
+        if (box === null) return;
+        const hard = box.row === 'marker' ? markers : labels;
+        assert.ok(!clashes(box, hard), 'never over a marker or a label of its row');
+        const own = messages[box.row];
+        if (clashes(box, own)) {
+          // over a line of the message only when no row was free of both: the other row is a marker, a label, a line or a count
+          const other = box.row === 'marker' ? 'label' : 'marker';
+          const otherHard = other === 'marker' ? markers : labels;
+          const placedBefore = boxes.slice(0, i).filter((b) => b && b.row === other);
+          assert.ok(clashes(box, otherHard) || clashes(box, messages[other]) || clashes(box, placedBefore), `count ${i} is over a line of its row while the ${other} row was free`);
+        }
+      });
+    }
+  });
+
+  it('are the base\'s for a message that no count can touch: a message of the width wrapLines gives it in a room that spares the counts', () => {
+    // wrapLines keeps every line within its room by the same advance, so a message wrapped inside a room of `canvas - 2 * (12 + 24 + 2)` can never reach a 24-wide count 12 from its edge
+    const next = generator(1177);
+    for (let trial = 0; trial < 300; trial += 1) {
+      const canvas = 238 + Math.floor(next() * 700);
+      const room = canvas - 2 * (12 + 24 + 2);
+      const text = Array.from({ length: 4 + Math.floor(next() * 14) }, () => 'w'.repeat(1 + Math.floor(next() * 12))).join(' ');
+      const rows = messageRowSpans(wrapLines(text, room, CHAR), canvas, CHAR);
+      const layout = { canvasWidth: canvas, margin: 12, clearance: 2 };
+      const counts = [{ side: 'left', width: 24 }, { side: 'right', width: 24 }];
+      assert.deepStrictEqual(placeEdgeCounters(counts, [], [], layout, rows), placeEdgeCounters(counts, [], [], layout));
+    }
+  });
+});
+
+describe('The oracles of the counts beside Track 2\'s message can fail: mutated copies of utils/trackLayout.ts disagree with them (T746)', () => {
+  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils', 'trackLayout.ts'), 'utf-8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-counters-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const LAYOUT = { canvasWidth: 238, margin: 12, clearance: 2 };
+  const COUNTS = [{ side: 'left', width: 24 }, { side: 'right', width: 24 }];
+  const LINES = ['Nearest candidate captain:', 'AFUA_6G09300 (prometheusFam),', 'third line'];
+  /** What is wrong with a copy of the module: empty when nothing is. */
+  const findings = (mod) => {
+    const found = [];
+    const check = (what, actual, expected) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) found.push(`${what}: ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+    };
+    const rows = mod.messageRowSpans(LINES, 238, 8);
+    check('line 0 is on the markers\' row, centred', rows.marker, [{ x1: 15, x2: 223 }]);
+    check('line 1 is on the labels\' row, centred', rows.label, [{ x1: 3, x2: 235 }]);
+    check('a third line is on neither', rows.marker.length + rows.label.length, 2);
+    check('no line, no obstacle', mod.messageRowSpans([], 238, 8), { marker: [], label: [] });
+    check('a code point is a character', mod.messageRowSpans(['\u{1d7d8}'], 100, 8).marker, [{ x1: 46, x2: 54 }]);
+    check('the first line is in the way of both counts', mod.placeEdgeCounters(COUNTS, [], [], LAYOUT, mod.messageRowSpans(['Nearest candidate captain:'], 238, 8)).map((b) => b && b.row), ['label', 'label']);
+    check('both lines in the way: where they always were', mod.placeEdgeCounters(COUNTS, [], [], LAYOUT, mod.messageRowSpans(LINES, 238, 8)).map((b) => b && b.row), ['marker', 'marker']);
+    check('no message: where they always were', mod.placeEdgeCounters(COUNTS, [], [], LAYOUT).map((b) => b && b.row), ['marker', 'marker']);
+    check('a marker still sends a count to the labels\' row', mod.placeEdgeCounters(COUNTS, [{ x1: 0, x2: 30 }], [], LAYOUT, mod.messageRowSpans(['x'], 238, 8))[0].row, 'label');
+    check('a marker and a label leave it out', mod.placeEdgeCounters(COUNTS, [{ x1: 0, x2: 30 }], [{ x1: 4, x2: 236 }], LAYOUT, mod.messageRowSpans(['x'], 238, 8))[0], null);
+    check('the message never leaves a count out', mod.placeEdgeCounters(COUNTS, [], [], LAYOUT, { marker: [{ x1: 0, x2: 238 }], label: [{ x1: 0, x2: 238 }] }).map((b) => b === null), [false, false]);
+    check('a message that is far away moves nothing', mod.placeEdgeCounters(COUNTS, [], [], LAYOUT, mod.messageRowSpans(['ab'], 238, 8)).map((b) => b && b.row), ['marker', 'marker']);
+    check('the clearance is kept off a line', mod.placeEdgeCounters([COUNTS[0]], [], [], LAYOUT, { marker: [{ x1: 38, x2: 100 }], label: [] })[0].row, 'marker');
+    check('and a line within it is in the way', mod.placeEdgeCounters([COUNTS[0]], [], [], LAYOUT, { marker: [{ x1: 37.9, x2: 100 }], label: [] })[0].row, 'label');
+    return found;
+  };
+  const MUTANTS = [
+    ['the first line is on the labels\' row', 'return { marker: span(lines[0]), label: span(lines[1]) };', 'return { marker: span(lines[1]), label: span(lines[0]) };'],
+    ['the second line is not an obstacle', 'return { marker: span(lines[0]), label: span(lines[1]) };', 'return { marker: span(lines[0]), label: [] };'],
+    ['the first line is not an obstacle', 'return { marker: span(lines[0]), label: span(lines[1]) };', 'return { marker: [], label: span(lines[1]) };'],
+    ['a third line is an obstacle', 'return { marker: span(lines[0]), label: span(lines[1]) };', 'return { marker: [...span(lines[0]), ...span(lines[2])], label: span(lines[1]) };'],
+    ['a line is left-aligned', 'const x1 = canvasWidth / 2 - width / 2;', 'const x1 = 0;'],
+    ['a line is as wide as the canvas', 'const width = Array.from(line).length * charWidth;', 'const width = canvasWidth;'],
+    ['a character is a UTF-16 unit', 'const width = Array.from(line).length * charWidth;', 'const width = line.length * charWidth;'],
+    ['a line is half its width', 'const width = Array.from(line).length * charWidth;', 'const width = Array.from(line).length * charWidth / 2;'],
+    ['the message is ignored', 'const taken: Record<\'marker\' | \'label\', Span[]> = { marker: [...markers], label: [...labels] };\n  return counters.map((counter) => {\n    const x1', 'const taken: Record<\'marker\' | \'label\', Span[]> = { marker: [...markers], label: [...labels] };\n  messages = { marker: [], label: [] };\n  return counters.map((counter) => {\n    const x1'],
+    ['a message line leaves a count out', 'for (const clearOfMessage of [true, false]) {', 'for (const clearOfMessage of [true]) {'],
+    ['the message is a hard obstacle on the first row only', 'if (!clash(box, taken[row]) && !(clearOfMessage && clash(box, messages[row]))) {', 'if (!clash(box, taken[row]) && !(clearOfMessage && row === \'marker\' && clash(box, messages[row]))) {'],
+    ['the message is never soft', 'if (!clash(box, taken[row]) && !(clearOfMessage && clash(box, messages[row]))) {', 'if (!clash(box, taken[row])) {'],
+    ['the second pass honours the message too', 'if (!clash(box, taken[row]) && !(clearOfMessage && clash(box, messages[row]))) {', 'if (!clash(box, taken[row]) && !clash(box, messages[row])) {'],
+    ['a marker no longer decides', 'const taken: Record<\'marker\' | \'label\', Span[]> = { marker: [...markers], label: [...labels] };', 'const taken: Record<\'marker\' | \'label\', Span[]> = { marker: [], label: [...labels] };'],
+    ['the second row is tried before the first', 'for (const row of [\'marker\', \'label\'] as const) {\n        if (!clash(box, taken[row]) && !(clearOfMessage', 'for (const row of [\'label\', \'marker\'] as const) {\n        if (!clash(box, taken[row]) && !(clearOfMessage'],
+    ['the clearance is not kept off a line', 'others.some((other) => other.x1 < box.x2 + clearance && other.x2 > box.x1 - clearance);\n  const taken', 'others.some((other) => other.x1 < box.x2 && other.x2 > box.x1);\n  const taken'],
+  ];
+  it('agrees with the cases', () => assert.deepStrictEqual(findings({ messageRowSpans, placeEdgeCounters }), []));
+  for (const [name, from, to] of MUTANTS) {
+    it(`notices: ${name}`, async () => {
+      assert.ok(source.includes(from), `mutation anchor missing: ${from}`);
+      const file = path.join(dir, `mutant-${n++}.ts`);
+      // the module imports its neighbours by relative path, so the copy keeps their absolute location
+      fs.writeFileSync(file, source.replaceAll("from './", `from '${pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'utils')).href}/`).replace(from, to));
+      const mod = await import(pathToFileURL(file).href);
+      assert.ok(findings(mod).length > 0, `the mutant "${name}" passed every check`);
+    });
+  }
 });
 
 describe('the rows of the figure when Track 2 is not drawn (T431, decision 52)', () => {

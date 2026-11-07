@@ -406,7 +406,10 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           viewer's Fullscreen dialog, T219). In a window under 500 px high (the app's one short-window query, the sticky header's too) the
           fixed part is compact (T421): no decorative icon, p-4, gap-2, the actions in one row that wraps, py-2 buttons, a list that may
           shrink to min-h-16, and a dialog that may take the window less 1rem, so that Close and the actions are in view at 640 x 360 and
-          568 x 320 (before, the fixed part and the list's 96 px did not fit in 288 px: the dialog scrolled as a whole and took Close with it). */}
+          568 x 320 (before, the fixed part and the list's 96 px did not fit in 288 px: the dialog scrolled as a whole and took Close with it).
+          Below that line (a window under about 260 px high, or 340 px at 360 px wide, which 400 % zoom of a laptop window reaches) the fixed part still
+          does not fit and the dialog scrolls as a whole, as the UA's overflow:auto lets it; the header row (badge and Close) is then pinned, so Close is
+          in view at any scroll position, and scroll-padding keeps a focused control from ending under it (T729). */}
       {showCompletionAlert && (
         <dialog
           ref={modal.dialogRef}
@@ -414,34 +417,35 @@ export const ProgressPage: React.FC<{ navigate: (route: string) => void }> = ({ 
           aria-modal="true"
           onCancel={modal.onCancel}
           onKeyDown={modal.onKeyDown}
-          className={`m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90dvh] [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)] p-0 rounded-3xl bg-white dark:bg-dark-900 text-slate-900 dark:text-white border-2 shadow-2xl open:flex open:flex-col backdrop:bg-black/70 backdrop:backdrop-blur-sm ${completionTone.frame}`}
+          className={`m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90dvh] [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)] scroll-pt-24 [@media(max-height:500px)]:scroll-pt-[4.5rem] scroll-pb-4 p-0 rounded-3xl bg-white dark:bg-dark-900 text-slate-900 dark:text-white border-2 shadow-2xl open:flex open:flex-col backdrop:bg-black/70 backdrop:backdrop-blur-sm ${completionTone.frame}`}
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 p-6 sm:p-8 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-4">
-            {/* Header Icon, status badge & Close button */}
-            <div className="flex shrink-0 items-center gap-3">
-              <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-sm [@media(max-height:500px)]:hidden ${completionTone.icon}`}>
-                {needsAttention ? (
-                  <AlertCircle className="w-7 h-7" aria-hidden="true" />
-                ) : (
-                  <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl border text-caption font-mono font-bold uppercase tracking-wider ${completionTone.badge}`}>
-                  {heading.badge}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={dismissCompletionAlert}
-                className="shrink-0 p-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-                title="Dismiss alert"
-                aria-label="Dismiss completion alert"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
+          {/* Header icon, status badge & Close button: the one part pinned when the dialog scrolls as a whole (T729). It is a direct child of the
+              dialog, which is the scroller then, so it keeps its place for the whole scroll and Close is in view at any height. */}
+          <div className="sticky top-0 z-10 flex shrink-0 items-center gap-3 bg-white dark:bg-dark-900 px-6 pt-6 sm:px-8 sm:pt-8 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:pt-4">
+            <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-sm [@media(max-height:500px)]:hidden ${completionTone.icon}`}>
+              {needsAttention ? (
+                <AlertCircle className="w-7 h-7" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
+              )}
             </div>
+            <div className="min-w-0 flex-1">
+              <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl border text-caption font-mono font-bold uppercase tracking-wider ${completionTone.badge}`}>
+                {heading.badge}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissCompletionAlert}
+              className="shrink-0 p-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-dark-800 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+              title="Dismiss alert"
+              aria-label="Dismiss completion alert"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
 
+          <div className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-6 px-6 pt-4 sm:px-8 sm:pt-6 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:pt-2 after:block after:h-2 after:shrink-0 after:content-['']">
             {/* Title: the dialog's name, and where the focus lands when it opens */}
             <div className="shrink-0 min-w-0">
               <h2

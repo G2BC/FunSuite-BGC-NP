@@ -1821,39 +1821,68 @@ const levelIndependentView = (level: string, value: unknown): LevelIndependentVi
 /** What the second number is, as the pages word it: the genes' levels when the hits to references of the same strain or species are left out (the taxon relations R0, R1, R2 of T437). */
 export const DONOR_INDEPENDENCE_WORDS = 'without same-strain or same-species donors';
 /** The tooltip (and the screen readers' description) of the line: not a sentence of the page (decision 73). */
-export const DONOR_INDEPENDENCE_TITLE =
-  "A reference hit to a protein of the genome's own strain or species counts (decision 56) and is flagged non-independent (taxon relations R0 to R2). The second number is the genes that keep the level when those hits are left out; it counts every annotated gene of the run, genes outside the clusters included.";
+const DONOR_INDEPENDENCE_DEFINITION =
+  "A reference hit to a protein of the genome's own strain or species counts (decision 56) and is flagged non-independent (taxon relations R0 to R2). The second number is the genes that keep the level when those hits are left out";
+/** The tooltip of a report that records the run's E1 genes as a whole only (written before T731): it counts every annotated gene of the run. */
+export const DONOR_INDEPENDENCE_TITLE = `${DONOR_INDEPENDENCE_DEFINITION}; it counts every annotated gene of the run, genes outside the clusters included.`;
+/** The tooltip of a report that records the genes of the clusters and the genes outside them apart (T731 item 2): the line sits beside the lists of the clusters' genes. */
+export const DONOR_INDEPENDENCE_TITLE_CLUSTERS = `${DONOR_INDEPENDENCE_DEFINITION}; it counts the genes of the clusters, as the lists of the page add up. The genes outside every cluster, which a Gene Prediction input annotates too, are counted apart.`;
 
 /**
  * `metadata.reconciliation.donor_independence` of the dataset (the server copies the report's own), as the pages show it: the E1 genes and how many of them stay E1 without the same-strain and
  * same-species donors. `not_recorded`: the report predates T437 (or the dataset carries no reconciliation record). `not_assessed`: the run recorded the block and could assess no gene (the genome
- * records no taxon, reference_homology did not run, the references' taxa do not resolve), with the reason it records. `assessed`: `e1` is every E1 gene of the run, `withoutDonors` those still E1 without
+ * records no taxon, reference_homology did not run, the references' taxa do not resolve), with the reason it records. `assessed`: `e1` is every E1 gene, `withoutDonors` those still E1 without
  * the donors, `notAssessed` the E1 genes whose relations could not all be assessed (they are in neither count of the comparison); `lowered` the genes of any level that fall without the donors.
+ * `scope` says whose genes those are: `clusters` (T731 item 2: the report records the genes of the BGCs and the genes outside every BGC apart, and the three numbers are the clusters', which the
+ * lists of the pages add up; `outside` holds the others', only when the run has an E1 gene outside every cluster) or `run` (a report written before: every annotated gene of the run, as before).
  */
+export interface DonorE1Counts {
+  e1: number;
+  withoutDonors: number;
+  notAssessed: number;
+}
 export type DonorIndependenceView =
   | { state: 'not_recorded' }
-  | { state: 'not_assessed'; reason: string | null; e1: number }
-  | { state: 'assessed'; e1: number; withoutDonors: number; notAssessed: number; lowered: number; words: string };
+  | { state: 'not_assessed'; reason: string | null; e1: number; scope: 'clusters' | 'run' }
+  | { state: 'assessed'; e1: number; withoutDonors: number; notAssessed: number; lowered: number; words: string; scope: 'clusters' | 'run'; outside: DonorE1Counts | null };
+
+/** One group's four E1 counts as the report writes them (`e1`, `e1.in_bgcs`, `e1.outside_bgcs`): `null` unless the group's E1 genes are counted. */
+const donorE1Counts = (value: unknown): { e1: number; withoutDonors: number | null; notAssessed: number } | null => {
+  if (!isObject(value)) return null;
+  const e1 = count(value.all_genes);
+  if (e1 === null) return null;
+  return { e1, withoutDonors: count(value.without_same_strain_or_species_donors), notAssessed: count(value.not_assessed_genes) ?? 0 };
+};
 
 export function donorIndependence(metadata?: unknown): DonorIndependenceView {
   const reconciliation = isObject(metadata) ? metadata.reconciliation : undefined;
   const record = isObject(reconciliation) ? reconciliation.donor_independence : undefined;
   if (!isObject(record) || !isObject(record.e1)) return { state: 'not_recorded' };
-  const e1 = count(record.e1.all_genes);
-  const withoutDonors = count(record.e1.without_same_strain_or_species_donors);
-  if (e1 === null) return { state: 'not_recorded' };
-  if (record.assessed !== true || withoutDonors === null) return { state: 'not_assessed', reason: text(record.reason), e1 };
-  const notAssessed = count(record.e1.not_assessed_genes) ?? 0;
-  const parts = [`E1: ${e1}`, `${withoutDonors} ${DONOR_INDEPENDENCE_WORDS}`];
-  if (notAssessed > 0) parts.push(`${notAssessed} not assessed`);
-  return { state: 'assessed', e1, withoutDonors, notAssessed, lowered: count(record.genes_with_lower_level_without_donors) ?? 0, words: parts.join(' · ') };
+  // the genes of the clusters when the report records them apart (T731 item 2), else the whole run, as every report before did
+  const clusters = donorE1Counts(record.e1.in_bgcs);
+  const own = clusters ?? donorE1Counts(record.e1);
+  if (own === null) return { state: 'not_recorded' };
+  const scope = clusters === null ? 'run' : 'clusters';
+  if (record.assessed !== true || own.withoutDonors === null) return { state: 'not_assessed', reason: text(record.reason), e1: own.e1, scope };
+  const parts = [`E1: ${own.e1}`, `${own.withoutDonors} ${DONOR_INDEPENDENCE_WORDS}`];
+  if (own.notAssessed > 0) parts.push(`${own.notAssessed} not assessed`);
+  // the genes outside every cluster, said only where the run has an E1 gene there: a genome input has none, and a nought is not a finding
+  const others = clusters === null ? null : donorE1Counts(record.e1.outside_bgcs);
+  let outside: DonorE1Counts | null = null;
+  if (others !== null && others.e1 > 0) {
+    outside = { e1: others.e1, withoutDonors: others.withoutDonors ?? 0, notAssessed: others.notAssessed };
+    parts.push(`outside the clusters: E1 ${outside.e1}`, `${outside.withoutDonors} ${DONOR_INDEPENDENCE_WORDS}`);
+    if (outside.notAssessed > 0) parts.push(`${outside.notAssessed} not assessed`);
+  }
+  return { state: 'assessed', e1: own.e1, withoutDonors: own.withoutDonors, notAssessed: own.notAssessed, lowered: count(record.genes_with_lower_level_without_donors) ?? 0, words: parts.join(' · '), scope, outside };
 }
 
 /** The line of the run's two numbers, or null where there is nothing to say (never an empty line): the words of an assessed run, "not assessed" with its reason as the tooltip, "not recorded". */
 export function donorIndependenceLine(view: DonorIndependenceView): { words: string; title: string } | null {
-  if (view.state === 'assessed') return { words: view.words, title: DONOR_INDEPENDENCE_TITLE };
-  if (view.state === 'not_assessed') return { words: `E1: ${view.e1} · ${DONOR_INDEPENDENCE_WORDS}: not assessed`, title: `${view.reason ?? 'The record gives no reason.'} ${DONOR_INDEPENDENCE_TITLE}` };
-  return { words: `E1 ${DONOR_INDEPENDENCE_WORDS}: not recorded`, title: DONOR_INDEPENDENCE_TITLE };
+  if (view.state === 'not_recorded') return { words: `E1 ${DONOR_INDEPENDENCE_WORDS}: not recorded`, title: DONOR_INDEPENDENCE_TITLE };
+  const title = view.scope === 'clusters' ? DONOR_INDEPENDENCE_TITLE_CLUSTERS : DONOR_INDEPENDENCE_TITLE;
+  if (view.state === 'assessed') return { words: view.words, title };
+  return { words: `E1: ${view.e1} · ${DONOR_INDEPENDENCE_WORDS}: not assessed`, title: `${view.reason ?? 'The record gives no reason.'} ${title}` };
 }
 
 export interface GeneSummaryView {
