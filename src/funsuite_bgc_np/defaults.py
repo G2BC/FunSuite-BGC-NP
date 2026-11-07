@@ -1047,6 +1047,18 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
             "adoption_order": ["closeness_rank", "identity_desc", "cds_length_desc", "start_asc"],
         },
     },
+    # The minimum number of items a calibration statistic needs (T723, T460; board decision 83, the user's answer of 2026-11-07: "a calibration statistic needs at least 30 items, one number for every
+    # stage, provisional, in one module"), a constant of the code (see FIXED_SECTIONS: no flag and no config key). Below `default` (or the stage's entry of `overrides`) a report cell prints "not assessed at
+    # this depth", never a rate or an interval (`funsuite_bgc_np/minimum_n.py` is the one module that reads this). `stages` names the stages that read it (an unknown stage is an error, never a silent default);
+    # `overrides` maps a stage to its own number, empty by decision: one number for every stage. PROVISIONAL (`curation_status`): the PI may want a smaller number for a truth set that is small by
+    # construction or a larger one for a precision claim (a Wilson interval at n = 30 is about +-0.15 wide at 0.9).
+    "calibration_min_n": {
+        "version": "1",
+        "curation_status": "provisional",
+        "default": 30,
+        "stages": ["ec_consensus", "virulence_floor"],
+        "overrides": {},
+    },
 }
 
 #: The sections of ``TOOL_DEFAULTS`` that are constants of the code: no ``config/config.yaml`` key, no ``funsuite``
@@ -1084,6 +1096,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "curated_bioactivity",
         "self_resistance",
         "gene_prediction",
+        "calibration_min_n",
     }
 )
 

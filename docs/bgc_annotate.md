@@ -1109,7 +1109,7 @@ ingested at all since T370).
   tabulates the accepted ECs by the families that agree (Table S-F3), the single-family ones by family and the rejected by reason.
   *The numbers are provisional* (`ec_consensus_min_families`, `ec_consensus_min_depth`, `ec_consensus_block_on_degraded`,
   `ec_ml_min_probability`, `ec_ref_min_coverage`, the depth table): T441 (leave-own-species-out, by identity bin 0.30 / 0.50 / 0.70 and
-  EC depth, with the HIT-EC sweep 0.4 / 0.5 / 0.7 / 0.9 and "not assessed" below the minimum n of T460) and T282 calibrate them; the
+  EC depth, with the HIT-EC sweep 0.4 / 0.5 / 0.7 / 0.9 and "not assessed at this depth" below the minimum n, 30 since T723) and T282 calibrate them; the
   code path that sets the family, the depth and the threshold is data, and the per-family votes are in `ec_votes`, so the
   measurement needs no new field (T441 is not built; the card T507 holds what remains).
 
@@ -5571,11 +5571,16 @@ is a `failed` tool run with the reason and a warning, and the report then has no
     (an ATPase with a pre-2018 EC kept as 7.x, an oxidoreductase EC on a 2.A porter vetoed, a class 5 carrier not vetoed). The class map is unchanged: `reconciliation_version` does not move. (3) HIT-EC proposes for most proteins (338 single-family votes, 631 proposals of 1 or 2 fields): the votes are the
     record, the consensus needs a second family. (4) `bgc_annotate.json` grows from 12.56 to 13.34 MB (the votes with their sources).
     **Not measured**: precision and recall by identity bin and EC depth (T441's leave-own-species-out on Swiss-Prot Fungi's experimental
-    ECs, T445's rule, T460's minimum n) and the HIT-EC sweep 0.4, 0.5, 0.7, 0.9: neither T441 nor T460 is built. `ec_calibration.py` is
-    the path and the report structure: `calibrate(decisions, truth, min_n=...)` gives, for the consensus and for each family, the
-    precision and recall by identity bin (`<0.30`, `0.30-0.50`, `0.50-0.70`, `>=0.70`) and EC depth (3, 4), or `not_assessed` with `n`
-    below `min_n` (an argument with no default: T460 sets it), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5,
-    0.7, 0.9), truth, min_n=...)` decides every gene again for each value of any one setting.
+    ECs, T445's rule) and the HIT-EC sweep 0.4, 0.5, 0.7, 0.9: T441 part (b) is not built. `ec_calibration.py` is
+    the path and the report structure: `calibrate(decisions, truth)` gives, for the consensus and for each family, the
+    precision and recall by identity bin (`<0.30`, `0.30-0.50`, `0.50-0.70`, `>=0.70`) and EC depth (3, 4), or, below the minimum n,
+    a `not_assessed` cell that prints "not assessed at this depth" and holds no rate (**T723, the minimum-n rule, board decision 83: 30
+    items for every stage, provisional, in one module, `funsuite_bgc_np/minimum_n.py`, `TOOL_DEFAULTS["calibration_min_n"]`; the stage
+    `ec_consensus`; `min_n` is that number unless a caller passes another**; the same rule gives `virulence_calibration.MIN_QUERIES` (stage
+    `virulence_floor`, 30: the shipped records keep `min_queries: 30`); `curated_holdout.Interval.text()` (T607's recorded text, which prints
+    a rate for any n) and the TCDB, GPI-proxy and resistance harnesses do not read it yet: they wait for T441 part (b), which re-runs them on
+    the held-out genomes), and `sweep(cases, rule, values, "ec_ml_min_probability", (0.4, 0.5, 0.7, 0.9), truth)` decides every gene again for
+    each value of any one setting.
 
 14. **The BGC's MIBiG analogue (T480, decision 58 U4, comparison rows C15 and C17; `mibig_entry_similarity.choose_analogue`,
     `funsuite-heuristic:mibig-analogue`).** `BgcAnnotationSummary.mibig_analogue` (`MibigAnalogue`, data dictionary §8.E1) is the best
