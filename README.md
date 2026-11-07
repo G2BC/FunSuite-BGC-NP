@@ -1229,6 +1229,7 @@ funsuite server results
 
 # Custom port and staging folder (the host stays 127.0.0.1 unless --host says otherwise):
 funsuite server --port 8081 --upload-dir uploads
+# Results already on this machine (one sample or a folder of samples): type their path in the Home page's "Open a results folder" (loopback only, T759; docs/data_dictionary.md section 18).
 
 # A modified version that other people reach through a network must offer them its source
 # (AGPL-3.0 section 13, see License below): the footer, GET /api/health and the banner show this address:

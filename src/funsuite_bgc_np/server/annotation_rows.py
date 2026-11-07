@@ -76,6 +76,16 @@ class AnnotationRowsRefused(Exception):
 AnnotationRowsLoader = Callable[[Path, str], dict[str, Any]]
 
 
+def inside_tree(path: Path, directory: Path, sample_dir: Path) -> bool:
+    """Whether ``path`` resolves, links followed, inside ``directory`` AND ``directory`` inside ``sample_dir``: a step folder that is itself a link
+    out of the sample's tree serves nothing (T759: a results folder the user opened is read as data, whoever wrote it)."""
+    try:
+        real = directory.resolve()
+        return path.resolve().is_relative_to(real) and real.is_relative_to(sample_dir.resolve())
+    except (OSError, RuntimeError, ValueError):  # RuntimeError: a link loop (Path.resolve up to 3.12); ValueError: NUL
+        return False
+
+
 def tree_file(sample_dir: Path, relative: Path, what: str) -> Path:
     """``sample_dir / relative`` when it is a file whose real path, links followed, is inside ``sample_dir``.
 

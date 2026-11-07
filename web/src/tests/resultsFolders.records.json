@@ -1,0 +1,267 @@
+{
+  "folders": {
+    "folders": [
+      {
+        "added": "2026-11-07T00:00:00Z",
+        "id": "b47c4a1e0001",
+        "loadable_count": 2,
+        "message": null,
+        "note": null,
+        "path": "/data/batch",
+        "sample_count": 4,
+        "samples": [
+          {
+            "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 5 validation errors for BgcAnnotateReport not Extra inputs are not permitted [type=extra_forbidden, input_value='a BGC Annotate report', input_type=str]",
+            "folder": "b47c4a1e0001",
+            "folder_path": "/data/batch",
+            "id": "b47c4a1e0001/BROKEN_GENOME",
+            "is_bundled": false,
+            "kind": "unreadable_report",
+            "loadable": false,
+            "name": "BROKEN_GENOME",
+            "organism": "",
+            "path": "/data/batch/results/BROKEN_GENOME",
+            "relative": "results/BROKEN_GENOME",
+            "strain": "",
+            "unreadable": false
+          },
+          {
+            "error": "Written by an older FunSuite-BGC-NP: this results tree predates the five-step layout; re-run the pipeline on this sample.",
+            "folder": "b47c4a1e0001",
+            "folder_path": "/data/batch",
+            "id": "b47c4a1e0001/OLD_GENOME",
+            "is_bundled": false,
+            "kind": "older_version",
+            "loadable": false,
+            "name": "OLD_GENOME",
+            "organism": "",
+            "path": "/data/batch/results/OLD_GENOME",
+            "relative": "results/OLD_GENOME",
+            "strain": "",
+            "unreadable": false
+          },
+          {
+            "error": null,
+            "folder": "b47c4a1e0001",
+            "folder_path": "/data/batch",
+            "id": "b47c4a1e0001/SSB000001.1",
+            "is_bundled": false,
+            "kind": null,
+            "loadable": true,
+            "name": "SSB000001.1",
+            "organism": "Fusarium synthetic",
+            "path": "/data/batch/results/SSB000001.1",
+            "relative": "results/SSB000001.1",
+            "strain": "S1",
+            "unreadable": false
+          },
+          {
+            "error": null,
+            "folder": "b47c4a1e0001",
+            "folder_path": "/data/batch",
+            "id": "b47c4a1e0001/SSB000002.1",
+            "is_bundled": false,
+            "kind": null,
+            "loadable": true,
+            "name": "SSB000002.1",
+            "organism": "Aspergillus nidulans",
+            "path": "/data/batch/results/SSB000002.1",
+            "relative": "results/SSB000002.1",
+            "strain": "S1",
+            "unreadable": false
+          }
+        ],
+        "scanned_at": "2026-11-07T00:00:00Z",
+        "state": "ok"
+      },
+      {
+        "added": "2026-11-07T00:00:00Z",
+        "id": "b47c4a1e0002",
+        "loadable_count": 1,
+        "message": null,
+        "note": null,
+        "path": "/data/GCF_000002655.1",
+        "sample_count": 1,
+        "samples": [
+          {
+            "error": null,
+            "folder": "b47c4a1e0002",
+            "folder_path": "/data/GCF_000002655.1",
+            "id": "b47c4a1e0002/GCF_000002655.1",
+            "is_bundled": false,
+            "kind": null,
+            "loadable": true,
+            "name": "GCF_000002655.1",
+            "organism": "Aspergillus fumigatus",
+            "path": "/data/GCF_000002655.1",
+            "relative": ".",
+            "strain": "S1",
+            "unreadable": false
+          }
+        ],
+        "scanned_at": "2026-11-07T00:00:00Z",
+        "state": "ok"
+      }
+    ]
+  },
+  "opened": {
+    "folder": {
+      "added": "2026-11-07T00:00:00Z",
+      "id": "b47c4a1e0001",
+      "loadable_count": 2,
+      "message": null,
+      "note": null,
+      "path": "/data/batch",
+      "sample_count": 4,
+      "samples": [
+        {
+          "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 5 validation errors for BgcAnnotateReport not Extra inputs are not permitted [type=extra_forbidden, input_value='a BGC Annotate report', input_type=str]",
+          "folder": "b47c4a1e0001",
+          "folder_path": "/data/batch",
+          "id": "b47c4a1e0001/BROKEN_GENOME",
+          "is_bundled": false,
+          "kind": "unreadable_report",
+          "loadable": false,
+          "name": "BROKEN_GENOME",
+          "organism": "",
+          "path": "/data/batch/results/BROKEN_GENOME",
+          "relative": "results/BROKEN_GENOME",
+          "strain": "",
+          "unreadable": false
+        },
+        {
+          "error": "Written by an older FunSuite-BGC-NP: this results tree predates the five-step layout; re-run the pipeline on this sample.",
+          "folder": "b47c4a1e0001",
+          "folder_path": "/data/batch",
+          "id": "b47c4a1e0001/OLD_GENOME",
+          "is_bundled": false,
+          "kind": "older_version",
+          "loadable": false,
+          "name": "OLD_GENOME",
+          "organism": "",
+          "path": "/data/batch/results/OLD_GENOME",
+          "relative": "results/OLD_GENOME",
+          "strain": "",
+          "unreadable": false
+        },
+        {
+          "error": null,
+          "folder": "b47c4a1e0001",
+          "folder_path": "/data/batch",
+          "id": "b47c4a1e0001/SSB000001.1",
+          "is_bundled": false,
+          "kind": null,
+          "loadable": true,
+          "name": "SSB000001.1",
+          "organism": "Fusarium synthetic",
+          "path": "/data/batch/results/SSB000001.1",
+          "relative": "results/SSB000001.1",
+          "strain": "S1",
+          "unreadable": false
+        },
+        {
+          "error": null,
+          "folder": "b47c4a1e0001",
+          "folder_path": "/data/batch",
+          "id": "b47c4a1e0001/SSB000002.1",
+          "is_bundled": false,
+          "kind": null,
+          "loadable": true,
+          "name": "SSB000002.1",
+          "organism": "Aspergillus nidulans",
+          "path": "/data/batch/results/SSB000002.1",
+          "relative": "results/SSB000002.1",
+          "strain": "S1",
+          "unreadable": false
+        }
+      ],
+      "scanned_at": "2026-11-07T00:00:00Z",
+      "state": "ok"
+    },
+    "refreshed": false,
+    "warning": null
+  },
+  "refused": {
+    "error": "1 sample found in /data/old, it cannot be loaded. OLD_ONLY: Written by an older FunSuite-BGC-NP: this results tree predates the five-step layout; re-run the pipeline on this sample.",
+    "status": 422
+  },
+  "samples": {
+    "samples": [
+      {
+        "error": "This version of FunSuite-BGC-NP cannot read its results (written by an older FunSuite-BGC-NP, or damaged): BGC Annotate report bgc_annotate/bgc_annotate.json exists but cannot be merged into the dataset: 5 validation errors for BgcAnnotateReport not Extra inputs are not permitted [type=extra_forbidden, input_value='a BGC Annotate report', input_type=str]",
+        "folder": "b47c4a1e0001",
+        "folder_path": "/data/batch",
+        "id": "b47c4a1e0001/BROKEN_GENOME",
+        "is_bundled": false,
+        "kind": "unreadable_report",
+        "loadable": false,
+        "name": "BROKEN_GENOME",
+        "organism": "",
+        "path": "/data/batch/results/BROKEN_GENOME",
+        "relative": "results/BROKEN_GENOME",
+        "strain": "",
+        "unreadable": false
+      },
+      {
+        "error": "Written by an older FunSuite-BGC-NP: this results tree predates the five-step layout; re-run the pipeline on this sample.",
+        "folder": "b47c4a1e0001",
+        "folder_path": "/data/batch",
+        "id": "b47c4a1e0001/OLD_GENOME",
+        "is_bundled": false,
+        "kind": "older_version",
+        "loadable": false,
+        "name": "OLD_GENOME",
+        "organism": "",
+        "path": "/data/batch/results/OLD_GENOME",
+        "relative": "results/OLD_GENOME",
+        "strain": "",
+        "unreadable": false
+      },
+      {
+        "error": null,
+        "folder": "b47c4a1e0001",
+        "folder_path": "/data/batch",
+        "id": "b47c4a1e0001/SSB000001.1",
+        "is_bundled": false,
+        "kind": null,
+        "loadable": true,
+        "name": "SSB000001.1",
+        "organism": "Fusarium synthetic",
+        "path": "/data/batch/results/SSB000001.1",
+        "relative": "results/SSB000001.1",
+        "strain": "S1",
+        "unreadable": false
+      },
+      {
+        "error": null,
+        "folder": "b47c4a1e0001",
+        "folder_path": "/data/batch",
+        "id": "b47c4a1e0001/SSB000002.1",
+        "is_bundled": false,
+        "kind": null,
+        "loadable": true,
+        "name": "SSB000002.1",
+        "organism": "Aspergillus nidulans",
+        "path": "/data/batch/results/SSB000002.1",
+        "relative": "results/SSB000002.1",
+        "strain": "S1",
+        "unreadable": false
+      },
+      {
+        "error": null,
+        "folder": "b47c4a1e0002",
+        "folder_path": "/data/GCF_000002655.1",
+        "id": "b47c4a1e0002/GCF_000002655.1",
+        "is_bundled": false,
+        "kind": null,
+        "loadable": true,
+        "name": "GCF_000002655.1",
+        "organism": "Aspergillus fumigatus",
+        "path": "/data/GCF_000002655.1",
+        "relative": ".",
+        "strain": "S1",
+        "unreadable": false
+      }
+    ]
+  }
+}
