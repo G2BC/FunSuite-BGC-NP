@@ -15,8 +15,10 @@ are run by the maintainer script ``tests/benchmark/virulence_calibration.py`` (n
   it, and it decides the floors of the tracks the policies list (:func:`adopted_floors_table`). Rule: :func:`evaluate_realistic_stratum`.
 * **Measurement 2, EffectorP 3.0 on held-out proteins** (:data:`M2`): ``policies.P19.classifier_calibration.effector_prediction.plant``. Rule:
   :func:`choose_classifier`.
-* Measurements 3 to 5 (FunVFPred on *A. fumigatus*, the secretome recall penalty, the false-positive load) are built as harness functions here and
-  as commands of the script; their records do not exist until they are run (:func:`recorded_measurements`).
+* **Measurement 3, FunVFPred on *A. fumigatus*** (:data:`M3`, run 2026-11-07): ``policies.P19.classifier_calibration.virulence_prediction.animal``. Rule: :func:`choose_classifier`
+  with cap E5, on the proteins that are not identical or near to a protein FunVFPred was trained on.
+* Measurements 4 and 5 (the secretome recall penalty, the false-positive load) are built as harness functions here and as commands of the script; their records do not exist
+  until they are run (:func:`recorded_measurements`).
 
 **The release gate** (T686's data in ``policies.P19.release_gate``, enforced by :func:`gate_problems` and ``tests/test_virulence_calibration.py``): a
 measurement id may be listed in ``release_gate.measurements`` only when its record exists, is valid, carries the measurement's date and source and is the
@@ -286,6 +288,17 @@ def average_precision(scores: Sequence[float], labels: Sequence[bool]) -> float 
         total += (point["recall"] - previous) * point["precision"]
         previous = point["recall"]
     return total
+
+
+def roc_auc(scores: Sequence[float], labels: Sequence[bool]) -> float | None:
+    """The area under the ROC curve, as the Mann-Whitney statistic (the chance that a positive scores above a negative, a tie counting half; scikit-learn's ``roc_auc_score``). ``None``: one of the
+    classes is empty. It does not move with the share of positives, which is why measurement 3 reports it beside the PR-AUC, whose baseline is that share (a gold set 77 % positive)."""
+    s, y = np.asarray(scores, dtype=float), np.asarray(labels, dtype=bool)
+    positives, negatives = s[y], s[~y]
+    if positives.size == 0 or negatives.size == 0:
+        return None
+    greater = (positives[:, None] > negatives[None, :]).sum() + 0.5 * (positives[:, None] == negatives[None, :]).sum()
+    return float(greater / (positives.size * negatives.size))
 
 
 def precision_at_recall(scores: Sequence[float], labels: Sequence[bool], recall: float) -> dict[str, Any] | None:

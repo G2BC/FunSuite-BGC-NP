@@ -722,7 +722,8 @@ class TestKeptApartFromFunction:
         for field in ("evidence_ids", "summary"):
             without.pop(field), with_phi.pop(field)
         # T686: the rows put the gene on the virulence axis, a property BESIDE the role (policy P19); nothing else of the gene moves
-        assert with_phi.pop("virulence")["association"] == "candidate" and without.pop("virulence")["association"] == "none"
+        # (the planted E2 row is `supported` under the default host: the shipped release gate is open for every host once T688's measurement 3 is recorded, 2026-11-07)
+        assert with_phi.pop("virulence")["association"] == "supported" and without.pop("virulence")["association"] == "none"
         assert with_phi == without
         assert without["level"] == "E1" and without["role"] != "unknown"
         # and a gene with phi_hit rows alone is what a gene with no evidence is

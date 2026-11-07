@@ -1,6 +1,6 @@
 # T688 · Calibration: the five measurements, the two evaluation sets, and the release gate
 
-**Status:** in progress (branch t688-virulence-calibration-m1-m2; measurements 1 and 2 done and recorded, the harness of 3 to 5 built and tested; 3 waits for T683's annotator, 4 and 5 wait for the user's compute approval of the 3 to 6 genomes. Verified: ruff 0; unit tier 12,203 passed and 3 failed, of which 1 was a data-dictionary key test (fixed, passes) and 2 are the order-dependent ctrl-c tests of tests/test_starbase_batch.py that pass alone (43 of 43) as on the base; web tests 2,699 passed, 0 failed (18 skipped); six mutants of the release gate caught; live: M1 24 s, M2 54 s, the planted PHI-base tree re-annotated under the four host contexts with real DIAMOND; unverified: a browser render (nothing in web/ changed), the Linux host)
+**Status:** in progress (branch t688-m3-funvfpred-calibration, off integrate-lanes-2026-11-07; measurements 1, 1b, 2 and **3 done and recorded**: measurement 3 ran on 2026-11-07 (FunVFPred, the retrained forest, on the 206 A. fumigatus mammalian-host PHI-base proteins, 522 s at 3 CPUs, training overlap declared per protein) and **no threshold reaches the bar, the cap stands (E5)**; the harness of 4 and 5 is built and tested; **4 and 5 wait for the user's compute approval of the 3 to 6 genomes**. Verified: ruff 0; unit tier 12,737 passed and 4 failed on the first full run (the 2 order-dependent ctrl-c tests of tests/test_starbase_batch.py, which pass alone, and 2 tests that read the overlap table / the planted PHI-base tree, fixed: all 705 of the 11 affected files then pass); policies 1.44.0 (1.43.0 is T736's, a sibling branch); five mutants of the record, the policies and the call threshold each caught; the nine web test files that read the docs and policies pass (1,227 passed, 0 failed); unverified: a browser render (nothing in web/ changed), the Linux host)
 
 **Feature:** BGC Annotate (Step 2) · virulence submodule · benchmark (the T282 pattern)
 
@@ -109,3 +109,22 @@ gene's role and level are identical in all six runs.
 (Step 0 SSB000003.1) was not re-run because its tables were trimmed. Decisions: T716.
 
 **Commands.** `docs/benchmarks/virulence_calibration.md` §1.
+
+
+## Outcome of measurement 3 (2026-11-07, branch t688-m3-funvfpred-calibration)
+
+**Run.** `tests/benchmark/virulence_calibration.py m3 --list-gold` wrote the 206 PHI-base *A. fumigatus* proteins with a mammalian-host phenotype (159 positive, 47 tested negative; the card's 208 and 67/84 count interactions, report §5); `funsuite funvfpred --fasta --training-overlap all --cpus 3`
+(the retrained forest `55624b288a90...`, MIT) scored them in 522 s and declared each protein's overlap with the authors' 1,232 *Candida* proteins (0 identical or near, 41 homologous, 165 none); `m3 --scores --overlap --run --write-record` wrote `resources/virulence/funvfpred_calibration.json`
+(sha256 `b48e2d4f...`). No other download; the sequences are the installed PHI-base asset's.
+
+**Policies version.** The policies are now 1.44.0: 1.43.0 is T736's (branch t527-t436-t730-t736-small-follow-ups, a sibling off the same base), so this branch skips it to integrate without a clash; the notes of 1.43.0 are in that branch's header comment.
+
+**Found.** PR-AUC 0.797 against a baseline of 0.772, **ROC-AUC 0.54**, MCC 0.07 at the forest's own call (P(virulent) > 0.5), precision 0.797 [0.717, 0.858] at recall 0.62, false-positive rate 0.53 (25 of the 47 tested negatives called virulent). The rule of measurement 2
+(cap E5, E3 from the score that calls the most true positives among thresholds that call >= 30 proteins with a Wilson lower bound >= `max(0.75, prevalence 0.772)`) finds none: the best lower bound is 0.734 at score 0.52 (118 proteins), under 0.75 as well, so the prior term does not decide it.
+**The cap stands**; `policies.P19.classifier_calibration.virulence_prediction.animal` is `{level: E5, min_score: null, measured: 2026-11-07}` (the card's convention: a measurement that confirms the cap is recorded as a constant at the cap, so "measured, and the cap stands" is a state the gate can require).
+The paper's own *A. fumigatus* figures (ROC-AUC 0.81, MCC 0.38 on a 73 + 73 set) do not transfer to PHI-base's tested negatives and are not explained here. The realistic-negative evaluation of 1b was not run for this classifier (the card does not ask for it; it could only lower the precision).
+
+**The gate.** With 1, 1b, 2 and 3 recorded (policies 1.43.0) every host's `supported_requires` is met: **`supported` is reachable under `animal`, `both` and `unknown` (the default) as well as `plant`**. It still needs a non-classifier E1-E3 row, which FunVFPred's row never is; on the animal partition of PHI-base no `phi_hit` reaches E3,
+so under `--host-context animal` only a curated `virulence_family` can make a gene `supported`, and under `both`/`unknown` a near-identical plant-partition hit can too. No classifier rises, no gene's role, level, class or EC changes. The lever to keep the default closed is `supported_requires.unknown` (the PI's call).
+
+**Not done.** Measurements 4 and 5 (they need the 3 to 6 genomes of the calibration budget: the user's compute decision).

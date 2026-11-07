@@ -431,7 +431,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `phi_hit` | T679 | sequence_similarity | **Declared in 1.24.0 (T677), written by `phibase` (T679, built).** One row per claim of a DIAMOND hit to a PHI-base 4.19 protein, in the host-track partition(s) `host_context` allows: it transfers a virulence **phenotype** (loss of pathogenicity, reduced or increased virulence, effector, tested negative), never a function; E2 to E4, E1 is not claimed at first release (§32.9) |
 | `virulence_family` | T680 | sequence_model_match | **Declared in 1.24.0 (T677), written by `virulence_families` (built by T680, §32.7).** A curated effector- or virulence-associated Pfam / InterPro / MEROPS family read from rows the pipeline already holds, with its class (`effector_specific`, `virulence_associated`, `context_only`) and its host track; `context_only` is E5 |
 | `effector_prediction` | T682 | ml_prediction | **Declared in 1.24.0 (T677), written by `effector_predict` (built by T682, §32.12).** EffectorP 3.0, plant track only (`host_context` plant or both): an ML classifier that starts at E4 and may rise only to the level T688's measured constants give (decision 79, T677 D3 = B; **T688 measurement 2, 2026-11-05: the cap stands**, §32.14); never a role |
-| `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` (built by T683, §32.15).** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give (measurement 3 is not run yet: T688 built its harness and the annotator exists since T683, §32.14); never a role |
+| `virulence_prediction` | T683 | ml_prediction | **Declared in 1.24.0 (T677), written by `funvfpred` (built by T683, §32.15).** FunVFPred, animal / human track (`host_context` animal or both), trained on *Candida*: E5 until locally calibrated, then no higher than the level T688's measured constants give (measurement 3 was run on 2026-11-07 and the cap stands: E5, §32.14); never a role |
 | `starship_cargo_position` | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** Where a gene that is not starfish machinery lies in the Starship element it is on: the element (id, family), the distance to each end, the place against every captain, the anchor of the claim (`assembly_accession`). On a Step 0 input the input record is the element; a genome input delimits none and gets no row. A position: E5, informs no level and no role |
 | `starship_cargo_bgc` (**BGC**) | T269 | genomic_context | **Built by T685 (declared in 1.24.0 by T677), written by `context_ingest` (§13 item 10, §32.8).** A consolidated BGC that lies in, or overlaps, the Starship element of a Step 0 input: `containment` `contained` or `partial` with the overlapping fraction, the distance to each end, the place against every captain, `whole_sequence` for the BGC a Step 0 run made of the whole sequence. A position and never a detection, E5 |
 | `bacterial_amr_model_hit` | T267 | imported_tool_output | **Declared in 1.24.0 (T689), written by `antismash_harvest` since T690 (§11 item 8, §9.2).** A match to one of the 123 bacterial clinical-AMR Resfams profiles as antiSMASH's `resistance` gene function records it (R1): E5, a resemblance to a bacterial determinant that informs no level and sets no role (§33). Its sentence is `matches bacterial AMR profile <name>`, never "resistance gene" |
@@ -576,7 +576,7 @@ Rules:
    E4 (P3: an `ml_prediction` is E4 at most), `virulence_prediction` E5, `bacterial_amr_model_hit` E5, `starship_cargo_*` E5,
    `self_resistance_candidate` E3, `bgc_colocation` E4. **T677 D3 = B (the user, against the recommendation):** a classifier row may rise above its cap
    once calibrated, with no further decision, to the level T688's measured constants give for that classifier and host track; until those constants
-   exist the starting cap holds, and T688's release-gate test enforces that (`tests/test_virulence_calibration.py`; EffectorP 3.0's constant exists since 2026-11-05 and is the cap itself, E4, §32.14). A classifier still never sets a role (P3), and a physico-chemical
+   exist the starting cap holds, and T688's release-gate test enforces that (`tests/test_virulence_calibration.py`; EffectorP 3.0's constant exists since 2026-11-05 and is the cap itself, E4, FunVFPred's since 2026-11-07 and is the cap itself, E5, §32.14). A classifier still never sets a role (P3), and a physico-chemical
    "small, secreted, cysteine-rich" heuristic is E5 by definition (it is not built).
 
 ## 6. Policies
@@ -1151,8 +1151,8 @@ ingested at all since T370).
   and it changes no `role`, `protein_class`, `reaction_class`, `ec` or `level`. A row makes a claim only when it says so (a `phi_hit` or classifier row by `polarity`; a family row by its class); its level
   is its hint held to the policies' `caps` (a family's read with the gene's secretion class, `virulence_family_table.family_level`; T681's `virulence.secretion_gate`, which P19 reads from the same file).
   **`supported`** needs one positive row at E1-E3 that is **not a classifier** (a PHI-base hit that transfers a virulence phenotype, or a curated `effector_specific` / `virulence_associated` family) **and
-  T688's release gate open**: `release_gate.measurements` records T688's measurements 1 and 2 since 2026-11-05 (each with the sha256 of its record), so `supported` can be set under `host_context` plant and under no other host
-  until measurement 3 exists; elsewhere a gene that would be supported is a **`candidate`** that says why (`association_withheld`). **`candidate`**: only classifier rows, or non-classifier rows weaker than E3 but not below `candidate_floor` (E4); a non-classifier row below the floor (the E5 of a `context_only`
+  T688's release gate open**: `release_gate.measurements` records T688's measurements 1, 1b, 2 and 3 (each with the sha256 of its record), so `supported` can be set under every `host_context` (plant since 2026-11-05;
+  animal, both and unknown since measurement 3, 2026-11-07); where a record the host needs is missing, a gene that would be supported is a **`candidate`** that says why (`association_withheld`). **`candidate`**: only classifier rows, or non-classifier rows weaker than E3 but not below `candidate_floor` (E4); a non-classifier row below the floor (the E5 of a `context_only`
   family) makes no association and stays in `evidence_ids`. **`tested_negative`**: the only claims are PHI-base tested negatives and nothing positive exists. **`none`**: assessed, nothing. `null`: not
   assessed. **Correlated sources are counted once** (`independent_supports`): two rows tied by `correlated_with`, or by the same PHI-base protein, are one support. **A classifier starts at its cap and
   rises** (T677 D3 = B) only to a measured constant of `classifier_calibration` once it exists (none does): a classifier never gives `supported`, whatever its level. **Secretion gates strength, never
@@ -6868,7 +6868,7 @@ disjoint, and that the field's classifiers are plant-pathogen artefacts:
   Plant-host-specific tools run only under `plant` or `both`, animal-track tools only under `animal` or `both`; under `unknown` only the host-agnostic
   layers run and a gated tool records itself `not_requested`, "host context undeclared": the absence is visible and explainable.
 - **D3 = B (against the recommendation, "Allow > E4 once calibrated"):** a classifier starts at its cap (EffectorP 3.0 E4, FunVFPred E5) and rises, with no
-  further decision, to the level T688's measured constants give for that classifier and host track; until they exist the starting cap holds (T688, §32.14: EffectorP 3.0's measurement confirmed the cap). A
+  further decision, to the level T688's measured constants give for that classifier and host track; until they exist the starting cap holds (T688, §32.14: the measurements of EffectorP 3.0 and of FunVFPred confirmed their caps). A
   classifier never sets a role (P3), and nothing on the virulence axis touches the role (D1). The rule is §5 rule 7.
 - **D4 (answered with the pack): every annotator of the submodule runs by default**; none is opt-in. Default does not mean ungated: EffectorP and
   FunVFPred run only under the `host_context` D2 allows. TargetP 2.0 (T681), a DTU academic-licence tool, follows the licensed-tool rule of T668 (chosen at
@@ -6902,7 +6902,7 @@ which needs a table of hosts per Starship that does not exist yet.
 | `phibase` | T679 | `phi_hit` | gene | sequence_similarity | E2-E4 by phenotype, identity, coverage and genus; **no E1 at first release**; a `tested_negative` row is evidence against (built, §32.9) |
 | `virulence_families` | T680 | `virulence_family` | gene | sequence_model_match | `effector_specific` E3 (E2 when the gene is classically secreted: `level_if_classically_secreted`, applied by P19), `virulence_associated` E3, `context_only` E5; **built** (§32.7) |
 | `effector_predict` | T682 | `effector_prediction` | gene | ml_prediction | E4 at most (P3), rising only to T688's measured level (measured 2026-11-05: E4, the cap stands) |
-| `funvfpred` | T683 | `virulence_prediction` | gene | ml_prediction | E5 until locally calibrated, then T688's measured level at most |
+| `funvfpred` | T683 | `virulence_prediction` | gene | ml_prediction | E5 until locally calibrated, then T688's measured level at most (measured 2026-11-07: the cap, E5) |
 | `context_ingest` (T269) | T685 | `starship_cargo_position` | gene | genomic_context | E5, a position; **built** (§32.8) |
 | `context_ingest` (T269) | T685 | `starship_cargo_bgc` | BGC | genomic_context | E5, a position, never a detection; **built** (§32.8) |
 
@@ -6931,7 +6931,7 @@ the same reference strain), never a virulence claim. The wording of an absence (
 | T685 | Starship cargo position (genes and BGCs) in `context_ingest` | **built** (§13 item 10, §32.8): the rows; the summary fields and the conjunctive sentence are T686's, built (§32.11) |
 | T686 | reconciliation (P19), the gene `virulence` block, the contract, the exports | **built** (§32.11, §6.2 P19): `supported` is gated by T688's release gate, which is data (measurements 1 and 2 recorded by T688) |
 | T687 | the web virulence panel, the declared host context, the wording of an absence | **built** (§32.13; board decision 80: decision 73 stands, so a tooltip and the About page, not a banner) |
-| T688 | calibration and the release gate | **measurements 1 and 2 done and recorded, the harness of 3 to 5 built** (§32.14): 3 waits for T683, 4 and 5 for genomes |
+| T688 | calibration and the release gate | **measurements 1, 1b, 2 and 3 done and recorded, the harness of 4 and 5 built** (§32.14): 4 and 5 wait for genomes (the user's compute decision) |
 
 ### 32.7 The `virulence_families` annotator (T680)
 
@@ -7160,13 +7160,13 @@ the concept has no reference material and when `virulence_families` did not run.
 
 **The release gate is data and a test sees it** (`policies.P19.release_gate`; T688 owns the values). The card's gate: `supported` may not be set, and no classifier may rise above its cap, until measurement 1 (PHI-base
 transfer thresholds) and 2 (EffectorP 3.0) exist for the plant track, 1 and 3 (FunVFPred on *A. fumigatus*) for the animal track; measurement 4 (the secretome recall penalty) before the secretion gate lowers any level.
-`measurements` holds **T688's measurements 1 and 2 since 2026-11-05** (each `{date, source, record_sha256}`; `tests/test_virulence_calibration.py` keeps every entry equal to its record), so under `host_context` plant a gene with a `phi_hit` at E2-E3 or a `virulence_family` at E1-E3
-is `supported`; under `animal` (1 and 3), `both` and `unknown` (all three: the evidence may come from either track; the PI may relax `unknown`) it stays a `candidate` that says which measurement it waits for. `supported_requires` makes the gate visible to a test
+`measurements` holds **T688's measurements 1, 1b and 2 since 2026-11-05/06 and 3 since 2026-11-07** (each `{date, source, record_sha256}`; `tests/test_virulence_calibration.py` keeps every entry equal to its record), so under every `host_context` (plant: 1 and 2; animal: 1 and 3; `both` and `unknown`: all three, the evidence may come from either track; the PI may relax `unknown`) a gene with a `phi_hit` at E2-E3 or a `virulence_family` at E1-E3
+is `supported`; a policies file that lacks a record a host needs makes that host's gene a `candidate` that says which measurement it waits for. `supported_requires` makes the gate visible to a test
 (`tests/test_virulence_axis.py` builds its cases on the unmeasured policies, `tests/test_virulence_calibration.py` on the shipped ones). `metadata.reconciliation.virulence.release_gate` states it per run.
 
 **D3 = B: a classifier starts at its cap and rises, with no further decision, to a measured constant.** `policies.P19.classifier_calibration` holds, per classifier and host track, `null` (none measured) or
 `{level, min_score, measured, source}`; reconciliation raises a classifier row to `level` when its score reaches `min_score` **and** the measurements `classifier_requires` names are recorded, never lowers it below its cap
-and never makes it `supported` (a calibrated classifier raises `association_level` only). The one that exists (T688 measurement 2) is EffectorP 3.0 on the plant track and is the cap itself, E4, so nothing is raised (`classifier_calibration.rows_raised` is 0). T682 and T683 add their annotators and
+and never makes it `supported` (a calibrated classifier raises `association_level` only). The two that exist are EffectorP 3.0 on the plant track (T688 measurement 2) and FunVFPred on the animal track (measurement 3), and each is the cap itself (E4 and E5), so nothing is raised (`classifier_calibration.rows_raised` is 0). T682 and T683 add their annotators and
 nothing here: they write rows with `polarity`, `correlated_with` and a `track` qualifier, and P19 handles them by feature type (tested with synthetic rows).
 
 **Correlated sources count once** (`independent_supports`, `correlated_evidence_ids`): two positive rows are one support when one names the other's annotator or a token the other names in `correlated_with` (T682's
@@ -7276,8 +7276,8 @@ No sentence of the web says that a gene is an effector because it lies in an ele
 **Built.** `bgc_annotate/virulence_calibration.py` (the statistics, the rules and the layout of the records), the maintainer script `tests/benchmark/virulence_calibration.py` (one command for each of the five
 measurements), the records `resources/virulence/phibase_transfer_calibration.json` (measurement 1) and `effectorp_calibration.json` (measurement 2), the constants they chose
 (`TOOL_DEFAULTS["bgc_annotate"]["phibase"]["floors"]`, `policies.P19.release_gate.measurements`, `policies.P19.classifier_calibration`, policies 1.38.0), the report
-`docs/benchmarks/virulence_calibration.md` and `tests/test_virulence_calibration.py`. Measurements 1 and 2 need no genome and were run on 2026-11-05 (23 s and 54 s on a Mac, 3 CPUs; EffectorP's default and fungal modes). Measurement 3
-(FunVFPred) waits for T683's annotator, measurements 4 and 5 for the genomes of the calibration budget (the user's compute decision): their commands and functions are built and tested on small tables, and
+`docs/benchmarks/virulence_calibration.md` and `tests/test_virulence_calibration.py`. Measurements 1 and 2 need no genome and were run on 2026-11-05 (23 s and 54 s on a Mac, 3 CPUs; EffectorP's default and fungal modes). **Measurement 3
+(FunVFPred on *A. fumigatus*) was run on 2026-11-07** (record `funvfpred_calibration.json`, policies 1.44.0; 522 s on 3 CPUs for the 206 proteins): the cap stands, see below. Measurements 4 and 5 wait for the genomes of the calibration budget (the user's compute decision): their commands and functions are built and tested on small tables, and
 their records do not exist.
 
 **The pattern is T282's** (T538's TCDB floors): a maintainer script measures, writes a record, the rule that maps the measurement to a constant is code that the test re-runs on the record's own grid,
@@ -7304,6 +7304,13 @@ own threshold, PR-AUC (average precision), precision at fixed recall and the pre
 lowest score that calls the most true positives among the thresholds at which >= 30 held-out proteins are called and the Wilson lower bound of the precision reaches `max(0.75, prevalence)`; otherwise the cap
 stands, and that is recorded as a measurement.
 
+**Measurement 3, FunVFPred on *A. fumigatus* (2026-11-07).** Positives: the 159 PHI-base proteins of *A. fumigatus* with a virulence phenotype in a mammalian host; negatives: the 47 whose mammalian-host interactions are all tested negatives
+(206 proteins; the card's 208 and 67 count interactions). `funsuite funvfpred --fasta --training-overlap all` scored them with the retrained forest a run answers with (522 s, 3 CPUs) and declared each protein's overlap with the authors' 1,232 *Candida* proteins:
+0 identical or near, 41 homologous, 165 none. The record (`funvfpred_calibration.json`) keeps the per-protein table (label, score, call, overlap and best training hit) and reports MCC, PR-AUC and ROC-AUC (the last because the set is 77 % positive and its baseline would otherwise hide a classifier that ranks at chance), precision at fixed recall
+and the precision projected to 1, 5 and 10 %, never accuracy. **The rule is measurement 2's** (cap E5, E3 from the score that calls the most true positives among thresholds that call >= 30 proteins and whose Wilson lower bound reaches `max(0.75, prevalence 0.772)`). **No threshold does** (the best lower bound is 0.734 at score 0.52, 118 proteins,
+and it is under 0.75 too, so the prior term does not decide it): PR-AUC 0.797 against 0.772, ROC-AUC 0.54, MCC 0.07 at the forest's own call (P(virulent) > 0.5), which calls 25 of the 47 tested negatives virulent; the paper's own *A. fumigatus* figures (ROC-AUC 0.81, MCC 0.38 on a 73 + 73 set) do not transfer to PHI-base's tested negatives and are not explained here.
+**The cap stands: `classifier_calibration.virulence_prediction.animal` is `{level: E5, min_score: null}`**, recorded as measured. A FunVFPred call stays a `candidate` at E5 beside the gene's role, which it never touches.
+
 **What was found** (the numbers are in the report; measurement 1 alone, so the plant floors below are superseded for every homologue by T719, further down). Plant track: a strong phenotype is a reliable E3 at any identity from 0.30; a weak one needs 0.35 to 0.60 depending on the relation; E2 is reached for a copy of the
 query (identity >= 0.95, strong phenotype: 0.95 precision on 129 queries) and for references outside Pezizomycotina; a tested negative is never reliable (it predicts a tested negative in 19 to 60 % of the
 queries). Animal track: nothing reaches the bar (the best lower bounds, 0.75 to 0.79, are under the 0.805 prevalence of the gold set, which is 80 % positive and has 114 tested negatives). EffectorP 3.0: on the 91
@@ -7313,14 +7320,16 @@ at recall 0.72). No threshold reaches the bar, with or without the secreted ones
 
 **The release gate** (`policies.P19.release_gate`, enforced by `tests/test_virulence_calibration.py`): a measurement id may be listed in `measurements` only when its record exists in the package, is valid and is
 the one the entry names (date, source and sha256); a constant of `classifier_calibration` exists only while the measurements `classifier_requires` names are recorded; for every host context the shipped
-rule makes a gene `supported` if and only if every measurement `supported_requires` names for it has a record. `supported_requires` is the card's: plant 1 and 2, animal 1 and 3, `both` and `unknown` 1, 2 and 3.
+rule makes a gene `supported` if and only if every measurement `supported_requires` names for it has a record. `supported_requires` is the card's: plant 1 and 2, animal 1 and 3, `both` and `unknown` 1, 2 and 3; **with measurement 3 recorded (2026-11-07) every host's requirement is met**.
 Six mutants of the gate (a deleted record, a measurement listed with no record, a plant gate that needs only 1, a constant without its measurement, a rule that ignores the gate, a floor edited by hand in the
 defaults) are each caught.
 
 **What changes in a run's output.** Under `--host-context plant` a gene with a `phi_hit` at E2-E3 (or a `virulence_family` at E1-E3) is `supported` (it was a `candidate` with `association_withheld`); under
-`animal`, `both` and `unknown` nothing changes in the association, which waits for measurement 3; `phi_hit` levels move with the floors (animal-host rows are E4, tested negatives are E4, a same-genus strong
+`animal`, `both` and `unknown` nothing changed in the association until measurement 3 was recorded (it then became reachable, below); `phi_hit` levels move with the floors (animal-host rows are E4, tested negatives are E4, a same-genus strong
 phenotype is E3 and no longer E2); no gene's role, level, class or EC changes (the axis is beside the role, and a test compares them). Checked on the planted PHI-base tree of T679 and T686 (13 proteins, real DIAMOND,
-3 CPUs) against the previous commit: under `plant` 6 genes were candidates and are supported; the roles are identical in every run.
+3 CPUs) against the previous commit: under `plant` 6 genes were candidates and are supported; the roles are identical in every run. **Measurement 3 (policies 1.44.0)** makes `supported` reachable under `animal`, `both` and `unknown` too (the default included), and
+changes nothing else: a non-classifier row at E1-E3 is still needed (FunVFPred's row never is one), and on the animal partition of PHI-base no `phi_hit` reaches E3, so under `--host-context animal` only a curated `virulence_family` row (E3, or E2 for an `effector_specific` family on a classically secreted gene) can make a gene `supported`; under `both` and `unknown` a near-identical (>= 0.95) hit of the plant partition can too. No classifier row rises
+(FunVFPred's constant is its cap, E5), and no gene's role, level, class or EC changes (a test compares them). The lever for keeping the default closed is `supported_requires.unknown`.
 
 **The judgement calls and measurement 1b (T716, policies 1.39.0; the plant track decided by T719, policies 1.41.0).** The four calls behind measurement 1's floors are data with a reason each, `policies.P19.release_gate.judgement_calls`, read by
 `virulence_calibration.judgement_calls()` (so `cal.E3_TARGET` and the other names are attributes read from there, and the pipeline pays nothing): the targets stay E3 0.75 and E2 0.85; the gold set's prevalence stays a floor
@@ -7376,8 +7385,8 @@ to it; the host context is in the reading key, so `animal` after `both` re-reads
 included, `evidence_class` `ml_prediction`, **`level_hint` `E5`**: recorded, visible, informing no level and no role (the type is in `never_informs_level`, and `policies.caps` holds it at E5). A protein the TAPE
 tokenizer cannot read (an empty sequence or a character outside its vocabulary, which would raise `KeyError` and fail a whole batch) gets a `not_assessed` row with the reason and no score, never a score on an altered
 sequence. **The starting cap is the card's, and the rise is the policies' data:** reconciliation (P19) raises a `virulence_prediction` row, with no further decision, to the level of the measured constant of
-`policies.P19.classifier_calibration.virulence_prediction.animal` once T688 records it (measurement 3: *A. fumigatus* against the 67 tested negatives of PHI-base, precision at fixed recall, MCC and PR-AUC, never
-accuracy) **and** the measurements `release_gate.classifier_requires` names; none exists at this release, so none is applied, and this module writes no level rule beyond `STARTING_CAP`. `level_cap_problem` is the
+`policies.P19.classifier_calibration.virulence_prediction.animal` (T688 measurement 3, run on 2026-11-07: *A. fumigatus* mammalian-host PHI-base proteins against their tested negatives, precision at fixed recall, MCC and PR-AUC, never
+accuracy) **and** the measurements `release_gate.classifier_requires` names; the constant is the cap itself, E5 (no threshold reached the bar, §32.14), so no row is raised, and this module writes no level rule beyond `STARTING_CAP`. `level_cap_problem` is the
 contract test's function: a row above E5 with `locally_calibrated` false is refused, in the module and in `tests/test_annotation_funvfpred.py`. A virulent call alone gives the gene a virulence-axis block
 `candidate` at E5 (a classifier is a candidate at any level, §6.2 P19) and nothing else: role `unknown` and level E5 are what the gene has without it (D1).
 
@@ -7392,7 +7401,7 @@ the class of the larger value. **It is not a probability at natural prevalence:*
 **5. Correlated with two sources.** The authors' positives come from DFVF, Victors and PHI-base, the database the `phibase` annotator reads, and their amino-acid-composition features contain the cysteine and
 charged-residue fractions the size / cysteine / charge heuristic reads (the DDE and UniRep parts contain no length). A row therefore carries `correlated_with: ["phibase", "sscp_features"]`, so P19 counts a
 FunVFPred call and a PHI-base hit on the same gene as one support, and a FunVFPred call and an EffectorP call (`correlated_with: [sscp_features]`) as one (`independent_supports`), never two (tested with the
-rows the annotator writes). `training_overlap_unmeasured: true` until T688 measures the overlap of the training positives with the PHI-base reference sets FunSuite evaluates against; the paper's own *A. fumigatus*
+rows the annotator writes). `training_overlap_unmeasured: true` (a user's protein has no declared overlap; T688 declared it for its 206 *A. fumigatus* benchmark proteins, 0 identical or near, 41 homologous); the paper's own *A. fumigatus*
 set was drawn from PHI-base, Victors and DFVF too, so its figures must not be reused as an independent measurement on the same proteins (card T715).
 
 **6. What was measured here (2026-11-05, osx-arm64, at most 3 CPUs).** *The environment reproduces the authors' features:* for six proteins of the shipped training matrix (`FILES/merged_AAC_DDE_UNIREP.csv.gz`, three
@@ -7417,7 +7426,7 @@ tool asked for it) and the driver's whole answer in `raw/`.
 **10. Throughput (measured, not optimised; 8 *A. fumigatus* proteins, 2,387 residues, macOS arm64 shared with other jobs).** 9.9 ms a residue on one thread and 5.7 ms on three (13.6 s); loading the UniRep model costs 0.2 to 0.3 s per call of upstream's function; the forest's predict and predict_proba on the 8 proteins 3 ms. The time is the sequential mLSTM of the UniRep embedding; upstream calls it one protein at a time and a faithful speed-up inside its own calls was not found (batching padded sequences would change the numerics). A forest change costs a full re-embedding because the chunk cache keeps the calls, not the 2,320 features (T717 may keep them).
 
 **Not done here.** FungalRV (2011, adhesins, not effectors) is not wired: it stays the conditional follow-up of the pack, with the verification of its distribution and licence as the precondition, and its output
-would be labelled `adhesin`, never `effector`. The web panel was built by T687 (§32.13); the calibration and the rise above E5 (T688 measurement 3, §32.14) and the measurement of the training overlap (T688, T715) are other cards'. The reconciliation of the
+would be labelled `adhesin`, never `effector`. The web panel was built by T687 (§32.13); the calibration and the rise above E5 (T688 measurement 3, §32.14: the cap stands) and the measurement of the training overlap (T688, T715) were other cards'. The reconciliation of the
 row into the gene's `virulence` block and P19 (T686, §32.11) was built by its own card, which reads this card's row and changes nothing of it.
 
 ## 33. The resistance submodule (decision 79: foundation T689, lane cards T690-T696)
