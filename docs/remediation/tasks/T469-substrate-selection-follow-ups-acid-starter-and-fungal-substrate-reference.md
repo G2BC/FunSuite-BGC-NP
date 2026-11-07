@@ -1,6 +1,6 @@
 # T469 · Substrate selection follow-ups: an acid at the second module of a multi-gene line, and a per-domain fungal substrate reference
 
-**Status:** done for part 2 (branch `t469-fungal-substrate-reference`, off `t454-structure-scope-core-scaffold`, this commit; the committed MIBiG 5.0rc1 substrate table and the combined reference verified on the installed tables, unit tests on synthetic entries; no RAIChU run on a genome, no live pipeline run); **part 1 stays open for the user's decision** (recommended: (a), leave it as recorded; the record already states why anthranilic acid is not drawn at a later module)
+**Status:** done for part 2 (branch `t469-fungal-substrate-reference`, off `t454-structure-scope-core-scaffold`, this commit; the committed MIBiG 5.0rc1 substrate table and the combined reference verified on the installed tables, unit tests on synthetic entries; no RAIChU run on a genome, no live pipeline run); part 1 closed on the user's answer of 2026-11-07, board decision 84: the cluster's own curated entry gives its compounds, so the drawing stays as recorded, option (a)
 
 **Feature:** Chemical Structure (A-domain substrate selection)
 
@@ -69,3 +69,16 @@ recommendation (a) holds.
   (`4clBza` null, `Ala` false, `anthranilic acid` false), an `Orn` call (false) and a `dHpg` call (true, with the warning).
 - **Unverified:** a full Chemical Structure run on a genome (the card needs none: the marker changes no call and no drawing; a base-against-branch A/B of a record is the one place the markers differ, in
   `implausible_for_taxon` and `taxon_reference` only), and the web rendering of the changed words.
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+The user's answer to part 1: "Fumiquinazoline F match a mibig or funBGCs entry? If yes, the chemical compound should be recovered from the curated database.
+If not, leave it as it is."
+
+Checked on 2026-11-07 against the installed curated tables (`third_party/curated_bgc`, read only): the Af293 fumiquinazoline locus is MIBiG's own entry
+**BGC0000355** (*Aspergillus fumigatus* Af293, active, a donor; compounds fumiquinazoline A, C and D, each with MIBiG's structure in `compounds.tsv`), and the
+crosswalk places FunBGCs' **FBGC00343** (5 genes, Af293) at the same locus (`same_locus`, 100 % identity). T737's measurement on the kept Af293 BGC Annotate tree
+found that cluster's record S1 (own strain). With an S1 match the curated join (T602) makes the curated compounds the structure of record (`basis` `curated`), the
+curated chemistry panel shows them first (T606), and the predicted chain is kept as the benchmark: the compound is recovered from the curated database, as the
+user asks. Fumiquinazoline F itself (the FmqA product) is not one of the entry's compounds. So nothing is built for part 1: option (a), the record of why
+anthranilic acid is not drawn at a later module, stands; option (b) (reordering a multi-gene NRPS line) is not built.

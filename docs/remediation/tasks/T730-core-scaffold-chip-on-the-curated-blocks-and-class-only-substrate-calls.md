@@ -1,6 +1,6 @@
 # T730 · The Core scaffold chip on the curated benchmark blocks and the Explorer, and whether a class-only locus gets A-domain substrate calls
 
-**Status:** part 1 done (t527-t436-t730-t736-small-follow-ups, commit 3 of that branch; `npm --prefix web test` 3,174 pass / 0 fail, `npm --prefix web run build` ok, the three views rendered in headless Chrome at 1280 and 390 px, light and dark); **part 2 (decision for the user: whether the predictors record A-domain calls for the NRPS cores of a class-only locus) is not started and waits for the user**
+**Status:** part 1 done (t527-t436-t730-t736-small-follow-ups, commit 3 of that branch; `npm --prefix web test` 3,174 pass / 0 fail, `npm --prefix web run build` ok, the three views rendered in headless Chrome at 1280 and 390 px, light and dark); part 2 closed on the user's answer of 2026-11-07, board decision 84: "No", a class-only locus gets no A-domain substrate calls (D11 and D12 stand); nothing built
 
 **Feature:** Chemical Structure (wording of what a structure is) and routing (CHEM-04)
 
@@ -30,3 +30,8 @@ put `scope: structureScope(benchmark, 'classes' | 'properties')` into the view o
 `PredictedProfileBenchmark.structure_scope` were already typed, in `models.py`, `bgc.ts` and the dictionary). Tests: the readers' `scope` in `curatedClassification.test.mjs` / `curatedProfile.test.mjs`, the render of the two blocks and the Explorer cell over the real
 BGC_008 and BGC_007a records (`curatedChemistryRender.test.mjs`: a benchmark that records no scope is the real record, the scoped one adds the field the producer carries), and the T454 block of `frontendGuidelines.test.mjs` (the three new sites, the two
 helper calls, six mutants). The real records are from before T454, so the scoped benchmark is derived (stated in the test).
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+The user's answer to part 2: "No". The predictors (Stachelhaus-NN, PARAS, MASPR) record no A-domain substrate call for the NRPS cores of a class-only
+(`B_CLASS`) locus; decisions D11 and D12 and `plan_engines` stand. The cores' domain evidence stays in `cores[]` (CHEM-04's wording is met).

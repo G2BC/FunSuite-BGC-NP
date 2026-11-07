@@ -1,6 +1,6 @@
 # T441 · The held-out benchmark: leave-own-species and leave-own-genus-out reference sets, and the calibration of the provisional numbers
 
-**Status:** in progress (part (a), the hold-out mode, done on branch `t441a-holdout-mode-and-minimum-n`; the minimum-n rule of T460 moved to card T723; parts (b) and (c) wait for the PI's genome list and truth sets and for the user's approval of the compute; T282 stays open)
+**Status:** in progress (part (a), the hold-out mode, done on branch `t441a-holdout-mode-and-minimum-n`; the minimum-n rule of T460 moved to card T723; parts (b) and (c) wait for the PI's genome list and truth sets and for the user's approval of the compute; T282 stays open; the user's answer of 2026-11-07, board decision 84: "the 95 % neighbours" stay as built, option A)
 
 **Feature:** Validation (held-out genomes)
 
@@ -109,3 +109,10 @@ web job and the docs), past the card's own limit. T723 holds what a read of the 
 
 Unchanged: they wait for the PI's genome list and signed truth sets and for the user's approval of the compute. Part (b) should also decide the three things above (the neighbour reading, the search-again for an
 exact hold-out, the KnownClusterBlast leak).
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+The user's answer: "A". The hold-out's neighbour rule stays as built: a reference at least 95 % identical to one of the genome's own held-out proteins
+is removed with the held-out taxon, whatever its organism (`refhits_db.BENCHMARK_NEIGHBOUR_MIN_PIDENT`, the `<db>_benchmark` rule applied to the genome's
+proteins). The alternative (neighbours of the REMOVED references, a DIAMOND run at setup) is not built. Parts (b) and (c) still wait for the PI's genome
+list, the truth sets and the user's approval of the compute.

@@ -1,6 +1,6 @@
 # T495 · The ENZYME pin outlives ExPASy's release, and three EC follow-ups of T489
 
-**Status:** done (t495-t652-t667-small-follow-ups, this commit's branch; **part 1** done earlier on the user's decision 78 (the pin did not move; the fallback to the Zenodo record is T673); **part 2** done and tested: `reconcile._consistent` reads the ENZYME-normalised ECs (policies 1.42.0), the unit tests fail on the base and pass, an offline A/B on the real Af293 rows and 40 Starship trees changes no decision; **part 3** checked and decided: CUPP documents nothing about its `0` serial, the four Af293 values equal CAZy's `-` listings, FunSuite keeps them `unknown` (the translation is the PI's call, `docs/bgc_annotate.md` §25 item 6); **part 4** checked, no change needed: a preliminary EC is named by its own entry's `DE`, never by its sub-subclass, and never as IUBMB's (§25 item 7, a test pins it). Not run: a whole-tree base-versus-branch reconciliation (unit tests on synthetic rows and a pure-function A/B over the stored rows only). Split: T736, the reaction class P1 prints still reads the written ECs)
+**Status:** done (t495-t652-t667-small-follow-ups, this commit's branch; **part 1** done earlier on the user's decision 78 (the pin did not move; the fallback to the Zenodo record is T673); **part 2** done and tested: `reconcile._consistent` reads the ENZYME-normalised ECs (policies 1.42.0), the unit tests fail on the base and pass, an offline A/B on the real Af293 rows and 40 Starship trees changes no decision; **part 3** checked and decided: CUPP documents nothing about its `0` serial, the four Af293 values equal CAZy's `-` listings, FunSuite keeps them `unknown` (the translation is the PI's call, `docs/bgc_annotate.md` §25 item 6); **part 4** checked, no change needed: a preliminary EC is named by its own entry's `DE`, never by its sub-subclass, and never as IUBMB's (§25 item 7, a test pins it). Not run: a whole-tree base-versus-branch reconciliation (unit tests on synthetic rows and a pure-function A/B over the stored rows only). Split: T736, the reaction class P1 prints still reads the written ECs; 2026-11-07, board decision 84: parts 3 and 4 stay as built, and the pin moves to ExPASy's release of 04-Nov-2026 in card T751)
 
 **Feature:** BGC Annotate (shared data asset, lane EC of the annotation pack of 2026-10-28)
 
@@ -100,3 +100,9 @@ gene with an accepted `3.5.1.n3` `4-deoxy-4-formamido-L-arabinose-phosphoundecap
 
 **For the user.** Re-run `funsuite bgc-annotate <sample dir>` on a tree annotated before to record `reconciliation_version` 1.42.0 (served from the caches); the offline A/B:
 `PYTHONPATH=<worktree>/src python $SCR/T495/ab_consistent.py <worktree> <tree>/bgc_annotate/evidence/reference_homology.tsv`.
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+The user's answers: CUPP's `x.y.z.0` values are left dropped ("leave them dropped"); a preliminary EC keeps naming a gene by its own entry ("leave it");
+the ENZYME pin moves to ExPASy's release of 04-Nov-2026 ("Move new files"). The re-pin is card **T751**, built in the same batch as T450's locked
+environments, so every host runs `funsuite setup` once for both.

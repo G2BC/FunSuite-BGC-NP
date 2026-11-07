@@ -420,6 +420,24 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
     - **T688 measurement 3, the release gate:** FunVFPred is at chance on *A. fumigatus* (ROC-AUC 0.54), so its rows stay at the cap (E5); with measurements 1, 1b, 2 and 3 recorded the release gate opens under **every** host context, the default `unknown` included, as designed (the user, 2026-11-07: "Open for every host"): a gene is `supported` only from a non-classifier E1-E3 row (a near-identical PHI-base hit or a curated virulence family); `supported_requires.unknown` is unchanged.
     - **T731 item 4, the hold-out:** `--holdout species|genus` stays a benchmark-only mode (off in every normal run) and also removes KnownClusterBlast's MIBiG hits of the excluded relation or taxon before the analogue is chosen; Chemical Structure's analog hit, read from BGC Mining, cannot be held out and says so.
 
+84. **Answers of 2026-11-07, evening (the open questions of `open_cards_2026-11-07.md`).** **Decided by the user on 2026-11-07.**
+    - **T737, the own-strain rule's checks:** the three-gene reference floor and the matched-backbone check stay. A **supercluster** entry (one FunBGCs entry over several compounds, FBGC00287 fumagillin + pseurotin and FBGC00374 triacetylfusarinine C + hydroxyferricrocin on Af293) "should be split in two BGCs and both becoming S1": it is split **along the MIBiG entries the crosswalk places inside it**, each part judged as its own reference (S1 under the own-strain rule when near-identical); a compound with no MIBiG entry of its own leaves the entry capped at S3 with the reason recorded (card T750).
+    - **T441, the 95 % neighbours:** as built (option A): a reference at least 95 % identical to one of the genome's own held-out proteins is removed.
+    - **T730 part 2:** "No": a class-only locus gets no A-domain substrate calls; D11 and D12 stand.
+    - **T469 part 1, the fumiquinazoline starter:** the user's rule: when the cluster matches a MIBiG or FunBGCs entry, its compound comes from the curated database, otherwise the drawing stays as it is. The Af293 locus is its own entry BGC0000355 (fumiquinazolines A, C, D; FBGC00343), an S1 match whose curated compounds are already the structure of record (T602), so the drawing stays as recorded (option a); the module order of multi-gene NRPS lines is not changed.
+    - **T587, Step 0's host models:** "must check only when species and strain match, otherwise no assembly found": a host assembly's gene models are used only when the assembly is of the same species **and** strain as the input; any other assembly counts as "no host assembly found" and the genes come from the predictors alone. The evidence check against the consensus models stays as built (option A).
+    - **T470:** only the scope is carried (option B): Chemical Classification and Bioactivity & Properties record the gene scope of the structure they read; CHAMOIS and BGC-MAC keep reading the envelope.
+    - **T330:** the peroxisomal-signal rows keep the classical consensus rules only (option B).
+    - **T495 parts 3 and 4:** CUPP's `x.y.z.0` stays dropped; a preliminary EC keeps naming a gene by its own entry.
+    - **ENZYME:** the pin moves to ExPASy's release of 04-Nov-2026 (card T751), in the same batch as T450.
+    - **T450:** go now (the v0.2.1 re-runs are done): locked environments in one batch; every host (the Mac and EBC) runs `funsuite setup` once afterwards.
+    - **T217:** option A, a GenBank writer that writes an unbroken qualifier value on one line.
+    - **T742:** option A, the track keeps its buttons and keys; a pinch zooms the page.
+    - **T436:** item 1 yes (a listing cell names a failed reconciliation's recorded cause and draws no "Not computed" sentence otherwise); item 4 no test hook.
+    - **Web:** T213 delete the domain table's fixed header sentences; T220 yes (a named gene's locus tag in its accessible name and popover); T221 option B (a squeezed tag needs 20 px, selected or not); T222 option A (the 11 rays are accepted, the ring is measured by its perimeter); T211 "margin" (tick labels drawn clear of a point's reach, the ticks reach the axis' end); T466 one completion line per tool (NP-Classifier and ClassyFire); T467 option B (the BGC Mining detectors in the gene's evidence drawer).
+    - **T300 follow-up:** yes: the "Step 0" prose says "Gene Prediction" (card T752; the step's number stays in the badge and headings, and the user's quoted decisions stay verbatim).
+    - **T748:** build it.
+
 ## Recommended order
 
 **Open cards from 2026-11-07:** [`open_cards_2026-11-07.md`](open_cards_2026-11-07.md) re-sorts the open cards by whether they can run without the user or the PI (three lanes, then the rest), and lists what waits for the user and the PI; it replaces `open_cards_2026-11-04.md` as the order of work (no new decision).
