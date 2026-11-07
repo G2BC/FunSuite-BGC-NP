@@ -1788,7 +1788,7 @@ class InterProScanIngest(Annotator):
         retries = record.get("retries") or []
         if retries:
             # Never silent (card T726): a chunk whose Nextflow run died of the splitFasta cache race was run again, and its record says so.
-            notes.append(_retry_note(retries))
+            # The step's log says it, never a report warning (the user, 2026-11-07: "only log"): a retried run that then completed is no problem.
             context.log(f"{ANNOTATOR}: {_retry_note(retries)}")
         panther = summary["panther_subfamilies"]
         if panther["status"] in ("none_placed", "no_subfamily"):

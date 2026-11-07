@@ -962,16 +962,20 @@ class TestARunThatDiedOfNextflowsBufferUnderflow:
         assert not (chunk / "interproscan_work").exists() and not (chunk / ".nextflow").exists()  # nothing of the failed session is left or reused
         assert not fake.work_dirs[0].exists()
 
-    def test_it_is_said_in_the_summary_the_notes_and_the_assembled_run(self, tmp_path):
+    def test_it_is_said_in_the_summary_the_log_and_the_assembled_run(self, tmp_path):
         sample = _tree(tmp_path)
-        report = _run(sample, FakeInterProScan(fail_first=1))
+        lines: list[str] = []
+        scope = load_scope(sample / step_reports.BGC_MINING_REPORT)
+        with FakeInterProScan(fail_first=1).active():
+            report = run_bgc_annotate(scope, sample / step_reports.BGC_ANNOTATE_REPORT, [InterProScanIngest()], cpus=2, log=lines.append)
         [chunk] = chunk_dirs(sample)
         retries = _summary(report)["run"]["retries"]
         assert [(r["chunk"], r["attempt"], r["reason"]) for r in retries] == [(chunk.name, 1, "nextflow_buffer_underflow")]
         assert retries[0]["signature"] == "ERROR ~ Buffer underflow." and retries[0]["join_mismatch"] is True
         assert "log_tail" not in retries[0]  # the full entry, with the log, is in the run's record
-        [note] = _other_notes(report)
-        assert note.startswith("InterProScan retried once after Nextflow's Buffer underflow in 1 chunk(s)") and chunk.name in note
+        assert _other_notes(report) == []  # the log says it, never a report warning (the user, 2026-11-07: "only log")
+        [line] = [line for line in lines if "after Nextflow's Buffer underflow in" in line]
+        assert line.startswith(f"{ANNOTATOR}: InterProScan retried once after Nextflow's Buffer underflow in 1 chunk(s)") and chunk.name in line
         assembled = json.loads((_assembled(sample) / RECORD).read_text(encoding="utf-8"))
         assert [(r["chunk"], r["attempt"], r["nextflow_log"]) for r in assembled["retries"]] == [
             (chunk.name, 1, "interproscan_nextflow.attempt1.log")

@@ -2147,8 +2147,8 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `nextflow_buffer_underflow`, `signature`, `check_script`, `join_mismatch`, `returncode`, `started`, `finished`, `seconds`, `log`,
     `nextflow_log`, `log_tail`; written as soon as the attempt fails, absent when there was none) and `runs[]` the attempt that made the outputs (or
     the last, failed one) with `attempt`; the assembled run of the scope carries each chunk's `retries` with its `chunk`; the report's
-    `annotator_summaries.interproscan_ingest.run.retries` lists them, a note ("InterProScan retried once after Nextflow's Buffer underflow in 1
-    chunk(s) (...)") is a report warning and the step's log line, and the progress line at the retry says what happened. A second failure of the
+    `annotator_summaries.interproscan_ingest.run.retries` lists them, the step's log says it in one line ("InterProScan retried once after Nextflow's Buffer
+    underflow in 1 chunk(s) (...)"), never a report warning (the user, 2026-11-07: a retried run that completed is no problem), and the progress line at the retry says what happened. A second failure of the
     same kind fails the chunk with both attempts named in the message (and the record). The retry is in no cache key (`describe()` does not read
     it) and changes no row: a cached chunk that was retried keeps saying so. Tests: `tests/test_interproscan.py` (the detector on the real log
     lines, the helper, `run_interproscan_on_proteins` and `run_interproscan` against a shell stand-in of Nextflow that dies of it),

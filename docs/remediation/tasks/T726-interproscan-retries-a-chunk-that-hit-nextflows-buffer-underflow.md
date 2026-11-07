@@ -77,7 +77,7 @@ Built on branch `t726-interproscan-retry-buffer-underflow` (2026-11-07).
   the marker first).
 - A failed attempt is not a `runs` entry (so `interproscan_run_problems`, which fails on any `returncode != 0` in `runs`, is unchanged) but an entry of the new `retries`; the final attempt is `runs[-1]` with `attempt`.
   The failed session's work directory, `.nextflow/`, outputs and trace are removed before the new session, so nothing of it is reused; its Nextflow log is kept as `interproscan_nextflow.attempt<N>.log`.
-- `interproscan_ingest`: `assemble_run` carries `retries` with each chunk; `summary.run.retries`, a report note (so a warning) and the step's log line. Cache key, rows and every run without a retry are unchanged.
+- `interproscan_ingest`: `assemble_run` carries `retries` with each chunk; `summary.run.retries` and the step's log line; no report warning (the user, 2026-11-07: 'only log'). Cache key, rows and every run without a retry are unchanged.
 - Tests: 9 in `tests/test_annotation_interproscan.py` (`TestARunThatDiedOfNextflowsBufferUnderflow`, through the annotator and the runner, with the kit's `fail_first` / `fail_text`), 8 in `tests/test_interproscan.py` (the
   detector on the real log lines, the helper, `run_interproscan_on_proteins` and the standalone `run_interproscan` against a shell stand-in of Nextflow), 1 in `tests/test_cassis.py` (standalone SMIPS). Mutants of the
   detector, the cleanup, the count of retries and the recording each fail a test.
