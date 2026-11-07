@@ -16046,14 +16046,19 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
   /** What is wrong with the cell and the drawer line. */
   function cellFindings(code) {
     const found = [];
-    must(found, code, /const cell = annotationCell\(bgc\);\s*if \(cell\.state !== 'annotated'\) \{\s*return \(\s*<span data-testid="bgc-annotate-cell" data-state=\{cell\.state\} className="inline-block max-w-\[16rem\] italic text-caption text-slate-600 dark:text-slate-400 \[overflow-wrap:anywhere\] whitespace-normal">\s*\{cell\.word\}\s*<\/span>\s*\);\s*\}/, 'a cluster with no summary is the cell\'s short words, muted in both themes, and draws no role or count');
+    // T436 item 1 (board decision 84, "Yes"): a cluster with no summary draws NOTHING, unless reconciliation failed: then the short recorded cause, in rose with its dark pair
+    must(found, code, /const cell = annotationCell\(bgc, useAnnotateStates\(\)\);\s*if \(cell\.state !== 'annotated'\) \{\s*if \(cell\.failure === null\) return null;\s*return \(\s*<span data-testid="bgc-annotate-cell" data-state="reconciliation_failed" className=\{`inline-block min-w-\[12rem\] max-w-\[16rem\] \$\{FAILURE_CLASSES\}`\}>\s*\{cell\.failure\}\s*<\/span>\s*\);\s*\}/, 'a cluster with no summary draws nothing, and the short cause of a failed reconciliation, and no role or count')
+    must(found, code, /const FAILURE_CLASSES = 'text-caption font-semibold text-rose-900 dark:text-rose-200 \[overflow-wrap:anywhere\] whitespace-normal';/, 'the failure is rose with its dark pair (text-caption, 12.33 px)');
+    must(found, code, /function useAnnotateStates\(\) \{\s*const \{ report, servedSampleId \} = useBgcData\(\);\s*return useMemo\(\(\) => bgcAnnotateStates\(report\?\.metadata, servedSampleId !== null\), \[report\?\.metadata, servedSampleId\]\);\s*\}/, 'the cell reads how BGC Annotate ended from the dataset\'s record');
+    if (/Not computed|CELL_WORDS|cell\.word\b/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the cell says "Not computed": a cluster with no summary has no sentence (T436, decision 73)')
     must(found, code, /<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">\{cell\.genesWords\}<\/p>/, 'the cell says how many genes, in the helper\'s words, in both themes');
     must(found, code, /\{cell\.roles\.map\(\(role\) => \(\s*<li key=\{role\.key\} className="inline-flex items-baseline gap-1">\s*<AnnotationRoleChip role=\{role\.key\} \/>\s*<span className="font-mono text-caption font-semibold text-slate-900 dark:text-slate-100">\{role\.count\}<\/span>/, 'each role is the role chip (words first, colour second) with its count');
     must(found, code, /<ul className="flex flex-wrap gap-x-2 gap-y-1 list-none">/, 'the roles are a wrapping list');
     must(found, code, /\{cell\.unknownWords !== null && <p className="text-caption text-slate-700 dark:text-slate-300 \[overflow-wrap:anywhere\]">\{cell\.unknownWords\}<\/p>\}/, 'the unknown share is said only when the summary holds a gene');
     must(found, code, /min-w-\[12rem\] max-w-\[18rem\] space-y-1 whitespace-normal/, 'the cell has a width of its own and wraps (the tables nowrap their other cells)');
-    must(found, code, /export const BgcAnnotateLine: React\.FC<\{ bgc: ConsolidatedBGC \}> = \(\{ bgc \}\) => \{\s*const cell = annotationCell\(bgc\);/, 'the drawer line comes from the same view');
-    must(found, code, /<span className="italic">\{cell\.word\}<\/span>/, 'the drawer line of a cluster with no summary is the short words');
+    must(found, code, /export const BgcAnnotateLine: React\.FC<\{ bgc: ConsolidatedBGC \}> = \(\{ bgc \}\) => \{\s*const cell = annotationCell\(bgc, useAnnotateStates\(\)\);/, 'the drawer line comes from the same view');
+    must(found, code, /if \(cell\.failure === null\) return null;\s*return \(\s*<span data-testid="bgc-annotate-line" data-state="reconciliation_failed" className=\{`text-right \$\{FAILURE_CLASSES\}`\}>\s*\{cell\.failure\}\s*<\/span>/, 'the drawer line of a cluster with no summary is nothing, or the short cause of a failed reconciliation');
+    must(found, code, /export const BgcAnnotateRow: React\.FC<\{ bgc: ConsolidatedBGC \}> = \(\{ bgc \}\) => \{\s*const cell = annotationCell\(bgc, useAnnotateStates\(\)\);\s*if \(cell\.state !== 'annotated' && cell\.failure === null\) return null;\s*return \(\s*<div className="flex justify-between items-start py-0\.5 gap-2" data-testid="gcf-drawer-annotate">\s*<span className="text-slate-600 dark:text-slate-400 shrink-0">\{stepTitle\(BGC_ANNOTATE\)\}:<\/span>\s*<BgcAnnotateLine bgc=\{bgc\} \/>/, 'the drawer\'s row is drawn only when the line has something to say');
     if (/\.annotation\b|tools_run|role_counts|locus_tags|\.roles\.length === 0|title=/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the cell reads the record itself or hides words in a title');
     if (/text-slate-[345]00(?! dark)|\btext-white\b|opacity-\d|animate-pulse|dangerouslySetInnerHTML|<a\s|\bsticky\b/.test(code.replace(/dark:text-slate-\d+/g, ''))) found.push('the cell uses a bare light-theme grey, white text, dimming, a link or markup');
     return found;
@@ -16103,9 +16108,9 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     if (count(discovery, /<th scope="col" className="py-2\.5 px-3">BGC Annotate<\/th>/g) !== 2) found.push('the Chemical Classification and the Bioactivity & Properties tables each have a BGC Annotate header');
     if (count(discovery, /<td className="py-2\.5 px-3 align-top">\s*<BgcAnnotateCell bgc=\{b\} \/>\s*<\/td>/g) !== 2) found.push('and each shows the cell in every row');
     const network = s[NETWORK];
-    must(found, network, /import \{ BgcAnnotateLine \} from '\.\.\/annotation\/BgcAnnotateCell';/, 'the network imports the line');
+    must(found, network, /import \{ BgcAnnotateRow \} from '\.\.\/annotation\/BgcAnnotateCell';/, 'the network imports the row');
     must(found, network, /const drawerBgc = useMemo\(\s*\(\) => \(selectedNode \? \(\(report\.bgcs \|\| \[\]\)\.find\(\(b\) => b\.consolidated_id === selectedNode\.bgc_id\) \?\? null\) : null\),\s*\[report\.bgcs, selectedNode\],\s*\);/, 'the drawer finds the selected node\'s cluster in the dataset');
-    must(found, network, /<div className="flex justify-between items-start py-0\.5 gap-2" data-testid="gcf-drawer-annotate">\s*<span className="text-slate-600 dark:text-slate-400 shrink-0">\{stepTitle\(BGC_ANNOTATE\)\}:<\/span>\s*\{drawerBgc \? <BgcAnnotateLine bgc=\{drawerBgc\} \/> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record<\/span>\}/, 'the drawer has a BGC Annotate row, with a muted label in both themes and the cluster\'s line');
+    must(found, network, /\{drawerBgc && <BgcAnnotateRow bgc=\{drawerBgc\} \/>\}/, 'the drawer has a BGC Annotate row for the selected node\'s cluster, drawn by the component only when it has something to say');
     if (network.indexOf('const drawerBgc = useMemo(') > network.indexOf('if (isLoading)') && network.indexOf('if (isLoading)') > 0) found.push('every hook runs before the early returns (error #310, T83)');
     for (const [name, code] of Object.entries(s)) {
       if (/<th\b(?![^>]*scope=)/.test(code.replace(/\/\*[\s\S]*?\*\//g, '')) && name !== NETWORK) found.push(`${name} has a header without a scope`);
@@ -16143,20 +16148,25 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
     };
     const mutants = [
       // the cell
-      ['a cluster with no summary draws roles', mutate(CELL, "if (cell.state !== 'annotated') {", "if (false) {")],
-      ['the not-computed words are typed', mutate(CELL, '{cell.word}\n      </span>', 'Not computed\n      </span>')],
-      ['the not-computed words lose their dark pair', mutate(CELL, 'italic text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal', 'italic text-caption text-slate-600 [overflow-wrap:anywhere] whitespace-normal')],
-      ['the not-computed words are bare slate-500', mutate(CELL, 'italic text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal', 'italic text-caption text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere] whitespace-normal')],
+      ['a cluster with no summary draws roles', mutate(CELL, "export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());\n  if (cell.state !== 'annotated') {", "export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());\n  if (false) {")],
+      // T436 item 1: no sentence for a cluster with no summary, the short cause of a failed reconciliation only
+      ['a cluster with no summary says "Not computed" again', mutate(CELL, '    if (cell.failure === null) return null;\n    return (\n      <span data-testid="bgc-annotate-cell"', '    if (cell.failure === null) return <span>Not computed</span>;\n    return (\n      <span data-testid="bgc-annotate-cell"')],
+      ['the failure is typed', mutate(CELL, '{cell.failure}\n      </span>\n    );\n  }\n  return (\n    <div data-testid="bgc-annotate-cell"', 'Reconciliation failed\n      </span>\n    );\n  }\n  return (\n    <div data-testid="bgc-annotate-cell"')],
+      ['the failure loses its dark pair', mutate(CELL, 'text-rose-900 dark:text-rose-200 [overflow-wrap:anywhere]', 'text-rose-900 [overflow-wrap:anywhere]')],
+      ['the failure is a bare light rose', mutate(CELL, 'text-rose-900 dark:text-rose-200 [overflow-wrap:anywhere]', 'text-rose-400 dark:text-rose-200 [overflow-wrap:anywhere]')],
+      ['the cell does not read how the run ended', mutate(CELL, 'return useMemo(() => bgcAnnotateStates(report?.metadata, servedSampleId !== null), [report?.metadata, servedSampleId]);', 'return ANNOTATE_STATES_NOT_RECORDED_VIEW;')],
+      ['the drawer row is drawn for a cluster with nothing to say', mutate(CELL, "if (cell.state !== 'annotated' && cell.failure === null) return null;\n  return (\n    <div", 'return (\n    <div')],
+      ['the drawer line says "Not computed"', mutate(CELL, '    if (cell.failure === null) return null;\n    return (\n      <span data-testid="bgc-annotate-line"', '    if (cell.failure === null) return <span>Not computed</span>;\n    return (\n      <span data-testid="bgc-annotate-line"')],
       ['the gene count is typed', mutate(CELL, '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">{cell.genesWords}</p>', '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">{cell.genes} genes</p>')],
       ['a role is a plain word with no chip', mutate(CELL, '<AnnotationRoleChip role={role.key} />', '<span>{role.word}</span>')],
       ['a role has no count', mutate(CELL, '<span className="font-mono text-caption font-semibold text-slate-900 dark:text-slate-100">{role.count}</span>', '')],
       ['the unknown share is always said', mutate(CELL, '{cell.unknownWords !== null && <p', '{true && <p')],
       ['the roles do not wrap', mutate(CELL, 'flex flex-wrap gap-x-2 gap-y-1 list-none', 'flex gap-x-2 gap-y-1 list-none')],
       ['the cell has no width of its own', mutate(CELL, 'min-w-[12rem] max-w-[18rem] space-y-1 whitespace-normal', 'space-y-1')],
-      ['the cell reads the record', mutate(CELL, 'const cell = annotationCell(bgc);\n  if (cell.state', 'const cell = annotationCell(bgc);\n  const ran = bgc.annotation?.tools_run;\n  if (cell.state')],
+      ['the cell reads the record', mutate(CELL, "export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());", "export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());\n  const ran = bgc.annotation?.tools_run;")],
       ['words hide in a title', mutate(CELL, '<p className="text-caption font-semibold text-slate-900 dark:text-slate-100">', '<p title={cell.unknownWords ?? ""} className="text-caption font-semibold text-slate-900 dark:text-slate-100">')],
       ['the cell dims', mutate(CELL, 'min-w-[12rem] max-w-[18rem] space-y-1', 'min-w-[12rem] max-w-[18rem] opacity-60 space-y-1')],
-      ['the drawer line is not the same view', mutate(CELL, 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc);', 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(null);')],
+      ['the drawer line is not the same view', mutate(CELL, 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(bgc, useAnnotateStates());', 'export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => {\n  const cell = annotationCell(null, useAnnotateStates());')],
       // the card
       ['the card adds the clusters up itself', mutate(CARD, 'const sample = annotationSample(report.bgcs || []);', 'const sample = { state: \'totals\', totals: { roles: [], levels: [], genes: 0 }, counts: {}, methods: [] } as never;')],
       ['the card is not named', mutate(CARD, 'aria-labelledby="dashboard-annotate-heading"\n', '')],
@@ -16194,8 +16204,9 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
         const at = code.lastIndexOf('<th scope="col" className="py-2.5 px-3">BGC Annotate</th>');
         return { ...base, [DISCOVERY]: code.slice(0, at) + code.slice(at + '<th scope="col" className="py-2.5 px-3">BGC Annotate</th>'.length) };
       })()],
-      ['the network drawer loses its row', mutate(NETWORK, '{drawerBgc ? <BgcAnnotateLine bgc={drawerBgc} /> : <span className="italic text-slate-600 dark:text-slate-400">No cluster record</span>}', '')],
-      ['the drawer\'s label has no dark pair', mutate(NETWORK, '<span className="text-slate-600 dark:text-slate-400 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>', '<span className="text-slate-600 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>')],
+      ['the network drawer loses its row', mutate(NETWORK, '{drawerBgc && <BgcAnnotateRow bgc={drawerBgc} />}', '')],
+      ['the network drawer says there is no cluster record', mutate(NETWORK, '{drawerBgc && <BgcAnnotateRow bgc={drawerBgc} />}', '{drawerBgc ? <BgcAnnotateRow bgc={drawerBgc} /> : <span>No cluster record</span>}')],
+      ['the drawer\'s label has no dark pair', mutate(CELL, '<span className="text-slate-600 dark:text-slate-400 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>', '<span className="text-slate-600 shrink-0">{stepTitle(BGC_ANNOTATE)}:</span>')],
       ['the drawer finds the cluster by position', mutate(NETWORK, '(report.bgcs || []).find((b) => b.consolidated_id === selectedNode.bgc_id)', '(report.bgcs || [])[0]')],
     ];
     for (const [name, mutant] of mutants) assert.ok(allFindings(mutant).length > 0, `the checks must catch: ${name}`);

@@ -1,6 +1,6 @@
 # T436 · Web: the BGC Annotate cells of the listing pages name the recorded state, and a web job says why it left a default annotator out
 
-**Status:** partly done (t527-t436-t730-t736-small-follow-ups): item 2 done (commit 1, with T527) and item 3 done (commit 2); items 1 and 4 stay open (item 1 waits for the user's confirmation of decision 73's narrowing, item 4 is a design choice about a test hook)
+**Status:** done (t213-t220-t221-t211-t466-t467-t436-t222-web-follow-ups, this commit: item 1 done; item 4 decided "no hook", nothing changed; items 2 and 3 were done by t527-t436-t730-t736-small-follow-ups; `npm --prefix web test` and `run build` green, rendered in headless Chrome at 1280 and 390 px, light and dark, on the Af293 tree (real cells) and on two DERIVED variants made by editing the served dataset (reconciliation failed; no BGC Annotate record): Explorer, dashboard top hits and both Discovery tables; the GCF drawer's row is covered by the SSR tests only (a single genome has no GCF))
 
 **Feature:** Five steps (web)
 
@@ -49,3 +49,11 @@ the user's confirmation) and item 4 (no real reconciliation-failure tree: a desi
 ## Board review (2026-11-04)
 
 Decision 73 (T629, T630) narrows item 1: only a failure keeps a line, so the listing cells should name a failed reconciliation's recorded cause and otherwise draw no 'Not computed' sentence; confirm with the user. Item 2 is the same code as T527 (`bgc_annotate/runner.py` `not_requested_reason`): do them together. Item 3's stale README sentence (the one naming cards T430-T432) and item 4 are open.
+
+## Decided (the user, 2026-11-07, board decision 84)
+
+Item 1: "Yes": the BGC Annotate cell of the listing pages names a failed reconciliation's recorded cause (short, from `annotationShortCause`) and otherwise draws no "Not computed" sentence. Item 4: "no hook": no test hook in `load_reconcile_resources`; the `reconcile_failed` scenario of `annotateStates.scenarios.json` stays DERIVED from a real failed-annotator tree (validated by `BgcAnnotateReport`), which is how the tests have it.
+
+## Outcome of item 1 and item 4 (2026-11-07)
+
+`annotationCell(bgc, states)` (`web/src/utils/annotationRecord.ts`) takes the run's `bgcAnnotateStates` (required) and returns, for a cluster with no summary, `failure`: `annotationShortCause(states, 'not_in_dataset')` with its first letter capitalised when reconciliation FAILED (`Its reconciliation failed, so the dataset holds no summary`), else `null`; `CELL_WORDS` (the two "Not computed" sentences) is deleted. `components/annotation/BgcAnnotateCell.tsx` (`BgcAnnotateCell`, `BgcAnnotateLine`, and the new `BgcAnnotateRow` that the GCF drawer uses) read the states from the dataset themselves, draw the failure in rose with its dark pair, and draw nothing at all otherwise: no cell content, no drawer line, and no drawer row (the label "BGC Annotate:" with no value, and the "No cluster record" line, are gone). The columns of the Explorer, the top hits and the two Discovery tables keep their headers (a column left with no cell in any row is not hidden: known, not asked). Tests: `annotationRecord.test.mjs` (the cell over the real scenarios, 9 mutants), `annotateStates.test.mjs` (the three components rendered over the real `normal`, `failed`, `reconcile_failed`, `norecord` and `noann` scenarios), the T368 block of `frontendGuidelines.test.mjs` (the cell, the line, the row and the network, 7 new mutants); the Help page and CLAUDE.md say it. Item 4 changes nothing.

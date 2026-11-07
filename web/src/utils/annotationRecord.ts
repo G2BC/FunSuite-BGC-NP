@@ -1616,18 +1616,14 @@ export function annotationOverview(bgcs: readonly Pick<ConsolidatedBGC, 'consoli
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * What a table cell or a drawer row says for a cluster with no summary, short: the cluster's own tab and the step page word the reason in
- * full (`ANNOTATION_NOT_IN_DATASET`, `ANNOTATION_NO_ANNOTATOR`). Neither is a finding about the cluster's genes.
+ * A cluster's summary as one cell of a table that lists clusters (the BGC Explorer, the top hits, the GCF drawer, the classification table).
+ * A cluster with no summary has NO sentence in its cell (T436 item 1, board decisions 73 and 84: "Not computed" is not drawn), unless reconciliation,
+ * which writes the summaries, FAILED: then `failure` is the short recorded cause (`annotationShortCause`), the one line a failure keeps. `note` is the
+ * full sentence the cluster's tab and the step page word.
  */
-export const CELL_WORDS = {
-  not_in_dataset: 'Not computed: no summary in the loaded dataset',
-  no_annotator: 'Not computed: the run ran no annotator',
-} as const;
-
-/** A cluster's summary as one cell of a table that lists clusters (the BGC Explorer, the top hits, the GCF drawer, the classification table). */
 export type AnnotationCellView =
-  | { state: 'not_in_dataset'; word: string; note: string }
-  | { state: 'no_annotator'; word: string; note: string }
+  | { state: 'not_in_dataset'; note: string; failure: string | null }
+  | { state: 'no_annotator'; note: string; failure: null }
   | {
       state: 'annotated';
       genes: number;
@@ -1642,11 +1638,18 @@ export type AnnotationCellView =
 const percentWords = (fraction: number): string => `${Math.round(fraction * 100)} %`;
 const genesWord = (n: number): string => `${n} ${n === 1 ? 'gene' : 'genes'}`;
 
-/** The cell for one cluster, from the same view as its tab (`bgcAnnotation`): no summary is said as such, never drawn as a role or a count. */
-export function annotationCell(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'> | null): AnnotationCellView {
+/**
+ * The cell for one cluster, from the same view as its tab (`bgcAnnotation`): a cluster with no summary is never drawn as a role or a count, and says
+ * nothing unless the dataset records that reconciliation failed (`failure`, the recorded short cause with its first letter capitalised). `states` is the
+ * run's record of how BGC Annotate ended (`bgcAnnotateStates`); it is required so a caller cannot forget it.
+ */
+export function annotationCell(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'> | null | undefined, states: AnnotateStatesView): AnnotationCellView {
   const view = bgcAnnotation(bgc);
-  if (view.state === 'not_in_dataset') return { state: 'not_in_dataset', word: CELL_WORDS.not_in_dataset, note: view.note };
-  if (view.state === 'no_annotator') return { state: 'no_annotator', word: CELL_WORDS.no_annotator, note: view.note };
+  if (view.state === 'not_in_dataset') {
+    const cause = states.state === 'recorded' && states.reconciliation.state === 'failed' ? annotationShortCause(states, 'not_in_dataset') : null;
+    return { state: 'not_in_dataset', note: view.note, failure: cause === null ? null : `${cause.charAt(0).toUpperCase()}${cause.slice(1)}` };
+  }
+  if (view.state === 'no_annotator') return { state: 'no_annotator', note: view.note, failure: null };
   const { summary } = view;
   return {
     state: 'annotated',
