@@ -90,7 +90,7 @@ In this order, each on the integrated branch of the lanes it touches:
 
 T726's retry is said in the log only; the whole-sequence BGC stays a BGC for the two-allele test (T698); a shared record id is a self-match (T731
 item 3); curated entries of the genome's own strain are retrieved when their genes are near-identical, other strains within the similarity thresholds
-(new card **T737**, lane A, after T731); the benchmark hold-out also removes KnownClusterBlast hits (T731 item 4, lane A).
+(new card **T737**, lane A, after T731); the benchmark hold-out also removes KnownClusterBlast hits (T731 item 4, lane A); T734: the strip's tabs open a page at the top (lane C); T698's host-assembly part is parked; T723's minimum n is 30 (lane A).
 
 ## Waits for the PI
 
