@@ -1,0 +1,73 @@
+{
+  "builder_version": "1",
+  "columns": [
+    "long",
+    "short",
+    "norine"
+  ],
+  "counts": {
+    "norine_aliases": 43,
+    "norine_ambiguous": {
+      "3me-glu": [
+        "3-methylglutamic acid",
+        "3R-methylglutamic acid"
+      ],
+      "3oh-leu": [
+        "3-hydroxyleucine",
+        "3R-hydroxyleucine",
+        "3S-hydroxyleucine"
+      ],
+      "4me-pro": [
+        "4-methylproline",
+        "4R-methylproline",
+        "4S-methylproline"
+      ],
+      "asp": [
+        "aspartic acid",
+        "aspartic acid branched"
+      ],
+      "bme-asp": [
+        "3-methylaspartic acid",
+        "3R-methyl-D-aspartic acid branched",
+        "3S-methylaspartic acid"
+      ],
+      "boh-tyr": [
+        "R-beta-hydroxytyrosine",
+        "beta-hydroxytyrosine"
+      ],
+      "btyr": [
+        "R-beta-tyrosine",
+        "S-beta-tyrosine"
+      ],
+      "cys": [
+        "cysteine",
+        "cysteine branched"
+      ],
+      "oh-asn": [
+        "3-hydroxyasparagine",
+        "3R-hydroxyasparagine",
+        "3S-hydroxyasparagine"
+      ],
+      "oh-asp": [
+        "3-hydroxyaspartic acid",
+        "3R-hydroxyaspartic acid"
+      ]
+    },
+    "norine_shadowed": [],
+    "short_codes": 282,
+    "substrates": 282
+  },
+  "format": "funsuite-antismash-substrate-names/1",
+  "method": "funsuite-heuristic:substrate-selection",
+  "rule": "One row per SubstrateName(long, short, norine) of antiSMASH's KNOWN_SUBSTRATES, as antiSMASH writes it, in its order. At run time the case-folded short code of a row, and its NORINE abbreviation when that names one substrate only (not X, not shared with another substrate, not also a short code or a long name), are aliases of its long name: substrate_key gives a spelling RAIChU does not name the key of the long name. No pair is added, no spelling is guessed, and a NORINE abbreviation several substrates share is left out.",
+  "source": {
+    "file": "antismash/modules/nrps_pks/name_mappings.py",
+    "file_sha256": "ea68f20ba0196b0e2ad0850e0af0dbaf39aca96790b2ff34137af5b751491e0f",
+    "licence": "AGPL-3.0-or-later (the header of the file)",
+    "read_with": "ast.parse of the source text; the module is never imported",
+    "tool": "antiSMASH",
+    "version": "8.0.4"
+  },
+  "table": "antismash_substrate_names.tsv",
+  "table_sha256": "ec8af7f09ec156a8644c66b1c75ce4952e9dc0b441776a4b2e284b4f22b5d525"
+}

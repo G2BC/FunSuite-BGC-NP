@@ -1434,6 +1434,22 @@ The A-domain substrates MIBiG 5.0rc1 (a pre-release) records, counted by the tax
 
 `fungal_a_domain_substrates.record.json` (sorted keys): `format`, `builder_version` (`1`), `method` (`funsuite-heuristic:substrate-selection`), `table`, `table_sha256` (pinned: the runtime refuses another table), `columns`, `source` (`database` `MIBiG`, `release` `5.0rc1 (pre-release)`, the pinned archive's `archive` and `archive_sha256`, the `installed_table` `mibig_entries.jsonl` and its `installed_table_sha256`, `curated_bgc_builder_version`, `curated_bgc_schema_version`, `licence`), `rule` (in words) and `counts`: `active_entries_with_substrates` and `domains` and `substrate_names` (each `{fungal, other}`: 91 and 453 entries, 285 and 2,724 domains, 96 and 235 names), `left_out` (the retired and pending entries that name substrates, by status: `entries_fungal`, `entries_other`, `domains`: they decide nothing, decision 68 D-C3), `unresolved_taxon_entries` and `unnamed_substrates`.
 
+### O6. The committed antiSMASH substrate names (`antismash_substrate_names.tsv`)
+
+antiSMASH's own names for the substrates its NRPSPredictor can call, behind the key `implausible_for_taxon` compares substrates by (T733, split from T469 part 2). Two files beside the MIBiG table (§7.O5), committed with the package (antiSMASH's data, AGPL-3.0-or-later, the licence of this package: `docs/third_party_licenses.md`), written by the maintainer script `build_antismash_substrate_names.py` from the installed `antismash/modules/nrps_pks/name_mappings.py`, which it reads with `ast` and never imports (the root environment cannot import antiSMASH); `--check` compares them with today's installation and writes nothing. Nothing at run time runs the script, reads antiSMASH or downloads anything.
+
+`antismash_substrate_names.tsv`, tab-separated, one header and one row per `SubstrateName(long, short, norine)` of `KNOWN_SUBSTRATES` (282 in antiSMASH 8.0.4), in antiSMASH's order, unchanged. Format `funsuite-antismash-substrate-names/1`.
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `long` | `string` | The full name (`4-chlorobenzoic acid`), the spelling MIBiG writes. |
+| `short` | `string` | antiSMASH's short code (`4clBza`), unique case-insensitively; it is what a call of antiSMASH's NRPSPredictor carries. |
+| `norine` | `string` | The NORINE abbreviation, `X` where antiSMASH has none. |
+
+`antismash_substrate_names.record.json` (sorted keys): `format`, `builder_version` (`1`), `method` (`funsuite-heuristic:substrate-selection`), `table`, `table_sha256` (pinned: the runtime refuses another table), `columns`, `source` (`tool` `antiSMASH`, `version` `8.0.4`, `file`, `file_sha256`, `read_with`, `licence`), `rule` (in words) and `counts`: `substrates`, `short_codes`, `norine_aliases` (the NORINE abbreviations that name one substrate and no other alias: 43), `norine_ambiguous` (the abbreviations several substrates share, with their long names, left out: 10) and `norine_shadowed` (an abbreviation that is also a short code or a long name of another substrate, left out). The runtime checks the record's counts against the table.
+
+**How it is applied.** `substrate_selection.substrate_key` resolves a spelling through `ABBREVIATIONS`, then RAIChU's name, then, new in T733, the long name antiSMASH gives it (`antismash_aliases()`: each case-folded short code and each unambiguous NORINE abbreviation; the key of the long name is RAIChU's name for it where RAIChU has one), then its own case-folded spelling; so `4clBza` and `4-chlorobenzoic acid` are one key, and a spelling the older steps already resolved keeps the key it had. Two long names with one short code, and a short code that is another substrate's long name, are refused when the table is read. `metadata.substrate_selection.taxon_reference.name_aliases` records the table, its sha256, antiSMASH's version and the counts. The MIBiG table (§7.O5) does not change: aliases are applied when a reference is read.
+
 ### P. Sub-Entity: `RouteReason` (`route_reasons` of a core or a record)
 
 One reason behind a route (T228). `TierAStructurePrediction.route_reasons` lists the reasons of the locus and of every core, each once; `CoreEvidence.route_reasons` those of one core. A reason that explains a failure and one that only records a fact look the same: the route says which was decisive. The reasons are FunSuite's reading (`route_method`), written in the repository's words, not an upstream tool's.
