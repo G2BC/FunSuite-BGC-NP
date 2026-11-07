@@ -49,6 +49,7 @@ import yaml
 from .. import __version__ as FUNSUITE_VERSION
 from .. import taxon_relation as taxrel
 from ..consolidation.curated_synteny import COLLINEARITY_METHOD, collinearity as make_collinearity, kcb_pair_view, min_pairs
+from ..consolidation.mibig_label import is_ripp_reference
 from ..consolidation.models import (
     CURATED_MATCH_LABEL_NAMES,
     CURATED_MATCH_LABELS,
@@ -595,6 +596,8 @@ class EntryCandidate:
     rank: int | None
     row_taxid: int | None
     unmatched: tuple[str, ...] = ()
+    #: The entry's biosynthetic classes as the row records them (T510, ``entry_class``: MIBiG's ``biosynthesis.classes[].class``); ``()``: the row records none (a FunBGCs entry, or a row written before T510).
+    entry_classes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -617,6 +620,13 @@ def _fraction(value: Any) -> float | None:
 
 def _integer(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _classes(value: Any) -> tuple[str, ...]:
+    """The entry classes a ``mibig_entry_similarity`` row records (a list, or one string), ``()`` when it records none."""
+    if isinstance(value, str):
+        return (value,) if value else ()
+    return tuple(str(item) for item in value) if isinstance(value, (list, tuple)) else ()
 
 
 def _taxid(value: Any) -> int | None:
@@ -665,6 +675,7 @@ def entry_candidates(rows: Iterable[Any]) -> list[EntryCandidate]:
                     t479_label_eligible=q.get("label_eligible"),
                     rank=_integer(q.get("rank")),
                     row_taxid=_taxid(q.get("entry_taxid") if q.get("entry_taxid") is not None else q.get("entry_taxon_id")),
+                    entry_classes=_classes(q.get("entry_class")),
                 )
             )
         elif kind == FUNBGCS_ENTRY_ROWS:
@@ -741,6 +752,8 @@ class Measures:
     abs_tau: float | None
     cap: str | None = None
     reference_list_complete: bool = True
+    #: T510: a RiPP reference whose backbone (its precursor) no gene of the BGC paired: ``backbone_not_matched`` is waived, as T479 waives its core-gene check (``ripp_core_rule_exempt``).
+    backbone_exempt: bool = False
 
 
 def label_of(m: Measures, rule: MatchRule) -> tuple[str, dict[str, list[str]]]:
@@ -753,7 +766,7 @@ def label_of(m: Measures, rule: MatchRule) -> tuple[str, dict[str, list[str]]]:
     common: list[str] = []
     if m.reference_genes < rule.min_reference_genes:
         common.append("reference_genes_below_minimum")
-    if not m.backbone_hit:
+    if not m.backbone_hit and not m.backbone_exempt:
         common.append("backbone_not_matched")
     s1 = list(common)
     if m.taxon_relation not in rule.s1_taxon_relations:
@@ -925,6 +938,11 @@ def judge_source(
         basis = "query_core_gene" if matched_backbone else "none"
         missing_backbone = 0 if matched_backbone else 1
         hit = bool(matched_backbone)
+    # T510: T479's RiPP adaptation. The precursor of a fungal RiPP is a short peptide that a search rarely pairs, so a MIBiG entry of a ribosomal class whose backbone no pair reached is not
+    # judged on it (not a miss, not a hit: `backbone.ripp_exempt`); every other check holds, and without a backbone identity S2 stays out of reach
+    ripp_exempt = not hit and is_ripp_reference(candidate.entry_classes)
+    if ripp_exempt:
+        missing_backbone = 0
     backbone_identities = [pair.identity for pair in matched_backbone if pair.identity is not None]
     backbone = CuratedMatchBackbone(
         basis=basis,  # type: ignore[arg-type]
@@ -932,6 +950,7 @@ def judge_source(
         matched=len(matched_backbone),
         missing=missing_backbone,
         hit=hit,
+        ripp_exempt=ripp_exempt,
         identity_min=min(backbone_identities) if backbone_identities else None,
         identity_mean=(sum(backbone_identities) / len(backbone_identities)) if backbone_identities else None,
     )
@@ -968,6 +987,7 @@ def judge_source(
         abs_tau=tau,
         cap=cap,
         reference_list_complete=list_complete and unlisted == 0,
+        backbone_exempt=ripp_exempt,
     )
     label, failed = label_of(measures, rule)
     paired_queries = sorted({pair.query for pair in in_scope_pairs}, key=lambda tag: bgc.locus_tags.index(tag) if tag in bgc.locus_tags else 10**9)

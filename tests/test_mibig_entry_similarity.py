@@ -565,7 +565,8 @@ class TestTheRunner:
         summary = report.metadata["annotator_summaries"]["reference_homology"]["mibig_entry_similarity"]
         assert summary["derived"] is True and summary["release"] == RELEASE and summary["rows"] == len(rows)
         assert summary["search_limits"]["query_cover_percent"] == 50.0 and summary["rule"]["mibig_entry_query_coverage_basis"] == "core"
-        assert "T510" in summary["entry_class"] and "T437" in summary["non_independent"]["rule"]
+        assert "T510" in summary["entry_class"]["rule"] and "T437" in summary["non_independent"]["rule"]
+        assert summary["entry_class"]["rows"] == {"with_class": 0, "without_class": len(rows), "ripp_core_rule_exempt": 0}  # the test tree's curated table records no class (T510)
         assert summary["non_independent"]["rows_by_independence"] == {"non_independent": 0, "independent": 0, "not_assessed": len(rows)}  # the test tree's genome records no taxon
         # a second run reads every protein from the cache and makes the same BGC rows again (never cached, never stale)
         again = _run(sample)
@@ -901,6 +902,71 @@ class TestThePairsAreTheOneSchemaT615:
         }
         genes = mes.entry_genes_from_index(index)
         assert list(genes) == ["BGC1"] and genes["BGC1"].order == {"BGC1:A.1": 1, "BGC1:B.1": 2} and genes["BGC1"].curated == {"B.1": ("symB", "kinase")}
+
+
+class TestTheRippAdaptationT510:
+    """T479's RiPP adaptation for the entry rows: the entry's classes are MIBiG's ``biosynthesis.classes[].class`` of the curated MIBiG table."""
+
+    PAIRS = [("g2", "r2"), ("g3", "r3"), ("g4", "r4")]  # three of the entry's four genes; the BGC's one core gene, g1, pairs with nothing (the precursor no search paired)
+
+    @staticmethod
+    def _genes(*classes: str) -> dict[str, mes.EntryGenes]:
+        return {ENTRY: mes.EntryGenes({f"{ENTRY}:r{n}": n for n in range(1, 5)}, {}, classes=tuple(classes))}
+
+    def test_the_classes_come_from_the_curated_table_records_as_written_each_once(self):
+        index = {
+            ENTRY: {"accession": ENTRY, "proteins": [f"{ENTRY}:r1"], "biosynthesis": {"classes": [{"class": "ribosomal"}, {"class": "PKS", "subclass": "Type I"}, {"class": "ribosomal"}, {"subclass": "x"}]}},
+            "BGC9000002": {"accession": "BGC9000002", "proteins": ["BGC9000002:r1"], "biosynthesis": {"classes": []}},
+            "BGC9000003": {"accession": "BGC9000003", "proteins": ["BGC9000003:r1"]},  # a record with no biosynthesis section
+        }
+        genes = mes.entry_genes_from_index(index)
+        assert genes[ENTRY].classes == ("ribosomal", "PKS") and genes["BGC9000002"].classes == () and genes["BGC9000003"].classes == ()
+
+    def test_a_ribosomal_entry_whose_precursor_no_gene_paired_is_eligible_and_flagged(self):
+        q = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(self.PAIRS), {ENTRY: 4}, RULE, self._genes("ribosomal")))
+        assert q["entry_class"] == ["ribosomal"] and q["core_gene_hit"] is False
+        assert q["label_eligible"] is True and q["label_flags"] == ["ripp_core_rule_exempt"] and q["label_failed"] == [] and q["known_cluster"] == "curated_match"
+        assert (q["ref_genes_matched"], q["similarity_one_to_one"]) == (3, 75)
+
+    def test_a_hybrid_entry_with_a_ribosomal_class_is_a_ripp_too_and_another_class_is_not(self):
+        hybrid = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(self.PAIRS), {ENTRY: 4}, RULE, self._genes("PKS", "ribosomal")))
+        assert hybrid["entry_class"] == ["PKS", "ribosomal"] and hybrid["label_flags"] == ["ripp_core_rule_exempt"] and hybrid["label_eligible"] is True
+        plain = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(self.PAIRS), {ENTRY: 4}, RULE, self._genes("PKS")))
+        assert plain["entry_class"] == ["PKS"] and plain["label_eligible"] is False and plain["label_failed"] == ["core_gene_not_hit"] and plain["label_flags"] == []
+
+    def test_an_entry_with_no_recorded_class_is_judged_without_the_adaptation_and_says_so(self):
+        for genes in (self._genes(), {}, None):
+            q = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows(self.PAIRS), {ENTRY: 4}, RULE, genes))
+            assert q["entry_class"] is None and q["label_eligible"] is False and q["label_failed"] == ["core_gene_not_hit"]
+
+    def test_the_adaptation_waives_the_core_gene_check_and_nothing_else(self):
+        thin = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows([("g2", "r2"), ("g3", "r3")]), {ENTRY: 6}, RULE, self._genes("ribosomal")))
+        assert thin["label_eligible"] is False and "one_to_one_similarity_below_floor" in thin["label_failed"] and "core_gene_not_hit" not in thin["label_failed"]
+        small = _one(mes.entry_rows(_bgc(), _tag_to_key(), _rows([("g2", "r2"), ("g3", "r3")]), {ENTRY: 2}, RULE, self._genes("ribosomal")))
+        assert small["label_eligible"] is False and "reference_below_min_genes" in small["label_failed"] and "core_gene_not_hit" not in small["label_failed"]
+
+    def test_the_summary_counts_the_rows_by_class_and_exemption(self):
+        bgc = _bgc()
+        proteins = {key: _Protein((tag,)) for tag, key in _tag_to_key().items()}
+        out, summary = mes.derive_rows([bgc], proteins, _rows(self.PAIRS), {ENTRY: 4}, RULE, self._genes("ribosomal"))
+        assert len(out[bgc.bgc_id]) == 1 and summary["entry_class"]["rows"] == {"with_class": 1, "without_class": 0, "ripp_core_rule_exempt": 1}
+        assert "ribosomal" in summary["entry_class"]["rule"] and "T510" in summary["entry_class"]["rule"]
+        _, bare = mes.derive_rows([bgc], proteins, _rows(self.PAIRS), {ENTRY: 4}, RULE, None)
+        assert bare["entry_class"]["rows"] == {"with_class": 0, "without_class": 1, "ripp_core_rule_exempt": 0}
+
+    @pytest.mark.integration
+    def test_the_installed_table_has_the_six_fungal_ripp_entries_of_the_card(self):
+        from funsuite_bgc_np.curated_bgc import CuratedBgcNotInstalled, read_mibig_entry_index
+
+        try:
+            index = read_mibig_entry_index()
+        except CuratedBgcNotInstalled as exc:
+            pytest.skip(f"needs the curated BGC tables of funsuite setup --tools curated_bgc: {exc}")
+        genes = mes.entry_genes_from_index(index)
+        fungal_active = {a for a, r in index.items() if r.get("status") == "active" and (r.get("taxon") or {}).get("fungal") and r.get("proteins")}
+        ripp = sorted(a for a in fungal_active if "ribosomal" in genes[a].classes)
+        assert ripp == ["BGC0000627", "BGC0001306", "BGC0001398", "BGC0002746", "BGC0002747", "BGC0003175"]
+        assert all(genes[a].classes for a in fungal_active)  # MIBiG records at least one class for every fungal entry
 
 
 class TestThePositionsT625:

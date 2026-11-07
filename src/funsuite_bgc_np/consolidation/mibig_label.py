@@ -284,7 +284,10 @@ def kcb_metrics(
 
 
 def is_ripp_reference(cluster_type: Any) -> bool:
-    """Whether the reference cluster's MIBiG class (KnownClusterBlast's ``cluster_type``) is a RiPP."""
+    """Whether the reference cluster's MIBiG class is a RiPP: KnownClusterBlast's ``cluster_type`` (a string such as ``RiPP:Fungal RiPP``) or the classes of a MIBiG 5.0rc1 entry
+    (``biosynthesis.classes[].class``, a list such as ``["ribosomal"]``; T510: a hybrid entry is a RiPP when any of its classes is)."""
+    if isinstance(cluster_type, (list, tuple, set, frozenset)):
+        return any(is_ripp_reference(item) for item in cluster_type)
     text = str(cluster_type or "").lower()
     return "ripp" in text or text.startswith("ribosomal")
 

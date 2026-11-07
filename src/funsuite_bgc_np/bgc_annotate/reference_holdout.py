@@ -1,0 +1,285 @@
+"""T441 part (a): the hold-out mode of the characterized-reference databases (``funsuite bgc-annotate --holdout {none,species,genus}``,
+``--exclude-reference-taxon <taxid>``; board decision 56, Q8: leave-own-species-out and leave-own-genus-out beside the production numbers).
+
+A genome that is the source organism of many of its own references (Af293 and the *A. fumigatus* proteins of Swiss-Prot Fungi and MIBiG) measures retrieval, not transfer. A hold-out run
+leaves out, from the four databases ``reference_homology`` reads (MIBiG, MITE, Swiss-Prot Fungi, FunBGCs), every hit that the genome could have contributed, **when the kept DIAMOND tables are
+read into rows** (so the mode is in the annotator's reading key and a change of it runs no search, ``ReferenceHomology.reread``). Nothing is rebuilt, nothing is downloaded and no second
+rule is written:
+
+* **the taxon rule** is T437's taxon relation (:mod:`funsuite_bgc_np.taxon_relation`) of the hit's reference to the genome, with T607's exclusion tables
+  (:mod:`funsuite_bgc_np.bgc_annotate.curated_holdout`): ``species`` leaves out R0 to R2 (the genome's own record, the same strain, the same species), ``genus`` R0 to R3. A hit whose relation is
+  ``not_assessed`` (a reference whose taxon does not resolve) is KEPT, because nothing says it is the genome's own, and counted apart; a genome that records no taxon makes the mode
+  impossible and is refused (:class:`HoldoutError`), never run as if nothing were excluded.
+* **``--exclude-reference-taxon <taxid>``** (repeatable, any taxon, with or without a mode) leaves out the hits whose reference's lineage contains the taxid (T535 item 1, moved here).
+* **the neighbour rule** (a mode other than ``none``): a hit at an identity of at least ``refhits_db.BENCHMARK_NEIGHBOUR_MIN_PIDENT`` (95 %) is left out whatever its organism. It is the neighbour rule
+  of the ``<db>_benchmark`` databases (spec §5 rule 5, ``resources/refhits/leakage.tsv``), which drop the gold set's proteins and the references at 95 % or more of them, applied here to
+  the genome's own proteins: the query is the held-out protein, and a reference that copies it is its neighbour. ``pident`` is DIAMOND's, over the alignment, as in the benchmark's neighbour search.
+
+**What stays true of a re-read, and is recorded** (``limits`` of :meth:`HoldoutFilter.record`): DIAMOND keeps at most 25 targets per query and database, so after the left-out hits are
+removed a reference that would now rank among the 25 may be missing from the kept table: a query whose table was full and lost a hit is counted (``queries_possibly_depleted``); an exact
+hold-out searches again. The ranks of the rows are the ranks among the hits that stay.
+
+**What it does not hold out** (``not_held_out``): the other annotators' databases (TCDB and MEROPS, which the design does not filter, eggNOG-mapper, PHI-base) and BGC Mining's KnownClusterBlast
+hits of MIBiG 4.0 (consolidation's ``mibig_top_hit``, ``context_ingest``'s ``mibig_hit`` rows and the analogue reconciliation picks among them); ``curated_match`` follows the mode through
+:meth:`HoldoutRequest.excluded_relations` and the entry rows derived from the held-out ``ref_hit`` rows.
+
+The module is pure but for the taxonomy it is given (:class:`~funsuite_bgc_np.taxonomy.Taxonomy`): it downloads nothing and runs no tool.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from .. import refhits_db as refdb
+from .. import taxon_relation as taxrel
+from ..taxonomy import Taxonomy, as_taxid
+from . import curated_holdout as ho
+
+HOLDOUT_METHOD = "funsuite-heuristic:reference-holdout"
+HOLDOUT_RULE_VERSION = "1"
+#: The key of ``AnnotatorContext.options`` the runner puts a hold-out under (only when one is asked for), for every annotator; ``reference_homology`` and ``curated_match`` read it.
+REFERENCE_HOLDOUT_OPTION = "reference_holdout"
+NONE, SPECIES, GENUS = "none", "species", "genus"
+#: The modes of ``--holdout`` / ``bgc_annotate.holdout``, the default first.
+HOLDOUT_MODES: tuple[str, ...] = (NONE, SPECIES, GENUS)
+#: The mode of T607's :mod:`~funsuite_bgc_np.bgc_annotate.curated_holdout` that each word is (one rule, one table of excluded relations).
+CURATED_MODE: Mapping[str, str] = {NONE: ho.NO_HOLDOUT, SPECIES: "exclude_species", GENUS: "exclude_genus"}
+#: The identity (a fraction) from which a hit is a neighbour of the genome's own protein: the benchmark databases' ``BENCHMARK_NEIGHBOUR_MIN_PIDENT`` (percent), not a second number.
+NEIGHBOUR_MIN_IDENTITY = refdb.BENCHMARK_NEIGHBOUR_MIN_PIDENT / 100.0
+
+REASON_RELATION = "taxon_relation"
+REASON_TAXON = "excluded_taxon"
+REASON_NEIGHBOUR = "neighbour"
+REASONS: tuple[str, ...] = (REASON_RELATION, REASON_TAXON, REASON_NEIGHBOUR)
+
+#: The databases a hold-out reads, said in the record: ``reference_homology``'s four (``refhits_db.SOURCES``).
+HELD_OUT_DATABASES: tuple[str, ...] = tuple(source.key for source in refdb.SOURCES)
+NOT_HELD_OUT: tuple[str, ...] = (
+    "TCDB and MEROPS (the design does not filter them), eggNOG-mapper and PHI-base (other databases of other annotators)",
+    "BGC Mining's KnownClusterBlast hits of MIBiG 4.0 (consolidation's mibig_top_hit, context_ingest's mibig_hit rows and the analogue reconciliation picks among them)",
+)
+DEPLETION_NOTE = (
+    "the kept DIAMOND tables hold at most %d targets per query and database; a left-out hit may have kept back a reference that would now rank, which a re-read cannot add "
+    "(queries_possibly_depleted counts the queries whose table was full and lost a hit); search again for an exact hold-out"
+)
+
+
+class HoldoutError(ValueError):
+    """A hold-out that cannot be run as asked (an unknown mode or taxid, a genome with no taxon): refused, never run as ``none``."""
+
+
+def max_targets() -> int:
+    """DIAMOND's ``--max-target-seqs`` of ``reference_homology``'s search (the size of a full table)."""
+    options = refdb.SEARCH_OPTIONS
+    return int(options[options.index("--max-target-seqs") + 1])
+
+
+@dataclass(frozen=True)
+class HoldoutRequest:
+    """What a run was asked: the mode and the taxa to leave out (sorted, without repeats). The default is production: nothing is left out."""
+
+    mode: str = NONE
+    exclude_taxa: tuple[int, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.mode not in HOLDOUT_MODES:
+            raise HoldoutError(f"hold-out mode {self.mode!r}: one of {', '.join(HOLDOUT_MODES)}")
+        taxa: list[int] = []
+        for value in self.exclude_taxa:
+            try:
+                taxid = as_taxid(value)
+            except ValueError as exc:
+                raise HoldoutError(f"--exclude-reference-taxon {value!r}: {exc}") from exc
+            if taxid < 1:
+                raise HoldoutError(f"--exclude-reference-taxon {value!r}: a taxid is a positive number")
+            taxa.append(taxid)
+        object.__setattr__(self, "exclude_taxa", tuple(sorted(set(taxa))))
+
+    @property
+    def active(self) -> bool:
+        return self.mode != NONE or bool(self.exclude_taxa)
+
+    @property
+    def needs_genome_taxon(self) -> bool:
+        return self.mode != NONE
+
+    @property
+    def neighbours_removed(self) -> bool:
+        return self.mode != NONE
+
+    @property
+    def curated_mode(self) -> str:
+        """The mode as T607's table names it (``none``, ``exclude_species``, ``exclude_genus``)."""
+        return CURATED_MODE[self.mode]
+
+    @property
+    def excluded_relations(self) -> frozenset[str]:
+        """The taxon relations the mode leaves out (T437's R0 to R3): what ``curated_match`` takes as its own exclusion."""
+        return ho.excluded_relations(self.curated_mode)
+
+    def words(self, taxa: Sequence[Mapping[str, Any]] = ()) -> str:
+        """The request in a sentence for a log (``taxa``: the resolved taxa of :meth:`HoldoutFilter.record`, named when given)."""
+        parts: list[str] = []
+        if self.mode != NONE:
+            relations = "-".join(sorted(self.excluded_relations)[:1] + sorted(self.excluded_relations)[-1:])
+            parts.append(f"the references of the genome's own {self.mode} (taxon relations {relations})")
+        if self.exclude_taxa:
+            named = {int(item["taxid"]): item for item in taxa}
+            parts.append("the references of taxon " + ", ".join(f"{taxid} ({named[taxid]['name']})" if taxid in named else str(taxid) for taxid in self.exclude_taxa))
+        if self.neighbours_removed:
+            parts.append(f"every hit at {NEIGHBOUR_MIN_IDENTITY:.0%} identity or more")
+        return " and ".join(parts) if parts else "nothing"
+
+    def asked(self) -> dict[str, Any]:
+        """What the report's ``metadata.reference_holdout`` and a job's parameters record: the words of the options."""
+        return {"mode": self.mode, "exclude_reference_taxon": list(self.exclude_taxa)}
+
+    def reading_record(self) -> dict[str, Any] | None:
+        """The hold-out as the annotator's reading key holds it (:func:`~funsuite_bgc_np.bgc_annotate.refhits.reading_parameters`); ``None`` for production, which leaves the key as it was."""
+        if not self.active:
+            return None
+        return {
+            **self.asked(),
+            "excluded_taxon_relations": sorted(self.excluded_relations),
+            "neighbour_min_identity": NEIGHBOUR_MIN_IDENTITY if self.neighbours_removed else None,
+            "rule_version": HOLDOUT_RULE_VERSION,
+            "method": HOLDOUT_METHOD,
+        }
+
+
+def production_record() -> dict[str, Any]:
+    """The hold-out of a run that asked for none (a web job's, decision 21: no threshold and no hold-out)."""
+    return HoldoutRequest().asked()
+
+
+@dataclass
+class HoldoutTally:
+    """What a hold-out removed, counted over hits (not rows): by reason and database, the hits kept for want of a taxon, and the queries it may have depleted."""
+
+    hits_read: int = 0
+    removed: dict[str, int] = field(default_factory=lambda: {reason: 0 for reason in REASONS})
+    removed_by_database: dict[str, int] = field(default_factory=dict)
+    kept_taxon_not_assessed: int = 0
+    queries_with_removed_hit: set[str] = field(default_factory=set)
+    queries_possibly_depleted: set[str] = field(default_factory=set)
+    chunks_without_tables: int = 0
+
+    @property
+    def hits_removed(self) -> int:
+        return sum(self.removed.values())
+
+    def record(self) -> dict[str, Any]:
+        return {
+            "hits_read": self.hits_read,
+            "hits_removed": self.hits_removed,
+            "hits_removed_by_reason": {reason: self.removed.get(reason, 0) for reason in REASONS},
+            "hits_removed_by_database": {key: self.removed_by_database[key] for key in sorted(self.removed_by_database)},
+            "hits_kept_taxon_not_assessed": self.kept_taxon_not_assessed,
+            "queries_with_a_removed_hit": len(self.queries_with_removed_hit),
+            "queries_possibly_depleted": len(self.queries_possibly_depleted),
+            "chunks_without_tables": self.chunks_without_tables,
+        }
+
+
+class HoldoutFilter:
+    """The verdict on each DIAMOND hit under one request, over the genome's taxon (T437's :class:`~funsuite_bgc_np.taxon_relation.RelationContext`) and the pinned taxonomy.
+
+    Construction refuses what would make the mode a silent no-op: a taxid the pinned taxonomy does not know, and (for ``species`` and ``genus``) a genome whose taxon did not resolve."""
+
+    def __init__(self, request: HoldoutRequest, relations: taxrel.RelationContext, taxonomy: Taxonomy) -> None:
+        self.request = request
+        self.relations = relations
+        self.taxonomy = taxonomy
+        genome = relations.sample
+        if request.needs_genome_taxon and not genome.resolved:
+            raise HoldoutError(
+                f"--holdout {request.mode} needs the genome's NCBI taxon to tell which references are its own, and it did not resolve: {genome.reason}. "
+                "Record it in the sample sheet, the GenBank /db_xref taxon or --tax-id."
+            )
+        self._excluded: list[dict[str, Any]] = []
+        for asked in request.exclude_taxa:
+            lineage = taxonomy.lineage(asked)
+            if not lineage.found or lineage.taxid is None:
+                raise HoldoutError(f"--exclude-reference-taxon {asked}: taxid {asked} is {lineage.status} in the pinned NCBI taxonomy")
+            node = lineage.taxon
+            self._excluded.append({"asked": asked, "taxid": lineage.taxid, "name": node.name if node else None, "rank": node.rank if node else None})
+        self._excluded_ids = frozenset(item["taxid"] for item in self._excluded)
+
+    def _in_excluded_taxon(self, taxid: int) -> bool:
+        lineage = self.taxonomy.lineage(taxid)
+        return any(node.taxid in self._excluded_ids for node in lineage.nodes)
+
+    def verdict(self, meta: Mapping[str, Any], hit: Mapping[str, Any]) -> tuple[str | None, bool]:
+        """``(reason the hit is left out, or None, whether it stays for want of a taxon)``. The order is the taxon relation, the excluded taxa, then the neighbour rule; a hit is counted once."""
+        identity = round(float(hit["pident"]) / 100.0, 6)
+        q_coverage = round(float(hit["qcovhsp"]) / 100.0, 6)
+        t_coverage = round(float(hit["scovhsp"]) / 100.0, 6)
+        relation, taxon = self.relations.relation(meta, identity, q_coverage, t_coverage)
+        if self.request.mode != NONE and relation.code in self.request.excluded_relations:
+            return REASON_RELATION, False
+        if self._excluded_ids and taxon.taxid is not None and self._in_excluded_taxon(taxon.taxid):
+            return REASON_TAXON, False
+        if self.request.neighbours_removed and float(hit["pident"]) >= refdb.BENCHMARK_NEIGHBOUR_MIN_PIDENT:
+            return REASON_NEIGHBOUR, False
+        unassessed = (self.request.mode != NONE and relation.code == taxrel.NOT_ASSESSED) or (bool(self._excluded_ids) and taxon.taxid is None)
+        return None, unassessed
+
+    def apply(
+        self,
+        hits_by_db: Mapping[str, Sequence[Mapping[str, Any]]],
+        references_by_db: Mapping[str, Mapping[str, Mapping[str, Any]]],
+        wanted: Iterable[str] | None = None,
+        tally: HoldoutTally | None = None,
+    ) -> dict[str, list[Mapping[str, Any]]]:
+        """The hits that stay, database by database in the order they came. ``wanted`` limits the queries (a cached chunk may hold proteins out of the scope); ``tally`` counts what was
+        removed. A hit whose reference is not in ``references_by_db`` stays, so that the caller's own check of it still raises."""
+        queries = None if wanted is None else frozenset(wanted)
+        kept: dict[str, list[Mapping[str, Any]]] = {}
+        capacity = max_targets()
+        for key, hits in hits_by_db.items():
+            references = references_by_db.get(key) or {}
+            per_query: dict[str, list[int]] = {}  # query -> [rows in the table, removed]
+            stay: list[Mapping[str, Any]] = []
+            for hit in hits:
+                query = str(hit["qseqid"])
+                if queries is not None and query not in queries:
+                    continue
+                counts = per_query.setdefault(query, [0, 0])
+                counts[0] += 1
+                meta = references.get(str(hit["sseqid"]))
+                reason, unassessed = (None, False) if meta is None else self.verdict(meta, hit)
+                if tally is not None:
+                    tally.hits_read += 1
+                    tally.kept_taxon_not_assessed += 1 if unassessed else 0
+                if reason is None:
+                    stay.append(hit)
+                    continue
+                counts[1] += 1
+                if tally is not None:
+                    tally.removed[reason] = tally.removed.get(reason, 0) + 1
+                    tally.removed_by_database[key] = tally.removed_by_database.get(key, 0) + 1
+                    tally.queries_with_removed_hit.add(query)
+            if tally is not None:
+                tally.queries_possibly_depleted.update(query for query, (rows, removed) in per_query.items() if rows >= capacity and removed)
+            kept[key] = stay
+        return kept
+
+    def record(self, tally: HoldoutTally | None = None) -> dict[str, Any]:
+        """The hold-out as the annotator's summary records it: what was asked, how it was read, what it removed and what it did not touch."""
+        genome = self.relations.sample
+        return {
+            **self.request.asked(),
+            "excluded_taxon_relations": sorted(self.request.excluded_relations),
+            "excluded_taxa": [dict(item) for item in self._excluded],
+            "neighbour_min_identity": NEIGHBOUR_MIN_IDENTITY if self.request.neighbours_removed else None,
+            "genome_taxon": {"taxid": genome.taxid, "name": genome.name, "rank": genome.rank, "source": genome.source},
+            "databases": list(HELD_OUT_DATABASES),
+            "when": "when the kept DIAMOND tables are read into rows (the reading key): no search is run for a change of the mode",
+            "not_held_out": list(NOT_HELD_OUT),
+            "limits": [DEPLETION_NOTE % max_targets()],
+            **({"tally": tally.record()} if tally is not None else {}),
+            "rule_version": HOLDOUT_RULE_VERSION,
+            "method": HOLDOUT_METHOD,
+        }

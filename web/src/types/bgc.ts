@@ -531,6 +531,8 @@ export interface CuratedMatchBackbone {
   matched: number;
   missing: number;
   hit: boolean;
+  /** T510: a RiPP entry whose backbone no pair reached, so the check was waived (absent in a report written before T510). */
+  ripp_exempt?: boolean;
   identity_min: number | null;
   identity_mean: number | null;
 }

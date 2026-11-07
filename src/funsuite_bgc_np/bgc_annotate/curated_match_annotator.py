@@ -7,7 +7,7 @@ and registers it, so that importing the decision (reconciliation does) never reg
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -19,6 +19,8 @@ from ..curated_bgc import TOOL as CURATED_BGC_TOOL
 from ..taxonomy import TOOL as TAXONOMY_TOOL
 from ..taxonomy import Taxonomy
 from .annotator import Annotator, AnnotatorContext, AnnotatorDescription, BgcInput, ProteinInput, RowsBySubject, register_annotator
+from .kcb_entry_taxon import StampTally, stamp_rows
+from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest
 from .curated_match import (
     ANNOTATOR,
     CURATED_MATCH_LABELS,
@@ -62,16 +64,20 @@ class CuratedMatchAnnotator(Annotator):
         self._relations: taxrel.RelationContext | None = None
         self._taxonomy: Taxonomy | None = None
         self._summary: dict[str, Any] = {}
+        self._holdout = HoldoutRequest()
 
     def describe(self, context: AnnotatorContext) -> AnnotatorDescription:
         rule = MatchRule.from_defaults()
         catalog = load_catalog()
         taxonomy = Taxonomy.open_installed()
         relations = taxrel.RelationContext.build(taxonomy, context.sample_taxon)
+        # T441 (a): the hold-out of the run (never one in production). The entry rows it reads are already made from the held-out ref_hit rows of reference_homology; the mode's taxon
+        # relations are applied again to the entries themselves (T607's rule, one table), so that no entry of the genome's own species or genus decides a label or corroborates one.
+        holdout = (context.options or {}).get(REFERENCE_HOLDOUT_OPTION) or HoldoutRequest()
         with self._lock:
             if self._taxonomy is not None:
                 self._taxonomy.close()
-            self._taxonomy, self._relations, self._catalog, self._rule = taxonomy, relations, catalog, rule
+            self._taxonomy, self._relations, self._catalog, self._rule, self._holdout = taxonomy, relations, catalog, rule, holdout
         genome = relations.sample
         context.log(
             f"{ANNOTATOR}: curated tables of builder {catalog.provenance.get('builder_version')} ({len(catalog.mibig)} MIBiG entries, {len(catalog.funbgcs)} FunBGCs entries, "
@@ -98,6 +104,7 @@ class CuratedMatchAnnotator(Annotator):
                 "name_rules": {"version": catalog.names.version, "sha256": catalog.names.sha256},
                 "curated_tables": dict(catalog.provenance),
                 "genome_taxon": relations.record(),
+                **({"reference_holdout": holdout.asked()} if holdout.active else {}),
             },
             command=(),
             inputs=(),
@@ -108,7 +115,7 @@ class CuratedMatchAnnotator(Annotator):
 
     def derive_bgc_rows(self, rows: Mapping[str, Sequence[Mapping[str, Any]]], bgcs: Sequence[BgcInput], context: AnnotatorContext) -> RowsBySubject:
         with self._lock:
-            catalog, relations, rule = self._catalog, self._relations, self._rule
+            catalog, relations, rule, holdout = self._catalog, self._relations, self._rule, self._holdout
         assert catalog is not None and relations is not None, "derive_bgc_rows() before describe()"
         evidence_class = next(e.evidence_class for e in vocabulary().feature_types[FEATURE_TYPE].emitters if e.annotator == ANNOTATOR)
         taxa = TaxonomyRelations(relations)
@@ -118,13 +125,24 @@ class CuratedMatchAnnotator(Annotator):
         by_bgc: dict[str, dict[str, Any]] = {}
         for bgc in bgcs:
             inputs = [row for name in INPUT_ANNOTATORS for row in context.bgc_rows.get(name, {}).get(bgc.bgc_id, ())]
-            records = decide_bgc(bgc, inputs, catalog=catalog, rule=rule, relations=taxa)
+            records = decide_bgc(bgc, inputs, catalog=catalog, rule=rule, relations=taxa, excluded_relations=holdout.excluded_relations)
             kept, _ = listed_records(records, rule)
             listing = listing_of(records, rule)
             out[bgc.bgc_id] = [row_of(record, listing, evidence_class=evidence_class) for record in kept]
             by_bgc[bgc.bgc_id] = {"records_by_label": listing["records_by_label"], "best": records[0].record_id if records else None, "label": records[0].label if records else None}
         with self._lock:
             self._summary = {
+                **(
+                    {
+                        "reference_holdout": {
+                            **holdout.asked(),
+                            "excluded_taxon_relations": sorted(holdout.excluded_relations),
+                            "note": "entries whose organism has one of these taxon relations to the genome decide no label and corroborate none (T607's rule); entries of --exclude-reference-taxon are out through the held-out ref_hit rows",
+                        }
+                    }
+                    if holdout.active
+                    else {}
+                ),
                 "rule": rule.as_record(),
                 "gene_roles": catalog.roles.record(),
                 "curated_tables": dict(catalog.provenance),
@@ -144,6 +162,15 @@ class CuratedMatchAnnotator(Annotator):
                 ),
             }
         return out
+
+    def stamp_kcb_hit_taxa(self, rows: Iterable[Any], genome_records: Collection[str] | None = None) -> StampTally:
+        """Write the taxon relation of the MIBiG entry on each KnownClusterBlast row (``mibig_hit``) of ``rows``, in place (T535 item 2, :mod:`.kcb_entry_taxon`): the runner calls it once every
+        annotator is done, with ``context_ingest``'s BGC rows and (T731) the genome's own record ids, which make a hit to an entry curated on one of them ``R0``. It uses the curated MIBiG table and
+        the genome's taxon this annotator opened in :meth:`describe`, so a run without ``curated_match`` stamps nothing."""
+        with self._lock:
+            catalog, relations = self._catalog, self._relations
+        assert catalog is not None and relations is not None, "stamp_kcb_hit_taxa() before describe()"
+        return stamp_rows(rows, catalog, TaxonomyRelations(relations), relations.provenance.get("snapshot_date"), genome_records)
 
     def finish(self, description: AnnotatorDescription, rows: Mapping[str, Sequence[Mapping[str, Any]]], context: AnnotatorContext) -> AnnotatorDescription:
         with self._lock:

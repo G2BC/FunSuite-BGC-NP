@@ -3162,6 +3162,7 @@ def test_bgc_annotate_runs_at_the_same_time_as_chemical_structure_and_reaches_th
         },
         "runs_beside": "chemical_structure",
         "host_context": "unknown",  # T677 D2 (decision 79): the host the job was told about; undeclared by default
+        "reference_holdout": {"mode": "none", "exclude_reference_taxon": []},  # T441 (a): a web job runs production (decision 21): no hold-out
         "cpus": 1,
     }
     # decision 41 (T316): the run of the BGC proteins BGC Annotate makes, and SMIPS on it
@@ -3702,6 +3703,7 @@ def test_the_bgc_annotate_record_and_command_name_the_defaults_and_the_jobs_cpus
         },
         "runs_beside": "chemical_structure",
         "host_context": "unknown",  # T677 D2 (decision 79): the host the job was told about; undeclared by default
+        "reference_holdout": {"mode": "none", "exclude_reference_taxon": []},  # T441 (a): a web job runs production (decision 21): no hold-out
         "cpus": 3,
     }
     from funsuite_bgc_np.bgc_annotate import default_annotator_names

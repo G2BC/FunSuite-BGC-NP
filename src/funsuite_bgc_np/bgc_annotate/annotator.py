@@ -210,7 +210,9 @@ class AnnotatorContext:
     (``run_bgc_annotate(annotator_options={name: {...}})``, T594: ``eggnog_mapper``'s ``{"sensitive": True}``), empty for an
     annotator that was asked for nothing but for the run's host context (T677 D2, decision 79: ``options["host_context"]``, always
     present, ``plant`` | ``animal`` | ``both`` | ``unknown``; read it with :func:`~funsuite_bgc_np.host_context.host_context_of`);
-    what an annotator reads from it that changes its rows is in its ``parameters``, so in its cache key."""
+    what an annotator reads from it that changes its rows is in its ``parameters``, so in its cache key (or in its ``reading_parameters`` when it only changes how kept output is read).
+    ``options["reference_holdout"]`` (T441 part (a)) is present only when the run asked for a hold-out of the reference databases
+    (:class:`~funsuite_bgc_np.bgc_annotate.reference_holdout.HoldoutRequest`); ``reference_homology`` and ``curated_match`` read it."""
 
     sample_id: str
     sample_dir: Path

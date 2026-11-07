@@ -92,6 +92,7 @@ from ..consolidation.models import (
 )
 from ..consolidation.ontology import scaffold_version_stem
 from ..host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_OPTION, check_host_context
+from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest
 from ..pipeline_steps import BGC_ANNOTATE
 from ..reporting import TimeLimit
 from ..defaults import TOOL_DEFAULTS
@@ -111,6 +112,8 @@ from . import ko_evidence as ko_ev
 from .export import EXPORTS_DIR_NAME, write_annotation_exports
 from .funbgcs_entry_similarity import summary_derived as funbgcs_rows_derived
 from .funbgcs_entry_similarity import summary_floor_by_bgc as funbgcs_floor_by_bgc
+from .kcb_entry_taxon import SOURCE_ANNOTATOR as KCB_SOURCE_ANNOTATOR
+from .kcb_entry_taxon import not_stamped as kcb_taxon_not_stamped
 from .mibig_entry_similarity import below_floor_by_bgc
 from .syntenic_ortholog import stamp_rows as stamp_syntenic_rows
 from .syntenic_ortholog import syntenic_genes
@@ -1245,6 +1248,7 @@ def run_bgc_annotate(
     log: Callable[[str], None] | None = None,
     annotator_options: Mapping[str, Mapping[str, Any]] | None = None,
     host_context: str = DEFAULT_HOST_CONTEXT,
+    reference_holdout: HoldoutRequest | None = None,
 ) -> BgcAnnotateReport:
     """Run ``annotators`` on ``scope`` and write the step's outputs beside ``output_json`` (``bgc_annotate.json``).
 
@@ -1254,6 +1258,10 @@ def run_bgc_annotate(
     annotator is handed in those options, under ``host_context``; it is validated before anything runs and recorded in
     ``metadata.host_context``. The runner itself gates nothing on it: an annotator of the virulence track reads it
     (:func:`~funsuite_bgc_np.host_context.host_context_of`) and records itself ``not_requested`` when its positive class needs a host.
+    ``reference_holdout`` (T441 part (a), :class:`~funsuite_bgc_np.bgc_annotate.reference_holdout.HoldoutRequest`: ``--holdout`` and
+    ``--exclude-reference-taxon``) is handed to every annotator under ``AnnotatorContext.options["reference_holdout"]`` when it asks for one, and
+    ``None`` or the default request is production: no key is added. ``reference_homology`` leaves the hits out when it reads its kept tables (its
+    reading key) and ``curated_match`` follows the mode; the request is recorded in ``metadata.reference_holdout`` whatever it is.
 
     Each annotator runs as the module says (cache, chunks, ``cpus`` CPUs in all); one that fails is a ``failed``
     tool run and writes no table, the others go on. A built annotator not in ``annotators`` is a ``not_requested``
@@ -1264,6 +1272,7 @@ def run_bgc_annotate(
     step (``timeouts.bgc_annotate``).
     """
     host_context = check_host_context(host_context)  # before anything is written: a typo is a usage error, never a silent "unknown"
+    reference_holdout = reference_holdout or HoldoutRequest()
     output_json = Path(output_json).expanduser().resolve()
     output_dir = output_json.parent
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1319,6 +1328,8 @@ def run_bgc_annotate(
         handed_bgc = {name: finished_bgc_rows[name] for name in annotator.reads_bgc_rows if name in finished_bgc_rows}
         handed_summaries = {name: finished_summaries[name] for name in annotator.reads_bgc_rows if name in finished_summaries}
         asked = {**dict((annotator_options or {}).get(annotator.name) or {}), HOST_CONTEXT_OPTION: host_context}
+        if reference_holdout.active:
+            asked[REFERENCE_HOLDOUT_OPTION] = reference_holdout
         outcome = _AnnotatorRun(
             annotator, scope, output_dir, replace(context, runs=dict(made), rows=handed, bgc_rows=handed_bgc, summaries=handed_summaries, options=asked)
         ).run(cpus)
@@ -1355,6 +1366,8 @@ def run_bgc_annotate(
     _stamp_ko_evidence(completed, runs, say)
     # T605: the ref_hit rows that are a pair of an S1 or S2 curated match get the syntenic_ortholog qualifier, after every annotator is done (the match is made from the rows of two of them).
     _stamp_syntenic_evidence(completed, scope, say)
+    # T535: the KnownClusterBlast rows of context_ingest get the taxon relation of the MIBiG entry they name, once curated_match (which holds the curated MIBiG table and the genome's taxon) is done
+    _stamp_kcb_entry_taxa(completed, summaries, say, scope)
     for annotator, outcome in completed:
         table = evidence_dir / f"{annotator.name}.tsv"
         _write_table(table, outcome.gene_rows, GENE_EVIDENCE_COLUMNS)
@@ -1417,6 +1430,8 @@ def run_bgc_annotate(
             "cpus": cpus,
             # T677 D2: the host the run was told about (`unknown`: nothing declared, so an annotator whose positive class needs a host records why it did not run)
             HOST_CONTEXT_OPTION: host_context,
+            # T441 (a): the hold-out of the reference databases the run was asked for (`none` and no taxon: production, the mode of every web job)
+            REFERENCE_HOLDOUT_OPTION: reference_holdout.asked(),
             "scope": scope.description(),
             "cache": caches,
             "annotator_summaries": summaries,
@@ -1487,6 +1502,39 @@ def _stamp_syntenic_evidence(completed: Sequence[tuple[Annotator, _Outcome]], sc
         return
     if pairs:
         say(f"syntenic_ortholog: {pairs} pair(s) of S1 and S2 curated matches, {stamped} ref_hit row(s) stamped")
+
+
+def _stamp_kcb_entry_taxa(completed: Sequence[tuple[Annotator, _Outcome]], summaries: dict[str, Any], say: Callable[[str], None], scope: AnnotationScope | None = None) -> None:
+    """Write the taxon relation of the MIBiG entry on the KnownClusterBlast rows (``mibig_hit``) of ``context_ingest`` (T535 item 2, :mod:`.kcb_entry_taxon`): in place, on the rows that are about
+    to be written, never in an annotator's cache. ``curated_match`` makes it (it holds the curated MIBiG table and the genome's taxon); a run without it leaves the rows as they were. Reconciliation
+    reads the qualifiers from the same rows when it chooses the BGC's analogue, so a stamp that fails leaves the analogue's relation "not recorded" and the step's summary says why.
+    ``context_ingest``'s summary records what was done (``mibig_hit_taxon_relation``). The genome's own record ids (T731 item 3) are the scaffolds of the scope's BGCs: a hit to an entry curated
+    on one of them is the genome's own cluster (``R0``, ``same_locus_record``)."""
+    by_name = {annotator.name: (annotator, outcome) for annotator, outcome in completed}
+    ingest = by_name.get(KCB_SOURCE_ANNOTATOR)
+    if ingest is None or ingest[1].bgc_rows is None:
+        return
+    curated = by_name.get(CURATED_MATCH_NAME)
+    stamp = getattr(curated[0], "stamp_kcb_hit_taxa", None) if curated is not None else None
+    if stamp is None:
+        record = kcb_taxon_not_stamped(
+            f"{CURATED_MATCH_NAME} did not finish in this step run: the taxon relation of a KnownClusterBlast hit's entry is made where the curated MIBiG table and the genome's taxon are "
+            "held, so it is not recorded"
+        )
+    else:
+        try:
+            tally = stamp(ingest[1].bgc_rows, None if scope is None else sorted({bgc.scaffold for bgc in scope.bgcs if bgc.scaffold}))
+        except Exception as exc:  # the stamp is an account of the rows, not the rows: never fail the step on it
+            say(f"taxon relation of the KnownClusterBlast hits not written: {type(exc).__name__}: {exc}")
+            record = kcb_taxon_not_stamped(f"{type(exc).__name__}: {exc}")
+        else:
+            record = tally.record()
+            if tally.rows:
+                say(
+                    f"KnownClusterBlast hits: {tally.rows} row(s) given the taxon relation of their MIBiG entry "
+                    f"({', '.join(f'{code} {n}' for code, n in sorted(tally.by_relation.items()))}; {tally.non_independent} non-independent)"
+                )
+    summaries[KCB_SOURCE_ANNOTATOR] = {**summaries.get(KCB_SOURCE_ANNOTATOR, {}), "mibig_hit_taxon_relation": record}
 
 
 def _export(

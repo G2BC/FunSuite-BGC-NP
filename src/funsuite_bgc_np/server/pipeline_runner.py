@@ -57,6 +57,7 @@ from ..bgc_annotate.funvfpred import gate_reason as funvfpred_gate_reason
 from ..bgc_annotate.p450 import housekeeping_release as p450_housekeeping_release
 from ..bgc_annotate.p450 import housekeeping_sha256 as p450_housekeeping_sha256
 from ..bgc_annotate.reconcile import RECONCILE_ANNOTATOR, reconciliation_line
+from ..bgc_annotate.reference_holdout import production_record as reference_holdout_production
 from ..bgc_mac_map import esm_working_set_limit
 from ..bigscape import BIGSCAPE_HASH_SEED, BIGSCAPE_NUMPY_SEED, GCF_MIN_GENOMES, MIBIG_VERSION
 from ..cassis import (
@@ -1747,6 +1748,9 @@ def job_parameters(
         "cpus": resolve_cpus(cpus),
         # The host the job was told about (T677 D2, decision 79): plant | animal | both | unknown. An annotator whose positive class needs a declared host reads it.
         "host_context": check_host_context(host_context),
+        # T441 (a): the hold-out of the reference databases. A web job takes no threshold and no hold-out (decision 21): it runs production, `funsuite bgc-annotate` is given no
+        # --holdout and no --exclude-reference-taxon, and the launcher has no control for either.
+        "reference_holdout": reference_holdout_production(),
     }
     if "interproscan_ingest" in annotators:
         # The InterProScan run of the BGC proteins (decision 41, T316): every member the install holds, the deep-learning
