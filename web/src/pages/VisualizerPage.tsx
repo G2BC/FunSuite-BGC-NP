@@ -29,6 +29,7 @@ import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATI
 import { BgcAnnotationPanel } from '../components/annotation/BgcAnnotationPanel';
 import { hasStructure } from '../utils/structureRoute';
 import { revealFocused } from '../utils/focusScroll';
+import { selectionForRoute } from '../utils/bgcRoute';
 import type { BgcTabId } from '../utils/bgcRoute';
 import { bgcOpener } from '../utils/openBgc';
 import { SplitFromNote } from '../components/common/SplitFromNote';
@@ -58,11 +59,12 @@ export const VisualizerPage: React.FC<VisualizerPageProps> = ({ bgcId, tab: rout
   const bgcs = report.bgcs || [];
   const currentBgc = (bgcId && bgcs.find((b) => b.consolidated_id === bgcId)) || selectedBgc || bgcs[0];
 
+  // The address decides the selection (T739): when the route changes, and when the dataset does (a reload of #/bgcs/<id> renders this page before
+  // the dataset arrives, and the dataset's loader then selects its first cluster, which the navigation strip's BGC Visualizer tab would open).
   useEffect(() => {
-    if (bgcId && currentBgc && currentBgc.consolidated_id !== selectedBgc?.consolidated_id) {
-      setSelectedBgcId(bgcId);
-    }
-  }, [bgcId]);
+    const wanted = selectionForRoute(bgcId, (report.bgcs || []).map((b) => b.consolidated_id), selectedBgc?.consolidated_id);
+    if (wanted !== null) setSelectedBgcId(wanted);
+  }, [bgcId, report.bgcs]);
 
   // Every hook runs before the early return below: a reload of #/bgcs/<id> renders once without
   // the dataset and again with it, and React needs the same hooks both times (error #310, T83).

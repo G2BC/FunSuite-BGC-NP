@@ -72,6 +72,17 @@ function findings(mod) {
     for (const tab of mod.BGC_TAB_IDS) check(`${id} on ${tab}`, P(mod.bgcRoute(id, tab)), { bgcId: id, tab });
   }
   // 5. the guard
+  // 6. the address decides the selection (T739): a cluster of the dataset that is not the selected one, and nothing else
+  const IDS = ['BGC_001_NC_007199.1', 'BGC_004_NC_007199.1', 'BGC_009_NC_007199.1'];
+  const S = (route, ids, selected) => mod.selectionForRoute(route, ids, selected);
+  check('a reload on BGC_004 while the loader selected BGC_001', S('BGC_004_NC_007199.1', IDS, 'BGC_001_NC_007199.1'), 'BGC_004_NC_007199.1');
+  check('a reload before any cluster is selected', S('BGC_009_NC_007199.1', IDS, null), 'BGC_009_NC_007199.1');
+  check('a reload before any cluster is selected (undefined)', S('BGC_009_NC_007199.1', IDS, undefined), 'BGC_009_NC_007199.1');
+  check('the selected cluster needs no change', S('BGC_004_NC_007199.1', IDS, 'BGC_004_NC_007199.1'), null);
+  check('a cluster the dataset does not hold decides nothing', S('BGC_077_NC_007199.1', IDS, 'BGC_001_NC_007199.1'), null);
+  check('a dataset not loaded yet decides nothing', S('BGC_004_NC_007199.1', [], null), null);
+  check('a route with no cluster decides nothing', [S('', IDS, 'BGC_001_NC_007199.1'), S(null, IDS, 'BGC_001_NC_007199.1'), S(undefined, IDS, null)], [null, null, null]);
+  check('an id is matched whole, not by prefix or case', [S('BGC_004', IDS, null), S('bgc_004_nc_007199.1', IDS, null), S('BGC_004_NC_007199.1 ', IDS, null)], [null, null, null]);
   check('isBgcTabId', ['annotate', 'synteny', 'Annotate', '', 'bgc-annotate', null, undefined, 3, 'genes'].map((v) => mod.isBgcTabId(v)), [true, true, false, false, false, false, false, false, false]);
   return found;
 }
@@ -92,6 +103,16 @@ describe('A BGC page and its tab have an address: #/bgcs/<id>?tab=<tab> (T351)',
     assert.match(page, /if \(nextBgc\) openBgc\(nextBgc\.consolidated_id\);/);
     assert.match(annotatePage, /const openBgc = \(bgcId: string\) => openBgcOn\(bgcId, 'annotate'\);/);
     assert.match(read('utils', 'openBgc.ts'), /deps\.navigate\(bgcRoute\(bgcId, tab\)\);/);
+  });
+
+  it('selects the cluster the address names when the route changes AND when the dataset arrives, never from the selection itself (T739)', () => {
+    const page = read('pages', 'VisualizerPage.tsx');
+    // after a reload the page renders before the dataset arrives and the loader then selects bgcs[0]: the effect also depends on the dataset
+    assert.match(page, /useEffect\(\(\) => \{\s*const wanted = selectionForRoute\(bgcId, \(report\.bgcs \|\| \[\]\)\.map\(\(b\) => b\.consolidated_id\), selectedBgc\?\.consolidated_id\);\s*if \(wanted !== null\) setSelectedBgcId\(wanted\);\s*\}, \[bgcId, report\.bgcs\]\);/);
+    assert.match(page, /import \{ selectionForRoute \} from '..\/utils\/bgcRoute';/);
+    // not on the selection: a select that does not navigate (the GCF network) must not be undone by the page on screen
+    const effect = page.slice(page.indexOf('const wanted = selectionForRoute('), page.indexOf('[bgcId, report.bgcs]') + 24);
+    assert.doesNotMatch(effect, /\[[^\]]*selectedBgc/, 'the selection is not a dependency of the effect');
   });
 
   it('opens VisualizerPage on the tab the route names, and again when a route names one while it is open', () => {
@@ -135,6 +156,10 @@ describe('The battery can fail: mutated copies of utils/bgcRoute.ts disagree wit
     ['the first ? starts the query', '/^(.*)\\?tab=([a-z]+)$/', '/^([^?]*)\\?tab=([a-z]+)$/'],
     ['the routes of other pages are BGC pages', "if (!route.startsWith(BGC_ROUTE_PREFIX)) return null;", "if (!route.startsWith('#/')) return null;"],
     ['the bare #/bgcs is a BGC page', "if (!route.startsWith(BGC_ROUTE_PREFIX)) return null;", "if (!route.startsWith(BGC_ROUTE_PREFIX.slice(0, -1))) return null;"],
+    ['a cluster the dataset lacks is selected', "if (!routeBgcId || !clusterIds.includes(routeBgcId)) return null;", "if (!routeBgcId) return null;"],
+    ['the selected cluster is selected again', 'return routeBgcId === selectedId ? null : routeBgcId;', 'return routeBgcId;'],
+    ['the first cluster is selected', 'return routeBgcId === selectedId ? null : routeBgcId;', 'return routeBgcId === selectedId ? null : clusterIds[0];'],
+    ['the selection wins over the address', 'return routeBgcId === selectedId ? null : routeBgcId;', 'return selectedId ? null : routeBgcId;'],
     ['every string is a tab id', "return typeof value === 'string' && (BGC_TAB_IDS as readonly string[]).includes(value);", "return typeof value === 'string';"],
   ];
   for (const [name, from, to] of MUTANTS) {
