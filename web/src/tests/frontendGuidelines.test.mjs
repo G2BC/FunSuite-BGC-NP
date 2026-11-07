@@ -11954,6 +11954,86 @@ describe('The BGC page shows the CASSIS boundary evidence of a BGC in one collap
   });
 });
 
+describe('The CASSIS island of Track 1 names the prediction it draws, in the record\'s words, from the one reader of the list (T418)', () => {
+  // T418: the dashed box and its caption are one prediction of cassis.pl among the several the card under the track lists. The box is a named image
+  // (`role="img"`, `aria-label`, a `<title>` child, so a pointer gets the same words as a screen reader); the words come from
+  // `cassisIslandName` of `utils/cassisBoundaries.ts` (`cassisBoundaries.test.mjs` holds its oracles over real records), and the canvas prints them
+  // without reading the list. It changes no pixel: the caption, the box and their geometry are what T169/T178/T197 pinned.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const CANVAS = 'components/visualizer/GenomicTrackCanvas.tsx';
+  const walk = (node, fn) => {
+    fn(node);
+    ts.forEachChild(node, (child) => walk(child, fn));
+  };
+  /** The attributes (name -> initializer text) and the children's text of the `<rect>` drawn with the island's rose dashed stroke. */
+  function islandRect(code) {
+    const sf = ts.createSourceFile('x.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found = [];
+    walk(sf, (node) => {
+      const opening = ts.isJsxSelfClosingElement(node) ? node : ts.isJsxElement(node) ? node.openingElement : null;
+      if (!opening || opening.tagName.getText(sf) !== 'rect') return;
+      const attributes = Object.fromEntries(opening.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(sf), a.initializer ? a.initializer.getText(sf) : 'true']));
+      if (attributes.stroke !== '"#f43f5e"' || attributes.strokeDasharray !== '"4 3"') return;
+      found.push({ attributes, children: ts.isJsxElement(node) ? node.children.map((c) => c.getText(sf).trim()).filter(Boolean) : [] });
+    });
+    return found;
+  }
+  function findings(code) {
+    const found = [];
+    const body = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+    if (!code.includes("import { cassisIslandName } from '../../utils/cassisBoundaries';")) found.push('the canvas imports cassisIslandName from the one reader of the list');
+    if ((body.match(/\bcassisIslandName\(/g) ?? []).length !== 1 || !body.includes('const islandName = cassisIslandName(bgc);')) found.push('the canvas asks cassisIslandName(bgc) once, for the BGC on screen');
+    if (/cassis_boundary_evidence|boundary_selection|cassisBoundaries\(/.test(body)) found.push('the canvas reads the list: only the helper does');
+    const rects = islandRect(code);
+    if (rects.length !== 1) found.push(`exactly one island box is drawn (found ${rects.length})`);
+    else {
+      const [{ attributes, children }] = rects;
+      if (attributes.role !== "{islandName ? 'img' : undefined}") found.push('the island box is a role="img" when it has a name');
+      if (attributes['aria-label'] !== '{islandName ?? undefined}') found.push('the island box has the name as its aria-label');
+      if (children.length !== 1 || children[0] !== '{islandName && <title>{islandName}</title>}') found.push('the island box has the same words as its <title>');
+      if (attributes.fill !== '"rgba(244, 63, 94, 0.08)"' || attributes.rx !== '{6}') found.push('the box keeps its fill and corner (no pixel changes)');
+    }
+    if (!body.includes('`CASSIS Co-regulated Island [${islandSize}]`') || !body.includes('`CASSIS island [${islandSize}]`')) found.push('the caption keeps its two wordings (no pixel changes)');
+    if (/\bthe prediction\b|\bthe CASSIS prediction\b/i.test(body)) found.push('nothing on the canvas calls the box "the" prediction: the card lists the others');
+    return found;
+  }
+
+  it('names the island box from the helper, with the same words as an accessible name and as a title, and changes no pixel', () => {
+    assert.deepStrictEqual(findings(read(CANVAS)), []);
+  });
+
+  it('keeps the helper the only reader of the list and of its fields', () => {
+    const helper = read('utils/cassisBoundaries.ts');
+    assert.match(helper, /export function cassisIslandName\(/);
+    assert.match(helper, /entry\.implementation === 'cassis_pl' && entry\.start === start && entry\.end === end/);
+    assert.match(helper, /export const CASSIS_ISLAND_WORDS = 'CASSIS island';/);
+  });
+
+  it('flags an island that is unnamed, named from another place or reworded (the scan itself)', () => {
+    const base = read(CANVAS);
+    const some = (code, text) => {
+      const found = findings(code);
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    const swap = (from, to) => {
+      assert.ok(base.includes(from), `mutation anchor missing: ${from}`);
+      return base.replace(from, to);
+    };
+    some(swap("import { cassisIslandName } from '../../utils/cassisBoundaries';\n", ''), 'imports cassisIslandName');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = null as string | null;'), 'asks cassisIslandName(bgc) once');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = cassisIslandName(bgc) ?? bgc.cassis_boundary_evidence?.[0]?.anchor;'), 'asks cassisIslandName(bgc) once');
+    some(swap("role={islandName ? 'img' : undefined}\n", ''), 'role="img"');
+    some(swap('aria-label={islandName ?? undefined}\n', ''), 'aria-label');
+    some(swap('{islandName && <title>{islandName}</title>}', ''), '<title>');
+    some(swap('{islandName && <title>{islandName}</title>}', '<title>CASSIS island</title>'), '<title>');
+    some(swap('fill="rgba(244, 63, 94, 0.08)"', 'fill="rgba(244, 63, 94, 0.2)"'), 'no pixel changes');
+    some(swap('`CASSIS island [${islandSize}]`', '`Island [${islandSize}]`'), 'two wordings');
+    some(swap('const islandName = cassisIslandName(bgc);', '// the prediction\n              const islandName = cassisIslandName(bgc);').replace('// the prediction\n', 'const note = "the prediction";\n'), 'calls the box');
+    some(swap('const islandName = cassisIslandName(bgc);', 'const islandName = cassisIslandName(bgc);\n              const n = bgc.cassis_boundary_evidence?.length;'), 'reads the list');
+  });
+});
+
 describe('The BGC page header lets a long cluster id and sample name wrap, so every BGC page fits 320 px in both emulations (T247)', () => {
   // Measured on the T245 base build (headless Chrome, `documentElement.scrollWidth` against `clientWidth`, all 116 BGC pages of the
   // demo's NC_007199.1 and NC_007198.1, Rickiella_edulis and GCF_000585535.1, 320 and 390 px, mobile emulation on and off, light and

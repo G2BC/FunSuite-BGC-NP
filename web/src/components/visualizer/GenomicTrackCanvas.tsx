@@ -21,6 +21,7 @@ import { geneProduct } from '../../utils/annotationRecord';
 import { wholeSequenceSubtitle } from '../../utils/wholeSequence';
 import { tierSubtitle } from '../../utils/evidenceTier';
 import { formatBp } from '../../utils/coordinateMath';
+import { cassisIslandName } from '../../utils/cassisBoundaries';
 import { ANCHOR_ONLY_TEXT, boundaryProvenance, boundarySentence, classKeptAsEvidence, evidenceBasis } from '../../utils/boundaryProvenance';
 import { detectorToolNames, evidenceToolNames } from '../../utils/detectorTools';
 import { toolScoreView } from '../../utils/toolScores';
@@ -1311,6 +1312,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
               const cx1 = bpToX(bgc.cassis_boundaries[0]);
               const cx2 = bpToX(bgc.cassis_boundaries[1]);
               const island = islandGeometry(consensusTrackY, ISLAND_METRICS);
+              // Which prediction the box is, in the record's words (T418): the helper reads the list, the canvas only prints the name.
+              const islandName = cassisIslandName(bgc);
               // The caption in full, or in a shorter wording when the full one does not fit the canvas (T197: a card of a phone's width).
               const islandSize = formatBp(bgc.cassis_boundaries[1] - bgc.cassis_boundaries[0]);
               const captionBox = placeFirstCaption(
@@ -1335,7 +1338,11 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
                       strokeWidth={ISLAND_BOX_STROKE}
                       strokeDasharray="4 3"
                       rx={6}
-                    />
+                      role={islandName ? 'img' : undefined}
+                      aria-label={islandName ?? undefined}
+                    >
+                      {islandName && <title>{islandName}</title>}
+                    </rect>
                   </g>
                   {captionBox && (
                     <text

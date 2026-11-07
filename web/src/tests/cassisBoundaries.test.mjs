@@ -462,6 +462,69 @@ function battery(mod) {
     assert.strictEqual(view(synthetic([antismash()])).intro, mod.CASSIS_BOUNDARY_SENTENCES.intro);
   });
 
+  // ---------------------------------------------------------------------------------------------
+  // The name of the island Track 1 draws (T418)
+  // ---------------------------------------------------------------------------------------------
+  check('T418 real records: the island is named by the cassis.pl entry whose span it is, never by antiSMASH\'s entry of the same span', () => {
+    // chr6 BGC_007: `cassis_boundaries` is [2273973, 2361541], and antiSMASH's own CASSIS has the same span for the same anchor
+    assert.deepStrictEqual(bgc('chr6_BGC_007').cassis_boundaries, [2273973, 2361541]);
+    assert.strictEqual(
+      mod.cassisIslandName(bgc('chr6_BGC_007')),
+      'CASSIS island: a prediction of cassis.pl, standalone, anchor gene AFUA_6G09610, method upstream:cassis@aacb854, 2,273,973-2,361,541 (87.6 kb)',
+    );
+    // chr5 BGC_004: the xanthocillin anchor, antiSMASH 685654-700845 and cassis.pl 685654-705415 (the box) and 696501-700845
+    assert.strictEqual(
+      mod.cassisIslandName(bgc('chr5_BGC_004')),
+      'CASSIS island: a prediction of cassis.pl, standalone, anchor gene AFUA_5G02660, method upstream:cassis@aacb854, 685,654-705,415 (19.8 kb)',
+    );
+    assert.strictEqual(
+      mod.cassisIslandName(bgc('chr6_BGC_003')),
+      'CASSIS island: a prediction of cassis.pl, standalone, anchor gene AFUA_6G03480, method upstream:cassis@aacb854, 743,393-761,190 (17.8 kb)',
+    );
+    // GCF_000585535.1 BGC_007: four cassis.pl clusters of one anchor share a start or an end with the box; only 2897629-2927504 is it
+    assert.strictEqual(
+      mod.cassisIslandName(bgc('gcf_BGC_007')),
+      'CASSIS island: a prediction of cassis.pl, standalone, anchor gene A1O5_01018, method upstream:cassis@aacb854, 2,897,629-2,927,504 (29.9 kb)',
+    );
+  });
+
+  check('T418: no box, no name', () => {
+    assert.strictEqual(bgc('chr5_BGC_009').cassis_boundaries, null);
+    assert.strictEqual(mod.cassisIslandName(bgc('chr5_BGC_009')), null);
+    assert.strictEqual(mod.cassisIslandName(bgc('chr6_BGC_002_no_list')), null);
+    assert.strictEqual(mod.cassisIslandName(null), null);
+    assert.strictEqual(mod.cassisIslandName(undefined), null);
+    assert.strictEqual(mod.cassisIslandName({}), null);
+    assert.strictEqual(mod.cassisIslandName({ cassis_boundaries: [1000] }), null);
+    assert.strictEqual(mod.cassisIslandName({ cassis_boundaries: [5000, 1000] }), null);
+    assert.strictEqual(mod.cassisIslandName({ cassis_boundaries: [0, 1000] }), null);
+    assert.strictEqual(mod.cassisIslandName({ cassis_boundaries: 'x' }), null);
+  });
+
+  check('T418: two cassis.pl predictions with the box\'s span are both named; one with another span is not', () => {
+    const two = synthetic([cassisPl({ anchor: 'B', source_id: 'B:x' }), cassisPl({ anchor: 'A' }), cassisPl({ anchor: 'C', end: 4000 }), antismash({ anchor: 'D' })]);
+    two.cassis_boundaries = [1000, 5000];
+    assert.strictEqual(
+      mod.cassisIslandName(two),
+      'CASSIS island: 2 predictions of cassis.pl, standalone have this span, 1,000-5,000 (4.0 kb): anchor gene A, method upstream:cassis@aacb854; anchor gene B, method upstream:cassis@aacb854'.replace('A, method upstream:cassis@aacb854; anchor gene B', 'B, method upstream:cassis@aacb854; anchor gene A'),
+    );
+    const one = synthetic([cassisPl({ anchor: 'C', end: 4000 }), antismash({ anchor: 'D' })]);
+    one.cassis_boundaries = [1000, 5000];
+    assert.strictEqual(mod.cassisIslandName(one), 'CASSIS island: a prediction of cassis.pl, standalone, 1,000-5,000 (4.0 kb)');
+  });
+
+  check('T418: a report with no list (or an unreadable one) names the span and the implementation the dictionary gives, and nothing else', () => {
+    const words = 'CASSIS island: a prediction of cassis.pl, standalone, 1,000-5,000 (4.0 kb)';
+    for (const list of [undefined, null, [], 'x', {}, [{ anchor: 'A' }]]) {
+      assert.strictEqual(mod.cassisIslandName({ cassis_boundaries: [1000, 5000], cassis_boundary_evidence: list }), words);
+    }
+    // a method that is neither implementation is not cassis.pl's
+    const other = synthetic([cassisPl({ method: 'upstream:other-tool@1.0' })]);
+    other.cassis_boundaries = [1000, 5000];
+    assert.strictEqual(mod.cassisIslandName(other), words);
+    assert.strictEqual(mod.CASSIS_ISLAND_WORDS, 'CASSIS island');
+  });
+
   return wrong;
 }
 
@@ -619,6 +682,20 @@ describe('The battery can fail: mutated copies of utils/cassisBoundaries.ts disa
     // the order
     ['cassis.pl comes before antiSMASH', "const ORDER: Record<CassisImplementation, number> = { antismash: 0, cassis_pl: 1, other: 2 };", "const ORDER: Record<CassisImplementation, number> = { antismash: 1, cassis_pl: 0, other: 2 };"],
     ['the groups are sorted by anchor', 'const groups = [...byAnchor.entries()].map(', 'const groups = [...byAnchor.entries()].sort((a, b) => b[0].localeCompare(a[0])).map('],
+    // the island's name (T418)
+    ['the island is named by an entry of any implementation', "entry.implementation === 'cassis_pl' && entry.start === start", 'entry.start === start'],
+    ['the island is named by the start alone', 'entry.start === start && entry.end === end);', 'entry.start === start);'],
+    ['the island is named by the end alone', "entry.implementation === 'cassis_pl' && entry.start === start && entry.end === end);", "entry.implementation === 'cassis_pl' && entry.end === end);"],
+    ['the island is named in antiSMASH\'s words', '${CASSIS_ISLAND_WORDS}: a prediction of ${CASSIS_PL_WORDS}, anchor gene', '${CASSIS_ISLAND_WORDS}: a prediction of ${ANTISMASH_WORDS}, anchor gene'],
+    ['the island is named without its method', ', method ${drawn[0].method}, ${words}`', ', ${words}`'],
+    ['the island is named without its anchor gene', 'anchor gene ${drawn[0].anchor}, method', 'method'],
+    ['the island span is the end minus the start', 'const words = spanWords(start, end);', 'const words = spanWords(start, end - 1);'],
+    ['the island with no list is named for an anchor it invents', 'if (drawn.length === 0) return `${CASSIS_ISLAND_WORDS}: a prediction of ${CASSIS_PL_WORDS}, ${words}`;', 'if (drawn.length === 0) return `${CASSIS_ISLAND_WORDS}: a prediction of ${CASSIS_PL_WORDS}, anchor gene ?, ${words}`;'],
+    ['the island with no list gets no name', 'if (drawn.length === 0) return `${CASSIS_ISLAND_WORDS}: a prediction of ${CASSIS_PL_WORDS}, ${words}`;', 'if (drawn.length === 0) return null;'],
+    ['the island names only the first of two predictions', 'if (drawn.length === 1) {', 'if (drawn.length >= 1) {'],
+    ['the island names two predictions as one', 'const each = drawn.map((entry) =>', 'const each = drawn.slice(0, 1).map((entry) =>'],
+    ['a BGC with no span is given a name', 'if (!Array.isArray(span) || span.length !== 2) return null;', ''],
+    ['a span of nothing is read', 'if (start === null || end === null || end < start) return null;', 'if (start === null || end === null) return null;'],
     // details
     ['antiSMASH\'s motif score is captioned as one E-value', "motif_score (the sum of the two border motifs' MEME E-values, lower is better)", 'motif_score (a MEME E-value)'],
     ['cassis.pl\'s motif scores lose their caption', "const type = textOf(metadata.motif_score_type) ?? 'motif_scores';", "const type = 'MEME E-value';"],
