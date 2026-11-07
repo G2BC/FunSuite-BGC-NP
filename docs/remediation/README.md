@@ -412,6 +412,8 @@ never reimplement a wrapped tool's core algorithm; a missing binary/package/weig
 
 ## Recommended order
 
+**Open cards from 2026-11-07:** [`open_cards_2026-11-07.md`](open_cards_2026-11-07.md) re-sorts the open cards by whether they can run without the user or the PI (three lanes, then the rest), and lists what waits for the user and the PI; it replaces `open_cards_2026-11-04.md` as the order of work (no new decision).
+
 **Open cards from 2026-11-04 (decision 77):** the order of every open card, what waits for the user and the PI, and the lanes are in [`open_cards_2026-11-04.md`](open_cards_2026-11-04.md); it replaces `development_plan_2026-10-27.md` and `BACKLOG.md` as the order of work.
 
 **Five steps and BGC Annotate (T249–T291, decisions 30–38, imported 2026-10-19):** the order, the merge trains and the facts the cards rely on are in [`five_steps_and_bgc_annotate.md`](five_steps_and_bgc_annotate.md); the status of each card is in its task file.

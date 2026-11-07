@@ -1,5 +1,7 @@
 # Open cards, 2026-11-04
 
+**Superseded on 2026-11-07** by [`open_cards_2026-11-07.md`](open_cards_2026-11-07.md) as the order of work; this file stays as history.
+
 This file orders every open card of the board. It replaces [`development_plan_2026-10-27.md`](development_plan_2026-10-27.md) (state of 2026-10-28)
 and [`BACKLOG.md`](BACKLOG.md) (state of 2026-10-08) as the order of work; those two stay as history. Status still lives in each task file's
 `**Status:**` line (`grep -H -m1 '^\*\*Status:\*\*' docs/remediation/tasks/T*.md`), and the user's answers of this review are board decision 77.
