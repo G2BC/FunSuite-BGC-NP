@@ -7,9 +7,10 @@
 // builder's use of it (and `drawnTextExtent`'s rules, which need a browser to run) by scanning `exportUtils.ts`.
 // T202 adds the frame the three figures that follow the screen are exported at (`utils/exportFrame`): the reference scale, the
 // reference canvases and the view the track's reference instance draws, as pure functions.
-import { describe, it } from 'node:test';
+import { describe, it, after } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,6 +21,8 @@ import {
   EDGE_CLEARANCE,
   contrastOnSheet,
   fitFigureOnSheet,
+  isHitTarget,
+  isInteractionClass,
   isTintedSurface,
   layoutHeader,
   legibleOnSheet,
@@ -29,6 +32,8 @@ import {
   onSheet,
   parseCssColor,
   projectedXExtent,
+  stripInteractiveScaffolding,
+  withoutInteractionClasses,
   wrapText,
 } from '../utils/exportSheet.ts';
 import { REFERENCE_PX_PER_UNIT, referenceView } from '../utils/exportFrame.ts';
@@ -584,4 +589,218 @@ describe('the frame the figures that follow the screen are exported at (T202)', 
       assert.ok(Math.abs(bpToCanvasX(view, 980, bp) / 980 - bpToCanvasX(view, 321, bp) / 321) < 1e-12);
     }
   });
+});
+
+// ---- T223: the page's interactive scaffolding stays out of the file ----------------------------------------------------------
+// Measured on the base (headless Chrome 157, the GCF network of a 2-node tree, the scatter of 9 points, the Track of BGC_007): the file held
+// every node's transparent hit circle (`fill="rgba(0, 0, 0, 0)"`, r 12.5), a `tabindex` and `role="button"` on each node, point and gene, an
+// `aria-expanded` on each node and the classes `cursor-pointer svg-own-focus-ring`. The rules are pure over a minimal element, so a plain
+// object stands in for the SVG element here.
+
+/** A minimal element: tag, attributes in the order given, children. `remove()` takes it out of its parent. */
+function el(tagName, attributes = {}, children = []) {
+  const attrs = new Map(Object.entries(attributes));
+  const node = {
+    tagName,
+    parent: null,
+    children,
+    getAttribute: (name) => (attrs.has(name) ? attrs.get(name) : null),
+    setAttribute: (name, value) => void attrs.set(name, String(value)),
+    removeAttribute: (name) => void attrs.delete(name),
+    remove: () => {
+      node.parent.children.splice(node.parent.children.indexOf(node), 1);
+    },
+    attrs: () => Object.fromEntries(attrs),
+  };
+  for (const child of children) child.parent = node;
+  return node;
+}
+const walkAll = (node, out = []) => {
+  out.push(node);
+  for (const child of node.children) walkAll(child, out);
+  return out;
+};
+
+/** The figure of the GCF network as the live page draws it, after the exporter stamped the computed styles: a node with its hit circle. */
+function networkFigure() {
+  const nodeA = el('g', { role: 'button', tabindex: '0', 'aria-expanded': 'false', 'aria-controls': 'drawer', 'aria-label': 'BGC_001 in family FAM_00010', class: 'cursor-pointer svg-own-focus-ring' }, [
+    el('circle', { r: '12.5', fill: 'rgba(0, 0, 0, 0)' }),
+    el('circle', { r: '9', fill: 'rgb(59, 130, 246)', stroke: 'rgb(255, 255, 255)' }),
+  ]);
+  const edge = el('line', { stroke: 'rgb(148, 163, 184)' }, [el('title', {}, [])]);
+  const defs = el('defs', {}, [el('clipPath', { id: 'clip' }, [el('rect', { fill: 'rgba(0, 0, 0, 0)', width: '10', height: '10' })])]);
+  return el('svg', { viewBox: '0 0 100 100' }, [defs, edge, nodeA]);
+}
+
+function strippingBattery(strip, helpers) {
+  const wrong = [];
+  const check = (name, fn) => {
+    try {
+      fn();
+    } catch (error) {
+      wrong.push(`${name}: ${error.message.split('\n')[0]}`);
+    }
+  };
+  check('the node loses its tab stop, button role, disclosure state and interaction classes, and keeps its name', () => {
+    const root = networkFigure();
+    assert.strictEqual(strip(root), 1);
+    const node = root.children[2];
+    assert.deepStrictEqual(node.attrs(), { role: 'img', 'aria-label': 'BGC_001 in family FAM_00010' });
+    assert.strictEqual(node.children.length, 1, 'the hit circle goes, the painted one stays');
+    assert.strictEqual(node.children[0].getAttribute('fill'), 'rgb(59, 130, 246)');
+  });
+  check('a button with no name loses the role and a name-less element keeps no role', () => {
+    const root = el('svg', {}, [el('g', { role: 'button', tabindex: '0' }, [el('circle', { fill: 'red' })]), el('g', { role: 'img', 'aria-label': 'x' }, [el('circle', { fill: 'red' })])]);
+    strip(root);
+    assert.deepStrictEqual(root.children[0].attrs(), {});
+    assert.deepStrictEqual(root.children[1].attrs(), { role: 'img', 'aria-label': 'x' });
+  });
+  check('the text alternatives stay: a <title> child, an aria-label, and a transparent shape that carries one', () => {
+    const labelled = el('circle', { fill: 'rgba(0, 0, 0, 0)', 'aria-label': 'a label' });
+    const titled = el('rect', { fill: 'transparent' }, [el('title')]);
+    const root = el('svg', {}, [el('g', {}, [el('title'), labelled, titled])]);
+    assert.strictEqual(strip(root), 0);
+    assert.strictEqual(walkAll(root).length, 6);
+  });
+  check('only a leaf shape that paints nothing is a hit target', () => {
+    const shape = (attrs, children = []) => el('circle', attrs, children);
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgba(0, 0, 0, 0)' })), true);
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'transparent' })), true);
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'none' })), true);
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgba(0, 0, 0, 0)', stroke: 'none' })), true);
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgba(0, 0, 0, 0)', stroke: 'rgba(1, 2, 3, 0)' })), true);
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgb(1, 2, 3)', opacity: '0' })), true);
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgba(0, 0, 0, 0.08)' })), false, 'a tint paints');
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgba(0, 0, 0, 0)', stroke: 'rgb(0, 0, 0)' })), false, 'a stroke paints');
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgba(0, 0, 0, 0)', stroke: 'rgb(1, 2, 3)', opacity: '0.5' })), false);
+    assert.strictEqual(helpers.isHitTarget(shape({})), false, 'no fill attribute is the default black');
+    assert.strictEqual(helpers.isHitTarget(shape({ stroke: 'none' })), false);
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgba(0, 0, 0, 0)', id: 'clip-source' })), false, 'something may refer to it');
+    assert.strictEqual(helpers.isHitTarget(shape({ fill: 'rgba(0, 0, 0, 0)' }, [el('title')])), false);
+    assert.strictEqual(helpers.isHitTarget(el('text', { fill: 'rgba(0, 0, 0, 0)' })), false, 'a text is never a hit target');
+    assert.strictEqual(helpers.isHitTarget(el('g', { fill: 'rgba(0, 0, 0, 0)' })), false);
+    assert.strictEqual(helpers.isHitTarget(el('rect', { fill: 'rgba(0, 0, 0, 0)' })), true);
+    assert.strictEqual(helpers.isHitTarget(el('path', { fill: 'rgba(0, 0, 0, 0)' })), true);
+    assert.strictEqual(helpers.isHitTarget(el('line', { stroke: 'rgb(1, 1, 1)' })), false);
+  });
+  check('the geometry of a clip path, a mask or a defs is not a hit target', () => {
+    const root = networkFigure();
+    strip(root);
+    const clip = root.children[0].children[0];
+    assert.strictEqual(clip.children.length, 1, 'the transparent rect of the clip path stays');
+    for (const container of ['mask', 'pattern', 'marker', 'symbol', 'clipPath']) {
+      const r = el('svg', {}, [el(container, {}, [el('circle', { fill: 'transparent' })])]);
+      assert.strictEqual(strip(r), 0, container);
+    }
+    assert.strictEqual(strip(el('svg', {}, [el('defs', {}, [el('rect', { fill: 'transparent' })])])), 0, 'a shape directly in defs');
+  });
+  check('the interaction classes go and the others stay', () => {
+    assert.strictEqual(withoutInteractionClasses('cursor-pointer svg-own-focus-ring'), null);
+    assert.strictEqual(withoutInteractionClasses('fill-slate-500 cursor-pointer'), 'fill-slate-500');
+    assert.strictEqual(withoutInteractionClasses('origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none svg-own-focus-ring cursor-pointer'), null);
+    assert.strictEqual(withoutInteractionClasses('group font-mono'), 'font-mono');
+    assert.strictEqual(withoutInteractionClasses('group-focus-visible:opacity-100 stroke-cyan-700'), 'stroke-cyan-700');
+    assert.strictEqual(withoutInteractionClasses(null), null);
+    assert.strictEqual(withoutInteractionClasses(''), null);
+    for (const kept of ['font-mono', 'fill-rose-700', 'dark:fill-rose-400', 'stroke-focus', 'select-none', 'origin']) assert.strictEqual(helpers.isInteractionClass(kept), false, kept);
+    for (const gone of ['cursor-pointer', 'cursor-grab', 'transition', 'transition-transform', 'duration-150', 'ease-in', 'origin-center', 'hover:fill-red-500', 'focus:outline-none', 'focus-visible:ring-2', 'active:scale-95', 'group', 'group-hover:x', 'motion-reduce:x', 'svg-own-focus-ring', '[transform-box:fill-box]']) assert.strictEqual(helpers.isInteractionClass(gone), true, gone);
+    const root = el('svg', {}, [el('g', { class: 'font-mono cursor-pointer' }), el('g', { class: 'cursor-pointer' }), el('g', { class: 'font-mono' })]);
+    strip(root);
+    assert.deepStrictEqual(root.children.map((c) => c.getAttribute('class')), ['font-mono', null, 'font-mono']);
+  });
+  check('a nested hit target is found, every one is counted, and the figure keeps its painted shapes in order', () => {
+    const root = el('svg', {}, [
+      el('g', {}, [el('circle', { fill: 'transparent' }), el('circle', { fill: 'transparent' }), el('g', {}, [el('circle', { fill: 'transparent' }), el('rect', { fill: 'rgb(1, 2, 3)' })])]),
+      el('circle', { fill: 'rgba(0, 0, 0, 0)' }),
+    ]);
+    assert.strictEqual(strip(root), 4);
+    assert.deepStrictEqual(walkAll(root).map((n) => n.tagName), ['svg', 'g', 'g', 'rect']);
+  });
+  check('the root keeps its own attributes but the interaction ones, and is never removed', () => {
+    const root = el('svg', { viewBox: '0 0 1 1', tabindex: '0', role: 'button', class: 'w-full overflow-visible' });
+    assert.strictEqual(strip(root), 0);
+    assert.deepStrictEqual(root.attrs(), { viewBox: '0 0 1 1', class: 'w-full overflow-visible' });
+  });
+  check('aria-pressed, aria-haspopup and tabindex -1 go too; aria-hidden and aria-label stay', () => {
+    const root = el('svg', {}, [el('g', { 'aria-pressed': 'true', 'aria-haspopup': 'dialog', tabindex: '-1', 'aria-hidden': 'true', 'aria-label': 'n' })]);
+    strip(root);
+    assert.deepStrictEqual(root.children[0].attrs(), { 'aria-hidden': 'true', 'aria-label': 'n' });
+  });
+  return wrong;
+}
+
+describe('the exporter strips the page\'s tab stops, button roles, hit circles and interaction classes from the clone (T223)', () => {
+  it('does so on the clone, keeping the text alternatives and the painted figure', () => {
+    assert.deepStrictEqual(strippingBattery(stripInteractiveScaffolding, { isHitTarget, isInteractionClass, withoutInteractionClasses }), []);
+  });
+
+  it('is applied once, to the clone, after its styles are stamped and its on-shape marks are made, and never to the live figure', () => {
+    const code = src('utils/exportUtils.ts');
+    const clone = code.slice(code.indexOf('function lightThemeClone('), code.indexOf('// 3. Copy SVG <defs>'));
+    assert.match(clone, /withLightTheme\(\(\) => \{\s*inlineComputedStyles\(live, copy\);\s*markTextsOnShapes\(live, copy\);\s*\}\);\s*(?:\/\/[^\n]*\n\s*)*stripInteractiveScaffolding\(copy\);\s*return copy;/);
+    assert.strictEqual((code.match(/stripInteractiveScaffolding\(/g) ?? []).length, 1, 'one call, in lightThemeClone: every figure goes through it');
+    assert.doesNotMatch(code, /stripInteractiveScaffolding\((?:live|svgElement)\)/);
+  });
+});
+
+describe('The battery can fail: mutated copies of the scaffolding rules disagree with it (T223)', () => {
+  const source = src('utils/exportSheet.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'funsuite-export-sheet-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const load = async (from, to) => {
+    assert.ok(source.includes(from), `mutation anchor missing: ${from} (utils/exportSheet.ts no longer has this shape)`);
+    const file = path.join(dir, `mutant-${n++}.ts`);
+    // the module's sibling import is reached by file URL
+    fs.writeFileSync(file, source.replace(from, to).replace("from './colorScales.ts'", `from '${pathToFileURL(path.join(here, '..', 'utils', 'colorScales.ts')).href}'`));
+    return import(pathToFileURL(file).href);
+  };
+  const MUTANTS = [
+    ['the tab stop stays', "['tabindex', 'aria-expanded'", "['aria-expanded'"],
+    ['the disclosure state stays', "'aria-expanded', 'aria-controls'", "'aria-controls'"],
+    ['the disclosure target stays', "'aria-controls', 'aria-haspopup'", "'aria-haspopup'"],
+    ['the popup state stays', "'aria-haspopup', 'aria-pressed'", "'aria-pressed'"],
+    ['the toggle state stays', ", 'aria-pressed'];", '];'],
+    ['a named button keeps its role', "if (element.getAttribute('aria-label') !== null) element.setAttribute('role', 'img');", "if (element.getAttribute('aria-label') !== null) element.setAttribute('role', 'button');"],
+    ['a button loses its name', "if (element.getAttribute('aria-label') !== null) element.setAttribute('role', 'img');\n      else element.removeAttribute('role');", "element.removeAttribute('role');\n      element.removeAttribute('aria-label');"],
+    ['a button with no name keeps the role', "else element.removeAttribute('role');", ''],
+    ['the interaction classes stay', 'if (kept === null) element.removeAttribute', 'if (false) element.removeAttribute'],
+    ['every class goes', "const kept = withoutInteractionClasses(classes);", "const kept = null as string | null;"],
+    ['the cursor class stays', '/^(?:cursor-|transition', '/^(?:transition'],
+    ['the focus ring class stays', "token === 'svg-own-focus-ring' ||", ''],
+    ['the hover variant stays', '|hover:|', '|'],
+    ['the transform box stays', "token.startsWith('[transform-box:')", 'false'],
+    ['a font class goes', "token === 'group' ||", "token === 'group' || token === 'font-mono' ||"],
+    ['a text is a hit target', "const SHAPE_TAGS = new Set(['circle',", "const SHAPE_TAGS = new Set(['text', 'circle',"],
+    ['a group is a hit target', "const SHAPE_TAGS = new Set(['circle',", "const SHAPE_TAGS = new Set(['g', 'circle',"],
+    ['a shape with a title is a hit target', 'element.children.length > 0 || element.getAttribute', 'element.getAttribute'],
+    ['a labelled shape is a hit target', "|| element.getAttribute('aria-label') !== null", ''],
+    ['a shape with an id is a hit target', "|| element.getAttribute('id') !== null", ''],
+    ['a shape with no fill is a hit target', "if (fill === null || !paintsNothing(fill)) return false;", "if (fill !== null && !paintsNothing(fill)) return false;"],
+    ['a tint is a hit target', 'colour !== null && colour.a === 0', 'colour !== null && colour.a < 0.5'],
+    ['a stroked shape is a hit target', 'return stroke === null || paintsNothing(stroke);', 'return true;'],
+    ['a stroke of none paints', "return stroke === null || paintsNothing(stroke);", "return stroke === null;"],
+    ['an opacity of zero is ignored', "if (opacity !== null && Number.parseFloat(opacity) === 0) return true;", ''],
+    ['an opacity of half is invisible', "Number.parseFloat(opacity) === 0) return true;", "Number.parseFloat(opacity) < 1) return true;"],
+    ['the geometry of a clip path is stripped', "const inside = inGeometry || GEOMETRY_CONTAINERS.has(element.tagName.toLowerCase());", 'const inside = false;'],
+    ['the geometry of defs is stripped', "new Set(['defs', 'clippath', 'mask', 'pattern', 'marker', 'symbol'])", "new Set(['clippath', 'mask', 'pattern', 'marker', 'symbol'])"],
+    ['the geometry of a mask is stripped', "'clippath', 'mask', 'pattern'", "'clippath', 'pattern'"],
+    ['a nested hit target is missed', 'else visit(child, inside);', 'else if (child.children.length === 0) {} else visit(child, inside);'],
+    ['the hit targets are not removed', 'hit.remove();\n      removed += 1;', 'removed += 1;'],
+    ['the count is wrong', 'hit.remove();\n      removed += 1;', 'hit.remove();'],
+    ['only the first hit target goes', 'for (const hit of hits) {', 'for (const hit of hits.slice(0, 1)) {'],
+    ['the root is stripped of its role only', 'visit(root, false);', 'for (const child of Array.from(root.children)) visit(child, false);'],
+  ];
+  for (const [name, from, to] of MUTANTS) {
+    it(`fails when ${name}`, async () => {
+      const mutant = await load(from, to);
+      let noticed;
+      try {
+        noticed = strippingBattery(mutant.stripInteractiveScaffolding, mutant).length > 0;
+      } catch {
+        noticed = true;
+      }
+      assert.ok(noticed, `the battery did not notice: ${name}`);
+    });
+  }
 });

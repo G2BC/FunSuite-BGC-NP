@@ -40,6 +40,7 @@ import {
   legibleTextOnSheet,
   mergeExtents,
   projectedXExtent,
+  stripInteractiveScaffolding,
 } from './exportSheet.ts';
 import type { Extent, HeaderRole } from './exportSheet.ts';
 import { BGC_MINING, stepBadge, stepTitle } from './steps.ts';
@@ -248,6 +249,9 @@ function lightThemeClone(live: SVGSVGElement): SVGSVGElement {
     inlineComputedStyles(live, copy);
     markTextsOnShapes(live, copy);
   });
+  // The page's tab stops, button roles, hit circles and interaction classes mean nothing in a file (T223); the clone only, after the
+  // styles and the on-shape marks that walk the live figure and its clone in step.
+  stripInteractiveScaffolding(copy);
   return copy;
 }
 
