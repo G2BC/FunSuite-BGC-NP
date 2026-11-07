@@ -6681,6 +6681,20 @@ never a novelty claim.
      (T599, `curated_collinearity_min_pairs`) the match keeps the gene order, |Kendall tau| of at least 0.80 (the case of FBGC00592, which T479's rule calls eligible and whose
      tau is 0.17 over five blocks); the reference has at least `mibig_label_min_ref_genes` (3, T479's number, read and never retyped) genes and the match pairs a backbone gene.
      A missing transporter or regulator does not cost the label.
+   - **S1 by the own-strain rule (T737, `rule_version` 3; the user's rule of 2026-11-07, board decision 83)**: an entry of the genome's **own strain** (`s1_own_strain_relations`, T437's R0 and R1) whose
+     matched genes are **near-identical** (a mean identity over the matched pairs of THAT entry of at least `s1_own_strain_min_mean_identity`, 0.95: the paralog guard) is S1 **whatever the coverage, the
+     missing genes and the gene order**: the entry's genes are the genome's genes, so a match at that identity is the same locus however the cluster was cut (a BGC split in two by T443c, a cluster a detector
+     cut short, a gene model the entry lacks). It waives `taxon_relation` and `mean_identity` (replaced by the own-strain relations and floor), `reference_coverage`, `backbone_missing`, `tailoring_missing`,
+     `collinearity` and `reference_gene_list_incomplete`; it **keeps** the two checks every label from S1 to S3 needs, a reference of at least three genes (a one- or two-gene entry is no cluster) and a matched
+     backbone (decision 56: a hit propagates only when the backbone is hit; the RiPP exemption stands; `s1_own_strain_requires_backbone_hit` is the user's switch), and **a supercluster reference stays capped at S3**
+     (its entry joins several compounds, so "this cluster" is not its compound set); a retired or pending entry still never decides (D-C3). An entry of **another strain** (R2 and beyond) is judged by the
+     thresholds only, and a same-strain entry under the identity floor falls to them too. The record says which rule labelled it: `CuratedMatchSourceRecord.label_basis` (`thresholds` | `own_strain_near_identical`)
+     with `label_waived` (the S1 checks the thresholds would have failed and the rule waived), `CuratedMatchRecord.label_basis` (`thresholds` when any source that gave the label did so by them) and, in the
+     annotator's summary, `records_by_label_basis` and `own_strain_records_by_bgc`; `label_failed` has no `S1` key for such a source. S1 then gives everything S1 gives (items 4 and 6 and the steps after: the curated
+     facts T601, the structure of record T602, the syntenic names T605, `known_cluster` `curated_match`). Not applied to an entry curated on the genome's own record id (that is KnownClusterBlast's `R0`, T731
+     item 3, for a hit; a curated-table entry's relation is the taxa's). On the kept Af293 tree (53 unsplit BGCs) it changes no label: the own-strain entries that are not S1 by the thresholds are paralog-level
+     hits (mean identity 0.3 to 0.6, left out by the guard), two supercluster references (the cap) and a two-gene entry (the floor); it moves 11 of 17 half-BGC records when each BGC with an own-strain S1 record is cut in
+     two (T737's Outcome).
    - **S2 `orthologous_cluster`**: up to the same genus (R0 to R3), coverage at least 0.80, a backbone identity (the lowest of the matched backbone genes) of at least 0.80,
      no missing backbone gene, at most one missing tailoring gene. What it may claim is `s2_claim`: `curated_analogue` (the reference compound replaces predictions, not
      claimed identical, missing and extra genes listed: board decision 68 D-C2) or `analog_of` (the reversion D-C2 names if T607 measures an S2 precision under 0.80);

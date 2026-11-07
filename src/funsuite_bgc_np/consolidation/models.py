@@ -2208,6 +2208,10 @@ class CuratedMatchSourceRecord(BaseModel):
     ``collinearity`` is the match's order record (T599, ``funsuite-heuristic:curated-collinearity``) where the source has positions, ``collinearity_basis`` says whose pairs made it
     (``funbgcs_pairs``, ``knownclusterblast_pairs``, ``not_available``). ``curated`` records what the curated tables say of the entry and never changes the label (D-C7: MIBiG's
     quality, completeness and locus evidence; FunBGCs' publication). ``evidence_ids`` are the BGC-level rows it was judged from.
+
+    ``label_basis`` (T737, the user's rule of 2026-11-07, board decision 83) says which rule gave the label: ``thresholds`` (the S1 to S4 thresholds, and the value of a report written before T737)
+    or ``own_strain_near_identical`` (an entry of the genome's own strain, R0 or R1, whose matched genes are near-identical: S1 whatever the coverage, the missing genes and the gene order);
+    ``label_waived`` lists the S1 checks the thresholds would have failed and that rule waived (``reference_coverage``, ``tailoring_missing``, ``collinearity`` ...), ``[]`` for the thresholds.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -2221,6 +2225,8 @@ class CuratedMatchSourceRecord(BaseModel):
     not_deciding_reason: str | None = None
     label: Literal["S1", "S2", "S3", "S4"]
     label_failed: dict[str, list[str]] = Field(default_factory=dict)
+    label_basis: Literal["thresholds", "own_strain_near_identical"] = "thresholds"
+    label_waived: list[str] = Field(default_factory=list)
     supercluster: dict[str, Any] | None = None
     taxon: CuratedMatchTaxon
     reference_genes: int | None = Field(default=None, ge=0)
@@ -2245,6 +2251,10 @@ class CuratedMatchSourceRecord(BaseModel):
             raise ValueError("an entry decides exactly when the curated table holds it as active (D-C3: a retired or pending entry never decides)")
         if not self.decides and not self.not_deciding_reason:
             raise ValueError("an entry that does not decide says why")
+        if self.label_basis == "own_strain_near_identical" and self.label != "S1":
+            raise ValueError("the own-strain rule (T737) labels S1 and nothing else")
+        if self.label_waived and self.label_basis != "own_strain_near_identical":
+            raise ValueError("only the own-strain rule (T737) waives S1 checks")
         return self
 
 
@@ -2438,7 +2448,9 @@ class CuratedMatchRecord(BaseModel):
     ``name``, ``class``, ``analog_of``, ``curated_analogue``); ``flags`` the notes that change no label (``compound_name_disagreement``, ``supercluster_reference``,
     ``non_independent``, ``collinearity_low``, ``taxon_not_assessed``, ``retired_entry_listed`` ...). ``compounds`` is the merged compound set of the entries, ``name_agreement`` how the
     sources' compound names compare (``agree``, ``substring``, ``differ``). ``crosswalk`` is the crosswalk row that joined the two entries (``null`` when the locus has one source).
-    ``rule_version`` is ``TOOL_DEFAULTS["curated_match"]["rule_version"]``, ``roles_version`` the gene-role table's.
+    ``rule_version`` is ``TOOL_DEFAULTS["curated_match"]["rule_version"]``, ``roles_version`` the gene-role table's. ``label_basis`` (T737) is the rule that gave the label:
+    ``thresholds`` when any source that gave it did so by the S1 to S4 thresholds, else ``own_strain_near_identical`` (every such source is an entry of the genome's own strain with near-identical
+    matched genes; the source records say what each waived). A report written before T737 has ``thresholds``.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -2450,6 +2462,7 @@ class CuratedMatchRecord(BaseModel):
     label: Literal["S1", "S2", "S3", "S4"]
     label_name: Literal["same_cluster", "orthologous_cluster", "related_partial", "weak"]
     label_source: Literal["mibig", "funbgcs", "both", "none"]
+    label_basis: Literal["thresholds", "own_strain_near_identical"] = "thresholds"
     source_labels: dict[str, str | None]
     deciding_sources: list[str] = Field(default_factory=list)
     claim: Literal["curated_compound_set", "curated_analogue", "analog_of", "none"]
@@ -2469,6 +2482,8 @@ class CuratedMatchRecord(BaseModel):
     def _check_record(self) -> CuratedMatchRecord:
         if CURATED_MATCH_LABEL_NAMES[self.label] != self.label_name:
             raise ValueError("label_name is the name of the label")
+        if self.label_basis == "own_strain_near_identical" and self.label != "S1":
+            raise ValueError("the own-strain rule (T737) labels S1 and nothing else")
         if set(self.source_labels) != set(CURATED_MATCH_SOURCES):
             raise ValueError(f"source_labels has one entry for each source: {', '.join(CURATED_MATCH_SOURCES)}")
         if not self.source_records:

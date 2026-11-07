@@ -24,6 +24,8 @@ from .kcb_entry_taxon import StampTally, hold_out_rows, stamp_rows
 from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutFilter, HoldoutRequest, HoldoutTally
 from .curated_match import (
     ANNOTATOR,
+    BASIS_OWN_STRAIN,
+    BASIS_THRESHOLDS,
     CURATED_MATCH_LABELS,
     FEATURE_TYPE,
     INPUT_ANNOTATORS,
@@ -143,7 +145,12 @@ class CuratedMatchAnnotator(Annotator):
             kept, _ = listed_records(records, rule)
             listing = listing_of(records, rule)
             out[bgc.bgc_id] = [row_of(record, listing, evidence_class=evidence_class) for record in kept]
-            by_bgc[bgc.bgc_id] = {"records_by_label": listing["records_by_label"], "best": records[0].record_id if records else None, "label": records[0].label if records else None}
+            by_bgc[bgc.bgc_id] = {
+                "records_by_label": listing["records_by_label"],
+                "best": records[0].record_id if records else None,
+                "label": records[0].label if records else None,
+                "own_strain": [record.record_id for record in records if record.label_basis == BASIS_OWN_STRAIN],  # T737: the records the own-strain rule labelled S1
+            }
         with self._lock:
             self._summary = {
                 **(
@@ -167,6 +174,12 @@ class CuratedMatchAnnotator(Annotator):
                 "records": sum(sum(item["records_by_label"].values()) for item in by_bgc.values()),
                 "records_by_label": {label: sum(item["records_by_label"][label] for item in by_bgc.values()) for label in CURATED_MATCH_LABELS},
                 "best_label_by_bgc": {bgc_id: item["label"] for bgc_id, item in sorted(by_bgc.items())},
+                # T737: the records the own-strain rule labelled S1 (an entry of the genome's own strain with near-identical matched genes), by BGC; the thresholds labelled the others
+                "records_by_label_basis": {
+                    BASIS_THRESHOLDS: sum(sum(item["records_by_label"].values()) - len(item["own_strain"]) for item in by_bgc.values()),
+                    BASIS_OWN_STRAIN: sum(len(item["own_strain"]) for item in by_bgc.values()),
+                },
+                "own_strain_records_by_bgc": {bgc_id: item["own_strain"] for bgc_id, item in sorted(by_bgc.items()) if item["own_strain"]},
                 "genes_outside_bgcs": (
                     "a gene that no BGC lists has no locus to match: no curated match is made for it (T614: BGC Annotate annotates it, a curated match is a BGC's)"
                 ),

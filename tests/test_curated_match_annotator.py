@@ -181,7 +181,7 @@ class TestTheLookupInTheRunner:
         assert first.curated_match_lookup.state == "searched" and first.curated_match_lookup.inputs == {"mibig": True, "funbgcs": True, "knownclusterblast": True}
         assert first.curated_match.label == "S1" and first.curated_match.known_cluster == "curated_match"
         assert first.curated_match.best.record_id == "FBGC90001" and first.curated_match.best.source_labels == {"mibig": None, "funbgcs": "S1"}
-        assert first.curated_match.best.compounds[0].name == "testoxin" and first.curated_match.rule_version == "2"
+        assert first.curated_match.best.compounds[0].name == "testoxin" and first.curated_match.rule_version == "3"
         # a BGC that no entry matched was searched too: no record, and no claim of novelty
         second = summaries[BGC_2]
         assert second.curated_match_lookup.state == "searched" and second.curated_match.label is None and second.curated_match.known_cluster == "no_reference_match"
@@ -191,8 +191,10 @@ class TestTheLookupInTheRunner:
         assert {database.name for database in runs["curated_match"].databases} == {"curated_bgc/mibig_entries.jsonl", "curated_bgc/funbgcs_clusters.jsonl", "curated_bgc/crosswalk.tsv", "curated_bgc/compounds.tsv"}
         # the report's summary of the annotator and its evidence table
         summary = report.metadata["annotator_summaries"]["curated_match"]
-        assert summary["records_by_label"] == {"S1": 1, "S2": 0, "S3": 0, "S4": 0} and summary["rule"]["rule_version"] == "2"
+        assert summary["records_by_label"] == {"S1": 1, "S2": 0, "S3": 0, "S4": 0} and summary["rule"]["rule_version"] == "3"
         assert summary["inputs"] == {"reference_homology": True, "context_ingest": True, "mibig": True, "funbgcs": True}
+        assert summary["records_by_label_basis"] == {"thresholds": 1, "own_strain_near_identical": 0} and summary["own_strain_records_by_bgc"] == {}  # T737
+        assert summary["rule"]["s1"]["own_strain"]["taxon_relations"] == ["R0", "R1"]
         table = sample / "bgc_annotate" / "evidence" / "curated_match.bgc.tsv"
         with table.open(encoding="utf-8") as handle:
             rows = list(csv.DictReader(handle, delimiter="\t"))
@@ -239,6 +241,58 @@ class TestTheLookupInTheRunner:
             assert handed[-1] == ({"context_ingest"}, {"context_ingest"})
         finally:
             cma.CuratedMatchAnnotator.derive_bgc_rows = original  # type: ignore[method-assign]
+
+
+class TestTheOwnStrainRuleInTheRunner:
+    """T737: a FunBGCs entry of the genome's own strain (taxid 1004, R1) of ten genes, three of them matched at 0.99, is S1 by the own-strain rule: the record, the summary, the BGC's
+    ``known_cluster`` and the exports all follow the label. The same entry of the genome's species (taxid 1000, R2) is S3."""
+
+    @staticmethod
+    def _world(monkeypatch: pytest.MonkeyPatch, taxid: int) -> None:
+        catalog = kit.catalog(
+            funbgcs=[kit.funbgcs_cluster("FBGC90001", kit.TEN, taxid=taxid)],
+            compounds=[kit.compound("testoxin", inchikey="AAAAAAAAAAAAAA-BBBBBBBBBB-N", sources=["funbgcs:FBGC90001"])],
+        )
+        monkeypatch.setattr(cma, "load_catalog", lambda *a, **k: catalog)
+        monkeypatch.setattr(cma.Taxonomy, "open_installed", classmethod(lambda cls: _FakeTaxonomy()))
+        monkeypatch.setattr(cma.taxrel.RelationContext, "build", classmethod(lambda cls, taxonomy, sample, *a, **k: _FakeRelationContext()))
+        monkeypatch.setattr(cma, "TaxonomyRelations", lambda context: kit.FixedRelations())
+
+    @staticmethod
+    def _providers(registry: dict) -> list[Annotator]:
+        class ThreeOfTen(StandInReferenceHomology):
+            def derive_bgc_rows(self, rows, bgcs, context):
+                row = kit.funbgcs_row("FBGC90001", [(tag, index, 0.99) for index, tag in enumerate(TAGS_1, start=1)], 10)
+                fields = {**_funbgcs_row_fields(TAGS_1), "feature_label": row["feature_label"], "qualifiers": row["qualifiers"]}
+                return {bgc.bgc_id: ([fields] if bgc.bgc_id == BGC_1 else []) for bgc in bgcs}
+
+        registry[ThreeOfTen.name] = ThreeOfTen
+        registry[StandInContextIngest.name] = StandInContextIngest
+        registry[cma.CuratedMatchAnnotator.name] = cma.CuratedMatchAnnotator
+        return [StandInContextIngest(), ThreeOfTen(), cma.CuratedMatchAnnotator()]
+
+    def test_a_same_strain_entry_matched_in_part_is_s1_and_the_record_says_which_rule_labelled_it(self, sample: Path, registry, monkeypatch) -> None:
+        self._world(monkeypatch, taxid=1004)
+        report = _run(sample, self._providers(registry))
+        first = next(bgc for bgc in report.bgcs if bgc.bgc_id == BGC_1)
+        best = first.curated_match.best
+        assert best.label == "S1" and best.label_basis == "own_strain_near_identical" and first.curated_match.known_cluster == "curated_match"
+        source = best.source_records[0]
+        assert source.reference_coverage == 0.3 and source.label_waived[0] == "reference_coverage" and "S1" not in source.label_failed
+        assert best.rule_version == "3" and [c.name for c in best.compounds] == ["testoxin"]
+        summary = report.metadata["annotator_summaries"]["curated_match"]
+        assert summary["records_by_label_basis"] == {"thresholds": 0, "own_strain_near_identical": 1}
+        assert summary["own_strain_records_by_bgc"] == {BGC_1: ["FBGC90001"]}
+        # the BGC-level row (what the next run reads and the web fetches) carries the basis
+        table = (sample / "bgc_annotate" / "evidence" / "curated_match.bgc.tsv").read_text(encoding="utf-8")
+        assert "own_strain_near_identical" in table
+
+    def test_the_same_entry_of_another_strain_stays_on_the_thresholds(self, sample: Path, registry, monkeypatch) -> None:
+        self._world(monkeypatch, taxid=1000)
+        report = _run(sample, self._providers(registry))
+        best = next(bgc for bgc in report.bgcs if bgc.bgc_id == BGC_1).curated_match.best
+        assert best.label == "S3" and best.label_basis == "thresholds"
+        assert report.metadata["annotator_summaries"]["curated_match"]["records_by_label_basis"] == {"thresholds": 1, "own_strain_near_identical": 0}
 
 
 class TestNotSearchedIsNeverNoMatch:
