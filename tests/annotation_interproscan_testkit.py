@@ -282,7 +282,7 @@ class FakeInterProScan:
                 "licensed_member_settings": self.licensed,
                 "find_nextflow": lambda *a, **k: NEXTFLOW,
                 "nextflow_version": lambda *a, **k: "26.04.3",
-                "engine_memory_bytes": lambda *a, **k: 8 * 1024**3,
+                "engine_memory_bytes": lambda *a, **k: 16 * 1024**3,  # above T760's floor of a run with DeepTMHMM2 (15,360 MiB)
                 "licensed_config_files": lambda *a, **k: [],
                 "interproscan_run_environment": lambda *a, **k: {},
                 "run_process": self._interproscan_process,

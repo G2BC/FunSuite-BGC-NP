@@ -83,15 +83,15 @@ class TestTheMemberListAndTheRecord:
         monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 6 * GIB)
         # the default run is refused by an engine of 6 GB, naming the switch that leaves it out ...
         [problem] = check_interproscan()["interproscan_engine_memory"]
-        assert "7680 MiB" in problem and "--no-deeptmhmm2" in problem
+        assert "15360 MiB" in problem and "--no-deeptmhmm2" in problem
         assert problem in check_interproscan_health()["errors"]
         # ... and the run that leaves it out is not (the stand-in install's own TreeGrafter script is the one thing the health record still names)
         assert check_interproscan(deeptmhmm2=False)["interproscan_engine_memory"] == []
         health = check_interproscan_health(deeptmhmm2=False)
-        assert DEEPTMHMM2 not in health["applications"] and not any("7680 MiB" in error for error in health["errors"])
+        assert DEEPTMHMM2 not in health["applications"] and not any("15360 MiB" in error for error in health["errors"])
         # the run's own check (what `prepare_interproscan` makes of the members it is given) is the same function
         assert interproscan.engine_memory_problem("docker", expected_applications(deeptmhmm2=False), engine_memory=6 * GIB) is None
-        assert "7680 MiB" in interproscan.engine_memory_problem("docker", expected_applications(), engine_memory=6 * GIB)
+        assert "15360 MiB" in interproscan.engine_memory_problem("docker", expected_applications(), engine_memory=6 * GIB)
 
     def test_every_pre_flight_route_verifies_the_run_that_is_made(self, monkeypatch):
         from funsuite_bgc_np import setup_tools
@@ -198,7 +198,7 @@ class TestTheAnnotators:
         assert DEEPTMHMM2 not in summary["run"]["members_run"]
         # the run that did not leave it out records none of this (the key of this card is not in it)
         assert "left_out" not in default_record["parameters"] and default_record["members"]["not_run"].get(DEEPTMHMM2) is None
-        assert default_record["scheduling"]["engine_memory_required_mb"] == 7680
+        assert default_record["scheduling"]["engine_memory_required_mb"] == 15360
 
     def test_localizations_deeptmhmm2_tool_run_is_not_requested_with_the_reason(self, trees):
         sample, default, _fake_default, _raw, _record, off, _fake_off = trees

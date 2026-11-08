@@ -1890,9 +1890,20 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
      *R. edulis* run, on a hand-written configuration, lost 4 batches and aborted 2). The pre-flight of any run that includes
      DeepTMHMM2 (`interproscan.engine_memory_problem`, in `check_interproscan`, `check_interproscan_health`, `prepare_interproscan`,
      so also `funsuite setup --check-only`, the Snakemake `onstart` gate and the web launcher) now **refuses** an engine that
-     reports less than `TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]` = 7,680 MiB (7.5 GiB), naming that
+     reports less than `TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]` = 15,360 MiB (15 GiB), naming that
      number, the memory the engine reports, what the task asks and how to raise it (Docker Desktop: Settings, Resources,
-     Memory; Podman: `podman machine set --memory`). It does not skip DeepTMHMM2 instead: a member left out changes the cache
+     Memory; Podman: `podman machine set --memory`). T482 set the number at 7,680 MiB (Af293's peak and about 0.5 GiB for the
+     engine's processes), which admitted Docker Desktop's "8 GB" setting; **since T760 it is twice that** (the user's decision
+     of 2026-11-08: "double this threshold, at least. Many fungal genomes are bigger than Af293"), because on the 514 BGC
+     proteins of *Rickiella edulis* (the longest 5,677 residues) DeepTMHMM2, the only container running, passed 8.3 GiB in
+     that 7,934 MiB VM (7.36 GiB resident and 0.93 GiB swapped, still growing) and the kernel killed it 95 minutes into the
+     run (Docker Desktop's `log/vm/init.log` holds the kernel's report). The "8 GB" setting is refused now; the "16 GB" one
+     is expected to report about 15.9 GiB (not measured). DeepTMHMM2's own task still asks 8 GiB (`8.GB * task.attempt`), so
+     a protein set that needs more relies on InterProScan's retry of an exit 137 (`base.config`: up to 3 attempts, 16 GiB on
+     the second), which the executor can start only on an engine that reports 16,384 MiB or more. The run itself reads the
+     engine again when it starts (in a web job that is hours after the pre-flight, and Docker Desktop's VM may have been
+     resized or restarted since) and refuses a run with DeepTMHMM2 below the floor before Nextflow starts
+     (`InterProScan was not started: ...`), so the progress line of a raised executor belongs only to a run without it. It does not skip DeepTMHMM2 instead: a member left out changes the cache
      key (`applications`), so the engine's memory would decide the data of every later step and an InterProScan run of hours
      would be repeated whenever a VM was resized; the explicit way out is `funsuite interproscan --skip-deep-learning`
      (BGC Annotate always runs it, decision 41). The number is measured, not upstream's: the peak plus about 0.5 GiB for the
@@ -2001,7 +2012,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `scheduling.engine_memory_required_mb` is `null`. **Its demands go with it** (T482, item 9): the pre-flight of every path
     (`check_tool_health("interproscan", deeptmhmm2=False)`, `ensure_tool_ready(..., deeptmhmm2=False)`, `preflight_check_tools(...,
     deeptmhmm2=False)`: the CLI, the web job and the Snakemake gate) checks the data, the images and the engine's memory of the other members
-    alone, so a container engine with less than the 7,680 MiB (`deeptmhmm2_min_engine_memory_mb`) of a run with it is not refused; the
+    alone, so a container engine with less than the 15,360 MiB (`deeptmhmm2_min_engine_memory_mb`) of a run with it is not refused; the
     launcher's availability answer carries the same check as `bgc_annotate_without_deeptmhmm2`, which the page follows while its box is
     unticked. A web job's `metadata.parameters.bgc_annotate.interproscan` lists the applications without it and gains
     `deeptmhmm2: {requested: false, reason}` (a job that leaves nothing out has no such key). The member is never left out silently: the
@@ -2078,7 +2089,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     *The memory check on a native install* (T482 asked for the engine's memory; `interproscan.native_memory_problem`): there is no engine, so the pre-flight reads what the
     process itself can use (`interproscan_native.host_memory`: the smaller of `MemTotal` in `/proc/meminfo` and the lowest cgroup limit above the process, cgroup v2 `memory.max`
     or v1 `memory.limit_in_bytes`, which is also what the JVM that runs Nextflow reports as the machine's memory) and compares it with **the same floor**,
-    `deeptmhmm2_min_engine_memory_mb` (7,680 MiB). That number is DeepTMHMM2's measured peak (7.4 GB), a property of the task and not of how it is started, and one task asks
+    `deeptmhmm2_min_engine_memory_mb` (15,360 MiB since T760: twice T482's 7,680, which was DeepTMHMM2's measured peak on Af293, 7.4 GB). That number is a property of the task and not of how it is started, and one task asks
     Nextflow for 8 GiB (label `mem_high`), which Nextflow refuses on a smaller executor; a native run has no VM or daemon on top of it, so the floor is the more conservative
     reading, and a host below it is refused before the run starts, never started with DeepTMHMM2 silently left out (that changes the cache key and the data every later step reads),
     exactly as for an engine. It is a limit, not what is free at that moment: another user's jobs on a shared host are not predictable, and the answer must be the same when the
