@@ -1995,7 +1995,7 @@ def test_no_module_spells_an_asset_base_outside_tool_assets() -> None:
 
 
 def test_the_asset_root_tables_list_every_variable_the_code_reads() -> None:
-    """T131: the rule and the table of final locations live in README.md and CLAUDE.md (and the
+    """The rule and the table of final locations live in docs/setup_assets.md and CLAUDE.md (and the
     ``tool_assets`` docstring); a tool added to ``tool_asset_root`` without a row there fails here,
     and the removed ``FUNSUITE_CASSIS_DIR`` is mentioned only as removed."""
     import ast
@@ -2016,7 +2016,7 @@ def test_the_asset_root_tables_list_every_variable_the_code_reads() -> None:
                 tools.add(node.args[0].value)
     assert {"antismash", "bgc_mac_map", "cassis_clone", "smips_clone", "starfish_clone", "starfish"} <= tools
     variables = sorted(asset_dir_variable(tool) for tool in tools)
-    for document in ("README.md", "CLAUDE.md"):
+    for document in ("docs/setup_assets.md", "CLAUDE.md"):
         text = (root / document).read_text(encoding="utf-8")
         assert [v for v in variables if f"`{v}`" not in text] == [], f"{document} lacks a row for these variables"
         for line in text.splitlines():

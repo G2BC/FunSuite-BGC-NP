@@ -89,6 +89,13 @@ from .pipeline_runner import (
     load_merged_dataset,
     plain_name,
 )
+from .results_folders import (
+    LOOPBACK_ONLY_MESSAGE,
+    FolderRefused,
+    SampleKey,
+    parse_sample_key,
+    registry_for,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -332,7 +339,7 @@ def missing_entries_notice(sample: str, unarchived: list[str]) -> str:
         + "\n".join(f"  {line}" for line in unarchived)
         + "\n\nA link to nothing is either a link written with an absolute path (f-BGM's "
         "putative_BGC.csv and putative_BGC_detail before T138) in a tree that was copied or moved "
-        "afterwards (the README's 'Moving or copying a results tree' gives the repair), or a relative link "
+        "afterwards (docs/results.md, 'Moving or copying a results tree', gives the repair), or a relative link "
         "to a sibling that is gone: usually a tool's own scratch folder it removed at the end of its run "
         "(MetaEuk's 'latest' link in starfish's geneFinder/ before T627; `funsuite results migrate` removes it). "
         "Nothing of the results is lost in either case.\n"
@@ -408,6 +415,10 @@ def _header_hostname(host_header: str) -> str:
 #: ``<upload_dir>/.launcher_inputs/<staged sample>/``: the InterProScan TSV SMIPS could read, which went with SMIPS's
 #: place in BGC Mining (decision 41, T316). Staging a genome still removes what an older server left there.
 LAUNCHER_INPUTS_DIR = ".launcher_inputs"
+
+#: Opened results folders (T759): the list and the open (GET, POST) and the remove (POST). Loopback binds only.
+RESULTS_FOLDERS_ENDPOINT = "/api/results/folders"
+RESULTS_FOLDERS_REMOVE_ENDPOINT = "/api/results/folders/remove"
 
 #: Request fields that would name a tool installation or a server path. The server is
 #: unauthenticated (it binds 127.0.0.1 by default, but ``--host`` can expose it to a network), so
@@ -730,7 +741,13 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/samples":
             samples = self._list_available_samples()
+            if self._folders_allowed():
+                samples = samples + registry_for(self.upload_dir).samples()  # the samples of the opened results folders (T759)
             self.send_json_response({"samples": samples})
+            return
+
+        if path == RESULTS_FOLDERS_ENDPOINT:
+            self._handle_results_folders_list()
             return
 
         if path == "/api/results":
@@ -819,6 +836,14 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/pipeline/stop":
             self._handle_pipeline_stop()
+            return
+
+        if path == RESULTS_FOLDERS_ENDPOINT:
+            self._handle_results_folder_open()
+            return
+
+        if path == RESULTS_FOLDERS_REMOVE_ENDPOINT:
+            self._handle_results_folder_remove()
             return
 
         self.send_error_json(f"Endpoint not found: {path}", status=404)
@@ -1296,6 +1321,90 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         success = self.job_manager.cancel_job(job_id)
         self.send_json_response({"success": success, "job_id": job_id, "status": "cancelled"})
 
+    # -----------------------------------------------------------------
+    # OPENED RESULTS FOLDERS (T759, ``server/results_folders.py``)
+    # -----------------------------------------------------------------
+    def _refuse_unless_loopback(self) -> bool:
+        """Send 403 and return ``True`` when the server is not bound to a loopback address (the endpoints below read a path of this machine)."""
+        if self._folders_allowed():
+            return False
+        self.send_error_json(LOOPBACK_ONLY_MESSAGE, status=HTTPStatus.FORBIDDEN)
+        return True
+
+    def _handle_results_folders_list(self) -> None:
+        """``GET /api/results/folders``: the opened folders with their samples and states. Nothing is written."""
+        if self._refuse_unless_loopback():
+            return
+        self.send_json_response({"folders": registry_for(self.upload_dir).listing()})
+
+    def _handle_results_folder_open(self) -> None:
+        """``POST /api/results/folders`` with ``{"path": "<a folder of this machine>"}``: open it (again, scanning it again) and answer
+        ``{"folder", "refreshed", "warning"}``. A refusal carries its sentence (400, 403, 404, 409, 422); a refused folder is not added."""
+        if self._refuse_unless_loopback():
+            return
+        body = self._read_json_object()
+        if body is None:
+            return
+        try:
+            folder, refreshed, warning = registry_for(self.upload_dir).open(body.get("path"), own_results=self.results_dir)
+        except FolderRefused as err:
+            self.send_error_json(err.message, status=err.status)
+            return
+        self.send_json_response({"folder": folder, "refreshed": refreshed, "warning": warning})
+
+    def _handle_results_folder_remove(self) -> None:
+        """``POST /api/results/folders/remove`` with ``{"id": "<folder id>"}``: forget the folder (the entry only, never a file of it)."""
+        if self._refuse_unless_loopback():
+            return
+        body = self._read_json_object()
+        if body is None:
+            return
+        if not registry_for(self.upload_dir).remove(body.get("id")):
+            self.send_error_json("No such opened folder", status=HTTPStatus.NOT_FOUND)
+            return
+        self.send_json_response({"removed": True, "id": body.get("id")})
+
+    # -----------------------------------------------------------------
+    # THE SAMPLE OF A REQUEST (T759)
+    # -----------------------------------------------------------------
+    # One reading of the ``sample`` parameter for every endpoint that takes one: a plain name is a directory directly under the results root, as
+    # before; ``<folder id>/<name>`` is a sample of an opened results folder (``server/results_folders.py``). The name is a plain_name in both.
+    _INVALID_SAMPLE_MESSAGE = (
+        "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
+        "be a plain name (no '/', '\\', control characters or leading '.')"
+    )
+
+    def _folders_allowed(self) -> bool:
+        """Whether opened folders are served: only while the server listens on a loopback address (it has no authentication)."""
+        return is_loopback_host(str(self.server.server_address[0]))
+
+    def _sample_key(self, raw: Any) -> SampleKey | None:
+        """``raw`` as a :class:`SampleKey`, or ``None`` once the 400 is sent."""
+        key = parse_sample_key(raw)
+        if key is None:
+            self.send_error_json(self._INVALID_SAMPLE_MESSAGE, status=HTTPStatus.BAD_REQUEST)
+        return key
+
+    def _sample_dir(self, key: SampleKey) -> Path | None:
+        """The sample's directory, or ``None`` once the error is sent: 404 when there is none, 403 for an opened folder on a server that is not
+        loopback-bound, 409 for a sample of an opened folder that cannot be loaded (its listing says why; it is never read)."""
+        if key.folder is None:
+            sample_dir = find_sample_dir(self.results_dir, key.name)
+            if sample_dir is None:
+                self.send_error_json(f"No results directory found for sample '{key.name}'", status=HTTPStatus.NOT_FOUND)
+            return sample_dir
+        if not self._folders_allowed():
+            self.send_error_json(LOOPBACK_ONLY_MESSAGE, status=HTTPStatus.FORBIDDEN)
+            return None
+        found = registry_for(self.upload_dir).sample(key.folder, key.name)
+        if found is None:
+            self.send_error_json(f"No results directory found for sample '{key.raw}'", status=HTTPStatus.NOT_FOUND)
+            return None
+        if found.problem is not None:
+            self.send_error_json(f"Sample '{key.name}' cannot be read: {found.problem}", status=HTTPStatus.CONFLICT)
+            return None
+        return found.path
+
     def _list_available_samples(self) -> list[dict[str, Any]]:
         """List all available processed samples from results_dir only (no mock or bundled datasets).
 
@@ -1377,7 +1486,19 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         and the dataset is served.
         """
         target = (sample_id or "").strip()
-        sample_dir = find_sample_dir(self.results_dir, target)
+        key = parse_sample_key(target)
+        if key is None:
+            return None
+        if key.folder is None:
+            sample_dir = find_sample_dir(self.results_dir, target)
+        else:
+            # A sample of an opened results folder (T759): served only on a loopback bind, and a sample the folder's listing marks as not loadable is never read.
+            if not self._folders_allowed():
+                raise SampleResultsError(LOOPBACK_ONLY_MESSAGE, status=HTTPStatus.FORBIDDEN)
+            found = registry_for(self.upload_dir).sample(key.folder, key.name)
+            if found is not None and found.problem is not None:
+                raise SampleResultsError(f"Sample '{key.name}' cannot be loaded: {found.problem}", status=HTTPStatus.CONFLICT)
+            sample_dir = found.path if found is not None else None
         if sample_dir is None:
             return None
 
@@ -1414,15 +1535,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         directory directly under the results root (404), its tree written in the five-step layout (409, the message every
         reader gives); the loader's own refusals carry their status (``AnnotationRowsRefused``), anything else is a 500.
         """
-        raw_sample = query.get("sample", [""])[0]
-        sample = plain_name(raw_sample)
-        if sample is None:
-            self.send_error_json(
-                "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
-                "be a plain name (no '/', '\\', control characters or leading '.')",
-                status=HTTPStatus.BAD_REQUEST,
-            )
+        key = self._sample_key(query.get("sample", [""])[0])
+        if key is None:
             return
+        sample = key.name
         bgc_id = query.get("bgc", [""])[0]
         if not bgc_id or len(bgc_id) > MAX_BGC_ID_CHARS:
             self.send_error_json(
@@ -1430,9 +1546,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 status=HTTPStatus.BAD_REQUEST,
             )
             return
-        sample_dir = find_sample_dir(self.results_dir, sample)
+        sample_dir = self._sample_dir(key)
         if sample_dir is None:
-            self.send_error_json(f"No results directory found for sample '{sample}'", status=HTTPStatus.NOT_FOUND)
             return
         problem = pre_five_step_problem(sample_dir)
         if problem:
@@ -1455,17 +1570,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         under the results root (404), written in the five-step layout (409). ``file`` is matched against the allow-list and
         must resolve inside the exports directory (400, 404, 403); a missing ``file`` is the listing. Nothing is written.
         """
-        sample = plain_name(query.get("sample", [""])[0])
-        if sample is None:
-            self.send_error_json(
-                "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
-                "be a plain name (no '/', '\\', control characters or leading '.')",
-                status=HTTPStatus.BAD_REQUEST,
-            )
+        key = self._sample_key(query.get("sample", [""])[0])
+        if key is None:
             return
-        sample_dir = find_sample_dir(self.results_dir, sample)
+        sample = key.name
+        sample_dir = self._sample_dir(key)
         if sample_dir is None:
-            self.send_error_json(f"No results directory found for sample '{sample}'", status=HTTPStatus.NOT_FOUND)
             return
         problem = pre_five_step_problem(sample_dir)
         if problem:
@@ -1490,17 +1600,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         root (404), written in the five-step layout (409). ``file`` is a role matched against the allow-list (400, 404, 403); a missing ``file`` is
         the listing. Nothing is written.
         """
-        sample = plain_name(query.get("sample", [""])[0])
-        if sample is None:
-            self.send_error_json(
-                "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
-                "be a plain name (no '/', '\\', control characters or leading '.')",
-                status=HTTPStatus.BAD_REQUEST,
-            )
+        key = self._sample_key(query.get("sample", [""])[0])
+        if key is None:
             return
-        sample_dir = find_sample_dir(self.results_dir, sample)
+        sample = key.name
+        sample_dir = self._sample_dir(key)
         if sample_dir is None:
-            self.send_error_json(f"No results directory found for sample '{sample}'", status=HTTPStatus.NOT_FOUND)
             return
         problem = pre_five_step_problem(sample_dir)
         if problem:
@@ -1519,17 +1624,12 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
     def _handle_final_output(self, query: dict[str, list[str]]) -> None:
         """The final output (T620; ``server/final_output_files.py``): the listing of ``<sample>/h_final_output/`` as JSON, or, with ``file``, one file of its
         manifest as an attachment. The checks of the exports endpoint come first and in the same order (400 plain name, 404 directory, 409 layout)."""
-        sample = plain_name(query.get("sample", [""])[0])
-        if sample is None:
-            self.send_error_json(
-                "Missing or invalid 'sample' query parameter: it names the results directory <results>/<sample>, so it must "
-                "be a plain name (no '/', '\\', control characters or leading '.')",
-                status=HTTPStatus.BAD_REQUEST,
-            )
+        key = self._sample_key(query.get("sample", [""])[0])
+        if key is None:
             return
-        sample_dir = find_sample_dir(self.results_dir, sample)
+        sample = key.name
+        sample_dir = self._sample_dir(key)
         if sample_dir is None:
-            self.send_error_json(f"No results directory found for sample '{sample}'", status=HTTPStatus.NOT_FOUND)
             return
         problem = pre_five_step_problem(sample_dir)
         if problem:
@@ -1603,8 +1703,21 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         # A plain name only (T61): a basename alone let '..' and '.' zip the results root's parent
         # or the whole results root.
-        safe_sample = plain_name(sample_id.strip())
-        sample_dir = (self.results_dir / safe_sample).resolve() if safe_sample else None
+        key = parse_sample_key(sample_id.strip())
+        safe_sample = key.name if key is not None else None
+        sample_dir: Path | None = None
+        if key is not None and key.folder is None:
+            sample_dir = (self.results_dir / key.name).resolve()
+        elif key is not None:
+            # A sample of an opened results folder (T759): loopback only; one the listing marks as not loadable is not archived.
+            if not self._folders_allowed():
+                self.send_error_json(LOOPBACK_ONLY_MESSAGE, status=HTTPStatus.FORBIDDEN)
+                return
+            found = registry_for(self.upload_dir).sample(key.folder, key.name)
+            if found is not None and found.problem is not None:
+                self.send_error_json(f"Sample '{key.name}' cannot be downloaded: {found.problem}", status=HTTPStatus.CONFLICT)
+                return
+            sample_dir = found.path if found is not None else None
 
         if sample_dir is None or not sample_dir.is_dir():
             self.send_error_json(
@@ -1737,6 +1850,8 @@ def run_server(
     up_dir.mkdir(parents=True, exist_ok=True)
     for name in sweep_stale_incoming(up_dir):
         logger.info("Removed %s: an upload a server that is gone left unfinished", name)
+
+    registry_for(up_dir)  # reads the remembered results folders now (T759); each is scanned when first asked for
 
     handler = partial(
         FunSuiteServerHandler,

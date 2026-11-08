@@ -133,10 +133,8 @@ ZERO_VERBATIM: tuple[tuple[str, str], ...] = (
 ZERO_ALLOWED: dict[str, list[tuple[str | None, str]]] = {
     "src/funsuite_bgc_np/pipeline_steps.py": [(None, "the registry: the one place a step's number lives")],
     "tests/test_pipeline_steps.py": [(None, "asserts the registry's numbers, badges and headings")],
-    "README.md": [
+    "docs/tool_notes.md": [
         ("run through steps 0\u20133 (settings, annotation, sequence, promoters)", "the steps of the upstream cassis.pl program, not of ours"),
-        ("| **Step 0 \u2014 Gene Prediction** (opt-in; being built", "the table that numbers every step: the other rows read Step 1 to Step 5"),
-        ("gene_prediction.md           # Step 0 \u2014 Gene Prediction (opt-in; specification)", "the guide's title, as the file tree shows it"),
     ],
     "docs/gene_prediction.md": [("# Step 0 \u2014 Gene Prediction: specification", "a guide's title is the only place it states its number (T254)")],
     "scripts/starbase_batch/README.md": [("| Step 0 \u00b7 Gene Prediction | Predicts the genes", "the table that numbers every step: the other rows read Step 1 to Step 5")],
@@ -173,10 +171,6 @@ DOC_KEPT_FRAGMENTS: dict[str, list[tuple[str, str]]] = {
     "CLAUDE.md": [
         ('("Step 2" is BGC Annotate, never the structure step)', "the rule's own example, quoted"),
         ("fails a capital `Step 1` to `Step 5`", "describes this scan"),
-    ],
-    "README.md": [
-        ("`Step 4: Bioactivity & ADMET`", "a tab label as the web showed it when T180 measured it (history)"),
-        ("`Step 3: Chemotaxonomy`", "a tab label as the web showed it when T180 measured it (history)"),
     ],
     "docs/bioactivity_properties.md": [
         ('("Step 4 (`funsuite bioactivity`) runs here', "a verbatim quote of the header comment of workflow/envs/admet_ai.yaml, which changes only with that env's next real spec change (T450)"),
@@ -466,7 +460,7 @@ def test_a_planted_step_zero_in_a_scanned_file_is_found_and_the_kept_ones_are_no
     doc.parent.mkdir()
     doc.write_text("A Step 0 input is one sequence.\n", encoding="utf-8")
     readme = tmp_path / "README.md"
-    readme.write_text("| **Step 0 \u2014 Gene Prediction** (opt-in; being built: T546) | Predict\n| **Step 1 \u2014 BGC Mining** |\n", encoding="utf-8")
+    readme.write_text("| **Step 0 \u2014 Gene Prediction** (opt-in) | Predict\n| **Step 1 \u2014 BGC Mining** |\n", encoding="utf-8")
     web = tmp_path / "web" / "src" / "utils" / "toy.ts"
     web.parent.mkdir(parents=True)
     web.write_text("// opt-in Step 0's tab is drawn only for a dataset that records it\nconst badge = 'Step 0';\n", encoding="utf-8")
@@ -474,6 +468,7 @@ def test_a_planted_step_zero_in_a_scanned_file_is_found_and_the_kept_ones_are_no
     assert step_zero_findings(files) == [
         'src/funsuite_bgc_np/toy.py:2: log.info("Saved Step 0 report to %s", path)',
         "docs/toy.md:1: A Step 0 input is one sequence.",
+        "README.md:1: | **Step 0 \u2014 Gene Prediction** (opt-in) | Predict",
         "web/src/utils/toy.ts:1: // opt-in Step 0's tab is drawn only for a dataset that records it",
     ]
 

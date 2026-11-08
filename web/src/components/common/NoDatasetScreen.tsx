@@ -1,6 +1,7 @@
 import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
+import { sampleNameOfKey } from '../../utils/resultsFolders';
 
 /**
  * "No Consolidated Dataset Loaded": what a page shows when no dataset is open at all (no sample id), with the way to Home and the
@@ -46,7 +47,7 @@ export const NoDatasetScreen: React.FC<{
                 onClick={() => loadSampleById(s.id)}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50/50 dark:hover:bg-dark-800 text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition cursor-pointer shadow-sm focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
               >
-                <span className="text-cyan-700 dark:text-cyan-400">{s.id}</span>
+                <span className="text-cyan-700 dark:text-cyan-400">{sampleNameOfKey(s.id)}</span>
                 {s.organism && <span className="font-sans font-normal text-slate-600 dark:text-slate-400">({s.organism})</span>}
                 {s.unreadable && (
                   <span className="font-sans font-normal text-rose-800 dark:text-rose-300 break-words text-left">(unreadable: {s.error})</span>

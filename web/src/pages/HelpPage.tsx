@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import {
   HelpCircle,
-  FileJson,
+  UploadCloud,
+  FolderOpen,
+  Activity,
   LayoutDashboard,
-  TableProperties,
-  ClipboardList,
-  Binary,
-  Network,
+  Dna,
   Download,
+  Keyboard,
   ShieldCheck,
   Tag,
   ChevronDown,
@@ -15,12 +15,37 @@ import {
 } from 'lucide-react';
 import { ROUTE_TONES } from '../components/common/StructureRoute';
 import { BGC_ANNOTATE_COMMAND } from '../utils/annotationRecord';
+import { CURATED_LABEL_WORDS, EVIDENCE_LEVELS, LEVEL_NAMES } from '../utils/annotationRecord';
 import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat';
+import { HOST_CONTEXTS, HOST_CONTEXT_WORDS } from '../utils/hostContext';
 import { ROUTE_MEANINGS, ROUTE_WORDS, STRUCTURE_ROUTES } from '../utils/structureRoute';
 import { DETECTOR_TYPE_TOOLS, detectorTypeGlossary, tierGlossary } from '../utils/evidenceTier';
+import {
+  BGC_ANNOTATE,
+  BGC_MINING,
+  BIOACTIVITY_PROPERTIES,
+  CHEMICAL_CLASSIFICATION,
+  CHEMICAL_STRUCTURE,
+  GENE_PREDICTION,
+  stepLabel,
+  stepTitle,
+} from '../utils/steps';
+
+/** A command, a file name or a route written in a sentence. */
+const Code: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold [overflow-wrap:anywhere]">{children}</code>
+);
+
+/** The lead-in of a list item. */
+const Lead: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <strong className="text-slate-900 dark:text-slate-200">{children}</strong>
+);
+
+const SECTION_TEXT = 'space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed';
+const LIST = 'list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400';
 
 export const HelpPage: React.FC = () => {
-  const [openSection, setOpenSection] = useState<string>('sec1');
+  const [openSection, setOpenSection] = useState<string>('run');
 
   const toggleSection = (id: string) => {
     setOpenSection(openSection === id ? '' : id);
@@ -28,202 +53,235 @@ export const HelpPage: React.FC = () => {
 
   const SECTIONS = [
     {
-      id: 'sec1',
-      title: '1. Ingesting Data & Managing Projects',
-      icon: FileJson,
+      id: 'run',
+      title: '1. Start a job from the Home page',
+      icon: UploadCloud,
       content: (
-        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+        <div className={SECTION_TEXT}>
           <p>
-            FunSuite-BGC-NP is designed for automated data ingestion and local processing:
+            Drop a genome on the Home page, choose what to run and press Start. The Home page also lists the runs the server already holds.
           </p>
-          <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
+          <ul className={LIST}>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Drag &amp; Drop Dropzone:</strong> Drop any genome sequence file (<code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">.gbk</code>, <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">.fasta</code>, <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">.zip</code>) directly onto the Home page dropzone.
+              <Lead>Add a genome.</Lead> Drag a file onto the drop zone or browse for it: GenBank (<Code>.gbk</Code>, <Code>.gbff</Code>, <Code>.gb</Code>, <Code>.genbank</Code>), FASTA with its GFF3 (<Code>.fasta</Code>, <Code>.fna</Code>, <Code>.fa</Code> with <Code>.gff</Code> or <Code>.gff3</Code>), or a <Code>.zip</Code>, <Code>.tar.gz</Code> or <Code>.tgz</Code> archive of them. A FASTA without a GFF3 has no gene models: {stepTitle(BGC_MINING)} refuses it unless Gene Prediction is ticked. The file is staged on the server and nothing runs until you press Start.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Live Telemetry Monitor:</strong> During execution, the pipeline displays live tool completion logs, duration counters, and a progress bar.
+              <Lead>Name and CPUs.</Lead> The sample identifier names the results folder. The thread slider starts at every CPU the server may use; lower it to leave cores free.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Automated Result Loading:</strong> When a pipeline job finishes, the consolidated dataset is automatically loaded into the discovery studio.
+              <Lead>{stepTitle(GENE_PREDICTION)} (opt-in).</Lead> For one small sequence with no gene models, typically a Starship (exactly one record, within the size limit the box states). Choose a strategy (the default combines five predictors with protein evidence) and where the host genome&apos;s gene models come from: fetched from NCBI while the step runs, replayed from the server&apos;s cache with no request, a GFF3 you upload, or none. When it is ticked, {stepTitle(BGC_MINING)} reads the predicted genes, starfish and CoreFinder always run and BiG-SCAPE never does.
+            </li>
+            <li>
+              <Lead>{stepTitle(BGC_MINING)} tools.</Lead> antiSMASH is mandatory. FunBGCeX and icsBGC are ticked by default; f-BGM, starfish and CoreFinder are optional; CASSIS needs the anchor gene IDs you give, and the launcher holds Start until you do. The MIBiG search, BiG-SCAPE and the consensus merge run automatically.
+            </li>
+            <li>
+              <Lead>Options for the later steps.</Lead> Each box says what it costs and what leaves the machine. Ticked by default: DeepTMHMM2 (transmembrane topology), HIT-EC (EC numbers), ConTP (a vote for transporters, non-commercial licence) and PARAS (A-domain substrates). Off by default: CUPP (CAZyme groups), the sensitive eggNOG search, CHAMOIS (ChemOnt classes from the genes) and Deep-PK, which sends the predicted structures to an external server. The host context (plant, animal, both, or not declared) is a value you give and is never inferred; tools aimed at one host run only under a host that fits.
+            </li>
+            <li>
+              <Lead>No thresholds.</Lead> A job runs the documented defaults and records them; the About page says where. SignalP 6, DeepLoc 2.1, Phobius and TargetP 2.0 are academic-licence programs you choose when you run <Code>funsuite setup</Code>, not here; the server reports which it uses.
+            </li>
+            <li>
+              <Lead>Start.</Lead> A pre-flight checks every tool the job needs before anything runs. A missing one stops the job at once and names the <Code>funsuite setup</Code> command that installs it; nothing is downloaded while a job runs.
             </li>
           </ul>
         </div>
       ),
     },
     {
-      id: 'sec2',
-      title: '2. Dashboard & Population-Scale Analytics',
+      id: 'open',
+      title: '2. Open results you already have',
+      icon: FolderOpen,
+      content: (
+        <div className={SECTION_TEXT}>
+          <p>
+            Click a run in the Completed runs box to open its Dashboard. To open results that live elsewhere on this machine, use <strong>Open a results folder</strong> in the same box:
+          </p>
+          <ul className={LIST}>
+            <li>
+              <Lead>Give a path.</Lead> Type or paste the path of a folder on this machine.
+            </li>
+            <li>
+              <Lead>One sample or many.</Lead> The folder can be one sample&apos;s results folder or a folder that holds several (a results directory, a batch folder), Starship and whole-genome results alike. The server finds the samples inside it and lists each with the folder it came from.
+            </li>
+            <li>
+              <Lead>Every view works.</Lead> An opened sample opens like the server&apos;s own: the BGC pages, the evidence rows, the exports and the final output. What is read for a sample is read only inside that sample&apos;s folder.
+            </li>
+            <li>
+              <Lead>Remembered until removed.</Lead> Opened folders stay in the list until you press <strong>Remove</strong> on them. A folder that has since disappeared is listed as missing and is not loaded.
+            </li>
+            <li>
+              <Lead>A sample that cannot be loaded says why.</Lead> Results written by an older version, whose folder predates the five-step layout or whose report the current version cannot read, show a message naming the reason and are not loaded; nothing is shown partly. Run the pipeline on that sample again.
+            </li>
+            <li>
+              <Lead>Only on this machine.</Lead> The field works only while <Code>funsuite view</Code> listens on a loopback address (the default, <Code>127.0.0.1</Code>). A server started with <Code>--host 0.0.0.0</Code> refuses it, because the server has no login and a path typed by any visitor would be read from its disk.
+            </li>
+          </ul>
+          <p>
+            You can also start the server on a results root, <Code>funsuite view results</Code>, and every sample under it is listed.
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: 'progress',
+      title: '3. Follow a job on the Progress page',
+      icon: Activity,
+      content: (
+        <div className={SECTION_TEXT}>
+          <p>
+            Start opens the Progress page; while a job runs, the pill in the header brings you back to it from any page.
+          </p>
+          <ul className={LIST}>
+            <li>
+              <Lead>Stages.</Lead> One panel for each step the job runs. {stepTitle(BGC_ANNOTATE)} and {stepTitle(CHEMICAL_STRUCTURE)} run at the same time after {stepTitle(BGC_MINING)}, and the job waits for both before the curated join and {stepTitle(CHEMICAL_CLASSIFICATION)}. Each stage ends complete, degraded or failed; a degraded or failed one lists the tools that lack a result with the reason they recorded.
+            </li>
+            <li>
+              <Lead>Tools.</Lead> Each tool shows its state and, when it did not finish, the reason in the tool&apos;s own words.
+            </li>
+            <li>
+              <Lead>Log.</Lead> The terminal below follows the job live. Autoscroll can be switched off and the log copied.
+            </li>
+            <li>
+              <Lead>Cancel Job.</Lead> Stops the job and terminates every tool it started; nothing is merged.
+            </li>
+            <li>
+              <Lead>When it ends.</Lead> A dialog says what each step made and names any tool that failed or any step that was degraded (Escape closes it); a failed or cancelled job says why. <strong>View Results</strong> opens the Dashboard and <strong>Download .zip</strong> gives the results and the logs.
+            </li>
+          </ul>
+        </div>
+      ),
+    },
+    {
+      id: 'pages',
+      title: '4. The result pages',
       icon: LayoutDashboard,
       content: (
-        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+        <div className={SECTION_TEXT}>
           <p>
-            The <strong>Dashboard</strong> provides a high-level panoramic summary of the fungal genome&apos;s secondary metabolome:
+            The tab strip lists a page for each step the dataset holds, then the BGC Explorer, the BGC Visualizer and the GCF Network. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn. A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries the label <em>REST service, not reproducible</em>.
           </p>
-          <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
+          <ul className={LIST}>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Analytical KPI Banner:</strong> Displays total consolidated BGC count, High-Confidence consensus BGCs and GCF family diversity, and the number of candidate captains that starfish found in the genome, with their captain families. The tile is drawn when starfish ran; a run that did not ask for starfish (or a report that cannot say) has no tile. The MIBiG tile counts the BGCs by their known-cluster status (curated match, weak similarity, no reference match, from the rule that lets a MIBiG hit name a BGC): a BGC with no hit is counted "no reference match" only when the report records that the MIBiG search ran (a skipped BiG-SCAPE is one word in the tile). Absence of a match is not evidence of novelty. It counts captains, not BGCs: FunSuite analyses one genome, and starfish delimits Starship elements only by finding the same site empty in another genome.
+              <Lead>Dashboard ({stepTitle(BGC_MINING)}).</Lead> Tiles for the consolidated BGCs, the agreement of the detectors and, when starfish ran, the captains it found; a tile counting how many BGCs match a curated reference (MIBiG 5.0rc1, a pre-release, or FunBGCs) by the rule that lets a hit name a BGC. The class distribution (a click on a slice filters the Explorer), the tool overlap matrix, the captains by family, the top hits, the {stepTitle(BGC_ANNOTATE)} summary and the final output files. A cluster no detector called, on a Gene Prediction sequence, is labelled &ldquo;Whole sequence, no detector called it&rdquo;. A match is similarity, never an identification, and the absence of a match is not evidence of novelty.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">What a page says about a tool (T630):</strong> a page shows data, and a line only for a tool that <em>failed</em>: its name, the word <em>Failed</em> and the reason the step recorded (for BGC Mining also a tool a web job asked for and the report holds no output of, <em>No output</em>). A tool that ran, was skipped, was not requested or is not in the report is not listed: the matrix and the tables show what the tools produced, and the Progress page and the run&apos;s logs show what was asked. A chart, tile, column or track of a tool that gave nothing is not drawn: the candidate-captain chart, tile, column and Track 2 need starfish captains, the GCF ID column needs a BiG-SCAPE run, and a funnel stage appears only with a count (or with the failure of its tool). A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries one short label, <em>REST service, not reproducible</em>, and its tooltip says why: the answer depends on the server&apos;s data at the time of the request, and the response hash identifies the response FunSuite received. Gene Prediction, when it takes the host genome&apos;s gene models from NCBI, is the one step that uses the network while it runs (the Progress page says so for a job that asked for it); a failure there is reported and the step is then degraded.</li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Class Distribution:</strong> Donut breakdown across secondary metabolite classes (Polyketide, NRP, Terpene, RiPP, Hybrid PKS-NRPS, Indole, Saccharide). Clicking any slice filters the BGC Explorer directly.
+              <Lead>{stepTitle(GENE_PREDICTION)}.</Lead> Only for a dataset that records it: the tools of the strategy, the candidate models the gate rejected, the Starship components with their state (intact, truncated, disrupted or remnant), the host-genome models and the curation of the predictions.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Candidate Captains by Family:</strong> Counts the candidate captains that starfish found in the genome (starfish Gene Finder: tyrosine-recombinase genes confirmed by its YR profiles), per captain family, the best <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">YRsuperfams.p1-512.hmm</code> profile hit, or &ldquo;no family hit&rdquo;. Starship elements and the BGCs inside them are not computed, because starfish needs a second genome to delimit an element.
+              <Lead>{stepTitle(BGC_ANNOTATE)}.</Lead> The page <Code>#/bgc-annotate</Code> has one row for each cluster: its genes per role and per evidence level, how many of the genes assessed for catalytic integrity are competent, the transcription-factor and transporter families, and the annotators that failed. A cluster&apos;s id opens its page on the BGC Annotate tab, <Code>#/bgcs/&lt;cluster id&gt;?tab=annotate</Code>. A cluster with no annotation summary shows none: an absent annotation is never drawn as a finding. To annotate a sample, run <Code>{BGC_ANNOTATE_COMMAND}</Code> and load it again.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Tool Overlap Consensus Matrix:</strong> Heatmap showing pairwise agreement between antiSMASH, f-BGM, funbgcex, and other discovery engines.
+              <Lead>Annotated TSV, GFF3 and GenBank.</Lead> Below the table, each file BGC Annotate writes with its summaries added is a download: the BGC table, the GFF3, the gene table, one GenBank per cluster, or all of them in one ZIP. They are copies of the consolidation&apos;s files; the files in <Code>consolidated/</Code> stay as BGC Mining wrote them, because Chemical Structure and BGC Annotate read them.
+            </li>
+            <li>
+              <Lead>The BGC Annotate column.</Lead> The BGC Explorer, the dashboard&apos;s top hits and the Chemical Classification and Bioactivity &amp; Properties tables show each cluster&apos;s genes, the roles that hold one (the coloured chips, with a count) and the share of genes of unknown role. A table in which no cluster has anything to show has no such column.
+            </li>
+            <li>
+              <Lead>{stepTitle(CHEMICAL_STRUCTURE)}.</Lead> A funnel of the clusters ending in the six structure routes, each a button that filters the gallery of structures. A cluster&apos;s page has the same route, the cores with the route of each and the reason recorded. A structure with a wildcard atom (an unassigned module) is shown as a partial fragment and is not scored, classified or sent to any service. {BGC_MAP_TRAINING_CAVEAT}
+            </li>
+            <li>
+              <strong className="text-slate-900 dark:text-slate-200">Structure Routes:</strong> Assembled (a collinear NRPS that passes every gate: the only route with a SMILES), Partial (building blocks and core-peptide candidates, no SMILES), Homology analog (iterative and hybrid polyketide synthases and the like: the closest characterised cluster by name), Class only (terpene synthases and the other routes), Needs review (evidence is missing, the tools disagree or a gate failed) and Skipped (a locus with no scaffold-forming core). The glossary below gives each meaning.
+            </li>
+            <li>
+              <Lead>{stepTitle(CHEMICAL_CLASSIFICATION)}.</Lead> The NPClassifier pathway, superclass and class and the ClassyFire ChemOnt classes of each structure, the class of the MIBiG hit (only when the hit may name the BGC) and the FunSuite rule-based class; CHAMOIS classes appear only if you asked for them. Where a curated match applies, each curated compound is classified and a cluster&apos;s class is the set of its compounds&apos; classes. ClassyFire&apos;s answers are not reproducible, and a class matched on the structure without its stereochemistry says so.
+            </li>
+            <li>
+              <Lead>{stepTitle(BIOACTIVITY_PROPERTIES)}.</Lead> The average molecular mass, the ADMET-AI properties (logP, TPSA, donors and acceptors, QED, Lipinski violations) and, if you asked, Deep-PK&apos;s endpoints, with a chemical-space scatter of the structures. Rotatable bonds and the bioactivity propensity scores are not computed. Curated compounds are profiled the same way and shown beside MIBiG&apos;s curated bioactivities, labelled <em>observed (curated)</em>.
+            </li>
+            <li>
+              <Lead>BGC Explorer.</Lead> Every cluster in one table. Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID. A gene is found by what the input file names it and by the product BGC Annotate gives it (the input&apos;s own, or the name FunSuite predicts): FunSuite reads no functional annotation (Pfam, CAZyme, GO ...) from the input file. Filter by scaffold, class, evidence tier, the minimum MIBiG score, curated-match label and source, and structure basis. <Code>Inspect</Code> opens the cluster; its JSON can be saved from its row. The nearest captain column gives the distance and side of the closest starfish captain on the cluster&apos;s contig within the distance threshold the report records (1,000 bp by default), and whether that captain is oriented like the BGC&apos;s first gene, the BGC gene nearest the captain: a filled chip marks the one oriented like it. It is a FunSuite heuristic (distance and orientation), not a Starship call; with no captain within the threshold the cell says so, with the number.
+            </li>
+            <li>
+              <Lead>GCF Network.</Lead> A graph of the families BiG-SCAPE found, in orbit or grid layout, with a details drawer for a node. One genome reports no families: the page lists each BGC&apos;s MIBiG reference family instead, and families of clusters need two or more genomes.
             </li>
           </ul>
         </div>
       ),
     },
     {
-      id: 'sec-annotate',
-      title: '3. BGC Annotate: What Each Gene Does',
-      icon: ClipboardList,
+      id: 'bgc',
+      title: '5. One BGC: the track and seven tabs',
+      icon: Dna,
       content: (
-        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+        <div className={SECTION_TEXT}>
           <p>
-            The <strong>BGC Annotate</strong> page (its tab in the step strip, <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">#/bgc-annotate</code>) lists every cluster with what that step decided for its genes:
+            Open a cluster with <Code>Inspect</Code> in the Explorer, from the id in a table, or from the BGC Visualizer. Its page has the genomic track on top and seven tabs under it; a tab has an address, <Code>#/bgcs/&lt;cluster id&gt;?tab=&lt;tab&gt;</Code>, and Previous / Next BGC keep the tab you are on.
           </p>
-          <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
+          <ul className={LIST}>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">One row per cluster:</strong> its genes per role (the coloured chips, with a count) and per evidence level (E1, a characterized reference, down to E5, nothing informative), how many of the genes assessed for catalytic integrity are competent, how many are of unknown role, the transcription-factor and transporter (TCDB) families, and the annotators that ran on it and those that did not.
+              <Lead>The track.</Lead> Zoom with the buttons (<Code>+</Code> / <Code>-</Code>), the mini-map or by dragging. Gene arrows show strand and are coloured by role, taken from {stepTitle(BGC_ANNOTATE)} where it has a summary of the gene and from the BGC Mining tools otherwise; a &ldquo;Colour by&rdquo; switch can show the BGC Mining tools alone. An arrow carries its locus tag only when its body (the arrow without its head) is wide enough to hold it, and a narrower gene has none, selected or not. Hover it or Tab onto it for its popover, select it (click, Enter or Space) to open it on the BGC Annotate tab with its evidence, or zoom in until the arrow is wide enough. Track 2 marks the starfish captains on the cluster&apos;s contig, and the prediction of each detector is drawn below it.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Open a cluster:</strong> the cluster&apos;s id opens its page on the BGC Annotate tab, where each gene shows its role, protein class, level, integrity, localization (with the share of the protein DeepLoc read), classical-secretion class and flags, and its Evidence button lists what the role rests on. The address of that tab is <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">#/bgcs/&lt;cluster id&gt;?tab=annotate</code>.
+              <Lead>{stepLabel(BGC_MINING)}.</Lead> The tool consensus matrix: one row for each tool that predicted the cluster, with its original id, class, coordinates, boundaries, length and its own score captioned as that tool defines it, and how far it agrees with the consensus.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Not computed:</strong> when BGC Annotate has not run on the sample, or ran no annotator, the page says so and lists nothing: an absent annotation is never drawn as a finding. Run it with <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">{BGC_ANNOTATE_COMMAND}</code> and reload the sample.
+              <Lead>{stepLabel(BGC_ANNOTATE)}.</Lead> The cluster&apos;s counts and families, the curated-match label (S1 to S4) with the reference it rests on, and a gene table: product and its source, role and level, protein class and integrity, localization and secretion, and a virulence or resistance column when some gene has a statement. The Evidence button of a gene lists the rows its values rest on, with tool, version, database and score. The cluster&apos;s own evidence rows are listed below, 25 at a time.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">An annotator that did not run:</strong> the page, a cluster&apos;s tab and the dashboard card name each annotator that failed or that the run did not list, with the reason BGC Annotate&apos;s report records (a failure keeps the tool&apos;s own error), once for the whole sample; the tools of an annotator that ran without them (a licensed tool that is not installed) are named too. The optional CUPP annotator, which a run has to ask for, is one plain line, never a row. A table cell that has no value for an annotator says that annotator&apos;s state (<em>Failed</em>, <em>Not requested</em>, <em>Not searched</em>), and a column of the gene table that no gene has a value for is left out with a line that says why. A dataset opened from a file written before this record names no cause.
+              <Lead>{stepLabel(CHEMICAL_STRUCTURE)}.</Lead> The route and, for an Assembled cluster, the structure with its assembly ribbon and domain table (each A domain records the substrate called and the one drawn), the cores with the route of each and the reason recorded, the closest characterised cluster by name and antiSMASH&apos;s own core-structure hint as text, labelled a hint, not a prediction. Where a curated match applies, the curated compounds come first and the prediction sits under &ldquo;Predicted (superseded)&rdquo;.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">The BGC Annotate column:</strong> the BGC Explorer, the dashboard&apos;s top hits and the Chemical Classification and Bioactivity &amp; Properties tables show each cluster&apos;s genes, the roles that hold one (the coloured chips, with a count) and the share of genes of unknown role; the GCF network&apos;s details drawer says the same in a row. The dashboard adds the sample up in a BGC Annotate card. A cluster with no summary shows nothing in it (the page of each cluster has the whole sentence), except when reconciliation, which writes the summaries, failed: the column then says so in a few words. A table in which no cluster has anything to show has no BGC Annotate column, and the dashboard&apos;s card is drawn only for a sample with summaries or a failure.
+              <Lead>{stepLabel(CHEMICAL_CLASSIFICATION)}.</Lead> The classes of the cluster&apos;s structure, and of each curated compound where one applies.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Annotated TSV, GFF3 and GenBank:</strong> below the table, each file BGC Annotate writes with its summaries added is a download: the BGC table, the GFF3, the gene table, one GenBank per cluster, or all of them in one ZIP. A cluster&apos;s tab offers its own GenBank. They are copies of the consolidation&apos;s files: the files in <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">consolidated/</code> stay as BGC Mining wrote them, because Chemical Structure and BGC Annotate read them. The list is the server&apos;s, read from the sample&apos;s <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">bgc_annotate/exports/</code>; a dataset opened from a file has no sample on the server to ask.
+              <Lead>{stepLabel(BIOACTIVITY_PROPERTIES)}.</Lead> The cluster&apos;s molecular properties and, where they apply, the curated compounds&apos; profiles and MIBiG&apos;s curated bioactivities.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">The step strip scrolls:</strong> with the five step tabs and the other pages the strip is wider than any window, so it scrolls sideways. Tab and Shift+Tab move through it and bring each tab into view, and the tab of the page you are on is brought into view when the page opens.
+              <Lead>Starship Machinery.</Lead> The captains of the cluster&apos;s contig in coordinate order, with family, score and span; for a Gene Prediction sequence also their state and profile coverage beside the sequence&apos;s other Starship components. The nearest captain shows its distance, side and orientation against the cluster&apos;s first gene: a FunSuite heuristic, never a Starship call.
+            </li>
+            <li>
+              <Lead>MIBiG &amp; FunBGCs Synteny.</Lead> The gene pairs against the best reference clusters: the query gene at its real coordinates and strand, the percent identity and the reference gene, drawn at the reference&apos;s own positions when the report records them and as a ladder, not to scale, otherwise. The gene order is compared with the reference&apos;s (collinearity) where enough pairs are positioned.
             </li>
           </ul>
         </div>
       ),
     },
     {
-      id: 'sec3',
-      title: '4. BGC Explorer & Multi-Faceted Filtering',
-      icon: TableProperties,
-      content: (
-        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          <p>
-            The <strong>BGC Explorer</strong> offers fine-grained tabular exploration and filtering across all predicted clusters:
-          </p>
-          <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Faceted Filters:</strong> Filter instantaneously by genomic scaffold, consensus class, evidence tier (multi_evidence, single_evidence, anchor_only), or minimum MIBiG homology percentage. There is no Starship filter: linking a BGC to an element needs a second genome, and FunSuite analyses one.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Nearest Candidate Captain:</strong> This column, also in the dashboard&apos;s top hits, gives the distance and side of the closest starfish candidate captain on the BGC&apos;s contig within the report&apos;s distance threshold (1,000 bp by default), and whether that captain is oriented like the BGC&apos;s first gene, the BGC gene nearest the captain: a filled chip marks the one oriented like it, an outlined chip the others. It is a FunSuite heuristic (distance and orientation), not a Starship call. With no captain within the threshold the cell says so, with the number; a dash means no starfish run; hover for the reason.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Global Search:</strong> Search by BGC id, consensus class, scaffold, a gene&apos;s locus tag, name or product, or GCF family ID. A gene is found by what the input file names it and by the product BGC Annotate gives it (the input&apos;s own, or the name FunSuite predicts): FunSuite reads no functional annotation (Pfam, CAZyme, GO ...) from the input file.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Action Buttons:</strong> Click <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">Inspect</code> on any row to open that BGC directly in the multi-track visualizer.
-            </li>
-          </ul>
-        </div>
-      ),
-    },
-    {
-      id: 'sec4',
-      title: '5. Interactive Genomic Track Visualizer',
-      icon: Binary,
-      content: (
-        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          <p>
-            The <strong>Visualizer</strong> is an interactive SVG canvas displaying the complete genomic context of a single BGC:
-          </p>
-          <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Navigation:</strong> Use the zoom buttons (<code className="text-slate-800 dark:text-slate-200 font-mono">+ / -</code>) or the Mini-Map viewport brush to pan smoothly across the cluster. From the keyboard, click the track or Tab into it first: while the focus is in the track, <code className="text-slate-800 dark:text-slate-200 font-mono">+</code> / <code className="text-slate-800 dark:text-slate-200 font-mono">-</code> zoom, <code className="text-slate-800 dark:text-slate-200 font-mono">0</code> resets the view and the left / right arrows open the previous / next BGC (on a gene they move along the cluster instead); with the focus anywhere else they do nothing.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Gene Coding Arrows:</strong> Directional arrows represent CDS features colored strictly by functional assignment:
-              <div className="flex flex-wrap gap-2 mt-2">
-                <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-300 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-700 font-mono text-caption font-semibold">Core Biosynthetic</span>
-                <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-700 font-mono text-caption font-semibold">Tailoring Enzyme</span>
-                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-700 font-mono text-caption font-semibold">Transporter</span>
-                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700 font-mono text-caption font-semibold">Regulator</span>
-                <span className="px-2 py-0.5 rounded bg-pink-100 text-pink-800 border border-pink-300 dark:bg-pink-950 dark:text-pink-300 dark:border-pink-700 font-mono text-caption font-semibold">Resistance</span>
-              </div>
-              <p className="mt-2">
-                An arrow carries its locus tag only when its body (the arrow without its head) is wide enough to hold it, and a narrower gene has none, selected or not. Hover it or Tab onto it for its popover, select it (click, Enter or Space) to open it on the BGC Annotate tab with its evidence, or zoom in until the arrow is wide enough.
-              </p>
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Captains:</strong> Track 2 marks the starfish captains on the BGC&apos;s contig (candidate captains on a whole genome; captains on a Gene Prediction sequence), and the <em>Starship Machinery</em> tab lists them with family, bit score, E-value, span and, for a Gene Prediction sequence, their state and profile coverage, beside the sequence&apos;s components. It also gives, for each of them, the distance, the side and the orientation against the BGC&apos;s first gene (a FunSuite heuristic, distance and orientation), and Track 2 outlines the nearest one when it is oriented like the first gene.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">MIBiG &amp; FunBGCs Synteny tab:</strong> The gene pairs KnownClusterBlast scored against the top MIBiG reference cluster, one row per pair in scoring order: the query gene at its real coordinates and strand, the DIAMOND percent identity and the reference gene. When the report records the reference gene&apos;s position (a report made by a recent version), the matched reference genes are drawn at those positions, with their strand, on a ruler of their own (bases counted from the first gene of the reference cluster, not coordinates of the MIBiG record); only the matched genes are drawn, and the query and reference scales differ. A report without the positions (or with only some of them) shows the pairs as a ladder, not to scale. A pair whose query gene is not in the BGC is listed as such.
-            </li>
-          </ul>
-        </div>
-      ),
-    },
-    {
-      id: 'sec5',
-      title: '6. Chemical Structures, Classification & Bioactivity',
-      icon: Network,
-      content: (
-        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          <p>
-            Connecting genomic loci directly to synthesized chemical natural product scaffolds:
-          </p>
-          <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Structure Routes:</strong> The Chemical Structure step reads the core enzymes of each cluster and gives the cluster one of six routes: Assembled, Partial, Homology analog, Class only, Needs review or Skipped (the glossary below says what each means). Only a collinear NRPS is Assembled: it goes through antiSMASH specificities, the Stachelhaus-NN code matcher (a FunSuite heuristic), the upstream MASPR predictor (maspr engine), PARAS when asked (the launcher&apos;s optional PARAS box: its call is listed after the others in a domain&apos;s substrate calls, with its own number and its top 5) and RAIChU to produce a 2D SMILES and a publication SVG diagram. NRPS-like enzymes and fungal RiPP precursors are Partial: building blocks and core-peptide candidates only, no SMILES. Polyketide synthases, terpene synthases and the other routes get no structure. The Explorer&apos;s Structure route column, the Discovery funnel&apos;s route row and the Chemical Structure tab of each cluster show the route; a report written before the routing shows the two-way word it stored and says its route is not recorded. On a cluster&apos;s Chemical Structure tab, a table lists its core enzymes with the route of each and the reason that step recorded, the closest characterised cluster is shown by name only (no structure is recorded for it), and antiSMASH&apos;s own core structure is shown as text and, where the Chemical Structure step drew it with PIKAChU, as a drawing under the same title, labelled as a hint that assumes a collinear assembly line and is not a prediction. Where a module of an Assembled structure was drawn with the first call RAIChU can draw because the tool&apos;s top call is a substrate RAIChU cannot draw (a FunSuite heuristic over the tool&apos;s top call), the assembly ribbon and the domain table each say so, in the Chemical Structure step&apos;s own words. A card of that tab is drawn only for a result: every tool that gave the cluster nothing (RAIChU, BGC-MAP, the A-domain predictors, the RiPP precursor hunter, the structure routing itself, PARAS when it was asked for) is listed once, in one box at the bottom, with a state word (Failed, Skipped, Not asked, No input, No answer, Not run) and the reason the Chemical Structure step recorded, and a report that gives no reason says so; the Chemical Structure page says the same once for the whole sample.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">BGC-MAP Matching:</strong> Evaluates the cross-modal attention probability <code className="text-emerald-700 dark:text-emerald-400 font-mono font-semibold">P(SMILES | BGC)</code> between candidate structures and BGC protein sequences. A structure with a wildcard atom (an unassigned module) is shown as a partial fragment and is not scored, classified or sent to any service. {BGC_MAP_TRAINING_CAVEAT}
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Chemical Classes:</strong> the NPClassifier pathway/superclass/class of each predicted SMILES (upstream NP-Classifier, run locally), the ClassyFire ChemOnt kingdom/superclass/class/subclass of the same SMILES (REST service; each label with its chemont_id), the MIBiG-hit class and the FunSuite rule-based class. CHAMOIS ChemOnt classes predicted from the BGC genes appear too, but only if you asked for them (the launcher&apos;s CHAMOIS box, funsuite chemical-classification --chamois); it runs locally.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">Properties:</strong> The Bioactivity &amp; Properties step reports the PIKAChU molecular weight of each predicted structure, the ADMET-AI LogP, TPSA, hydrogen-bond donors and acceptors, QED and Lipinski violations, and, only if you asked for it (the launcher&apos;s Deep-PK box, funsuite bioactivity-properties --deeppk), Deep-PK&apos;s pharmacokinetic and toxicity endpoints from an external server. Bioactivity propensity scores are not computed: no predictor is wired.
-            </li>
-            <li>
-              <strong className="text-slate-900 dark:text-slate-200">When a tool gave a result nothing:</strong> a card, chart, column or table is drawn only for a tool that answered; it is never drawn empty. The Chemical Classification and Bioactivity &amp; Properties pages list each tool once, with a state word and the reason its step recorded, in its own words: <em>Answered</em>, <em>Failed</em> (for example ClassyFire&apos;s server answering HTTP 500, with that message), <em>Skipped</em> (a run told not to run it), <em>Not asked</em> (a cluster with no predicted structure, with the structure route&apos;s reason), <em>No input</em>, <em>No answer</em> (the tool should have answered and the record gives no reason; so does a report written before the reason was recorded), <em>Not run</em> (the step wrote no record) and <em>Not computed</em> (no tool of FunSuite produces it). A table cell whose tool gave nothing prints only the state word and points at that statement. Each cluster&apos;s Chemical Classification and Bioactivity &amp; Properties tab does the same for that cluster. A tool you have to ask for (CHAMOIS, Deep-PK) that the run did not ask for is one plain line, never a card.
-            </li>
-          </ul>
-        </div>
-      ),
-    },
-    {
-      id: 'sec6',
-      title: '7. Exporting Publication Figures & Reports',
+      id: 'exports',
+      title: '6. Exports and the final output',
       icon: Download,
       content: (
-        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          <p>
-            Generate high-resolution, peer-review ready assets with a single click:
-          </p>
-          <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-400">
+        <div className={SECTION_TEXT}>
+          <ul className={LIST}>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Vector SVG Export:</strong> Click <code className="text-cyan-700 dark:text-cyan-400 font-mono font-semibold">Export SVG</code> in the Visualizer to save an infinitely scalable vector diagram of the cluster and its domain features.
+              <Lead>Figures.</Lead> The <Code>Export</Code> button of a figure saves a vector SVG or a PNG at 300 DPI, on a white sheet in the light palette whatever the theme of the page. The genomic track, the GCF network and the chemical-space scatter are drawn for the file at a fixed size, so the file is the same from any window.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">High-Res PNG Export:</strong> Export 300 DPI raster diagrams suitable for slides and manuscripts.
+              <Lead>Annotated files.</Lead> The {stepTitle(BGC_ANNOTATE)} page offers the annotated BGC table, GFF3 and gene table, one GenBank for each cluster, or all of them in one ZIP; a cluster&apos;s tab offers its own GenBank.
             </li>
             <li>
-              <strong className="text-slate-900 dark:text-slate-200">Tabular Reports:</strong> Download complete cluster metadata as CSV or TSV directly from the BGC Explorer data grid.
+              <Lead>Final output.</Lead> The Dashboard lists the files of <Code>h_final_output/</Code>, which <Code>funsuite export results/&lt;sample&gt;</Code> writes at the end of every job: the merged report as JSON, the re-annotated GenBank and a valid GFF3, TSV summaries of the BGCs, the compounds, the genes (every gene of a Gene Prediction sequence, in or out of a cluster), the genome and the Starship, a README and a manifest with the size and sha256 of every file. A cluster&apos;s GenBank is cut on request.
+            </li>
+            <li>
+              <Lead>Whole job.</Lead> <Code>Download .zip</Code> on the Progress page gives the results tree and the logs. Each report records the FunSuite version and commit that wrote it.
             </li>
           </ul>
+        </div>
+      ),
+    },
+    {
+      id: 'keyboard',
+      title: '7. Keyboard and display',
+      icon: Keyboard,
+      content: (
+        <div className={SECTION_TEXT}>
+          <ul className={LIST}>
+            <li>
+              <Lead>Moving about.</Lead> The first Tab stop is a link that skips the header. Tab and Shift+Tab walk the tab strip and bring each tab into view, and the tab of the page you are on is brought into view when the page opens. With the step tabs and the other pages the strip is wider than any window, so it scrolls sideways. A dialog or drawer closes with Escape and gives the focus back.
+            </li>
+            <li>
+              <Lead>The track.</Lead> Click it or Tab into it first: while the focus is in the track, <Code>+</Code> / <Code>-</Code> zoom, <Code>0</Code> resets the view, and the left / right arrows open the previous / next BGC (on a gene they move along the cluster instead). With the focus anywhere else these keys do nothing.
+            </li>
+            <li>
+              <Lead>The GCF network.</Lead> Tab to a node, move between nodes with the arrow keys, Home and End, open its details with Enter or Space and close them with Escape.
+            </li>
+            <li>
+              <Lead>Light and dark.</Lead> The sun / moon button in the header switches the theme; every page keeps its text at 4.5:1 contrast in both, and fits a 320 px window.
+            </li>
+          </ul>
+          <p>
+            Run the annotation on a sample from the command line with <Code>{BGC_ANNOTATE_COMMAND}</Code>; every step has a <Code>funsuite &lt;step&gt;</Code> command and <Code>--help</Code>.
+          </p>
         </div>
       ),
     },
@@ -238,10 +296,37 @@ export const HelpPage: React.FC = () => {
       tiers: true,
     },
     {
+      term: 'Evidence Levels',
+      badge: 'E1 to E5',
+      badgeClass: 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-800',
+      description: 'The strongest evidence behind a gene\'s annotation after every cap. A role comes only from E3 or stronger; weaker evidence is support. Only reconciliation assigns a level, and virulence and resistance rows, localization and EC predictions never change one.',
+      levels: true,
+    },
+    {
+      term: 'Curated Match',
+      badge: 'S1 to S4',
+      badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800',
+      description: 'How a BGC matches a curated reference record (MIBiG 5.0rc1, a pre-release, and FunBGCs, joined where they describe one locus). It is a claim about similarity, never an identification and never a novelty claim; a cluster that was not searched has no label.',
+      curated: true,
+    },
+    {
+      term: 'Structure of Record',
+      badge: 'After the curated join',
+      badgeClass: 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950 dark:text-purple-300 dark:border-purple-800',
+      description: 'The structure a cluster is reported with: the curated structures for an S1 match, the curated analogue for an S2 match (not claimed identical), else the prediction, with the reason. A prediction a curated structure supersedes is kept as a benchmark and is not sent to ClassyFire or Deep-PK.',
+    },
+    {
+      term: 'Host Context',
+      badge: 'Declared, never inferred',
+      badgeClass: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800',
+      description: 'Where the host of the sequence\'s organism lives. Virulence evidence is on two tracks, plant and animal, and a tool aimed at one track runs only under a host that fits. Virulence and resistance statements sit beside a gene\'s role and never set it.',
+      hosts: true,
+    },
+    {
       term: 'Starship Mobile Element',
-      badge: 'Not computed here',
+      badge: 'Position only',
       badgeClass: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-700',
-      description: 'Giant fungal mobile element (typically 20 kb to over 500 kb) led by a captain tyrosine recombinase, which can carry cargo genes such as BGCs. starfish delimits one by finding the same site empty in another genome; FunSuite analyses one genome, so it reports no elements, boundaries or cargo.',
+      description: 'Giant fungal mobile element (typically 20 kb to over 500 kb) led by a captain tyrosine recombinase, which can carry cargo genes such as BGCs. starfish delimits one by finding the same site empty in another genome; FunSuite analyses one genome, so on a genome it reports no element, boundary or cargo. On a Starship sequence from Gene Prediction the sequence is the element, and each gene and BGC reports its place in it: a position, and nothing about how it got there.',
     },
     {
       term: 'Captain / Candidate Captain',
@@ -263,6 +348,12 @@ export const HelpPage: React.FC = () => {
         'What the Chemical Structure step does with a cluster, from the core enzymes it finds in it. Only Assembled holds a structure (a SMILES); the other five say why there is none. The BGC Mining evidence tier (multi_evidence, single_evidence, anchor_only) is a different thing and keeps its name.',
       routes: true,
     },
+    {
+      term: 'Not Assessed',
+      badge: 'null, with a reason',
+      badgeClass: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-950 dark:text-slate-300 dark:border-slate-700',
+      description: 'A value that could not be computed is recorded as not assessed, not recorded or not applicable, with the reason; it is never shown as 0 or as none found. A tool that did not run is told apart from a tool that ran and found nothing.',
+    },
   ];
 
   return (
@@ -277,7 +368,7 @@ export const HelpPage: React.FC = () => {
           How to Use FunSuite-BGC-NP
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-          A comprehensive guide for exploring fungal secondary metabolism datasets, navigating multi-track visualizers, understanding chemoinformatics predictions, and exporting publication assets.
+          How to run a job, open results you already have, follow a job, read the pages of each step and the seven tabs of a cluster, export what you find and move about with the keyboard. What each tool does and every rule it follows is on the About FunSuite-BGC-NP page.
         </p>
       </div>
 
@@ -338,55 +429,104 @@ export const HelpPage: React.FC = () => {
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {GLOSSARY_ITEMS.map((item, idx) => (
-            <div
-              key={idx}
-              className={`p-5 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm flex flex-col justify-between ${
-                item.routes || item.tiers ? 'md:col-span-2 lg:col-span-3' : ''
-              }`}
-              data-testid={item.routes ? 'help-structure-routes' : item.tiers ? 'help-evidence-tiers' : undefined}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">{item.term}</h3>
-                  <span className={`text-caption font-mono font-semibold px-2 py-0.5 rounded border ${item.badgeClass}`}>
-                    {item.badge}
-                  </span>
+          {GLOSSARY_ITEMS.map((item, idx) => {
+            const wide = item.routes || item.tiers || item.levels || item.curated || item.hosts;
+            const testId = item.routes
+              ? 'help-structure-routes'
+              : item.tiers
+                ? 'help-evidence-tiers'
+                : item.levels
+                  ? 'help-evidence-levels'
+                  : item.curated
+                    ? 'help-curated-labels'
+                    : item.hosts
+                      ? 'help-host-context'
+                      : undefined;
+            return (
+              <div
+                key={idx}
+                className={`p-5 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm flex flex-col justify-between ${
+                  wide ? 'md:col-span-2 lg:col-span-3' : ''
+                }`}
+                data-testid={testId}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">{item.term}</h3>
+                    <span className={`text-caption font-mono font-semibold px-2 py-0.5 rounded border ${item.badgeClass}`}>
+                      {item.badge}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{item.description}</p>
+                  {item.routes && (
+                    <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {STRUCTURE_ROUTES.map((route) => (
+                        <div key={route} className="space-y-1">
+                          <dt>
+                            <span className={`inline-block text-caption font-semibold px-2 py-0.5 rounded-full border ${ROUTE_TONES[route]}`}>
+                              {ROUTE_WORDS[route]}
+                            </span>
+                          </dt>
+                          <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{ROUTE_MEANINGS[route]}.</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {item.tiers && (
+                    <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {tierGlossary().map((row) => (
+                        <div key={row.word} className="space-y-1">
+                          <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{row.word}</dt>
+                          <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{row.meaning}</dd>
+                        </div>
+                      ))}
+                      {(Object.keys(DETECTOR_TYPE_TOOLS) as Array<keyof typeof DETECTOR_TYPE_TOOLS>).map((type) => (
+                        <div key={type} className="space-y-1">
+                          <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{type}</dt>
+                          <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{detectorTypeGlossary(type)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {item.levels && (
+                    <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {EVIDENCE_LEVELS.map((level) => (
+                        <div key={level} className="space-y-1">
+                          <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{level}</dt>
+                          <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{LEVEL_NAMES[level]}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {item.curated && (
+                    <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {(Object.keys(CURATED_LABEL_WORDS) as Array<keyof typeof CURATED_LABEL_WORDS>).map((label) => (
+                        <div key={label} className="space-y-1">
+                          <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">
+                            {label} &middot; {CURATED_LABEL_WORDS[label].word}
+                          </dt>
+                          <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                            {CURATED_LABEL_WORDS[label].claim.charAt(0).toUpperCase()}
+                            {CURATED_LABEL_WORDS[label].claim.slice(1)}.
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {item.hosts && (
+                    <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {HOST_CONTEXTS.map((value) => (
+                        <div key={value} className="space-y-1">
+                          <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{value}</dt>
+                          <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{HOST_CONTEXT_WORDS[value]}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{item.description}</p>
-                {item.routes && (
-                  <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {STRUCTURE_ROUTES.map((route) => (
-                      <div key={route} className="space-y-1">
-                        <dt>
-                          <span className={`inline-block text-caption font-semibold px-2 py-0.5 rounded-full border ${ROUTE_TONES[route]}`}>
-                            {ROUTE_WORDS[route]}
-                          </span>
-                        </dt>
-                        <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{ROUTE_MEANINGS[route]}.</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {item.tiers && (
-                  <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {tierGlossary().map((row) => (
-                      <div key={row.word} className="space-y-1">
-                        <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{row.word}</dt>
-                        <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{row.meaning}</dd>
-                      </div>
-                    ))}
-                    {(Object.keys(DETECTOR_TYPE_TOOLS) as Array<keyof typeof DETECTOR_TYPE_TOOLS>).map((type) => (
-                      <div key={type} className="space-y-1">
-                        <dt className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100">{type}</dt>
-                        <dd className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{detectorTypeGlossary(type)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

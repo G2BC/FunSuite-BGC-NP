@@ -27,7 +27,7 @@ from ..gene_prediction.outputs import output_files
 from ..gene_prediction.runner import safe_file_name
 from ..results_layout import locate
 from ..step_reports import GENE_PREDICTION_DIR, GENE_PREDICTION_REPORT
-from .annotation_rows import AnnotationRowsRefused
+from .annotation_rows import AnnotationRowsRefused, inside_tree
 
 #: The files offered, by role: ``(kind in the words of the page, content type)``, in the order of the listing. The step writes more (the host-model files,
 #: ``raw/``, ``candidates/``); the web offers the ones a person reads or loads, and the rest stay in the tree (and in the ZIP of the whole sample).
@@ -43,13 +43,6 @@ FILE_ROLES: dict[str, tuple[str, str]] = {
 def gene_prediction_dir(sample_dir: Path) -> Path:
     """``<sample>/gene_prediction``."""
     return locate(sample_dir, GENE_PREDICTION_DIR)
-
-
-def _inside(path: Path, directory: Path) -> bool:
-    try:
-        return path.resolve().is_relative_to(directory.resolve())
-    except (OSError, RuntimeError, ValueError):  # RuntimeError: a link loop (Path.resolve up to 3.12); ValueError: NUL
-        return False
 
 
 def _sample_id(sample_dir: Path) -> str | None:
@@ -87,7 +80,7 @@ def file_path(sample_dir: Path, role: str) -> Path:
             "or its last run wrote no gene file",
             HTTPStatus.NOT_FOUND,
         )
-    if not _inside(path, directory):
+    if not inside_tree(path, directory, sample_dir):
         raise AnnotationRowsRefused(
             f"The Gene Prediction {role} file of sample '{sample_dir.name}' is not served: it resolves outside {GENE_PREDICTION_DIR.as_posix()}, and the server follows "
             "no link out of it",
@@ -105,7 +98,7 @@ def list_files(sample_dir: Path) -> dict[str, Any]:
     directory = gene_prediction_dir(sample_dir)
     listed: list[GenePredictionFile] = []
     for role, path in _role_paths(sample_dir).items():
-        if role in FILE_ROLES and path.is_file() and _inside(path, directory):
+        if role in FILE_ROLES and path.is_file() and inside_tree(path, directory, sample_dir):
             listed.append(GenePredictionFile(role=role, name=path.name, kind=FILE_ROLES[role][0], size_bytes=path.stat().st_size))
     if not listed:
         raise AnnotationRowsRefused(

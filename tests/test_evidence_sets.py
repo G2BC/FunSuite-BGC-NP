@@ -1068,12 +1068,13 @@ class TestDocumentation:
         for needle in ("odb13v0_aa_fasta.gz", es.PARTITION.md5, "--keep-source", "--from-file", "light set", "targetDB", "B, J, Z"):
             assert needle in spec, needle
 
-    def test_the_new_variables_have_a_row_in_readme_and_claude(self) -> None:
+    def test_the_new_variables_have_a_row_in_the_docs_and_claude(self) -> None:
+        documents = (("docs/installation.md", "docs/setup_assets.md"), ("CLAUDE.md",))
         for name in ("ORTHODB", "GENE_EVIDENCE"):
-            for document in ("README.md", "CLAUDE.md"):
-                assert f"FUNSUITE_{name}_DIR" in (REPO_ROOT / document).read_text(encoding="utf-8"), (name, document)
-        for document in ("README.md", "CLAUDE.md"):
-            assert "FUNSUITE_METAEUK_ENV" in (REPO_ROOT / document).read_text(encoding="utf-8")
+            for document in documents:
+                assert f"FUNSUITE_{name}_DIR" in "".join((REPO_ROOT / d).read_text(encoding="utf-8") for d in document), (name, document)
+        for document in documents:
+            assert "FUNSUITE_METAEUK_ENV" in "".join((REPO_ROOT / d).read_text(encoding="utf-8") for d in document)
 
 
 @pytest.mark.integration

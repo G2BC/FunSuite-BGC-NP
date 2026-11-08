@@ -222,8 +222,7 @@ class TestTheReportFieldsAreNamedByFunction:
         ("web/src/tests/dataIngestion.test.mjs", "['bioactivity/step4_bioactivity.json'"),
         ("docs/data_dictionary.md", "predates the five-step layout"),
         ("docs/data_dictionary.md", "`Step1_Domain` before"),
-        ("README.md", "predates the five-step layout"),
-        ("README.md", "Web runs before T84 wrote"),
+        ("docs/results.md", "predates the five-step layout"),
         ("CLAUDE.md", "predates the five-step layout"),
     )
 

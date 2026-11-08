@@ -35,7 +35,7 @@ from ..consolidation.genome_io import ANNOTATED_CLUSTERS_DIR
 from ..consolidation.models import AnnotationExportFile, AnnotationExportGenbank, AnnotationExports
 from ..results_layout import locate
 from ..step_reports import BGC_ANNOTATE_EXPORTS_DIR
-from .annotation_rows import AnnotationRowsRefused
+from .annotation_rows import AnnotationRowsRefused, inside_tree
 
 #: The flat exports: file name -> (kind, content type). The kinds are what the page words ("BGC table", "GFF3", "gene table").
 EXPORT_FLAT_FILES: dict[str, tuple[str, str]] = {
@@ -60,13 +60,6 @@ def exports_dir(sample_dir: Path) -> Path:
     return locate(sample_dir, BGC_ANNOTATE_EXPORTS_DIR)
 
 
-def _inside(path: Path, directory: Path) -> bool:
-    try:
-        return path.resolve().is_relative_to(directory.resolve())
-    except (OSError, RuntimeError, ValueError):  # RuntimeError: a link loop (Path.resolve up to 3.12); ValueError: NUL
-        return False
-
-
 def export_path(sample_dir: Path, name: str) -> Path:
     """The file ``name`` of the sample's exports, or :class:`AnnotationRowsRefused`.
 
@@ -89,7 +82,7 @@ def export_path(sample_dir: Path, name: str) -> Path:
             "BGC Annotate has not run on this sample, or its last run had no summary to export (the exports are removed then)",
             HTTPStatus.NOT_FOUND,
         )
-    if not _inside(path, directory):
+    if not inside_tree(path, directory, sample_dir):
         raise AnnotationRowsRefused(
             f"The export '{name}' of sample '{sample_dir.name}' is not served: it resolves outside "
             f"{BGC_ANNOTATE_EXPORTS_DIR.as_posix()}, and the server follows no link out of it",
@@ -111,17 +104,17 @@ def _listed(sample_dir: Path) -> tuple[list[tuple[str, str, Path]], list[tuple[s
     flat: list[tuple[str, str, Path]] = []
     for name, (kind, _) in EXPORT_FLAT_FILES.items():
         path = directory / name
-        if path.is_file() and _inside(path, directory):
+        if path.is_file() and inside_tree(path, directory, sample_dir):
             flat.append((name, kind, path))
     genbank: list[tuple[str, str, Path]] = []
     clusters = directory / ANNOTATED_CLUSTERS_DIR
-    if clusters.is_dir() and _inside(clusters, directory):
+    if clusters.is_dir() and inside_tree(clusters, directory, sample_dir):
         with os.scandir(clusters) as entries:
             for entry in sorted(entries, key=lambda e: e.name):
                 relative = f"{ANNOTATED_CLUSTERS_DIR}/{entry.name}"
                 match = GENBANK_NAME.match(relative)
                 path = clusters / entry.name
-                if match and path.is_file() and _inside(path, directory):
+                if match and path.is_file() and inside_tree(path, directory, sample_dir):
                     genbank.append((relative, match.group(1), path))
     return flat, genbank
 

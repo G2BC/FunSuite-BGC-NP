@@ -733,7 +733,7 @@ class TestSetupWiring:
 
 class TestDocumentation:
     def test_the_variable_the_licence_and_the_card_are_documented(self) -> None:
-        for document in ("README.md", "CLAUDE.md"):
+        for document in ("docs/setup_assets.md", "CLAUDE.md"):
             text = (REPO_ROOT / document).read_text(encoding="utf-8")
             assert "`FUNSUITE_PHIBASE_DIR`" in text and "third_party/phibase" in text, document
         notice = (REPO_ROOT / "NOTICE").read_text(encoding="utf-8")

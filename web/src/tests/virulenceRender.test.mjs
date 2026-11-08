@@ -279,7 +279,7 @@ export const BgcDataProvider = ({ children }) => children;`;
   });
 
   it('lists the tools of the pack on the About page with their integration status and DOIs, and does not list a tool that is not built as built', async () => {
-    const html = await render('pages/AboutPipelinePage.tsx', 'AboutPipelinePage', {}, null);
+    const html = await render('pages/AboutPage.tsx', 'AboutPage', {}, null);
     const t = text(html);
     const rowOf = (name) => {
       const at = html.indexOf(name);
@@ -307,17 +307,17 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.strictEqual(built('funvfpred'), true); // T683
     assert.strictEqual(built('phibase'), true);
     assert.strictEqual(built('virulence_families'), true);
-    assert.match(t, /4\. Virulence: Two Host Tracks/);
+    assert.match(t, /Virulence: Two Host Tracks/);
     assert.match(t, /No validated host-matched effector predictor exists for human or animal-pathogenic fungi: on the animal track the evidence shown is curated-reference \(PHI-base\) and family evidence\./);
     assert.match(t, /the host context shown on the BGC Annotate page lists, as a tooltip, the tools that were not requested/);
     for (const phrase of FORBIDDEN) assert.ok(!t.toLowerCase().includes(phrase));
     assert.doesNotMatch(t, /\b[Cc]ards? T\d+/, 'the About page names no internal card');
-    // README.md carries the same statuses (the project keeps the two in sync)
-    const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf-8');
+    // docs/tools.md carries the same statuses (the project keeps the two in sync)
+    const readme = fs.readFileSync(path.join(repoRoot, 'docs', 'tools.md'), 'utf-8');
     for (const [name, status] of [['PHI-base (annotator `phibase`', 'wrapped'], ['Virulence families (annotator `virulence_families`', 'heuristic'], ['TargetP 2.0 (tool id `targetp`)', 'licensed, optional'], ['EffectorP (annotator `effector_predict`', 'wrapped'], ['FunVFPred (annotator `funvfpred`', 'wrapped'], ['Virulence axis (policy P19', 'heuristic']]) {
       const line = readme.split('\n').find((l) => l.startsWith(`| ${name}`));
-      assert.ok(line, `README.md lists ${name}`);
-      assert.ok(line.includes(status), `README.md says ${name} is ${status}`);
+      assert.ok(line, `docs/tools.md lists ${name}`);
+      assert.ok(line.includes(status), `docs/tools.md says ${name} is ${status}`);
     }
   });
 });

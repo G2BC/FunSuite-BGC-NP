@@ -361,7 +361,7 @@ export const BgcDataProvider = ({ children }) => children;`;
   });
 
   it('lists HMMER 3.4, the BUSCO datasets, the self-resistance rule and Resfams, and records that FunARTS is not integrated, on the About page; the card says what a candidate is not', async () => {
-    const html = await render('pages/AboutPipelinePage.tsx', 'AboutPipelinePage', {}, null);
+    const html = await render('pages/AboutPage.tsx', 'AboutPage', {}, null);
     const t = text(html);
     const rowOf = (name) => {
       const at = html.indexOf(name);
@@ -382,12 +382,12 @@ export const BgcDataProvider = ({ children }) => children;`;
     }
     // FunARTS: not integrated, with one sentence of reason
     const funarts = text(rowOf('FunARTS'));
-    assert.match(funarts, /Not integrated \(board decision 79\): its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\./);
+    assert.match(funarts, /Not integrated: its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\./);
     // the panel's review status and the provisional constants are on the page, and the standing sentence
     assert.match(t, /the panel of target families is proposed, for the PI to review/);
-    assert.match(t, /the constants were measured on three Eurotiomycetes genomes with antiSMASH as the only detector and kept \(T696\)[^.]*release gate is open/);
+    assert.match(t, /the constants were measured on three Eurotiomycetes genomes with antiSMASH as the only detector and kept, the cluster-level candidates are shown only while the release gate is open/);
     assert.ok(t.includes(CLARIFICATION), 'the About page carries the standing sentence');
-    assert.match(t, /5\. Resistance: Self-Resistance Is Not Antifungal Susceptibility/);
+    assert.match(t, /Resistance: Self-Resistance Is Not Antifungal Susceptibility/);
     assert.match(t, /FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain\./);
     assert.match(t, /a Gene Prediction single sequence whose clusters hold a copy of such a gene is not assessable, because the second copy would be in the host genome: the step page shows "not assessable" where a genome shows a count, because undefined is not negative\./);
     // T698: a single sequence with no copy is assessed, and the page says it shows 0 for it
@@ -396,11 +396,11 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(t, /clinical[^.]*(coming|planned|will be|soon|future)|(coming|planned|soon)[^.]*clinical/i);
     assert.doesNotMatch(t, /T697/);
     noForbidden(t);
-    // README.md carries the same statuses and the same sentence about FunARTS (the project keeps the two in sync)
-    const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf-8');
+    // docs/tools.md carries the same statuses and the same sentence about FunARTS (the project keeps the two in sync)
+    const readme = fs.readFileSync(path.join(repoRoot, 'docs', 'tools.md'), 'utf-8');
     const lineOf = (prefix) => {
       const line = readme.split('\n').find((l) => l.startsWith(`| ${prefix}`));
-      assert.ok(line, `README.md lists ${prefix}`);
+      assert.ok(line, `docs/tools.md lists ${prefix}`);
       return line;
     };
     assert.ok(lineOf('HMMER 3.4 (via pyhmmer').includes('wrapped'));

@@ -2053,13 +2053,19 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Address to bind the server (default: 127.0.0.1, this machine only). The server has "
             "no authentication: 0.0.0.0 or a network address lets every client that reaches the "
-            "port upload files and start runs."
+            "port upload files and start runs. The Home page's 'Open a results folder' (a path on "
+            "this machine) is refused on any other address than a loopback one."
         ),
     )
     view_parser.add_argument(
         "--upload-dir",
         default="uploads",
-        help="Directory for staging uploaded genome files (default: uploads).",
+        help=(
+            "Directory for staging uploaded genome files (default: uploads). It also holds "
+            ".results_folders.json, the results folders opened from the Home page, which are "
+            "remembered until removed there (a Remove button forgets the entry and never touches a "
+            "file of the folder)."
+        ),
     )
     view_parser.add_argument(
         "--source-url",

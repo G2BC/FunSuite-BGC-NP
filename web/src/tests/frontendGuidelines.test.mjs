@@ -688,7 +688,7 @@ describe('CASSIS in the launcher (T70); SMIPS and InterProScan left BGC Mining (
     for (const rel of ['pages/HomePage.tsx', 'pages/ProgressPage.tsx']) {
       assert.doesNotMatch(read(rel), /CASSIS & SMIPS/, `${rel} keeps the combined locked card`);
     }
-    for (const rel of ['pages/HomePage.tsx', 'pages/ProgressPage.tsx', 'pages/AboutPipelinePage.tsx']) {
+    for (const rel of ['pages/HomePage.tsx', 'pages/ProgressPage.tsx', 'pages/AboutPage.tsx']) {
       assert.doesNotMatch(read(rel), /run from the CLI only/, `${rel} keeps the old CLI-only text`);
     }
   });
@@ -1258,7 +1258,7 @@ describe('Deep-PK is opt-in everywhere: launcher box, stage card and Bioactivity
   });
 
   it('describes Deep-PK on the About page with its citation and the opt-in privacy statement', () => {
-    const about = read('pages/AboutPipelinePage.tsx');
+    const about = read('pages/AboutPage.tsx');
     const start = about.indexOf("name: 'Deep-PK'");
     assert.ok(start > 0, 'the About page must list Deep-PK');
     const block = about.slice(start, about.indexOf('},', start));
@@ -1492,7 +1492,7 @@ describe('CHAMOIS is opt-in everywhere: launcher box, stage card and Chemical Cl
   });
 
   it('describes CHAMOIS on the About page with its citation and the local, opt-in statement', () => {
-    const about = read('pages/AboutPipelinePage.tsx');
+    const about = read('pages/AboutPage.tsx');
     const start = about.indexOf("name: 'CHAMOIS'");
     assert.ok(start > 0, 'the About page must list CHAMOIS');
     const block = about.slice(start, about.indexOf('},\n    {', start));
@@ -1512,7 +1512,7 @@ describe('PARAS is on by default everywhere: launcher box, stage card and the ca
     api: read('services/api.ts'),
     progress: read('pages/ProgressPage.tsx'),
     completion: read('utils/completionSummary.ts'),
-    about: read('pages/AboutPipelinePage.tsx'),
+    about: read('pages/AboutPage.tsx'),
     table: read('components/structure/CoreRouteTable.tsx'),
     route: read('utils/structureRoute.ts'),
     jobManager: fs.readFileSync(path.join(repoRoot, 'src/funsuite_bgc_np/server/job_manager.py'), 'utf-8'),
@@ -3073,7 +3073,7 @@ describe('a SMILES with a wildcard atom is a partial structure: flagged, kept, n
   });
 
   it('documents the flag where the tool cards and the help text say what is sent to a service', () => {
-    const about = read('pages/AboutPipelinePage.tsx');
+    const about = read('pages/AboutPage.tsx');
     assert.match(about, /A partial structure \(a SMILES with a wildcard atom for an unassigned module\) is never classified: the fields stay null/);
     assert.match(about, /A partial structure \(a wildcard atom\) is never sent, even when Deep-PK is requested/);
     assert.match(read('pages/HelpPage.tsx'), /is shown as a partial fragment and is not scored, classified or sent to any service/);
@@ -3217,9 +3217,10 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
     assert.match(api, /unreadable\?: boolean;/);
     assert.match(context, /export interface AvailableSample \{/);
     assert.match(context, /unreadable\?: boolean;/);
-    assert.match(context, /\.\.\.\(s\.unreadable \? \{ unreadable: true, error: s\.error \|\| /);
+    // the mapping of the server's list into the page's samples is one function (T759), `availableSamplesOf`
+    assert.match(context, /availableSamplesOf\(data\)/);
+    assert.match(read('utils/resultsFolders.ts'), /\.\.\.\(s\.unreadable \? \{ unreadable: true, error: asText\(s\.error\) \?\? /);
     const lists = [
-      'pages/HomePage.tsx',
       'pages/DashboardPage.tsx',
       'pages/DiscoveryPage.tsx',
       'pages/ExplorerPage.tsx',
@@ -3231,10 +3232,16 @@ describe('A job that finished with problems, or failed, says so; an unreadable s
       assert.match(src, /s\.unreadable/, `${rel} must mark an unreadable sample`);
       assert.match(src, /text-rose-800 dark:text-rose-300/, `${rel} must pair the unreadable colours for both themes`);
     }
-    // Home keeps the sample openable (the error screen then shows the server's full reason) and says what it does.
+    // Home draws each run with one row (`RunRow`, T759: the server's own runs and the runs of an opened folder); it keeps the sample openable
+    // (the error screen then shows the server's full reason) and says what it does.
     const home = read('pages/HomePage.tsx');
-    assert.match(home, /cannot be read: \$\{s\.error\}\. Open it to see the reason\./);
-    assert.match(home, /s\.unreadable \? 'Details →' : 'Load →'/);
+    assert.match(home, /runs\.own\.map\(/, 'pages/HomePage.tsx lists the samples');
+    assert.match(home, /<RunRow /);
+    const row = read('components/common/RunRow.tsx');
+    assert.match(row, /s\.unreadable/, 'the row must mark an unreadable sample');
+    assert.match(row, /text-rose-800 dark:text-rose-300/, 'the row must pair the unreadable colours for both themes');
+    assert.match(row, /cannot be read: \$\{s\.error\}\. Open it to see the reason\./);
+    assert.match(row, /s\.unreadable \? 'Details →' : 'Load →'/);
   });
 
   it('shows the words of the server when a sample cannot be loaded, not only an HTTP status', () => {
@@ -3728,9 +3735,9 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     assert.match(header[1], /\btop-0\b/);
   });
 
-  it('keeps About Pipeline and How to Use reachable on a phone: the last two tabs below md, buttons of the first row from md', () => {
+  it('keeps About FunSuite-BGC-NP and How to Use reachable on a phone: the last two tabs below md, buttons of the first row from md', () => {
     // Below 640 px the two text buttons were `hidden` and nothing else linked the pages: no phone could open them.
-    assert.match(navbar, /const infoItems = \[\s*\{ id: 'about', label: 'About Pipeline', icon: BookOpen, path: '#\/pipeline' \},\s*\{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#\/help' \},\s*\];/);
+    assert.match(navbar, /const infoItems = \[\s*\{ id: 'about', label: 'About FunSuite-BGC-NP', icon: BookOpen, path: '#\/pipeline' \},\s*\{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#\/help' \},\s*\];/);
     assert.match(navbar, /\{infoItems\.map\(\(item\) => renderNavButton\(item, 'md:hidden'\)\)\}/);
     assert.match(navbar, /\$\{extraClass\}/, 'the strip button takes the md:hidden class');
     const rowOne = [...navbar.matchAll(/onClick=\{\(\) => goTo\('(#\/pipeline|#\/help)'\)\}\s*className=\{`([^`]*)`/g)];
@@ -3802,8 +3809,9 @@ describe('A compact header on a phone, accessible names that hold the visible wo
 
   const SCROLLER = /(?:^|[\s"'`{])overflow-(?:x-|y-)?(?:auto|scroll)(?=[\s"'`}]|$)/;
   const TAGS = ['div', 'nav', 'ul', 'ol', 'p', 'section', 'pre', 'table', 'main', 'aside', 'dl'];
-  // A control a keyboard reaches inside a scroller. `renderNavButton(` is the navbar's own button factory.
-  const FOCUSABLE = /<button\b|<a\s[^>]*href|<input\b|<select\b|<textarea\b|<summary\b|tabIndex=\{0\}|tabIndex="0"|role="button"|renderNavButton\(/;
+  // A control a keyboard reaches inside a scroller. `renderNavButton(` is the navbar's own button factory; `<RunRow` is the Home page's run button and
+  // `<ResultsFolderHeading` holds its Remove button (T759: both are components of components/common, whose own buttons the generic scans read).
+  const FOCUSABLE = /<button\b|<a\s[^>]*href|<input\b|<select\b|<textarea\b|<summary\b|tabIndex=\{0\}|tabIndex="0"|role="button"|renderNavButton\(|<RunRow\b|<ResultsFolderHeading\b/;
   const subtree = (code, tag, found) => {
     const re = new RegExp(`<(/?)${tag}(?=[\\s>/])`, 'g');
     re.lastIndex = found.index + found.fullTag.length;
@@ -3898,7 +3906,7 @@ describe('A compact header on a phone, accessible names that hold the visible wo
       ['pages/ProgressPage.tsx', /aria-label="Live pipeline execution logs \(scrolls\)"/],
       ['pages/ProgressPage.tsx', /aria-label="Error message of the failed job \(scrolls when long\)"/],
       ['components/structure/ChemicalStructureViewer.tsx', /aria-label="Predicted structure \(scrolls when long\)"/],
-      ['pages/AboutPipelinePage.tsx', /aria-label="Tool encyclopedia: integration status and references/],
+      ['pages/AboutPage.tsx', /aria-label="Tool encyclopedia: integration status and references/],
       ['pages/DiscoveryPage.tsx', /aria-label="Chemical classification of each predicted structure/],
       ['pages/DiscoveryPage.tsx', /aria-label="Bioactivity properties of each predicted structure/],
     ];
@@ -3913,8 +3921,8 @@ describe('A compact header on a phone, accessible names that hold the visible wo
     // under its scrollbar, the outline over both (the log's scrollbar covered the right side of an inset ring, T161: 1.0:1; the
     // encyclopedia's table head, a filled row, covered the TOP and the head's width of both sides of it, T173: 1.0:1 on a 5 175 px
     // tall region whose top edge is on screen at 320, 390 and 1280 px).
-    const encyclopedia = all.find((s) => s.file === path.normalize('pages/AboutPipelinePage.tsx') && /Tool encyclopedia/.test(s.attributes));
-    assert.ok(hasInsideOutline(encyclopedia.attributes), 'pages/AboutPipelinePage.tsx: the encyclopedia draws the global outline inside its box (a ring is hidden by the table head)');
+    const encyclopedia = all.find((s) => s.file === path.normalize('pages/AboutPage.tsx') && /Tool encyclopedia/.test(s.attributes));
+    assert.ok(hasInsideOutline(encyclopedia.attributes), 'pages/AboutPage.tsx: the encyclopedia draws the global outline inside its box (a ring is hidden by the table head)');
     assert.doesNotMatch(encyclopedia.attributes, /focus-visible:ring/);
     // The log terminal is dark in both themes: the panel is `focus-on-dark` (the outline takes the dark colour, and the
     // scrollbar the dark track) and the log keeps no ring of its own.
@@ -5372,7 +5380,7 @@ describe('Anchor-only evidence, tool scores and the GCF network are labelled and
 describe('The About page says the web app sets no threshold and where each job records the ones it used (T126)', () => {
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
   const repoRoot = path.resolve(webDir, '..');
-  const about = read('pages/AboutPipelinePage.tsx');
+  const about = read('pages/AboutPage.tsx');
   const start = about.indexOf('<section aria-labelledby="web-thresholds-heading"');
   const section = start >= 0 ? about.slice(start, about.indexOf('</section>', start)) : '';
 
@@ -5391,7 +5399,7 @@ describe('The About page says the web app sets no threshold and where each job r
     assert.match(section, /metadata\.captain_max_distance_bp/);
     assert.match(section, /funsuite consolidate --captain-max-distance-bp BP/);
     assert.match(section, /metadata\.parameters/);
-    assert.match(section, /results\/&lt;sample&gt;\/consolidated\/fungi_bgc_consolidated\.json/);
+    assert.match(section, /the merged dataset and the final output carry them/);
     assert.match(section, /\[parameters\]/);
     // Results from before the record do not have it, and those of the CLI and Snakemake have the shorter BGC Mining record (T448): the page says both.
     assert.match(section, /carry a shorter record of what their consolidation was asked/);
@@ -6200,7 +6208,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
     }
     assert.ok(examples.some((l) => l.includes('the ring must reach 3:1 against the surface in both themes')));
     // the rules that name cyan-500 as a ring are gone from the project guidance too
-    for (const rel of [path.join('..', 'CLAUDE.md'), path.join('..', '.claude', 'rules', 'frontend.md'), path.join('..', 'README.md')]) {
+    for (const rel of [path.join('..', 'CLAUDE.md'), path.join('..', '.claude', 'rules', 'frontend.md'), path.join('..', 'README.md'), path.join('..', 'docs', 'web_app.md')]) {
       const text = fs.readFileSync(path.join(webDir, rel), 'utf-8');
       assert.doesNotMatch(text, /focus-visible:ring-cyan-500/, rel);
     }
@@ -7317,7 +7325,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       };
       // full-width controls: the ring inside
       for (const [rel, needle, name, label] of [
-        ['pages/HomePage.tsx', 'Load completed run for sample', 'button', 'the launcher\'s run list'],
+        ['components/common/RunRow.tsx', 'Load completed run for sample', 'button', 'the launcher\'s run list'],
         ['pages/HelpPage.tsx', 'aria-expanded={isOpen}', 'button', 'the Help accordions'],
         ['components/dashboard/ClassDistribution.tsx', 'Filter by class', 'button', 'the dashboard\'s class list'],
         ['pages/VisualizerPage.tsx', 'role="tab"', 'button', 'the BGC page\'s tab strip'],
@@ -7359,7 +7367,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       assert.match(navbar, /onFocus=\{revealFocused\}/, 'the tab reveals itself on a keyboard focus');
       assert.match(tab[1], /\bscroll-m-1\.5\b/, 'the 6 px scroll margin leaves room for the 4 px of ring and offset');
       assert.match(tab[1], /ring-offset-2/, 'the strip keeps the T143 ring with its offset (p-1 holds its 4 px)');
-      const about = fs.readFileSync(path.join(webSrcDir, 'pages', 'AboutPipelinePage.tsx'), 'utf-8');
+      const about = fs.readFileSync(path.join(webSrcDir, 'pages', 'AboutPage.tsx'), 'utf-8');
       const link = /<a\s+href=\{`https:\/\/doi\.org\/\$\{tool\.doi\}`\}[\s\S]*?className="([^"]*)"/.exec(about);
       assert.ok(link, 'the reference link');
       assert.match(about, /onFocus=\{revealFocused\}/);
@@ -7728,7 +7736,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
         ['components/structure/AssemblyRibbon.tsx', 'Module ${idx + 1}:', /isSelected\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
         ['components/network/GcfNetworkGraph.tsx', 'title={`Filter by ${cls}`}', /isFiltered\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
         ['pages/HomePage.tsx', 'onDragOver={handleDragOver}', /isDragging\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
-        ['components/layout/Navbar.tsx', 'title="About Pipeline"', /isPipelineActive\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
+        ['components/layout/Navbar.tsx', 'title="About FunSuite-BGC-NP"', /isPipelineActive\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
         ['components/layout/Navbar.tsx', 'title="How to Use"', /isHelpActive\s*\?\s*'[^']*\bborder-cyan-700 dark:border-cyan-500\b/],
       ];
       for (const [rel, needle, expected] of cases) assert.match(tagWith(rel, needle), expected, `${rel}: ${needle}`);
@@ -8683,7 +8691,7 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
 
     // (7) The Explorer, the dashboard table, the About page and the help page say what the interface now shows.
     it('says on the About page that the distance threshold is a command-line setting, and on the help page what the cell shows', () => {
-      const about = read('pages/AboutPipelinePage.tsx');
+      const about = read('pages/AboutPage.tsx');
       const start = about.indexOf('<section aria-labelledby="web-thresholds-heading"');
       const section = about.slice(start, about.indexOf('</section>', start));
       assert.match(section, /--captain-max-distance-bp/);
@@ -11338,7 +11346,7 @@ describe('The Chemical Structure tab and the pages say nothing false about a rec
   const ripp = read('components/structure/RippPrecursorViewer.tsx');
   const funnel = read('components/discovery/TractabilityFunnel.tsx');
   const help = read('pages/HelpPage.tsx');
-  const about = read('pages/AboutPipelinePage.tsx');
+  const about = read('pages/AboutPage.tsx');
   const types = read('types/bgc.ts');
 
   function findings({ rippSource, funnelSource, helpSource, aboutSource }) {
@@ -11378,8 +11386,8 @@ describe('The Chemical Structure tab and the pages say nothing false about a rec
     expectOne('rippSource', "const productNote = prediction.predicted_structure_smiles\n    ?", "const productNote = true\n    ?", 'only while the record has a SMILES');
     expectOne('rippSource', 'if (!rippCardShown(prediction)) return null;', 'if (!isRippRecord(prediction)) return null;', 'when the hunter did not run');
     expectOne('funnelSource', "desc: 'RAIChU 2D chemical scaffolds',", "desc: 'Collinear NRPS/PKS & RiPPs',", 'funnel still says');
-    expectOne('helpSource', 'Only a collinear NRPS is Assembled:', 'Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through', 'help still says');
-    expectOne('aboutSource', 'The <strong className="text-emerald-700 dark:text-emerald-300">structure route</strong> of each core enzyme', 'The <strong>Tractability Gate</strong> of each core enzyme', 'about still describes the retired Tractability Gate');
+    expectOne('helpSource', 'Assembled (a collinear NRPS that passes every gate', 'Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through', 'help still says');
+    expectOne('aboutSource', 'The <strong className={TONES.emerald.strong}>structure route</strong> of each core enzyme', 'The <strong>Tractability Gate</strong> of each core enzyme', 'about still describes the retired Tractability Gate');
     const noAlias = findings({ ...base, rippSource: ripp, helpSource: help, aboutSource: about });
     assert.deepStrictEqual(noAlias, []);
     assert.ok(findings({ ...base, funnelSource: funnel + '\n// Tractability Gate' }).some((f) => f.includes('retired Tractability Gate')));
@@ -11637,7 +11645,7 @@ describe('The structure route is read in one place and said in plain words (T231
     some(mutated('help', '{STRUCTURE_ROUTES.map((route) => (', '{[].map((route) => ('), 'six routes from the helper');
     some(mutated('help', '{ROUTE_MEANINGS[route]}.', 'No SMILES.'), 'six routes from the helper');
     some(mutated('help', '<dl className=', '<ul className='), 'definition list');
-    some(mutated('help', 'Homology analog, Class only,', 'Class only,'), 'does not name Homology analog');
+    some(mutated('help', 'Homology analog (iterative and hybrid polyketide synthases and the like: the closest characterised cluster by name), ', ''), 'does not name Homology analog');
   });
 
   it('keeps the two states of an old report apart in the badge and the notes (no route recorded, nothing guessed)', () => {
@@ -12658,7 +12666,8 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
   // is pinned, not changed.
   const ts = createRequire(import.meta.url)('typescript');
   const LISTS = ['pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/ExplorerPage.tsx', 'components/network/GcfNetworkGraph.tsx'];
-  const HOME = 'pages/HomePage.tsx';
+  // Home's row is the `RunRow` component since T759 (the server's own runs and the runs of an opened folder share it): it is the file this block reads for Home.
+  const HOME = 'components/common/RunRow.tsx';
   const sourceOf = (rel) => fs.readFileSync(path.join(webSrcDir, ...rel.split('/')), 'utf-8');
   const CLIPS = /^(?:overflow-(?:x-|y-)?(?:hidden|clip)|truncate|text-ellipsis|whitespace-nowrap|line-clamp-\d+)$/;
 
@@ -12726,7 +12735,7 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
 
     const buttons = [];
     const findButtons = (n) => {
-      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'button' && attr(n, 'key')?.initializer?.getText(sf) === '{s.id}') buttons.push(n);
+      if ((ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) && opening(n).tagName.getText(sf) === 'button' && (home || attr(n, 'key')?.initializer?.getText(sf) === '{s.id}')) buttons.push(n);
       ts.forEachChild(n, findButtons);
     };
     findButtons(sf);
@@ -12780,9 +12789,9 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
     }
     // The id and the organism: they break only when one alone is wider than the row. min-w-0 / anywhere would let the reason's
     // shrink squeeze a short id to one character a line.
-    const id = inside.find((e) => showsExpression(e, 's.id'));
+    const id = inside.find((e) => showsExpression(e, 'sampleNameOfKey(s.id)'));  // T759: the sample's name, never the key of a sample of an opened folder
     const organism = inside.find((e) => showsExpression(e, 's.organism'));
-    if (!id) found.push(`${label}: the sample button no longer prints {s.id}`);
+    if (!id) found.push(`${label}: the sample button no longer prints {sampleNameOfKey(s.id)}`);
     else {
       need(id, 'max-w-full', 'an id longer than the row is held to it');
       need(id, 'break-words', 'an id longer than the row breaks');
@@ -12832,10 +12841,10 @@ describe("An unreadable sample's reason wraps inside its button, so the sample l
       some(mutated('<span className="inline-flex max-w-full items-center gap-2">', '<span className="inline-flex items-center gap-2">'), 'never outgrows the button');
       some(mutated('<span className="inline-flex max-w-full items-center gap-2">', '<span className="max-w-full">'), 'share a flex row');
       assert.ok(source.includes('<span className="inline-flex max-w-full items-center gap-2">'), `group anchor missing in ${rel}`);
-      some(mutated('max-w-full break-words">{s.id}', 'min-w-0 max-w-full break-words">{s.id}'), 'keeps its whole word as its minimum width');
-      some(mutated('max-w-full break-words">{s.id}', 'max-w-full [overflow-wrap:anywhere]">{s.id}'), 'an id longer than the row breaks');
-      some(mutated('max-w-full break-words">{s.id}', 'max-w-full [overflow-wrap:anywhere] break-words">{s.id}'), 'squeeze the id');
-      some(mutated('max-w-full break-words">{s.id}', 'break-words">{s.id}'), 'an id longer than the row is held to it');
+      some(mutated('max-w-full break-words">{sampleNameOfKey(s.id)}', 'min-w-0 max-w-full break-words">{sampleNameOfKey(s.id)}'), 'keeps its whole word as its minimum width');
+      some(mutated('max-w-full break-words">{sampleNameOfKey(s.id)}', 'max-w-full [overflow-wrap:anywhere]">{sampleNameOfKey(s.id)}'), 'an id longer than the row breaks');
+      some(mutated('max-w-full break-words">{sampleNameOfKey(s.id)}', 'max-w-full [overflow-wrap:anywhere] break-words">{sampleNameOfKey(s.id)}'), 'squeeze the id');
+      some(mutated('max-w-full break-words">{sampleNameOfKey(s.id)}', 'break-words">{sampleNameOfKey(s.id)}'), 'an id longer than the row is held to it');
       some(mutated('max-w-full break-words">\n                      ({s.organism})', 'break-words">\n                      ({s.organism})'), 'an organism longer than the row is held to it');
       some(mutated('shadow-sm focus-visible', 'shadow-sm overflow-hidden focus-visible'), 'hides part of its text');
     }
@@ -12895,7 +12904,7 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     one(mutated(viewer, 'A BGC with no Chemical Structure record has no card (T430', 'A BGC with no Step 3 record has no card (T430'), viewer);
     one(mutated('App.tsx', '// Match #/discovery (Unified Discovery Studio)', '// Match #/discovery (Steps 3-5)'), 'App.tsx');
     one(mutated(path.join('pages', 'VisualizerPage.tsx'), 'label: stepLabel(CHEMICAL_STRUCTURE),', "label: 'Step 3: Chemical Structure',"), path.join('pages', 'VisualizerPage.tsx'));
-    one(mutated(path.join('pages', 'AboutPipelinePage.tsx'), '{stepBadge(BGC_MINING)}', 'STEP 1'), path.join('pages', 'AboutPipelinePage.tsx'));
+    one(mutated(path.join('pages', 'AboutPage.tsx'), '{stepBadge(step)}', 'STEP 1'), path.join('pages', 'AboutPage.tsx'));
     one(mutated(path.join('components', 'discovery', 'TractabilityFunnel.tsx'), '<span>{stepBadge(st.step)}</span>', '<span>Step {st.step}</span>'), path.join('components', 'discovery', 'TractabilityFunnel.tsx'));
     one(mutated(path.join('pages', 'DiscoveryPage.tsx'), '{stepBadge(CHEMICAL_CLASSIFICATION)} &bull;', '{`Step ${order}`} &bull;'), path.join('pages', 'DiscoveryPage.tsx'));
     one(mutated(path.join('pages', 'VisualizerPage.tsx'), "import { ChemicalStructureTab } from '../components/structure/ChemicalStructureTab';", "import { ChemicalStructureTab } from '../components/structure/Step2Tab';"), path.join('pages', 'VisualizerPage.tsx'));
@@ -12927,21 +12936,24 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     // T630 (board decision 73): the card says what the step does in one short line like the others (the long list of annotators is the About page's, pinned below); the step is never presented as skipped
     assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}desc: 'Role and evidence level of every BGC gene from references, orthology, domains and transporters\.',/);
     assert.doesNotMatch(home, /no runner for it|a job skips it/);
-    const about = read(path.join('pages', 'AboutPipelinePage.tsx'));
-    // T266, T316: the About page's BGC Annotate card says every job runs it, which annotators write evidence (InterProScan and
-    // SMIPS on the BGC proteins only, decision 41) and that reconciliation gives each gene a role (T279), and names its outputs
-    assert.match(about, /Annotators so far:<\/strong> every job runs <code className="font-mono">funsuite bgc-annotate<\/code> beside \{stepTitle\(CHEMICAL_STRUCTURE\)\}: the antiSMASH harvest, InterProScan 6 with every member installed \(GO terms and pathways\) and SMIPS on the proteins of the consolidated BGCs only \(no genome-wide run\)/);
-    // T277: the catalytic-integrity annotator is among them; T270: the characterized-reference search too; T271: eggNOG-mapper;
-    // T272: run_dbcan; T273: MEROPS; T274: TCDB; T278: the P450 annotator
-    assert.match(about, /the consolidation context, characterized references \(DIAMOND against MIBiG, MITE, Swiss-Prot Fungi and FunBGCs\), orthology, KEGG, COG, GO and EC \(eggNOG-mapper v3 with eggNOG 7\), KEGG orthologs at each KO's own score threshold \(KofamScan with the KOfam profiles\), CAZyme families and subfamilies \(run_dbcan, a family when two of its three methods agree\), peptidase families \(DIAMOND against MEROPS\), transporter classes and substrates \(DIAMOND against TCDB, and the nearest TC prototype of ConTP 1\.0\.0, run locally: a vote for the role transport that sets no level\), localization, transcription factors, the integrity of catalytic sites \(cited residue rules on HMM alignments\) and cytochrome P450 groups \(PANTHER families, project groups by MMseqs2, CYP51\/CYP61 housekeeping classes, P450-reductase fusions\) and EC numbers predicted from the sequence \(HIT-EC 2\.0\.0, run locally, a vote that sets no role and no level\), virulence phenotypes of PHI-base 4\.19 and curated virulence families \(a statement beside the role, for the host context you declare\) write evidence tables;/);
-    // T279: reconciliation is built: the card says it gives each gene one role and level, and no longer that none has one
-    assert.match(about, /then reconciliation turns that evidence into one role, one evidence level \(E1 to E5\) and a template summary per gene, and counts per role and level per BGC, written in bgc_annotate\.json\./);
+    const about = read(path.join('pages', 'AboutPage.tsx'));
+    // The About page's BGC Annotate card says which annotators write evidence (InterProScan and SMIPS on the proteins of the BGCs only), that
+    // reconciliation turns the rows into one role, one level and a summary for each gene, and names its outputs
+    assert.match(about, /<StepCard step=\{BGC_ANNOTATE\} /);
+    assert.match(about, /InterProScan 6 with every member installed, and SMIPS, on the proteins of the BGCs only/);
+    assert.match(about, /characterized references \(MIBiG, MITE, Swiss-Prot Fungi, FunBGCs\); orthology and KEGG \(eggNOG-mapper, KofamScan\); CAZymes \(run_dbcan, opt-in CUPP\); peptidases \(MEROPS\)/);
+    assert.match(about, /transporters \(DIAMOND against TCDB, and the nearest TC prototype of ConTP 1\.0\.0, run locally: a vote for the role transport that sets no level\)/);
+    assert.match(about, /the integrity of catalytic sites; cytochrome P450 groups; EC numbers \(HIT-EC\); the virulence and resistance blocks; and the curated match/);
+    assert.match(about, /Reconciliation<\/strong> then applies the policies as data and turns the rows into the decisions, the same way every time/);
+    assert.match(about, /one role, one evidence level from E1 to E5, an integrity verdict for its catalytic sites, a product name and a template summary/);
     assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
-    assert.match(about, /Outputs: bgc_annotate\.json, evidence\/\*\.tsv, interproscan\//);
+    assert.match(about, /outputs="bgc_annotate\.json, evidence\/\*\.tsv, exports\/"/);
     assert.doesNotMatch(about, /no runner for it|Outputs: none yet/);
-    for (const id of ['BGC_MINING', 'BGC_ANNOTATE', 'CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
-      assert.ok(about.includes(`{stepBadge(${id})}`) && about.includes(`{stepTitle(${id})}`), `the About page's ${id} card reads the catalogue`);
+    // every step of the catalogue has its card, and the card reads the badge and the title from the catalogue
+    for (const id of ['GENE_PREDICTION', 'BGC_MINING', 'BGC_ANNOTATE', 'CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
+      assert.ok(about.includes(`<StepCard step={${id}} `), `the About page has a card for ${id}`);
     }
+    assert.ok(about.includes('{stepBadge(step)}') && about.includes('{stepTitle(step)}'), 'the About page\'s step card reads the catalogue');
     assert.match(about, /\{STEPS\.filter\(\(s\) => TOOLS_DATA\.some\(\(tool\) => tool\.step === s\.id\)\)\.map\(\(s\) => \(/);
     assert.match(read(path.join('components', 'layout', 'Footer.tsx')), /\{ANALYSIS_STEPS\.length\} steps &bull; \{ANALYSIS_STEPS\.map\(\(step\) => step\.title\)\.join\(' · '\)\} &bull; opt-in: \{stepTitle\(GENE_PREDICTION\)\}/);
   });
@@ -14244,7 +14256,7 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
       ['nothing is loading before the answer', mutate(HOOK, 'return { rows: CONTEXT_ROWS_LOADING_VIEW, retry };', "return { rows: { state: 'none', note: '' }, retry };")],
       ['the answer taken as it comes', mutate(HOOK, 'settle(contextRowsFromResponse(payload, bgcId))', 'settle(payload as never)')],
       ['a dataset from a file keeps the served sample', mutate('context/BgcDataContext.tsx', 'setReport(parsed);\n      setServedSampleId(null);', 'setReport(parsed);')],
-      ['an emptied dataset keeps the served sample', mutate('context/BgcDataContext.tsx', "setActiveSampleName('');\n      setServedSampleId(null);", "setActiveSampleName('');")],
+      ['an emptied dataset keeps the served sample', mutate('context/BgcDataContext.tsx', "setActiveSampleName('');\n    setServedSampleId(null);", "setActiveSampleName('');")],
       ['the served sample not handed on', mutate('context/BgcDataContext.tsx', '        servedSampleId,\n', '')],
       ['a refusal not announced', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "state === 'error' ? 'alert' : undefined", 'undefined')],
       ['a loading state not announced', mutate(`${ANNOTATION_DIR}/RowsStateNote.tsx`, "state === 'loading' ? 'status'", "state === 'loading' ? undefined")],
@@ -14638,7 +14650,7 @@ describe('The step tabs are compact: no icon on them and px-2 on every tab, so t
       ['the icon required again', mutate('icon?: LucideIcon', 'icon: LucideIcon')],
       ['Home without its icon', mutate("const homeItem = { id: 'home', label: 'Home', icon: Home, path: '#/' };", "const homeItem = { id: 'home', label: 'Home', path: '#/' };")],
       ['GCF Network without its icon', mutate("label: 'GCF Network', icon: Network,", "label: 'GCF Network',")],
-      ['About without its icon', mutate("label: 'About Pipeline', icon: BookOpen, path: '#/pipeline' },\n    { id: 'help'", "label: 'About Pipeline', path: '#/pipeline' },\n    { id: 'help'")],
+      ['About without its icon', mutate("label: 'About FunSuite-BGC-NP', icon: BookOpen, path: '#/pipeline' },\n    { id: 'help'", "label: 'About FunSuite-BGC-NP', path: '#/pipeline' },\n    { id: 'help'")],
       ['the reveal margin gone from the tab', mutate('cursor-pointer scroll-m-1.5 focus-visible', 'cursor-pointer focus-visible')],
       ['the ring colour gone from the tab', mutate('focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2', 'focus-visible:ring-offset-2')],
     ];
@@ -15382,7 +15394,7 @@ describe('The About page lists ConTP, a default annotator under a non-commercial
   // status `wrapped`, a status note with the licence words of `NOTICE`, the citation and the DOI that `NOTICE`, the README and `docs/third_party_licenses.md` give. Measured before: the page's text held ConTP 0 times
   // (TargetP once, TCDB once), at 1280 and 390 px, light and dark.
   const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
-  const ABOUT = 'pages/AboutPipelinePage.tsx';
+  const ABOUT = 'pages/AboutPage.tsx';
   // NOTICE wraps its lines: its words are compared with the whitespace folded
   const NOTICE = fs.readFileSync(path.join(webDir, '..', 'NOTICE'), 'utf-8').replace(/\s+/g, ' ');
   const sources = () => ({ [ABOUT]: read(ABOUT), NOTICE });
@@ -15409,7 +15421,7 @@ describe('The About page lists ConTP, a default annotator under a non-commercial
     if (field('citation') !== 'Feng et al. (2026) Commun. Biol.' || field('doi') !== '10.1038/s42003-026-11044-8') found.push(`${ABOUT}: the ConTP entry has its citation and DOI`);
     if (!(all.NOTICE ?? '').includes('DOI 10.1038/s42003-026-11044-8')) found.push('NOTICE: it gives the DOI the entry has');
     // the paragraph of annotators names it beside the transporter annotators
-    if (!/transporter classes and substrates \(DIAMOND against TCDB, and the nearest TC prototype of ConTP 1\.0\.0, run locally: a vote for the role transport that sets no level\)/.test(about)) found.push(`${ABOUT}: the paragraph of annotators names ConTP beside TCDB`);
+    if (!/transporters \(DIAMOND against TCDB, and the nearest TC prototype of ConTP 1\.0\.0, run locally: a vote for the role transport that sets no level\)/.test(about)) found.push(`${ABOUT}: the paragraph of annotators names ConTP beside TCDB`);
     // no softer word than NOTICE's, no claim it names a transporter
     if (/free for commercial|no restriction|open[- ]source ConTP|a transporter predictor that decides|decides the role/i.test(entry)) found.push(`${ABOUT}: the ConTP entry softens the licence or overstates the vote`);
     return found;
@@ -15744,11 +15756,11 @@ describe('BGC Annotate has a step page, the strip keeps all its tabs reachable a
   it('says on the Help page what the page lists, how a cluster opens, what "not computed" means and that the strip scrolls', () => {
     const help = read(HELP);
     assert.match(help, /import \{ BGC_ANNOTATE_COMMAND \} from '\.\.\/utils\/annotationRecord';/);
-    assert.match(help, /id: 'sec-annotate',\s*title: '3\. BGC Annotate: What Each Gene Does',\s*icon: ClipboardList,/);
-    assert.match(help, /<code [^>]*>#\/bgc-annotate<\/code>/);
+    assert.match(help, /<Code>#\/bgc-annotate<\/Code>/);
     assert.match(help, /#\/bgcs\/&lt;cluster id&gt;\?tab=annotate/);
-    assert.match(help, /<code [^>]*>\{BGC_ANNOTATE_COMMAND\}<\/code>/);
-    assert.match(help, /The step strip scrolls:<\/strong> with the five step tabs/);
+    assert.match(help, /<Code>\{BGC_ANNOTATE_COMMAND\}<\/Code>/);
+    assert.match(help, /the tab of the page you are on is brought into view when the page opens\. With the step tabs and the other pages the strip is wider than any window, so it scrolls sideways/);
+    assert.deepStrictEqual([...help.matchAll(/id: '([a-z]+)',\s*title: '\d\. /g)].map((m) => m[1]), ['run', 'open', 'progress', 'pages', 'bgc', 'exports', 'keyboard'], 'the sections keep their ids in order');
     assert.deepStrictEqual([...help.matchAll(/title: '(\d)\. /g)].map((m) => m[1]), ['1', '2', '3', '4', '5', '6', '7'], 'the sections stay numbered in order');
   });
 
@@ -15950,7 +15962,7 @@ describe('BGC Annotate\'s annotated TSV, GFF3 and GenBank are offered as downloa
 
   it('has the Help page say what the section offers and why consolidated/ is unchanged', () => {
     const help = read('pages', 'HelpPage.tsx');
-    assert.match(help, /Annotated TSV, GFF3 and GenBank:<\/strong>/);
+    assert.match(help, /Annotated TSV, GFF3 and GenBank\.<\/Lead>/);
     assert.match(help, /stay as BGC Mining wrote them/);
     assert.match(help, /one GenBank per cluster, or all of them in one ZIP/);
   });
@@ -16149,7 +16161,7 @@ describe('BGC Annotate\'s results reach the pages that list clusters or summaris
 
   it('says on the Help page where BGC Annotate\'s results appear', () => {
     const help = read('pages', 'HelpPage.tsx');
-    assert.match(help, /The BGC Annotate column:<\/strong>/);
+    assert.match(help, /The BGC Annotate column\.<\/Lead>/);
     assert.match(help, /dashboard/i);
   });
 
@@ -17205,7 +17217,7 @@ describe('BGC-MAC is retired from the web, and a BGC-MAP score is never shown wi
       if (!/<BgcMapCaveat\b/.test(all[rel] ?? '')) out.push(`${rel}: must draw <BgcMapCaveat /> where it shows a BGC-MAP score`);
     }
     // the import and each place the page describes BGC-MAP: the Help page twice (the step's list and the glossary), the About page once (its tool table)
-    for (const [rel, uses] of [['pages/HelpPage.tsx', 3], ['pages/AboutPipelinePage.tsx', 2]]) {
+    for (const [rel, uses] of [['pages/HelpPage.tsx', 3], ['pages/AboutPage.tsx', 2]]) {
       if (((all[rel] ?? '').match(/\bBGC_MAP_TRAINING_CAVEAT\b/g) || []).length < uses) out.push(`${rel}: describes BGC-MAP and must state its training-set caveat (BGC_MAP_TRAINING_CAVEAT, ${uses} mentions with the import)`);
     }
     return out;
@@ -17244,7 +17256,7 @@ describe('BGC-MAC is retired from the web, and a BGC-MAP score is never shown wi
     caught(mutated('components/common/BgcMapCaveat.tsx', '{BGC_MAP_TRAINING_CAVEAT}', 'BGC-MAP is trained on MIBiG 4.0.', caveatFindings), 'must print the one constant');
     caught(mutated('components/common/BgcMapCaveat.tsx', 'role="note"', '', caveatFindings), 'a note at the caption size');
     caught(mutated('pages/HelpPage.tsx', '{BGC_MAP_TRAINING_CAVEAT}\n            </li>', '\n            </li>', caveatFindings), 'HelpPage.tsx');
-    caught(mutated('pages/AboutPipelinePage.tsx', '${BGC_MAP_TRAINING_CAVEAT} ', '', caveatFindings), 'AboutPipelinePage.tsx');
+    caught(mutated('pages/AboutPage.tsx', '${BGC_MAP_TRAINING_CAVEAT} ', '', caveatFindings), 'AboutPage.tsx');
     caught(caveatFindings({ ...sources, 'components/new/Score.tsx': 'export const S = (b) => <span>{b.structure_prediction?.bgc_map_match_score}</span>;' }), 'components/new/Score.tsx: shows a BGC-MAP score');
     caught(caveatFindings({ ...sources, 'components/new/Copy.tsx': "export const C = 'BGC-MAP is trained on MIBiG 4.0';" }), 'spells the BGC-MAP caveat itself');
   });
@@ -17794,7 +17806,7 @@ describe('The evidence tier of a BGC is read by ONE module and shown in the reco
     must(NETWORK, /tier: tierCode\(b\)/, 'the GCF drawer prints the recorded word');
     must(TRACK, /`Consensus: \$\{tierSubtitle\(bgc\)\} \(\$\{detectorCount\} Tools\)`/, 'the track export subtitle prints the recorded word');
     must(HELP, /\{tierGlossary\(\)\.map\(\(row\) => \(/, 'the Help page has the glossary of the words');
-    must(HELP, /data-testid=\{item\.routes \? 'help-structure-routes' : item\.tiers \? 'help-evidence-tiers' : undefined\}/, 'the glossary entry has its test id');
+    must(HELP, /'help-structure-routes'\s*:\s*item\.tiers\s*\? 'help-evidence-tiers'[\s\S]*?data-testid=\{testId\}/, 'the glossary entry has its test id');
     // a tier word drawn only as a colour is not drawn: the badge prints it, and every word of the colour table has a dark: pair
     const colours = all[COLOURS] ?? '';
     const start = colours.indexOf('export const TIER_CONFIG');
@@ -19332,7 +19344,7 @@ describe('The virulence axis, the Starship position and the host context are dat
   const DRAWER = 'components/annotation/AnnotationEvidenceDrawer.tsx';
   const CARD = 'components/annotation/BgcAnnotationCard.tsx';
   const PAGE = 'pages/BgcAnnotatePage.tsx';
-  const ABOUT = 'pages/AboutPipelinePage.tsx';
+  const ABOUT = 'pages/AboutPage.tsx';
   const FILES = [HELPER, AXIS, TABLE, DRAWER, CARD, PAGE, ABOUT];
   const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
   const FORBIDDEN = ['horizontally transferred', 'acquired by horizontal transfer', 'effector cargo'];
@@ -19392,7 +19404,7 @@ describe('The virulence axis, the Starship position and the host context are dat
     must(ABOUT, /name: 'EffectorP 3\.0',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1094\/MPMI-08-21-0201-R',/, 'EffectorP 3.0 is wrapped (T682), with its DOI');
     must(ABOUT, /name: 'FunVFPred',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1016\/j\.isci\.2026\.117217',/, 'FunVFPred is wrapped (T683), with its DOI');
     must(ABOUT, /name: 'TargetP 2\.0 \(tool id targetp\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.26508\/lsa\.201900429',/, 'TargetP 2.0 is wrapped (licensed, optional), with its DOI');
-    must(ABOUT, /4\. Virulence: Two Host Tracks/, 'the About page explains the two host tracks');
+    must(ABOUT, />Virulence: Two Host Tracks</, 'the About page explains the two host tracks');
     return found;
   }
 
@@ -19442,7 +19454,7 @@ describe('The virulence axis, the Starship position and the host context are dat
     caught(HELPER, "candidate: 'Virulence candidate',", "candidate: 'Virulence candidate (prediction only)',", 'words of a candidate');
     caught(ABOUT, "name: 'EffectorP 3.0',\n      step: BGC_ANNOTATE,\n      category: 'Effector Prediction',\n      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',\n      role: 'Plant track only (host context plant or both), capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',\n      status: 'wrapped',", "name: 'EffectorP 3.0',\n      step: BGC_ANNOTATE,\n      category: 'Effector Prediction',\n      methodology: 'Machine-learning prediction of apoplastic and cytoplasmic effectors among fungal and oomycete secretomes; plant-pathogen trained',\n      role: 'Plant track only (host context plant or both), capped at E4, with its level raised only to a measured constant. A prediction never sets a role.',\n      status: 'not integrated',", 'EffectorP 3.0 is wrapped');
     caught(ABOUT, "name: 'FunVFPred',\n      step: BGC_ANNOTATE,\n      category: 'Virulence Prediction',\n      methodology: 'UniRep embeddings and a random forest trained on virulence factors of Candida species',\n      role: 'Animal track (host context animal or both), at E5 until calibrated locally. It is the one predictor aimed at that track and was trained on Candida, not on Pezizomycotina. A prediction never sets a role.',\n      status: 'wrapped',", "name: 'FunVFPred',\n      step: BGC_ANNOTATE,\n      category: 'Virulence Prediction',\n      methodology: 'UniRep embeddings and a random forest trained on virulence factors of Candida species',\n      role: 'Animal track (host context animal or both), at E5 until calibrated locally. It is the one predictor aimed at that track and was trained on Candida, not on Pezizomycotina. A prediction never sets a role.',\n      status: 'not integrated',", 'FunVFPred is wrapped');
-    caught(ABOUT, '4. Virulence: Two Host Tracks', '4. Virulence', 'explains the two host tracks');
+    caught(ABOUT, '>Virulence: Two Host Tracks<', '>Virulence<', 'explains the two host tracks');
   });
 });
 
@@ -19461,7 +19473,7 @@ describe('The resistance track is data first, told apart from antifungal suscept
   const CARD = 'components/annotation/BgcAnnotationCard.tsx';
   const OVERVIEW = 'components/annotation/BgcAnnotateTable.tsx';
   const PAGE = 'pages/BgcAnnotatePage.tsx';
-  const ABOUT = 'pages/AboutPipelinePage.tsx';
+  const ABOUT = 'pages/AboutPage.tsx';
   const FILES = [HELPER, RES, TABLE, DRAWER, CARD, OVERVIEW, PAGE, ABOUT];
   const sources = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
   const FORBIDDEN = ['resistant to', 'antifungal resistance', 'confers resistance', 'mechanism of action', 'resistance gene'];
@@ -19535,8 +19547,8 @@ describe('The resistance track is data first, told apart from antifungal suscept
     must(ABOUT, /name: 'BUSCO odb12\.2 lineage datasets \(setup tool busco_lineages\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'heuristic',[\s\S]*?doi: '10\.1093\/nar\/gkae987',/, 'the BUSCO datasets are listed, BUSCO\'s own program not run');
     must(ABOUT, /name: 'Self-resistance candidates \(annotator self_resistance, policy P6\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'heuristic',[\s\S]*?the panel of target families is proposed, for the PI to review/, 'the rule is a heuristic and the panel is awaiting review');
     must(ABOUT, /name: 'Resfams \(antiSMASH\\'s resistance models\)',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'wrapped',[\s\S]*?doi: '10\.1038\/ismej\.2014\.106',/, 'Resfams is wrapped (run by antiSMASH), with its DOI');
-    must(ABOUT, /name: 'FunARTS',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'not integrated',\s+statusNote: 'Not integrated \(board decision 79\): its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\.',/, 'FunARTS is not integrated, with one sentence of reason');
-    must(ABOUT, /5\. Resistance: Self-Resistance Is Not Antifungal Susceptibility/, 'the About page explains what a candidate is not');
+    must(ABOUT, /name: 'FunARTS',\s+step: BGC_ANNOTATE,[\s\S]*?status: 'not integrated',\s+statusNote: 'Not integrated: its known-resistance criterion is the bacterial Resfams set, which antiSMASH already runs, and as a runtime it pins antiSMASH 6\.1\.1 in a 6\.6 GB linux\/amd64-only image whose reference bundle has no published checksum\.',/, 'FunARTS is not integrated, with one sentence of reason');
+    must(ABOUT, />Resistance: Self-Resistance Is Not Antifungal Susceptibility</, 'the About page explains what a candidate is not');
     must(ABOUT, /FunSuite does not annotate how a strain responds to antifungal drugs: it calls no CYP51A, FKS1 or other marker of a strain\./, 'the About page says FunSuite does not annotate how a strain responds to antifungal drugs');
     if (/clinical[^.]*(coming|planned|will be|soon|future)|T697/i.test(all[ABOUT] ?? '')) found.push(`${ABOUT}: says clinical resistance is coming (it is a separate card that is planned, not built: the page says only that FunSuite does not annotate it)`);
     return found;
@@ -19599,8 +19611,8 @@ describe('The resistance track is data first, told apart from antifungal suscept
     caught(HELPER, "if (raw.status !== 'assessed') return { state: 'not_recorded' };", '', 'not read as assessed');
     caught(HELPER, "const target = panel === 'matched' ? targetView(raw.predicted_target) : null;", 'const target = targetView(raw.predicted_target);', 'only where the panel matched');
     caught(HELPER, 'inCell: record.candidate === true || record.bacterialAmrProfile !== null,', 'inCell: record.candidate !== null || record.bacterialAmrProfile !== null,', 'co-location is not a statement of the cell');
-    caught(ABOUT, "status: 'not integrated',\n      statusNote: 'Not integrated (board decision 79)", "status: 'wrapped',\n      statusNote: 'Not integrated (board decision 79)", 'FunARTS is not integrated');
-    caught(ABOUT, '5. Resistance: Self-Resistance Is Not Antifungal Susceptibility', '5. Resistance', 'explains what a candidate is not');
+    caught(ABOUT, "status: 'not integrated',\n      statusNote: 'Not integrated: its known-resistance", "status: 'wrapped',\n      statusNote: 'Not integrated: its known-resistance", 'FunARTS is not integrated');
+    caught(ABOUT, '>Resistance: Self-Resistance Is Not Antifungal Susceptibility<', '>Resistance<', 'explains what a candidate is not');
     caught(ABOUT, "it calls no CYP51A, FKS1 or other marker of a strain.", "it calls no CYP51A, FKS1 or other marker of a strain; that annotation is coming (T697).", 'says clinical resistance is coming');
   });
 
@@ -20092,7 +20104,7 @@ describe('A link to a BGC goes through utils/openBgc.ts: no second way to build 
     if (!/open: selectedBgcId \? \(\) => openBgc\(\{ navigate, selectBgc: setSelectedBgcId \}, selectedBgcId, undefined, 'strip'\) : undefined,/.test(navbar) || !/onClick=\{\(\) => \(item\.open \? item\.open\(\) : goTo\(item\.path\)\)\}/.test(navbar)) found.push('components/layout/Navbar.tsx: the BGC Visualizer tab opens the selected cluster through openBgc from the strip, the other tabs through goTo');
     if (!/const goTo = pageOpener\(navigate\);/.test(navbar) || !/import \{ openBgc, pageOpener \} from '\.\.\/\.\.\/utils\/openBgc';/.test(navbar)) found.push('components/layout/Navbar.tsx: goTo is pageOpener(navigate) from utils/openBgc');
     if (/\bnavigate\(/.test(navbar.replace(/pageOpener\(navigate\)/g, ''))) found.push('components/layout/Navbar.tsx: a click of the strip or the header calls navigate itself: it must go through goTo so the window lands at the top (T734)');
-    if ((navbar.match(/\bgoTo\(/g) ?? []).length !== 5) found.push("components/layout/Navbar.tsx: five clicks land through goTo (the tabs, the brand, the run pill, About Pipeline, How to Use)");
+    if ((navbar.match(/\bgoTo\(/g) ?? []).length !== 5) found.push("components/layout/Navbar.tsx: five clicks land through goTo (the tabs, the brand, the run pill, About FunSuite-BGC-NP, How to Use)");
     if (!/\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '') || !/import \{ bgcLinkProps \} from '\.\.\/\.\.\/utils\/openBgc';/.test(sources['components/bioactivity/CuratedCompoundProfiles.tsx'] ?? '')) found.push('components/bioactivity/CuratedCompoundProfiles.tsx: the link to the Chemical Structure tab is a real <a> with bgcLinkProps');
     // the pages that list clusters hand their tables the handler, never a function of their own that navigates
     for (const file of ['pages/ExplorerPage.tsx', 'pages/DashboardPage.tsx', 'pages/DiscoveryPage.tsx', 'pages/NetworkPage.tsx']) {
@@ -20321,5 +20333,250 @@ describe('The gene\'s evidence drawer names the BGC Mining detectors that put th
       const got = findings(files);
       assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
     }
+  });
+});
+
+// T759: the Home page opens a folder of results that is already on the server's machine. The field and the parts of the runs list that come from
+// opened folders are `components/common/ResultsFolders.tsx`; the server's answers are read in `utils/resultsFolders.ts` alone; the requests are
+// `services/api.ts`'s; the sample of an opened folder is keyed `<folder id>/<name>` and every page that prints a sample prints its name.
+describe('Opening a results folder on the Home page is drawn, asked and keyed in one place each (T759)', () => {
+  const SRC_FILES = {
+    form: 'components/common/ResultsFolders.tsx',
+    row: 'components/common/RunRow.tsx',
+    home: 'pages/HomePage.tsx',
+    api: 'services/api.ts',
+    context: 'context/BgcDataContext.tsx',
+    progress: 'pages/ProgressPage.tsx',
+    reader: 'utils/resultsFolders.ts',
+    dashboard: 'pages/DashboardPage.tsx',
+    discovery: 'pages/DiscoveryPage.tsx',
+    explorer: 'pages/ExplorerPage.tsx',
+    network: 'components/network/GcfNetworkGraph.tsx',
+    noDataset: 'components/common/NoDatasetScreen.tsx',
+  };
+  const real = () => Object.fromEntries(Object.entries(SRC_FILES).map(([key, rel]) => [key, fs.readFileSync(path.join(webSrcDir, ...rel.split('/')), 'utf-8')]));
+  const RING = 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400';
+
+  function findings(files) {
+    const found = [];
+    const need = (ok, why) => {
+      if (!ok) found.push(why);
+    };
+    const { form, row, home, api, context, progress, reader } = files;
+    // the field: a visible label that is the input's, a submit button, no request of its own
+    need(/<label htmlFor="open-results-folder-path"[^>]*>\s*Open a results folder\s*<\/label>/.test(form), 'the field has a visible label "Open a results folder" that is the input\'s (htmlFor)');
+    need(/<input\s+id="open-results-folder-path"\s+type="text"/.test(form), 'the input carries the id the label names');
+    need(/autoComplete="off"/.test(form) && /spellCheck=\{false\}/.test(form), 'a path is not auto-completed or spell-checked');
+    need(/<form onSubmit=\{submit\}/.test(form) && /<button\s+type="submit"/.test(form), 'the field is a form with a submit button (Enter opens the folder)');
+    need(!/fetch\(/.test(form) && !/services\/api/.test(form), 'the components ask nothing of the server: they are handed the request');
+    need((form.match(new RegExp(RING.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length >= 3, 'the input, the Open button and the Remove button each draw the ring pair');
+    for (const m of form.matchAll(/<button\b[^>]*>/g)) need(/type="(?:button|submit)"/.test(form.slice(m.index, m.index + 400)), `a <button> without a type in ResultsFolders.tsx at ${m.index}`);
+    need(/aria-label=\{`Remove the folder \$\{folder\.path\} from the list`\}/.test(form), 'the Remove button names the folder it forgets');
+    need(/ml-auto shrink-0 min-h-6/.test(form), 'the Remove button is at least 24 px high');
+    need(/min-h-7/.test(form), 'the field and its button are at least 24 px high');
+    need(/<p role="alert" className="[^"]*text-rose-800 dark:text-rose-300/.test(form), 'the server\'s refusal is one announced line in the rose pair');
+    need(/<p role="status" className="[^"]*text-amber-900 dark:text-amber-200/.test(form) && /folder\.note && <p className="px-2 text-caption text-amber-900 dark:text-amber-200/.test(form), 'a note and a warning take the amber pair');
+    need(/placeholder:text-slate-600 dark:placeholder:text-slate-300/.test(form), 'the placeholder holds 4.5:1 in both themes');
+    need(/border border-slate-500 dark:border-slate-500 text-xs font-mono/.test(form), 'the field\'s border holds 3:1 in both themes');
+    const unloaded = form.slice(form.indexOf('export const UnloadedSampleRow'));
+    need(!/<button\b|<a\s|role="button"|onClick|tabIndex/.test(unloaded) && /Not loaded:/.test(unloaded), 'a sample this version does not load is text with the server\'s reason, not something to open');
+    need(!/\{folder\.id\}|\{sample\.id\}/.test(form), 'the folder id is a key and is never printed');
+    // the Home page: the field only when the server offers folders, the groups inside the one scroller, own runs first, names and not keys
+    need(/\{resultsFolders != null && <OpenResultsFolderForm onOpen=\{openResultsFolder\} \/>\}/.test(home), 'the field is drawn only for a server that offers opened folders');
+    need(home.indexOf('<OpenResultsFolderForm') < home.indexOf('data-testid="completed-runs-list"'), 'the field is above the list, outside the scroller');
+    need(home.indexOf('runs.own.map(') > 0 && home.indexOf('runs.own.map(') < home.indexOf('runs.groups.map('), 'the server\'s own runs come before the folders');
+    need(/<RunRow key=\{s\.id\} sample=\{s\} label=\{s\.id\}/.test(home) && /label=\{splitSampleKey\(s\.id\)\.name\}/.test(home), 'an own run prints its id, a folder run its name');
+    need(/from=\{folderLabel\(folder\.path\)\}/.test(home), 'a folder run says which folder it came from');
+    need((home.match(/overflow-y-auto/g) ?? []).length === 1, 'the runs list stays the only vertical scroller of the box');
+    need(/role="group" aria-label=\{`Results folder \$\{folder\.path\}`\}/.test(home), 'each folder is a named group of the list');
+    need(/\{folder\.unloaded\.map\(\(u\) => \(\s*<UnloadedSampleRow key=\{u\.relative\} sample=\{u\} \/>/.test(home), 'the samples a folder will not load are listed in the folder');
+    need(!/Completed Runs[\s\S]{0,40}folder/.test(home), 'the box\'s title is unchanged');
+    need(/<RunRow/.test(home) && !/Load completed run for sample/.test(home), 'the row is the component, not a second copy of its markup');
+    need(/Load completed run for sample \$\{label\}\$\{from \? ` from \$\{from\}` : ''\}/.test(row), 'the row names the folder in its accessible name');
+    // the requests: api.ts alone; JSON; the server's words
+    need(/\/api\/results\/folders`/.test(api) && /\/api\/results\/folders\/remove`/.test(api), 'services/api.ts asks the three endpoints');
+    need((api.match(/'Content-Type': 'application\/json'/g) ?? []).length >= 4, 'both POSTs send JSON');
+    need(/if \(!res\.ok\) return null;\s*return parseResultsFolders\(await res\.json\(\)\);/.test(api), 'a server that refuses the list offers no folders');
+    // the context: one reading of the list, the served sample closed when its folder is removed
+    need(/setAvailableSamples\(availableSamplesOf\(data\)\)/.test(context), 'the sample list is read by availableSamplesOf');
+    need(/if \(belongsToFolder\(servedSampleId, id\)\) clearActiveSample\(\);/.test(context), 'removing a folder closes the sample open from it');
+    need((context.match(/const clearActiveSample = useCallback/g) ?? []).length === 1 && (context.match(/setServedSampleId\(null\);\s*setSelectedBgcId\(null\)/g) ?? []).length === 1, 'one place empties the open sample');
+    need(/await refreshAvailableSamples\(\);\s*return opened;/.test(context), 'opening a folder reads the runs again');
+    need(/setResultsFolders\(await foldersRequest\)/.test(context), 'the folder list is read with the runs');
+    // the reader
+    need(/s\.loadable === false\) continue;/.test(reader), 'a sample this version will not load is not a run');
+    need(/export function splitSampleKey/.test(reader) && /key\.indexOf\('\/'\)/.test(reader), 'the key is split at its first slash, in the reader');
+    // every page that prints a sample prints its name
+    for (const key of ['dashboard', 'discovery', 'explorer', 'network', 'noDataset']) {
+      const src = files[key];
+      need(/\{sampleNameOfKey\(s\.id\)\}<\/span>/.test(src), `${SRC_FILES[key]} prints a sample by its name`);
+      need(!/\{s\.id\}<\/span>/.test(src), `${SRC_FILES[key]} prints the key of a sample`);
+    }
+    need(/sampleNameOfKey\(activeSampleName\)/.test(progress) && /a\.download = `\$\{sampleNameOfKey\(sample\)\}_results_and_logs\.zip`/.test(progress), 'the Progress page and the ZIP it saves name a sample, not its key');
+    // the requests of the opened folders are made in api.ts alone
+    for (const key of ['form', 'row', 'home', 'context', 'progress']) need(!/\/api\/results\/folders/.test(files[key]), `${SRC_FILES[key]} spells an endpoint of the opened folders`);  // the reader only quotes them in its comments
+    return found;
+  }
+
+  it('draws, asks and keys the opened folders as the card says', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('can fail: each rule is seen on a mutated source', () => {
+    const base = real();
+    const mutate = (key, from, to) => {
+      assert.strictEqual(base[key].split(from).length, 2, `the mutant applies once in ${key}: ${from.slice(0, 60)}`);
+      return { ...base, [key]: base[key].replace(from, to) };
+    };
+    const mutants = [
+      ['a field with no visible label', mutate('form', '          Open a results folder\n', '          Folder\n'), 'visible label'],
+      ['a label that is not the input\'s', mutate('form', 'htmlFor="open-results-folder-path"', 'htmlFor="other"'), 'visible label'],
+      ['no Enter to open', mutate('form', '<form onSubmit={submit}', '<form'), 'submit button'],
+      ['a form button without a type', mutate('form', '          type="submit"\n          disabled={busy}', '          disabled={busy}'), 'without a type'],
+      ['the form asks the server itself', mutate('form', 'const [busy, setBusy] = useState(false);', "const [busy, setBusy] = useState(false);\n  void fetch('/x');"), 'ask nothing'],
+      ['a Remove button with no name', mutate('form', 'aria-label={`Remove the folder ${folder.path} from the list`}', ''), 'names the folder'],
+      ['a Remove button that is a sliver', mutate('form', 'ml-auto shrink-0 min-h-6', 'ml-auto shrink-0'), '24 px'],
+      ['no ring on the Remove button', mutate('form', 'cursor-pointer disabled:cursor-wait transition focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"\n      >\n        Remove', 'cursor-pointer disabled:cursor-wait transition"\n      >\n        Remove'), 'ring pair'],
+      ['the refusal in one theme', mutate('form', 'text-rose-800 dark:text-rose-300 break-words [overflow-wrap:anywhere]">\n          {problem}', 'text-rose-800 break-words [overflow-wrap:anywhere]">\n          {problem}'), 'rose pair'],
+      ['a placeholder that is too faint', mutate('form', 'dark:placeholder:text-slate-300', 'dark:placeholder:text-slate-600'), 'placeholder'],
+      ['a field border too faint', mutate('form', 'bg-white dark:bg-dark-900 border border-slate-500 dark:border-slate-500 text-xs font-mono', 'bg-white dark:bg-dark-900 border border-slate-300 dark:border-slate-700 text-xs font-mono'), 'border'],
+      ['a sample that is not loaded made a button', mutate('form', '    data-testid="unloaded-sample"', '    data-testid="unloaded-sample"\n    role="button"'), 'something to open'],
+      ['the folder id printed', mutate('form', "{folderLabel(folder.path)}", '{folder.id}'), 'never printed'],
+      ['the field drawn for every server', mutate('home', '{resultsFolders != null && <OpenResultsFolderForm', '{<OpenResultsFolderForm'), 'only for a server that offers'],
+      ['the field inside the scroller', mutate('home', '{resultsFolders != null && <OpenResultsFolderForm onOpen={openResultsFolder} />}', ''), 'only for a server that offers'],
+      ['the folders before the own runs', { ...base, home: base.home.replace('runs.own.map(', 'runs.groups.map(').replace(/runs\.groups\.map\(\(\{ folder, samples \}\)/, 'runs.own.map(({ folder, samples })') }, 'own runs come before'],
+      ['a folder run printed by its key', mutate('home', 'label={splitSampleKey(s.id).name}', 'label={s.id}'), 'prints its id'],
+      ['a folder run that does not say its folder', mutate('home', ' from={folderLabel(folder.path)}', ''), 'which folder'],
+      ['a second scroller', mutate('home', 'data-testid="results-folder" className="space-y-1"', 'data-testid="results-folder" className="space-y-1 overflow-y-auto"'), 'only vertical scroller'],
+      ['a folder that is not a named group', mutate('home', ' role="group" aria-label={`Results folder ${folder.path}`}', ''), 'named group'],
+      ['unloaded samples not listed', mutate('home', '{folder.unloaded.map((u) => (', '{[].map((u: never) => ('), 'will not load'],
+      ['the row markup copied back', mutate('home', '<RunRow key={s.id} sample={s} label={s.id}', '<span>Load completed run for sample</span><RunRow key={s.id} sample={s} label={s.id}'), 'not a second copy'],
+      ['the row not naming the folder', mutate('row', '${from ? ` from ${from}` : \'\'}', ''), 'accessible name'],
+      ['no remove endpoint', mutate('api', '/api/results/folders/remove`', '/api/results/folders/forget`'), 'three endpoints'],
+      ['a POST that sends no JSON header', mutate('api', "headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify({ path }),", 'body: JSON.stringify({ path }),'), 'send JSON'],
+      ['a refused list read as a list', mutate('api', 'if (!res.ok) return null;\n    return parseResultsFolders', 'if (!res.ok) return [];\n    return parseResultsFolders'), 'offers no folders'],
+      ['the list not read by the reader', mutate('context', 'setAvailableSamples(availableSamplesOf(data))', 'setAvailableSamples(data.samples)'), 'availableSamplesOf'],
+      ['the open sample kept when its folder goes', mutate('context', 'if (belongsToFolder(servedSampleId, id)) clearActiveSample();', ''), 'closes the sample'],
+      ['a second way to empty the sample', mutate('context', 'if (belongsToFolder(servedSampleId, id)) clearActiveSample();', "if (belongsToFolder(servedSampleId, id)) { setReport(EMPTY_REPORT); setActiveSampleName(''); setServedSampleId(null); setSelectedBgcId(null); }"), 'closes the sample'],
+      ['the runs not read again after opening', mutate('context', 'await refreshAvailableSamples();\n      return opened;', 'return opened;'), 'reads the runs again'],
+      ['the folder list not read with the runs', mutate('context', 'setResultsFolders(await foldersRequest);', ''), 'read with the runs'],
+      ['an unloadable sample offered as a run', mutate('reader', 's.loadable === false) continue;', 's.loadable === undefined) continue;'), 'not a run'],
+      ['the key split at the last slash', mutate('reader', "key.indexOf('/')", "key.lastIndexOf('/')"), 'first slash'],
+      ['a page printing the key', mutate('dashboard', '{sampleNameOfKey(s.id)}</span>', '{s.id}</span>'), 'prints a sample by its name'],
+      ['the Progress page naming the key', mutate('progress', 'sampleNameOfKey(activeSampleName)', 'activeSampleName'), 'name a sample, not its key'],
+      ['the ZIP named by the key', mutate('progress', '${sampleNameOfKey(sample)}_results_and_logs.zip', '${sample}_results_and_logs.zip'), 'name a sample, not its key'],
+      ['an endpoint spelled in a component', mutate('context', 'const clearActiveSample = useCallback', "const folderEndpoint = '/api/results/folders';\n  const clearActiveSample = useCallback"), 'spells an endpoint'],
+    ];
+    for (const [name, files, words] of mutants) {
+      const got = findings(files);
+      assert.ok(got.some((f) => f.includes(words)), `the scan must catch "${name}" with "${words}": ${JSON.stringify(got)}`);
+    }
+  });
+});
+
+describe('The About FunSuite-BGC-NP page, the How to Use page and the header name no card, task or decision number', () => {
+  // The user's rule of 2026-11-07: these two pages and the document they come from do not mention remediation cards, tasks or board decisions. The
+  // text a page shows is every string literal, template text and JSX text of its source (a `className` value is no text; an import path is none);
+  // the two pages' comments are held to the same rule, since the next person reads them too. The header (`Navbar.tsx`) is held to its strings: its
+  // comments record the measurements that fixed its layout. `aboutHelpPages.test.mjs` renders both pages, every section of the How to Use page
+  // included, and reads what a person would read, so a number that arrives through a helper is caught there.
+  const ts = createRequire(import.meta.url)('typescript');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const ABOUT = 'pages/AboutPage.tsx';
+  const HELP = 'pages/HelpPage.tsx';
+  const NAVBAR = 'components/layout/Navbar.tsx';
+  const NO_COMMENTS_EITHER = [ABOUT, HELP];
+  /** What may not be written: a card or task id (T123, T45a), the word card, a board decision, a numbered decision. */
+  const FORBIDDEN = [
+    [/\bT\d{2,4}[a-z]?\b/, 'a card or task number'],
+    [/\bcards?\b/i, 'the word card'],
+    [/\bboard decisions?\b/i, 'a board decision'],
+    [/\bdecisions? \d+/i, 'a numbered decision'],
+  ];
+
+  /** Every piece of text the source draws: string literals, template text and JSX text, but not a className value or an import path. */
+  function shownStrings(name, code) {
+    const sf = ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const out = [];
+    const visit = (node) => {
+      const parent = node.parent;
+      const isImportPath = parent && (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent));
+      const isClassName = parent && ts.isJsxAttribute(parent) && /^(className|class)$/.test(parent.name.getText(sf));
+      if (!isImportPath && !isClassName) {
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) out.push([node.text, node.getStart(sf)]);
+        else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) out.push([node.text ?? '', node.getStart(sf)]);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return { sf, out };
+  }
+
+  /** The numbers found in `files` (a map of source path to code), as readable problems; empty when there are none. */
+  function numberFindings(files) {
+    const found = [];
+    for (const [name, code] of Object.entries(files)) {
+      const { sf, out } = shownStrings(name, code);
+      for (const [text, pos] of out) {
+        for (const [pattern, what] of FORBIDDEN) {
+          const hit = pattern.exec(text);
+          if (hit) found.push(`${name}:${sf.getLineAndCharacterOfPosition(pos).line + 1} shows ${what} ("${hit[0]}")`);
+        }
+      }
+      if (NO_COMMENTS_EITHER.includes(name)) {
+        code.split('\n').forEach((line, i) => {
+          for (const [pattern, what] of FORBIDDEN) {
+            const hit = pattern.exec(line);
+            if (hit) found.push(`${name}:${i + 1} has ${what} ("${hit[0]}") in its source or a comment`);
+          }
+        });
+      }
+    }
+    return found;
+  }
+
+  const real = () => ({ [ABOUT]: read(ABOUT), [HELP]: read(HELP), [NAVBAR]: read(NAVBAR) });
+
+  it('shows no card, task or decision number in the header, the About page or the How to Use page', () => {
+    assert.deepStrictEqual(numberFindings(real()), []);
+  });
+
+  it('names the page "About FunSuite-BGC-NP" in the header button, its title, the strip tab and the page heading', () => {
+    const navbar = read(NAVBAR);
+    const about = read(ABOUT);
+    assert.match(navbar, /\{ id: 'about', label: 'About FunSuite-BGC-NP', icon: BookOpen, path: '#\/pipeline' \}/);
+    assert.match(navbar, /title="About FunSuite-BGC-NP"\s+aria-label="About FunSuite-BGC-NP"/);
+    // from 768 to 1023 px the button says "About" alone, so the brand's tagline does not gain a line; the whole name is its accessible name at every width
+    assert.match(navbar, /<span className="lg:hidden">About<\/span>\s*<span className="hidden lg:inline">About FunSuite-BGC-NP<\/span>/);
+    assert.match(about, /<h1 [^>]*>\s*About FunSuite-BGC-NP\s*<\/h1>/);
+    for (const [rel, code] of Object.entries({ [NAVBAR]: navbar, [ABOUT]: about })) assert.doesNotMatch(code, /About Pipeline/, `${rel} keeps no "About Pipeline"`);
+    assert.match(read('App.tsx'), /currentRoute === '#\/pipeline'\) \{\s*return <AboutPage navigate=\{navigate\} \/>;/, 'the route #/pipeline still opens the page');
+  });
+
+  it('is not defeated: a number, a card or a decision written into a string, a JSX text or a comment is caught (the scan itself)', () => {
+    const base = real();
+    const caught = (rel, from, to, text) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      const found = numberFindings({ ...base, [rel]: base[rel].replace(from, to) });
+      assert.ok(found.length >= 1 && found.some((f) => f.includes(text)), `expected a finding about "${text}" in ${rel}, got ${JSON.stringify(found)}`);
+    };
+    // a string literal of the data, a JSX text of the layout, a template of a note
+    caught(ABOUT, "statusNote: 'Upstream geneml as its own process", "statusNote: 'Built in T549. Upstream geneml as its own process", 'a card or task number');
+    caught(ABOUT, 'It is a hypothesis generator.', 'It is a hypothesis generator (board decision 79).', 'a board decision');
+    caught(ABOUT, 'FunSuite makes no novelty claim.', 'FunSuite makes no novelty claim (decision 52).', 'a numbered decision');
+    caught(ABOUT, 'What It Never Claims', 'What the card says it never claims', 'the word card');
+    caught(HELP, 'A dialog or drawer closes with Escape', 'A dialog or drawer (T415) closes with Escape', 'a card or task number');
+    caught(HELP, "title: '2. Open results you already have',", "title: '2. Open results you already have (card T759)',", 'a card or task number');
+    caught(HELP, 'Type or paste the path of a folder on this machine.', 'Type or paste the path of a folder on this machine (board decision 80).', 'a board decision');
+    caught(NAVBAR, 'title="About FunSuite-BGC-NP"', 'title="About FunSuite-BGC-NP (T758)"', 'a card or task number');
+    caught(NAVBAR, "title=\"How to Use\"\n", "title=\"How to Use (card)\"\n", 'the word card');
+    // a comment of the two pages (the header's comments are left alone)
+    caught(ABOUT, '// GENE PREDICTION TOOLS (opt-in)', '// GENE PREDICTION TOOLS (opt-in, T548)', 'in its source or a comment');
+    caught(HELP, '/** A command, a file name or a route written in a sentence. */', '/** A command written in a sentence (board decision 73). */', 'in its source or a comment');
+    // a className is no text, an ordinary sentence is none, and the header's comments may keep their numbers
+    assert.ok(base[NAVBAR].includes('className="flex items-center gap-2 shrink-0"'), 'the className anchor');
+    const harmless = numberFindings({ [NAVBAR]: base[NAVBAR].replace('className="flex items-center gap-2 shrink-0"', 'className="flex items-center gap-2 shrink-0 card-T123"') });
+    assert.deepStrictEqual(harmless, []);
+    assert.deepStrictEqual(numberFindings({ [NAVBAR]: `// T170 and decision 50 are comments of the header\nexport const x = <b title="About FunSuite-BGC-NP">ok</b>;` }), []);
   });
 });
