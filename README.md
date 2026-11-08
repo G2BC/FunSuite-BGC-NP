@@ -88,7 +88,7 @@ Configuration: [`config/README.md`](config/README.md); the workflow: [`docs/snak
 
 | Read | For |
 | --- | --- |
-| [`docs/features_and_rules.md`](docs/features_and_rules.md) | the features and decision rules of every step |
+| [`docs/features_and_rules.md`](docs/features_and_rules.md) | the features and decision rules of every step (the web app shows it at `#/rules`) |
 | [`docs/installation.md`](docs/installation.md), [`docs/setup_assets.md`](docs/setup_assets.md), [`docs/linux_host.md`](docs/linux_host.md) | installing, the assets and where they go, a Linux host without root |
 | [`docs/cli.md`](docs/cli.md), [`docs/web_app.md`](docs/web_app.md), [`docs/snakemake.md`](docs/snakemake.md), [`config/README.md`](config/README.md) | the command line, the web app and its REST API, the workflow and its configuration |
 | [`docs/tools.md`](docs/tools.md), [`docs/tool_notes.md`](docs/tool_notes.md) | every tool: status, reference, how it is wrapped |

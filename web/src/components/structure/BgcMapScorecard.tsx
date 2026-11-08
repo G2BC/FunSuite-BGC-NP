@@ -1,5 +1,5 @@
 import React from 'react';
-import { Target, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Target } from 'lucide-react';
 import { BgcMapCaveat } from '../common/BgcMapCaveat';
 
 interface BgcMapScorecardProps {
@@ -17,20 +17,8 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score }) => {
   if (score === null || score === undefined) return null;
   const pct = Math.round(score * 100);
 
-  // Rating color & label
-  let ratingLabel = 'Putative Alignment';
-  let ringColor = '#f59e0b';
-  let badgeBg = 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
-
-  if (score >= 0.7) {
-    ratingLabel = 'High Cross-Modal Alignment';
-    ringColor = '#10b981';
-    badgeBg = 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
-  } else if (score >= 0.4) {
-    ratingLabel = 'Moderate Cross-Modal Alignment';
-    ringColor = '#06b6d4';
-    badgeBg = 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300';
-  }
+  // T769: no rating word and no colour by threshold: the score is BGC-MAP's probability as it gave it, and its correctness has not been measured (the caveat below, rule CS-12)
+  const ringColor = '#0891b2';
 
   // Radial progress circumference (r = 38 => circumference ~ 238.76)
   const radius = 38;
@@ -51,7 +39,7 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score }) => {
         </span>
       </div>
 
-      <div className="py-4 flex items-center justify-around gap-4">
+      <div className="py-4 flex items-center justify-center gap-4">
         {/* Circular Progress Gauge */}
         <div className="relative flex items-center justify-center">
           <svg className="w-24 h-24 transform -rotate-90" viewBox="0 0 96 96">
@@ -86,16 +74,6 @@ export const BgcMapScorecard: React.FC<BgcMapScorecardProps> = ({ score }) => {
           </div>
         </div>
 
-        {/* Evaluation Summary */}
-        <div className="flex-1 space-y-2">
-          <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${badgeBg}`}>
-            {score >= 0.4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-            <span>{ratingLabel}</span>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Multi-attention ensemble probability score validating congruence between the BGC gene sequence and synthesized chemical structure.
-          </p>
-        </div>
       </div>
       {/* the user's decision of 2026-10-28 (T455): the score is never shown without what is known of its correctness */}
       <BgcMapCaveat className="pt-3 border-t border-slate-100 dark:border-slate-800" />

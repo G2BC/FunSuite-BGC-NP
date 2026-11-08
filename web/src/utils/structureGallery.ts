@@ -16,7 +16,6 @@
 import type { ConsolidatedBGC } from '../types/bgc';
 import {
   CURATED_DRAWING_NOT_EMBEDDED,
-  CURATED_DRAWING_NOT_RECORDED,
   structureOfRecordView,
   type CuratedDrawingView,
   type StructureOfRecordView,
@@ -50,10 +49,13 @@ export const CURATED_BADGE_WORDS: Readonly<Record<'curated' | 'curated_analogue'
   curated_analogue: 'Curated analogue (S2)',
 };
 
-/** What a curated compound with no drawing says in its tile: the join's own reason, or the two sentences the contract gives for a file the server did not find and a join made before drawings. */
-export function drawingMissingWords(drawing: Exclude<CuratedDrawingView, { state: 'drawn' }>): string {
+/**
+ * What a curated compound with no drawing says in its tile: the join's own reason, or the one sentence of a file the server did not find. A join made before curated
+ * structures were drawn records nothing and says nothing (`null`, T769: the tile keeps the SMILES text).
+ */
+export function drawingMissingWords(drawing: Exclude<CuratedDrawingView, { state: 'drawn' }>): string | null {
   if (drawing.state === 'not_drawn') return `No drawing: ${drawing.reason}.`;
-  return drawing.state === 'not_embedded' ? CURATED_DRAWING_NOT_EMBEDDED(drawing.file) : CURATED_DRAWING_NOT_RECORDED;
+  return drawing.state === 'not_embedded' ? CURATED_DRAWING_NOT_EMBEDDED(drawing.file) : null;
 }
 
 /** The entries of the clusters, in the dataset's order. */

@@ -6,8 +6,6 @@ import { isBypassed } from '../../utils/bypassReason';
 import {
   AGREEMENT_WORDS,
   NO_REASON_RECORDED,
-  assembledCoresWithoutStructure,
-  assembledNoStructureNote,
   coreEvidence,
   isSameReason,
   locusReasons,
@@ -86,13 +84,14 @@ const ToggleButton: React.FC<{
 );
 
 /** The cluster's own reasons: the one that decided the route first, and every recorded reason behind a button. */
-const LocusReasons: React.FC<{ prediction: TierAStructurePrediction }> = ({ prediction }) => {
+const LocusReasons: React.FC<{ prediction: TierAStructurePrediction; decidingInTable: boolean }> = ({ prediction, decidingInTable }) => {
   const [open, setOpen] = useState(false);
   const reasons = locusReasons(prediction);
   if (!reasons) return null;
   const listId = 'locus-route-reasons';
   // T630: a cluster with no structure engine says its recorded reason ONCE, in the note under the card's title; "Decided by" is for the others
-  const reasonSaidAbove = isBypassed(prediction);
+  // T769: the reason that decided the route is said once: by the note for a cluster with no engine, else by the table's reason column (the row that decided it is marked), else here
+  const reasonSaidAbove = isBypassed(prediction) || decidingInTable;
   return (
     <div data-testid="locus-route-reasons" className="space-y-2">
       {!reasonSaidAbove && (
@@ -264,7 +263,15 @@ export const CoreRouteTable: React.FC<{ prediction?: TierAStructurePrediction | 
       else next.add(index);
       return next;
     });
-  const assembledOnly = assembledCoresWithoutStructure(prediction);
+  // T769: a column no core has a value for is not drawn (a "none recorded" KS subtype and "Not assessed" integrity in every row repeated nothing), and a core's own reason is a column only when
+  // it is not the reason that decided the cluster's route, which "Decided by" already says (rules CS-3 and CS-4 hold what a gate or a roll-up is)
+  const showKs = evidence.rows.some((core) => core.ksSubtype !== null);
+  const showIntegrity = evidence.rows.some((core) => core.integrity.flag === 'passed' || core.integrity.flag === 'failed' || core.integrity.checks.length > 0);
+  const showModules = evidence.rows.some((core) => core.antismashModules !== null || core.funbgcexModules !== null);
+  const locusDeciding = locusReasons(prediction)?.deciding ?? null;
+  const showReason = evidence.rows.length > 1 || evidence.rows.some((core) => !isSameReason(core.deciding, locusDeciding));
+  // the reason that decided the route is said once: on the row of the table that holds it (marked), else by "Decided by" above the table
+  const decidingInTable = showReason && evidence.rows.some((core) => isSameReason(core.deciding, locusDeciding));
 
   return (
     <section
@@ -282,37 +289,24 @@ export const CoreRouteTable: React.FC<{ prediction?: TierAStructurePrediction | 
         </span>
       </div>
 
-      <LocusReasons prediction={prediction} />
-
-      {assembledOnly.length > 0 && (
-        <p
-          role="note"
-          data-testid="assembled-core-no-structure"
-          className="rounded-xl border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-200 break-words [overflow-wrap:anywhere]"
-        >
-          {assembledNoStructureNote(assembledOnly)}
-        </p>
-      )}
+      <LocusReasons prediction={prediction} decidingInTable={decidingInTable} />
 
       <div
         role="region"
-        aria-label="Core enzymes of this cluster: route, A-T modules, integrity and reason (scrolls sideways on a narrow screen)"
+        aria-label="Core enzymes of this cluster (scrolls sideways on a narrow screen)"
         tabIndex={0}
         className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
       >
-        <table className="w-full min-w-[46rem] text-left text-xs border-collapse">
-          <caption className="sr-only">
-            Core enzymes of this cluster with the route the Chemical Structure step gave each one, the A-T modules each tool counted, the KS subtype, the catalytic
-            integrity and the reason that decided the route
-          </caption>
+        <table className="w-full min-w-[30rem] text-left text-xs border-collapse">
+          <caption className="sr-only">Core enzymes of this cluster with the route the Chemical Structure step gave each one</caption>
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
               <th scope="col" className="py-2 pr-3">Core</th>
               <th scope="col" className="py-2 pr-3">Route</th>
-              <th scope="col" className="py-2 pr-3">A-T modules</th>
-              <th scope="col" className="py-2 pr-3">KS subtype</th>
-              <th scope="col" className="py-2 pr-3">Integrity</th>
-              <th scope="col" className="py-2">Reason</th>
+              {showModules && <th scope="col" className="py-2 pr-3">A-T modules</th>}
+              {showKs && <th scope="col" className="py-2 pr-3">KS subtype</th>}
+              {showIntegrity && <th scope="col" className="py-2 pr-3">Integrity</th>}
+              {showReason && <th scope="col" className="py-2">Reason</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
@@ -355,21 +349,16 @@ export const CoreRouteTable: React.FC<{ prediction?: TierAStructurePrediction | 
                         </div>
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 min-w-[9.5rem]">
-                      <ModuleCounts core={core} />
-                    </td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-800 dark:text-slate-200 break-all">
-                      {core.ksSubtype ?? (
-                        <>
-                          <span aria-hidden="true">—</span>
-                          <span className="sr-only">none recorded</span>
-                        </>
-                      )}
-                    </td>
-                    <td className={`py-2.5 pr-3 font-semibold ${integrityTone(core.integrity.flag)}`}>{core.integrity.word}</td>
-                    <td className="py-2.5 min-w-[16rem]">
-                      {core.deciding ? <ReasonLine reason={core.deciding} /> : <span className="text-slate-700 dark:text-slate-300">{NO_REASON_RECORDED}</span>}
-                    </td>
+                    {showModules && (
+                      <td className="py-2.5 pr-3 min-w-[9.5rem]">
+                        <ModuleCounts core={core} />
+                      </td>
+                    )}
+                    {showKs && <td className="py-2.5 pr-3 font-mono text-slate-800 dark:text-slate-200 break-all">{core.ksSubtype}</td>}
+                    {showIntegrity && <td className={`py-2.5 pr-3 font-semibold ${integrityTone(core.integrity.flag)}`}>{core.integrity.word}</td>}
+                    {showReason && (
+                      <td className="py-2.5 min-w-[16rem]">{core.deciding && <ReasonLine reason={core.deciding} marked={isSameReason(core.deciding, locusDeciding)} />}</td>
+                    )}
                   </tr>
                 </React.Fragment>
               );

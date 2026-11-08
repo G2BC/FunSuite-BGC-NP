@@ -22,14 +22,13 @@ const NONE = (
 
 /**
  * A row's qualifiers behind a button under its feature (a row has up to a few dozen, some a few KB), one key and value a line. They sit
- * in the first column, whose width is fixed, so opening them never pushes text past the table's scroll region; a row with none says so.
+ * in the first column, whose width is fixed, so opening them never pushes text past the table's scroll region; a row with none draws nothing (T769).
  */
 const Qualifiers: React.FC<{ row: EvidenceRowView }> = ({ row }) => {
   const [open, setOpen] = useState(false);
   const listId = useId();
-  if (row.qualifiers.length === 0) {
-    return <div className="mt-1.5 text-caption text-slate-600 dark:text-slate-400">No qualifiers recorded.</div>;
-  }
+  // T769: a row with no qualifier draws no line about it
+  if (row.qualifiers.length === 0) return null;
   return (
     <div className="mt-1.5 space-y-1.5">
       <button

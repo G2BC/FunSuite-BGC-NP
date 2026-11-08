@@ -18,8 +18,7 @@ import { captainWords } from '../../utils/captainOrientation';
 import { readsStepZeroOutput } from '../../utils/genePrediction';
 import { useBgcContextRows } from '../../utils/useBgcContextRows';
 import { useAnnotationExports } from '../../utils/useAnnotationExports';
-import { ClusterGenbankDownload } from '../common/AnnotationExports';
-import { FinalBgcGenbankLink } from '../common/FinalOutputCard';
+import { ClusterGenbankDownloads } from '../common/AnnotationExports';
 import { useFinalOutputFiles } from '../../utils/useFinalOutputFiles';
 import { BgcAnnotationCard } from './BgcAnnotationCard';
 import { GeneRoleTable } from './GeneRoleTable';
@@ -103,8 +102,7 @@ const AnnotatedPanel: React.FC<{
   return (
     <div data-testid="bgc-annotation-panel" className="space-y-6">
       <AnnotatorFailures states={states} />
-      <ClusterGenbankDownload sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={annotatedExports} />
-      <FinalBgcGenbankLink sampleId={servedSampleId} bgcId={bgc.consolidated_id} view={finalOutput.files} />
+      <ClusterGenbankDownloads sampleId={servedSampleId} bgcId={bgc.consolidated_id} annotated={annotatedExports} final={finalOutput.files} />
       <BgcAnnotationCard summary={summary} resistanceSurfaced={resistanceSurfaced} />
       <GeneRoleTable bgc={bgc} states={states} captain={captainWords(report)} secretion={secretion} servedSampleId={servedSampleId} selectedGene={selectedGene} onSelectGene={onSelectGene} corefinder={corefinder} />
       <BgcEvidenceRows rows={rows} states={states} onRetry={retry} />

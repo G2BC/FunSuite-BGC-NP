@@ -13,10 +13,12 @@ import { NetworkPage } from './pages/NetworkPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { AboutPage } from './pages/AboutPage';
 import { HelpPage } from './pages/HelpPage';
+import { RulesPage } from './pages/RulesPage';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { ThemeProvider } from './context/ThemeContext';
 import { BGC_ANNOTATE, BGC_MINING, BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, GENE_PREDICTION, stepOfRoute } from './utils/steps';
 import { parseBgcRoute } from './utils/bgcRoute';
+import { parseRulesRoute } from './utils/rulesRoute';
 
 const AppContent: React.FC = () => {
   const [currentRoute, setCurrentRoute] = useState<string>(window.location.hash || '#/');
@@ -60,6 +62,11 @@ const AppContent: React.FC = () => {
 
     if (currentRoute === '#/help') {
       return <HelpPage />;
+    }
+
+    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID> (utils/rulesRoute.ts, T772a); it needs no dataset.
+    if (parseRulesRoute(currentRoute) !== null) {
+      return <RulesPage route={currentRoute} />;
     }
 
     // Dataset visualizer views: Show loading/error states when fetching sample reports

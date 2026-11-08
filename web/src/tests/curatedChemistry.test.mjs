@@ -58,8 +58,11 @@ describe('the curated chemistry is read from real records (T606)', () => {
     assert.strictEqual(card.structure.name, 'gliotoxin');
     assert.strictEqual(card.structure.formula, 'C13H14N2O4S2');
     assert.strictEqual(card.structure.stereoDiscrepancy, true);
-    assert.strictEqual(card.sourceWarning, false);
-    assert.match(card.sourceWords, /active MIBiG entry/);
+    // T769: an active MIBiG structure carries no note; the entries beside the one it comes from are listed, and the entries of the match are the panel's one reference line
+    assert.strictEqual(card.sourceNote, null);
+    assert.deepStrictEqual(card.alsoNamedBy, card.structure.sources.filter((source) => card.structure.origin !== `curated:${source}`));
+    assert.deepStrictEqual(view.entries, ['BGC0003307', 'FBGC00058']);
+    assert.strictEqual(view.curatedBasis, true);
     assert.deepStrictEqual([view.classesOnTab, view.propertiesOnTab, view.bgcId], [true, true, GLIOTOXIN], 'the classification and property steps answered: the panel links to their tabs and repeats none of their values (T627)');
     assert.ok(!('classes' in card) && !('profile' in card) && !('classSet' in view), 'the cards carry no class or predicted property (they are the tabs\' own)');
     assert.ok(card.observations.length >= 3);
@@ -72,8 +75,7 @@ describe('the curated chemistry is read from real records (T606)', () => {
     assert.strictEqual(view.match.best.labelSource, 'funbgcs');
     const [card] = view.compounds;
     assert.strictEqual(card.structure.structureSource, 'pubchem_name');
-    assert.strictEqual(card.sourceWarning, true);
-    assert.match(card.sourceWords, /resolved from the compound's name through PubChem/);
+    assert.strictEqual(card.sourceNote, 'Resolved from the compound name through PubChem.');
     assert.deepStrictEqual(card.observations, [], 'MIBiG records no bioactivity: none is listed, none invented');
   });
 
@@ -107,8 +109,7 @@ describe('the curated chemistry is read from real records (T606)', () => {
     const b = bgc(GLIOTOXIN);
     b.structure_prediction.curated_structures[0].structure_source = 'mibig_retired';
     const [card] = curatedChemistryView(b).compounds;
-    assert.strictEqual(card.sourceWarning, true);
-    assert.match(card.sourceWords, /retired MIBiG entry: corroboration only/);
+    assert.strictEqual(card.sourceNote, 'From a retired MIBiG entry: corroboration only.');
   });
 
   it('a conflict between two sources is said, and a structure the record names without one is listed apart', () => {
@@ -212,7 +213,10 @@ describe('mutants of the module are caught (T606)', () => {
     ['S1 is worded as the analogue', "S1: 'Known compound (curated match)'", "S1: 'Expected analogue'", (m) => assert.match(m.curatedChemistryView(bgc(GLIOTOXIN)).headline.words, /^Known compound/)],
     ["no match loses decision 56's caveat", "export const NO_MATCH_WORDS = 'No qualifying curated match (absence is not evidence of novelty).';", "export const NO_MATCH_WORDS = 'A novel cluster.';", (m) => assert.match(m.curatedChemistryView(bgc(NO_MATCH)).headline.words, /absence is not evidence of novelty/)],
     ['every compound is listed as named only', 'namedOnly: curated && sor ? sor.compoundNames.filter((name) => !shown.has(name)) : [],', 'namedOnly: sor ? sor.compoundNames : [],', (m) => assert.deepStrictEqual(m.curatedChemistryView(bgc(GLIOTOXIN)).namedOnly, [])],
-    ['the retired structure is not flagged', "structure.structureSource === 'mibig_retired' || ", '', (m) => assert.strictEqual(m.curatedChemistryView(retired()).compounds[0].sourceWarning, true)],
+    ['the retired structure is not flagged', 'sourceNote: STRUCTURE_SOURCE_NOTES[structure.structureSource] ?? null,', 'sourceNote: null,', (m) => assert.strictEqual(m.curatedChemistryView(retired()).compounds[0].sourceNote, 'From a retired MIBiG entry: corroboration only.')],
+    ['a compound is also named by its own origin', 'alsoNamedBy: structure.sources.filter((source) => structure.origin !== `curated:${source}`),', 'alsoNamedBy: structure.sources,', (m) => assert.ok(!m.curatedChemistryView(bgc(GLIOTOXIN)).compounds[0].alsoNamedBy.includes(m.curatedChemistryView(bgc(GLIOTOXIN)).compounds[0].structure.origin.replace('curated:', '')))],
+    ['the reference line names no entry', "entries: match !== null && match.state === 'matched' ? [match.best.mibig, match.best.funbgcs].filter((entry): entry is string => entry !== null) : [],", 'entries: [],', (m) => assert.deepStrictEqual(m.curatedChemistryView(bgc(GLIOTOXIN)).entries, ['BGC0003307', 'FBGC00058'])],
+    ['a predicted structure of record is drawn as curated', 'curatedBasis: curated,', 'curatedBasis: true,', (m) => assert.strictEqual(m.curatedChemistryView(bgc(TERPENE_S3)).curatedBasis, false)],
     ['the facet filter passes everything', "return (label === 'All' || facets.label === label) && (source === 'All' || facets.source === source) && (basis === 'All' || facets.basis === basis);", 'return true;', (m) => assert.strictEqual(m.passesCuratedFacets(bgc(GLIOTOXIN), 'S3', 'All', 'All'), false)],
     ['an unrecorded report is faceted as a no-match', "if (!match || match.state === 'not_recorded') return {", 'if (!match) return {', (m) => assert.strictEqual(m.curatedFacets(oldReport()).label, 'not_recorded')],
     ['a facet nothing records is offered', "return present.length === 1 && present[0] === 'not_recorded' ? [] : present;", 'return present;', (m) => assert.deepStrictEqual(m.curatedFacetOptions([{ consolidated_id: 'B' }]).labels, [])],

@@ -66,7 +66,8 @@ const render = async (file, name, props, context) => {
 const tab = (b) => render('components/structure/ChemicalStructureTab.tsx', 'ChemicalStructureTab', { bgc: b, selectedDomainId: null, onSelectDomain: () => {} }, null);
 const panel = async (b, initialMode) => {
   const { curatedChemistryView } = await load('utils/curatedChemistry.ts');
-  return render('components/structure/CuratedChemistryPanel.tsx', 'CuratedChemistryPanel', { view: curatedChemistryView(b), predicted: React.createElement('div', { 'data-testid': 'stand-in-predicted' }, 'predicted pane'), initialMode }, null);
+  const { structureOfRecordView } = await load('utils/structureOfRecord.ts');
+  return render('components/structure/CuratedChemistryPanel.tsx', 'CuratedChemistryPanel', { view: curatedChemistryView(b), record: structureOfRecordView(b.structure_prediction), predicted: React.createElement('div', { 'data-testid': 'stand-in-predicted' }, 'predicted pane'), initialMode }, null);
 };
 const textOf = (html) => fullText(parseHtml(html));
 const count = (html, needle) => html.split(needle).length - 1;
@@ -76,36 +77,39 @@ const clean = (html) => {
 };
 
 describe('the curated-chemistry panel on the Chemical Structure tab (T606)', () => {
-  it('S1 from two databases: the headline, why (both accounts, metrics), the compound card and the switch, the curated pane first', async () => {
+  it('S1 from two databases: one heading for the structure of record with the entries, the compound card and the switch, the curated pane first (T769: no match block here)', async () => {
     const html = await tab(bgc(GLIOTOXIN));
     const text = textOf(html);
     assert.match(html, /data-testid="curated-chemistry-panel"/);
-    assert.match(text, /Known compound \(curated match\): BGC0003307 and FBGC00058/);
-    assert.strictEqual(count(html, 'data-testid="curated-match-source"'), 2, 'both databases give an account');
-    assert.match(text, /12 of 12 reference genes matched one-to-one \(100 %\)/);
-    assert.match(text, /gene order kept: \|Kendall tau\| 1\.00/);
-    assert.match(text, /MIBiG 5\.0rc1 \(pre-release\)/);
+    assert.match(text, /Structure of record: Curated compound set of the same cluster \(S1\)/);
+    assert.match(html, /data-testid="curated-entries"[^>]*>BGC0003307 · FBGC00058</);
+    // T769 (board review of 2026-11-08): the curated match is the BGC Annotate and synteny tabs'; its accounts, label headline and the notes of the rule are not drawn on this tab again
+    assert.doesNotMatch(html, /data-testid="curated-match-source"|data-testid="curated-match-block"|data-testid="curated-headline"/);
+    assert.doesNotMatch(text, /Known compound \(curated match\)|matched one-to-one|Kendall tau|MIBiG 5\.0rc1 \(pre-release\)|Curated match|Curated chemistry/);
+    assert.doesNotMatch(text, /not the chemistry of this cluster|kept as a benchmark|not sent to an external service|The best curated match is/);
+    assert.strictEqual(count(html, 'data-testid="structure-of-record"'), 1, 'the structure of record is said once');
     assert.strictEqual(count(html, 'data-testid="curated-compound-card"'), 1);
     assert.match(text, /gliotoxin \(C13H14N2O4S2\)/);
-    assert.match(text, /Structure: CN1C\(=O\)/);
-    assert.match(text, /curated:mibig:BGC0003307: the structure of the compound in its active MIBiG entry/);
+    assert.match(text, /SMILES: CN1C\(=O\)/);
+    assert.match(text, /Source: curated:mibig:BGC0003307/);
+    assert.doesNotMatch(text, /the structure of the compound in its active MIBiG entry/);
     assert.match(text, /The sources differ in stereochemistry only/);
     assert.match(text, /Curated bioactivities \(observed \(curated\)\)/);
     assert.match(html, /aria-pressed="true"[^>]*>Curated compounds \(1\)/);
     assert.match(html, /aria-pressed="false"[^>]*>Predicted \(superseded\)/);
     assert.doesNotMatch(html, /data-testid="predicted-chemistry"/, 'the predicted chemistry waits behind its switch');
-    assert.ok(html.indexOf('structure-of-record') < html.indexOf('curated-chemistry-panel'), 'the basis is said first, then the compounds');
+    assert.ok(html.indexOf('structure-of-record') < html.indexOf('curated-compound-card'), 'the basis is said first, then the compounds');
     clean(html);
   });
 
-  it('a name-resolved structure carries its flag, and a FunBGCs-only match says the order it kept', async () => {
+  it('a name-resolved structure carries its short flag, and a FunBGCs-only match names its entry', async () => {
     const html = await tab(bgc(FUMISOQUIN));
     const text = textOf(html);
     assert.match(html, /data-structure-source="pubchem_name"/);
     assert.match(html, /data-testid="curated-source-warning"/);
-    assert.match(text, /resolved from the compound name, not read from a curated structure file/);
-    assert.match(text, /Known compound \(curated match\): FBGC00189/);
-    assert.match(text, /FunBGCs [^ ]+: S1 same cluster/);
+    assert.match(text, /Resolved from the compound name through PubChem\./);
+    assert.match(html, /data-testid="curated-entries"[^>]*>FBGC00189</);
+    assert.doesNotMatch(text, /not read from a curated structure file|check it against the literature/);
     assert.doesNotMatch(text, /Curated bioactivities/, 'MIBiG records none for it: nothing is listed');
     clean(html);
   });
@@ -123,32 +127,34 @@ describe('the curated-chemistry panel on the Chemical Structure tab (T606)', () 
     b.annotation.curated_match.best.label = 'S2';
     b.structure_prediction.structure_of_record.basis = 'curated_analogue';
     const text = textOf(await tab(b));
-    assert.match(text, /Expected analogue \(curated match, not claimed identical\): BGC0003307 and FBGC00058/);
-    assert.doesNotMatch(text, /Known compound \(curated match\)/);
+    assert.match(text, /Structure of record: Curated analogue from an orthologous cluster \(S2\): the reference compound, not claimed identical/);
+    assert.doesNotMatch(text, /Expected analogue \(curated match|Known compound \(curated match\)|Curated compound set of the same cluster/);
   });
 
   it('a structure from a retired entry says it corroborates only', async () => {
     const b = bgc(GLIOTOXIN);
     b.structure_prediction.curated_structures[0].structure_source = 'mibig_retired';
     const html = await tab(b);
-    assert.match(textOf(html), /retired MIBiG entry: it corroborates the compound and is not a deciding structure/);
+    assert.match(textOf(html), /From a retired MIBiG entry: corroboration only\./);
+    assert.doesNotMatch(textOf(html), /not a deciding structure/);
     assert.match(html, /data-structure-source="mibig_retired"/);
   });
 
-  it('an entry with no gene order says so in the record\'s words, never an order it did not measure', async () => {
+  it('no account of a database (organism, matched genes, backbone, missing genes, gene order) is drawn on the tab (T769): the synteny tab holds the reference', async () => {
     const b = bgc(FUMISOQUIN);
     b.annotation.curated_match.best.source_records[0].collinearity = { kendall_tau_abs: null, reason: 'this FunBGCs entry has no GenBank record: gene order only (proteins_csv_order)' };
     const text = textOf(await tab(b));
-    assert.match(text, /Order: no gene order judged \(this FunBGCs entry has no GenBank record: gene order only/);
-    assert.doesNotMatch(text, /Kendall tau\| 1\.00/);
+    assert.doesNotMatch(text, /Order: |Organism: |Backbone: |Missing reference genes|Why not a better label|no gene order judged/);
   });
 
-  it('S3 says what it is, a lookup with no record says nothing (T629: no "no qualifying curated match" line), no switch, and the predicted chemistry stays on the page', async () => {
+  it('S3 and a lookup with no record draw nothing curated on this tab (the curated match is the BGC Annotate tab\'s, T769), no switch, and the predicted chemistry stays on the page', async () => {
     const s3 = await tab(bgc(TERPENE_S3));
-    assert.match(textOf(s3), /Related cluster, partial \(name and class only, as an analog\)/);
+    assert.doesNotMatch(textOf(s3), /Related cluster, partial|Curated match|Structure of record/);
+    assert.doesNotMatch(s3, /data-testid="curated-chemistry-panel"/);
     assert.doesNotMatch(s3, /curated-chemistry-switch/);
     assert.doesNotMatch(s3, /data-testid="curated-compound-card"/);
-    assert.match(s3, /data-testid="predicted-chemistry"/);
+    assert.doesNotMatch(s3, /data-testid="predicted-chemistry"/, 'with no curated structure of record the predicted chemistry is the tab itself, not a pane');
+    assert.match(textOf(s3), /Predicted 2D Chemical Structure/);
     clean(s3);
     const none = await tab(bgc(NO_MATCH));
     assert.doesNotMatch(textOf(none), /No qualifying curated match|absence is not evidence of novelty/);
@@ -166,7 +172,7 @@ describe('the curated-chemistry panel on the Chemical Structure tab (T606)', () 
     delete b.annotation.curated_match_lookup;
     const html = await tab(b);
     assert.doesNotMatch(html, /curated-chemistry-panel|curated-chemistry-switch/);
-    assert.doesNotMatch(html, /Curated chemistry/);
+    assert.doesNotMatch(html, /Curated chemistry|Structure of record/);
   });
 });
 
@@ -241,7 +247,8 @@ describe('the switch between curated and predicted chemistry (T606)', () => {
     assert.match(second, /stand-in-predicted/);
     assert.doesNotMatch(second, /data-testid="curated-compound-card"/);
     assert.match(second, /aria-pressed="true"[^>]*>Predicted \(superseded\)/);
-    assert.match(textOf(second), /Known compound \(curated match\)/, 'the match stays above both panes');
+    assert.match(textOf(second), /Structure of record: Curated compound set of the same cluster \(S1\)/, 'the one heading stays above both panes');
+    assert.doesNotMatch(textOf(second), /not the chemistry of this cluster|kept as a benchmark/, 'T769: the superseded sentence is not drawn, the switch says "superseded"');
     clean(second);
   });
 
@@ -300,9 +307,12 @@ describe('the drawing and the evidence methods of a curated compound (T618)', ()
     assert.match(img, /draggable="false"/);
     assert.match(img, /dark:filter dark:invert dark:hue-rotate-180/);
     assert.match(html, /role="region" aria-label="Drawing of gliotoxin" tabindex="0"/);
-    assert.match(textOf(html), /Drawn by PIKAChU from the curated SMILES \(upstream:pikachu-chem@[\d.]+\); FunSuite draws nothing itself\./);
-    assert.ok(html.indexOf('curated-drawing"') < html.indexOf('Structure:'), 'the drawing is above the SMILES text');
-    assert.match(textOf(html), /Structure: CN1C\(=O\)/, 'the SMILES stays as text');
+    // T769: who drew it is the image's tooltip, not a caption line under every drawing
+    assert.match(img, /title="Drawn by PIKAChU \(upstream:pikachu-chem@[\d.]+\)"/);
+    assert.doesNotMatch(textOf(html), /Drawn by PIKAChU|FunSuite draws nothing itself/);
+    assert.doesNotMatch(html, /<figcaption/);
+    assert.ok(html.indexOf('curated-drawing"') < html.indexOf('SMILES:'), 'the drawing is above the SMILES text');
+    assert.match(textOf(html), /SMILES: CN1C\(=O\)/, 'the SMILES stays as text');
     assert.doesNotMatch(html, /<g id="unlabeled"|<line x1=/, 'the SVG is never injected as markup');
     assert.doesNotMatch(html, /dangerouslySetInnerHTML|<script/);
     clean(html);
@@ -315,21 +325,26 @@ describe('the drawing and the evidence methods of a curated compound (T618)', ()
     clean(html);
   });
 
-  it('a recorded file the server did not find is named, and a join from before the drawings says to run it again', async () => {
-    assert.match(textOf(await tab(withDrawing({ svg_content: null }))), /recorded a drawing \(chemical_structure\/curated_structures\/x\.svg\) but the server did not find it/);
-    assert.match(textOf(await tab(bgc(GLIOTOXIN))), /No drawing is recorded: the join was made before curated structures were drawn \(run funsuite curated-join again\)/);
+  it('a recorded file the server did not find is named in one short line, and a join from before the drawings says nothing (T769)', async () => {
+    assert.match(textOf(await tab(withDrawing({ svg_content: null }))), /No drawing: the server did not find chemical_structure\/curated_structures\/x\.svg in this results tree\./);
+    const older = textOf(await tab(bgc(GLIOTOXIN)));
+    assert.doesNotMatch(older, /No drawing|run funsuite curated-join again|the join was made before/);
+    assert.match(older, /SMILES: CN1C\(=O\)/, 'the structure is still the SMILES text');
   });
 
-  it('each evidence method is listed with its details and linked references, and a compound with none says so', async () => {
+  it('each evidence method is listed with its details and linked references, and a compound with none draws no evidence block (T769)', async () => {
     const b = withDrawing({ evidence: [{ method: 'NMR', details: '1H and 13C of the isolated compound', references: ['doi:10.1016/j.x', 'pubmed:20225828'] }, { method: 'X-ray crystallography', details: null, references: [] }] });
     const html = await tab(b);
     const text = textOf(html);
     assert.match(html, /data-testid="curated-evidence"/);
     assert.match(text, /Evidence for the structure:/);
     assert.match(text, /NMR: 1H and 13C of the isolated compound \( doi:10\.1016\/j\.x , pubmed:20225828 \)/);
-    assert.match(text, /X-ray crystallography, no reference recorded/);
+    assert.match(text, /X-ray crystallography/);
+    assert.doesNotMatch(text, /no reference recorded/);
     assert.match(html, /href="https:\/\/doi\.org\/10\.1016\/j\.x"/);
-    assert.match(textOf(await tab(withDrawing())), /No evidence method is recorded for this compound\./);
+    const none = await tab(withDrawing());
+    assert.doesNotMatch(textOf(none), /No evidence method is recorded|Evidence for the structure/);
+    assert.doesNotMatch(none, /data-testid="curated-evidence"/);
     clean(html);
   });
 });

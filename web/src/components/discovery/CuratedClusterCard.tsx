@@ -66,7 +66,7 @@ export const CuratedClusterCard: React.FC<{ entry: CuratedEntry; onInspectBgc: (
                     />
                   ) : (
                     <p data-testid="gallery-diagram-missing" className="text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                      {drawing.state !== 'drawn' && drawingMissingWords(drawing)}
+                      {(drawing.state !== 'drawn' && drawingMissingWords(drawing)) || <span className="font-mono">{structure.smiles}</span>}
                     </p>
                   )}
                 </div>

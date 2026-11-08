@@ -450,14 +450,16 @@ export const BgcDataProvider = ({ children }) => children;`;
     const t = text(tabHtml);
     assert.doesNotMatch(t, /Not run|did not run|tcdb, cupp|no analogue recorded|no curated match recorded|Decided by reconciliation/);
     assert.doesNotMatch(tabHtml, /bgc-annotation-integrity|bgc-annotation-tf|bgc-annotation-tc|bgc-annotation-curated-match|bgc-annotation-mibig-analogue/);
-    assert.match(t, /Ran on this cluster: dbcan/);
+    // T769: the annotators that ran are not listed on the card either
+    assert.doesNotMatch(t, /Ran on this cluster|dbcan/);
+    assert.doesNotMatch(tabHtml, /bgc-annotation-annotators/);
   });
 
-  it('names, on the tab of a cluster, the annotator that failed in one line, and the ones that ran; not requested and not run annotators are not said (T629)', async () => {
+  it('names, on the tab of a cluster, the annotator that failed in one line; the ones that ran, not requested and not run annotators are not said (T629, T769)', async () => {
     const html = await tab('failed', 'BGC_004');
     const t = text(html);
-    assert.match(html, /data-testid="bgc-annotation-annotators"/);
-    assert.match(t, /Ran on this cluster: context_ingest, tcdb/);
+    assert.doesNotMatch(html, /data-testid="bgc-annotation-annotators"/);
+    assert.doesNotMatch(t, /Ran on this cluster/, 'T769: the annotators that ran are not listed');
     assert.match(html, /data-testid="annotator-failures"[^]*?data-annotators="merops"/);
     assert.match(t, /Failed: merops /);
     assert.doesNotMatch(t, /Not requested|Not run|did not run|Not searched/);
@@ -484,14 +486,16 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.deepStrictEqual(emptyComponents(normal), []);
   });
 
-  it('names the state of each annotator and tool in the open gene\'s evidence, where it has no value to show', async () => {
+  it('says nothing of an annotator or a tool in the open gene\'s evidence where it has no value to show (T769)', async () => {
     const bgc = bgcOf('failed', 'BGC_004');
     const gene = bgc.genes[0];
     const html = await tab('failed', 'BGC_004', gene);
     const t = text(html);
     assert.match(html, /data-testid="annotation-evidence-drawer"/);
-    assert.match(t, /Catalytic integrity Not requested: catalytic_integrity ran|Catalytic integrity Not requested: catalytic_integrity\./);
-    assert.match(t, /Not run on this cluster: .*Failed: merops/);
+    // T769: the drawer says nothing of an annotator that did not run or ran: the failure is the panel's one line above the card, and a value the gene has none of is not written
+    assert.doesNotMatch(t, /Not requested: catalytic_integrity|Not run on this cluster|Searched this gene|Ran on this cluster/);
+    assert.doesNotMatch(html, /data-testid="annotation-gene-annotators"|data-testid="annotation-gene-not-run"/);
+    assert.match(t, /Failed: merops/);
     assert.doesNotMatch(t, /DeepLoc 2\.1 did not run \(it needs its licensed copy\)/);
     assert.deepStrictEqual(emptyComponents(html), []);
 
@@ -502,13 +506,10 @@ export const BgcDataProvider = ({ children }) => children;`;
     normal.genes[0].annotation.tm_count = null;
     const open = await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: normal, selectedGene: normal.genes[0], onSelectGene: () => {} }, contextOf('normal'));
     const o = text(open);
-    assert.match(o, /No localization recorded\./);
-    assert.match(o, /Not assessed: no transmembrane count is recorded for this protein\./);
-    assert.doesNotMatch(o, /No transmembrane count recorded\.|0 transmembrane segments/);
-    assert.match(open, /data-testid="annotator-tool-states"/);
-    assert.match(o, /Phobius Not requested: Phobius was not part of the InterProScan run/);
-    assert.match(o, /DeepLoc Ran: 177 of 177 proteins with a row\./);
-    assert.doesNotMatch(o, /neither DeepTMHMM2 nor Phobius ran on this gene/);
+    // T769: a gene the annotator recorded no value for says nothing: no "No localization recorded", no "Not assessed" for a count nobody flagged, no state of each tool
+    assert.doesNotMatch(o, /No localization recorded|Not assessed: no transmembrane count|No transmembrane count recorded|0 transmembrane segments/);
+    assert.doesNotMatch(open, /data-testid="annotator-tool-states"|data-testid="annotation-tm-count"/);
+    assert.doesNotMatch(o, /Phobius Not requested|DeepLoc Ran: 177 of 177|neither DeepTMHMM2 nor Phobius ran on this gene/);
     assert.deepStrictEqual(emptyComponents(open), []);
   });
 

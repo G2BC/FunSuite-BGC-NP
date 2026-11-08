@@ -25,7 +25,7 @@ import {
   referenceView,
   referenceX,
   sharedPositionBasis,
-  syntenyCaption,
+  syntenyPlaces,
   syntenyExportSubtitle,
   syntenyLadder,
 } from '../utils/syntenyPairs.ts';
@@ -325,7 +325,7 @@ describe('the pairs of a FunBGCs row (T599)', () => {
     const draft = curatedPairs('funsuite-curated-synteny-pair/0-t598-draft', [{ locus_tag: 'A', reference: 'PROT1' }]);
     assert.deepStrictEqual(draft, { state: 'unknown_schema', schema: 'funsuite-curated-synteny-pair/0-t598-draft' });
     assert.deepStrictEqual(curatedPairs(undefined, []), { state: 'unknown_schema', schema: 'not recorded' });
-    assert.match(noPairsWords(draft, 'FBGC00058'), /0-t598-draft.*it reads funsuite-curated-synteny-pair\/1/);
+    assert.match(noPairsWords(draft, 'FBGC00058'), /FBGC00058: pairs recorded in a shape this page does not read \(.*0-t598-draft\)/);
   });
 
   it('reads no pair out of a recorded entry that is not one, and counts it', () => {
@@ -335,7 +335,7 @@ describe('the pairs of a FunBGCs row (T599)', () => {
     assert.strictEqual(view.skipped, 5);
     assert.deepStrictEqual(curatedPairs(CURATED_PAIR_SCHEMA, []), { state: 'none' });
     assert.deepStrictEqual(curatedPairs(CURATED_PAIR_SCHEMA, 'not a list'), { state: 'none' });
-    assert.match(noPairsWords({ state: 'none' }, 'FBGC00058'), /holds no gene pairs for FBGC00058/);
+    assert.match(noPairsWords({ state: 'none' }, 'FBGC00058'), /^FBGC00058: no gene pairs recorded\.$/);
   });
 
   it('never defaults a field that is not what the schema says: a bad number, strand or basis is null', () => {
@@ -430,38 +430,28 @@ describe('the collinearity of a match, in the record\'s words (T599)', () => {
   });
 });
 
-describe('the words under the figure say which frame the positions are in (T599)', () => {
-  const input = (extra) => ({ reference: 'mibig', mode: 'scale', basis: 'kcb_data', totalPairs: 12, positioned: 12, recorded: 12, ...extra });
+describe('the record block says where the reference genes are, in a few words (T599, T771)', () => {
+  const input = (extra) => ({ mode: 'scale', basis: 'kcb_data', positioned: 12, recorded: 12, ...extra });
 
-  it('keeps T164\'s words for a KnownClusterBlast hit', () => {
-    const scale = syntenyCaption(input());
-    assert.match(scale, /^12 KnownClusterBlast gene pairs, listed in scoring order \(the numbers\)\./);
-    assert.match(scale, /in bases of the reference cluster itself \(counted from its first gene; not coordinates of the MIBiG record\)/);
-    assert.match(scale, /on a scale of their own: only the reference genes that matched a query gene are drawn, not the rest of the reference cluster/);
-    assert.match(scale, /a different scale, so distances cannot be compared between the two sides/);
-    assert.match(syntenyCaption(input({ mode: 'ladder', positioned: 0 })), /listed in scoring order \(the numbers\) and not to scale: reference positions are not recorded\./);
-    assert.match(syntenyCaption(input({ mode: 'ladder', positioned: 2, recorded: 3, totalPairs: 3 })), /reference positions are recorded for only 2 of the 3 pairs, so no reference gene is placed/);
-    assert.match(syntenyCaption(input({ totalPairs: 1 })), /^1 KnownClusterBlast gene pair,/);
+  it('says the frame of the positions of a KnownClusterBlast hit and of a FunBGCs entry with a record', () => {
+    assert.strictEqual(syntenyPlaces(input()), "positions in the reference cluster's own frame");
+    assert.strictEqual(syntenyPlaces(input({ basis: 'genbank' })), "positions in the entry's own GenBank record");
+    assert.strictEqual(syntenyPlaces(input({ basis: null })), 'recorded positions');
   });
 
-  it('says a FunBGCs entry with a record is in the entry\'s own GenBank record, on a scale of its own', () => {
-    const text = syntenyCaption(input({ reference: 'funbgcs', basis: 'genbank' }));
-    assert.match(text, /^12 FunBGCs gene pairs, listed in the order of this BGC's genes \(the numbers\)\./);
-    assert.match(text, /in bases of the entry's own GenBank record in FunBGCs \(1-based; the record of the entry, not a genome\), on a scale of their own/);
-    assert.match(text, /not the rest of the entry/);
-    assert.doesNotMatch(text, /MIBiG|KnownClusterBlast/);
-  });
-
-  it('says "gene order only" for an entry with no GenBank record, and draws nothing to scale', () => {
-    const text = syntenyCaption(input({ reference: 'funbgcs', mode: 'ladder', basis: 'proteins_csv_order', positioned: 0, totalPairs: 3, recorded: 3 }));
-    assert.match(text, /gene order only: this FunBGCs entry has no GenBank record, so its genes have an order in the entry and no position, and nothing is drawn to scale/);
-    assert.match(text, /The number before each reference gene is its place in the entry/);
-    assert.doesNotMatch(text, /scoring order|MIBiG|reference positions are not recorded/);
+  it('says "gene order only" for an entry with no position, and why a ladder is one otherwise', () => {
+    assert.strictEqual(syntenyPlaces(input({ mode: 'ladder', basis: 'proteins_csv_order', positioned: 0 })), 'gene order only');
+    assert.strictEqual(syntenyPlaces(input({ mode: 'ladder', basis: 'mibig_protein_order', positioned: 0 })), 'gene order only');
+    assert.strictEqual(syntenyPlaces(input({ mode: 'ladder', positioned: 0 })), 'positions not recorded, not to scale');
+    assert.strictEqual(syntenyPlaces(input({ mode: 'ladder', basis: null, positioned: 2, recorded: 3 })), 'positions recorded for 2 of 3 pairs, not to scale');
     assert.match(POSITION_BASIS_WORDS.proteins_csv_order.short, /^gene order only$/);
   });
 
-  it('says why a FunBGCs ladder is one when the basis is a record with some positions missing', () => {
-    assert.match(syntenyCaption(input({ reference: 'funbgcs', mode: 'ladder', basis: null, positioned: 1, recorded: 3, totalPairs: 3 })), /recorded for only 1 of the 3 pairs, so no reference gene is placed/);
+  it('keeps the longer words of each basis for a tooltip, not for the page', () => {
+    assert.match(POSITION_BASIS_WORDS.genbank.means, /the entry's own GenBank record in FunBGCs \(1-based inclusive; the record of the entry, not a genome\)/);
+    assert.match(POSITION_BASIS_WORDS.proteins_csv_order.means, /no position: this FunBGCs entry has no GenBank record/);
+    assert.match(POSITION_BASIS_WORDS.mibig_protein_order.means, /the curated MIBiG table holds no gene position/);
+    assert.match(POSITION_BASIS_WORDS.kcb_data.means, /position 1 is the MIBiG locus start/);
   });
 
   it('words the export\'s subtitle by what is drawn', () => {
@@ -508,11 +498,10 @@ describe('the MIBiG entry as a reference (T615)', () => {
     assert.strictEqual(pickReference(null, false, true), 'funbgcs');
     assert.strictEqual(pickReference(null, false, false, false), null);
   });
-  it('says gene order only in the caption and the export subtitle, and never to scale', () => {
-    const caption = syntenyCaption({ reference: 'mibig_entry', mode: 'ladder', basis: 'mibig_protein_order', totalPairs: 2, positioned: 0, recorded: 2 });
-    assert.match(caption, /^2 MIBiG entry gene pairs, listed in the order of this BGC's genes \(the numbers\), gene order only: the curated MIBiG table holds no gene position/);
+  it('says gene order only in the record and the export subtitle, and never to scale', () => {
+    assert.strictEqual(syntenyPlaces({ mode: 'ladder', basis: 'mibig_protein_order', positioned: 0, recorded: 2 }), 'gene order only');
     assert.match(syntenyExportSubtitle('mibig_entry', 'ladder', 'mibig_protein_order', 'x'), /gene order only: the curated MIBiG table holds no gene position/);
-    assert.match(syntenyCaption({ reference: 'mibig_entry', mode: 'ladder', basis: null, totalPairs: 1, positioned: 0, recorded: 1 }), /order of the entry's genes is not recorded/);
+    assert.match(syntenyExportSubtitle('mibig_entry', 'ladder', null, 'x'), /entry gene order not recorded/);
   });
   it('T625: the real pairs of BGC_007a to BGC0003307 (KnownClusterBlast 5.0rc1 positions, kcb_data) are drawn to scale, in the entry\'s cluster frame', () => {
     // three of the 12 real pairs written by `funsuite bgc-annotate` on NC_007199.1 once the curated table holds the entry's positions (the entry lists them in the reverse of cluster order)
@@ -527,9 +516,9 @@ describe('the MIBiG entry as a reference (T615)', () => {
     const reference = referenceView(view.pairs, syntenyLadder(genes, view.pairs).placed);
     assert.strictEqual(reference.mode, 'scale');
     assert.deepStrictEqual([reference.scale.lo, reference.scale.hi, reference.basis], [21248, 26470, 'kcb_data']);
-    assert.match(syntenyCaption({ reference: 'mibig_entry', mode: 'scale', basis: 'kcb_data', totalPairs: 3, positioned: 3, recorded: 3 }), /in bases of the reference cluster itself \(counted from the start of its locus in the KnownClusterBlast data of MIBiG 5\.0rc1, a pre-release; not coordinates of the MIBiG record\)/);
+    assert.strictEqual(syntenyPlaces({ mode: 'scale', basis: 'kcb_data', positioned: 3, recorded: 3 }), "positions in the reference cluster's own frame");
   });
   it('names an older pair shape as one with no schema', () => {
-    assert.match(noPairsWords({ state: 'unknown_schema', schema: 'not recorded' }, 'BGC1'), /an older shape that names no schema/);
+    assert.match(noPairsWords({ state: 'unknown_schema', schema: 'not recorded' }, 'BGC1'), /BGC1: pairs recorded in a shape this page does not read \(no schema named\)\./);
   });
 });

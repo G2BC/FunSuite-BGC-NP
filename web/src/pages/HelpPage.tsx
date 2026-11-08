@@ -14,6 +14,9 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { ROUTE_TONES } from '../components/common/StructureRoute';
+import { RULE_LINK_CLASS } from '../components/common/RuleLink';
+import { pageLinkProps } from '../utils/openBgc';
+import { RULES_ROUTE } from '../utils/rulesRoute';
 import { BGC_ANNOTATE_COMMAND } from '../utils/annotationRecord';
 import { CURATED_LABEL_WORDS, EVIDENCE_LEVELS, LEVEL_NAMES } from '../utils/annotationRecord';
 import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat';
@@ -230,7 +233,7 @@ export const HelpPage: React.FC = () => {
               <Lead>Starship Machinery.</Lead> The captains of the cluster&apos;s contig in coordinate order, with family, score and span; for a Gene Prediction sequence also their state and profile coverage beside the sequence&apos;s other Starship components. The nearest captain shows its distance, side and orientation against the cluster&apos;s first gene: a FunSuite heuristic, never a Starship call.
             </li>
             <li>
-              <Lead>MIBiG &amp; FunBGCs Synteny.</Lead> The gene pairs against the best reference clusters: the query gene at its real coordinates and strand, the percent identity and the reference gene, drawn at the reference&apos;s own positions when the report records them and as a ladder, not to scale, otherwise. The gene order is compared with the reference&apos;s (collinearity) where enough pairs are positioned.
+              <Lead>MIBiG &amp; FunBGCs Synteny.</Lead> The gene pairs against one reference at a time: a switch chooses between the MIBiG hit (KnownClusterBlast), the MIBiG entries and the FunBGCs entries BGC Annotate matched. The figure draws the query gene at its real coordinates and strand, the percent identity and the reference gene, at the reference&apos;s own positions when the report records them and as a ladder, not to scale, otherwise. Beside it, the record of the selected reference: its accession and page, the compounds, the organism, the release, the numbers of the match and the collinearity of the gene order; a rule is named by its id (the rules are in the documentation).
             </li>
           </ul>
         </div>
@@ -368,7 +371,7 @@ export const HelpPage: React.FC = () => {
           How to Use FunSuite-BGC-NP
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-          How to run a job, open results you already have, follow a job, read the pages of each step and the seven tabs of a cluster, export what you find and move about with the keyboard. What each tool does and every rule it follows is on the About FunSuite-BGC-NP page.
+          How to run a job, open results you already have, follow a job, read the pages of each step and the seven tabs of a cluster, export what you find and move about with the keyboard. What each tool does is on the About FunSuite-BGC-NP page; every rule it follows, by its id, is on the <a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a> page.
         </p>
       </div>
 

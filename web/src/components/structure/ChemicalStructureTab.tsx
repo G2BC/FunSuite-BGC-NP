@@ -13,7 +13,6 @@ import { CuratedChemistryPanel } from './CuratedChemistryPanel';
 import { ChemicalStructureRoutingPanel } from './ChemicalStructureRoutingPanel';
 import { ChemicalStructureViewer } from './ChemicalStructureViewer';
 import { RippPrecursorViewer } from './RippPrecursorViewer';
-import { StructureOfRecordNote } from './StructureOfRecordNote';
 
 /**
  * The Chemical Structure tab of one cluster (T430, decision 52, "do not show empty frontend components"; T629, decision 73: data first). A card is drawn for
@@ -55,13 +54,12 @@ export const ChemicalStructureTab: React.FC<ChemicalStructureTabProps> = ({ bgc,
   const domains = prediction.a_domains ?? [];
   return (
     <div className="space-y-6" data-testid="chemical-structure-tab">
-      {/* T602: what the structure of this cluster is (the join of Chemical Structure and BGC Annotate); nothing for a record with no join */}
-      <StructureOfRecordNote view={structureOfRecordView(prediction)} />
-
-      {/* T606: the curated match and compound set first; the predicted chemistry (everything below) sits behind "Predicted (superseded)" when the structure of record is curated */}
+      {/* T602, T606, T769: when the join makes the structure of record curated, one heading says so and the curated compounds come first; the predicted chemistry (everything below)
+          sits behind "Predicted (superseded)". Any other cluster's tab is the predicted chemistry. */}
       <CuratedChemistryPanel
         key={bgc.consolidated_id}
         view={curatedChemistryView(bgc)}
+        record={structureOfRecordView(prediction)}
         predicted={
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

@@ -4,9 +4,8 @@ import type { StructureCompleteness } from '../../types/bgc';
 import { PARTIAL_STRUCTURE_MEANING } from '../../utils/structureCompleteness';
 
 /**
- * Notice above a structure that is a fragment (T113): the flag's reason, what it means, what the
- * step did about it, and whose check it is. A note, not an alert: nothing failed, the value was
- * withheld on purpose.
+ * Notice above a structure that is a fragment (T113): the flag and its recorded reason; what it means, what the step did about it and whose check it is are its tooltip
+ * (T769). A note, not an alert: nothing failed, the value was withheld on purpose.
  */
 export const PartialStructureNotice: React.FC<{
   completeness: StructureCompleteness;
@@ -19,14 +18,10 @@ export const PartialStructureNotice: React.FC<{
   >
     <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
     <div className="min-w-0 space-y-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-      <p>
+      {/* T769: the flag is the line and the recorded reason its detail; what a partial structure is, what was withheld from it and whose check it is (rule CS-8) are the tooltip */}
+      <p title={`${PARTIAL_STRUCTURE_MEANING} ${consequence} Flag set by FunSuite, not by RAIChU: ${completeness.method}, atoms counted by ${completeness.toolkit}.`}>
         <span className="font-semibold">Partial structure. </span>
-        {PARTIAL_STRUCTURE_MEANING} {consequence}
-      </p>
-      {completeness.reason && <p className="break-words">{completeness.reason}.</p>}
-      <p className="text-caption break-words">
-        Flag set by FunSuite, not by RAIChU: <span className="font-mono">{completeness.method}</span>, atoms counted by{' '}
-        <span className="font-mono">{completeness.toolkit}</span>.
+        {completeness.reason ? <span className="break-words">{completeness.reason}.</span> : null}
       </p>
     </div>
   </div>

@@ -974,6 +974,12 @@ export interface CuratedSourceView {
   decides: boolean;
   notDecidingReason: string | null;
   taxonWords: string;
+  /** The entry's organism and its taxon relation to the genome as the record names them (`same species`); null where the record has none. */
+  organism: string | null;
+  relationWords: string | null;
+  /** The matched genes' mean identity (`98 %`) and whether a gene order was measured for this source (a Kendall tau), as the record has them. */
+  meanIdentity: string | null;
+  orderMeasured: boolean;
   /** The matched reference genes of the genes judged, and the mean identity. */
   matchWords: string;
   backboneWords: string;
@@ -1097,6 +1103,10 @@ function curatedSourceView(raw: unknown): CuratedSourceView | null {
     decides: raw.decides === true,
     notDecidingReason: text(raw.not_deciding_reason),
     taxonWords,
+    organism: taxonName,
+    relationWords: text(taxon.relation_name) !== null || text(taxon.relation) !== null ? relation.replace(/_/g, ' ') : null,
+    meanIdentity: percent(identity),
+    orderMeasured: tau !== null,
     matchWords,
     backboneWords,
     missingWords: byRole.length === 0 ? null : byRole.map(([role, n]) => `${n} ${role}`).join(', '),
