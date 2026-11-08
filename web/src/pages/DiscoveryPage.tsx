@@ -23,8 +23,11 @@ import { annotateColumnShown } from '../utils/annotationRecord';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures } from '../utils/structureCompleteness';
 import { bioactivityToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '../utils/toolStates';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
+import { listsClustersWithoutStructure, structureCount } from '../utils/structureGallery';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
 import { bgcOpener } from '../utils/openBgc';
+import { curatedPropertyRows, hasAnyProperty } from '../utils/curatedProfile';
+import { CuratedPropertyRows, LipinskiChip, QedChip } from '../components/discovery/CuratedPropertyRows';
 
 /** The step the page shows (its route, `utils/steps.ts`), or every step after BGC Mining at once (`#/discovery`). */
 export type DiscoveryFocus = typeof CHEMICAL_STRUCTURE | typeof CHEMICAL_CLASSIFICATION | typeof BIOACTIVITY_PROPERTIES | 'all';
@@ -167,9 +170,15 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
         b.chemical_classification.funsuite_rule_based_class)
   ).length;
 
+  // T768: a cluster whose structure of record is curated is profiled through its curated compounds (its own columns hold no value by design)
+  const curatedProperties = new Map(bgcs.map((b) => [b.consolidated_id, curatedPropertyRows(b.bioactivity_properties)] as const));
+  const anyCurated = [...curatedProperties.values()].some((rows) => rows.length > 0);
   const bioactivityCount = bgcs.filter(
-    (b) => b.bioactivity_properties && b.bioactivity_properties.molecular_weight != null
+    (b) => (b.bioactivity_properties && b.bioactivity_properties.molecular_weight != null) || (curatedProperties.get(b.consolidated_id) ?? []).some(hasAnyProperty)
   ).length;
+
+  // T768: the clusters that have a structure to draw, curated (the structure of record) or predicted; the gallery is drawn for one or for a chosen filter
+  const structuredCount = structureCount(bgcs);
 
   // T113: structures with a wildcard atom are kept and flagged, never scored; say how many.
   const partialCount = countPartialStructures(bgcs);
@@ -240,12 +249,13 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
       )}
 
       {/* CHEMICAL STRUCTURE 2D MOLECULE GALLERY */}
-      {/* no structure and no filter: no gallery (the tool states above say what RAIChU did); a filter always gets its statement (T430) */}
-      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (synthesizedCount > 0 || activeStage !== null) && (
+      {/* no structure and no filter: no gallery (the tool states above say what RAIChU did); a chosen filter always gets its clusters: the ones with a structure drawn, the others as rows (T768) */}
+      {(focus === 'all' || focus === CHEMICAL_STRUCTURE) && (structuredCount > 0 || activeStage !== null) && (
         <MoleculeGallery
           bgcs={filteredBgcs}
           onInspectBgc={handleInspectBgc}
           emptyReason={routeFilterEmptyNote(activeStage, filteredBgcs.length)}
+          listWithoutStructure={listsClustersWithoutStructure(activeStage)}
         />
       )}
 
@@ -403,6 +413,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 uppercase text-caption tracking-wider">
                     <th scope="col" className="py-2.5 px-3">BGC ID</th>
                     <th scope="col" className="py-2.5 px-3">Class</th>
+                    {anyCurated && <th scope="col" className="py-2.5 px-3">Compound</th>}
                     <th scope="col" className="py-2.5 px-3">MW (Da)</th>
                     <th scope="col" className="py-2.5 px-3">LogP</th>
                     <th scope="col" className="py-2.5 px-3">TPSA (Å²)</th>
@@ -416,6 +427,10 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                   {bgcs.map((b) => {
                     const bp = b.bioactivity_properties;
+                    const compounds = curatedProperties.get(b.consolidated_id) ?? [];
+                    if (compounds.length > 0) {
+                      return <CuratedPropertyRows key={b.consolidated_id} bgc={b} compounds={compounds} scoresAnswered={scoresAnswered} showAnnotate={showAnnotate} onInspectBgc={handleInspectBgc} />;
+                    }
                     const topBio = topBioactivityScore(bp);
                     const mwState = bioactivityToolState(bp, 'pikachu');
                     const admetState = bioactivityToolState(bp, 'admet_ai');
@@ -436,11 +451,12 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                         {mwState.kind !== 'answered' && admetState.kind === mwState.kind ? (
                           // PIKAChU and ADMET-AI were both in the same state for this cluster (typically both not asked: it has no structure):
                           // ONE state word across the five value columns, not five repeats.
-                          <td colSpan={5} className="py-2.5 px-3">
+                          <td colSpan={anyCurated ? 6 : 5} className="py-2.5 px-3">
                             <ToolStateCell step="bioactivity_properties" state={mwState} />
                           </td>
                         ) : (
                           <>
+                        {anyCurated && <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200">Predicted structure</td>}
                         <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
                           {bp?.molecular_weight != null ? (
                             bp.molecular_weight.toFixed(1)
@@ -456,36 +472,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                             <td className="py-2.5 px-3 font-mono text-slate-800 dark:text-slate-200">
                               {bp?.tpsa != null ? bp.tpsa.toFixed(1) : '—'}
                             </td>
-                            <td className="py-2.5 px-3 font-mono">
-                              {bp?.qed != null ? (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
-                                    bp.qed >= 0.5
-                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                                      : 'bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-400'
-                                  }`}
-                                >
-                                  {bp.qed.toFixed(2)}
-                                </span>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3">
-                              {bp?.lipinski_violations != null ? (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded-md text-caption font-bold ${
-                                    bp.lipinski_violations === 0
-                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                                      : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                                  }`}
-                                >
-                                  {bp.lipinski_violations} {bp.lipinski_violations === 1 ? 'Violation' : 'Violations'}
-                                </span>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
+                            <td className="py-2.5 px-3 font-mono">{bp?.qed != null ? <QedChip qed={bp.qed} /> : '—'}</td>
+                            <td className="py-2.5 px-3">{bp?.lipinski_violations != null ? <LipinskiChip violations={bp.lipinski_violations} /> : '—'}</td>
                           </>
                         ) : (
                           // ADMET-AI gave this cluster none of its four values: ONE state word across the four columns, not four repeats.

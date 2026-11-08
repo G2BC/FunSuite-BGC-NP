@@ -1486,7 +1486,7 @@ server's own pre-flight would refuse. The strategies are read from `runnable_str
   > Gene Prediction asks NCBI for the host genome's gene models while it runs (the NCBI Datasets and E-utilities services, over HTTPS, from this server). This is the one place FunSuite downloads at run time. Each answer is cached on the server, recorded in the report with its URL, size and checksum, and a failure is reported, never hidden: the step is then degraded. Choose offline to make no request.
 
 - **Results page** `#/gene-prediction`, and a "Step 0" tab in the strip only when the loaded dataset holds a Gene Prediction record. It shows the status
-  level and the recorded reasons, the run facts (strategy, policy version, size limit, input record, genes kept), the tools of the strategy with their versions, the models each
+  level and the recorded reasons, the run facts (strategy, policy version, size limit, input record, genes kept), the tools of the strategy (the table has no Version column: each tool's Method cell, `upstream:geneml@1.3.2`, carries its version), the models each
   proposed and the kept genes that resulted from each (the table's columns "Models proposed" and "Genes kept": a number for a predictor, the consensus and the projection,
   "N supported" for miniprot, "N from the host, M supported" for the host-genome models, and for a tool that gives no gene a few words of what it does instead, such as "evidence
   for miniprot"; `utils/genePrediction.ts` words the producer's counts, §7), the

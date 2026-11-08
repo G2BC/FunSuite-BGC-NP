@@ -130,3 +130,44 @@ export function curatedProfileView(bioactivity: BioactivityProperties | null | u
       : null,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Bioactivity & Properties page's table (T768, the review of 2026-11-08)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The physicochemical values of one curated compound, as the page's table lists them: one row for each compound of the structure of record. A cluster whose structure of record
+ * is curated has no values of its own (`molecular_weight`, `logp`, ... are `null` on the record by design: the superseded prediction's are in `predicted_benchmark`), so a table
+ * that read them showed "Not asked" under every column for a cluster whose three compounds were profiled. Each value is the producer's number (PIKAChU's mass, ADMET-AI's
+ * logP, TPSA, QED and Lipinski count), `null` where the compound has none; `missing` names the tool that gave none and the reason it recorded, for a compound with no value at all.
+ */
+export interface CompoundPropertiesRow {
+  key: string;
+  name: string;
+  molecularWeight: number | null;
+  logp: number | null;
+  tpsa: number | null;
+  qed: number | null;
+  lipinskiViolations: number | null;
+  missing: Array<{ tool: string; why: string | null }>;
+}
+
+const finite = (value: number | null | undefined): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
+/** The properties of each curated compound of a cluster, in the record's order; `[]` when the record carries none (a report written before the curated profiles, a cluster whose structure of record is not curated). */
+export function curatedPropertyRows(bioactivity: BioactivityProperties | null | undefined): CompoundPropertiesRow[] {
+  return (bioactivity?.curated_compounds ?? []).map((compound) => ({
+    key: compound.key,
+    name: compound.name,
+    molecularWeight: finite(compound.molecular_weight),
+    logp: finite(compound.logp),
+    tpsa: finite(compound.tpsa),
+    qed: finite(compound.qed),
+    lipinskiViolations: finite(compound.lipinski_violations),
+    missing: compoundView(compound).missing,
+  }));
+}
+
+/** Does the compound have at least one of the five values the table lists? */
+export const hasAnyProperty = (row: CompoundPropertiesRow): boolean =>
+  [row.molecularWeight, row.logp, row.tpsa, row.qed, row.lipinskiViolations].some((value) => value !== null);

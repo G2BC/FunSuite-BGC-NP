@@ -4148,6 +4148,8 @@ describe('A structure drawing is an image, never markup injected into the page: 
     hint: path.join('components', 'structure', 'HintSmilesBlock.tsx'),
     // T618: PIKAChU's drawing of a curated structure
     curated: path.join('components', 'structure', 'CuratedDrawing.tsx'),
+    // T768: the curated compounds of a cluster in the Chemical Structure page's gallery
+    curatedGallery: path.join('components', 'discovery', 'CuratedClusterCard.tsx'),
   };
   const HELPER = path.join('utils', 'structureSvg.ts');
   // Every way to turn a string into live DOM (or a document of the page's origin) that the app could reach for.
@@ -4212,7 +4214,7 @@ describe('A structure drawing is an image, never markup injected into the page: 
       if (!/import \{ [^}]*\bstructureImageSrc\b[^}]* \} from '\.\.\/\.\.\/utils\/structureSvg';/.test(code)) found.push(`${site}: structureImageSrc is not imported from utils/structureSvg`);
       if (/withoutAtomLinks/.test(code)) found.push(`${site}: withoutAtomLinks is gone with the injected copy it rewrote`);
     }
-    if (images !== 4) found.push(`${images} structure images in the app: the structure canvas, the molecule gallery, the hint block and the curated drawing (T618) are the four`);
+    if (images !== 5) found.push(`${images} structure images in the app: the structure canvas, the molecule gallery, the hint block, the curated drawing (T618) and the gallery's curated compounds (T768) are the five`);
     return found;
   }
 
@@ -4252,9 +4254,12 @@ describe('A structure drawing is an image, never markup injected into the page: 
     some(mutated(SITES.viewer, 'const handleCopySmiles = () => {', 'const openDrawing = () => window.open(structureImageSrc(svgContent ?? \'\'));\n  const handleCopySmiles = () => {'), 'other than the src of an <img>');
     // a second image, or none
     some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), 'hint: 2 drawings');
-    some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), '5 structure images');
+    some(mutated(SITES.hint, HINT_IMG, '<img src={structureImageSrc(markup)} alt="" draggable={false} className="dark:filter dark:invert dark:hue-rotate-180" />' + HINT_IMG), '6 structure images');
     some(mutated(SITES.curated, 'src={structureImageSrc(markup)}', 'src={`data:image/svg+xml,${markup}`}'), 'curated: 0 drawings');
     some(mutated(SITES.curated, 'draggable={false}', ''), 'is draggable');
+    some(mutated(SITES.curatedGallery, 'src={structureImageSrc(markup)}', 'src={`data:image/svg+xml,${markup}`}'), 'curatedGallery: 0 drawings');
+    some(mutated(SITES.curatedGallery, 'draggable={false}', ''), 'is draggable');
+    some(mutated(SITES.curatedGallery, 'object-contain dark:filter dark:invert dark:hue-rotate-180', 'object-contain'), 'not inverted in the dark theme');
     // the image's own attributes
     some(mutated(SITES.viewer, 'alt={`Predicted 2D chemical structure of ${bgcId}`}', ''), 'has no alt');
     some(mutated(SITES.gallery, '                        alt=""\n', ''), 'has no alt');
@@ -11567,7 +11572,7 @@ describe('The structure route is read in one place and said in plain words (T231
     // the filter and the gallery
     if (!discovery.includes('if (routeFilterGroup(activeStage) !== null) {\n      return matchesRouteFilter(b, activeStage);')) found.push('the Discovery page filters by the route chip through matchesRouteFilter()');
     if (!discovery.includes('emptyReason={routeFilterEmptyNote(activeStage, filteredBgcs.length)}')) found.push('the gallery says why the chosen route holds no structure');
-    if (!/\{emptyReason \?\? 'No cluster chosen by the filter holds a structure\./.test(gallery)) found.push('the gallery shows the route reason, else its own sentence');
+    if (!/\{emptyReason \?\? 'No cluster is chosen by the filter\./.test(gallery)) found.push('the gallery shows the route reason, else its own sentence');
     // the grid
     if (!/<th scope="col" className="py-3\.5">Structure route<\/th>/.test(grid)) found.push('the grid column is "Structure route"');
     if (!/<StructureRouteBadge prediction=\{bgc\.structure_prediction\} variant="chip" \/>/.test(grid)) found.push('the grid cell is the route badge');
@@ -16435,6 +16440,8 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     'components/structure/CuratedChemistryPanel.tsx': "if (!view || (!view.hasCurated && view.match?.state !== 'matched')) return <>{predicted}</>;",
     // T618: a curated structure with no drawing is the join's own reason, never an empty frame
     'components/structure/CuratedDrawing.tsx': "if (drawing.state === 'drawn') {",
+    // T768: the clusters a chosen route holds that have no structure, one compact row each: no row, no table
+    'components/discovery/ClustersWithoutStructure.tsx': 'if (entries.length === 0) return null;',
   };
   /** The components of those folders that are not result cards: the tab's composition, and the two that state a tool's state in place of a count. */
   const NOT_RESULT_CARDS = new Set([
@@ -16443,6 +16450,9 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     'components/discovery/TractabilityFunnel.tsx',
     'components/discovery/ChemicalSpaceScatter.tsx',
     'components/discovery/GenomeBioactivityRadar.tsx',
+    // T768: a curated cluster's card (the gallery draws it for a curated entry only) and the rows of one cluster in the Bioactivity & Properties table (one row for each compound; none for no compound)
+    'components/discovery/CuratedClusterCard.tsx',
+    'components/discovery/CuratedPropertyRows.tsx',
   ]);
   /** The empty states these components used to draw: no component of the step says them any more. */
   const LEGACY = [
@@ -16485,7 +16495,7 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     // the page: the tools of the step said once, the gallery only for a structure or a filter
     const page = stripComments(sources['pages/DiscoveryPage.tsx'] ?? '');
     if (!/<ToolStatesPanel\s+step="chemical_structure"/.test(page) || !page.includes("summarizeStep(bgcs, 'chemical_structure')")) found.push('pages/DiscoveryPage.tsx: must say the state of each Chemical Structure tool once (<ToolStatesPanel step="chemical_structure" .../>)');
-    if (!page.includes('(synthesizedCount > 0 || activeStage !== null) && (')) found.push('pages/DiscoveryPage.tsx: the gallery is drawn only for a structure or a chosen filter');
+    if (!page.includes('(structuredCount > 0 || activeStage !== null) && (')) found.push('pages/DiscoveryPage.tsx: the gallery is drawn only for a structure (curated or predicted) or a chosen filter');
     // the funnel: a stage whose tool gave the sample nothing is a statement, a route nobody took is not a button
     const funnel = stripComments(sources['components/discovery/TractabilityFunnel.tsx'] ?? '');
     if (!funnel.includes('toolState: smilesCount === 0 ? raichu : undefined,') || !funnel.includes('<StageToolState summary={st.toolState} />')) found.push('the funnel states RAIChU\'s state in place of a count of 0 Synthesized Structures');
@@ -16538,7 +16548,7 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     // a tab, a page, a funnel, a gallery, an Explorer that stops naming the tool
     catches(mutated('components/structure/ChemicalStructureTab.tsx', 'const list = <ToolStatesList states={states} heading="Tools that gave this cluster no result" groupSame />;', 'const list = null;'), 'must list the tools that gave the cluster nothing');
     catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n          step="chemical_structure"', '<span\n          data-step="chemical_structure"'), 'state of each Chemical Structure tool once');
-    catches(mutated('pages/DiscoveryPage.tsx', '(synthesizedCount > 0 || activeStage !== null) && (', '(true) && ('), 'only for a structure or a chosen filter');
+    catches(mutated('pages/DiscoveryPage.tsx', '(structuredCount > 0 || activeStage !== null) && (', '(true) && ('), 'only for a structure');
     catches(mutated('components/discovery/TractabilityFunnel.tsx', 'toolState: smilesCount === 0 ? raichu : undefined,', 'toolState: undefined,'), 'in place of a count of 0 Synthesized Structures');
     catches(mutated('components/discovery/TractabilityFunnel.tsx', 'toolState: qedComputed ? undefined : admet,', 'toolState: undefined,'), 'ADMET-AI');
     catches(mutated('components/discovery/TractabilityFunnel.tsx', 'group.count > 0 || routeFilterId(group.id) === activeStage', 'true'), 'no button for a route no cluster took');
@@ -17325,8 +17335,9 @@ describe('Each step says its recorded status level, read by ONE module, and a RE
     must(NOTE, /if \(view\.state === 'not_recorded'\) return null;/, 'a step with no recorded level draws nothing (T630)');
     must(NOTE, /if \(status\.level === 'complete'\) return rest\.length === 0 \? null :/, 'a step that completed draws nothing but the REST label (T630)');
     must(NOTE, /data-testid="rest-label"/, 'a REST service\'s result is labelled non-reproducible');
-    must(NOTE, /: REST service, not reproducible<\/span>/, 'the label says it is not reproducible');
-    must(NOTE, /data-testid="rest-label" title=\{line\.note\}/, 'the full note of the REST service is the label\'s tooltip');
+    must(NOTE, /: online service, not reproducible<\/span>/, 'the label says it is not reproducible, in plain words (T768)');
+    must(NOTE, /data-testid="rest-label" title=\{`\$\{line\.note\}\$\{line\.servers \? ` Server header: \$\{line\.servers\}\.` : ''\}`\}/, 'the full note of the service and the server header are the label\'s tooltip, not its text (T768)');
+    if (/Server header \$\{line\.servers\}|REST service, not reproducible/.test(note)) found.push(`${NOTE}: the line says "REST" and the server's own header: plain words, the header is the tooltip (T768)`);
     if (/data-testid="step-status-not-recorded"|Answered every eligible item|data-testid="step-status-not-requested"/.test(note)) found.push(`${NOTE}: no sentence of the tools that answered, of the tools not requested or of a missing level (T630)`);
     must(NOTE, /aria-labelledby=\{headingId\}/, 'the status is a section named by its heading');
     must(NOTE, /<Icon className=\{`w-3\.5 h-3\.5 \$\{icon\}`\} aria-hidden="true" \/>/, 'the level icon is decorative: the word is the state');
@@ -20944,5 +20955,124 @@ describe('The About page\'s six step panels follow one pattern, every tool is hi
       assert.ok(/(teal|cyan|indigo|emerald|purple|amber|slate)-\d/.test(overview.replace('STEP_TONES[BGC_ANNOTATE].tile', "'border-slate-500/40 text-slate-600'")));
       assert.ok(/(teal|cyan|indigo|emerald|purple|amber)-\d/.test(card.replace('const tone = STEP_TONES[step];', "const tone = { icon: 'text-teal-700' };")));
     });
+  });
+});
+
+describe('The review of 2026-11-08 on the three step pages: Gene Prediction without a Version column, a Chemical Structure filter that lists what it chooses, a Bioactivity & Properties table of the structure of record (T768)', () => {
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const FILES = [
+    'components/genePrediction/StepZeroSections.tsx',
+    'utils/genePrediction.ts',
+    'components/discovery/MoleculeGallery.tsx',
+    'components/discovery/CuratedClusterCard.tsx',
+    'components/discovery/ClustersWithoutStructure.tsx',
+    'components/discovery/CuratedPropertyRows.tsx',
+    'pages/DiscoveryPage.tsx',
+    'utils/structureGallery.ts',
+    'utils/curatedProfile.ts',
+    'components/common/StepStatusNote.tsx',
+    'utils/stepStatus.ts',
+  ];
+  const sourcesNow = () => Object.fromEntries(FILES.map((rel) => [rel, read(rel)]));
+
+  function findings(sources) {
+    const found = [];
+    const code = (rel) => stripComments(sources[rel] ?? '');
+    const must = (rel, pattern, message) => {
+      const text = code(rel);
+      if (!(typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))) found.push(`${rel}: ${message}`);
+    };
+    const mustNot = (rel, pattern, message) => {
+      const text = code(rel);
+      if (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text)) found.push(`${rel}: ${message}`);
+    };
+
+    // 1. Gene Prediction: the version is in the Method cell (`upstream:geneml@1.3.2`), so the tool table has no Version column
+    const table = 'components/genePrediction/StepZeroSections.tsx';
+    mustNot(table, />Version<\/th>/, 'the tool table has no Version column: the version is in the Method column');
+    mustNot(table, /row\.version/, 'a cell prints the tool\'s version');
+    mustNot('utils/genePrediction.ts', /^\s*version: string;$/m, 'the predictor row carries a version of its own');
+    must(table, '<th scope="col" className="py-2">Method</th>', 'the Method column stays (it carries the version)');
+    mustNot(table, /aria-label="The tools of the strategy:[^"]*version/, 'the region still names a version column');
+
+    // 2. Chemical Structure: the gallery draws the structure of record and lists the clusters without one
+    const gal = 'components/discovery/MoleculeGallery.tsx';
+    must(gal, "import { galleryEntries, type GalleryEntry } from '../../utils/structureGallery';", 'the gallery decides each cluster from utils/structureGallery.ts');
+    must(gal, '<CuratedClusterCard key={entry.bgc.consolidated_id} entry={entry} onInspectBgc={onInspectBgc} />', 'a curated cluster is drawn as its compounds');
+    must(gal, '<ClustersWithoutStructure entries={withoutStructure} onInspectBgc={onInspectBgc} />', 'a chosen route lists the clusters without a structure');
+    mustNot(gal, /bgcs\.filter\(\s*\(b\) => b\.structure_prediction\?\.predicted_structure_smiles/, 'the gallery filters the clusters on the prediction\'s SMILES itself (a curated structure of record is a structure)');
+    must(gal, /\{emptyReason \?\? 'No cluster is chosen by the filter\./, 'a filter that chooses nothing says so; it never says that a chosen cluster holds no structure');
+    mustNot(gal, /holds no structure|hold no structure/, 'the gallery says that a chosen cluster holds no structure');
+    const page = 'pages/DiscoveryPage.tsx';
+    must(page, 'listWithoutStructure={listsClustersWithoutStructure(activeStage)}', 'the page tells the gallery to list the clusters without a structure when something is chosen');
+    must(page, 'const structuredCount = structureCount(bgcs);', 'the gallery is drawn for a cluster with a structure of record too');
+    const card = 'components/discovery/CuratedClusterCard.tsx';
+    must(card, /<button\s+type="button"\s+onClick=\{\(\) => onInspectBgc\(bgc\.consolidated_id\)\}\s+aria-label=\{`Inspect cluster \$\{bgc\.consolidated_id\}`\}/, 'the cluster id is a real button to its page');
+    must(card, /<article\s+data-testid="gallery-curated-card"\s+aria-label=\{`Curated compounds of cluster/, 'the card is an article named by its cluster');
+    mustNot(card, /role="button"/, 'the card is a button that holds a button');
+    must(card, '<figure className="m-0 h-full flex flex-col gap-1.5" data-testid="gallery-curated-compound">', 'each compound is a figure');
+    must(card, '<figcaption', 'each compound is named under its drawing');
+    const rows = 'components/discovery/ClustersWithoutStructure.tsx';
+    must(rows, '<caption className="sr-only">', 'the table has a caption');
+    must(rows, /<th scope="col" className="py-2 pr-3">Cluster<\/th>/, 'the table has scoped column headers');
+    must(rows, /<th scope="row"[^>]*>\s*<button\s+type="button"/, 'the cluster is the row header and a real button');
+    must(rows, /role="region"\s+aria-label="Clusters without a structure \(scrolls sideways on a narrow screen\)"\s+tabIndex=\{0\}/, 'the table scrolls in a labelled region');
+
+    // 3. Bioactivity & Properties: the table profiles the structure of record
+    must(page, "import { curatedPropertyRows, hasAnyProperty } from '../utils/curatedProfile';", 'the table asks the curated-profile reader for the compounds');
+    must(page, '{anyCurated && <th scope="col" className="py-2.5 px-3">Compound</th>}', 'the Compound column is drawn only when a cluster has curated compounds');
+    must(page, /if \(compounds\.length > 0\) \{\s*return <CuratedPropertyRows key=\{b\.consolidated_id\}/, 'a cluster with curated compounds is drawn as one row for each compound');
+    must(page, /\(curatedProperties\.get\(b\.consolidated_id\) \?\? \[\]\)\.some\(hasAnyProperty\)/, 'a cluster profiled through its compounds is counted as profiled');
+    const props = 'components/discovery/CuratedPropertyRows.tsx';
+    must(props, /<th scope="row" className="[^"]*min-w-\[11rem\][^"]*">\s*\{compound\.name\}/, 'the compound is the row header');
+    must(props, 'rowSpan={span}', 'the cluster\'s cells span its compounds');
+    must(props, /\.filter\(\(m\) => m\.tool !== 'Deep-PK'\)/, 'a compound with no value names the tools of the five columns and their reasons');
+    mustNot(props, /curated_compounds|molecular_weight|lipinski_violations/, 'the rows read the record\'s fields themselves (curatedPropertyRows is the one reader)');
+    must('utils/curatedProfile.ts', 'export function curatedPropertyRows(bioactivity: BioactivityProperties | null | undefined): CompoundPropertiesRow[] {', 'the reader of the compounds\' properties');
+
+    // 4. The REST line of a step page is one short plain line (the server's own header is its tooltip)
+    must('components/common/StepStatusNote.tsx', /: online service, not reproducible<\/span>/, 'the label says "online service, not reproducible"');
+    mustNot('components/common/StepStatusNote.tsx', /Server header \$\{line\.servers\}/, 'the line prints the server\'s own header');
+    must('utils/stepStatus.ts', "return answers === 1 ? 'with a response hash' : 'all with a response hash';", 'every answer hashed is "all", not "3 answers, 3"');
+    return found;
+  }
+
+  it('keeps the three step pages as the review asked', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('knows each of its rules: a mutated source is caught', () => {
+    const base = sourcesNow();
+    const caught = (rel, from, to, expected) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from} (the source no longer has this shape)`);
+      const found = findings({ ...base, [rel]: base[rel].split(from).join(to) });
+      assert.ok(found.some((f) => f.includes(expected)), `expected a finding about "${expected}", got ${JSON.stringify(found)}`);
+    };
+    const T = 'components/genePrediction/StepZeroSections.tsx';
+    caught(T, '<th scope="col" className="py-2 pr-3">Models proposed</th>', '<th scope="col" className="py-2 pr-3">Version</th><th scope="col" className="py-2 pr-3">Models proposed</th>', 'no Version column');
+    caught(T, '{row.method}</td>', '{row.method}{row.version}</td>', 'prints the tool\'s version');
+    caught('utils/genePrediction.ts', '  stateKey: GenePredictorSummary[\'state\'];\n', "  stateKey: GenePredictorSummary['state'];\n  version: string;\n", 'a version of its own');
+    caught(T, '<th scope="col" className="py-2">Method</th>', '<th scope="col" className="py-2">Source</th>', 'Method column stays');
+    const G = 'components/discovery/MoleculeGallery.tsx';
+    caught(G, '<CuratedClusterCard key={entry.bgc.consolidated_id} entry={entry} onInspectBgc={onInspectBgc} />', 'null', 'a curated cluster is drawn as its compounds');
+    caught(G, '<ClustersWithoutStructure entries={withoutStructure} onInspectBgc={onInspectBgc} />', 'null', 'lists the clusters without a structure');
+    caught(G, "{emptyReason ?? 'No cluster is chosen by the filter.'}", "{emptyReason ?? 'No cluster chosen by the filter holds no structure.'}", 'holds no structure');
+    caught('pages/DiscoveryPage.tsx', 'listWithoutStructure={listsClustersWithoutStructure(activeStage)}', '', 'list the clusters without a structure');
+    caught('pages/DiscoveryPage.tsx', 'const structuredCount = structureCount(bgcs);', 'const structuredCount = synthesizedCount;', 'structure of record too');
+    const C = 'components/discovery/CuratedClusterCard.tsx';
+    caught(C, '            type="button"\n            onClick={() => onInspectBgc(bgc.consolidated_id)}', '            role="button"\n            onClick={() => onInspectBgc(bgc.consolidated_id)}', 'real button');
+    caught(C, '<figcaption', '<div', 'named under its drawing');
+    const R = 'components/discovery/ClustersWithoutStructure.tsx';
+    caught(R, '<caption className="sr-only">', '<caption>', 'has a caption');
+    caught(R, 'aria-label="Clusters without a structure (scrolls sideways on a narrow screen)"\n      tabIndex={0}', 'aria-label="Clusters without a structure (scrolls sideways on a narrow screen)"', 'labelled region');
+    caught('pages/DiscoveryPage.tsx', '{anyCurated && <th scope="col" className="py-2.5 px-3">Compound</th>}', '<th scope="col" className="py-2.5 px-3">Compound</th>', 'only when a cluster has curated compounds');
+    caught('pages/DiscoveryPage.tsx', ".some(hasAnyProperty)", ".some(() => false)", 'counted as profiled');
+    caught('components/discovery/CuratedPropertyRows.tsx', 'rowSpan={span}', 'rowSpan={1}', 'span its compounds');
+    caught('components/discovery/CuratedPropertyRows.tsx', '<th scope="row" className="py-2.5 px-3 min-w-[11rem]', '<td className="py-2.5 px-3 min-w-[11rem]', 'row header');
+    caught('components/discovery/CuratedPropertyRows.tsx', "{compound.name}\n            </th>", "{compound.name} {String(bgc.bioactivity_properties?.curated_compounds)}\n            </th>", 'curatedPropertyRows is the one reader');
+    caught('components/common/StepStatusNote.tsx', ': online service, not reproducible</span>', ': REST service, not reproducible</span>', 'online service');
+    caught('components/common/StepStatusNote.tsx', "{line.versions ? `; service version ${line.versions}` : ''})", "{line.versions ? `; service version ${line.versions}` : ''}{line.servers ? `; Server header ${line.servers}` : ''})", 'server\'s own header');
+    caught('utils/stepStatus.ts', "return answers === 1 ? 'with a response hash' : 'all with a response hash';", "return `${withHash} with a response hash`;", 'not "3 answers, 3"');
   });
 });

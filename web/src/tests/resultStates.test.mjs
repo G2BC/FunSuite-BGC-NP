@@ -1162,7 +1162,7 @@ describe('each step page and the Progress page say the recorded status level, a 
     assert.strictEqual(none, '');
   });
 
-  it('labels a REST service\'s result non-reproducible in one short line with its answers, hashes, versions and Server header, the full note being its tooltip', async () => {
+  it('labels a REST service\'s result non-reproducible in one short plain line with its answers, hashes and version, the full note and the Server header being its tooltip', async () => {
     const status = JSON.parse(JSON.stringify(statusRecords.af293_degraded_chemical_classification));
     const classyfire = status.tools.find((t) => t.tool === 'classyfire');
     const note = "REST service: the answer depends on the server's data at the time of the request and cannot be reproduced; response_sha256 identifies the response FunSuite received.";
@@ -1179,14 +1179,18 @@ describe('each step page and the Progress page say the recorded status level, a 
     const html = await panel({ chemical_classification: status }, 'chemical-classification');
     const text = textOf(html);
     assert.match(html, /data-testid="rest-label"/);
-    assert.match(text, /ClassyFire: REST service, not reproducible \(3 answers, 2 with a response hash; service version 2\.1; Server header waitress\)/);
-    assert.ok(html.includes(`title="${note.replace(/&/g, '&amp;').replace(/'/g, '&#x27;')}"`), 'the whole note is the tooltip');
+    assert.match(text, /ClassyFire: online service, not reproducible \(3 answers, 2 with a response hash; service version 2\.1\)/);
+    assert.ok(!text.includes('Server header'), 'the server\'s own header is not in the line (T768)');
+    assert.ok(html.includes(`title="${`${note} Server header: waitress.`.replace(/&/g, '&amp;').replace(/'/g, '&#x27;')}"`), 'the whole note and the Server header are the tooltip');
     assert.ok(!text.includes('response_sha256 identifies the response FunSuite received'), 'not a sentence of the page (board decision 73)');
     // a step that completed still labels the REST service it used, in the same line and nothing else
     const complete = JSON.parse(JSON.stringify(statusRecords.af293_complete_chemical_classification));
     complete.tools.find((t) => t.tool === 'classyfire').rest = classyfire.rest;
     const only = await panel({ chemical_classification: complete }, 'chemical-classification');
-    assert.match(textOf(only), /^ClassyFire: REST service, not reproducible \(3 answers, 2 with a response hash; service version 2\.1; Server header waitress\)$/);
+    assert.match(textOf(only), /^ClassyFire: online service, not reproducible \(3 answers, 2 with a response hash; service version 2\.1\)$/);
+    // every answer carries a hash: "all", not "3 answers, 3" (T768, the review of 2026-11-08, Deep-PK)
+    complete.tools.find((t) => t.tool === 'classyfire').rest = { ...classyfire.rest, answers_with_hash: 3, service_versions: [], server_headers: ['nginx/1.31.0'] };
+    assert.match(textOf(await panel({ chemical_classification: complete }, 'chemical-classification')), /^ClassyFire: online service, not reproducible \(3 answers, all with a response hash\)$/);
     assert.doesNotMatch(only, /data-testid="step-status"/);
   });
 

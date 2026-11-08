@@ -107,9 +107,9 @@ function battery(mod) {
 
   check('the real ticked job: the tools, the rejections, the host and what the network did', () => {
     const view = mod.stepZeroView(real.ticked);
-    assert.deepStrictEqual(view.predictors.map((p) => [p.tool, p.role, p.state, p.version, p.genesCalled, p.genesKept]), [
-      ['geneml', 'Gene predictor', 'Answered', '1.3.2', '7', 'not recorded'],
-      ['host_models', 'Host-genome models', 'Answered', 'not recorded', '2', 'not recorded'], // a summary written before T766 holds no count of the kept genes
+    assert.deepStrictEqual(view.predictors.map((p) => [p.tool, p.role, p.state, p.genesCalled, p.genesKept]), [
+      ['geneml', 'Gene predictor', 'Answered', '7', 'not recorded'],
+      ['host_models', 'Host-genome models', 'Answered', '2', 'not recorded'], // a summary written before T766 holds no count of the kept genes
     ]);
     assert.strictEqual(view.rejections.state, 'rows');
     assert.deepStrictEqual(view.rejections.rows.map((r) => [r.rule, r.count]), [['non_representative_transcript', 1]]);

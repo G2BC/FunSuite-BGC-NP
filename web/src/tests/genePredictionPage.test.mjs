@@ -130,10 +130,10 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
     const html = await page(contextOf('SSB000429.1', { gene_prediction: ssb, step_status: { gene_prediction: { level: ssb.status_level, method: 'funsuite-heuristic:step-status', unit: 'tool_run', summary: 'the SSB000429.1 report', tools: [] } } }));
     assert.deepStrictEqual(emptyComponents(html), []);
     const rows = tableOf(html);
-    assert.deepStrictEqual(rows[0], ['Tool', 'Role', 'State', 'Version', 'Models proposed', 'Genes kept', 'Method']);
+    assert.deepStrictEqual(rows[0], ['Tool', 'Role', 'State', 'Models proposed', 'Genes kept', 'Method']); // no Version column (the review of 2026-11-08): the version is in the Method cell
     // by hand from the report: 80 kept genes; geneML 42 proposed and 34 kept ... TSEBRA 58 selected and 39 of the kept genes out of its consensus, 16 projected, 55 with an intact miniprot alignment
     assert.deepStrictEqual(
-      rows.slice(1).map((row) => [row[0], row[1], row[2], row[4], row[5]]),
+      rows.slice(1).map((row) => [row[0], row[1], row[2], row[3], row[4]]),
       [
         ['geneML', 'Gene predictor', 'Answered', '42', '34'],
         ['Tiberius', 'Gene predictor', 'Answered', '38', '23'],
