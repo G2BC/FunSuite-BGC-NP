@@ -1,6 +1,7 @@
 import React from 'react';
 import { Dna } from 'lucide-react';
 import { ChemicalClassification } from '../../types/bgc';
+import { RuleLink } from '../common/RuleLink';
 import { CHAMOIS_LOCAL_STATEMENT, CHAMOIS_MIN_PROBABILITY, chamoisClassesByProbability, chamoisProvenance, chamoisState } from '../../utils/chamois';
 
 const CARD =
@@ -26,6 +27,9 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
         <h4 id="chamois-heading" title={`${chamoisProvenance(prediction)}. ${CHAMOIS_LOCAL_STATEMENT}`} className="text-sm font-bold text-slate-800 dark:text-slate-100">
           CHAMOIS ChemOnt classes, probability &ge; {CHAMOIS_MIN_PROBABILITY}
         </h4>
+        <span className="text-xs">
+          <RuleLink id="CC-10" />
+        </span>
       </div>
       {classes.length === 0 ? (
         <p data-testid="chamois-none" className="text-xs text-slate-700 dark:text-slate-300">

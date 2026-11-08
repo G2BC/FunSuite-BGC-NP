@@ -180,7 +180,8 @@ describe("CoreFinder's answer for a whole sequence says so wherever a BGC's tool
 
   it('draws it in the consensus matrix as a whole-sequence span with its own sentence', () => {
     const matrix = fs.readFileSync(path.join(webDir, 'src', 'components', 'inspector', 'ToolConsensusMatrix.tsx'), 'utf-8');
-    assert.match(matrix, /boundary\.scope !== undefined \? BOUNDARY_SCOPE_WORDS\[boundary\.scope\] : OWN_SPAN_WORDS/);
+    // T772b: the scope is worded only where the span is not the tool's own (the whole sequence, a window); a tool's own span says nothing in every row
+    assert.match(matrix, /\{boundary\.scope !== undefined && <span className="text-slate-700 dark:text-slate-300">\{BOUNDARY_SCOPE_WORDS\[boundary\.scope\]\}<\/span>\}/);
     assert.match(matrix, /classKeptAsEvidence\(p\) !== null && \(\s*<p data-testid="class-kept-as-evidence"/, 'the recorded reason is one line under the class');
     const track = fs.readFileSync(path.join(webDir, 'src', 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
     assert.match(track, /classKeptAsEvidence\(p\),\s*`\$\{p\.start\.toLocaleString\(\)\} to/, 'and part of the track bar\'s accessible description');

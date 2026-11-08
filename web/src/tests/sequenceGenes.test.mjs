@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as sg from '../utils/sequenceGenes.ts';
 import * as st from '../utils/sequenceTrack.ts';
-import { OUTSIDE_GENES_NOT_RECORDED, corefinderLabels, corefinderLine, stepZeroGenes } from '../utils/annotationRecord.ts';
+import { OUTSIDE_GENES_NOT_RECORDED, corefinderCell, corefinderHeading, corefinderLabels, stepZeroGenes } from '../utils/annotationRecord.ts';
 import { svgTextMetrics } from '../utils/svgText.ts';
 import { WHOLE_SEQUENCE_TAG } from '../utils/wholeSequence.ts';
 
@@ -45,10 +45,11 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     assert.ok(view.rows.filter((row) => row.bgcIds.length === 0).every((row) => row.detectors.length === 0));
   });
 
-  it('carries CoreFinder\'s label and the scope of its run on all 35 genes, the gene of the BGC included', () => {
-    assert.ok(view.rows.every((row) => row.corefinder !== null && row.corefinder.scope === 'sequence'));
-    assert.deepStrictEqual(rowOf(view, 'g00090').corefinder, { label: 'other', scope: 'sequence' });
-    assert.strictEqual(rowOf(view, 'g00100').corefinder.label, 'biosynthetic-additional');
+  it('carries CoreFinder\'s label on all 35 genes, the gene of the BGC included, and the scope of its run once, in the heading (T772b)', () => {
+    assert.ok(view.rows.every((row) => row.corefinder !== null && !/scope|sequence/.test(row.corefinder)));
+    assert.strictEqual(view.corefinderHeading, 'CoreFinder (whole sequence)');
+    assert.strictEqual(rowOf(view, 'g00090').corefinder, 'other');
+    assert.strictEqual(rowOf(view, 'g00100').corefinder, 'biosynthetic-additional');
   });
 
   it('marks the two captains with their state and the myb component, and nothing else', () => {
@@ -147,10 +148,15 @@ describe('BGC Mining lists every gene of the Gene Prediction sequence, from the 
     });
     const v = sg.sequenceGenesView(r);
     assert.strictEqual(r.metadata.corefinder.scope, 'sequence');
-    assert.strictEqual(rowOf(v, 'g00010').corefinder.scope, 'window');
-    assert.strictEqual(rowOf(v, 'g00020').corefinder.scope, 'sequence');
-    assert.strictEqual(corefinderLine(r.genes_outside_bgcs[0], corefinderLabels(r.metadata, true)), 'CoreFinder: other (window scope)');
-    assert.strictEqual(corefinderLine(r.genes_outside_bgcs[2], corefinderLabels(r.metadata, true)), 'CoreFinder: other (sequence scope)');
+    // T772b: a row prints the label alone, and `window` only for a gene a window labelled; the run's scope is the column heading, said once
+    assert.strictEqual(rowOf(v, 'g00010').corefinder, 'other (window)');
+    assert.strictEqual(rowOf(v, 'g00020').corefinder, 'other');
+    assert.strictEqual(v.corefinderHeading, 'CoreFinder (whole sequence)');
+    assert.strictEqual(corefinderCell(r.genes_outside_bgcs[0], corefinderLabels(r.metadata, true)), 'other (window)');
+    assert.strictEqual(corefinderCell(r.genes_outside_bgcs[2], corefinderLabels(r.metadata, true)), 'other');
+    assert.strictEqual(corefinderHeading(corefinderLabels({ corefinder: { scope: 'recorded-word' } }, true)), 'CoreFinder (recorded-word scope)');
+    assert.strictEqual(corefinderHeading(corefinderLabels({}, true)), 'CoreFinder');
+    assert.strictEqual(corefinderCell({ annotations: {} }, corefinderLabels(r.metadata, true)), null);
   });
 });
 
@@ -405,7 +411,8 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
     ['any number is a window index', 'window >= 1 ?', 'window >= 0 ?'],
     ['the evidence of a gene outside every BGC is asked under a BGC', "const key = bgcIdsOf.get(locusTag)?.[0] ?? OUTSIDE_BGCS_ID;", "const key = bgcIdsOf.get(locusTag)?.[0] ?? 'x';"],
     ['a genome gets the CoreFinder line', 'return fromGenePrediction ? { scope: corefinderScopeWord(metadata) } : null;', 'return { scope: corefinderScopeWord(metadata) };'],
-    ['the line has no scope', "`CoreFinder: ${label}${scope !== null ? ` (${scope} scope)` : ''}`", '`CoreFinder: ${label}`'],
+    ['the heading has no scope', "return scope === 'sequence' ? 'CoreFinder (whole sequence)' : `CoreFinder (${scope} scope)`;", "return 'CoreFinder';"],
+    ['a window gene is worded as the run', "geneCorefinderScope(gene, labels) === 'window' && labels.scope !== 'window' ? `${label} (window)` : label", 'label'],
   ];
   const recordOutputs = (m) => {
     const noGenes = report((r) => delete r.genes_outside_bgcs);
@@ -428,15 +435,16 @@ describe('the battery can fail: mutated copies of the readers disagree with it (
         const v = m.stepZeroGenes(report((r) => { delete r.genes_outside_bgcs[0].annotation; delete r.genes_outside_bgcs[1].annotations.corefinder_function; }), true);
         return [v.annotated, v.labelled, v.withoutSummary, v.withoutLabel];
       }),
-      m.corefinderLine({ annotations: { corefinder_function: 'other', corefinder_window: 2 } }, m.corefinderLabels(report().metadata, true)),
-      m.corefinderLine({ annotations: { corefinder_function: 'other', corefinder_window: 0 } }, m.corefinderLabels(report().metadata, true)),
+      m.corefinderCell({ annotations: { corefinder_function: 'other', corefinder_window: 2 } }, m.corefinderLabels(report().metadata, true)),
+      m.corefinderCell({ annotations: { corefinder_function: 'other', corefinder_window: 0 } }, m.corefinderLabels(report().metadata, true)),
+      m.corefinderHeading(m.corefinderLabels(report().metadata, true)),
       m.corefinderLabels({ corefinder: { scope: 'recorded-word' } }, true),
       m.corefinderLabels(report().metadata, false),
       m.corefinderLabels(report().metadata, true),
-      m.corefinderLine(report().genes_outside_bgcs[0], m.corefinderLabels(report().metadata, true)),
+      m.corefinderCell(report().genes_outside_bgcs[0], m.corefinderLabels(report().metadata, true)),
     ]);
   };
-  const recordReal = recordOutputs({ stepZeroGenes, corefinderLabels, corefinderLine });
+  const recordReal = recordOutputs({ stepZeroGenes, corefinderLabels, corefinderCell, corefinderHeading });
   for (const [name, from, to] of RECORD) {
     it(`notices in the join: ${name}`, async () => {
       const mutant = await loadMutant('annotationRecord.ts', from, to);

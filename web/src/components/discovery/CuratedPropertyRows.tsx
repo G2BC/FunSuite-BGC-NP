@@ -4,7 +4,6 @@ import type { ConsolidatedBGC } from '../../types/bgc';
 import { hasAnyProperty, type CompoundPropertiesRow } from '../../utils/curatedProfile';
 import { NO_REASON_RECORDED, bioactivityToolState } from '../../utils/toolStates';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
-import { BgcAnnotateCell } from '../annotation/BgcAnnotateCell';
 import { ToolStateCell } from '../common/ToolStateNote';
 
 /** The QED value as the page has always shown it: a green chip from 0.50 (the funnel's drug-like threshold), a grey one under it. */
@@ -38,8 +37,6 @@ interface CuratedPropertyRowsProps {
   compounds: CompoundPropertiesRow[];
   /** The page draws the "Top Predicted Bioactivity" column. */
   scoresAnswered: boolean;
-  /** The page draws BGC Annotate's column. */
-  showAnnotate: boolean;
   onInspectBgc: (id: string) => void;
 }
 
@@ -49,7 +46,7 @@ interface CuratedPropertyRowsProps {
  * cluster by design, so the table drew "Not asked" under a cluster whose compounds were profiled. The cluster's id, class, annotation and button span its compounds; a compound
  * with no value says which tool gave none and why, in one cell.
  */
-export const CuratedPropertyRows: React.FC<CuratedPropertyRowsProps> = ({ bgc, compounds, scoresAnswered, showAnnotate, onInspectBgc }) => {
+export const CuratedPropertyRows: React.FC<CuratedPropertyRowsProps> = ({ bgc, compounds, scoresAnswered, onInspectBgc }) => {
   const span = compounds.length;
   const topBio = topBioactivityScore(bgc.bioactivity_properties);
   return (
@@ -98,11 +95,6 @@ export const CuratedPropertyRows: React.FC<CuratedPropertyRowsProps> = ({ bgc, c
                 ) : (
                   <ToolStateCell step="bioactivity_properties" state={bioactivityToolState(bgc.bioactivity_properties, 'bioactivity_scores')} />
                 )}
-              </td>
-            )}
-            {first && showAnnotate && (
-              <td rowSpan={span} className="py-2.5 px-3 align-top">
-                <BgcAnnotateCell bgc={bgc} />
               </td>
             )}
             {first && (

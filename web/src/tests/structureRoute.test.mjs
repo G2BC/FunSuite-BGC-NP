@@ -235,16 +235,9 @@ function battery(mod) {
 
   // what the Chemical Structure tab says under the badge
   const bypassed = REC({ structure_route: 'B_CLASS', mixed_locus: false, route_reasons: [decided, flag] });
-  eq('explanation bypassed', mod.routeExplanation(bypassed), { reason: null, mixed: false, notRecordedNote: null, noStructureWhy: mod.NO_STRUCTURE_WHY.B_CLASS });
   const partial = REC({ structure_route: 'A_PARTIAL', route_reasons: [flag, other] });
-  eq('explanation needs review: the reason is printed, no table is named', mod.routeExplanation(REC({ structure_route: 'REVIEW', route_reasons: [reason('lone_tailoring_prenyltransferase', 'FunBGCeX PT (UbiA) -> PT_TAILORING: REVIEW')] })), { reason: null, mixed: false, notRecordedNote: null, noStructureWhy: null });
   eq('noStructureReason', ROUTES.map((r) => mod.noStructureReason(r)), [mod.NO_STRUCTURE_WHY.A_ASSEMBLE, mod.NO_STRUCTURE_WHY.A_PARTIAL, mod.NO_STRUCTURE_WHY.B_HOMOLOGY, mod.NO_STRUCTURE_WHY.B_CLASS, null, mod.NO_STRUCTURE_WHY.SKIP]);
-  eq('explanation partial', mod.routeExplanation(partial), { reason: other.message, mixed: false, notRecordedNote: null, noStructureWhy: mod.NO_STRUCTURE_WHY.A_PARTIAL });
   const assembled = REC({ structure_route: 'A_ASSEMBLE', mixed_locus: true, route_reasons: [flag, decided], predicted_structure_smiles: smiles });
-  eq('explanation assembled', mod.routeExplanation(assembled), { reason: decided.message, mixed: true, notRecordedNote: null, noStructureWhy: null });
-  eq('explanation old report', mod.routeExplanation(REC({ tractability_tier: 'Tier A' })), { reason: null, mixed: false, notRecordedNote: mod.ROUTE_NOT_RECORDED_NOTE, noStructureWhy: null });
-  eq('explanation none', mod.routeExplanation(null), null);
-  eq('mixed is true only when recorded true', mod.routeExplanation(REC({ structure_route: 'A_PARTIAL', mixed_locus: 'yes' })).mixed, false);
 
   // groups: the six in the design's order when any record is routed, the old words only when none is, no record counted apart
   const bgc = (p) => ({ structure_prediction: p });
@@ -294,7 +287,7 @@ function battery(mod) {
   // nothing for a record with no route (an older report renders as T231 left it), no record, or no cores
   eq('evidence: no record', [mod.coreEvidence(null), mod.coreEvidence(undefined), mod.locusReasons(null), mod.analogHits(null), mod.hintSmiles(null)], [null, null, null, null, null]);
   const old = REC({ tractability_tier: 'Tier A', cores: [{ locus_tag: 'g' }], analog_hit: [{ accession: 'X' }], hint_smiles: [{ smiles: 'C' }] });
-  eq('evidence: older report', [mod.coreEvidence(old), mod.locusReasons(old), mod.analogHits(old), mod.hintSmiles(old), mod.assembledCoresWithoutStructure(old)], [null, null, null, null, []]);
+  eq('evidence: older report', [mod.coreEvidence(old), mod.locusReasons(old), mod.analogHits(old), mod.hintSmiles(old)], [null, null, null, null]);
   eq('cores absent is not "no core"', summary(mod.coreEvidence(withRoute({}))), 'not_recorded');
   eq('cores null is not "no core"', summary(mod.coreEvidence(withRoute({ cores: null }))), 'not_recorded');
   eq('cores [] is no core', summary(mod.coreEvidence(withRoute({ cores: [] }))), 'none');
@@ -318,13 +311,6 @@ function battery(mod) {
   eq('BGC_007 locus deciding', locus7.deciding.message, 'antiSMASH terpene, FunBGCeX chimeric TS -> TERPENE_SYNTHASE: B_CLASS');
   eq('BGC_007 locus reasons in the recorded order', locus7.all.map((r) => r.code), ['integrity_not_assessed', 'iterative_risk_unknown', 'tailoring_not_modelled', 'class_route', 'class_route', 'class_route']);
   eq('BGC_007 isSameReason marks the deciding one', locus7.all.map((r) => mod.isSameReason(r, locus7.deciding)), [false, false, false, false, false, true]);
-  eq('BGC_007 two Assembled cores get no structure', mod.assembledCoresWithoutStructure(ev('NC_007199.1/BGC_007')), ['AFUA_6G09610', 'AFUA_6G09660']);
-  eq('BGC_008 is Assembled: nothing to explain', mod.assembledCoresWithoutStructure(ev('NC_007199.1/BGC_008')), []);
-  eq('BGC_009 has no Assembled core', mod.assembledCoresWithoutStructure(ev('NC_007199.1/BGC_009')), []);
-  eq('an Assembled core of a cluster that holds a structure says nothing', mod.assembledCoresWithoutStructure({ ...ev('NC_007199.1/BGC_007'), predicted_structure_smiles: 'CC(=O)N' }), []);
-  eq('an Assembled cluster whose assembly gave no SMILES says nothing about its cores', mod.assembledCoresWithoutStructure({ ...ev('NC_007199.1/BGC_008'), predicted_structure_smiles: null }), []);
-  eq('the Assembled-core sentence', mod.assembledNoStructureNote(['a', 'b']), 'No structure is predicted for the Assembled cores a, b: structure assembly runs only when the whole cluster is Assembled.');
-  eq('the Assembled-core sentence, one core', mod.assembledNoStructureNote(['a']), 'No structure is predicted for the Assembled core a: structure assembly runs only when the whole cluster is Assembled.');
   // an Assembled locus with its A domains: every predictor's call, in the recorded order
   const demo8 = mod.coreEvidence(ev('NC_007199.1/BGC_008')).rows;
   eq('BGC_008 cores', demo8.map((c) => [c.locusTag, c.word, c.agreement]), [['AFUA_6G12050', 'Assembled', 'agree'], ['AFUA_6G12080', 'Assembled', 'agree']]);
@@ -447,7 +433,6 @@ function battery(mod) {
   eq('routing failed: its own word and group, not the old Bypassed', [mod.routeLabel(failedRoute), mod.routeGroupOf({ structure_prediction: failedRoute }), mod.routeLabel(olderReport), mod.routeGroupOf({ structure_prediction: olderReport })], ['Routing failed', 'ROUTING_FAILED', 'Bypassed', 'LEGACY_BYPASSED']);
   const failedGroups = mod.routeGroups([{ structure_prediction: failedRoute }, { structure_prediction: failedRoute }, { structure_prediction: withRoute({}) }]);
   eq('routing failed: a group of its own, after the six routes, and not counted as an older report', [failedGroups.groups.filter((g) => g.count > 0).map((g) => [g.id, g.count]), failedGroups.unrouted], [[['B_CLASS', 1], ['ROUTING_FAILED', 2]], 0]);
-  eq('routing failed: the explanation is not "route not recorded"', [mod.routeExplanation(failedRoute).notRecordedNote, mod.routeExplanation(olderReport).notRecordedNote], [null, mod.ROUTE_NOT_RECORDED_NOTE]);
   eq('a route holds no structure, in the producer\'s words', [mod.routeHoldsNoStructure('B_CLASS'), mod.routeHoldsNoStructure('A_PARTIAL'), mod.routeHoldsNoStructure('REVIEW')], [
     'The Class only route holds no structure (class recorded, no structure).', 'The Partial route holds no structure (building blocks only, no SMILES).', 'The Needs review route holds no structure.',
   ]);
@@ -573,12 +558,13 @@ describe('The words of the Chemical Structure tab\'s evidence blocks are the pro
   });
 
   it('prints the fixed sentences the guide quotes, word for word, and says "no structure" for the analog hit (D4)', () => {
-    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.HINT_NOT_DRAWN, route.HINT_DRAWN, route.HINT_WILDCARD_KEY, route.HINT_DRAWING_REGION, route.hintDrawingNotFound('<file>'), route.ANALOG_NO_STRUCTURE, route.CORES_NONE, route.CORES_NOT_RECORDED, route.NO_REASON_RECORDED, route.assembledNoStructureNote(['<locus tag>'])]) {
+    // T772b: the sentences of what a hint or an analog hit is, and the notes of a core with no evidence, are not drawn any more (the rules document holds them): their constants are gone
+    for (const text of [route.HINT_TITLE, route.HINT_WILDCARD_KEY, route.HINT_DRAWING_REGION, route.hintDrawingNotFound('<file>'), route.NO_REASON_RECORDED]) {
       assert.ok(guide.includes(text), `the Chemical Structure guide does not quote: ${text}`);
     }
     assert.match(route.HINT_TITLE, /^antiSMASH's core structure, assuming collinear assembly: not a prediction$/);
-    assert.match(route.ANALOG_NO_STRUCTURE, /^No structure is recorded for it/);
-    for (const text of [route.HINT_TITLE, route.HINT_MEANING, route.CORES_NONE]) assert.doesNotMatch(text, /Tier\b|A_ASSEMBLE|B_CLASS/, text);
+    for (const gone of ['ANALOG_NO_STRUCTURE', 'HINT_MEANING', 'HINT_DRAWN', 'HINT_NOT_DRAWN', 'CORES_NONE', 'CORES_NOT_RECORDED', 'MIXED_LOCUS_NOTE', 'routeExplanation', 'assembledCoresWithoutStructure', 'assembledNoStructureNote']) assert.strictEqual(route[gone], undefined, `${gone} is not exported any more`);
+    assert.doesNotMatch(route.HINT_TITLE, /Tier\b|A_ASSEMBLE|B_CLASS/);
   });
 });
 
@@ -619,11 +605,6 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['the first listed reason is the deciding one', "return explaining.length > 0 ? explaining[0] : reasons[0];", "return reasons[0];"],
     ['nothing explains: no reason', "return explaining.length > 0 ? explaining[0] : reasons[0];", "return explaining.length > 0 ? explaining[0] : null;"],
     ['a route is guessed for an older report', "if (!prediction || route === null) return null;\n  const reasons", "if (!prediction) return null;\n  const reasons"],
-    ['the reason of a bypassed record is said twice', "reason: isBypassedRecord(prediction) ? null : ", "reason: "],
-    ['a mixed locus is any value', "mixed: prediction.mixed_locus === true,", "mixed: !!prediction.mixed_locus,"],
-    ['an assembled record says why it has no structure', "noStructureWhy: hasStructure(prediction) ? null : noStructureReason(route),", "noStructureWhy: noStructureReason(route),"],
-    ['an older report gets no note', "notRecordedNote: routingFailed(prediction) ? null : ROUTE_NOT_RECORDED_NOTE, noStructureWhy: null };", "notRecordedNote: null, noStructureWhy: null };"],
-    ['a failed routing is an older report', "notRecordedNote: routingFailed(prediction) ? null : ROUTE_NOT_RECORDED_NOTE", "notRecordedNote: ROUTE_NOT_RECORDED_NOTE"],
     ['a failed routing is not told from an older report', "if (routingFailed(prediction)) return ROUTING_FAILED_WORD;", ""],
     ['a failed routing is in no group', "if (routingFailed(prediction)) return 'ROUTING_FAILED';", ""],
     ['any record with no route is a failed routing', "return !!prediction && recordedRoute(prediction) === null && routingFailureReason(prediction) !== null;", "return !!prediction && recordedRoute(prediction) === null;"],
@@ -660,10 +641,6 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['the calls of every domain are the core\'s', ".filter((domain) => domain.locus_tag === locusTag)", ".filter(() => true)"],
     ['a missing confidence is zero', "confidence: finiteNumber(call.confidence),", "confidence: finiteNumber(call.confidence) ?? 0,"],
     ['an incomplete call is kept', ".filter((call) => call.tool !== '' && call.substrate !== ''),", ".filter(() => true),"],
-    ['an Assembled cluster is told its core has no structure', "route === null || route === 'A_ASSEMBLE' || nonEmptyString", "route === null || nonEmptyString"],
-    ['a stored SMILES does not stop the Assembled-core sentence', "route === 'A_ASSEMBLE' || nonEmptyString(prediction.predicted_structure_smiles) !== null) return [];", "route === 'A_ASSEMBLE') return [];"],
-    ['every core is an Assembled core', ".filter((core) => asRoute(core.structure_route) === 'A_ASSEMBLE')", ".filter(() => true)"],
-    ['the Assembled-core sentence is always plural', "locusTags.length === 1 ? 'core' : 'cores'", "'cores'"],
     ['a FunBGCs score is a percent', "basis === 'knownclusterblast_cluster_similarity' ? '%' : ''", "'%'"],
     ['a missing similarity is zero', "const similarity = finiteNumber(hit.similarity);", "const similarity = finiteNumber(hit.similarity) ?? 0;"],
     ['an unknown source is called MIBiG', "(ANALOG_SOURCE_WORDS[source] ?? source)", "(ANALOG_SOURCE_WORDS[source] ?? 'MIBiG KnownClusterBlast')"],

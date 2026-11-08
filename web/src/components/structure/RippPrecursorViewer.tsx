@@ -3,6 +3,7 @@ import { Scissors, ShieldCheck, Cpu, Dna } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
 import { rippCardShown } from '../../utils/chemicalStructureRecord';
 import { funbgcexRippCalls } from '../../utils/funbgcexRippCall';
+import { RuleLink } from '../common/RuleLink';
 import { FunbgcexRippCallBlock } from './FunbgcexRippCallBlock';
 
 interface RippPrecursorViewerProps {
@@ -55,6 +56,9 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
             <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100 [overflow-wrap:anywhere]">
               {hasCandidate ? 'Fungal RiPP Precursor & Cleavage Hypothesis' : 'Fungal RiPP Precursor'}
             </h4>
+            <span className="text-xs">
+              <RuleLink id="CS-15" />
+            </span>
           </div>
           {/* The hunter ran and produced a candidate: a family or cleavage it did not determine is its finding, said as such (T22) */}
           {hasCandidate && (

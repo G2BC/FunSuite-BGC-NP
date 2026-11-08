@@ -90,8 +90,6 @@ describe('the Gene Prediction page draws the Starship components of the real rec
       'tyrosine recombinase (YR, Starship captain): 1 intact, 1 disrupted',
       'Myb DNA-binding: 1 intact',
       'No locus recorded for: DUF3723; ferric reductase (FRE); NLR (NACHT, HET); patatin-like phospholipase (PLP).',
-      'Starfish captain calls',
-      'Starfish calls every YR locus it finds a captain; none of them is chosen as the captain.',
       'SSB000756.1_g00010',
       'SSB000756.1_g00210',
       'captain family prometheusFam',
@@ -106,7 +104,9 @@ describe('the Gene Prediction page draws the Starship components of the real rec
       assert.ok(text.includes(expected), `the page says: ${expected}`);
     }
     // T630 (board decision 73): no intro, no legend of the four states and no note on the names
-    for (const removed of ['What the states mean', "the gene's product name never carries it", 'Starship components of one sequence']) {
+    // T772b: the captain calls are a column of the table, not a list repeating it, and the rule that none is chosen is a link
+    assert.ok(html.includes('href="#/rules?rule=GP-12"'), 'the rule of the six families is a link');
+    for (const removed of ['What the states mean', "the gene's product name never carries it", 'Starship components of one sequence', 'Starfish captain calls', 'none of them is chosen as the captain']) {
       assert.ok(!text.includes(removed), `the page no longer says: ${removed}`);
     }
     assert.ok(!html.includes('starship-components-legend') && !html.includes('starship-components-name-note'));
@@ -218,8 +218,7 @@ describe('the Gene Prediction page draws the Starship components of the real rec
     const html = await section([pfam, { component_id: 'SC9' }]);
     assert.deepStrictEqual(emptyComponents(html), []);
     const text = fullText(parseHtml(html));
-    assert.ok(text.includes('Starfish called no captain on this sequence: the YR locus listed below is a Pfam captain-family domain, not a captain call.'));
-    assert.ok(html.includes('data-testid="starship-captain-calls-none"'));
+    assert.ok(!html.includes('starship-captain-calls'), 'T772b: no list of the captain calls, and no sentence that there is none');
     assert.ok(text.includes('1 entry of the list does not follow the contract and is not shown.'));
     assert.ok(/<p role="alert"[^>]*>\s*1 entry of the list/.test(html));
     assert.ok(text.includes('Not a captain call: a Pfam captain-family domain only (starfish called none here)'));

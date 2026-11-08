@@ -82,7 +82,6 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
     const text = fullText(parseHtml(html));
     for (const expected of [
       'Step 0: Gene Prediction',
-      'BGC Mining read this output: the genes below are the ones it mined.',
       '7 intact gene models kept.',
       'geneML alone',
       '1,192,580 bp',

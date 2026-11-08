@@ -1198,12 +1198,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                   <h4 id="bgc-annotate-interproscan-heading" className="text-xs font-bold text-slate-900 dark:text-white">
                     {stepLabel(BGC_ANNOTATE)} &mdash; InterProScan and SMIPS on the BGC proteins
                   </h4>
-                  <p className="text-caption text-slate-700 dark:text-slate-300 leading-snug">
-                    Every job runs InterProScan 6 with every member installed on this server (the deep-learning ones included; DeepTMHMM2 only while its box below is ticked), GO terms and
-                    pathways, and then SMIPS, on the proteins of the consolidated BGCs only, inside {stepTitle(BGC_ANNOTATE)}: measured at
-                    about 80 minutes for 177 proteins on a laptop, half of it in the deep-learning members, and more for more proteins. A re-run
-                    searches only proteins it has not seen. Their calls are evidence of the BGC genes; SMIPS adds no BGC.
-                  </p>
                   <p id="bgc-annotate-interproscan-status" role="status" className="text-caption leading-snug break-words">
                     {availabilityError ? (
                       <span className="text-slate-600 dark:text-slate-400">
@@ -1246,20 +1240,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <span>Run DeepTMHMM2 (on by default; transmembrane topology; runs locally, sends nothing anywhere; the slowest InterProScan member by far)</span>
                   </label>
                   <div id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
-                    {deeptmhmm2 ? (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        InterProScan runs DeepTMHMM2 with its other members. Measured on an Apple-silicon laptop, where its amd64 image runs under
-                        emulation, one CPU a protein: about 20 s a protein, while every other member finished within about 9 minutes. It needs a
-                        container engine with 8 GB of memory.
-                      </p>
-                    ) : (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        Unticked: the job runs every other InterProScan member installed on this server and leaves DeepTMHMM2 out (the job is sent with
-                        DeepTMHMM2 turned off, and its 8 GB engine memory is not required). No DeepTMHMM2 topology is made: a gene&apos;s transmembrane
-                        count is not assessed unless Phobius ran, a transporter family of a membrane class stays capped and flagged, and the job&apos;s
-                        parameters record it.
-                      </p>
-                    )}
                   </div>
                 </section>
 
@@ -1283,22 +1263,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <span>Predict EC numbers with HIT-EC (on by default; runs locally on the CPU, sends nothing anywhere; a 445 MB model, minutes)</span>
                   </label>
                   <div id="hitec-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
-                    {hitec ? (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        {stepTitle(BGC_ANNOTATE)} will run HIT-EC 2.0.0 once on every protein of the consolidated BGCs, on this server: nothing is
-                        uploaded. It predicts each protein&apos;s EC numbers from the sequence alone (a complete number where the model is sure, a
-                        partial one such as 3.2.-.- where it is sure of the first fields only). It is machine-learning evidence (level E4) that
-                        only votes: a gene keeps an EC number only where at least two independent methods agree, and these rows never set a
-                        gene&apos;s role or level. Measured on a laptop with 4 CPUs: about 15 minutes for 1,000 proteins and about 2 GB of memory
-                        at most; more proteins take longer.
-                      </p>
-                    ) : (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        Unticked: HIT-EC does not run for this job (the job is sent with HIT-EC turned off). {stepTitle(BGC_ANNOTATE)} then runs
-                        its other annotators, the EC-number consensus has one method family fewer, and its tab lists{' '}
-                        <span className="font-mono">ec_predictor_hitec</span> among the annotators not requested.
-                      </p>
-                    )}
                     {availabilityError ? (
                       <p className="text-slate-600 dark:text-slate-400">
                         Could not check this server&apos;s HIT-EC installation; the job&apos;s pre-flight still verifies it.
@@ -1307,7 +1271,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <p className="text-slate-600 dark:text-slate-400">Checking whether HIT-EC can run on this server…</p>
                     ) : availability.hitec.ready ? (
                       <p className="text-emerald-800 dark:text-emerald-300">
-                        Ready on this server (its environment, packages and the checksummed model files were checked locally).
+                        Ready on this server.
                       </p>
                     ) : (
                       <p className="text-rose-700 dark:text-rose-300">
@@ -1343,21 +1307,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       not permit commercial use without the written authorisation of the copyright holder (the notice is in NOTICE and is printed by{' '}
                       <span className="font-mono">funsuite setup</span>).
                     </p>
-                    {contp ? (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        {stepTitle(BGC_ANNOTATE)} will run ConTP 1.0.0 once on every protein of the consolidated BGCs, on this server: nothing is
-                        uploaded. It names the nearest of 1,064 TC prototypes and the substrates of each protein within a distance of 0.55 of its
-                        prototype (a FunSuite rule, provisional; ConTP has no &quot;not a transporter&quot; answer). A call is a vote for the role
-                        transport beside a TCDB call and a Pfam transporter family: it never sets a level, never creates a role, and a protein still
-                        needs a transmembrane segment that a topology source assessed.
-                      </p>
-                    ) : (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        Unticked: ConTP does not run for this job (the job is sent with ConTP turned off). {stepTitle(BGC_ANNOTATE)} then runs its
-                        other annotators, a transporter needs a TCDB call or a Pfam transporter family for its role, and its tab lists{' '}
-                        <span className="font-mono">contp</span> among the annotators not requested.
-                      </p>
-                    )}
                     {availabilityError ? (
                       <p className="text-slate-600 dark:text-slate-400">
                         Could not check this server&apos;s ConTP installation; the job&apos;s pre-flight still verifies it.
@@ -1366,7 +1315,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <p className="text-slate-600 dark:text-slate-400">Checking whether ConTP can run on this server…</p>
                     ) : availability.contp.ready ? (
                       <p className="text-emerald-800 dark:text-emerald-300">
-                        Ready on this server (its environment, packages and the checksummed model files were checked locally).
+                        Ready on this server.
                       </p>
                     ) : (
                       <p className="text-rose-700 dark:text-rose-300">
@@ -1397,20 +1346,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <span>Add CUPP groups for the CAZymes (CUPP 4.0.0, runs locally, sends nothing anywhere; about 40 s and 11 GB of memory)</span>
                   </label>
                   <div id="cupp-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
-                    {cupp ? (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        {stepTitle(BGC_ANNOTATE)} will run CUPP (the CUPP 2023 release, its 2023.1 library) once on the proteins of the consolidated BGCs, on
-                        this server: nothing is uploaded. It names the CUPP group, CAZy family, subfamily and EC numbers of each domain it marks
-                        significant, as evidence of the gene (level E3); its CAZy family gives the gene a CAZy class only where dbCAN or
-                        eggNOG-mapper names the same family. CUPP reads its 1.8 GB library whole, so it needs about 11 GB of memory while it
-                        runs, whatever the number of proteins.
-                      </p>
-                    ) : (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: CUPP does not run. {stepTitle(BGC_ANNOTATE)} then runs its default annotators only, and its tab lists{' '}
-                        <span className="font-mono">cupp</span> among the annotators not run on a cluster.
-                      </p>
-                    )}
                     {availabilityError ? (
                       <p className="text-slate-600 dark:text-slate-400">
                         Could not check this server&apos;s CUPP installation; the job&apos;s pre-flight still verifies it.
@@ -1419,7 +1354,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <p className="text-slate-600 dark:text-slate-400">Checking whether CUPP can run on this server…</p>
                     ) : availability.cupp.ready ? (
                       <p className="text-emerald-800 dark:text-emerald-300">
-                        Ready on this server (its installation and this platform&apos;s binary were checked locally).
+                        Ready on this server.
                       </p>
                     ) : (
                       <p className="text-rose-700 dark:text-rose-300">
@@ -1449,18 +1384,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <span>Search eggNOG at DIAMOND&apos;s sensitive setting (slower; finds the weakest seed orthologs; still the Fungi-only database)</span>
                   </label>
                   <div id="eggnog-sensitive-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
-                    {eggnogSensitive ? (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        {stepTitle(BGC_ANNOTATE)} will search the Fungi-only database with eggNOG-mapper&apos;s sensitive setting (DIAMOND{' '}
-                        <span className="font-mono">--sensitive --iterate</span>): several times the CPU of the default setting, and the job&apos;s
-                        parameters record it.
-                      </p>
-                    ) : (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        Default: {stepTitle(BGC_ANNOTATE)} searches the Fungi-only database (the proteins eggNOG 7 places under Fungi, derived at setup) at
-                        DIAMOND&apos;s default setting: a fraction of the CPU that the whole database at the sensitive setting needed.
-                      </p>
-                    )}
                     <p className="text-slate-700 dark:text-slate-300">
                       Either way the whole eggNOG database is not searched: function that eggNOG would transfer from a non-fungal ortholog is not
                       found, and an E-value is that of the smaller database.
@@ -1493,9 +1416,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     ))}
                   </select>
                   <p id="host-context-status" role="status" className="text-caption leading-snug break-words text-slate-700 dark:text-slate-300">
-                    {hostContext === DEFAULT_HOST_CONTEXT
-                      ? "Never inferred from the genome. Annotators whose positive class needs a declared host record that they were not requested, and the job's parameters record the choice."
-                      : `The job is sent the host context "${hostContext}" and records it. Annotators whose positive class fits ${hostContext === 'both' ? 'a plant or an animal host' : `a ${hostContext} host`} may run.`}
+                    {hostContext === DEFAULT_HOST_CONTEXT ? 'Not inferred from the genome.' : `Sent as "${hostContext}".`}
                   </p>
                 </section>
 
@@ -1519,20 +1440,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <span>Ask PARAS for substrate calls on the A domains (on by default; runs locally, sends nothing anywhere)</span>
                   </label>
                   <div id="paras-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
-                    {paras ? (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        The Chemical Structure step will ask PARAS (standard model, 37 substrates) about the whole proteins whose A domains the structure route lets
-                        a predictor read, in one local run of about 1 GB of memory. Its call comes first (before antiSMASH&apos;s call, the
-                        Stachelhaus-NN match and MASPR&apos;s) while the share of its trees that vote for the substrate is at or above a
-                        provisional 0.60; below it the other predictors come first. Each A domain records the substrate called and the one
-                        drawn, and why.
-                      </p>
-                    ) : (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        Unticked: PARAS does not run for this job (the job is sent with PARAS turned off). The Chemical Structure step then records
-                        antiSMASH&apos;s and the Stachelhaus-NN calls only, and the PARAS card says &quot;not requested&quot;.
-                      </p>
-                    )}
                     {availabilityError ? (
                       <p className="text-slate-600 dark:text-slate-400">
                         Could not check this server&apos;s PARAS environment; the job&apos;s pre-flight still verifies it.
@@ -1541,7 +1448,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <p className="text-slate-600 dark:text-slate-400">Checking whether PARAS can run on this server…</p>
                     ) : availability.paras.ready ? (
                       <p className="text-emerald-800 dark:text-emerald-300">
-                        Ready on this server (its environment, programs and the checksummed models were checked locally).
+                        Ready on this server.
                       </p>
                     ) : (
                       <p className="text-rose-700 dark:text-rose-300">
@@ -1571,18 +1478,6 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <span>Predict ChemOnt classes from the BGC sequence with CHAMOIS (runs locally, sends nothing anywhere)</span>
                   </label>
                   <div id="chamois-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
-                    {chamois ? (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        The Chemical Classification step will run the upstream CHAMOIS command on each BGC&apos;s antiSMASH region (a region shared by several BGCs is
-                        predicted once), on this server: nothing is uploaded and no external service is called. It typically takes a few
-                        seconds per sample.
-                      </p>
-                    ) : (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: CHAMOIS does not run. The Chemical Classification step then reports NPClassifier and ClassyFire only, and the CHAMOIS
-                        card says &quot;not requested&quot;.
-                      </p>
-                    )}
                     {availabilityError ? (
                       <p className="text-slate-600 dark:text-slate-400">
                         Could not check this server&apos;s CHAMOIS environment; the job&apos;s pre-flight still verifies it.
@@ -1591,7 +1486,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       <p className="text-slate-600 dark:text-slate-400">Checking whether CHAMOIS can run on this server…</p>
                     ) : availability.chamois.ready ? (
                       <p className="text-emerald-800 dark:text-emerald-300">
-                        Ready on this server (the chamois command, its packages and its bundled model were checked locally).
+                        Ready on this server.
                       </p>
                     ) : (
                       <p className="text-rose-700 dark:text-rose-300">
@@ -1621,16 +1516,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                     <span>Predict pharmacokinetics/toxicity with Deep-PK (sends predicted structures to an external server)</span>
                   </label>
                   <div id="deeppk-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
-                    {deeppk ? (
+                    {deeppk && (
                       <p className="text-amber-800 dark:text-amber-300">
                         The Bioactivity &amp; Properties step will send this sample&apos;s unique predicted SMILES to the Deep-PK server at the University of Queensland
-                        (biosig.lab.uq.edu.au/deeppk), which deletes stored data 7 days after the results are ready. If the service cannot be
-                        reached, the Deep-PK card says it failed and why, and the step still reports ADMET-AI and PIKAChU.
-                      </p>
-                    ) : (
-                      <p className="text-slate-700 dark:text-slate-300">
-                        Off by default: nothing is sent to Deep-PK. The Bioactivity &amp; Properties step then reports ADMET-AI and PIKAChU only, and the Deep-PK card
-                        says &quot;not requested&quot;.
+                        (biosig.lab.uq.edu.au/deeppk), which deletes stored data 7 days after the results are ready.
                       </p>
                     )}
                     {availabilityError ? (

@@ -95,7 +95,7 @@ const geneTitle = (row: SequenceGeneRow): string =>
   [
     `${row.locusTag}, ${row.span} bp`,
     row.bgcIds.length === 0 ? 'outside every BGC' : `in ${row.bgcIds.join(', ')}`,
-    row.corefinder !== null ? `CoreFinder: ${row.corefinder.label}` : null,
+    row.corefinder !== null ? `CoreFinder: ${row.corefinder}` : null,
     ...row.marks.map((mark) => `${mark.text}${mark.state ? `, ${mark.state.word}` : ''}`),
   ]
     .filter((part): part is string => part !== null)

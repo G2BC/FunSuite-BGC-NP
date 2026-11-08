@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Layers } from 'lucide-react';
 import type { RouteReason, TierAStructurePrediction } from '../../types/bgc';
+import { RuleLink } from '../common/RuleLink';
 import { routeTone } from '../common/StructureRoute';
 import { isBypassed } from '../../utils/bypassReason';
 import {
@@ -284,6 +285,9 @@ export const CoreRouteTable: React.FC<{ prediction?: TierAStructurePrediction | 
         <h4 id="core-routes-heading" className="text-sm font-bold text-slate-800 dark:text-slate-100">
           Core enzymes and the route of each
         </h4>
+        <span className="text-xs">
+          <RuleLink id="CS-4" />
+        </span>
         <span className="px-2 py-0.5 rounded-full text-caption font-semibold bg-slate-100 dark:bg-dark-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600">
           {evidence.rows.length} {evidence.rows.length === 1 ? 'core' : 'cores'}
         </span>

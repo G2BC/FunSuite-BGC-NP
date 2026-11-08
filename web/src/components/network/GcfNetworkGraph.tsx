@@ -184,7 +184,7 @@ export const GcfNetworkGraph: React.FC<{
   const funbgcexState = miningToolState(report, 'funbgcex');
 
   // 1. Group BGCs into BiG-SCAPE GCF families (singletons, gcf_id null, are not drawn)
-  const { allNodes, allEdges, gcfClusters, stats, familiesWithoutEdge } = useMemo(() => {
+  const { allNodes, allEdges, gcfClusters, stats } = useMemo(() => {
     if (bgcs.length === 0) {
       return {
         allNodes: [],
@@ -196,7 +196,6 @@ export const GcfNetworkGraph: React.FC<{
           clusteredCount: 0,
           edgesOffNetwork: 0,
         },
-        familiesWithoutEdge: [],
       };
     }
 
@@ -341,9 +340,6 @@ export const GcfNetworkGraph: React.FC<{
       }
       edgesList.push({ ...e, source_gcf: sourceGcf, target_gcf: targetGcf });
     });
-    const familiesWithEdge = new Set(
-      edgesList.filter((e) => e.source_gcf === e.target_gcf).map((e) => e.source_gcf)
-    );
 
     return {
       allNodes: nodesList,
@@ -355,7 +351,6 @@ export const GcfNetworkGraph: React.FC<{
         clusteredCount,
         edgesOffNetwork,
       },
-      familiesWithoutEdge: gcfKeys.filter((k) => !familiesWithEdge.has(k)),
     };
   }, [bgcs, layoutMode, collapsed]);
 
@@ -772,7 +767,7 @@ export const GcfNetworkGraph: React.FC<{
   // rule is distance < cutoff), the skip reason when it was skipped, else that there is no run.
   const runCaption =
     bigscape?.status === 'completed'
-      ? `${bigscapeLabel} families${cutoff !== null ? ` · an edge is a record pair with distance < ${cutoff}` : ''}`
+      ? `${bigscapeLabel} families${cutoff !== null ? ` · cutoff ${cutoff}` : ''}`
       : bigscape?.status === 'skipped'
       ? `BiG-SCAPE skipped: ${bigscape.reason ?? NO_REASON_RECORDED}`
       : bigscapeState.kind === 'skipped'
@@ -1226,8 +1221,8 @@ export const GcfNetworkGraph: React.FC<{
                 {allEdges.length === 0 && (
                   <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-dark-900/95 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 shadow-md">
                     {bigscape?.status === 'completed'
-                      ? 'No BiG-SCAPE edge links two drawn BGCs: the families are drawn without edges.'
-                      : `No BiG-SCAPE distances in this dataset (${bigscapeWhy}): the families are drawn without edges.`}
+                      ? 'No BiG-SCAPE edges between the drawn BGCs.'
+                      : `No BiG-SCAPE distances (${bigscapeWhy}).`}
                   </div>
                 )}
                 {leftOutFamilies.length > 0 && (
@@ -1410,14 +1405,7 @@ export const GcfNetworkGraph: React.FC<{
                 </ul>
               ) : (
                 <p className="text-slate-600 dark:text-slate-400 italic leading-relaxed">
-                  {bigscape?.status === 'completed'
-                    ? `No BiG-SCAPE edge links this BGC to another consolidated BGC.`
-                    : `No BiG-SCAPE distances in this dataset: ${bigscapeWhy}`}
-                </p>
-              )}
-              {familiesWithoutEdge.includes(selectedNode.gcf_id) && (
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  No edge is recorded between the consolidated BGCs of {selectedNode.gcf_id}, so the family is drawn without one.
+                  {bigscape?.status === 'completed' ? 'No BiG-SCAPE edges.' : `No BiG-SCAPE distances (${bigscapeWhy}).`}
                 </p>
               )}
             </div>
@@ -1569,9 +1557,7 @@ export const GcfNetworkGraph: React.FC<{
             <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
               <div className="flex items-center gap-2">
                 <span className="w-4 h-4 rounded-full border-2 border-cyan-700 dark:border-cyan-500 bg-cyan-500/20 inline-block shrink-0" />
-                <span>
-                  <strong>Selected BGC Node</strong>: active cluster focus
-                </span>
+                <span>Selected BGC node</span>
               </div>
             </div>
           </div>
@@ -1582,56 +1568,28 @@ export const GcfNetworkGraph: React.FC<{
               BiG-SCAPE Distances
             </span>
             <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
-              {cutoff !== null ? (
+              {cutoff !== null && (
                 <>
                   <div className="flex items-center gap-2">
                     <span className="w-6 h-0.5 bg-slate-500 dark:bg-slate-400 inline-block shrink-0" aria-hidden="true" />
-                    <span>
-                      <strong>Edge</strong>: the smallest BiG-SCAPE distance between the records of two BGCs; BiG-SCAPE keeps pairs with distance &lt; {cutoff} and writes two decimals
-                    </span>
+                    <span>Edge (distance &lt; {cutoff})</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-6 inline-block shrink-0 border-t-2 border-dashed border-slate-500 dark:border-slate-400" aria-hidden="true" />
-                    <span>
-                      <strong>Dashed edge</strong>: the two BGCs carry different GCF IDs
-                    </span>
+                    <span>Dashed edge (different GCF IDs)</span>
                   </div>
                 </>
-              ) : (
-                <p className="text-slate-600 dark:text-slate-400 italic">
-                  {bigscape?.status === 'skipped'
-                    ? `No distances: BiG-SCAPE was skipped (${bigscape.reason ?? NO_REASON_RECORDED}).`
-                    : `No distances: this dataset carries no BiG-SCAPE run record (${bigscapeWhy}), so families are drawn without edges.`}
-                </p>
               )}
               <div className="flex items-center gap-2">
                 <span className="w-6 h-1 bg-cyan-600 dark:bg-cyan-400 inline-block shrink-0" aria-hidden="true" />
-                <span>
-                  <strong>Active Family Network</strong>: edges of the selected or hovered GCF
-                </span>
+                <span>Active family</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-1.5 py-0.5 rounded-sm bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-mono text-caption font-bold">
                   FAM_XXXXX
                 </span>
-                <span>
-                  <strong>Cluster Centroid</strong>: BiG-SCAPE Gene Cluster Family
-                </span>
+                <span>Gene cluster family</span>
               </div>
-              {cutoff !== null && familiesWithoutEdge.length > 0 && (
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {familiesWithoutEdge.length} of {stats.totalGcfs} famil{stats.totalGcfs === 1 ? 'y' : 'ies'}{' '}
-                  {familiesWithoutEdge.length === 1 ? 'has' : 'have'} no edge between their consolidated BGCs:{' '}
-                  <span className="font-mono">{familiesWithoutEdge.join(', ')}</span>.
-                </p>
-              )}
-              {collapsed.unmapped + collapsed.sameBgc + stats.edgesOffNetwork > 0 && (
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Not drawn: {collapsed.sameBgc} record pair{collapsed.sameBgc === 1 ? '' : 's'} within one BGC,{' '}
-                  {collapsed.unmapped} with an end outside every consolidated BGC, {stats.edgesOffNetwork} BGC pair
-                  {stats.edgesOffNetwork === 1 ? '' : 's'} involving a BGC without a GCF ID.
-                </p>
-              )}
             </div>
           </div>
         </div>

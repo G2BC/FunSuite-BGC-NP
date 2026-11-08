@@ -9,15 +9,18 @@ import type { CuratedPositionBasis } from '../types/bgc';
  * and status, the numbers of the match, the label), beside the figure. It joins views the readers already give (`knownCluster()`, `curatedMatch()`,
  * the FunBGCs and MIBiG-entry rows of `annotationRecord.ts`, `funbgcsEntryOf()`, `collinearityView()`) and reads no record field itself; every value
  * is the record's, nothing is computed here but a join and a count's wording. What a rule says is not on the page: a row that rests on a rule names it
- * by its id (`BM-11`, `BA-30`, `BA-31` of `docs/features_and_rules.md`), as plain text.
+ * by its id (`BM-11`, `BA-30`, `BA-31` of `docs/features_and_rules.md`), as a link to the rules page (`RuleLink`).
  */
+
+/** The rules a row of the block rests on (their ids in `docs/features_and_rules.md`): the block draws each as a link to the rules page, never a sentence. */
+export type SyntenyRule = 'BM-11' | 'BA-30' | 'BA-31';
 
 /** A row of the block: a label, the recorded value, the rule it rests on (an id, never a sentence) and a tooltip. */
 export interface SyntenyRecordRow {
   id: string;
   label: string;
   value: string;
-  rule?: string;
+  rule?: SyntenyRule;
   title?: string;
 }
 

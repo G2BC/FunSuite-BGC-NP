@@ -15,6 +15,7 @@ import {
   type SecretionRecordView,
 } from '../../utils/annotationRecord';
 import type { GeneDetectorSupportView } from '../../utils/sequenceGenes';
+import { RuleLink } from '../common/RuleLink';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
 import { LocalizationDetail, SecretionDetail } from './LocalizationSecretion';
@@ -35,8 +36,12 @@ import { VirulenceDetail, VirulenceEvidenceSection } from './VirulenceAxis';
  * hold no row for is listed apart, never given a row.
  */
 
-const Term: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <dt className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{children}</dt>
+/** A term of the drawer; `rule` is the rule its value rests on, a `RuleLink` element (T772b: a rule is a link to the rules page, never a sentence). */
+const Term: React.FC<{ children: React.ReactNode; rule?: React.ReactNode }> = ({ children, rule }) => (
+  <dt className="flex flex-wrap items-baseline gap-x-2 text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+    <span>{children}</span>
+    {rule}
+  </dt>
 );
 const Value: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{children}</dd>
@@ -207,13 +212,13 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           </div>
         )}
         <div className="space-y-1">
-          <Term>Role</Term>
+          <Term rule={<RuleLink id="BA-11" />}>Role</Term>
           <Value>
             <AnnotationRoleChip role={gene.role} />
           </Value>
         </div>
         <div className="space-y-1">
-          <Term>Evidence level</Term>
+          <Term rule={<RuleLink id="BA-5" />}>Evidence level</Term>
           <Value>
             <EvidenceLevelBadge level={gene.level} />
             {gene.levelName && <span className="ml-1.5 font-semibold">{gene.levelName}</span>}
@@ -234,7 +239,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         )}
         {(gene.reactionClass || gene.functionWithheld || gene.ecConsensus || gene.ec.length > 0) && (
           <div className="space-y-1">
-            <Term>Reaction class and EC numbers</Term>
+            <Term rule={<RuleLink id="BA-21" />}>Reaction class and EC numbers</Term>
             <Value>
               {gene.reactionClass ? (
                 <span className="block">Reaction class: {gene.reactionClass}</span>
@@ -251,7 +256,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         )}
         {gene.integrity.state === 'value' && gene.integrity.value.assessed === true && (
           <div className="space-y-1">
-            <Term>Catalytic integrity</Term>
+            <Term rule={<RuleLink id="BA-9" />}>Catalytic integrity</Term>
             <Value>
               <span className="font-semibold">{gene.integrity.value.word}</span>
             </Value>
@@ -282,7 +287,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         )}
         {secretionView.state === 'value' && (
           <div className="space-y-1" data-testid="annotation-gene-secretion">
-            <Term>Classical secretion</Term>
+            <Term rule={<RuleLink id="BA-25" />}>Classical secretion</Term>
             <Value>
               <SecretionDetail secretion={secretionView.secretion} />
             </Value>

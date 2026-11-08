@@ -83,11 +83,6 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
           </div>
           <div className="space-y-1 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
             <DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />
-            {sample.totals.unknown !== null && (
-              <p data-testid="dashboard-annotate-unknown">
-                <span className="font-semibold">Genes of unknown role:</span> {sample.totals.unknown.words}
-              </p>
-            )}
             {sample.totals.integrity !== null && (
               <p data-testid="dashboard-annotate-integrity">
                 <span className="font-semibold">Catalytic integrity:</span> {sample.totals.integrity.words} competent

@@ -10,6 +10,7 @@ import {
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun } from './AnnotatorStates';
+import { RuleLink } from '../common/RuleLink';
 import { ResistanceCandidatesSection } from './ResistanceCandidates';
 import { StarshipPositionLine } from './VirulenceAxis';
 
@@ -39,20 +40,22 @@ export const IntegrityWords: React.FC<{ integrity: BgcSummaryView['integrity']; 
       {integrity.state === 'none_assessed'
         ? 'None assessed'
         : integrity.parts
-          ? `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
-          : `${percent(integrity.fraction)} of the assessed genes competent`}
+          ? `${integrity.parts.competent} of ${integrity.parts.assessed} (${percent(integrity.fraction)})`
+          : percent(integrity.fraction)}
     </>
   );
 };
 
 /** The share of genes of unknown role in words. Shared with the step page (T351). */
-export const unknownWords = (unknown: BgcSummaryView['unknown']): string =>
-  unknown === null
-    ? 'Not recorded: the summary holds no gene.'
-    : `${unknown.unknown} of ${unknown.genes} genes are Unknown or Unknown, conserved (${percent(unknown.fraction)})`;
+export const unknownWords = (unknown: BgcSummaryView['unknown']): string | null =>
+  unknown === null ? null : `${unknown.unknown} of ${unknown.genes} (${percent(unknown.fraction)})`;
 
-const Heading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{children}</h5>
+/** A block's heading; `rule` is the rule it rests on, a `RuleLink` element (T772b: a rule is a link to the rules page, never a sentence). */
+const Heading: React.FC<{ children: React.ReactNode; rule?: React.ReactNode }> = ({ children, rule }) => (
+  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-caption">
+    <h5 className="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">{children}</h5>
+    {rule}
+  </div>
 );
 
 /** The family names of a list that has values, as chips; nothing for a list with none or not run (the data pages draw no "none" line). */
@@ -178,7 +181,7 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
         {summary.genes > 0 && (
           <>
             <div className="space-y-2" data-testid="bgc-annotation-roles">
-              <Heading>Genes per role</Heading>
+              <Heading rule={<RuleLink id="BA-11" />}>Genes per role</Heading>
               <ul className="flex flex-wrap gap-x-4 gap-y-1.5 list-none">
                 {summary.roles.map((role) => (
                   <li key={role.key} className="flex items-center gap-1.5">
@@ -190,7 +193,7 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
             </div>
 
             <div className="space-y-2" data-testid="bgc-annotation-levels">
-              <Heading>Genes per evidence level</Heading>
+              <Heading rule={<RuleLink id="BA-5" />}>Genes per evidence level</Heading>
               <ul className="flex flex-wrap gap-x-4 gap-y-1.5 list-none">
                 {summary.levels.filter((level) => level.count > 0).map((level) => (
                   <li key={level.key} className="flex items-center gap-1.5">
@@ -218,7 +221,7 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
 
         {showIntegrity && (
           <div className="space-y-1.5" data-testid="bgc-annotation-integrity">
-            <Heading>Catalytic integrity</Heading>
+            <Heading rule={<RuleLink id="BA-9" />}>Catalytic integrity</Heading>
             <p className="text-xs text-slate-800 dark:text-slate-200">
               {integrity.parts
                 ? `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
@@ -244,14 +247,14 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
 
       {curated && (
         <div className="space-y-1.5" data-testid="bgc-annotation-curated-match">
-          <Heading>Curated match</Heading>
+          <Heading rule={<RuleLink id="BA-31" />}>Curated match</Heading>
           <CuratedMatchBlock view={summary.curatedMatch} />
         </div>
       )}
 
       {analogue && (
         <div className="space-y-1.5" data-testid="bgc-annotation-mibig-analogue">
-          <Heading>Curated analogue</Heading>
+          <Heading rule={<RuleLink id="BA-31" />}>Curated analogue</Heading>
           <MibigAnalogueBlock view={summary.mibigAnalogue} />
         </div>
       )}

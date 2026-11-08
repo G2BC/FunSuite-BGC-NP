@@ -75,7 +75,7 @@ export const ChemicalStructureTab: React.FC<ChemicalStructureTabProps> = ({ bgc,
             </div>
 
             {/* T236: the cores and their routes and reasons, the analog hit and antiSMASH's core structure (a route-bearing record only) */}
-            <ChemicalStructureRoutingPanel key={bgc.consolidated_id} prediction={prediction} />
+            <ChemicalStructureRoutingPanel key={bgc.consolidated_id} prediction={prediction} bgcId={bgc.consolidated_id} />
 
             {monomers.length > 0 && (
               <AssemblyRibbon

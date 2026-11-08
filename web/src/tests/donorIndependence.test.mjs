@@ -114,7 +114,8 @@ describe('The reader: the run\'s two numbers and each cluster\'s levels without 
     for (const metadata of [scenarios.normal.metadata, {}, { reconciliation: {} }, { reconciliation: { donor_independence: 'x' } }, { reconciliation: { donor_independence: { assessed: true } } }, null, undefined, 3]) {
       assert.deepStrictEqual(record.donorIndependence(metadata), { state: 'not_recorded' });
     }
-    assert.strictEqual(record.donorIndependenceLine({ state: 'not_recorded' }).words, 'E1 without same-strain or same-species donors: not recorded');
+    // T772b (decision 73): a record the report lacks is no line at all
+    assert.strictEqual(record.donorIndependenceLine({ state: 'not_recorded' }), null);
     // a block that is assessed but whose counts are not numbers is not a number of zero
     for (const make of [beforeTheSplit, metadataWith]) {
       const broken = make('one_stays_one_falls');
@@ -210,9 +211,11 @@ export const BgcDataProvider = ({ children }) => children;`;
   const card = (context) => render('components/dashboard/BgcAnnotateCard.tsx', 'BgcAnnotateCard', { onOpenStep: () => {} }, context);
   const page = (context) => render('pages/BgcAnnotatePage.tsx', 'BgcAnnotatePage', { navigate: () => {} }, context);
 
-  it('the dashboard card and the step page say the run\'s numbers in one line each, and the explanation is a tooltip', async () => {
+  it('the dashboard card says the run\'s numbers in one line, and the explanation is a tooltip; the step page draws ONE set of level counts and none of them (T772b)', async () => {
     const context = contextOf('normal', { donors: 'one_stays_one_falls' });
-    for (const [html, testId] of [[await card(context), 'dashboard-annotate-donors'], [await page(context), 'bgc-annotate-donors']]) {
+    const stepPage = await page(context);
+    assert.ok(!stepPage.includes('bgc-annotate-donors') && !stepPage.includes('levels-without-donors') && !text(stepPage).includes('without same-strain or same-species donors'), 'the step page says nothing of the counts without the donors');
+    for (const [html, testId] of [[await card(context), 'dashboard-annotate-donors']]) {
       assert.match(html, new RegExp(`data-testid="${testId}" data-state="assessed"`));
       const line = parseHtml(html);
       assert.ok(text(html).includes('E1: 2 · 1 without same-strain or same-species donors'), testId);
@@ -225,9 +228,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     }
   });
 
-  it('on a Gene Prediction input the line is the clusters\' genes, the genes outside every cluster follow, and the tooltip says whose they are (T731 item 2)', async () => {
+  it('on a Gene Prediction input the line of the dashboard card is the clusters\' genes, the genes outside every cluster follow, and the tooltip says whose they are (T731 item 2)', async () => {
     const context = contextOf('normal', { donors: 'step_zero_clusters_and_outside' });
-    for (const [html, testId] of [[await card(context), 'dashboard-annotate-donors'], [await page(context), 'bgc-annotate-donors']]) {
+    for (const [html, testId] of [[await card(context), 'dashboard-annotate-donors']]) {
       assert.match(html, new RegExp(`data-testid="${testId}" data-state="assessed"`));
       assert.ok(text(html).includes(`E1: 2 · 1 ${SAME} · outside the clusters: E1 3 · 1 ${SAME} · 1 not assessed`), testId);
       assert.ok(!text(html).includes('E1: 5'), `${testId}: not the run's five`);
@@ -239,42 +242,38 @@ export const BgcDataProvider = ({ children }) => children;`;
     // DERIVED: the same record as a report written before the split wrote it (no groups): the whole run's five, and the old tooltip
     const older = contextOf('normal');
     older.report.metadata = { ...older.report.metadata, ...beforeTheSplit('step_zero_clusters_and_outside') };
-    const html = await page(older);
+    const html = await card(older);
     assert.ok(text(html).includes(`E1: 5 · 2 ${SAME} · 1 not assessed`));
     assert.ok(!text(html).includes('outside the clusters'));
     assert.ok(/title="[^"]*it counts every annotated gene of the run, genes outside the clusters included\./.test(html));
   });
 
   it('says "not assessed" with the recorded reason as the tooltip when the run could assess no gene', async () => {
-    const html = await page(contextOf('normal', { donors: 'no_taxon_recorded' }));
-    assert.match(html, /data-testid="bgc-annotate-donors" data-state="not_assessed"/);
+    const html = await card(contextOf('normal', { donors: 'no_taxon_recorded' }));
+    assert.match(html, /data-testid="dashboard-annotate-donors" data-state="not_assessed"/);
     assert.ok(text(html).includes('E1: 1 · without same-strain or same-species donors: not assessed'));
     assert.ok(html.includes(CASES.no_taxon_recorded.donor_independence.reason.replace(/'/g, '&#x27;')), 'the reason the report records, in the tooltip');
     // and not as a sentence of the page: the visible text does not hold the reason
     assert.ok(!text(html.replace(/ title="[^"]*"/g, '').replace(/<span id="[^"]*" class="sr-only">[^<]*<\/span>/g, '')).includes('genome records no NCBI taxid'));
   });
 
-  it('says "not recorded" for a dataset of a tree written before T437 (REAL), on both', async () => {
+  it('draws no line for a dataset of a tree written before T437 (REAL), on both (T772b: "not recorded" is nothing to read)', async () => {
     const context = contextOf('normal');
     assert.strictEqual(context.report.metadata.reconciliation, undefined, 'the real tree predates the record');
     for (const [html, testId] of [[await card(context), 'dashboard-annotate-donors'], [await page(context), 'bgc-annotate-donors']]) {
-      assert.match(html, new RegExp(`data-testid="${testId}" data-state="not_recorded"`));
-      assert.ok(text(html).includes('E1 without same-strain or same-species donors: not recorded'), testId);
+      assert.ok(!html.includes(`data-testid="${testId}"`), testId);
+      assert.ok(!text(html).includes('without same-strain or same-species donors'), testId);
     }
   });
 
-  it('the table lists a cluster\'s levels without the donors under its own levels, and nothing for a cluster whose summary records none', async () => {
-    // DERIVED: BGC_002 has 2 genes at E3, BGC_004 4 at E3 and BGC_005 3 at E3 (real); the edit gives BGC_004 one gene that falls to E5 and BGC_005 a gene that was not assessed (null)
+  it('the table draws one set of level counts: a cluster\'s own levels, never the levels without the donors, whatever its summary records (T772b, the user\'s request of 2026-11-08)', async () => {
+    // DERIVED: BGC_004 records one gene that falls to E5 without the donors (a second set the page used to draw under the first)
     const counts = [null, { E1: 0, E2: 0, E3: 3, E4: 0, E5: 1 }, null];
     const html = await page(contextOf('normal', { donors: 'one_stays_one_falls', perCluster: counts }));
     const cells = [...html.matchAll(/<td[^>]*data-testid="bgc-annotate-levels"[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
     assert.strictEqual(cells.length, 3);
-    assert.ok(!cells[0].includes('bgc-annotate-levels-without-donors') && !cells[2].includes('bgc-annotate-levels-without-donors'), 'no counts, nothing drawn');
-    assert.ok(cells[1].includes('data-testid="bgc-annotate-levels-without-donors"'));
-    const second = cells[1].slice(cells[1].indexOf('bgc-annotate-levels-without-donors'));
-    assert.deepStrictEqual([...second.matchAll(/class="font-mono text-xs font-semibold[^"]*">(\d+)</g)].map((m) => Number(m[1])), [3, 1], 'E3 3 and E5 1, the levels that hold a gene');
-    assert.ok(second.includes('without same-strain or same-species donors'));
-    assert.ok(cells[1].indexOf('bgc-annotate-levels-without-donors') > cells[1].indexOf('<ul'), 'under the cluster\'s own levels');
+    for (const cell of cells) assert.ok(!cell.includes('levels-without-donors') && !cell.includes('without same-strain or same-species donors'), 'one set of counts in the cell');
+    assert.strictEqual((cells[1].match(/<ul/g) ?? []).length, 1, 'one list of levels');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 });
@@ -304,7 +303,7 @@ const battery = (m) => {
   check('a run without the search says so too', () => m.donorIndependence(metadataWith('reference_homology_did_not_run')).state === 'not_assessed');
   check('a tree written before T437 is not recorded', () => m.donorIndependence(scenarios.normal.metadata).state === 'not_recorded');
   check('a block with no E1 record is not recorded', () => m.donorIndependence({ reconciliation: { donor_independence: { assessed: true } } }).state === 'not_recorded');
-  check('the line of a record that is not there says so', () => m.donorIndependenceLine({ state: 'not_recorded' }).words === 'E1 without same-strain or same-species donors: not recorded');
+  check('the line of a record that is not there is no line', () => m.donorIndependenceLine({ state: 'not_recorded' }) === null);
   check('the line of a run not assessed says so', () => m.donorIndependenceLine(m.donorIndependence(metadataWith('no_taxon_recorded'))).words.endsWith('not assessed'));
   check('the cluster\'s counts are the summary\'s', () => m.bgcAnnotation(bgc('one_stays_one_falls')).summary.levelsWithoutDonors.map((l) => l.count).join() === '1,0,1,0,0');
   check('a cluster with a gene not assessed has no counts', () => m.bgcAnnotation(bgc('one_not_assessed')).summary.levelsWithoutDonors === null);
@@ -347,7 +346,7 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the outside genes are the clusters\'', 'outside = { e1: others.e1,', 'outside = { e1: own.e1,'],
     ['an older report is read as the clusters\'', "const scope = clusters === null ? 'run' : 'clusters';", "const scope = 'clusters';"],
     ['the tooltip does not tell the scopes apart', "const title = view.scope === 'clusters' ? DONOR_INDEPENDENCE_TITLE_CLUSTERS : DONOR_INDEPENDENCE_TITLE;", 'const title = DONOR_INDEPENDENCE_TITLE;'],
-    ['an old tree is told "none"', "words: `E1 ${DONOR_INDEPENDENCE_WORDS}: not recorded`", "words: `E1 ${DONOR_INDEPENDENCE_WORDS}: none`"],
+    ['an old tree is told "none"', "if (view.state === 'not_recorded') return null;", "if (view.state === 'not_recorded') return { words: `E1 ${DONOR_INDEPENDENCE_WORDS}: none`, title: DONOR_INDEPENDENCE_TITLE };"],
     ['a partial record is a count', 'EVIDENCE_LEVELS.every((level) => count(independentCounts[level]) !== null)', 'EVIDENCE_LEVELS.some((level) => count(independentCounts[level]) !== null)'],
     ['a cluster with no counts shows its own', "? EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(independentCounts[level]) ?? 0 }))\n      : null;", "? EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(independentCounts[level]) ?? 0 }))\n      : levels;"],
     ['the counts are the cluster\'s own', 'count: count(independentCounts[level]) ?? 0 }))\n      : null;', 'count: count(levelCounts[level]) ?? 0 }))\n      : null;'],

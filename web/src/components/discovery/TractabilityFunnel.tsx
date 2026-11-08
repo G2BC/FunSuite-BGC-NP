@@ -3,6 +3,7 @@ import { Zap } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { isHighBioactivity } from '../../utils/bioactivityScores';
 import { countPartialStructures } from '../../utils/structureCompleteness';
+import { anyQed, drugLikeCount } from '../../utils/chemicalSpace';
 import { summarizeStep, type ToolSummary } from '../../utils/toolStates';
 import { StageToolState } from '../common/ToolStateNote';
 import {
@@ -51,10 +52,8 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   // T113: a structure with a wildcard atom counts as synthesized but is never scored or profiled;
   // the stage says how many of its structures are such fragments (they are not counted as zero drug-likeness).
   const partialCount = countPartialStructures(bgcs);
-  const drugLikeCount = bgcs.filter((b) => {
-    const qed = b.bioactivity_properties?.qed;
-    return qed !== undefined && qed !== null && qed >= 0.5;
-  }).length;
+  // T772b: a cluster whose structure of record is curated counts through its curated compounds (once, however many qualify)
+  const drugLike = drugLikeCount(bgcs);
   const bioactiveCount = bgcs.filter((b) => isHighBioactivity(b.bioactivity_properties)).length;
   // T430 (decision 52): a stage whose tool gave the sample nothing is not a count of 0 ("0 of 9" for a RAIChU that was skipped, an ADMET-AI that
   // failed): it says the tool's state over the sample and the reasons the records recorded (`StageToolState`, `utils/toolStates.ts`).
@@ -64,7 +63,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   const raichu = toolOf(structureTools, 'raichu');
   const admet = toolOf(bioactivityTools, 'admet_ai');
   const scores = toolOf(bioactivityTools, 'bioactivity_scores');
-  const qedComputed = bgcs.some((b) => b.bioactivity_properties?.qed != null);
+  const qedComputed = anyQed(bgcs);
   const scoresComputed = scores !== undefined && scores.counts.answered > 0;
 
   // Each funnel stage carries the badge of the pipeline step that produces what it counts (the catalogue's, T253).
@@ -97,9 +96,10 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       id: 'druglike',
       step: BIOACTIVITY_PROPERTIES,
       name: 'Drug-Like Scaffolds',
-      count: drugLikeCount,
-      desc: 'QED ≥ 0.50 & Lipinski compliant',
+      count: drugLike.clusters,
+      desc: 'QED ≥ 0.50',
       toolState: qedComputed ? undefined : admet,
+      via: drugLike.viaCompounds > 0 ? `${drugLike.viaCompounds} through curated compounds` : undefined,
       color: 'from-emerald-500 to-amber-500',
       textColor: 'text-amber-700 dark:text-amber-400',
       bgLight: 'bg-amber-50 dark:bg-amber-950/40',
@@ -203,6 +203,11 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
                 <div className="text-caption text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-1">
                   {st.desc}
                 </div>
+                {st.via && (
+                  <div className="text-caption font-semibold text-slate-700 dark:text-slate-300 mt-0.5" data-testid="funnel-compound-note">
+                    {st.via}
+                  </div>
+                )}
                 {st.note && (
                   <div className="text-caption font-semibold text-amber-800 dark:text-amber-300 mt-0.5" data-testid="funnel-partial-note">
                     {st.note}

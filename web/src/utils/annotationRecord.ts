@@ -176,14 +176,6 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
   not_applicable: 'not an enzyme family',
 };
 
-/** Spec §4.4's caution, shown beside a `degraded` gene (P9: a non-catalytic partner is possible). */
-export const DEGRADED_NOTE =
-  'degraded does not mean nonfunctional: non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9).';
-
-/** Spec §6.2 P1's sentence, shown beside an E1 gene that has no reaction class (T468, board decision 61): the level and the function that transfers are two things. */
-export const FUNCTION_WITHHELD_NOTE =
-  'The level is E1 because the reference has experimental evidence of its function; a reaction class, an EC number and a name transfer only from a shown activity (P1).';
-
 /** The thirteen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
@@ -391,9 +383,6 @@ export const GENE_EVIDENCE_NOT_SERVED = `This dataset was opened from a file, so
 
 /** Evidence ids the summary lists and the tables hold no row of the gene for (T352): never a row made up for them. */
 export const GENE_EVIDENCE_NOT_FOUND = `The summary lists these evidence ids and the sample's evidence tables (bgc_annotate/evidence/<annotator>.tsv) hold no row of this gene under them: the tables and the report come from different runs, or a table was removed. Re-run ${STEP} on this sample.`;
-
-/** What the rows shown are, and where the rest are (T352): the server sends the rows a value rests on. */
-export const GENE_EVIDENCE_SCOPE = `These are the rows the values above rest on, as the evidence tables record them. The annotators' other rows for this gene are in bgc_annotate/evidence/<annotator>.tsv of the sample's results.`;
 
 /** The BGC-level rows are on their way from the server (T350). */
 export const CONTEXT_ROWS_LOADING = "Loading this cluster's BGC-level evidence rows from the server.";
@@ -1656,8 +1645,6 @@ export type AnnotationCellView =
       genesWords: string;
       /** The roles that hold at least one gene, in the vocabulary's order, each with its count. */
       roles: (CountView<AnnotationRole> & { meaning: string })[];
-      /** `3 of 12 genes of unknown role (25 %)`; null when the summary holds no gene. */
-      unknownWords: string | null;
     };
 
 const percentWords = (fraction: number): string => `${Math.round(fraction * 100)} %`;
@@ -1681,8 +1668,6 @@ export function annotationCell(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'
     genes: summary.genes,
     genesWords: genesWord(summary.genes),
     roles: summary.roles,
-    unknownWords:
-      summary.unknown === null ? null : `${summary.unknown.unknown} of ${genesWord(summary.unknown.genes)} of unknown role (${percentWords(summary.unknown.fraction)})`,
   };
 }
 
@@ -1836,9 +1821,6 @@ export const TM_NOT_ASSESSED_LEAD = 'Not assessed:';
 /** A null `tm_count` with no `tm_topology_not_assessed` flag: the report records no transmembrane count for a gene `localization` searched. */
 export const TM_NOT_ASSESSED_WORDS = 'Not assessed: no transmembrane count is recorded for this protein.';
 
-/** The same, in a dataset that records no tool run of the annotator, where nothing says which source did not assess the protein. */
-export const TM_NOT_ASSESSED_UNRECORDED_WORDS = 'Not assessed: no transmembrane count; neither DeepTMHMM2 nor Phobius ran on this gene.';
-
 /** The short cell caption of a gene whose transmembrane count is not assessed because of the flag. */
 export const TM_NOT_ASSESSED_CAPTION = 'TM segments: not assessed';
 
@@ -1924,7 +1906,8 @@ export function donorIndependence(metadata?: unknown): DonorIndependenceView {
 
 /** The line of the run's two numbers, or null where there is nothing to say (never an empty line): the words of an assessed run, "not assessed" with its reason as the tooltip, "not recorded". */
 export function donorIndependenceLine(view: DonorIndependenceView): { words: string; title: string } | null {
-  if (view.state === 'not_recorded') return { words: `E1 ${DONOR_INDEPENDENCE_WORDS}: not recorded`, title: DONOR_INDEPENDENCE_TITLE };
+  // T772b (decision 73): a record the report lacks (written before the numbers) is no line: "not recorded" is nothing to read
+  if (view.state === 'not_recorded') return null;
   const title = view.scope === 'clusters' ? DONOR_INDEPENDENCE_TITLE_CLUSTERS : DONOR_INDEPENDENCE_TITLE;
   if (view.state === 'assessed') return { words: view.words, title };
   return { words: `E1: ${view.e1} · ${DONOR_INDEPENDENCE_WORDS}: not assessed`, title: `${view.reason ?? 'The record gives no reason.'} ${title}` };
@@ -2203,10 +2186,6 @@ export const PREDICTED_NONE_WORDS = "FunSuite predicts no name for this gene: no
 /** The label of a predicted name beside an input-kept product: a prediction, never the gene's product. */
 export const PREDICTED_BESIDE_WORDS = "FunSuite's predicted name (a prediction: the gene keeps the input annotation's product)";
 export const PREDICTED_SAME_WORDS = "FunSuite's predicted name is the same as the input annotation's product";
-/** The rows a predicted name rests on are asked for with the gene's other evidence rows: one request, one state. */
-export const GENE_PRODUCT_ROWS_TOGETHER =
-  "These rows are asked for together with the gene's other evidence rows above, so the state above (loading, the server's refusal, or a dataset opened from a file) is theirs too.";
-
 export type ProductSourceKind = 'input_annotation' | 'funsuite' | 'none' | 'other';
 
 /** The name FunSuite predicts for a gene (policy P18): the name, the rung that gave it, the rule version and the rows it rests on. */
@@ -2708,32 +2687,11 @@ export const SECRETION_REASON_WORDS: Readonly<Record<SecretionReason, string>> =
   targetp_disagrees_with_signalp: 'SignalP 6 and TargetP 2.0 disagree on whether the protein has a signal peptide',
 };
 
-/** The class is a hint (spec §14.10: `funsuite-heuristic:classical-secretion`, hint E4; it never sets a role or a level). */
-export const SECRETION_HINT_NOTE = 'A hint from a FunSuite rule (funsuite-heuristic:classical-secretion, level hint E4): it sets no role and no level.';
-
-/** DeepLoc's `Extracellular` is the R. edulis report's definition B, reported apart and never merged with the classical class (spec §14.10). */
-export const SECRETION_APART_NOTE = "DeepLoc's Extracellular is reported apart from the classical class and never merged with it: this protein has no SignalP signal peptide.";
-
-/** The reach of DeepLoc 2.1's Fast model (spec §14.10, the sentence the template summary of a partial call carries). */
-export const LOCALIZATION_FAST_MODEL_NOTE = "DeepLoc 2.1's Fast model reads at most 1,022 residues (the first and last 511 of a longer protein).";
-
 /** A call whose every label does not apply to a fungal cell (spec §14.10: a Plastid row, hint E5). */
 export const LOCALIZATION_PLASTID_NOTE = 'DeepLoc called only a localization that does not apply to a fungal cell (a Plastid row, hint E5), so no top label or label set is recorded.';
 
-/** The GPI proxy: no GPI predictor is available (NetGPI is a web service only), so a SignalP signal peptide and DeepLoc's membrane type stand for it (spec §14.10). */
-export const GPI_PROXY_RULE_WORDS = "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type Lipid anchor";
-
-/** What the spec says of the proxy's measured PPV (spec §14.10: the calibration entries were probably in DeepLoc 2.1's training data). */
-export const GPI_PROXY_OPTIMISM_NOTE = "The calibration entries were probably in DeepLoc 2.1's training data, so the measured PPV is optimistic by an amount that set cannot give.";
-
-/** The report holds no calibration record for the proxy (`metadata.reconciliation.secretion.gpi_proxy.calibration` is null: it was never measured). */
-export const GPI_PROXY_NEVER_MEASURED = 'The report records no calibration of the GPI proxy: it was never measured, so it decides nothing.';
-
 /** The dataset carries no secretion record of the run (an older server, or a dataset opened from a file written before it). */
 export const SECRETION_RECORD_NOT_IN_DATASET = "The loaded dataset carries no record of the run's secretion calibration (metadata.reconciliation.secretion).";
-
-/** The dataset carries a secretion record of the run with no GPI proxy record in it. */
-export const SECRETION_RECORD_NO_PROXY = "The run's secretion record holds no GPI proxy record.";
 
 /** The vocabulary version of a report: the last of the three parts of its `reconciliation_version`, `<sha256 of policies>-<sha256 of class map>-<vocabulary version>`. */
 export function vocabularyVersionOf(reconciliationVersion: string | null): string | null {
@@ -2778,13 +2736,6 @@ export function percentOfSequence(fraction: number): number {
   const floor = Math.floor(scaled);
   if (scaled - floor === 0.5) return floor % 2 === 0 ? floor : floor + 1;
   return Math.round(scaled);
-}
-
-/** When a call counts as partial, from the run's record of the policy (`localization.partial_sequence_min_fraction`); `null` when the dataset carries none. */
-export function partialRuleWords(record: SecretionRecordView): string | null {
-  return record.state === 'recorded' && record.partialMinFraction !== null
-    ? `A call is partial when it rests on under ${percentOfSequence(record.partialMinFraction)}% of the sequence.`
-    : null;
 }
 
 const NONE_APPLICABLE = /^none applicable \((.+) only\)$/;
@@ -4018,8 +3969,6 @@ export function bgcLevelStates(states: AnnotateStatesView): { annotator: string;
   return listed.length > 0 ? listed : null;
 }
 
-/** A BGC whose summary lists no gene: there is nothing to count per role or per evidence level, and the page says so rather than draw empty lists. */
-export const SUMMARY_LISTS_NO_GENE = `${STEP}'s summary of this cluster lists no gene, so there are no genes per role or per evidence level to count.`;
 export const SUMMARY_LISTS_NO_GENE_CELL = 'No gene in the summary';
 
 
@@ -4161,12 +4110,25 @@ export function corefinderLabels(metadata: unknown, fromGenePrediction: boolean)
   return fromGenePrediction ? { scope: corefinderScopeWord(metadata) } : null;
 }
 
-/** The line a gene table prints for CoreFinder under a gene's coordinates: `CoreFinder: other (sequence scope)`, `null` where CoreFinder labelled none or the table shows none. */
-export function corefinderLine(gene: Pick<GeneFeature, 'annotations'>, labels: CorefinderLabels | null | undefined): string | null {
+/**
+ * The heading of a table's CoreFinder column: the scope of CoreFinder's run is said once here, never in a row. `sequence` is the whole sequence of a Gene Prediction input
+ * (`CoreFinder (whole sequence)`); another recorded scope is printed as recorded; `null` (no scope recorded) is the bare name.
+ */
+export function corefinderHeading(labels: CorefinderLabels | null | undefined): string {
+  const scope = labels?.scope ?? null;
+  if (scope === null) return 'CoreFinder';
+  return scope === 'sequence' ? 'CoreFinder (whole sequence)' : `CoreFinder (${scope} scope)`;
+}
+
+/**
+ * What a gene's CoreFinder cell prints: its label alone (the scope is in the column heading); a gene a window of a long sequence labelled (T637: the label is of the window, not of the
+ * whole sequence) adds `window`. `null` where CoreFinder labelled none or the table shows no CoreFinder column.
+ */
+export function corefinderCell(gene: Pick<GeneFeature, 'annotations'>, labels: CorefinderLabels | null | undefined): string | null {
   if (!labels) return null;
   const label = geneCorefinderLabel(gene);
-  const scope = geneCorefinderScope(gene, labels);
-  return label === null ? null : `CoreFinder: ${label}${scope !== null ? ` (${scope} scope)` : ''}`;
+  if (label === null) return null;
+  return geneCorefinderScope(gene, labels) === 'window' && labels.scope !== 'window' ? `${label} (window)` : label;
 }
 
 /** Where a gene of a mixed table sits: the consolidated BGCs that list it (none outside every BGC) and the key its evidence rows are asked under. */

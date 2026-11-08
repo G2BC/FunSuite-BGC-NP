@@ -1,16 +1,8 @@
 import React, { useState } from 'react';
-import {
-  ArrowUpRight,
-  FileJson,
-  Atom,
-  Target,
-  CheckCircle2,
-} from 'lucide-react';
+import { ArrowUpRight, FileJson } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
-import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { ConsensusCell } from '../common/WholeSequenceNote';
 import { AnchorOnlyNote } from '../common/AnchorOnlyNote';
-import { NearestCaptainCell } from '../common/NearestCaptainCell';
 import { SplitFromTag } from '../common/SplitFromNote';
 import { splitLabel } from '../../utils/bgcSplit';
 import { wholeSequenceLabel } from '../../utils/wholeSequence';
@@ -23,13 +15,7 @@ import { bioactivityToolState, toolRowId } from '../../utils/toolStates';
 import { formatBp } from '../../utils/coordinateMath';
 import { useBgcData } from '../../context/BgcDataContext';
 import { WithheldValue } from '../common/PartialStructure';
-import { ToolStateInline } from '../common/ToolStateNote';
-import { structureToolState } from '../../utils/toolStates';
-import { captainWords } from '../../utils/captainOrientation';
-import { RouteNotRecordedNote, StructureRouteBadge } from '../common/StructureRoute';
-import { StructureScopeChip } from '../common/StructureScopeChip';
-import { routeGroups } from '../../utils/structureRoute';
-import { isPartialStructure, structureScope, withheldReason } from '../../utils/structureCompleteness';
+import { withheldReason } from '../../utils/structureCompleteness';
 
 interface BgcDataGridProps {
   bgcs?: ConsolidatedBGC[];
@@ -61,19 +47,12 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
   const columns = explorerColumns(report);
   // BGC Annotate's column is drawn only when some row has something to say (T755): the helper is the one decision of the four tables that list clusters
   const showAnnotate = annotateColumnShown(effectiveBgcs, report.metadata);
-  const columnCount =
-    15 - (columns.captain ? 0 : 1) - (columns.gcf ? 0 : 1) - (columns.reference ? 0 : 1) - (columns.qed ? 0 : 1) - (columns.topBioactivity ? 0 : 1) - (showAnnotate ? 0 : 1);
-
-  // T231: clusters of a report written before the routing carry only the old two-way word; say so once, above the table.
-  const unrouted = routeGroups(effectiveBgcs).unrouted;
+  // T772b (the user's request of 2026-11-08): four columns of this table are gone (the nearest candidate captain, the structure route, the structure and BGC-MAP's score); their values
+  // are on the Starship Machinery tab, the Chemical Structure tab and the Chemical Structure step page
+  const columnCount = 11 - (columns.gcf ? 0 : 1) - (columns.reference ? 0 : 1) - (columns.qed ? 0 : 1) - (columns.topBioactivity ? 0 : 1) - (showAnnotate ? 0 : 1);
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 shadow-sm dark:shadow-lg backdrop-blur-sm overflow-hidden flex flex-col">
-      {unrouted > 0 && (
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
-          <RouteNotRecordedNote unrouted={unrouted} />
-        </div>
-      )}
       {/* T431: the columns this table does not draw, and why (nothing for a dataset whose every optional column is drawn) */}
       <ExplorerStatesNote report={report} />
       <div className="overflow-x-auto flex-1">
@@ -82,10 +61,6 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-xs">
               <th scope="col" className="py-3.5 pl-4">Cluster ID</th>
               <th scope="col" className="py-3.5">Biosynthetic Class</th>
-              {columns.captain && <th scope="col" className="py-3.5 px-3">Nearest {captainWords(report).singular}</th>}
-              <th scope="col" className="py-3.5">Structure route</th>
-              <th scope="col" className="py-3.5">Structure</th>
-              <th scope="col" className="py-3.5">BGC-MAP</th>
               {columns.qed && <th scope="col" className="py-3.5">QED</th>}
               {columns.topBioactivity && <th scope="col" className="py-3.5">Top Bioactivity</th>}
               <th scope="col" className="py-3.5">Coordinates & Length</th>
@@ -135,66 +110,6 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
                       <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium text-xs">
                         {bgc.consensus_class}
                       </span>
-                    </td>
-
-                    {/* Nearest candidate captain: third column since T193, so the orientation chip is in the first screen of this
-                        wide table (it was the tenth, 196 px of it inside the 1208 px viewport of the scroller at 1280 px) */}
-                    {columns.captain && (
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <NearestCaptainCell bgc={bgc} />
-                      </td>
-                    )}
-
-                    {/* Structure route (T231): the six words, or the old word of a report written before the routing */}
-                    <td className="py-3.5 whitespace-nowrap">
-                      {bgc.structure_prediction ? (
-                        <StructureRouteBadge prediction={bgc.structure_prediction} variant="chip" />
-                      ) : (
-                        <span className="text-slate-600 dark:text-slate-400 italic text-caption">No Chemical Structure record</span>
-                      )}
-                    </td>
-
-                    {/* Structure (T730: `pr-3`, so the Core scaffold chip never touches the BGC-MAP value that follows) */}
-                    <td className="py-3.5 pr-3 whitespace-nowrap">
-                      {bgc.structure_prediction?.predicted_structure_smiles ? (
-                        <div className="flex items-center gap-2">
-                          {isPartialStructure(bgc.structure_prediction) ? (
-                            <span
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 font-mono text-caption font-semibold"
-                              title={`Partial structure (a wildcard atom for an unassigned module). SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
-                            >
-                              <Atom className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              <span>Partial model</span>
-                            </span>
-                          ) : (
-                            <span
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-caption font-semibold"
-                              title={`SMILES: ${bgc.structure_prediction.predicted_structure_smiles}`}
-                            >
-                              <Atom className="w-3 h-3 text-cyan-600 dark:text-cyan-500 shrink-0" />
-                              <span>2D Model</span>
-                            </span>
-                          )}
-                          {/* T730: what the structure is OF (T454), the same chip as the structure card; nothing for a record that holds no scope */}
-                          <StructureScopeChip view={structureScope(bgc.structure_prediction, 'structure')} />
-                        </div>
-                      ) : (
-                        // T430 (decision 52): the state of RAIChU for this cluster, in a word, with the recorded reason as the tooltip; never a dash
-                        <ToolStateInline state={structureToolState(bgc.structure_prediction, 'raichu')!} />
-                      )}
-                    </td>
-
-                    {/* BGC-MAP */}
-                    <td className="py-3.5 whitespace-nowrap font-mono text-caption">
-                      {bgc.structure_prediction?.bgc_map_match_score !== null &&
-                      bgc.structure_prediction?.bgc_map_match_score !== undefined ? (
-                        <span className="font-bold text-cyan-700 dark:text-cyan-400">
-                          {(bgc.structure_prediction.bgc_map_match_score * 100).toFixed(0)}%
-                        </span>
-                      ) : (
-                        // T430: BGC-MAP's state for this cluster (Skipped, Failed, Not asked, No input, Not run ...), its recorded reason as the tooltip
-                        <ToolStateInline state={structureToolState(bgc.structure_prediction, 'bgc_map')!} />
-                      )}
                     </td>
 
                     {/* QED: ADMET-AI's value, the withheld reason, or the tool's state word (T431) */}
@@ -308,13 +223,6 @@ export const BgcDataGrid: React.FC<BgcDataGridProps> = ({ bgcs, onInspectBgc }) 
           </tbody>
         </table>
       </div>
-
-      {/* the user's decision of 2026-10-28 (T455): a BGC-MAP value is never shown without what is known of its correctness */}
-      {effectiveBgcs.some((b) => b.structure_prediction?.bgc_map_match_score != null) && (
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800">
-          <BgcMapCaveat />
-        </div>
-      )}
 
       {/* Pagination Footer */}
       {totalPages > 1 && (

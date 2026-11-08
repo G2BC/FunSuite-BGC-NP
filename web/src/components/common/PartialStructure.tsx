@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { StructureCompleteness } from '../../types/bgc';
 import { PARTIAL_STRUCTURE_MEANING } from '../../utils/structureCompleteness';
+import { RuleLink } from './RuleLink';
 
 /**
  * Notice above a structure that is a fragment (T113): the flag and its recorded reason; what it means, what the step did about it and whose check it is are its tooltip
@@ -21,7 +22,8 @@ export const PartialStructureNotice: React.FC<{
       {/* T769: the flag is the line and the recorded reason its detail; what a partial structure is, what was withheld from it and whose check it is (rule CS-8) are the tooltip */}
       <p title={`${PARTIAL_STRUCTURE_MEANING} ${consequence} Flag set by FunSuite, not by RAIChU: ${completeness.method}, atoms counted by ${completeness.toolkit}.`}>
         <span className="font-semibold">Partial structure. </span>
-        {completeness.reason ? <span className="break-words">{completeness.reason}.</span> : null}
+        {completeness.reason ? <span className="break-words">{completeness.reason}.</span> : null}{' '}
+        <RuleLink id="CS-8" />
       </p>
     </div>
   </div>
@@ -61,7 +63,8 @@ export const PartialStructureSummary: React.FC<{
         {/* T630 (board decision 73): the count is the line; what a partial structure is, and what it is withheld from, is the tooltip */}
         <span className="font-semibold" title={`${PARTIAL_STRUCTURE_MEANING} ${consequence}`}>
           {partial} of {total} {totalLabel} {partial === 1 ? 'has a partial structure' : 'have partial structures'}.
-        </span>
+        </span>{' '}
+        <RuleLink id="CS-8" />
       </p>
     </div>
   );

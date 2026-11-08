@@ -117,6 +117,11 @@ export function curatedClassificationView(classification: ChemicalClassification
 // The Chemical Classification tab of a BGC (T770): one table, one row per compound of the structure of record
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** NP-Classifier's pathway of each curated compound of a record, by the compound's key (`null` where it gave none): the chemical-space scatter colours a compound's point by it (T772b). */
+export function curatedCompoundPathways(classification: ChemicalClassification | null | undefined): Map<string, string | null> {
+  return new Map((classification?.curated_compounds ?? []).map((compound) => [compound.key, text(compound.npclassifier_pathway)] as const));
+}
+
 /** The name of the one row of a cluster whose structure of record is its prediction. */
 export const PREDICTED_STRUCTURE_ROW = 'Predicted structure';
 

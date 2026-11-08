@@ -1,6 +1,6 @@
 import type { ConsolidatedBGC, MibigHit } from '../types/bgc';
 import { curatedMatch, mibigAnalogue, mibigReleaseWords, CURATED_LABEL_WORDS, MIBIG_ANALOGUE_SOURCE_WORDS, type MibigAnalogueView } from './annotationRecord.ts';
-import { funbgcsEntryOf, mibigHitOf } from './funbgcs.ts';
+import { funbgcsEntryOf, isFunbgcsAccession, mibigHitOf } from './funbgcs.ts';
 import { mibigHitScore, mibigHitScoreLabel } from './mibigScore.ts';
 import { mibigBgcSearch } from './toolStates.ts';
 
@@ -309,6 +309,12 @@ export interface NamedReference {
   sameStrainOrSpecies: boolean | null;
   /** The sentence of the naming. */
   words: string;
+  /** The database the reference is an entry of, as the cell prints it before the accession: a FunBGCs entry (`FBGC...`, or a naming source that is FunBGCs') or a MIBiG one. */
+  database: 'MIBiG' | 'FunBGCs';
+  /** The reference in the one form the cell prints it, as the FunBGCs entry line does: `MIBiG BGC0002173`, `FunBGCs FBGC00466`. */
+  referenceWords: string;
+  /** What the cell keeps for the line's tooltip and screen-reader text: the accession, the label or source, the release and, where recorded, that the entry is of the genome's own strain or species. */
+  detailWords: string;
 }
 
 export interface BgcKnownClusterView {
@@ -327,6 +333,16 @@ export interface BgcKnownClusterView {
 }
 
 const bareAccession = (accession: string): string => accession.split('.')[0];
+
+/** The database, the one-line form and the detail of a naming (T772b): `MIBiG BGC0002173`; the label, the release and the same-strain note go to the tooltip. */
+function referenceForms(sourceId: string, accession: string, sourceShort: string, releaseWords: string, sameStrainOrSpecies: boolean | null): Pick<NamedReference, 'database' | 'referenceWords' | 'detailWords'> {
+  const database = sourceId === 'funbgcs_entry' || isFunbgcsAccession(accession) ? 'FunBGCs' : 'MIBiG';
+  return {
+    database,
+    referenceWords: `${database} ${accession}`,
+    detailWords: `${accession} · ${sourceShort} · ${releaseWords}${sameStrainOrSpecies === true ? ' · same strain or species as the genome' : ''}`,
+  };
+}
 
 /**
  * What a BGC says against the MIBiG reference clusters, joining the consolidation's top hit (`knownCluster()`) and BGC Annotate's analogue
@@ -362,9 +378,23 @@ export function bgcKnownCluster(
             oneToOne: best.coverage === null ? null : Math.round(best.coverage * 100),
             sameStrainOrSpecies: best.sameStrainOrSpecies,
             words: curated.note,
+            ...referenceForms(
+              best.deciderSource === 'funbgcs' ? 'funbgcs_entry' : 'reference_homology',
+              best.mibig ?? best.funbgcs ?? best.recordId,
+              `${best.label} ${CURATED_LABEL_WORDS[best.label].name.replace(/_/g, ' ')}`,
+              best.releaseWords,
+              best.sameStrainOrSpecies,
+            ),
           }
         : null;
-    return { ...view, status, word: KNOWN_CLUSTER_WORDS[status], wording: curated.note, named };
+    // the consolidation's top hit stays beside the name only where it is another reference (T772b: the same accession is the named one, said once)
+    const otherHit =
+      named !== null && view.hit.hit !== null && view.hit.accession !== null && bareAccession(view.hit.accession) !== bareAccession(named.accession)
+        ? { accession: view.hit.accession, word: view.hit.word, mayName: view.hit.mayName }
+        : named !== null
+          ? null
+          : view.otherHit;
+    return { ...view, status, word: KNOWN_CLUSTER_WORDS[status], wording: curated.note, named, otherHit };
   }
   return view;
 }
@@ -402,6 +432,7 @@ function bgcKnownClusterBeforeTheLabel(
         oneToOne: chosen.oneToOne,
         sameStrainOrSpecies: chosen.sameStrainOrSpecies,
         words: analogue.note,
+        ...referenceForms(chosen.source, chosen.accession, chosen.sourceShort, chosen.releaseWords, chosen.sameStrainOrSpecies),
       },
       otherHit: other,
     };
@@ -419,6 +450,13 @@ function bgcKnownClusterBeforeTheLabel(
           oneToOne: hit.basis?.oneToOne ?? null,
           sameStrainOrSpecies: null,
           words: hit.wording,
+          ...referenceForms(
+            'knownclusterblast',
+            hit.accession,
+            MIBIG_ANALOGUE_SOURCE_WORDS.knownclusterblast.short,
+            mibigReleaseWords(hit.hit?.data_version ?? context.release ?? null, null),
+            null,
+          ),
         }
       : null;
   const bgcAside = analogue !== null && (analogue.state === 'none_eligible' || analogue.state === 'not_assessed') ? ` ${analogue.note}` : '';

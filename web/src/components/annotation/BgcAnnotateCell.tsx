@@ -44,7 +44,6 @@ export const BgcAnnotateCell: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => 
           </li>
         ))}
       </ul>
-      {cell.unknownWords !== null && <p className="text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{cell.unknownWords}</p>}
     </div>
   );
 };
@@ -63,7 +62,6 @@ export const BgcAnnotateLine: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc }) => 
   return (
     <span data-testid="bgc-annotate-line" data-state="annotated" className="text-right text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
       <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{cell.genesWords}</span>
-      {cell.unknownWords !== null && <span className="block text-caption">{cell.unknownWords}</span>}
     </span>
   );
 };

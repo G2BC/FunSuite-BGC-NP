@@ -17,8 +17,8 @@ import { formatToolDisplayName } from './colorScales.ts';
 import { detectorTypeGlossary } from './evidenceTier.ts';
 import { isAnnotatorTool } from './detectorTools.ts';
 import {
-  geneCorefinderLabel,
-  geneCorefinderScope,
+  corefinderCell,
+  corefinderHeading,
   stepZeroGenes,
   type CorefinderLabels,
   type CorefinderSequenceView,
@@ -56,8 +56,8 @@ export interface SequenceGeneRow {
   wholeSequenceOnly: boolean;
   /** The BGC Mining detectors that put the gene inside one of their predictions (display names); `[]` for a gene in no BGC or in the whole-sequence BGC. */
   detectors: string[];
-  /** CoreFinder's label of the gene and the scope of its run; `null` where it labelled none. */
-  corefinder: { label: string; scope: string | null } | null;
+  /** What the gene's CoreFinder cell prints (`corefinderCell`: its label; the run's scope is the column heading's); `null` where it labelled none. */
+  corefinder: string | null;
   marks: SequenceMark[];
 }
 
@@ -95,6 +95,8 @@ export type SequenceGenesView =
       noBgcDetected: string | null;
       rows: SequenceGeneRow[];
       bands: SequenceBand[];
+      /** The CoreFinder column's heading: the scope of the run is said here once (`CoreFinder (whole sequence)`). */
+      corefinderHeading: string;
       corefinder: CorefinderSequenceView;
       captainWords: CaptainWords;
     };
@@ -211,7 +213,6 @@ function marksByGene(report: SequenceReport, words: CaptainWords): Map<string, S
 
 function rowOf(entry: StepZeroGene, wholeIds: ReadonlySet<string>, labels: CorefinderLabels, marks: ReadonlyMap<string, SequenceMark[]>): SequenceGeneRow {
   const { gene, bgcIds } = entry;
-  const label = geneCorefinderLabel(gene);
   const detected = bgcIds.filter((id) => !wholeIds.has(id));
   return {
     locusTag: gene.locus_tag,
@@ -222,7 +223,7 @@ function rowOf(entry: StepZeroGene, wholeIds: ReadonlySet<string>, labels: Coref
     bgcIds: [...bgcIds],
     wholeSequenceOnly: bgcIds.length > 0 && detected.length === 0,
     detectors: detected.length > 0 ? detectorsOf(gene) : [],
-    corefinder: label === null ? null : { label, scope: geneCorefinderScope(gene, labels) },
+    corefinder: corefinderCell(gene, labels),
     marks: marks.get(gene.locus_tag) ?? [],
   };
 }
@@ -262,6 +263,7 @@ export function sequenceGenesView(report: SequenceReport | null | undefined): Se
     counts,
     rows,
     bands,
+    corefinderHeading: corefinderHeading(all.labels),
     corefinder: all.corefinder,
     captainWords: words,
   };

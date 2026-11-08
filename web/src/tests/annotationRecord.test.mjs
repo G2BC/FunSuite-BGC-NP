@@ -149,7 +149,6 @@ const MIRRORS = [
       assert.ok(paren, `spec §4.4 explains ${value}`);
       assert.strictEqual(m.INTEGRITY_MEANINGS[value], paren[1].split(';')[0].trim(), `${value} meaning`);
     }
-    assert.ok(section.replace(/`/g, '').includes(m.DEGRADED_NOTE), 'the degraded caution is spec §4.4\'s sentence');
   }],
   ['the flags and the rule that sets each are the vocabulary\'s; the policy titles are spec §6.2\'s', (m) => {
     const flags = vocabSection('flags');
@@ -174,7 +173,6 @@ const MIRRORS = [
     // the vocabulary's E1 definition is the one the web shows, and spec P1 holds the sentence the drawer prints beside such a gene
     assert.strictEqual(m.LEVEL_DEFINITIONS.E1, vocabSection('levels').get('E1').definition);
     const p1 = specBetween('### 6.2 The policies', '## 7. Declared overlaps').replace(/`/g, '').replace(/\s+/g, ' ');
-    assert.ok(p1.includes(m.FUNCTION_WITHHELD_NOTE), 'spec P1 holds the sentence of FUNCTION_WITHHELD_NOTE');
     // a real E1 gene with a reaction class carries no reason; the same gene as a version-4 report writes it for a reference that shows no activity
     const b1 = bgcOf('BGC_001_NC_007199.1');
     const gene = geneOf(b1, 'AFUA_6G00300');
@@ -275,7 +273,6 @@ const SENTENCES = [
     assert.strictEqual(m.GENE_EVIDENCE_FAILED, "The server did not give the evidence rows of this cluster's genes:");
     assert.strictEqual(m.GENE_EVIDENCE_NOT_SERVED, "This dataset was opened from a file, so there is no sample on the server to ask for the evidence rows of this cluster's genes: they are in bgc_annotate/evidence/<annotator>.tsv of the sample's results, one row per feature, under the evidence ids listed here.");
     assert.strictEqual(m.GENE_EVIDENCE_NOT_FOUND, "The summary lists these evidence ids and the sample's evidence tables (bgc_annotate/evidence/<annotator>.tsv) hold no row of this gene under them: the tables and the report come from different runs, or a table was removed. Re-run BGC Annotate on this sample.");
-    assert.strictEqual(m.GENE_EVIDENCE_SCOPE, "These are the rows the values above rest on, as the evidence tables record them. The annotators' other rows for this gene are in bgc_annotate/evidence/<annotator>.tsv of the sample's results.");
     assert.strictEqual('GENE_ROWS_NOT_SENT' in m, false, 'T352 replaced the sentence that said the rows are not sent');
     assert.strictEqual(m.CONTEXT_ROWS_LOADING, "Loading this cluster's BGC-level evidence rows from the server.");
     assert.strictEqual(m.CONTEXT_ROWS_FAILED, "The server did not give this cluster's BGC-level evidence rows:");
@@ -572,7 +569,6 @@ const EDGES = [
     gene.annotation.tools_run = gene.annotation.tools_run.filter((name) => name !== 'localization');
     assert.deepStrictEqual(m.geneAnnotation(gene, bgc).gene.tmCount, { state: 'not_run', annotator: 'localization' });
     assert.strictEqual(m.TM_NOT_ASSESSED_CAPTION, 'TM segments: not assessed');
-    assert.ok(m.TM_NOT_ASSESSED_UNRECORDED_WORDS.startsWith('Not assessed: '));
   }],
   ['an E1 gene no residue rule read carries its flag with the recorded reason, set by P16 (T438)', (m) => {
     // BGC_002's first gene, DERIVED: the real tree of the card holds the flagged genes only in a run made after it
@@ -831,21 +827,20 @@ const CELLS = [
     assert.deepStrictEqual(m.annotationCell(clone(FIXTURE.no_annotator_bgc), failed), { state: 'no_annotator', note: m.ANNOTATION_NO_ANNOTATOR, failure: null });
     assert.strictEqual(m.annotationCell(null, cellStates(m, 'failed')).failure, null);
   }],
-  ['a real cluster is its gene count, the roles that hold a gene with their counts, and the unknown share', (m) => {
+  ['a real cluster is its gene count and the roles that hold a gene with their counts (the share of genes of unknown role is the Unknown chips\' sum: no sentence of it, T772b)', (m) => {
     const cell = m.annotationCell(bgcOf('BGC_005_NC_007199.1'), m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
     assert.deepStrictEqual(
-      { state: cell.state, genes: cell.genes, genesWords: cell.genesWords, roles: cell.roles.map((r) => [r.key, r.word, r.count]), unknownWords: cell.unknownWords },
+      { state: cell.state, genes: cell.genes, genesWords: cell.genesWords, roles: cell.roles.map((r) => [r.key, r.word, r.count]), keys: Object.keys(cell).sort() },
       {
         state: 'annotated', genes: 3, genesWords: '3 genes',
         roles: [['scaffold_biosynthesis', 'Scaffold biosynthesis', 1], ['regulation', 'Regulation', 1], ['unknown_conserved', 'Unknown, conserved', 1]],
-        unknownWords: '1 of 3 genes of unknown role (33 %)',
+        keys: ['genes', 'genesWords', 'roles', 'state'],
       },
     );
     const big = m.annotationCell(bgcOf('BGC_001_NC_007199.1'), m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
     assert.deepStrictEqual(big.roles.map((r) => [r.key, r.count]), [
       ['scaffold_biosynthesis', 1], ['tailoring', 1], ['transport', 3], ['regulation', 1], ['other_enzymatic', 6], ['unknown_conserved', 14], ['unknown', 2],
     ]);
-    assert.strictEqual(big.unknownWords, '16 of 28 genes of unknown role (57 %)');
     assert.deepStrictEqual(big.roles.map((r) => r.meaning).every((meaning) => meaning.length > 0), true);
   }],
   ['a cluster is the same view as its tab: the cell is derived from bgcAnnotation, never from the record again', (m) => {
@@ -867,7 +862,7 @@ const CELLS = [
     }
     assert.deepStrictEqual(m.annotationCell(null, m.ANNOTATE_STATES_NOT_RECORDED_VIEW), { state: 'not_in_dataset', note: m.ANNOTATION_NOT_IN_DATASET, failure: null });
   }],
-  ['one gene is singular and a summary that holds no gene has no unknown share', (m) => {
+  ['one gene is singular and a summary that holds no gene has no gene count to say', (m) => {
     const bgc = bgcOf('BGC_005_NC_007199.1');
     bgc.annotation.locus_tags = [bgc.annotation.locus_tags[0]];
     assert.strictEqual(m.annotationCell(bgc, m.ANNOTATE_STATES_NOT_RECORDED_VIEW).genesWords, '1 gene');
@@ -876,14 +871,7 @@ const CELLS = [
     empty.annotation.unknown_fraction = null;
     const cell = m.annotationCell(empty, m.ANNOTATE_STATES_NOT_RECORDED_VIEW);
     assert.strictEqual(cell.genesWords, '0 genes');
-    assert.strictEqual(cell.unknownWords, null);
-  }],
-  ['the share rounds to a whole percent', (m) => {
-    const bgc = bgcOf('BGC_005_NC_007199.1');
-    bgc.annotation.unknown_fraction = 0.125;
-    assert.strictEqual(m.annotationCell(bgc, m.ANNOTATE_STATES_NOT_RECORDED_VIEW).unknownWords, '1 of 3 genes of unknown role (13 %)');
-    bgc.annotation.unknown_fraction = 1;
-    assert.strictEqual(m.annotationCell(bgc, m.ANNOTATE_STATES_NOT_RECORDED_VIEW).unknownWords, '1 of 3 genes of unknown role (100 %)');
+    assert.ok(!('unknownWords' in cell), 'the cell holds no sentence of the unknown share');
   }],
 ];
 
@@ -1007,18 +995,13 @@ const LOCALIZATION = [
     const flat = spec.replace(/\s+/g, ' ').replace(/`/g, '');
     assert.ok(flat.includes('funsuite-heuristic:classical-secretion, hint E4'), 'the class is a hint at E4');
     assert.ok(flat.includes('it never sets a role or a level'));
-    assert.strictEqual(m.SECRETION_HINT_NOTE, 'A hint from a FunSuite rule (funsuite-heuristic:classical-secretion, level hint E4): it sets no role and no level.');
     assert.ok(flat.includes('so it is reported apart and never merged'), 'DeepLoc Extracellular is reported apart');
-    assert.ok(m.SECRETION_APART_NOTE.includes('reported apart') && m.SECRETION_APART_NOTE.includes('never merged'));
     const fast = reconcileText.replace(/"\s*\n\s*"/g, '');
-    assert.ok(fast.includes(m.LOCALIZATION_FAST_MODEL_NOTE.replace(/^DeepLoc 2\.1's /, "DeepLoc 2.1's ")), 'the Fast model\'s reach is the template summary\'s sentence, word for word');
     assert.ok(flat.includes('every label does not apply to a fungus (a Plastid row, hint E5)'));
     assert.ok(m.LOCALIZATION_PLASTID_NOTE.includes('does not apply to a fungal cell') && m.LOCALIZATION_PLASTID_NOTE.includes('a Plastid row, hint E5'));
     assert.ok(policiesText.includes('none_applicable: "none applicable ({labels} only)"'), 'the pattern the page recognises is the policies\' none_applicable');
-    assert.ok(reconcileText.includes(`"rule": "${m.GPI_PROXY_RULE_WORDS.replace('Lipid anchor', "'Lipid anchor'")}"`), 'the proxy\'s rule is reconcile.py\'s');
     assert.ok(flat.includes('NetGPI is a web service only'), 'the proxy exists because no GPI predictor is available');
     assert.ok(flat.includes('were probably in its training data') && flat.includes('the numbers are optimistic'));
-    assert.ok(m.GPI_PROXY_OPTIMISM_NOTE.includes('probably in DeepLoc 2.1\'s training data') && m.GPI_PROXY_OPTIMISM_NOTE.includes('optimistic'));
     assert.ok(/\n# .*1\.9\.0 \(T481, decision 58\)/.test(vocabText) || vocabText.includes('1.9.0 (T481, decision 58)'), 'vocabulary 1.9.0 is the card\'s');
     assert.strictEqual(m.LOCALIZATION_VOCABULARY_VERSION, '1.9.0');
     assert.ok(spec.includes('policies 1.13.0, vocabulary 1.9.0'), 'spec §14.10 says which vocabulary added the values');
@@ -1124,11 +1107,9 @@ const LOCALIZATION = [
     assert.deepStrictEqual([calibration.set, calibration.model, calibration.version, calibration.positives, calibration.negatives, calibration.ppv], ['extended', 'Fast', '2.1', 36, 300, 0.824176]);
     assert.strictEqual(calibration.words, 'PPV 0.82, sensitivity 0.97 (extended set; 36 positives, 300 negatives; DeepLoc 2.1 Fast; measured on 2026-10-29)');
     assert.strictEqual(record.partialMinFraction, 0.5);
-    assert.strictEqual(m.partialRuleWords(record), 'A call is partial when it rests on under 50% of the sequence.');
     // derived: another policy number is quoted as the record gives it, never as 50
     const other = clone(LOC_FIXTURE.metadata);
     other.reconciliation.secretion.localization.partial_sequence_min_fraction = 0.4;
-    assert.strictEqual(m.partialRuleWords(m.secretionRecord(other)), 'A call is partial when it rests on under 40% of the sequence.');
   }],
   ['the secretion column and the localization cell of a cluster whose genes carry the values are drawn; the ER gene\'s cluster too', (m) => {
     for (const id of ['BGC_038', 'BGC_043', 'BGC_044', 'BGC_004']) {
@@ -1236,7 +1217,6 @@ const LOCALIZATION = [
     never.reconciliation.secretion.gpi_proxy.calibration = null;
     assert.strictEqual(m.secretionRecord(never).proxy.calibration, null);
     assert.deepStrictEqual(m.secretionRecord({ reconciliation: { secretion: {} } }), { state: 'recorded', proxy: null, partialMinFraction: null });
-    assert.strictEqual(m.partialRuleWords({ state: 'not_in_dataset', note: 'x' }), null);
   }],
 ];
 
@@ -2472,9 +2452,8 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['one gene is plural', "`${n} ${n === 1 ? 'gene' : 'genes'}`", "`${n} genes`"],
     ['the share rounds up', 'Math.round(fraction * 100)} %`;\nconst genesWord', 'Math.ceil(fraction * 100)} %`;\nconst genesWord'],
     ['the share is a fraction', 'Math.round(fraction * 100)} %`;\nconst genesWord', 'Math.round(fraction)} %`;\nconst genesWord'],
-    ['the cell has no unknown share', "summary.unknown === null ? null : `${summary.unknown.unknown} of ${genesWord(summary.unknown.genes)} of unknown role (${percentWords(summary.unknown.fraction)})`,", 'null,'],
-    ['the cell invents a share for a summary with no gene', "summary.unknown === null ? null : `${summary.unknown.unknown}", "`${summary.unknown?.unknown ?? 0}"],
-    ['the cell lists a role with no gene', 'roles: summary.roles,\n    unknownWords', 'roles: ANNOTATION_ROLES.map((role) => ({ key: role, word: ROLE_WORDS[role], meaning: ROLE_MEANINGS[role], count: summary.roles.find((r) => r.key === role)?.count ?? 0 })),\n    unknownWords'],
+    ['the cell says the unknown share again', "    roles: summary.roles,\n  };", "    roles: summary.roles,\n    unknownWords: `${summary.unknown?.unknown ?? 0} of ${genesWord(summary.genes)} of unknown role`,\n  };"],
+    ['the cell lists a role with no gene', 'roles: summary.roles,\n  };', 'roles: ANNOTATION_ROLES.map((role) => ({ key: role, word: ROLE_WORDS[role], meaning: ROLE_MEANINGS[role], count: summary.roles.find((r) => r.key === role)?.count ?? 0 })),\n  };'],
     ['the sample view adds up a run with no annotator', "  if (overview.state !== 'rows') return overview;\n  const summaries", "  const summaries"],
     ['the sample adds the genes of the first cluster only', 'const genes = summaries.reduce((sum, summary) => sum + summary.genes, 0);', 'const genes = summaries[0]?.genes ?? 0;'],
     ['the sample counts a role of the first cluster only', 'count: summaries.reduce((sum, summary) => sum + (summary.roles.find((entry) => entry.key === role)?.count ?? 0), 0),', 'count: summaries[0]?.roles.find((entry) => entry.key === role)?.count ?? 0,'],

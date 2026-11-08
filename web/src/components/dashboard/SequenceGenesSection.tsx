@@ -123,7 +123,7 @@ export const SequenceGenesSection: React.FC<{ onInspectBgc: (id: string) => void
                   <th scope="col" className="py-2 pr-3">Gene</th>
                   <th scope="col" className="py-2 pr-3">BGC</th>
                   {showDetectors && <th scope="col" className="py-2 pr-3">Detectors</th>}
-                  {showCorefinder && <th scope="col" className="py-2 pr-3">CoreFinder</th>}
+                  {showCorefinder && <th scope="col" className="py-2 pr-3">{view.corefinderHeading}</th>}
                   {showMarks && <th scope="col" className="py-2">Starship</th>}
                 </tr>
               </thead>
@@ -144,12 +144,7 @@ export const SequenceGenesSection: React.FC<{ onInspectBgc: (id: string) => void
                     )}
                     {showCorefinder && (
                       <td className="py-2.5 pr-3 min-w-[8rem]" data-testid="sequence-gene-corefinder">
-                        {row.corefinder !== null && (
-                          <>
-                            <div className="[overflow-wrap:anywhere]">{row.corefinder.label}</div>
-                            {row.corefinder.scope !== null && <div className="text-caption text-slate-600 dark:text-slate-400">{row.corefinder.scope} scope</div>}
-                          </>
-                        )}
+                        {row.corefinder !== null && <div className="[overflow-wrap:anywhere]">{row.corefinder}</div>}
                       </td>
                     )}
                     {showMarks && (

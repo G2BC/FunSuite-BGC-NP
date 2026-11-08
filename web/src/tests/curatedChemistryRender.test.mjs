@@ -422,27 +422,10 @@ describe('the curated benchmark blocks and the Explorer\'s Structure cell say Co
     assert.strictEqual(chips(await classesBlock(b)).length + chips(await profilesBlock(b)).length, 0);
   });
 
-  it('the Explorer\'s Structure cell says Core scaffold beside the model, and nothing for a record with no scope or no structure', async () => {
-    const withScope = scoped(FUMIQUINAZOLINES);
-    const html = await grid([withScope]);
-    const found = chips(html);
-    assert.strictEqual(found.length, 1);
-    assert.match(found[0], new RegExp(`title="This structure is the predicted core scaffold: ${SCAFFOLD}\\.`));
-    assert.match(html, /<span>2D Model<\/span><\/span><span data-testid="structure-scope-chip"/, 'the chip follows the model badge in the same cell');
-    assert.strictEqual(chips(await grid([bgc(FUMIQUINAZOLINES)])).length, 0, 'an older record draws none');
-    const none = scoped(FUMIQUINAZOLINES);
-    none.structure_prediction.predicted_structure_smiles = null;
-    assert.strictEqual(chips(await grid([none])).length, 0, 'no SMILES, no chip');
-    const many = await grid([withScope, scoped(GLIOTOXIN)]);
-    assert.strictEqual(chips(many).length, 2, 'one chip a row that has a structure and a scope');
+  it('the Explorer has no Structure column, so it draws no Core scaffold chip beside a model (T772b)', async () => {
+    const html = await grid([scoped(FUMIQUINAZOLINES), scoped(GLIOTOXIN)]);
+    assert.strictEqual(chips(html).length, 0);
+    assert.doesNotMatch(html, /2D Model|Partial model/);
     clean(html);
-  });
-
-  it('a partial model is a fragment of a core scaffold and says so too', async () => {
-    const b = scoped(FUMIQUINAZOLINES);
-    b.structure_prediction.structure_completeness = { status: 'partial', wildcard_status: 'has_wildcards', wildcard_atoms: 1, method: 'funsuite-heuristic:wildcard-atom' };
-    const html = await grid([b]);
-    assert.match(html, /<span>Partial model<\/span>/);
-    assert.strictEqual(chips(html).length, 1);
   });
 });

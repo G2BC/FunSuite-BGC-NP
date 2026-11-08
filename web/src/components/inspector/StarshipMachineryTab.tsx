@@ -180,7 +180,8 @@ export const StarshipMachineryTab: React.FC<{ bgc: ConsolidatedBGC; onSelectGene
                     <td className={`py-2 pr-4 ${MONO}`}>{row.locus.replace(/^locus /, '')}</td>
                     <td className="py-2 pr-4 space-y-1">
                       <ComponentStateChip state={row.state} word={row.stateWord} />
-                      {row.state !== 'intact' && row.reasons.length > 0 && (
+                      {/* T772b: the producer's reasons for a state are drawn only where the Coverage and Lesions columns do not already say it (a disrupted gene's called lesion is a Lesions row, a truncated one's coverage is the Coverage cell) */}
+                      {row.state !== 'intact' && row.reasons.length > 0 && row.lesions.length === 0 && row.coverage.state !== 'value' && (
                         <ul className="space-y-0.5 list-none text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
                           {row.reasons.map((reason) => (
                             <li key={reason}>{reason}</li>
