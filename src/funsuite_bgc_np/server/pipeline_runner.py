@@ -2303,6 +2303,13 @@ def bgc_annotate_card(report: BgcAnnotateReport) -> str:
     return line
 
 
+#: The exit status of ``funsuite bgc-annotate`` when it wrote its report and an annotator failed (or its exports did): the report is
+#: degraded, and a web job's steps after it still run on it (T763), the job saying so. The command keeps it (T452's exit codes), and the
+#: Snakemake rule still fails on it, so a later ``snakemake`` runs BGC Annotate again (``docs/pipeline_five_steps.md`` §5.1); the web job
+#: reads it with the report, never alone: an uncaught exception exits 1 too.
+BGC_ANNOTATE_DEGRADED_EXIT = 1
+
+
 class _AnnotateBranch:
     """BGC Annotate in a web job (T266, decision 30): ``funsuite bgc-annotate`` as a subprocess of this server's interpreter,
     in a thread of its own, at the same time as Chemical Structure and the steps after it.
@@ -2400,15 +2407,34 @@ class _AnnotateBranch:
         except ToolTimeoutError as exc:
             raise RuntimeError(f"{exc} (log: {log})") from exc
         except subprocess.CalledProcessError as exc:
-            raise RuntimeError(
-                f"{label} with {python} exited with {exc.returncode} (log: {log}):\n{(exc.output or '').strip()}"
-            ) from exc
+            exited = f"{label} with {python} exited with {exc.returncode} (log: {log}):\n{(exc.output or '').strip()}"
+            if exc.returncode != BGC_ANNOTATE_DEGRADED_EXIT:
+                raise RuntimeError(exited) from exc
+            degraded_exit: subprocess.CalledProcessError | None = exc
+        else:
+            degraded_exit = exited = None
         if _file_signature(self.output) in (None, stale):
-            raise RuntimeError(f"{label} with {python} did not write {self.output} for this job.")
+            raise RuntimeError(exited or f"{label} with {python} did not write {self.output} for this job.")
         try:
             report = BgcAnnotateReport.model_validate_json(self.output.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:  # ValueError: pydantic's ValidationError and UnicodeDecodeError
+            if exited:
+                raise RuntimeError(f"{exited}\n(and its report cannot be read: {self.output}: {exc})") from degraded_exit
             raise RuntimeError(f"{label} wrote a report that cannot be read as a BGC Annotate report: {self.output}: {exc}") from exc
+        if degraded_exit is not None:
+            # T763: exit 1 with a report of this job whose level is degraded is a degraded step, not a failed job: the join and the steps
+            # after it run on the report (they read only its curated match, through the join), and the job says so. Any other level stops it.
+            level = report.step_status.level if report.step_status is not None else None
+            if level != "degraded":
+                raise RuntimeError(f"{exited}\n(its report records the level {level or 'not recorded'}, so the steps after it do not run)")
+            failed = sorted({run.annotator for run in report.tool_runs if run.status == "failed"})
+            self.job_manager.add_warning(
+                self.job_id,
+                f"{title} finished degraded (exit {BGC_ANNOTATE_DEGRADED_EXIT}): "
+                + (f"{len(failed)} annotator(s) failed ({', '.join(failed)})" if failed else "its exports failed")
+                + "; the steps after it run on its report, without what those annotators would have added (the reasons are on its card and "
+                "in its log; their chunks that succeeded are cached, so `funsuite bgc-annotate` again searches only the others).",
+            )
         self.report = report
         self.job_manager.append_log(
             self.job_id, f"Completed Tool: {label} ({step_position(BGC_ANNOTATE)}) -> {self.output.name} (status {report.status})"

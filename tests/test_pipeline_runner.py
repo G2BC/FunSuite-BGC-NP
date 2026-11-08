@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -3238,6 +3239,56 @@ def test_a_bgc_annotate_failure_stops_chemical_structure_and_fails_the_job(chemi
     structure_log = next((results / SAMPLE / "logs").rglob("chemical_structure/tool_01_*.log"))
     assert "Stopped: BGC Annotate failed" in structure_log.read_text()
     assert "ChemicalClassificationReached" not in job.error_message
+
+
+def _bgc_annotate_exits_1(level: str | None, write: bool = True):
+    """Stand-in for a `funsuite bgc-annotate` that ends with exit 1 (T763): it writes a report whose step level is ``level`` and in which
+    InterProScan's annotator failed, as the R. edulis run's did (``write`` false: it writes none), and exits 1."""
+    from funsuite_bgc_np.consolidation.models import StepStatus
+
+    def stand_in(self, command, **kwargs):
+        if write:
+            report = dict(NO_ANNOTATOR_REPORT)
+            report["tool_runs"] = [
+                *NO_ANNOTATOR_REPORT.get("tool_runs", []),
+                {"annotator": "interproscan_ingest", "tool": "InterProScan", "status": "failed", "reason": "1 chunk(s) failed"},
+            ]
+            if level is not None:
+                report["step_status"] = StepStatus(level=level, summary=f"BGC Annotate {level}").model_dump(mode="json")
+            out = Path(command[command.index("--output") + 1])
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(report), encoding="utf-8")
+        raise subprocess.CalledProcessError(1, command, output="⚠ 1 annotator(s) failed (interproscan_ingest)")
+
+    return stand_in
+
+
+def test_a_degraded_bgc_annotate_exit_1_lets_the_job_go_on_and_says_so(worker, monkeypatch):
+    """T763: exit 1 with a report this job wrote whose level is degraded is a degraded step; the join, Chemical Classification and Bioactivity & Properties run on it."""
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), bgc_annotate=_bgc_annotate_exits_1("degraded"))
+    assert job.status == "completed", job.error_message
+    assert job.tools["bgc_annotate"].status == "completed"
+    assert job.stage_status["bgc-annotate"]["level"] == "degraded"
+    (warning,) = [w for w in job.warnings if w.startswith("BGC Annotate finished degraded")]
+    assert "exit 1" in warning and "1 annotator(s) failed (interproscan_ingest)" in warning and "the steps after it run on its report" in warning
+    assert {"chemical-classification", "bioactivity-properties"} <= set(job.stage_durations)  # the steps after it ran
+
+
+@pytest.mark.parametrize(
+    ("level", "write", "said"),
+    [
+        ("failed", True, "its report records the level failed"),
+        (None, True, "its report records the level not recorded"),
+        ("degraded", False, "exited with 1"),
+    ],
+    ids=["level_failed", "level_not_recorded", "no_report"],
+)
+def test_an_exit_1_without_a_degraded_report_still_fails_the_job(worker, monkeypatch, level, write, said):
+    job, *_ = _run_steps_3_and_4(worker, monkeypatch, SimpleNamespace(predictions=[], metadata={}), bgc_annotate=_bgc_annotate_exits_1(level, write))
+    assert job.status == "failed" and said in job.error_message
+    assert "BGC Annotate (funsuite bgc-annotate)" in job.error_message and "exited with 1" in job.error_message
+    assert not any(w.startswith("BGC Annotate finished degraded") for w in job.warnings)
+    assert "chemical-classification" not in job.stage_durations
 
 
 def test_a_chemical_structure_failure_stops_bgc_annotate_and_fails_the_job(chemical_structure_job, tmp_path, monkeypatch):
