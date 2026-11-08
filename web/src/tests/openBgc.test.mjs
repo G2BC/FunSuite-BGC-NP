@@ -190,6 +190,20 @@ function findings(mod) {
     open('#/gcf-network');
     check('a tab of the page the person is on lands at the top too', scrolls.length, 2);
   });
+  // 5. a real <a href> to a page that is not a BGC's (the About and How to Use pages' link to the rules page, T772a): its address, and the top on a plain click
+  {
+    const calls = [];
+    const props = mod.pageLinkProps('#/rules', { scrollToTop: () => calls.push('scroll') });
+    check('a page link has its address', props.href, '#/rules');
+    props.onClick(click());
+    check('a plain click on a page link lands at the top', calls, ['scroll']);
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { button: 2 }, { defaultPrevented: true }]) props.onClick(click(modifier));
+    check('a page link that opens elsewhere, or was handled, moves nothing', calls, ['scroll']);
+  }
+  withWindow('#/help', (win, scrolls) => {
+    mod.pageLinkProps('#/rules').onClick(click());
+    check('a page link lands the window at the top, at once', scrolls, [[{ top: 0, left: 0, behavior: 'instant' }]]);
+  });
   check('a plain left click', mod.isPlainLeftClick(click()), true);
   check('a middle click', mod.isPlainLeftClick(click({ button: 1 })), false);
   check('a click with a modifier', mod.isPlainLeftClick(click({ metaKey: true })), false);

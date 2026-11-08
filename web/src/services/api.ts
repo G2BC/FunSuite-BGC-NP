@@ -7,6 +7,7 @@ import { AnnotationExportsResponse, BgcContextRowsResponse, BgcGeneEvidenceRowsR
 import { PREDATES_FIVE_STEPS, predatesFiveSteps, readStages, type StageInfo, type StepId } from '../utils/steps';
 import type { HostContext } from '../utils/hostContext';
 import { parseOpenedFolder, parseResultsFolders, type OpenedFolder, type ResultsFolder } from '../utils/resultsFolders';
+import { rulesDocumentSource, type RulesDocumentSource } from '../utils/rulesDocument';
 
 export interface StagedUploadResult {
   success: boolean;
@@ -501,6 +502,23 @@ export async function fetchFinalOutputText(sampleId: string, name: string, signa
 /** The address that downloads one file of the final output by its name in the listing. A plain link: the server answers with an attachment. */
 export function getFinalOutputFileUrl(sampleId: string, name: string): string {
   return `${BASE_URL}/api/results/final-output?${new URLSearchParams({ sample: sampleId, file: name })}`;
+}
+
+/** Where the server answers with the document; the address of a request that takes no parameter. */
+export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules';
+
+/**
+ * The features and rules document of the version the server runs (T772a; `GET /api/docs/features-and-rules`): its Markdown text and the code it belongs to (the
+ * version and commit the server sends in headers). The address takes no parameter. An error carries the server's own sentence (a 404 says the document is not
+ * part of this installation) and a cancelled request throws an AbortError.
+ */
+export async function fetchRulesDocument(signal?: AbortSignal): Promise<{ text: string; source: RulesDocumentSource }> {
+  const res = await fetch(`${BASE_URL}${RULES_DOCUMENT_URL}`, { signal });
+  if (!res.ok) {
+    const reason = await responseErrorMessage(res);
+    throw new Error(reason ?? `HTTP ${res.status} from the server for the features and rules document.`);
+  }
+  return { text: await res.text(), source: rulesDocumentSource(res.headers) };
 }
 
 /**

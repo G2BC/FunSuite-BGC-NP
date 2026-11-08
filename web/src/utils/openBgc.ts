@@ -120,6 +120,20 @@ export function isPlainLeftClick(event: ClickLike): boolean {
 }
 
 /**
+ * The `href` and `onClick` of a real `<a>` to a page that is not a BGC's (the About and How to Use pages' link to the rules page, T772a): the browser follows
+ * the address, and a plain left click lands the window at the top first, as a click on the strip's tabs does (`openPage`). A modified click opens a new tab
+ * and moves nothing here.
+ */
+export function pageLinkProps(route: string, deps: Pick<OpenBgcDeps, 'scrollToTop'> = {}): { href: string; onClick: (event: ClickLike) => void } {
+  return {
+    href: route,
+    onClick: (event) => {
+      if (isPlainLeftClick(event)) (deps.scrollToTop ?? browserScrollToTop)();
+    },
+  };
+}
+
+/**
  * The `href` and `onClick` of a real `<a>` to a BGC's page. The browser follows the address (so "open in a new tab" works, and the
  * link has its address), and the click lands the window by `bgcLanding` before it does; the route change is the browser's `hashchange`
  * that `App.tsx` already listens to. The cluster's page syncs the selected cluster from the route (`VisualizerPage`).

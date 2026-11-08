@@ -18,6 +18,9 @@ import {
   Bug,
 } from 'lucide-react';
 import { revealFocused } from '../utils/focusScroll';
+import { RULE_LINK_CLASS } from '../components/common/RuleLink';
+import { pageLinkProps } from '../utils/openBgc';
+import { RULES_ROUTE } from '../utils/rulesRoute';
 import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat';
 import { EVIDENCE_LEVELS, LEVEL_NAMES, ANNOTATION_ROLES, ROLE_WORDS } from '../utils/annotationRecord';
 import type { AnnotationRole } from '../types/bgc';
@@ -1145,7 +1148,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
           About FunSuite-BGC-NP
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-          A pipeline for fungal biosynthetic gene cluster (BGC) discovery and for the prediction of what a cluster makes. It wraps published tools, runs them unchanged as separate processes and records for every value which tool, version and database produced it; a value FunSuite computes itself is labelled <code className="font-mono">funsuite-heuristic:&lt;name&gt;</code>. It is a hypothesis generator. Every rule is stated in <code className="font-mono [overflow-wrap:anywhere]">docs/features_and_rules.md</code>.
+          A pipeline for fungal biosynthetic gene cluster (BGC) discovery and for the prediction of what a cluster makes. It wraps published tools, runs them unchanged as separate processes and records for every value which tool, version and database produced it; a value FunSuite computes itself is labelled <code className="font-mono">funsuite-heuristic:&lt;name&gt;</code>. It is a hypothesis generator. Every rule is stated on the <a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a> page (<code className="font-mono [overflow-wrap:anywhere]">docs/features_and_rules.md</code>).
         </p>
       </div>
 

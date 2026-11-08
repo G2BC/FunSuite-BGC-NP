@@ -14,6 +14,9 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { ROUTE_TONES } from '../components/common/StructureRoute';
+import { RULE_LINK_CLASS } from '../components/common/RuleLink';
+import { pageLinkProps } from '../utils/openBgc';
+import { RULES_ROUTE } from '../utils/rulesRoute';
 import { BGC_ANNOTATE_COMMAND } from '../utils/annotationRecord';
 import { CURATED_LABEL_WORDS, EVIDENCE_LEVELS, LEVEL_NAMES } from '../utils/annotationRecord';
 import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat';
@@ -368,7 +371,7 @@ export const HelpPage: React.FC = () => {
           How to Use FunSuite-BGC-NP
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-3xl leading-relaxed">
-          How to run a job, open results you already have, follow a job, read the pages of each step and the seven tabs of a cluster, export what you find and move about with the keyboard. What each tool does and every rule it follows is on the About FunSuite-BGC-NP page.
+          How to run a job, open results you already have, follow a job, read the pages of each step and the seven tabs of a cluster, export what you find and move about with the keyboard. What each tool does is on the About FunSuite-BGC-NP page; every rule it follows, by its id, is on the <a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a> page.
         </p>
       </div>
 
