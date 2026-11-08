@@ -1185,7 +1185,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
             outputs="Intact gene models and proteins (GenBank)"
           >
             <p>
-              Predicts the genes of one sequence of at most 1,192,580 bp that has none, typically a Starship, and keeps only intact models; a whole genome is refused. Five predictors propose models, protein evidence guides <Tool step={GENE_PREDICTION}>TSEBRA</Tool>&apos;s choice, and <Tool step={GENE_PREDICTION}>starfish</Tool> names the Starship captains.
+              Predicts the genes of one sequence of at most 1,192,580 bp that has none, typically a Starship, and keeps only intact models; a whole genome is refused. Up to five predictors propose models (<Tool step={GENE_PREDICTION}>ANNEVO</Tool> can be left out at setup), protein evidence guides <Tool step={GENE_PREDICTION}>TSEBRA</Tool>&apos;s choice, and <Tool step={GENE_PREDICTION}>starfish</Tool> names the Starship captains.
             </p>
           </StepCard>
 
