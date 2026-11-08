@@ -230,7 +230,10 @@ export interface PredictorRow {
   state: string;
   stateKey: GenePredictorSummary['state'];
   version: string;
+  /** The gene models the tool proposed before the gate ("Models proposed"). */
   genesCalled: string;
+  /** How many of the KEPT genes resulted from the tool, or which it supports ("Genes kept"): the producer's count, in the words of its role. */
+  genesKept: string;
   method: string;
   note: string | null;
 }
@@ -391,6 +394,75 @@ function curationView(summary: GenePredictionSummary): CurationView {
   return lines.length === 0 ? { state: 'none', note: CURATION_NONE } : { state: 'lines', lines };
 }
 
+/** What a cell of the tools table says for a tool that did not answer: the state is in its own column, the cell says there is no output. */
+export const NO_OUTPUT_WORDS = 'no output';
+export const NOT_ASKED_WORDS = 'not asked';
+export const NOT_RECORDED_WORDS = 'not recorded';
+/** A role that proposes no gene model (protein alignments, family loci, domains): "Models proposed" says so instead of a count. */
+export const EVIDENCE_ONLY_WORDS = 'evidence only';
+/** What MetaEuk says in "Genes kept" (T766): it selects the OrthoDB proteins miniprot aligns and gives no gene. */
+export const METAEUK_KEPT_WORDS = 'evidence for miniprot';
+/** What starfish (the family finder) and the Pfam scan (the domain scan) say there: they locate family loci and give no gene. */
+export const FAMILY_KEPT_WORDS = 'family-locus evidence';
+const FAMILY_ROLES: ReadonlySet<string> = new Set(['family_finder', 'domain_scan']);
+/** The host-genome models' run failed (the reason is the status block's line). */
+export const HOST_RUN_FAILED_WORDS = 'host run failed';
+/** The roles whose tools propose no gene model. */
+const EVIDENCE_ROLES: ReadonlySet<string> = new Set(['protein_evidence', 'family_finder', 'domain_scan']);
+
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const thousands = (n: number): string => n.toLocaleString('en-US');
+
+/** "Models proposed": the run's `genes_called` for every role that records one (TSEBRA's selected models, the projection's, the host-model run's lifted models), else why there is none. */
+function modelsProposedWords(run: GenePredictorSummary): string {
+  if (run.state === 'failed') return NO_OUTPUT_WORDS;
+  if (run.state === 'not_requested') return NOT_ASKED_WORDS;
+  if (isCount(run.genes_called)) return thousands(run.genes_called);
+  return EVIDENCE_ROLES.has(run.role) ? EVIDENCE_ONLY_WORDS : NOT_RECORDED_WORDS;
+}
+
+/** What the host-genome models say in "Genes kept" when they gave no count: from the status of the host record the summary holds, in two or three words. */
+function noHostGenesWords(host: GenePredictionHostSummary | null | undefined): string {
+  if (host === undefined) return NOT_RECORDED_WORDS;
+  if (host === null) return NOT_ASKED_WORDS;
+  switch (host.status) {
+    case 'no_host':
+      return 'no host found';
+    case 'no_annotation':
+      return 'host has no annotation';
+    case 'placement_failed':
+      return 'no sequenced host';
+    case 'unavailable':
+      return 'host unavailable';
+    case 'not_requested':
+      return NOT_ASKED_WORDS;
+    default:
+      return NOT_RECORDED_WORDS;
+  }
+}
+
+/**
+ * "Genes kept": the producer's count of the kept genes (`genes_kept`, `genes_supported`; `gene_prediction/genes_per_tool.py` is the one rule), in the words of the
+ * tool's role. Nothing is counted here and a count the summary does not hold is "not recorded", never `0`. A predictor, the consensus and the projection print the
+ * genes that resulted from them; miniprot prints "N supported" (the genes an intact alignment has the exact CDS structure of); the host-genome models print "N from
+ * the host, M supported"; a tool with nothing to count says in a few words what it does instead.
+ */
+function genesKeptWords(run: GenePredictorSummary, host: GenePredictionHostSummary | null | undefined): string {
+  if (run.state === 'failed') return run.role === 'host_curation' ? HOST_RUN_FAILED_WORDS : NO_OUTPUT_WORDS;
+  if (run.state === 'not_requested') return NOT_ASKED_WORDS;
+  const kept = run.genes_kept;
+  const supported = run.genes_supported;
+  if (run.role === 'host_curation') {
+    if (isCount(kept) && isCount(supported)) return `${thousands(kept)} from the host, ${thousands(supported)} supported`;
+    return host?.status === 'used' ? NOT_RECORDED_WORDS : noHostGenesWords(host);
+  }
+  if (run.tool === 'miniprot') return isCount(supported) ? `${thousands(supported)} supported` : NOT_RECORDED_WORDS;
+  if (isCount(kept)) return thousands(kept);
+  if (run.tool === 'metaeuk') return METAEUK_KEPT_WORDS;
+  if (FAMILY_ROLES.has(run.role)) return FAMILY_KEPT_WORDS;
+  return EVIDENCE_ROLES.has(run.role) ? EVIDENCE_ONLY_WORDS : NOT_RECORDED_WORDS;
+}
+
 function predictorRows(summary: GenePredictionSummary): PredictorRow[] {
   return summary.predictors.map((run) => ({
     tool: run.tool,
@@ -399,8 +471,8 @@ function predictorRows(summary: GenePredictionSummary): PredictorRow[] {
     state: PREDICTOR_STATE_WORDS[run.state] ?? run.state,
     stateKey: run.state,
     version: run.version ?? 'not recorded',
-    // a count of proposed models is a predictor's; the host-model step reports the models it lifted in its own block
-    genesCalled: run.role === 'predictor' ? (typeof run.genes_called === 'number' ? run.genes_called.toLocaleString('en-US') : 'not recorded') : 'not applicable',
+    genesCalled: modelsProposedWords(run),
+    genesKept: genesKeptWords(run, summary.host_models),
     method: run.method ?? 'not recorded',
     note: run.note ?? null,
   }));

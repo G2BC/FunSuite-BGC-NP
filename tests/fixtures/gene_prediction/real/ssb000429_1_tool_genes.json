@@ -1,0 +1,2607 @@
+{
+ "source": "SSB000429.1, funsuite gene-prediction, strategy combined, EBC workstation, 2026-11-07 (b_step0_gene_prediction/gene_prediction.json)",
+ "host_status": "placement_failed",
+ "runs": [
+  {
+   "tool": "geneml",
+   "label": "geneML",
+   "role": "predictor",
+   "state": "answered",
+   "required": false,
+   "genes_called": 42,
+   "method": "upstream:geneml@1.3.2",
+   "version": "1.3.2",
+   "reasons": []
+  },
+  {
+   "tool": "tiberius",
+   "label": "Tiberius",
+   "role": "predictor",
+   "state": "answered",
+   "required": false,
+   "genes_called": 38,
+   "method": "upstream:tiberius@2.0.9",
+   "version": "2.0.9",
+   "reasons": []
+  },
+  {
+   "tool": "vipsania",
+   "label": "Vipsania",
+   "role": "predictor",
+   "state": "answered",
+   "required": false,
+   "genes_called": 43,
+   "method": "upstream:vipsania@1.1.0",
+   "version": "1.1.0",
+   "reasons": []
+  },
+  {
+   "tool": "helixer",
+   "label": "Helixer",
+   "role": "predictor",
+   "state": "answered",
+   "required": false,
+   "genes_called": 62,
+   "method": "upstream:helixer@0.3.7",
+   "version": "0.3.7",
+   "reasons": []
+  },
+  {
+   "tool": "annevo",
+   "label": "ANNEVO",
+   "role": "predictor",
+   "state": "answered",
+   "required": false,
+   "genes_called": 39,
+   "method": "upstream:annevo@2.3.2",
+   "version": "2.3.2",
+   "reasons": []
+  },
+  {
+   "tool": "metaeuk",
+   "label": "MetaEuk",
+   "role": "protein_evidence",
+   "state": "answered",
+   "required": false,
+   "genes_called": null,
+   "method": "upstream:metaeuk@7.bba0d80",
+   "version": "7.bba0d80",
+   "reasons": []
+  },
+  {
+   "tool": "miniprot",
+   "label": "miniprot",
+   "role": "protein_evidence",
+   "state": "answered",
+   "required": false,
+   "genes_called": null,
+   "method": "upstream:miniprot@0.18-r281",
+   "version": "0.18-r281",
+   "reasons": []
+  },
+  {
+   "tool": "tsebra",
+   "label": "TSEBRA",
+   "role": "consensus",
+   "state": "answered",
+   "required": true,
+   "genes_called": 58,
+   "method": "upstream:tsebra@1.1.2.5",
+   "version": "1.1.2.5",
+   "reasons": []
+  },
+  {
+   "tool": "projection",
+   "label": "Related-species projection",
+   "role": "projection",
+   "state": "answered",
+   "required": false,
+   "genes_called": 16,
+   "method": "funsuite-heuristic:related-species-projection",
+   "version": null,
+   "reasons": []
+  },
+  {
+   "tool": "host_models",
+   "label": "Host-genome models (NCBI)",
+   "role": "host_curation",
+   "state": "failed",
+   "required": false,
+   "genes_called": null,
+   "method": "funsuite-heuristic:host-model-lift",
+   "version": null,
+   "reasons": [
+    {
+     "reason": "host_models: placement_failed (organism_name GCF_015533775.1: assembly: the input did not place at identity >= 0.99; organism_name GCA_023138355.1: assembly: the input did not place at identity >= 0.99; organism_name GCA_023141165.1: assembly: the input did not place at identity >= 0.99)",
+     "http_status": null,
+     "count": 1
+    }
+   ]
+  },
+  {
+   "tool": "starfish",
+   "label": "starfish (gene families)",
+   "role": "family_finder",
+   "state": "answered",
+   "required": false,
+   "genes_called": null,
+   "method": "upstream:starfish@1.1.0",
+   "version": "1.1.0",
+   "reasons": []
+  },
+  {
+   "tool": "pfam",
+   "label": "Pfam domain scan",
+   "role": "domain_scan",
+   "state": "answered",
+   "required": false,
+   "genes_called": null,
+   "method": "upstream:pyhmmer@0.12.3",
+   "version": null,
+   "reasons": []
+  }
+ ],
+ "genes": [
+  {
+   "locus_tag": "SSB000429.1_g00010",
+   "start": 541,
+   "end": 2193,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g1_t1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g1.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 2,
+    "protein_alignments_intact": null,
+    "protein_alignments_lesion": null
+   },
+   "curation": "family_domain_choice",
+   "host_source": null,
+   "projected_from": null,
+   "family": {
+    "families": [
+     "tyr"
+    ],
+    "domain_coverage": 0.99,
+    "profile": "clade1",
+    "choice": "replaced",
+    "site": "FC001",
+    "method": "funsuite-heuristic:family-domain-choice"
+   }
+  },
+  {
+   "locus_tag": "SSB000429.1_g00020",
+   "start": 4276,
+   "end": 4524,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:5075_0:00091d:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "5075_0:00091d",
+    "organism": "Penicillium camemberti",
+    "taxon_id": "5075",
+    "source": "orthodb",
+    "assembly_accession": "GCA_000513335.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "5075_0:00091d:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00030",
+   "start": 4649,
+   "end": 4945,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000002_mRNA1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g2_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 2,
+    "protein_alignments_intact": 21,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00040",
+   "start": 12986,
+   "end": 13294,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000003_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 3
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00050",
+   "start": 13774,
+   "end": 14307,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000004.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 2,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00060",
+   "start": 14131,
+   "end": 14367,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:5075_0:000920:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "5075_0:000920",
+    "organism": "Penicillium camemberti",
+    "taxon_id": "5075",
+    "source": "orthodb",
+    "assembly_accession": "GCA_000513335.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "5075_0:000920:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00070",
+   "start": 15417,
+   "end": 15617,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:0006ed:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:0006ed",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "60172_0:0006ed:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00080",
+   "start": 22308,
+   "end": 22517,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:0006c5:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:0006c5",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "60172_0:0006c5:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00090",
+   "start": 22683,
+   "end": 23966,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g4_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000062.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g19.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 3,
+    "protein_alignments_intact": 15,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00100",
+   "start": 24513,
+   "end": 24977,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:5075_0:000922:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "5075_0:000922",
+    "organism": "Penicillium camemberti",
+    "taxon_id": "5075",
+    "source": "orthodb",
+    "assembly_accession": "GCA_000513335.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "5075_0:000922:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00110",
+   "start": 25238,
+   "end": 26739,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000006_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g6_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g5_t1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g4.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 4,
+    "protein_alignments_intact": 122,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00120",
+   "start": 27059,
+   "end": 28477,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000007_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g7_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g6_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000006.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g5.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 227,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00130",
+   "start": 30000,
+   "end": 31247,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000008_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g8_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g7_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000007.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g6.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 15,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00140",
+   "start": 38538,
+   "end": 39099,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g8_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "single_source",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00150",
+   "start": 40625,
+   "end": 40987,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:00068c:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:00068c",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 0.9733,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "60172_0:00068c:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00160",
+   "start": 47790,
+   "end": 48247,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000009_mRNA1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000009.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 2,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 150
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00170",
+   "start": 50226,
+   "end": 51017,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000010_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g9_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g9_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000061.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g20.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 4,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00180",
+   "start": 51805,
+   "end": 53466,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000011_mRNA1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000010.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 2,
+    "protein_alignments_intact": 54,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00190",
+   "start": 54481,
+   "end": 55061,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:00068f:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:00068f",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "60172_0:00068f:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00200",
+   "start": 56091,
+   "end": 56951,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000012_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g11_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g11_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000011.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g8.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00210",
+   "start": 57032,
+   "end": 57229,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000012.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00220",
+   "start": 57943,
+   "end": 58966,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000060.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00230",
+   "start": 59575,
+   "end": 61126,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000013_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 30,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00240",
+   "start": 62398,
+   "end": 62710,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:000691:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:000691",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "60172_0:000691:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00250",
+   "start": 63379,
+   "end": 64152,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000014_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g13_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g13_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000013.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g9.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 2,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00260",
+   "start": 65124,
+   "end": 65444,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000057.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 11
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00270",
+   "start": 65466,
+   "end": 65963,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000056.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 11
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00280",
+   "start": 66321,
+   "end": 66686,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000015_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 3,
+    "protein_alignments_lesion": 7
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00290",
+   "start": 69010,
+   "end": 70793,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000016_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 3,
+    "protein_alignments_lesion": 343
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00300",
+   "start": 75097,
+   "end": 76335,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000017_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g15_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g16_t1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g24.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 4,
+    "protein_alignments_intact": 9,
+    "protein_alignments_lesion": 314
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00310",
+   "start": 78409,
+   "end": 78680,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000053.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "single_source",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00320",
+   "start": 79292,
+   "end": 80113,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g16_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 5,
+    "protein_alignments_lesion": 1
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00330",
+   "start": 81217,
+   "end": 81462,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:000699:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:000699",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "60172_0:000699:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00340",
+   "start": 81903,
+   "end": 82163,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g17_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000050.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 2,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": 328
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00350",
+   "start": 82527,
+   "end": 82773,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000049.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "single_source",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00360",
+   "start": 83104,
+   "end": 83481,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000048.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "single_source",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00370",
+   "start": 96769,
+   "end": 98138,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000015.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": 30
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00380",
+   "start": 98229,
+   "end": 98393,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000016.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 30
+   },
+   "curation": "single_source",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00390",
+   "start": 100382,
+   "end": 103489,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g20_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 66,
+    "protein_alignments_lesion": 23
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00400",
+   "start": 104361,
+   "end": 105464,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000020_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g20_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g21_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000047.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g27.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 613,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00410",
+   "start": 105928,
+   "end": 106326,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g21_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00420",
+   "start": 106972,
+   "end": 108115,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000019.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 4,
+    "protein_alignments_lesion": 138
+   },
+   "curation": "single_source",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00430",
+   "start": 108521,
+   "end": 108685,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g24_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00440",
+   "start": 108853,
+   "end": 109056,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:0006a0:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:0006a0",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "60172_0:0006a0:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00450",
+   "start": 110482,
+   "end": 110710,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:0006a1:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:0006a1",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "60172_0:0006a1:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00460",
+   "start": 111144,
+   "end": 111356,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000021_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00470",
+   "start": 111775,
+   "end": 111930,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g25_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00480",
+   "start": 112244,
+   "end": 117682,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000022_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 136,
+    "protein_alignments_lesion": 114
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00490",
+   "start": 118989,
+   "end": 120647,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000023_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g24_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g27_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000020.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 4,
+    "protein_alignments_intact": 262,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00500",
+   "start": 121335,
+   "end": 122986,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g28_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 5,
+    "protein_alignments_lesion": 6
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00510",
+   "start": 123118,
+   "end": 125454,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g29_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 32,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00520",
+   "start": 127159,
+   "end": 128729,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000026_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g26_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g30_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000044.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g31.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 9,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00530",
+   "start": 129755,
+   "end": 131008,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000027_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g27_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g31_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000022.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g13.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 482,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00540",
+   "start": 131369,
+   "end": 133470,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000028_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g28_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000023.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g14.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 4,
+    "protein_alignments_intact": 11,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00550",
+   "start": 135746,
+   "end": 137300,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g29_t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00560",
+   "start": 138986,
+   "end": 140674,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000030_mRNA1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g34_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000042.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g33.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 4,
+    "protein_alignments_intact": 60,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00570",
+   "start": 142302,
+   "end": 142831,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:36656_0:002d87:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "36656_0:002d87",
+    "organism": "Penicillium crustosum",
+    "taxon_id": "36656",
+    "source": "orthodb",
+    "assembly_accession": "GCA_043643955.1",
+    "rank": "same_genus",
+    "identity": 0.9935,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "36656_0:002d87:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00580",
+   "start": 153520,
+   "end": 156833,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000031_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 5,
+    "protein_alignments_lesion": 23
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00590",
+   "start": 157785,
+   "end": 158474,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000032_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g32_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g36_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000024.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g15.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 2,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00600",
+   "start": 161087,
+   "end": 161907,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000033_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g33_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g37_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000039.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g35.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 3,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00610",
+   "start": 162811,
+   "end": 163241,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:5075_0:001742:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "5075_0:001742",
+    "organism": "Penicillium camemberti",
+    "taxon_id": "5075",
+    "source": "orthodb",
+    "assembly_accession": "GCA_000513335.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "5075_0:001742:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00620",
+   "start": 168033,
+   "end": 169047,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000034_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g34_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g38_t1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000025.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g16.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 5,
+    "protein_alignments_intact": 23,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00630",
+   "start": 170721,
+   "end": 170975,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000035_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00640",
+   "start": 171481,
+   "end": 171827,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000036_mRNA1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": "single_source",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00650",
+   "start": 176532,
+   "end": 177110,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000037_mRNA1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g36.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 2,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 1
+   },
+   "curation": "supported_rescue",
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00660",
+   "start": 180538,
+   "end": 180903,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000038_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g35_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g39_t1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g37.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 4,
+    "protein_alignments_intact": 12,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00670",
+   "start": 181666,
+   "end": 182242,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000039_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g36_t1"
+    },
+    {
+     "tool": "vipsania",
+     "method": "upstream:vipsania@1.1.0",
+     "candidate_id": "g40_t1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g17.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 4,
+    "protein_alignments_intact": 40,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00680",
+   "start": 182737,
+   "end": 182970,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000037.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00690",
+   "start": 182977,
+   "end": 183060,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000036.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00700",
+   "start": 183097,
+   "end": 183234,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000035.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00710",
+   "start": 183580,
+   "end": 183768,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:1612424_0:0007e4:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 1,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "1612424_0:0007e4",
+    "organism": "Penicillium salamii",
+    "taxon_id": "1612424",
+    "source": "orthodb",
+    "assembly_accession": "GCA_911174965.1",
+    "rank": "same_genus",
+    "identity": 0.871,
+    "query_coverage": 1.0,
+    "references": 1,
+    "alignment_id": "1612424_0:0007e4:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00720",
+   "start": 183797,
+   "end": 184939,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000040_mRNA1"
+    },
+    {
+     "tool": "tiberius",
+     "method": "upstream:tiberius@2.0.9",
+     "candidate_id": "g37_t1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g38.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 3,
+    "protein_alignments_intact": 10,
+    "protein_alignments_lesion": 36
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00730",
+   "start": 186263,
+   "end": 186448,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:29845_0:000978:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 2,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "29845_0:000978",
+    "organism": "Penicillium vulpinum",
+    "taxon_id": "29845",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829585.1",
+    "rank": "same_genus",
+    "identity": 0.918,
+    "query_coverage": 1.0,
+    "references": 2,
+    "alignment_id": "29845_0:000978:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00740",
+   "start": 186722,
+   "end": 186976,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "homology_projected",
+     "method": "upstream:miniprot@0.18-r281",
+     "candidate_id": "proj:60172_0:000681:1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 0,
+    "protein_alignments_intact": 3,
+    "protein_alignments_lesion": null
+   },
+   "curation": "homology_projected",
+   "host_source": null,
+   "projected_from": {
+    "protein": "60172_0:000681",
+    "organism": "Penicillium solitum",
+    "taxon_id": "60172",
+    "source": "orthodb",
+    "assembly_accession": "GCF_028829755.1",
+    "rank": "same_genus",
+    "identity": 1.0,
+    "query_coverage": 1.0,
+    "references": 3,
+    "alignment_id": "60172_0:000681:1",
+    "method": "funsuite-heuristic:related-species-projection"
+   },
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00750",
+   "start": 187865,
+   "end": 188306,
+   "strand": 1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000041_mRNA1"
+    },
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000027.1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g18.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 3,
+    "protein_alignments_intact": 4,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00760",
+   "start": 188238,
+   "end": 188381,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000032.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00770",
+   "start": 188423,
+   "end": 188485,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000031.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00780",
+   "start": 188490,
+   "end": 188573,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000030.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00790",
+   "start": 188608,
+   "end": 188676,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "helixer",
+     "method": "upstream:helixer@0.3.7",
+     "candidate_id": "Penicillium_roqueforti_SSB000429.1_000029.1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 1,
+    "protein_alignments_intact": 0,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": null
+  },
+  {
+   "locus_tag": "SSB000429.1_g00800",
+   "start": 189272,
+   "end": 190543,
+   "strand": -1,
+   "sources": [
+    {
+     "tool": "geneml",
+     "method": "upstream:geneml@1.3.2",
+     "candidate_id": "GML000042_mRNA1"
+    },
+    {
+     "tool": "annevo",
+     "method": "upstream:annevo@2.3.2",
+     "candidate_id": "SSB000429.1-g39.t1"
+    }
+   ],
+   "support": {
+    "method": "funsuite-heuristic:gene-prediction-support",
+    "predictors_agreeing": 2,
+    "protein_alignments_intact": 37,
+    "protein_alignments_lesion": 0
+   },
+   "curation": null,
+   "host_source": null,
+   "projected_from": null,
+   "family": {
+    "families": [
+     "myb"
+    ],
+    "domain_coverage": 0.913,
+    "profile": "Myb_DNA-binding",
+    "choice": "kept",
+    "site": "FC002",
+    "method": "funsuite-heuristic:family-domain-choice"
+   }
+  }
+ ],
+ "tally": {
+  "genes": 80,
+  "sources": {
+   "annevo": 23,
+   "geneml": 34,
+   "helixer": 37,
+   "homology_projected": 16,
+   "tiberius": 23,
+   "vipsania": 25
+  },
+  "curation": {
+   "None": 39,
+   "family_domain_choice": 1,
+   "homology_projected": 16,
+   "single_source": 7,
+   "supported_rescue": 17
+  },
+  "intact_miniprot_alignment": 55,
+  "projected_from": 16,
+  "host_source": 0
+ }
+}

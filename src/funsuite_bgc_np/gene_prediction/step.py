@@ -41,6 +41,8 @@ from ..defaults import TOOL_DEFAULTS
 from ..reporting import TimeLimit
 from .candidates import GeneCandidate
 from .gate import GateModel, GateParameters, GateResult, LesionAlignment, apply_gate, implied_phases
+from .genes_per_tool import GENES_PER_TOOL_KEY, stamp_runs
+from .genes_per_tool import rule_record as genes_per_tool_record
 from .input_guard import GuardResult
 from .locus_tags import LocusTagScheme, assign_locus_tags, locus_tag_prefix
 from .outputs import (
@@ -364,6 +366,12 @@ def finish_step(
             components = None
             components_record = {"state": "failed", "reason": f"the Starship components could not be built: {exc}"}
     prefix = locus_tag_prefix(guard.record_id, scheme)
+    genes = [predicted_gene(tag, model, extras.get((model.candidate.tool, model.candidate.candidate_id))) for tag, model in tagged]
+    runs_closed = stamp_runs(  # T766: how many of the kept genes resulted from each tool, by the one rule of genes_per_tool
+        [*runs, *([host.run] if host else []), *([starfish_run] if starfish_run is not None else []), *([pfam_run] if pfam_run is not None else [])],
+        genes,
+        host.record.status if host else None,
+    )
     report = GenePredictionReport(
         sample_id=sample_id,
         created_at=datetime.now(timezone.utc).isoformat(),
@@ -372,14 +380,14 @@ def finish_step(
         strategy=strategy,
         strategy_members=[*members, *([host.member] if host else []), *([starfish.member] if starfish else []), *([pfam.member] if pfam is not None else [])],
         policy_version=TOOL_DEFAULTS["gene_prediction"]["policy_version"],
-        predictors=[*runs, *([host.run] if host else []), *([starfish_run] if starfish_run is not None else []), *([pfam_run] if pfam_run is not None else [])],
+        predictors=runs_closed,
         host_models=host.record if host else None,
         starfish=starfish_record,
         starfish_captains=starfish_captains,
         pfam_scan=pfam_record,
         family_domain=family_record,
         starship_components=components,
-        genes=[predicted_gene(tag, model, extras.get((model.candidate.tool, model.candidate.candidate_id))) for tag, model in tagged],
+        genes=genes,
         rejected=list(gate.rejected),
         deferred_lesion_loci=list(gate.deferred_lesion_loci),
         unsupported_candidates=unsupported,
@@ -389,6 +397,7 @@ def finish_step(
             **dict(metadata or {}),
             **({"combination": dict(combination.metadata)} if combination is not None else {}),
             **({"starship_components": components_record} if components_record else {}),
+            GENES_PER_TOOL_KEY: genes_per_tool_record(),
             "gate": gate.as_record(),
             "locus_tags": {
                 "scheme": scheme.describe(prefix),

@@ -1336,7 +1336,30 @@ have a dotted locus tag). The antiSMASH, FunBGCeX and CASSIS runs are integratio
     of it at setup;
   - `predictors`: for each tool asked, a `GenePredictorRun`: its role, state (`answered`, `failed`, `not_requested`) with the
     recorded reasons, `required`, `method`, version, commit, model name and sha256, argv, the parameters that decide its output
-    (geneML's threshold mode and value, Tiberius' chunk length), the models it proposed and its raw directory;
+    (geneML's threshold mode and value, Tiberius' chunk length), the models it proposed, **how many of the kept genes resulted from it or are supported by it** (`genes_kept`,
+    `genes_supported`: the next bullet) and its raw directory;
+  - **Genes per tool** (`gene_prediction/genes_per_tool.py`, `funsuite-heuristic:genes-per-tool`, rule version 1; `finish_step` writes the counts into the run records and
+    `metadata.genes_per_tool` marks a report that carries them). `genes_called` is what a tool proposed before the gate; the two counts say what became of the kept
+    genes, by ONE rule for each role, read from the kept genes alone (`sources`, `support`, `curation`, `host_source`, `projected_from`), so the page prints them and the
+    browser counts nothing. A gene can result from several tools (a model proposed by four predictors is one gene and counts for each), so a column does not add up to the gene count.
+    - **predictor**: `genes_kept` is the kept genes whose `sources` name it.
+    - **consensus** (TSEBRA, or EVidenceModeler in `combined_evm`): `genes_kept` is the kept genes that came out of its consensus, those whose `curation` is none (the consensus
+      selected the model and nothing replaced it), `host_confirmed` or `host_model_conflict` (the two host kinds leave the selected prediction in place). A gene the rescue adopted
+      (`single_source`, `supported_rescue`), a host model (`host_recovered`, `host_corrected`), a projection (`homology_projected`) or a family-domain choice is not the consensus's:
+      `curation` none therefore means "the consensus's". The consensus's `genes_called` (TSEBRA: 58 of 207 transcripts on SSB000429.1) is the models it selected; `genes_kept`
+      (39) is how many of the 80 kept genes they became.
+    - **projection**: `genes_kept` is the kept genes whose `curation` is `homology_projected` or that carry `projected_from`.
+    - **host-genome models** (only when the host record's `status` is `used`): `genes_kept` is the kept genes that came from a host model (`curation` `host_recovered` or
+      `host_corrected`, or a family-domain choice that chose a host model) and `genes_supported` the kept predictions whose CDS structure a lifted host model has
+      (`host_confirmed`). A run whose host failed or was not found has no count, and the page says so in a few words ("host run failed", "no host found", "no sequenced host").
+    - **miniprot**: `genes_supported` is the kept genes with an intact protein alignment of exactly their CDS structure (`support.protein_alignments_intact` > 0); a gene whose
+      support records no count (a model the family-domain choice put in place) is not counted, and the count is `null` when no kept gene records one.
+    - **MetaEuk, starfish, the Pfam scan** give no gene: MetaEuk selects the OrthoDB proteins miniprot aligns, starfish and the Pfam scan locate family loci, and the family-domain
+      choice is a FunSuite rule over both tools' domain evidence (its genes are `curation` `family_domain_choice`, counted in the curation list of the page).
+
+    A report written before this rule has no count in its run records (`null`, loaded unchanged); the summary the dataset carries derives the counts from that report's kept
+    genes by the same function, so the page shows them. On SSB000429.1 (80 kept genes): geneML 34, Tiberius 23, Vipsania 25, Helixer 37, ANNEVO 23; TSEBRA 39; projection 16; 55
+    supported by miniprot; the host run failed (the sequence did not place on the host assembly).
   - `genes`: the intact models kept (locus tag, 1-based coordinates, strand, CDS segments with their GFF3 phase, `codon_start`, `partial_5`,
     `partial_3`, the protein's sequence key, the tools that proposed it, its support and its flags: `boundary_partial`, `ambiguous_residues`,
     `possible_truncation_at_lesion`, §5: a called lesion beyond the CDS, at the terminal stop codon or a frameshift inside the CDS; `lesion_in_intron`, T628, §5: a called frameshift or stop inside one of the model's own introns). `support.predictors_agreeing` is 1 for a model one predictor proposed; the protein-alignment counts stay `null` until T559 combines miniprot's alignments (T558 writes them: `evidence/miniprot_alignments.tsv`);
@@ -1459,7 +1482,10 @@ server's own pre-flight would refuse. The strategies are read from `runnable_str
   > Gene Prediction asks NCBI for the host genome's gene models while it runs (the NCBI Datasets and E-utilities services, over HTTPS, from this server). This is the one place FunSuite downloads at run time. Each answer is cached on the server, recorded in the report with its URL, size and checksum, and a failure is reported, never hidden: the step is then degraded. Choose offline to make no request.
 
 - **Results page** `#/gene-prediction`, and a "Step 0" tab in the strip only when the loaded dataset holds a Gene Prediction record. It shows the status
-  level and the recorded reasons, the run facts (strategy, policy version, size limit, input record, genes kept), the predictors with their versions, the
+  level and the recorded reasons, the run facts (strategy, policy version, size limit, input record, genes kept), the tools of the strategy with their versions, the models each
+  proposed and the kept genes that resulted from each (the table's columns "Models proposed" and "Genes kept": a number for a predictor, the consensus and the projection,
+  "N supported" for miniprot, "N from the host, M supported" for the host-genome models, and for a tool that gives no gene a few words of what it does instead, such as "evidence
+  for miniprot"; `utils/genePrediction.ts` words the producer's counts, §7), the
   gate's rejections by rule, the host genome (how it was found, what was requested of NCBI and how many answers were cached), the curation, whether BGC
   Mining read the output, and the files as downloads. A section the record has nothing for says why in the producer's words, and a dataset that has
   no record says whether the job did not ask for the step or the record is missing; no component is drawn empty (T429's rule). It needs no BGC: a Starship may have none.

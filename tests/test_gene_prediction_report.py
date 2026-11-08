@@ -231,6 +231,7 @@ class TestTheReport:
         predictors = copy.deepcopy(data["predictors"])
         predictors[0]["state"] = "not_requested"
         predictors[0]["genes_called"] = None
+        predictors[0]["genes_kept"] = None  # the stamped complete report counts the kept genes of geneML (T766)
         _validation_error("says run=True but the run record's state is 'not_requested'", predictors=predictors)
 
     def test_a_member_is_installed_to_run_and_an_opted_out_member_is_neither(self) -> None:
@@ -246,6 +247,10 @@ class TestTheReport:
             run("geneml", "geneML", reasons=reasons)
         with pytest.raises(ValidationError, match="only a tool that answered proposes"):
             run("geneml", "geneML", state="failed", genes_called=2)
+        with pytest.raises(ValidationError, match="only a tool that answered has kept genes"):
+            run("geneml", "geneML", state="failed", genes_kept=2)
+        with pytest.raises(ValidationError, match="only a tool that answered has kept genes"):
+            run("miniprot", "miniprot", "protein_evidence", state="not_requested", genes_supported=1)
         assert run("geneml", "geneML", state="failed", reasons=reasons).state == "failed"
         with pytest.raises(ValidationError):
             run("geneml", "geneML", state="done")

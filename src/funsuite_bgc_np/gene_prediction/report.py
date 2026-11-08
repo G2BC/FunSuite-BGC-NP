@@ -26,6 +26,7 @@ from ..consolidation.models import (
 )
 from ..pipeline_steps import GENE_PREDICTION
 from ..step_status import gene_prediction_status
+from .genes_per_tool import report_tool_genes
 from .input_guard import GuardResult
 
 #: The key of ``metadata`` that holds :class:`GenePredictionSummary` in the dataset the web loads (the server's merge writes it).
@@ -118,6 +119,7 @@ def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining:
     Derived from the report and nothing else, except ``read_by_bgc_mining``, which the caller passes: the merge's comparison of the report
     with the BGC Mining report of the dataset (``None``: not compared)."""
     flag_counts = Counter(flag for gene in report.genes for flag in gene.flags)
+    counts = report_tool_genes(report)  # T766: the run records' own counts, or derived from the kept genes for a report written before them
     return GenePredictionSummary(
         strategy=report.strategy,
         policy_version=report.policy_version,
@@ -133,6 +135,8 @@ def gene_prediction_summary(report: GenePredictionReport, *, read_by_bgc_mining:
                 state=run.state,
                 version=run.version,
                 genes_called=run.genes_called,
+                genes_kept=counts[run.tool].kept,
+                genes_supported=counts[run.tool].supported,
                 method=run.method,
                 note=run.note,
             )

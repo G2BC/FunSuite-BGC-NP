@@ -18116,7 +18116,7 @@ describe('opt-in Gene Prediction: one reader, an unticked box and no number of t
     );
   // the files that may name a field of the Gene Prediction record: the type, the API client, the one reader and the two places that hand over what
   // the JOB's request is (the progress page, the launcher's start options)
-  const SUMMARY_FIELDS = /\.(?:read_by_bgc_mining|rejected_by_rule|rejected_count|curation_by_kind|requests_made|answered_from_cache|deferred_lesion_loci|unsupported_candidates|locus_tag_scheme|non_acgt_bp|gene_flags)\b/;
+  const SUMMARY_FIELDS = /\.(?:read_by_bgc_mining|rejected_by_rule|rejected_count|curation_by_kind|requests_made|answered_from_cache|deferred_lesion_loci|unsupported_candidates|locus_tag_scheme|non_acgt_bp|gene_flags|genes_kept|genes_supported)\b/;
   const RECORD_READ = /(?:metadata\??\.gene_prediction|\.parameters\??\.gene_prediction|metadata\??\.input_from_step)\b/;
 
   function findings(src) {
@@ -18171,6 +18171,13 @@ describe('opt-in Gene Prediction: one reader, an unticked box and no number of t
     const card = src['components/genePrediction/GenePredictionFilesCard.tsx'];
     if (!/getGenePredictionFileUrl\(sampleId, file\.role\)/.test(card)) found.push('a download is not built from the listed role');
     if (!/sectionRef\.current\?\.focus\(\);/.test(card) || !/tabIndex=\{-1\}/.test(card)) found.push('the retry drops the focus on the body');
+    // the tools table (T766): "Models proposed" and "Genes kept" are the view's cells, the producer's counts; no tool is "not applicable" and the browser counts nothing
+    const table = src['components/genePrediction/StepZeroSections.tsx'];
+    if (!/<th scope="col" className="py-2 pr-3">Models proposed<\/th>\s*<th scope="col" className="py-2 pr-3">Genes kept<\/th>/.test(table)) found.push('the tools table has no "Genes kept" column after "Models proposed", with its scope');
+    if (!/<td[^>]*data-testid="step-zero-genes-kept">\s*\{row\.genesKept\}\s*<\/td>/.test(table) || !/\{row\.genesCalled\}/.test(table)) found.push('the tools table does not print the view\'s two cells');
+    if (!/resulted from it/.test(table)) found.push('the table\'s caption does not say what "Genes kept" counts');
+    if (/not applicable/i.test(src['utils/genePrediction.ts'].replace(/\/\*[\s\S]*?\*\//g, ''))) found.push('the reader words a tool with nothing to count as "not applicable"');
+    if (/\.(?:filter|reduce|map|some)\(.*?\b(?:sources|curation|protein_alignments_intact)\b/.test(src['utils/genePrediction.ts'])) found.push('the reader counts genes itself: the producer does');
     // the Navbar shows the tab only for a dataset that records the step
     if (!/\.filter\(\(step\) => step\.id !== GENE_PREDICTION \|\| hasStepZero\)/.test(src['components/layout/Navbar.tsx'])) found.push('the Gene Prediction tab is not conditional');
     // the API client builds the addresses with URLSearchParams, never a path from the person
@@ -18208,6 +18215,14 @@ describe('opt-in Gene Prediction: one reader, an unticked box and no number of t
     catches(mutate('components/genePrediction/GenePredictionFilesCard.tsx', 'getGenePredictionFileUrl(sampleId, file.role)', 'getGenePredictionFileUrl(sampleId, file.name)'), 'a download by a name');
     catches(mutate('components/genePrediction/GenePredictionFilesCard.tsx', '    sectionRef.current?.focus();\n', ''), 'the retry drops the focus');
     catches(mutate('components/layout/Navbar.tsx', '.filter((step) => step.id !== GENE_PREDICTION || hasStepZero)\n', ''), 'the tab is always drawn');
+    catches(mutate('components/genePrediction/StepZeroSections.tsx', '            <th scope="col" className="py-2 pr-3">Genes kept</th>\n', ''), 'no "Genes kept" column');
+    catches(mutate('components/genePrediction/StepZeroSections.tsx', '            <th scope="col" className="py-2 pr-3">Genes kept</th>', '            <th className="py-2 pr-3">Genes kept</th>'), 'the new header has no scope');
+    catches(mutate('components/genePrediction/StepZeroSections.tsx', '{row.genesKept}', '{row.genesCalled}'), 'the kept-gene cell prints the proposed models');
+    catches(mutate('components/genePrediction/StepZeroSections.tsx', 'how many of the kept genes resulted from it', 'how many of the kept genes came out'), 'the caption does not say what is counted');
+    catches(mutate('components/genePrediction/StepZeroSections.tsx', '{row.genesCalled}', 'N/A'), 'the proposed-models cell is dropped');
+    catches(mutate('utils/genePrediction.ts', "export const NOT_RECORDED_WORDS = 'not recorded';", "export const NOT_RECORDED_WORDS = 'not applicable';"), 'a count that is not recorded is "not applicable"');
+    catches(mutate('utils/genePrediction.ts', 'function predictorRows(summary: GenePredictionSummary): PredictorRow[] {', 'const tally = (summary: GenePredictionSummary) => summary.predictors.filter((p) => p.sources);\nfunction predictorRows(summary: GenePredictionSummary): PredictorRow[] {'), 'the reader counts genes itself');
+    catches(mutate('components/genePrediction/StepZeroSections.tsx', 'export const RunFacts:', 'const kept = (run: { genes_kept: number }) => run.genes_kept;\nexport const RunFacts:'), 'a component reads the producer\'s count itself');
     catches(mutate('services/api.ts', 'new URLSearchParams({ sample: sampleId, file: role })', "`sample=${sampleId}&file=${role}`"), 'an unencoded address');
   });
 });

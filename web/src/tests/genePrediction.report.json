@@ -120,6 +120,8 @@
           "threshold": 0.5
         },
         "genes_called": 4,
+        "genes_kept": 3,
+        "genes_supported": null,
         "wall_time_s": 41.5,
         "raw_dir": "raw/geneml"
       },
@@ -142,6 +144,8 @@
           "gzip_input": true
         },
         "genes_called": 3,
+        "genes_kept": 3,
+        "genes_supported": null,
         "wall_time_s": 88.0,
         "raw_dir": "raw/tiberius"
       },
@@ -160,7 +164,9 @@
         "model_sha256": null,
         "argv": [],
         "parameters": {},
-        "genes_called": 5,
+        "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "wall_time_s": null,
         "raw_dir": null
       },
@@ -180,6 +186,8 @@
         "argv": [],
         "parameters": {},
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": 3,
         "wall_time_s": null,
         "raw_dir": null
       },
@@ -199,6 +207,8 @@
         "argv": [],
         "parameters": {},
         "genes_called": null,
+        "genes_kept": 4,
+        "genes_supported": null,
         "wall_time_s": null,
         "raw_dir": null
       },
@@ -218,6 +228,8 @@
         "argv": [],
         "parameters": {},
         "genes_called": 1,
+        "genes_kept": 1,
+        "genes_supported": null,
         "wall_time_s": 95.0,
         "raw_dir": null
       },
@@ -247,6 +259,8 @@
           "consolidate": "never run in Gene Prediction"
         },
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "wall_time_s": null,
         "raw_dir": "starfish"
       },
@@ -274,6 +288,8 @@
           }
         },
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "wall_time_s": 41.2,
         "raw_dir": null
       }
@@ -1219,6 +1235,10 @@
     "flags": [],
     "metadata": {
       "cpus": 4,
+      "genes_per_tool": {
+        "method": "funsuite-heuristic:genes-per-tool",
+        "rule_version": 1
+      },
       "funsuite_commit": "not_available",
       "funsuite_dirty": null,
       "funsuite_dirty_files": null
@@ -1267,7 +1287,7 @@
           "answered": null,
           "missing": null,
           "reasons": [],
-          "note": "5 gene model(s) proposed",
+          "note": null,
           "caveat": null,
           "rest": null
         },
@@ -1422,6 +1442,8 @@
         "argv": [],
         "parameters": {},
         "genes_called": 1,
+        "genes_kept": null,
+        "genes_supported": null,
         "wall_time_s": null,
         "raw_dir": null
       },
@@ -1447,6 +1469,8 @@
         "argv": [],
         "parameters": {},
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "wall_time_s": null,
         "raw_dir": null
       }
@@ -1594,6 +1618,8 @@
         "argv": [],
         "parameters": {},
         "genes_called": 0,
+        "genes_kept": null,
+        "genes_supported": null,
         "wall_time_s": null,
         "raw_dir": null
       }
@@ -1698,6 +1724,8 @@
         "argv": [],
         "parameters": {},
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "wall_time_s": null,
         "raw_dir": null
       }

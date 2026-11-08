@@ -58,6 +58,8 @@ from funsuite_bgc_np.consolidation.models import (
     UnsupportedCandidate,
 )
 from funsuite_bgc_np.gene_prediction.report import finalize_report
+from funsuite_bgc_np.gene_prediction.genes_per_tool import GENES_PER_TOOL_KEY, stamp_runs
+from funsuite_bgc_np.gene_prediction.genes_per_tool import rule_record as genes_per_tool_record
 
 #: The Gene Prediction policy version of the day (T562 moves it with the evidence sets): the test reports follow the defaults, never a literal.
 POLICY_VERSION = TOOL_DEFAULTS["gene_prediction"]["policy_version"]
@@ -185,7 +187,7 @@ def complete_report() -> GenePredictionReport:
                 "tiberius", "Tiberius", method="upstream:tiberius@2.0.9", version="2.0.9", model_name="fungi", model_sha256=sha("tiberius fungi"),
                 parameters={"chunk_length": 100_080, "gzip_input": True}, genes_called=3, wall_time_s=88.0, raw_dir="raw/tiberius",
             ),
-            run("metaeuk", "MetaEuk", "protein_evidence", method="upstream:metaeuk@7-bba0d80", version="7-bba0d80", genes_called=5),
+            run("metaeuk", "MetaEuk", "protein_evidence", method="upstream:metaeuk@7-bba0d80", version="7-bba0d80"),  # evidence only: a MetaEuk model is never a gene, so it proposes no count (T563)
             run("miniprot", "miniprot", "protein_evidence", method="upstream:miniprot@0.18-r281", version="0.18-r281"),
             run(
                 "tsebra", "TSEBRA", "consensus", required=True, method="upstream:tsebra@1.1.2.5", version="1.1.2.5",
@@ -376,7 +378,14 @@ def complete_report() -> GenePredictionReport:
         ),
         metadata={"cpus": 4},
     )
-    return finalize_report(report)
+    # T766: the producer stamps the run records with the counts of the kept genes (finish_step); the other three reports are left as an older report is (the summary derives)
+    stamped = report.model_copy(
+        update={
+            "predictors": stamp_runs(report.predictors, report.genes, report.host_models.status if report.host_models else None),
+            "metadata": {**report.metadata, GENES_PER_TOOL_KEY: genes_per_tool_record()},
+        }
+    )
+    return finalize_report(stamped)
 
 
 def degraded_report() -> GenePredictionReport:

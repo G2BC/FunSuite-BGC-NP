@@ -1,0 +1,328 @@
+{
+  "strategy": "combined",
+  "policy_version": "1.18.0",
+  "max_sequence_bp_used": 1192580,
+  "input_record_id": "SSB000429.1",
+  "input_length_bp": 191444,
+  "gene_count": 80,
+  "predictors": [
+    {
+      "tool": "geneml",
+      "label": "geneML",
+      "role": "predictor",
+      "state": "answered",
+      "version": "1.3.2",
+      "genes_called": 42,
+      "genes_kept": 34,
+      "genes_supported": null,
+      "method": "upstream:geneml@1.3.2",
+      "note": "42 gene model(s) proposed in 57 transcript(s); score threshold dynamic (0.62)"
+    },
+    {
+      "tool": "tiberius",
+      "label": "Tiberius",
+      "role": "predictor",
+      "state": "answered",
+      "version": "2.0.9",
+      "genes_called": 38,
+      "genes_kept": 23,
+      "genes_supported": null,
+      "method": "upstream:tiberius@2.0.9",
+      "note": "38 gene model(s) proposed; chunk length 100080, batch size 16, not clamped"
+    },
+    {
+      "tool": "vipsania",
+      "label": "Vipsania",
+      "role": "predictor",
+      "state": "answered",
+      "version": "1.1.0",
+      "genes_called": 43,
+      "genes_kept": 25,
+      "genes_supported": null,
+      "method": "upstream:vipsania@1.1.0",
+      "note": "43 gene model(s) proposed; chunk length 200000 (context 200000), batch size 1"
+    },
+    {
+      "tool": "helixer",
+      "label": "Helixer",
+      "role": "predictor",
+      "state": "answered",
+      "version": "0.3.7",
+      "genes_called": 62,
+      "genes_kept": 37,
+      "genes_supported": null,
+      "method": "upstream:helixer@0.3.7",
+      "note": "62 gene model(s) proposed; subsequence length 21384, batch size 32, HelixerPost 0.3.0"
+    },
+    {
+      "tool": "annevo",
+      "label": "ANNEVO",
+      "role": "predictor",
+      "state": "answered",
+      "version": "2.3.2",
+      "genes_called": 39,
+      "genes_kept": 23,
+      "genes_supported": null,
+      "method": "upstream:annevo@2.3.2",
+      "note": "39 gene model(s) proposed; tag v2.3.2 (self-reported v2.3.1), lineage Fungi, batch size 32"
+    },
+    {
+      "tool": "metaeuk",
+      "label": "MetaEuk",
+      "role": "protein_evidence",
+      "state": "answered",
+      "version": "7.bba0d80",
+      "genes_called": null,
+      "genes_kept": null,
+      "genes_supported": null,
+      "method": "upstream:metaeuk@7.bba0d80",
+      "note": "9576 call(s) in 122 prediction(s) from 9 light-set and 9475 OrthoDB protein(s); 9475 OrthoDB protein(s) pre-selected for miniprot; --overlap 1: every representative is in the predictions, overlapping ones included; evidence only: no MetaEuk model is a gene"
+    },
+    {
+      "tool": "miniprot",
+      "label": "miniprot",
+      "role": "protein_evidence",
+      "state": "answered",
+      "version": "0.18-r281",
+      "genes_called": null,
+      "genes_kept": null,
+      "genes_supported": 55,
+      "method": "upstream:miniprot@0.18-r281",
+      "note": "6073 alignment(s) of 5764 protein(s) from 42385 light-set and 9475 OrthoDB protein(s): 2775 intact, 1445 partial, 1626 in 254 lesion call(s), 227 lesion-flagged but unconfirmed (42 candidate call(s) under the support fraction 0.5); 83 candidate model(s); evidence only: no miniprot alignment is a gene"
+    },
+    {
+      "tool": "tsebra",
+      "label": "TSEBRA",
+      "role": "consensus",
+      "state": "answered",
+      "version": "1.1.2.5",
+      "genes_called": 58,
+      "genes_kept": 39,
+      "genes_supported": null,
+      "method": "upstream:tsebra@1.1.2.5",
+      "note": "58 of 207 transcript(s) of 5 gene set(s) selected with 357 hint(s) (4702 intact-alignment hint count(s)); a locus without hint support is left to the rescue"
+    },
+    {
+      "tool": "projection",
+      "label": "Related-species projection",
+      "role": "projection",
+      "state": "answered",
+      "version": null,
+      "genes_called": 16,
+      "genes_kept": 16,
+      "genes_supported": null,
+      "method": "funsuite-heuristic:related-species-projection",
+      "note": "closeness ranked; 83 complete intact projected model(s): 66 overlap a kept model (protein evidence only), 1 rejected by the gate, 0 lost to a better projection, 16 adopted; NCBI fallback not_needed"
+    },
+    {
+      "tool": "host_models",
+      "label": "Host-genome models (NCBI)",
+      "role": "host_curation",
+      "state": "failed",
+      "version": null,
+      "genes_called": null,
+      "genes_kept": null,
+      "genes_supported": null,
+      "method": "funsuite-heuristic:host-model-lift",
+      "note": null
+    },
+    {
+      "tool": "starfish",
+      "label": "starfish (gene families)",
+      "role": "family_finder",
+      "state": "answered",
+      "version": "1.1.0",
+      "genes_called": null,
+      "genes_kept": null,
+      "genes_supported": null,
+      "method": "upstream:starfish@1.1.0",
+      "note": "2 family locus/loci; 1 candidate captain(s) on 1 Gene Prediction gene(s) and 0 empty locus/loci; no starfish model is written as a gene"
+    },
+    {
+      "tool": "pfam",
+      "label": "Pfam domain scan",
+      "role": "domain_scan",
+      "state": "answered",
+      "version": null,
+      "genes_called": null,
+      "genes_kept": null,
+      "genes_supported": null,
+      "method": "upstream:pyhmmer@0.12.3",
+      "note": "3537 six-frame segment(s) of at least 30 aa (196137 residues); 94 domain(s) at the gathering thresholds"
+    }
+  ],
+  "flags": [],
+  "status_level": "degraded",
+  "input_format": "genbank",
+  "input_organism": "Penicillium roqueforti",
+  "input_strain": "LCP06133",
+  "non_acgt_bp": 679,
+  "locus_tag_scheme": "SSB000429.1_g<NNNNN>",
+  "gene_flags": {
+    "possible_truncation_at_lesion": 22,
+    "single_source": 21,
+    "lesion_in_intron": 9
+  },
+  "rejected_count": 33,
+  "rejected_by_rule": [
+    {
+      "rule": "non_representative_transcript",
+      "count": 15,
+      "reason": "Another transcript of gene GML000001 is its representative (GML000001_mRNA1): one transcript per gene is kept, the predictor's own first rank among the intact ones."
+    },
+    {
+      "rule": "intron_too_short",
+      "count": 7,
+      "reason": "A CDS intron of 9 nt at 2186-2194 is shorter than the 20 nt minimum."
+    },
+    {
+      "rule": "splice_site_class",
+      "count": 10,
+      "reason": "The CDS intron at 4945-5018 is AT-AG (donor-acceptor, in the transcript's orientation); accepted classes: AT-AC, GC-AG, GT-AG."
+    },
+    {
+      "rule": "no_start_codon",
+      "count": 1,
+      "reason": "A complete model begins with ATG, but the first codon is NNN and the sequence holds 120870 bp upstream of it. Also broken: splice_site_class."
+    }
+  ],
+  "deferred_lesion_loci": 11,
+  "unsupported_candidates": 66,
+  "host_models": {
+    "source": "ncbi",
+    "status": "placement_failed",
+    "reason": "organism_name GCF_015533775.1: assembly: the input did not place at identity >= 0.99; organism_name GCA_023138355.1: assembly: the input did not place at identity >= 0.99; organism_name GCA_023141165.1: assembly: the input did not place at identity >= 0.99",
+    "requested": "GCA_030518555.1",
+    "identified_by": null,
+    "offline": false,
+    "annotation_source": null,
+    "assembly_accession": null,
+    "assembly_name": null,
+    "annotation_name": null,
+    "annotation_provider": null,
+    "annotation_pipeline": null,
+    "annotation_release": null,
+    "organism": null,
+    "strain": null,
+    "placement_route": null,
+    "placement_identity": null,
+    "placement_accession": null,
+    "placement_start": null,
+    "placement_end": null,
+    "placement_strand": null,
+    "models_in_span": null,
+    "models_lifted": null,
+    "models_intact": null,
+    "defects_by_reason": {},
+    "requests_made": 0,
+    "answered_from_cache": 11
+  },
+  "curation_by_kind": {
+    "supported_rescue": 17,
+    "single_source": 7,
+    "homology_projected": 16,
+    "family_domain_choice": 1
+  },
+  "read_by_bgc_mining": true,
+  "starship_components": [
+    {
+      "component_id": "SC001",
+      "family": "tyr",
+      "contig": "SSB000429.1",
+      "locus_id": "FL001",
+      "start": 547,
+      "end": 2964,
+      "strand": 1,
+      "locus_tag": "SSB000429.1_g00010",
+      "gene_start": 541,
+      "gene_end": 2193,
+      "other_models": [],
+      "profiles": [
+        {
+          "source": "starfish",
+          "name": "phoenixFam",
+          "accession": null,
+          "bitscore": 370.1,
+          "evalue": 6.8e-115,
+          "hits": 1,
+          "method": "upstream:starfish@1.1.0"
+        },
+        {
+          "source": "pfam",
+          "name": "DUF3435",
+          "accession": "PF11917.14",
+          "bitscore": 64.21881866455078,
+          "evalue": 1.9787234576257766e-18,
+          "hits": 4,
+          "method": "upstream:pyhmmer@0.12.3"
+        }
+      ],
+      "domain_coverage": 0.99,
+      "coverage_profile": "clade1",
+      "coverage_floor": 0.5,
+      "captain_call": "called",
+      "captain_family": "phoenixFam",
+      "captain_bitscore": 456.3,
+      "captain_evalue": 4.6e-141,
+      "state": "disrupted",
+      "state_reasons": [
+        "called lesion LC002: an in-frame stop at 2191-2193, at the terminal stop codon of SSB000429.1_g00010 (flagged by 59 protein alignments)"
+      ],
+      "lesions": [
+        {
+          "call": "LC002",
+          "signal": "internal_stop",
+          "start": 2191,
+          "end": 2193,
+          "where": "terminal_stop",
+          "intron_start": null,
+          "intron_end": null,
+          "alignments": 59
+        }
+      ],
+      "lesions_assessed": true,
+      "state_rule_version": "1",
+      "method": "funsuite-heuristic:starship-component-state"
+    },
+    {
+      "component_id": "SC002",
+      "family": "myb",
+      "contig": "SSB000429.1",
+      "locus_id": "FL002",
+      "start": 189275,
+      "end": 190543,
+      "strand": -1,
+      "locus_tag": "SSB000429.1_g00800",
+      "gene_start": 189272,
+      "gene_end": 190543,
+      "other_models": [],
+      "profiles": [
+        {
+          "source": "starfish",
+          "name": "Myb_DNA-binding",
+          "accession": null,
+          "bitscore": 16.6,
+          "evalue": 3.6e-07,
+          "hits": 1,
+          "method": "upstream:starfish@1.1.0"
+        }
+      ],
+      "domain_coverage": 0.913,
+      "coverage_profile": "Myb_DNA-binding",
+      "coverage_floor": 0.5,
+      "captain_call": "not_applicable",
+      "captain_family": null,
+      "captain_bitscore": null,
+      "captain_evalue": null,
+      "state": "intact",
+      "state_reasons": [
+        "the protein of SSB000429.1_g00800 covers 91% of the family profile Myb_DNA-binding and no called lesion lies in its coding sequence, its introns or its terminal stop codon"
+      ],
+      "lesions": [],
+      "lesions_assessed": true,
+      "state_rule_version": "1",
+      "method": "funsuite-heuristic:starship-component-state"
+    }
+  ],
+  "starship_components_error": null
+}

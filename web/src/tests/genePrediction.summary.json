@@ -14,6 +14,8 @@
         "state": "answered",
         "version": "1.3.2",
         "genes_called": 4,
+        "genes_kept": 3,
+        "genes_supported": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       },
@@ -24,6 +26,8 @@
         "state": "answered",
         "version": "2.0.9",
         "genes_called": 3,
+        "genes_kept": 3,
+        "genes_supported": null,
         "method": "upstream:tiberius@2.0.9",
         "note": null
       },
@@ -33,7 +37,9 @@
         "role": "protein_evidence",
         "state": "answered",
         "version": "7-bba0d80",
-        "genes_called": 5,
+        "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "method": "upstream:metaeuk@7-bba0d80",
         "note": null
       },
@@ -44,6 +50,8 @@
         "state": "answered",
         "version": "0.18-r281",
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": 3,
         "method": "upstream:miniprot@0.18-r281",
         "note": null
       },
@@ -54,6 +62,8 @@
         "state": "answered",
         "version": "1.1.2.5",
         "genes_called": null,
+        "genes_kept": 4,
+        "genes_supported": null,
         "method": "upstream:tsebra@1.1.2.5",
         "note": "2 predictors combined; 1 candidate without support set aside"
       },
@@ -64,6 +74,8 @@
         "state": "answered",
         "version": null,
         "genes_called": 1,
+        "genes_kept": 1,
+        "genes_supported": null,
         "method": "funsuite-heuristic:related-species-projection",
         "note": "closeness ranked; 7 complete intact projected model(s): 5 overlap a kept model (protein evidence only), 0 rejected by the gate, 1 lost to a better projection, 1 adopted; NCBI fallback used"
       },
@@ -74,6 +86,8 @@
         "state": "answered",
         "version": "1.1.0",
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "method": "upstream:starfish@1.1.0",
         "note": "2 family locus/loci; 1 candidate captain(s) on 1 Gene Prediction gene(s) and 0 empty locus/loci; no starfish model is written as a gene"
       },
@@ -84,6 +98,8 @@
         "state": "answered",
         "version": "0.12.3",
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "method": "upstream:pyhmmer@0.12.3",
         "note": "1,204 six-frame segment(s) of at least 30 aa (71,800 residues); 4 domain(s) at the gathering thresholds"
       }
@@ -163,6 +179,8 @@
         "state": "answered",
         "version": "1.3.2",
         "genes_called": 1,
+        "genes_kept": 1,
+        "genes_supported": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       },
@@ -173,6 +191,8 @@
         "state": "failed",
         "version": "2.0.9",
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "method": "upstream:tiberius@2.0.9",
         "note": null
       }
@@ -210,6 +230,8 @@
         "state": "answered",
         "version": "1.3.2",
         "genes_called": 0,
+        "genes_kept": 0,
+        "genes_supported": null,
         "method": "upstream:geneml@1.3.2",
         "note": null
       }
@@ -249,6 +271,8 @@
         "state": "failed",
         "version": "2.0.9",
         "genes_called": null,
+        "genes_kept": null,
+        "genes_supported": null,
         "method": null,
         "note": null
       }
