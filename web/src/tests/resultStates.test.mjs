@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { BGC_MAP_TRAINING_CAVEAT } from '../utils/bgcMapCaveat.ts';
 import { ANNOTATE_STATES_NOT_RECORDED_VIEW, secretionRecord } from '../utils/annotationRecord.ts';
+import { coreEvidence } from '../utils/structureRoute.ts';
 import { emptyComponents, fullText, parseHtml } from './htmlReader.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -375,6 +376,15 @@ const structureScenarios = (() => {
   };
   return put(raw);
 })();
+// T765: the REAL records of `redulis`: `funsuite chemical-structure --skip-bgc-map` over three clusters of the *Rickiella edulis* tree (BGC_040 and BGC_046,
+// RiPPs no antiSMASH prediction covers; BGC_042, an NRPS-like core whose one A domain is f-BGM's, with no sequence), run with the code of this card. The text of
+// the skip is the producer's, read from its source.
+const RIPP_SKIP_REASON = fs
+  .readFileSync(path.join(here, '..', '..', '..', 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8')
+  .match(/^RIPP_HUNTER_NO_ANTISMASH_REGION_REASON = "([^"]+)"$/m)[1];
+const SINGLE_A_DOMAIN_JOIN = 'funsuite-heuristic:paras-single-a-domain-join';
+const REDULIS_RIPPS = ['BGC_040_Redu_c0032', 'BGC_046_Redu_c0025'];
+const REDULIS_NRPS = 'BGC_042_Redu_c0043';
 const sContext = (scenario) => ({
   report: { sample_id: structureScenarios[scenario].sample_id, organism: 'Aspergillus fumigatus Af293', taxonomy: [], bgcs: structureScenarios[scenario].bgcs, tools_detected: [] },
   availableSamples: [],
@@ -451,6 +461,12 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     const buttons = [...html.matchAll(/aria-label="Filter by ([^:]+): (\d+) clusters?/g)].map((m) => [m[1], Number(m[2])]);
     assert.deepStrictEqual(buttons.filter(([word]) => !/Consolidated|Synthesized|Drug-Like|High Bio/.test(word)), [['Assembled', 1], ['Partial', 3], ['Class only', 4], ['Needs review', 1]]);
     assert.doesNotMatch(html, /Filter by (Homology analog|Skipped):/, 'a route no cluster took is not a button with a 0 in it');
+  });
+
+  it('lists no tool for a Redulis run whose hunter was skipped and whose PARAS answered every domain (T765)', async () => {
+    const html = await page('redulis');
+    assert.doesNotMatch(panelText(html), /RiPP precursor hunter|PARAS \(A-domain predictor\)|Failed|Skipped/);
+    assert.deepStrictEqual(emptyComponents(html), []);
   });
 
   it('says nothing of a tool the run did not ask for, and no row for PARAS when it answered (T630: failures only)', async () => {
@@ -605,6 +621,33 @@ describe('the Chemical Structure tab draws a card for a result and names a tool 
     assert.doesNotMatch(ripp, /Cleavage Hypothesis|Cleavage hypothesis|Family not determined|No structure is assembled from the core peptide/, 'the hunter did not run: no hypothesis of its is drawn');
   });
 
+  it('draws nothing for a hunter skipped where antiSMASH predicted no BGC: no row, no word, no reason (T765, decision 73)', async () => {
+    for (const id of REDULIS_RIPPS) {
+      assert.strictEqual(sBgc('redulis', id).structure_prediction.metadata.ripp_hunter_error, RIPP_SKIP_REASON, 'the record the producer writes');
+      const html = await tabOf('redulis', id);
+      const text = fullText(parseHtml(html));
+      assert.strictEqual(listOf(html), '', `${id}: nothing failed, so no box`);
+      assert.doesNotMatch(text, /RiPP precursor hunter|RiPP precursor search not run|no antiSMASH region|Failed/);
+      assert.ok(!text.includes(RIPP_SKIP_REASON), 'a skip\'s reason is said by no tab');
+      assert.match(html, /FunBGCeX&#x27;s own RiPP precursor call/, 'the card that remains is FunBGCeX\'s call, as for a hunter that failed');
+      assert.deepStrictEqual(emptyComponents(html), []);
+    }
+    // and the failure the same kind of record had before stays a failure on its tab
+    assert.match(listOf(await tabOf('skipmap', RIPP_BGC)), /RiPP precursor hunter\s+Failed/);
+  });
+
+  it('answers PARAS for the A domain f-BGM named, joined as the protein\'s only A domain, and says nothing of it on the page (T765)', async () => {
+    const html = await tabOf('redulis', REDULIS_NRPS);
+    assert.strictEqual(listOf(html), '', 'PARAS answered: nothing to say on the page');
+    assert.match(fullText(parseHtml(html)), /2-aminoadipic acid/, 'the call is in the domain table');
+    assert.deepStrictEqual(emptyComponents(html), []);
+    // the core table keeps the calls behind its Details button (not in a server render): the view it prints from carries the join as recorded
+    const calls = (scenario, id) => coreEvidence(sBgc(scenario, id).structure_prediction).rows[0].domains[0].calls.filter((c) => c.tool === 'PARAS');
+    assert.deepStrictEqual(calls('redulis', REDULIS_NRPS).map((c) => c.joinMethod), [SINGLE_A_DOMAIN_JOIN]);
+    assert.deepStrictEqual(calls('paras', PARTIAL).map((c) => c.joinMethod), [undefined], 'a call joined by its residues says nothing of its join');
+    assert.match(fs.readFileSync(path.join(here, '..', 'components', 'structure', 'CoreRouteTable.tsx'), 'utf-8'), /\{call\.joinMethod && \([\s\S]*?joined by \{call\.joinMethod\}/);
+  });
+
   it('says a hunter with no region to read as Failed with the producer\'s text, and draws no RiPP card for it', async () => {
     const html = await tabOf('skipmap', RIPP_BGC);
     const list = listOf(html);
@@ -664,6 +707,18 @@ describe('the Chemical Structure tab draws a card for a result and names a tool 
     assert.match(html, /<span class="sr-only">no confidence recorded<\/span>/);
     assert.match(html, /<span class="sr-only">no signature code recorded<\/span>/);
     assert.deepStrictEqual(emptyComponents(html), []);
+  });
+
+  it('prints the placeholder the producer writes for a domain with no Stachelhaus code as a dash, never as "N/A" (T765, the f-BGM domain of the Redulis run)', async () => {
+    const domain = sBgc('redulis', REDULIS_NRPS).structure_prediction.a_domains[0];
+    assert.strictEqual(domain.signature_code, 'N/A', 'the real record carries the producer\'s placeholder');
+    const html = await render('components/structure/CatalyticDomainTable.tsx', 'CatalyticDomainTable', { domains: [domain], selectedDomainId: null, onSelectDomain: () => {}, firstDrawable: new Map() }, null);
+    assert.match(html, /<span class="sr-only">no signature code recorded<\/span>/);
+    assert.doesNotMatch(fullText(parseHtml(html)), /N\/A/);
+    assert.deepStrictEqual(emptyComponents(html), []);
+    // a real code is still printed
+    const coded = await render('components/structure/CatalyticDomainTable.tsx', 'CatalyticDomainTable', { domains: [{ ...domain, signature_code: 'DVWHVSLIDK' }], selectedDomainId: null, onSelectDomain: () => {}, firstDrawable: new Map() }, null);
+    assert.match(fullText(parseHtml(coded)), /DVWHVSLIDK/);
   });
 });
 

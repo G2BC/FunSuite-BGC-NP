@@ -80,8 +80,8 @@ describe('The golden counts equal what the web states say over the real records 
     assert.deepStrictEqual(counts(), golden);
   });
 
-  it('covers the three per-cluster steps over 14 real scenarios', () => {
-    assert.strictEqual(Object.keys(golden).length, 14);
+  it('covers the three per-cluster steps over 15 real scenarios', () => {
+    assert.strictEqual(Object.keys(golden).length, 15);
     const steps = new Set(Object.values(golden).flatMap((byStep) => Object.keys(byStep)));
     assert.deepStrictEqual([...steps].sort(), ['bioactivity_properties', 'chemical_classification', 'chemical_structure']);
   });

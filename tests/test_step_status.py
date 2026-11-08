@@ -166,6 +166,7 @@ class TestProducerWordsPinned:
         from funsuite_bgc_np.chemical_structure import (
             BGC_MAP_SKIPPED_REASON,
             RAICHU_SKIPPED_REASON,
+            RIPP_HUNTER_NO_ANTISMASH_REGION_REASON,
             RIPP_HUNTER_SKIPPED_REASON,
             raichu_not_run_reason,
         )
@@ -181,6 +182,7 @@ class TestProducerWordsPinned:
             RIPP_HUNTER_SKIPPED_REASON,
             CHAMOIS_NO_ANTISMASH_REGION_REASON,  # T631: step_status leaves such a BGC out of CHAMOIS's eligible items
             CHAMOIS_NO_ANTISMASH_REGION_SAMPLE_REASON,
+            RIPP_HUNTER_NO_ANTISMASH_REGION_REASON,  # T765: the same rule for the RiPP precursor hunter
         ):
             assert reason.startswith(step_status.SKIPPED_PREFIX), reason
         assert step_status.NO_SMILES_REASON == NO_SMILES_REASON
@@ -250,6 +252,34 @@ def test_the_real_cfdown_tree_is_degraded_and_says_which_tool_and_why() -> None:
     assert status.level == "degraded"
     assert "ClassyFire answered 0 of 1 BGC" in status.summary and "HTTP 500" in status.summary
     assert "Not requested: BGC-MAC, CHAMOIS." in status.summary
+
+
+def _ripp_record(bgc_id: str, error: str | None) -> TierAStructurePrediction:
+    """A RiPP record on the Partial route whose precursor hunter did not run (``ripp_hunter_method`` is written exactly then)."""
+    metadata: dict[str, Any] = {"ripp_hunter_method": "not_computed"}
+    if error is not None:
+        metadata["ripp_hunter_error"] = error
+    return TierAStructurePrediction(
+        bgc_id=bgc_id, consensus_class="RiPP", status="Eligible - RiPP", structure_route="A_PARTIAL", metadata=metadata
+    )
+
+
+def test_a_ripp_hunter_skipped_where_antismash_predicted_nothing_is_not_a_missing_result() -> None:
+    """T765 (the user's answer of 2026-11-08, "Skipped, like CHAMOIS"): such a BGC is not an eligible item of the hunter, as CHAMOIS's is not of
+    CHAMOIS: the hunter is `not_requested` when every RiPP record is skipped, and `answered` over the others when some read a region."""
+    from funsuite_bgc_np.chemical_structure import RIPP_HUNTER_NO_ANTISMASH_REGION_REASON
+
+    def hunter(*records: TierAStructurePrediction) -> StepToolStatus:
+        status = step_status.structure_status(ChemicalStructureReport(sample_id="s", created_at="t", predictions=list(records)))
+        return {entry.tool: entry for entry in status.tools}["ripp_hunter"]
+
+    skipped = hunter(_ripp_record("A", RIPP_HUNTER_NO_ANTISMASH_REGION_REASON), _ripp_record("B", RIPP_HUNTER_NO_ANTISMASH_REGION_REASON))
+    assert (skipped.state, skipped.eligible, skipped.missing) == ("not_requested", 0, 0)
+    failed = hunter(_ripp_record("A", "RiPP precursor search not run, no antiSMASH region GenBank to read: no antiSMASH directory given"))
+    assert (failed.state, failed.eligible, failed.missing) == ("failed", 1, 1)
+    # a skipped BGC beside one the hunter was asked about changes neither the count nor the level of the other
+    mixed = hunter(_ripp_record("A", RIPP_HUNTER_NO_ANTISMASH_REGION_REASON), _ripp_record("B", "RiPP precursor search not run, no antiSMASH region GenBank to read: x"))
+    assert (mixed.state, mixed.eligible, mixed.answered, mixed.missing) == ("failed", 1, 0, 1)
 
 
 def test_every_skipped_tool_is_not_requested_and_the_step_is_complete() -> None:

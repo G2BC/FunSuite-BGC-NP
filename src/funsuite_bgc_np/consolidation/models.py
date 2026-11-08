@@ -3192,6 +3192,11 @@ class PredictorCall(BaseModel):
     fungal-reference entries of no pinned reference while at least one other entry names it, ``False`` when a fungal entry names it,
     ``None`` when the references name it nowhere (nothing can be said) or were not read; it never changes which call is used.
 
+    ``join_method`` (T765) is written only on a PARAS / PARASECT call that was joined to its domain without the domain's residues:
+    ``funsuite-heuristic:paras-single-a-domain-join``, a protein with exactly one A domain for PARAS and for Chemical Structure whose
+    source wrote no sequence for the domain (f-BGM, FunBGCeX), so that the usual join (``(locus_tag, domain_nr)`` and overlapping
+    residues) could not place it. Absent from every other call, so a call of an older report is byte for byte what it was.
+
     ``alternatives`` (T243) is written only by a predictor that records them, PARAS / PARASECT today: its own next-ranked
     substrates (PARAS's, since T453, only those with a vote fraction of 0.05 or more and at most 3: the full top 5 stays in
     ``ADomainFeature.metadata["paras_domain"]``). It is left out of the serialised call when empty, as ``score_type`` and
@@ -3208,6 +3213,7 @@ class PredictorCall(BaseModel):
     score_type: str | None = None  # T453: what `confidence` is (SCORE_TYPES); None = not recorded (a report before T453)
     implausible_for_taxon: bool | None = None  # T453: a review marker against the fungal references, never a veto
     alternatives: list[PredictorAlternative] = Field(default_factory=list)  # T243: the predictor's next-ranked substrates
+    join_method: MethodLabel | None = None  # T765: how a PARAS call was joined to the domain when not by its residues; None = by `(locus_tag, domain_nr)` with the coordinate check
 
     @model_validator(mode="before")
     @classmethod
@@ -3226,7 +3232,7 @@ class PredictorCall(BaseModel):
         """The T243 and T453 fields only when a predictor recorded them: a call of an older report serialises as before."""
         data = handler(self)
         if isinstance(data, dict):
-            for key in ("score_type", "implausible_for_taxon"):
+            for key in ("score_type", "implausible_for_taxon", "join_method"):
                 if data.get(key) is None:
                     data.pop(key, None)
             if not data.get("alternatives"):

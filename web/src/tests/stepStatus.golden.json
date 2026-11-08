@@ -190,6 +190,46 @@
    }
   }
  },
+ "chemicalStructure/redulis": {
+  "chemical_structure": {
+   "structure_routing": {
+    "answered": 3,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   },
+   "raichu": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 3,
+    "no_input": 0
+   },
+   "bgc_map": {
+    "answered": 0,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 3,
+    "no_input": 0
+   },
+   "paras": {
+    "answered": 1,
+    "failed": 0,
+    "no_answer": 0,
+    "skipped": 0,
+    "not_requested": 0,
+    "withheld": 0,
+    "no_input": 0
+   }
+  }
+ },
  "chemicalStructure/routefail": {
   "chemical_structure": {
    "structure_routing": {

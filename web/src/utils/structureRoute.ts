@@ -384,6 +384,8 @@ export interface CoreCall {
   implausible?: boolean;
   /** The predictor's own next-ranked substrates (PARAS's top 5 after its call, T243); present only when the call records some. */
   alternatives?: { substrate: string; confidence: number | null; rank: number | null }[];
+  /** How the call was joined to its domain when not by the domain's residues (T765), as recorded; present only on such a call. */
+  joinMethod?: string;
 }
 
 /** One A (or AT) domain of the core and every predictor's call on it (`ADomainFeature.predictor_calls`, T227, decision D17). */
@@ -482,6 +484,7 @@ function coreDomainCalls(prediction: TierAStructurePrediction, locusTag: string 
         .map((call) => {
           const scoreKind = nonEmptyString(call.score_kind);
           const scoreType = nonEmptyString(call.score_type);
+          const joinMethod = nonEmptyString(call.join_method);
           const alternatives = (Array.isArray(call.alternatives) ? (call.alternatives as unknown[]) : [])
             .filter(isObject)
             .map((alt) => ({
@@ -499,6 +502,7 @@ function coreDomainCalls(prediction: TierAStructurePrediction, locusTag: string 
             ...(scoreKind !== null && scoreType === null ? { scoreKind } : {}),
             ...(scoreType !== null ? { scoreType } : {}),
             ...(call.implausible_for_taxon === true ? { implausible: true } : {}),
+            ...(joinMethod !== null ? { joinMethod } : {}),
             ...(alternatives.length > 0 ? { alternatives } : {}),
           };
         })

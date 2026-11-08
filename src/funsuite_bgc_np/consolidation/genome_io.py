@@ -390,6 +390,61 @@ def _translation_unavailable_reason(feature: SeqFeature) -> str:
     return "flagged /pseudo in the assembly annotation, no /translation"
 
 
+class GenBankHoldsNoRecord(ValueError):
+    """A GenBank file that parsed to no record (an empty or non-GenBank file gives zero records, never an error)."""
+
+
+def _first_value(feature: SeqFeature, key: str) -> str | None:
+    """The first value of the qualifier ``key``, stripped; ``None`` when absent or valueless."""
+    values = feature.qualifiers.get(key) or []
+    return str(values[0]).strip() if values and values[0] is not None else None
+
+
+def _same_scaffold_record(record_id: str, scaffold: str) -> bool:
+    """A record id is the scaffold, or the scaffold up to its version (``NC_007198`` for ``NC_007198.1``)."""
+    return record_id == scaffold or scaffold_version_stem(record_id) == scaffold_version_stem(scaffold)
+
+
+def read_gene_translations(
+    genbank: Path | str, wanted: Mapping[str, tuple[str, int, int]]
+) -> dict[str, tuple[str | None, str | None, str | None]]:
+    """``locus tag -> (protein_id, translation, why none)`` for the CDS of ``genbank`` that are the genes ``wanted``.
+
+    ``wanted`` maps a locus tag to ``(scaffold, start, end)``, 1-based inclusive as the consolidation records them: a CDS
+    counts only when its locus tag, its record and its span are the gene's. The translation is the CDS's own ``/translation``
+    as written, else derived from the record's sequence by :func:`derive_cds_translation`; a ``/pseudo`` CDS has none and says
+    why. The one reader of a gene's protein from the GenBank BGC Mining writes beside its report: BGC Annotate's scope and
+    Chemical Structure's PARAS join (a gene the antiSMASH harvest holds no protein of) both read it here. Raises
+    :class:`GenBankHoldsNoRecord`, or the ``OSError`` / ``ValueError`` Biopython raises for a file it cannot read.
+    """
+    found: dict[str, tuple[str | None, str | None, str | None]] = {}
+    records = 0
+    for record in SeqIO.parse(str(genbank), "genbank"):
+        records += 1
+        for feature in record.features:
+            if feature.type != "CDS" or feature.location is None:
+                continue
+            tag = _first_value(feature, "locus_tag")
+            if tag is None or tag not in wanted or tag in found:
+                continue
+            scaffold, start, end = wanted[tag]
+            if (int(feature.location.start) + 1, int(feature.location.end)) != (start, end):
+                continue
+            if not _same_scaffold_record(record.id, scaffold):
+                continue
+            protein_id = _first_value(feature, "protein_id")
+            if feature_has_translation(feature):
+                found[tag] = (protein_id, _first_value(feature, "translation"), None)
+            elif feature_is_pseudo(feature):
+                found[tag] = (protein_id, None, _translation_unavailable_reason(feature))
+            else:
+                translation, reason = derive_cds_translation(feature, record.seq)
+                found[tag] = (protein_id, translation, reason)
+    if not records:
+        raise GenBankHoldsNoRecord(f"{genbank} holds no GenBank record")
+    return found
+
+
 def add_version_aliases(records: dict[str, SeqRecord]) -> dict[str, SeqRecord]:
     """Key each versioned record a second time under its unversioned name (``NC_007198``).
 

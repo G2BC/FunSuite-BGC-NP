@@ -7,7 +7,7 @@ import {
   FirstDrawableNotes,
   noteFor,
 } from '../../utils/firstDrawableCall';
-import { NO_CALL, hasCall, noCallReasons } from '../../utils/domainCalls';
+import { NO_CALL, hasCall, noCallReasons, signatureCodeOf } from '../../utils/domainCalls';
 import { DRAWN_NONE_DRAWABLE, DRAWN_NOT_DRAWN, IMPLAUSIBLE_WORDS, type DomainSelectionView, domainSelection, tableSelection } from '../../utils/substrateSelection';
 
 // Both selection props are required (T175): the page owns the one selected domain and shares it with the assembly ribbon, so a
@@ -269,9 +269,9 @@ export const CatalyticDomainTable: React.FC<CatalyticDomainTableProps> = ({
 
                     {/* Signature Code */}
                     <td className="py-3 whitespace-nowrap">
-                      {dom.signature_code ? (
+                      {signatureCodeOf(dom) ? (
                         <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-dark-950 font-mono text-xs text-amber-700 dark:text-amber-400 border border-slate-200 dark:border-slate-800">
-                          {dom.signature_code}
+                          {signatureCodeOf(dom)}
                         </code>
                       ) : (
                         <span className="text-slate-600 dark:text-slate-400 text-caption">
