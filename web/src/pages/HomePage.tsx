@@ -67,6 +67,7 @@ import {
   stepTitle,
   type StepId,
 } from '../utils/steps';
+import { STEP_TONES } from '../utils/stepColors';
 
 interface HomePageProps {
   navigate: (route: string) => void;
@@ -106,36 +107,37 @@ function bgcMiningRejectionMessage(filename: string): string {
 
 // What each step of the pipeline does, for the launcher's overview; its badge and title are the catalogue's (utils/steps.ts,
 // T253), in the catalogue's order. One short line each, of similar length (T630, board decision 73): the cards of the grid have one
-// size, and the long accounts of what a step runs are the About page's.
+// size, and the long accounts of what a step runs are the About page's. A step's colour is the catalogue's (utils/stepColors.ts), the one the
+// About page's step panels use.
 const STEP_OVERVIEW: Record<StepId, { icon: typeof Dna; color: string; desc: string }> = {
   [GENE_PREDICTION]: {
     icon: Sprout,
-    color: 'border-teal-500/40 text-teal-700 dark:text-teal-400',
+    color: STEP_TONES[GENE_PREDICTION].tile,
     desc: 'Opt-in: predicts the intact genes of one genomic sequence, such as a Starship.',
   },
   [BGC_MINING]: {
     icon: Dna,
-    color: 'border-cyan-500/40 text-cyan-700 dark:text-cyan-400',
+    color: STEP_TONES[BGC_MINING].tile,
     desc: 'Multi-tool cluster discovery, starfish Starship captain search and BiG-SCAPE families.',
   },
   [BGC_ANNOTATE]: {
     icon: ScrollText,
-    color: 'border-slate-500/40 text-slate-600 dark:text-slate-400',
+    color: STEP_TONES[BGC_ANNOTATE].tile,
     desc: 'Role and evidence level of every BGC gene from references, orthology, domains and transporters.',
   },
   [CHEMICAL_STRUCTURE]: {
     icon: Binary,
-    color: 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400',
+    color: STEP_TONES[CHEMICAL_STRUCTURE].tile,
     desc: 'Structure routing, A-domain substrate calls, RiPP precursors and RAIChU 2D structures.',
   },
   [CHEMICAL_CLASSIFICATION]: {
     icon: Layers,
-    color: 'border-purple-500/40 text-purple-600 dark:text-purple-400',
+    color: STEP_TONES[CHEMICAL_CLASSIFICATION].tile,
     desc: 'NPClassifier and ClassyFire classes of the predicted structures, and the MIBiG hit class.',
   },
   [BIOACTIVITY_PROPERTIES]: {
     icon: Activity,
-    color: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
+    color: STEP_TONES[BIOACTIVITY_PROPERTIES].tile,
     desc: 'Molecular weight and ADMET-AI properties of the predicted structures; Deep-PK is opt-in.',
   },
 };

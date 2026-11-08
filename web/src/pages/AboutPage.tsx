@@ -23,6 +23,7 @@ import { EVIDENCE_LEVELS, LEVEL_NAMES, ANNOTATION_ROLES, ROLE_WORDS } from '../u
 import type { AnnotationRole } from '../types/bgc';
 import { STRUCTURE_ROUTES, ROUTE_WORDS } from '../utils/structureRoute';
 import { TIER_WORDS } from '../utils/evidenceTier';
+import { STEP_TONES } from '../utils/stepColors';
 import {
   BGC_ANNOTATE,
   BGC_MINING,
@@ -67,88 +68,79 @@ const STATUS_BADGE: Record<IntegrationStatus, string> = {
     'bg-slate-100 dark:bg-dark-950 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
 };
 
-/** The colours of one step's panel; whole class names, so the stylesheet keeps them. */
-interface StepTone {
-  border: string;
-  badge: string;
-  icon: string;
-  strong: string;
-  outputs: string;
-}
+/** A tool name highlighted in the colour of the step it belongs to (the colour is the step's, `utils/stepColors.ts`). */
+const Tool: React.FC<{ step: StepId; children: React.ReactNode }> = ({ step, children }) => (
+  <strong className={STEP_TONES[step].strong}>{children}</strong>
+);
 
-const TONES: Record<'teal' | 'cyan' | 'slate' | 'emerald' | 'purple' | 'amber', StepTone> = {
-  teal: {
-    border: 'border-slate-200 dark:border-teal-500/40',
-    badge: 'text-teal-700 dark:text-teal-400 border-slate-300 dark:border-teal-800',
-    icon: 'text-teal-700 dark:text-teal-400',
-    strong: 'text-teal-700 dark:text-teal-300',
-    outputs: 'text-teal-700 dark:text-teal-400',
-  },
-  cyan: {
-    border: 'border-slate-200 dark:border-cyan-500/40',
-    badge: 'text-cyan-700 dark:text-cyan-400 border-slate-300 dark:border-cyan-800',
-    icon: 'text-cyan-700 dark:text-cyan-400',
-    strong: 'text-cyan-700 dark:text-cyan-300',
-    outputs: 'text-cyan-700 dark:text-cyan-400',
-  },
-  slate: {
-    border: 'border-slate-200 dark:border-slate-600',
-    badge: 'text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
-    icon: 'text-slate-600 dark:text-slate-400',
-    strong: 'text-slate-900 dark:text-slate-100',
-    outputs: 'text-slate-700 dark:text-slate-300',
-  },
-  emerald: {
-    border: 'border-slate-200 dark:border-emerald-500/40',
-    badge: 'text-emerald-700 dark:text-emerald-400 border-slate-300 dark:border-emerald-800',
-    icon: 'text-emerald-700 dark:text-emerald-400',
-    strong: 'text-emerald-700 dark:text-emerald-300',
-    outputs: 'text-emerald-700 dark:text-emerald-400',
-  },
-  purple: {
-    border: 'border-slate-200 dark:border-purple-500/40',
-    badge: 'text-purple-700 dark:text-purple-400 border-slate-300 dark:border-purple-800',
-    icon: 'text-purple-700 dark:text-purple-400',
-    strong: 'text-purple-700 dark:text-purple-300',
-    outputs: 'text-purple-700 dark:text-purple-400',
-  },
-  amber: {
-    border: 'border-slate-200 dark:border-amber-500/40',
-    badge: 'text-amber-700 dark:text-amber-400 border-slate-300 dark:border-amber-800',
-    icon: 'text-amber-700 dark:text-amber-400',
-    strong: 'text-amber-700 dark:text-amber-300',
-    outputs: 'text-amber-700 dark:text-amber-400',
-  },
-};
+/** What follows the name of a tool that runs only when asked, in a step's Tools line. */
+const OPT_IN_MARK = ' (opt-in)';
 
 interface StepCardProps {
   step: StepId;
-  tone: StepTone;
   Icon: LucideIcon;
+  /** True for a step a run makes only when asked (Gene Prediction); the others are on by default. */
+  optIn?: boolean;
+  /** What the step gives, in one short line. */
   subtitle: string;
+  /** The step's main tools, each by name; one that runs only when asked ends with OPT_IN_MARK. */
+  tools: readonly string[];
+  /** What the step gives, in words, then the main file type in parentheses. */
   outputs: string;
+  /** The one paragraph saying what the step does and decides. */
   children: React.ReactNode;
 }
 
-/** One step of the pipeline: its badge and title are the catalogue's, the body is the page's. */
-const StepCard: React.FC<StepCardProps> = ({ step, tone, Icon, subtitle, outputs, children }) => (
-  <div className={`p-6 rounded-2xl bg-white dark:bg-dark-900 border ${tone.border} space-y-4 shadow-md dark:shadow-xl relative overflow-hidden`} data-testid={`about-step-${step}`}>
-    <div className="flex items-center justify-between">
-      <span className={`text-xs font-mono font-bold uppercase px-2.5 py-1 rounded bg-slate-100 dark:bg-dark-950 border ${tone.badge}`}>
-        {stepBadge(step)}
-      </span>
-      <Icon className={`w-5 h-5 ${tone.icon}`} aria-hidden="true" />
+/** One step of the pipeline, always in this order: its badge and kind, its title and subtitle, one paragraph, its tools, its outputs. */
+const StepCard: React.FC<StepCardProps> = ({ step, Icon, optIn = false, subtitle, tools, outputs, children }) => {
+  const tone = STEP_TONES[step];
+  return (
+    <div className={`h-full flex flex-col gap-3 p-6 rounded-2xl bg-white dark:bg-dark-900 border ${tone.border} shadow-md dark:shadow-xl`} data-testid={`about-step-${step}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className={`text-xs font-mono font-bold uppercase px-2.5 py-1 rounded bg-slate-100 dark:bg-dark-950 border ${tone.badge}`}>
+          {stepBadge(step)}
+        </span>
+        <Icon className={`w-5 h-5 shrink-0 ${tone.icon}`} aria-hidden="true" />
+      </div>
+      <div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{stepTitle(step)}</h3>
+          <span
+            data-testid="about-step-kind"
+            className={`text-caption font-mono font-semibold px-2 py-0.5 rounded-md border border-slate-500 dark:border-slate-400 text-slate-700 dark:text-slate-300 ${optIn ? 'border-dashed' : ''}`}
+          >
+            {optIn ? 'Opt-in' : 'Default'}
+          </span>
+        </div>
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{subtitle}</p>
+      </div>
+      <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{children}</div>
+      <dl className="mt-auto space-y-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed [overflow-wrap:anywhere]">
+        <div>
+          <dt className="inline font-semibold text-slate-900 dark:text-slate-100">Tools: </dt>
+          <dd className="inline" data-testid="about-step-tools">
+            {tools.map((entry, index) => {
+              const optInTool = entry.endsWith(OPT_IN_MARK);
+              return (
+                <React.Fragment key={entry}>
+                  {index > 0 && ', '}
+                  <Tool step={step}>{optInTool ? entry.slice(0, -OPT_IN_MARK.length) : entry}</Tool>
+                  {optInTool && <span className="whitespace-nowrap">{OPT_IN_MARK}</span>}
+                </React.Fragment>
+              );
+            })}
+          </dd>
+        </div>
+        <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+          <dt className="inline font-semibold text-slate-900 dark:text-slate-100">Outputs: </dt>
+          <dd className={`inline font-mono font-semibold ${tone.outputs}`} data-testid="about-step-outputs">
+            {outputs}
+          </dd>
+        </div>
+      </dl>
     </div>
-    <div>
-      <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{stepTitle(step)}</h3>
-      <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{subtitle}</p>
-    </div>
-    <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">{children}</div>
-    <div className={`pt-2 border-t border-slate-200 dark:border-slate-800 text-caption font-mono font-semibold [overflow-wrap:anywhere] ${tone.outputs}`}>
-      Outputs: {outputs}
-    </div>
-  </div>
-);
+  );
+};
 
 /** What each evidence level takes, in a few words (the level names are the vocabulary's, through the reader). */
 const LEVEL_TAKES: Readonly<Record<(typeof EVIDENCE_LEVELS)[number], string>> = {
@@ -343,11 +335,37 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       limit: null,
     },
     {
+      name: 'Pfam scan (Pfam 38.2, pyhmmer)',
+      step: GENE_PREDICTION,
+      category: 'Domain Scan',
+      methodology: 'The sequence translated stop to stop in the six frames, each segment of at least 30 residues searched with HMMER 3.4 (pyhmmer) against Pfam-A at each family’s gathering thresholds; hits of one family on one strand within 1,000 bp merged into one domain locus',
+      role: 'Finds conserved domains on the DNA, for loci that have no gene model. It finds domains and never makes a gene: a locus a kept model overlaps is covered, and an uncovered locus of a Starship family is registered as an uncurated feature.',
+      status: 'wrapped',
+      statusNote: 'HMMER 3.4’s C code runs unmodified through pyhmmer, in the root environment, on the Pfam 38.2 profiles funsuite setup installs (CC0). The translation and the merging of hits into loci are FunSuite code (funsuite-heuristic:domain-locus-merge).',
+      citation: 'Paysan-Lafosse et al. (2025) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkae997',
+      version: '38.2 with HMMER 3.4',
+      limit: null,
+    },
+    {
+      name: 'starfish in Gene Prediction (six Starship families)',
+      step: GENE_PREDICTION,
+      category: 'Mobilome',
+      methodology: 'starfish annotate for each of the six Starship gene families (the YR captain family, DUF3723, FRE, MYB, NLR and PLP), then the captain-family search and sketch on the final genes',
+      role: 'Finds the genes of the six families as evidence, never as genes, and names the captains. Each family locus, joined with the Pfam scan, the kept gene and the protein alignments, is a Starship component that is intact, truncated, disrupted or a remnant. A YR call is a captain on a Starship sequence.',
+      status: 'wrapped',
+      statusNote: 'Upstream starfish 1.1.0 as its own process, always run in this step; BGC Mining then skips it and reads this run. The toolkit environment holds the latest MetaEuk, HMMER and bedtools.',
+      citation: 'Gluck-Thaler & Vogan (2024) Nucleic Acids Res.',
+      doi: '10.1093/nar/gkae327',
+      version: '1.1.0',
+      limit: null,
+    },
+    {
       name: 'Intact-model gate and host curation (Gene Prediction)',
       step: GENE_PREDICTION,
       category: 'Gene Model Curation',
       methodology: 'Rules over the candidate models: ATG start, in-frame stop, no internal stop, introns of at least 20 nt that are GT-AG, GC-AG or AT-AC',
-      role: 'Keeps only intact models, one representative transcript per gene, and lists every rejection with the first rule broken. Where the host’s annotation disagrees with the predictions, the protein evidence decides.',
+      role: 'Keeps only intact models, one representative transcript per gene, and lists every rejection with the first rule broken. Where the host’s annotation disagrees with the predictions, the protein evidence decides. A relaxed rescue keeps a model only one predictor made in a locus the consensus left empty, and a complete alignment of a related species’ protein fills a locus no model covers.',
       status: 'heuristic',
       statusNote: 'FunSuite code; every kept model records its support and its flags.',
       citation: null,
@@ -758,7 +776,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
       methodology: 'A ladder: Starship component, enzyme name of the accepted EC, curated name of a syntenic ortholog, core architecture, confirmed Swiss-Prot reference, family, KO definition, InterPro name',
       role: 'A gene keeps the input’s product when the input annotated it informatively; otherwise the first rung that yields a clean name; a gene no rung names has no predicted name. No role, class, level, flag or conflict reads a name.',
       status: 'heuristic',
-      statusNote: 'FunSuite rule over data tables that are not yet reviewed by the PI.',
+      statusNote: 'FunSuite rule over data tables that the PI has not reviewed.',
       citation: null,
       doi: null,
       version: null,
@@ -1154,61 +1172,80 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
           <span>The Steps</span>
         </h2>
         <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed max-w-4xl">
-          {stepTitle(GENE_PREDICTION)} is opt-in and comes first, for a sequence with no gene models. {stepTitle(BGC_MINING)} follows. {stepTitle(BGC_ANNOTATE)} and {stepTitle(CHEMICAL_STRUCTURE)} both start after it and run side by side, and neither reads the other. The curated join waits for both, then {stepTitle(CHEMICAL_CLASSIFICATION)} and {stepTitle(BIOACTIVITY_PROPERTIES)} follow. Each step ends complete, degraded or failed, and says which tools lack a result.
+          {stepTitle(GENE_PREDICTION)} is opt-in and comes first, for a sequence with no gene models. {stepTitle(BGC_MINING)} follows. {stepTitle(BGC_ANNOTATE)} and {stepTitle(CHEMICAL_STRUCTURE)} both start after it and run side by side, and neither reads the other; after a {stepTitle(GENE_PREDICTION)} run, {stepTitle(BGC_ANNOTATE)} annotates every gene it kept, inside a BGC or not. The curated join waits for both, then {stepTitle(CHEMICAL_CLASSIFICATION)} and {stepTitle(BIOACTIVITY_PROPERTIES)} follow. Each step ends complete, degraded or failed, and says which tools lack a result. A tool marked (opt-in) runs only when asked.
         </p>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <StepCard step={GENE_PREDICTION} tone={TONES.teal} Icon={Sprout} subtitle="Opt-in: the intact genes of one genomic sequence" outputs="GenBank, GFF3, proteins, a report">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 auto-rows-fr gap-6" data-testid="about-steps-grid">
+          <StepCard
+            step={GENE_PREDICTION}
+            Icon={Sprout}
+            optIn
+            subtitle="Intact gene models for one sequence that has none"
+            tools={['geneML', 'Tiberius', 'Vipsania', 'Helixer', 'ANNEVO', 'MetaEuk', 'miniprot', 'TSEBRA', 'EVidenceModeler (opt-in)', 'minimap2 (opt-in)', 'starfish']}
+            outputs="Intact gene models and proteins (GenBank)"
+          >
             <p>
-              Predicts the protein-coding genes of <strong className={TONES.teal.strong}>one small sequence</strong>, typically a Starship, that has no gene models, and keeps only intact ones. The input is exactly one record of at most 1,192,580 bp; a whole genome or a file with several records is refused.
-            </p>
-            <p>
-              Five predictors (<strong className={TONES.teal.strong}>geneML</strong>, <strong className={TONES.teal.strong}>Tiberius</strong>, <strong className={TONES.teal.strong}>Vipsania</strong>, <strong className={TONES.teal.strong}>Helixer</strong>, <strong className={TONES.teal.strong}>ANNEVO</strong>) propose models; <strong className={TONES.teal.strong}>MetaEuk</strong> and <strong className={TONES.teal.strong}>miniprot</strong> align reference proteins as evidence; <strong className={TONES.teal.strong}>TSEBRA</strong> chooses; the models of the host genome (same species and strain) can curate the result. <strong className={TONES.teal.strong}>starfish</strong> always runs here and names the captains of the six Starship families.
-            </p>
-          </StepCard>
-
-          <StepCard step={BGC_MINING} tone={TONES.cyan} Icon={Dna} subtitle="Multi-tool discovery, consensus merging & reference families" outputs="consolidated BGCs, reference families">
-            <p>
-              Combines profile HMMs (<strong className={TONES.cyan.strong}>antiSMASH 8</strong>), fungal deep learning (<strong className={TONES.cyan.strong}>f-BGM</strong>), curated-database mining (<strong className={TONES.cyan.strong}>FunBGCeX</strong>) and the PF05141 anchor scan for isocyanide synthases (<strong className={TONES.cyan.strong}>icsbgc</strong>, each anchor delimited by the upstream cassis.pl). <strong className={TONES.cyan.strong}>CASSIS</strong> delimits the cluster around each anchor gene you give. <strong className={TONES.cyan.strong}>Starfish</strong> names candidate captains in a whole genome (optional).
-            </p>
-            <p>
-              The FunSuite Consensus Merger (an in-house interval sweep, <code className="font-mono">funsuite-heuristic:consensus-sweep</code>) merges overlapping predictions into consensus BGCs, each with a core extent, an evidence tier and a class, and splits a locus that holds independent anchors. Each BGC is searched against MIBiG and compared with <strong className={TONES.cyan.strong}>BiG-SCAPE 2</strong>: one genome reports a MIBiG reference family for each BGC, and families of clusters (GCFs) need two or more genomes. <strong className={TONES.cyan.strong}>CoreFinder</strong> is optional.
+              Predicts the genes of one sequence of at most 1,192,580 bp that has none, typically a Starship, and keeps only intact models; a whole genome is refused. Up to five predictors propose models (<Tool step={GENE_PREDICTION}>ANNEVO</Tool> can be left out at setup), protein evidence guides <Tool step={GENE_PREDICTION}>TSEBRA</Tool>&apos;s choice, and <Tool step={GENE_PREDICTION}>starfish</Tool> names the Starship captains.
             </p>
           </StepCard>
 
-          <StepCard step={BGC_ANNOTATE} tone={TONES.slate} Icon={ScrollText} subtitle="Roles, evidence levels & integrity per gene" outputs="bgc_annotate.json, evidence/*.tsv, exports/">
+          <StepCard
+            step={BGC_MINING}
+            Icon={Dna}
+            subtitle="Consensus BGCs with a core, a tier and a class"
+            tools={['antiSMASH', 'f-BGM', 'FunBGCeX', 'icsbgc', 'CASSIS (opt-in)', 'starfish (opt-in)', 'CoreFinder (opt-in)', 'BiG-SCAPE']}
+            outputs="Consensus BGCs with reference families (JSON)"
+          >
             <p>
-              Gives every gene of each consolidated BGC (no flank genes) one role, one evidence level from E1 to E5, an integrity verdict for its catalytic sites, a product name and a template summary; gives each BGC counts and a curated-match label. It starts after {stepTitle(BGC_MINING)} and runs beside {stepTitle(CHEMICAL_STRUCTURE)}.
-            </p>
-            <p>
-              <strong className={TONES.slate.strong}>Annotators</strong> each write evidence rows and decide nothing but their own level hint: the antiSMASH harvest and the consolidation context; InterProScan 6 with every member installed, and SMIPS, on the proteins of the BGCs only; characterized references (MIBiG, MITE, Swiss-Prot Fungi, FunBGCs); orthology and KEGG (eggNOG-mapper, KofamScan); CAZymes (run_dbcan, opt-in CUPP); peptidases (MEROPS); transporters (DIAMOND against TCDB, and the nearest TC prototype of ConTP 1.0.0, run locally: a vote for the role transport that sets no level); localization and secretion; transcription factors; the integrity of catalytic sites; cytochrome P450 groups; EC numbers (HIT-EC); the virulence and resistance blocks; and the curated match. <strong className={TONES.slate.strong}>Reconciliation</strong> then applies the policies as data and turns the rows into the decisions, the same way every time.
-            </p>
-          </StepCard>
-
-          <StepCard step={CHEMICAL_STRUCTURE} tone={TONES.emerald} Icon={Binary} subtitle="Structure routing, A-domain substrates, RAIChU & BGC-MAP" outputs="2D SMILES, core scaffolds & SVG diagrams">
-            <p>
-              The <strong className={TONES.emerald.strong}>structure route</strong> of each core enzyme decides what runs: only a collinear NRPS that passes every gate is Assembled; NRPS-like enzymes and fungal RiPP precursors are Partial and report building blocks without a structure; iterative and hybrid polyketide synthases are Homology analog (the closest characterised cluster is recorded); terpene synthases and the other routes are Class only.
-            </p>
-            <p>
-              Substrates of the A domains come from <strong className={TONES.emerald.strong}>PARAS</strong> (on by default, first while its vote fraction is at or above a provisional 0.60), antiSMASH, the Stachelhaus-NN code matcher (a FunSuite heuristic) and, with the maspr engine, <strong className={TONES.emerald.strong}>MASPR</strong>; each A domain records the substrate called and the one drawn. <strong className={TONES.emerald.strong}>RAIChU</strong> synthesizes the 2D SMILES and vector SVGs, and <strong className={TONES.emerald.strong}>BGC-MAP</strong> scores the match of the structure to the cluster.
+              Detects candidate clusters with several tools and merges overlapping predictions into consensus BGCs, each with a core extent, an evidence tier and a class; a locus with independent anchors is split. Each BGC is searched against MIBiG and, for a genome, <Tool step={BGC_MINING}>BiG-SCAPE</Tool> gives its MIBiG reference family.
             </p>
           </StepCard>
 
-          <StepCard step={CHEMICAL_CLASSIFICATION} tone={TONES.purple} Icon={Layers} subtitle="Structure of record, NPClassifier, ClassyFire & cluster classes" outputs="class labels & the structure of record">
+          <StepCard
+            step={BGC_ANNOTATE}
+            Icon={ScrollText}
+            subtitle="Role, evidence level and integrity of every gene"
+            tools={['InterProScan', 'eggNOG-mapper', 'KofamScan', 'run_dbcan', 'CUPP (opt-in)', 'MEROPS', 'TCDB', 'ConTP', 'HIT-EC', 'PHI-base']}
+            outputs="Role and evidence level of each gene (JSON)"
+          >
             <p>
-              The <strong className={TONES.purple.strong}>curated join</strong> runs first, once both earlier steps have ended: where a BGC&apos;s match to a curated record is S1 or S2, the curated structures (S2: as an analogue, not claimed identical) are the structure of record and the prediction is kept as a benchmark; otherwise the prediction stands.
-            </p>
-            <p>
-              <strong className={TONES.purple.strong}>NPClassifier</strong> (run locally) and <strong className={TONES.purple.strong}>ClassyFire</strong> (a REST service; the answers are not reproducible) classify each whole structure, curated compounds included; a fragment is never classified. The MIBiG-hit class (copied only when the hit may name the BGC) and a FunSuite string rule give a class for every cluster. <strong className={TONES.purple.strong}>CHAMOIS</strong> is optional: it predicts ChemOnt classes from the genes, locally.
+              Gives every gene of each consolidated BGC one role, an evidence level from E1 to E5, an integrity verdict for its catalytic sites and a product name, and each BGC a curated-match label. Annotators such as <Tool step={BGC_ANNOTATE}>InterProScan</Tool> and <Tool step={BGC_ANNOTATE}>KofamScan</Tool> write evidence rows; reconciliation then applies the policies as data.
             </p>
           </StepCard>
 
-          <StepCard step={BIOACTIVITY_PROPERTIES} tone={TONES.amber} Icon={Activity} subtitle="Molecular weight, ADMET-AI & optional Deep-PK" outputs="molecular weight & properties per structure">
+          <StepCard
+            step={CHEMICAL_STRUCTURE}
+            Icon={Binary}
+            subtitle="A route per cluster and a structure where one exists"
+            tools={['PARAS', 'Stachelhaus-NN', 'MASPR (opt-in)', 'RAIChU', 'BGC-MAP', 'PIKAChU']}
+            outputs="A route and a core scaffold per cluster (SMILES)"
+          >
             <p>
-              <strong className={TONES.amber.strong}>PIKAChU</strong> parses each structure and reports its average molecular mass; <strong className={TONES.amber.strong}>ADMET-AI</strong> fills logP, TPSA, HBD/HBA, QED and Lipinski violations and keeps its 41 TDC ADMET endpoints. Each curated compound is profiled the same way and shown beside MIBiG&apos;s curated bioactivities.
+              The structure route of each core enzyme decides what runs: only a collinear NRPS that passes every gate is Assembled and drawn as a core scaffold by <Tool step={CHEMICAL_STRUCTURE}>RAIChU</Tool>; the other routes report building blocks, a closest analog or a class alone. A-domain substrates come from <Tool step={CHEMICAL_STRUCTURE}>PARAS</Tool>, <Tool step={CHEMICAL_STRUCTURE}>Stachelhaus-NN</Tool> and <Tool step={CHEMICAL_STRUCTURE}>antiSMASH</Tool>.
             </p>
+          </StepCard>
+
+          <StepCard
+            step={CHEMICAL_CLASSIFICATION}
+            Icon={Layers}
+            subtitle="Classes of the structure of record and of each cluster"
+            tools={['NPClassifier', 'ClassyFire', 'CHAMOIS (opt-in)']}
+            outputs="Classes and the structure of record (JSON)"
+          >
             <p>
-              <strong className={TONES.amber.strong}>Deep-PK</strong> is optional: only if you ask for it are the structures sent to its external server (University of Queensland), and its 73 endpoints then appear beside ADMET-AI&apos;s. Rotatable bonds and the bioactivity propensity scores are <code className="font-mono">null</code> (<code className="font-mono">not_computed</code>): no tool produces them.
+              The curated join runs first: an S1 or S2 curated match makes the curated structure the structure of record and the prediction a benchmark. <Tool step={CHEMICAL_CLASSIFICATION}>NPClassifier</Tool> and <Tool step={CHEMICAL_CLASSIFICATION}>ClassyFire</Tool> then classify each whole structure, curated compounds included; the MIBiG hit class and a string rule classify every cluster.
+            </p>
+          </StepCard>
+
+          <StepCard
+            step={BIOACTIVITY_PROPERTIES}
+            Icon={Activity}
+            subtitle="Molecular weight and drug-likeness of each structure"
+            tools={['PIKAChU', 'ADMET-AI', 'Deep-PK (opt-in)']}
+            outputs="Mass and drug-likeness of each structure (JSON)"
+          >
+            <p>
+              <Tool step={BIOACTIVITY_PROPERTIES}>PIKAChU</Tool> reports the average molecular mass of each structure and <Tool step={BIOACTIVITY_PROPERTIES}>ADMET-AI</Tool> its logP, TPSA, HBD/HBA, QED and Lipinski violations, with 41 ADMET endpoints; each curated compound is profiled the same way. <Tool step={BIOACTIVITY_PROPERTIES}>Deep-PK</Tool>, only if asked, adds 73 endpoints from an external server that receives the structures.
             </p>
           </StepCard>
         </div>
@@ -1319,7 +1356,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
           className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2"
         >
           <SlidersHorizontal className="w-5 h-5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-          <span>Thresholds: the web app runs the documented defaults</span>
+          <span>Thresholds: The Web App Runs the Documented Defaults</span>
         </h2>
         <div className="p-6 rounded-2xl bg-white dark:bg-dark-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
           <p>
@@ -1365,13 +1402,13 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
         </div>
       </section>
 
-      {/* INTERACTIVE TOOL MATRIX WITH SCIENTIFIC DOIS */}
-      <div className="space-y-4 pt-4">
+      {/* THE TOOL ENCYCLOPEDIA: a searchable table, a row for each tool or FunSuite rule, with the DOI of its publication */}
+      <section aria-labelledby="about-tools-heading" className="space-y-4">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <h2 id="about-tools-heading" className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Cpu className="w-5 h-5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-              <span>Tool Encyclopedia, Integration Status &amp; References</span>
+              <span>Tool Encyclopedia, Integration Status and References</span>
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Search by tool name, version, method, role, licence or status. Each row states whether the upstream tool runs (wrapped), FunSuite code stands in for it (heuristic) or nothing runs (not integrated), and links to the publication or preprint its DOI resolves to.
@@ -1489,7 +1526,7 @@ export const AboutPage: React.FC<{ navigate?: (route: string) => void }> = () =>
             </table>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };
