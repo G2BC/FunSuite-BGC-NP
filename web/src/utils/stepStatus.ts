@@ -228,11 +228,17 @@ export const REST_NOT_REPRODUCIBLE_TEXT =
 export interface RestLine {
   label: string;
   service: string;
-  /** "4 answers, 3 with a response hash" . */
+  /** "4 answers, 3 with a response hash", or "3 answers, all with a response hash". */
   answers: string;
   versions: string | null;
   servers: string | null;
   note: string;
+}
+
+/** How many of a service's answers carry the hash of the response (T768, the review of 2026-11-08: "3 answers, 3 with a response hash" read as noise): "all" when every one does. */
+function hashWords(answers: number, withHash: number): string {
+  if (answers > 0 && withHash === answers) return answers === 1 ? 'with a response hash' : 'all with a response hash';
+  return `${withHash} with a response hash`;
 }
 
 /** What a step says about each REST service one of its tools used: the label, the answers and the versions it stated. */
@@ -244,7 +250,7 @@ export function restLines(status: StepStatus): RestLine[] {
       return {
         label: t.label,
         service: rest.service,
-        answers: `${plural(rest.answers, 'answer', 'answers')}, ${rest.answers_with_hash} with a response hash`,
+        answers: `${plural(rest.answers, 'answer', 'answers')}, ${hashWords(rest.answers, rest.answers_with_hash)}`,
         versions: rest.service_versions.length > 0 ? rest.service_versions.join(', ') : null,
         servers: rest.server_headers.length > 0 ? rest.server_headers.join(', ') : null,
         note: rest.note || REST_NOT_REPRODUCIBLE_TEXT,

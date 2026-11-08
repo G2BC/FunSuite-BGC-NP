@@ -274,10 +274,12 @@ function battery(mod) {
   eq('no record matches its group', mod.matchesRouteFilter(bgc(null), 'route:NO_CHEMICAL_STRUCTURE_RECORD'), true);
   eq('an older Tier A matches its old group', mod.matchesRouteFilter(bgc(REC({ tractability_tier: 'Tier A' })), 'route:LEGACY_TIER_A'), true);
   eq('empty note, none', mod.routeFilterEmptyNote('route:SKIP', 0), 'No cluster of this dataset is Skipped.');
-  eq('empty note, one', mod.routeFilterEmptyNote('route:A_PARTIAL', 1), '1 cluster is Partial and holds no structure (building blocks only, no SMILES).');
-  eq('empty note, many', mod.routeFilterEmptyNote('route:B_CLASS', 4), '4 clusters are Class only and hold no structure (class recorded, no structure).');
-  eq('empty note, needs review names no table', mod.routeFilterEmptyNote('route:REVIEW', 10), '10 clusters are Needs review and hold no structure.');
-  eq('empty note, an old word has none', mod.routeFilterEmptyNote('route:LEGACY_TIER_A', 3), null);
+  eq('empty note, none, another route', mod.routeFilterEmptyNote('route:B_CLASS', 0), 'No cluster of this dataset is Class only.');
+  // a route that chooses clusters says nothing about structures (T768): the gallery lists each cluster (curated compounds, prediction, or a row with the reason)
+  eq('empty note, one', mod.routeFilterEmptyNote('route:A_PARTIAL', 1), null);
+  eq('empty note, many', mod.routeFilterEmptyNote('route:B_CLASS', 4), null);
+  eq('empty note, needs review names no table', mod.routeFilterEmptyNote('route:REVIEW', 10), null);
+  eq('empty note, an old word has none', mod.routeFilterEmptyNote('route:LEGACY_TIER_A', 0), null);
   eq('empty note, no route filter', mod.routeFilterEmptyNote('druglike', 3), null);
 
   // the notes of an older report
@@ -635,10 +637,10 @@ describe('The battery can fail: mutated copies of utils/structureRoute.ts disagr
     ['an unrouted record is counted routed', "const unrouted = LEGACY_GROUPS.reduce((sum, id) => sum + (tally.get(id) ?? 0), 0);", 'const unrouted = 0;'],
     ['a prototype key is a filter', "Object.prototype.hasOwnProperty.call(GROUP_WORDS, id)", '(id in GROUP_WORDS)'],
     ['a filter matches anything', "return group !== null && routeGroupOf(bgc) === group;", "return group === null || routeGroupOf(bgc) === group;"],
-    ['an old word has an empty note', "const route = asRoute(routeFilterGroup(stage));\n  if (route === null) return null;", "const route = asRoute(routeFilterGroup(stage)) ?? 'SKIP';"],
-    ['a singular cluster is plural', "count === 1 ? '1 cluster is' : `${count} clusters are`", "`${count} clusters are`"],
+    ['an old word has an empty note', "const route = asRoute(routeFilterGroup(stage));\n  if (route === null || count > 0) return null;", "const route = asRoute(routeFilterGroup(stage)) ?? 'SKIP';"],
+    ['a route that chooses clusters says a note of its own (T768)', "if (route === null || count > 0) return null;", "if (route === null) return null;"],
     ['Needs review points to a table', "return route === 'REVIEW' ? null : NO_STRUCTURE_WHY[route];", "return NO_STRUCTURE_WHY[route];"],
-    ['the note says the wrong route', "`${subject} ${ROUTE_WORDS[route]} and", "`${subject} ${ROUTE_WORDS.SKIP} and"],
+    ['the note says the wrong route', "`No cluster of this dataset is ${ROUTE_WORDS[route]}.`", "`No cluster of this dataset is ${ROUTE_WORDS.SKIP}.`"],
     // --- T236 ---
     ['a record with no route gets evidence', "export function coreEvidence(prediction?: TierAStructurePrediction | null): CoreEvidenceView | null {\n  if (!prediction || recordedRoute(prediction) === null) return null;", "export function coreEvidence(prediction?: TierAStructurePrediction | null): CoreEvidenceView | null {\n  if (!prediction) return null;"],
     ['absent cores read as no core', "if (!Array.isArray(raw)) return { state: 'not_recorded' };\n  const rows = raw.filter(isObject)", "if (!Array.isArray(raw)) return { state: 'none' };\n  const rows = raw.filter(isObject)"],

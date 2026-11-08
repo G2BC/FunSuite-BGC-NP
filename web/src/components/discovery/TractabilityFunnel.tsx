@@ -178,7 +178,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
               key={st.id}
               role="button"
               tabIndex={0}
-              aria-label={`Filter by ${st.name}: ${st.count} clusters (${pctOfTotal}%)`}
+              aria-label={`Filter by ${st.name}: ${st.count} ${st.count === 1 ? 'cluster' : 'clusters'} (${pctOfTotal}%)`}
               onClick={() => onSelectStage(isSelected ? null : st.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {

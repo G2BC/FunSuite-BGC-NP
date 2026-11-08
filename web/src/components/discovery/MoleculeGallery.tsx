@@ -12,21 +12,30 @@ import { StructureScopeChip } from '../common/StructureScopeChip';
 import { naturalSize, structureImageSrc } from '../../utils/structureSvg';
 import { structureOfRecordView } from '../../utils/structureOfRecord';
 import { structureToolState } from '../../utils/toolStates';
+import { galleryEntries, type GalleryEntry } from '../../utils/structureGallery';
+import { CuratedClusterCard } from './CuratedClusterCard';
+import { ClustersWithoutStructure } from './ClustersWithoutStructure';
 
 interface MoleculeGalleryProps {
   bgcs: ConsolidatedBGC[];
   onInspectBgc: (id: string) => void;
-  /** T231: when a structure-route filter is on, why the chosen clusters hold no structure (from `routeFilterEmptyNote`). */
+  /** T231: when a structure-route filter is on and chooses no cluster, why (from `routeFilterEmptyNote`). */
   emptyReason?: string | null;
+  /** T768: something was chosen (a route, or all clusters): the clusters that hold no structure are listed beside the ones that do (`listsClustersWithoutStructure`). */
+  listWithoutStructure?: boolean;
 }
 
-export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspectBgc, emptyReason = null }) => {
+export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspectBgc, emptyReason = null, listWithoutStructure = false }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Filter to clusters that have a predicted structure
-  const moleculeBgcs = bgcs.filter(
-    (b) => b.structure_prediction?.predicted_structure_smiles
-  );
+  // T768: a cluster is its curated compounds (the structure of record), Chemical Structure's prediction, or no structure (`utils/structureGallery.ts`)
+  const entries = galleryEntries(bgcs);
+  const drawn = entries.filter((entry): entry is Exclude<GalleryEntry, { kind: 'none' }> => entry.kind !== 'none');
+  // how many 2D structures the library holds: each predicted cluster has one, a curated cluster as many as it has compounds with a structure
+  const structureTotal = drawn.reduce((total, entry) => total + (entry.kind === 'curated' ? entry.record.structures.length : 1), 0);
+  const withoutStructure = listWithoutStructure ? entries.flatMap((entry) => (entry.kind === 'none' ? [entry] : [])) : [];
+  // the clusters that have a predicted structure of their own (the scopes, the count of the cards drawn below)
+  const moleculeBgcs = entries.flatMap((entry) => (entry.kind === 'predicted' ? [entry.bgc] : []));
 
   // The scopes the clusters record, one view each (T454): a gallery of one report holds one, an older report none
   const scopes = moleculeBgcs
@@ -43,7 +52,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
   // No structure to draw, no gallery (T430, decision 52): a card with an animated icon and a sentence is not drawn. When a filter chose the
   // clusters, one plain statement says why none holds a structure (the route's own words, `routeFilterEmptyNote`); the page's
   // `ToolStatesPanel` says what RAIChU did over the whole sample and why.
-  if (moleculeBgcs.length === 0) {
+  if (drawn.length === 0 && withoutStructure.length === 0) {
     return (
       <p
         role="note"
@@ -52,7 +61,7 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
       >
         <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {emptyReason ?? 'No cluster chosen by the filter holds a structure.'}
+          {emptyReason ?? 'No cluster is chosen by the filter.'}
         </span>
       </p>
     );
@@ -64,11 +73,18 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Atom className="w-4 h-4 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
           <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Natural Product Chemical Library &amp; 2D Scaffolds
+            {drawn.length > 0 ? 'Natural Product Chemical Library & 2D Scaffolds' : 'Clusters without a structure'}
           </h4>
-          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
-            {moleculeBgcs.length} {moleculeBgcs.length === 1 ? 'Structure' : 'Structures'}
-          </span>
+          {drawn.length > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
+              {structureTotal} {structureTotal === 1 ? 'Structure' : 'Structures'}
+            </span>
+          )}
+          {drawn.length > 0 && withoutStructure.length > 0 && (
+            <span data-testid="gallery-without-structure-count" className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-dark-800 text-slate-800 dark:text-slate-200 border border-slate-400 dark:border-slate-600">
+              {withoutStructure.length} without a structure
+            </span>
+          )}
           {/* T454: what the structures are (core scaffolds: no tailoring is modelled), once for the gallery, one chip for each scope its clusters record */}
           {scopes.map((view) => (
             <StructureScopeChip key={view.scope} view={view} />
@@ -79,9 +95,12 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
       {/* the user's decision of 2026-10-28 (T455): a BGC-MAP tile is never shown without what is known of its correctness; said once for the gallery */}
       {moleculeBgcs.some((b) => b.structure_prediction?.bgc_map_match_score != null) && <BgcMapCaveat />}
 
-      {/* Grid of Molecule Cards */}
+      {/* Grid of Molecule Cards: a cluster of a curated structure of record is its curated compounds (T768), the others Chemical Structure's prediction */}
+      {drawn.length > 0 && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {moleculeBgcs.map((b) => {
+        {drawn.map((entry) => {
+          if (entry.kind === 'curated') return <CuratedClusterCard key={entry.bgc.consolidated_id} entry={entry} onInspectBgc={onInspectBgc} />;
+          const b = entry.bgc;
           const sp = b.structure_prediction!;
           const bp = b.bioactivity_properties;
           const cc = b.chemical_classification;
@@ -243,6 +262,10 @@ export const MoleculeGallery: React.FC<MoleculeGalleryProps> = ({ bgcs, onInspec
           );
         })}
       </div>
+      )}
+
+      {/* the clusters a chosen route holds that have no structure: one compact row each, with the route's word and reason (T768) */}
+      <ClustersWithoutStructure entries={withoutStructure} onInspectBgc={onInspectBgc} />
     </div>
   );
 };
