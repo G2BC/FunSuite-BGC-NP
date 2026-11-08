@@ -21,5 +21,14 @@ export function noCallReasons(domain: Pick<ADomainFeature, 'metadata'>): string[
     .filter((reason): reason is string => reason !== null);
 }
 
+/** What `chemical_structure.py` writes in `signature_code` for a domain it has no Stachelhaus code for (a domain taken from a BGC Mining domain entry): a placeholder, not a code. */
+const NO_SIGNATURE_CODE = 'N/A';
+
+/** The Stachelhaus signature code the record holds for the domain, or null: an empty value and the producer's `N/A` are no code (the table prints a dash, read out). */
+export function signatureCodeOf(domain: Pick<ADomainFeature, 'signature_code'>): string | null {
+  const code = nonEmptyString(domain.signature_code);
+  return code !== null && code.toUpperCase() !== NO_SIGNATURE_CODE ? code : null;
+}
+
 /** Does the domain hold a substrate a predictor called? A recorded value is shown as written, whatever it is; only an absent one is "no call". */
 export const hasCall = (domain: Pick<ADomainFeature, 'predicted_substrate'>): boolean => nonEmptyString(domain.predicted_substrate) !== null;

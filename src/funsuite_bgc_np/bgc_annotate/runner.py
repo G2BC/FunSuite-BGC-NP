@@ -68,18 +68,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from Bio import SeqIO
-
 from ..annotation_contract import BGC_EVIDENCE_COLUMNS, GENE_EVIDENCE_COLUMNS, NoUsableTranslation, normalize_translation
 from ..annotation_contract import sequence_key as protein_sequence_key
 from ..annotation_contract import vocabulary
 from ..captain_words import STEP_0_INPUT
-from ..consolidation.genome_io import (
-    _translation_unavailable_reason,
-    derive_cds_translation,
-    feature_has_translation,
-    feature_is_pseudo,
-)
+from ..consolidation.genome_io import GenBankHoldsNoRecord, read_gene_translations
 from .. import __version__ as FUNSUITE_VERSION
 from .. import ec_nomenclature, go_ontology, provenance
 from ..consolidation.models import (
@@ -90,7 +83,6 @@ from ..consolidation.models import (
     CaptainProximity,
     ConsolidatedSampleReport,
 )
-from ..consolidation.ontology import scaffold_version_stem
 from ..host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_OPTION, check_host_context
 from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest, HoldoutTally, kcb_not_applied
 from ..pipeline_steps import BGC_ANNOTATE
@@ -275,49 +267,18 @@ def _tree_path(path: Path, sample_dir: Path) -> str:
         return str(path)
 
 
-def _first_qualifier(feature: Any, key: str) -> str | None:
-    values = feature.qualifiers.get(key) or []
-    return str(values[0]).strip() if values and values[0] is not None else None
-
-
-def _same_scaffold(record_id: str, scaffold: str) -> bool:
-    return record_id == scaffold or scaffold_version_stem(record_id) == scaffold_version_stem(scaffold)
-
-
 def _read_translations(
     genbank: Path, wanted: Mapping[str, tuple[str, int, int]]
 ) -> dict[str, tuple[str | None, str | None, str | None]]:
     """``locus tag -> (protein_id, translation, why none)`` for the CDS of ``genbank`` that are the genes ``wanted``
-    (locus tag -> scaffold, start, end; 1-based inclusive, as the consolidation recorded them)."""
-    found: dict[str, tuple[str | None, str | None, str | None]] = {}
-    records = 0
+    (locus tag -> scaffold, start, end; 1-based inclusive, as the consolidation recorded them). The reader is
+    :func:`~funsuite_bgc_np.consolidation.genome_io.read_gene_translations`, shared with Chemical Structure's PARAS join."""
     try:
-        for record in SeqIO.parse(str(genbank), "genbank"):
-            records += 1
-            for feature in record.features:
-                if feature.type != "CDS" or feature.location is None:
-                    continue
-                tag = _first_qualifier(feature, "locus_tag")
-                if tag is None or tag not in wanted or tag in found:
-                    continue
-                scaffold, start, end = wanted[tag]
-                if (int(feature.location.start) + 1, int(feature.location.end)) != (start, end):
-                    continue
-                if not _same_scaffold(record.id, scaffold):
-                    continue
-                protein_id = _first_qualifier(feature, "protein_id")
-                if feature_has_translation(feature):
-                    found[tag] = (protein_id, _first_qualifier(feature, "translation"), None)
-                elif feature_is_pseudo(feature):
-                    found[tag] = (protein_id, None, _translation_unavailable_reason(feature))
-                else:
-                    translation, reason = derive_cds_translation(feature, record.seq)
-                    found[tag] = (protein_id, translation, reason)
+        return read_gene_translations(genbank, wanted)
+    except GenBankHoldsNoRecord as exc:
+        raise ReportInputError(f"{genbank} holds no GenBank record: re-run funsuite bgc-mining on this sample.") from exc
     except (OSError, ValueError) as exc:
         raise ReportInputError(f"Cannot read {genbank} as GenBank: {exc}") from exc
-    if not records:
-        raise ReportInputError(f"{genbank} holds no GenBank record: re-run funsuite bgc-mining on this sample.")
-    return found
 
 
 def load_scope(consolidated_json: Path) -> AnnotationScope:

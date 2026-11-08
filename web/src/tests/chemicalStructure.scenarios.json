@@ -10433,6 +10433,565 @@
   ],
   "sample_id": "NC_007199.1"
  },
+ "redulis": {
+  "bgcs": [
+   {
+    "consensus_class": "RiPP",
+    "consolidated_id": "BGC_040_Redu_c0032",
+    "scaffold": "Redu_c0032",
+    "structure_prediction": {
+     "a_domains": [],
+     "alternatives_search": null,
+     "analog_hit": [],
+     "bgc_id": "BGC_040_Redu_c0032",
+     "bgc_map_match_score": null,
+     "consensus_class": "RiPP",
+     "cores": [
+      {
+       "canonical_class": "RIPP_FUNGAL",
+       "contig_edge": null,
+       "contributions": [
+        {
+         "canonical_class": "RIPP_FUNGAL",
+         "part": "protein",
+         "scaffold_forming": true,
+         "structure_route": "A_PARTIAL"
+        }
+       ],
+       "domain_architecture": [],
+       "end": 196468,
+       "has_pt": null,
+       "has_sat": null,
+       "integrity": {
+        "checks": [],
+        "flag": "not_assessed"
+       },
+       "iterative_risk": null,
+       "ks_subtype": null,
+       "locus_tag": "REDUTMP_044610",
+       "method": "funsuite-heuristic:core-evidence",
+       "module_counts": {
+        "agree": null,
+        "antismash": null,
+        "funbgcex": null
+       },
+       "modules": [],
+       "region_file": null,
+       "release_domain": null,
+       "route_method": "funsuite-heuristic:structure-routing",
+       "route_reasons": [
+        {
+         "code": "class_route",
+         "core": "REDUTMP_044610",
+         "gate": null,
+         "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+        }
+       ],
+       "source_labels": [
+        {
+         "label": "RiPP PP",
+         "original_id": "BGC15",
+         "tool": "FunBGCeX"
+        }
+       ],
+       "start": 195625,
+       "strand": -1,
+       "structure_route": "A_PARTIAL",
+       "tailoring_modelled": false
+      }
+     ],
+     "funbgcex_ripp_calls": [
+      {
+       "funbgcex_bgc": "BGC15",
+       "method": "upstream:funbgcex@1.0.1",
+       "not_recorded": {},
+       "precursors": [
+        {
+         "length": 265,
+         "locus_tag": "REDUTMP_044610",
+         "not_recorded": {},
+         "repeat_count": 4,
+         "repeated_sequence": "SVVDADSVWDHGKR"
+        }
+       ],
+       "source_file": "Redulis_v2.2.1_nuclear_v6_final_analysis.csv",
+       "usty_homologues": [
+        {
+         "funbgcex_pfam": [
+          "UstYa"
+         ],
+         "homologue": {
+          "accession": "FBGC00495",
+          "identity": 30.6,
+          "name": "DUF3328 protein GigY"
+         },
+         "locus_tag": "REDUTMP_044620",
+         "not_recorded": {}
+        }
+       ]
+      }
+     ],
+     "hint_smiles": [],
+     "metadata": {
+      "bgc_map_match_score": null,
+      "bgc_map_method": "not_computed",
+      "engine": "ensemble",
+      "gene_scope": {
+       "core_rule_version": "1:k2g2b1",
+       "core_status": "defined",
+       "genes": 2,
+       "reason": null,
+       "requested": "core",
+       "used": "core"
+      },
+      "paras_requested": true,
+      "raichu_smiles": null,
+      "ripp_hunter_error": "skipped (no antiSMASH region: antiSMASH predicted no BGC here)",
+      "ripp_hunter_method": "not_computed",
+      "total_monomers_predicted": 0
+     },
+     "method": null,
+     "mixed_locus": false,
+     "predicted_monomer_sequence": [],
+     "predicted_structure_cyclic_smiles": [],
+     "predicted_structure_smiles": null,
+     "raichu_details": {},
+     "raichu_pathway_svg": null,
+     "raichu_product_svg": null,
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "class_route",
+       "core": "REDUTMP_044610",
+       "gate": null,
+       "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+      }
+     ],
+     "status": "Eligible - RiPP Precursor Assembly",
+     "structure_alternatives": [],
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_source": "none",
+     "tailoring_modelled": false,
+     "tractability_tier": "Tier A"
+    }
+   },
+   {
+    "consensus_class": "NRPS",
+    "consolidated_id": "BGC_042_Redu_c0043",
+    "scaffold": "Redu_c0043",
+    "structure_prediction": {
+     "a_domains": [
+      {
+       "alternative_substrates": [
+        {
+         "confidence": 0.071,
+         "rank": 2,
+         "substrate": "aspartic acid"
+        }
+       ],
+       "confidence": 0.883,
+       "domain_id": "REDUTMP_054110_A1",
+       "domain_type": "A",
+       "end": 82921,
+       "gene_name": null,
+       "locus_tag": "REDUTMP_054110",
+       "metadata": {
+        "low_confidence": true,
+        "low_confidence_reason": "NRPS-like core (route A_PARTIAL): the substrate is a building block of an enzyme with no collinear assembly line, so nothing is assembled from it",
+        "original_domain": "AMP-binding",
+        "paras_domain": {
+         "chemical_structure_end": null,
+         "chemical_structure_start": null,
+         "domain_end": 849,
+         "domain_nr": 1,
+         "domain_start": 275,
+         "extended_signature": "YWMSHDPIQRDTHLFFVGDVNMYGTTETQRAVSY",
+         "join_method": "funsuite-heuristic:paras-single-a-domain-join",
+         "model": "paras",
+         "protein": "REDUTMP_054110",
+         "ranked": [
+          {
+           "confidence": 0.883,
+           "rank": 1,
+           "substrate": "2-aminoadipic acid"
+          },
+          {
+           "confidence": 0.071,
+           "rank": 2,
+           "substrate": "aspartic acid"
+          },
+          {
+           "confidence": 0.009,
+           "rank": 3,
+           "substrate": "R-beta-hydroxytyrosine"
+          },
+          {
+           "confidence": 0.007,
+           "rank": 4,
+           "substrate": "proline"
+          },
+          {
+           "confidence": 0.005,
+           "rank": 5,
+           "substrate": "leucine"
+          }
+         ],
+         "signature": "DPRHFVMRAK",
+         "substrate_smiles": "C(C[C@@H](C(=O)O)N)CC(=O)O"
+        },
+        "sequence_note": "no sequence: f-BGM wrote no translation for this domain, and none is cut out of the gene protein (an offset in nucleotides ignores the strand and the introns)",
+        "source": "f-BGM",
+        "stachelhaus_code": "N/A"
+       },
+       "method": "upstream:paras@2.0.2-zenodo-18682178",
+       "predicted_substrate": "2-aminoadipic acid",
+       "predictor_calls": [
+        {
+         "alternatives": [
+          {
+           "confidence": 0.071,
+           "rank": 2,
+           "substrate": "aspartic acid"
+          }
+         ],
+         "confidence": 0.883,
+         "implausible_for_taxon": false,
+         "join_method": "funsuite-heuristic:paras-single-a-domain-join",
+         "method": "upstream:paras@2.0.2-zenodo-18682178",
+         "rank": 1,
+         "score_type": "vote_fraction",
+         "substrate": "2-aminoadipic acid",
+         "tool": "PARAS"
+        }
+       ],
+       "selection_basis": {
+        "called_rule": "paras_vote_fraction_at_or_above_floor",
+        "drawn_rule": "not_drawn",
+        "floor": 0.6,
+        "method": "funsuite-heuristic:substrate-selection",
+        "order": [
+         "PARAS"
+        ],
+        "paras_vote_fraction": 0.883,
+        "reason": "PARAS's vote fraction 0.883 is at or above the provisional floor 0.60 (rule version 1), so its call 2-aminoadipic acid is first in the order PARAS, antiSMASH, Stachelhaus-NN, MASPR; this record holds the A-domain calls only: no structure is drawn on its route",
+        "version": "1",
+        "warnings": []
+       },
+       "sequence": null,
+       "signature_code": "N/A",
+       "start": 78514,
+       "strand": 1,
+       "substrate_called": {
+        "confidence": 0.883,
+        "implausible_for_taxon": false,
+        "method": "upstream:paras@2.0.2-zenodo-18682178",
+        "raichu_substrate": "2-aminoadipic acid",
+        "rank": 1,
+        "score_type": "vote_fraction",
+        "substrate": "2-aminoadipic acid",
+        "tool": "PARAS"
+       },
+       "tool": "PARAS"
+      }
+     ],
+     "alternatives_search": null,
+     "analog_hit": [],
+     "bgc_id": "BGC_042_Redu_c0043",
+     "bgc_map_match_score": null,
+     "consensus_class": "NRPS",
+     "cores": [
+      {
+       "canonical_class": "NRPS_LIKE",
+       "contig_edge": null,
+       "contributions": [
+        {
+         "canonical_class": "NRPS_LIKE",
+         "part": "protein",
+         "scaffold_forming": true,
+         "structure_route": "A_PARTIAL"
+        }
+       ],
+       "domain_architecture": [
+        {
+         "domain_id": null,
+         "end": null,
+         "name": "A",
+         "source": "FunBGCeX",
+         "start": null,
+         "strand": null,
+         "subtype": null
+        },
+        {
+         "domain_id": null,
+         "end": null,
+         "name": "T",
+         "source": "FunBGCeX",
+         "start": null,
+         "strand": null,
+         "subtype": null
+        },
+        {
+         "domain_id": null,
+         "end": null,
+         "name": "R",
+         "source": "FunBGCeX",
+         "start": null,
+         "strand": null,
+         "subtype": null
+        }
+       ],
+       "end": 82921,
+       "has_pt": false,
+       "has_sat": false,
+       "integrity": {
+        "checks": [],
+        "flag": "not_assessed"
+       },
+       "iterative_risk": null,
+       "ks_subtype": null,
+       "locus_tag": "REDUTMP_054110",
+       "method": "funsuite-heuristic:core-evidence",
+       "module_counts": {
+        "agree": null,
+        "antismash": null,
+        "funbgcex": 1
+       },
+       "modules": [],
+       "region_file": null,
+       "release_domain": "R",
+       "route_method": "funsuite-heuristic:structure-routing",
+       "route_reasons": [
+        {
+         "code": "tool_disagreement",
+         "core": "REDUTMP_054110",
+         "gate": null,
+         "message": "the tools disagree on this protein (FunBGCeX NRPS-like, f-BGM NRPS); its domain order has no condensation domain, so it is NRPS_LIKE"
+        },
+        {
+         "code": "class_route",
+         "core": "REDUTMP_054110",
+         "gate": null,
+         "message": "FunBGCeX NRPS-like, f-BGM NRPS -> NRPS_LIKE: A_PARTIAL"
+        }
+       ],
+       "source_labels": [
+        {
+         "label": "NRPS-like",
+         "original_id": "BGC21",
+         "tool": "FunBGCeX"
+        },
+        {
+         "label": "NRPS",
+         "original_id": "BGC_14",
+         "tool": "f-BGM"
+        }
+       ],
+       "start": 78514,
+       "strand": 1,
+       "structure_route": "A_PARTIAL",
+       "tailoring_modelled": false
+      }
+     ],
+     "funbgcex_ripp_calls": null,
+     "hint_smiles": [],
+     "metadata": {
+      "bgc_map_match_score": null,
+      "bgc_map_method": "not_computed",
+      "engine": "ensemble",
+      "gene_scope": {
+       "core_rule_version": "1:k2g2b1",
+       "core_status": "defined",
+       "genes": 2,
+       "reason": null,
+       "requested": "core",
+       "used": "core"
+      },
+      "paras_requested": true,
+      "raichu_smiles": null,
+      "tools_executed": [
+       "Stachelhaus-NN",
+       "PARAS"
+      ],
+      "total_domains_detected": 1,
+      "total_monomers_predicted": 0
+     },
+     "method": null,
+     "mixed_locus": false,
+     "predicted_monomer_sequence": [],
+     "predicted_structure_cyclic_smiles": [],
+     "predicted_structure_smiles": null,
+     "raichu_details": {},
+     "raichu_pathway_svg": null,
+     "raichu_product_svg": null,
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "tool_disagreement",
+       "core": "REDUTMP_054110",
+       "gate": null,
+       "message": "the tools disagree on this protein (FunBGCeX NRPS-like, f-BGM NRPS); its domain order has no condensation domain, so it is NRPS_LIKE"
+      },
+      {
+       "code": "class_route",
+       "core": "REDUTMP_054110",
+       "gate": null,
+       "message": "FunBGCeX NRPS-like, f-BGM NRPS -> NRPS_LIKE: A_PARTIAL"
+      }
+     ],
+     "status": "Eligible - Processed",
+     "structure_alternatives": [],
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_source": "none",
+     "tailoring_modelled": false,
+     "tractability_tier": "Tier A"
+    }
+   },
+   {
+    "consensus_class": "RiPP",
+    "consolidated_id": "BGC_046_Redu_c0025",
+    "scaffold": "Redu_c0025",
+    "structure_prediction": {
+     "a_domains": [],
+     "alternatives_search": null,
+     "analog_hit": [],
+     "bgc_id": "BGC_046_Redu_c0025",
+     "bgc_map_match_score": null,
+     "consensus_class": "RiPP",
+     "cores": [
+      {
+       "canonical_class": "RIPP_FUNGAL",
+       "contig_edge": null,
+       "contributions": [
+        {
+         "canonical_class": "RIPP_FUNGAL",
+         "part": "protein",
+         "scaffold_forming": true,
+         "structure_route": "A_PARTIAL"
+        }
+       ],
+       "domain_architecture": [],
+       "end": 163364,
+       "has_pt": null,
+       "has_sat": null,
+       "integrity": {
+        "checks": [],
+        "flag": "not_assessed"
+       },
+       "iterative_risk": null,
+       "ks_subtype": null,
+       "locus_tag": "REDUTMP_037850",
+       "method": "funsuite-heuristic:core-evidence",
+       "module_counts": {
+        "agree": null,
+        "antismash": null,
+        "funbgcex": null
+       },
+       "modules": [],
+       "region_file": null,
+       "release_domain": null,
+       "route_method": "funsuite-heuristic:structure-routing",
+       "route_reasons": [
+        {
+         "code": "class_route",
+         "core": "REDUTMP_037850",
+         "gate": null,
+         "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+        }
+       ],
+       "source_labels": [
+        {
+         "label": "RiPP PP",
+         "original_id": "BGC14",
+         "tool": "FunBGCeX"
+        }
+       ],
+       "start": 162005,
+       "strand": -1,
+       "structure_route": "A_PARTIAL",
+       "tailoring_modelled": false
+      }
+     ],
+     "funbgcex_ripp_calls": [
+      {
+       "funbgcex_bgc": "BGC14",
+       "method": "upstream:funbgcex@1.0.1",
+       "not_recorded": {},
+       "precursors": [
+        {
+         "length": 345,
+         "locus_tag": "REDUTMP_037850",
+         "not_recorded": {},
+         "repeat_count": 4,
+         "repeated_sequence": "MYSKFIVFSLFAGAFAAPALDSSKFTYDEGLDSSKFRYEERGLDSSKFAYDEGLDSSKFRYEEKR"
+        }
+       ],
+       "source_file": "Redulis_v2.2.1_nuclear_v6_final_analysis.csv",
+       "usty_homologues": [
+        {
+         "funbgcex_pfam": [
+          "UstYa"
+         ],
+         "homologue": {
+          "accession": "FBGC00493",
+          "identity": 28.3,
+          "name": "DUF3328 protein PhomYd"
+         },
+         "locus_tag": "REDUTMP_037860",
+         "not_recorded": {}
+        }
+       ]
+      }
+     ],
+     "hint_smiles": [],
+     "metadata": {
+      "bgc_map_match_score": null,
+      "bgc_map_method": "not_computed",
+      "engine": "ensemble",
+      "gene_scope": {
+       "core_rule_version": "1:k2g2b1",
+       "core_status": "defined",
+       "genes": 4,
+       "reason": null,
+       "requested": "core",
+       "used": "core"
+      },
+      "paras_requested": true,
+      "raichu_smiles": null,
+      "ripp_hunter_error": "skipped (no antiSMASH region: antiSMASH predicted no BGC here)",
+      "ripp_hunter_method": "not_computed",
+      "total_monomers_predicted": 0
+     },
+     "method": null,
+     "mixed_locus": false,
+     "predicted_monomer_sequence": [],
+     "predicted_structure_cyclic_smiles": [],
+     "predicted_structure_smiles": null,
+     "raichu_details": {},
+     "raichu_pathway_svg": null,
+     "raichu_product_svg": null,
+     "route_method": "funsuite-heuristic:structure-routing",
+     "route_reasons": [
+      {
+       "code": "class_route",
+       "core": "REDUTMP_037850",
+       "gate": null,
+       "message": "FunBGCeX RiPP PP -> RIPP_FUNGAL: A_PARTIAL"
+      }
+     ],
+     "status": "Eligible - RiPP Precursor Assembly",
+     "structure_alternatives": [],
+     "structure_completeness": null,
+     "structure_route": "A_PARTIAL",
+     "structure_source": "none",
+     "tailoring_modelled": false,
+     "tractability_tier": "Tier A"
+    }
+   }
+  ],
+  "sample_id": "Redulis_v2.2.1_nuclear_v6_final"
+ },
  "routefail": {
   "bgcs": [
    {

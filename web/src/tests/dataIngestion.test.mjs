@@ -1434,13 +1434,19 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
     assert.match(models, /score_type: str \| None = None/);
     assert.match(models, /alternatives: list\[PredictorAlternative\] = Field\(default_factory=list\)/);
     assert.match(models, /@model_serializer\(mode="wrap"\)\n {4}def _leave_out_unset/);
+    // T765: how a PARAS call was joined to a domain with no sequence of its own; left out of the serialised call when unset
+    assert.ok(pydanticFields(models, 'PredictorCall').includes('join_method'));
+    assert.match(types, /\n {2}join_method\?: MethodLabel \| null;\n\}/);
+    assert.match(models, /join_method: MethodLabel \| None = None/);
+    assert.match(models, /for key in \("score_type", "implausible_for_taxon", "join_method"\):/);
+    assert.match(dictionarySection(dictionary, 'PredictorCall'), /`join_method`[^\n]*`funsuite-heuristic:paras-single-a-domain-join`/);
     assert.match(models, /def _read_score_kind\(cls, data: Any\) -> Any:/);
     assert.match(dictionarySection(dictionary, 'PredictorCall'), /Before T243 no call carries `alternatives`; before T453 none carries `score_type` or `implausible_for_taxon`/);
     // what the record and the report say, documented
     const adomain = dictionarySection(dictionary, 'ADomainFeature');
-    for (const key of ['paras_domain', 'paras_note', 'chemical_structure_start', 'domain_nr']) assert.ok(adomain.includes(`\`${key}\``), `ADomainFeature metadata must document ${key}`);
+    for (const key of ['paras_domain', 'paras_note', 'chemical_structure_start', 'domain_nr', 'join_method']) assert.ok(adomain.includes(`\`${key}\``), `ADomainFeature metadata must document ${key}`);
     const report = dictionarySection(dictionary, 'ChemicalStructureReport');
-    for (const key of ['paras', 'score_kind', 'rank_rule', 'calls_recorded', 'driver_runs', 'domains_not_joined']) assert.ok(report.includes(`\`${key}\``), `metadata.paras must document ${key}`);
+    for (const key of ['paras', 'score_kind', 'rank_rule', 'calls_recorded', 'driver_runs', 'domains_not_joined', 'domains_joined_single_a_domain']) assert.ok(report.includes(`\`${key}\``), `metadata.paras must document ${key}`);
     for (const key of ['ranked', 'substrate_selection', 'taxon_reference', 'domains_selected']) assert.ok((adomain + report).includes(`\`${key}\``), `T453 must document ${key}`);
     assert.ok(dictionarySection(dictionary, 'ChemicalStructureWarning').includes('`paras`'));
     assert.ok(dictionarySection(dictionary, 'JobParameters').includes('`paras.requested`'));

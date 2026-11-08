@@ -426,7 +426,7 @@ Specification: [`chemical_structure.md`](chemical_structure.md), [`chemical_stru
 | --- | --- | --- |
 | RAIChU (Terlouw et al. 2024) | Assembles a backbone structure from the module architecture and the A-domain calls | on, only for an `Assembled` locus |
 | antiSMASH's A-domain consensus, Stachelhaus-NN (a FunSuite matcher over the published reference table), PARAS / PARASECT, MASPR | Substrate calls for each A domain | antiSMASH and Stachelhaus-NN always; **PARAS on by default** (`--no-paras`); MASPR opt-in (`--engine maspr`) |
-| RiPP precursor hunter (`funsuite-heuristic:ripp-hunter`, unbenchmarked) | Core-peptide candidates of a fungal RiPP precursor | on, for the routes that plan it |
+| RiPP precursor hunter (`funsuite-heuristic:ripp-hunter`, unbenchmarked) | Core-peptide candidates of a fungal RiPP precursor, read from an antiSMASH region GenBank | on, for the routes that plan it; skipped for a BGC antiSMASH did not predict (CS-15) |
 | BGC-MAP | Scores the predicted structure against the cluster | on (`--skip-bgc-map`); never on a fragment |
 | PIKAChU | Draws antiSMASH's core-structure hints | on |
 
@@ -479,6 +479,10 @@ If G3 matches the route is `B_HOMOLOGY` (an iterative NRPS has no collinear orde
 **CS-13 Chemical Structure never reads BGC Annotate.** It predicts in parallel and its report is byte for byte what it was; the structure of record (CJ-1) is made after both steps end.
 
 **CS-14 Step status.** The structure routing is a required tool: if it fails the step is `failed`. A tool a run did not ask for is `not_requested`.
+
+**CS-15 The RiPP precursor hunter skips a BGC antiSMASH did not predict.** The hunter reads an antiSMASH region GenBank and nothing else. For a BGC with no antiSMASH evidence and no antiSMASH region of its scaffold over its span (the proof CC-6 uses) it is **skipped, not failed**: it is not run, no warning is made, the record says `skipped (no antiSMASH region: antiSMASH predicted no BGC here)`, the step status counts the BGC as not asked, and FunBGCeX's own RiPP precursor call is recorded as before. A BGC whose own antiSMASH evidence names a region the tree has no file of, a region file whose span cannot be read, and a lookup that could not judge (no antiSMASH directory given) stay failures with their reason.
+
+**CS-16 PARAS is asked about the gene's whole protein, and a domain with no sequence joins only as the protein's only A domain.** PARAS is given the gene's translation from the antiSMASH harvest; for a gene the harvest holds none of (an A domain a BGC Mining domain entry names, in a BGC antiSMASH did not predict) it is given the gene's `/translation` in the GenBank BGC Mining wrote beside its report (read once, by locus tag, record and span; identity data, the protein BGC Annotate reads). PARAS's A domains are joined to Chemical Structure's by their number from the protein's N terminus and the residues they share. A domain whose source wrote no sequence (f-BGM, FunBGCeX: their coordinates are the gene's, which place nothing in a protein) cannot be placed, so it joins **only when the protein holds exactly one A domain both for PARAS and for Chemical Structure**; the call then carries `join_method` `funsuite-heuristic:paras-single-a-domain-join` and the domain has no Chemical Structure residues. With any other count no PARAS call is made for the protein and the warning gives both counts; domains are never paired by order. A gene with no protein in either place says why, naming the GenBank's reason. *Change:* PARAS is on by default (`--no-paras`); the join rule is fixed.
 
 ---
 
