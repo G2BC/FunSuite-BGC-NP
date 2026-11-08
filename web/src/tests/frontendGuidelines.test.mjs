@@ -5388,7 +5388,7 @@ describe('The About page says the web app sets no threshold and where each job r
     assert.ok(start > 0, 'the About page must have the thresholds section');
     assert.match(section, /<h2\s+id="web-thresholds-heading"/);
     assert.match(section, /<SlidersHorizontal className="[^"]*" aria-hidden="true" \/>/);
-    assert.match(section, /Thresholds: the web app runs the documented defaults/);
+    assert.match(section, /Thresholds: The Web App Runs the Documented Defaults/);
   });
 
   it('says the web app cannot set thresholds, where a job records them and how to use other values', () => {
@@ -11387,7 +11387,7 @@ describe('The Chemical Structure tab and the pages say nothing false about a rec
     expectOne('rippSource', 'if (!rippCardShown(prediction)) return null;', 'if (!isRippRecord(prediction)) return null;', 'when the hunter did not run');
     expectOne('funnelSource', "desc: 'RAIChU 2D chemical scaffolds',", "desc: 'Collinear NRPS/PKS & RiPPs',", 'funnel still says');
     expectOne('helpSource', 'Assembled (a collinear NRPS that passes every gate', 'Collinear NRPS, Type I PKS, and RiPP precursor smORFs route through', 'help still says');
-    expectOne('aboutSource', 'The <strong className={TONES.emerald.strong}>structure route</strong> of each core enzyme', 'The <strong>Tractability Gate</strong> of each core enzyme', 'about still describes the retired Tractability Gate');
+    expectOne('aboutSource', 'The structure route of each core enzyme decides what runs', 'The Tractability Gate of each core enzyme decides what runs', 'about still describes the retired Tractability Gate');
     const noAlias = findings({ ...base, rippSource: ripp, helpSource: help, aboutSource: about });
     assert.deepStrictEqual(noAlias, []);
     assert.ok(findings({ ...base, funnelSource: funnel + '\n// Tractability Gate' }).some((f) => f.includes('retired Tractability Gate')));
@@ -12937,23 +12937,20 @@ describe('A step number is spelled in utils/steps.ts only; the stages and labels
     assert.match(home, /\[BGC_ANNOTATE\]: \{[\s\S]{0,300}desc: 'Role and evidence level of every BGC gene from references, orthology, domains and transporters\.',/);
     assert.doesNotMatch(home, /no runner for it|a job skips it/);
     const about = read(path.join('pages', 'AboutPage.tsx'));
-    // The About page's BGC Annotate card says which annotators write evidence (InterProScan and SMIPS on the proteins of the BGCs only), that
-    // reconciliation turns the rows into one role, one level and a summary for each gene, and names its outputs
-    assert.match(about, /<StepCard step=\{BGC_ANNOTATE\} /);
-    assert.match(about, /InterProScan 6 with every member installed, and SMIPS, on the proteins of the BGCs only/);
-    assert.match(about, /characterized references \(MIBiG, MITE, Swiss-Prot Fungi, FunBGCs\); orthology and KEGG \(eggNOG-mapper, KofamScan\); CAZymes \(run_dbcan, opt-in CUPP\); peptidases \(MEROPS\)/);
-    assert.match(about, /transporters \(DIAMOND against TCDB, and the nearest TC prototype of ConTP 1\.0\.0, run locally: a vote for the role transport that sets no level\)/);
-    assert.match(about, /the integrity of catalytic sites; cytochrome P450 groups; EC numbers \(HIT-EC\); the virulence and resistance blocks; and the curated match/);
-    assert.match(about, /Reconciliation<\/strong> then applies the policies as data and turns the rows into the decisions, the same way every time/);
-    assert.match(about, /one role, one evidence level from E1 to E5, an integrity verdict for its catalytic sites, a product name and a template summary/);
+    // The About page's BGC Annotate panel says what the step gives each gene and each BGC and that reconciliation decides (the annotators are its
+    // Tools line and the encyclopedia's rows: InterProScan and SMIPS run on the proteins of the BGCs only), and names its outputs
+    assert.match(about, /<StepCard\s+step=\{BGC_ANNOTATE\}\s/);
+    assert.match(about, /one role, an evidence level from E1 to E5, an integrity verdict for its catalytic sites and a product name, and each BGC a curated-match label/);
+    assert.match(about, /write evidence rows; reconciliation then applies the policies as data\./);
+    assert.match(about, /Every installed member \(CATH-Gene3D, CDD, Pfam, PANTHER, PIRSF, SUPERFAMILY and more\) with GO terms and pathways, on the proteins of the consolidated BGCs only/);
     assert.doesNotMatch(about, /so no gene carries a role|reconciliation that gives each gene one role and level is not built/);
-    assert.match(about, /outputs="bgc_annotate\.json, evidence\/\*\.tsv, exports\/"/);
+    assert.match(about, /outputs="Role and evidence level of each gene \(JSON\)"/);
     assert.doesNotMatch(about, /no runner for it|Outputs: none yet/);
-    // every step of the catalogue has its card, and the card reads the badge and the title from the catalogue
+    // every step of the catalogue has its panel, and the panel reads the badge and the title from the catalogue
     for (const id of ['GENE_PREDICTION', 'BGC_MINING', 'BGC_ANNOTATE', 'CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES']) {
-      assert.ok(about.includes(`<StepCard step={${id}} `), `the About page has a card for ${id}`);
+      assert.ok(new RegExp(`<StepCard\\s+step=\\{${id}\\}\\s`).test(about), `the About page has a panel for ${id}`);
     }
-    assert.ok(about.includes('{stepBadge(step)}') && about.includes('{stepTitle(step)}'), 'the About page\'s step card reads the catalogue');
+    assert.ok(about.includes('{stepBadge(step)}') && about.includes('{stepTitle(step)}'), 'the About page\'s step panel reads the catalogue');
     assert.match(about, /\{STEPS\.filter\(\(s\) => TOOLS_DATA\.some\(\(tool\) => tool\.step === s\.id\)\)\.map\(\(s\) => \(/);
     assert.match(read(path.join('components', 'layout', 'Footer.tsx')), /\{ANALYSIS_STEPS\.length\} steps &bull; \{ANALYSIS_STEPS\.map\(\(step\) => step\.title\)\.join\(' · '\)\} &bull; opt-in: \{stepTitle\(GENE_PREDICTION\)\}/);
   });
@@ -15420,8 +15417,8 @@ describe('The About page lists ConTP, a default annotator under a non-commercial
     // the reference: the DOI of NOTICE
     if (field('citation') !== 'Feng et al. (2026) Commun. Biol.' || field('doi') !== '10.1038/s42003-026-11044-8') found.push(`${ABOUT}: the ConTP entry has its citation and DOI`);
     if (!(all.NOTICE ?? '').includes('DOI 10.1038/s42003-026-11044-8')) found.push('NOTICE: it gives the DOI the entry has');
-    // the paragraph of annotators names it beside the transporter annotators
-    if (!/transporters \(DIAMOND against TCDB, and the nearest TC prototype of ConTP 1\.0\.0, run locally: a vote for the role transport that sets no level\)/.test(about)) found.push(`${ABOUT}: the paragraph of annotators names ConTP beside TCDB`);
+    // the BGC Annotate panel names it in its Tools line, beside TCDB
+    if (!/<StepCard\s+step=\{BGC_ANNOTATE\}[\s\S]*?tools=\{\[[^\]]*'TCDB', 'ConTP'[^\]]*\]\}/.test(about)) found.push(`${ABOUT}: the Tools line of BGC Annotate names ConTP beside TCDB`);
     // no softer word than NOTICE's, no claim it names a transporter
     if (/free for commercial|no restriction|open[- ]source ConTP|a transporter predictor that decides|decides the role/i.test(entry)) found.push(`${ABOUT}: the ConTP entry softens the licence or overstates the vote`);
     return found;
@@ -15453,7 +15450,7 @@ describe('The About page lists ConTP, a default annotator under a non-commercial
     assert.ok(!/--no-contp/.test(base[ABOUT]), 'the web spells no switch of its own (T527): the launcher\'s box is the web\'s way');
     caught(ABOUT, "citation: 'Feng et al. (2026) Commun. Biol.',", "citation: 'Feng et al. (2025) Commun. Biol.',", 'citation and DOI');
     caught(ABOUT, "doi: '10.1038/s42003-026-11044-8',", "doi: '10.1038/s42003-026-11044-9',", 'citation and DOI');
-    caught(ABOUT, 'and the nearest TC prototype of ConTP 1.0.0, run locally: a vote for the role transport that sets no level', 'and ConTP', 'names ConTP beside TCDB');
+    caught(ABOUT, "'MEROPS', 'TCDB', 'ConTP', 'HIT-EC'", "'MEROPS', 'TCDB', 'HIT-EC'", 'names ConTP beside TCDB');
     caught('NOTICE', 'DOI 10.1038/s42003-026-11044-8', 'DOI 10.1038/s42003-026-11044-9', 'gives the DOI the entry has');
     caught('NOTICE', 'NON-COMMERCIAL: the "ConTP Research and Non-Commercial License"', 'a licence: the "ConTP Research and Non-Commercial License"', 'records the ConTP licence');
   });
@@ -20578,5 +20575,359 @@ describe('The About FunSuite-BGC-NP page, the How to Use page and the header nam
     const harmless = numberFindings({ [NAVBAR]: base[NAVBAR].replace('className="flex items-center gap-2 shrink-0"', 'className="flex items-center gap-2 shrink-0 card-T123"') });
     assert.deepStrictEqual(harmless, []);
     assert.deepStrictEqual(numberFindings({ [NAVBAR]: `// T170 and decision 50 are comments of the header\nexport const x = <b title="About FunSuite-BGC-NP">ok</b>;` }), []);
+  });
+});
+
+describe('The About page\'s six step panels follow one pattern, every tool is highlighted in its step\'s colour, and a step has one colour across the app (T764)', () => {
+  // The user's review of 2026-11-08: the six step panels of the About page differed in length (549 to 1,113 characters), their subtitles followed
+  // three patterns, "Outputs" mixed file names and descriptions, and BGC Annotate was grey while the other steps had a hue. Every panel is now, in
+  // this order: the step's badge and icon, its title with a chip (Opt-in for Gene Prediction, Default for the five others), a one-line subtitle,
+  // ONE paragraph, a Tools line and an Outputs line, in a grid of rows of one height. A tool is a `<Tool step={...}>` (a `<strong>` in the colour of
+  // its step, from `utils/stepColors.ts`) wherever it is named: in the paragraph and in the Tools line. The colour of a step is chosen in that one
+  // file and read by the About page and the home page. The scan parses the real source with the TypeScript compiler (`panelFindings`) and runs
+  // over mutated copies.
+  const ts = createRequire(import.meta.url)('typescript');
+  const tailwindColors = createRequire(import.meta.url)('tailwindcss/colors');
+  const read = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const ABOUT = 'pages/AboutPage.tsx';
+  const HOME = 'pages/HomePage.tsx';
+  const COLORS = 'utils/stepColors.ts';
+  const STEP_ORDER = ['GENE_PREDICTION', 'BGC_MINING', 'BGC_ANNOTATE', 'CHEMICAL_STRUCTURE', 'CHEMICAL_CLASSIFICATION', 'BIOACTIVITY_PROPERTIES'];
+  const OPT_IN_MARK = ' (opt-in)';
+  const MAX_SPREAD = 0.15;
+
+  const decode = (text) => text.replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+  const squash = (text) => decode(text).replace(/\s+/g, ' ').trim();
+
+  /** The text a JSX child list shows, with the `<Tool>` elements named: { text, tools: [{ step, text }], problems }. */
+  function readChildren(children, sf, out) {
+    for (const child of children) {
+      if (ts.isJsxText(child)) out.text += child.text;
+      else if (ts.isJsxElement(child) && child.openingElement.tagName.getText(sf) === 'Tool') {
+        const stepAttr = child.openingElement.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(sf) === 'step');
+        const inner = { text: '', tools: [], problems: [] };
+        readChildren(child.children, sf, inner);
+        out.tools.push({ step: stepAttr?.initializer?.expression?.getText(sf) ?? null, text: squash(inner.text) });
+        out.text += inner.text;
+        out.problems.push(...inner.problems);
+      } else if (ts.isJsxElement(child)) out.problems.push(`an element <${child.openingElement.tagName.getText(sf)}> in the paragraph`);
+      else out.problems.push(`an expression or fragment (${child.getText(sf).slice(0, 30)}) in the paragraph`);
+    }
+  }
+
+  /** Every `<StepCard>` of the page, read: its attributes, the paragraphs of its children and the text of the first one. */
+  function panelsOf(code) {
+    const sf = ts.createSourceFile(ABOUT, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const panels = [];
+    const visit = (node) => {
+      if (ts.isJsxElement(node) && node.openingElement.tagName.getText(sf) === 'StepCard') {
+        const attrs = {};
+        for (const a of node.openingElement.attributes.properties) {
+          if (!ts.isJsxAttribute(a)) continue;
+          const name = a.name.getText(sf);
+          const init = a.initializer;
+          if (init === undefined) attrs[name] = true;
+          else if (ts.isStringLiteral(init)) attrs[name] = init.text;
+          else if (ts.isJsxExpression(init) && init.expression && ts.isArrayLiteralExpression(init.expression)) attrs[name] = init.expression.elements.map((e) => (ts.isStringLiteral(e) ? e.text : `<${e.getText(sf)}>`));
+          else if (ts.isJsxExpression(init) && init.expression) attrs[name] = { expression: init.expression.getText(sf) };
+        }
+        const kids = node.children.filter((c) => !(ts.isJsxText(c) && c.text.trim() === ''));
+        const paragraphs = kids.filter((c) => ts.isJsxElement(c) && c.openingElement.tagName.getText(sf) === 'p');
+        const others = kids.length - paragraphs.length;
+        const body = { text: '', tools: [], problems: [] };
+        if (paragraphs[0]) readChildren(paragraphs[0].children, sf, body);
+        panels.push({ attrs, paragraphs: paragraphs.length, others, body, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1 });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return panels;
+  }
+
+  const nameOf = (entry) => (entry.endsWith(OPT_IN_MARK) ? entry.slice(0, -OPT_IN_MARK.length) : entry);
+  const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const median = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
+
+  /** What is wrong with the six panels and the components that draw them: empty when the pattern holds. */
+  function panelFindings(code) {
+    const found = [];
+    const panels = panelsOf(code);
+    if (panels.length !== 6) found.push(`${ABOUT}: there are ${panels.length} step panels, one for each of the six steps`);
+    const lengths = [];
+    panels.forEach((panel, index) => {
+      const { attrs, body } = panel;
+      const id = attrs.step?.expression ?? '?';
+      const where = `${ABOUT}:${panel.line} (${id})`;
+      if (id !== STEP_ORDER[index]) found.push(`${where}: panel ${index + 1} is the step ${STEP_ORDER[index]}, in the catalogue's order`);
+      if (!attrs.Icon) found.push(`${where}: no Icon`);
+      if (attrs.tone !== undefined) found.push(`${where}: a panel takes its colour from the step (utils/stepColors.ts), not from a tone prop`);
+      if ((attrs.optIn === true) !== (id === 'GENE_PREDICTION')) found.push(`${where}: only Gene Prediction is Opt-in (optIn), the five others are Default`);
+      // the subtitle
+      const subtitle = typeof attrs.subtitle === 'string' ? squash(attrs.subtitle) : null;
+      if (subtitle === null) found.push(`${where}: no subtitle`);
+      else {
+        if (subtitle.length < 40 || subtitle.length > 60) found.push(`${where}: the subtitle is ${subtitle.length} characters, 40 to 60 are asked`);
+        if (/[.:;]$/.test(subtitle) || /opt-in|default/i.test(subtitle)) found.push(`${where}: the subtitle is a short line with no final stop and no kind (the chip says it)`);
+      }
+      // the paragraph: exactly one, plain text and highlighted tools, 220 to 310 characters
+      if (panel.paragraphs !== 1 || panel.others !== 0) found.push(`${where}: the body is exactly one paragraph (${panel.paragraphs} paragraphs, ${panel.others} other children)`);
+      body.problems.forEach((p) => found.push(`${where}: ${p}`));
+      const paragraph = squash(body.text);
+      if (paragraph.length < 220 || paragraph.length > 310) found.push(`${where}: the paragraph is ${paragraph.length} characters, 220 to 310 are asked`);
+      // the Tools line
+      const tools = Array.isArray(attrs.tools) ? attrs.tools : null;
+      if (tools === null) found.push(`${where}: no tools list`);
+      else {
+        if (tools.length < 3) found.push(`${where}: fewer than three tools in the Tools line`);
+        if (new Set(tools.map(nameOf)).size !== tools.length) found.push(`${where}: a tool is listed twice`);
+        for (const entry of tools) {
+          if (/[<>]/.test(entry)) found.push(`${where}: a tool of the Tools line is not a plain string (${entry})`);
+          if (!/^[A-Za-z0-9][A-Za-z0-9 ._+/-]*$/.test(nameOf(entry))) found.push(`${where}: "${entry}" is not a tool name, optionally followed by exactly " (opt-in)"`);
+        }
+        // every tool named in the paragraph is highlighted: the paragraph without its <Tool> elements names none of the step's tools
+        let plain = ` ${squash(body.text)} `;
+        for (const tool of body.tools) plain = plain.replace(tool.text, ' ');
+        for (const entry of tools) {
+          if (new RegExp(`(?<![\\w-])${escapeRe(nameOf(entry))}(?![\\w-])`).test(plain)) found.push(`${where}: "${nameOf(entry)}" is named in the paragraph without being highlighted (<Tool step={${id}}>)`);
+        }
+      }
+      for (const tool of body.tools) {
+        if (tool.step !== id) found.push(`${where}: "${tool.text}" is highlighted in the colour of ${tool.step}, not of its step`);
+      }
+      // the Outputs line: what the step gives, in words, then the main file type in parentheses
+      const outputs = typeof attrs.outputs === 'string' ? squash(attrs.outputs) : null;
+      if (outputs === null) found.push(`${where}: no outputs`);
+      else if (!/^[A-Z][^()]*[a-z] \([A-Za-z0-9]+\)$/.test(outputs)) found.push(`${where}: the outputs are words and then one file type in parentheses ("${outputs}")`);
+      if (subtitle !== null && tools !== null && outputs !== null) {
+        lengths.push({ where, length: subtitle.length + paragraph.length + tools.join(', ').length + outputs.length });
+      }
+    });
+    // the six panels are of one size
+    if (lengths.length === 6) {
+      const mid = median(lengths.map((l) => l.length));
+      for (const { where, length } of lengths) {
+        if (Math.abs(length - mid) > MAX_SPREAD * mid) found.push(`${where}: its text is ${length} characters, more than 15 % from the median ${mid}`);
+      }
+    }
+    // the components that draw them
+    const tool = /const Tool: React\.FC<\{ step: StepId; children: React\.ReactNode \}> = \(\{ step, children \}\) => \(\s*<strong className=\{STEP_TONES\[step\]\.strong\}>\{children\}<\/strong>\s*\);/;
+    if (!tool.test(code)) found.push(`${ABOUT}: Tool is a <strong> in the colour of its step (className={STEP_TONES[step].strong})`);
+    const card = /const StepCard: React\.FC<StepCardProps> = [\s\S]*?\n};\n/.exec(code)?.[0] ?? '';
+    if (!/className=\{`h-full flex flex-col /.test(card)) found.push(`${ABOUT}: a step panel fills its grid row (h-full flex flex-col)`);
+    if (!/\{optIn \? 'Opt-in' : 'Default'\}/.test(card) || !/data-testid="about-step-kind"/.test(card)) found.push(`${ABOUT}: a step panel carries the Opt-in or Default chip`);
+    if (!/<dt className="[^"]*">Tools: <\/dt>/.test(card) || !/<dt className="[^"]*">Outputs: <\/dt>/.test(card)) found.push(`${ABOUT}: a step panel has its Tools and Outputs lines`);
+    if (!/tools\.map\(\(entry, index\) => \{[\s\S]*?<Tool step=\{step\}>\{optInTool \? entry\.slice\(0, -OPT_IN_MARK\.length\) : entry\}<\/Tool>/.test(card)) found.push(`${ABOUT}: every tool of the Tools line is a <Tool step={step}>`);
+    if (!/\{stepBadge\(step\)\}/.test(card) || !/\{stepTitle\(step\)\}/.test(card)) found.push(`${ABOUT}: the badge and the title are the catalogue's`);
+    if (!/lg:grid-cols-3 auto-rows-fr gap-6/.test(code)) found.push(`${ABOUT}: the grid of the six panels has rows of one height (auto-rows-fr)`);
+    if (/const TONES\b|\bTONES\./.test(code)) found.push(`${ABOUT}: the page keeps no colour table of its own (STEP_TONES is the steps')`);
+    return found;
+  }
+
+  it('gives the six panels one structure, one paragraph of 220 to 310 characters and a text length within 15 % of each other', () => {
+    assert.deepStrictEqual(panelFindings(read(ABOUT)), []);
+    const panels = panelsOf(read(ABOUT));
+    assert.deepStrictEqual(panels.map((p) => p.attrs.step.expression), STEP_ORDER);
+  });
+
+  it('highlights every tool of every Tools line, and every tool named in a paragraph, in the colour of its step (with mutants)', () => {
+    const base = read(ABOUT);
+    const caught = (from, to, text, label = text) => {
+      assert.ok(base.includes(from), `mutation anchor missing: ${from}`);
+      const found = panelFindings(base.replace(from, to));
+      assert.ok(found.some((f) => f.includes(text)), `the scan must catch "${label}" with "${text}": ${JSON.stringify(found)}`);
+    };
+    // a tool of a paragraph left plain, or in another step's colour, in BGC Annotate and in another panel
+    caught('<Tool step={BGC_ANNOTATE}>KofamScan</Tool>', 'KofamScan', '"KofamScan" is named in the paragraph without being highlighted', 'BGC Annotate: a plain tool name in the paragraph');
+    caught('protein evidence guides <Tool step={GENE_PREDICTION}>TSEBRA</Tool>', 'protein evidence guides TSEBRA', '"TSEBRA" is named in the paragraph without being highlighted');
+    caught('<Tool step={BGC_MINING}>BiG-SCAPE</Tool>', '<Tool step={BGC_ANNOTATE}>BiG-SCAPE</Tool>', 'in the colour of BGC_ANNOTATE, not of its step');
+    // the Tools line: a name that is not a <Tool>, and a Tool without the step's colour
+    caught('<Tool step={step}>{optInTool ? entry.slice(0, -OPT_IN_MARK.length) : entry}</Tool>', '{optInTool ? entry.slice(0, -OPT_IN_MARK.length) : entry}', 'every tool of the Tools line is a <Tool step={step}>');
+    caught('<strong className={STEP_TONES[step].strong}>{children}</strong>', '<strong>{children}</strong>', 'Tool is a <strong> in the colour of its step');
+    caught('<strong className={STEP_TONES[step].strong}>{children}</strong>', '<b className={STEP_TONES[step].strong}>{children}</b>', 'Tool is a <strong> in the colour of its step');
+    // a tool added to a Tools line that the paragraph names plain, a duplicate and a bad name
+    caught("tools={['PIKAChU', 'ADMET-AI', 'Deep-PK (opt-in)']}", "tools={['PIKAChU', 'ADMET-AI', 'Deep-PK (opt-in)', 'Lipinski']}", '"Lipinski" is named in the paragraph', 'a tool of the line that the paragraph names plain');
+    caught("tools={['NPClassifier', 'ClassyFire', 'CHAMOIS (opt-in)']}", "tools={['NPClassifier', 'ClassyFire', 'ClassyFire', 'CHAMOIS (opt-in)']}", 'a tool is listed twice');
+    caught("'CHAMOIS (opt-in)']}", "'CHAMOIS (optional)']}", 'is not a tool name');
+    caught("'EVidenceModeler (opt-in)'", "'EVidenceModeler, opt-in'", 'is not a tool name');
+  });
+
+  it('keeps the structure: the chip, one subtitle form, one paragraph, the Tools and Outputs lines and rows of one height (with mutants)', () => {
+    const base = read(ABOUT);
+    const caught = (from, to, text, label = text) => {
+      assert.ok(base.includes(from), `mutation anchor missing: ${from}`);
+      const found = panelFindings(base.replace(from, to));
+      assert.ok(found.some((f) => f.includes(text)), `the scan must catch "${label}" with "${text}": ${JSON.stringify(found)}`);
+    };
+    // the chip and the kind of each step
+    caught('            optIn\n', '', 'only Gene Prediction is Opt-in', 'Gene Prediction without its Opt-in');
+    caught('            Icon={Dna}\n', '            Icon={Dna}\n            optIn\n', 'only Gene Prediction is Opt-in', 'a Default step marked Opt-in');
+    caught("{optIn ? 'Opt-in' : 'Default'}", '', 'carries the Opt-in or Default chip');
+    caught('Tools: </dt>', 'Instruments: </dt>', 'has its Tools and Outputs lines');
+    caught('Outputs: </dt>', 'Results: </dt>', 'has its Tools and Outputs lines');
+    // the subtitle: too long, too short, a final stop, a kind in it, none
+    caught('subtitle="Intact gene models for one sequence that has none"', 'subtitle="Intact gene models for one sequence that has no gene models at all, whatever its length"', 'the subtitle is');
+    caught('subtitle="Consensus BGCs with a core, a tier and a class"', 'subtitle="BGCs"', 'the subtitle is');
+    caught('subtitle="Role, evidence level and integrity of every gene"', 'subtitle="Role, evidence level and integrity of every gene."', 'no final stop and no kind');
+    caught('subtitle="Intact gene models for one sequence that has none"', 'subtitle="Opt-in: intact gene models for one sequence"', 'no final stop and no kind');
+    caught('            subtitle="Molecular weight and drug-likeness of each structure"\n', '', 'no subtitle');
+    // the paragraph: a second one, an element in it, too long, too short
+    caught('<Tool step={CHEMICAL_STRUCTURE}>antiSMASH</Tool>.\n            </p>', '<Tool step={CHEMICAL_STRUCTURE}>antiSMASH</Tool>.\n            </p>\n            <p>A second paragraph.</p>', 'the body is exactly one paragraph');
+    caught('<Tool step={CHEMICAL_STRUCTURE}>antiSMASH</Tool>.\n            </p>', '<Tool step={CHEMICAL_STRUCTURE}>antiSMASH</Tool>.\n            </p>\n            <ul><li>an item</li></ul>', 'the body is exactly one paragraph');
+    caught('names the Starship captains.', 'names the Starship captains, and the sequence is checked once more against the input guard before anything is written to the output folder, whatever the strategy.', 'the paragraph is');
+    caught('merges overlapping predictions into consensus BGCs, each with a core extent, an evidence tier and a class; a locus with independent anchors is split. Each BGC', 'merges them. Each BGC', 'the paragraph is');
+    caught('write evidence rows;', '<em>write</em> evidence rows;', 'an element <em> in the paragraph');
+    // the Tools line: missing, too short
+    caught("            tools={['PIKAChU', 'ADMET-AI', 'Deep-PK (opt-in)']}\n", '', 'no tools list');
+    caught("tools={['PIKAChU', 'ADMET-AI', 'Deep-PK (opt-in)']}", "tools={['PIKAChU', 'ADMET-AI']}", 'fewer than three tools');
+    // the Outputs line: no file type, a file name list
+    caught('outputs="Mass and drug-likeness of each structure (JSON)"', 'outputs="Mass and drug-likeness of each structure"', 'the outputs are words and then one file type in parentheses');
+    caught('outputs="Role and evidence level of each gene (JSON)"', 'outputs="bgc_annotate.json, evidence/*.tsv, exports/"', 'the outputs are words and then one file type in parentheses');
+    caught('            outputs="A route and a core scaffold per cluster (SMILES)"\n', '', 'no outputs');
+    // one panel longer than the others by 15 % or more, through the Tools line alone (the paragraph and the subtitle are within their bounds)
+    caught("tools={['geneML', 'Tiberius', 'Vipsania', 'Helixer', 'ANNEVO', 'MetaEuk', 'miniprot', 'TSEBRA', 'EVidenceModeler (opt-in)', 'minimap2 (opt-in)', 'starfish']}",
+      "tools={['geneML', 'Tiberius', 'Vipsania', 'Helixer', 'ANNEVO', 'MetaEuk', 'miniprot', 'TSEBRA', 'EVidenceModeler (opt-in)', 'minimap2 (opt-in)', 'starfish', 'GenomeTools', 'HMMER', 'pyhmmer', 'bedtools', 'OrthoDB', 'Swiss-Prot', 'FunBGCs']}", 'more than 15 % from the median');
+    // the grid and the panel fill their rows; the page keeps no colour table of its own; the colour is the step's
+    caught('lg:grid-cols-3 auto-rows-fr gap-6', 'lg:grid-cols-3 gap-6', 'rows of one height');
+    caught('className={`h-full flex flex-col gap-3', 'className={`flex flex-col gap-3', 'fills its grid row');
+    caught('            Icon={Binary}\n', '            Icon={Binary}\n            tone={STEP_TONES[CHEMICAL_STRUCTURE]}\n', 'takes its colour from the step');
+    caught("import { STEP_TONES } from '../utils/stepColors';", "import { STEP_TONES } from '../utils/stepColors';\nconst TONES = STEP_TONES;", 'keeps no colour table of its own');
+    // a panel dropped, and the order of the catalogue
+    const noPanel = base.replace(/ {10}<StepCard\n {12}step=\{BIOACTIVITY_PROPERTIES\}[\s\S]*?<\/StepCard>\n/, '');
+    assert.notStrictEqual(noPanel, base);
+    assert.ok(panelFindings(noPanel).some((f) => f.includes('there are 5 step panels')));
+  });
+
+  it('reads the same pattern from the rendered page: six panels, the chip, the tools highlighted in the step\'s colour, rows of one height', async () => {
+    // the rendered page is checked in aboutHelpPages.test.mjs (the real HTML); here the pattern of the components is checked against the colour map
+    const { STEP_TONES } = await import('../utils/stepColors.ts');
+    const code = read(ABOUT);
+    const ids = { GENE_PREDICTION: 'gene-prediction', BGC_MINING: 'bgc-mining', BGC_ANNOTATE: 'bgc-annotate', CHEMICAL_STRUCTURE: 'chemical-structure', CHEMICAL_CLASSIFICATION: 'chemical-classification', BIOACTIVITY_PROPERTIES: 'bioactivity-properties' };
+    for (const panel of panelsOf(code)) {
+      const id = panel.attrs.step.expression;
+      assert.ok(STEP_TONES[ids[id]], `${id} has a colour in utils/stepColors.ts`);
+      for (const tool of panel.body.tools) assert.strictEqual(tool.step, id, `${tool.text} is highlighted in the colour of its step`);
+    }
+  });
+
+  describe('a step has one colour across the app: utils/stepColors.ts, read by the About page and the home page', () => {
+    const HUES = ['teal', 'cyan', 'indigo', 'emerald', 'purple', 'amber'];
+    const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+    const configText = fs.readFileSync(path.join(webDir, 'tailwind.config.js'), 'utf-8');
+    const DARK = {};
+    for (const m of /dark:\s*\{([^}]*)\}/.exec(configText)[1].matchAll(/(\d+):\s*'#([0-9a-fA-F]{6})'/g)) DARK[m[1]] = m[2];
+    const toRgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.replace('#', '').slice(i, i + 2), 16));
+    const lum = ([r, g, b]) => {
+      const lin = (v) => ((v / 255) <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    };
+    const ratio = (a, b) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const colorOf = (hue, shade) => (hue === 'white' ? toRgb('ffffff') : toRgb(tailwindColors[hue][shade]));
+    const LIGHT_SURFACES = [['white', toRgb('ffffff')], ['slate-50', colorOf('slate', 50)], ['slate-100', colorOf('slate', 100)]];
+    const DARK_SURFACES = ['950', '900', '800'].map((k) => [`dark-${k}`, toRgb(DARK[k])]);
+
+    /** The colour classes of a tone, as { prefix: 'dark' | 'light', kind: 'text' | 'border', hue, shade, alpha }. */
+    function tokensOf(classes) {
+      return classes.split(/\s+/).filter(Boolean).flatMap((raw) => {
+        const m = /^(dark:)?(text|border)-(slate|teal|cyan|indigo|emerald|purple|amber)-(\d{2,3})(?:\/(\d+))?$/.exec(raw);
+        return m ? [{ raw, dark: Boolean(m[1]), kind: m[2], hue: m[3], shade: Number(m[4]), alpha: m[5] === undefined ? 1 : Number(m[5]) / 100 }] : [];
+      });
+    }
+
+    /** What is wrong with the colour table `tones` (a StepTone for each step id): its hues, and the contrast of every text, icon and badge outline. */
+    function toneFindings(tones) {
+      const found = [];
+      const ids = Object.keys(tones);
+      const hueOf = (id) => /(teal|cyan|indigo|emerald|purple|amber)/.exec(tones[id].strong)?.[1];
+      if (ids.join() !== ['gene-prediction', 'bgc-mining', 'bgc-annotate', 'chemical-structure', 'chemical-classification', 'bioactivity-properties'].join()) found.push('the colour table has the six steps, in the catalogue\'s order');
+      const hues = ids.map(hueOf);
+      if (new Set(hues).size !== hues.length || hues.some((h) => h === undefined)) found.push(`no two steps share a hue (${hues.join(', ')})`);
+      if (hueOf('bgc-annotate') !== 'indigo') found.push('BGC Annotate is indigo, not grey');
+      for (const id of ids) {
+        const tone = tones[id];
+        for (const key of ['border', 'badge', 'icon', 'strong', 'outputs', 'tile']) {
+          if (typeof tone[key] !== 'string' || tone[key].trim() === '') found.push(`${id}: no ${key}`);
+          for (const token of tokensOf(String(tone[key] ?? ''))) {
+            if (token.hue !== 'slate' && token.hue !== hueOf(id)) found.push(`${id}.${key}: ${token.raw} is not the step's hue (${hueOf(id)})`);
+          }
+        }
+        // text and icons: 4.5:1 for text (the badge, the tool names, the Outputs line), 3:1 for an icon; the badge's outline 3:1; the tile's icon 3:1
+        const need = { badge: { text: 4.5, border: 3 }, icon: { text: 3 }, strong: { text: 4.5 }, outputs: { text: 4.5 }, tile: { text: 3 } };
+        for (const [key, floors] of Object.entries(need)) {
+          for (const token of tokensOf(tone[key] ?? '')) {
+            const floor = floors[token.kind];
+            if (floor === undefined || token.alpha !== 1) continue;
+            for (const [name, surface] of token.dark ? DARK_SURFACES : LIGHT_SURFACES) {
+              const got = ratio(colorOf(token.hue, token.shade), surface);
+              if (got < floor) found.push(`${id}.${key}: ${token.raw} reads ${got.toFixed(2)}:1 on ${name}, ${floor}:1 is asked`);
+            }
+          }
+          const wanted = Object.keys(floors).flatMap((kind) => [false, true].map((dark) => ({ kind, dark })));
+          for (const { kind, dark } of wanted) {
+            if (!tokensOf(tone[key] ?? '').some((t) => t.kind === kind && t.dark === dark && t.alpha === 1)) found.push(`${id}.${key}: no ${dark ? 'dark: ' : ''}${kind} colour`);
+          }
+        }
+      }
+      return found;
+    }
+
+    it('gives each step its own hue, BGC Annotate indigo, and every text, icon and badge outline its contrast in both themes', async () => {
+      const { STEP_TONES } = await import('../utils/stepColors.ts');
+      assert.deepStrictEqual(toneFindings(STEP_TONES), []);
+      assert.deepStrictEqual(HUES.slice().sort(), Object.values(STEP_TONES).map((t) => /(teal|cyan|indigo|emerald|purple|amber)/.exec(t.strong)[1]).sort());
+      assert.ok(SHADES.length === 11);
+    });
+
+    it('is not defeated: a grey BGC Annotate, a shared hue, a pale text or outline and a foreign hue are caught (the scan itself)', async () => {
+      const { STEP_TONES } = await import('../utils/stepColors.ts');
+      const clone = () => JSON.parse(JSON.stringify(STEP_TONES));
+      const grey = clone();
+      for (const key of Object.keys(grey['bgc-annotate'])) grey['bgc-annotate'][key] = grey['bgc-annotate'][key].replace(/indigo/g, 'slate');
+      assert.ok(toneFindings(grey).some((f) => f.includes('BGC Annotate is indigo')));
+      const shared = clone();
+      for (const key of Object.keys(shared['bgc-annotate'])) shared['bgc-annotate'][key] = shared['bgc-annotate'][key].replace(/indigo/g, 'cyan');
+      assert.ok(toneFindings(shared).some((f) => f.includes('no two steps share a hue')));
+      const pale = clone();
+      pale['bgc-annotate'].strong = 'text-indigo-400 dark:text-indigo-300';
+      assert.ok(toneFindings(pale).some((f) => f.includes('bgc-annotate.strong: text-indigo-400 reads')));
+      const dim = clone();
+      dim['bgc-annotate'].outputs = 'text-indigo-700 dark:text-indigo-800';
+      assert.ok(toneFindings(dim).some((f) => f.includes('dark:text-indigo-800 reads')));
+      const faint = clone();
+      faint['chemical-structure'].badge = 'text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-400';
+      assert.ok(toneFindings(faint).some((f) => f.includes('border-emerald-200 reads')));
+      const noPair = clone();
+      noPair['bgc-mining'].icon = 'text-cyan-700';
+      assert.ok(toneFindings(noPair).some((f) => f.includes('no dark: text colour')));
+      const foreign = clone();
+      foreign['bioactivity-properties'].tile = 'border-amber-500/40 text-purple-700 dark:text-amber-400';
+      assert.ok(toneFindings(foreign).some((f) => f.includes("is not the step's hue")));
+      const missing = clone();
+      delete missing['gene-prediction'];
+      assert.ok(toneFindings(missing).some((f) => f.includes('the six steps')));
+    });
+
+    it('is read from that one file by the About page and the home page, which choose no step colour themselves', () => {
+      const about = read(ABOUT);
+      const home = read(HOME);
+      assert.match(about, /import \{ STEP_TONES \} from '\.\.\/utils\/stepColors';/);
+      assert.match(home, /import \{ STEP_TONES \} from '\.\.\/utils\/stepColors';/);
+      const overview = home.slice(home.indexOf('const STEP_OVERVIEW'), home.indexOf('interface BgcMiningToolDef'));
+      const colours = [...overview.matchAll(/color: STEP_TONES\[([A-Z_]+)\]\.tile,/g)].map((m) => m[1]);
+      assert.deepStrictEqual(colours, STEP_ORDER, 'each tile of the home page takes its step\'s colour from the map');
+      assert.doesNotMatch(overview, /(teal|cyan|indigo|emerald|purple|amber|slate)-\d/, 'the home page spells no step colour');
+      const card = /const StepCard: React\.FC<StepCardProps> = [\s\S]*?\n};\n/.exec(about)[0];
+      assert.doesNotMatch(card, /(teal|cyan|indigo|emerald|purple|amber)-\d/, 'a step panel spells no step colour');
+      assert.match(card, /const tone = STEP_TONES\[step\];/);
+      // mutants: a literal colour on a home tile, and a panel that picks its own
+      assert.ok(/(teal|cyan|indigo|emerald|purple|amber|slate)-\d/.test(overview.replace('STEP_TONES[BGC_ANNOTATE].tile', "'border-slate-500/40 text-slate-600'")));
+      assert.ok(/(teal|cyan|indigo|emerald|purple|amber)-\d/.test(card.replace('const tone = STEP_TONES[step];', "const tone = { icon: 'text-teal-700' };")));
+    });
   });
 });
