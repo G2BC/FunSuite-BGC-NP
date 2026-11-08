@@ -37,7 +37,7 @@ with contextlib.suppress(ImportError, ValueError):
 
     matplotlib.use("Agg", force=True)
 
-from .. import __version__
+from .. import __version__, provenance
 from ..base import extract_sample_name
 from ..cassis import resolve_anchors
 from ..consolidation.etl import BIGSCAPE_STEP_0_REFUSAL
@@ -95,6 +95,13 @@ from .results_folders import (
     SampleKey,
     parse_sample_key,
     registry_for,
+)
+from .rules_document import (
+    RULES_DOCUMENT_CONTENT_TYPE,
+    RULES_DOCUMENT_ENDPOINT,
+    RulesDocumentUnavailable,
+    package_docs_dir,
+    read_rules_document,
 )
 
 logger = logging.getLogger(__name__)
@@ -492,6 +499,7 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         job_manager: JobManager = global_job_manager,
         source_url: str = DEFAULT_SOURCE_URL,
         revision: str | None = None,
+        docs_dir: Path | None = None,
         **kwargs: Any,
     ) -> None:
         self.dist_dir = dist_dir
@@ -500,6 +508,8 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
         self.job_manager = job_manager
         self.source_url = source_url
         self.revision = revision
+        # `docs/` of the checkout this server runs from, where the one document of GET /api/docs/features-and-rules is read (T772a); a request never names it.
+        self.docs_dir = package_docs_dir() if docs_dir is None else docs_dir
         self._cache_control: str | None = None  # set by send_head for one response, used and cleared by end_headers
         super().__init__(*args, directory=str(dist_dir), **kwargs)
 
@@ -792,6 +802,10 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
 
         if path == FINAL_OUTPUT_ENDPOINT:
             self._handle_final_output(query)
+            return
+
+        if path == RULES_DOCUMENT_ENDPOINT:
+            self._handle_rules_document()
             return
 
         if path == "/api/tools/availability":
@@ -1620,6 +1634,26 @@ class FunSuiteServerHandler(SimpleHTTPRequestHandler):
                 self._send_export_file(sample, path.name, path, gene_prediction_content_type(role))
         except AnnotationRowsRefused as err:
             self.send_error_json(err.message, status=err.status)
+
+    def _handle_rules_document(self) -> None:
+        """The features and rules document of the version this server runs (T772a; ``server/rules_document.py``): the text of ``docs/features_and_rules.md`` as
+        ``text/markdown``, with the code's version, commit and whether it had uncommitted changes in ``X-FunSuite-Version``, ``X-FunSuite-Commit`` and
+        ``X-FunSuite-Dirty`` (``not_available`` where not known). The query is ignored: nothing in a request selects the file. 404 with one sentence when the
+        installation has no docs. The Host guard has already run."""
+        try:
+            document = read_rules_document(self.docs_dir)
+        except RulesDocumentUnavailable as err:
+            self.send_error_json(str(err), status=err.status)
+            return
+        columns = provenance.current_provenance().columns()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", RULES_DOCUMENT_CONTENT_TYPE)
+        self.send_header("Content-Length", str(len(document.body)))
+        self.send_header("X-FunSuite-Version", columns["funsuite_version"])
+        self.send_header("X-FunSuite-Commit", columns["funsuite_commit"])
+        self.send_header("X-FunSuite-Dirty", columns["funsuite_dirty"])
+        self.end_headers()
+        self.wfile.write(document.body)
 
     def _handle_final_output(self, query: dict[str, list[str]]) -> None:
         """The final output (T620; ``server/final_output_files.py``): the listing of ``<sample>/h_final_output/`` as JSON, or, with ``file``, one file of its

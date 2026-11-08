@@ -21089,3 +21089,123 @@ describe('The review of 2026-11-08 on the three step pages: Gene Prediction with
     caught('utils/stepStatus.ts', "return answers === 1 ? 'with a response hash' : 'all with a response hash';", "return `${withHash} with a response hash`;", 'not "3 answers, 3"');
   });
 });
+
+describe('The rules page and RuleLink: a page cites a rule by its id and the app shows the document of the version the server runs (T772a, the user\'s answer of 2026-11-08: "A rules page in the app")', () => {
+  // `docs/features_and_rules.md` is served by `GET /api/docs/features-and-rules` and drawn at `#/rules` by `RulesDocumentView` from a tree the reader (`utils/markdownDocument.ts`)
+  // makes: no HTML sink (the T246 scan covers the whole app, this one names the file), a link is a web address with `rel="noopener noreferrer"` or a rule / heading of the page,
+  // every table is a named scroll region, the page needs no dataset, and `<RuleLink id="CS-15" />` is the one way a page cites a rule. `rulesDocument.test.mjs` and
+  // `rulesPageRender.test.mjs` read and render the real document; this block pins the wiring.
+  const FILES = [
+    'components/rules/RulesDocumentView.tsx',
+    'components/common/RuleLink.tsx',
+    'pages/RulesPage.tsx',
+    'pages/AboutPage.tsx',
+    'pages/HelpPage.tsx',
+    'App.tsx',
+    'services/api.ts',
+    'components/layout/Navbar.tsx',
+    'utils/markdownDocument.ts',
+    'utils/useRulesDocument.ts',
+  ];
+  const sourcesNow = () => Object.fromEntries(FILES.map((rel) => [rel, fs.readFileSync(path.join(webSrcDir, rel), 'utf-8')]));
+
+  function findings(sources) {
+    const found = [];
+    const must = (rel, pattern, why) => {
+      const text = sources[rel];
+      if (!(typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))) found.push(`${rel}: ${why}`);
+    };
+    const mustNot = (rel, pattern, why) => {
+      const text = sources[rel];
+      if (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text)) found.push(`${rel}: ${why}`);
+    };
+    const V = 'components/rules/RulesDocumentView.tsx';
+    mustNot(V, /dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|DOMParser|srcDoc|<iframe|<object|<embed/, 'the document is drawn as elements, never as markup');
+    mustNot(V, /\buseBgcData\b/, 'the page needs no dataset');
+    for (const anchor of sources[V].match(/<a\b[^>]*>/g) ?? []) {
+      if (anchor.includes('target="_blank"') && !anchor.includes('rel="noopener noreferrer"')) found.push(`${V}: a link that opens another page has no rel="noopener noreferrer" (${anchor.slice(0, 60)})`);
+    }
+    must(V, 'href={node.url} target="_blank" rel="noopener noreferrer"', 'a web address opens in another tab and cannot reach back into the app');
+    must(V, 'href={sectionRoute(node.slug)}', 'a contents link goes to the section on the page');
+    must(V, 'href={ruleRoute(node.id)}', 'a mention of a rule links to it');
+    mustNot(V, /href=\{(?!node\.url\}|sectionRoute\(node\.slug\)\}|ruleRoute\(node\.id\)\})/, 'a link is built from the three addresses the reader keeps');
+    must(V, /<th key=\{index\} scope="col"/, 'a table header cell declares its scope');
+    must(V, 'role="region" aria-label={name} tabIndex={0}', 'a table scrolls in a named, focusable region');
+    must(V, 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400', 'the scroll region has the keyboard ring pair, inside its box');
+    if ((sources[V].match(/aria-current=\{isTarget \? 'location' : undefined\}/g) ?? []).length !== 2) found.push(`${V}: the target rule and the target heading are both marked with aria-current="location"`);
+    must(V, "isTarget ? '-ml-4 border-l-4 pl-3 border-cyan-700 dark:border-cyan-500 bg-cyan-50 dark:bg-cyan-950/40' : '-ml-4 border-l-4 pl-3 border-transparent'", 'the mark is a 4 px bar at 3:1 on both themes, hanging in the margin; the other elements keep its room');
+    must(V, 'window.document.getElementById(anchor)', 'the target is found by id, never by a selector built from the address');
+    must(V, "element.scrollIntoView({ block: 'start' });", 'the target scrolls below the sticky header (the root\'s scroll-padding)');
+    must(V, 'element.focus({ preventScroll: true });', 'the keyboard focus goes to the target');
+    must(V, 'tabIndex={-1}', 'a rule and a heading can take the focus from the script');
+    must(V, 'role="status"', 'an address that names something the document lacks gets one line');
+    mustNot(V, /className=[^\n]*\b(?:fixed|sticky)\b/, 'no new bar that the sticky-header padding would have to know');
+    const P = 'pages/RulesPage.tsx';
+    mustNot(P, /\buseBgcData\b/, 'the page needs no dataset');
+    must(P, 'role="status"', 'loading is a status');
+    must(P, 'role="alert"', 'a failure is an alert with the server\'s own sentence');
+    must(P, />\s*\{view\.message\}\s*<\/p>/, 'the sentence the server gave is shown as it is');
+    must(P, /<h1 /, 'the loading and failed states have a title');
+    must(P, 'parseRulesRoute(route)', 'the target is read from the address by the one reader');
+    const L = 'components/common/RuleLink.tsx';
+    must(L, 'href={ruleRoute(id)}', 'a rule link goes to the rules page at that rule');
+    must(L, /Rule \{id\}/, 'the link says "Rule <id>"');
+    mustNot(L, /target=/, 'a rule link stays in the app');
+    must(L, 'focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none', 'the link has the keyboard ring pair');
+    const A = 'App.tsx';
+    must(A, /if \(parseRulesRoute\(currentRoute\) !== null\) \{\s*return <RulesPage route=\{currentRoute\} \/>;\s*\}/, 'the route draws the page');
+    if (sources[A].indexOf('parseRulesRoute(currentRoute)') > sources[A].indexOf('if (isLoading)')) found.push(`${A}: the rules page is matched before the loading screen (it needs no dataset)`);
+    const S = 'services/api.ts';
+    must(S, "export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules';", 'the address of the document');
+    must(S, /fetch\(`\$\{BASE_URL\}\$\{RULES_DOCUMENT_URL\}`, \{ signal \}\)/, 'the request takes no parameter');
+    mustNot('components/layout/Navbar.tsx', '#/rules', 'the strip has no tab for the rules page (About and How to Use link to it)');
+    for (const rel of ['pages/AboutPage.tsx', 'pages/HelpPage.tsx']) {
+      must(rel, '<a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a>', 'links the rules page, landing the window at the top on a click (the one place that scrolls it is utils/openBgc.ts)');
+      mustNot(rel, /window\.scrollTo|scrollIntoView/, 'the page does not scroll the window itself');
+    }
+    const R = 'utils/markdownDocument.ts';
+    mustNot(R, /^import /m, 'the reader is pure');
+    mustNot(R, /innerHTML|createElement|dangerouslySetInnerHTML|document\./, 'the reader makes no markup');
+    must(R, "parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null", 'a link is kept for a web address alone');
+    const H = 'utils/useRulesDocument.ts';
+    must(H, 'if (kept !== null) return undefined;', 'a document that was read is not asked for again');
+    return found;
+  }
+
+  it('keeps the rules page, its link component and their wiring as the user\'s decision asked', () => {
+    assert.deepStrictEqual(findings(sourcesNow()), []);
+  });
+
+  it('knows each of its rules: a mutated source is caught', () => {
+    const base = sourcesNow();
+    const caught = (rel, from, to, expected) => {
+      assert.ok(base[rel].includes(from), `mutation anchor missing in ${rel}: ${from} (the source no longer has this shape)`);
+      const found = findings({ ...base, [rel]: base[rel].split(from).join(to) });
+      assert.ok(found.some((f) => f.includes(expected)), `expected a finding about "${expected}", got ${JSON.stringify(found)}`);
+    };
+    const V = 'components/rules/RulesDocumentView.tsx';
+    caught(V, 'href={node.url} target="_blank" rel="noopener noreferrer"', 'href={node.url} target="_blank"', 'rel="noopener noreferrer"');
+    caught(V, '<pre className="px-3', '<pre dangerouslySetInnerHTML={{ __html: block.text }} className="px-3', 'never as markup');
+    caught(V, 'href={ruleRoute(node.id)}', 'href={`javascript:${node.id}`}', 'built from the three addresses');
+    caught(V, '<th key={index} scope="col"', '<th key={index}', 'declares its scope');
+    caught(V, 'role="region" aria-label={name} tabIndex={0}', 'role="region" tabIndex={0}', 'named, focusable region');
+    caught(V, "aria-current={isTarget ? 'location' : undefined}\n          className={`text-sm", "className={`text-sm", 'aria-current');
+    caught(V, 'border-cyan-700 dark:border-cyan-500 bg-cyan-50', 'border-cyan-500 bg-cyan-50', 'a 4 px bar at 3:1');
+    caught(V, "element.scrollIntoView({ block: 'start' });", "element.scrollIntoView({ block: 'center' });", 'sticky header');
+    caught(V, 'element.focus({ preventScroll: true });', 'element.focus();', 'keyboard focus goes to the target');
+    caught(V, 'window.document.getElementById(anchor)', 'window.document.querySelector(`#${anchor}`)', 'found by id');
+    caught(V, "import { RULE_LINK_CLASS } from '../common/RuleLink';", "import { RULE_LINK_CLASS } from '../common/RuleLink';\nimport { useBgcData } from '../../context/BgcDataContext';\nvoid useBgcData;", 'needs no dataset');
+    caught('pages/RulesPage.tsx', '{view.message}', '{`Could not load: ${view.message}`}', 'as it is');
+    caught('pages/RulesPage.tsx', 'role="alert"', 'role="note"', 'alert');
+    caught('components/common/RuleLink.tsx', '<a href={ruleRoute(id)} className={RULE_LINK_CLASS}>', '<a href={ruleRoute(id)} target="_blank" className={RULE_LINK_CLASS}>', 'stays in the app');
+    caught('components/common/RuleLink.tsx', 'Rule {id}', '{id}', '"Rule <id>"');
+    caught('App.tsx', '    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID>', '    if (isLoading) { return null; }\n    // The features and rules document of the version the server runs, at #/rules and #/rules?rule=<ID>', 'before the loading screen');
+    caught('services/api.ts', "export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules';", "export const RULES_DOCUMENT_URL = '/api/docs/features-and-rules?file=features_and_rules.md';", 'address of the document');
+    caught('components/layout/Navbar.tsx', "{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },", "{ id: 'help', label: 'How to Use', icon: HelpCircle, path: '#/help' },\n    { id: 'rules', label: 'Rules', icon: HelpCircle, path: '#/rules' },", 'no tab for the rules page');
+    caught('pages/HelpPage.tsx', '<a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a>', 'Features and Rules', 'links the rules page');
+    caught('pages/AboutPage.tsx', '<a {...pageLinkProps(RULES_ROUTE)} className={RULE_LINK_CLASS}>Features and Rules</a>', '<a href="#/rules" className={RULE_LINK_CLASS}>Features and Rules</a>', 'links the rules page');
+    caught('utils/markdownDocument.ts', "parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null", 'parsed.href', 'web address alone');
+    caught('utils/markdownDocument.ts', 'export type Inline =', "import { x } from './y';\nexport type Inline =", 'reader is pure');
+    caught('utils/useRulesDocument.ts', 'if (kept !== null) return undefined;', '', 'not asked for again');
+  });
+});
