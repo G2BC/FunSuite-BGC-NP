@@ -6271,6 +6271,14 @@ class GenePredictorRun(BaseModel):
     started with; ``parameters`` holds the facts of the run that decide its output (geneML's threshold mode and value, Tiberius'
     chunk length) as the tool or FunSuite recorded them. ``genes_called`` is how many gene models the tool proposed, before the
     gate; ``raw_dir`` its own files, kept unchanged (relative to the step's directory).
+
+    T766 adds the two counts of the KEPT genes (``None`` = not recorded, a report written before it, and for a tool that has nothing to
+    count; never ``0`` for either), by ONE rule per role (``gene_prediction/genes_per_tool.py``, ``funsuite-heuristic:genes-per-tool``,
+    ``docs/gene_prediction.md`` §7): ``genes_kept`` is how many kept genes resulted from the tool (a predictor: the genes whose ``sources``
+    name it; the consensus: the genes that came out of its consensus; the projection: the projected genes; host-genome models: the genes
+    that came from a host model) and ``genes_supported`` how many kept genes its evidence supports without its having proposed them
+    (miniprot: the genes an intact alignment has the exact CDS structure of; host-genome models: the genes whose CDS structure a lifted
+    host model has).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -6290,6 +6298,8 @@ class GenePredictorRun(BaseModel):
     argv: list[str] = Field(default_factory=list)
     parameters: dict[str, Any] = Field(default_factory=dict)
     genes_called: int | None = Field(default=None, ge=0)
+    genes_kept: int | None = Field(default=None, ge=0)
+    genes_supported: int | None = Field(default=None, ge=0)
     wall_time_s: float | None = Field(default=None, ge=0)
     raw_dir: str | None = None
 
@@ -6299,6 +6309,8 @@ class GenePredictorRun(BaseModel):
             raise ValueError(f"{self.tool}: a tool that answered gives no failure reason")
         if self.state != "answered" and self.genes_called:
             raise ValueError(f"{self.tool}: only a tool that answered proposes gene models")
+        if self.state != "answered" and (self.genes_kept or self.genes_supported):
+            raise ValueError(f"{self.tool}: only a tool that answered has kept genes")
         return self
 
 
@@ -7447,7 +7459,11 @@ class GenePredictorSummary(BaseModel):
     down to what a view says (the tool, its role, how it fared and the version it ran).
 
     Added by T553 (``None`` in a summary written before it): ``genes_called`` (the gene models the tool proposed, before the gate), ``method``
-    (``upstream:<tool>@<version>`` or ``funsuite-heuristic:<name>``, the run record's) and ``note`` (the run record's own sentence)."""
+    (``upstream:<tool>@<version>`` or ``funsuite-heuristic:<name>``, the run record's) and ``note`` (the run record's own sentence).
+
+    Added by T766 (``None`` in a summary written before it, and where a tool has nothing to count): ``genes_kept`` and ``genes_supported``, the
+    two counts of the kept genes of :class:`GenePredictorRun`, counted by the one rule of ``gene_prediction/genes_per_tool.py`` (the run
+    record's own values; for a report written before T766 the summary derives them from the report's kept genes by the same rule)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -7457,6 +7473,8 @@ class GenePredictorSummary(BaseModel):
     state: GenePredictorState
     version: str | None = None
     genes_called: int | None = Field(default=None, ge=0)
+    genes_kept: int | None = Field(default=None, ge=0)
+    genes_supported: int | None = Field(default=None, ge=0)
     method: MethodLabel | None = None
     note: str | None = None
 

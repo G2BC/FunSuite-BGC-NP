@@ -23,6 +23,8 @@ const models = read('src', 'funsuite_bgc_np', 'consolidation', 'models.py');
 const jobModule = read('src', 'funsuite_bgc_np', 'server', 'gene_prediction_job.py');
 const real = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.real.json'), 'utf-8'));
 const golden = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.summary.json'), 'utf-8'));
+// T766: the summary of the REAL report of the Starship SSB000429.1 (strategy combined, EBC workstation, 2026-11-07), made by tests/fixtures/gene_prediction/make_tool_genes_fixture.py
+const ssb = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.ssb000429.summary.json'), 'utf-8'));
 
 const pyWords = (name) => {
   const match = models.match(new RegExp(`\\n${name} = Literal\\[([^\\]]*)\\]`));
@@ -33,7 +35,7 @@ const reportOf = (summary, extra = {}) => ({ metadata: { gene_prediction: summar
 const withoutNew = (summary) => {
   const old = { ...summary };
   for (const key of ['input_format', 'input_organism', 'input_strain', 'non_acgt_bp', 'locus_tag_scheme', 'gene_flags', 'rejected_count', 'rejected_by_rule', 'deferred_lesion_loci', 'unsupported_candidates', 'host_models', 'curation_by_kind', 'read_by_bgc_mining']) delete old[key];
-  old.predictors = old.predictors.map(({ genes_called, method, note, ...rest }) => rest);
+  old.predictors = old.predictors.map(({ genes_called, genes_kept, genes_supported, method, note, ...rest }) => rest);
   return old;
 };
 
@@ -105,9 +107,9 @@ function battery(mod) {
 
   check('the real ticked job: the tools, the rejections, the host and what the network did', () => {
     const view = mod.stepZeroView(real.ticked);
-    assert.deepStrictEqual(view.predictors.map((p) => [p.tool, p.role, p.state, p.version, p.genesCalled]), [
-      ['geneml', 'Gene predictor', 'Answered', '1.3.2', '7'],
-      ['host_models', 'Host-genome models', 'Answered', 'not recorded', 'not applicable'],
+    assert.deepStrictEqual(view.predictors.map((p) => [p.tool, p.role, p.state, p.version, p.genesCalled, p.genesKept]), [
+      ['geneml', 'Gene predictor', 'Answered', '1.3.2', '7', 'not recorded'],
+      ['host_models', 'Host-genome models', 'Answered', 'not recorded', '2', 'not recorded'], // a summary written before T766 holds no count of the kept genes
     ]);
     assert.strictEqual(view.rejections.state, 'rows');
     assert.deepStrictEqual(view.rejections.rows.map((r) => [r.rule, r.count]), [['non_representative_transcript', 1]]);
@@ -182,8 +184,90 @@ function battery(mod) {
     assert.strictEqual(view.readByBgcMining, null);
     assert.strictEqual(view.readNote, mod.READ_NOT_COMPARED);
     assert.deepStrictEqual(view.facts.map((f) => f.label), ['Strategy', 'Policy version', 'Size limit applied', 'Input record']);
-    assert.deepStrictEqual(view.predictors.map((p) => p.genesCalled), ['not recorded', 'not recorded', 'not applicable', 'not applicable', 'not applicable', 'not applicable', 'not applicable', 'not applicable']);
+    assert.deepStrictEqual(view.predictors.map((p) => p.genesCalled), ['not recorded', 'not recorded', 'evidence only', 'evidence only', 'not recorded', 'not recorded', 'evidence only', 'evidence only']);
+    assert.deepStrictEqual(view.predictors.map((p) => p.genesKept), ['not recorded', 'not recorded', 'evidence for miniprot', 'not recorded', 'not recorded', 'not recorded', 'family-locus evidence', 'family-locus evidence']);
     assert.deepStrictEqual(view.geneFlags, []);
+  });
+
+  check('the tools table says how many genes each tool gave, in the words of its role, and "not recorded" where the summary holds none (T766)', () => {
+    const rows = (summary) => Object.fromEntries(mod.stepZeroView(reportOf(summary)).predictors.map((p) => [p.tool, [p.genesCalled, p.genesKept]]));
+    // the testkit's complete combined run: every role but the host-genome models
+    assert.deepStrictEqual(rows(golden.complete), {
+      geneml: ['4', '3'],
+      tiberius: ['3', '3'],
+      metaeuk: ['evidence only', 'evidence for miniprot'],
+      miniprot: ['evidence only', '3 supported'],
+      tsebra: ['not recorded', '4'],
+      projection: ['1', '1'],
+      starfish: ['evidence only', 'family-locus evidence'],
+      pfam: ['evidence only', 'family-locus evidence'],
+    });
+    // the real report of SSB000429.1: no tool has "not applicable"; the consensus, the projection and miniprot say what they gave or support; the host run failed
+    assert.deepStrictEqual(rows(ssb), {
+      geneml: ['42', '34'],
+      tiberius: ['38', '23'],
+      vipsania: ['43', '25'],
+      helixer: ['62', '37'],
+      annevo: ['39', '23'],
+      metaeuk: ['evidence only', 'evidence for miniprot'],
+      miniprot: ['evidence only', '55 supported'],
+      tsebra: ['58', '39'],
+      projection: ['16', '16'],
+      host_models: ['no output', 'host run failed'],
+      starfish: ['evidence only', 'family-locus evidence'],
+      pfam: ['evidence only', 'family-locus evidence'],
+    });
+    assert.ok(!JSON.stringify(mod.stepZeroView(reportOf(ssb)).predictors).includes('not applicable'));
+    // a zero is a count; a thousand has its separator; a tool that failed or was not asked has no count
+    const geneml = (fields) => rows({ ...golden.complete, predictors: [{ ...golden.complete.predictors[0], ...fields }] }).geneml;
+    assert.deepStrictEqual(geneml({ genes_kept: 0 }), ['4', '0']);
+    assert.deepStrictEqual(geneml({ genes_called: 12345, genes_kept: 1234 }), ['12,345', '1,234']);
+    assert.deepStrictEqual(geneml({ state: 'failed', genes_called: null, genes_kept: null }), ['no output', 'no output']);
+    assert.deepStrictEqual(geneml({ state: 'not_requested', genes_called: null, genes_kept: null }), ['not asked', 'not asked']);
+    assert.deepStrictEqual(geneml({ genes_kept: null }), ['4', 'not recorded']);
+    const miniprot = (fields) => rows({ ...golden.complete, predictors: [{ ...golden.complete.predictors.find((p) => p.tool === 'miniprot'), ...fields }] }).miniprot;
+    assert.deepStrictEqual(miniprot({ genes_supported: 0 }), ['evidence only', '0 supported']);
+    assert.deepStrictEqual(miniprot({ genes_supported: null }), ['evidence only', 'not recorded']);
+    // the host-genome models: two counts when a host was used, two or three words for the reason when there is no count
+    const host = (run, hostRecord) => {
+      const summary = { ...ssb, predictors: ssb.predictors.map((p) => (p.tool === 'host_models' ? { ...p, ...run } : p)) };
+      if (hostRecord === 'absent') delete summary.host_models;
+      else summary.host_models = hostRecord === null ? null : { ...ssb.host_models, ...hostRecord };
+      return rows(summary).host_models;
+    };
+    const used = { status: 'used' };
+    assert.deepStrictEqual(host({ state: 'answered', genes_called: 20, genes_kept: 2, genes_supported: 1 }, used), ['20', '2 from the host, 1 supported']);
+    assert.deepStrictEqual(host({ state: 'answered', genes_called: 20, genes_kept: 0, genes_supported: 0 }, used), ['20', '0 from the host, 0 supported']);
+    assert.deepStrictEqual(host({ state: 'answered', genes_called: 20, genes_kept: null, genes_supported: null }, used), ['20', 'not recorded']);
+    const none = { state: 'answered', genes_called: 0, genes_kept: null, genes_supported: null };
+    assert.deepStrictEqual(host(none, { status: 'placement_failed' }), ['0', 'no sequenced host']);
+    assert.deepStrictEqual(host(none, { status: 'no_host' }), ['0', 'no host found']);
+    assert.deepStrictEqual(host(none, { status: 'no_annotation' }), ['0', 'host has no annotation']);
+    assert.deepStrictEqual(host(none, { status: 'unavailable' }), ['0', 'host unavailable']);
+    assert.deepStrictEqual(host(none, { status: 'not_requested' }), ['0', 'not asked']);
+    assert.deepStrictEqual(host(none, null), ['0', 'not asked']);
+    assert.deepStrictEqual(host(none, 'absent'), ['0', 'not recorded']);
+    assert.deepStrictEqual(host({ state: 'not_requested', genes_called: null }, null), ['not asked', 'not asked']);
+    assert.deepStrictEqual(host({ state: 'failed', genes_called: null }, { status: 'placement_failed' }), ['no output', 'host run failed']);
+  });
+
+  check('a summary written before T766 holds no kept-gene count: the genes proposed stay, the kept ones are "not recorded", nothing is a zero', () => {
+    const before = { ...ssb, predictors: ssb.predictors.map(({ genes_kept, genes_supported, ...rest }) => rest) };
+    const rows = mod.stepZeroView(reportOf(before)).predictors;
+    assert.deepStrictEqual(rows.map((p) => [p.tool, p.genesCalled, p.genesKept]), [
+      ['geneml', '42', 'not recorded'],
+      ['tiberius', '38', 'not recorded'],
+      ['vipsania', '43', 'not recorded'],
+      ['helixer', '62', 'not recorded'],
+      ['annevo', '39', 'not recorded'],
+      ['metaeuk', 'evidence only', 'evidence for miniprot'],
+      ['miniprot', 'evidence only', 'not recorded'],
+      ['tsebra', '58', 'not recorded'],
+      ['projection', '16', 'not recorded'],
+      ['host_models', 'no output', 'host run failed'],
+      ['starfish', 'evidence only', 'family-locus evidence'],
+      ['pfam', 'evidence only', 'family-locus evidence'],
+    ]);
   });
 
   check('no rejection is "none", an empty list of rules is never "rows"', () => {
@@ -312,8 +396,23 @@ describe('The battery can fail: mutated copies of utils/genePrediction.ts disagr
     ['BGC Mining is said to have read an output it did not', "const readNote = summary.read_by_bgc_mining === true ? READ_BY_YES : summary.read_by_bgc_mining === false ? READ_BY_NO : READ_NOT_COMPARED;", "const readNote = summary.read_by_bgc_mining === false ? READ_BY_YES : summary.read_by_bgc_mining === true ? READ_BY_YES : READ_NOT_COMPARED;"],
     ['a comparison that was not made is "no"', "readByBgcMining: summary.read_by_bgc_mining ?? null,", "readByBgcMining: summary.read_by_bgc_mining ?? false,"],
     ['zero genes is not a result', "const noGene = summary.flags.includes('no_gene_predicted');", "const noGene = false;"],
-    ['a tool with no count shows a zero', "typeof run.genes_called === 'number' ? run.genes_called.toLocaleString('en-US') : 'not recorded'", "typeof run.genes_called === 'number' ? run.genes_called.toLocaleString('en-US') : '0'"],
-    ['the host-model step counts models like a predictor', "run.role === 'predictor' ? (", "true ? ("],
+    ['a tool with no count shows a zero', "  if (isCount(run.genes_called)) return thousands(run.genes_called);\n  return EVIDENCE_ROLES.has(run.role) ? EVIDENCE_ONLY_WORDS : NOT_RECORDED_WORDS;", "  if (isCount(run.genes_called)) return thousands(run.genes_called);\n  return '0';"],
+    ['a role with no model to count is "not applicable"', "  return EVIDENCE_ROLES.has(run.role) ? EVIDENCE_ONLY_WORDS : NOT_RECORDED_WORDS;\n}\n\n/** What the host", "  return 'not applicable';\n}\n\n/** What the host"],
+    ['the models of every role but a predictor are not shown', "  if (isCount(run.genes_called)) return thousands(run.genes_called);", "  if (run.role === 'predictor' && isCount(run.genes_called)) return thousands(run.genes_called);"],
+    ['the genes kept are the genes proposed', "  if (isCount(kept)) return thousands(kept);\n  if (run.tool === 'metaeuk')", "  if (isCount(run.genes_called)) return thousands(run.genes_called);\n  if (run.tool === 'metaeuk')"],
+    ['a kept-gene count that is not recorded shows a zero', "  if (run.tool === 'metaeuk') return METAEUK_KEPT_WORDS;\n  if (FAMILY_ROLES.has(run.role)) return FAMILY_KEPT_WORDS;\n  return EVIDENCE_ROLES.has(run.role) ? EVIDENCE_ONLY_WORDS : NOT_RECORDED_WORDS;", "  if (run.tool === 'metaeuk') return METAEUK_KEPT_WORDS;\n  if (FAMILY_ROLES.has(run.role)) return FAMILY_KEPT_WORDS;\n  return '0';"],
+    ['miniprot prints the genes kept, not the genes supported', "if (run.tool === 'miniprot') return isCount(supported) ? `${thousands(supported)} supported` : NOT_RECORDED_WORDS;", "if (run.tool === 'miniprot') return isCount(kept) ? `${thousands(kept)} supported` : NOT_RECORDED_WORDS;"],
+    ['miniprot supports nothing it does not record', "isCount(supported) ? `${thousands(supported)} supported` : NOT_RECORDED_WORDS;", "isCount(supported) ? `${thousands(supported)} supported` : '0 supported';"],
+    ['MetaEuk is said to give genes', "export const METAEUK_KEPT_WORDS = 'evidence for miniprot';", "export const METAEUK_KEPT_WORDS = 'no gene';"],
+    ['the family finder and the domain scan are said to give genes', "export const FAMILY_KEPT_WORDS = 'family-locus evidence';", "export const FAMILY_KEPT_WORDS = 'family genes';"],
+    ['the Pfam scan has no words of its own', "  if (FAMILY_ROLES.has(run.role)) return FAMILY_KEPT_WORDS;\n", ""],
+    ['the host count is one number', "`${thousands(kept)} from the host, ${thousands(supported)} supported`", "`${thousands(kept)} from the host`"],
+    ['a failed host run is "no output"', "run.role === 'host_curation' ? HOST_RUN_FAILED_WORDS : NO_OUTPUT_WORDS", "NO_OUTPUT_WORDS"],
+    ['a host that was not found is a zero', "    return host?.status === 'used' ? NOT_RECORDED_WORDS : noHostGenesWords(host);", "    return host?.status === 'used' ? NOT_RECORDED_WORDS : '0 from the host, 0 supported';"],
+    ['a host with no sequence is a failure', "    case 'placement_failed':\n      return 'no sequenced host';", "    case 'placement_failed':\n      return HOST_RUN_FAILED_WORDS;"],
+    ['a tool that was not asked has a count', "  if (run.state === 'not_requested') return NOT_ASKED_WORDS;\n  const kept = run.genes_kept;", "  const kept = run.genes_kept;"],
+    ['a tool that failed has a count', "  if (run.state === 'failed') return run.role === 'host_curation' ? HOST_RUN_FAILED_WORDS : NO_OUTPUT_WORDS;\n  if (run.state === 'not_requested') return NOT_ASKED_WORDS;\n  const kept", "  const kept"],
+    ['the table is built without the kept genes', "    genesKept: genesKeptWords(run, summary.host_models),", "    genesKept: '',"],
     ['a job that did not tick the box is "not recorded"', "if (!raw.requested) return { state: 'not_requested' };", "if (!raw.requested) return { state: 'not_recorded' };"],
     ['a request that is no boolean is read', "typeof raw.requested !== 'boolean'", 'false'],
     ['an unticked job is worded as one whose record is missing', "request.state === 'not_requested' ? ABSENT_NOT_REQUESTED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED", "request.state === 'not_requested' ? ABSENT_NOT_RECORDED : request.state === 'requested' ? ABSENT_REQUESTED_WITHOUT_RECORD : ABSENT_NOT_RECORDED"],

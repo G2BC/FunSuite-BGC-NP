@@ -19,6 +19,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, '..', '..');
 const real = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.real.json'), 'utf-8'));
 const golden = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.summary.json'), 'utf-8'));
+// T766: the summary of the REAL report of the Starship SSB000429.1 (strategy combined, EBC workstation, 2026-11-07): tests/fixtures/gene_prediction/make_tool_genes_fixture.py
+const ssb = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.ssb000429.summary.json'), 'utf-8'));
 const rawFiles = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.files.json'), 'utf-8'));
 const rawOptions = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.options.json'), 'utf-8'));
 const jobs = JSON.parse(fs.readFileSync(path.join(here, 'genePrediction.jobs.json'), 'utf-8'));
@@ -118,6 +120,44 @@ describe('the Gene Prediction page shows the record of a real job and draws noth
     assert.strictEqual((html.match(/role="region"/g) ?? []).length, 2);
     assert.ok(/aria-label="The tools of the strategy: role, state/.test(html));
     assert.ok(!/<button(?![^>]*type=)/.test(html), 'every button has a type');
+  });
+
+  it('prints, for the real SSB000429.1 report, how many genes each tool gave: the consensus, the projection, miniprot and the failed host run, and no "not applicable" (T766)', async () => {
+    const tableOf = (html) => {
+      const table = html.match(/<table[^>]*data-testid="step-zero-predictors"[\s\S]*?<\/table>/)[0];
+      return [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((row) => [...row[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((cell) => cell[1].replace(/<[^>]+>/g, '').trim()));
+    };
+    const html = await page(contextOf('SSB000429.1', { gene_prediction: ssb, step_status: { gene_prediction: { level: ssb.status_level, method: 'funsuite-heuristic:step-status', unit: 'tool_run', summary: 'the SSB000429.1 report', tools: [] } } }));
+    assert.deepStrictEqual(emptyComponents(html), []);
+    const rows = tableOf(html);
+    assert.deepStrictEqual(rows[0], ['Tool', 'Role', 'State', 'Version', 'Models proposed', 'Genes kept', 'Method']);
+    // by hand from the report: 80 kept genes; geneML 42 proposed and 34 kept ... TSEBRA 58 selected and 39 of the kept genes out of its consensus, 16 projected, 55 with an intact miniprot alignment
+    assert.deepStrictEqual(
+      rows.slice(1).map((row) => [row[0], row[1], row[2], row[4], row[5]]),
+      [
+        ['geneML', 'Gene predictor', 'Answered', '42', '34'],
+        ['Tiberius', 'Gene predictor', 'Answered', '38', '23'],
+        ['Vipsania', 'Gene predictor', 'Answered', '43', '25'],
+        ['Helixer', 'Gene predictor', 'Answered', '62', '37'],
+        ['ANNEVO', 'Gene predictor', 'Answered', '39', '23'],
+        ['MetaEuk', 'Protein evidence', 'Answered', 'evidence only', 'evidence for miniprot'],
+        ['miniprot', 'Protein evidence', 'Answered', 'evidence only', '55 supported'],
+        ['TSEBRA', 'Consensus', 'Answered', '58', '39'],
+        ['Related-species projection', 'Related-species projection', 'Answered', '16', '16'],
+        ['Host-genome models (NCBI)', 'Host-genome models', 'Failed', 'no output', 'host run failed'],
+        ['starfish (gene families)', 'Family finder', 'Answered', 'evidence only', 'family-locus evidence'],
+        ['Pfam domain scan', 'Domain scan', 'Answered', 'evidence only', 'family-locus evidence'],
+      ],
+    );
+    assert.ok(!html.includes('not applicable'), 'no tool is "not applicable"');
+    assert.ok(/<caption class="sr-only">[^<]*resulted from it/.test(html), 'the caption says what the column counts');
+  });
+
+  it('prints the host-genome models of a run that used a host as "N from the host, M supported"', async () => {
+    const predictors = ssb.predictors.map((p) => (p.tool === 'host_models' ? { ...p, state: 'answered', genes_called: 20, genes_kept: 3, genes_supported: 5 } : p));
+    const html = await page(contextOf('SSB000429.1', { gene_prediction: { ...ssb, predictors, host_models: { ...ssb.host_models, status: 'used' } } }));
+    assert.ok(fullText(parseHtml(html)).includes('3 from the host, 5 supported'));
+    assert.deepStrictEqual(emptyComponents(html), []);
   });
 
   it('shows the files section as loading while the server has not answered, and the listing as downloads once it has', async () => {

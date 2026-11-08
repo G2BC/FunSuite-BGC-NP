@@ -3413,6 +3413,10 @@ export interface GenePredictorRun {
   argv: string[];
   parameters: JsonObject;
   genes_called: number | null;
+  /** T766: the kept genes that resulted from the tool, by the one rule of `gene_prediction/genes_per_tool.py`; `null`: not recorded, or nothing to count. */
+  genes_kept: number | null;
+  /** T766: the kept genes the tool's evidence supports (miniprot: an intact alignment has the gene's CDS structure; host-genome models: a lifted host model has it); `null`: not recorded, or nothing to count. */
+  genes_supported: number | null;
   wall_time_s: number | null;
   raw_dir: string | null;
 }
@@ -4014,7 +4018,7 @@ export interface GenePredictionReport {
   step_status: StepStatus | null;
 }
 
-// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it).
+// One tool of the strategy as the dataset summarises it. `genes_called`, `method` and `note` are the run record's (added by T553; absent in a summary written before it); `genes_kept` and `genes_supported` are T766's.
 export interface GenePredictorSummary {
   tool: string;
   label: string;
@@ -4022,6 +4026,9 @@ export interface GenePredictorSummary {
   state: GenePredictorState;
   version: string | null;
   genes_called?: number | null;
+  /** T766 (absent in a summary written before it): the two counts of the kept genes of `GenePredictorRun`, counted by the producer. */
+  genes_kept?: number | null;
+  genes_supported?: number | null;
   method?: string | null;
   note?: string | null;
 }

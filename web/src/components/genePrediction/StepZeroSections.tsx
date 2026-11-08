@@ -84,13 +84,17 @@ export const RunFacts: React.FC<{ view: StepZeroRecorded }> = ({ view }) => (
 const SCROLLER =
   'overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none';
 
-/** The tools of the strategy: how each fared, the version it ran and the models it proposed. */
+/** The tools of the strategy: how each fared, the version it ran, the models it proposed and the kept genes that came from it or that it supports (T766). */
 export const PredictorsTable: React.FC<{ rows: PredictorRow[] }> = ({ rows }) => {
   if (rows.length === 0) return <Note testId="step-zero-predictors-empty">The report records no tool run.</Note>;
   return (
-    <div role="region" aria-label="The tools of the strategy: role, state, version, models proposed and method (scrolls on a narrow screen)" tabIndex={0} className={SCROLLER}>
-      <table className="w-full min-w-[44rem] text-left text-xs border-collapse" data-testid="step-zero-predictors">
-        <caption className="sr-only">The tools of the strategy, how each fared in this run, the version it ran, the gene models it proposed before the gate and its method</caption>
+    <div role="region" aria-label="The tools of the strategy: role, state, version, models proposed, genes kept and method (scrolls on a narrow screen)" tabIndex={0} className={SCROLLER}>
+      <table className="w-full min-w-[52rem] text-left text-xs border-collapse" data-testid="step-zero-predictors">
+        <caption className="sr-only">
+          The tools of the strategy, how each fared in this run, the version it ran, the gene models it proposed before the gate, how many of the kept genes resulted from it
+          (a predictor: the genes it proposed, a gene can be proposed by several; the consensus: the genes of its consensus; the projection: the projected genes; the host-genome
+          models: the genes that came from a host model and the genes a host model supports; miniprot: the genes an intact protein alignment supports) and its method
+        </caption>
         <thead>
           <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-caption">
             <th scope="col" className="py-2 pr-3">Tool</th>
@@ -98,6 +102,7 @@ export const PredictorsTable: React.FC<{ rows: PredictorRow[] }> = ({ rows }) =>
             <th scope="col" className="py-2 pr-3">State</th>
             <th scope="col" className="py-2 pr-3">Version</th>
             <th scope="col" className="py-2 pr-3">Models proposed</th>
+            <th scope="col" className="py-2 pr-3">Genes kept</th>
             <th scope="col" className="py-2">Method</th>
           </tr>
         </thead>
@@ -112,6 +117,9 @@ export const PredictorsTable: React.FC<{ rows: PredictorRow[] }> = ({ rows }) =>
               <td className={`py-2 pr-3 font-semibold ${row.stateKey === 'failed' ? 'text-rose-800 dark:text-rose-300' : 'text-slate-900 dark:text-slate-100'}`}>{row.state}</td>
               <td className="py-2 pr-3 font-mono text-slate-800 dark:text-slate-200">{row.version}</td>
               <td className="py-2 pr-3 font-mono text-slate-800 dark:text-slate-200">{row.genesCalled}</td>
+              <td className="py-2 pr-3 font-mono text-slate-800 dark:text-slate-200" data-testid="step-zero-genes-kept">
+                {row.genesKept}
+              </td>
               <td className="py-2 font-mono text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{row.method}</td>
             </tr>
           ))}

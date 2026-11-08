@@ -60,6 +60,16 @@ Real outputs of miniprot 0.18-r281 (2026-10-30) for `tests/test_miniprot_parse.p
 | `miniprot_af293_locus3k/` | six 3 kb windows of *Aspergillus fumigatus* Af293 chromosome 1 and miniprot's GFF3 for each (`miniprot -t1 --gff --outs 0.3 -p 0.3 -N 100 --outn 100 -G 10000` against `metaeuk_af293_frag60k/targets.faa`, 16 proteins of which 11 align). `lesion_intact.fa` is the first 3,000 bp of `af293_chr1_frag60k.fasta` (record `lesion_intact`; a three-exon locus at 213-2379 on the plus strand); `lesion_frameshift.fa` has the base at 1300 deleted (2,999 bp); `lesion_stop.fa` has CAA -> TAA at 1906-1908 (in frame with the gene); the three `_minus` files are the reverse complements (record names `lesion_*_minus`). `miniprot_log.txt` is miniprot's log of the intact window with the command line made neutral. The directory holds the GFF3 of each window beside its FASTA, so the input guard must be given a copy of the FASTA alone (the tests do) |
 | `miniprot_ssb000004_excerpt.gff` | five blocks (`##PAF`, `mRNA`, `CDS`, `stop_codon`) of the run on Starship SSB000004.1 (the sequence is not committed): two complete intact alignments on the minus strand, one on the plus strand with six exons, a whole protein with an in-frame stop, and a plus-strand frameshift that ends 204 nt before a stop |
 
+## `real/ssb000429_1_tool_genes.json` (T766)
+
+The 80 kept genes and the 12 run records of the report of the Starbase Starship SSB000429.1 (`funsuite gene-prediction`, strategy `combined`, EBC workstation, 2026-11-07;
+`b_step0_gene_prediction/gene_prediction.json`), cut down by `make_tool_genes_fixture.py` to what the counts of the genes per tool read: for each run its tool, label, role,
+state, `genes_called`, method, version and reasons; for each gene its locus tag, span, strand, `sources`, `support`, `curation`, `host_source`, `projected_from` and `family`;
+the status of the host-model record (`placement_failed`: the sequence did not place on the host assembly, so the host run failed); and the plain tallies (`Counter` over the
+report's own fields: geneML 34, Tiberius 23, Vipsania 25, Helixer 37, ANNEVO 23, 39 genes with `curation` none, 16 projected, 55 with an intact miniprot alignment) that
+`tests/test_gene_prediction_genes_per_tool.py` compares the rule's counts to. No sequence and no path. `web/src/tests/genePrediction.ssb000429.summary.json` is the summary the
+dataset carries for the same report (the script's third argument, which needs the package).
+
 ## `starships/` (T554)
 
 Three real **Starbase** Starships, exported unchanged by the user's Starbase export profile `starbase-genbank-funsuite-step0 1` (Starbase 0.4.0-pre, 2026-10-29): one
