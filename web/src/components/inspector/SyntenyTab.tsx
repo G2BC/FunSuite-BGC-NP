@@ -1,5 +1,4 @@
 import React, { useRef, useMemo, useState } from 'react';
-import { ExternalLink, Award } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { ExportButton } from '../common/ExportButton';
 import { INK_LIGHT, readableTextColor } from '../../utils/colorScales';
@@ -26,18 +25,25 @@ import {
   referenceTicks,
   referenceView,
   referenceX,
-  syntenyCaption,
+  syntenyPlaces,
   syntenyExportSubtitle,
   syntenyLadder,
   type SyntenyReferenceKind,
 } from '../../utils/syntenyPairs';
 import { useBgcFunbgcsMatches } from '../../utils/useBgcFunbgcsMatches';
-import { FunbgcsEntryCard } from '../common/FunbgcsEntry';
-import { MibigEntrySyntenyHeader } from './MibigEntryParts';
+import { curatedMatch, mibigReleaseWords } from '../../utils/annotationRecord';
+import { funbgcexRecord, funbgcsRecord, mibigEntryRecord, mibigHitRecord, type SyntenyRecordView } from '../../utils/syntenyRecord';
 import { useBgcData } from '../../context/BgcDataContext';
-import { CollinearityLine, FunbgcsRowsNote, FunbgcsSyntenyHeader, FunbgcsUnmatchedGenes, SyntenySourceSwitch } from './SyntenySourceParts';
+import {
+  EntryChooser,
+  FunbgcsRowsNote,
+  FunbgcsUnmatchedGenes,
+  SyntenyRecordBlock,
+  SyntenySourceSwitch,
+  funbgcsOptionText,
+  mibigEntryOptionText,
+} from './SyntenySourceParts';
 import { mibigSearchContext, miningToolState } from '../../utils/toolStates';
-import { KnownClusterChip, KnownClusterNote, MibigAnalogueNote } from '../common/KnownClusterCell';
 
 // The reference gene boxes are one fixed violet: their label takes the ink that reads on it (both themes).
 const REFERENCE_FILL = '#8b5cf6';
@@ -57,9 +63,9 @@ const FIRST_ROW_Y = 54;
 // Only when the report records every reference position (T164): the lane that stands for the span of the matched
 // reference genes, with its ruler above the rows. A gene narrower than MIN_GENE_W is drawn that wide so it can be
 // seen; its start is never moved.
-const LANE_W = 340;
+const LANE_W = 300;
 const LANE_GAP = 6;
-const SCALE_CONNECTOR_W = 84;
+const SCALE_CONNECTOR_W = 64;
 const TICK_GAP = 70;
 const MIN_GENE_W = 3;
 const RULER_LABEL_Y = 40;
@@ -134,9 +140,8 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
         <p data-testid="synteny-no-hit" data-search-state={search.kind} className="text-xs text-slate-700 dark:text-slate-300">
           No MIBiG hit is recorded for this locus.
         </p>
-        <MibigAnalogueNote known={bgcKnown} />
         <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />
-        {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
+        {funbgcs && <SyntenyRecordBlock view={funbgcexRecord(funbgcs)} className="max-w-xs" />}
       </div>
     );
   }
@@ -243,333 +248,299 @@ export const SyntenyTab: React.FC<{ bgc: ConsolidatedBGC; initialReference?: Syn
     ) : null;
   const collinearity = reference === 'mibig' ? mibigCollinearity(hit) : reference === 'mibig_entry' ? (entryMatch?.collinearityState ?? null) : (match?.collinearityState ?? null);
 
+  // The record of the reference the figure compares the BGC with (T771): one block, the selected source's, beside the figure
+  const placesInput = { mode: view.mode, basis: view.basis, positioned: view.positioned, recorded: view.recorded } as const;
+  const recordFigure = { places: syntenyPlaces(placesInput), basis: view.basis };
+  const curated = curatedMatch(bgc);
+  const analogue = bgcKnown.analogue !== null && bgcKnown.analogue.state === 'chosen' ? bgcKnown.analogue.analogue : null;
+  const record: SyntenyRecordView | null =
+    reference === 'mibig' && hit !== null
+      ? mibigHitRecord({
+          accession: hit.accession,
+          known,
+          releaseWords: mibigReleaseWords(mibigSearchContext(report).release, null),
+          similarity: hitScore !== null ? { value: hitScore, label: hitScoreLabel } : null,
+          curated,
+          isAnalogue: analogue !== null && analogue.source === 'knownclusterblast' && analogue.accession.split('.')[0] === hit.accession.split('.')[0],
+          collinearityState: collinearity,
+          figure: recordFigure,
+        })
+      : reference === 'mibig_entry' && entryMatch !== null
+        ? mibigEntryRecord({ match: entryMatch, curated, collinearityState: collinearity, figure: recordFigure })
+        : reference === 'funbgcs' && match !== null
+          ? funbgcsRecord({ match, curated, funbgcex: funbgcs, collinearityState: collinearity, figure: recordFigure })
+          : null;
+  // the entries of the selected source BGC Annotate matched, for the chooser (a cluster that matches several): the best first
+  const chooser =
+    reference === 'funbgcs' && match !== null && entries.length > 1 ? (
+      <EntryChooser
+        id="synteny-funbgcs-entry"
+        label="FunBGCs entry"
+        value={match.accession}
+        options={entries.map((entry) => ({ accession: entry.accession, text: funbgcsOptionText(entry) }))}
+        onSelect={(entry) => setPicked({ bgcId: bgc.consolidated_id, source: 'funbgcs', entry })}
+      />
+    ) : reference === 'mibig_entry' && entryMatch !== null && mibigEntries.length > 1 ? (
+      <EntryChooser
+        id="synteny-mibig-entry"
+        label="MIBiG entry"
+        value={entryMatch.accession}
+        options={mibigEntries.map((entry) => ({ accession: entry.accession, text: mibigEntryOptionText(entry) }))}
+        onSelect={(entry) => setPicked({ bgcId: bgc.consolidated_id, source: 'mibig_entry', entry })}
+      />
+    ) : null;
+  const skippedPairs =
+    reference === 'funbgcs' && match !== null && match.pairs.state === 'pairs'
+      ? match.pairs.skipped
+      : reference === 'mibig_entry' && entryMatch !== null && entryMatch.pairs.state === 'pairs'
+        ? entryMatch.pairs.skipped
+        : 0;
+  const noPairs =
+    reference === 'mibig_entry' && entryMatch !== null
+      ? noPairsWords(entryMatch.pairs, accession)
+      : reference === 'funbgcs' && match !== null
+        ? noPairsWords(match.pairs, accession)
+        : noPairsWords({ state: 'none' }, accession);
+
   return (
     <div className="space-y-4">
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
-      {sources.length > 1 && (
-        <SyntenySourceSwitch
-          active={reference}
-          available={sources}
-          onChange={(source) => setPicked({ bgcId: bgc.consolidated_id, source, entry: mine?.entry ?? null })}
-        />
-      )}
-
-      {reference === 'mibig_entry' && entryMatch !== null && (
-        <>
-          <MibigEntrySyntenyHeader
-            match={entryMatch}
-            matches={mibigEntries}
-            onSelect={(entry) => setPicked({ bgcId: bgc.consolidated_id, source: 'mibig_entry', entry })}
-            exportButton={exportButton}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-dark-900/80 p-5 shadow-lg backdrop-blur-sm space-y-4">
+        {sources.length > 1 && (
+          <SyntenySourceSwitch
+            active={reference}
+            available={sources}
+            onChange={(source) => setPicked({ bgcId: bgc.consolidated_id, source, entry: mine?.entry ?? null })}
           />
-          {collinearity !== null && <CollinearityLine state={collinearity} />}
-        </>
-      )}
+        )}
 
-      {reference === 'funbgcs' && match !== null && (
-        <>
-          <FunbgcsSyntenyHeader
-            match={match}
-            matches={entries}
-            onSelect={(entry) => setPicked({ bgcId: bgc.consolidated_id, source: 'funbgcs', entry })}
-            exportButton={exportButton}
-          />
-          {collinearity !== null && <CollinearityLine state={collinearity} />}
-        </>
-      )}
-
-      {reference === 'mibig' && hit !== null && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <Award className="w-4 h-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
-                <h4 className="min-w-0 break-words text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  MIBiG Synteny: {known.compound ?? hit.accession}
-                </h4>
-              </div>
-              <KnownClusterChip view={known} />
-              {/* a similarity pill only for a hit that may name the BGC: KnownClusterBlast's "100 %" of a weak hit would draw it as a good one (it stays in the export's subtitle) */}
-              {hitScore !== null && known.mayName && (
-                <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
-                  {hitScore}% {hitScoreLabel}
-                </span>
-              )}
-              {hit.matched_genes_count !== undefined && (
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                  ({hit.matched_genes_count}/{hit.total_query_genes ?? bgc.genes.length} query genes, {hit.matched_mibig_count ?? hit.matched_genes_count}/{hit.total_mibig_genes ?? '?'} MIBiG)
-                </span>
-              )}
-            </div>
-            {known.mayName && <p className="break-words text-xs text-slate-600 dark:text-slate-400 mt-0.5">{hit.description}</p>}
-            <div className="mt-1.5">
-              <KnownClusterNote view={known} />
-              <MibigAnalogueNote known={bgcKnown} />
-            </div>
-            {collinearity !== null && (
-              <div className="mt-1.5">
-                <CollinearityLine state={collinearity} />
-              </div>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <a
-              href={`https://mibig.secondarymetabolites.org/repository/${hit.accession}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-cyan-700 dark:text-cyan-400 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
-            >
-              <span>MIBiG Entry</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            {exportButton}
-          </div>
-        </div>
-      )}
-
-      {totalPairs === 0 && (
-        <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 p-4 text-slate-600 dark:text-slate-400">
-          <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-200">No Gene Pairs Recorded</h5>
-          <p className="text-xs mt-1 max-w-2xl">
-            {reference === 'mibig_entry' && entryMatch !== null
-              ? noPairsWords(entryMatch.pairs, accession)
-              : reference === 'mibig' || match === null
-                ? `This report holds no scored query/reference gene pairs for ${accession}, so there is nothing to draw. The hit itself is recorded: ${hitScoreLabel} ${hitScore !== null ? `${hitScore}%` : 'n/a'}.`
-                : noPairsWords(match.pairs, accession)}
-          </p>
-        </div>
-      )}
-
-      {/* One row per pair, in the reference's own order (scoring order, or the order of the BGC's genes): the ladder, or the reference lane to scale (T164) */}
-      {placed.length > 0 && (
-        <div
-          role="region"
-          aria-label={`${referenceName} synteny gene pairs (scrolls sideways on a narrow screen)`}
-          tabIndex={0}
-          className="overflow-x-auto bg-slate-50 dark:bg-dark-950 rounded-xl border border-slate-200 dark:border-slate-800 p-2 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
-        >
-          <svg
-            ref={svgRef}
-            width={figW}
-            height={figH}
-            viewBox={`0 0 ${figW} ${figH}`}
-            className="min-w-full select-none font-sans"
-            role="img"
-            aria-label={figureLabel}
-          >
-            {/* Column headings: the query BGC on the left, the reference (MIBiG or a FunBGCs entry) on the right */}
-            <text x={QUERY_X} y={20}
-              fontSize={FONT_SIZE} fontWeight="700"
-              fontFamily="'JetBrains Mono', Menlo, monospace"
-              className="fill-slate-800 dark:fill-slate-100"
-            >
-              {queryHeading}
-            </text>
-            <text x={toScale ? laneX : figW - 16} y={20} textAnchor={toScale ? 'start' : 'end'}
-              fontSize={FONT_SIZE} fontWeight="700"
-              fontFamily="'JetBrains Mono', Menlo, monospace"
-              className="fill-purple-700 dark:fill-purple-300"
-            >
-              {toScale ? scaleHeading : refHeading}
-            </text>
-
-            {/* The ruler of the reference lane: the matched genes' span, positions in the reference's own frame */}
-            {view.mode === 'scale' && (
-              <g aria-hidden="true">
-                {ticks.map((tick) => (
-                  <g key={tick.position}>
-                    <line
-                      x1={laneX + tick.x} y1={AXIS_Y} x2={laneX + tick.x} y2={figH - 6} strokeWidth={1}
-                      className="stroke-slate-300 dark:stroke-slate-700"
-                    />
-                    <text
-                      x={laneX + tick.x} y={RULER_LABEL_Y} textAnchor="middle"
-                      fontSize={FONT_SIZE}
-                      fontFamily="'JetBrains Mono', Menlo, monospace"
-                      className="fill-slate-700 dark:fill-slate-300"
-                    >
-                      {fmtPosition(tick.position)}
-                    </text>
-                  </g>
-                ))}
-                <line x1={laneX} y1={AXIS_Y} x2={laneX + LANE_W} y2={AXIS_Y} strokeWidth={1} className="stroke-slate-500 dark:stroke-slate-400" />
-              </g>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <div className="min-w-0 space-y-3">
+            {totalPairs === 0 && (
+              <p data-testid="synteny-no-pairs" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                {noPairs}
+              </p>
             )}
 
-            {placed.map(({ order, pair, gene: g }, i) => {
-              const cy = firstRowY + i * ROW_H;
-              // The recorded position of the reference gene, in the lane's own scale: null in the ladder.
-              const position = view.mode === 'scale' ? referencePosition(pair) : null;
-              const lane = position && view.mode === 'scale' ? referenceX(position, view.scale, LANE_W) : null;
-              const top = cy - BOX_H / 2;
-              const role = geneRole(g, bgc);
-              const ink = role.text;
-              // The query gene is an arrow in its own strand's direction (a plain box when the strand is unknown).
-              const x2 = QUERY_X + queryW;
-              const bodyX1 = g.strand === -1 ? QUERY_X + ARROW_W : QUERY_X;
-              const bodyX2 = g.strand === 1 ? x2 - ARROW_W : x2;
-              const queryShape =
-                g.strand === 1
-                  ? `${QUERY_X},${top} ${bodyX2},${top} ${x2},${cy} ${bodyX2},${top + BOX_H} ${QUERY_X},${top + BOX_H}`
-                  : g.strand === -1
-                    ? `${bodyX1},${top} ${x2},${top} ${x2},${top + BOX_H} ${bodyX1},${top + BOX_H} ${QUERY_X},${cy}`
-                    : `${QUERY_X},${top} ${x2},${top} ${x2},${top + BOX_H} ${QUERY_X},${top + BOX_H}`;
-              const queryAvail = bodyX2 - bodyX1 - 8;
-              const queryCompress = g.locus_tag.length * CHAR_W > queryAvail;
-              const refAvail = refW - 8;
-              const refCompress = referenceBoxLabel(pair).length * CHAR_W > refAvail;
-              const idLabel = identityLabel(pair.identity);
-
-              return (
-                <g key={order}>
-                  <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}), ${role.named}, matches ${referenceDescription(pair)} of ${referenceName} ${accession} at ${idLabel} identity; ${referencePlaceWords(pair, position ? positionText(pair) : null, frameWords)}`}</title>
-                  <text
-                    x={ORDER_X} y={cy} textAnchor="end" dominantBaseline="central"
-                    fontSize={FONT_SIZE}
-                    fontFamily="'JetBrains Mono', Menlo, monospace"
-                    className="fill-slate-600 dark:fill-slate-400"
-                  >
-                    {order}
-                  </text>
-                  <polygon points={queryShape} fill={role.bg} stroke={role.border} strokeWidth={1} />
-                  <text
-                    x={(bodyX1 + bodyX2) / 2}
-                    y={cy + 0.5}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize={FONT_SIZE}
-                    fontFamily="'JetBrains Mono', Menlo, monospace"
-                    fontWeight="700"
-                    fill={ink}
-                    className={ink === INK_LIGHT ? 'pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]' : 'pointer-events-none'}
-                    textLength={queryCompress ? queryAvail : undefined}
-                    lengthAdjust="spacingAndGlyphs"
-                  >
-                    {g.locus_tag}
-                  </text>
-                  <text
-                    x={coordX} y={cy} dominantBaseline="central"
-                    fontSize={FONT_SIZE}
-                    fontFamily="'JetBrains Mono', Menlo, monospace"
-                    className="fill-slate-700 dark:fill-slate-300"
-                  >
-                    {coordinateTexts[i]}
-                  </text>
-                  <line x1={lineX1} y1={cy} x2={lineX2} y2={cy} strokeWidth={2} className="stroke-cyan-700 dark:stroke-cyan-400" />
-                  <text
-                    x={(lineX1 + lineX2) / 2} y={cy - 5} textAnchor="middle"
+            {/* One row per pair, in the reference's own order (scoring order, or the order of the BGC's genes): the ladder, or the reference lane to scale (T164) */}
+            {placed.length > 0 && (
+              <div
+                role="region"
+                aria-label={`${referenceName} synteny gene pairs (scrolls sideways on a narrow screen)`}
+                tabIndex={0}
+                className="overflow-x-auto bg-slate-50 dark:bg-dark-950 rounded-xl border border-slate-200 dark:border-slate-800 p-2 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
+              >
+                <svg
+                  ref={svgRef}
+                  width={figW}
+                  height={figH}
+                  viewBox={`0 0 ${figW} ${figH}`}
+                  className="min-w-full select-none font-sans"
+                  role="img"
+                  aria-label={figureLabel}
+                >
+                  {/* Column headings: the query BGC on the left, the reference (MIBiG or a FunBGCs entry) on the right */}
+                  <text x={QUERY_X} y={20}
                     fontSize={FONT_SIZE} fontWeight="700"
-                    className="fill-cyan-700 dark:fill-cyan-400"
                     fontFamily="'JetBrains Mono', Menlo, monospace"
+                    className="fill-slate-800 dark:fill-slate-100"
                   >
-                    {idLabel}
+                    {queryHeading}
                   </text>
-                  {position && lane ? (
-                    <>
-                      <line x1={lineX2} y1={cy} x2={laneX + lane.x1} y2={cy} strokeWidth={1} strokeDasharray="2 3" className="stroke-cyan-700 dark:stroke-cyan-400" />
-                      <polygon
-                        points={arrowPoints(laneX + lane.x1, laneX + Math.max(lane.x2, lane.x1 + MIN_GENE_W), top, top + BOX_H, position.strand, ARROW_W)}
-                        fill={REFERENCE_FILL}
-                        stroke="#c084fc"
-                        strokeWidth={1}
-                      />
-                      <text
-                        x={tagX} y={cy} dominantBaseline="central"
-                        fontSize={FONT_SIZE} fontWeight="700"
-                        fontFamily="'JetBrains Mono', Menlo, monospace"
-                        className="fill-purple-700 dark:fill-purple-300"
-                      >
-                        {referenceLabel(pair)}
-                      </text>
-                    </>
-                  ) : (
-                    <>
-                      <rect
-                        x={refX}
-                        y={top}
-                        width={refW}
-                        height={BOX_H}
-                        rx={3}
-                        fill={REFERENCE_FILL}
-                        stroke="#c084fc"
-                        strokeWidth={1}
-                      />
-                      <text
-                        x={refX + refW / 2}
-                        y={cy + 0.5}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fontSize={FONT_SIZE}
-                        fontFamily="'JetBrains Mono', Menlo, monospace"
-                        fontWeight="700"
-                        fill={REFERENCE_INK}
-                        className={REFERENCE_INK === INK_LIGHT ? 'pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]' : 'pointer-events-none'}
-                        textLength={refCompress ? refAvail : undefined}
-                        lengthAdjust="spacingAndGlyphs"
-                      >
-                        {referenceBoxLabel(pair)}
-                      </text>
-                    </>
+                  <text x={toScale ? laneX : figW - 16} y={20} textAnchor={toScale ? 'start' : 'end'}
+                    fontSize={FONT_SIZE} fontWeight="700"
+                    fontFamily="'JetBrains Mono', Menlo, monospace"
+                    className="fill-purple-700 dark:fill-purple-300"
+                  >
+                    {toScale ? scaleHeading : refHeading}
+                  </text>
+
+                  {/* The ruler of the reference lane: the matched genes' span, positions in the reference's own frame */}
+                  {view.mode === 'scale' && (
+                    <g aria-hidden="true">
+                      {ticks.map((tick) => (
+                        <g key={tick.position}>
+                          <line
+                            x1={laneX + tick.x} y1={AXIS_Y} x2={laneX + tick.x} y2={figH - 6} strokeWidth={1}
+                            className="stroke-slate-300 dark:stroke-slate-700"
+                          />
+                          <text
+                            x={laneX + tick.x} y={RULER_LABEL_Y} textAnchor="middle"
+                            fontSize={FONT_SIZE}
+                            fontFamily="'JetBrains Mono', Menlo, monospace"
+                            className="fill-slate-700 dark:fill-slate-300"
+                          >
+                            {fmtPosition(tick.position)}
+                          </text>
+                        </g>
+                      ))}
+                      <line x1={laneX} y1={AXIS_Y} x2={laneX + LANE_W} y2={AXIS_Y} strokeWidth={1} className="stroke-slate-500 dark:stroke-slate-400" />
+                    </g>
                   )}
-                </g>
-              );
-            })}
-          </svg>
+
+                  {placed.map(({ order, pair, gene: g }, i) => {
+                    const cy = firstRowY + i * ROW_H;
+                    // The recorded position of the reference gene, in the lane's own scale: null in the ladder.
+                    const position = view.mode === 'scale' ? referencePosition(pair) : null;
+                    const lane = position && view.mode === 'scale' ? referenceX(position, view.scale, LANE_W) : null;
+                    const top = cy - BOX_H / 2;
+                    const role = geneRole(g, bgc);
+                    const ink = role.text;
+                    // The query gene is an arrow in its own strand's direction (a plain box when the strand is unknown).
+                    const x2 = QUERY_X + queryW;
+                    const bodyX1 = g.strand === -1 ? QUERY_X + ARROW_W : QUERY_X;
+                    const bodyX2 = g.strand === 1 ? x2 - ARROW_W : x2;
+                    const queryShape =
+                      g.strand === 1
+                        ? `${QUERY_X},${top} ${bodyX2},${top} ${x2},${cy} ${bodyX2},${top + BOX_H} ${QUERY_X},${top + BOX_H}`
+                        : g.strand === -1
+                          ? `${bodyX1},${top} ${x2},${top} ${x2},${top + BOX_H} ${bodyX1},${top + BOX_H} ${QUERY_X},${cy}`
+                          : `${QUERY_X},${top} ${x2},${top} ${x2},${top + BOX_H} ${QUERY_X},${top + BOX_H}`;
+                    const queryAvail = bodyX2 - bodyX1 - 8;
+                    const queryCompress = g.locus_tag.length * CHAR_W > queryAvail;
+                    const refAvail = refW - 8;
+                    const refCompress = referenceBoxLabel(pair).length * CHAR_W > refAvail;
+                    const idLabel = identityLabel(pair.identity);
+
+                    return (
+                      <g key={order}>
+                        <title>{`Pair ${order}: ${g.locus_tag} (${fmtPosition(g.start)}-${fmtPosition(g.end)}, strand ${strandSign(g.strand)}), ${role.named}, matches ${referenceDescription(pair)} of ${referenceName} ${accession} at ${idLabel} identity; ${referencePlaceWords(pair, position ? positionText(pair) : null, frameWords)}`}</title>
+                        <text
+                          x={ORDER_X} y={cy} textAnchor="end" dominantBaseline="central"
+                          fontSize={FONT_SIZE}
+                          fontFamily="'JetBrains Mono', Menlo, monospace"
+                          className="fill-slate-600 dark:fill-slate-400"
+                        >
+                          {order}
+                        </text>
+                        <polygon points={queryShape} fill={role.bg} stroke={role.border} strokeWidth={1} />
+                        <text
+                          x={(bodyX1 + bodyX2) / 2}
+                          y={cy + 0.5}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fontSize={FONT_SIZE}
+                          fontFamily="'JetBrains Mono', Menlo, monospace"
+                          fontWeight="700"
+                          fill={ink}
+                          className={ink === INK_LIGHT ? 'pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]' : 'pointer-events-none'}
+                          textLength={queryCompress ? queryAvail : undefined}
+                          lengthAdjust="spacingAndGlyphs"
+                        >
+                          {g.locus_tag}
+                        </text>
+                        <text
+                          x={coordX} y={cy} dominantBaseline="central"
+                          fontSize={FONT_SIZE}
+                          fontFamily="'JetBrains Mono', Menlo, monospace"
+                          className="fill-slate-700 dark:fill-slate-300"
+                        >
+                          {coordinateTexts[i]}
+                        </text>
+                        <line x1={lineX1} y1={cy} x2={lineX2} y2={cy} strokeWidth={2} className="stroke-cyan-700 dark:stroke-cyan-400" />
+                        <text
+                          x={(lineX1 + lineX2) / 2} y={cy - 5} textAnchor="middle"
+                          fontSize={FONT_SIZE} fontWeight="700"
+                          className="fill-cyan-700 dark:fill-cyan-400"
+                          fontFamily="'JetBrains Mono', Menlo, monospace"
+                        >
+                          {idLabel}
+                        </text>
+                        {position && lane ? (
+                          <>
+                            <line x1={lineX2} y1={cy} x2={laneX + lane.x1} y2={cy} strokeWidth={1} strokeDasharray="2 3" className="stroke-cyan-700 dark:stroke-cyan-400" />
+                            <polygon
+                              points={arrowPoints(laneX + lane.x1, laneX + Math.max(lane.x2, lane.x1 + MIN_GENE_W), top, top + BOX_H, position.strand, ARROW_W)}
+                              fill={REFERENCE_FILL}
+                              stroke="#c084fc"
+                              strokeWidth={1}
+                            />
+                            <text
+                              x={tagX} y={cy} dominantBaseline="central"
+                              fontSize={FONT_SIZE} fontWeight="700"
+                              fontFamily="'JetBrains Mono', Menlo, monospace"
+                              className="fill-purple-700 dark:fill-purple-300"
+                            >
+                              {referenceLabel(pair)}
+                            </text>
+                          </>
+                        ) : (
+                          <>
+                            <rect
+                              x={refX}
+                              y={top}
+                              width={refW}
+                              height={BOX_H}
+                              rx={3}
+                              fill={REFERENCE_FILL}
+                              stroke="#c084fc"
+                              strokeWidth={1}
+                            />
+                            <text
+                              x={refX + refW / 2}
+                              y={cy + 0.5}
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                              fontSize={FONT_SIZE}
+                              fontFamily="'JetBrains Mono', Menlo, monospace"
+                              fontWeight="700"
+                              fill={REFERENCE_INK}
+                              className={REFERENCE_INK === INK_LIGHT ? 'pointer-events-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]' : 'pointer-events-none'}
+                              textLength={refCompress ? refAvail : undefined}
+                              lengthAdjust="spacingAndGlyphs"
+                            >
+                              {referenceBoxLabel(pair)}
+                            </text>
+                          </>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            )}
+
+
+            {/* T371: what the query genes' fills say, in words, on the page as in the export (the colour is never the only cue) */}
+            {placed.length > 0 && (
+              <ul aria-label="Query gene roles" data-testid="synteny-role-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                {queryRoles.map((entry) => (
+                  <li key={entry.label} className="flex items-center gap-1.5">
+                    <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: entry.color }} aria-hidden="true" />
+                    <span className="text-slate-700 dark:text-slate-300 font-medium">{entry.label}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {skippedPairs > 0 && (
+              <p data-testid="synteny-skipped-pairs" className="text-xs text-slate-700 dark:text-slate-300">
+                {skippedPairs} recorded {skippedPairs === 1 ? 'entry is' : 'entries are'} not a pair and not drawn.
+              </p>
+            )}
+
+            {unplaced.length > 0 && (
+              <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 p-3 text-slate-600 dark:text-slate-400">
+                <h5 className="text-xs font-semibold text-slate-800 dark:text-slate-200">Query gene not in this BGC ({unplaced.length})</h5>
+                <ul className="mt-1.5 space-y-0.5 text-xs font-mono text-slate-700 dark:text-slate-300">
+                  {unplaced.map(({ order, pair }) => (
+                    <li key={order}>
+                      {order}. {pair.source_locus} → {referenceDescription(pair)}, {identityLabel(pair.identity)} identity
+                      {toScale && `, reference gene at ${positionText(pair)}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {record !== null && (
+            <SyntenyRecordBlock view={record} chooser={chooser} exportButton={exportButton}>
+              {reference === 'funbgcs' && match !== null && <FunbgcsUnmatchedGenes match={match} />}
+            </SyntenyRecordBlock>
+          )}
         </div>
-      )}
-
-      {/* T371: what the query genes' fills say, in words, on the page as in the export (the colour is never the only cue) */}
-      {placed.length > 0 && (
-        <ul aria-label="Query gene roles" data-testid="synteny-role-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          {queryRoles.map((entry) => (
-            <li key={entry.label} className="flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-sm" style={{ backgroundColor: entry.color }} aria-hidden="true" />
-              <span className="text-slate-700 dark:text-slate-300 font-medium">Query gene: {entry.label}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {placed.length > 0 && (
-        <p data-testid="synteny-caption" data-basis={view.basis ?? 'mixed'} className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-          {syntenyCaption({ reference, mode: view.mode, basis: view.basis, totalPairs, positioned: view.positioned, recorded: view.recorded })}
-        </p>
-      )}
-      {reference === 'funbgcs' && match !== null && match.pairs.state === 'pairs' && match.pairs.skipped > 0 && (
-        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-          {match.pairs.skipped} recorded {match.pairs.skipped === 1 ? 'entry is' : 'entries are'} not a pair of the schema this page reads, so {match.pairs.skipped === 1 ? 'it is' : 'they are'} not drawn.
-        </p>
-      )}
-      {reference === 'mibig_entry' && entryMatch !== null && entryMatch.pairs.state === 'pairs' && entryMatch.pairs.skipped > 0 && (
-        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-          {entryMatch.pairs.skipped} recorded {entryMatch.pairs.skipped === 1 ? 'entry is' : 'entries are'} not a pair of the schema this page reads, so {entryMatch.pairs.skipped === 1 ? 'it is' : 'they are'} not drawn.
-        </p>
-      )}
-      {reference === 'funbgcs' && match !== null && <FunbgcsUnmatchedGenes match={match} />}
-
-      {unplaced.length > 0 && (
-        <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 p-4 text-slate-600 dark:text-slate-400">
-          <h5 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Query Gene Not in This BGC ({unplaced.length})</h5>
-          <p className="text-xs mt-1 max-w-3xl">
-            {placed.length === 0
-              ? `No pair can be drawn: the query gene of ${totalPairs === 1 ? `the ${pairKind} pair is` : `each of the ${totalPairs} ${pairKind} pairs is`} not among this BGC's ${bgc.genes.length} genes.`
-              : `${unplaced.length} of the ${totalPairs} ${pairKind} pairs ${unplaced.length === 1 ? 'names a query gene that is' : 'name query genes that are'} not among this BGC's ${bgc.genes.length} genes. ${unplaced.length === 1 ? 'It is' : 'They are'} not drawn against any other gene.`}
-            {' '}Listed as the report records them (the number is the pair&apos;s place in the report&apos;s list):
-          </p>
-          <ul className="mt-2 space-y-0.5 text-xs font-mono text-slate-700 dark:text-slate-300">
-            {unplaced.map(({ order, pair }) => (
-              <li key={order}>
-                {order}. {pair.source_locus} → {referenceDescription(pair)}, {identityLabel(pair.identity)} identity
-                {toScale && `, reference gene at ${positionText(pair)}`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-    {reference === 'mibig' && <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />}
-    {funbgcs && <FunbgcsEntryCard view={funbgcs} />}
+      </div>
+      {reference === 'mibig' && <FunbgcsRowsNote view={funbgcsRows} onRetry={retryFunbgcsRows} />}
     </div>
   );
 };
