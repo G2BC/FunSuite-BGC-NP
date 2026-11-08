@@ -34,12 +34,12 @@ Files:
 | --- | --- |
 | `chamois_predictions.hdf5` | the AnnData file `chamois predict` wrote (2 records x 539 ChemOnt classes; `uns["chamois"]` records version 0.2.2 and the model's sha256 `3ea553ff...a0bc`) |
 | `chamois_predictions.json` | that file as the wrapper exports it (`uns`, `observations`, `classes`, `probabilities`) |
-| `chamois_results.json` | the `funsuite chamois` payload (the JSON printed by `run_chamois_payload`) |
+| `chamois_results.json` | the `funsuite chamois` payload (the JSON printed by `run_chamois_payload`), **as the wrapper writes it since the floor of probability 0.9** (the user's decision of 2026-11-08): the 2026-09-28 payload with each record's `classes` cut to the classes at or above 0.9 (5 for the gliotoxin region, 3 for the terpene region), `probability_threshold` 0.9 and the run's `upstream_threshold` 0.5. Every other byte is the recorded run's; `chamois_predictions.json` and the HDF5 file are the raw output and still hold every class's probability. |
 
 Left out: `chamois_input.gbk` (the two fixture regions with their LOCUS names replaced by the
 keys; nothing else changes) and the run log.
 
-What the run gave: the gliotoxin region 12 classes above 0.5 (information content 2.913, e.g.
+What the run gave (raw output; at the floor of 0.9 the parser keeps 5 and 3 of these classes): the gliotoxin region 12 classes above 0.5 (information content 2.913, e.g.
 Organooxygen compounds 0.979, Organonitrogen compounds 0.937, Carboxylic acids and derivatives
 0.813), the terpene region 8 (information content 0.995, e.g. Hydrocarbon derivatives 0.974,
 Lipids and lipid-like molecules 0.656). The terpene region's probabilities are bit-identical to

@@ -1,0 +1,3854 @@
+{
+ "_source": {
+  "ssb001884": "SSB001884.1, a Starship (Gene Prediction input) whose BGC matches MIBiG BGC0002173 (fumihopasides), curated structure of record: the chemical_classification.json and bioactivity_properties.json records of /Users/alexandre/funsuite-batch/starbase-curated-ebc-v0.2/results/SSB001884.1 (the EBC v0.2 batch, 2026-11-06), cut down to the fields the two tabs read (the bulky metadata of the ClassyFire, NP-Classifier and ADMET-AI runs is left out; every value kept is unchanged)",
+  "af293": "Aspergillus fumigatus Af293 (GCF_000002655.1, a whole genome): the records of BGC_015_NC_007196.1 and BGC_045_NC_007199.1 (a predicted structure each; NP-Classifier answered, ClassyFire did not) in chemical_classification.json and bioactivity_properties.json of the Af293 results tree, cut down the same way"
+ },
+ "ssb001884": {
+  "consolidated_id": "BGC_001_SSB001884.1",
+  "chemical_classification": {
+   "bgc_id": "BGC_001_SSB001884.1",
+   "predicted_structure_smiles": null,
+   "structure_completeness": null,
+   "structure_route": "B_CLASS",
+   "structure_source": "none",
+   "structure_route_reason": {
+    "code": "class_route",
+    "gate": null,
+    "core": "SSB001884.1_g00160",
+    "message": "antiSMASH terpene, FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+   },
+   "classyfire_kingdom": null,
+   "classyfire_superclass": null,
+   "classyfire_class": null,
+   "classyfire_subclass": null,
+   "npclassifier_pathway": null,
+   "npclassifier_superclass": null,
+   "npclassifier_class": null,
+   "mibig_chemical_class": "terpene:Unknown; saccharide",
+   "kcb_cluster_type": "terpene+saccharide",
+   "curated_compounds": [
+    {
+     "key": "21-β-h-hopane-3beta, 22-diol",
+     "name": "21-β-H-hopane-3beta, 22-diol",
+     "smiles": "CC(C)(O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)C(C)(C)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "curated_classes": [],
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "npclassifier_pathway": "Terpenoids",
+     "npclassifier_superclass": "Triterpenoids",
+     "npclassifier_class": "Hopane and Moretane triterpenoids",
+     "classyfire_kingdom": "Organic compounds",
+     "classyfire_superclass": "Lipids and lipid-like molecules",
+     "classyfire_class": "Prenol lipids",
+     "classyfire_subclass": "Hopanoids",
+     "funsuite_rule_based_class": "Terpene",
+     "method": "funsuite-heuristic:curated-compound-classification",
+     "metadata": {
+      "provenance": {
+       "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "classyfire": "upstream:classyfire@2.1",
+       "funsuite_rule_based_class": "funsuite-heuristic:curated-compound-classification"
+      },
+      "classyfire": {
+       "inchikey": "FNUXMEOWJVTJJE-DTXRQUTOSA-N",
+       "entity_inchikey": "FNUXMEOWJVTJJE-DTXRQUTOSA-N",
+       "matched_on": "exact_inchikey"
+      }
+     }
+    },
+    {
+     "key": "compound 3 [BGC0002173]",
+     "name": "compound 3",
+     "smiles": "CC(C)(C(=O)O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)[C@](C)(CO)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "curated_classes": [],
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "npclassifier_pathway": "Terpenoids",
+     "npclassifier_superclass": "Triterpenoids",
+     "npclassifier_class": "Hopane and Moretane triterpenoids",
+     "classyfire_kingdom": "Organic compounds",
+     "classyfire_superclass": "Lipids and lipid-like molecules",
+     "classyfire_class": "Prenol lipids",
+     "classyfire_subclass": "Hopanoids",
+     "funsuite_rule_based_class": "Terpene",
+     "method": "funsuite-heuristic:curated-compound-classification",
+     "metadata": {
+      "provenance": {
+       "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "classyfire": "upstream:classyfire@2.1",
+       "funsuite_rule_based_class": "funsuite-heuristic:curated-compound-classification"
+      },
+      "classyfire": {
+       "inchikey": "NEAWGFXMEIEWAS-WIVQCPOBSA-N",
+       "entity_inchikey": "NEAWGFXMEIEWAS-WIVQCPOBSA-N",
+       "matched_on": "exact_inchikey"
+      }
+     }
+    },
+    {
+     "key": "fumihopaside a",
+     "name": "fumihopaside A",
+     "smiles": "C[C@]12CC[C@H](O)[C@](C)(CO[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@@H]1CC[C@]1(C)[C@@H]2CC[C@@H]2[C@@]3(C)CC[C@H]([C@](C)(O)C(=O)O)[C@@H]3CC[C@]21C",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "curated_classes": [],
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "npclassifier_pathway": "Terpenoids",
+     "npclassifier_superclass": "Triterpenoids",
+     "npclassifier_class": "Hopane and Moretane triterpenoids",
+     "classyfire_kingdom": "Organic compounds",
+     "classyfire_superclass": "Lipids and lipid-like molecules",
+     "classyfire_class": "Prenol lipids",
+     "classyfire_subclass": "Terpene glycosides",
+     "funsuite_rule_based_class": "Terpene",
+     "method": "funsuite-heuristic:curated-compound-classification",
+     "metadata": {
+      "provenance": {
+       "npclassifier": "upstream:npclassifier@78e52f1d2748-zenodo-5068687",
+       "classyfire": "upstream:classyfire@2.1",
+       "funsuite_rule_based_class": "funsuite-heuristic:curated-compound-classification"
+      },
+      "classyfire": {
+       "inchikey": "BSLRSZZCUIZWND-YDEHQZECSA-N",
+       "entity_inchikey": "BSLRSZZCUIZWND-YDEHQZECSA-N",
+       "matched_on": "exact_inchikey"
+      }
+     }
+    }
+   ],
+   "class_set": {
+    "basis": "curated",
+    "compounds": 3,
+    "classes": {
+     "npclassifier_pathway": [
+      "Terpenoids"
+     ],
+     "npclassifier_class": [
+      "Hopane and Moretane triterpenoids"
+     ],
+     "classyfire_class": [
+      "Prenol lipids"
+     ]
+    },
+    "compounds_answered": {
+     "npclassifier_pathway": 3,
+     "npclassifier_class": 3,
+     "classyfire_class": 3
+    },
+    "class_disagreement": false,
+    "disagreement_in": [],
+    "method": "funsuite-heuristic:curated-class-set"
+   },
+   "predicted_benchmark": null,
+   "funsuite_rule_based_class": "Terpene",
+   "scaffold_family": null,
+   "bgc_mac_prediction": null,
+   "bgc_mac_probabilities": null,
+   "bgc_mac_top_probability": null,
+   "bgc_mac_role": null,
+   "bgc_mac_correctness_note": null,
+   "chamois": {
+    "method": "upstream:chamois@0.2.2",
+    "genbank_file": "SSB001884.1.region001.gbk",
+    "record_name": "SSB001884.1",
+    "genes": 17,
+    "information_content": 1.7740828321927562,
+    "probability_threshold": 0.5,
+    "classes": [
+     {
+      "chemont_id": "CHEMONTID:0000002",
+      "name": "Organoheterocyclic compounds",
+      "probability": 0.5812077404113738
+     },
+     {
+      "chemont_id": "CHEMONTID:0000012",
+      "name": "Lipids and lipid-like molecules",
+      "probability": 0.7055026934755884
+     },
+     {
+      "chemont_id": "CHEMONTID:0000013",
+      "name": "Amino acids, peptides, and analogues",
+      "probability": 0.6850797375493075
+     },
+     {
+      "chemont_id": "CHEMONTID:0000129",
+      "name": "Alcohols and polyols",
+      "probability": 0.5602716199815805
+     },
+     {
+      "chemont_id": "CHEMONTID:0000264",
+      "name": "Organic acids and derivatives",
+      "probability": 0.8298544773057928
+     },
+     {
+      "chemont_id": "CHEMONTID:0000265",
+      "name": "Carboxylic acids and derivatives",
+      "probability": 0.700091251499069
+     },
+     {
+      "chemont_id": "CHEMONTID:0000278",
+      "name": "Organonitrogen compounds",
+      "probability": 0.7996141068131796
+     },
+     {
+      "chemont_id": "CHEMONTID:0000323",
+      "name": "Organooxygen compounds",
+      "probability": 0.9583009302172047
+     },
+     {
+      "chemont_id": "CHEMONTID:0000347",
+      "name": "Amino acids and derivatives",
+      "probability": 0.660507696698643
+     },
+     {
+      "chemont_id": "CHEMONTID:0001831",
+      "name": "Carbonyl compounds",
+      "probability": 0.6198699473027572
+     },
+     {
+      "chemont_id": "CHEMONTID:0002448",
+      "name": "Benzenoids",
+      "probability": 0.5787231312539987
+     },
+     {
+      "chemont_id": "CHEMONTID:0003940",
+      "name": "Organic oxides",
+      "probability": 0.8245667915865335
+     },
+     {
+      "chemont_id": "CHEMONTID:0004150",
+      "name": "Hydrocarbon derivatives",
+      "probability": 0.9926500848734142
+     },
+     {
+      "chemont_id": "CHEMONTID:0004557",
+      "name": "Organopnictogen compounds",
+      "probability": 0.7345635731756931
+     },
+     {
+      "chemont_id": "CHEMONTID:0004603",
+      "name": "Organic oxygen compounds",
+      "probability": 0.9714223908288324
+     },
+     {
+      "chemont_id": "CHEMONTID:0004707",
+      "name": "Organic nitrogen compounds",
+      "probability": 0.7996141068131796
+     }
+    ]
+   },
+   "confidence": null,
+   "method": "funsuite-heuristic:class-rule",
+   "metadata": {
+    "chamois_requested": true,
+    "withheld": {
+     "npclassifier": "route B_CLASS: no structure is predicted for this route",
+     "classyfire": "route B_CLASS: no structure is predicted for this route"
+    },
+    "mibig_chemical_class_source": "mibig_biosynthesis_classes",
+    "structure_of_record": {
+     "basis": "curated",
+     "record_id": "BGC0002173+FBGC00466",
+     "superseded_by_curated": true
+    },
+    "mibig_chemical_class_entry": "BGC0002173"
+   }
+  },
+  "bioactivity_properties": {
+   "bgc_id": "BGC_001_SSB001884.1",
+   "predicted_structure_smiles": null,
+   "structure_completeness": null,
+   "structure_route": "B_CLASS",
+   "structure_source": "none",
+   "structure_route_reason": {
+    "code": "class_route",
+    "gate": null,
+    "core": "SSB001884.1_g00160",
+    "message": "antiSMASH terpene, FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+   },
+   "molecular_weight": null,
+   "logp": null,
+   "tpsa": null,
+   "hbd": null,
+   "hba": null,
+   "rotatable_bonds": null,
+   "qed": null,
+   "lipinski_violations": null,
+   "antibacterial_score": null,
+   "antifungal_score": null,
+   "cytotoxic_anticancer_score": null,
+   "antiviral_score": null,
+   "immunosuppressive_score": null,
+   "predicted_targets": [],
+   "deeppk": null,
+   "curated_compounds": [
+    {
+     "key": "21-β-h-hopane-3beta, 22-diol",
+     "name": "21-β-H-hopane-3beta, 22-diol",
+     "smiles": "CC(C)(O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)C(C)(C)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "molecular_weight": 444.74,
+     "logp": 7.21960000000001,
+     "tpsa": 40.46,
+     "hbd": 2,
+     "hba": 2,
+     "qed": 0.44802611942267845,
+     "lipinski_violations": 1,
+     "deeppk": {
+      "method": "upstream:deep-pk@2026-11-05",
+      "submitted_smiles": "CC(C)(O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)C(C)(C)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+      "pred_type": "admet",
+      "job_id": "admet_1793895688.5086098",
+      "retrieved_at": "2026-11-05T16:09:27.124199+00:00",
+      "endpoints": [
+       {
+        "category": "Absorption",
+        "name": "Caco-2 (logPaap)",
+        "task": "regression",
+        "prediction": -4.81,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Oral Bioavailability 20%",
+        "task": "classification",
+        "prediction": "Bioavailable",
+        "probability": 0.791,
+        "interpretation": "Bioavailable  (Medium Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Intestinal Absorption",
+        "task": "classification",
+        "prediction": "Absorbed",
+        "probability": 0.984,
+        "interpretation": "Absorbed  (High Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Madin-Darby Canine Kidney",
+        "task": "regression",
+        "prediction": -4.46,
+        "probability": null,
+        "interpretation": "Proper Value:  > 2 x 10-6cm/s"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Oral Bioavailability 50%",
+        "task": "classification",
+        "prediction": "Bioavailable",
+        "probability": 0.873,
+        "interpretation": "Bioavailable  (High Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "P-Glycoprotein Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.057,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "P-Glycoprotein Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.364,
+        "interpretation": "Non-Substrate  (Low Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Skin Permeability",
+        "task": "regression",
+        "prediction": -2.67,
+        "probability": null,
+        "interpretation": "Low Skin Permeability: log KP > -2.5"
+       },
+       {
+        "category": "Distribution",
+        "name": "Blood-Brain Barrier (Central Nervous System)",
+        "task": "regression",
+        "prediction": -1.99,
+        "probability": null,
+        "interpretation": "- "
+       },
+       {
+        "category": "Distribution",
+        "name": "Blood-Brain Barrier",
+        "task": "classification",
+        "prediction": "Penetrable",
+        "probability": 0.999,
+        "interpretation": "Penetrable  (High Confidence)"
+       },
+       {
+        "category": "Distribution",
+        "name": "Fraction Unbound (Human)",
+        "task": "regression",
+        "prediction": 1.37,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Distribution",
+        "name": "Plasma Protein Binding",
+        "task": "regression",
+        "prediction": 86.31,
+        "probability": null,
+        "interpretation": "Proper Value: therapeutic index < 90 perc; Poor Value value > 90 perc"
+       },
+       {
+        "category": "Distribution",
+        "name": "Steady State Volume of Distribution",
+        "task": "regression",
+        "prediction": 1.49,
+        "probability": null,
+        "interpretation": "Low Value: < 0.71 L/kg (log VDss < -0.15); High Value > 2.81 L/kg (log VDss > 0.45)."
+       },
+       {
+        "category": "Metabolism",
+        "name": "Breast Cancer Resistance Protein",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.482,
+        "interpretation": "Non-Inhibitor  (Low Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 1A2 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.001,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 1A2_substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.402,
+        "interpretation": "Non-Substrate  (Low Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C19 Inhibitor",
+        "task": "classification",
+        "prediction": "Inhibitor",
+        "probability": 0.831,
+        "interpretation": "Inhibitor  (Medium Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C19_substrate",
+        "task": "classification",
+        "prediction": "Substrate",
+        "probability": 0.576,
+        "interpretation": "Substrate  (Low Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C9 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.03,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C9 Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.0,
+        "interpretation": "Non-Substrate  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2D6 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.0,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2D6 Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.426,
+        "interpretation": "Non-Substrate  (Low Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 3A4 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.032,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 3A4 Substrate",
+        "task": "classification",
+        "prediction": "Substrate",
+        "probability": 0.994,
+        "interpretation": "Substrate  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "OATP1B1",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.06,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "OATP1B3",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.239,
+        "interpretation": "Non-Inhibitor  (Medium Confidence)"
+       },
+       {
+        "category": "Excretion",
+        "name": "Clearance",
+        "task": "regression",
+        "prediction": 11.37,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Excretion",
+        "name": "Organic Cation Transporter 2",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.117,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Excretion",
+        "name": "Half-Life of Drug",
+        "task": "classification",
+        "prediction": "Half-Life < 3hs",
+        "probability": 0.212,
+        "interpretation": "Half-Life < 3hs  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "AMES Mutagenesis",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Avian",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.057,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Bee",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.997,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Bioconcentration Factor",
+        "task": "regression",
+        "prediction": -0.16,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Biodegradation",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Carcinogenesis",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.067,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Crustacean",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.497,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Liver Injury I (DILI)",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.564,
+        "interpretation": "Toxic  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Eye Corrosion",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Eye irritation",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.074,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Maximum Tolerated Dose",
+        "task": "regression",
+        "prediction": 1.87,
+        "probability": null,
+        "interpretation": "MTRD <= 0.477: Low<br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp;MTRD > 0.477: High"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Liver Injury II",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.467,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "hERG Blockers",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 1.0,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Daphnia Maga",
+        "task": "regression",
+        "prediction": 5.33,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Micronucleos",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.016,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AhR",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AR",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.726,
+        "interpretation": "Toxic  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AR-LBD",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.244,
+        "interpretation": "Safe  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-Aromatase",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.001,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-ER",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.116,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-ER-LBD",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.002,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-GR",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.257,
+        "interpretation": "Safe  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-PPAR-gamma",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.002,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-TR",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.562,
+        "interpretation": "Toxic  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "T. Pyriformis",
+        "task": "regression",
+        "prediction": -57.15,
+        "probability": null,
+        "interpretation": "PIGC50% > -0.5 log ug/L: toxic"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Rat (Acute)",
+        "task": "regression",
+        "prediction": 2.29,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Rat (Chronic Oral)",
+        "task": "regression",
+        "prediction": 1.45,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Fathead Minnow",
+        "task": "regression",
+        "prediction": 3.86,
+        "probability": null,
+        "interpretation": "LC50% < 0.5mM <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; (log LC50% < -0.3) = <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; High Acute Toxicity"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Respiratory Disease",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.999,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Skin Sensitisation",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.689,
+        "interpretation": "Toxic  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-ARE",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.136,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-ATAD5",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-HSE",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.064,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-MMP",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.211,
+        "interpretation": "Safe  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-p53",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.028,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "General Properties",
+        "name": "Boiling Point",
+        "task": "regression",
+        "prediction": 398.13,
+        "probability": null,
+        "interpretation": "BP<25: gas"
+       },
+       {
+        "category": "General Properties",
+        "name": "Hydration Free Energy",
+        "task": "regression",
+        "prediction": -2.62,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(D) at pH=7.4",
+        "task": "regression",
+        "prediction": 7.1,
+        "probability": null,
+        "interpretation": "Proper Value: 1 to 3 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(P)",
+        "task": "regression",
+        "prediction": 6.71,
+        "probability": null,
+        "interpretation": "Proper Value: 0 to 3 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log S",
+        "task": "regression",
+        "prediction": -6.91,
+        "probability": null,
+        "interpretation": "Proper Value: -4 to 0.5 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(Vapor Pressure)",
+        "task": "regression",
+        "prediction": -8.45,
+        "probability": null,
+        "interpretation": "Vapor (Gas) Phase: log vp < 4; Vapor and Particulate Phase: 5 =< log vp < 8; Solid Phase: log vp > 8 "
+       },
+       {
+        "category": "General Properties",
+        "name": "Melting Point",
+        "task": "regression",
+        "prediction": 266.75,
+        "probability": null,
+        "interpretation": "MP<25: liquid; MP>25:solid"
+       },
+       {
+        "category": "General Properties",
+        "name": "pKa Acid",
+        "task": "regression",
+        "prediction": 12.54,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "General Properties",
+        "name": "pKa Basic",
+        "task": "regression",
+        "prediction": 8.51,
+        "probability": null,
+        "interpretation": "None"
+       }
+      ],
+      "response": {
+       "reproducible": false,
+       "service": "Deep-PK",
+       "source": "https://biosig.lab.uq.edu.au/deeppk/api/predict",
+       "http_status": 200,
+       "response_sha256": "9e33cdb63ec879a6f5e3a364a84e8401c2606c34cf719b1b42ac2a9e12365862",
+       "response_bytes": 38872,
+       "server_header": "nginx/1.31.0",
+       "service_version": null,
+       "retrieved_at": "2026-11-05T16:09:27.124199+00:00",
+       "note": null
+      }
+     },
+     "curated_bioactivities": [],
+     "contradicts_curated": null,
+     "contradictions": [],
+     "activity_comparison": {
+      "rules": 0,
+      "compared": 0,
+      "reason": "no rule maps a MIBiG bioactivity name to a Deep-PK endpoint (they do not measure the same property), so no predicted activity was compared with a curated observation; this is not agreement",
+      "method": "funsuite-heuristic:curated-activity-contradiction"
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "metadata": {
+      "deeppk_requested": true
+     }
+    },
+    {
+     "key": "compound 3 [BGC0002173]",
+     "name": "compound 3",
+     "smiles": "CC(C)(C(=O)O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)[C@](C)(CO)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "molecular_weight": 488.75,
+     "logp": 6.53190000000001,
+     "tpsa": 77.76,
+     "hbd": 3,
+     "hba": 3,
+     "qed": 0.4218376167407904,
+     "lipinski_violations": 1,
+     "deeppk": {
+      "method": "upstream:deep-pk@2026-11-05",
+      "submitted_smiles": "CC(C)(C(=O)O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)[C@](C)(CO)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+      "pred_type": "admet",
+      "job_id": "admet_1793895688.5086098",
+      "retrieved_at": "2026-11-05T16:09:27.124199+00:00",
+      "endpoints": [
+       {
+        "category": "Absorption",
+        "name": "Caco-2 (logPaap)",
+        "task": "regression",
+        "prediction": -5.39,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Oral Bioavailability 20%",
+        "task": "classification",
+        "prediction": "Bioavailable",
+        "probability": 0.62,
+        "interpretation": "Bioavailable  (Low Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Intestinal Absorption",
+        "task": "classification",
+        "prediction": "Absorbed",
+        "probability": 0.967,
+        "interpretation": "Absorbed  (High Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Madin-Darby Canine Kidney",
+        "task": "regression",
+        "prediction": -4.71,
+        "probability": null,
+        "interpretation": "Proper Value:  > 2 x 10-6cm/s"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Oral Bioavailability 50%",
+        "task": "classification",
+        "prediction": "Bioavailable",
+        "probability": 0.854,
+        "interpretation": "Bioavailable  (High Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "P-Glycoprotein Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.142,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "P-Glycoprotein Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.302,
+        "interpretation": "Non-Substrate  (Medium Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Skin Permeability",
+        "task": "regression",
+        "prediction": -2.26,
+        "probability": null,
+        "interpretation": "Low Skin Permeability: log KP > -2.5"
+       },
+       {
+        "category": "Distribution",
+        "name": "Blood-Brain Barrier (Central Nervous System)",
+        "task": "regression",
+        "prediction": -2.23,
+        "probability": null,
+        "interpretation": "- "
+       },
+       {
+        "category": "Distribution",
+        "name": "Blood-Brain Barrier",
+        "task": "classification",
+        "prediction": "Penetrable",
+        "probability": 0.64,
+        "interpretation": "Penetrable  (Low Confidence)"
+       },
+       {
+        "category": "Distribution",
+        "name": "Fraction Unbound (Human)",
+        "task": "regression",
+        "prediction": 1.67,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Distribution",
+        "name": "Plasma Protein Binding",
+        "task": "regression",
+        "prediction": 94.86,
+        "probability": null,
+        "interpretation": "Proper Value: therapeutic index < 90 perc; Poor Value value > 90 perc"
+       },
+       {
+        "category": "Distribution",
+        "name": "Steady State Volume of Distribution",
+        "task": "regression",
+        "prediction": 0.44,
+        "probability": null,
+        "interpretation": "Low Value: < 0.71 L/kg (log VDss < -0.15); High Value > 2.81 L/kg (log VDss > 0.45)."
+       },
+       {
+        "category": "Metabolism",
+        "name": "Breast Cancer Resistance Protein",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.299,
+        "interpretation": "Non-Inhibitor  (Medium Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 1A2 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.0,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 1A2_substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.13,
+        "interpretation": "Non-Substrate  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C19 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.027,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C19_substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.485,
+        "interpretation": "Non-Substrate  (Low Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C9 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.003,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C9 Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.0,
+        "interpretation": "Non-Substrate  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2D6 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.0,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2D6 Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.18,
+        "interpretation": "Non-Substrate  (Medium Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 3A4 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.009,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 3A4 Substrate",
+        "task": "classification",
+        "prediction": "Substrate",
+        "probability": 0.999,
+        "interpretation": "Substrate  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "OATP1B1",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.457,
+        "interpretation": "Non-Inhibitor  (Low Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "OATP1B3",
+        "task": "classification",
+        "prediction": "Inhibitor",
+        "probability": 0.598,
+        "interpretation": "Inhibitor  (Low Confidence)"
+       },
+       {
+        "category": "Excretion",
+        "name": "Clearance",
+        "task": "regression",
+        "prediction": 2.68,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Excretion",
+        "name": "Organic Cation Transporter 2",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.035,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Excretion",
+        "name": "Half-Life of Drug",
+        "task": "classification",
+        "prediction": "Half-Life < 3hs",
+        "probability": 0.247,
+        "interpretation": "Half-Life < 3hs  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "AMES Mutagenesis",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Avian",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.015,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Bee",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.996,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Bioconcentration Factor",
+        "task": "regression",
+        "prediction": -1.49,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Biodegradation",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Carcinogenesis",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.026,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Crustacean",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.176,
+        "interpretation": "Safe  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Liver Injury I (DILI)",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.696,
+        "interpretation": "Toxic  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Eye Corrosion",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Eye irritation",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.068,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Maximum Tolerated Dose",
+        "task": "regression",
+        "prediction": 1.7,
+        "probability": null,
+        "interpretation": "MTRD <= 0.477: Low<br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp;MTRD > 0.477: High"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Liver Injury II",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.521,
+        "interpretation": "Toxic  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "hERG Blockers",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 1.0,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Daphnia Maga",
+        "task": "regression",
+        "prediction": 5.54,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Micronucleos",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.08,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AhR",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AR",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.707,
+        "interpretation": "Toxic  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AR-LBD",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.878,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-Aromatase",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-ER",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.209,
+        "interpretation": "Safe  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-ER-LBD",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.001,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-GR",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.634,
+        "interpretation": "Toxic  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-PPAR-gamma",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.017,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-TR",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.066,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "T. Pyriformis",
+        "task": "regression",
+        "prediction": -254.86,
+        "probability": null,
+        "interpretation": "PIGC50% > -0.5 log ug/L: toxic"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Rat (Acute)",
+        "task": "regression",
+        "prediction": 2.48,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Rat (Chronic Oral)",
+        "task": "regression",
+        "prediction": 2.39,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Fathead Minnow",
+        "task": "regression",
+        "prediction": 3.87,
+        "probability": null,
+        "interpretation": "LC50% < 0.5mM <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; (log LC50% < -0.3) = <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; High Acute Toxicity"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Respiratory Disease",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.98,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Skin Sensitisation",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.47,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-ARE",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.274,
+        "interpretation": "Safe  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-ATAD5",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-HSE",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.044,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-MMP",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.438,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-p53",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "General Properties",
+        "name": "Boiling Point",
+        "task": "regression",
+        "prediction": 471.57,
+        "probability": null,
+        "interpretation": "BP<25: gas"
+       },
+       {
+        "category": "General Properties",
+        "name": "Hydration Free Energy",
+        "task": "regression",
+        "prediction": -2.91,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(D) at pH=7.4",
+        "task": "regression",
+        "prediction": 4.7,
+        "probability": null,
+        "interpretation": "Proper Value: 1 to 3 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(P)",
+        "task": "regression",
+        "prediction": 5.55,
+        "probability": null,
+        "interpretation": "Proper Value: 0 to 3 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log S",
+        "task": "regression",
+        "prediction": -6.04,
+        "probability": null,
+        "interpretation": "Proper Value: -4 to 0.5 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(Vapor Pressure)",
+        "task": "regression",
+        "prediction": -10.22,
+        "probability": null,
+        "interpretation": "Vapor (Gas) Phase: log vp < 4; Vapor and Particulate Phase: 5 =< log vp < 8; Solid Phase: log vp > 8 "
+       },
+       {
+        "category": "General Properties",
+        "name": "Melting Point",
+        "task": "regression",
+        "prediction": 291.1,
+        "probability": null,
+        "interpretation": "MP<25: liquid; MP>25:solid"
+       },
+       {
+        "category": "General Properties",
+        "name": "pKa Acid",
+        "task": "regression",
+        "prediction": 5.77,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "General Properties",
+        "name": "pKa Basic",
+        "task": "regression",
+        "prediction": 8.23,
+        "probability": null,
+        "interpretation": "None"
+       }
+      ],
+      "response": {
+       "reproducible": false,
+       "service": "Deep-PK",
+       "source": "https://biosig.lab.uq.edu.au/deeppk/api/predict",
+       "http_status": 200,
+       "response_sha256": "9e33cdb63ec879a6f5e3a364a84e8401c2606c34cf719b1b42ac2a9e12365862",
+       "response_bytes": 38872,
+       "server_header": "nginx/1.31.0",
+       "service_version": null,
+       "retrieved_at": "2026-11-05T16:09:27.124199+00:00",
+       "note": null
+      }
+     },
+     "curated_bioactivities": [],
+     "contradicts_curated": null,
+     "contradictions": [],
+     "activity_comparison": {
+      "rules": 0,
+      "compared": 0,
+      "reason": "no rule maps a MIBiG bioactivity name to a Deep-PK endpoint (they do not measure the same property), so no predicted activity was compared with a curated observation; this is not agreement",
+      "method": "funsuite-heuristic:curated-activity-contradiction"
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "metadata": {
+      "deeppk_requested": true
+     }
+    },
+    {
+     "key": "fumihopaside a",
+     "name": "fumihopaside A",
+     "smiles": "C[C@]12CC[C@H](O)[C@](C)(CO[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@@H]1CC[C@]1(C)[C@@H]2CC[C@@H]2[C@@]3(C)CC[C@H]([C@](C)(O)C(=O)O)[C@@H]3CC[C@]21C",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "molecular_weight": 652.87,
+     "logp": 3.0809000000000006,
+     "tpsa": 177.14,
+     "hbd": 7,
+     "hba": 9,
+     "qed": 0.2257119783917434,
+     "lipinski_violations": 2,
+     "deeppk": {
+      "method": "upstream:deep-pk@2026-11-05",
+      "submitted_smiles": "C[C@]12CC[C@H](O)[C@](C)(CO[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@@H]1CC[C@]1(C)[C@@H]2CC[C@@H]2[C@@]3(C)CC[C@H]([C@](C)(O)C(=O)O)[C@@H]3CC[C@]21C",
+      "pred_type": "admet",
+      "job_id": "admet_1793895688.5086098",
+      "retrieved_at": "2026-11-05T16:09:27.124199+00:00",
+      "endpoints": [
+       {
+        "category": "Absorption",
+        "name": "Caco-2 (logPaap)",
+        "task": "regression",
+        "prediction": -5.92,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Oral Bioavailability 20%",
+        "task": "classification",
+        "prediction": "Non-Bioavailable",
+        "probability": 0.232,
+        "interpretation": "Non-Bioavailable  (Medium Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Intestinal Absorption",
+        "task": "classification",
+        "prediction": "Absorbed",
+        "probability": 0.856,
+        "interpretation": "Absorbed  (High Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Madin-Darby Canine Kidney",
+        "task": "regression",
+        "prediction": -5.18,
+        "probability": null,
+        "interpretation": "Proper Value:  > 2 x 10-6cm/s"
+       },
+       {
+        "category": "Absorption",
+        "name": "Human Oral Bioavailability 50%",
+        "task": "classification",
+        "prediction": "Bioavailable",
+        "probability": 0.832,
+        "interpretation": "Bioavailable  (Medium Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "P-Glycoprotein Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.003,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "P-Glycoprotein Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.388,
+        "interpretation": "Non-Substrate  (Low Confidence)"
+       },
+       {
+        "category": "Absorption",
+        "name": "Skin Permeability",
+        "task": "regression",
+        "prediction": 25.92,
+        "probability": null,
+        "interpretation": "Low Skin Permeability: log KP > -2.5"
+       },
+       {
+        "category": "Distribution",
+        "name": "Blood-Brain Barrier (Central Nervous System)",
+        "task": "regression",
+        "prediction": -3.75,
+        "probability": null,
+        "interpretation": "- "
+       },
+       {
+        "category": "Distribution",
+        "name": "Blood-Brain Barrier",
+        "task": "classification",
+        "prediction": "Non-Penetrable",
+        "probability": 0.225,
+        "interpretation": "Non-Penetrable  (Medium Confidence)"
+       },
+       {
+        "category": "Distribution",
+        "name": "Fraction Unbound (Human)",
+        "task": "regression",
+        "prediction": 1.13,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Distribution",
+        "name": "Plasma Protein Binding",
+        "task": "regression",
+        "prediction": 109.35,
+        "probability": null,
+        "interpretation": "Proper Value: therapeutic index < 90 perc; Poor Value value > 90 perc"
+       },
+       {
+        "category": "Distribution",
+        "name": "Steady State Volume of Distribution",
+        "task": "regression",
+        "prediction": 0.45,
+        "probability": null,
+        "interpretation": "Low Value: < 0.71 L/kg (log VDss < -0.15); High Value > 2.81 L/kg (log VDss > 0.45)."
+       },
+       {
+        "category": "Metabolism",
+        "name": "Breast Cancer Resistance Protein",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.051,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 1A2 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.002,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 1A2_substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.002,
+        "interpretation": "Non-Substrate  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C19 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.0,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C19_substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.377,
+        "interpretation": "Non-Substrate  (Low Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C9 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.0,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2C9 Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.0,
+        "interpretation": "Non-Substrate  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2D6 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.0,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 2D6 Substrate",
+        "task": "classification",
+        "prediction": "Non-Substrate",
+        "probability": 0.199,
+        "interpretation": "Non-Substrate  (Medium Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 3A4 Inhibitor",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.0,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "CYP 3A4 Substrate",
+        "task": "classification",
+        "prediction": "Substrate",
+        "probability": 1.0,
+        "interpretation": "Substrate  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "OATP1B1",
+        "task": "classification",
+        "prediction": "Inhibitor",
+        "probability": 0.882,
+        "interpretation": "Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Metabolism",
+        "name": "OATP1B3",
+        "task": "classification",
+        "prediction": "Inhibitor",
+        "probability": 0.756,
+        "interpretation": "Inhibitor  (Medium Confidence)"
+       },
+       {
+        "category": "Excretion",
+        "name": "Clearance",
+        "task": "regression",
+        "prediction": 3.28,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Excretion",
+        "name": "Organic Cation Transporter 2",
+        "task": "classification",
+        "prediction": "Non-Inhibitor",
+        "probability": 0.002,
+        "interpretation": "Non-Inhibitor  (High Confidence)"
+       },
+       {
+        "category": "Excretion",
+        "name": "Half-Life of Drug",
+        "task": "classification",
+        "prediction": "Half-Life < 3hs",
+        "probability": 0.435,
+        "interpretation": "Half-Life < 3hs  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "AMES Mutagenesis",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.021,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Avian",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Bee",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.96,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Bioconcentration Factor",
+        "task": "regression",
+        "prediction": -5.05,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Biodegradation",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Carcinogenesis",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.003,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Crustacean",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Liver Injury I (DILI)",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.672,
+        "interpretation": "Toxic  (Medium Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Eye Corrosion",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Eye irritation",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.005,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Maximum Tolerated Dose",
+        "task": "regression",
+        "prediction": 0.29,
+        "probability": null,
+        "interpretation": "MTRD <= 0.477: Low<br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp;MTRD > 0.477: High"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Liver Injury II",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.43,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "hERG Blockers",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.999,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Daphnia Maga",
+        "task": "regression",
+        "prediction": 5.73,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Micronucleos",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.404,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AhR",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AR",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.484,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-AR-LBD",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.941,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-Aromatase",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-ER",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.477,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-ER-LBD",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.001,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-GR",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.545,
+        "interpretation": "Toxic  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-PPAR-gamma",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "NR-TR",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.035,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "T. Pyriformis",
+        "task": "regression",
+        "prediction": -50743.79,
+        "probability": null,
+        "interpretation": "PIGC50% > -0.5 log ug/L: toxic"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Rat (Acute)",
+        "task": "regression",
+        "prediction": 2.69,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Rat (Chronic Oral)",
+        "task": "regression",
+        "prediction": 3.21,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Fathead Minnow",
+        "task": "regression",
+        "prediction": 79.18,
+        "probability": null,
+        "interpretation": "LC50% < 0.5mM <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; (log LC50% < -0.3) = <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; High Acute Toxicity"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Respiratory Disease",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.997,
+        "interpretation": "Toxic  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "Skin Sensitisation",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.425,
+        "interpretation": "Safe  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-ARE",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.02,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-ATAD5",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.002,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-HSE",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.001,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-MMP",
+        "task": "classification",
+        "prediction": "Toxic",
+        "probability": 0.522,
+        "interpretation": "Toxic  (Low Confidence)"
+       },
+       {
+        "category": "Toxicity",
+        "name": "SR-p53",
+        "task": "classification",
+        "prediction": "Safe",
+        "probability": 0.0,
+        "interpretation": "Safe  (High Confidence)"
+       },
+       {
+        "category": "General Properties",
+        "name": "Boiling Point",
+        "task": "regression",
+        "prediction": 2859.38,
+        "probability": null,
+        "interpretation": "BP<25: gas"
+       },
+       {
+        "category": "General Properties",
+        "name": "Hydration Free Energy",
+        "task": "regression",
+        "prediction": -2.92,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(D) at pH=7.4",
+        "task": "regression",
+        "prediction": 2.63,
+        "probability": null,
+        "interpretation": "Proper Value: 1 to 3 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(P)",
+        "task": "regression",
+        "prediction": 2.58,
+        "probability": null,
+        "interpretation": "Proper Value: 0 to 3 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log S",
+        "task": "regression",
+        "prediction": -4.0,
+        "probability": null,
+        "interpretation": "Proper Value: -4 to 0.5 log mol/L"
+       },
+       {
+        "category": "General Properties",
+        "name": "Log(Vapor Pressure)",
+        "task": "regression",
+        "prediction": -54.17,
+        "probability": null,
+        "interpretation": "Vapor (Gas) Phase: log vp < 4; Vapor and Particulate Phase: 5 =< log vp < 8; Solid Phase: log vp > 8 "
+       },
+       {
+        "category": "General Properties",
+        "name": "Melting Point",
+        "task": "regression",
+        "prediction": 267.23,
+        "probability": null,
+        "interpretation": "MP<25: liquid; MP>25:solid"
+       },
+       {
+        "category": "General Properties",
+        "name": "pKa Acid",
+        "task": "regression",
+        "prediction": 2.98,
+        "probability": null,
+        "interpretation": "None"
+       },
+       {
+        "category": "General Properties",
+        "name": "pKa Basic",
+        "task": "regression",
+        "prediction": 6.87,
+        "probability": null,
+        "interpretation": "None"
+       }
+      ],
+      "response": {
+       "reproducible": false,
+       "service": "Deep-PK",
+       "source": "https://biosig.lab.uq.edu.au/deeppk/api/predict",
+       "http_status": 200,
+       "response_sha256": "9e33cdb63ec879a6f5e3a364a84e8401c2606c34cf719b1b42ac2a9e12365862",
+       "response_bytes": 38872,
+       "server_header": "nginx/1.31.0",
+       "service_version": null,
+       "retrieved_at": "2026-11-05T16:09:27.124199+00:00",
+       "note": null
+      }
+     },
+     "curated_bioactivities": [],
+     "contradicts_curated": null,
+     "contradictions": [],
+     "activity_comparison": {
+      "rules": 0,
+      "compared": 0,
+      "reason": "no rule maps a MIBiG bioactivity name to a Deep-PK endpoint (they do not measure the same property), so no predicted activity was compared with a curated observation; this is not agreement",
+      "method": "funsuite-heuristic:curated-activity-contradiction"
+     },
+     "method": "upstream:admet-ai@2.0.1",
+     "metadata": {
+      "deeppk_requested": true
+     }
+    }
+   ],
+   "predicted_benchmark": null,
+   "method": "not_computed",
+   "metadata": {
+    "deeppk_requested": true,
+    "withheld": {
+     "molecular_weight": "route B_CLASS: no structure is predicted for this route",
+     "admet_ai": "route B_CLASS: no structure is predicted for this route",
+     "deeppk": "route B_CLASS: no structure is predicted for this route"
+    },
+    "structure_of_record": {
+     "basis": "curated",
+     "record_id": "BGC0002173+FBGC00466",
+     "superseded_by_curated": true
+    }
+   }
+  }
+ },
+ "af293": {
+  "BGC_015_NC_007196.1": {
+   "consolidated_id": "BGC_015_NC_007196.1",
+   "chemical_classification": {
+    "bgc_id": "BGC_015_NC_007196.1",
+    "predicted_structure_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "structure_route": "A_ASSEMBLE",
+    "structure_source": "assembled",
+    "structure_route_reason": {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_3G12920",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    "classyfire_kingdom": null,
+    "classyfire_superclass": null,
+    "classyfire_class": null,
+    "classyfire_subclass": null,
+    "npclassifier_pathway": "Alkaloids; Amino acids and Peptides",
+    "npclassifier_superclass": "Peptide alkaloids",
+    "npclassifier_class": "Other indole diketopiperazine alkaloids",
+    "mibig_chemical_class": "NRPS:Type I",
+    "funsuite_rule_based_class": "NRP",
+    "scaffold_family": null,
+    "bgc_mac_prediction": "Other",
+    "bgc_mac_probabilities": {
+     "NRP": 0.1974,
+     "Other": 0.5012,
+     "Polyketide": 0.0125,
+     "RiPP": 0.0005,
+     "Saccharide": 0.1054,
+     "Terpene": 0.4014
+    },
+    "chamois": {
+     "method": "upstream:chamois@0.2.2",
+     "genbank_file": "BGC_015_NC_007196.1.gbk",
+     "record_name": "BGC_015_NC_00719",
+     "genes": 31,
+     "information_content": 12.544642090049669,
+     "probability_threshold": 0.5,
+     "classes": [
+      {
+       "chemont_id": "CHEMONTID:0000002",
+       "name": "Organoheterocyclic compounds",
+       "probability": 0.7911497487366305
+      },
+      {
+       "chemont_id": "CHEMONTID:0000013",
+       "name": "Amino acids, peptides, and analogues",
+       "probability": 0.6072811327295392
+      },
+      {
+       "chemont_id": "CHEMONTID:0000129",
+       "name": "Alcohols and polyols",
+       "probability": 0.868731282786962
+      },
+      {
+       "chemont_id": "CHEMONTID:0000134",
+       "name": "Phenols",
+       "probability": 0.5116928476234285
+      },
+      {
+       "chemont_id": "CHEMONTID:0000211",
+       "name": "Indoles and derivatives",
+       "probability": 0.7911497487366305
+      },
+      {
+       "chemont_id": "CHEMONTID:0000254",
+       "name": "Ethers",
+       "probability": 0.8956056712207229
+      },
+      {
+       "chemont_id": "CHEMONTID:0000264",
+       "name": "Organic acids and derivatives",
+       "probability": 0.9369421239936129
+      },
+      {
+       "chemont_id": "CHEMONTID:0000265",
+       "name": "Carboxylic acids and derivatives",
+       "probability": 0.7455778398190672
+      },
+      {
+       "chemont_id": "CHEMONTID:0000278",
+       "name": "Organonitrogen compounds",
+       "probability": 0.9883138957011804
+      },
+      {
+       "chemont_id": "CHEMONTID:0000323",
+       "name": "Organooxygen compounds",
+       "probability": 0.9986324564370579
+      },
+      {
+       "chemont_id": "CHEMONTID:0000347",
+       "name": "Amino acids and derivatives",
+       "probability": 0.5901150501876822
+      },
+      {
+       "chemont_id": "CHEMONTID:0000475",
+       "name": "Carboxylic acid amides",
+       "probability": 0.6021051786201137
+      },
+      {
+       "chemont_id": "CHEMONTID:0001093",
+       "name": "Carboxylic acid derivatives",
+       "probability": 0.6021051786201137
+      },
+      {
+       "chemont_id": "CHEMONTID:0001167",
+       "name": "Dialkyl ethers",
+       "probability": 0.8308371861571764
+      },
+      {
+       "chemont_id": "CHEMONTID:0001661",
+       "name": "Secondary alcohols",
+       "probability": 0.5380190460489612
+      },
+      {
+       "chemont_id": "CHEMONTID:0001663",
+       "name": "Secondary carboxylic acid amides",
+       "probability": 0.5965882666090642
+      },
+      {
+       "chemont_id": "CHEMONTID:0001831",
+       "name": "Carbonyl compounds",
+       "probability": 0.6947367051135819
+      },
+      {
+       "chemont_id": "CHEMONTID:0002279",
+       "name": "Benzene and substituted derivatives",
+       "probability": 0.6167566884479617
+      },
+      {
+       "chemont_id": "CHEMONTID:0002448",
+       "name": "Benzenoids",
+       "probability": 0.9010785276623121
+      },
+      {
+       "chemont_id": "CHEMONTID:0002497",
+       "name": "Indoles",
+       "probability": 0.5459316125544866
+      },
+      {
+       "chemont_id": "CHEMONTID:0003940",
+       "name": "Organic oxides",
+       "probability": 0.8150253096945472
+      },
+      {
+       "chemont_id": "CHEMONTID:0004139",
+       "name": "Azacyclic compounds",
+       "probability": 0.7904730827916714
+      },
+      {
+       "chemont_id": "CHEMONTID:0004144",
+       "name": "Heteroaromatic compounds",
+       "probability": 0.5526417260203317
+      },
+      {
+       "chemont_id": "CHEMONTID:0004150",
+       "name": "Hydrocarbon derivatives",
+       "probability": 0.9974819153211958
+      },
+      {
+       "chemont_id": "CHEMONTID:0004557",
+       "name": "Organopnictogen compounds",
+       "probability": 0.6703013684908488
+      },
+      {
+       "chemont_id": "CHEMONTID:0004603",
+       "name": "Organic oxygen compounds",
+       "probability": 0.9986324564370579
+      },
+      {
+       "chemont_id": "CHEMONTID:0004646",
+       "name": "1-hydroxy-2-unsubstituted benzenoids",
+       "probability": 0.5116928476234285
+      },
+      {
+       "chemont_id": "CHEMONTID:0004707",
+       "name": "Organic nitrogen compounds",
+       "probability": 0.9883138957011804
+      }
+     ]
+    },
+    "confidence": null,
+    "method": "funsuite-heuristic:class-rule",
+    "metadata": {
+     "chamois_requested": true,
+     "classyfire_error": "ClassyFire gave no usable answer for entity VDMMFAOUINDEGC-UFBFGSQYSA-N at https://cfb.fiehnlab.ucdavis.edu after 1 attempt(s): ClassyFire answered entity VDMMFAOUINDEGC-UHFFFAOYSA-N to a request for VDMMFAOUINDEGC-UFBFGSQYSA-N"
+    }
+   },
+   "bioactivity_properties": {
+    "bgc_id": "BGC_015_NC_007196.1",
+    "predicted_structure_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "structure_route": "A_ASSEMBLE",
+    "structure_source": "assembled",
+    "structure_route_reason": {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_3G12920",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    "molecular_weight": 257.29,
+    "logp": 0.7134999999999995,
+    "tpsa": 73.99000000000001,
+    "hbd": 3,
+    "hba": 2,
+    "rotatable_bonds": null,
+    "qed": 0.7410955168442864,
+    "lipinski_violations": 0,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": {
+     "method": "upstream:deep-pk@2026-10-22",
+     "submitted_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+     "pred_type": "admet",
+     "job_id": "admet_1792700076.4184058",
+     "retrieved_at": "2026-10-22T20:15:41.333100+00:00",
+     "endpoints": [
+      {
+       "category": "Absorption",
+       "name": "Caco-2 (logPaap)",
+       "task": "regression",
+       "prediction": -4.98,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Absorption",
+       "name": "Human Oral Bioavailability 20%",
+       "task": "classification",
+       "prediction": "Bioavailable",
+       "probability": 0.69,
+       "interpretation": "Bioavailable  (Medium Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "Human Intestinal Absorption",
+       "task": "classification",
+       "prediction": "Absorbed",
+       "probability": 0.989,
+       "interpretation": "Absorbed  (High Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "Madin-Darby Canine Kidney",
+       "task": "regression",
+       "prediction": -4.56,
+       "probability": null,
+       "interpretation": "Proper Value:  > 2 x 10-6cm/s"
+      },
+      {
+       "category": "Absorption",
+       "name": "Human Oral Bioavailability 50%",
+       "task": "classification",
+       "prediction": "Non-Bioavailable",
+       "probability": 0.463,
+       "interpretation": "Non-Bioavailable  (Low Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "P-Glycoprotein Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.045,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "P-Glycoprotein Substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.284,
+       "interpretation": "Non-Substrate  (Medium Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "Skin Permeability",
+       "task": "regression",
+       "prediction": -1.53,
+       "probability": null,
+       "interpretation": "Low Skin Permeability: log KP > -2.5"
+      },
+      {
+       "category": "Distribution",
+       "name": "Blood-Brain Barrier (Central Nervous System)",
+       "task": "regression",
+       "prediction": -1.71,
+       "probability": null,
+       "interpretation": "- "
+      },
+      {
+       "category": "Distribution",
+       "name": "Blood-Brain Barrier",
+       "task": "classification",
+       "prediction": "Penetrable",
+       "probability": 0.684,
+       "interpretation": "Penetrable  (Medium Confidence)"
+      },
+      {
+       "category": "Distribution",
+       "name": "Fraction Unbound (Human)",
+       "task": "regression",
+       "prediction": 0.01,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Distribution",
+       "name": "Plasma Protein Binding",
+       "task": "regression",
+       "prediction": 48.28,
+       "probability": null,
+       "interpretation": "Proper Value: therapeutic index < 90 perc; Poor Value value > 90 perc"
+      },
+      {
+       "category": "Distribution",
+       "name": "Steady State Volume of Distribution",
+       "task": "regression",
+       "prediction": 1.34,
+       "probability": null,
+       "interpretation": "Low Value: < 0.71 L/kg (log VDss < -0.15); High Value > 2.81 L/kg (log VDss > 0.45)."
+      },
+      {
+       "category": "Metabolism",
+       "name": "Breast Cancer Resistance Protein",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.471,
+       "interpretation": "Non-Inhibitor  (Low Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 1A2 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.171,
+       "interpretation": "Non-Inhibitor  (Medium Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 1A2_substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.435,
+       "interpretation": "Non-Substrate  (Low Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2C19 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.0,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2C19_substrate",
+       "task": "classification",
+       "prediction": "Substrate",
+       "probability": 0.558,
+       "interpretation": "Substrate  (Low Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2C9 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.0,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2C9 Substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.233,
+       "interpretation": "Non-Substrate  (Medium Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2D6 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.0,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2D6 Substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.476,
+       "interpretation": "Non-Substrate  (Low Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 3A4 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.046,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 3A4 Substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.336,
+       "interpretation": "Non-Substrate  (Low Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "OATP1B1",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.051,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "OATP1B3",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.057,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Excretion",
+       "name": "Clearance",
+       "task": "regression",
+       "prediction": 6.8,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Excretion",
+       "name": "Organic Cation Transporter 2",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.322,
+       "interpretation": "Non-Inhibitor  (Medium Confidence)"
+      },
+      {
+       "category": "Excretion",
+       "name": "Half-Life of Drug",
+       "task": "classification",
+       "prediction": "Half-Life < 3hs",
+       "probability": 0.284,
+       "interpretation": "Half-Life < 3hs  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "AMES Mutagenesis",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.0,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Avian",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.153,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Bee",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.336,
+       "interpretation": "Safe  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Bioconcentration Factor",
+       "task": "regression",
+       "prediction": 0.0,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Biodegradation",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.002,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Carcinogenesis",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.231,
+       "interpretation": "Safe  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Crustacean",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.83,
+       "interpretation": "Toxic  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Liver Injury I (DILI)",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.403,
+       "interpretation": "Safe  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Eye Corrosion",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.0,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Eye irritation",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.059,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Maximum Tolerated Dose",
+       "task": "regression",
+       "prediction": -0.54,
+       "probability": null,
+       "interpretation": "MTRD <= 0.477: Low<br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp;MTRD > 0.477: High"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Liver Injury II",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.734,
+       "interpretation": "Toxic  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "hERG Blockers",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.44,
+       "interpretation": "Safe  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Daphnia Maga",
+       "task": "regression",
+       "prediction": 3.92,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Micronucleos",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.97,
+       "interpretation": "Toxic  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-AhR",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.631,
+       "interpretation": "Toxic  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-AR",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.004,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-AR-LBD",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.022,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-Aromatase",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.042,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-ER",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.052,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-ER-LBD",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.004,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-GR",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.033,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-PPAR-gamma",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.006,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-TR",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.002,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "T. Pyriformis",
+       "task": "regression",
+       "prediction": -0.3,
+       "probability": null,
+       "interpretation": "PIGC50% > -0.5 log ug/L: toxic"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Rat (Acute)",
+       "task": "regression",
+       "prediction": 2.42,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Rat (Chronic Oral)",
+       "task": "regression",
+       "prediction": 2.51,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Fathead Minnow",
+       "task": "regression",
+       "prediction": 3.94,
+       "probability": null,
+       "interpretation": "LC50% < 0.5mM <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; (log LC50% < -0.3) = <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; High Acute Toxicity"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Respiratory Disease",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.884,
+       "interpretation": "Toxic  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Skin Sensitisation",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.463,
+       "interpretation": "Safe  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-ARE",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.24,
+       "interpretation": "Safe  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-ATAD5",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.0,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-HSE",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.038,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-MMP",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.432,
+       "interpretation": "Safe  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-p53",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.005,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "General Properties",
+       "name": "Boiling Point",
+       "task": "regression",
+       "prediction": 420.84,
+       "probability": null,
+       "interpretation": "BP<25: gas"
+      },
+      {
+       "category": "General Properties",
+       "name": "Hydration Free Energy",
+       "task": "regression",
+       "prediction": -16.12,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "General Properties",
+       "name": "Log(D) at pH=7.4",
+       "task": "regression",
+       "prediction": 1.22,
+       "probability": null,
+       "interpretation": "Proper Value: 1 to 3 log mol/L"
+      },
+      {
+       "category": "General Properties",
+       "name": "Log(P)",
+       "task": "regression",
+       "prediction": 1.0,
+       "probability": null,
+       "interpretation": "Proper Value: 0 to 3 log mol/L"
+      },
+      {
+       "category": "General Properties",
+       "name": "Log S",
+       "task": "regression",
+       "prediction": -2.71,
+       "probability": null,
+       "interpretation": "Proper Value: -4 to 0.5 log mol/L"
+      },
+      {
+       "category": "General Properties",
+       "name": "Log(Vapor Pressure)",
+       "task": "regression",
+       "prediction": -8.1,
+       "probability": null,
+       "interpretation": "Vapor (Gas) Phase: log vp < 4; Vapor and Particulate Phase: 5 =< log vp < 8; Solid Phase: log vp > 8 "
+      },
+      {
+       "category": "General Properties",
+       "name": "Melting Point",
+       "task": "regression",
+       "prediction": 250.44,
+       "probability": null,
+       "interpretation": "MP<25: liquid; MP>25:solid"
+      },
+      {
+       "category": "General Properties",
+       "name": "pKa Acid",
+       "task": "regression",
+       "prediction": 9.65,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "General Properties",
+       "name": "pKa Basic",
+       "task": "regression",
+       "prediction": 5.08,
+       "probability": null,
+       "interpretation": "None"
+      }
+     ]
+    },
+    "method": "upstream:admet-ai@2.0.1",
+    "metadata": {
+     "deeppk_requested": true
+    }
+   }
+  },
+  "BGC_045_NC_007199.1": {
+   "consolidated_id": "BGC_045_NC_007199.1",
+   "chemical_classification": {
+    "bgc_id": "BGC_045_NC_007199.1",
+    "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "structure_route": "A_ASSEMBLE",
+    "structure_source": "assembled",
+    "structure_route_reason": {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_6G12050",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    "classyfire_kingdom": null,
+    "classyfire_superclass": null,
+    "classyfire_class": null,
+    "classyfire_subclass": null,
+    "npclassifier_pathway": "Amino acids and Peptides",
+    "npclassifier_superclass": "Oligopeptides",
+    "npclassifier_class": "Cyclic peptides",
+    "mibig_chemical_class": "NRPS:Type I",
+    "funsuite_rule_based_class": "NRP",
+    "scaffold_family": null,
+    "bgc_mac_prediction": "Other",
+    "bgc_mac_probabilities": {
+     "NRP": 0.0571,
+     "Other": 0.8699,
+     "Polyketide": 0.009,
+     "RiPP": 0.0017,
+     "Saccharide": 0.0022,
+     "Terpene": 0.204
+    },
+    "chamois": {
+     "method": "upstream:chamois@0.2.2",
+     "genbank_file": "BGC_045_NC_007199.1.gbk",
+     "record_name": "BGC_045_NC_00719",
+     "genes": 26,
+     "information_content": 0.62720305893397,
+     "probability_threshold": 0.5,
+     "classes": [
+      {
+       "chemont_id": "CHEMONTID:0000012",
+       "name": "Lipids and lipid-like molecules",
+       "probability": 0.523144056383218
+      },
+      {
+       "chemont_id": "CHEMONTID:0000264",
+       "name": "Organic acids and derivatives",
+       "probability": 0.9642031705881245
+      },
+      {
+       "chemont_id": "CHEMONTID:0000265",
+       "name": "Carboxylic acids and derivatives",
+       "probability": 0.7737463294655188
+      },
+      {
+       "chemont_id": "CHEMONTID:0000278",
+       "name": "Organonitrogen compounds",
+       "probability": 0.9559463642874262
+      },
+      {
+       "chemont_id": "CHEMONTID:0000323",
+       "name": "Organooxygen compounds",
+       "probability": 0.9975742630872674
+      },
+      {
+       "chemont_id": "CHEMONTID:0001831",
+       "name": "Carbonyl compounds",
+       "probability": 0.5925241374359344
+      },
+      {
+       "chemont_id": "CHEMONTID:0002448",
+       "name": "Benzenoids",
+       "probability": 0.8762075989411093
+      },
+      {
+       "chemont_id": "CHEMONTID:0003630",
+       "name": "Organic 1,3-dipolar compounds",
+       "probability": 0.5253116079969234
+      },
+      {
+       "chemont_id": "CHEMONTID:0003633",
+       "name": "Propargyl-type 1,3-dipolar organic compounds",
+       "probability": 0.5239441176531155
+      },
+      {
+       "chemont_id": "CHEMONTID:0003940",
+       "name": "Organic oxides",
+       "probability": 0.9613019449238734
+      },
+      {
+       "chemont_id": "CHEMONTID:0004150",
+       "name": "Hydrocarbon derivatives",
+       "probability": 0.9971424500237558
+      },
+      {
+       "chemont_id": "CHEMONTID:0004557",
+       "name": "Organopnictogen compounds",
+       "probability": 0.6068348597268133
+      },
+      {
+       "chemont_id": "CHEMONTID:0004603",
+       "name": "Organic oxygen compounds",
+       "probability": 0.9975742630872674
+      },
+      {
+       "chemont_id": "CHEMONTID:0004707",
+       "name": "Organic nitrogen compounds",
+       "probability": 0.9559463642874262
+      }
+     ]
+    },
+    "confidence": null,
+    "method": "funsuite-heuristic:class-rule",
+    "metadata": {
+     "chamois_requested": true,
+     "classyfire_error": "no ClassyFire entity for InChIKey GUSRNCDVNLCVEM-CENBSLRLSA-N; not submitted: query submission at http://classyfire.wishartlab.com is unavailable (ClassyFire gave no usable answer for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N after 3 attempt(s): HTTP 500 from ClassyFire for query submission for ZSZWJQYSSATHQJ-CURZRLIUSA-N, body '{\"status\":500,\"error\":\"Internal Server Error\"}' (the service is overloaded or its classifier back end is down))"
+    }
+   },
+   "bioactivity_properties": {
+    "bgc_id": "BGC_045_NC_007199.1",
+    "predicted_structure_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "structure_route": "A_ASSEMBLE",
+    "structure_source": "assembled",
+    "structure_route_reason": {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_6G12050",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    "molecular_weight": 399.45,
+    "logp": -0.27709999999999924,
+    "tpsa": 132.19,
+    "hbd": 5,
+    "hba": 4,
+    "rotatable_bonds": null,
+    "qed": 0.4752048747836254,
+    "lipinski_violations": 0,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": {
+     "method": "upstream:deep-pk@2026-10-22",
+     "submitted_smiles": "C[C@H](NC(=O)[C@@H](NC(=O)[C@@H](NC(=O)[C@H](N2)Cc(c[nH]3)c1c3cccc1)C)C)C2=O",
+     "pred_type": "admet",
+     "job_id": "admet_1792700076.4184058",
+     "retrieved_at": "2026-10-22T20:15:41.333100+00:00",
+     "endpoints": [
+      {
+       "category": "Absorption",
+       "name": "Caco-2 (logPaap)",
+       "task": "regression",
+       "prediction": -5.77,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Absorption",
+       "name": "Human Oral Bioavailability 20%",
+       "task": "classification",
+       "prediction": "Bioavailable",
+       "probability": 0.519,
+       "interpretation": "Bioavailable  (Low Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "Human Intestinal Absorption",
+       "task": "classification",
+       "prediction": "Absorbed",
+       "probability": 0.866,
+       "interpretation": "Absorbed  (High Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "Madin-Darby Canine Kidney",
+       "task": "regression",
+       "prediction": -5.25,
+       "probability": null,
+       "interpretation": "Proper Value:  > 2 x 10-6cm/s"
+      },
+      {
+       "category": "Absorption",
+       "name": "Human Oral Bioavailability 50%",
+       "task": "classification",
+       "prediction": "Non-Bioavailable",
+       "probability": 0.319,
+       "interpretation": "Non-Bioavailable  (Medium Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "P-Glycoprotein Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.08,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "P-Glycoprotein Substrate",
+       "task": "classification",
+       "prediction": "Substrate",
+       "probability": 0.617,
+       "interpretation": "Substrate  (Low Confidence)"
+      },
+      {
+       "category": "Absorption",
+       "name": "Skin Permeability",
+       "task": "regression",
+       "prediction": -1.15,
+       "probability": null,
+       "interpretation": "Low Skin Permeability: log KP > -2.5"
+      },
+      {
+       "category": "Distribution",
+       "name": "Blood-Brain Barrier (Central Nervous System)",
+       "task": "regression",
+       "prediction": -1.98,
+       "probability": null,
+       "interpretation": "- "
+      },
+      {
+       "category": "Distribution",
+       "name": "Blood-Brain Barrier",
+       "task": "classification",
+       "prediction": "Non-Penetrable",
+       "probability": 0.001,
+       "interpretation": "Non-Penetrable  (High Confidence)"
+      },
+      {
+       "category": "Distribution",
+       "name": "Fraction Unbound (Human)",
+       "task": "regression",
+       "prediction": 0.46,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Distribution",
+       "name": "Plasma Protein Binding",
+       "task": "regression",
+       "prediction": 37.83,
+       "probability": null,
+       "interpretation": "Proper Value: therapeutic index < 90 perc; Poor Value value > 90 perc"
+      },
+      {
+       "category": "Distribution",
+       "name": "Steady State Volume of Distribution",
+       "task": "regression",
+       "prediction": 1.13,
+       "probability": null,
+       "interpretation": "Low Value: < 0.71 L/kg (log VDss < -0.15); High Value > 2.81 L/kg (log VDss > 0.45)."
+      },
+      {
+       "category": "Metabolism",
+       "name": "Breast Cancer Resistance Protein",
+       "task": "classification",
+       "prediction": "Inhibitor",
+       "probability": 0.685,
+       "interpretation": "Inhibitor  (Medium Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 1A2 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.034,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 1A2_substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.13,
+       "interpretation": "Non-Substrate  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2C19 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.0,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2C19_substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.398,
+       "interpretation": "Non-Substrate  (Low Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2C9 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.0,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2C9 Substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.001,
+       "interpretation": "Non-Substrate  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2D6 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.0,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 2D6 Substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.335,
+       "interpretation": "Non-Substrate  (Low Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 3A4 Inhibitor",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.024,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "CYP 3A4 Substrate",
+       "task": "classification",
+       "prediction": "Non-Substrate",
+       "probability": 0.003,
+       "interpretation": "Non-Substrate  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "OATP1B1",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.167,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Metabolism",
+       "name": "OATP1B3",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.116,
+       "interpretation": "Non-Inhibitor  (High Confidence)"
+      },
+      {
+       "category": "Excretion",
+       "name": "Clearance",
+       "task": "regression",
+       "prediction": 5.43,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Excretion",
+       "name": "Organic Cation Transporter 2",
+       "task": "classification",
+       "prediction": "Non-Inhibitor",
+       "probability": 0.442,
+       "interpretation": "Non-Inhibitor  (Low Confidence)"
+      },
+      {
+       "category": "Excretion",
+       "name": "Half-Life of Drug",
+       "task": "classification",
+       "prediction": "Half-Life < 3hs",
+       "probability": 0.292,
+       "interpretation": "Half-Life < 3hs  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "AMES Mutagenesis",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.012,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Avian",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.01,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Bee",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.269,
+       "interpretation": "Safe  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Bioconcentration Factor",
+       "task": "regression",
+       "prediction": -1.21,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Biodegradation",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.001,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Carcinogenesis",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.302,
+       "interpretation": "Safe  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Crustacean",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.715,
+       "interpretation": "Toxic  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Liver Injury I (DILI)",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.444,
+       "interpretation": "Safe  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Eye Corrosion",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.0,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Eye irritation",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.006,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Maximum Tolerated Dose",
+       "task": "regression",
+       "prediction": -0.79,
+       "probability": null,
+       "interpretation": "MTRD <= 0.477: Low<br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp;MTRD > 0.477: High"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Liver Injury II",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.687,
+       "interpretation": "Toxic  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "hERG Blockers",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.154,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Daphnia Maga",
+       "task": "regression",
+       "prediction": 4.22,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Micronucleos",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.997,
+       "interpretation": "Toxic  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-AhR",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.16,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-AR",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.019,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-AR-LBD",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.01,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-Aromatase",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.108,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-ER",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.05,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-ER-LBD",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.021,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-GR",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.092,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-PPAR-gamma",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.009,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "NR-TR",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.001,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "T. Pyriformis",
+       "task": "regression",
+       "prediction": -19.51,
+       "probability": null,
+       "interpretation": "PIGC50% > -0.5 log ug/L: toxic"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Rat (Acute)",
+       "task": "regression",
+       "prediction": 3.94,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Rat (Chronic Oral)",
+       "task": "regression",
+       "prediction": 2.21,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Fathead Minnow",
+       "task": "regression",
+       "prediction": 4.01,
+       "probability": null,
+       "interpretation": "LC50% < 0.5mM <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; (log LC50% < -0.3) = <br/>&nbsp;&nbsp;<br/>&nbsp;&nbsp; High Acute Toxicity"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Respiratory Disease",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.978,
+       "interpretation": "Toxic  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "Skin Sensitisation",
+       "task": "classification",
+       "prediction": "Toxic",
+       "probability": 0.541,
+       "interpretation": "Toxic  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-ARE",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.371,
+       "interpretation": "Safe  (Low Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-ATAD5",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.015,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-HSE",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.116,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-MMP",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.279,
+       "interpretation": "Safe  (Medium Confidence)"
+      },
+      {
+       "category": "Toxicity",
+       "name": "SR-p53",
+       "task": "classification",
+       "prediction": "Safe",
+       "probability": 0.0,
+       "interpretation": "Safe  (High Confidence)"
+      },
+      {
+       "category": "General Properties",
+       "name": "Boiling Point",
+       "task": "regression",
+       "prediction": 549.28,
+       "probability": null,
+       "interpretation": "BP<25: gas"
+      },
+      {
+       "category": "General Properties",
+       "name": "Hydration Free Energy",
+       "task": "regression",
+       "prediction": -9.34,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "General Properties",
+       "name": "Log(D) at pH=7.4",
+       "task": "regression",
+       "prediction": 0.89,
+       "probability": null,
+       "interpretation": "Proper Value: 1 to 3 log mol/L"
+      },
+      {
+       "category": "General Properties",
+       "name": "Log(P)",
+       "task": "regression",
+       "prediction": 0.05,
+       "probability": null,
+       "interpretation": "Proper Value: 0 to 3 log mol/L"
+      },
+      {
+       "category": "General Properties",
+       "name": "Log S",
+       "task": "regression",
+       "prediction": -2.9,
+       "probability": null,
+       "interpretation": "Proper Value: -4 to 0.5 log mol/L"
+      },
+      {
+       "category": "General Properties",
+       "name": "Log(Vapor Pressure)",
+       "task": "regression",
+       "prediction": -11.18,
+       "probability": null,
+       "interpretation": "Vapor (Gas) Phase: log vp < 4; Vapor and Particulate Phase: 5 =< log vp < 8; Solid Phase: log vp > 8 "
+      },
+      {
+       "category": "General Properties",
+       "name": "Melting Point",
+       "task": "regression",
+       "prediction": 309.25,
+       "probability": null,
+       "interpretation": "MP<25: liquid; MP>25:solid"
+      },
+      {
+       "category": "General Properties",
+       "name": "pKa Acid",
+       "task": "regression",
+       "prediction": 8.82,
+       "probability": null,
+       "interpretation": "None"
+      },
+      {
+       "category": "General Properties",
+       "name": "pKa Basic",
+       "task": "regression",
+       "prediction": 5.79,
+       "probability": null,
+       "interpretation": "None"
+      }
+     ]
+    },
+    "method": "upstream:admet-ai@2.0.1",
+    "metadata": {
+     "deeppk_requested": true
+    }
+   }
+  }
+ }
+}

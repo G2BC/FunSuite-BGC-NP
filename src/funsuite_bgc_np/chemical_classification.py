@@ -1072,8 +1072,8 @@ class ChemicalClassifier:
             for index in indices_of[key]:
                 results[index] = prediction.model_copy(deep=True)
                 log.info(
-                    "CHAMOIS predicted %d ChemOnt class(es) for %s (%s)",
-                    len(prediction.classes), records[index]["bgc_id"], prediction.genbank_file,
+                    "CHAMOIS predicted %d ChemOnt class(es) at probability >= %s for %s (%s)",
+                    len(prediction.classes), prediction.probability_threshold, records[index]["bgc_id"], prediction.genbank_file,
                 )
         return results, run.summary()
 
@@ -1720,7 +1720,7 @@ class ChemicalClassifier:
         ``npclassifier_*`` columns hold the "; "-joined service answer or ``N/A``;
         ``mibig_chemical_class`` holds the MIBiG hit's ``cluster_type`` (a biosynthetic class) or
         ``N/A`` (the JSON record's ``metadata.mibig_chemical_class_reason`` says why);
-        ``chamois_classes`` holds the ChemOnt classes CHAMOIS predicted, "; "-joined as
+        ``chamois_classes`` holds the ChemOnt classes CHAMOIS predicted at probability >= 0.9 (``chamois.MIN_PROBABILITY``), "; "-joined as
         ``<CHEMONTID> <name> (<probability>)``, or ``N/A`` when CHAMOIS gave no value (an empty
         string when it predicted no class); ``method`` carries the provenance of the rule-based
         class (per-source provenance is in the JSON record's ``metadata.provenance``);

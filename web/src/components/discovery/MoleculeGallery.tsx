@@ -4,7 +4,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { topBioactivityScore } from '../../utils/bioactivityScores';
 import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { ToolStateCell } from '../common/ToolStateNote';
-import { StereoFreeClassCaption } from '../common/ClassyFireMatchNote';
+import { StereoFreeClassCaption } from '../common/StereoFreeClassCaption';
 import { showsStereoFreeClass } from '../../utils/classyfireMatch';
 import { diagramMissingReason } from '../../utils/chemicalStructureRecord';
 import { bgcStructureScope, isPartialStructure } from '../../utils/structureCompleteness';

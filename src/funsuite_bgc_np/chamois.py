@@ -40,8 +40,13 @@ upstream's ``tests/data/BGC0000703.4.gbk`` and on 31 real fungal antiSMASH regio
   ``datetime``, ``command`` and ``predictor`` (the model's sha256). The file is converted to
   JSON by :data:`_EXPORT_PROBE`, run with the interpreter of the CHAMOIS environment.
 * Upstream calls a class predicted when its probability is above 0.5 (``predict.py``:
-  ``model.propagate(probas > 0.5)`` for ``ic``; ``render.py``: ``build_tree``), so
-  ``ChamoisPrediction.classes`` holds exactly those classes.
+  ``model.propagate(probas > 0.5)`` for ``ic``; ``render.py``: ``build_tree``). FunSuite keeps
+  a ChemOnt class as CHAMOIS' prediction for a BGC only at a probability of at least
+  ``TOOL_DEFAULTS["chamois"]["min_probability"]`` (0.9, the user's decision of 2026-11-08), a
+  floor above upstream's call, so ``ChamoisPrediction.classes`` holds the classes at or above
+  it, each also upstream's call, and ``probability_threshold`` records that floor. The
+  probabilities of every class stay in the run's HDF5 file and its JSON export, and
+  ``information_content`` is upstream's ``ic`` over its own call (``p > 0.5``), as it writes it.
 * Records are matched to observations by their GenBank record name
   (``compositions.build_compositions``: ``obs.index.get_loc(domain.protein.cluster.id)``), so
   the names must be unique within a run. antiSMASH writes the contig's LOCUS name into every
@@ -75,7 +80,7 @@ from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
 from .consolidation.models import ChamoisClass, ChamoisPrediction, upstream_method
-from .defaults import resolve_cpus, thread_environment
+from .defaults import TOOL_DEFAULTS, resolve_cpus, thread_environment
 from .reporting import TimeLimit, run_process
 from .tool_envs import (
     distribution_version,
@@ -105,6 +110,10 @@ CHAMOIS_BINARY = "chamois"
 #: Upstream's positive call: a class is predicted when its probability is above this value
 #: (``cli/predict.py`` and ``cli/render.py`` at v0.2.2). Not a FunSuite threshold.
 POSITIVE_THRESHOLD = 0.5
+#: FunSuite's floor above that call: a ChemOnt class counts as CHAMOIS' prediction only at a probability of at
+#: least this (the user's decision of 2026-11-08). The one place the number lives is ``TOOL_DEFAULTS["chamois"]``;
+#: ``web/src/utils/chamois.ts`` mirrors it for a report written under the earlier floor of 0.5 and a test keeps the two equal.
+MIN_PROBABILITY: float = TOOL_DEFAULTS["chamois"]["min_probability"]
 
 #: Files of one run, in its work directory.
 STAGED_INPUT_NAME = "chamois_input.gbk"
@@ -345,13 +354,14 @@ def stage_chamois_input(inputs: Sequence[ChamoisInput], path: Path) -> Path:
 
 
 def parse_chamois_export(
-    export: Mapping[str, Any], threshold: float = POSITIVE_THRESHOLD
+    export: Mapping[str, Any], threshold: float = MIN_PROBABILITY
 ) -> tuple[str, dict[str, dict[str, Any]]]:
     """``(version, {record name: observation})`` of an exported ``chamois predict`` output.
 
     Each observation holds ``genes``, ``length``, ``ic`` and ``classes``: the
-    :class:`ChamoisClass` of every class whose probability is above ``threshold``, in the
-    model's class order. An export that does not follow the verified 0.2.2 layout raises
+    :class:`ChamoisClass` of every class whose probability is at least ``threshold`` (FunSuite's
+    floor, :data:`MIN_PROBABILITY`) and above upstream's own call (:data:`POSITIVE_THRESHOLD`),
+    in the model's class order. An export that does not follow the verified 0.2.2 layout raises
     :class:`ChamoisError`.
     """
     try:
@@ -382,7 +392,7 @@ def parse_chamois_export(
         predicted = [
             ChamoisClass(chemont_id=str(cls["id"]), name=str(cls["name"]), probability=float(p))
             for cls, p in zip(classes, row, strict=True)
-            if p is not None and float(p) > threshold
+            if p is not None and float(p) > POSITIVE_THRESHOLD and float(p) >= threshold
         ]
         ic = obs.get("ic")
         parsed[str(obs["name"])] = {
@@ -433,7 +443,8 @@ class ChamoisRun:
             "staged_input": str(self.staged_input),
             "output_hdf5": str(self.output_hdf5),
             "export_json": str(self.export_json),
-            "probability_threshold": POSITIVE_THRESHOLD,
+            "probability_threshold": MIN_PROBABILITY,
+            "upstream_threshold": POSITIVE_THRESHOLD,
             "records_submitted": len(self.predictions) + len(self.failures),
             "records_predicted": len(self.predictions),
         }
@@ -551,7 +562,7 @@ def run_chamois_predict(
             record_name=item.record_name,
             genes=obs["genes"],
             information_content=obs["ic"],
-            probability_threshold=POSITIVE_THRESHOLD,
+            probability_threshold=MIN_PROBABILITY,
             classes=obs["classes"],
         )
     if run.failures:
