@@ -94,7 +94,9 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
      for an annotator that runs a tool (`raw/interproscan_ingest/<chunk>/`: one InterProScan run and its SMIPS run per chunk,
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
-     §16; `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/cupp/<chunk>/query.faa.tsv` and `.log`: CUPP's own table and log, T339 (opt-in), §24; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21; `raw/p450/<chunk>/`: MMseqs2's own `cluster_<level>_cluster.tsv`, `_rep_seq.fasta`, `_all_seqs.fasta` and `search_<level>.m8` with the FASTA sent, when it ran in that chunk, and `assignments.tsv`, the project groups the chunk's rows are made from, T278, §22). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     §16; a chunk that failed keeps its files apart as `raw/<annotator>/.failed-<chunk>/` until the annotator next runs, and the
+     annotator's recorded reason names the kept paths (T761: InterProScan's Nextflow log, its trace with each task's peak memory, the
+     failed tasks' directories; a chunk the job stopped, a cancel or the other branch's failure, keeps none); `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/cupp/<chunk>/query.faa.tsv` and `.log`: CUPP's own table and log, T339 (opt-in), §24; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21; `raw/p450/<chunk>/`: MMseqs2's own `cluster_<level>_cluster.tsv`, `_rep_seq.fasta`, `_all_seqs.fasta` and `search_<level>.m8` with the FASTA sent, when it ran in that chunk, and `assignments.tsv`, the project groups the chunk's rows are made from, T278, §22). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
@@ -110,7 +112,8 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      `p450.candidates.tsv`, one line per P450 gene, §22.7).
    - `cache/<annotator>/`: the runner's cache (T265), not a consumer's input: `manifest.json` (the tool's version, the
      databases with their release and sha256, the parameters, and the cache key made of them) and `chunks/`, the rows of
-     every protein each chunk searched (`[]` for a protein with no hit). A chunk is written whole or not at all, so a
+     every protein each chunk searched (`[]` for a protein with no hit). A chunk is written whole or not at all (a failed chunk's
+     files are kept apart, never cached, T761), so a
      re-run with nothing changed runs no tool, and a re-run after a failure searches only the proteins no chunk holds.
      An annotator whose rows also read something of each protein that a change of the scope can change gives a digest
      of it per protein, kept in the chunk (`digests`, by sequence key; T345: `localization`, whose rows read the
@@ -1890,9 +1893,24 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
      *R. edulis* run, on a hand-written configuration, lost 4 batches and aborted 2). The pre-flight of any run that includes
      DeepTMHMM2 (`interproscan.engine_memory_problem`, in `check_interproscan`, `check_interproscan_health`, `prepare_interproscan`,
      so also `funsuite setup --check-only`, the Snakemake `onstart` gate and the web launcher) now **refuses** an engine that
-     reports less than `TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]` = 7,680 MiB (7.5 GiB), naming that
+     reports less than `TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]` = 15,360 MiB (15 GiB), naming that
      number, the memory the engine reports, what the task asks and how to raise it (Docker Desktop: Settings, Resources,
-     Memory; Podman: `podman machine set --memory`). It does not skip DeepTMHMM2 instead: a member left out changes the cache
+     Memory; Podman: `podman machine set --memory`). T482 set the number at 7,680 MiB (Af293's peak and about 0.5 GiB for the
+     engine's processes), which admitted Docker Desktop's "8 GB" setting; **since T760 it is twice that** (the user's decision
+     of 2026-11-08: "double this threshold, at least. Many fungal genomes are bigger than Af293"), because on the 514 BGC
+     proteins of *Rickiella edulis* (the longest 5,677 residues) DeepTMHMM2, the only container running, passed 8.3 GiB in
+     that 7,934 MiB VM (7.36 GiB resident and 0.93 GiB swapped, still growing) and the kernel killed it 95 minutes into the
+     run (Docker Desktop's `log/vm/init.log` holds the kernel's report). The "8 GB" setting is refused now; the "16 GB" one
+     is expected to report about 15.9 GiB (not measured). DeepTMHMM2's own task asks `8.GB * task.attempt` upstream, and Nextflow
+     passes a task's memory to Docker and Podman as the container's limit (`docker run --memory`, checked on Nextflow 26.04.3), so
+     since T762 FunSuite's run config gives each DeepTMHMM2 task the floor, for every attempt and never more than the executor
+     (`withName: 'RUN_DEEPTMHMM2_.*' { memory = '15360 MB' }`, `interproscan.deeptmhmm2_task_memory_mb`, recorded as
+     `scheduling.deeptmhmm2_task_memory_mb`): before it, a task that needed more than 8 GiB was killed at 8 GiB and its retry
+     (16 GiB) could not start on an executor of less than 16,384 MiB. An engine that holds more than the floor still runs other
+     members beside it; with the engine's memory unknown (Apptainer, Singularity) upstream's label stands. The run itself reads the
+     engine again when it starts (in a web job that is hours after the pre-flight, and Docker Desktop's VM may have been
+     resized or restarted since) and refuses a run with DeepTMHMM2 below the floor before Nextflow starts
+     (`InterProScan was not started: ...`), so the progress line of a raised executor belongs only to a run without it. It does not skip DeepTMHMM2 instead: a member left out changes the cache
      key (`applications`), so the engine's memory would decide the data of every later step and an InterProScan run of hours
      would be repeated whenever a VM was resized; the explicit way out is `funsuite interproscan --skip-deep-learning`
      (BGC Annotate always runs it, decision 41). The number is measured, not upstream's: the peak plus about 0.5 GiB for the
@@ -2001,7 +2019,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     `scheduling.engine_memory_required_mb` is `null`. **Its demands go with it** (T482, item 9): the pre-flight of every path
     (`check_tool_health("interproscan", deeptmhmm2=False)`, `ensure_tool_ready(..., deeptmhmm2=False)`, `preflight_check_tools(...,
     deeptmhmm2=False)`: the CLI, the web job and the Snakemake gate) checks the data, the images and the engine's memory of the other members
-    alone, so a container engine with less than the 7,680 MiB (`deeptmhmm2_min_engine_memory_mb`) of a run with it is not refused; the
+    alone, so a container engine with less than the 15,360 MiB (`deeptmhmm2_min_engine_memory_mb`) of a run with it is not refused; the
     launcher's availability answer carries the same check as `bgc_annotate_without_deeptmhmm2`, which the page follows while its box is
     unticked. A web job's `metadata.parameters.bgc_annotate.interproscan` lists the applications without it and gains
     `deeptmhmm2: {requested: false, reason}` (a job that leaves nothing out has no such key). The member is never left out silently: the
@@ -2078,7 +2096,7 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
     *The memory check on a native install* (T482 asked for the engine's memory; `interproscan.native_memory_problem`): there is no engine, so the pre-flight reads what the
     process itself can use (`interproscan_native.host_memory`: the smaller of `MemTotal` in `/proc/meminfo` and the lowest cgroup limit above the process, cgroup v2 `memory.max`
     or v1 `memory.limit_in_bytes`, which is also what the JVM that runs Nextflow reports as the machine's memory) and compares it with **the same floor**,
-    `deeptmhmm2_min_engine_memory_mb` (7,680 MiB). That number is DeepTMHMM2's measured peak (7.4 GB), a property of the task and not of how it is started, and one task asks
+    `deeptmhmm2_min_engine_memory_mb` (15,360 MiB since T760: twice T482's 7,680, which was DeepTMHMM2's measured peak on Af293, 7.4 GB). That number is a property of the task and not of how it is started, and one task asks
     Nextflow for 8 GiB (label `mem_high`), which Nextflow refuses on a smaller executor; a native run has no VM or daemon on top of it, so the floor is the more conservative
     reading, and a host below it is refused before the run starts, never started with DeepTMHMM2 silently left out (that changes the cache key and the data every later step reads),
     exactly as for an engine. It is a limit, not what is free at that moment: another user's jobs on a shared host are not predictable, and the answer must be the same when the

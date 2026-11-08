@@ -885,7 +885,7 @@ T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `f
   than the 8 GB that DeepTMHMM2's tasks ask (`mem_high`; TMbed's asked the same before T329), so the VM of Docker Desktop (8.3 GB
   here) never gets two of them at once. An engine with less than 8 GiB gets that budget anyway, which the record
   (`scheduling.executor_memory_floored`) and the progress now say (T482), and an engine below DeepTMHMM2's measured need
-  (`bgc_annotate.deeptmhmm2_min_engine_memory_mb`, 7,680 MiB) is refused by the pre-flight, see below.
+  (`bgc_annotate.deeptmhmm2_min_engine_memory_mb`, 15,360 MiB since T760) is refused by the pre-flight, see below.
 - **Record.** `<sample>_interproscan_run.json` (`docs/data_dictionary.md` §0d): the release, data and image digests, the engine
   and Nextflow, the proteome, the parameters, the members that ran and every other one with why (a licensed copy not installed, a
   deep-learning member left out, not asked for, not run by FunSuite), the scheduling, the command and its times, and what the
@@ -899,8 +899,9 @@ T256's paths were `funsuite interproscan` (alone), the `interproscan` tool of `f
   `onstart` gate and a web job through `check_tool_health("interproscan")`): the install, the data and every image of the members
   asked for, the licensed configuration, Nextflow, and **the container engine**, which must answer: a stopped Docker Desktop fails
   with `'docker info' failed: ...` and `Start Docker Desktop (open -a Docker) ...`, before anything runs. Since T482 a run with
-  DeepTMHMM2 also needs an engine that reports at least 7,680 MiB (`docker info`'s `MemTotal`, `podman info`'s `host.memTotal`):
-  a smaller one is refused naming that number, and the run's record says whether the images ran emulated (`scheduling.emulated`,
+  DeepTMHMM2 also needs an engine that reports at least 15,360 MiB (`docker info`'s `MemTotal`, `podman info`'s `host.memTotal`;
+  7,680 MiB until T760 doubled it after DeepTMHMM2 passed 8.3 GiB on the BGC proteins of *Rickiella edulis*, so Docker
+  Desktop's "8 GB" setting is refused and its "16 GB" one is needed): a smaller one is refused naming that number, and the run's record says whether the images ran emulated (`scheduling.emulated`,
   `engine_architecture`, `image_platforms`) and keeps DeepTMHMM2's own predictions, checked protein by protein
   (`results.deeptmhmm2`; `docs/bgc_annotate.md` §12.9). A container engine is
   therefore a requirement of the default pipeline (decision 32; of BGC Annotate since decision 41). When PANTHER is among the

@@ -413,7 +413,7 @@ class TestTheList:
             "funbgcs_entry_min_query_coverage": 0.25,
             "funbgcs_entry_query_coverage_basis": "core",
             "curated_collinearity_min_pairs": 3,  # T599
-            "deeptmhmm2_min_engine_memory_mb": 7680,  # T482 (annotation pack, decision 58)
+            "deeptmhmm2_min_engine_memory_mb": 15360,  # T482 (annotation pack, decision 58), doubled by T760
             "signalp6_mode": "fast",  # T482
             "go_bulk_transfer_max_terms": 50,  # T483 (annotation pack, decision 58)
             "localization_partial_min_fraction": 0.5,  # T481 (annotation pack, decision 58)

@@ -442,12 +442,16 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         # The memory the container engine must report (`docker info` MemTotal, `podman info` host.memTotal) for a run that
         # includes DeepTMHMM2 (T482, annotation pack of 2026-10-28, comparison row C03): below it the pre-flight refuses the run,
         # naming this number, instead of letting Nextflow's executor be floored to the 8 GiB DeepTMHMM2's task asks (`mem_high`,
-        # `LARGEST_TASK_MEMORY_MB`) on an engine that cannot hold it (the R. edulis run lost 4 batches and aborted 2). Measured,
-        # not upstream's: DeepTMHMM2's largest peak is 7.4 GB = 6.9 GiB (Af293 chromosome 6, 13 chunks, T256; 6.99 GB on the 177
-        # BGC proteins, T316) and the engine's own processes take about 0.5 GiB, so 7.4 GiB, rounded to 7.5 GiB = 7,680 MiB. That
-        # admits Docker Desktop's "8 GB" setting (MemTotal 7.75 GiB = 7,934 MiB, the VM of every run measured here) and refuses its
-        # "7 GB" one (6.8 GiB). Apptainer and Singularity run on the host and report no engine memory: not checked.
-        "deeptmhmm2_min_engine_memory_mb": 7680,
+        # `LARGEST_TASK_MEMORY_MB`) on an engine that cannot hold it (the R. edulis run lost 4 batches and aborted 2). T482 set it
+        # at 7,680 MiB from Af293's peak (7.4 GB = 6.9 GiB on chromosome 6, 13 chunks, T256; 6.99 GB on the 177 BGC proteins, T316,
+        # plus about 0.5 GiB for the engine's own processes), which admitted Docker Desktop's "8 GB" setting (MemTotal 7,934 MiB).
+        # T760 (the user's decision of 2026-11-08: "double this threshold, at least. Many fungal genomes are bigger than Af293")
+        # doubles it to 15,360 MiB after the BGC proteins of Rickiella edulis (514 proteins, the longest 5,677 residues) took
+        # DeepTMHMM2, the only container running, past 8.3 GiB in that 7,934 MiB VM (7.36 GiB resident and 0.93 GiB swapped, still
+        # growing) until the kernel killed it 95 minutes into the run. The "8 GB" setting is refused now; the "16 GB" one is
+        # expected to report about 15.9 GiB (not measured). Apptainer and Singularity run on the host and report no engine memory:
+        # not checked. A native run (T657) reads the host's usable memory against the same number.
+        "deeptmhmm2_min_engine_memory_mb": 15360,
         # The SignalP 6 model mode InterProScan runs (T482, comparison row C02): `fast` (the distilled model) or `slow-sequential`
         # (the full model, run sequentially: the RAM of `fast`, about six times slower, SignalP 6's README), the latter only when
         # the licensed copy holds `ensemble_model_signalp6.pt` (the pre-flight says so otherwise). `slow` (the full model in parallel,

@@ -94,7 +94,7 @@ from ..consolidation.ontology import scaffold_version_stem
 from ..host_context import DEFAULT_HOST_CONTEXT, HOST_CONTEXT_OPTION, check_host_context
 from .reference_holdout import REFERENCE_HOLDOUT_OPTION, HoldoutRequest, HoldoutTally, kcb_not_applied
 from ..pipeline_steps import BGC_ANNOTATE
-from ..reporting import TimeLimit
+from ..reporting import CommandStopped, TimeLimit
 from ..defaults import TOOL_DEFAULTS
 from ..step_status import annotate_status
 from ..results_layout import FOLDERS, ResultsLayout, work_dir
@@ -590,6 +590,45 @@ def _remove(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
+def _failure_words(exc: Exception) -> str:
+    """A chunk's failure as its tool run records it: a :class:`ChunkFailed` is already worded, any other exception is its type and message."""
+    return str(exc) if isinstance(exc, ChunkFailed) else f"{type(exc).__name__}: {exc}"
+
+
+#: The prefix of a failed chunk's kept work directory under ``raw/<annotator>/`` (T761): ``.failed-<chunk id>``. Nothing reads it; the
+#: next run of the annotator removes it with every other entry that is not a kept chunk (:meth:`_AnnotatorRun._prune_raw`).
+FAILED_WORK_PREFIX = ".failed-"
+
+
+class ChunkFailed(Exception):
+    """A chunk that failed, its work directory kept (T761): ``str()`` is the reason as it is recorded, the type and message of the
+    failure with every path into the temporary directory pointed at the kept one, and where that is; ``kept`` is the directory,
+    ``None`` when the chunk wrote nothing."""
+
+    def __init__(self, reason: str, kept: Path | None) -> None:
+        super().__init__(reason)
+        self.kept = kept
+
+
+def _keep_failed_work(exc: Exception, workdir: Path, kept: Path) -> ChunkFailed:
+    """What a chunk's failure leaves (T761): the tool's files of the failed chunk (InterProScan's Nextflow log, its trace with each task's
+    peak memory, the failed tasks' directories) are what says why, and an error that names them must find them. ``workdir`` is moved to
+    ``kept`` (an older failure of the same chunk is replaced) and the reason names the kept paths; an empty one is removed."""
+    reason = f"{type(exc).__name__}: {exc}"
+    _remove(kept)
+    if not workdir.is_dir() or not any(workdir.iterdir()):
+        _remove(workdir)
+        return ChunkFailed(reason, None)
+    spellings = {str(workdir), str(workdir.resolve())}  # a tool may name its files by either (macOS: /tmp is /private/tmp)
+    try:
+        workdir.rename(kept)
+    except OSError:  # the evidence is kept where it is rather than lost, and the reason says where
+        kept = workdir
+    for spelling in sorted(spellings, key=len, reverse=True):
+        reason = reason.replace(spelling, str(kept))
+    return ChunkFailed(f"{reason} (the chunk's files are kept in {kept} until the next run of this annotator)", kept)
+
+
 # --------------------------------------------------------------------------- one annotator
 
 
@@ -713,6 +752,11 @@ class _AnnotatorRun:
             chunk = _Chunk(keys, rows, digests=held, key=cache_key, reading_key=reading_key)
             self._commit(chunk_id, workdir, self.chunks_dir / f"{chunk_id}.json", payload)
             return chunk_id, chunk
+        except CommandStopped:  # stopped by the job (a cancel, the other branch's failure): nothing to explain
+            _remove(workdir)
+            raise
+        except Exception as exc:  # T761: the files that say why are kept, and the reason points at them
+            raise _keep_failed_work(exc, workdir, self.raw_dir / f"{FAILED_WORK_PREFIX}{chunk_id}") from exc
         except BaseException:
             _remove(workdir)
             raise
@@ -761,6 +805,11 @@ class _AnnotatorRun:
             payload = _chunk_payload(cache_key, reading_key, subjects, rows, fingerprint=fingerprint)
             self._commit(BGC_CHUNK, workdir, self.cache_dir / f"{BGC_CHUNK}.json", payload)
             return _Chunk(subjects, rows, fingerprint, key=cache_key, reading_key=reading_key)
+        except CommandStopped:
+            _remove(workdir)
+            raise
+        except Exception as exc:  # T761, as for a protein chunk
+            raise _keep_failed_work(exc, workdir, self.raw_dir / f"{FAILED_WORK_PREFIX}{BGC_CHUNK}") from exc
         except BaseException:
             _remove(workdir)
             raise
@@ -919,8 +968,8 @@ class _AnnotatorRun:
                 keys = futures[future]
                 try:
                     chunk_id, chunk = future.result()
-                except Exception as exc:  # recorded: the chunk left nothing behind and the next run retries it
-                    errors.append(f"a chunk of {len(keys)} protein(s) failed: {type(exc).__name__}: {exc}")
+                except Exception as exc:  # recorded: the chunk left no cache entry (its files, if any, are kept apart: T761) and the next run retries it
+                    errors.append(f"a chunk of {len(keys)} protein(s) failed: {_failure_words(exc)}")
                 else:
                     chunks[chunk_id] = chunk
                     protein_chunks_run += 1
@@ -930,7 +979,7 @@ class _AnnotatorRun:
                 bgc_chunk = self._run_bgc_chunk(cache_key, fingerprint, reading_key)
                 bgc_run = True
             except Exception as exc:  # recorded as for a protein chunk
-                errors.append(f"the BGC rows failed: {type(exc).__name__}: {exc}")
+                errors.append(f"the BGC rows failed: {_failure_words(exc)}")
 
         cache: dict[str, Any] = {
             "cache_key": cache_key,

@@ -875,11 +875,12 @@ def test_the_host_memory_is_the_smaller_of_the_machine_s_and_the_lowest_cgroup_l
 def test_a_native_run_with_deeptmhmm2_is_refused_on_a_host_that_cannot_hold_its_measured_peak(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     gib = 1024**3
     need = interproscan.deeptmhmm2_min_engine_memory_mb()
-    assert need == 7680
+    assert need == 15360  # T760: twice T482's 7,680 MiB
     assert interproscan.native_memory_problem(["Pfam", "DeepTMHMM2"], (64 * gib, "MemTotal of /proc/meminfo")) is None
     assert interproscan.native_memory_problem(["Pfam", "DeepTMHMM2"], (need * 1024 * 1024, "x")) is None  # at the floor
     refused = interproscan.native_memory_problem(["Pfam", "DeepTMHMM2"], (4 * gib, "cgroup limit /sys/fs/cgroup/memory.max"))
-    assert "4096 MiB" in refused and "cgroup limit /sys/fs/cgroup/memory.max" in refused and "7680 MiB" in refused and "7.4 GB" in refused
+    assert "4096 MiB" in refused and "cgroup limit /sys/fs/cgroup/memory.max" in refused and "15360 MiB" in refused and "7.4 GB" in refused
+    assert "passed 8.3 GiB" in refused and "with at least 15360 MiB per DeepTMHMM2 task" in refused
     assert "--no-deeptmhmm2" in refused and "mem_high" in refused
     # a run without DeepTMHMM2 and a host that reports nothing are not judged
     assert interproscan.native_memory_problem(["Pfam"], (gib, "x")) is None
@@ -937,7 +938,7 @@ def test_a_native_run_with_deeptmhmm2_gives_its_processes_the_runtime_and_record
     assert "executor {" in config and "memory = '16384 MB'" in config  # the host's memory is the executor's budget, as a container engine's is
     scheduling = record["scheduling"]
     assert scheduling["engine_memory_bytes"] == 16 * gib and scheduling["executor_memory_mb"] == 16384 and scheduling["executor_memory_floored"] is False
-    assert scheduling["engine_memory_required_mb"] == 7680 and scheduling["memory_source"] == "MemTotal of /proc/meminfo"
+    assert scheduling["engine_memory_required_mb"] == 15360 and scheduling["memory_source"] == "MemTotal of /proc/meminfo"
     assert scheduling["container_network"] is None and scheduling["emulated"] is False
     assert "16384 MiB of memory (MemTotal of /proc/meminfo)" in " ".join(lines)
     assert record["members"]["deep_learning"] == ["DeepTMHMM2"]

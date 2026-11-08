@@ -27,6 +27,7 @@ from Bio import SeqIO
 
 from funsuite_bgc_np import step_reports
 from funsuite_bgc_np.annotation_contract import GENE_EVIDENCE_COLUMNS, sequence_key, vocabulary
+from funsuite_bgc_np.bgc_annotate import runner
 from funsuite_bgc_np.bgc_annotate import (
     ANNOTATORS,
     Annotator,
@@ -403,7 +404,7 @@ class StandInSearch(Annotator):
     def annotate(self, proteins, workdir: Path, context: AnnotatorContext):
         if self.fail_on and any(p.seq_key == self.fail_on for p in proteins):
             (workdir / "partial.txt").write_text("half written", encoding="utf-8")
-            raise RuntimeError("the stand-in tool crashed")
+            raise RuntimeError(f"the stand-in tool crashed (log: {workdir / 'partial.txt'})")
         fasta = workdir / "query.faa"
         fasta.write_text(proteins_fasta(proteins), encoding="utf-8")
         hits = workdir / "hits.tsv"
@@ -542,7 +543,7 @@ class TestTheRunner:
         _run(sample, [search])
         assert _runs(tmp_path) == 3
 
-    def test_a_failed_chunk_leaves_nothing_and_the_rerun_retries_only_it(self, sample: Path, tmp_path: Path, registry):
+    def test_a_failed_chunk_leaves_no_cache_entry_keeps_its_files_and_the_rerun_retries_only_it(self, sample: Path, tmp_path: Path, registry):
         failing = _search(registry, tmp_path, fail_on=sequence_key("MWWH"))
         report = _run(sample, [failing], cpus=1)
         (run,) = _searched(report)
@@ -552,13 +553,36 @@ class TestTheRunner:
         assert [w.annotator for w in report.bgc_annotate_warnings] == ["reference_homology"]
         assert not (sample / step_reports.bgc_annotate_evidence_table("reference_homology")).exists()
         raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology"
-        assert not list(raw.glob("*/partial.txt")) and not list(raw.glob(".tmp-*"))  # no partial output
+        # T761: no partial output becomes a chunk, but the failed chunk's files are kept apart, and the reason points at them
+        assert not list(raw.glob(".tmp-*")) and [path.parent.name for path in raw.glob("*/partial.txt")] == [
+            path.name for path in raw.glob(f"{runner.FAILED_WORK_PREFIX}*")
+        ]
+        (kept,) = raw.glob(f"{runner.FAILED_WORK_PREFIX}*")
+        assert (kept / "partial.txt").read_text(encoding="utf-8") == "half written"
+        assert f"(log: {kept / 'partial.txt'})" in run.reason and ".tmp-" not in run.reason
+        assert f"the chunk's files are kept in {kept} until the next run of this annotator" in run.reason
+        assert run.reason.count("RuntimeError: the stand-in tool crashed") == 1  # worded once, its type kept
         assert _runs(tmp_path) == 2  # the two other chunks ran and are cached
         fixed = _search(registry, tmp_path)
         report = _run(sample, [fixed])
         assert report.tool_runs[0].status == "done" and _runs(tmp_path) == 3  # only the failed chunk ran again
+        assert not kept.exists() and not list(raw.glob("*/partial.txt"))  # the next run of the annotator removed the kept files
         cache = report.metadata["cache"]["reference_homology"]
         assert (cache["chunks_run"], cache["chunks_reused"], cache["proteins_searched_now"]) == (1, 2, 1)
+
+    def test_a_chunk_stopped_by_the_job_keeps_no_files(self, sample: Path, tmp_path: Path, registry):
+        """T761: only a chunk that failed keeps its files; one the job stopped (a cancel, the other branch's failure) has nothing to explain."""
+        from funsuite_bgc_np.reporting import CommandStopped
+
+        def stopped(self, proteins, workdir, context):
+            (workdir / "partial.txt").write_text("half written", encoding="utf-8")
+            raise CommandStopped("the job was cancelled", ["standin", "--run"])
+
+        report = _run(sample, [_search(registry, tmp_path, annotate=stopped)], cpus=1)
+        (run,) = _searched(report)
+        assert run.status == "failed" and "CommandStopped: stopped because the job was cancelled" in run.reason and "files are kept in" not in run.reason
+        raw = sample / step_reports.BGC_ANNOTATE_RAW_DIR / "reference_homology"
+        assert not list(raw.glob(f"{runner.FAILED_WORK_PREFIX}*")) and not list(raw.glob(".tmp-*"))
 
     def test_a_table_of_an_annotator_that_did_not_run_is_removed(self, sample: Path, tmp_path: Path, registry):
         search = _search(registry, tmp_path)
@@ -703,7 +727,6 @@ class TestReconciliationInTheRunner:
         assert [b.model_dump() for b in again.bgcs] == [b.model_dump() for b in report.bgcs]
 
     def test_a_reconciliation_that_fails_is_a_failed_run_and_no_summary(self, sample: Path, tmp_path: Path, registry, monkeypatch):
-        from funsuite_bgc_np.bgc_annotate import runner
 
         def broken(*args, **kwargs):
             raise ValueError("a class map that breaks its rules")

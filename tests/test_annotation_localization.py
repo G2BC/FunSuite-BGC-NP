@@ -516,8 +516,8 @@ class TestTheContainerAndTheTopologyCheck:
         container = summary["interproscan"]["container"]
         assert container["recorded"] is True and container["engine"] == "docker"
         assert (container["engine_architecture"], container["emulated"]) == ("arm64", True)
-        assert container["engine_memory_bytes"] == 8 * 1024**3 and container["executor_memory_mb"] == 8192
-        assert (container["executor_memory_floored"], container["engine_memory_required_mb"]) == (False, 7680)
+        assert container["engine_memory_bytes"] == 16 * 1024**3 and container["executor_memory_mb"] == 16384
+        assert (container["executor_memory_floored"], container["engine_memory_required_mb"]) == (False, 15360)
         deeptmhmm2, signalp = summary["sources"]["DeepTMHMM2"], summary["sources"]["SignalP-Euk"]
         assert (deeptmhmm2["image"], deeptmhmm2["image_platform"], deeptmhmm2["emulated"]) == (
             "interpro/deeptmhmm2:0.1.0-ffccb76", "linux/amd64", True

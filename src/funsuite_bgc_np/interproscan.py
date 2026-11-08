@@ -1991,10 +1991,36 @@ def record_phobius_proteins(proteins: Sequence[Any], *, ran: bool) -> dict[str, 
     }
 
 
+#: What DeepTMHMM2's memory was measured at, as the two memory refusals say it (T482, T760): the number they refuse below is
+#: :func:`deeptmhmm2_min_engine_memory_mb`, twice T482's 7,680 MiB since the user's decision of 2026-11-08.
+DEEPTMHMM2_MEASURED_MEMORY = (
+    "peaked at 7.4 GB (6.9 GiB) on the BGC proteins of Af293 chromosome 6 and passed 8.3 GiB (7.36 GiB resident and 0.93 GiB "
+    "swapped, still growing when the kernel killed it) on the 514 BGC proteins of Rickiella edulis, the longest 5,677 residues"
+)
+
+
 def deeptmhmm2_min_engine_memory_mb() -> int:
-    """The engine memory (MiB) a run with DeepTMHMM2 needs (``TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]``,
-    T482: DeepTMHMM2's measured peak plus the engine's own processes)."""
+    """The engine memory (MiB) a run with DeepTMHMM2 needs (``TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"]``:
+    T482's measured peak plus the engine's own processes, doubled by T760)."""
     return int(TOOL_DEFAULTS["bgc_annotate"]["deeptmhmm2_min_engine_memory_mb"])
+
+
+#: The Nextflow processes of DeepTMHMM2's prediction (``RUN_DEEPTMHMM2_CPU``, ``RUN_DEEPTMHMM2_GPU``; not ``PARSE_DEEPTMHMM2``, ``mem_low``).
+DEEPTMHMM2_PROCESSES = "RUN_DEEPTMHMM2_.*"
+
+
+def deeptmhmm2_task_memory_mb(applications: Sequence[str], executor_memory: int | None) -> int | None:
+    """The memory (MiB) FunSuite gives each DeepTMHMM2 task in its run config (T762), or ``None`` (no DeepTMHMM2, or the engine's memory
+    not known: upstream's label then stands).
+
+    Upstream asks ``8.GB * task.attempt`` (label ``mem_high``), and Nextflow passes a task's memory to Docker and Podman as the container's
+    limit (``--memory``, checked on 26.04.3), so a DeepTMHMM2 task that needs more than 8 GiB is killed at 8 GiB, and its retry (16 GiB)
+    cannot start on an executor of less than 16,384 MiB. The task is given the floor the pre-flight demands of the engine,
+    :func:`deeptmhmm2_min_engine_memory_mb`, never more than the executor holds, for every attempt; on an engine that holds more than
+    the floor, other members still run beside it."""
+    if executor_memory is None or not includes_deeptmhmm2(applications):
+        return None
+    return min(int(executor_memory), deeptmhmm2_min_engine_memory_mb())
 
 
 def engine_memory_problem(
@@ -2003,7 +2029,7 @@ def engine_memory_problem(
     """Why the memory of ``engine`` cannot hold a run of ``applications``, or ``None`` (T482, comparison row C03).
 
     Only DeepTMHMM2 asks more than the engines usually give a container (its task is the ``mem_high`` label, 8 GiB, and
-    peaked at 7.4 GB in the measured runs), so a run without it is not concerned. The engine's memory is read from the
+    :data:`DEEPTMHMM2_MEASURED_MEMORY`), so a run without it is not concerned. The engine's memory is read from the
     engine (:func:`engine_memory_bytes`: ``docker info``, ``podman info``); ``engine_memory`` stands for a value already
     read. An engine that reports none (Apptainer and Singularity run on the host, or the value was unreadable) is not
     judged: the run records ``engine_memory_bytes: null``. Below
@@ -2027,9 +2053,9 @@ def engine_memory_problem(
     return (
         f"{engine} reports {have_mib} MiB ({have_mib / 1024:.2f} GiB) of memory, below the {need} MiB ({need / 1024:.2f} GiB) "
         f"a run with DeepTMHMM2 needs: its task asks Nextflow for {LARGEST_TASK_MEMORY_MB} MiB (label mem_high) and "
-        "peaked at 7.4 GB (6.9 GiB) in the measured runs (bgc_annotate.deeptmhmm2_min_engine_memory_mb). On a smaller engine "
+        f"{DEEPTMHMM2_MEASURED_MEMORY} (bgc_annotate.deeptmhmm2_min_engine_memory_mb). On a smaller engine "
         "its container is killed (exit 137) and the run fails after hours. Raise the engine's memory "
-        f"({raise_memory}) to 8 GB or more and run again; BGC Annotate runs DeepTMHMM2 unless it is asked to leave it out "
+        f"({raise_memory}) until it reports at least {need} MiB and run again; BGC Annotate runs DeepTMHMM2 unless it is asked to leave it out "
         "(`funsuite bgc-annotate --no-deeptmhmm2`, T655), and `funsuite interproscan --skip-deep-learning` leaves it out explicitly."
     )
 
@@ -2038,7 +2064,8 @@ def native_memory_problem(applications: Sequence[str], memory: tuple[int, str] |
     """Why the memory of this host cannot hold a native run of ``applications``, or ``None`` (card T657): :func:`engine_memory_problem` for a native
     install, which has no engine. What a container run asks of its engine, a native one asks of the host itself: the memory the process can use,
     the smaller of the machine's and its cgroup's (:func:`funsuite_bgc_np.interproscan_native.host_memory`; ``memory`` stands for a value
-    already read), against the same floor, :func:`deeptmhmm2_min_engine_memory_mb`. That number is DeepTMHMM2's measured peak (7.4 GB, T482), a
+    already read), against the same floor, :func:`deeptmhmm2_min_engine_memory_mb`. That number comes from DeepTMHMM2's measured memory
+    (:data:`DEEPTMHMM2_MEASURED_MEMORY`, T482, doubled by T760), a
     property of the task and not of how it is started, and one task asks Nextflow for 8 GiB (label ``mem_high``), which Nextflow refuses on a smaller
     executor; there is no VM or daemon on top of it here, so the floor is the more conservative of the two readings, and a host that reports no
     memory is not judged (the run records ``engine_memory_bytes: null``). Below the floor the run is **refused**, never started with DeepTMHMM2
@@ -2054,9 +2081,9 @@ def native_memory_problem(applications: Sequence[str], memory: tuple[int, str] |
         return None
     return (
         f"This host can use {have_mib} MiB ({have_mib / 1024:.2f} GiB) of memory ({have[1]}), below the {need} MiB ({need / 1024:.2f} GiB) a run with "
-        f"DeepTMHMM2 needs: its task asks Nextflow for {LARGEST_TASK_MEMORY_MB} MiB (label mem_high) and peaked at 7.4 GB (6.9 GiB) in the measured runs "
+        f"DeepTMHMM2 needs: its task asks Nextflow for {LARGEST_TASK_MEMORY_MB} MiB (label mem_high) and {DEEPTMHMM2_MEASURED_MEMORY} "
         "(bgc_annotate.deeptmhmm2_min_engine_memory_mb). On a host with less memory the kernel kills the task (exit 137) and the run fails after hours. "
-        "Run on a host, or in a cgroup (systemd MemoryMax, a container's --memory), with 8 GB or more per DeepTMHMM2 task; BGC Annotate runs "
+        f"Run on a host, or in a cgroup (systemd MemoryMax, a container's --memory), with at least {need} MiB per DeepTMHMM2 task; BGC Annotate runs "
         "DeepTMHMM2 unless it is asked to leave it out (`funsuite bgc-annotate --no-deeptmhmm2`, T655), and `funsuite interproscan --skip-deep-learning` "
         "leaves it out explicitly."
     )
@@ -2177,13 +2204,15 @@ def run_config_text(
     process_cpus: Mapping[str, int] | None = None,
     signalp_bin: str | Path | None = None,
     deeptmhmm2_bin: str | Path | None = None,
+    deeptmhmm2_memory: int | None = None,
 ) -> str:
     """The Nextflow config FunSuite adds to a run (``-c``): the trace of every task, the
     containers started without a network for Docker and Podman (nothing downloads at run time: a task that
     tried would fail), the executor's memory (:func:`executor_memory_mb`) and ``process_cpus`` (process name: threads,
     :func:`scheduling_settings`), which a ``withName`` selector gives above the ``dynamic`` label's ``params.cpus``. ``signalp_bin`` (a native run
     with SignalP-Euk, card T656) is the ``bin/`` of the SignalP runtime, which only the SignalP processes put first on their ``PATH``; ``deeptmhmm2_bin`` (a native run with DeepTMHMM2, card T657) is the ``bin/`` of the DeepTMHMM2
-    runtime, which only the DeepTMHMM2 processes put first on theirs."""
+    runtime, which only the DeepTMHMM2 processes put first on theirs. ``deeptmhmm2_memory`` (MiB, :func:`deeptmhmm2_task_memory_mb`, card T762)
+    is the memory of the DeepTMHMM2 processes, above their label's for every attempt."""
     lines = [
         "// Written by FunSuite-BGC-NP for one InterProScan run (cards T256, T316); passed with -c.",
         "trace {",
@@ -2198,10 +2227,11 @@ def run_config_text(
         lines.append(f"{engine}.runOptions = '--network none'")
     if executor_memory is not None:
         lines += ["executor {", f"    memory = '{executor_memory} MB'", "}"]
-    if process_cpus:
-        lines.append("process {")
-        lines += [f"    withName: {_groovy_string(name)} {{ cpus = {int(count)} }}" for name, count in sorted(process_cpus.items())]
-        lines.append("}")
+    process_lines = [f"    withName: {_groovy_string(name)} {{ cpus = {int(count)} }}" for name, count in sorted((process_cpus or {}).items())]
+    if deeptmhmm2_memory is not None:
+        process_lines.append(f"    withName: {_groovy_string(DEEPTMHMM2_PROCESSES)} {{ memory = '{int(deeptmhmm2_memory)} MB' }}")
+    if process_lines:
+        lines += ["process {", *process_lines, "}"]
     return "\n".join(lines) + "\n" + (native_config_text(signalp_bin, deeptmhmm2_bin) if engine == ENGINE_NATIVE else "")
 
 
@@ -3064,7 +3094,15 @@ def run_interproscan_on_proteins(
     # a native run has no engine: the memory its process can use (the host's, or its cgroup's) is what a container run reads from the engine (card T657)
     host = host_memory() if native else None
     engine_memory = (host[0] if host is not None else None) if native else engine_memory_bytes(engine)
+    # The pre-flight judged the memory when the job started, hours before a web job reaches BGC Annotate; the engine (a Docker Desktop VM
+    # resized or restarted since) is read again here, and a run with DeepTMHMM2 it cannot hold is refused before Nextflow starts (T760),
+    # never begun on a raised executor to be killed hours later.
+    if engine_memory is not None:
+        memory_problem = native_memory_problem(apps, host) if native else engine_memory_problem(str(engine), apps, engine_memory)
+        if memory_problem:
+            raise RuntimeError(f"InterProScan was not started: {memory_problem}")
     executor_memory = executor_memory_mb(engine_memory)
+    deeptmhmm2_memory = deeptmhmm2_task_memory_mb(apps, executor_memory)
     images = [] if native else interproscan_images(apps)
     emulation = native_emulation_record() if native else emulation_record(engine, images)
     trace = out_dir / RUN_TRACE
@@ -3072,7 +3110,10 @@ def run_interproscan_on_proteins(
     signalp_bin = signalp_env_bin() if native and "SignalP-Euk" in apps else None
     deeptmhmm2_bin = deeptmhmm2_env_bin() if native and includes_deeptmhmm2(apps) else None
     run_config.write_text(
-        run_config_text(engine, trace, executor_memory, scheduling_plan["threaded_processes"], signalp_bin, deeptmhmm2_bin), encoding="utf-8"
+        run_config_text(
+            engine, trace, executor_memory, scheduling_plan["threaded_processes"], signalp_bin, deeptmhmm2_bin, deeptmhmm2_memory
+        ),
+        encoding="utf-8",
     )
     for stale in (out_dir / RUN_TSV, out_dir / RUN_JSON, trace):
         stale.unlink(missing_ok=True)
@@ -3127,6 +3168,8 @@ def run_interproscan_on_proteins(
             # silent); the memory the pre-flight required of the engine for this run (null: DeepTMHMM2 not in the run).
             "executor_memory_floored": executor_memory_floored(engine_memory),
             "engine_memory_required_mb": deeptmhmm2_min_engine_memory_mb() if includes_deeptmhmm2(apps) else None,
+            # T762: the memory FunSuite's run config gives each DeepTMHMM2 task, for every attempt (null: upstream's label, 8 GiB per attempt)
+            "deeptmhmm2_task_memory_mb": deeptmhmm2_memory,
             "container_network": "none" if engine in _NETWORKED_ENGINES else None,
             # a native run (card T657): where the memory above was read from (null for a container run, whose engine reported it)
             **({"memory_source": host[1] if host is not None else None} if native else {}),
@@ -3186,11 +3229,17 @@ def run_interproscan_on_proteins(
                 emulation["emulated"]
             ]
         )
+    if deeptmhmm2_memory is not None:
+        _progress(
+            f"each DeepTMHMM2 task is given {deeptmhmm2_memory} MiB (bgc_annotate.deeptmhmm2_min_engine_memory_mb) in place of the "
+            f"{LARGEST_TASK_MEMORY_MB} MiB per attempt of its label (mem_high): the container's memory limit is that, and a retry asks the same "
+            "(recorded as scheduling.deeptmhmm2_task_memory_mb)"
+        )
     if scheduling["executor_memory_floored"]:
         _progress(
-            f"the {'host' if native else 'engine'}'s {engine_memory // 1024**2} MiB are below the {LARGEST_TASK_MEMORY_MB} MiB a DeepTMHMM2 task asks "
-            f"(label mem_high): Nextflow's executor is given {executor_memory} MiB so that the task can start, one deep-learning "
-            "task at a time (recorded as scheduling.executor_memory_floored)"
+            f"the {'host' if native else 'engine'}'s {engine_memory // 1024**2} MiB are below the {LARGEST_TASK_MEMORY_MB} MiB the largest task of the "
+            f"members can ask (label mem_high): Nextflow's executor is given {executor_memory} MiB so that such a task can start, one at a time "
+            "(recorded as scheduling.executor_memory_floored)"
         )
     tsv, json_file = out_dir / RUN_TSV, out_dir / RUN_JSON
 

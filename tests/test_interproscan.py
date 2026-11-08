@@ -1408,7 +1408,8 @@ def run_host(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict:
     monkeypatch.setenv("FUNSUITE_INTERPROSCAN_DIR", str(install))
     monkeypatch.setenv("FUNSUITE_SMIPS_ENV", str(nextflow.parent.parent))
     monkeypatch.setattr("funsuite_bgc_np.interproscan.interproscan_container_problems", lambda *a, **k: [])
-    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 8_319_504_384)
+    # an engine above the floor of a run with DeepTMHMM2 (T760: 15,360 MiB), so the pre-flight lets the default members run
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 16 * 1024**3)
     return {"install": install.resolve(), "nextflow": nextflow, "genome": _genome(tmp_path / "data"), "tmp": tmp_path}
 
 
@@ -1431,6 +1432,20 @@ def test_the_members_of_a_run_and_the_ones_left_out(monkeypatch: pytest.MonkeyPa
     assert set(NOT_OFFERED) <= set(left) and all(left[name].startswith("not run by FunSuite") for name in NOT_OFFERED)
     only_pfam = interproscan.members_not_run(["Pfam"], licensed={})
     assert only_pfam["CDD"].startswith("not in the applications asked for") and "Pfam" not in only_pfam
+
+
+def test_deeptmhmm2s_task_is_given_the_floor_never_more_than_the_executor(tmp_path: Path) -> None:
+    """T762: upstream's ``8.GB * task.attempt`` is the container's limit, too small for a protein set that needs more than 8 GiB."""
+    apps = ["Pfam", "DeepTMHMM2"]
+    assert interproscan.deeptmhmm2_task_memory_mb(apps, 16384) == 15360 == interproscan.deeptmhmm2_min_engine_memory_mb()
+    assert interproscan.deeptmhmm2_task_memory_mb(apps, 65536) == 15360  # a bigger engine runs other members beside it
+    assert interproscan.deeptmhmm2_task_memory_mb(apps, 8192) == 8192  # never more than the executor can start
+    assert interproscan.deeptmhmm2_task_memory_mb(apps, None) is None  # memory not known: upstream's label stands
+    assert interproscan.deeptmhmm2_task_memory_mb(["Pfam"], 16384) is None
+    text = interproscan.run_config_text("docker", "t", 16384, {"RUN_DEEPTMHMM2_CPU": 2}, deeptmhmm2_memory=15360)
+    assert text.count("process {") == 1 and "withName: 'RUN_DEEPTMHMM2_CPU' { cpus = 2 }" in text
+    assert "withName: 'RUN_DEEPTMHMM2_.*' { memory = '15360 MB' }" in text
+    assert "memory = '15360 MB'" not in interproscan.run_config_text("docker", "t", 16384)
 
 
 def test_the_run_config_sizes_the_executor_and_cuts_the_network(tmp_path: Path) -> None:
@@ -1518,7 +1533,9 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
     assert (argv[argv.index("--cpus") + 1], argv[argv.index("--max-workers") + 1]) == ("1", "3")  # T591: one thread a task, three tasks at once
     assert argv[argv.index("-c") + 1] == str(out / "funsuite_run.config")  # no licensed copy: no licensed.conf
     config = (out / "funsuite_run.config").read_text(encoding="utf-8")
-    assert "docker.runOptions = '--network none'" in config and "memory = '8192 MB'" in config
+    assert "docker.runOptions = '--network none'" in config and "memory = '16384 MB'" in config
+    # T762: each DeepTMHMM2 task is given the floor for every attempt, which Nextflow passes to Docker as the container's limit
+    assert "withName: 'RUN_DEEPTMHMM2_.*' { memory = '15360 MB' }" in config
     assert not (out / "interproscan_work").exists() and (out / "interproscan.tsv").is_file()
 
     manifest = interproscan.load_interproscan_run(out)
@@ -1536,14 +1553,15 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
     assert manifest["members"]["deep_learning"] == ["DeepTMHMM2"]
     assert "SignalP-Euk" in manifest["members"]["not_run"] and "Phobius" in manifest["members"]["not_run"]
     assert manifest["members"]["not_run"]["TMbed"].startswith("not run by FunSuite")  # card T329
-    # The Docker Desktop VM of the author's host (7934 MiB) is below the 8192 MiB a DeepTMHMM2 task asks: the executor is
-    # raised and the record says so (card T482); the engine's architecture and the images' platforms are not reported here
+    # An engine of 16 GiB holds a run with DeepTMHMM2 (T760's floor, 15,360 MiB): the executor is given the engine's memory,
+    # not raised (card T482); the engine's architecture and the images' platforms are not reported here
     # (the tests do not read the host's engine), so whether they ran emulated is not determined.
     assert manifest["scheduling"] == {
-        "engine_memory_bytes": 8_319_504_384,
-        "executor_memory_mb": 8192,
-        "executor_memory_floored": True,
-        "engine_memory_required_mb": 7680,
+        "engine_memory_bytes": 16 * 1024**3,
+        "executor_memory_mb": 16384,
+        "executor_memory_floored": False,
+        "engine_memory_required_mb": 15360,
+        "deeptmhmm2_task_memory_mb": 15360,
         "container_network": "none",
         "config": "funsuite_run.config",
         # T591: the parallel tasks, the threads of a task and of the processes that use them, the sub-batch
@@ -2287,23 +2305,27 @@ def test_an_engine_below_deeptmhmm2s_memory_is_refused_naming_the_requirement(
 ) -> None:
     _preflight_install(monkeypatch, tmp_path)
     need = interproscan.deeptmhmm2_min_engine_memory_mb()
-    assert need == 7680 and need < interproscan.LARGEST_TASK_MEMORY_MB  # measured: 7.4 GB peak + the engine's own processes
+    # T482's 7,680 MiB (Af293's measured peak + the engine's own processes), doubled by T760 (the user's decision of 2026-11-08):
+    # above the 8 GiB DeepTMHMM2's task asks
+    assert need == 15360 == 2 * 7680 and need > interproscan.LARGEST_TASK_MEMORY_MB
 
     # a fake engine with a 6 GB VM is refused, by every route to the pre-flight, with the memory it needs named
     monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 6 * GIB)
     [problem] = check_interproscan()["interproscan_engine_memory"]
-    assert "docker reports 6144 MiB (6.00 GiB)" in problem and "below the 7680 MiB (7.50 GiB) a run with DeepTMHMM2 needs" in problem
+    assert "docker reports 6144 MiB (6.00 GiB)" in problem and "below the 15360 MiB (15.00 GiB) a run with DeepTMHMM2 needs" in problem
     assert "8192 MiB (label mem_high)" in problem and "peaked at 7.4 GB" in problem and "Docker Desktop: Settings > Resources > Memory" in problem
+    assert "passed 8.3 GiB" in problem and "Rickiella edulis" in problem and "until it reports at least 15360 MiB" in problem
+    assert interproscan.DEEPTMHMM2_MEASURED_MEMORY in problem
     assert "bgc_annotate.deeptmhmm2_min_engine_memory_mb" in problem and "--skip-deep-learning" in problem
     health = check_interproscan_health()
     assert health["ready"] is False and health["assets"]["interproscan_engine_memory"] is False and problem in health["errors"]
     with pytest.raises(RuntimeError, match="InterProScan failed pre-flight verification") as refused:
         interproscan.prepare_interproscan(None)
-    assert "7680 MiB" in str(refused.value) and "6144 MiB" in str(refused.value)
+    assert "15360 MiB" in str(refused.value) and "6144 MiB" in str(refused.value)
     # a run without DeepTMHMM2 is not concerned (it asks Nextflow for no more than 4 GiB of any other member)
     assert check_interproscan(applications=["Pfam", "SMART"])["interproscan_engine_memory"] == []
     assert interproscan.prepare_interproscan(None, "Pfam,SMART") == ["Pfam", "SMART"]
-    with pytest.raises(RuntimeError, match="7680 MiB"):
+    with pytest.raises(RuntimeError, match="15360 MiB"):
         interproscan.prepare_interproscan(None, "Pfam,DeepTMHMM2")
     assert interproscan.prepare_interproscan(None, "Pfam,DeepTMHMM2", skip_deep_learning=True) == ["Pfam"]
 
@@ -2311,8 +2333,18 @@ def test_an_engine_below_deeptmhmm2s_memory_is_refused_naming_the_requirement(
 def test_the_memory_boundaries_and_an_engine_that_reports_none(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _preflight_install(monkeypatch, tmp_path)
     mib = 1024 * 1024
-    # Docker Desktop's "8 GB" setting (the VM of every run measured here) passes; its "7 GB" setting does not
-    for memory, refused in ((DOCKER_DESKTOP_8GB, False), (7 * GIB, True), (7680 * mib, False), (7680 * mib - 1, True), (64 * GIB, False)):
+    # Docker Desktop's "8 GB" setting (the VM in which DeepTMHMM2 was killed on Rickiella edulis, T760) is refused, and so is
+    # T482's old floor; the floor itself and a 16 GiB engine pass
+    boundaries = (
+        (DOCKER_DESKTOP_8GB, True),
+        (7 * GIB, True),
+        (7680 * mib, True),
+        (15360 * mib - 1, True),
+        (15360 * mib, False),
+        (16 * GIB, False),
+        (64 * GIB, False),
+    )
+    for memory, refused in boundaries:
         monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine, memory=memory: memory)
         assert bool(check_interproscan()["interproscan_engine_memory"]) is refused, memory
     # an engine that reports no memory (Apptainer and Singularity run on the host; an unreadable value) is not judged:
@@ -2396,11 +2428,47 @@ def test_the_emulation_record_compares_the_images_with_the_engine(monkeypatch: p
     assert interproscan.emulation_record("docker", [], architecture="arm64")["emulated"] is None
 
 
+def test_a_run_with_deeptmhmm2_is_refused_when_the_engine_shrank_after_the_preflight(
+    run_host: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T760: the pre-flight passed on a 16 GiB engine, and when the run starts the engine reports Docker Desktop's "8 GB" VM (resized or
+    restarted in between): the run is refused before Nextflow starts, naming the floor, instead of running on a raised executor."""
+    from funsuite_bgc_np.cassis import SmipsProtein
+    from funsuite_bgc_np.reporting import TimeLimit
+
+    apps = interproscan.prepare_interproscan(None)
+    assert interproscan.includes_deeptmhmm2(apps)
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: DOCKER_DESKTOP_8GB)
+    with pytest.raises(RuntimeError, match=r"^InterProScan was not started: docker reports 7934 MiB") as refused:
+        interproscan.run_interproscan_on_proteins(
+            [SmipsProtein("TAG_1", "MKSA")],
+            run_host["tmp"] / "chunk",
+            sample="S1",
+            parameters=interproscan.run_parameters(apps, cpus=2),
+            limit=TimeLimit.start("bgc_annotate", None),
+            input_label="1 protein",
+        )
+    assert "below the 15360 MiB" in str(refused.value) and "--no-deeptmhmm2" in str(refused.value)
+    assert not (run_host["nextflow"].parent / "nextflow_calls.txt").exists()  # Nextflow never started
+    # the same engine is not judged for a run without DeepTMHMM2
+    pfam = interproscan.prepare_interproscan(None, "Pfam")
+    interproscan.run_interproscan_on_proteins(
+        [SmipsProtein("TAG_1", "MKSA")],
+        run_host["tmp"] / "chunk_pfam",
+        sample="S1",
+        parameters=interproscan.run_parameters(pfam, cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="1 protein",
+    )
+    assert (run_host["nextflow"].parent / "nextflow_calls.txt").is_file()
+
+
 def test_a_run_records_that_its_images_ran_emulated_and_what_the_engine_gave(
     run_host: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Apple silicon (card T482 acceptance): an arm64 engine and linux/amd64 images give ``emulated: true`` in the run's
-    record, with the engine's memory, the executor's raised budget and the memory the pre-flight required."""
+    record, with the engine's memory, the executor's budget (raised only for a run without DeepTMHMM2 on an engine below 8 GiB,
+    T760) and the memory the pre-flight required."""
     monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_architecture", lambda engine: "arm64")
     monkeypatch.setattr("funsuite_bgc_np.interproscan.image_platform", lambda engine, image: "linux/amd64")
     lines: list[str] = []
@@ -2421,13 +2489,35 @@ def test_a_run_records_that_its_images_ran_emulated_and_what_the_engine_gave(
     assert scheduling["emulated"] is True and scheduling["engine_architecture"] == "arm64"
     assert set(scheduling["image_platforms"].values()) == {"linux/amd64"}
     assert set(scheduling["emulated_images"]) == set(scheduling["image_platforms"]) == set(interproscan.interproscan_images(apps))
-    assert (scheduling["engine_memory_bytes"], scheduling["executor_memory_mb"]) == (DOCKER_DESKTOP_8GB, 8192)
-    assert (scheduling["executor_memory_floored"], scheduling["engine_memory_required_mb"]) == (True, 7680)
+    # an engine above T760's floor: the executor is given the engine's memory, not raised
+    assert (scheduling["engine_memory_bytes"], scheduling["executor_memory_mb"]) == (16 * GIB, 16384)
+    assert (scheduling["executor_memory_floored"], scheduling["engine_memory_required_mb"]) == (False, 15360)
     saved = interproscan.load_interproscan_run(run_host["tmp"] / "chunk")
     assert saved["scheduling"] == scheduling  # the record on disk says the same
     said = "\n".join(lines)
+    assert "container engine docker: 16384 MiB of memory, arm64; member images run EMULATED" in said
+    assert "executor_memory_floored" not in said
+
+    # Below the floor only a run without DeepTMHMM2 gets this far: on Docker Desktop's "8 GB" VM its executor is still raised
+    # to the 8 GiB the largest task of the members can ask, and the record and the progress say so
+    monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: DOCKER_DESKTOP_8GB)
+    pfam = interproscan.prepare_interproscan(None, "Pfam")
+    lines.clear()
+    small = interproscan.run_interproscan_on_proteins(
+        [SmipsProtein("TAG_1", "MKSA")],
+        run_host["tmp"] / "chunk_pfam",
+        sample="S1",
+        parameters=interproscan.run_parameters(pfam, cpus=2),
+        limit=TimeLimit.start("bgc_annotate", None),
+        input_label="1 protein",
+        progress=lines.append,
+    )["scheduling"]
+    assert (small["engine_memory_bytes"], small["executor_memory_mb"]) == (DOCKER_DESKTOP_8GB, 8192)
+    assert (small["executor_memory_floored"], small["engine_memory_required_mb"]) == (True, None)
+    said = "\n".join(lines)
     assert "container engine docker: 7934 MiB of memory, arm64; member images run EMULATED" in said
-    assert "the engine's 7934 MiB are below the 8192 MiB a DeepTMHMM2 task asks" in said and "scheduling.executor_memory_floored" in said
+    assert "the engine's 7934 MiB are below the 8192 MiB the largest task of the members can ask" in said
+    assert "scheduling.executor_memory_floored" in said
     # a native engine says so, and an engine with room raises nothing
     monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_architecture", lambda engine: "amd64")
     monkeypatch.setattr("funsuite_bgc_np.interproscan.engine_memory_bytes", lambda engine: 32 * GIB)

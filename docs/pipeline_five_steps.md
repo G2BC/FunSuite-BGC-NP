@@ -437,7 +437,10 @@ lines written in the new numbering by T249–T253 were checked one by one. Left 
   together. `chemical-structure` is already a subprocess (`funsuite chemical-structure` in `funsuite-raichu`, T87).
   Steps 4 and 5 wait for Steps 2 and 3 (T602, §5.2: the join), so the job finishes when Step 5 has. (T266 built them to wait for Step 3 only and the job to finish when Steps 2 and 5 both had.) The merge of the
   reports (`merge_step_reports`) runs once, after both. A failure in either branch fails the job and stops the other
-  branch's processes (T266).
+  branch's processes (T266). Since T763 a BGC Annotate that exits 1 with a report this job wrote whose level is `degraded` (an
+  annotator or the exports failed) is not a failure of the job: the join and Steps 4 and 5 run on the report, the stage is
+  `degraded`, its card `completed` with the failed annotators named, and the job carries a warning saying so; any other end (another
+  exit status, no report or an earlier one, a level `failed` or not recorded) still fails it.
   **Done by T266.** BGC Annotate runs as `funsuite bgc-annotate` (no `--annotators`: the defaults) with the server's own
   interpreter, in a thread of its own (`_AnnotateBranch`), while the worker runs Steps 3 to 5 (`_run_chemical_steps`);
   both stages are in `running_stages` at once. The two share one `reporting.ProcessStop`: a failure in either terminates
@@ -504,7 +507,8 @@ line.
   answering none of four SMILES is `degraded` while NP-Classifier answered: the report holds the NP-Classifier and rule classes.
 - **Exit codes are unchanged** and a degraded step is not a failure: Chemical Classification, Bioactivity & Properties, Chemical Structure and BGC
   Mining exit 0 when degraded, as before. BGC Annotate keeps its exit 1 when an asked annotator failed (its report says `degraded` and the command says it
-  finished with errors; the cache lets a re-run search only the failed annotators, and Snakemake must not go on from a partly annotated report). A step that
+  finished with errors; the cache lets a re-run search only the failed annotators, and Snakemake must not go on from a partly annotated report:
+  a rule that succeeded would not run again). A web job goes on from it (T763): each job runs every step again, so nothing is left un-retried. A step that
   stops writes no report, so its `failed` is the end-of-step line (`✗ Step 4/5 failed — Chemical Classification: <reason>`), the step's log and the web
   job's stage record.
 - **REST services** (ClassyFire; Deep-PK) are labelled non-reproducible in the report and the web, with the SHA-256 of the response as received
