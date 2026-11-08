@@ -230,7 +230,7 @@ export const HelpPage: React.FC = () => {
               <Lead>Starship Machinery.</Lead> The captains of the cluster&apos;s contig in coordinate order, with family, score and span; for a Gene Prediction sequence also their state and profile coverage beside the sequence&apos;s other Starship components. The nearest captain shows its distance, side and orientation against the cluster&apos;s first gene: a FunSuite heuristic, never a Starship call.
             </li>
             <li>
-              <Lead>MIBiG &amp; FunBGCs Synteny.</Lead> The gene pairs against the best reference clusters: the query gene at its real coordinates and strand, the percent identity and the reference gene, drawn at the reference&apos;s own positions when the report records them and as a ladder, not to scale, otherwise. The gene order is compared with the reference&apos;s (collinearity) where enough pairs are positioned.
+              <Lead>MIBiG &amp; FunBGCs Synteny.</Lead> The gene pairs against one reference at a time: a switch chooses between the MIBiG hit (KnownClusterBlast), the MIBiG entries and the FunBGCs entries BGC Annotate matched. The figure draws the query gene at its real coordinates and strand, the percent identity and the reference gene, at the reference&apos;s own positions when the report records them and as a ladder, not to scale, otherwise. Beside it, the record of the selected reference: its accession and page, the compounds, the organism, the release, the numbers of the match and the collinearity of the gene order; a rule is named by its id (the rules are in the documentation).
             </li>
           </ul>
         </div>

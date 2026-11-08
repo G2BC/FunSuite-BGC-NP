@@ -1,15 +1,14 @@
 import React, { useRef } from 'react';
-import { ExternalLink, Award } from 'lucide-react';
-import type { FunbgcsMatchView, FunbgcsMatchesView } from '../../utils/annotationRecord';
-import { funbgcsEntryUrl } from '../../utils/funbgcs';
-import { POSITION_BASIS_WORDS, type CollinearityState } from '../../utils/syntenyPairs';
-import { KNOWN_CLUSTER_TONES } from '../common/KnownClusterCell';
+import { ExternalLink } from 'lucide-react';
+import type { FunbgcsMatchView, FunbgcsMatchesView, MibigEntryMatchView } from '../../utils/annotationRecord';
+import type { SyntenyRecordView } from '../../utils/syntenyRecord';
+import { KnownClusterChip } from '../common/KnownClusterCell';
 
 /**
- * The parts of the Synteny tab that belong to the second reference source, the entries of FunBGCs (T599): the switch between the sources, the
- * heading of a FunBGCs entry's figure, the entry chooser and the collinearity line both sources draw. The figure itself is `SyntenyTab`'s. Every
- * value is the row's own (`utils/annotationRecord.ts` `funbgcsMatchView`, `utils/syntenyPairs.ts` `collinearityView`); a FunBGCs entry is never
- * worded as a MIBiG hit.
+ * The parts of the Synteny tab around its figure (T599, T771): the switch between the sources, the chooser of the entry when a cluster matches
+ * several, the record block of the selected reference (`utils/syntenyRecord.ts` builds its rows from the readers' views: `funbgcsMatchView`,
+ * `mibigEntryMatchView`, `knownCluster`, `collinearityView`) and the note of the entries' rows while they load or when the server refused them. The
+ * figure itself is `SyntenyTab`'s. A FunBGCs entry is never worded as a MIBiG hit.
  */
 
 export type SyntenySourceKind = 'mibig' | 'mibig_entry' | 'funbgcs';
@@ -21,10 +20,10 @@ interface SwitchProps {
   onChange: (kind: SyntenySourceKind) => void;
 }
 
-const SOURCES: ReadonlyArray<{ kind: SyntenySourceKind; label: string; detail: string }> = [
-  { kind: 'mibig', label: 'MIBiG', detail: 'KnownClusterBlast hit' },
-  { kind: 'mibig_entry', label: 'MIBiG entries', detail: 'matched by BGC Annotate' },
-  { kind: 'funbgcs', label: 'FunBGCs', detail: 'entries matched by BGC Annotate' },
+const SOURCES: ReadonlyArray<{ kind: SyntenySourceKind; label: string; detail: string | null }> = [
+  { kind: 'mibig', label: 'MIBiG', detail: 'KnownClusterBlast' },
+  { kind: 'mibig_entry', label: 'MIBiG entries', detail: null },
+  { kind: 'funbgcs', label: 'FunBGCs', detail: null },
 ];
 
 /** Which reference the figure compares the BGC with, shown only when the report holds more than one reference for the cluster (a MIBiG hit, MIBiG 5.0rc1 entries, FunBGCs entries). */
@@ -45,127 +44,126 @@ export const SyntenySourceSwitch: React.FC<SwitchProps> = ({ active, available, 
               : 'bg-white dark:bg-dark-900 border-slate-500 dark:border-slate-500 hover:border-slate-700 dark:hover:border-slate-300'
           }`}
         >
-          {label} <span className="font-normal text-slate-700 dark:text-slate-300">({detail})</span>
+          {label}
+          {detail !== null && <span className="font-normal text-slate-700 dark:text-slate-300"> ({detail})</span>}
         </button>
       );
     })}
   </div>
 );
 
-/** The collinearity of a match in one line of the record's own numbers, with the rule that made it; nothing when the report does not record it. */
-export const CollinearityLine: React.FC<{ state: CollinearityState }> = ({ state }) =>
-  // T630 (board decision 73): a match with no recorded collinearity says nothing about it
-  state.state === 'not_recorded' ? null : (
-    <p data-testid="synteny-collinearity" data-state="recorded" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-      <span className="font-semibold text-slate-800 dark:text-slate-200">Collinearity: </span>
-      {state.view.summary}
-      {state.view.methodWords !== null && <span className="text-slate-600 dark:text-slate-400"> ({state.view.methodWords})</span>}
-    </p>
-  );
-
-const matchLabel = (match: FunbgcsMatchView): string => {
-  const share =
-    match.matchedGenes !== null && match.referenceGenes !== null ? `${match.matchedGenes} of ${match.referenceGenes} genes` : 'genes not recorded';
+/** An entry's line in the chooser: its accession, its compound and how many of its genes matched. */
+export const funbgcsOptionText = (match: FunbgcsMatchView): string => {
+  const share = match.matchedGenes !== null && match.referenceGenes !== null ? `${match.matchedGenes} of ${match.referenceGenes} genes` : 'genes not recorded';
   return `${match.accession}${match.metabolite ? ` · ${match.metabolite}` : ''} · ${share}`;
 };
 
-interface HeaderProps {
-  match: FunbgcsMatchView;
-  matches: readonly FunbgcsMatchView[];
+export const mibigEntryOptionText = (match: MibigEntryMatchView): string => {
+  const share = match.matchedGenes !== null && match.referenceGenes !== null ? `${match.matchedGenes} of ${match.referenceGenes} genes` : 'genes not recorded';
+  return `${match.accession}${match.compounds ? ` · ${match.compounds}` : ''} · ${share}`;
+};
+
+interface ChooserProps {
+  id: string;
+  label: string;
+  value: string;
+  options: ReadonlyArray<{ accession: string; text: string }>;
   onSelect: (accession: string) => void;
-  exportButton: React.ReactNode;
 }
 
-/** The heading of a FunBGCs entry's figure: the entry, what the rule says of it, its release and basis, the entry chooser when the cluster matches several. */
-export const FunbgcsSyntenyHeader: React.FC<HeaderProps> = ({ match, matches, onSelect, exportButton }) => {
-  const url = funbgcsEntryUrl(match.accession);
-  const tone = KNOWN_CLUSTER_TONES[match.mayName === true ? 'curated_match' : match.mayName === false ? 'weak_similarity' : 'not_recorded'];
+/** The entry chooser of a source whose cluster matches several entries, the best first: a labelled select (the label carries the count). */
+export const EntryChooser: React.FC<ChooserProps> = ({ id, label, value, options, onSelect }) => (
+  <div className="flex flex-col gap-1">
+    <label htmlFor={id} className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+      {label} ({options.length})
+    </label>
+    <select
+      id={id}
+      aria-label={`${label} (${options.length})`}
+      value={value}
+      onChange={(event) => onSelect(event.target.value)}
+      className="min-h-6 min-w-0 w-full max-w-full rounded-lg border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900 px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400"
+    >
+      {options.map((option) => (
+        <option key={option.accession} value={option.accession}>
+          {option.text}
+        </option>
+      ))}
+    </select>
+  </div>
+);
+
+interface RecordProps {
+  view: SyntenyRecordView;
+  chooser?: React.ReactNode;
+  exportButton?: React.ReactNode;
+  /** The block's own width where it is not a column beside a figure. */
+  className?: string;
+  children?: React.ReactNode;
+}
+
+/**
+ * The record of the selected reference beside the figure (T771): its accession and page, the label the rule gave it and the recorded rows (compounds, organism,
+ * release and status, the numbers of the match, where its genes are, the collinearity), as data. A rule is named by its id as plain text, never described.
+ */
+export const SyntenyRecordBlock: React.FC<RecordProps> = ({ view, chooser, exportButton, className, children }) => {
+  const headingId = `synteny-record-${view.source}`;
   return (
-    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-      <div className="min-w-0 w-full sm:w-auto sm:flex-1 space-y-1.5">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <Award className="w-4 h-4 shrink-0 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-            <h4 className="min-w-0 break-words text-sm font-semibold text-slate-800 dark:text-slate-200">
-              FunBGCs Synteny: {match.metabolite ?? match.accession}
-            </h4>
-          </div>
-          <span
-            data-testid="funbgcs-match-chip"
-            data-may-name={String(match.mayName)}
-            className={`inline-block max-w-full px-2 py-0.5 rounded-full border text-caption font-semibold whitespace-normal [overflow-wrap:anywhere] ${tone}`}
-          >
-            {match.eligibilityWords}
-          </span>
-          {match.oneToOne !== null && (
-            <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono text-xs font-bold">
-              {match.oneToOne}% one-to-one
-            </span>
-          )}
-          {match.matchedGenes !== null && match.referenceGenes !== null && (
-            <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">
-              ({match.matchedGenes}/{match.referenceGenes} genes of the entry)
-            </span>
-          )}
-        </div>
-        <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-          {match.accession}
-          {match.organism ? ` · ${match.organism}` : ''} · {match.releaseWords}
-          {match.positionBasis !== null ? ` · ${POSITION_BASIS_WORDS[match.positionBasis].short}` : ''}
-          {match.isAnalogue ? " · BGC Annotate's analogue for this cluster" : ''}
-          {match.funbgcexCallIsThisEntry === true ? " · FunBGCeX's own call" : ''}
-        </p>
-        {matches.length > 1 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="synteny-funbgcs-entry" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              FunBGCs entry
-            </label>
-            <select
-              id="synteny-funbgcs-entry"
-              value={match.accession}
-              onChange={(event) => onSelect(event.target.value)}
-              className="min-h-6 min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900 px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus:border-cyan-700 dark:focus:border-cyan-400"
-            >
-              {matches.map((candidate) => (
-                <option key={candidate.accession} value={candidate.accession}>
-                  {matchLabel(candidate)}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-slate-600 dark:text-slate-400">{matches.length} entries matched, best first</span>
-          </div>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {url !== null && (
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`FunBGCs Entry ${match.accession}, page of the FunBGCs database (opens in a new tab)`}
-            className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-cyan-700 dark:text-cyan-400 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
-          >
-            <span>FunBGCs Entry</span>
-            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-          </a>
-        )}
+    <section
+      aria-labelledby={headingId}
+      data-testid="synteny-record"
+      data-source={view.source}
+      className={`min-w-0 self-start rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 p-3 space-y-2.5${className ? ` ${className}` : ''}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 id={headingId} className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+          {view.heading}
+        </h4>
         {exportButton}
       </div>
-    </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {view.link !== null ? (
+          <a
+            href={view.link.href}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={view.link.label}
+            className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-cyan-700 dark:text-cyan-300 underline hover:text-cyan-900 dark:hover:text-cyan-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 rounded"
+          >
+            <span>{view.accession}</span>
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </a>
+        ) : (
+          <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">{view.accession}</span>
+        )}
+        {view.status !== null && <KnownClusterChip view={{ status: view.status.status, word: view.status.word, wording: view.status.title }} />}
+      </div>
+      {chooser}
+      {view.rows.length > 0 && (
+        <dl className="space-y-1.5">
+          {view.rows.map((row) => (
+            <div key={row.id} data-row={row.id} data-basis={row.id === 'places' ? (view.placesBasis ?? 'mixed') : undefined}>
+              <dt className="text-caption text-slate-600 dark:text-slate-400">{row.label}</dt>
+              <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]" title={row.title}>
+                {row.value}
+                {row.rule !== undefined && <span className="text-caption text-slate-600 dark:text-slate-400"> · rule {row.rule}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {children}
+    </section>
   );
 };
 
-/** The genes of the entry no pair reaches (where an entry holds a second pathway they are that pathway's), listed behind a native disclosure. */
+/** The genes of the entry no pair reaches, as the entry records them (the number is the gene's place in the entry), listed behind a native disclosure. */
 export const FunbgcsUnmatchedGenes: React.FC<{ match: FunbgcsMatchView }> = ({ match }) =>
   match.unmatched.length === 0 ? null : (
     <details data-testid="funbgcs-unmatched" className="text-xs text-slate-700 dark:text-slate-300">
       <summary className="cursor-pointer rounded font-semibold text-slate-800 dark:text-slate-200 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none">
-        {match.unmatched.length} {match.unmatched.length === 1 ? 'gene' : 'genes'} of the entry with no pair (not drawn)
+        {match.unmatched.length} {match.unmatched.length === 1 ? 'gene' : 'genes'} of the entry with no pair
       </summary>
-      <p className="mt-1 max-w-3xl [overflow-wrap:anywhere]">
-        The entry has genes that no gene of this cluster matches one to one. They are listed as the entry records them (the number is the gene&apos;s place in the entry); where one
-        FunBGCs entry holds two pathways, the genes of the other pathway are here.
-      </p>
       <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono">
         {match.unmatched.map((gene, index) => (
           <li key={`${gene.order ?? 'x'}-${index}`} className="[overflow-wrap:anywhere]">
