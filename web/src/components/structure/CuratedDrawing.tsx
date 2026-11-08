@@ -1,9 +1,8 @@
 import React from 'react';
 import {
   CURATED_DRAWING_NOT_EMBEDDED,
-  CURATED_DRAWING_NOT_RECORDED,
-  curatedDrawingCaption,
   curatedDrawingName,
+  curatedDrawingTitle,
   type CuratedStructureView,
 } from '../../utils/structureOfRecord';
 import { drawingBox, structureImageSrc } from '../../utils/structureSvg';
@@ -20,7 +19,7 @@ export const CuratedDrawing: React.FC<{ structure: CuratedStructureView }> = ({ 
     const { markup } = drawing;
     const box = drawingBox(markup);
     return (
-      <figure className="m-0 space-y-1" data-testid="curated-drawing">
+      <figure className="m-0" data-testid="curated-drawing">
         <div
           role="region"
           aria-label={`Drawing of ${structure.name}`}
@@ -30,18 +29,19 @@ export const CuratedDrawing: React.FC<{ structure: CuratedStructureView }> = ({ 
           <img
             src={structureImageSrc(markup)}
             alt={curatedDrawingName(structure.name, structure.smiles)}
+            title={curatedDrawingTitle(drawing.method)}
             data-testid="curated-drawing-image"
             draggable={false}
             style={box ? { width: box.width, height: box.height } : undefined}
             className="block max-w-none dark:filter dark:invert dark:hue-rotate-180"
           />
         </div>
-        <figcaption className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{curatedDrawingCaption(drawing.method)}</figcaption>
       </figure>
     );
   }
-  const words =
-    drawing.state === 'not_drawn' ? `No drawing: ${drawing.reason}.` : drawing.state === 'not_embedded' ? CURATED_DRAWING_NOT_EMBEDDED(drawing.file) : CURATED_DRAWING_NOT_RECORDED;
+  // a join made before curated structures were drawn records nothing: the card keeps its SMILES text and says no more (T769)
+  if (drawing.state === 'not_recorded') return null;
+  const words = drawing.state === 'not_drawn' ? `No drawing: ${drawing.reason}.` : CURATED_DRAWING_NOT_EMBEDDED(drawing.file);
   return (
     <p data-testid="curated-drawing-none" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
       {words}

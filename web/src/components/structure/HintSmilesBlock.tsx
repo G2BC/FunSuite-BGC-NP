@@ -4,9 +4,6 @@ import type { TierAStructurePrediction } from '../../types/bgc';
 import {
   hintDrawingNone,
   HINT_DRAWING_REGION,
-  HINT_DRAWN,
-  HINT_MEANING,
-  HINT_NOT_DRAWN,
   HINT_TITLE,
   HINT_WILDCARD_KEY,
   hintDrawingName,
@@ -29,7 +26,6 @@ const HintDrawing: React.FC<{ group: HintGroupView; drawing: Extract<HintDrawing
   const box = drawingBox(markup);
   return (
     <figure className="m-0 space-y-1.5" data-testid="hint-drawing">
-      <figcaption className="text-xs font-semibold text-slate-800 dark:text-slate-100 break-words">{HINT_TITLE}</figcaption>
       <div
         role="region"
         aria-label={HINT_DRAWING_REGION}
@@ -81,14 +77,6 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
       </div>
 
       <>
-          <div className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
-            <p>{HINT_MEANING}</p>
-            {view.drawingsRecorded ? (
-              <p data-testid="hint-smiles-drawn">{HINT_DRAWN}</p>
-            ) : (
-              <p data-testid="hint-smiles-not-drawn">{HINT_NOT_DRAWN}</p>
-            )}
-          </div>
           <ul className="list-none space-y-3">
             {view.groups.map((group, index) => (
               <li
@@ -96,11 +84,8 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
                 data-testid="hint-smiles-entry"
                 className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-dark-950/60 p-3 space-y-2"
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-block max-w-full border border-slate-500 dark:border-slate-500 bg-white dark:bg-dark-900 text-slate-800 dark:text-slate-200 font-semibold px-2 py-0.5 rounded-xl text-caption">
-                    Hint, not a prediction
-                  </span>
-                  {group.completeness === 'fragment' ? (
+                {group.completeness === 'fragment' && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       data-testid="hint-fragment"
                       className="inline-block max-w-full border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 font-semibold px-2 py-0.5 rounded-xl text-caption"
@@ -109,16 +94,8 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
                       {group.wildcardAtoms !== null &&
                         `: ${group.wildcardAtoms} wildcard ${group.wildcardAtoms === 1 ? 'atom' : 'atoms'}`}
                     </span>
-                  ) : group.completeness === 'whole' ? (
-                    <span className="inline-block max-w-full border border-slate-500 dark:border-slate-500 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-xl text-caption">
-                      No wildcard atom
-                    </span>
-                  ) : (
-                    <span className="inline-block max-w-full border border-dashed border-slate-500 dark:border-slate-500 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-xl text-caption">
-                      Wildcard check not recorded
-                    </span>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {group.drawing.state === 'drawn' && <HintDrawing group={group} drawing={group.drawing} />}
                 {group.drawing.state === 'none' && (
@@ -177,27 +154,11 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
                   )}
                 </dl>
 
-                {group.withheldFrom.length > 0 && (
-                  <div className="space-y-0.5 text-xs text-slate-700 dark:text-slate-300" data-testid="hint-smiles-withheld">
-                    <p className="break-words">
-                      <span className="font-semibold">No scorer or service was run on it: </span>
-                      {group.withheldFrom.join(', ')}.
-                    </p>
-                    {group.withheldReasons.map((reason, reasonIndex) => (
-                      <p key={reasonIndex} className="text-caption text-slate-600 dark:text-slate-400 break-words [overflow-wrap:anywhere]">
-                        Recorded reason: {reason}
-                      </p>
-                    ))}
-                  </div>
-                )}
-                {group.method && (
-                  <p className="text-caption text-slate-600 dark:text-slate-400 break-words">
-                    Source: <span className="font-mono">{group.method}</span>
-                  </p>
-                )}
-                {group.drawing.state === 'drawn' && group.drawing.drawnBy && (
-                  <p className="text-caption text-slate-600 dark:text-slate-400 break-words" data-testid="hint-drawing-method">
-                    Drawing: <span className="font-mono">{group.drawing.drawnBy}</span>
+                {(group.method || (group.drawing.state === 'drawn' && group.drawing.drawnBy)) && (
+                  <p className="text-caption text-slate-600 dark:text-slate-400 break-words" data-testid="hint-smiles-provenance">
+                    {group.method && <span className="font-mono">{group.method}</span>}
+                    {group.method && group.drawing.state === 'drawn' && group.drawing.drawnBy ? ' · ' : ''}
+                    {group.drawing.state === 'drawn' && group.drawing.drawnBy && <span className="font-mono" data-testid="hint-drawing-method">{group.drawing.drawnBy}</span>}
                   </p>
                 )}
               </li>

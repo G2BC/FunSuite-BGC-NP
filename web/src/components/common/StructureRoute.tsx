@@ -2,12 +2,10 @@ import React from 'react';
 import { Info } from 'lucide-react';
 import type { StructureRoute, TierAStructurePrediction } from '../../types/bgc';
 import {
-  MIXED_LOCUS_NOTE,
   ROUTE_NOT_RECORDED_NOTE,
   ROUTE_WORDS,
   decidingReason,
   recordedRoute,
-  routeExplanation,
   routeLabel,
   routesNotRecordedNote,
   routingFailed,
@@ -66,33 +64,6 @@ export const StructureRouteBadge: React.FC<StructureRouteBadgeProps> = ({ predic
       {label}
     </span>
   );
-};
-
-/**
- * The line under the route on the Chemical Structure tab (T630, board decision 73: data first). The route's word is the badge and the reason the Chemical
- * Structure step recorded for it is said ONCE elsewhere (`BypassedNotice` for a cluster with no structure engine, the routing panel's "Decided by" for every
- * other record), so this note keeps only the two fixed sentences about the locus: a mixed locus, and an older report that predates the routing.
- */
-export const StructureRouteNote: React.FC<{ prediction?: TierAStructurePrediction | null }> = ({ prediction }) => {
-  const explanation = routeExplanation(prediction);
-  if (!explanation) return null;
-  const lines: React.ReactNode[] = [];
-  if (explanation.mixed) {
-    lines.push(
-      <p key="mixed" data-testid="structure-route-mixed">
-        {MIXED_LOCUS_NOTE}
-      </p>,
-    );
-  }
-  if (explanation.notRecordedNote) {
-    lines.push(
-      <p key="old" data-testid="structure-route-not-recorded">
-        {explanation.notRecordedNote}
-      </p>,
-    );
-  }
-  if (lines.length === 0) return null;
-  return <div className="mt-1 space-y-0.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">{lines}</div>;
 };
 
 /**

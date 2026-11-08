@@ -1,14 +1,10 @@
 import React, { useRef } from 'react';
 import { PackageOpen } from 'lucide-react';
-import { getFinalOutputBgcUrl, getFinalOutputFileUrl } from '../../services/api';
+import { getFinalOutputFileUrl } from '../../services/api';
 import {
-  FINAL_BGC_GENBANK_ABSENT,
-  FINAL_BGC_GENBANK_LABEL,
-  FINAL_BGC_GENBANK_SIZE,
   FINAL_DIR,
   FINAL_NOT_SERVED,
   FINAL_NOT_SERVED_VIEW,
-  finalHasGenbank,
   type FinalView,
 } from '../../utils/finalOutputFiles';
 import { ExportDownloadLink } from './AnnotationExports';
@@ -69,33 +65,5 @@ export const FinalOutputCard: React.FC<{ sampleId: string | null; view: FinalVie
         />
       )}
     </section>
-  );
-};
-
-/**
- * One cluster's GenBank on its BGC page (T623, D-O5): the final GenBank sliced to the cluster's region on request, so no per-cluster file is stored. A plain link
- * when the listing holds the whole-sequence GenBank, otherwise the state the listing is in (loading, the server's words, "opened from a file", or that none is listed).
- */
-export const FinalBgcGenbankLink: React.FC<{ sampleId: string | null; bgcId: string; view: FinalView }> = ({ sampleId, bgcId, view }) => {
-  const shown = sampleId === null ? FINAL_NOT_SERVED_VIEW : view;
-  return (
-    <div
-      data-testid="final-bgc-genbank"
-      data-state={shown.state}
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm px-4 py-3 text-xs text-slate-700 dark:text-slate-300"
-    >
-      <span className="font-semibold text-slate-900 dark:text-slate-100">{FINAL_BGC_GENBANK_LABEL}</span>
-      {shown.state === 'listed' && sampleId !== null ? (
-        finalHasGenbank(shown) ? (
-          <ExportDownloadLink href={getFinalOutputBgcUrl(sampleId, bgcId)} name={`${sampleId}_${bgcId}.gbk`} size={FINAL_BGC_GENBANK_SIZE} />
-        ) : (
-          <span className="min-w-0 [overflow-wrap:anywhere]">{FINAL_BGC_GENBANK_ABSENT}</span>
-        )
-      ) : shown.state === 'listed' ? null : (
-        <span role={shown.state === 'loading' ? 'status' : shown.state === 'error' ? 'alert' : undefined} className="min-w-0 [overflow-wrap:anywhere]">
-          {shown.note}
-        </span>
-      )}
-    </div>
   );
 };

@@ -25,10 +25,6 @@ export const BASIS_WORDS: Record<StructureOfRecordBasis, string> = {
   none: 'No structure',
 };
 
-/** What the page says of a prediction the structure of record supersedes. The page's own words: the facts it states are the join's (`superseded_by_curated`). */
-export const SUPERSEDED_WORDS =
-  'The structure drawn on this page was predicted by the Chemical Structure step. It is kept as a benchmark against the curated compounds: it is not the chemistry of this cluster, and its scaffold is not sent to an external service (ClassyFire, Deep-PK).';
-
 /** One curated compound as the page lists it. */
 export interface CuratedStructureView {
   key: string;
@@ -59,21 +55,24 @@ export type CuratedDrawingView =
   | { state: 'not_embedded'; file: string }
   | { state: 'not_recorded' };
 
-/** The words of a drawing that is not there. The first is the join's own reason, so only the other two are the page's. */
-export const CURATED_DRAWING_NOT_EMBEDDED = (file: string): string => `The join recorded a drawing (${file}) but the server did not find it inside this results tree; the structure is shown as text.`;
-export const CURATED_DRAWING_NOT_RECORDED = 'No drawing is recorded: the join was made before curated structures were drawn (run funsuite curated-join again); the structure is shown as text.';
+/**
+ * The words of a drawing the join recorded and the server did not find (the join's own reason is shown as recorded; T769: a join made before curated structures were drawn says nothing,
+ * its structure is the SMILES text the card shows either way).
+ */
+export const CURATED_DRAWING_NOT_EMBEDDED = (file: string): string => `No drawing: the server did not find ${file} in this results tree.`;
 /** The alt text of a curated drawing: the compound, whose structure it is, and that PIKAChU drew it from the SMILES. */
 export const curatedDrawingName = (name: string, smiles: string): string => `Structure of ${name} drawn from its curated SMILES ${smiles}`;
-/** The caption of a curated drawing: who drew it. */
-export const curatedDrawingCaption = (method: string | null): string => `Drawn by PIKAChU from the curated SMILES${method ? ` (${method})` : ''}; FunSuite draws nothing itself.`;
-/** What the card says of a compound whose source records no evidence method. */
-export const NO_EVIDENCE_WORDS = 'No evidence method is recorded for this compound.';
+/** Who drew a curated structure, the tooltip of its drawing (T769: no caption line under it). */
+export const curatedDrawingTitle = (method: string | null): string => `Drawn by PIKAChU${method ? ` (${method})` : ''}`;
 
-/** What each structure source says about the structure (`structure_source` of a curated structure; decision 68 D-C3 and D-C4). A source the page does not know is printed as recorded. */
-export const STRUCTURE_SOURCE_WORDS: Readonly<Record<string, string>> = {
-  mibig: "the structure of the compound in its active MIBiG entry",
-  mibig_retired: 'the structure of a retired MIBiG entry: corroboration only, not a deciding structure',
-  pubchem_name: "resolved from the compound's name through PubChem at setup (a compound only FunBGCs names; unique skeletons only): check it against the literature",
+/**
+ * The one short note a curated structure carries when its source is not an active MIBiG entry (`structure_source` of a curated structure; decision 68 D-C3 and D-C4): a
+ * retired entry only corroborates, a name resolved through PubChem is not read from a curated file. An active MIBiG structure carries none (T769: what each source means is in the
+ * rules document, rules BA-34 and BA-36); a source the page does not know is printed as recorded by the card's origin line.
+ */
+export const STRUCTURE_SOURCE_NOTES: Readonly<Record<string, string>> = {
+  mibig_retired: 'From a retired MIBiG entry: corroboration only.',
+  pubchem_name: 'Resolved from the compound name through PubChem.',
 };
 
 /** One curated substrate call as the page lists it. */

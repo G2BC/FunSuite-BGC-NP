@@ -6,7 +6,6 @@ import {
   type AnnotatorListView,
   type BgcSummaryView,
   type CuratedMatchView,
-  type CuratedSourceView,
   type MibigAnalogueView,
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
@@ -101,105 +100,64 @@ export const FamilyList: React.FC<{ view: AnnotatorListView; what: string; state
 };
 
 /**
- * BGC Annotate's analogue of the cluster (T480, drawn since T524; the field is `mibig_analogue`, and since T598 the reference may be a FunBGCs entry): the reference that may name it with its source and release (MIBiG 5.0rc1 is
- * a pre-release; FunBGCs' is its pinned snapshot), the other references that qualify, or why there is none. Similarity of gene content: never an identification, never a novelty claim.
+ * BGC Annotate's analogue of the cluster (T480, drawn since T524; the field is `mibig_analogue`, and since T598 the reference may be a FunBGCs entry): the one reference that may name
+ * it, as one line (name, accession, how much of its gene set matches one-to-one, its source and release; MIBiG 5.0rc1 is a pre-release, FunBGCs' is its pinned snapshot). T769 (board
+ * review of 2026-11-08): the other references that qualify, the sentence that this is similarity and the notes of the rule are not drawn (the rules document holds them, rule BA-31).
  */
-export const MibigAnalogueBlock: React.FC<{ view: MibigAnalogueView }> = ({ view }) => (
-  <div data-testid="mibig-analogue-block" data-state={view.state} className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-    <p>{view.note}</p>
-    {view.state === 'chosen' && view.alternatives.length > 0 && (
-      <ul className="space-y-1 list-none">
-        {view.alternatives.map((alternative) => (
-          <li key={`${alternative.source}-${alternative.accession}`} className="text-slate-700 dark:text-slate-300">
-            Also qualifies: {alternative.words}
+export const MibigAnalogueBlock: React.FC<{ view: MibigAnalogueView }> = ({ view }) =>
+  view.state !== 'chosen' ? null : (
+    <p data-testid="mibig-analogue-block" data-state={view.state} className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+      {view.analogue.words}
+    </p>
+  );
+
+/**
+ * BGC Annotate's curated match of the cluster (T600: S1 `same_cluster` to S4 `weak`, the consolidated record of each locus with both databases' accounts): the label, the entries that
+ * give it with their database release and the compounds, in three short lines. T769 (board review of 2026-11-08): each database's account (organism, matched genes, backbone, missing
+ * genes, gene order), the notes that change no label and the sentence that a label is similarity are not drawn on this tab: the synteny tab holds the reference gene by gene and the rules
+ * document the label (rules BA-31 to BA-37). A cluster that was not searched or has no record draws nothing here (the Explorer's facets and the dashboard say it).
+ */
+export const CuratedMatchBlock: React.FC<{ view: CuratedMatchView }> = ({ view }) => {
+  if (view.state !== 'matched') return null;
+  const { best } = view;
+  return (
+    <div data-testid="curated-match-block" data-state={view.state} className="space-y-0.5 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+      <p data-testid="curated-match-label" data-label={view.label} className="font-semibold">
+        {view.label} {view.labelWord}
+      </p>
+      <ul className="list-none space-y-0.5" data-testid="curated-match-sources">
+        {best.sources.map((source) => (
+          <li key={`${source.source}-${source.accession}`} data-testid="curated-match-source" data-source={source.source} data-label={source.label}>
+            <span className="font-mono">{source.accession}</span> · {source.databaseWords}
+            {source.label !== view.label ? `, ${source.label} ${source.labelWord.toLowerCase()}` : ''}
+            {source.decides ? '' : ' (does not decide)'}
           </li>
         ))}
       </ul>
-    )}
-  </div>
-);
-
-/**
- * BGC Annotate's curated match of the cluster (T600: S1 `same_cluster` to S4 `weak`, the consolidated record of each locus with both databases' accounts): the label and what it may claim,
- * the entries, each database's own label, taxon relation, coverage, backbone, missing genes with their roles and the gene order, and the notes that change no label. A cluster that was not
- * searched says why and never "no match"; one searched with no record is not a claim of novelty. Similarity to a curated reference, never an identification. The curated-chemistry panel (T606) is drawn on the Chemical Structure tab and reuses this block.
- */
-const SourceAccount: React.FC<{ source: CuratedSourceView }> = ({ source }) => (
-  <li data-testid="curated-match-source" data-source={source.source} data-label={source.label} className="space-y-0.5 rounded-lg border border-slate-300 dark:border-slate-600 p-2">
-    <p className="font-semibold text-slate-800 dark:text-slate-100">
-      {source.accession} · {source.databaseWords}: {source.label} {source.labelWord.toLowerCase()}
-      {source.decides ? '' : ' (does not decide)'}
-    </p>
-    {source.entryLabel !== null && <p>{source.entryLabel}</p>}
-    {!source.decides && source.notDecidingReason !== null && <p>{source.notDecidingReason}</p>}
-    <p>Organism: {source.taxonWords}.</p>
-    <p>{source.matchWords}.</p>
-    <p>Backbone: {source.backboneWords}.</p>
-    {source.missingWords !== null && (
-      <p>
-        Missing reference genes: {source.missingWords}
-        {source.missing.length > 0 && (
-          <>
-            {' '}
-            (<span className="font-mono">{source.missing.slice(0, 6).map((gene) => `${gene.name ?? gene.reference} [${gene.role}]`).join('; ')}</span>
-            {source.missing.length > 6 ? `; ${source.missing.length - 6} more` : ''})
-          </>
-        )}
-        .
-      </p>
-    )}
-    <p>Order: {source.orderWords}.</p>
-    {source.whyNotBetter.length > 0 && <p>Why not a better label: {source.whyNotBetter.join('; ')}.</p>}
-    {source.supercluster !== null && <p>{source.supercluster}.</p>}
-  </li>
-);
-
-export const CuratedMatchBlock: React.FC<{ view: CuratedMatchView }> = ({ view }) => (
-  <div data-testid="curated-match-block" data-state={view.state} className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-    <p>{view.note}</p>
-    {view.state === 'matched' && (
-      <>
-        <p data-testid="curated-match-label" data-label={view.label} className="font-semibold">
-          {view.label} {view.labelWord} · {view.best.recordId}
-          {view.best.compounds.length > 0 ? ` · ${view.best.compounds.map((c) => c.name).join(', ')}` : ''}
+      {best.compounds.length > 0 && <p data-testid="curated-match-compounds">{best.compounds.map((compound) => compound.name).join(', ')}</p>}
+      {view.others.length > 0 && (
+        <p className="text-slate-700 dark:text-slate-300" data-testid="curated-match-others">
+          Other loci: {view.others.map((other) => `${other.recordId} (${other.label})`).join(', ')}
+          {view.weakNotListed > 0 ? `; ${view.weakNotListed} weak ${view.weakNotListed === 1 ? 'match' : 'matches'} not listed` : ''}
         </p>
-        {view.best.flags.length > 0 && (
-          <ul className="list-disc pl-5 space-y-0.5 text-slate-700 dark:text-slate-300">
-            {view.best.flags.map((flag) => (
-              <li key={flag.id}>{flag.words}</li>
-            ))}
-          </ul>
-        )}
-        <ul className="space-y-1.5 list-none">
-          {view.best.sources.map((source) => (
-            <SourceAccount key={`${source.source}-${source.accession}`} source={source} />
-          ))}
-        </ul>
-        {view.others.length > 0 && (
-          <p className="text-slate-700 dark:text-slate-300">
-            Other loci: {view.others.map((other) => `${other.recordId} (${other.label})`).join(', ')}
-            {view.weakNotListed > 0 ? `; ${view.weakNotListed} weak ${view.weakNotListed === 1 ? 'match' : 'matches'} not listed` : ''}.
-          </p>
-        )}
-      </>
-    )}
-  </div>
-);
+      )}
+    </div>
+  );
+};
 
 /**
- * The card of the BGC Annotate tab (T281, T629: data first, board decision 73): the cluster's genes per role and per evidence level (each a chip or a badge and a
- * count: no meaning, no legend), the tailoring genes by protein class, the integrity and unknown shares, the TF and TC families, a curated match or analogue when
- * the summary records one, and the annotators that ran. A value the cluster has none of is not drawn: there is no "none" line, no "not run" line and no sentence
- * about how the summary was decided (a failed annotator is the one short line the panel draws above the card).
+ * The card of the BGC Annotate tab (T281, T629: data first, board decision 73; T769, board review of 2026-11-08: less text): the cluster's genes per role and per evidence level
+ * (each a chip or a badge and a count; a level no gene has is not drawn, as a role none has is not), the tailoring genes by protein class, the catalytic integrity, the TF and TC
+ * families, the curated match as three short lines or, when the cluster has none, the one analogue as one line. No sentence repeats a count the chips give (the share of genes of
+ * unknown role), none lists the annotators that ran, and none explains a rule (the rules document holds them). A failed annotator is the one short line the panel draws above the card.
  */
 export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSurfaced: boolean }> = ({ summary, resistanceSurfaced }) => {
   const integrity = summary.integrity;
   const showIntegrity = integrity.state === 'fraction';
-  const showUnknown = summary.unknown !== null;
   const tfShown = summary.tfFamilies.state === 'values';
   const tcShown = summary.tcFamilies.state === 'values';
   const curated = summary.curatedMatch.state === 'matched';
-  const analogue = summary.mibigAnalogue.state === 'chosen';
+  const analogue = !curated && summary.mibigAnalogue.state === 'chosen';
   return (
     <section
       aria-labelledby="bgc-annotation-heading"
@@ -234,7 +192,7 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
             <div className="space-y-2" data-testid="bgc-annotation-levels">
               <Heading>Genes per evidence level</Heading>
               <ul className="flex flex-wrap gap-x-4 gap-y-1.5 list-none">
-                {summary.levels.map((level) => (
+                {summary.levels.filter((level) => level.count > 0).map((level) => (
                   <li key={level.key} className="flex items-center gap-1.5">
                     <EvidenceLevelBadge level={level.key} />
                     <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{level.count}</span>
@@ -258,24 +216,14 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
           </>
         )}
 
-        {(showIntegrity || showUnknown) && (
-          <div className="space-y-3">
-            {integrity.state === 'fraction' && (
-              <div className="space-y-1.5" data-testid="bgc-annotation-integrity">
-                <Heading>Catalytic integrity</Heading>
-                <p className="text-xs text-slate-800 dark:text-slate-200">
-                  {integrity.parts
-                    ? `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
-                    : `${percent(integrity.fraction)} of the assessed genes competent`}
-                </p>
-              </div>
-            )}
-            {summary.unknown !== null && (
-              <div className="space-y-1.5" data-testid="bgc-annotation-unknown">
-                <Heading>Genes of unknown role</Heading>
-                <p className="text-xs text-slate-800 dark:text-slate-200">{unknownWords(summary.unknown)}</p>
-              </div>
-            )}
+        {showIntegrity && (
+          <div className="space-y-1.5" data-testid="bgc-annotation-integrity">
+            <Heading>Catalytic integrity</Heading>
+            <p className="text-xs text-slate-800 dark:text-slate-200">
+              {integrity.parts
+                ? `${integrity.parts.competent} of ${integrity.parts.assessed} assessed genes competent (${percent(integrity.fraction)})`
+                : `${percent(integrity.fraction)} of the assessed genes competent`}
+            </p>
           </div>
         )}
 
@@ -296,14 +244,14 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
 
       {curated && (
         <div className="space-y-1.5" data-testid="bgc-annotation-curated-match">
-          <Heading>Curated match (MIBiG and FunBGCs)</Heading>
+          <Heading>Curated match</Heading>
           <CuratedMatchBlock view={summary.curatedMatch} />
         </div>
       )}
 
       {analogue && (
         <div className="space-y-1.5" data-testid="bgc-annotation-mibig-analogue">
-          <Heading>Curated analogue (MIBiG and FunBGCs)</Heading>
+          <Heading>Curated analogue</Heading>
           <MibigAnalogueBlock view={summary.mibigAnalogue} />
         </div>
       )}
@@ -311,15 +259,6 @@ export const BgcAnnotationCard: React.FC<{ summary: BgcSummaryView; resistanceSu
       <StarshipPositionLine view={summary.starshipCargo} />
 
       <ResistanceCandidatesSection view={summary.resistanceBlock} surfaced={resistanceSurfaced} />
-
-      {summary.annotatorsRun.length > 0 && (
-        <div className="space-y-1.5" data-testid="bgc-annotation-annotators">
-          <Heading>Annotators</Heading>
-          <p className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-            Ran on this cluster: <span className="font-mono">{summary.annotatorsRun.join(', ')}</span>
-          </p>
-        </div>
-      )}
     </section>
   );
 };

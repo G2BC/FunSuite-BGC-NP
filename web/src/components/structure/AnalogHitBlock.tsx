@@ -1,12 +1,12 @@
 import React from 'react';
 import { Library } from 'lucide-react';
 import type { TierAStructurePrediction } from '../../types/bgc';
-import { ANALOG_NO_STRUCTURE, analogHits } from '../../utils/structureRoute';
+import { analogHits } from '../../utils/structureRoute';
 
 /**
  * The closest characterised cluster of the BGC, by name only (T236, decision D4): the MIBiG KnownClusterBlast top hit and/or
  * FunBGCeX's Similar BGC, each with its accession, compound name and the tool's own similarity, as recorded. It is a reference, not
- * a structure and not a claim that this cluster makes the compound: the block says that no structure is recorded for it. The two
+ * a structure and not a claim that this cluster makes the compound (T769: the block says no more, the heading is the whole statement and rule CS-9 holds the rest). The two
  * similarities are different numbers and are never put side by side as one scale. Nothing is shown for a record without a route
  * (an older report).
  */
@@ -28,9 +28,6 @@ export const AnalogHitBlock: React.FC<{ prediction?: TierAStructurePrediction | 
       </div>
 
       <>
-          <p className="text-xs text-slate-700 dark:text-slate-300" data-testid="analog-hit-no-structure">
-            {ANALOG_NO_STRUCTURE}
-          </p>
           <ul className="list-none space-y-3">
             {view.hits.map((hit, index) => (
               <li

@@ -71,15 +71,7 @@ export const AssemblyRibbon: React.FC<AssemblyRibbonProps> = ({
             {monomers.length} {monomers.length === 1 ? 'Monomer' : 'Monomers'}
           </span>
         </div>
-        {/* What a click does is true: it selects the module and its row of the specificity table below, which holds the
-            substrate, confidence, signature code and alternatives, and brings that row into view. The hint is shown only
-            while a module can be clicked: with no domain record at all (a RiPP core peptide has monomers and no A/AT
-            domain) no module is a control and nothing here promises one. */}
-        {domains.length > 0 && (
-          <span className="text-xs text-slate-600 dark:text-slate-400">
-            Click any module to inspect catalytic specificity
-          </span>
-        )}
+        {/* T769: no line says what a click does: a module with a domain record is a button that selects its row of the specificity table below, and one with none is a plain box */}
       </div>
 
       {/* Assembly Flow Chain */}
