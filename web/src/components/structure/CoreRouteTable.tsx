@@ -220,6 +220,9 @@ const CoreDetails: React.FC<{ core: CoreView; id: string }> = ({ core, id }) => 
                       {call.implausible && (
                         <span className="text-amber-900 dark:text-amber-200"> [{IMPLAUSIBLE_WORDS}]</span>
                       )}
+                      {call.joinMethod && (
+                        <span className="text-slate-600 dark:text-slate-400 font-mono"> [joined by {call.joinMethod}]</span>
+                      )}
                       {call.alternatives && (
                         <span className="block ml-4 text-slate-600 dark:text-slate-400">
                           then:{' '}

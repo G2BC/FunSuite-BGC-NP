@@ -155,6 +155,68 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(page, /hypothetical protein/);
   });
 
+  it('draws the six step panels in one pattern: the chip, one subtitle, one paragraph, the Tools line and the Outputs line, every tool highlighted in its step\'s colour (T764)', async () => {
+    const { STEP_TONES } = await load('utils/stepColors.ts');
+    const html = await render('pages/AboutPage.tsx', 'AboutPage');
+    const root = parseHtml(html);
+    const panels = [];
+    const find = (node, visit) => {
+      visit(node);
+      for (const child of node.children ?? []) find(child, visit);
+    };
+    find(root, (n) => {
+      if (/^about-step-/.test(n.attrs?.['data-testid'] ?? '') && !/^about-step-(kind|tools|outputs)$/.test(n.attrs['data-testid'])) panels.push(n);
+    });
+    assert.deepStrictEqual(panels.map((p) => p.attrs['data-testid']), STEPS.map((s) => `about-step-${s.id}`), 'a panel for every step, in the catalogue\'s order');
+    const lengths = [];
+    for (const [index, panel] of panels.entries()) {
+      const step = STEPS[index];
+      const classes = panel.attrs.class.split(/\s+/);
+      assert.ok(classes.includes('h-full') && classes.includes('flex-col'), `${step.id}: the panel fills its row`);
+      const kinds = [];
+      const tools = [];
+      const outputs = [];
+      const strongs = [];
+      const paragraphs = [];
+      find(panel, (n) => {
+        if (n.attrs?.['data-testid'] === 'about-step-kind') kinds.push(fullText(n));
+        if (n.attrs?.['data-testid'] === 'about-step-tools') tools.push(n);
+        if (n.attrs?.['data-testid'] === 'about-step-outputs') outputs.push(fullText(n));
+        if (n.tag === 'strong') strongs.push(n);
+      });
+      // the body: the paragraphs that are direct text of the panel (the subtitle is the first <p> after the title)
+      const body = panel.children.find((c) => c.tag === 'div' && /leading-relaxed/.test(c.attrs.class ?? ''));
+      for (const c of body.children) if (c.tag === 'p') paragraphs.push(c);
+      assert.deepStrictEqual(kinds, [step.id === 'gene-prediction' ? 'Opt-in' : 'Default'], `${step.id}: one chip, Opt-in for Gene Prediction and Default for the others`);
+      assert.strictEqual(paragraphs.length, 1, `${step.id}: one paragraph`);
+      assert.strictEqual(tools.length, 1, `${step.id}: one Tools line`);
+      assert.strictEqual(outputs.length, 1, `${step.id}: one Outputs line`);
+      assert.match(outputs[0], /^[A-Z][^()]*[a-z] \([A-Za-z0-9]+\)$/, `${step.id}: outputs in words, then the file type`);
+      // every name of the Tools line and every tool of the paragraph is a <strong> in the colour of the step
+      const toolStrongs = tools[0].children.filter((c) => c.tag === 'strong');
+      assert.ok(toolStrongs.length >= 3, `${step.id}: the Tools line names its tools`);
+      for (const strong of [...toolStrongs, ...strongs]) {
+        assert.strictEqual(strong.attrs.class, STEP_TONES[step.id].strong, `${step.id}: ${fullText(strong)} is highlighted in the colour of its step`);
+      }
+      const lineText = fullText(tools[0]).replace(/\s+/g, ' ').replace(/ ([,.;])/g, '$1');
+      assert.strictEqual(lineText.replace(/ \(opt-in\)/g, '').split(', ').length, toolStrongs.length, `${step.id}: every entry of the Tools line is highlighted`);
+      const subtitle = fullText(panel.children.find((c) => c.tag === 'div' && c.children.some((x) => x.tag === 'p'))).replace(/\s+/g, ' ');
+      lengths.push(fullText(paragraphs[0]).replace(/\s+/g, ' ').length + lineText.length + outputs[0].length + subtitle.length);
+    }
+    const sorted = [...lengths].sort((a, b) => a - b);
+    const median = (sorted[2] + sorted[3]) / 2;
+    for (const length of lengths) assert.ok(Math.abs(length - median) <= 0.15 * median + 20, `the six panels are of one size (${lengths.join(', ')})`);
+    // the tools that opt in say so, and BGC Annotate is indigo, not grey
+    const text = fullText(root).replace(/\s+/g, ' ');
+    const tidy = text.replace(/ ([,.;])/g, '$1');
+    assert.match(tidy, /EVidenceModeler \(opt-in\), minimap2 \(opt-in\), starfish/);
+    assert.match(tidy, /CUPP \(opt-in\)/);
+    assert.ok(STEP_TONES['bgc-annotate'].strong.includes('indigo') && !/slate/.test(STEP_TONES['bgc-annotate'].strong));
+    // no leftovers of the older panels
+    assert.doesNotMatch(text, /Structure Routing:|Classification of the Predicted Structure|Bioactivity: Not Yet Predicted|Not Yet Predicted/);
+    assert.doesNotMatch(text, /\bnot yet\b|coming soon|will be (added|built|integrated)|under construction|\bplanned\b/i, 'the page promises nothing it does not do');
+  });
+
   it('describes the launcher, the results folder, the Progress page, the result pages, the tabs of a cluster, the exports and the keyboard', async () => {
     const run = fullText(parseHtml(await help('run'))).replace(/\s+/g, ' ');
     for (const piece of ['.gbk', '.gbff', 'FASTA with its GFF3', 'Gene Prediction', 'antiSMASH is mandatory', 'CASSIS needs the anchor gene IDs', 'DeepTMHMM2', 'HIT-EC', 'ConTP', 'PARAS', 'CHAMOIS', 'Deep-PK', 'never inferred', 'No thresholds', 'funsuite setup', 'pre-flight']) {

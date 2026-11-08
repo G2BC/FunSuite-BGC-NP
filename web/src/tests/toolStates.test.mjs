@@ -442,6 +442,41 @@ describe('a Chemical Structure record says, tool by tool, what happened, in the 
     assert.deepStrictEqual([sstates('older', RIPP_BGC).ripp_hunter.kind, sstates('older', RIPP_BGC).ripp_hunter.reason], ['no_answer', null]);
   });
 
+  it('reads a hunter skipped where antiSMASH predicted nothing as Skipped, never Failed, in the producer\'s words (T765)', () => {
+    // the REAL records of the `redulis` run (two RiPPs no antiSMASH prediction covers): the text is read from the producer's source
+    const python = fs.readFileSync(path.join(here, '..', '..', '..', 'src', 'funsuite_bgc_np', 'chemical_structure.py'), 'utf-8');
+    const reason = python.match(/^RIPP_HUNTER_NO_ANTISMASH_REGION_REASON = "([^"]+)"$/m)[1];
+    assert.ok(isSkippedReason(reason), 'it starts with the producer\'s word for a tool that was not run');
+    const chamois = fs.readFileSync(path.join(here, '..', '..', '..', 'src', 'funsuite_bgc_np', 'chemical_classification.py'), 'utf-8');
+    assert.strictEqual(reason, chamois.match(/^CHAMOIS_NO_ANTISMASH_REGION_REASON = "([^"]+)"$/m)[1], 'one proof, one text: CHAMOIS says the same');
+    for (const id of ['BGC_040_Redu_c0032', 'BGC_046_Redu_c0025']) {
+      const state = sstates('redulis', id).ripp_hunter;
+      assert.deepStrictEqual([state.kind, state.reason], ['skipped', reason], id);
+    }
+    // the sample's statement over such BGCs is Skipped too: nothing failed, so no page draws a row for it (decision 73)
+    assert.notStrictEqual(ssummaries('redulis').ripp_hunter.overall, 'failed');
+    // the producer's other recorded reason, a hunter that FAILED (no region file the BGC's evidence names), stays a failure
+    assert.strictEqual(sstates('skipmap', RIPP_BGC).ripp_hunter.kind, 'failed');
+  });
+
+  it('reads a PARAS call joined by the single-A-domain rule as Answered, and a protein it could not join as Failed with the counts (T765)', () => {
+    // the REAL record of `redulis`: the one A domain f-BGM named has no sequence and PARAS's call says how it was joined
+    const record = structuredClone(sbgc('redulis', 'BGC_042_Redu_c0043').structure_prediction);
+    const [domain] = record.a_domains;
+    assert.strictEqual(domain.sequence, null);
+    assert.strictEqual(domain.predictor_calls[0].join_method, 'funsuite-heuristic:paras-single-a-domain-join');
+    assert.strictEqual(structureToolState(record, 'paras').kind, 'answered');
+    assert.strictEqual(sstates('redulis', 'BGC_042_Redu_c0043').paras.kind, 'answered');
+    // DERIVED: the same protein with two A domains for PARAS: no call, and the producer's warning (with both counts) is the reason
+    domain.predictor_calls = [];
+    delete domain.metadata.paras_domain;
+    const why = `the A domain ${domain.domain_id} has no sequence of its own, so it cannot be placed in the protein of ${domain.locus_tag}; PARAS found 2 A domain(s) in it and Chemical Structure isolated 1, and a domain with no sequence is joined only when each count is exactly one (its domains are never paired by order): no PARAS call is recorded for this protein`;
+    domain.metadata.paras_note = why;
+    record.metadata.chemical_structure_warnings = [{ stage: 'paras', bgc_id: record.bgc_id, message: why }];
+    const failed = structureToolState(record, 'paras');
+    assert.deepStrictEqual([failed.kind, failed.reason], ['failed', why]);
+  });
+
   it('names a failed structure routing apart from a report written before the routing', () => {
     const s = sstates('routefail', ASSEMBLED);
     assert.strictEqual(s.structure_routing.kind, 'failed');

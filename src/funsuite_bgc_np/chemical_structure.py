@@ -137,7 +137,8 @@ driver that failed), joined by ``"; "``; a partial structure keeps ``metadata.wi
 records nothing. ``raichu_error`` says why RAIChU did not run for an ``A_ASSEMBLE`` record (``skipped (--skip-raichu)`` or
 ``skipped (--engine <engine> runs no RAIChU)``); when it ran and failed, ``raichu_details.error`` is the reason as before.
 ``ripp_hunter_error`` says why the precursor hunter did not run for a RiPP record the route sent to it (``skipped (--skip-ripp)``,
-or the ``ripp-hunter`` warning's text when it had no GenBank to read). ``paras_requested`` is ``true`` on every record of a
+``skipped (no antiSMASH region: antiSMASH predicted no BGC here)`` for a BGC antiSMASH did not predict (T765, the rule of CHAMOIS and BGC-MAP),
+or the ``ripp-hunter`` warning's text when it had no GenBank to read although antiSMASH predicted the BGC or the search could not judge). ``paras_requested`` is ``true`` on every record of a
 run that asked for PARAS (``--paras``) and absent from the others, so a report without the flag is byte for byte what it was.
 
 Strand policy (T176, T183): a domain's strand is ``1``, ``-1`` or ``0`` (:data:`STRAND_NOT_RECORDED`),
@@ -181,6 +182,7 @@ from .assembly_alternatives import (
 )
 from .bgc_mac_map import BGC_MAP_TRAINING_CAVEAT, ESM_BATCHING_LENGTH_SORTED, METHOD_BGC_MAP
 from .consolidation.core_extent import DEFAULT_GENE_SCOPE, gene_scope_view
+from .consolidation.genome_io import GenBankHoldsNoRecord, read_gene_translations
 from .consolidation.models import (
     CALLED_RULE_PARAS_ABOVE_FLOOR,
     DRAWN_RULE_NONE_DRAWABLE,
@@ -364,6 +366,11 @@ BGC_MAP_SKIPPED_REASON = "skipped (--skip-bgc-map)"
 RAICHU_SKIPPED_REASON = "skipped (--skip-raichu)"
 #: ``metadata.ripp_hunter_error`` of a RiPP record whose run skipped the precursor hunter with ``--skip-ripp`` (T430).
 RIPP_HUNTER_SKIPPED_REASON = "skipped (--skip-ripp)"
+#: ``metadata.ripp_hunter_error`` of a RiPP record whose BGC antiSMASH did not predict (T765, the user's answer of 2026-11-08, "Skipped, like CHAMOIS"): the
+#: hunter reads an antiSMASH region GenBank only, so there is nothing for it to read and it is not run for the BGC. The proof is CHAMOIS's and BGC-MAP's
+#: (:func:`antismash_region_search`, ``antismash_predicted_nothing``) and the text is theirs (``chemical_classification.CHAMOIS_NO_ANTISMASH_REGION_REASON``,
+#: which a test keeps equal): it starts ``skipped (``, the producer's word for a tool that was not run, so a reader tells it from a failure by that prefix.
+RIPP_HUNTER_NO_ANTISMASH_REGION_REASON = "skipped (no antiSMASH region: antiSMASH predicted no BGC here)"
 
 
 def raichu_not_run_reason(skip_raichu: bool, engine: str) -> str:
@@ -2113,9 +2120,59 @@ def locus_proteins(
 ) -> dict[str, str]:
     """``{locus_tag: protein}`` for the genes ``loci`` that have one: the parent CDS translation of the antiSMASH harvest.
     The proteins MASPR is sent (:meth:`MasprRunner.harvested_proteins`), so PARAS and MASPR are asked about the same whole
-    proteins."""
+    proteins. PARAS alone also reads the GenBank BGC Mining wrote for a gene this holds none of (T765, :class:`GenbankProteins`)."""
     harvested = MasprRunner.harvested_proteins(antismash_data)
     return {locus_tag: harvested[locus_tag] for locus_tag in sorted(set(loci)) if locus_tag in harvested}
+
+
+class GenbankProteins:
+    """The proteins of genes the antiSMASH harvest holds none of, read from the GenBank BGC Mining wrote beside its report (T765, the user's answer
+    of 2026-11-08: "give PARAS the protein").
+
+    The harvest keeps the translation of a gene only when antiSMASH's region file holds the gene. A gene a BGC Mining domain entry (f-BGM, FunBGCeX)
+    names, in a BGC antiSMASH did not predict, has none, although the GenBank BGC Mining wrote holds its ``/translation``: the input's own, identity
+    data, the very one BGC Annotate reads (:func:`~funsuite_bgc_np.consolidation.genome_io.read_gene_translations`, matched by locus tag, record and
+    span). Read once for all the genes asked, in one pass; a gene it has no protein for keeps the reason, so PARAS's note says why. With no
+    GenBank named (a library call that gave none) nothing is read and nothing is said.
+    """
+
+    def __init__(self, genbank: Path | str | None = None) -> None:
+        self.genbank: Path | None = Path(genbank) if genbank else None
+        self._asked: set[str] = set()
+        self._found: dict[str, tuple[str | None, str | None]] = {}
+        #: Why the file itself could not give any gene (missing, unreadable, no record); ``None`` when it was read.
+        self.problem: str | None = None
+
+    def load(self, wanted: Mapping[str, tuple[str, int, int]]) -> None:
+        """Read the proteins of the genes ``wanted`` (locus tag -> scaffold, start, end; 1-based inclusive) not read yet, in one pass."""
+        todo = {tag: place for tag, place in wanted.items() if tag not in self._asked}
+        if not todo or self.genbank is None:
+            return
+        self._asked.update(todo)
+        try:
+            if not self.genbank.is_file():
+                raise OSError(f"{self.genbank.name} is not there")
+            found = read_gene_translations(self.genbank, todo)
+        except GenBankHoldsNoRecord:
+            self.problem = f"{self.genbank.name} holds no GenBank record"
+            return
+        except (OSError, ValueError) as exc:
+            self.problem = f"{self.genbank.name} could not be read ({error_text(exc)})"
+            return
+        for tag in todo:
+            _protein_id, translation, why = found.get(tag, (None, None, f"it has no CDS with locus tag {tag} at that place"))
+            self._found[tag] = (translation.strip() if translation and translation.strip() else None, why)
+
+    def protein_of(self, locus_tag: str) -> tuple[str | None, str | None]:
+        """``(protein, None)``, or ``(None, why there is none)``; ``(None, None)`` when nothing was asked or no GenBank is named."""
+        if self.genbank is None or locus_tag not in self._asked:
+            return None, None
+        if self.problem is not None:
+            return None, self.problem
+        protein, why = self._found.get(locus_tag, (None, None))
+        if protein:
+            return protein, None
+        return None, f"{self.genbank.name} has no protein for it ({why or 'no /translation'})"
 
 
 class ParasRunner:
@@ -2138,6 +2195,15 @@ class ParasRunner:
     that cannot be placed in the protein, a pair that does not overlap) gets **no** PARAS call on any of its domains, never a
     pairing by order alone: each of them carries the reason in ``metadata.paras_note`` and the BGC a ``paras`` entry of
     ``chemical_structure_warnings``.
+
+    **The protein, and a domain with no sequence of its own (T765, the user's answer of 2026-11-08: "give PARAS the protein").** The
+    protein is the gene's translation in the antiSMASH harvest, else, for a gene the harvest holds none of, its ``/translation`` in the
+    GenBank BGC Mining wrote beside its report (:class:`GenbankProteins`). A domain taken from a BGC Mining domain entry (f-BGM, FunBGCeX)
+    has no sequence and its coordinates are the gene's, which place nothing in a protein (an offset in nucleotides ignores the strand
+    and the introns), so the usual join cannot place it. Such a domain joins **only when the protein holds exactly one A domain both for
+    PARAS and for Chemical Structure**: the only A domain of the protein is the only one PARAS found. The call then has
+    ``join_method`` :data:`PARAS_SINGLE_A_DOMAIN_JOIN` (``funsuite-heuristic:paras-single-a-domain-join``) and the domain's
+    ``paras_domain`` has no Chemical Structure residues and the same method. Any other count joins nothing and the note says the counts.
 
     **The call.** ``PredictorCall(tool="PARAS", method="upstream:paras@2.0.2-zenodo-18682178", substrate, confidence,
     rank)``, ranked **after** every call the run already made (antiSMASH's consensus, the Stachelhaus-NN match, a
@@ -2191,6 +2257,10 @@ class ParasRunner:
         #: ``domain_id`` of every A domain that received a PARAS call, and of every one that could not be joined.
         self.called: set[str] = set()
         self.not_called: set[str] = set()
+        #: The A domains joined by the single-A-domain rule (T765): a subset of ``called``.
+        self.called_single_a_domain: set[str] = set()
+        #: Why a gene has no protein (T765): the antiSMASH harvest holds none and the BGC Mining GenBank gave none either.
+        self._no_protein: dict[str, str] = {}
         self._warnings: dict[str, list[dict[str, Any]]] = {}
         self._said: set[tuple[str | None, str]] = set()
 
@@ -2252,6 +2322,12 @@ class ParasRunner:
         for tag in missing:
             self._domains[tag].sort(key=lambda record: record["domain_nr"])
 
+    def note_no_protein(self, locus_tag: str, why: str) -> None:
+        """Remember why ``locus_tag`` has no protein to ask PARAS about (the antiSMASH harvest holds none and ``why`` is what the BGC Mining GenBank said)."""
+        self._no_protein[locus_tag] = (
+            f"no protein sequence for {locus_tag}: the antiSMASH harvest holds none and {why}: PARAS was not asked about it"
+        )
+
     def take_warnings(self, bgc_id: str) -> list[dict[str, Any]]:
         """The ``paras`` warnings of ``bgc_id`` not yet handed out (each problem is reported once per BGC)."""
         return self._warnings.pop(bgc_id, [])
@@ -2279,11 +2355,12 @@ class ParasRunner:
 
     def _join(
         self, locus_tag: str, protein: str | None, doms: Sequence[ADomainFeature]
-    ) -> tuple[dict[str, tuple[dict[str, Any], tuple[int, int]]], str | None]:
+    ) -> tuple[dict[str, tuple[dict[str, Any], tuple[int, int] | None]], str | None]:
         """``({domain_id: (PARAS record, Chemical Structure residues)}, None)`` when every A domain of the protein pairs with one of
-        upstream's, else ``({}, why not)``."""
+        upstream's, else ``({}, why not)``. The residues are ``None`` for the one domain of a protein joined by the single-A-domain
+        rule (T765): its source wrote no sequence, so it has no place in the protein."""
         if not protein:
-            return {}, f"no protein sequence for {locus_tag}: PARAS was not asked about it"
+            return {}, self._no_protein.get(locus_tag) or f"no protein sequence for {locus_tag}: PARAS was not asked about it"
         protein = protein.strip().upper().rstrip("*")
         if self._asked.get(locus_tag, protein) != protein:
             return {}, (
@@ -2297,6 +2374,17 @@ class ParasRunner:
             )
         self.prepare({locus_tag: protein})
         rows = self._domains.get(locus_tag, [])
+        unsequenced = [dom for dom in doms if not (dom.sequence or "").strip()]
+        if unsequenced:
+            # T765: a domain whose source wrote no sequence (f-BGM, FunBGCeX) has no place in the protein. It is joined only when it is the one
+            # A domain of the protein for Chemical Structure and PARAS found exactly one too: then nothing else it could be, and the call says so.
+            if len(doms) == 1 and len(rows) == 1:
+                return {doms[0].domain_id: (rows[0], None)}, None
+            return {}, (
+                f"the A domain {unsequenced[0].domain_id} has no sequence of its own, so it cannot be placed in the protein of {locus_tag}; "
+                f"PARAS found {len(rows)} A domain(s) in it and Chemical Structure isolated {len(doms)}, and a domain with no sequence is joined "
+                "only when each count is exactly one (its domains are never paired by order): no PARAS call is recorded for this protein"
+            )
         places: list[tuple[tuple[int, int], ADomainFeature]] = []
         for dom in doms:
             place = self._placed(dom, protein)
@@ -2312,7 +2400,7 @@ class ParasRunner:
                 f"PARAS found {len(rows)} A domain(s) in {locus_tag}, Chemical Structure isolated {len(places)}: no PARAS call is "
                 "recorded for this protein (its domains are never paired by order alone)"
             )
-        joined: dict[str, tuple[dict[str, Any], tuple[int, int]]] = {}
+        joined: dict[str, tuple[dict[str, Any], tuple[int, int] | None]] = {}
         for number, (((start, end), dom), row) in enumerate(zip(places, rows, strict=True), start=1):
             overlap = min(end, row["domain_end"]) - max(start, row["domain_start"]) + 1
             if row["domain_nr"] != number or overlap <= 0:
@@ -2347,13 +2435,17 @@ class ParasRunner:
                     updates[dom.domain_id] = dom.model_copy(update={"metadata": {**dom.metadata, "paras_note": note}})
                 continue
             for dom in doms:
-                record, (start, end) = joined[dom.domain_id]
+                record, place = joined[dom.domain_id]
                 self.called.add(dom.domain_id)
-                updates[dom.domain_id] = self._with_call(dom, record, start, end)
+                if place is None:
+                    self.called_single_a_domain.add(dom.domain_id)
+                updates[dom.domain_id] = self._with_call(dom, record, place)
         return [updates.get(dom.domain_id, dom) if dom.domain_type == "A" else dom for dom in domains]
 
-    def _with_call(self, dom: ADomainFeature, record: dict[str, Any], start: int, end: int) -> ADomainFeature:
-        """``dom`` with PARAS's call last in ``predictor_calls`` (and as its headline when no other predictor called it)."""
+    def _with_call(self, dom: ADomainFeature, record: dict[str, Any], place: tuple[int, int] | None) -> ADomainFeature:
+        """``dom`` with PARAS's call last in ``predictor_calls`` (and as its headline when no other predictor called it). ``place`` is where the
+        domain's own sequence lies in the protein; ``None`` for the domain the single-A-domain rule joined (T765)."""
+        start, end = place if place is not None else (None, None)
         if any(call.tool == self.tool for call in dom.predictor_calls):
             return dom  # already joined in this run (the route's pass and the record's read the same answer)
         ranked = record["alternative_substrates"][: self.top_n]
@@ -2377,6 +2469,7 @@ class ParasRunner:
                 PredictorAlternative(substrate=entry["substrate"], confidence=entry["confidence"], rank=entry["rank"])
                 for entry in below
             ],
+            join_method=PARAS_SINGLE_A_DOMAIN_JOIN if place is None else None,
         )
         update: dict[str, Any] = {
             "predictor_calls": [*dom.predictor_calls, call],
@@ -2390,6 +2483,7 @@ class ParasRunner:
                     "domain_end": record["domain_end"],
                     "chemical_structure_start": start,
                     "chemical_structure_end": end,
+                    **({"join_method": PARAS_SINGLE_A_DOMAIN_JOIN} if place is None else {}),
                     "signature": record["signature"],
                     "extended_signature": record["extended_signature"],
                     "substrate_smiles": record["substrate_smiles"],
@@ -2443,8 +2537,14 @@ class ParasRunner:
             ),
             "driver_runs": self.runs,
             "notes": list(dict.fromkeys(self.notes)),
+            # T765: only a run that joined a domain by the single-A-domain rule says so (a report without one is byte for byte what it was)
+            **({"domains_joined_single_a_domain": len(self.called_single_a_domain)} if self.called_single_a_domain else {}),
         }
 
+
+#: ``PredictorCall.join_method`` of a PARAS call joined to a domain that has no sequence of its own (T765): the protein holds exactly one A domain both for
+#: PARAS and for Chemical Structure. A FunSuite rule, not PARAS's: the call itself is upstream's.
+PARAS_SINGLE_A_DOMAIN_JOIN = heuristic_method("paras-single-a-domain-join")
 
 #: How a PARAS call is ranked (T243, the user's decision 3), recorded in ``metadata.paras.rank_rule``.
 PARAS_RANK_RULE = (
@@ -3975,6 +4075,8 @@ class ChemicalStructurePredictor:
         )
         self._maspr: MasprRunner | None = maspr
         self._paras: ParasRunner | None = paras
+        # T765: the proteins of the genes the antiSMASH harvest holds none of, from the GenBank BGC Mining wrote (named by `process_sample`)
+        self._gene_proteins = GenbankProteins()
         if gene_scope not in GENE_SCOPES:
             raise ValueError(f"gene_scope must be one of {', '.join(GENE_SCOPES)}, not {gene_scope!r}")
         self.gene_scope: GeneScope = gene_scope
@@ -4055,9 +4157,10 @@ class ChemicalStructurePredictor:
         return self._maspr
 
     def close(self) -> None:
-        """Release what the MASPR runner kept (the answers of the sample; no process outlives a run)."""
+        """Release what the MASPR runner kept (the answers of the sample; no process outlives a run) and the proteins read from the GenBank."""
         if self._maspr is not None:
             self._maspr.close()
+        self._gene_proteins = GenbankProteins()
 
     @property
     def registered_tools(self) -> list[BaseTierATool]:
@@ -4300,7 +4403,32 @@ class ChemicalStructurePredictor:
         ``--paras``). The same proteins MASPR is asked about, answered by the driver run :meth:`process_sample` made up front."""
         if self._paras is None or not loci:
             return domains
-        return self._paras.annotate(bgc.consolidated_id, domains, loci, locus_proteins(loci, antismash_data))
+        return self._paras.annotate(bgc.consolidated_id, domains, loci, self._paras_proteins(bgc, loci, antismash_data))
+
+    def _paras_proteins(
+        self, bgc: ConsolidatedBGC, loci: Collection[str], antismash_data: dict[str, list[dict[str, Any]]] | None
+    ) -> dict[str, str]:
+        """``{locus_tag: protein}`` PARAS is asked about for the genes ``loci`` of ``bgc``: the antiSMASH harvest's translation (the protein MASPR is
+        sent), else, for a gene the harvest holds none of, its ``/translation`` in the GenBank BGC Mining wrote (T765). A gene with neither keeps the
+        reason, which PARAS's note and warning give (the GenBank's, not "no protein sequence" alone)."""
+        proteins = locus_proteins(loci, antismash_data)
+        missing = sorted(set(loci) - set(proteins))
+        if not missing or self._paras is None or self._gene_proteins.genbank is None:
+            return proteins
+        self._gene_proteins.load(self._gene_places(bgc, missing))
+        for locus_tag in missing:
+            protein, why = self._gene_proteins.protein_of(locus_tag)
+            if protein:
+                proteins[locus_tag] = protein
+            elif why:
+                self._paras.note_no_protein(locus_tag, why)
+        return proteins
+
+    @staticmethod
+    def _gene_places(bgc: ConsolidatedBGC, loci: Collection[str]) -> dict[str, tuple[str, int, int]]:
+        """``{locus_tag: (scaffold, start, end)}`` of the genes ``loci`` of ``bgc`` (1-based inclusive, as the consolidation recorded them)."""
+        wanted = set(loci)
+        return {gene.locus_tag: (bgc.scaffold, gene.start, gene.end) for gene in bgc.genes if gene.locus_tag in wanted}
 
     # -- Which call the structure uses (T453, decision 56) -----------------------------------
 
@@ -4840,9 +4968,18 @@ class ChemicalStructurePredictor:
             elif not kwargs.get("skip_ripp", False):
                 # T355: the route planned the hunter and it has no GenBank to read (it reads an antiSMASH region only). Said
                 # with the region lookup's own reason, never skipped in silence; `ripp_hunter_method` stays not_computed.
-                why = antismash_region_lookup(bgc, antismash_dir)[1] or "no GenBank file was found for it"
-                ripp_error = f"RiPP precursor search not run, no antiSMASH region GenBank to read: {why}"
-                warnings.append(chemical_structure_warning("ripp-hunter", ripp_error, bgc_id=bgc.consolidated_id))
+                search = antismash_region_search(bgc, antismash_dir)
+                if search.antismash_predicted_nothing and search.region is None:
+                    # T765 (as T631 for CHAMOIS, T634 for BGC-MAC): the search PROVED antiSMASH predicted nothing at this locus (no antiSMASH
+                    # evidence, no region file of the scaffold over its span), so the hunter is not asked about it: a skip, not a failure,
+                    # and no warning. A BGC whose own antiSMASH evidence names a region the tree lacks, a region file that cannot be read
+                    # and a search that could not judge stay failures, below.
+                    ripp_error = RIPP_HUNTER_NO_ANTISMASH_REGION_REASON
+                    logger.info("%s: no antiSMASH region, so the RiPP precursor hunter is skipped for it (%s)", bgc.consolidated_id, search.reason)
+                else:
+                    why = search.reason or "no GenBank file was found for it"
+                    ripp_error = f"RiPP precursor search not run, no antiSMASH region GenBank to read: {why}"
+                    warnings.append(chemical_structure_warning("ripp-hunter", ripp_error, bgc_id=bgc.consolidated_id))
             else:
                 ripp_error = RIPP_HUNTER_SKIPPED_REASON
             if not (gbk_file and gbk_file.is_file()):
@@ -5897,10 +6034,18 @@ class ChemicalStructurePredictor:
                 # PARAS (T243): every protein of those domains in one driver process (the model loaded once), whole proteins,
                 # the ones MASPR is sent. predict_bgc joins the answers to the domains and adds the calls.
                 self._paras.time_limit = self.time_limit()
+                # T765: the genes the antiSMASH harvest holds no protein of are read once from the GenBank BGC Mining wrote beside its report
+                self._gene_proteins = GenbankProteins(in_p.with_suffix(".gbk"))
+                places: dict[str, tuple[str, int, int]] = {}
+                for bgc in report.bgcs:
+                    loci = {dom.locus_tag for dom in prepass[bgc.consolidated_id]}
+                    for locus_tag, place in self._gene_places(bgc, loci - set(locus_proteins(loci, antismash_data))).items():
+                        places.setdefault(locus_tag, place)
+                self._gene_proteins.load(places)
                 proteins: dict[str, str] = {}
                 for bgc in report.bgcs:
                     loci = {dom.locus_tag for dom in prepass[bgc.consolidated_id]}
-                    for locus_tag, protein in locus_proteins(loci, antismash_data).items():
+                    for locus_tag, protein in self._paras_proteins(bgc, loci, antismash_data).items():
                         proteins.setdefault(locus_tag, protein)
                 self._paras.prepare(proteins)
             for bgc in report.bgcs:

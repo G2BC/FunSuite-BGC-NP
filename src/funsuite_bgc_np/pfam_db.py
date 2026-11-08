@@ -71,7 +71,7 @@ LICENCE = (
     "no copyright license' (relnotes.txt of Pfam 38.2, section 12, read 2026-10-30)."
 )
 CITATION = (
-    "Paysan-Lafosse T et al. InterPro in 2025: Pfam, the protein families database. Nucleic Acids Res (2025), doi:10.1093/nar/gkae1011 "
+    "Paysan-Lafosse T et al. The Pfam protein families database: embracing AI/ML. Nucleic Acids Res 53(D1):D523-D534 (2025), doi:10.1093/nar/gkae997 "
     "(Pfam release " + RELEASE + ")."
 )
 #: What the first line of a HMMER3 profile file says.

@@ -15,7 +15,7 @@ from Bio.SeqRecord import SeqRecord
 
 from routing_testkit import core, with_evidence
 
-from funsuite_bgc_np.consolidation.models import ConsolidatedBGC
+from funsuite_bgc_np.consolidation.models import ConsolidatedBGC, ToolEvidence
 from funsuite_bgc_np.ripp import (
     RIPP_HUNTER_METHOD,
     FungalRippPrecursorHunter,
@@ -25,7 +25,7 @@ from funsuite_bgc_np.ripp import (
     predict_ripp_from_genbank,
     read_genbank_records,
 )
-from funsuite_bgc_np.chemical_structure import ChemicalStructurePredictor, TractabilityGate
+from funsuite_bgc_np.chemical_structure import RIPP_HUNTER_NO_ANTISMASH_REGION_REASON, ChemicalStructurePredictor, TractabilityGate
 
 # The precursor hunter is a FunSuite heuristic (funsuite-heuristic:ripp-hunter, T22).
 pytestmark = pytest.mark.heuristic
@@ -746,24 +746,65 @@ class TestChemicalStructureRecordsRippFailures:
             ("other_scaffold", "no antiSMASH region file of scaffold test_ripp_scaffold in "),
         ],
     )
-    def test_no_region_genbank_says_why_the_hunter_did_not_run(self, tmp_path, monkeypatch, ripp_evidence, scaffold, reason):
-        """T355: the route planned the hunter (A_PARTIAL, a precursor ORF) and antiSMASH has no region for the BGC. The hunter
-        does not run, and the record says so with the region lookup's own reason (no silent skip)."""
+    def test_a_bgc_antismash_did_not_predict_is_skipped_not_failed(self, tmp_path, monkeypatch, ripp_evidence, caplog, scaffold, reason):
+        """T765 (the user's answer of 2026-11-08, "Skipped, like CHAMOIS"): the route planned the hunter (A_PARTIAL, a precursor ORF), the
+        BGC has no antiSMASH evidence and no antiSMASH region of its scaffold covers its span. The search PROVED antiSMASH predicted nothing
+        there, so the hunter is not run for it and the record says it was skipped, with CHAMOIS's words and no warning (T355 made it a failure)."""
         monkeypatch.setattr(
             FungalRippPrecursorHunter, "hunt", staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError("no hunter")))
         )
         self._region_of(tmp_path, scaffold, 5000, 6000)
         predictor = ChemicalStructurePredictor(tools=[])
-        pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
+        with caplog.at_level("INFO", logger="funsuite.chemical_structure"):
+            pred = predictor.predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
 
         assert pred.structure_route == "A_PARTIAL" and pred.status == TractabilityGate.STATUS_RIPP  # still routed, never dropped
         assert pred.metadata["ripp_hunter_method"] == "not_computed" and pred.metadata["engine"] == "ensemble"
         assert pred.raichu_details == {} and pred.predicted_structure_smiles is None
+        assert pred.metadata["ripp_hunter_error"] == RIPP_HUNTER_NO_ANTISMASH_REGION_REASON
+        assert pred.metadata["ripp_hunter_error"].startswith("skipped (")  # the producer's word for a tool that was not run
+        assert "chemical_structure_warnings" not in pred.metadata and predictor.chemical_structure_warnings == []
+        # the lookup's own reason is in the run log, so a skip is never silent
+        assert any(reason in record.getMessage() for record in caplog.records)
+
+    @pytest.mark.parametrize("case", ["evidence names a region the tree lacks", "unreadable region header"])
+    def test_a_bgc_antismash_predicted_whose_region_cannot_be_read_stays_a_failure(self, tmp_path, monkeypatch, ripp_evidence, case):
+        """T765: only a PROVED absence is a skip. A BGC whose own antiSMASH evidence names a region the tree has no file of, and a
+        region file whose span cannot be read, are defects of the tree: the hunter did not run and the record says it FAILED, with the
+        warning (the same cases `antismash_region_search` does not prove absent)."""
+        monkeypatch.setattr(
+            FungalRippPrecursorHunter, "hunt", staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError("no hunter")))
+        )
+        bgc = _ripp_bgc()
+        if case == "evidence names a region the tree lacks":
+            bgc = bgc.model_copy(
+                update={
+                    "tool_predictions": [
+                        ToolEvidence(tool_name="antiSMASH_8", original_id="region001", raw_class="RiPP", start=1, end=1000)
+                    ]
+                }
+            )
+            self._region_of(tmp_path, "test_ripp_scaffold", 5000, 6000).rename(tmp_path / "test_ripp_scaffold.region007.gbk")
+        else:  # two region files of the scaffold with no readable span: nothing proves the locus empty
+            for number in (1, 2):
+                (tmp_path / f"test_ripp_scaffold.region00{number}.gbk").write_text(
+                    "LOCUS       test_ripp_scaffold      1000 bp    DNA     linear   CON 11-DEC-2025\n//\n", encoding="utf-8"
+                )
+        predictor = ChemicalStructurePredictor(tools=[])
+        pred = predictor.predict_bgc(bgc, antismash_dir=tmp_path, skip_bgc_map=True)
+
         (warning,) = pred.metadata["chemical_structure_warnings"]
         assert warning["stage"] == "ripp-hunter" and warning["bgc_id"] == "BGC_RIPP_001" and warning["file"] is None
-        assert warning["message"].startswith("RiPP precursor search not run, no antiSMASH region GenBank to read: " + reason)
+        assert warning["message"].startswith("RiPP precursor search not run, no antiSMASH region GenBank to read: ")
+        assert pred.metadata["ripp_hunter_error"] == warning["message"] and not warning["message"].startswith("skipped (")
         assert predictor.chemical_structure_warnings == [warning]  # and in the report, once
-        assert pred.metadata["ripp_hunter_error"] == warning["message"]  # T430: the record carries the same words
+        assert pred.metadata["ripp_hunter_method"] == "not_computed" and pred.raichu_details == {}
+
+    def test_the_skip_is_the_text_chamois_and_bgc_mac_use(self):
+        """One proof, one text: a reader tells a skip from a failure by the `skipped (` prefix, and the three tools say the same thing."""
+        from funsuite_bgc_np.chemical_classification import BGC_MAC_NO_ANTISMASH_REGION_REASON, CHAMOIS_NO_ANTISMASH_REGION_REASON
+
+        assert RIPP_HUNTER_NO_ANTISMASH_REGION_REASON == CHAMOIS_NO_ANTISMASH_REGION_REASON == BGC_MAC_NO_ANTISMASH_REGION_REASON
 
     def test_no_antismash_directory_is_the_reason_given(self, ripp_evidence):
         pred = ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), skip_bgc_map=True)
@@ -828,12 +869,13 @@ class TestTheRecordCarriesFunbgcexsOwnRippCall:
             FungalRippPrecursorHunter, "hunt", staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError("no hunter")))
         )
 
-    def test_no_region_carries_the_call_and_keeps_the_warning(self, tmp_path, monkeypatch, ripp_with_call):
+    def test_no_region_carries_the_call_and_records_the_skip(self, tmp_path, monkeypatch, ripp_with_call):
         self._no_hunter(monkeypatch)
         pred = ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=tmp_path, skip_bgc_map=True)
         assert pred.funbgcex_ripp_calls == [_funbgcex_call()]
-        (warning,) = pred.metadata["chemical_structure_warnings"]
-        assert warning["stage"] == "ripp-hunter" and warning["message"].startswith("RiPP precursor search not run")
+        # T765: antiSMASH predicted nothing here (no evidence, no region of the scaffold): the hunter is skipped, not failed, and says so
+        assert "chemical_structure_warnings" not in pred.metadata
+        assert pred.metadata["ripp_hunter_error"] == RIPP_HUNTER_NO_ANTISMASH_REGION_REASON
         # FunSuite computes nothing from the call: no hunter field, no engine credited, no structure
         assert pred.raichu_details == {} and pred.metadata["ripp_hunter_method"] == "not_computed"
         assert pred.metadata["engine"] == "ensemble" and pred.predicted_structure_smiles is None
@@ -949,3 +991,60 @@ class TestTheRecordCarriesFunbgcexsOwnRippCall:
             mobilome=MobilomeContext(),
         )
         assert harvest_core_evidence(bgc, RoutingEvidenceSources(funbgcex_dir=funbgcex)).funbgcex_ripp_calls == []
+
+
+# ------------------------------------------------------------------------------
+# T765: mutants of the skip rule (the hunter is skipped where antiSMASH predicted nothing, and only there)
+# ------------------------------------------------------------------------------
+
+
+def _skip_guard(module: types.ModuleType, directory: Path) -> None:
+    """On a copy of the code: a BGC with no antiSMASH evidence and no region of its scaffold is skipped with no warning, and a BGC whose antiSMASH
+    evidence names a region the tree lacks is a failure with the warning."""
+    evidence = module._Evidence([core("RIPP_PP_1", "FB:RiPP PP")], [], [], [], [])
+    module.ChemicalStructurePredictor._routing_evidence = lambda self, bgc, *a, **k: evidence
+    skipped = module.ChemicalStructurePredictor(tools=[]).predict_bgc(_ripp_bgc(), antismash_dir=directory, skip_bgc_map=True)
+    if skipped.metadata.get("ripp_hunter_error") != RIPP_HUNTER_NO_ANTISMASH_REGION_REASON or "chemical_structure_warnings" in skipped.metadata:
+        raise AssertionError(f"a BGC antiSMASH did not predict is not skipped: {skipped.metadata}")
+    named = _ripp_bgc().model_copy(
+        update={"tool_predictions": [ToolEvidence(tool_name="antiSMASH_8", original_id="region001", raw_class="RiPP", start=1, end=1000)]}
+    )
+    failed = module.ChemicalStructurePredictor(tools=[]).predict_bgc(named, antismash_dir=directory, skip_bgc_map=True)
+    message = failed.metadata.get("ripp_hunter_error") or ""
+    if message.startswith("skipped (") or not failed.metadata.get("chemical_structure_warnings"):
+        raise AssertionError(f"a BGC whose antiSMASH evidence names a region the tree lacks is skipped, not failed: {message!r}")
+
+
+def test_the_skip_guard_passes_on_the_real_code(tmp_path):
+    from funsuite_bgc_np import chemical_structure
+
+    original = chemical_structure.ChemicalStructurePredictor._routing_evidence
+    try:
+        _skip_guard(chemical_structure, tmp_path)
+    finally:
+        chemical_structure.ChemicalStructurePredictor._routing_evidence = original
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # every BGC without a region is skipped: a missing file of a named region too
+        ("if search.antismash_predicted_nothing and search.region is None:", "if search.region is None:"),
+        # nothing is skipped
+        ("if search.antismash_predicted_nothing and search.region is None:", "if False:"),
+        # skipped with a warning
+        ("ripp_error = RIPP_HUNTER_NO_ANTISMASH_REGION_REASON\n", 'ripp_error = RIPP_HUNTER_NO_ANTISMASH_REGION_REASON\n                    warnings.append(chemical_structure_warning("ripp-hunter", ripp_error, bgc_id=bgc.consolidated_id))\n'),
+        # another reason than CHAMOIS's
+        ('RIPP_HUNTER_NO_ANTISMASH_REGION_REASON = "skipped (no antiSMASH region: antiSMASH predicted no BGC here)"', 'RIPP_HUNTER_NO_ANTISMASH_REGION_REASON = "no antiSMASH region"'),
+    ],
+)
+def test_each_skip_mutant_fails_the_guard(tmp_path, old, new):
+    from test_chemical_structure_paras import load_mutant
+
+    def mutate(source: str) -> str:
+        assert source.count(old) == 1, old
+        return source.replace(old, new)
+
+    mutant = load_mutant("chemical_structure", mutate)
+    with pytest.raises(AssertionError):
+        _skip_guard(mutant, tmp_path)

@@ -225,7 +225,11 @@ class TestTheJoin:
 
     @pytest.mark.parametrize(
         ("sequence", "why"),
-        [(None, "has no sequence that lies exactly once"), ("NOTINTHEPROTEIN", "has no sequence that lies exactly once")],
+        [
+            # T765: a domain with no sequence of its own is joined only when each count is exactly one (two A domains here)
+            (None, "has no sequence of its own, so it cannot be placed in the protein of GA"),
+            ("NOTINTHEPROTEIN", "has no sequence that lies exactly once"),
+        ],
     )
     def test_a_domain_that_cannot_be_placed_in_the_protein_blocks_the_protein(self, sequence: str | None, why: str) -> None:
         paras, _ = runner()
@@ -291,6 +295,259 @@ class TestTheJoin:
     def test_an_unknown_model_or_no_top_n_is_refused(self, model: str, top_n: int) -> None:
         with pytest.raises(ValueError):
             ParasRunner(model=model, top_n=top_n, driver=FakeParasDriver())
+
+
+# ---------------------------------------------------------------------------------------------
+# T765: a domain with no sequence of its own, and the protein from the BGC Mining GenBank
+# ---------------------------------------------------------------------------------------------
+
+SINGLE_JOIN = "funsuite-heuristic:paras-single-a-domain-join"
+NO_SEQUENCE_NOTE = "no sequence: f-BGM wrote no translation for this domain"
+
+
+def f_bgm_domain(domain_id: str, locus_tag: str) -> ADomainFeature:
+    """An A domain as a BGC Mining domain entry (f-BGM, FunBGCeX) gives it: the gene's span, no sequence, no call."""
+    return a_domain(domain_id, locus_tag, None, metadata={"source": "f-BGM", "original_domain": "AMP-binding", "sequence_note": NO_SEQUENCE_NOTE})
+
+
+class TestADomainWithNoSequenceOfItsOwn:
+    """The user's answer of 2026-11-08 ("give PARAS the protein"): a domain whose source wrote no sequence has no place in the protein, so
+    the usual join (``(locus_tag, domain_nr)`` and overlapping residues) cannot place it. It is joined only when the protein holds
+    exactly one A domain both for PARAS and for Chemical Structure, and the call says how it was joined."""
+
+    def test_the_one_a_domain_of_the_protein_takes_the_one_paras_found(self) -> None:
+        paras, _ = runner()
+        (out,) = paras.annotate("BGC_1", [f_bgm_domain("GB_A1", "GB")], {"GB"}, PROTEINS)
+        call = out.predictor_calls[-1]
+        assert (call.tool, call.method, call.substrate, call.confidence, call.join_method) == (
+            "PARAS", METHOD, "anthranilic acid", 0.92, SINGLE_JOIN
+        )  # fmt: skip
+        # the call is upstream's; the join is FunSuite's, and says there was no Chemical Structure residue to check it against
+        assert out.metadata["paras_domain"]["join_method"] == SINGLE_JOIN
+        assert out.metadata["paras_domain"]["chemical_structure_start"] is None and out.metadata["paras_domain"]["chemical_structure_end"] is None
+        assert (out.metadata["paras_domain"]["domain_start"], out.metadata["paras_domain"]["domain_end"]) == (46, 380)
+        assert "paras_note" not in out.metadata
+        # no other predictor called it: the call is its headline, as for any domain only PARAS calls
+        assert (out.predicted_substrate, out.tool) == ("anthranilic acid", "PARAS")
+        meta = paras.report_metadata()
+        assert (meta["domains_joined"], meta["domains_not_joined"], meta["domains_joined_single_a_domain"]) == (1, 0, 1)
+        assert paras.take_warnings("BGC_1") == []
+        # the contract: the field round-trips, and is left out of a call that did not need it
+        assert PredictorCall.model_validate_json(call.model_dump_json()) == call and json.loads(call.model_dump_json())["join_method"] == SINGLE_JOIN
+
+    def test_the_usual_join_records_no_join_method(self) -> None:
+        paras, _ = runner()
+        out = paras.annotate("BGC_1", ga_domains(((AS, "Pro"),), ((AS, "Trp"),)), {"GA"}, PROTEINS)
+        for dom in out:
+            assert dom.predictor_calls[-1].join_method is None and "join_method" not in json.loads(dom.predictor_calls[-1].model_dump_json())
+            assert "join_method" not in dom.metadata["paras_domain"]
+        assert "domains_joined_single_a_domain" not in paras.report_metadata()
+
+    @pytest.mark.parametrize(
+        ("rows", "domains", "why"),
+        [
+            # PARAS found two A domains in a protein Chemical Structure has one unsequenced domain of: which one is it? Not guessed.
+            ({"GA": ROWS["GA"]}, [f_bgm_domain("GA_A1", "GA")], "PARAS found 2 A domain(s) in it and Chemical Structure isolated 1"),
+            # Chemical Structure has two, one of them unsequenced, and PARAS found one
+            (
+                {"GA": ROWS["GA"][:1]},
+                [f_bgm_domain("GA_A1", "GA"), a_domain("GA_A2", "GA", DOM2, (AS, "Trp"))],
+                "PARAS found 1 A domain(s) in it and Chemical Structure isolated 2",
+            ),
+            # two unsequenced domains and two PARAS domains: equal counts, but never paired by order
+            ({"GA": ROWS["GA"]}, [f_bgm_domain("GA_A1", "GA"), f_bgm_domain("GA_A2", "GA")], "PARAS found 2 A domain(s) in it and Chemical Structure isolated 2"),
+            # PARAS found none
+            ({"GA": []}, [f_bgm_domain("GA_A1", "GA")], "PARAS found 0 A domain(s) in it and Chemical Structure isolated 1"),
+        ],
+    )
+    def test_any_other_count_joins_nothing_and_the_note_says_the_counts(self, rows: dict, domains: list[ADomainFeature], why: str) -> None:
+        paras, _ = runner(rows)
+        out = paras.annotate("BGC_1", domains, {"GA"}, PROTEINS)
+        for dom in out:
+            assert not any(c.tool == "PARAS" for c in dom.predictor_calls)
+            assert why in dom.metadata["paras_note"] and "no protein sequence" not in dom.metadata["paras_note"]
+        (warning,) = paras.take_warnings("BGC_1")
+        assert warning["stage"] == "paras" and why in warning["message"]
+        assert paras.called == set() and paras.called_single_a_domain == set()
+
+    def test_a_domain_with_a_sequence_is_still_placed_by_its_residues_beside_one_without(self) -> None:
+        """Two domains, one placed and one not, are not the single-domain case: the placed one does not make the other joinable."""
+        paras, _ = runner()
+        out = paras.annotate("BGC_1", [a_domain("GA_A1", "GA", DOM1, (AS, "Pro")), f_bgm_domain("GA_A2", "GA")], {"GA"}, PROTEINS)
+        assert all(not any(c.tool == "PARAS" for c in d.predictor_calls) for d in out)
+
+    def test_a_protein_that_is_asked_once_serves_the_single_domain_join_too(self) -> None:
+        paras, driver = runner()
+        paras.prepare({"GB": PROTEIN_B})
+        paras.annotate("BGC_1", [f_bgm_domain("GB_A1", "GB")], {"GB"}, {"GB": PROTEIN_B})
+        assert driver.runs == 1 and driver.batches == [["GB"]]
+
+
+def write_genbank(path: Path, *, locus_tag: str = "GA", start: int = 1, end: int = 1263, protein: str | None = PROTEIN_B, scaffold: str = "scaffold_1") -> Path:
+    """A one-record GenBank with one CDS (1-based inclusive ``start`` .. ``end``) carrying ``protein`` as its ``/translation`` (``None``: none)."""
+    from Bio import SeqIO
+    from Bio.Seq import Seq
+    from Bio.SeqFeature import FeatureLocation, SeqFeature
+    from Bio.SeqRecord import SeqRecord
+
+    record = SeqRecord(Seq("A" * 1300), id=scaffold, name=scaffold, description="synthetic")
+    record.annotations["molecule_type"] = "DNA"
+    qualifiers: dict[str, list[str]] = {"locus_tag": [locus_tag]}
+    if protein is not None:
+        qualifiers["translation"] = [protein]
+    record.features.append(SeqFeature(FeatureLocation(start - 1, end, strand=1), type="CDS", qualifiers=qualifiers))
+    SeqIO.write([record], str(path), "genbank")
+    return path
+
+
+ONE_A_DOMAIN_IN_GA = {"GA": [paras_row("GA", 1, 45, 380, ("proline", 0.7))]}
+
+
+class TestTheProteinFromTheBgcMiningGenbank:
+    """The same answer, the protein: a gene the antiSMASH harvest holds none of (f-BGM named it in a BGC antiSMASH did not predict) has its
+    ``/translation`` in the GenBank BGC Mining wrote beside its report, the one BGC Annotate reads, and PARAS is asked about that whole protein."""
+
+    @staticmethod
+    def _gene_bgc() -> ConsolidatedBGC:
+        return ConsolidatedBGC(
+            consolidated_id="BGC_042_scaffold_1",
+            scaffold="scaffold_1",
+            consensus_class="NRPS",
+            consensus_tier="High",
+            max_start=1,
+            max_end=1263,
+            genes=[GeneFeature(locus_tag="GA", start=1, end=1263, strand=1, is_core=True)],
+            mobilome=MobilomeContext(),
+        )
+
+    def _sample(self, tmp_path: Path, genbank: bool | dict[str, Any] = True) -> Path:
+        report = ConsolidatedSampleReport(sample_id="S", created_at="2026-11-08T00:00:00Z", bgcs=[self._gene_bgc()])
+        path = tmp_path / "consolidated" / "fungi_bgc_consolidated.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(report.model_dump_json(), encoding="utf-8")
+        if genbank:
+            write_genbank(path.with_suffix(".gbk"), **(genbank if isinstance(genbank, dict) else {}))
+        return path
+
+    @pytest.fixture
+    def f_bgm_line(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An NRPS-like core (route A_PARTIAL) whose one A domain is f-BGM's, with no sequence; the antiSMASH harvest holds nothing."""
+        from routing_testkit import nrps_like
+
+        with_evidence(monkeypatch, [nrps_like("GA")])
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: [f_bgm_domain("GA_A1", "GA")])
+        monkeypatch.setattr(AntiSmashHarvester, "harvest_domains", staticmethod(lambda *_args, **_kwargs: {}))
+
+    def _run(self, tmp_path: Path, rows: dict, **sample: Any) -> tuple[ChemicalStructureReport, FakeParasDriver, ParasRunner]:
+        paras, driver = runner(rows)
+        out = tmp_path / "chemical_structure" / "chemical_structure.json"
+        report = ChemicalStructurePredictor(paras=paras).process_sample(self._sample(tmp_path, **sample), out, skip_bgc_map=True)
+        return report, driver, paras
+
+    def test_paras_is_asked_about_the_genbank_protein_and_the_call_says_how_it_was_joined(self, tmp_path: Path, f_bgm_line: None) -> None:
+        report, driver, paras = self._run(tmp_path, {"GA": [paras_row("GA", 1, 45, 380, ("proline", 0.7), ("serine", 0.1))]})
+        assert driver.batches == [["GA"]] and driver.runs == 1  # one driver process, the protein of the GenBank
+        assert paras._asked == {"GA": PROTEIN_B}
+        (record,) = report.predictions
+        (domain,) = record.a_domains
+        assert (domain.predicted_substrate, domain.tool) == ("proline", "PARAS")
+        assert domain.predictor_calls[-1].join_method == SINGLE_JOIN and domain.metadata["paras_domain"]["join_method"] == SINGLE_JOIN
+        assert "paras_note" not in domain.metadata and "chemical_structure_warnings" not in record.metadata
+        assert report.metadata["paras"]["domains_joined_single_a_domain"] == 1 and report.metadata["paras"]["domains_not_joined"] == 0
+        written = json.loads((tmp_path / "chemical_structure" / "chemical_structure.json").read_text(encoding="utf-8"))
+        ChemicalStructureReport.model_validate(written)  # the report loads back, join_method and all
+        assert written["predictions"][0]["a_domains"][0]["predictor_calls"][-1]["join_method"] == SINGLE_JOIN
+
+    def test_two_a_domains_in_the_protein_join_nothing_and_the_warning_says_the_counts(self, tmp_path: Path, f_bgm_line: None) -> None:
+        report, driver, _ = self._run(tmp_path, {"GA": ROWS["GA"]})
+        assert driver.batches == [["GA"]]  # the protein was asked: the reason is not "no protein sequence"
+        (record,) = report.predictions
+        (warning,) = record.metadata["chemical_structure_warnings"]
+        assert warning["stage"] == "paras" and "PARAS found 2 A domain(s) in it and Chemical Structure isolated 1" in warning["message"]
+        assert "no protein sequence" not in warning["message"] and not record.a_domains[0].predictor_calls
+
+    @pytest.mark.parametrize(
+        ("genbank", "why"),
+        [
+            (False, "fungi_bgc_consolidated.gbk could not be read (OSError: fungi_bgc_consolidated.gbk is not there)"),
+            ({"locus_tag": "OTHER"}, "fungi_bgc_consolidated.gbk has no protein for it (it has no CDS with locus tag GA at that place)"),
+            ({"start": 2, "end": 1263}, "has no protein for it (it has no CDS with locus tag GA at that place)"),  # another span: not this gene
+            ({"scaffold": "scaffold_9"}, "has no protein for it (it has no CDS with locus tag GA at that place)"),  # another record
+        ],
+    )
+    def test_a_gene_the_genbank_gives_no_protein_of_says_why_and_is_not_asked(
+        self, tmp_path: Path, f_bgm_line: None, genbank: Any, why: str
+    ) -> None:
+        report, driver, _ = self._run(tmp_path, ONE_A_DOMAIN_IN_GA, genbank=genbank)
+        assert driver.runs == 0  # nothing to ask PARAS about
+        (record,) = report.predictions
+        (warning,) = record.metadata["chemical_structure_warnings"]
+        assert warning["message"].startswith("no protein sequence for GA: the antiSMASH harvest holds none and ")
+        assert why in warning["message"] and warning["message"].endswith(": PARAS was not asked about it")
+        assert record.a_domains[0].metadata["paras_note"] == warning["message"]
+
+    def test_the_antismash_harvests_protein_is_used_when_it_has_one(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The harvest is the protein's own source: the GenBank is not read for a gene the harvest holds a protein of."""
+        with_evidence(monkeypatch, nrps_line("GA"))
+        monkeypatch.setattr(ChemicalStructurePredictor, "_specificity_domains", lambda self, *a, **k: ga_domains())
+        monkeypatch.setattr(AntiSmashHarvester, "harvest_domains", staticmethod(lambda *_args, **_kwargs: GA_HARVEST))
+        monkeypatch.setattr(RaichuRunner, "predict_structure", lambda self, *a, **k: {"smiles": None, "details": {}})
+        read: list[str] = []
+
+        def reading(genbank: Any, wanted: Any) -> Any:
+            read.append(str(genbank))
+            return {}
+
+        monkeypatch.setattr("funsuite_bgc_np.chemical_structure.read_gene_translations", reading)
+        paras, driver = runner()
+        out = tmp_path / "chemical_structure" / "chemical_structure.json"
+        ChemicalStructurePredictor(paras=paras).process_sample(self._sample(tmp_path), out, skip_bgc_map=True)
+        assert driver.batches == [["GA"]] and paras._asked == {"GA": PROTEIN_A} and read == []
+
+    def test_the_genbank_is_read_once_for_all_the_genes(self, tmp_path: Path, f_bgm_line: None, monkeypatch: pytest.MonkeyPatch) -> None:
+        import funsuite_bgc_np.chemical_structure as module
+
+        calls: list[set[str]] = []
+        real = module.read_gene_translations
+        monkeypatch.setattr(module, "read_gene_translations", lambda genbank, wanted: (calls.append(set(wanted)), real(genbank, wanted))[1])
+        self._run(tmp_path, ONE_A_DOMAIN_IN_GA)
+        assert calls == [{"GA"}]  # one pass: the pre-pass loads it, the records read what it kept
+
+    def test_without_a_named_genbank_nothing_is_read_and_the_note_is_the_old_one(self, f_bgm_line: None) -> None:
+        paras, driver = runner()
+        predictor = ChemicalStructurePredictor(paras=paras)
+        record = predictor.predict_bgc(self._gene_bgc(), antismash_data={}, skip_bgc_map=True, defer_bgc_map=True)
+        assert driver.runs == 0
+        assert record.a_domains[0].metadata["paras_note"] == "no protein sequence for GA: PARAS was not asked about it"
+
+
+class TestReadingAGenesTranslation:
+    """``genome_io.read_gene_translations``: the one reader of a gene's protein from the GenBank BGC Mining writes (BGC Annotate's scope reads it too)."""
+
+    def test_a_cds_is_found_by_locus_tag_record_and_span(self, tmp_path: Path) -> None:
+        from funsuite_bgc_np.consolidation.genome_io import read_gene_translations
+
+        gbk = write_genbank(tmp_path / "x.gbk", protein="MKV")
+        assert read_gene_translations(gbk, {"GA": ("scaffold_1", 1, 1263)}) == {"GA": (None, "MKV", None)}
+        # a record id without its version names the same scaffold; another span, record or tag does not
+        assert "GA" in read_gene_translations(gbk, {"GA": ("scaffold_1.1", 1, 1263)})
+        for wanted in ({"GA": ("scaffold_1", 2, 1263)}, {"GA": ("scaffold_2", 1, 1263)}, {"GB": ("scaffold_1", 1, 1263)}):
+            assert read_gene_translations(gbk, wanted) == {}
+
+    def test_a_cds_with_no_translation_is_derived_from_its_record_and_a_pseudogene_has_none(self, tmp_path: Path) -> None:
+        from funsuite_bgc_np.consolidation.genome_io import read_gene_translations
+
+        # the record is AAAA...: AAA = Lys; 1,263 nt are 421 codons
+        derived = read_gene_translations(write_genbank(tmp_path / "x.gbk", protein=None), {"GA": ("scaffold_1", 1, 1263)})
+        assert derived["GA"][1] == "K" * 421 and derived["GA"][2] is None
+
+    def test_a_file_with_no_record_raises(self, tmp_path: Path) -> None:
+        from funsuite_bgc_np.consolidation.genome_io import GenBankHoldsNoRecord, read_gene_translations
+
+        empty = tmp_path / "empty.gbk"
+        empty.write_text("", encoding="utf-8")
+        with pytest.raises(GenBankHoldsNoRecord):
+            read_gene_translations(empty, {"GA": ("scaffold_1", 1, 1263)})
 
 
 # ---------------------------------------------------------------------------------------------
@@ -698,6 +955,42 @@ def guard_join(module: types.ModuleType) -> None:
             raise AssertionError("a protein whose PARAS domains are not Chemical Structure's got a PARAS call")
 
 
+def guard_single_a_domain_join(module: types.ModuleType) -> None:
+    """T765: a domain with no sequence joins only when the protein holds exactly one A domain for PARAS and for Chemical Structure, and says so."""
+    paras = module.ParasRunner(driver=FakeParasDriver())
+    (dom,) = paras.annotate("B", [f_bgm_domain("GB_A1", "GB")], {"GB"}, PROTEINS)
+    call = dom.predictor_calls[-1] if dom.predictor_calls else None
+    if call is None or call.tool != "PARAS":
+        raise AssertionError("the one A domain of the protein got no PARAS call")
+    if call.join_method != SINGLE_JOIN or dom.metadata["paras_domain"].get("join_method") != SINGLE_JOIN:
+        raise AssertionError("the single-A-domain join is not recorded on the call and on the domain")
+    for rows, domains in (
+        ({"GA": ROWS["GA"]}, [f_bgm_domain("GA_A1", "GA")]),  # PARAS found two
+        ({"GA": ROWS["GA"][:1]}, [f_bgm_domain("GA_A1", "GA"), a_domain("GA_A2", "GA", DOM2, (AS, "Trp"))]),  # Chemical Structure has two
+        ({"GA": ROWS["GA"]}, [f_bgm_domain("GA_A1", "GA"), f_bgm_domain("GA_A2", "GA")]),  # two and two, never by order
+    ):
+        try:
+            out = module.ParasRunner(driver=FakeParasDriver(rows)).annotate("B", domains, {"GA"}, PROTEINS)
+        except KeyError as exc:  # a mutant that joins part of the protein's domains
+            raise AssertionError(f"the join crashed instead of refusing: {exc}") from exc
+        if any(c.tool == "PARAS" for d in out for c in d.predictor_calls):
+            raise AssertionError("a domain with no sequence got a PARAS call although the protein holds more than one A domain")
+
+
+def guard_genbank_protein(module: types.ModuleType) -> None:
+    """T765: PARAS is asked about the GenBank's protein of a gene the antiSMASH harvest holds none of, and about the harvest's when it has one."""
+    import tempfile
+
+    bgc = TestTheProteinFromTheBgcMiningGenbank._gene_bgc()
+    with tempfile.TemporaryDirectory() as directory:
+        predictor = module.ChemicalStructurePredictor(paras=module.ParasRunner(driver=FakeParasDriver()))
+        predictor._gene_proteins = module.GenbankProteins(write_genbank(Path(directory) / "x.gbk"))
+        if predictor._paras_proteins(bgc, {"GA"}, {}) != {"GA": PROTEIN_B}:
+            raise AssertionError("the protein of a gene the harvest holds none of was not read from the GenBank")
+        if predictor._paras_proteins(bgc, {"GA"}, GA_HARVEST) != {"GA": PROTEIN_A}:
+            raise AssertionError("the harvest's protein did not win over the GenBank's")
+
+
 def guard_rank(module: types.ModuleType) -> None:
     """PARAS's call goes after every call the run made."""
     paras = module.ParasRunner(driver=FakeParasDriver())
@@ -720,6 +1013,8 @@ def test_the_guards_pass_on_the_real_code() -> None:
     from funsuite_bgc_np import chemical_structure
 
     guard_join(chemical_structure)
+    guard_single_a_domain_join(chemical_structure)
+    guard_genbank_protein(chemical_structure)
     guard_rank(chemical_structure)
     guard_opt_in(setup_tools)
 
@@ -730,6 +1025,15 @@ def test_the_guards_pass_on_the_real_code() -> None:
         # the join: no count check (pairs by order), no overlap check, no domain-number check
         ("chemical_structure", guard_join, "        if len(rows) != len(places):", "        if False:"),
         ("chemical_structure", guard_join, 'if row["domain_nr"] != number or overlap <= 0:', 'if row["domain_nr"] != number:'),
+        # T765: the single-A-domain join: any count, no condition on PARAS's count, no record of the method, no such join at all
+        ("chemical_structure", guard_single_a_domain_join, "if len(doms) == 1 and len(rows) == 1:", "if len(doms) == 1:"),
+        ("chemical_structure", guard_single_a_domain_join, "if len(doms) == 1 and len(rows) == 1:", "if len(rows) == 1:"),
+        ("chemical_structure", guard_single_a_domain_join, "join_method=PARAS_SINGLE_A_DOMAIN_JOIN if place is None else None,", "join_method=None,"),
+        ("chemical_structure", guard_single_a_domain_join, "**({\"join_method\": PARAS_SINGLE_A_DOMAIN_JOIN} if place is None else {}),", ""),
+        ("chemical_structure", guard_single_a_domain_join, 'unsequenced = [dom for dom in doms if not (dom.sequence or "").strip()]', "unsequenced = []"),
+        # T765: the protein from the GenBank: never read, or preferred to the harvest's
+        ("chemical_structure", guard_genbank_protein, "if not missing or self._paras is None or self._gene_proteins.genbank is None:", "if True:"),
+        ("chemical_structure", guard_genbank_protein, "proteins = locus_proteins(loci, antismash_data)\n        missing = sorted(set(loci) - set(proteins))", "proteins = {}\n        missing = sorted(set(loci))"),
         # the rank: PARAS first
         ("chemical_structure", guard_rank, "rank=max((c.rank for c in dom.predictor_calls), default=0) + 1,", "rank=1,"),
         ("chemical_structure", guard_rank, '"predictor_calls": [*dom.predictor_calls, call],', '"predictor_calls": [call, *dom.predictor_calls],'),
