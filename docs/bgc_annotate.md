@@ -1901,9 +1901,13 @@ its run is the one `localization` (§14) and `transcription_factors` (§15) read
      proteins of *Rickiella edulis* (the longest 5,677 residues) DeepTMHMM2, the only container running, passed 8.3 GiB in
      that 7,934 MiB VM (7.36 GiB resident and 0.93 GiB swapped, still growing) and the kernel killed it 95 minutes into the
      run (Docker Desktop's `log/vm/init.log` holds the kernel's report). The "8 GB" setting is refused now; the "16 GB" one
-     is expected to report about 15.9 GiB (not measured). DeepTMHMM2's own task still asks 8 GiB (`8.GB * task.attempt`), so
-     a protein set that needs more relies on InterProScan's retry of an exit 137 (`base.config`: up to 3 attempts, 16 GiB on
-     the second), which the executor can start only on an engine that reports 16,384 MiB or more. The run itself reads the
+     is expected to report about 15.9 GiB (not measured). DeepTMHMM2's own task asks `8.GB * task.attempt` upstream, and Nextflow
+     passes a task's memory to Docker and Podman as the container's limit (`docker run --memory`, checked on Nextflow 26.04.3), so
+     since T762 FunSuite's run config gives each DeepTMHMM2 task the floor, for every attempt and never more than the executor
+     (`withName: 'RUN_DEEPTMHMM2_.*' { memory = '15360 MB' }`, `interproscan.deeptmhmm2_task_memory_mb`, recorded as
+     `scheduling.deeptmhmm2_task_memory_mb`): before it, a task that needed more than 8 GiB was killed at 8 GiB and its retry
+     (16 GiB) could not start on an executor of less than 16,384 MiB. An engine that holds more than the floor still runs other
+     members beside it; with the engine's memory unknown (Apptainer, Singularity) upstream's label stands. The run itself reads the
      engine again when it starts (in a web job that is hours after the pre-flight, and Docker Desktop's VM may have been
      resized or restarted since) and refuses a run with DeepTMHMM2 below the floor before Nextflow starts
      (`InterProScan was not started: ...`), so the progress line of a raised executor belongs only to a run without it. It does not skip DeepTMHMM2 instead: a member left out changes the cache

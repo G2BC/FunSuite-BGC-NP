@@ -1434,6 +1434,20 @@ def test_the_members_of_a_run_and_the_ones_left_out(monkeypatch: pytest.MonkeyPa
     assert only_pfam["CDD"].startswith("not in the applications asked for") and "Pfam" not in only_pfam
 
 
+def test_deeptmhmm2s_task_is_given_the_floor_never_more_than_the_executor(tmp_path: Path) -> None:
+    """T762: upstream's ``8.GB * task.attempt`` is the container's limit, too small for a protein set that needs more than 8 GiB."""
+    apps = ["Pfam", "DeepTMHMM2"]
+    assert interproscan.deeptmhmm2_task_memory_mb(apps, 16384) == 15360 == interproscan.deeptmhmm2_min_engine_memory_mb()
+    assert interproscan.deeptmhmm2_task_memory_mb(apps, 65536) == 15360  # a bigger engine runs other members beside it
+    assert interproscan.deeptmhmm2_task_memory_mb(apps, 8192) == 8192  # never more than the executor can start
+    assert interproscan.deeptmhmm2_task_memory_mb(apps, None) is None  # memory not known: upstream's label stands
+    assert interproscan.deeptmhmm2_task_memory_mb(["Pfam"], 16384) is None
+    text = interproscan.run_config_text("docker", "t", 16384, {"RUN_DEEPTMHMM2_CPU": 2}, deeptmhmm2_memory=15360)
+    assert text.count("process {") == 1 and "withName: 'RUN_DEEPTMHMM2_CPU' { cpus = 2 }" in text
+    assert "withName: 'RUN_DEEPTMHMM2_.*' { memory = '15360 MB' }" in text
+    assert "memory = '15360 MB'" not in interproscan.run_config_text("docker", "t", 16384)
+
+
 def test_the_run_config_sizes_the_executor_and_cuts_the_network(tmp_path: Path) -> None:
     # Docker Desktop's VM of the author's host is 8.3 GB: never less than the 8 GB a DeepTMHMM2 task asks
     assert interproscan.executor_memory_mb(8_319_504_384) == 8192
@@ -1520,6 +1534,8 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
     assert argv[argv.index("-c") + 1] == str(out / "funsuite_run.config")  # no licensed copy: no licensed.conf
     config = (out / "funsuite_run.config").read_text(encoding="utf-8")
     assert "docker.runOptions = '--network none'" in config and "memory = '16384 MB'" in config
+    # T762: each DeepTMHMM2 task is given the floor for every attempt, which Nextflow passes to Docker as the container's limit
+    assert "withName: 'RUN_DEEPTMHMM2_.*' { memory = '15360 MB' }" in config
     assert not (out / "interproscan_work").exists() and (out / "interproscan.tsv").is_file()
 
     manifest = interproscan.load_interproscan_run(out)
@@ -1545,6 +1561,7 @@ def test_run_interproscan_runs_every_installed_member_once_and_records_it(run_ho
         "executor_memory_mb": 16384,
         "executor_memory_floored": False,
         "engine_memory_required_mb": 15360,
+        "deeptmhmm2_task_memory_mb": 15360,
         "container_network": "none",
         "config": "funsuite_run.config",
         # T591: the parallel tasks, the threads of a task and of the processes that use them, the sub-batch
