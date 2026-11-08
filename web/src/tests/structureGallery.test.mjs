@@ -105,12 +105,13 @@ describe('what the gallery holds for each cluster (T768)', () => {
     for (const stage of ['all', 'smiles', 'route:B_CLASS']) assert.strictEqual(gallery.listsClustersWithoutStructure(stage), true, stage);
   });
 
-  it('says why a compound has no drawing in the join\'s words, or the two fixed sentences', () => {
+  it('says why a compound has no drawing in the join\'s words, or the one fixed sentence, and nothing for a join made before drawings', () => {
     const [first, second, third] = gallery.galleryEntry(ssb()).record.structures;
     assert.strictEqual(first.drawing.state, 'drawn');
     assert.strictEqual(second.drawing.state, 'not_recorded');
     assert.strictEqual(third.drawing.state, 'not_embedded');
-    assert.strictEqual(gallery.drawingMissingWords(second.drawing), sor.CURATED_DRAWING_NOT_RECORDED);
+    // T769: a join made before curated structures were drawn records nothing and says nothing (the tile keeps the SMILES text)
+    assert.strictEqual(gallery.drawingMissingWords(second.drawing), null);
     assert.strictEqual(gallery.drawingMissingWords(third.drawing), sor.CURATED_DRAWING_NOT_EMBEDDED(third.drawing.file));
     assert.strictEqual(gallery.drawingMissingWords({ state: 'not_drawn', reason: 'a wildcard atom is a fragment' }), 'No drawing: a wildcard atom is a fragment.');
   });
@@ -163,7 +164,8 @@ describe('The battery can fail: mutated copies of utils/structureGallery.ts disa
     ['nothing chosen lists the clusters without a structure', 'return activeStage !== null;', 'return true;'],
     ['a chosen route lists no cluster without a structure', 'return activeStage !== null;', 'return false;'],
     ['an analogue is badged as the compound set', "curated_analogue: 'Curated analogue (S2)'", "curated_analogue: 'Curated (S1)'"],
-    ['a drawing not found says nothing of the file', 'CURATED_DRAWING_NOT_EMBEDDED(drawing.file)', 'CURATED_DRAWING_NOT_RECORDED'],
+    ['a drawing not found says nothing of the file', 'CURATED_DRAWING_NOT_EMBEDDED(drawing.file)', "'No drawing.'"],
+    ['a join made before drawings says a sentence', 'CURATED_DRAWING_NOT_EMBEDDED(drawing.file) : null', "CURATED_DRAWING_NOT_EMBEDDED(drawing.file) : 'No drawing is recorded.'"],
     ['a drawing the join could not make says nothing of why', 'No drawing: ${drawing.reason}.', 'No drawing.'],
   ];
   it('passes its battery on the real module', async () => {

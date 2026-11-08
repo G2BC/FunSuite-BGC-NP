@@ -261,7 +261,7 @@ export const GeneRoleTable: React.FC<{
                   )}
                   <td className="py-2.5 pr-3 min-w-[12rem] max-w-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
                     <div data-testid="gene-product-name">{product.name}</div>
-                    {product.state === 'recorded' && (
+                    {product.state === 'recorded' && product.kind !== 'none' && (
                       <div data-testid="gene-product-source" className="mt-0.5 text-caption text-slate-600 dark:text-slate-400">
                         {product.sourceShort}
                       </div>

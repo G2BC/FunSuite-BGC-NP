@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  FUNBGCEX_RIPP_MEANING,
   FUNBGCEX_RIPP_TITLE,
   type FunbgcexField,
   type FunbgcexProteinView,
@@ -59,7 +58,6 @@ export const FunbgcexRippCallBlock: React.FC<{ view: FunbgcexRippView; headingId
       <h5 id={headingId} className="text-xs font-bold text-slate-800 dark:text-slate-100">
         {FUNBGCEX_RIPP_TITLE}
       </h5>
-      <p className="text-caption text-slate-600 dark:text-slate-400">{FUNBGCEX_RIPP_MEANING}</p>
       {view.calls.map((call) => (
         <div key={call.provenance} className="space-y-2">
           <p className="text-caption font-mono text-slate-600 dark:text-slate-400">{call.provenance}</p>

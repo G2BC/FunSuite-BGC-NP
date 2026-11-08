@@ -1,27 +1,21 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import {
-  DEGRADED_NOTE,
-  FUNCTION_WITHHELD_NOTE,
   GENE_EVIDENCE_NOT_FOUND,
-  GENE_EVIDENCE_SCOPE,
   GENE_NOT_SEARCHED,
-  GENE_PRODUCT_ROWS_TOGETHER,
-  TM_NOT_ASSESSED_UNRECORDED_WORDS,
   geneEvidenceOf,
+  geneLocalization,
+  geneSecretion,
   geneSelfResistance,
   geneVirulence,
   type AnnotateStatesView,
   type GeneEvidenceRowsView,
   type GeneProductView,
   type GeneSummaryView,
-  type OneAnnotatorValue,
   type SecretionRecordView,
-  type TmCountView,
 } from '../../utils/annotationRecord';
 import type { GeneDetectorSupportView } from '../../utils/sequenceGenes';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
-import { AnnotatorNotRun, AnnotatorToolStates, NotRunLines } from './AnnotatorStates';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
 import { LocalizationDetail, SecretionDetail } from './LocalizationSecretion';
 import { GeneProductDetails } from './GeneProductDetails';
@@ -30,10 +24,11 @@ import { ResistanceDetail, ResistanceEvidenceSection } from './ResistanceCandida
 import { VirulenceDetail, VirulenceEvidenceSection } from './VirulenceAxis';
 
 /**
- * The evidence behind one gene's BGC Annotate summary (T281, spec §2.2, §4.5, §5): the template summary as the report wrote it,
- * every value reconciliation decided with the vocabulary's words for it, the flags and conflicts with their policies and reasons,
- * the annotators that searched the gene (listed with no row is "searched, no hit", not listed is "not run") and the evidence rows
- * the values rest on. The rows are not in the dataset the page loads: the page asks the server for the rows behind the cluster's gene
+ * The evidence behind one gene's BGC Annotate summary (T281, spec §2.2, §4.5, §5): every value reconciliation decided (the role and level as a chip and a badge with the
+ * level's name, the protein class, the reaction class and EC numbers, the integrity, the localization and the secretion class with its reasons), the flags and conflicts with
+ * their policies and reasons and the evidence rows the values rest on. T769 (board review of 2026-11-08): no sentence explains a rule or a vocabulary term (the meaning of a role,
+ * the definition of a level, the note of a flag), none lists the annotators that searched the gene or did not run (a failed annotator is the panel's one line), none repeats the
+ * recorded summary the values above already give, and a value the gene has none of is not written. The rows are not in the dataset the page loads: the page asks the server for the rows behind the cluster's gene
  * summaries when a gene is opened (T352, `utils/useBgcGeneEvidenceRows.ts`) and this drawer shows the rows behind the gene's evidence
  * ids, each with its tool, version, method, level hint and qualifiers. While the answer is not in, when the server refused (its
  * words, with a button to ask again) or when the dataset was opened from a file, it says which and lists the ids; an id the tables
@@ -47,63 +42,19 @@ const Value: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{children}</dd>
 );
 
-function oneAnnotator<T>(
-  view: OneAnnotatorValue<T> | Extract<TmCountView, { state: 'not_assessed' }>,
-  show: (value: T) => React.ReactNode,
-  none: string | null,
-  states: AnnotateStatesView,
-): React.ReactNode {
-  // T501: a count that was never made (`tm_count` null) is "not assessed", in the flag's recorded reason where the gene carries it
-  if (view.state === 'not_assessed') {
-    return (
-      <span className="text-slate-700 dark:text-slate-300">
-        {view.flagged || states.state === 'recorded' ? view.words : TM_NOT_ASSESSED_UNRECORDED_WORDS}
-      </span>
-    );
-  }
-  if (view.state === 'not_run') {
-    return (
-      <AnnotatorNotRun
-        states={states}
-        annotator={view.annotator}
-        unit="gene"
-        detail
-        fallback={
-          <span className="text-slate-700 dark:text-slate-300">
-            Not run: the <span className="font-mono">{view.annotator}</span> annotator did not search this gene.
-          </span>
-        }
-      />
-    );
-  }
-  if (view.state === 'none') return <span className="text-slate-700 dark:text-slate-300">{none ?? 'None recorded.'}</span>;
-  return show(view.value);
-}
-
 /**
  * The EC numbers of a gene (policy P17, T474, spec §6.2): the accepted ones with the independent method families that support
  * each and ENZYME's name, then the ECs fewer families support ("not accepted") and the rejected ones with the reason the report
  * recorded. A report written before the consensus holds eggNOG-mapper's unfiltered ECs and says so; nothing is inferred.
  */
 const EcNumbers: React.FC<{ gene: GeneSummaryView }> = ({ gene }) => {
-  if (!gene.ecConsensus) {
-    return gene.ec.length > 0 ? (
-      <>
-        <span className="block font-mono">{gene.ec.join(', ')}</span>
-        <span className="block mt-1 text-caption text-slate-600 dark:text-slate-400">
-          Written before the EC consensus (P17): eggNOG-mapper's EC numbers, not checked by a second method family.
-        </span>
-      </>
-    ) : (
-      <span className="block text-slate-700 dark:text-slate-300">No EC number recorded.</span>
-    );
-  }
+  if (!gene.ecConsensus) return gene.ec.length > 0 ? <span className="block font-mono">{gene.ec.join(', ')}</span> : null;
   const accepted = gene.ecVotes.filter((vote) => vote.status === 'accepted');
   const rejected = gene.ecVotes.filter((vote) => vote.status === 'rejected');
   const others = gene.ecVotes.filter((vote) => vote.status !== 'accepted' && vote.status !== 'rejected');
   return (
     <>
-      {accepted.length > 0 ? (
+      {accepted.length > 0 && (
         <ul aria-label="Accepted EC numbers" className="list-none space-y-0.5">
           {accepted.map((vote) => (
             <li key={vote.ec}>
@@ -113,12 +64,10 @@ const EcNumbers: React.FC<{ gene: GeneSummaryView }> = ({ gene }) => {
             </li>
           ))}
         </ul>
-      ) : (
-        <span className="block text-slate-700 dark:text-slate-300">No EC number is supported by two independent method families.</span>
       )}
       {others.length > 0 && (
         <span className="block mt-1 text-caption text-slate-700 dark:text-slate-300">
-          Not accepted (fewer method families than needed):{' '}
+          Not accepted:{' '}
           {others.map((vote, index) => (
             <React.Fragment key={vote.ec}>
               {index > 0 && ', '}
@@ -131,7 +80,7 @@ const EcNumbers: React.FC<{ gene: GeneSummaryView }> = ({ gene }) => {
         <ul aria-label="Rejected EC numbers" className="mt-1 list-none space-y-0.5 text-caption text-slate-700 dark:text-slate-300">
           {rejected.map((vote) => (
             <li key={vote.ec}>
-              Rejected <span className="font-mono">{vote.ec}</span> ({vote.familyWords.join(' and ')}): {vote.reason ?? 'The record gives no reason.'}
+              Rejected <span className="font-mono">{vote.ec}</span> ({vote.familyWords.join(' and ')}){vote.reason ? `: ${vote.reason}` : ''}
             </li>
           ))}
         </ul>
@@ -149,13 +98,6 @@ const IdList: React.FC<{ ids: string[]; label: string }> = ({ ids, label }) =>
         </li>
       ))}
     </ul>
-  );
-
-const AnnotatorLine: React.FC<{ label: string; names: string[] }> = ({ label, names }) =>
-  names.length === 0 ? null : (
-    <p className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-      {label}: <span className="font-mono">{names.join(', ')}</span>
-    </p>
   );
 
 export const AnnotationEvidenceDrawer = React.forwardRef<
@@ -182,6 +124,11 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
   }
 >(({ gene, name, place, productView, detectorSupport, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
+  // a report written before the values (T481) has only the call the table prints: the drawer draws a localization block for a call with its values (T769: no "Not recorded")
+  const locView = gene.localization.state === 'value' ? geneLocalization(gene, states) : null;
+  const localization = locView !== null && locView.state !== 'not_recorded' ? locView : null;
+  const secretionView = geneSecretion(gene, states, secretion);
+  const tmNotAssessed = gene.tmCount.state === 'not_assessed' && gene.tmCount.flagged ? gene.tmCount.words : null;
   const rows = geneEvidenceOf(evidence, gene.locusTag, gene.evidenceIds);
   // the rows only the predicted name rests on: the same table as the other rows, asked for by their own ids (T509)
   const predicted = productView.state === 'recorded' ? productView.predicted : null;
@@ -224,13 +171,6 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         </button>
       </div>
 
-      <div className="rounded-xl bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-        <p className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Summary recorded by reconciliation</p>
-        <p data-testid="annotation-gene-summary" className="text-xs leading-relaxed text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-          {gene.summary}
-        </p>
-      </div>
-
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
         {productView.state === 'recorded' && (
           <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-product">
@@ -240,22 +180,6 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
               <div className="mt-1">
                 <GeneProductDetails view={productView} />
               </div>
-              {productView.geneName && (
-                <div className="mt-1 text-slate-700 dark:text-slate-300">
-                  Gene name (the input file&apos;s; FunSuite assigns none): <span className="font-mono">{productView.geneName}</span>
-                </div>
-              )}
-              {predicted && predicted.inferences.length > 0 && (
-                <div className="mt-1 text-caption text-slate-600 dark:text-slate-400">
-                  Cited in the cluster GenBank export as <span className="font-mono">/inference</span>:{' '}
-                  {predicted.inferences.map((value, index) => (
-                    <React.Fragment key={value}>
-                      {index > 0 && '; '}
-                      <span className="font-mono">{value}</span>
-                    </React.Fragment>
-                  ))}
-                </div>
-              )}
             </Value>
           </div>
         )}
@@ -286,10 +210,6 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           <Term>Role</Term>
           <Value>
             <AnnotationRoleChip role={gene.role} />
-            {gene.roleMeaning && <span className="block mt-1 text-slate-700 dark:text-slate-300">{gene.roleMeaning}</span>}
-            {gene.roleMibig.length > 0 && (
-              <span className="block text-caption text-slate-600 dark:text-slate-400">MIBiG category: {gene.roleMibig.join('; ')}</span>
-            )}
           </Value>
         </div>
         <div className="space-y-1">
@@ -297,93 +217,77 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           <Value>
             <EvidenceLevelBadge level={gene.level} />
             {gene.levelName && <span className="ml-1.5 font-semibold">{gene.levelName}</span>}
-            {gene.levelDefinition && <span className="block mt-1 text-caption text-slate-600 dark:text-slate-400">{gene.levelDefinition}</span>}
             {gene.levelIndependent && <span className="block mt-1 text-caption text-slate-600 dark:text-slate-400">{gene.levelIndependent.words}</span>}
           </Value>
         </div>
-        <div className="space-y-1">
-          <Term>Protein class</Term>
-          <Value>
-            {gene.classWord === null ? (
-              <span className="text-slate-700 dark:text-slate-300">No protein class recorded.</span>
-            ) : (
-              <>
-                {gene.classWord}
-                <span className="block font-mono text-caption text-slate-600 dark:text-slate-400">
-                  {gene.classId}
-                  {gene.subclass && <> · subclass {gene.subclass}</>}
-                </span>
-              </>
-            )}
-          </Value>
-        </div>
-        <div className="space-y-1">
-          <Term>Reaction class and EC numbers</Term>
-          <Value>
-            {gene.reactionClass ? (
-              <span className="block">Reaction class: {gene.reactionClass}</span>
-            ) : gene.functionWithheld ? (
-              <span data-testid="annotation-function-withheld" className="block text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                No reaction class: {gene.functionWithheld}. {FUNCTION_WITHHELD_NOTE}
+        {gene.classWord !== null && (
+          <div className="space-y-1">
+            <Term>Protein class</Term>
+            <Value>
+              {gene.classWord}
+              <span className="block font-mono text-caption text-slate-600 dark:text-slate-400">
+                {gene.classId}
+                {gene.subclass && <> · subclass {gene.subclass}</>}
               </span>
-            ) : (
-              <span className="block text-slate-700 dark:text-slate-300">No reaction class recorded (only an E1 reference gives one, P1).</span>
-            )}
-            <EcNumbers gene={gene} />
-          </Value>
-        </div>
-        <div className="space-y-1">
-          <Term>Catalytic integrity</Term>
-          <Value>
-            {oneAnnotator(
-              gene.integrity,
-              (value) => (
-                <>
-                  <span className="font-semibold">{value.word}</span>
-                  {value.meaning && <span className="text-slate-700 dark:text-slate-300">: {value.meaning}</span>}
-                  {value.degraded && <span className="block mt-1 text-caption text-slate-600 dark:text-slate-400">{DEGRADED_NOTE}</span>}
-                </>
-              ),
-              'None recorded.',
-              states,
-            )}
-          </Value>
-        </div>
-        <div className="space-y-1">
-          <Term>Localization and transmembrane segments</Term>
-          <Value>
-            <span className="block">
-              {oneAnnotator(
-                gene.localization,
-                () => (
-                  <LocalizationDetail gene={gene} states={states} record={secretion} />
-                ),
-                states.state === 'recorded'
-                  ? 'No localization recorded.'
-                  : 'No localization recorded: DeepLoc 2.1 did not run (it needs its licensed copy) or called none that applies to a fungal cell.',
-                states,
+            </Value>
+          </div>
+        )}
+        {(gene.reactionClass || gene.functionWithheld || gene.ecConsensus || gene.ec.length > 0) && (
+          <div className="space-y-1">
+            <Term>Reaction class and EC numbers</Term>
+            <Value>
+              {gene.reactionClass ? (
+                <span className="block">Reaction class: {gene.reactionClass}</span>
+              ) : (
+                gene.functionWithheld && (
+                  <span data-testid="annotation-function-withheld" className="block text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                    No reaction class: {gene.functionWithheld}
+                  </span>
+                )
               )}
-            </span>
-            {/* the two come from one annotator: when it did not search the gene, it is said once */}
-            {!(gene.localization.state === 'not_run' && gene.tmCount.state === 'not_run') && (
-              <span className="block" data-testid="annotation-tm-count">
-                {/* T501: a count of zero and a count that was never made are different words; a null count is "not assessed", never "0 segments" */}
-                {oneAnnotator(gene.tmCount, (value) => `${value} transmembrane ${value === 1 ? 'segment' : 'segments'}`, null, states)}
-              </span>
-            )}
-            {/* a value the annotator searched and recorded none of: each of its tools says whether it ran, or why it did not (T432); a gene
-                DeepTMHMM2 gave no full-length topology (the flag) is not in this case: the tool ran, and its record names the protein */}
-            {(gene.localization.state === 'none' || (gene.tmCount.state === 'not_assessed' && !gene.tmCount.flagged)) && (
-              <AnnotatorToolStates states={states} annotator="localization" />
-            )}
-          </Value>
-        </div>
-        <div className="space-y-1" data-testid="annotation-gene-secretion">
-          <Term>Classical secretion</Term>
-          <Value>
-            <SecretionDetail gene={gene} states={states} record={secretion} />
-          </Value>
-        </div>
+              <EcNumbers gene={gene} />
+            </Value>
+          </div>
+        )}
+        {gene.integrity.state === 'value' && gene.integrity.value.assessed === true && (
+          <div className="space-y-1">
+            <Term>Catalytic integrity</Term>
+            <Value>
+              <span className="font-semibold">{gene.integrity.value.word}</span>
+            </Value>
+          </div>
+        )}
+        {(localization !== null || gene.tmCount.state === 'value' || tmNotAssessed !== null) && (
+          <div className="space-y-1">
+            <Term>Localization and transmembrane segments</Term>
+            <Value>
+              {localization !== null && (
+                <span className="block">
+                  <LocalizationDetail gene={gene} states={states} />
+                </span>
+              )}
+              {gene.tmCount.state === 'value' && (
+                <span className="block" data-testid="annotation-tm-count">
+                  {gene.tmCount.value} transmembrane {gene.tmCount.value === 1 ? 'segment' : 'segments'}
+                </span>
+              )}
+              {/* T501: a count that was never made, for a gene the run FLAGGED, says the flag's recorded reason; never zero segments (a protein with no recorded flag says nothing, T769) */}
+              {tmNotAssessed !== null && (
+                <span className="block text-slate-700 dark:text-slate-300" data-testid="annotation-tm-count">
+                  {tmNotAssessed}
+                </span>
+              )}
+            </Value>
+          </div>
+        )}
+        {secretionView.state === 'value' && (
+          <div className="space-y-1" data-testid="annotation-gene-secretion">
+            <Term>Classical secretion</Term>
+            <Value>
+              <SecretionDetail secretion={secretionView.secretion} />
+            </Value>
+          </div>
+        )}
         {virulence.state === 'block' && (
           <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-virulence">
             <Term>Virulence</Term>
@@ -402,92 +306,68 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         )}
       </dl>
 
+      {(gene.flags.length > 0 || gene.conflicts.length > 0) && (
       <div className="space-y-2" data-testid="annotation-gene-flags">
-        <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Flags and conflicts</h5>
-        {gene.flags.length === 0 && gene.conflicts.length === 0 ? (
-          <p className="text-xs text-slate-700 dark:text-slate-300">Reconciliation set no flag and met no conflict for this gene.</p>
-        ) : (
-          <ul className="space-y-2 list-none">
-            {gene.flags.map((flag) => (
-              <li key={`flag-${flag.flag}`} className="rounded-lg border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 p-2.5 space-y-1">
-                <p className="text-xs text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]">
-                  <span className="font-semibold">Flag</span> <span className="font-mono font-semibold">{flag.flag}</span>
-                  {flag.setByWords && <span>, set by {flag.setByWords}</span>}
-                </p>
-                {flag.reason && <p className="text-xs text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]">{flag.reason}</p>}
-                <IdList ids={flag.evidenceIds} label={`Evidence ids of the flag ${flag.flag}`} />
-              </li>
-            ))}
-            {gene.conflicts.map((conflict, index) => (
-              <li key={`conflict-${index}`} className="rounded-lg border border-rose-700 dark:border-rose-500 bg-rose-50 dark:bg-rose-950/30 p-2.5 space-y-1">
-                <p className="text-xs text-rose-900 dark:text-rose-200 [overflow-wrap:anywhere]">
-                  <span className="font-semibold">Conflict</span> met by {conflict.policyWords}
-                </p>
-                <p className="text-xs text-rose-900 dark:text-rose-200 [overflow-wrap:anywhere]">{conflict.note}</p>
-                <IdList ids={conflict.evidenceIds} label={`Evidence ids of the ${conflict.policy} conflict`} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+          <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Flags and conflicts</h5>
+          {
+            <ul className="space-y-2 list-none">
+              {gene.flags.map((flag) => (
+                <li key={`flag-${flag.flag}`} className="rounded-lg border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 p-2.5 space-y-1">
+                  <p className="text-xs text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]">
+                    <span className="font-semibold">Flag</span> <span className="font-mono font-semibold">{flag.flag}</span>
+                    {flag.setByWords && <span>, set by {flag.setByWords}</span>}
+                  </p>
+                  {flag.reason && <p className="text-xs text-amber-900 dark:text-amber-200 [overflow-wrap:anywhere]">{flag.reason}</p>}
+                  <IdList ids={flag.evidenceIds} label={`Evidence ids of the flag ${flag.flag}`} />
+                </li>
+              ))}
+              {gene.conflicts.map((conflict, index) => (
+                <li key={`conflict-${index}`} className="rounded-lg border border-rose-700 dark:border-rose-500 bg-rose-50 dark:bg-rose-950/30 p-2.5 space-y-1">
+                  <p className="text-xs text-rose-900 dark:text-rose-200 [overflow-wrap:anywhere]">
+                    <span className="font-semibold">Conflict</span> met by {conflict.policyWords}
+                  </p>
+                  <p className="text-xs text-rose-900 dark:text-rose-200 [overflow-wrap:anywhere]">{conflict.note}</p>
+                  <IdList ids={conflict.evidenceIds} label={`Evidence ids of the ${conflict.policy} conflict`} />
+                </li>
+              ))}
+            </ul>
+          }
+        </div>
+      )}
 
-      <div className="space-y-1.5" data-testid="annotation-gene-annotators">
-        <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Annotators</h5>
-        {gene.searched.length === 0 ? (
-          <p className="text-xs text-slate-800 dark:text-slate-200">
-            {gene.noTranslation ? `${GENE_NOT_SEARCHED} Its translation is not usable: ${gene.noTranslation}.` : GENE_NOT_SEARCHED}
-          </p>
-        ) : (
-          <AnnotatorLine label="Searched this gene (an annotator with no row for it found nothing)" names={gene.searched} />
-        )}
-        <AnnotatorLine label="Ran on this cluster but did not search this gene" names={gene.notSearched} />
-        {states.state === 'recorded' ? (
-          gene.notRun.length > 0 && (
-            <div data-testid="annotation-gene-not-run" className="text-xs text-slate-800 dark:text-slate-200">
-              Not run on this cluster:
-              <NotRunLines names={gene.notRun} states={states} />
-            </div>
-          )
-        ) : (
-          <AnnotatorLine label="Not run on this cluster" names={gene.notRun} />
-        )}
-        <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-          Decided by <span className="font-mono">{gene.method}</span>
+      {gene.searched.length === 0 && (
+        <p data-testid="annotation-gene-annotators" className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+          {gene.noTranslation ? `${GENE_NOT_SEARCHED} Its translation is not usable: ${gene.noTranslation}.` : GENE_NOT_SEARCHED}
         </p>
-      </div>
+      )}
 
-      <div className="space-y-2" data-testid="annotation-gene-evidence">
-        <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-          Evidence rows behind these values ({gene.evidenceIds.length})
-        </h5>
-        {gene.evidenceIds.length === 0 ? (
-          <p className="text-xs text-slate-700 dark:text-slate-300">No evidence row: no value of this gene rests on one.</p>
-        ) : rows.state !== 'rows' ? (
-          <>
-            <RowsStateNote state={rows.state} note={rows.note} testId="annotation-gene-evidence-state" onRetry={onRetryEvidence} />
-            <IdList ids={gene.evidenceIds} label={`Evidence ids of ${gene.locusTag}`} />
-          </>
-        ) : (
-          <>
-            {rows.shown.length > 0 && (
-              <>
-                <p data-testid="annotation-rows-scope" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                  {GENE_EVIDENCE_SCOPE}
-                </p>
+      {gene.evidenceIds.length > 0 && (
+        <div className="space-y-2" data-testid="annotation-gene-evidence">
+          <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+            Evidence rows behind these values ({gene.evidenceIds.length})
+          </h5>
+          {rows.state !== 'rows' ? (
+            <>
+              <RowsStateNote state={rows.state} note={rows.note} testId="annotation-gene-evidence-state" onRetry={onRetryEvidence} />
+              <IdList ids={gene.evidenceIds} label={`Evidence ids of ${gene.locusTag}`} />
+            </>
+          ) : (
+            <>
+              {rows.shown.length > 0 && (
                 <EvidenceRowsTable rows={rows.shown} label={`Evidence rows behind the summary of ${gene.locusTag}`} testId="annotation-gene-evidence-rows" />
-              </>
-            )}
-            {rows.notFound.length > 0 && (
-              <>
-                <p data-testid="annotation-rows-not-found" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                  {GENE_EVIDENCE_NOT_FOUND}
-                </p>
-                <IdList ids={rows.notFound} label={`Evidence ids of ${gene.locusTag} with no row in the evidence tables`} />
-              </>
-            )}
-          </>
-        )}
-      </div>
+              )}
+              {rows.notFound.length > 0 && (
+                <>
+                  <p data-testid="annotation-rows-not-found" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
+                    {GENE_EVIDENCE_NOT_FOUND}
+                  </p>
+                  <IdList ids={rows.notFound} label={`Evidence ids of ${gene.locusTag} with no row in the evidence tables`} />
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {virulence.state === 'block' && virulenceRows !== null && (
         <VirulenceEvidenceSection block={virulence.block} rows={virulenceRows} locusTag={gene.locusTag} ownsState={virulenceOwnsState} onRetry={onRetryEvidence} />
@@ -497,21 +377,16 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         <ResistanceEvidenceSection evidenceIds={resistance.evidenceIds} rows={resistanceRows} locusTag={gene.locusTag} ownsState={resistanceOwnsState} onRetry={onRetryEvidence} />
       )}
 
-      {predicted && productRows && (
+      {predicted && productRows && predicted.evidenceIds.length > 0 && (
         <div className="space-y-2" data-testid="annotation-gene-product-evidence">
           <h5 className="text-caption font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
             Evidence rows behind the {predicted.relation === 'is_product' ? 'name' : 'predicted name'} ({predicted.evidenceIds.length})
           </h5>
-          {predicted.evidenceIds.length === 0 ? (
-            <p className="text-xs text-slate-700 dark:text-slate-300">The record lists no evidence row for this name.</p>
-          ) : productRows.state !== 'rows' ? (
+          {productRows.state !== 'rows' ? (
             <>
-              {gene.evidenceIds.length === 0 ? (
+              {/* T769: the state (loading, refusal, opened from a file) is said once, by the section that comes first; when the gene has no other rows, this one says it */}
+              {gene.evidenceIds.length === 0 && (
                 <RowsStateNote state={productRows.state} note={productRows.note} testId="annotation-gene-product-evidence-state" onRetry={onRetryEvidence} />
-              ) : (
-                <p data-testid="annotation-gene-product-evidence-state" className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-                  {GENE_PRODUCT_ROWS_TOGETHER}
-                </p>
               )}
               <IdList ids={predicted.evidenceIds} label={`Evidence ids behind the name of ${gene.locusTag}`} />
             </>

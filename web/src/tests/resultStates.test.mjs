@@ -577,9 +577,18 @@ describe('the Chemical Structure tab draws a card for a result and names a tool 
     const reason = sBgc('skipmap', CLASS_ONLY_ID).structure_prediction.metadata.reason;
     assert.strictEqual((text.match(new RegExp(reason.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 40), 'g')) || []).length >= 1, true);
     assert.doesNotMatch(text, /Decided by:/, 'the reason of a cluster with no engine is the card\'s note, not a second line in the core table');
-    // an Assembled cluster keeps its "Decided by" line in the core table and has no "Reason recorded" line under the badge
+    // T769: the reason that decided the route is said ONCE: in the reason column, on the row that decided it ("(decided the route)"), when the table has the column; the "Decided by" line
+    // is drawn only where the table does not say it (one core whose reason is the cluster's)
     const assembled = fullText(parseHtml(await tabOf('skipmap', ASSEMBLED)));
-    assert.match(assembled, /Decided by:/);
+    assert.match(assembled, /\(decided the route\)/);
+    assert.doesNotMatch(assembled, /Decided by:/);
+    const oneCore = structuredClone(sBgc('skipmap', ASSEMBLED));
+    const deciding = oneCore.structure_prediction.cores.findIndex((core) => core.structure_route === 'A_ASSEMBLE');
+    oneCore.structure_prediction.cores = [oneCore.structure_prediction.cores[deciding]];
+    const single = fullText(parseHtml(await render('components/structure/ChemicalStructureTab.tsx', 'ChemicalStructureTab', { bgc: oneCore, selectedDomainId: null, onSelectDomain: () => {} }, null)));
+    assert.match(single, /Decided by:/);
+    assert.doesNotMatch(single, /\(decided the route\)/);
+    assert.strictEqual((single.match(/class_route/g) || []).length >= 1, true);
     assert.doesNotMatch(assembled.split('Core enzymes and the route of each')[0], /Reason recorded by the Chemical Structure step/, 'the card\'s header carries no second copy of the reason');
     assert.doesNotMatch(assembled, /Structure assembled by /, 'no subtitle that says how the structure was made');
   });
@@ -596,8 +605,10 @@ describe('the Chemical Structure tab draws a card for a result and names a tool 
     assert.match(scored, /BGC-MAP Cross-Modal Match/);
     assert.match(fullText(parseHtml(scored)), /30%/);
     assert.doesNotMatch(listOf(scored), /BGC-MAP \(structure-to-BGC match\)/);
-    // the user's decision of 2026-10-28 (T455): the score, in the structure card's tile and in the gauge, is shown with its training-set caveat
-    assert.strictEqual((scored.match(/data-testid="bgc-map-caveat"/g) || []).length, 2, 'the tile of the structure card and the gauge');
+    // the user's decision of 2026-10-28 (T455): the score is shown with its training-set caveat; T769: it is drawn once (the gauge), not also as a tile of the structure card
+    assert.strictEqual((scored.match(/data-testid="bgc-map-caveat"/g) || []).length, 1, 'the gauge alone');
+    assert.doesNotMatch(fullText(parseHtml(scored)), /BGC-MAP Match\b/, 'no tile repeats the score');
+    assert.doesNotMatch(fullText(parseHtml(scored)), /Putative Alignment|Cross-Modal Alignment|Multi-attention ensemble/, 'T769: no verdict word by threshold, no description of the model');
     assert.ok(fullText(parseHtml(scored)).includes(BGC_MAP_TRAINING_CAVEAT));
     assert.doesNotMatch(skipped, /bgc-map-caveat/, 'no score, no caveat');
   });
@@ -666,7 +677,8 @@ describe('the Chemical Structure tab draws a card for a result and names a tool 
     assert.match(html, /data-testid="structure-route-badge"[^>]*>Routing failed</);
     assert.match(text, /Reason: The structure route could not be computed, so no engine ran for this cluster\./);
     assert.doesNotMatch(text, /No structure: /, 'no subtitle repeats it (T630)');
-    assert.match(text, /The Chemical Structure step recorded 1 problem for this cluster\./);
+    assert.match(text, /1 problem recorded/);
+    assert.doesNotMatch(text, /The Chemical Structure step recorded 1 problem/);
     assert.match(text, /Structure routing: the structure route of BGC_008_NC_007199\.1 was not computed \(RuntimeError: /, 'the routing warning, once, in the problems notice');
     assert.match(listOf(html), /Structure routing\s+Failed/);
     assert.doesNotMatch(text, /Route not recorded|Tractability Gate|bypassed/);
@@ -1506,28 +1518,29 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     const html = await tab(bgc, LOC.metadata, geneOf(bgc, 'AFUA_6G08510'));
     const t = flat(html);
     assert.match(t, /Localization and transmembrane segments Top label: Extracellular Read by DeepLoc: 100% of the sequence 0 transmembrane segments/);
-    assert.match(t, /Classical secretion Signal peptide retained a signal peptide and a reason: tm_helix_after_signal_peptide, er_retention_signal, gpi_anchor_proxy \(the proxy usable and positive\) gpi_anchor_proxy: the GPI proxy is positive/);
-    assert.match(t, /GPI proxy: positive The run recorded: used: the measured PPV 0\.82 reaches the minimum 0\.80 \(gpi_proxy_min_ppv\) \(92 genes\)\./);
-    assert.match(html, /<details class="text-caption"><summary class="[^"]*focus-visible:ring-2[^"]*">How the GPI proxy was measured<\/summary>/);
-    assert.match(t, /The proxy is a SignalP Sec\/SPI signal peptide and DeepLoc 2\.1's membrane type Lipid anchor\. Measured: PPV 0\.82, sensitivity 0\.97 \(extended set; 36 positives, 300 negatives; DeepLoc 2\.1 Fast; measured on 2026-10-29\); the minimum PPV to be used is 0\.80\./);
-    assert.match(t, /The calibration entries were probably in DeepLoc 2\.1's training data, so the measured PPV is optimistic/);
-    assert.match(t, /A hint from a FunSuite rule \(funsuite-heuristic:classical-secretion, level hint E4\): it sets no role and no level\./);
+    assert.match(t, /Classical secretion Signal peptide retained gpi_anchor_proxy: the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor GPI proxy: positive/);
+    // T769 (board review of 2026-11-08): the class's meaning, the run's record of the proxy, how it was measured, the optimism caveat and the hint note are the rules document's (rule BA-25), not the drawer's
+    assert.doesNotMatch(t, /a signal peptide and a reason|The run recorded|How the GPI proxy was measured|optimistic|A hint from a FunSuite rule|The proxy is a SignalP|Measured: PPV/);
+    assert.doesNotMatch(html, /<details/);
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
   it('the drawer of a partial call says the share, the Fast model\'s reach and the run\'s own number; of an ER-retention gene says the reason; of several labels says the set', async () => {
     const bgc = bgcOf('BGC_043');
     const partial = flat(await tab(bgc, LOC.metadata, geneOf(bgc, 'AFUA_6G08520')));
-    assert.match(partial, /Top label: Cytoplasm Read by DeepLoc: 47% of the sequence Partial sequence DeepLoc 2\.1's Fast model reads at most 1,022 residues \(the first and last 511 of a longer protein\)\. A call is partial when it rests on under 50% of the sequence\./);
-    assert.match(partial, /Not secreted no SignalP signal peptide and no DeepLoc Extracellular call/);
+    assert.match(partial, /Top label: Cytoplasm Read by DeepLoc: 47% of the sequence Partial sequence/);
+    assert.doesNotMatch(partial, /Fast model reads at most|A call is partial when/, 'T769: the Fast model\'s reach and the rule of a partial call are not drawn');
+    assert.match(partial, /Classical secretion Not secreted/);
+    assert.doesNotMatch(partial, /no SignalP signal peptide and no DeepLoc Extracellular call/, 'T769: the class\'s meaning is not drawn');
     const er = bgcOf('BGC_004');
     const erText = flat(await tab(er, LOC.metadata, geneOf(er, 'AFUA_1G15050')));
     assert.match(erText, /Top label: Endoplasmic reticulum/);
     assert.match(erText, /er_retention_signal: the protein ends in an ER-retention signal, \[HKR\]DEL/);
     const many = bgcOf('BGC_044');
     const manyText = flat(await tab(many, LOC.metadata, geneOf(many, 'AFUA_6G09470')));
-    assert.match(manyText, /Top label: Nucleus Called labels, most probable first: Nucleus; Extracellular; Cytoplasm Label set, alphabetical: Cytoplasm; Extracellular; Nucleus Read by DeepLoc: 80% of the sequence/);
-    assert.match(manyText, /DeepLoc Extracellular only .*DeepLoc's Extracellular is reported apart from the classical class and never merged with it/);
+    assert.match(manyText, /Top label: Nucleus Called: Cytoplasm; Extracellular; Nucleus Read by DeepLoc: 80% of the sequence/);
+    assert.doesNotMatch(manyText, /most probable first|Label set, alphabetical|is reported apart from the classical class/, 'T769: the set is said once, and the note on the apart class is not drawn');
+    assert.match(manyText, /DeepLoc Extracellular only/);
   });
 
   it('a report written before the values keeps its localization cell, draws no secretion chip, and says "Not recorded" with its vocabulary in the drawer alone (T629)', async () => {
@@ -1541,8 +1554,9 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     assert.match(rowOf(html, first.locus_tag), new RegExp(first.annotation.localization.replace(/[()]/g, '\\$&')), 'the call the page always showed is still there');
     const openHtml = await tab(bgc, OLD.metadata, first);
     const open = flat(openHtml.slice(openHtml.indexOf('data-testid="annotation-evidence-drawer"')));
-    assert.strictEqual(open.split(note).length, 3, 'the drawer says it in the localization block and in the secretion block');
-    assert.match(open, new RegExp(`Localization and transmembrane segments ${first.annotation.localization.replace(/[()]/g, '\\$&')} ${note.slice(0, 30)}`));
+    // T769: a value the report did not record is not written anywhere, the drawer included: no "Not recorded", no localization or secretion block without its values
+    assert.strictEqual(open.split(note).length, 1, 'the drawer says nothing of the vocabulary');
+    assert.doesNotMatch(open, /Not recorded|Classical secretion|Top label|Read by DeepLoc/);
     assert.deepStrictEqual(emptyComponents(html), []);
     assert.deepStrictEqual(emptyComponents(await tab(bgc, OLD.metadata, first)), []);
     // the same report as the server dumps it through the current model: every key present as null, and still "Not recorded", not "SignalP did not run"
@@ -1551,7 +1565,7 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     const dumpedHtml = await tab(dumped, OLD.metadata);
     assert.doesNotMatch(dumpedHtml, /SignalP did not run|did not run on this gene/);
     const dumpedOpen = await tab(dumped, OLD.metadata, dumped.genes[0]);
-    assert.ok(flat(dumpedOpen.slice(dumpedOpen.indexOf('data-testid="annotation-evidence-drawer"'))).includes(note), 'the drawer says it');
+    assert.ok(!flat(dumpedOpen.slice(dumpedOpen.indexOf('data-testid="annotation-evidence-drawer"'))).includes(note), 'the drawer says nothing of it');
   });
 
   it('names SignalP\'s recorded state where it did not run (derived: the real run with SignalP not requested), in the note, and for a gene in the drawer', async () => {
@@ -1564,7 +1578,7 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     assert.doesNotMatch(html, /data-testid="secretion-class"/);
     assert.doesNotMatch(flat(html), /Secretion: no gene of this cluster has a class|Not requested localization \/ SignalP|a reason the report records/, 'the table and the card say nothing of a tool that was not requested (T629)');
     const open = flat(await tab(bgc, metadata, geneOf(bgc, 'AFUA_6G08510')));
-    assert.match(open, /Classical secretion Not requested: SignalP a reason the report records/);
+    assert.doesNotMatch(open, /Not requested: SignalP|a reason the report records|Classical secretion/, 'T769: a gene with no class says nothing in the drawer, and the failure of a tool is the panel\'s one line');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
@@ -1578,17 +1592,18 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('says the dataset carries no calibration record where it has none, and a proxy never measured', async () => {
+  it('draws no calibration sentence on a gene, whether the dataset has a record or not, and a proxy never measured is only the reason of the gene (T769)', async () => {
     const bgc = bgcOf('BGC_043');
     const metadata = copy(LOC.metadata);
     delete metadata.reconciliation;
     const t = flat(await tab(bgc, metadata, geneOf(bgc, 'AFUA_6G08510')));
-    assert.match(t, /GPI proxy: positive The loaded dataset carries no record of the run's secretion calibration \(metadata\.reconciliation\.secretion\)\./);
+    assert.match(t, /GPI proxy: positive/);
+    assert.doesNotMatch(t, /carries no record of the run's secretion calibration|metadata\.reconciliation\.secretion/, 'T769: the dataset\'s lack of a calibration record is not drawn on every gene');
     const never = copy(LOC.metadata);
     never.reconciliation.secretion.gpi_proxy.calibration = null;
     never.reconciliation.secretion.gpi_proxy.genes_by_usability = { 'not used: the proxy was never measured': 92 };
     const neverText = flat(await tab(bgc, never, geneOf(bgc, 'AFUA_6G08510')));
-    assert.match(neverText, /The report records no calibration of the GPI proxy: it was never measured, so it decides nothing\. The run recorded: not used: the proxy was never measured \(92 genes\)\./);
+    assert.doesNotMatch(neverText, /records no calibration of the GPI proxy|The run recorded|never measured, so it decides nothing/);
   });
 
   it('words "GPI anchor not assessed" with the run\'s own sentence for the proxy not being used (derived: the real run with a proxy that was never measured)', async () => {
@@ -1603,7 +1618,8 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     assert.match(rowOf(html, 'AFUA_6G08510'), /GPI anchor not assessed/);
     const t = flat(html);
     assert.match(t, new RegExp(`the GPI proxy is not used: ${sentence.replace(/[()]/g, '\\$&')}`), 'the reason is said in the drawer');
-    assert.match(t, /GPI proxy: positive The report records no calibration of the GPI proxy: it was never measured, so it decides nothing\. The run recorded: not used: the proxy was never measured against a reference set \(no calibration record\) \(92 genes\)\./);
+    assert.match(t, /GPI proxy: positive/);
+    assert.doesNotMatch(t, /records no calibration of the GPI proxy|The run recorded|never measured, so it decides nothing/);
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
@@ -1638,14 +1654,17 @@ describe('the Chemical Structure tab says what the structure of record is (T602)
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('says the prediction is a benchmark, and where the curated structure comes from, when the structure of record is curated', async () => {
+  it('says the structure of record once, and where the curated structure comes from, when it is curated (T769: no benchmark sentence)', async () => {
     const html = await tab(joined(sBgc('mapok', GLIOTOXIN_LIKE), CURATED, { curated_structures: [GLIOTOXIN], superseded_by_curated: true }));
     const text = fullText(parseHtml(html));
     assert.match(text, /Structure of record: Curated compound set of the same cluster \(S1\)/);
-    assert.ok(text.includes(CURATED.reason), 'the reason is the join\'s, unchanged');
-    assert.match(text, /it is not the chemistry of this cluster/);
+    // T769 (board review of 2026-11-08): the join's reason, the benchmark sentence and the explanation of a structure source are the rules document's (CJ-1, CJ-2, BA-34); the tab says the basis once
+    assert.ok(!text.includes(CURATED.reason), 'the reason is not drawn');
+    assert.doesNotMatch(text, /not the chemistry of this cluster|kept as a benchmark|not sent to an external service/);
     assert.match(text, /gliotoxin \(C13H14N2O4S2\)/);
-    assert.match(text, /curated:mibig:BGC0003307: the structure of the compound in its active MIBiG entry/); // the compound set is the curated-chemistry panel's (T606)
+    assert.match(text, /Source: curated:mibig:BGC0003307/); // the compound set is the curated-chemistry panel's (T606)
+    assert.doesNotMatch(text, /the structure of the compound in its active MIBiG entry/);
+    assert.strictEqual((html.match(/data-testid="structure-of-record"/g) || []).length, 1, 'said once');
     assert.ok(html.indexOf('data-testid="structure-of-record"') < html.indexOf('chemical-structure-viewer') || !html.includes('chemical-structure-viewer'), 'said above the structure card');
     assert.deepStrictEqual(emptyComponents(html), []);
   });

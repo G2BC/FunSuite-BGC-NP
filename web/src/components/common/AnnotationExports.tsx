@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Archive, ChevronDown, ChevronRight, Download, FileDown } from 'lucide-react';
-import { getAnnotationExportUrl } from '../../services/api';
+import { getAnnotationExportUrl, getFinalOutputBgcUrl } from '../../services/api';
 import {
   ARCHIVE_WORDS,
   EXPORTS_DIR,
@@ -11,6 +11,7 @@ import {
   type ExportFileView,
   type ExportsView,
 } from '../../utils/annotationExports';
+import { FINAL_BGC_GENBANK_SIZE, finalHasGenbank, type FinalView } from '../../utils/finalOutputFiles';
 import { RowsStateNote } from '../annotation/RowsStateNote';
 
 /**
@@ -135,30 +136,24 @@ export const AnnotationExportsCard: React.FC<{ sampleId: string | null; view: Ex
 };
 
 /**
- * A cluster's own annotated GenBank on its BGC Annotate tab: the link when the listing holds it, otherwise why not (loading, the
- * server's words, "opened from a file", or that BGC Annotate wrote none for this cluster). Compact: one line.
+ * A cluster's own GenBank files on its BGC Annotate tab, in ONE strip (T769, board review of 2026-11-08: two cards that both said "GenBank of this cluster" were one repetition): the
+ * annotated GenBank BGC Annotate wrote for the cluster (`bgc_annotate/exports/clusters/`, with the size the listing gives) and the cluster cut on request from the final output's
+ * whole-sequence GenBank (T623). A file is offered because a listing holds it; a listing that is loading, was refused, is not served or holds none draws nothing (decision 73: it is
+ * no failed tool, and the step page's exports card says why a listing is missing).
  */
-export const ClusterGenbankDownload: React.FC<{ sampleId: string | null; bgcId: string; view: ExportsView }> = ({ sampleId, bgcId, view }) => {
-  const shown = sampleId === null ? EXPORTS_NOT_SERVED_VIEW : view;
-  const entry = genbankOf(shown, bgcId);
+export const ClusterGenbankDownloads: React.FC<{ sampleId: string | null; bgcId: string; annotated: ExportsView; final: FinalView }> = ({ sampleId, bgcId, annotated, final }) => {
+  if (sampleId === null) return null;
+  const entry = genbankOf(annotated, bgcId);
+  const cut = finalHasGenbank(final);
+  if (entry === null && !cut) return null;
   return (
     <div
-      data-testid="cluster-genbank-download"
-      data-state={shown.state}
+      data-testid="cluster-genbank-downloads"
       className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 shadow-sm px-4 py-3 text-xs text-slate-700 dark:text-slate-300"
     >
-      <span className="font-semibold text-slate-900 dark:text-slate-100">Annotated GenBank of this cluster</span>
-      {shown.state === 'listed' && sampleId !== null ? (
-        entry !== null ? (
-          <ExportDownloadLink href={getAnnotationExportUrl(sampleId, entry.file)} name={entry.base} size={entry.size} />
-        ) : (
-          <span className="min-w-0 [overflow-wrap:anywhere]">BGC Annotate wrote no GenBank for this cluster: {EXPORTS_DIR}/clusters/ does not list one.</span>
-        )
-      ) : shown.state === 'listed' ? null : (
-        <span role={shown.state === 'loading' ? 'status' : shown.state === 'error' ? 'alert' : undefined} className="min-w-0 [overflow-wrap:anywhere]">
-          {shown.note}
-        </span>
-      )}
+      <span className="font-semibold text-slate-900 dark:text-slate-100">GenBank of this cluster</span>
+      {entry !== null && <ExportDownloadLink href={getAnnotationExportUrl(sampleId, entry.file)} name={entry.base} size={entry.size} />}
+      {cut && <ExportDownloadLink href={getFinalOutputBgcUrl(sampleId, bgcId)} name={`${sampleId}_${bgcId}.gbk`} size={FINAL_BGC_GENBANK_SIZE} />}
     </div>
   );
 };

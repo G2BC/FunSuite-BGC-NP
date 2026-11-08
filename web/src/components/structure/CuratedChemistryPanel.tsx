@@ -2,25 +2,20 @@ import React, { useState } from 'react';
 import { BookMarked } from 'lucide-react';
 import { CURATED_TAB_LABEL, NAMED_ONLY_WORDS, PREDICTED_TAB_LABEL, referenceLink, type CuratedChemistryView, type CuratedCompoundCard } from '../../utils/curatedChemistry';
 import { OBSERVED_LABEL } from '../../utils/curatedProfile';
-import { NO_EVIDENCE_WORDS } from '../../utils/structureOfRecord';
-import { CuratedMatchBlock } from '../annotation/BgcAnnotationCard';
+import type { StructureOfRecordView } from '../../utils/structureOfRecord';
 import { CuratedDrawing } from './CuratedDrawing';
 
 /**
- * The curated chemistry of a cluster (T606, board decision 68, decision 56's wording): the curated match (its label and why, both databases' accounts, the metrics and the
- * missing genes), the compound set (one card per compound: structure as text with its source, formula, conflicts, the evidence for the structure and MIBiG's curated bioactivities
- * as observations) and, when the structure of record is curated, the switch between the curated compounds (shown first) and the predicted chemistry, which stays visible for
- * review under "Predicted (superseded)". **Each curated value is drawn in one place (T627):** the compounds' classes are the Chemical Classification tab's and their predicted
- * properties the Bioactivity & Properties tab's, so the cards do not repeat them (T629: and no pointer to those tabs is drawn). Every fact is read by
- * `utils/curatedChemistry.ts` (T125); a curated structure is shown as its SMILES text with its origin and PIKAChU's drawing (T618, `CuratedDrawing`: an image element, never
- * injected markup) and the evidence methods that establish it. Drawn only for a cluster whose dataset records a curated match or a structure of record.
+ * The curated chemistry of a cluster (T606, board decision 68, decision 56's wording): when the structure of record is curated, the one heading that says so ("Structure of record:
+ * Curated compound set of the same cluster (S1)", with the entries of the match), the curated A-domain substrates, the switch between the curated compounds (shown first) and the
+ * predicted chemistry, which stays visible for review under "Predicted (superseded)", and one card per compound (name and formula, PIKAChU's drawing, the SMILES, the origin of the
+ * structure, a conflict, the evidence for the structure where the source records one and MIBiG's curated bioactivities as observations).
+ * **Each curated value is drawn in one place (T627):** the compounds' classes are the Chemical Classification tab's and their predicted properties the Bioactivity & Properties
+ * tab's. **T769 (board review of 2026-11-08): the structure of record is said once**; the curated match (its label, both databases' accounts) is the BGC Annotate tab's and the
+ * synteny tab's, so it is not drawn here again, and no sentence explains the basis, the benchmark or a structure source (rules CJ-1, CJ-2, BA-34 and BA-36 hold them). Every fact
+ * is read by `utils/curatedChemistry.ts` (T125); a curated structure is shown as its SMILES text with its origin and PIKAChU's drawing (T618, `CuratedDrawing`: an image element,
+ * never injected markup). Drawn only for a cluster whose structure of record is curated; any other cluster's tab is the predicted chemistry.
  */
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="space-y-1.5">
-    <h5 className="text-xs font-bold text-slate-800 dark:text-slate-100">{title}</h5>
-    {children}
-  </div>
-);
 
 const References: React.FC<{ references: string[] }> = ({ references }) => (
   <>
@@ -61,44 +56,38 @@ const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
       </p>
       <CuratedDrawing structure={structure} />
       <p>
-        <span className="font-semibold">Structure:</span> <code className="font-mono break-all">{structure.smiles}</code>
+        <span className="font-semibold">SMILES:</span> <code className="font-mono break-all">{structure.smiles}</code>
       </p>
       <p>
-        <span className="font-semibold">Source:</span> {structure.origin}: {card.sourceWords}.
+        <span className="font-semibold">Source:</span> <span className="font-mono">{structure.origin}</span>
+        {card.alsoNamedBy.length > 0 ? <span>; also named by {card.alsoNamedBy.join(', ')}</span> : null}
       </p>
-      {card.sourceWarning && (
+      {card.sourceNote && (
         <p data-testid="curated-source-warning" className="rounded-md border border-amber-700 dark:border-amber-500 bg-amber-50 dark:bg-amber-950/30 px-2 py-1 text-amber-900 dark:text-amber-200">
-          {structure.structureSource === 'mibig_retired'
-            ? 'This structure comes from a retired MIBiG entry: it corroborates the compound and is not a deciding structure.'
-            : 'This structure was resolved from the compound name, not read from a curated structure file.'}
+          {card.sourceNote}
         </p>
       )}
-      {structure.conflict && <p>Another source records a different structure for this compound; it is shown, never resolved silently.</p>}
+      {structure.conflict && <p>Another source records a different structure.</p>}
       {structure.stereoDiscrepancy && <p>The sources differ in stereochemistry only.</p>}
-      <div data-testid="curated-evidence">
-        <p className="font-semibold">Evidence for the structure:</p>
-        {structure.evidence.length === 0 ? (
-          <p>{NO_EVIDENCE_WORDS}</p>
-        ) : (
+      {structure.evidence.length > 0 && (
+        <div data-testid="curated-evidence">
+          <p className="font-semibold">Evidence for the structure:</p>
           <ul className="list-disc pl-5">
             {structure.evidence.map((item, index) => (
               <li key={`${item.method ?? ''}-${index}`}>
                 {item.method ?? 'Method not stated'}
                 {item.details ? `: ${item.details}` : ''}
-                {item.references.length > 0 ? (
+                {item.references.length > 0 && (
                   <>
                     {' '}
                     (<References references={item.references} />)
                   </>
-                ) : (
-                  ', no reference recorded'
                 )}
               </li>
             ))}
           </ul>
-        )}
-      </div>
-      {structure.sources.length > 0 && <p>Named by: {structure.sources.join(', ')}.</p>}
+        </div>
+      )}
       {card.observations.length > 0 && (
         <div>
           <p className="font-semibold">Curated bioactivities ({OBSERVED_LABEL}):</p>
@@ -106,13 +95,11 @@ const CompoundCard: React.FC<{ card: CuratedCompoundCard }> = ({ card }) => {
             {card.observations.map((o) => (
               <li key={o.name}>
                 {o.name}: {o.state}
-                {o.references.length > 0 ? (
+                {o.references.length > 0 && (
                   <>
                     {' '}
                     (<References references={o.references} />)
                   </>
-                ) : (
-                  ', no reference recorded'
                 )}
               </li>
             ))}
@@ -128,11 +115,19 @@ const MODES: ReadonlyArray<{ id: 'curated' | 'predicted'; label: string }> = [
   { id: 'predicted', label: PREDICTED_TAB_LABEL },
 ];
 
-/** `initialMode` is the first thing shown (the page never passes it: the curated compounds come first; the render tests start on the other pane). */
-export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null; predicted: React.ReactNode; initialMode?: 'curated' | 'predicted' }> = ({ view, predicted, initialMode = 'curated' }) => {
+/**
+ * `initialMode` is the first thing shown (the page never passes it: the curated compounds come first; the render tests start on the other pane). `record` is the join's structure of
+ * record (`structureOfRecordView`), whose basis words are the heading and whose curated A-domain substrates are listed under it.
+ */
+export const CuratedChemistryPanel: React.FC<{
+  view: CuratedChemistryView | null;
+  record: StructureOfRecordView | null;
+  predicted: React.ReactNode;
+  initialMode?: 'curated' | 'predicted';
+}> = ({ view, record, predicted, initialMode = 'curated' }) => {
   const [mode, setMode] = useState<'curated' | 'predicted'>(initialMode);
-  // T629 (decision 73): a cluster with no curated match and no curated compound has no panel ("no qualifying curated match" is not data); the predicted chemistry is the tab
-  if (!view || (!view.hasCurated && view.match?.state !== 'matched')) return <>{predicted}</>;
+  // a cluster whose structure of record is not curated has no panel: the predicted chemistry is the tab
+  if (!view || !view.curatedBasis || !record) return <>{predicted}</>;
   const showCurated = view.hasCurated && mode === 'curated';
   return (
     <>
@@ -141,21 +136,29 @@ export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null
         data-testid="curated-chemistry-panel"
         className="rounded-2xl border border-cyan-700 dark:border-cyan-500 bg-cyan-50/60 dark:bg-cyan-950/20 p-4 space-y-3"
       >
-        <div className="flex items-center gap-2">
-          <BookMarked className="w-4 h-4 shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-          <h4 id="curated-chemistry-heading" className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Curated chemistry
-          </h4>
+        <div className="space-y-1">
+          <div className="flex items-start gap-2">
+            <BookMarked className="w-4 h-4 mt-0.5 shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
+            <h4 id="curated-chemistry-heading" data-testid="structure-of-record" className="min-w-0 text-sm font-bold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
+              Structure of record: {record.basisWords}
+            </h4>
+          </div>
+          {view.entries.length > 0 && (
+            <p data-testid="curated-entries" className="pl-6 font-mono text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+              {view.entries.join(' · ')}
+            </p>
+          )}
         </div>
-        {view.headline && (
-          <p data-testid="curated-headline" data-label={view.headline.label} className="text-sm font-semibold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
-            {view.headline.words}
-          </p>
-        )}
-        {view.match && view.match.state !== 'not_recorded' && (
-          <Section title="Curated match">
-            <CuratedMatchBlock view={view.match} />
-          </Section>
+        {record.substrates.length > 0 && (
+          <ul className="space-y-1 pl-6 text-xs text-slate-800 dark:text-slate-200" aria-label="Curated A-domain substrates">
+            {record.substrates.map((call) => (
+              <li key={call.domainId} className="[overflow-wrap:anywhere]">
+                <span className="font-mono">{call.locusTag}</span> {call.domainId}: {call.substrate}
+                {call.alternatives.length > 0 ? ` (also listed: ${call.alternatives.join(', ')})` : ''}, curated by {call.entry}
+                {call.module ? `, module ${call.module}` : ''}
+              </li>
+            ))}
+          </ul>
         )}
         {view.hasCurated && (
           <div role="group" aria-label="Chemistry shown" data-testid="curated-chemistry-switch" className="flex flex-wrap items-center gap-2">
@@ -182,7 +185,7 @@ export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null
           </div>
         )}
         {showCurated && (
-          <Section title={`Compound set of the cluster (${view.compounds.length})`}>
+          <>
             <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3 list-none" aria-label="Curated compounds">
               {view.compounds.map((card) => (
                 <CompoundCard key={card.structure.key} card={card} />
@@ -190,10 +193,10 @@ export const CuratedChemistryPanel: React.FC<{ view: CuratedChemistryView | null
             </ul>
             {view.namedOnly.length > 0 && (
               <p data-testid="curated-named-only" className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-                {NAMED_ONLY_WORDS} {view.namedOnly.join(', ')}.
+                {NAMED_ONLY_WORDS} {view.namedOnly.join(', ')}
               </p>
             )}
-          </Section>
+          </>
         )}
       </section>
       {(!view.hasCurated || mode === 'predicted') && <div data-testid="predicted-chemistry">{predicted}</div>}

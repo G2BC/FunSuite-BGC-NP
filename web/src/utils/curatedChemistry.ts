@@ -23,7 +23,7 @@ import type { ConsolidatedBGC, CuratedMatchLabel } from '../types/bgc';
 import { curatedMatch, type CuratedMatchView } from './annotationRecord.ts';
 import { curatedClassificationView } from './curatedClassification.ts';
 import { curatedProfileView } from './curatedProfile.ts';
-import { STRUCTURE_SOURCE_WORDS, structureOfRecordView, type CuratedStructureView, type StructureOfRecordView } from './structureOfRecord.ts';
+import { STRUCTURE_SOURCE_NOTES, structureOfRecordView, type CuratedStructureView, type StructureOfRecordView } from './structureOfRecord.ts';
 
 /** The headline of each label (decision 56 and the card): S1 a known compound, S2 an expected analogue. */
 export const LABEL_HEADLINES: Readonly<Record<CuratedMatchLabel, string>> = {
@@ -63,9 +63,10 @@ export function referenceLink(reference: string): { text: string; href: string |
 
 export interface CuratedCompoundCard {
   structure: CuratedStructureView;
-  /** The words of the structure's source, and whether the source is one a reader must be warned about (retired entry, a name resolved through PubChem). */
-  sourceWords: string;
-  sourceWarning: boolean;
+  /** The one short note of a source a reader must be warned about (a retired entry, a name resolved through PubChem); null for an active MIBiG structure (T769). */
+  sourceNote: string | null;
+  /** The entries that name the compound besides the one its structure comes from (`curated:mibig:BGC0002173` is named by `mibig:BGC0002173`: nothing to add). */
+  alsoNamedBy: string[];
   /** The observations to list (MIBiG's curated bioactivities, the panel's alone): the bioactivity step's where it has the compound, else the join's own. */
   observations: Array<{ name: string; state: string; references: string[] }>;
 }
@@ -85,6 +86,10 @@ export interface CuratedChemistryView {
   propertiesOnTab: boolean;
   /** The page shows a switch between the curated and the predicted chemistry exactly when there is curated chemistry to show. */
   hasCurated: boolean;
+  /** The structure of record is curated (S1) or a curated analogue (S2): the panel's heading is drawn for it, with or without a compound that has a structure (T769). */
+  curatedBasis: boolean;
+  /** The entries of the best curated match, as recorded (`BGC0002173`, `FBGC00466`): the one line that names the reference of the structure of record (T769). */
+  entries: string[];
 }
 
 const observationState = (observed: boolean | null): string => (observed === true ? 'observed' : observed === false ? 'tested, not observed' : 'not stated');
@@ -104,8 +109,8 @@ export function curatedChemistryView(bgc: ConsolidatedBGC | null | undefined): C
     const profileOf = profile?.compounds.find((c) => c.key === structure.key) ?? null;
     return {
       structure,
-      sourceWords: STRUCTURE_SOURCE_WORDS[structure.structureSource] ?? structure.structureSource,
-      sourceWarning: structure.structureSource === 'mibig_retired' || structure.structureSource === 'pubchem_name',
+      sourceNote: STRUCTURE_SOURCE_NOTES[structure.structureSource] ?? null,
+      alsoNamedBy: structure.sources.filter((source) => structure.origin !== `curated:${source}`),
       observations: profileOf ? profileOf.observations : structure.bioactivities.map((b) => ({ name: b.name, state: observationState(b.observed), references: b.references })),
     };
   });
@@ -120,6 +125,8 @@ export function curatedChemistryView(bgc: ConsolidatedBGC | null | undefined): C
     classesOnTab: classification !== null,
     propertiesOnTab: profile !== null,
     hasCurated: compounds.length > 0,
+    curatedBasis: curated,
+    entries: match !== null && match.state === 'matched' ? [match.best.mibig, match.best.funbgcs].filter((entry): entry is string => entry !== null) : [],
   };
 }
 

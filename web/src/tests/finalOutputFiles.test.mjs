@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FINAL_BGC_GENBANK_ABSENT, FINAL_DIR, FINAL_NOT_SERVED, FINAL_ROLE_WORDS, finalFailed, finalFromResponse, finalHasGenbank } from '../utils/finalOutputFiles.ts';
+import { FINAL_DIR, FINAL_NOT_SERVED, FINAL_ROLE_WORDS, finalFailed, finalFromResponse, finalHasGenbank } from '../utils/finalOutputFiles.ts';
 
 // The roles `final_output.ROLES` writes (T620, T628 added `starship_components`): each has words, so no listed file is shown with an invented meaning. The list is read from
 // the producer's own table, never retyped.
@@ -104,18 +104,27 @@ describe('the final output card (T621)', () => {
     assert.deepEqual(emptyComponents(html), []);
   });
 
-  spec("offers one cluster's GenBank as a link built from the cluster id, only when the listing holds the whole-sequence GenBank (T623)", async () => {
-    const mod = await load('components/common/FinalOutputCard.tsx');
-    const link = (view, sampleId = 'SSB000756.1') => renderToStaticMarkup(React.createElement(mod.FinalBgcGenbankLink, { sampleId, bgcId: 'BGC_001_SSB000756.1', view }));
-    const view = finalFromResponse(listing);
-    assert.ok(finalHasGenbank(view));
-    const html = link(view);
-    assert.deepEqual(emptyComponents(html), []);
-    assert.deepEqual([...html.matchAll(/<a href="([^"]+)" download/g)].map((m) => m[1]), ['/api/results/final-output?sample=SSB000756.1&amp;bgc=BGC_001_SSB000756.1']);
-    assert.ok(fullText(parseHtml(html)).includes('cut on request'));
+  spec("offers one cluster's GenBank files in ONE strip: the annotated file BGC Annotate wrote and the cluster cut on request, each only when a listing holds it (T623, T769)", async () => {
+    const mod = await load('components/common/AnnotationExports.tsx');
+    const { exportsFromResponse } = await load('utils/annotationExports.ts');
+    const exportsOf = (genbank) => exportsFromResponse({ dir: 'bgc_annotate/exports', archive: 'exports.zip', files: [{ name: 'fungi_bgc_annotated.tsv', size_bytes: 10, kind: 'bgc_table' }], genbank });
+    const annotatedListing = exportsOf([{ name: 'clusters/BGC_001_SSB000756.1.gbk', size_bytes: 83557, bgc_id: 'BGC_001_SSB000756.1' }]);
+    const strip = (annotated, final, sampleId = 'SSB000756.1') => renderToStaticMarkup(React.createElement(mod.ClusterGenbankDownloads, { sampleId, bgcId: 'BGC_001_SSB000756.1', annotated, final }));
+    const final = finalFromResponse(listing);
+    assert.ok(finalHasGenbank(final));
+    const both = strip(annotatedListing, final);
+    assert.deepEqual(emptyComponents(both), []);
+    assert.equal(both.split('data-testid="cluster-genbank-downloads"').length - 1, 1, 'one strip, not two cards');
+    const hrefs = [...both.matchAll(/<a href="([^"]+)" download/g)].map((m) => m[1]);
+    assert.equal(hrefs.length, 2);
+    assert.ok(hrefs.some((h) => h.includes('final-output?sample=SSB000756.1&amp;bgc=BGC_001_SSB000756.1')));
+    assert.ok(fullText(parseHtml(both)).includes('cut on request') && fullText(parseHtml(both)).includes('GenBank of this cluster'));
+    // no listing holds a file: nothing is drawn, and no sentence says so (decision 73: a missing listing is no failed tool; the step page's card says why)
     const noGbk = finalFromResponse({ ...listing, files: listing.files.filter((f) => f.role !== 'gbk') });
-    assert.ok(!finalHasGenbank(noGbk) && fullText(parseHtml(link(noGbk))).includes(FINAL_BGC_GENBANK_ABSENT) && !/<a [^>]*download/.test(link(noGbk)));
-    assert.ok(fullText(parseHtml(link(view, null))).includes('opened from a file') && !/<a [^>]*download/.test(link(view, null)));
+    assert.ok(!finalHasGenbank(noGbk));
+    assert.equal(strip(exportsOf([{ name: 'clusters/BGC_009_SSB000756.1.gbk', size_bytes: 1, bgc_id: 'BGC_009_SSB000756.1' }]), noGbk), '');
+    assert.equal(strip(annotatedListing, finalFailed("Sample 'S' has no final output")).split('<a href').length - 1, 1, 'the annotated file alone');
+    assert.equal(strip(annotatedListing, final, null), '', 'a dataset opened from a file draws no download');
     assert.ok(!finalHasGenbank(finalFailed('x')));
   });
 

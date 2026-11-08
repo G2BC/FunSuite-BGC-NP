@@ -18,7 +18,7 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
   const fullPrecursor = String(details.full_precursor || '');
   const corePeptide = String(details.core_peptide || '');
   const machinery = Array.isArray(details.machinery) ? details.machinery : [];
-  // T22: family and cleavage are unbenchmarked FunSuite regex hypotheses. When the
+  // T22: family and cleavage are FunSuite hypotheses, not a published predictor's calls. When the
   // hunter produced none, say so instead of substituting a generic label.
   const rippFamily = details.ripp_family_hypothesis
     ? String(details.ripp_family_hypothesis)
@@ -37,11 +37,6 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
   // or a FunBGCeX call. A hunter that was skipped, could not read its GenBank or found no candidate is a row of the tab's list of tools that
   // gave nothing, with the reason the Chemical Structure step recorded (`utils/toolStates.ts`).
   const hasCandidate = fullPrecursor !== '' || corePeptide !== '';
-
-  // The record says whether a structure came out of the candidate; the card never claims a product that was not rendered.
-  const productNote = prediction.predicted_structure_smiles
-    ? 'The rendered product is the linear core peptide: no macrocyclisation is inferred.'
-    : 'No structure is assembled from the core peptide candidate: it is reported as a hypothesis only.';
 
   // Highlight core peptide within the full precursor sequence
   const coreIdx = fullPrecursor && corePeptide ? fullPrecursor.indexOf(corePeptide) : -1;
@@ -75,17 +70,8 @@ export const RippPrecursorViewer: React.FC<RippPrecursorViewerProps> = ({ predic
         )}
       </div>
 
-      {hasCandidate && (
-        <>
-          <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
-            Family and leader/core boundary come from FunSuite regular-expression rules over the
-            cluster annotation, not from a published RiPP predictor, and are unbenchmarked
-            hypotheses{hunterMethod ? ` (${hunterMethod})` : ''}.
-          </p>
-          {/* T233: the Chemical Structure step no longer assembles the candidate (decision D11); a report written before it holds the linear peptide RAIChU drew. */}
-          <p className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{productNote}</p>
-        </>
-      )}
+      {/* T769 (board review of 2026-11-08): no sentence explains how the family and the boundary are made or what the product is (rules CS-11 and CS-15 hold them); the hunter's method is the one recorded value that stays */}
+      {hasCandidate && hunterMethod && <p className="text-caption font-mono text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{hunterMethod}</p>}
 
       {/* Precursor Sequence Visualizer */}
       {fullPrecursor ? (

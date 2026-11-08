@@ -11,10 +11,9 @@ import {
   FileCode,
 } from 'lucide-react';
 import { TierAStructurePrediction } from '../../types/bgc';
-import { BgcMapCaveat } from '../common/BgcMapCaveat';
 import { BypassedNotice } from '../common/BypassedNotice';
 import { PartialStructureNotice } from '../common/PartialStructure';
-import { StructureRouteBadge, StructureRouteNote } from '../common/StructureRoute';
+import { StructureRouteBadge } from '../common/StructureRoute';
 import { ChemicalStructureProblemsNotice } from '../common/ChemicalStructureProblems';
 import { bypassNote } from '../../utils/bypassReason';
 import { chemicalStructureProblems } from '../../utils/chemicalStructureProblems';
@@ -98,9 +97,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
   const monomers = monomersCell(prediction);
   const cyclization = cyclizationCell(prediction);
   const engine = synthesisEngineCell(prediction);
-  const mapScore = prediction.bgc_map_match_score;
-  const hasMapScore = mapScore !== null && mapScore !== undefined;
-  const hasTiles = monomers !== null || cyclization !== null || hasMapScore || engine !== null;
+  // T769: the BGC-MAP score is the scorecard's alone (one view of it, with its training-set caveat, rule CS-12), not a tile beside the structure as well
+  const hasTiles = monomers !== null || cyclization !== null || engine !== null;
   // T115: what the Chemical Structure step could not read, parse or draw for this BGC, with the reason it recorded.
   const problems = chemicalStructureProblems(prediction);
 
@@ -159,8 +157,8 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
             <StructureScopeChip view={structureScope(prediction, 'structure')} />
           </div>
           {/* T630 (board decision 73): the route's word is the badge above and the recorded reason is said once (the note below for a cluster with no
-              structure engine, the routing panel's "Decided by" for the others); no subtitle, no method sentence */}
-          <StructureRouteNote prediction={prediction} />
+              structure engine, the routing panel's "Decided by" for the others); no subtitle, no method sentence. T769: no sentence on a mixed locus or on a report written before
+              the routing either (the route table shows each core's route; rule CS-4 holds the roll-up). */}
         </div>
       </div>
 
@@ -320,7 +318,7 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
 
       {/* Synthesis Metadata Grid: a tile for each value the record holds, none for a tool that gave nothing (T430) */}
       {hasTiles && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
           {monomers && (
             <div className={TILE}>
               <div className="text-slate-500 dark:text-slate-400 font-medium">Monomers</div>
@@ -335,13 +333,6 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
             </div>
           )}
 
-          {hasMapScore && (
-            <div className={TILE}>
-              <div className="text-slate-500 dark:text-slate-400 font-medium">BGC-MAP Match</div>
-              <div className="text-cyan-700 dark:text-cyan-400 font-bold text-sm mt-0.5 font-mono">{`${(mapScore * 100).toFixed(1)}%`}</div>
-            </div>
-          )}
-
           {engine && (
             <div className={TILE}>
               <div className="text-slate-500 dark:text-slate-400 font-medium">Synthesis Engine</div>
@@ -350,8 +341,6 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
           )}
         </div>
       )}
-      {/* the user's decision of 2026-10-28 (T455): the BGC-MAP tile is never shown without what is known of its correctness */}
-      {hasMapScore && <BgcMapCaveat className="mt-3" />}
     </>
   );
 

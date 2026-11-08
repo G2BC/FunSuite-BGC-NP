@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { BASIS_WORDS, CURATED_DRAWING_NOT_RECORDED, SUPERSEDED_WORDS, curatedDrawingCaption, curatedDrawingName, structureOfRecordView } from '../utils/structureOfRecord.ts';
+import { BASIS_WORDS, CURATED_DRAWING_NOT_EMBEDDED, STRUCTURE_SOURCE_NOTES, curatedDrawingName, curatedDrawingTitle, structureOfRecordView } from '../utils/structureOfRecord.ts';
 
 // T602: `utils/structureOfRecord.ts` is the one place the pages learn what the structure of a cluster IS (the join of Chemical Structure and BGC Annotate,
 // board decision 68 D-C1 and D-C2). Hand-written records, the contract's list of bases, the one-reader rule and mutants of the module.
@@ -56,7 +56,7 @@ describe('the structure of record (T602)', () => {
     assert.strictEqual(view.superseded, true);
     assert.deepStrictEqual(view.compoundNames, ['gliotoxin']);
     assert.deepStrictEqual(view.structures, [{ key: 'gliotoxin', name: 'gliotoxin', smiles: STRUCTURE.smiles, formula: 'C13H14N2O4S2', origin: 'curated:mibig:BGC0003307', structureSource: 'mibig', conflict: false, stereoDiscrepancy: false, sources: [], curatedClasses: [], bioactivities: [], evidence: [], drawing: { state: 'not_recorded' } }]);
-    assert.match(SUPERSEDED_WORDS, /not the chemistry of this cluster/);
+    // T769: the page says no sentence about the benchmark: the view carries the flag, the switch says "superseded"
   });
 
   it('reads the drawing and the evidence methods of a curated structure as recorded (T618)', () => {
@@ -65,9 +65,11 @@ describe('the structure of record (T602)', () => {
     assert.deepStrictEqual(views({ svg: 'chemical_structure/curated_structures/a.svg' }).drawing, { state: 'not_embedded', file: 'chemical_structure/curated_structures/a.svg' });
     assert.deepStrictEqual(views({ svg: null, svg_error: 'the SMILES has a wildcard atom' }).drawing, { state: 'not_drawn', reason: 'the SMILES has a wildcard atom' });
     assert.deepStrictEqual(views({ svg_content: '   ' }).drawing, { state: 'not_recorded' }, 'a blank file is no drawing');
-    assert.match(CURATED_DRAWING_NOT_RECORDED, /funsuite curated-join/);
+    assert.strictEqual(CURATED_DRAWING_NOT_EMBEDDED('a.svg'), 'No drawing: the server did not find a.svg in this results tree.');
+    assert.deepStrictEqual(Object.keys(STRUCTURE_SOURCE_NOTES), ['mibig_retired', 'pubchem_name'], 'only a source a reader must be warned about has a note');
     assert.match(curatedDrawingName('gliotoxin', 'CCO'), /gliotoxin.*CCO/);
-    assert.match(curatedDrawingCaption('upstream:pikachu-chem@1.1.6'), /PIKAChU.*pikachu-chem@1\.1\.6.*FunSuite draws nothing/);
+    assert.strictEqual(curatedDrawingTitle('upstream:pikachu-chem@1.1.6'), 'Drawn by PIKAChU (upstream:pikachu-chem@1.1.6)');
+    assert.strictEqual(curatedDrawingTitle(null), 'Drawn by PIKAChU');
     const evidence = [{ method: 'NMR', details: '1H and 13C', references: ['doi:10.1/x'] }, { method: null, details: null }];
     assert.deepStrictEqual(views({ evidence }).evidence, [{ method: 'NMR', details: '1H and 13C', references: ['doi:10.1/x'] }, { method: null, details: null, references: [] }]);
     assert.deepStrictEqual(views({}).evidence, [], 'none recorded stays empty, never an invented method');
