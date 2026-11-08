@@ -635,7 +635,8 @@ describe('FunSuite-BGC-Map Data Ingestion & Schema Conformance', () => {
         assert.ok(Array.isArray(cc.chamois.classes));
         for (const k of cc.chamois.classes) {
           assert.ok(/^CHEMONTID:\d{7}$/.test(k.chemont_id), `${cc.bgc_id}: CHAMOIS class needs a chemont_id`);
-          assert.ok(k.probability > cc.chamois.probability_threshold && k.probability <= 1);
+          // T770: a class counts at or above the floor the report records (0.9 since 2026-11-08; a report written before holds upstream's 0.5, the classes above it)
+          assert.ok(k.probability >= cc.chamois.probability_threshold && k.probability <= 1);
         }
       }
     }

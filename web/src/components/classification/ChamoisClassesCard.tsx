@@ -1,84 +1,36 @@
 import React from 'react';
-import { Dna, Info } from 'lucide-react';
+import { Dna } from 'lucide-react';
 import { ChemicalClassification } from '../../types/bgc';
-import {
-  CHAMOIS_LOCAL_STATEMENT,
-  CHAMOIS_CITATION,
-  chamoisClassesByProbability,
-  chamoisState,
-} from '../../utils/chamois';
+import { CHAMOIS_LOCAL_STATEMENT, CHAMOIS_MIN_PROBABILITY, chamoisClassesByProbability, chamoisProvenance, chamoisState } from '../../utils/chamois';
 
 const CARD =
   'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-dark-900/90 p-5 shadow-sm space-y-3';
 
-const NOTE =
-  'flex items-start gap-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-dark-950/40 px-3 py-2';
-
 /**
- * The Chemical Classification CHAMOIS block of one BGC (T101): the ChemOnt classes CHAMOIS predicts from the BGC's genes
- * (upstream's own call, probability above `probability_threshold`), kept apart from ClassyFire's
- * labels (a different input: the genes, not the predicted SMILES). Drawn only when CHAMOIS answered (T429): "not requested" (the default,
- * opt-in) draws nothing but a plain line on the tab, and a requested run that gave this BGC nothing is listed with its recorded reason
- * (`ClassificationTab`, `utils/toolStates.ts`). Every value is shown as CHAMOIS returned it (the rows are sorted by probability for reading).
+ * The CHAMOIS ChemOnt classes of one BGC (T101; T770, the user's decision of 2026-11-08: a class counts only at probability >= 0.9): the classes CHAMOIS predicts from the BGC's
+ * genes, kept apart from ClassyFire's labels (a different input: the genes, not the predicted SMILES). Drawn only when CHAMOIS answered (T429): "not requested" (the default,
+ * opt-in) draws nothing, and a requested run that gave this BGC nothing is listed with its recorded reason (`ClassificationTab`, `utils/toolStates.ts`). A run that answered
+ * and has no class at the floor is one short line. Every value is CHAMOIS' own (the rows are sorted by probability for reading); the method, the region it read and the
+ * citation are the heading's tooltip, and `utils/chamois.ts` holds the floor (a report written under the earlier floor of 0.5 is read at 0.9 too).
  */
-export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassification | null }> = ({
-  classification,
-}) => {
+export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassification | null }> = ({ classification }) => {
   const state = chamoisState(classification);
   if (!state || state.kind !== 'available') return null;
-
-  const title = (
-    <div className="flex flex-wrap items-center gap-2">
-      <Dna className="w-4 h-4 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
-      <h4 id="chamois-heading" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-        CHAMOIS: ChemOnt classes from the BGC genes
-      </h4>
-    </div>
-  );
 
   const { prediction } = state;
   const classes = chamoisClassesByProbability(prediction);
   return (
-    <section aria-labelledby="chamois-heading" className={CARD}>
-      {title}
-      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-caption">
-        <div className="flex gap-2">
-          {/* T629 (decision 73): the paragraph that said what CHAMOIS read and that nothing leaves the host is a tooltip of this label */}
-          <dt className="font-semibold text-slate-700 dark:text-slate-300" title={CHAMOIS_LOCAL_STATEMENT}>
-            Provenance
-          </dt>
-          <dd className="font-mono text-slate-800 dark:text-slate-200 break-all">{prediction.method}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="font-semibold text-slate-700 dark:text-slate-300">Region read</dt>
-          <dd className="font-mono text-slate-800 dark:text-slate-200 break-all">
-            {prediction.genbank_file} ({prediction.record_name})
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="font-semibold text-slate-700 dark:text-slate-300">Genes</dt>
-          <dd className="font-mono text-slate-800 dark:text-slate-200">{prediction.genes ?? 'not reported'}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="font-semibold text-slate-700 dark:text-slate-300">Information content</dt>
-          <dd className="font-mono text-slate-800 dark:text-slate-200">
-            {typeof prediction.information_content === 'number' ? prediction.information_content.toFixed(3) : 'not reported'}
-          </dd>
-        </div>
-        <div className="flex gap-2 sm:col-span-2">
-          <dt className="font-semibold text-slate-700 dark:text-slate-300">Reference</dt>
-          <dd className="text-slate-800 dark:text-slate-200">{CHAMOIS_CITATION}</dd>
-        </div>
-      </dl>
-
+    <section aria-labelledby="chamois-heading" data-testid="chamois-classes" className={CARD}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Dna className="w-4 h-4 text-cyan-700 dark:text-cyan-400" aria-hidden="true" />
+        <h4 id="chamois-heading" title={`${chamoisProvenance(prediction)}. ${CHAMOIS_LOCAL_STATEMENT}`} className="text-sm font-bold text-slate-800 dark:text-slate-100">
+          CHAMOIS ChemOnt classes, probability &ge; {CHAMOIS_MIN_PROBABILITY}
+        </h4>
+      </div>
       {classes.length === 0 ? (
-        <div role="note" className={NOTE}>
-          <Info className="w-4 h-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-          <p className="min-w-0 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">CHAMOIS ran and called no class for this region: </span>
-            no ChemOnt class has a probability above {prediction.probability_threshold}.
-          </p>
-        </div>
+        <p data-testid="chamois-none" className="text-xs text-slate-700 dark:text-slate-300">
+          No ChemOnt class at this probability.
+        </p>
       ) : (
         <div
           role="region"
@@ -86,9 +38,9 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
           tabIndex={0}
           className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
         >
-          <table className="w-full min-w-[28rem] text-left text-caption border-collapse">
+          <table className="w-full min-w-[16rem] text-left text-xs border-collapse">
             <caption className="sr-only">
-              ChemOnt classes CHAMOIS predicts for {classification?.bgc_id}, most probable first
+              ChemOnt classes CHAMOIS predicts for {classification?.bgc_id} at probability {CHAMOIS_MIN_PROBABILITY} or more, most probable first
             </caption>
             <thead>
               <tr className="text-slate-600 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
@@ -104,22 +56,7 @@ export const ChamoisClassesCard: React.FC<{ classification?: ChemicalClassificat
                     {klass.name}
                   </th>
                   <td className="py-1.5 pr-3 font-mono text-slate-700 dark:text-slate-300">{klass.chemont_id}</td>
-                  <td className="py-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="w-16 font-mono font-semibold text-slate-900 dark:text-slate-100">
-                        {klass.probability.toFixed(3)}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="hidden sm:block h-2 w-24 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"
-                      >
-                        <span
-                          className="block h-full rounded-full bg-cyan-600 dark:bg-cyan-400"
-                          style={{ width: `${Math.round(klass.probability * 100)}%` }}
-                        />
-                      </span>
-                    </div>
-                  </td>
+                  <td className="py-1.5 font-mono font-semibold text-slate-900 dark:text-slate-100">{klass.probability.toFixed(3)}</td>
                 </tr>
               ))}
             </tbody>

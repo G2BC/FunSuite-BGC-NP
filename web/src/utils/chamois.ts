@@ -40,9 +40,25 @@ export function chamoisState(cc?: ChemicalClassification | null): ChamoisState |
   return requested === true ? { kind: 'no_answer' } : { kind: 'unknown' };
 }
 
-/** The classes CHAMOIS called, most probable first (a display order: every value is CHAMOIS' own). */
+/**
+ * The floor a ChemOnt class needs to count as CHAMOIS' prediction for a BGC: a probability of at least this (the user's decision of 2026-11-08). It is the producer's
+ * `TOOL_DEFAULTS["chamois"]["min_probability"]` (`chamois.MIN_PROBABILITY`), mirrored here for a report written under the earlier floor (upstream's own call, 0.5), whose
+ * `classes` still hold the lower ones; `chamois.test.mjs` / `dataIngestion.test.mjs` keep the two numbers equal. A report written under the new floor holds only classes at
+ * or above it, so the filter below changes nothing there.
+ */
+export const CHAMOIS_MIN_PROBABILITY = 0.9;
+
+/** The classes CHAMOIS called at the floor, most probable first (a display order: every value is CHAMOIS' own). */
 export function chamoisClassesByProbability(prediction: ChamoisPrediction): ChamoisClass[] {
-  return [...prediction.classes].sort((a, b) => b.probability - a.probability);
+  return prediction.classes.filter((c) => c.probability >= CHAMOIS_MIN_PROBABILITY).sort((a, b) => b.probability - a.probability);
+}
+
+/** What the CHAMOIS heading says on hover: the producer's method, the region it read and how many genes it took, apart from the numbers the table shows. */
+export function chamoisProvenance(prediction: ChamoisPrediction): string {
+  const parts = [prediction.method, `region ${prediction.genbank_file} (${prediction.record_name})`];
+  if (typeof prediction.genes === 'number') parts.push(`${prediction.genes} genes`);
+  parts.push(CHAMOIS_CITATION);
+  return parts.join('; ');
 }
 
 /** The sentence every CHAMOIS surface repeats: it is optional and nothing leaves the machine. */

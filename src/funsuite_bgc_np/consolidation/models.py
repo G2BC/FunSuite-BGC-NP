@@ -5654,10 +5654,12 @@ class ChamoisPrediction(BaseModel):
 
     CHAMOIS (Larralde & Zeller 2025) predicts ChemOnt classes from the genes of a BGC, so it
     needs no predicted structure; it is a producer separate from ClassyFire, which classifies
-    the Chemical Structure SMILES. ``classes`` holds every class whose probability is above
-    ``probability_threshold`` (upstream's own positive call, ``p > 0.5``), in the order of the
-    model's classes; ``information_content`` is upstream's ``ic`` of those classes. The whole
-    probability matrix stays in the run's HDF5 file (``metadata.chamois`` of the report).
+    the Chemical Structure SMILES. ``classes`` holds every class whose probability is at least
+    ``probability_threshold`` (FunSuite's floor, ``TOOL_DEFAULTS["chamois"]["min_probability"]``, 0.9
+    since 2026-11-08, above upstream's own positive call ``p > 0.5``; a report written before it holds
+    0.5 and the classes above it), in the order of the model's classes; ``information_content`` is
+    upstream's ``ic`` over its own call (``p > 0.5``). The whole probability matrix stays in the run's
+    HDF5 file (``metadata.chamois`` of the report).
     """
 
     model_config = ConfigDict(extra="ignore")

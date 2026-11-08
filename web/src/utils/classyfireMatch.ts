@@ -13,7 +13,7 @@
  * recognised from the keys, the SMILES or the host. A `matched_on` that is not one of the two values is read as not recorded, never repaired. A record
  * with no ClassyFire block (the service gave nothing, or was not asked) has `no_answer`: the tool's state is `utils/toolStates.ts`'s.
  *
- * Pure (no rendering): `components/common/ClassyFireMatchNote.tsx` draws it; `classyfireMatch.test.mjs` runs it over real records without a browser.
+ * Pure (no rendering): `components/classification/CompoundClassesTable.tsx` (the dagger and its footnote) and `components/common/StereoFreeClassCaption.tsx` (the gallery tile) draw it; `classyfireMatch.test.mjs` runs it over real records without a browser.
  */
 import type { ChemicalClassification, ClassyFireMatchedOn } from '../types/bgc';
 

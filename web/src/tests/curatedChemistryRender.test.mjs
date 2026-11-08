@@ -172,12 +172,12 @@ describe('the curated-chemistry panel on the Chemical Structure tab (T606)', () 
 
 describe('each curated class and property is drawn in one place (T627)', () => {
   const classesBlock = async (b) => {
-    const { curatedClassificationView } = await load('utils/curatedClassification.ts');
-    return render('components/classification/CuratedCompoundClasses.tsx', 'CuratedCompoundClasses', { view: curatedClassificationView(b.chemical_classification) }, null);
+    const { classificationTableView } = await load('utils/curatedClassification.ts');
+    return render('components/classification/CompoundClassesTable.tsx', 'CompoundClassesTable', { view: classificationTableView(b.chemical_classification) }, null);
   };
   const profilesBlock = async (b) => {
-    const { curatedProfileView } = await load('utils/curatedProfile.ts');
-    return render('components/bioactivity/CuratedCompoundProfiles.tsx', 'CuratedCompoundProfiles', { view: curatedProfileView(b.bioactivity_properties), bgcId: b.consolidated_id }, null);
+    const { profileTableView } = await load('utils/curatedProfile.ts');
+    return render('components/bioactivity/CompoundPropertiesTable.tsx', 'CompoundPropertiesTable', { view: profileTableView(b.bioactivity_properties), bgcId: b.consolidated_id }, null);
   };
 
   it('the panel holds the structure, source, flags, evidence and curated observations, and links to the tabs for the classes and the predicted properties', async () => {
@@ -204,26 +204,31 @@ describe('each curated class and property is drawn in one place (T627)', () => {
     clean(html);
   });
 
-  it('the classes are the Classification tab\'s block alone, the predicted properties the Bioactivity & Properties tab\'s, and the observations are counted there and listed on the panel', async () => {
+  it('the classes are the Classification tab\'s table alone, the predicted properties the Bioactivity & Properties tab\'s, and the observations are counted there and listed on the panel', async () => {
     const b = bgc(GLIOTOXIN);
     const classes = textOf(await classesBlock(b));
     assert.match(classes, /Dipeptides/);
-    assert.match(classes, /Classes of the 1 curated compound of this cluster/);
-    const profiles = textOf(await profilesBlock(b));
-    assert.match(profiles, /logP -0\.30/);
-    assert.match(profiles, /Compared with 5 curated bioactivities \(observed \(curated\)\), listed on the .*Chemical Structure tab\./);
-    assert.doesNotMatch(profiles, /antifungal|cytotoxic|antioxidant/, 'the observations are not listed twice');
-    const html = await profilesBlock(b);
-    assert.match(html, new RegExp(`<a href="#/bgcs/${GLIOTOXIN.replace('.', '\\.')}\\?tab=structure"`));
+    assert.match(classes, /Curated compounds/);
+    assert.doesNotMatch(classes, /Classes of the 1 curated compound/, 'T770: no sentence repeats the table');
+    const profilesHtml = await profilesBlock(b);
+    const profiles = textOf(profilesHtml);
+    assert.match(profiles, /LogP/);
+    assert.match(profiles, /-0\.30/);
+    assert.match(profiles, /Curated bioactivities/);
+    assert.match(profilesHtml, /aria-label="5 curated bioactivities of [^"]*, listed on the Step 3: Chemical Structure tab"/);
+    assert.doesNotMatch(profiles, /Compared with|antifungal|cytotoxic|antioxidant/, 'the observations are counted, not listed twice');
+    assert.match(profilesHtml, new RegExp(`<a href="#/bgcs/${GLIOTOXIN.replace('.', '\\.')}\\?tab=structure"`));
     const panelText = textOf(await tab(b));
     assert.doesNotMatch(panelText, /logP -0\.30|Dipeptides/);
-    clean(html);
+    clean(profilesHtml);
   });
 
-  it('a compound MIBiG records no bioactivity for still says so on the Bioactivity & Properties tab', async () => {
-    const text = textOf(await profilesBlock(bgc(FUMISOQUIN)));
-    assert.match(text, /MIBiG records no bioactivity for this compound/);
-    assert.doesNotMatch(text, /Compared with 0/);
+  it('a compound MIBiG records no bioactivity for says nothing of it on the Bioactivity & Properties tab (T770)', async () => {
+    const html = await profilesBlock(bgc(FUMISOQUIN));
+    const text = textOf(html);
+    assert.doesNotMatch(text, /MIBiG records no bioactivity|Compared with 0|Curated bioactivities/);
+    assert.doesNotMatch(html, /tab=structure/, 'no link to a list that holds nothing');
+    clean(html);
   });
 });
 
@@ -342,12 +347,12 @@ describe('the curated benchmark blocks and the Explorer\'s Structure cell say Co
   };
   const chips = (html) => html.match(/<span data-testid="structure-scope-chip"[^>]*>/g) ?? [];
   const classesBlock = async (b) => {
-    const { curatedClassificationView } = await load('utils/curatedClassification.ts');
-    return render('components/classification/CuratedCompoundClasses.tsx', 'CuratedCompoundClasses', { view: curatedClassificationView(b.chemical_classification) }, null);
+    const { classificationTableView } = await load('utils/curatedClassification.ts');
+    return render('components/classification/CompoundClassesTable.tsx', 'CompoundClassesTable', { view: classificationTableView(b.chemical_classification) }, null);
   };
   const profilesBlock = async (b) => {
-    const { curatedProfileView } = await load('utils/curatedProfile.ts');
-    return render('components/bioactivity/CuratedCompoundProfiles.tsx', 'CuratedCompoundProfiles', { view: curatedProfileView(b.bioactivity_properties), bgcId: b.consolidated_id }, null);
+    const { profileTableView } = await load('utils/curatedProfile.ts');
+    return render('components/bioactivity/CompoundPropertiesTable.tsx', 'CompoundPropertiesTable', { view: profileTableView(b.bioactivity_properties), bgcId: b.consolidated_id }, null);
   };
   // the records are cut down to the step records: the span and the tool predictions the Explorer's row reads are filled in as `resultStates.test.mjs` does
   const grid = (list) => {
@@ -388,7 +393,7 @@ describe('the curated benchmark blocks and the Explorer\'s Structure cell say Co
       const classes = await classesBlock(bgc(name));
       const profiles = await profilesBlock(bgc(name));
       assert.strictEqual(chips(classes).length + chips(profiles).length, 0, name);
-      assert.doesNotMatch(classes + profiles, /core scaffold|Core scaffold|scope/i);
+      assert.doesNotMatch(classes + profiles, /core scaffold|Core scaffold|structure-scope|[^a-z]scope[^=]/i);
       assert.match(textOf(classes), /Benchmark of the structure engine/, 'the benchmark itself is still drawn');
       clean(classes);
       clean(profiles);

@@ -19,6 +19,7 @@ from Bio import SeqIO
 from funsuite_bgc_np import chamois as chamois_mod
 from funsuite_bgc_np.chamois import (
     CHAMOIS_ENV_VAR,
+    MIN_PROBABILITY,
     POSITIVE_THRESHOLD,
     ChamoisError,
     ChamoisInput,
@@ -34,7 +35,7 @@ from funsuite_bgc_np.chamois import (
     stage_chamois_input,
 )
 from funsuite_bgc_np.cli import build_parser
-from funsuite_bgc_np.defaults import available_cpus
+from funsuite_bgc_np.defaults import TOOL_DEFAULTS, available_cpus
 from funsuite_bgc_np.consolidation.models import (
     METHOD_NOT_COMPUTED,
     ChemicalClassification,
@@ -138,27 +139,38 @@ def _inputs() -> list[ChamoisInput]:
 
 
 class TestParseChamoisExport:
-    def test_real_output_gives_upstreams_positive_classes(self) -> None:
+    def test_real_output_gives_the_classes_at_the_floor(self) -> None:
         version, observations = parse_chamois_export(_export())
         assert version == "0.2.2"
         assert list(observations) == ["rec00001", "rec00002"]
         gliotoxin, terpene = observations["rec00001"], observations["rec00002"]
         assert (gliotoxin["genes"], gliotoxin["length"]) == (32, 100505)
         assert (terpene["genes"], terpene["length"]) == (8, 31585)
+        # `ic` is upstream's own, over its p > 0.5 call: the floor does not touch it.
         assert gliotoxin["ic"] == pytest.approx(2.9130323135919003)
         assert terpene["ic"] == pytest.approx(0.9954653164624875)
-        assert len(gliotoxin["classes"]) == 12 and len(terpene["classes"]) == 8
+        # 12 and 8 classes are above upstream's 0.5 call; 5 and 3 of them are at the floor of 0.9.
+        assert len(gliotoxin["classes"]) == 5 and len(terpene["classes"]) == 3
         by_id = {c.chemont_id: c for c in gliotoxin["classes"]}
         assert by_id["CHEMONTID:0000323"].name == "Organooxygen compounds"
         assert by_id["CHEMONTID:0000323"].probability == pytest.approx(0.9789276732874383)
-        assert by_id["CHEMONTID:0000265"].name == "Carboxylic acids and derivatives"
-        # Every class above upstream's 0.5 call, and only those, in the model's order.
+        assert "CHEMONTID:0000265" not in by_id  # Carboxylic acids and derivatives, 0.813: upstream's call, under the floor
+        # Every class at the floor, and only those, in the model's order.
         raw = _export()
         ids = [c["id"] for c in raw["classes"]]
         for name, row in zip(("rec00001", "rec00002"), raw["probabilities"], strict=True):
-            expected = [ids[j] for j, p in enumerate(row) if p > POSITIVE_THRESHOLD]
+            expected = [ids[j] for j, p in enumerate(row) if p >= MIN_PROBABILITY]
             assert [c.chemont_id for c in observations[name]["classes"]] == expected
+            assert all(c.probability >= MIN_PROBABILITY for c in observations[name]["classes"])
         assert len(ids) == 539
+
+    def test_the_floor_is_one_constant_above_upstreams_call(self) -> None:
+        assert MIN_PROBABILITY == TOOL_DEFAULTS["chamois"]["min_probability"] == 0.9
+        assert MIN_PROBABILITY > POSITIVE_THRESHOLD == 0.5
+
+    def test_upstreams_own_call_is_still_readable_by_naming_it(self) -> None:
+        _version, observations = parse_chamois_export(_export(), POSITIVE_THRESHOLD)
+        assert len(observations["rec00001"]["classes"]) == 12 and len(observations["rec00002"]["classes"]) == 8
 
     def test_the_payload_fixture_matches_the_parser(self) -> None:
         payload = json.loads(RESULTS.read_text(encoding="utf-8"))
@@ -171,11 +183,20 @@ class TestParseChamoisExport:
         assert [r["genbank_file"] for r in payload["results"]] == [GLIOTOXIN.name, TERPENE.name]
         assert [r["record_name"] for r in payload["results"]] == ["NC_007199", "KV441386"]
 
-    def test_the_call_is_strictly_above_the_threshold(self) -> None:
+    def test_a_class_counts_at_the_floor_and_not_below_it(self) -> None:
+        data = _export()
+        n = len(data["classes"])
+        data["probabilities"][0] = [MIN_PROBABILITY] + [0.8999] * (n - 1)
+        _version, observations = parse_chamois_export(data)
+        assert [c.chemont_id for c in observations["rec00001"]["classes"]] == [data["classes"][0]["id"]]
+        data["probabilities"][0] = [0.8999] * n
+        assert parse_chamois_export(data)[1]["rec00001"]["classes"] == []
+
+    def test_a_class_at_upstreams_call_is_not_a_prediction(self) -> None:
+        # upstream's call is strictly above 0.5: a floor named at 0.5 keeps nothing that is not above it
         data = _export()
         data["probabilities"][0] = [0.5] * len(data["classes"])
-        _version, observations = parse_chamois_export(data)
-        assert observations["rec00001"]["classes"] == []
+        assert parse_chamois_export(data, POSITIVE_THRESHOLD)[1]["rec00001"]["classes"] == []
 
     @pytest.mark.parametrize(
         "mutation",
@@ -265,9 +286,10 @@ class TestRun:
         assert run.predictor == "3ea553ff2ad38bc1e1a0a8667cad0c41d5baacde5773115b67f587e61a23a0bc"
         gliotoxin = run.predictions["rec00001"]
         assert (gliotoxin.genbank_file, gliotoxin.record_name, gliotoxin.genes) == (GLIOTOXIN.name, "NC_007199", 32)
-        assert gliotoxin.method == METHOD and gliotoxin.probability_threshold == 0.5
-        assert len(gliotoxin.classes) == 12 and len(run.predictions["rec00002"].classes) == 8
+        assert gliotoxin.method == METHOD and gliotoxin.probability_threshold == MIN_PROBABILITY == 0.9
+        assert len(gliotoxin.classes) == 5 and len(run.predictions["rec00002"].classes) == 3
         summary = run.summary()
+        assert summary["probability_threshold"] == 0.9 and summary["upstream_threshold"] == 0.5
         assert summary["records_submitted"] == 2 and summary["records_predicted"] == 2
         assert summary["output_hdf5"].endswith("chamois_predictions.hdf5")
 
@@ -440,8 +462,8 @@ class TestChemicalClassification:
         report = _classify(sample_dir, chamois=True)
         gliotoxin, terpene, skipped, orphan = report.classifications
         assert gliotoxin.chamois is not None and terpene.chamois is not None
-        assert gliotoxin.chamois.genbank_file == GLIOTOXIN.name and len(gliotoxin.chamois.classes) == 12
-        assert terpene.chamois.record_name == "KV441386" and len(terpene.chamois.classes) == 8
+        assert gliotoxin.chamois.genbank_file == GLIOTOXIN.name and len(gliotoxin.chamois.classes) == 5
+        assert terpene.chamois.record_name == "KV441386" and len(terpene.chamois.classes) == 3
         assert gliotoxin.metadata["provenance"]["chamois"] == METHOD
         # A separate producer: CHAMOIS never fills ClassyFire's fields.
         assert gliotoxin.classyfire_kingdom is None and gliotoxin.classyfire_superclass is None
@@ -466,8 +488,8 @@ class TestChemicalClassification:
         assert ChemicalClassification.model_validate(saved["classifications"][0]).chamois == gliotoxin.chamois
         with open(sample_dir / "chemical_classification" / "chemical_classification.tsv", encoding="utf-8", newline="") as fh:
             rows = list(csv.DictReader(fh, delimiter="\t"))
-        assert rows[0]["chamois_classes"].startswith("CHEMONTID:0000264 Organic acids and derivatives (0.813)")
-        assert rows[0]["chamois_classes"].count("; ") == 11
+        assert rows[0]["chamois_classes"].startswith("CHEMONTID:0000278 Organonitrogen compounds (0.937)")
+        assert rows[0]["chamois_classes"].count("; ") == 4
         assert rows[2]["chamois_classes"] == "N/A" and rows[3]["chamois_classes"] == "N/A"
 
     def test_a_skip_locus_gets_its_chamois_prediction_like_any_other_route(self, fake_env, tmp_path: Path) -> None:
@@ -550,7 +572,7 @@ class TestChemicalClassification:
         assert staged == ["bgc00001", "bgc00002"]
         assert shared.chamois is not None and shared.chamois == first.chamois
         assert shared.chamois is not first.chamois  # a copy: no aliasing between records
-        assert len(shared.chamois.classes) == 12 and shared.metadata["chamois_requested"] is True
+        assert len(shared.chamois.classes) == 5 and shared.metadata["chamois_requested"] is True
         assert report.metadata["chamois_classified"] == 3
         assert report.metadata["chamois"]["records_submitted"] == 2 == report.metadata["chamois"]["records_predicted"]
 
@@ -926,7 +948,7 @@ class TestCliAndAdapter:
         assert code in (0, None)
         payload = json.loads(out.read_text(encoding="utf-8"))
         assert payload["records_predicted"] == 2 and payload["method"] == METHOD
-        assert "12 ChemOnt class(es)" in capsys.readouterr().out
+        assert "5 ChemOnt class(es) at probability >= 0.9" in capsys.readouterr().out
 
     def test_classify_by_default_neither_gates_nor_runs_chamois(self, tmp_path: Path, monkeypatch) -> None:
         """No --chamois: no pre-flight of CHAMOIS (a missing environment does not matter), no run,

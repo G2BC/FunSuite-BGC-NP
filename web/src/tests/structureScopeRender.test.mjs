@@ -69,9 +69,12 @@ const chips = (html) => {
 };
 
 const VIEWER = 'components/structure/ChemicalStructureViewer.tsx';
-const TREE = 'components/classification/ChemotaxonomyTree.tsx';
-const PHYSCHEM = 'components/bioactivity/PhysicochemicalMetrics.tsx';
-const LIPINSKI = 'components/bioactivity/LipinskiAuditCard.tsx';
+const CLASSES = 'components/classification/CompoundClassesTable.tsx';
+const PROPERTIES = 'components/bioactivity/CompoundPropertiesTable.tsx';
+const DEEPPK = 'components/bioactivity/DeepPkProfileCard.tsx';
+// the views the tab hands its tables (T770): the one reader of each record
+const classesView = async (record) => (await load('utils/curatedClassification.ts')).classificationTableView(record);
+const profileView = async (record) => (await load('utils/curatedProfile.ts')).profileTableView(record);
 const GALLERY = 'components/discovery/MoleculeGallery.tsx';
 const SCAFFOLD = 'no tailoring reaction is modelled, so it is not the final metabolite';
 
@@ -89,25 +92,28 @@ describe('the Core scaffold chip sits on the structure, its classes and its prop
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('the classes card says it is the classes of the core scaffold', async () => {
-    const html = await render(TREE, 'ChemotaxonomyTree', { classification: scoped.chemical_classification, consensusClass: scoped.consensus_class });
+  it('the classes table says it is the classes of the core scaffold', async () => {
+    const html = await render(CLASSES, 'CompoundClassesTable', { view: await classesView(scoped.chemical_classification) });
     const [chip] = chips(html);
-    assert.ok(chip, 'a chip on the chemotaxonomy card');
+    assert.ok(chip, 'a chip on the classes table');
     assert.strictEqual(chip.attrs.title, `These classes are of the predicted core scaffold: ${SCAFFOLD}.`);
     assert.match(html, /Cyclic peptides/, 'the class itself is unchanged');
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('the properties cards say they are the properties of the core scaffold, and the values are unchanged', async () => {
-    const physchem = await render(PHYSCHEM, 'PhysicochemicalMetrics', { bioactivity: scoped.bioactivity_properties });
-    const [chip] = chips(physchem);
+  it('the properties table says they are the properties of the core scaffold, and the values are unchanged', async () => {
+    const view = await profileView(scoped.bioactivity_properties);
+    const properties = await render(PROPERTIES, 'CompoundPropertiesTable', { view, bgcId: scoped.consolidated_id });
+    const [chip] = chips(properties);
     assert.ok(chip);
     assert.strictEqual(chip.attrs.title, `These properties are of the predicted core scaffold: ${SCAFFOLD}.`);
-    assert.match(physchem, /399\.4 Da/);
-    const lipinski = await render(LIPINSKI, 'LipinskiAuditCard', { bioactivity: scoped.bioactivity_properties });
-    assert.strictEqual(chips(lipinski).length, 1);
-    assert.deepStrictEqual(emptyComponents(physchem), []);
-    assert.deepStrictEqual(emptyComponents(lipinski), []);
+    assert.match(properties, /399\.45/);
+    assert.match(properties, /QED/);
+    assert.deepStrictEqual(emptyComponents(properties), []);
+    if (view.deeppk) {
+      const deeppk = await render(DEEPPK, 'DeepPkProfileCard', { view });
+      assert.strictEqual(chips(deeppk).length, 1, 'the Deep-PK predictions are of the same scaffold');
+    }
   });
 
   it('the molecule gallery says it once, for the structures it holds', async () => {
@@ -125,14 +131,14 @@ describe('a report written before T454 draws no chip and no sentence about its a
   it('none of the cards says anything, and what they showed before is unchanged', async () => {
     for (const [file, name, props] of [
       [VIEWER, 'ChemicalStructureViewer', { prediction: older.structure_prediction, bgcId: older.consolidated_id }],
-      [TREE, 'ChemotaxonomyTree', { classification: older.chemical_classification, consensusClass: older.consensus_class }],
-      [PHYSCHEM, 'PhysicochemicalMetrics', { bioactivity: older.bioactivity_properties }],
-      [LIPINSKI, 'LipinskiAuditCard', { bioactivity: older.bioactivity_properties }],
+      [CLASSES, 'CompoundClassesTable', { view: await classesView(older.chemical_classification) }],
+      [PROPERTIES, 'CompoundPropertiesTable', { view: await profileView(older.bioactivity_properties), bgcId: older.consolidated_id }],
+      [DEEPPK, 'DeepPkProfileCard', { view: await profileView(older.bioactivity_properties) }],
       [GALLERY, 'MoleculeGallery', { bgcs: [older], onInspectBgc: () => {} }],
     ]) {
       const html = await render(file, name, props);
       assert.strictEqual(chips(html).length, 0, name);
-      assert.doesNotMatch(html, /core scaffold|Core scaffold|scope/i, name);
+      assert.doesNotMatch(html, /core scaffold|Core scaffold|structure-scope|[^a-z]scope[^=]/i, name);
       assert.deepStrictEqual(emptyComponents(html), [], name);
     }
   });

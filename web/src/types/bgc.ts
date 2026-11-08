@@ -2492,8 +2492,9 @@ export interface ChamoisClass {
 }
 
 // CHAMOIS' answer for the region GenBank of one BGC (`ChemicalClassification.chamois`, T51):
-// the ChemOnt classes predicted from its genes, every class above `probability_threshold`
-// (upstream's own call, 0.5), in the model's class order. `method` is
+// the ChemOnt classes predicted from its genes, every class at or above `probability_threshold`
+// (FunSuite's floor, 0.9 since 2026-11-08: `TOOL_DEFAULTS["chamois"]["min_probability"]`; a report written before holds upstream's own call, 0.5,
+// and the classes above it, which `utils/chamois.ts` reads at 0.9 too), in the model's class order. `method` is
 // `upstream:chamois@<version>`. A producer separate from ClassyFire: it never fills the
 // `classyfire_*` fields.
 export interface ChamoisPrediction {

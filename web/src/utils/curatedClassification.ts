@@ -7,12 +7,18 @@
  * prediction is in `predicted_benchmark` alone and is never the cluster's class. `mibig_chemical_class` is MIBiG's `class:subclass` of the curated donor
  * (S1/S2) for a joined run; KnownClusterBlast's own `cluster_type` is `kcb_cluster_type`.
  *
- * Nothing is inferred (T125): a record with none of the fields (a report written before T603, a cluster with no curated compound) gives no view and the tab
- * renders exactly as before; every label, class and reason is the producer's string unchanged, and the sentences here only connect them.
+ * Nothing is inferred (T125): a record with none of the fields (a report written before T603, a cluster with no curated compound) gives no curated view
+ * (`curatedClassificationView` is `null`) and the tab draws the cluster's own predicted structure; every label, class and reason is the producer's string unchanged, and the sentences here only connect them.
+ *
+ * The Chemical Classification tab of a BGC (T770) draws ONE table with a row for each compound of the structure of record: the curated compounds, or, for a cluster whose
+ * structure is its prediction, that structure (`classificationTableView`); the cluster's own classes (MIBiG's, the rule-based class, KnownClusterBlast's as evidence) are said once
+ * (`clusterClassesView`); the superseded prediction's classes only as a benchmark.
  *
  * Pure (types only imported): `curatedClassification.test.mjs` runs it without a browser.
  */
 import type { ChemicalClassification, CuratedCompoundClassification } from '../types/bgc';
+import { classyfireMatch } from './classyfireMatch.ts';
+import { isSkippedReason, serviceReason } from './serviceReasons.ts';
 import { structureScope, type StructureScopeView } from './structureCompleteness.ts';
 
 /** What the page says of the superseded prediction's classes (the producer's own sentence is `PREDICTED_BENCHMARK_NOTE`, shown beside them). */
@@ -105,4 +111,126 @@ export function curatedClassificationView(classification: ChemicalClassification
       : null,
     kcbClusterType: text(classification.kcb_cluster_type),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Chemical Classification tab of a BGC (T770): one table, one row per compound of the structure of record
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The name of the one row of a cluster whose structure of record is its prediction. */
+export const PREDICTED_STRUCTURE_ROW = 'Predicted structure';
+
+/** The labels of one hierarchy that the record holds, in order (pathway, superclass, class): empty levels are left out, never filled. */
+const levels = (...values: unknown[]): string[] => values.map(text).filter((v): v is string => v !== null);
+
+export interface ClassRowView {
+  key: string;
+  name: string;
+  /** Where the structure comes from (`curated:mibig:BGC0002173`); `null` for the predicted structure. */
+  origin: string | null;
+  /** NP-Classifier: pathway / superclass / class, each as the tool answered it. Empty when it gave no label. */
+  npclassifier: string[];
+  /** ClassyFire: superclass / class / subclass, each as the service answered it. Empty when it gave no label. */
+  classyfire: string[];
+  /** The class is of the compound without stereochemistry (the service has no entry for this stereoisomer), with the two InChIKeys when the record holds them. */
+  stereoFree: { keys: string | null } | null;
+  /** MIBiG's own classes of the compound, as recorded. */
+  curatedClasses: string[];
+  /** A tool that FAILED for this compound (a skipped or withheld answer is no failure and is not said): its name and the recorded reason. */
+  failures: Array<{ tool: string; why: string }>;
+}
+
+export interface ClassificationTableView {
+  /** `predicted` is the cluster's own prediction, `curated` / `curated_analogue` the curated compounds of its structure of record. */
+  basis: 'curated' | 'curated_analogue' | 'predicted';
+  rows: ClassRowView[];
+  /** What the predicted structure is OF (the Core scaffold chip); `null` for curated compounds and a record that records none. */
+  scope: StructureScopeView | null;
+  /** True when some row has MIBiG classes of its own: the column is drawn only then. */
+  hasCuratedClasses: boolean;
+  /** True when some row's ClassyFire class is of the compound without stereochemistry: the table says it once. */
+  anyStereoFree: boolean;
+  /** The superseded prediction's classes, apart; `null` when the prediction is not superseded. */
+  benchmark: CuratedClassificationView['benchmark'];
+}
+
+function failureOf(record: { metadata?: unknown }, service: 'npclassifier' | 'classyfire', tool: string): { tool: string; why: string } | null {
+  const reason = serviceReason(record, service);
+  return reason && !isSkippedReason(reason.message) ? { tool, why: reason.message } : null;
+}
+
+function stereoFreeOf(record: { metadata?: unknown }): ClassRowView['stereoFree'] {
+  const match = classyfireMatch(record as Pick<ChemicalClassification, 'metadata'>);
+  return match.state === 'stereo_free' ? { keys: match.keys } : null;
+}
+
+function curatedRow(compound: CuratedCompoundClassification): ClassRowView {
+  return {
+    key: compound.key,
+    name: compound.name,
+    origin: compound.structure_origin,
+    npclassifier: levels(compound.npclassifier_pathway, compound.npclassifier_superclass, compound.npclassifier_class),
+    classyfire: levels(compound.classyfire_superclass, compound.classyfire_class, compound.classyfire_subclass),
+    stereoFree: stereoFreeOf(compound),
+    curatedClasses: [...(compound.curated_classes ?? [])],
+    failures: [failureOf(compound, 'npclassifier', 'NP-Classifier'), failureOf(compound, 'classyfire', 'ClassyFire')].filter((f): f is { tool: string; why: string } => f !== null),
+  };
+}
+
+/**
+ * The table of the compounds the cluster's classes are of, or `null` when the record holds no label to put in one. A cluster whose structure of record is curated has a row
+ * for each curated compound; any other has one row, its predicted structure, from the record's own `npclassifier_*` and `classyfire_*` fields (a tool that gave this record no
+ * answer is the tab's `ToolStatesList` failure line, not a row of dashes).
+ */
+export function classificationTableView(classification: ChemicalClassification | null | undefined): ClassificationTableView | null {
+  if (!classification) return null;
+  const curated = curatedClassificationView(classification);
+  const benchmark = curated?.benchmark ?? null;
+  if (curated) {
+    const rows = (classification.curated_compounds ?? []).map(curatedRow);
+    return {
+      basis: curated.basis,
+      rows,
+      scope: null,
+      hasCuratedClasses: rows.some((r) => r.curatedClasses.length > 0),
+      anyStereoFree: rows.some((r) => r.stereoFree !== null),
+      benchmark,
+    };
+  }
+  const np = levels(classification.npclassifier_pathway, classification.npclassifier_superclass, classification.npclassifier_class);
+  const cf = levels(classification.classyfire_superclass, classification.classyfire_class, classification.classyfire_subclass);
+  if (np.length === 0 && cf.length === 0) return null;
+  const stereoFree = cf.length > 0 ? stereoFreeOf(classification) : null;
+  return {
+    basis: 'predicted',
+    rows: [{ key: PREDICTED_STRUCTURE_ROW, name: PREDICTED_STRUCTURE_ROW, origin: null, npclassifier: np, classyfire: cf, stereoFree, curatedClasses: [], failures: [] }],
+    scope: structureScope(classification, 'classes'),
+    hasCuratedClasses: false,
+    anyStereoFree: stereoFree !== null,
+    benchmark: null,
+  };
+}
+
+export interface ClusterClassRow {
+  id: 'mibig' | 'kcb' | 'rule' | 'scaffold';
+  label: string;
+  value: string;
+}
+
+/** The kinds of class a cluster has apart from its compounds', each once: MIBiG's, KnownClusterBlast's as evidence (only where it is not already MIBiG's), the rule-based class, the scaffold family. */
+export function clusterClassesView(classification: ChemicalClassification | null | undefined): ClusterClassRow[] {
+  if (!classification) return [];
+  const rows: ClusterClassRow[] = [];
+  const mibig = text(classification.mibig_chemical_class);
+  if (mibig) {
+    const entry = mibigClassEntry(classification);
+    rows.push({ id: 'mibig', label: mibigClassLabel(classification), value: entry ? `${mibig} (${entry})` : mibig });
+  }
+  const kcb = text(classification.kcb_cluster_type);
+  if (kcb && kcb !== mibig) rows.push({ id: 'kcb', label: 'KnownClusterBlast class of the top hit (evidence)', value: kcb });
+  const rule = text(classification.funsuite_rule_based_class);
+  if (rule) rows.push({ id: 'rule', label: 'Rule-based class', value: rule });
+  const scaffold = text(classification.scaffold_family);
+  if (scaffold) rows.push({ id: 'scaffold', label: 'Structural Scaffold Topology', value: scaffold });
+  return rows;
 }

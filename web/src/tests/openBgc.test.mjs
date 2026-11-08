@@ -214,7 +214,7 @@ describe('A link to a BGC lands at one place (T456)', () => {
     assert.match(read('components', 'layout', 'Navbar.tsx'), /const goTo = pageOpener\(navigate\);/);
     assert.match(read('components', 'layout', 'Navbar.tsx'), /openBgc\(\{ navigate, selectBgc: setSelectedBgcId \}, selectedBgcId, undefined, 'strip'\)/);
     for (const parts of wired) assert.match(read(...parts), /bgcOpener\(navigate, setSelectedBgcId\)/, `${parts.join('/')} opens a BGC through bgcOpener`);
-    assert.match(read('components', 'bioactivity', 'CuratedCompoundProfiles.tsx'), /\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/);
+    assert.match(read('components', 'bioactivity', 'CompoundPropertiesTable.tsx'), /\{\.\.\.bgcLinkProps\(bgcId, 'structure'\)\}/);
     // the handler is a plain call, so it can sit above the early returns of a page (error #310, T83)
     for (const page of ['ExplorerPage', 'DashboardPage', 'DiscoveryPage', 'NetworkPage']) {
       assert.match(read('pages', `${page}.tsx`), /const handleInspectBgc = bgcOpener\(navigate, setSelectedBgcId\);/, page);
