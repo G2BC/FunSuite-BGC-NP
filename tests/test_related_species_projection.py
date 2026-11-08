@@ -675,13 +675,16 @@ class TestTheStageInTheStrategy:
         assert outcome.report.step_status is not None and outcome.report.step_status.level == "complete"
 
     def test_each_adoption_is_a_curation_record_with_the_reason_and_the_protein(self, scene, tmp_path):
+        guard, world = scene
         run, outcome = run_strategy(scene, tmp_path)
         records = [r for r in outcome.report.curation if r.kind == "homology_projected"]
         assert len(records) == 2 and all(r.locus_tag and r.projected_from and r.method == "funsuite-heuristic:related-species-projection" for r in records)
         genes = {g.locus_tag: g for g in outcome.report.genes}
         for item in records:
             assert genes[item.locus_tag].projected_from == item.projected_from and "no model of the run holds" in item.reason and item.projected_from.protein in item.reason
-            assert (item.start, item.end) == (genes[item.locus_tag].start, genes[item.locus_tag].end) and item.intact_alignments == 1
+            assert (item.start, item.end) == (genes[item.locus_tag].start, genes[item.locus_tag].end)
+            # T767: the count is the gene's support, made by the same function as every kept gene's: the shorter model of the empty locus is also backed by the longer model's alignment
+            assert item.intact_alignments == genes[item.locus_tag].support.protein_alignments_intact == (2 if item.start == world.empty_far.candidate.start else 1)
 
     def test_the_files_say_it_on_every_line_and_in_the_inference(self, scene, tmp_path):
         run, outcome = run_strategy(scene, tmp_path)

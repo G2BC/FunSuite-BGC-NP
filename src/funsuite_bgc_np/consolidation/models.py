@@ -6271,7 +6271,7 @@ class GenePredictorRun(BaseModel):
     ``docs/gene_prediction.md`` §7): ``genes_kept`` is how many kept genes resulted from the tool (a predictor: the genes whose ``sources``
     name it; the consensus: the genes that came out of its consensus; the projection: the projected genes; host-genome models: the genes
     that came from a host model) and ``genes_supported`` how many kept genes its evidence supports without its having proposed them
-    (miniprot: the genes an intact alignment has the exact CDS structure of; host-genome models: the genes whose CDS structure a lifted
+    (miniprot: the genes an intact alignment supports, ``PredictedGeneSupport``; host-genome models: the genes whose CDS structure a lifted
     host model has).
     """
 
@@ -6338,7 +6338,8 @@ class PredictedGeneSource(BaseModel):
 
 class PredictedGeneSupport(BaseModel):
     """What backs a gene model (``PredictedGene.support``): how many predictors proposed this very CDS structure, and how many protein
-    alignments match it (``protein_alignments_intact``) or flag a lesion over it (``protein_alignments_lesion``). A count the step
+    alignments support it (``protein_alignments_intact``) or flag a lesion over it (``protein_alignments_lesion``), all made by one function whatever stage kept the gene
+    (``gene_prediction/strategies.py`` ``_support_of``, T767). A count the step
     did not make is ``None`` (not recorded), never ``0``. ``method`` is ``funsuite-heuristic:gene-prediction-support``."""
 
     model_config = ConfigDict(extra="forbid")

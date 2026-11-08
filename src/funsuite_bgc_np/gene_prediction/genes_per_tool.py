@@ -26,15 +26,16 @@ role                    ``genes_kept``: kept genes that resulted from the tool  
                         a host model (``host_source`` set)
 ``protein_evidence``    (none)                                                   miniprot only: the genes with ``support
                                                                                   .protein_alignments_intact`` > 0 (an intact miniprot
-                                                                                  alignment has the gene's exact CDS structure)
+                                                                                  alignment supports the gene, ``rescue.supports``)
 other tools             (none: MetaEuk selects the OrthoDB proteins miniprot aligns, starfish and the Pfam scan locate family loci; none
                         of them gives a model, and the family-domain choice is a FunSuite rule over both tools' domain evidence)
 ======================  =======================================================  ======================================================
 
 A tool that did not answer (``failed``, ``not_requested``) has no count, and neither has a host-model run whose host was not used (it proposed no
 model, so it has no gene to count): ``None`` is "not recorded / nothing to count", never ``0``. ``genes_supported`` of miniprot is ``None`` when the
-report keeps no alignment count for any gene (a report written before the combination), and a gene whose support records no count (a model the
-family-domain choice put in place) is not counted. The same function is used by the producer (``step.finish_step`` stamps the run records, and the
+report keeps no alignment count for any gene (a report written before the combination, or a run in which miniprot did not answer). Since policy 1.20.0 (T767)
+every gene of a run in which miniprot answered records the count, whichever stage kept it (``strategies._support_of``), a model the family-domain choice put in place
+included; a gene of an older report that records none is not counted. The same function is used by the producer (``step.finish_step`` stamps the run records, and the
 report's ``metadata.genes_per_tool`` says so) and by the summary of a report written before T766 (``report_tool_genes`` derives the counts from the
 kept genes by the same rule).
 """

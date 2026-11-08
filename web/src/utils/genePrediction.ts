@@ -444,7 +444,7 @@ function noHostGenesWords(host: GenePredictionHostSummary | null | undefined): s
 /**
  * "Genes kept": the producer's count of the kept genes (`genes_kept`, `genes_supported`; `gene_prediction/genes_per_tool.py` is the one rule), in the words of the
  * tool's role. Nothing is counted here and a count the summary does not hold is "not recorded", never `0`. A predictor, the consensus and the projection print the
- * genes that resulted from them; miniprot prints "N supported" (the genes an intact alignment has the exact CDS structure of); the host-genome models print "N from
+ * genes that resulted from them; miniprot prints "N supported" (the genes an intact alignment supports); the host-genome models print "N from
  * the host, M supported"; a tool with nothing to count says in a few words what it does instead.
  */
 function genesKeptWords(run: GenePredictorSummary, host: GenePredictionHostSummary | null | undefined): string {
