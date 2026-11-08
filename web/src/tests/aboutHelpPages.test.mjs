@@ -229,7 +229,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     const progress = fullText(parseHtml(await help('progress'))).replace(/\s+/g, ' ');
     for (const piece of ['Cancel Job', 'Autoscroll', 'View Results', 'Download .zip', 'complete, degraded or failed']) assert.ok(progress.includes(piece), `the Progress section mentions ${piece}`);
     const pages = fullText(parseHtml(await help('pages'))).replace(/\s+/g, ' ');
-    for (const piece of ['Dashboard', 'BGC Explorer', 'GCF Network', 'Gene Prediction', 'Structure Routes:', 'REST service, not reproducible', 'absence of a match is not evidence of novelty']) assert.ok(pages.includes(piece), `the result pages section mentions ${piece}`);
+    for (const piece of ['Dashboard', 'BGC Explorer', 'GCF Network', 'Gene Prediction', 'Structure Routes:', 'online service, not reproducible', 'absence of a match is not evidence of novelty']) assert.ok(pages.includes(piece), `the result pages section mentions ${piece}`);
     const bgc = fullText(parseHtml(await help('bgc'))).replace(/\s+/g, ' ');
     for (const piece of ['seven tabs', 'Step 1: BGC Mining', 'Step 2: BGC Annotate', 'Step 3: Chemical Structure', 'Step 4: Chemical Classification', 'Step 5: Bioactivity & Properties', 'Starship Machinery', 'MIBiG & FunBGCs Synteny']) {
       assert.ok(bgc.includes(piece), `the cluster section mentions ${piece}`);

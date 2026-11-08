@@ -229,7 +229,6 @@ export interface PredictorRow {
   role: string;
   state: string;
   stateKey: GenePredictorSummary['state'];
-  version: string;
   /** The gene models the tool proposed before the gate ("Models proposed"). */
   genesCalled: string;
   /** How many of the KEPT genes resulted from the tool, or which it supports ("Genes kept"): the producer's count, in the words of its role. */
@@ -470,7 +469,6 @@ function predictorRows(summary: GenePredictionSummary): PredictorRow[] {
     role: ROLE_WORDS[run.role] ?? run.role,
     state: PREDICTOR_STATE_WORDS[run.state] ?? run.state,
     stateKey: run.state,
-    version: run.version ?? 'not recorded',
     genesCalled: modelsProposedWords(run),
     genesKept: genesKeptWords(run, summary.host_models),
     method: run.method ?? 'not recorded',

@@ -625,6 +625,12 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "subfamilyconfidence": 3.0,
         "output": "TABS",
     },
+    # Chemical Classification's CHAMOIS ChemOnt classes (the user's decision of 2026-11-08, "threshold limit for CHAMOIS ChemOnt class to Probability >= 0.9";
+    # a constant of the code, see FIXED_SECTIONS: no flag and no config key). `min_probability`: a ChemOnt class counts as CHAMOIS' prediction for a BGC only at a
+    # probability of at least this (`ChamoisPrediction.classes`, `probability_threshold`, the TSV column `chamois_classes`, the web). Upstream's own call is
+    # `p > 0.5` (`chamois.POSITIVE_THRESHOLD`, not a FunSuite number); this floor sits above it, so every kept class is also upstream's call. The whole
+    # probability matrix stays in the run's `chamois_predictions.hdf5` / `.json`, so a lower floor needs no new run of the tool.
+    "chamois": {"min_probability": 0.9},
     # BGC Annotate's HIT-EC annotator (T471, spec docs/bgc_annotate.md §26): the constants of every `ec_predictor_hitec` run, a
     # constant of the code (see FIXED_SECTIONS). `max_tokens`: the model has 1,024 positions, the beginning-of-sequence token and
     # at most 1,023 residues (upstream's Demo.ipynb pads every input to 1,024); a longer protein is scored in windows of this many
@@ -1101,6 +1107,7 @@ FIXED_SECTIONS: frozenset[str] = frozenset(
         "cupp",
         "hitec",
         "contp",
+        "chamois",
         "merops",
         "tcdb",
         "phibase",

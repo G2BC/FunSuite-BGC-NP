@@ -88,10 +88,10 @@ export const StepStatusBlock: React.FC<{ title: string; status: StepStatus; reas
   const rest = restLines(status);
   const caveats = caveatLines(status);
   const restBlock = rest.map((line) => (
-    <p key={line.service} className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="rest-label" title={line.note}>
-      <span className="font-semibold text-slate-900 dark:text-slate-100">{line.label}: REST service, not reproducible</span> ({line.answers}
-      {line.versions ? `; service version ${line.versions}` : ''}
-      {line.servers ? `; Server header ${line.servers}` : ''})
+    <p key={line.service} className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]" data-testid="rest-label" title={`${line.note}${line.servers ? ` Server header: ${line.servers}.` : ''}`}>
+      {/* T768 (the review of 2026-11-08): one short plain line; the server's own header is in the tooltip with the full note */}
+      <span className="font-semibold text-slate-900 dark:text-slate-100">{line.label}: online service, not reproducible</span> ({line.answers}
+      {line.versions ? `; service version ${line.versions}` : ''})
     </p>
   ));
   if (status.level === 'complete') return rest.length === 0 ? null : <div className="space-y-1">{restBlock}</div>;

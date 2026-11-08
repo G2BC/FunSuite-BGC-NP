@@ -158,7 +158,7 @@ export const HelpPage: React.FC = () => {
       content: (
         <div className={SECTION_TEXT}>
           <p>
-            The tab strip lists a page for each step the dataset holds, then the BGC Explorer, the BGC Visualizer and the GCF Network. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn. A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries the label <em>REST service, not reproducible</em>.
+            The tab strip lists a page for each step the dataset holds, then the BGC Explorer, the BGC Visualizer and the GCF Network. A page shows data: a tool that failed gets one short line with the reason its step recorded, what was not requested or did not run is not described, and a chart, column or tile that nothing fills is not drawn. A step that completed says nothing about itself; a degraded or failed one shows its level and the tools that lack a result. A result of a REST service (ClassyFire, Deep-PK) carries the label <em>online service, not reproducible</em>.
           </p>
           <ul className={LIST}>
             <li>

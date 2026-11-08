@@ -932,15 +932,13 @@ export function matchesRouteFilter(bgc: Pick<ConsolidatedBGC, 'structure_predict
 }
 
 /**
- * What the gallery says when a route filter is on and none of the chosen clusters holds a structure: how many clusters the filter
- * chose and why they hold none, in the route's own words (`NO_STRUCTURE_WHY`). Null for a group the design gives no reason for
- * (an older report's old word, a cluster with no Chemical Structure record), where the gallery keeps its generic sentence.
+ * What the gallery says when a route filter is on and chooses no cluster at all: the route's word (null for a group the design gives no word for, where the gallery
+ * keeps its generic sentence). A route that chooses clusters is listed by the gallery itself (`utils/structureGallery.ts`: each cluster is its curated compounds, its
+ * prediction, or a row with the route's reason), so this says nothing about structures: since T768 a cluster of a route that holds no prediction may still hold a
+ * curated structure of record, and "holds no structure" was false for it.
  */
 export function routeFilterEmptyNote(stage: string | null, count: number): string | null {
   const route = asRoute(routeFilterGroup(stage));
-  if (route === null) return null;
-  if (count === 0) return `No cluster of this dataset is ${ROUTE_WORDS[route]}.`;
-  const subject = count === 1 ? '1 cluster is' : `${count} clusters are`;
-  const why = noStructureReason(route);
-  return `${subject} ${ROUTE_WORDS[route]} and ${count === 1 ? 'holds' : 'hold'} no structure${why ? ` (${why})` : ''}.`;
+  if (route === null || count > 0) return null;
+  return `No cluster of this dataset is ${ROUTE_WORDS[route]}.`;
 }

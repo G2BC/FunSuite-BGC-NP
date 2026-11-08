@@ -1,0 +1,811 @@
+{
+ "_source": "SSB001884.1 (Starship, Gene Prediction input; BGC_001, S1 match BGC0002173 fumihopasides) and six clusters of GCF_000002655.1 (Aspergillus fumigatus Af293), one for each structure route, as `GET /api/results` of a scratch `funsuite view` served them on 2026-11-08, cut down by the T768 card agent (cores, A domains, hints, alternatives, drawings of the RAIChU structure, Deep-PK answers and classification dropped). Derived for the tests: SSB001884.1's second compound has no drawing recorded and its third a recorded drawing file with no embedded content.",
+ "ssb001884": {
+  "consolidated_id": "BGC_001_SSB001884.1",
+  "consensus_class": "Terpene",
+  "scaffold": "SSB001884.1",
+  "structure_prediction": {
+   "bgc_id": "BGC_001_SSB001884.1",
+   "consensus_class": "Terpene",
+   "tractability_tier": "Bypassed",
+   "status": "Bypassed - Non-tractable assembly line",
+   "a_domains": [],
+   "predicted_monomer_sequence": [],
+   "predicted_structure_smiles": null,
+   "predicted_structure_cyclic_smiles": [],
+   "structure_completeness": null,
+   "raichu_pathway_svg": null,
+   "raichu_product_svg": null,
+   "raichu_details": {},
+   "bgc_map_match_score": null,
+   "method": null,
+   "cores": [],
+   "structure_route": "B_CLASS",
+   "route_reasons": [
+    {
+     "code": "class_route",
+     "gate": null,
+     "core": "SSB001884.1_g00160",
+     "message": "antiSMASH terpene, FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+    }
+   ],
+   "mixed_locus": false,
+   "tailoring_modelled": false,
+   "route_method": "funsuite-heuristic:structure-routing",
+   "analog_hit": [],
+   "hint_smiles": [],
+   "structure_source": "none",
+   "structure_alternatives": [],
+   "alternatives_search": null,
+   "funbgcex_ripp_calls": null,
+   "metadata": {
+    "reason": "antiSMASH terpene, FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+   },
+   "structure_of_record": {
+    "basis": "curated",
+    "reason": "The best curated match is S1 (same_cluster): the structure of record is the curated compound set of the same cluster (D-C1); Chemical Structure's prediction is kept as a benchmark.",
+    "record_id": "BGC0002173+FBGC00466",
+    "label": "S1",
+    "claim": "curated_compound_set",
+    "compound_names": [
+     "21-β-H-hopane-3beta, 22-diol",
+     "compound 3",
+     "fumihopaside A"
+    ],
+    "compound_keys": [
+     "21-β-h-hopane-3beta, 22-diol",
+     "compound 3 [BGC0002173]",
+     "fumihopaside a"
+    ],
+    "structure_origins": [
+     "curated:mibig:BGC0002173"
+    ],
+    "method": "funsuite-heuristic:structure-of-record"
+   },
+   "curated_structures": [
+    {
+     "key": "21-β-h-hopane-3beta, 22-diol",
+     "name": "21-β-H-hopane-3beta, 22-diol",
+     "inchikey": "FNUXMEOWJVTJJE-DTXRQUTOSA-N",
+     "smiles": "CC(C)(O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)C(C)(C)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+     "formula": "C30H52O2",
+     "mass": 444.396731,
+     "structure_source": "mibig",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "sources": [
+      "mibig:BGC0002173"
+     ],
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_conflict": null,
+     "stereo_discrepancy": null,
+     "curated_classes": [],
+     "bioactivities": [],
+     "evidence": [],
+     "svg": "e_step3_chemical_structure/curated_structures/05c5494a3b603c72.svg",
+     "svg_method": "upstream:pikachu-chem@1.1.6",
+     "svg_error": null,
+     "svg_content": "<svg width=\"116\" height=\"212\" viewBox=\"1 1 117 213\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"unlabeled\">\n<g id=\"atom_C_0\">\n<line x1=\"54.0\" y1=\"183.0\" x2=\"58.0\" y2=\"176.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_1\">\n<line x1=\"62.0\" y1=\"170.0\" x2=\"58.0\" y2=\"176.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"62.0\" y1=\"170.0\" x2=\"68.5\" y2=\"173.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"62.0\" y1=\"170.0\" x2=\"55.5\" y2=\"166.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"60.67929335011674\" y1=\"169.28885026544748\" x2=\"63.32070664988326\" y2=\"170.71114973455252\" />\n  <line x1=\"62.34343468009339\" y1=\"166.831080212358\" x2=\"64.4565653199066\" y2=\"167.96891978764202\" />\n  <line x1=\"64.00757601007004\" y1=\"164.3733101592685\" x2=\"65.59242398992996\" y2=\"165.22668984073152\" />\n</g>\n</g>\n<g id=\"atom_C_2\">\n<line x1=\"75.0\" y1=\"177.0\" x2=\"68.5\" y2=\"173.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_3\">\n<line x1=\"52.25\" y1=\"164.0\" x2=\"55.5\" y2=\"166.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"atom_O_3_text\">\n<text x=\"49\" y=\"162\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"162\" dy=\"0.35em\">O</tspan></text>\n<text x=\"43.0\" y=\"162.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"162.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_4\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"69.0\" y1=\"157.0\" x2=\"69.0\" y2=\"157.0\" />\n  <line x1=\"67.33585867002334\" y1=\"159.4577700530895\" x2=\"67.86414132997665\" y2=\"159.7422299469105\" />\n  <line x1=\"65.6717173400467\" y1=\"161.91554010617898\" x2=\"66.72828265995331\" y2=\"162.484459893821\" />\n</g>\n<line x1=\"69.0\" y1=\"157.0\" x2=\"76.5\" y2=\"156.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"69.0\" y1=\"157.0\" x2=\"66.0\" y2=\"150.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_6\">\n<line x1=\"84.0\" y1=\"155.0\" x2=\"76.5\" y2=\"156.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"84.0\" y1=\"155.0\" x2=\"85.5\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_7\">\n<line x1=\"87.0\" y1=\"141.0\" x2=\"85.5\" y2=\"148.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"87.0\" y1=\"141.0\" x2=\"80.5\" y2=\"137.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_8\">\n<line x1=\"74.0\" y1=\"133.0\" x2=\"80.5\" y2=\"137.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"74.0\" y1=\"133.0\" x2=\"74.0\" y2=\"133.0\" />\n  <line x1=\"75.99819816180111\" y1=\"130.77801797798122\" x2=\"76.40180183819889\" y2=\"131.22198202201878\" />\n  <line x1=\"77.99639632360221\" y1=\"128.55603595596244\" x2=\"78.8036036763978\" y2=\"129.44396404403756\" />\n</g>\n<line x1=\"74.0\" y1=\"133.0\" x2=\"72.5\" y2=\"126.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"74.0\" y1=\"133.0\" x2=\"68.5\" y2=\"138.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_9\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"83.99099080900554\" y1=\"121.89008988990608\" x2=\"86.00900919099446\" y2=\"124.10991011009392\" />\n  <line x1=\"81.99279264720442\" y1=\"124.11207191192487\" x2=\"83.60720735279557\" y2=\"125.88792808807513\" />\n  <line x1=\"79.99459448540331\" y1=\"126.33405393394365\" x2=\"81.20540551459668\" y2=\"127.66594606605635\" />\n</g>\n</g>\n<g id=\"atom_C_10\">\n<line x1=\"71.0\" y1=\"119.0\" x2=\"72.5\" y2=\"126.0\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"71.0\" y1=\"119.0\" x2=\"71.0\" y2=\"119.0\" />\n  <line x1=\"72.98786796564404\" y1=\"116.58786796564404\" x2=\"73.41213203435596\" y2=\"117.01213203435596\" />\n  <line x1=\"74.97573593128807\" y1=\"114.17573593128806\" x2=\"75.82426406871194\" y2=\"115.02426406871193\" />\n</g>\n<line x1=\"71.0\" y1=\"119.0\" x2=\"64.0\" y2=\"116.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_12\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"80.93933982822018\" y1=\"106.93933982822018\" x2=\"83.06066017177982\" y2=\"109.06066017177982\" />\n  <line x1=\"78.95147186257614\" y1=\"109.35147186257615\" x2=\"80.64852813742385\" y2=\"111.04852813742386\" />\n  <line x1=\"76.9636038969321\" y1=\"111.76360389693211\" x2=\"78.23639610306789\" y2=\"113.0363961030679\" />\n</g>\n<line x1=\"82.0\" y1=\"108.0\" x2=\"80.5\" y2=\"101.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_13\">\n<line x1=\"79.0\" y1=\"94.0\" x2=\"80.5\" y2=\"101.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"79.50450459549724,92.58738713260774 78.49549540450276,95.41261286739226 71.74774770225139,92.20630643369613 72.25225229774861,90.79369356630387\" />\n</g>\n<g id=\"atom_C_14\">\n<polygon points=\"65.0,89.0 72.25225229774861,90.79369356630387 71.74774770225139,92.20630643369613\" />\n<line x1=\"65.0\" y1=\"89.0\" x2=\"63.5\" y2=\"82.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"65.0\" y1=\"89.0\" x2=\"59.5\" y2=\"94.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_16\">\n<line x1=\"62.0\" y1=\"75.0\" x2=\"63.5\" y2=\"82.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"62.0,75.0 69.20604084592303,76.27885703926938 68.79395915407697,77.72114296073062\" />\n<line x1=\"62.0\" y1=\"75.0\" x2=\"67.5\" y2=\"69.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"62.0\" y1=\"75.0\" x2=\"55.0\" y2=\"72.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_17\">\n<polygon points=\"76.41208169184607,77.55771407853877 75.58791830815393,80.44228592146123 68.79395915407697,77.72114296073062 69.20604084592303,76.27885703926938\" />\n</g>\n<g id=\"atom_C_18\">\n<line x1=\"73.0\" y1=\"64.0\" x2=\"67.5\" y2=\"69.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"73.0\" y1=\"64.0\" x2=\"71.5\" y2=\"57.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_19\">\n<line x1=\"70.0\" y1=\"50.0\" x2=\"71.5\" y2=\"57.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"70.0\" y1=\"50.0\" x2=\"63.0\" y2=\"47.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_20\">\n<line x1=\"56.0\" y1=\"45.0\" x2=\"63.0\" y2=\"47.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"56.0,45.0 54.72114296073062,37.793959154076965 53.27885703926938,38.206040845923035\" />\n<line x1=\"56.0\" y1=\"45.0\" x2=\"50.0\" y2=\"50.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_O_22\">\n<polygon points=\"54.442285921461234,34.08791830815393 51.557714078538766,34.91208169184607 53.27885703926938,38.206040845923035 54.72114296073062,37.793959154076965\" />\n<g id=\"atom_O_22_text\">\n<text x=\"52\" y=\"31\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31\" dy=\"0.35em\">O</tspan></text>\n<text x=\"46.0\" y=\"31.0\" text-anchor=\"middle\" font-family=\"verdana\" fill=\"black\" font-size=\"8\"><tspan y=\"31.0\" dy=\"0.35em\">H</tspan></text>\n</g>\n</g>\n<g id=\"atom_C_23\">\n<line x1=\"44.0\" y1=\"55.0\" x2=\"50.0\" y2=\"50.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"44.0\" y1=\"55.0\" x2=\"40.0\" y2=\"48.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"44.0\" y1=\"55.0\" x2=\"37.5\" y2=\"58.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"44.0\" y1=\"55.0\" x2=\"46.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_24\">\n<line x1=\"36.0\" y1=\"42.0\" x2=\"40.0\" y2=\"48.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_25\">\n<line x1=\"31.0\" y1=\"61.0\" x2=\"37.5\" y2=\"58.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_26\">\n<line x1=\"48.0\" y1=\"70.0\" x2=\"46.0\" y2=\"62.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"48.0\" y1=\"70.0\" x2=\"55.0\" y2=\"72.5\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"48.0,70.0 42.48013829974836,75.57616595969803 41.51986170025164,74.42383404030197\" />\n</g>\n<g id=\"atom_C_28\">\n<polygon points=\"36.96027659949672,81.15233191939606 35.03972340050328,78.84766808060394 41.51986170025164,74.42383404030197 42.48013829974836,75.57616595969803\" />\n<line x1=\"36.0\" y1=\"80.0\" x2=\"37.5\" y2=\"87.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_29\">\n<line x1=\"39.0\" y1=\"95.0\" x2=\"37.5\" y2=\"87.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"39.0\" y1=\"95.0\" x2=\"46.5\" y2=\"97.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_30\">\n<line x1=\"54.0\" y1=\"99.0\" x2=\"46.5\" y2=\"97.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"54.0\" y1=\"99.0\" x2=\"59.5\" y2=\"94.0\" stroke-width=\"1\" stroke=\"black\"/>\n<polygon points=\"54.0,99.0 49.00450459549723,104.55495505504696 47.99549540450277,103.44504494495304\" />\n<line x1=\"54.0\" y1=\"99.0\" x2=\"55.5\" y2=\"106.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_31\">\n<polygon points=\"44.00900919099447,110.10991011009392 41.99099080900553,107.89008988990608 47.99549540450277,103.44504494495304 49.00450459549723,104.55495505504696\" />\n</g>\n<g id=\"atom_C_32\">\n<line x1=\"57.0\" y1=\"114.0\" x2=\"55.5\" y2=\"106.5\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"57.0\" y1=\"114.0\" x2=\"64.0\" y2=\"116.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"57.0\" y1=\"114.0\" x2=\"57.0\" y2=\"114.0\" />\n  <line x1=\"57.30582579729273\" y1=\"117.05883484054145\" x2=\"57.894174202707276\" y2=\"116.94116515945855\" />\n  <line x1=\"57.61165159458545\" y1=\"120.11766968108292\" x2=\"58.78834840541455\" y2=\"119.88233031891708\" />\n</g>\n<line x1=\"57.0\" y1=\"114.0\" x2=\"51.5\" y2=\"119.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_33\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"58.52912898646362\" y1=\"129.29417420270727\" x2=\"61.47087101353638\" y2=\"128.70582579729273\" />\n  <line x1=\"58.22330318917089\" y1=\"126.23533936216582\" x2=\"60.576696810829105\" y2=\"125.76466063783418\" />\n  <line x1=\"57.91747739187817\" y1=\"123.17650452162437\" x2=\"59.68252260812182\" y2=\"122.82349547837563\" />\n</g>\n</g>\n<g id=\"atom_C_34\">\n<line x1=\"46.0\" y1=\"124.0\" x2=\"51.5\" y2=\"119.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"46.0\" y1=\"124.0\" x2=\"47.5\" y2=\"131.5\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n<g id=\"atom_C_35\">\n<line x1=\"49.0\" y1=\"139.0\" x2=\"47.5\" y2=\"131.5\" stroke-width=\"1\" stroke=\"black\"/>\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"48.58791830815393\" y1=\"140.44228592146123\" x2=\"49.41208169184607\" y2=\"137.55771407853877\" />\n  <line x1=\"51.47033464652314\" y1=\"140.953828737169\" x2=\"52.12966535347685\" y2=\"138.64617126283102\" />\n  <line x1=\"54.35275098489236\" y1=\"141.46537155287675\" x2=\"54.84724901510764\" y2=\"139.73462844712324\" />\n</g>\n</g>\n<g id=\"atom_C_36\">\n<g id=\"chiral-bond-back\" stroke=\"black\" stroke-width=\"1\">\n  <line x1=\"63.0\" y1=\"143.0\" x2=\"63.0\" y2=\"143.0\" />\n  <line x1=\"60.11758366163079\" y1=\"142.48845718429223\" x2=\"60.28241633836922\" y2=\"141.91154281570775\" />\n  <line x1=\"57.23516732326157\" y1=\"141.9769143685845\" x2=\"57.564832676738426\" y2=\"140.82308563141552\" />\n</g>\n<line x1=\"63.0\" y1=\"143.0\" x2=\"66.0\" y2=\"150.0\" stroke-width=\"1\" stroke=\"black\"/>\n<line x1=\"63.0\" y1=\"143.0\" x2=\"68.5\" y2=\"138.0\" stroke-width=\"1\" stroke=\"black\"/>\n</g>\n</g>\n</svg>"
+    },
+    {
+     "key": "compound 3 [BGC0002173]",
+     "name": "compound 3",
+     "inchikey": "NEAWGFXMEIEWAS-WIVQCPOBSA-N",
+     "smiles": "CC(C)(C(=O)O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)[C@](C)(CO)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+     "formula": "C31H52O4",
+     "mass": 488.38656,
+     "structure_source": "mibig",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "sources": [
+      "mibig:BGC0002173"
+     ],
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_conflict": null,
+     "stereo_discrepancy": null,
+     "curated_classes": [],
+     "bioactivities": [],
+     "evidence": [],
+     "svg": null,
+     "svg_method": null,
+     "svg_error": null,
+     "svg_content": null
+    },
+    {
+     "key": "fumihopaside a",
+     "name": "fumihopaside A",
+     "inchikey": "BSLRSZZCUIZWND-YDEHQZECSA-N",
+     "smiles": "C[C@]12CC[C@H](O)[C@](C)(CO[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@@H]1CC[C@]1(C)[C@@H]2CC[C@@H]2[C@@]3(C)CC[C@H]([C@](C)(O)C(=O)O)[C@@H]3CC[C@]21C",
+     "formula": "C36H60O10",
+     "mass": 652.418648,
+     "structure_source": "mibig",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "sources": [
+      "funbgcs:FBGC00466",
+      "mibig:BGC0002173"
+     ],
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_conflict": null,
+     "stereo_discrepancy": null,
+     "curated_classes": [],
+     "bioactivities": [],
+     "evidence": [],
+     "svg": "e_step3_chemical_structure/curated_structures/2b708be3b35f3ec5.svg",
+     "svg_method": "upstream:pikachu-chem@1.1.6",
+     "svg_error": null,
+     "svg_content": null
+    }
+   ],
+   "superseded_by_curated": true,
+   "curated_substrate_calls": []
+  },
+  "chemical_classification": null,
+  "bioactivity_properties": {
+   "bgc_id": "BGC_001_SSB001884.1",
+   "predicted_structure_smiles": null,
+   "structure_completeness": null,
+   "structure_route": "B_CLASS",
+   "structure_source": "none",
+   "structure_route_reason": {
+    "code": "class_route",
+    "gate": null,
+    "core": "SSB001884.1_g00160",
+    "message": "antiSMASH terpene, FunBGCeX TC (SHC/OSC) -> TERPENE_SYNTHASE: B_CLASS"
+   },
+   "molecular_weight": null,
+   "logp": null,
+   "tpsa": null,
+   "hbd": null,
+   "hba": null,
+   "rotatable_bonds": null,
+   "qed": null,
+   "lipinski_violations": null,
+   "antibacterial_score": null,
+   "antifungal_score": null,
+   "cytotoxic_anticancer_score": null,
+   "antiviral_score": null,
+   "immunosuppressive_score": null,
+   "predicted_targets": [],
+   "deeppk": null,
+   "curated_compounds": [
+    {
+     "key": "21-β-h-hopane-3beta, 22-diol",
+     "name": "21-β-H-hopane-3beta, 22-diol",
+     "smiles": "CC(C)(O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)C(C)(C)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "molecular_weight": 444.74,
+     "logp": 7.21960000000001,
+     "tpsa": 40.46,
+     "hbd": 2,
+     "hba": 2,
+     "qed": 0.44802611942267845,
+     "lipinski_violations": 1,
+     "deeppk": null,
+     "curated_bioactivities": [],
+     "contradicts_curated": null,
+     "contradictions": [],
+     "activity_comparison": null,
+     "method": "upstream:admet-ai@2.0.1",
+     "metadata": {}
+    },
+    {
+     "key": "compound 3 [BGC0002173]",
+     "name": "compound 3",
+     "smiles": "CC(C)(C(=O)O)[C@H]1CC[C@]2(C)[C@H]3CC[C@@H]4[C@@]5(C)CC[C@H](O)[C@](C)(CO)[C@@H]5CC[C@@]4(C)[C@]3(C)CC[C@@H]12",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "molecular_weight": 488.75,
+     "logp": 6.53190000000001,
+     "tpsa": 77.76,
+     "hbd": 3,
+     "hba": 3,
+     "qed": 0.4218376167407904,
+     "lipinski_violations": 1,
+     "deeppk": null,
+     "curated_bioactivities": [],
+     "contradicts_curated": null,
+     "contradictions": [],
+     "activity_comparison": null,
+     "method": "upstream:admet-ai@2.0.1",
+     "metadata": {}
+    },
+    {
+     "key": "fumihopaside a",
+     "name": "fumihopaside A",
+     "smiles": "C[C@]12CC[C@H](O)[C@](C)(CO[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@@H]1CC[C@]1(C)[C@@H]2CC[C@@H]2[C@@]3(C)CC[C@H]([C@](C)(O)C(=O)O)[C@@H]3CC[C@]21C",
+     "structure_origin": "curated:mibig:BGC0002173",
+     "structure_source": "mibig",
+     "record_id": "BGC0002173+FBGC00466",
+     "label": "S1",
+     "claim": "curated_compound_set",
+     "structure_completeness": {
+      "status": "complete",
+      "wildcard_atoms": 0,
+      "reason": null,
+      "unassigned_modules": [],
+      "toolkit": "rdkit@2026.9.1",
+      "method": "funsuite-heuristic:wildcard-atom"
+     },
+     "molecular_weight": 652.87,
+     "logp": 3.0809000000000006,
+     "tpsa": 177.14,
+     "hbd": 7,
+     "hba": 9,
+     "qed": 0.2257119783917434,
+     "lipinski_violations": 2,
+     "deeppk": null,
+     "curated_bioactivities": [],
+     "contradicts_curated": null,
+     "contradictions": [],
+     "activity_comparison": null,
+     "method": "upstream:admet-ai@2.0.1",
+     "metadata": {}
+    }
+   ],
+   "predicted_benchmark": null,
+   "method": "not_computed",
+   "metadata": {}
+  }
+ },
+ "af293": [
+  {
+   "consolidated_id": "BGC_015_NC_007196.1",
+   "consensus_class": "NRPS",
+   "scaffold": "NC_007196.1",
+   "structure_prediction": {
+    "bgc_id": "BGC_015_NC_007196.1",
+    "consensus_class": "NRPS",
+    "tractability_tier": "Tier A",
+    "status": "Eligible - Processed",
+    "a_domains": [],
+    "predicted_monomer_sequence": [
+     "Trp",
+     "Ala"
+    ],
+    "predicted_structure_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+    "predicted_structure_cyclic_smiles": [],
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "raichu_pathway_svg": null,
+    "raichu_product_svg": null,
+    "raichu_details": {},
+    "bgc_map_match_score": 0.2665,
+    "method": "upstream:raichu@1.0.2",
+    "cores": [],
+    "structure_route": "A_ASSEMBLE",
+    "route_reasons": [
+     {
+      "code": "integrity_not_assessed",
+      "gate": "G2",
+      "core": null,
+      "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+     },
+     {
+      "code": "iterative_risk_unknown",
+      "gate": "G3",
+      "core": null,
+      "message": "no curated iterative NRPS matches this assembly line"
+     },
+     {
+      "code": "tailoring_not_modelled",
+      "gate": null,
+      "core": null,
+      "message": "no tailoring reaction is declared: the backbone only"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_3G12920",
+      "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     },
+     {
+      "code": "excluded_from_roll_up",
+      "gate": null,
+      "core": "AFUA_3G12930",
+      "message": "INDOLE_DMATS is a tailoring or accessory class: left out of the roll-up while a scaffold-forming core exists"
+     },
+     {
+      "code": "excluded_from_roll_up",
+      "gate": null,
+      "core": "AFUA_3G12930",
+      "message": "PT_TAILORING is a tailoring or accessory class: left out of the roll-up while a scaffold-forming core exists"
+     }
+    ],
+    "mixed_locus": false,
+    "tailoring_modelled": false,
+    "route_method": "funsuite-heuristic:structure-routing",
+    "analog_hit": [],
+    "hint_smiles": [],
+    "structure_source": "assembled",
+    "structure_alternatives": [],
+    "alternatives_search": {
+     "cap": 8,
+     "domains": [],
+     "combinations": 1,
+     "combinatorial_cap_exceeded": false,
+     "attempted": 0,
+     "not_tried": 0,
+     "duplicates_dropped": 0,
+     "method": "funsuite-heuristic:assembly-alternatives"
+    },
+    "funbgcex_ripp_calls": null,
+    "metadata": {}
+   },
+   "chemical_classification": null,
+   "bioactivity_properties": {
+    "bgc_id": "BGC_015_NC_007196.1",
+    "predicted_structure_smiles": "O=C(N[C@H]2Cc(c[nH]3)c1c3cccc1)[C@@H](NC2=O)C",
+    "structure_completeness": {
+     "status": "complete",
+     "wildcard_atoms": 0,
+     "reason": null,
+     "unassigned_modules": [],
+     "toolkit": "pikachu-chem@1.1.6",
+     "method": "funsuite-heuristic:wildcard-atom"
+    },
+    "structure_route": "A_ASSEMBLE",
+    "structure_source": "assembled",
+    "structure_route_reason": {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_3G12920",
+     "message": "antiSMASH NRPS, FunBGCeX NRPS, f-BGM NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+    },
+    "molecular_weight": 257.29,
+    "logp": 0.7134999999999995,
+    "tpsa": 73.99000000000001,
+    "hbd": 3,
+    "hba": 2,
+    "rotatable_bonds": null,
+    "qed": 0.7410955168442864,
+    "lipinski_violations": 0,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": null,
+    "method": "upstream:admet-ai@2.0.1",
+    "metadata": {}
+   }
+  },
+  {
+   "consolidated_id": "BGC_024_NC_007197.1",
+   "consensus_class": "NRPS",
+   "scaffold": "NC_007197.1",
+   "structure_prediction": {
+    "bgc_id": "BGC_024_NC_007197.1",
+    "consensus_class": "NRPS",
+    "tractability_tier": "Tier A",
+    "status": "Eligible - Processed",
+    "a_domains": [],
+    "predicted_monomer_sequence": [],
+    "predicted_structure_smiles": null,
+    "predicted_structure_cyclic_smiles": [],
+    "structure_completeness": null,
+    "raichu_pathway_svg": null,
+    "raichu_product_svg": null,
+    "raichu_details": {},
+    "bgc_map_match_score": null,
+    "method": null,
+    "cores": [],
+    "structure_route": "A_PARTIAL",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_4G11240",
+      "message": "FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+     }
+    ],
+    "mixed_locus": false,
+    "tailoring_modelled": false,
+    "route_method": "funsuite-heuristic:structure-routing",
+    "analog_hit": [],
+    "hint_smiles": [],
+    "structure_source": "none",
+    "structure_alternatives": [],
+    "alternatives_search": null,
+    "funbgcex_ripp_calls": null,
+    "metadata": {}
+   },
+   "chemical_classification": null,
+   "bioactivity_properties": {
+    "bgc_id": "BGC_024_NC_007197.1",
+    "predicted_structure_smiles": null,
+    "structure_completeness": null,
+    "structure_route": "A_PARTIAL",
+    "structure_source": "none",
+    "structure_route_reason": {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_4G11240",
+     "message": "FunBGCeX NRPS-like -> NRPS_LIKE: A_PARTIAL"
+    },
+    "molecular_weight": null,
+    "logp": null,
+    "tpsa": null,
+    "hbd": null,
+    "hba": null,
+    "rotatable_bonds": null,
+    "qed": null,
+    "lipinski_violations": null,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": null,
+    "method": "not_computed",
+    "metadata": {}
+   }
+  },
+  {
+   "consolidated_id": "BGC_001_NC_007194.1",
+   "consensus_class": "PKS",
+   "scaffold": "NC_007194.1",
+   "structure_prediction": {
+    "bgc_id": "BGC_001_NC_007194.1",
+    "consensus_class": "PKS",
+    "tractability_tier": "Bypassed",
+    "status": "Bypassed - Non-tractable assembly line",
+    "a_domains": [],
+    "predicted_monomer_sequence": [],
+    "predicted_structure_smiles": null,
+    "predicted_structure_cyclic_smiles": [],
+    "structure_completeness": null,
+    "raichu_pathway_svg": null,
+    "raichu_product_svg": null,
+    "raichu_details": {},
+    "bgc_map_match_score": null,
+    "method": null,
+    "cores": [],
+    "structure_route": "B_HOMOLOGY",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_1G01010",
+      "message": "antiSMASH T1PKS, FunBGCeX HR-PKS, f-BGM PKS -> PKS_HR: B_HOMOLOGY"
+     }
+    ],
+    "mixed_locus": false,
+    "tailoring_modelled": false,
+    "route_method": "funsuite-heuristic:structure-routing",
+    "analog_hit": [],
+    "hint_smiles": [],
+    "structure_source": "none",
+    "structure_alternatives": [],
+    "alternatives_search": null,
+    "funbgcex_ripp_calls": null,
+    "metadata": {
+     "reason": "A tool's class names an iterative PKS (HR-PKS, NR-PKS or PR-PKS), which has no collinear domain order"
+    }
+   },
+   "chemical_classification": null,
+   "bioactivity_properties": {
+    "bgc_id": "BGC_001_NC_007194.1",
+    "predicted_structure_smiles": null,
+    "structure_completeness": null,
+    "structure_route": "B_HOMOLOGY",
+    "structure_source": "none",
+    "structure_route_reason": {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_1G01010",
+     "message": "antiSMASH T1PKS, FunBGCeX HR-PKS, f-BGM PKS -> PKS_HR: B_HOMOLOGY"
+    },
+    "molecular_weight": null,
+    "logp": null,
+    "tpsa": null,
+    "hbd": null,
+    "hba": null,
+    "rotatable_bonds": null,
+    "qed": null,
+    "lipinski_violations": null,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": null,
+    "method": "not_computed",
+    "metadata": {}
+   }
+  },
+  {
+   "consolidated_id": "BGC_002_NC_007194.1",
+   "consensus_class": "NRPS",
+   "scaffold": "NC_007194.1",
+   "structure_prediction": {
+    "bgc_id": "BGC_002_NC_007194.1",
+    "consensus_class": "NRPS",
+    "tractability_tier": "Bypassed",
+    "status": "Bypassed - Non-tractable assembly line",
+    "a_domains": [],
+    "predicted_monomer_sequence": [],
+    "predicted_structure_smiles": null,
+    "predicted_structure_cyclic_smiles": [],
+    "structure_completeness": null,
+    "raichu_pathway_svg": null,
+    "raichu_product_svg": null,
+    "raichu_details": {},
+    "bgc_map_match_score": null,
+    "method": null,
+    "cores": [],
+    "structure_route": "B_CLASS",
+    "route_reasons": [
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_1G10160",
+      "message": "antiSMASH terpene, FunBGCeX TC (UbiA) -> TERPENE_SYNTHASE: B_CLASS"
+     },
+     {
+      "code": "integrity_not_assessed",
+      "gate": "G2",
+      "core": null,
+      "message": "catalytic integrity of the NRPS domains is not assessed (antiSMASH's active-site finder covers PKS, thioesterase and p450 only)"
+     },
+     {
+      "code": "iterative_risk_unknown",
+      "gate": "G3",
+      "core": null,
+      "message": "no curated iterative NRPS matches this assembly line"
+     },
+     {
+      "code": "tailoring_not_modelled",
+      "gate": null,
+      "core": null,
+      "message": "no tailoring reaction is declared: the backbone only"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_1G10380",
+      "message": "antiSMASH NRPS, FunBGCeX NRPS -> NRPS_MODULAR: A_ASSEMBLE"
+     }
+    ],
+    "mixed_locus": true,
+    "tailoring_modelled": false,
+    "route_method": "funsuite-heuristic:structure-routing",
+    "analog_hit": [],
+    "hint_smiles": [],
+    "structure_source": "none",
+    "structure_alternatives": [],
+    "alternatives_search": null,
+    "funbgcex_ripp_calls": null,
+    "metadata": {
+     "reason": "antiSMASH terpene, FunBGCeX TC (UbiA) -> TERPENE_SYNTHASE: B_CLASS"
+    }
+   },
+   "chemical_classification": null,
+   "bioactivity_properties": {
+    "bgc_id": "BGC_002_NC_007194.1",
+    "predicted_structure_smiles": null,
+    "structure_completeness": null,
+    "structure_route": "B_CLASS",
+    "structure_source": "none",
+    "structure_route_reason": {
+     "code": "class_route",
+     "gate": null,
+     "core": "AFUA_1G10160",
+     "message": "antiSMASH terpene, FunBGCeX TC (UbiA) -> TERPENE_SYNTHASE: B_CLASS"
+    },
+    "molecular_weight": null,
+    "logp": null,
+    "tpsa": null,
+    "hbd": null,
+    "hba": null,
+    "rotatable_bonds": null,
+    "qed": null,
+    "lipinski_violations": null,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": null,
+    "method": "not_computed",
+    "metadata": {}
+   }
+  },
+  {
+   "consolidated_id": "BGC_004_NC_007194.1",
+   "consensus_class": "Other",
+   "scaffold": "NC_007194.1",
+   "structure_prediction": {
+    "bgc_id": "BGC_004_NC_007194.1",
+    "consensus_class": "Other",
+    "tractability_tier": "Bypassed",
+    "status": "Bypassed - Non-tractable assembly line",
+    "a_domains": [],
+    "predicted_monomer_sequence": [],
+    "predicted_structure_smiles": null,
+    "predicted_structure_cyclic_smiles": [],
+    "structure_completeness": null,
+    "raichu_pathway_svg": null,
+    "raichu_product_svg": null,
+    "raichu_details": {},
+    "bgc_map_match_score": null,
+    "method": null,
+    "cores": [],
+    "structure_route": "REVIEW",
+    "route_reasons": [
+     {
+      "code": "bacterial_type_profile",
+      "gate": null,
+      "core": "AFUA_1G15000",
+      "message": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+     },
+     {
+      "code": "bacterial_type_profile",
+      "gate": null,
+      "core": "AFUA_1G15010",
+      "message": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+     }
+    ],
+    "mixed_locus": false,
+    "tailoring_modelled": false,
+    "route_method": "funsuite-heuristic:structure-routing",
+    "analog_hit": [],
+    "hint_smiles": [],
+    "structure_source": "none",
+    "structure_alternatives": [],
+    "alternatives_search": null,
+    "funbgcex_ripp_calls": null,
+    "metadata": {
+     "reason": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+    }
+   },
+   "chemical_classification": null,
+   "bioactivity_properties": {
+    "bgc_id": "BGC_004_NC_007194.1",
+    "predicted_structure_smiles": null,
+    "structure_completeness": null,
+    "structure_route": "REVIEW",
+    "structure_source": "none",
+    "structure_route_reason": {
+     "code": "bacterial_type_profile",
+     "gate": null,
+     "core": "AFUA_1G15000",
+     "message": "antiSMASH betalactone -> OTHER_BACTERIAL_TYPE: REVIEW"
+    },
+    "molecular_weight": null,
+    "logp": null,
+    "tpsa": null,
+    "hbd": null,
+    "hba": null,
+    "rotatable_bonds": null,
+    "qed": null,
+    "lipinski_violations": null,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": null,
+    "method": "not_computed",
+    "metadata": {}
+   }
+  },
+  {
+   "consolidated_id": "BGC_003_NC_007194.1",
+   "consensus_class": "Terpene",
+   "scaffold": "NC_007194.1",
+   "structure_prediction": {
+    "bgc_id": "BGC_003_NC_007194.1",
+    "consensus_class": "Terpene",
+    "tractability_tier": "Bypassed",
+    "status": "Bypassed - Non-tractable assembly line",
+    "a_domains": [],
+    "predicted_monomer_sequence": [],
+    "predicted_structure_smiles": null,
+    "predicted_structure_cyclic_smiles": [],
+    "structure_completeness": null,
+    "raichu_pathway_svg": null,
+    "raichu_product_svg": null,
+    "raichu_details": {},
+    "bgc_map_match_score": null,
+    "method": null,
+    "cores": [],
+    "structure_route": "SKIP",
+    "route_reasons": [
+     {
+      "code": "no_scaffold_forming_core",
+      "gate": null,
+      "core": null,
+      "message": "the only cores are prenyl diphosphate synthases or primary-metabolism rules: no scaffold-forming core"
+     },
+     {
+      "code": "class_route",
+      "gate": null,
+      "core": "AFUA_1G13160",
+      "message": "antiSMASH terpene-precursor, FunBGCeX PPPS -> TERPENE_PRECURSOR: SKIP"
+     }
+    ],
+    "mixed_locus": false,
+    "tailoring_modelled": false,
+    "route_method": "funsuite-heuristic:structure-routing",
+    "analog_hit": [],
+    "hint_smiles": [],
+    "structure_source": "none",
+    "structure_alternatives": [],
+    "alternatives_search": null,
+    "funbgcex_ripp_calls": null,
+    "metadata": {
+     "reason": "the only cores are prenyl diphosphate synthases or primary-metabolism rules: no scaffold-forming core; antiSMASH terpene-precursor, FunBGCeX PPPS -> TERPENE_PRECURSOR: SKIP"
+    }
+   },
+   "chemical_classification": null,
+   "bioactivity_properties": {
+    "bgc_id": "BGC_003_NC_007194.1",
+    "predicted_structure_smiles": null,
+    "structure_completeness": null,
+    "structure_route": "SKIP",
+    "structure_source": "none",
+    "structure_route_reason": {
+     "code": "no_scaffold_forming_core",
+     "gate": null,
+     "core": null,
+     "message": "the only cores are prenyl diphosphate synthases or primary-metabolism rules: no scaffold-forming core"
+    },
+    "molecular_weight": null,
+    "logp": null,
+    "tpsa": null,
+    "hbd": null,
+    "hba": null,
+    "rotatable_bonds": null,
+    "qed": null,
+    "lipinski_violations": null,
+    "antibacterial_score": null,
+    "antifungal_score": null,
+    "cytotoxic_anticancer_score": null,
+    "antiviral_score": null,
+    "immunosuppressive_score": null,
+    "predicted_targets": [],
+    "deeppk": null,
+    "method": "not_computed",
+    "metadata": {}
+   }
+  }
+ ]
+}

@@ -7,7 +7,8 @@
   "staged_input": "chamois_input.gbk",
   "output_hdf5": "chamois_predictions.hdf5",
   "export_json": "chamois_predictions.json",
-  "probability_threshold": 0.5,
+  "probability_threshold": 0.9,
+  "upstream_threshold": 0.5,
   "records_submitted": 2,
   "records_predicted": 2,
   "results": [
@@ -17,18 +18,8 @@
       "record_name": "NC_007199",
       "genes": 32,
       "information_content": 2.9130323135919003,
-      "probability_threshold": 0.5,
+      "probability_threshold": 0.9,
       "classes": [
-        {
-          "chemont_id": "CHEMONTID:0000264",
-          "name": "Organic acids and derivatives",
-          "probability": 0.8133118520588613
-        },
-        {
-          "chemont_id": "CHEMONTID:0000265",
-          "name": "Carboxylic acids and derivatives",
-          "probability": 0.8133118520588613
-        },
         {
           "chemont_id": "CHEMONTID:0000278",
           "name": "Organonitrogen compounds",
@@ -38,31 +29,6 @@
           "chemont_id": "CHEMONTID:0000323",
           "name": "Organooxygen compounds",
           "probability": 0.9789276732874383
-        },
-        {
-          "chemont_id": "CHEMONTID:0001093",
-          "name": "Carboxylic acid derivatives",
-          "probability": 0.8133118520588613
-        },
-        {
-          "chemont_id": "CHEMONTID:0001137",
-          "name": "Monocarboxylic acids and derivatives",
-          "probability": 0.6889680507639787
-        },
-        {
-          "chemont_id": "CHEMONTID:0001238",
-          "name": "Carboxylic acid esters",
-          "probability": 0.8133118520588613
-        },
-        {
-          "chemont_id": "CHEMONTID:0001831",
-          "name": "Carbonyl compounds",
-          "probability": 0.6499180535146262
-        },
-        {
-          "chemont_id": "CHEMONTID:0003940",
-          "name": "Organic oxides",
-          "probability": 0.5807026015069789
         },
         {
           "chemont_id": "CHEMONTID:0004150",
@@ -87,37 +53,12 @@
       "record_name": "KV441386",
       "genes": 8,
       "information_content": 0.9954653164624875,
-      "probability_threshold": 0.5,
+      "probability_threshold": 0.9,
       "classes": [
-        {
-          "chemont_id": "CHEMONTID:0000002",
-          "name": "Organoheterocyclic compounds",
-          "probability": 0.5528424794525149
-        },
-        {
-          "chemont_id": "CHEMONTID:0000012",
-          "name": "Lipids and lipid-like molecules",
-          "probability": 0.6557209604262018
-        },
-        {
-          "chemont_id": "CHEMONTID:0000129",
-          "name": "Alcohols and polyols",
-          "probability": 0.7363371207946602
-        },
         {
           "chemont_id": "CHEMONTID:0000323",
           "name": "Organooxygen compounds",
           "probability": 0.9583009302172047
-        },
-        {
-          "chemont_id": "CHEMONTID:0001831",
-          "name": "Carbonyl compounds",
-          "probability": 0.5753887147578675
-        },
-        {
-          "chemont_id": "CHEMONTID:0003940",
-          "name": "Organic oxides",
-          "probability": 0.6321527550006971
         },
         {
           "chemont_id": "CHEMONTID:0004150",

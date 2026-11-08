@@ -6341,7 +6341,7 @@ def _main(argv: list[str] | None = None) -> int:
             for r in payload["results"]:
                 top = ", ".join(c["name"] for c in r["classes"][:5])
                 print(
-                    f"[{r['genbank_file']}:{r['record_name']}] {len(r['classes'])} ChemOnt class(es), "
+                    f"[{r['genbank_file']}:{r['record_name']}] {len(r['classes'])} ChemOnt class(es) at probability >= {r['probability_threshold']}, "
                     f"ic {r['information_content']} ({r['method']}): {top}"
                 )
             for name, msg in payload["failures"].items():
