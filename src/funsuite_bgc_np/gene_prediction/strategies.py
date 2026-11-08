@@ -94,18 +94,20 @@ from .rescue import (
     STAGE_CONSENSUS,
     STAGE_CURATION,
     STAGE_RESCUE,
+    Assessment,
     CombinationOutcome,
     Contender,
     Footprint,
     KeptModel,
     RescueParameters,
+    assess,
     combine,
     contender_of,
     make_footprint,
     overlaps,
 )
 from .runner import PredictorResult, safe_file_name, candidates_directory
-from .family_loci import FamilyChoiceResult, SiteResult, run_family_choice
+from .family_loci import REPAIRED_TOOL, FamilyChoiceResult, SiteResult, run_family_choice
 from .pfam_scan import PfamScanResult
 from .starfish_families import StarfishFamiliesResult
 from .step import CombinationRecord, CurationSeed, GeneExtra, UnsupportedEntry
@@ -259,6 +261,38 @@ def _sources_of(kept: KeptModel, index: Mapping[tuple[int, tuple[tuple[int, int]
         if other.key != own.key:
             sources.append(PredictedGeneSource(tool=other.tool, method=other.model.candidate.method, candidate_id=other.candidate_id))
     return tuple(sources)
+
+
+def _assessment_of(
+    contender: Contender,
+    assessments: dict[tuple[str, str], Assessment],
+    pool: Sequence[Contender],
+    alignments: Sequence[Footprint],
+    lesions: Sequence[Footprint],
+    params: RescueParameters,
+) -> Assessment:
+    """The assessment of ``contender`` by the one function every kept gene's ``support`` comes from (T767, :func:`~funsuite_bgc_np.gene_prediction.rescue.assess`): the combination's own
+    where it assessed the model, else made now against the same pool of predictors' models and the same miniprot alignments (a model the family-domain choice put in place that the
+    combination never held: a host model, a projection, a repaired projection). The result is kept in ``assessments`` so a model is assessed once."""
+    found = assessments.get(contender.key)
+    if found is None:
+        found = assessments[contender.key] = assess([contender], pool, alignments, lesions, params)[contender.key]
+    return found
+
+
+def _support_of(assessment: Assessment, *, protein_evidence: bool, at_least: int = 0) -> PredictedGeneSupport:
+    """The ``support`` a kept gene records (``funsuite-heuristic:gene-prediction-support``), made the same way whatever stage kept it: the predictors whose model has this very CDS structure, and the
+    intact and lesion-called miniprot alignments of the run that bear on it (T767).
+
+    ``protein_evidence`` is whether miniprot answered: when it did not, the two alignment counts cannot be made, so they are ``None`` (not recorded), never ``0``. ``at_least`` is the number of
+    intact miniprot alignments a model is known to rest on beyond the run's own list: a projected model's ``references`` (its alignments include the NCBI fallback's, a separate miniprot search
+    of the same step) and ``1`` for a repaired projection (the alignment it was made from), so the count is the larger of the two."""
+    if protein_evidence:
+        intact: int | None = max(assessment.protein_alignments, at_least)
+        lesion: int | None = assessment.lesion_alignments
+    else:
+        intact, lesion = (at_least or None), None
+    return PredictedGeneSupport(predictors_agreeing=len(assessment.identical_tools), protein_alignments_intact=intact, protein_alignments_lesion=lesion)
 
 
 def _reason_for(kept: KeptModel) -> str:
@@ -586,6 +620,7 @@ def run_combined_strategy(
 
     # what the final gate and the report need
     index = _structure_index(pool)
+    assessments = dict(outcome.assessments)  # T767: every kept model's support is made by `rescue.assess`; a model the combination never held (the family-domain choice's) is assessed on demand
     extras: dict[tuple[str, str], GeneExtra] = {}
     curation: list[CurationSeed] = []
     action_of: dict[tuple[str, str], CurationAction] = {}
@@ -603,17 +638,16 @@ def run_combined_strategy(
         sources = _sources_of(item, index)
         if action is not None and action.kind == KIND_CONFIRMED:
             sources = (*sources, PredictedGeneSource(tool=HOST_TOOL, method=action.host.candidate.method, candidate_id=action.host.candidate.candidate_id))
+        support = _support_of(a, protein_evidence=miniprot_ok)
         extras[a.key] = GeneExtra(
             sources=sources,
-            support=PredictedGeneSupport(
-                predictors_agreeing=len(a.identical_tools), protein_alignments_intact=a.protein_alignments, protein_alignments_lesion=a.lesion_alignments
-            ),
+            support=support,
             flags=("single_source",) if a.single_source and item.stage != STAGE_CURATION else (),
             curation=action.kind if action is not None else item.kind if item.stage == STAGE_RESCUE else None,  # type: ignore[arg-type]
             host_source=action.host.source if action is not None else None,  # type: ignore[arg-type]
         )
         if item.stage == STAGE_RESCUE:
-            curation.append(CurationSeed(key=a.key, kind=item.kind, reason=_reason_for(item), intact_alignments=a.protein_alignments))  # type: ignore[arg-type]
+            curation.append(CurationSeed(key=a.key, kind=item.kind, reason=_reason_for(item), intact_alignments=support.protein_alignments_intact))  # type: ignore[arg-type]
     for decision in projection.adopted:
         adopted_model = decision.gated  # T652: its own name; `gated` is the outcome of `apply_gate` (a predictor's or the consensus's candidates) everywhere else in this function
         assert adopted_model is not None
@@ -621,9 +655,12 @@ def run_combined_strategy(
         if key in replaced_keys:
             continue
         origin = decision.model.provenance()
+        support = _support_of(
+            _assessment_of(contender_of(adopted_model, 200), assessments, pool, alignment_prints, lesion_prints, rescue_params), protein_evidence=miniprot_ok, at_least=decision.model.references
+        )
         extras[key] = GeneExtra(
             sources=(PredictedGeneSource(tool=PROJECTED_TOOL, method=adopted_model.candidate.method, candidate_id=adopted_model.candidate.candidate_id),),
-            support=PredictedGeneSupport(predictors_agreeing=0, protein_alignments_intact=decision.model.references),
+            support=support,
             curation="homology_projected",
             projected_from=origin,
         )
@@ -632,7 +669,7 @@ def run_combined_strategy(
                 key=key,
                 kind="homology_projected",
                 reason=_projection_reason(decision.model),
-                intact_alignments=decision.model.references,
+                intact_alignments=support.protein_alignments_intact,
                 details={"projected_from": origin, "method": METHOD},
             )
         )
@@ -656,12 +693,18 @@ def run_combined_strategy(
                 continue
             if chosen.key in extras:
                 continue
-            extras[chosen.key] = _family_extra(chosen, index, host_by_key, projected_origin, info)
+            support = _support_of(
+                _assessment_of(chosen, assessments, pool, alignment_prints, lesion_prints, rescue_params),
+                protein_evidence=miniprot_ok,
+                at_least=_alignments_behind(chosen, projected_origin),
+            )
+            extras[chosen.key] = _family_extra(chosen, index, host_by_key, projected_origin, info, support)
             curation.append(
                 CurationSeed(
                     key=chosen.key,
                     kind="family_domain_choice",
                     reason=f"{site.choice.reason}. {FAMILY_DOMAIN_CHOICE_METHOD}",
+                    intact_alignments=support.protein_alignments_intact,
                     host_source=host_by_key[chosen.key].source if chosen.key in host_by_key else None,  # type: ignore[arg-type]
                     details={"method": FAMILY_DOMAIN_CHOICE_METHOD},
                 )
@@ -675,8 +718,8 @@ def run_combined_strategy(
                 )
         curation.extend(seed for site in family.sites if (seed := _host_conflict_seed(site, host_by_key)) is not None)
     for action in curated.actions:
-        support = outcome.assessments[action.kept.key].protein_alignments if action.kept.key in outcome.assessments else None
-        curation.append(_seed_of_action(action, support))
+        recorded = outcome.assessments[action.kept.key].protein_alignments if miniprot_ok and action.kept.key in outcome.assessments else None  # not 0 when miniprot gave no alignments to count
+        curation.append(_seed_of_action(action, recorded))
     if curation_state == "applied" and host is not None:
         curation.extend(_seed_of_defect(item, kept_contenders) for item in host_defects(host.lifted))
     unsupported = [
@@ -812,16 +855,31 @@ def _host_conflict_seed(site: SiteResult, host_by_key: Mapping[tuple[str, str], 
     )  # fmt: skip
 
 
-def _family_extra(chosen: Contender, index: Mapping[Any, Sequence[Contender]], host_by_key: Mapping[tuple[str, str], HostModel], origins: Mapping[str, Any], info: PredictedGeneFamily) -> GeneExtra:
-    """What the report records of a model the family-domain choice put in place of the combination's (or in an empty locus)."""
+def _alignments_behind(chosen: Contender, origins: Mapping[str, Any]) -> int:
+    """How many intact miniprot alignments a model the family-domain choice chose is known to rest on beyond the run's own list (T767): a projected model's ``references`` (its
+    ``ProjectedFrom`` in ``origins``), ``1`` for a repaired projection (made from one intact alignment, which may be of the family references' separate miniprot search), else ``0``."""
+    if chosen.tool == PROJECTED_TOOL:
+        origin = origins.get(f"{chosen.tool}|{chosen.candidate_id}")
+        return int(origin.references or 0) if origin is not None else 0
+    return 1 if chosen.tool == REPAIRED_TOOL else 0
+
+
+def _family_extra(
+    chosen: Contender,
+    index: Mapping[Any, Sequence[Contender]],
+    host_by_key: Mapping[tuple[str, str], HostModel],
+    origins: Mapping[str, Any],
+    info: PredictedGeneFamily,
+    support: PredictedGeneSupport,
+) -> GeneExtra:
+    """What the report records of a model the family-domain choice put in place of the combination's (or in an empty locus). ``support`` is made by :func:`_support_of`, as for every kept gene."""
     candidate = chosen.model.candidate
     same = [other for other in index.get((chosen.strand, chosen.footprint.segments), ()) if other.key != chosen.key]
     sources = [PredictedGeneSource(tool=candidate.tool, method=candidate.method, candidate_id=candidate.candidate_id)]
     sources += [PredictedGeneSource(tool=o.tool, method=o.model.candidate.method, candidate_id=o.candidate_id) for o in same]
-    predictors = len({chosen.tool, *(o.tool for o in same)}) if chosen.tool in PREDICTOR_LABELS else len({o.tool for o in same})
     return GeneExtra(
         sources=tuple(sources),
-        support=PredictedGeneSupport(predictors_agreeing=predictors),
+        support=support,
         curation="family_domain_choice",
         host_source=host_by_key[chosen.key].source if chosen.key in host_by_key else None,  # type: ignore[arg-type]
         projected_from=origins.get(f"{chosen.tool}|{chosen.candidate_id}") if chosen.tool == PROJECTED_TOOL else None,
