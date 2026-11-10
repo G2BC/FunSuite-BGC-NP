@@ -35,7 +35,9 @@ reads :data:`DOC_NUMBER_ROOTS` for the same pattern. Kept on purpose: the step's
 (``# Step 3 \u2014 Chemical Structure`` as a guide's title or a heading, ``Step 3: Chemical Structure`` as the web's tab, ``Step 3 \u00b7
 Chemical Structure`` in a table: :data:`STEP_LABEL`, built from the registry, so the title must be that step's own); the lines of
 :data:`DOC_KEPT_LINES` and the fragments of :data:`DOC_KEPT_FRAGMENTS` (history, the rule quoted, a verbatim quote of a rule-env comment that
-cannot be edited, T450); and three trees outside the scan, each with its reason in :data:`DOC_SKIPPED_PREFIXES`.
+cannot be edited, T450); and the trees outside the scan, each with its reason in :data:`DOC_SKIPPED_PREFIXES` (the task board, the renaming record and the recorded tool
+outputs). ``docs/bgc_annotate.md`` declared its own numbering and was outside the scan until T775 named every step of the specification by
+its function: it is read like any other guide.
 """
 
 from __future__ import annotations
@@ -78,7 +80,6 @@ DOC_NUMBER_SUFFIXES = TEXT_SUFFIXES | {".sh", ".json", ".tsv", ".def"}
 DOC_SKIPPED_PREFIXES = (
     "docs/remediation/",  # the task board: history
     "docs/pipeline_five_steps.md",  # the renaming record: history
-    "docs/bgc_annotate.md",  # its "Names (decision 30)" paragraph declares its own numbering ("In this file Step 2 is BGC Annotate"); approved as written (decision 39, T300 left-on-purpose item d)
     "tests/fixtures/",  # recorded tool outputs
 )
 
@@ -517,7 +518,7 @@ def test_the_doc_scan_sees_a_number_that_is_not_a_label(line: str) -> None:
 
 def test_a_planted_old_number_in_a_doc_is_found_and_labels_kept_text_and_history_are_not(tmp_path: Path, monkeypatch) -> None:
     """The mutant: a planted "Step 1's output" in a doc, a README and a script is found; a guide's title, a tab label, a kept fragment, a kept
-    history row and the three skipped trees are not."""
+    history row and the skipped trees are not (``docs/bgc_annotate.md`` is read since T775)."""
     monkeypatch.setitem(globals(), "REPO_ROOT", tmp_path)
     doc = tmp_path / "docs" / "toy.md"
     doc.parent.mkdir(parents=True)
@@ -542,14 +543,17 @@ def test_a_planted_old_number_in_a_doc_is_found_and_labels_kept_text_and_history
         "four steps (structure prediction was Step 2), and Step 3 is wrong here.\n",
         encoding="utf-8",
     )
-    skipped = [tmp_path / "docs" / "remediation" / "T1.md", tmp_path / "docs" / "pipeline_five_steps.md", tmp_path / "docs" / "bgc_annotate.md"]
+    skipped = [tmp_path / "docs" / "remediation" / "T1.md", tmp_path / "docs" / "pipeline_five_steps.md"]
     skipped[0].parent.mkdir()
     for path in skipped:
         path.write_text("Step 2 reads Step 1's output.\n", encoding="utf-8")
+    spec = tmp_path / "docs" / "bgc_annotate.md"
+    spec.write_text("# Step 2 \u2014 BGC Annotate: specification\nStep 2 reads Step 1's output.\n", encoding="utf-8")
     files = _doc_files()
     assert sorted(path.relative_to(tmp_path).as_posix() for path in files) == [
         "CLAUDE.md",
         "README.md",
+        "docs/bgc_annotate.md",
         "docs/chemical_structure_routing.md",
         "docs/toy.md",
         "scripts/toy.sh",
@@ -558,6 +562,7 @@ def test_a_planted_old_number_in_a_doc_is_found_and_labels_kept_text_and_history
         "CLAUDE.md:1: names a step by its function (\"Step 2\" is BGC Annotate, never the structure step), then Step 4 says it.",
         "CLAUDE.md:2: Step 3 alone.",
         "README.md:2: the Step 5 table",
+        "docs/bgc_annotate.md:2: Step 2 reads Step 1's output.",
         "docs/chemical_structure_routing.md:2: four steps (structure prediction was Step 2), and Step 3 is wrong here.",
         "docs/toy.md:2: BGC Mining feeds the next step and Step 1's output is read.",
         "docs/toy.md:4: A wrong label: Step 4 \u2014 BGC Mining.",
