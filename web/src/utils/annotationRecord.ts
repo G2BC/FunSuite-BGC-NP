@@ -979,8 +979,29 @@ export interface CuratedSourceView {
   /** Why this source's own label is not a better one: the recorded checks, in words. */
   whyNotBetter: string[];
   supercluster: string | null;
+  /**
+   * What the supercluster fact is, in one word, for a FunBGCs entry that holds more than one cluster (rule BA-33): `part` (cut along one of its MIBiG entries and judged as a reference of its own),
+   * `remainder` (the genes none of its MIBiG entries pair) or `capped` (not cut, at most S3); null for an entry that is no supercluster.
+   */
+  superclusterKind: 'part' | 'remainder' | 'capped' | null;
+  /** The rule that gave this source's label (rule BA-32): `own_strain_near_identical` for an entry of the genome's own strain whose matched genes are near-identical, else `thresholds` (also a report written before the rule). */
+  labelBasis: CuratedLabelBasisView;
   unpairedGenes: string[];
 }
+
+/** The three states of a supercluster source in a word or two (rule BA-33), by `CuratedSourceView.superclusterKind`. */
+export const SUPERCLUSTER_KIND_WORDS: Readonly<Record<NonNullable<CuratedSourceView['superclusterKind']>, string>> = {
+  part: 'part of a supercluster',
+  remainder: 'remainder of a supercluster',
+  capped: 'supercluster, not cut',
+};
+
+/** The own-strain rule's label basis in a word or two (rule BA-32). */
+export const OWN_STRAIN_BASIS_WORDS = 'Own strain, near-identical genes';
+
+/** `thresholds` (S1 to S4 by the numbers) or `own_strain_near_identical` (rule BA-32). */
+export type CuratedLabelBasisView = 'thresholds' | 'own_strain_near_identical';
+const labelBasisOf = (raw: unknown): CuratedLabelBasisView => (raw === 'own_strain_near_identical' ? 'own_strain_near_identical' : 'thresholds');
 
 export interface CuratedRecordView {
   recordId: string;
@@ -1000,6 +1021,8 @@ export interface CuratedRecordView {
   flags: { id: string; words: string }[];
   /** The deciding entry is of the genome's strain or species (T437); null: not assessed. */
   sameStrainOrSpecies: boolean | null;
+  /** The rule that gave the record's label (rule BA-32): the own-strain rule or the thresholds. */
+  labelBasis: CuratedLabelBasisView;
   /** The source whose entry gave the label (FunBGCs only when it alone did; `both` is MIBiG's, listed first), its database and release in words, and its one-to-one coverage (0 to 1). */
   deciderSource: string | null;
   releaseWords: string;
@@ -1103,6 +1126,8 @@ function curatedSourceView(raw: unknown): CuratedSourceView | null {
     orderWords,
     whyNotBetter: checks.map((check) => CURATED_CHECK_WORDS[check] ?? check),
     supercluster: superclusterWords(supercluster, accession),
+    superclusterKind: superclusterKindOf(supercluster),
+    labelBasis: labelBasisOf(raw.label_basis),
     unpairedGenes: strings(raw.query_genes_unpaired),
   };
 }
@@ -1124,6 +1149,13 @@ function superclusterWords(supercluster: Record<string, unknown> | null, accessi
   if (state === 'remainder') return `a supercluster: ${why ?? 'genes of the entry that none of its MIBiG entries pair'}; ${capped}`;
   const lead = text(supercluster.reason) === 'crosswalk_overlaps_several_mibig_entries' ? `a supercluster: the crosswalk puts it at the locus of ${entries}` : 'a supercluster: its name joins several compounds';
   return why === null ? `${lead}; ${capped}` : `${lead}; ${capped} (${why})`;
+}
+
+/** `part`, `remainder` or `capped` for a supercluster source (rule BA-33), as the producer's `split.state` says; null for a source that is none. A record written before the cut has no `split` and is `capped`. */
+function superclusterKindOf(supercluster: Record<string, unknown> | null): CuratedSourceView['superclusterKind'] {
+  if (supercluster === null) return null;
+  const state = isObject(supercluster.split) ? text(supercluster.split.state) : null;
+  return state === 'part' ? 'part' : state === 'remainder' ? 'remainder' : 'capped';
 }
 
 function curatedRecordView(raw: unknown): CuratedRecordView | null {
@@ -1169,6 +1201,7 @@ function curatedRecordView(raw: unknown): CuratedRecordView | null {
     compounds,
     flags,
     sameStrainOrSpecies: typeof raw.non_independent === 'boolean' ? raw.non_independent : null,
+    labelBasis: labelBasisOf(raw.label_basis),
     words: `${label} ${CURATED_LABEL_WORDS[label].name.replace(/_/g, ' ')} to ${entries}: ${labelSourceWords}; ${claim}.`,
   };
 }
@@ -2152,6 +2185,9 @@ export function geneAnnotation(
 export const PRODUCT_SOURCE_INPUT = 'input_annotation';
 export const PRODUCT_SOURCE_NONE = 'none';
 export const PRODUCT_SOURCE_FUNSUITE_PREFIX = 'funsuite:';
+
+/** The rung that names a gene after the curated protein name of its syntenic ortholog in a curated match (rule BA-37); a name from any other rung has no such link. */
+export const PRODUCT_RUNG_SYNTENIC = 'N1b_syntenic_curated_name';
 
 /** The rungs of the naming ladder, in order, with the labels of policy P18 (`rungs` of `resources/annotation_policies.yaml`). */
 export const PRODUCT_RUNG_LABELS: Readonly<Record<string, string>> = {

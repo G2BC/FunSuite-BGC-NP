@@ -3,11 +3,12 @@ import { Library } from 'lucide-react';
 import type { TierAStructurePrediction } from '../../types/bgc';
 import { analogHits } from '../../utils/structureRoute';
 import { bgcLinkProps } from '../../utils/openBgc';
+import { RuleLink } from '../common/RuleLink';
 
 /**
  * The closest characterised cluster of the BGC, as ONE line (T772b, the user's answer of 2026-11-08): the database, accession and name of each reference the record names (the MIBiG
  * KnownClusterBlast top hit and/or FunBGCeX's Similar BGC), and a link to the BGC's synteny tab, which draws the genes and holds each reference's own record. No sub-card, no
- * similarity number (the synteny tab has it) and no explanation of what a reference is (rule CS-9 holds that). Nothing is shown for a record without a route
+ * similarity number (the synteny tab has it) and no explanation of what a reference is (the line links rule CS-9, which holds that). Nothing is shown for a record without a route
  * (an older report) or without a hit.
  */
 export const AnalogHitBlock: React.FC<{ prediction?: TierAStructurePrediction | null; bgcId: string }> = ({ prediction, bgcId }) => {
@@ -30,6 +31,7 @@ export const AnalogHitBlock: React.FC<{ prediction?: TierAStructurePrediction | 
       >
         Synteny
       </a>
+      <RuleLink id="CS-9" />
     </p>
   );
 };

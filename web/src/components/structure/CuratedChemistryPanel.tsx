@@ -203,6 +203,10 @@ export const CuratedChemistryPanel: React.FC<{
                 {NAMED_ONLY_WORDS} {view.namedOnly.join(', ')}
               </p>
             )}
+            {/* T772b: what the match stores of its entries (the compounds above, with their structure source, bioactivities and evidence) is rule BA-36 */}
+            <p className="text-xs" data-testid="curated-compounds-rule">
+              <RuleLink id="BA-36" />
+            </p>
           </>
         )}
       </section>

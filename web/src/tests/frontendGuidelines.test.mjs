@@ -18661,7 +18661,7 @@ describe('BGC Annotate\'s curated match is read in one place, drawn as recorded 
     // backbone, missing genes, gene order), no flag and no "why not a better label": the synteny tab holds the reference and the rules document the label (rules BA-31 to BA-37)
     const block = card.slice(card.indexOf('export const CuratedMatchBlock'), card.indexOf('export const BgcAnnotationCard'));
     if (!/\{view\.label\} \{view\.labelWord\}/.test(block) || !/best\.sources\.map\(\(source\) =>/.test(block) || !/best\.compounds\.map\(\(compound\) => compound\.name\)/.test(block)) found.push(`${CARD}: the block says the label, the entries with their database release and the compounds`);
-    if (/view\.note|SourceAccount|whyNotBetter|flag\.words|matchWords|backboneWords|orderWords|taxonWords|missingWords|entryLabel|notDecidingReason|supercluster/.test(card)) found.push(`${CARD}: the curated match draws no note, no account of a database and no flag (T769)`);
+    if (/view\.note|SourceAccount|whyNotBetter|flag\.words|matchWords|backboneWords|orderWords|taxonWords|missingWords|entryLabel|notDecidingReason|\.supercluster\b/.test(card)) found.push(`${CARD}: the curated match draws no note, no account of a database and no flag (T769)`);
     if (/\bnovel/i.test(block)) found.push(`${CARD}: the curated match's words call a BGC novel`);
     if (/<button|onClick|dangerouslySetInnerHTML/.test(block)) found.push(`${CARD}: the curated match block is text: a control or a sink needs its own scan`);
     // the analogue is one line, and only for a cluster with no curated match
@@ -18694,9 +18694,9 @@ describe('BGC Annotate\'s curated match is read in one place, drawn as recorded 
 
   it('fails when the card stops drawing the curated match, or draws it as a control or a claim of novelty', () => {
     catches(mutated(CARD, '<CuratedMatchBlock view={summary.curatedMatch} />', '<span />'), 'the card draws the curated match of the summary');
-    catches(mutated(CARD, '<p data-testid="curated-match-label" data-label={view.label} className="font-semibold">', '<p>{view.note}</p><p data-testid="curated-match-label" data-label={view.label} className="font-semibold">'), 'draws no note, no account of a database');
-    catches(mutated(CARD, '<ul className="list-none space-y-0.5" data-testid="curated-match-sources">', '<p>Why not a better label: {view.best.sources[0].whyNotBetter.join()}</p><ul className="list-none space-y-0.5" data-testid="curated-match-sources">'), 'draws no note, no account of a database');
-    catches(mutated(CARD, '<ul className="list-none space-y-0.5" data-testid="curated-match-sources">', '<p>This BGC is novel</p><ul className="list-none space-y-0.5" data-testid="curated-match-sources">'), 'call a BGC novel');
+    catches(mutated(CARD, '<p data-testid="curated-match-label" data-label={view.label} className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">', '<p>{view.note}</p><p data-testid="curated-match-label" data-label={view.label} className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">'), 'draws no note, no account of a database');
+    catches(mutated(CARD, '<ul className="min-w-0 list-none space-y-0.5" data-testid="curated-match-sources">', '<p>Why not a better label: {view.best.sources[0].whyNotBetter.join()}</p><ul className="min-w-0 list-none space-y-0.5" data-testid="curated-match-sources">'), 'draws no note, no account of a database');
+    catches(mutated(CARD, '<ul className="min-w-0 list-none space-y-0.5" data-testid="curated-match-sources">', '<p>This BGC is novel</p><ul className="min-w-0 list-none space-y-0.5" data-testid="curated-match-sources">'), 'call a BGC novel');
     catches(mutated(CARD, 'data-testid="curated-match-source" data-source={source.source}', 'onClick={() => 0} data-testid="curated-match-source" data-source={source.source}'), 'the curated match block is text');
     catches(mutated(CARD, "const analogue = !curated && summary.mibigAnalogue.state === 'chosen';", "const analogue = summary.mibigAnalogue.state === 'chosen';"), 'only where there is no curated match');
     catches(mutated(CARD, '{view.analogue.words}', '{view.analogue.words} Also qualifies: {view.alternatives.length}'), 'no list of the other references');
@@ -21440,5 +21440,93 @@ describe('The BGC page\'s Step 2 (BGC Annotate) and Step 3 (Chemical Structure) 
     caught('components/structure/ChemicalStructureViewer.tsx', '  const hasTiles = monomers !== null', '  const showScore = prediction.bgc_map_match_score;\n  const hasTiles = monomers !== null', 'BGC-MAP score again');
     caught('components/common/StructureRoute.tsx', 'export const RouteNotRecordedNote', 'const mixed = "Mixed locus: the cores of this cluster take different routes";\nexport const RouteNotRecordedNote', 'Mixed locus');
     caught('components/common/ChemicalStructureProblems.tsx', '{problems.length} {problems.length === 1 ? \'problem\' : \'problems\'} recorded', 'The Chemical Structure step recorded {problems.length} problems', 'The Chemical Structure step recorded');
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------
+// T772b follow-up (the user's answer of 2026-11-10): the rules that govern the data a block draws are links beside that data
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+describe('A block that draws the data a business rule governs links that rule beside the data (T772b follow-up, CS-5 CS-9 BA-32 to BA-37)', () => {
+  // `ruleLinksRender.test.mjs` renders the components over real and derived records and reads the links they draw; this scan pins where each `<RuleLink id="..." />` is written in the
+  // source (always a literal, which `rulesDocument.test.mjs` checks against the rules document) and under which condition, so a link cannot drift to a place its data is not drawn.
+  const strip = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const FILES = {
+    viewer: 'components/structure/ChemicalStructureViewer.tsx',
+    analog: 'components/structure/AnalogHitBlock.tsx',
+    hint: 'components/structure/HintSmilesBlock.tsx',
+    panel: 'components/structure/CuratedChemistryPanel.tsx',
+    card: 'components/annotation/BgcAnnotationCard.tsx',
+    product: 'components/annotation/GeneProductDetails.tsx',
+    parts: 'components/inspector/SyntenySourceParts.tsx',
+    record: 'utils/syntenyRecord.ts',
+  };
+  const files = () => Object.fromEntries(Object.entries(FILES).map(([key, rel]) => [key, fs.readFileSync(path.join(webSrcDir, rel), 'utf-8')]));
+  const idsOf = (code) => [...strip(code).matchAll(/<RuleLink id="([A-Z]{1,3}-\d+)" \/>/g)].map((m) => m[1]);
+
+  function findings(src) {
+    const found = [];
+    const s = Object.fromEntries(Object.entries(src).map(([key, code]) => [key, strip(code)]));
+    // CS-5: beside the route badge of the card (not the Fullscreen dialog), only for a record that carries a route
+    if (!/<StructureRouteBadge prediction=\{prediction\} variant="badge" \/>\s*\{!inDialog && recordedRoute\(prediction\) !== null && \(\s*<span className="text-xs">\s*<RuleLink id="CS-5" \/>\s*<\/span>\s*\)\}/.test(s.viewer)) found.push(`${FILES.viewer}: CS-5 is linked beside the route badge, only in the card and only for a record that carries a route`);
+    if (idsOf(src.viewer).join() !== 'CS-5') found.push(`${FILES.viewer}: the viewer links CS-5 and no other rule`);
+    // CS-9: the closest characterised cluster's line and the hint block
+    if (!/<\/a>\s*<RuleLink id="CS-9" \/>\s*<\/p>/.test(s.analog) || idsOf(src.analog).join() !== 'CS-9') found.push(`${FILES.analog}: the closest-characterised-cluster line ends with the CS-9 link`);
+    if (!/\{HINT_TITLE\}\s*<\/h4>\s*<span className="shrink-0 text-xs">\s*<RuleLink id="CS-9" \/>\s*<\/span>/.test(s.hint) || idsOf(src.hint).join() !== 'CS-9') found.push(`${FILES.hint}: the hint block's heading row carries the CS-9 link`);
+    // BA-36: after the curated compounds, drawn only in the curated pane
+    const pane = s.panel.slice(s.panel.indexOf('{showCurated && ('));
+    if (!/<RuleLink id="BA-36" \/>/.test(pane) || !/aria-label="Curated compounds"[\s\S]*<RuleLink id="BA-36" \/>/.test(pane)) found.push(`${FILES.panel}: BA-36 is linked after the curated compounds, inside the curated pane`);
+    if (idsOf(src.panel).sort().join() !== 'BA-36,CJ-1,CJ-2') found.push(`${FILES.panel}: the panel links CJ-1 (the heading), CJ-2 (the switch) and BA-36 (the compounds)`);
+    // BA-32 to BA-35: the curated-match block of the BGC Annotate card, each under the condition of the fact it governs
+    const block = s.card.slice(s.card.indexOf('export const CuratedMatchBlock'), s.card.indexOf('export const BgcAnnotationCard'));
+    if (!/best\.labelBasis === 'own_strain_near_identical' && \([\s\S]*?<RuleLink id="BA-32" \/>/.test(block)) found.push(`${FILES.card}: BA-32 is linked only where the record's label basis is the own-strain rule`);
+    if (!/view\.knownCluster !== null && \(\s*<>\s*<KnownClusterChip[\s\S]*?\/>\s*<RuleLink id="BA-35" \/>/.test(block)) found.push(`${FILES.card}: BA-35 is linked beside the status chip, only where a status is recorded`);
+    if (!/source\.superclusterKind !== null && \([\s\S]*?<RuleLink id="BA-33" \/>/.test(block)) found.push(`${FILES.card}: BA-33 is linked only for a source that is a supercluster`);
+    if (!/<\/ul>\s*<RuleLink id="BA-34" \/>\s*<\/div>/.test(block)) found.push(`${FILES.card}: BA-34 is linked beside the entries of the record`);
+    if (/<button|onClick|dangerouslySetInnerHTML/.test(block)) found.push(`${FILES.card}: the curated match block is text and links`);
+    // BA-37: the product's source line (a FunSuite-named gene) and the predicted name's line, the syntenic rung only
+    if (!/const syntenic = predicted !== null && predicted\.rung === PRODUCT_RUNG_SYNTENIC;/.test(s.product) || !/syntenic && !beside && \(/.test(s.product) || !/\{syntenic && \(\s*<>[\s\S]*?<RuleLink id="BA-37" \/>/.test(s.product)) found.push(`${FILES.product}: BA-37 is linked only for a name from rung N1b, on the source line or the predicted name's line`);
+    if (idsOf(src.product).join() !== 'BA-37,BA-37') found.push(`${FILES.product}: the product details link BA-37 at two places and no other rule`);
+    // BA-32 and BA-33 as rows of the Synteny record: only for a source the record gives them for, and drawn as links by the block
+    if (!/source\.labelBasis === 'own_strain_near_identical' \? mk\('label-basis', 'Label basis', OWN_STRAIN_BASIS_WORDS, \{ rule: 'BA-32' \}\) : null/.test(s.record)) found.push(`${FILES.record}: the label-basis row (BA-32) exists only for the own-strain basis`);
+    if (!/source\.superclusterKind !== null \? mk\('supercluster', 'Supercluster', SUPERCLUSTER_KIND_WORDS\[source\.superclusterKind\], \{ rule: 'BA-33' \}\) : null/.test(s.record)) found.push(`${FILES.record}: the supercluster row (BA-33) exists only for a source that is one`);
+    if (!/export type SyntenyRule = 'BM-11' \| 'BA-30' \| 'BA-31' \| 'BA-32' \| 'BA-33';/.test(s.record)) found.push(`${FILES.record}: the rules a row may name`);
+    for (const id of ['BA-32', 'BA-33']) {
+      if (!new RegExp(`case '${id}':\\s*return <RuleLink id="${id}" />;`).test(s.parts)) found.push(`${FILES.parts}: the record block draws ${id} as a link`);
+    }
+    // a rule is never described next to its link: the words beside a link are a label
+    for (const [key, code] of Object.entries(s)) {
+      if (/\bthe rule (?:says|states|requires)\b|\bthis rule\b/i.test(code)) found.push(`${FILES[key]}: describes a rule instead of linking it`);
+    }
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(files()), []);
+  });
+
+  it('fails when a link is lost, moved to where its data is not drawn, or turned into a sentence (the scan itself, run over mutated sources)', () => {
+    const base = files();
+    const caught = (key, from, to, text) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${FILES[key]}: ${from}`);
+      const found = findings({ ...base, [key]: base[key].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught('viewer', '{!inDialog && recordedRoute(prediction) !== null && (', '{recordedRoute(prediction) !== null && (', 'CS-5 is linked beside the route badge');
+    caught('viewer', '{!inDialog && recordedRoute(prediction) !== null && (', '{!inDialog && (', 'CS-5 is linked beside the route badge');
+    caught('viewer', '<RuleLink id="CS-5" />', '<RuleLink id="CS-4" />', 'CS-5 is linked beside the route badge');
+    caught('analog', '<RuleLink id="CS-9" />', '', 'ends with the CS-9 link');
+    caught('hint', '<RuleLink id="CS-9" />', '', "hint block's heading row carries the CS-9 link");
+    caught('panel', '<RuleLink id="BA-36" />', '', 'BA-36 is linked after the curated compounds');
+    caught('card', "{best.labelBasis === 'own_strain_near_identical' && (", '{(', 'BA-32 is linked only where');
+    caught('card', '{view.knownCluster !== null && (', '{(', 'BA-35 is linked beside the status chip');
+    caught('card', '{source.superclusterKind !== null && (', '{(', 'BA-33 is linked only for a source that is a supercluster');
+    caught('card', '        <RuleLink id="BA-34" />\n      </div>', '      </div>', 'BA-34 is linked beside the entries');
+    caught('product', 'predicted.rung === PRODUCT_RUNG_SYNTENIC;', 'predicted.rung !== null;', 'BA-37 is linked only for a name from rung N1b');
+    caught('product', '{syntenic && !beside && (', '{!beside && (', 'BA-37 is linked only for a name from rung N1b');
+    caught('record', "source.labelBasis === 'own_strain_near_identical' ? mk(", 'true ? mk(', 'label-basis row (BA-32)');
+    caught('record', 'source.superclusterKind !== null ? mk(', 'true ? mk(', 'supercluster row (BA-33)');
+    caught('parts', "case 'BA-33':\n      return <RuleLink id=\"BA-33\" />;", "case 'BA-33':\n      return <span>BA-33</span>;", 'draws BA-33 as a link');
+    caught('card', '</ul>\n        <RuleLink id="BA-34" />', '</ul>\n        <p>This rule says one record is made of both entries.</p>\n        <RuleLink id="BA-34" />', 'describes a rule instead of linking it');
   });
 });

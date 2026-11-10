@@ -3,8 +3,10 @@ import { ClipboardList } from 'lucide-react';
 import {
   PREDICTED_BESIDE_WORDS,
   PREDICTED_SAME_WORDS,
+  PRODUCT_RUNG_SYNTENIC,
   type GeneProductView,
 } from '../../utils/annotationRecord';
+import { RuleLink } from '../common/RuleLink';
 
 /**
  * Where a gene's product comes from, and the name FunSuite predicts beside it (T509; spec section 29, data dictionary 8.B). The view is
@@ -22,10 +24,18 @@ export const GeneProductDetails: React.FC<{ view: GeneProductView; onShowEvidenc
   const predicted = view.predicted;
   const beside = predicted !== null && predicted.relation !== 'is_product';
   const hasRows = predicted !== null && predicted.evidenceIds.length > 0;
+  // T772b: a name that came from the syntenic ortholog's curated name (rung N1b) links the rule that lifts it (BA-37); a name from any other rung has no link
+  const syntenic = predicted !== null && predicted.rung === PRODUCT_RUNG_SYNTENIC;
   return (
     <div data-testid="gene-product-details" className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
       <p data-testid="gene-product-source-words">
         <span className="font-semibold text-slate-800 dark:text-slate-200">Product source:</span> {view.sourceWords}
+        {syntenic && !beside && (
+          <>
+            {' '}
+            <RuleLink id="BA-37" />
+          </>
+        )}
       </p>
       {view.inputWords !== null && <p data-testid="gene-product-input-words">{view.inputWords}</p>}
       {predicted !== null && beside && (
@@ -34,7 +44,15 @@ export const GeneProductDetails: React.FC<{ view: GeneProductView; onShowEvidenc
             {predicted.relation === 'same_as_input' ? PREDICTED_SAME_WORDS : PREDICTED_BESIDE_WORDS}:
           </span>{' '}
           <span className="font-medium text-slate-900 dark:text-slate-100">{predicted.name}</span>
-          <span className="block text-caption text-slate-600 dark:text-slate-400">{predicted.words}</span>
+          <span className="block text-caption text-slate-600 dark:text-slate-400">
+            {predicted.words}
+            {syntenic && (
+              <>
+                {' '}
+                <RuleLink id="BA-37" />
+              </>
+            )}
+          </span>
         </p>
       )}
       {view.predictedNone !== null && <p data-testid="gene-product-predicted-none">{view.predictedNone}</p>}

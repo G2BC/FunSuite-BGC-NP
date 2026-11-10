@@ -112,6 +112,10 @@ const RuleRef: React.FC<{ rule: SyntenyRule }> = ({ rule }) => {
       return <RuleLink id="BA-30" />;
     case 'BA-31':
       return <RuleLink id="BA-31" />;
+    case 'BA-32':
+      return <RuleLink id="BA-32" />;
+    case 'BA-33':
+      return <RuleLink id="BA-33" />;
   }
 };
 

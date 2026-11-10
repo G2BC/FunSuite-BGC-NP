@@ -14,8 +14,10 @@ import { TierAStructurePrediction } from '../../types/bgc';
 import { BypassedNotice } from '../common/BypassedNotice';
 import { PartialStructureNotice } from '../common/PartialStructure';
 import { StructureRouteBadge } from '../common/StructureRoute';
+import { RuleLink } from '../common/RuleLink';
 import { ChemicalStructureProblemsNotice } from '../common/ChemicalStructureProblems';
 import { bypassNote } from '../../utils/bypassReason';
+import { recordedRoute } from '../../utils/structureRoute';
 import { chemicalStructureProblems } from '../../utils/chemicalStructureProblems';
 import {
   cyclizationCell,
@@ -153,6 +155,12 @@ export const ChemicalStructureViewer: React.FC<ChemicalStructureViewerProps> = (
             )}
             {/* T231: the structure route in the interface's plain words; a report written before the routing keeps the status it stored */}
             <StructureRouteBadge prediction={prediction} variant="badge" />
+            {/* T772b: the rule that makes the route decide which engines run (CS-5), beside the route it governs; not in the Fullscreen dialog, which holds no link out of it */}
+            {!inDialog && recordedRoute(prediction) !== null && (
+              <span className="text-xs">
+                <RuleLink id="CS-5" />
+              </span>
+            )}
             {/* T454: what the structure is (a core scaffold: no tailoring is modelled); nothing for a record without a scope */}
             <StructureScopeChip view={structureScope(prediction, 'structure')} />
           </div>

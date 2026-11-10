@@ -2,6 +2,8 @@ import React from 'react';
 import { ClipboardList } from 'lucide-react';
 import {
   annotatorNotRun,
+  OWN_STRAIN_BASIS_WORDS,
+  SUPERCLUSTER_KIND_WORDS,
   type AnnotateStatesView,
   type AnnotatorListView,
   type BgcSummaryView,
@@ -10,7 +12,9 @@ import {
 } from '../../utils/annotationRecord';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
 import { AnnotatorNotRun } from './AnnotatorStates';
+import { KnownClusterChip } from '../common/KnownClusterCell';
 import { RuleLink } from '../common/RuleLink';
+import { KNOWN_CLUSTER_WORDS } from '../../utils/knownCluster';
 import { ResistanceCandidatesSection } from './ResistanceCandidates';
 import { StarshipPositionLine } from './VirulenceAxis';
 
@@ -125,18 +129,41 @@ export const CuratedMatchBlock: React.FC<{ view: CuratedMatchView }> = ({ view }
   const { best } = view;
   return (
     <div data-testid="curated-match-block" data-state={view.state} className="space-y-0.5 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-      <p data-testid="curated-match-label" data-label={view.label} className="font-semibold">
-        {view.label} {view.labelWord}
+      {/* T772b: each rule the line rests on is a link beside the fact it governs: the status follows the label (BA-35), the own-strain basis (BA-32), a supercluster source (BA-33), the one record of the locus (BA-34) */}
+      <p data-testid="curated-match-label" data-label={view.label} className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+        <span>
+          {view.label} {view.labelWord}
+        </span>
+        {best.labelBasis === 'own_strain_near_identical' && (
+          <span data-testid="curated-match-own-strain" className="font-normal">
+            {OWN_STRAIN_BASIS_WORDS} <RuleLink id="BA-32" />
+          </span>
+        )}
+        {view.knownCluster !== null && (
+          <>
+            <KnownClusterChip view={{ status: view.knownCluster, word: KNOWN_CLUSTER_WORDS[view.knownCluster], wording: `${KNOWN_CLUSTER_WORDS[view.knownCluster]}: ${view.label} ${view.labelWord}` }} />
+            <RuleLink id="BA-35" />
+          </>
+        )}
       </p>
-      <ul className="list-none space-y-0.5" data-testid="curated-match-sources">
-        {best.sources.map((source) => (
-          <li key={`${source.source}-${source.accession}`} data-testid="curated-match-source" data-source={source.source} data-label={source.label}>
-            <span className="font-mono">{source.accession}</span> · {source.databaseWords}
-            {source.label !== view.label ? `, ${source.label} ${source.labelWord.toLowerCase()}` : ''}
-            {source.decides ? '' : ' (does not decide)'}
-          </li>
-        ))}
-      </ul>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" data-testid="curated-match-entries">
+        <ul className="min-w-0 list-none space-y-0.5" data-testid="curated-match-sources">
+          {best.sources.map((source) => (
+            <li key={`${source.source}-${source.accession}`} data-testid="curated-match-source" data-source={source.source} data-label={source.label}>
+              <span className="font-mono">{source.accession}</span> · {source.databaseWords}
+              {source.label !== view.label ? `, ${source.label} ${source.labelWord.toLowerCase()}` : ''}
+              {source.decides ? '' : ' (does not decide)'}
+              {source.superclusterKind !== null && (
+                <span data-testid="curated-match-supercluster" data-kind={source.superclusterKind}>
+                  {' · '}
+                  {SUPERCLUSTER_KIND_WORDS[source.superclusterKind]} <RuleLink id="BA-33" />
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <RuleLink id="BA-34" />
+      </div>
       {best.compounds.length > 0 && <p data-testid="curated-match-compounds">{best.compounds.map((compound) => compound.name).join(', ')}</p>}
       {view.others.length > 0 && (
         <p className="text-slate-700 dark:text-slate-300" data-testid="curated-match-others">
