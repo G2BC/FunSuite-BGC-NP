@@ -6,6 +6,7 @@ import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
 import { chemicalSpacePoints, type SpacePoint } from '../../utils/chemicalSpace';
+import { pathwayLegend, pathwayLine, pathwayView } from '../../utils/pathwayColours';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { REFERENCE_PX_PER_UNIT } from '../../utils/exportFrame';
 import { SCATTER_REFERENCE_WIDTH, axisGapFor, mwTickValues, placePopover, placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
@@ -21,17 +22,11 @@ interface ChemicalSpaceScatterProps {
   onInspectBgc: (id: string) => void;
 }
 
-const PATHWAY_COLORS: Record<string, string> = {
-  Polyketide: '#3b82f6',
-  'Non-ribosomal peptide': '#a855f7',
-  NRP: '#a855f7',
-  Terpenoid: '#10b981',
-  Terpene: '#10b981',
-  RiPP: '#ec4899',
-  Alkaloid: '#f59e0b',
-  Hybrid: '#06b6d4',
-  Other: '#64748b',
-};
+// A point is coloured by the NP-Classifier pathway its record holds (`utils/pathwayColours.ts`: the table, the colour of several pathways and of none, the legend). The fill is
+// opaque for a point with a BGC-MAP score: a translucent one is blended with the card, and no single hex holds 3:1 against both the light and the dark card once it is blended.
+// A point with no score is hollow: a 0.15 tint inside a full-colour outline.
+const SCORED_FILL_OPACITY = 1;
+const HOLLOW_FILL_OPACITY = 0.15;
 
 // The point grows by this factor while it is hovered or has the keyboard focus (`hover:scale-[1.3] focus-visible:scale-[1.3]`).
 const FOCUS_SCALE = 1.3;
@@ -186,10 +181,10 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
       )
     : null;
 
-  const exportLegend = Object.entries(PATHWAY_COLORS).map(([label, color]) => ({
-    label,
-    color,
-  }));
+  // The pathway of every point, and the legend of the colours the plot draws: the page's legend and the export's (the reference instance draws the same points).
+  const pathways = validPoints.map((p) => pathwayView(p.pathway));
+  const legendEntries = pathwayLegend(pathways);
+  const exportLegend = legendEntries.map(({ label, colour }) => ({ label, color: colour, shape: 'circle' as const }));
 
   // The SVG of the plot at one frame (T202): the live figure's in the page, the reference instance's in the host the export draws while it
   // reads it. The same JSX from the same data, so the file is the plot the page shows, at the canvas the file is drawn at. The reference
@@ -296,9 +291,10 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
         )}
 
         {/* Data Points */}
-        {validPoints.map((b) => {
-          const { mw, qed, pathway } = b;
-          const color = PATHWAY_COLORS[pathway] || PATHWAY_COLORS.Other;
+        {validPoints.map((b, index) => {
+          const { mw, qed } = b;
+          const pathway = pathways[index];
+          const color = pathway.colour;
           const cx = xScale(mw);
           const cy = yScale(qed);
           // No BGC-MAP score: base size, drawn hollow, never sized as if it had one.
@@ -315,12 +311,12 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               cy={cy}
               r={r}
               fill={color}
-              fillOpacity={hasMapScore ? 0.75 : 0.15}
+              fillOpacity={hasMapScore ? SCORED_FILL_OPACITY : HOLLOW_FILL_OPACITY}
               stroke={hasMapScore ? '#ffffff' : color}
               strokeWidth={POINT_STROKE_PX}
               role="button"
               tabIndex={0}
-              aria-label={`BGC ${b.bgcId}${b.compound !== null ? `, compound ${b.compound}` : ''}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
+              aria-label={`BGC ${b.bgcId}${b.compound !== null ? `, compound ${b.compound}` : ''}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathwayLine(pathway)}${b.consensusClass !== null ? `, Class: ${b.consensusClass}` : ''}`}
               className="svg-own-focus-ring cursor-pointer origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
               onFocus={(e) => {
                 const keyboard = e.currentTarget.matches(':focus-visible');
@@ -392,7 +388,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
           {hoveredPoint.point.compound !== null && <div data-testid="scatter-popover-compound">{hoveredPoint.point.compound}</div>}
           <div>MW: {hoveredPoint.point.mw.toFixed(1)} Da</div>
           <div>QED: {hoveredPoint.point.qed.toFixed(2)}</div>
-          <div>Class: {hoveredPoint.point.pathway}</div>
+          <div className="break-words">{pathwayLine(pathwayView(hoveredPoint.point.pathway))}</div>
+          {hoveredPoint.point.consensusClass !== null && <div>Class: {hoveredPoint.point.consensusClass}</div>}
         </div>
       )}
 
@@ -404,16 +401,16 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
       )}
 
       {/* Legend Bar */}
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-caption">
+      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-caption">
         <span className="text-slate-500 dark:text-slate-400">Points sized by BGC-MAP match score; hollow points have none</span>
-        <div className="flex items-center gap-2 flex-wrap">
-          {Object.entries(PATHWAY_COLORS).slice(0, 4).map(([p, col]) => (
-            <span key={p} className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: col }} />
-              <span>{p}</span>
-            </span>
+        <ul aria-label="NP-Classifier pathway of the points" data-testid="scatter-legend" className="flex items-center gap-x-3 gap-y-1 flex-wrap">
+          {legendEntries.map(({ label, colour }) => (
+            <li key={label} className="flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
+              <span aria-hidden="true" className="w-2.5 h-2.5 shrink-0 rounded-full" style={{ backgroundColor: colour }} />
+              <span>{label}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
 
       {/* the user's decision of 2026-10-28 (T455): the point sizes are BGC-MAP scores, never shown without what is known of their correctness */}

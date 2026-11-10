@@ -38,11 +38,11 @@ describe('the chemical-space scatter plots a curated cluster by its compounds (T
     const points = clusterPoints(ssb);
     assert.strictEqual(points.length, 3);
     assert.deepStrictEqual(
-      points.map((p) => [p.compound, p.mw, p.pathway]),
+      points.map((p) => [p.compound, p.mw, p.pathway, p.consensusClass]),
       [
-        ['21-β-H-hopane-3beta, 22-diol', 444.74, 'Terpenoids'],
-        ['compound 3', 488.75, 'Terpenoids'],
-        ['fumihopaside A', 652.87, 'Terpenoids'],
+        ['21-β-H-hopane-3beta, 22-diol', 444.74, 'Terpenoids', 'Terpene'],
+        ['compound 3', 488.75, 'Terpenoids', 'Terpene'],
+        ['fumihopaside A', 652.87, 'Terpenoids', 'Terpene'],
       ],
     );
     assert.ok(points.every((p) => p.bgcId === 'BGC_001_SSB001884.1' && p.qed > 0 && p.qed < 1));
@@ -56,6 +56,32 @@ describe('the chemical-space scatter plots a curated cluster by its compounds (T
     assert.strictEqual(points[0].mw, af015.bioactivity_properties.molecular_weight);
     assert.strictEqual(points[0].qed, af015.bioactivity_properties.qed);
     assert.strictEqual(points[0].key, 'BGC_015_NC_007196.1');
+  });
+
+  it('the pathway is NP-Classifier\'s as recorded and the consensus class is its own field: neither stands in for the other, and a record with no pathway has none (T773)', () => {
+    // a cluster whose prediction NP-Classifier classified with two pathways: the producer\'s `"; "`-joined scalar, kept as it is
+    assert.strictEqual(clusterPoints(af015)[0].pathway, 'Alkaloids; Amino acids and Peptides');
+    assert.strictEqual(clusterPoints(af015)[0].consensusClass, 'NRPS');
+    // no pathway recorded (the tool gave none or did not run): `null`, never the consensus class and never 'Other'
+    const none = clone(af015);
+    none.chemical_classification.npclassifier_pathway = null;
+    assert.strictEqual(clusterPoints(none)[0].pathway, null);
+    assert.strictEqual(clusterPoints(none)[0].consensusClass, 'NRPS');
+    const blank = clone(af015);
+    blank.chemical_classification.npclassifier_pathway = '  ';
+    assert.strictEqual(clusterPoints(blank)[0].pathway, null);
+    const noClassification = clone(af015);
+    noClassification.chemical_classification = null;
+    assert.strictEqual(clusterPoints(noClassification)[0].pathway, null);
+    // a curated compound with no pathway of its own is not given its cluster\'s
+    const compound = clone(ssb);
+    compound.chemical_classification.npclassifier_pathway = 'Alkaloids';
+    compound.chemical_classification.curated_compounds[0].npclassifier_pathway = null;
+    assert.deepStrictEqual(clusterPoints(compound).map((p) => p.pathway), [null, 'Terpenoids', 'Terpenoids']);
+    // and a record with no consensus class has none, not a made-up word
+    const bare = clone(af015);
+    bare.consensus_class = '';
+    assert.strictEqual(clusterPoints(bare)[0].consensusClass, null);
   });
 
   it('a compound with no molecular weight or no QED is not plotted, never at zero; a cluster with neither is none', () => {
@@ -162,6 +188,14 @@ describe('mutants of utils/chemicalSpace.ts are noticed', () => {
     if (pts.length !== 3) wrong.push('a point for each curated compound');
     if (pts[0]?.mw !== 444.74) wrong.push('the compound\'s own molecular weight');
     if (pts[2]?.pathway !== 'Terpenoids') wrong.push('NP-Classifier\'s pathway of the compound');
+    if (pts[2]?.consensusClass !== 'Terpene') wrong.push('the consensus class is its own field');
+    const noPathway = clone(af015);
+    noPathway.chemical_classification.npclassifier_pathway = null;
+    if (m.clusterPoints(noPathway)[0].pathway !== null) wrong.push('no pathway is none, not the consensus class');
+    const noClass = clone(ssb);
+    noClass.chemical_classification.npclassifier_pathway = 'Alkaloids';
+    noClass.chemical_classification.curated_compounds[0].npclassifier_pathway = null;
+    if (m.clusterPoints(noClass)[0].pathway !== null) wrong.push('a compound with no pathway is not given the cluster\'s');
     if (new Set(pts.map((p) => p.key)).size !== 3) wrong.push('unique keys');
     const own = m.clusterPoints(af015);
     if (own.length !== 1 || own[0].compound !== null) wrong.push('a predicted structure is one point');
@@ -193,7 +227,9 @@ describe('mutants of utils/chemicalSpace.ts are noticed', () => {
     ['the compound\'s weight is its QED', 'mw: row.molecularWeight as number,', 'mw: row.qed as number,'],
     ['a compound without a QED is plotted', '.filter((row) => row.molecularWeight !== null && row.qed !== null)', '.filter((row) => row.molecularWeight !== null)'],
     ['the keys repeat over a cluster', 'key: `${bgc.consolidated_id}::${row.key}`,', 'key: bgc.consolidated_id,'],
-    ['the pathway is the consensus class', "pathway: classes.get(row.key) || bgc.consensus_class || 'Other',", "pathway: bgc.consensus_class || 'Other',"],
+    ['the pathway of a compound is the consensus class', 'pathway: recorded(classes.get(row.key)),', 'pathway: recorded(bgc.consensus_class),'],
+    ['the pathway of a prediction falls back to the consensus class', 'pathway: recorded(bgc.chemical_classification?.npclassifier_pathway),', 'pathway: recorded(bgc.chemical_classification?.npclassifier_pathway) ?? recorded(bgc.consensus_class),'],
+    ['a compound takes its cluster\'s pathway when it has none', 'pathway: recorded(classes.get(row.key)),', 'pathway: recorded(classes.get(row.key)) ?? recorded(bgc.chemical_classification?.npclassifier_pathway),'],
     ['the floor is exclusive', 'row.qed >= DRUG_LIKE_QED', 'row.qed > DRUG_LIKE_QED'],
     ['a curated cluster is judged by its own value as well', 'if (compounds.length > 0) return compounds.some', 'if (compounds.length > 0 && false) return compounds.some'],
     ['a cluster counts once for each compound', '    clusters += 1;', '    clusters += basis === \'compounds\' ? 2 : 1;'],
