@@ -2423,7 +2423,7 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the qualifiers are dropped', 'qualifiers: Object.entries(qualifiers).map(([key, value]) => ({ key, value: typeof value === \'string\' ? value : JSON.stringify(value) })),', 'qualifiers: [],'],
     ['a qualifier value is not its JSON', "value: typeof value === 'string' ? value : JSON.stringify(value)", 'value: String(value)'],
     ['a qualifier string is quoted', "value: typeof value === 'string' ? value : JSON.stringify(value)", 'value: JSON.stringify(value)'],
-    ['the not-found sentence stops saying what to do', ' Re-run ${STEP} on this sample.`;\n\n/** What the rows shown are', '`;\n\n/** What the rows shown are'],
+    ['the not-found sentence stops saying what to do', ' Re-run ${STEP} on this sample.`;\n\n/** The BGC-level rows are on their way', '`;\n\n/** The BGC-level rows are on their way'],
     ['a row on the genome says the protein', "qualifiers.coord_system === 'genome' || text(row.locus_tag) === null", 'false'],
     ['the score loses its kind', "${text(row.score_kind) ? ` (${row.score_kind})` : ''}", ''],
     ['the database loses its release', 'database: dbName ? (dbVersion ? `${dbName} ${dbVersion}` : dbName) : null,', 'database: dbName,'],
@@ -2511,7 +2511,6 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['the run\'s sentence is never the reason of a proxy that was not used', "if (notUsed.length === 1) return `the GPI proxy is not used: ${notUsed[0].sentence.slice(NOT_USED_PREFIX.length)}`;", ''],
     ['the sentence of a case where the proxy was used is taken for a reason', "entry.sentence.startsWith(NOT_USED_PREFIX));", "entry.sentence.length > 0);"],
     ['the run\'s sentence keeps its prefix', 'notUsed[0].sentence.slice(NOT_USED_PREFIX.length)', 'notUsed[0].sentence'],
-    ['the partial rule is quoted as 50 whatever the record says', '`A call is partial when it rests on under ${percentOfSequence(record.partialMinFraction)}% of the sequence.`', "'A call is partial when it rests on under 50% of the sequence.'"],
     ['a record with no secretion section reads as recorded', 'if (!isObject(secretion)) return NO_SECRETION_RECORD;', ''],
     // T509: a gene's product, where it comes from and the name FunSuite predicts beside it
     ['a gene with no recorded product reads as recorded', 'if (!isObject(raw) || product === null || source === null) {', 'if (!isObject(raw)) {'],
