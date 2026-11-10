@@ -1234,13 +1234,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
                       type="checkbox"
                       checked={deeptmhmm2}
                       onChange={(e) => setDeeptmhmm2(e.target.checked)}
-                      aria-describedby="deeptmhmm2-status"
                       className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400 focus-visible:outline-none"
                     />
                     <span>Run DeepTMHMM2 (on by default; transmembrane topology; runs locally, sends nothing anywhere; the slowest InterProScan member by far)</span>
                   </label>
-                  <div id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption leading-snug break-words">
-                  </div>
                 </section>
 
                 {/* BGC Annotate option (T497, decision 58): HIT-EC predicts EC numbers from the sequence, locally; on by default, so the box is ticked */}

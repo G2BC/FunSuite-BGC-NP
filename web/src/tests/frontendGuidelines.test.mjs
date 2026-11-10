@@ -13784,10 +13784,10 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
       if (!box.attributes.includes(RING)) found.push('the focus ring pair');
       if (!/accent-cyan-700 dark:accent-cyan-500/.test(box.attributes)) found.push('the checked state at 3:1 in both themes');
       if (!/w-4 h-4 shrink-0/.test(box.attributes)) found.push('the box keeps its 16px beside a long label');
-      if (!/aria-describedby="deeptmhmm2-status"/.test(box.attributes)) found.push('described by its status');
+      if (/aria-describedby/.test(box.attributes)) found.push('the box is described by its label alone (T772b: the section holds no status of its own)');
     }
     if (!/<label htmlFor="deeptmhmm2-opt-in" className="flex items-start gap-2 min-h-6 py-0\.5 text-xs text-slate-800 dark:text-slate-200 /.test(home)) found.push('the label is the 24px click target, its text paired in both themes');
-    if (!/id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption /.test(home)) found.push('the status is announced and no smaller than 12.33px');
+    if (/id="deeptmhmm2-status"/.test(home)) found.push('no empty status block under the box (T772b)');
     if (!/<section\s+aria-labelledby="deeptmhmm2-option-heading"/.test(home) || !/<h4 id="deeptmhmm2-option-heading" className="text-xs font-bold text-slate-900 dark:text-white">/.test(home)) found.push('its own titled section');
     const start = home.indexOf('id="deeptmhmm2-option-heading"');
     const end = home.indexOf('id="hitec-option-heading"');
@@ -13831,7 +13831,7 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
       assert.ok(found.some((f) => f.includes(words)), `expected a finding with "${words}", got ${JSON.stringify(found)}`);
     };
     // anchored on the DeepTMHMM2 box's own attribute: the other boxes spell the same class string
-    const boxClass = `aria-describedby="deeptmhmm2-status"\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
+    const boxClass = `onChange={(e) => setDeeptmhmm2(e.target.checked)}\n                      className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate-400 dark:border-slate-600 accent-cyan-700 dark:accent-cyan-500 ${RING}"`;
     some(mutated('home', 'const [deeptmhmm2, setDeeptmhmm2] = useState<boolean>(true)', 'const [deeptmhmm2, setDeeptmhmm2] = useState<boolean>(false)'), 'ticked by default');
     some(mutated('home', 'id="deeptmhmm2-opt-in"\n', 'id="deeptmhmm2-box"\n'), 'renders the DeepTMHMM2 checkbox');
     some(mutated('home', 'checked={deeptmhmm2}', 'checked={true}'), 'bound to deeptmhmm2');
@@ -13839,10 +13839,9 @@ describe('DeepTMHMM2 is on by default in the launcher and its box leaves it out 
     some(mutated('home', boxClass, boxClass.replace(` ${RING}`, '')), 'focus ring pair');
     some(mutated('home', boxClass, boxClass.replace(' dark:accent-cyan-500', '')), 'checked state');
     some(mutated('home', boxClass, boxClass.replace(' shrink-0', '')), 'keeps its 16px');
-    some(mutated('home', 'aria-describedby="deeptmhmm2-status"', 'aria-describedby="x"'), 'described by its status');
+    some(mutated('home', '                      onChange={(e) => setDeeptmhmm2(e.target.checked)}\n', '                      onChange={(e) => setDeeptmhmm2(e.target.checked)}\n                      aria-describedby="x"\n'), 'described by its label alone');
     some(mutated('home', '<label htmlFor="deeptmhmm2-opt-in" className="flex items-start gap-2 min-h-6 py-0.5', '<label htmlFor="deeptmhmm2-opt-in" className="flex items-start gap-2 py-0.5'), '24px click target');
-    some(mutated('home', 'id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-caption ', 'id="deeptmhmm2-status" role="status" className="pl-6 space-y-1 text-[10px] '), '12.33px');
-    some(mutated('home', 'id="deeptmhmm2-status" role="status"', 'id="deeptmhmm2-status"'), 'announced');
+    some(mutated('home', '                </section>\n\n                {/* BGC Annotate option (T497', '                  <div id="deeptmhmm2-status" role="status"></div>\n                </section>\n\n                {/* BGC Annotate option (T497'), 'no empty status block');
     some(mutated('home', 'the slowest InterProScan member by far)</span>', 'the slowest InterProScan member by far)</span><p>Unticked: the job runs every other InterProScan member</p>'), 'explains no rule');
     some(mutated('home', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setContp(true);\n                    setEggnogSensitive(false);\n                    setDeeptmhmm2(true);', '                    setParas(true);\n                    setCupp(false);\n                    setHitec(true);\n                    setContp(true);\n                    setEggnogSensitive(false);'), 'replaced genome');
     some(mutated('home', '                        setEggnogSensitive(false);\n                        setDeeptmhmm2(true);', '                        setEggnogSensitive(false);'), 'Defaults');
