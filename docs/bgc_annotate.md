@@ -214,7 +214,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
 6. **Determinism.** A re-run on the same inputs, tools and databases writes byte-identical evidence tables and summaries; the
    run's date is recorded once, in the report's metadata, never in a row. Rows are sorted by `locus_tag`, `annotator`,
    `feature_type`, `feature_id`, `q_start`; BGC rows by `bgc_id` then the same keys.
-7. **The web (T281).** The BGC page's "Step 2: BGC Annotate" tab (the first tab, `web/src/components/annotation/`) shows the
+7. **The web (T281).** The BGC page's "Step 2: BGC Annotate" tab (the second tab, after the BGC Mining tab, `web/src/components/annotation/`) shows the
    summaries the server merged into the dataset (item 2): the cluster's genes per role and per level, its tailoring profile,
    TF and TCDB families, integrity and unknown fractions and the annotators that ran on it; one row per gene with its role,
    protein class (the class map's label), level, integrity, localization and flags; and, behind each gene's "Evidence"

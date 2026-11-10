@@ -35,6 +35,7 @@ tools' predictions", "files Step 2 takes only identifiers", "(the old Step 2)").
 
 ## Kept and not done
 
-* The web section of the specification still says the annotation tab is "the first tab" of the BGC page; the order of the tabs changed later (BGC
-  Mining is first). That is content, not a step name, and was left as it was.
+* The web section of the specification said the annotation tab is "the first tab" of the BGC page; the order of the tabs changed later (BGC
+  Mining is first). The orchestrator corrected it in a second commit ("the second tab, after the BGC Mining tab"; `BGC_TAB_IDS` of
+  `web/src/utils/bgcRoute.ts`), verified with `tests/test_step_words.py`, `tests/test_docs_layout.py` and `tests/test_features_and_rules.py` (292 passed).
 * `docs/remediation/tasks/T755-small-follow-ups-after-decision-84.md` still says the specification is outside the scan: it is history of that card.
