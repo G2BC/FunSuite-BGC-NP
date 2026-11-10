@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as record from '../utils/annotationRecord.ts';
-import { BOUNDARY_SCOPE_WORDS, COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDOW_SCOPE, OWN_SPAN_WORDS, boundaryProvenance, boundarySentence, classKeptAsEvidence } from '../utils/boundaryProvenance.ts';
+import { BOUNDARY_SCOPE_WORDS, COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDOW_SCOPE, boundaryProvenance, boundarySentence, classKeptAsEvidence } from '../utils/boundaryProvenance.ts';
 import { COREFINDER_WITH_STEP_0_NOTE } from '../utils/genePredictionLauncher.ts';
 import { readsStepZeroOutput } from '../utils/genePrediction.ts';
 
@@ -145,7 +145,6 @@ describe("CoreFinder's answer for a whole sequence says so wherever a BGC's tool
     assert.strictEqual(boundarySentence(window, 'CoreFinder'), "CoreFinder's answer for a window of the sequence, not for this BGC alone (upstream:bgc-finder@873bd128)");
     assert.strictEqual(BOUNDARY_SCOPE_WORDS[window.scope], 'Window of the sequence');
     assert.strictEqual(BOUNDARY_SCOPE_WORDS.whole_sequence, 'Whole sequence');
-    assert.strictEqual(OWN_SPAN_WORDS, "Tool's own span");
     assert.notStrictEqual(boundarySentence(window, 'CoreFinder'), "CoreFinder's own predicted span (upstream:bgc-finder@873bd128)");
     // a delimited or anchor-only span is never reworded by a window scope either
     assert.strictEqual(boundaryProvenance({ metadata: { boundary_method: 'not_computed', scope: 'window' } }).kind, 'not_computed');

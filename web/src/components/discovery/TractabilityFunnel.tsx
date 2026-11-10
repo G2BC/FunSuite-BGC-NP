@@ -4,6 +4,7 @@ import { ConsolidatedBGC } from '../../types/bgc';
 import { isHighBioactivity } from '../../utils/bioactivityScores';
 import { countPartialStructures } from '../../utils/structureCompleteness';
 import { anyQed, drugLikeCount } from '../../utils/chemicalSpace';
+import { curatedStructureCount, structureCount } from '../../utils/structureGallery';
 import { summarizeStep, type ToolSummary } from '../../utils/toolStates';
 import { StageToolState } from '../common/ToolStateNote';
 import {
@@ -46,9 +47,9 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
   // T231: the clusters by the route the Chemical Structure step gave them (counted from their records), or by the old word of a report written before
   // the routing; the funnel below narrows to the clusters that hold a structure.
   const routes = routeGroups(bgcs);
-  const smilesCount = bgcs.filter(
-    (b) => b.structure_prediction?.predicted_structure_smiles
-  ).length;
+  // T772b: a cluster whose structure of record is curated counts as one that holds a structure, as the gallery draws it (`utils/structureGallery.ts`)
+  const smilesCount = structureCount(bgcs);
+  const curatedStructures = curatedStructureCount(bgcs);
   // T113: a structure with a wildcard atom counts as synthesized but is never scored or profiled;
   // the stage says how many of its structures are such fragments (they are not counted as zero drug-likeness).
   const partialCount = countPartialStructures(bgcs);
@@ -86,6 +87,7 @@ export const TractabilityFunnel: React.FC<TractabilityFunnelProps> = ({
       count: smilesCount,
       desc: 'RAIChU 2D chemical scaffolds',
       toolState: smilesCount === 0 ? raichu : undefined,
+      via: curatedStructures > 0 ? `${curatedStructures} through curated compounds` : undefined,
       note: partialCount > 0 ? `${partialCount} partial (wildcard atom): kept, not scored` : undefined,
       color: 'from-teal-500 to-emerald-500',
       textColor: 'text-emerald-700 dark:text-emerald-400',

@@ -21,7 +21,7 @@ import { PartialStructureSummary } from '../components/common/PartialStructure';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures } from '../utils/structureCompleteness';
 import { bioactivityToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '../utils/toolStates';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
-import { listsClustersWithoutStructure, structureCount } from '../utils/structureGallery';
+import { galleryEntry, listsClustersWithoutStructure, structureCount } from '../utils/structureGallery';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
 import { bgcOpener } from '../utils/openBgc';
 import { curatedPropertyRows, hasAnyProperty } from '../utils/curatedProfile';
@@ -143,7 +143,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
       return matchesRouteFilter(b, activeStage);
     }
     if (activeStage === 'smiles') {
-      return !!b.structure_prediction?.predicted_structure_smiles;
+      // T772b: a curated structure of record is a structure, as the gallery draws it
+      return galleryEntry(b).kind !== 'none';
     }
     if (activeStage === 'druglike') {
       return drugLikeBasis(b) !== null;

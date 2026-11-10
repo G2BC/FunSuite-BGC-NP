@@ -11925,6 +11925,7 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     if (/dangerouslySetInnerHTML|<svg|<img|<ul|<li\b|<dl|<section|<dt\b|<dd\b/.test(strip(analog))) found.push('the analog hit is one line: no list, no sub-card (T772b)');
     if ((strip(analog).match(/<a\b/g) ?? []).length !== 1 || !/\{\.\.\.bgcLinkProps\(bgcId, 'synteny'\)\}/.test(analog)) found.push('the analog hit links the synteny tab of the BGC, once, through bgcLinkProps (T772b)');
     if (/similarity|\.basis|clusterType|\.source\b/.test(strip(analog))) found.push('the analog hit line names the reference only: the number and the source are the synteny tab\'s (T772b)');
+    if (!/<span>\{hit\.database\}<\/span> <span className="font-mono font-semibold">\{hit\.accession \?\? 'accession not recorded'\}<\/span>/.test(analog)) found.push('the analog hit line names the database, then the accession, as the Explorer\'s reference line does (T772b)');
     if (!analog.includes("if (!view || view.state !== 'hits') return null;")) found.push('no analog hit, no block: nothing is drawn for an empty list (the panel names it in one line)');
     // the hint: text, titled, labelled, flagged, never the canvas; since T245 PIKAChU's drawing that the Chemical Structure step made and the server embedded, under the title
     const code = strip(hint);
@@ -12003,6 +12004,7 @@ describe('The Chemical Structure tab shows the cores, their routes and reasons, 
     some(mutated('table', 'as the predictor gave it', 'as a probability'), 'predictors');
     some(mutated('analog', '<span className="font-bold text-slate-800 dark:text-slate-100">Closest characterised cluster</span>', '<span>{ANALOG_NO_STRUCTURE}</span>'), 'says no sentence');
     some(mutated('analog', 'accession not recorded', 'SMILES not recorded'), 'mentions a SMILES');
+    some(mutated('analog', '<span>{hit.database}</span> ', ''), 'names the database');
     some(mutated('analog', '<span key={index} data-testid="analog-hit-entry">', '<li key={index} data-testid="analog-hit-entry">'), 'one line');
     some(mutated('analog', '{...bgcLinkProps(bgcId, \'synteny\')}', 'href="https://example.org"'), 'links the synteny tab');
     some(mutated('analog', "if (!view || view.state !== 'hits') return null;", 'if (!view) return null;'), 'no analog hit, no block');
@@ -16606,6 +16608,9 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     // the funnel: a stage whose tool gave the sample nothing is a statement, a route nobody took is not a button
     const funnel = stripComments(sources['components/discovery/TractabilityFunnel.tsx'] ?? '');
     if (!funnel.includes('toolState: smilesCount === 0 ? raichu : undefined,') || !funnel.includes('<StageToolState summary={st.toolState} />')) found.push('the funnel states RAIChU\'s state in place of a count of 0 Synthesized Structures');
+    // T772b: a cluster whose structure of record is curated counts as one that holds a structure (as the gallery draws it) and the stage says how many it counted so
+    if (!funnel.includes('const smilesCount = structureCount(bgcs);') || !funnel.includes('curatedStructureCount(bgcs)') || !/via: curatedStructures > 0 \? `\$\{curatedStructures\} through curated compounds` : undefined,/.test(funnel)) found.push('the funnel counts the clusters that hold a structure, a curated structure of record included (T772b), and says how many are curated');
+    if (!stripComments(sources['pages/DiscoveryPage.tsx'] ?? '').includes("galleryEntry(b).kind !== 'none'")) found.push('the funnel\'s structure stage filters the clusters by the gallery\'s own entry (T772b), not by the prediction\'s SMILES alone');
     if (!funnel.includes('toolState: qedComputed ? undefined : admet,') || !funnel.includes('toolState: scoresComputed ? undefined : scores,')) found.push('the funnel states ADMET-AI\'s and the scores\' state in place of a count of 0');
     if (!funnel.includes('routes.groups.filter((group) => group.count > 0 || routeFilterId(group.id) === activeStage).map(')) found.push('the route strip draws no button for a route no cluster took');
     // the gallery: a statement for no structure, the BGC-MAP tile a state word, a tile for a value only
@@ -16657,6 +16662,8 @@ describe('The Chemical Structure page and tab say which tool could not run and d
     catches(mutated('pages/DiscoveryPage.tsx', '<ToolStatesPanel\n          step="chemical_structure"', '<span\n          data-step="chemical_structure"'), 'state of each Chemical Structure tool once');
     catches(mutated('pages/DiscoveryPage.tsx', '(structuredCount > 0 || activeStage !== null) && (', '(true) && ('), 'only for a structure');
     catches(mutated('components/discovery/TractabilityFunnel.tsx', 'toolState: smilesCount === 0 ? raichu : undefined,', 'toolState: undefined,'), 'in place of a count of 0 Synthesized Structures');
+    catches(mutated('components/discovery/TractabilityFunnel.tsx', 'const smilesCount = structureCount(bgcs);', 'const smilesCount = bgcs.filter((b) => b.structure_prediction?.predicted_structure_smiles).length;'), 'a curated structure of record included');
+    catches(mutated('pages/DiscoveryPage.tsx', "galleryEntry(b).kind !== 'none'", '!!b.structure_prediction?.predicted_structure_smiles'), 'filters the clusters by the gallery');
     catches(mutated('components/discovery/TractabilityFunnel.tsx', 'toolState: qedComputed ? undefined : admet,', 'toolState: undefined,'), 'ADMET-AI');
     catches(mutated('components/discovery/TractabilityFunnel.tsx', 'group.count > 0 || routeFilterId(group.id) === activeStage', 'true'), 'no button for a route no cluster took');
     catches(mutated('components/discovery/MoleculeGallery.tsx', '<ToolStateCell state={mapState!} step="chemical_structure" />', "'N/A'"), 'BGC-MAP tile prints its state word');

@@ -559,6 +559,11 @@ export const ANALOG_SOURCE_WORDS: Readonly<Record<string, string>> = {
   mibig_knownclusterblast: 'MIBiG KnownClusterBlast',
   funbgcex_similar_bgc: 'FunBGCeX Similar BGC (FunBGCs database)',
 };
+/** The database the reference is an entry of, in the one word the one-line block prints before the accession (T772b); a source it does not know is printed as recorded. */
+export const ANALOG_DATABASE_WORDS: Readonly<Record<string, string>> = {
+  mibig_knownclusterblast: 'MIBiG',
+  funbgcex_similar_bgc: 'FunBGCs',
+};
 export const ANALOG_BASIS_WORDS: Readonly<Record<string, string>> = {
   knownclusterblast_cluster_similarity: 'KnownClusterBlast cluster similarity',
   funbgcex_similarity_score: 'FunBGCeX similarity score',
@@ -567,6 +572,8 @@ export const ANALOG_BASIS_WORDS: Readonly<Record<string, string>> = {
 export interface AnalogHitView {
   /** The source's name; an unknown source value is passed on as recorded. */
   source: string;
+  /** The database of the reference (`MIBiG`, `FunBGCs`); the source as recorded when it is another one. */
+  database: string;
   accession: string | null;
   /** The compound name as the source writes it; null when it wrote none. */
   name: string | null;
@@ -593,6 +600,7 @@ export function analogHits(prediction?: TierAStructurePrediction | null): Analog
     const similarity = finiteNumber(hit.similarity);
     return {
       source: source === null ? 'Source not recorded' : (ANALOG_SOURCE_WORDS[source] ?? source),
+      database: source === null ? 'Source not recorded' : (ANALOG_DATABASE_WORDS[source] ?? source),
       accession: nonEmptyString(hit.accession),
       name: nonEmptyString(hit.name),
       clusterType: nonEmptyString(hit.cluster_type),

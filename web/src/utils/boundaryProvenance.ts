@@ -63,12 +63,11 @@ export function boundaryProvenance(
   };
 }
 
-/** What a span is of, in one or two words, for a table cell: the whole sequence, a window of it, or the tool's own prediction (`boundaryProvenance` with no scope). */
+/** What a span is of, in one or two words, for a table cell: the whole sequence, a window of it, or, with no scope (the tool's own prediction, the case of every other row), nothing (T772b: a word under every row says nothing). */
 export const BOUNDARY_SCOPE_WORDS: Readonly<Record<CorefinderInputScope, string>> = {
   [COREFINDER_WHOLE_SEQUENCE_SCOPE]: 'Whole sequence',
   [COREFINDER_WINDOW_SCOPE]: 'Window of the sequence',
 };
-export const OWN_SPAN_WORDS = "Tool's own span";
 
 /**
  * Why CoreFinder's class did NOT name the BGC's class (`metadata.class_kept_as_evidence` of its tool prediction, T642: the input is larger than the BGC, so the class names it

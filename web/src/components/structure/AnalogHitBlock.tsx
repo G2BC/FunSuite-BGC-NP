@@ -5,7 +5,7 @@ import { analogHits } from '../../utils/structureRoute';
 import { bgcLinkProps } from '../../utils/openBgc';
 
 /**
- * The closest characterised cluster of the BGC, as ONE line (T772b, the user's answer of 2026-11-08): the accession and name of each reference the record names (the MIBiG
+ * The closest characterised cluster of the BGC, as ONE line (T772b, the user's answer of 2026-11-08): the database, accession and name of each reference the record names (the MIBiG
  * KnownClusterBlast top hit and/or FunBGCeX's Similar BGC), and a link to the BGC's synteny tab, which draws the genes and holds each reference's own record. No sub-card, no
  * similarity number (the synteny tab has it) and no explanation of what a reference is (rule CS-9 holds that). Nothing is shown for a record without a route
  * (an older report) or without a hit.
@@ -19,7 +19,7 @@ export const AnalogHitBlock: React.FC<{ prediction?: TierAStructurePrediction | 
       <span className="font-bold text-slate-800 dark:text-slate-100">Closest characterised cluster</span>
       {view.hits.map((hit, index) => (
         <span key={index} data-testid="analog-hit-entry">
-          <span className="font-mono font-semibold">{hit.accession ?? 'accession not recorded'}</span>
+          <span>{hit.database}</span> <span className="font-mono font-semibold">{hit.accession ?? 'accession not recorded'}</span>
           {hit.name !== null && <span> {hit.name}</span>}
         </span>
       ))}
