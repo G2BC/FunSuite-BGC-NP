@@ -1,10 +1,9 @@
 import React, { useMemo } from 'react';
 import { ArrowUpRight, ClipboardList } from 'lucide-react';
 import { useBgcData } from '../../context/BgcDataContext';
-import { annotationSample, bgcAnnotateStates, donorIndependence, hasAnnotatorFailures, overviewWords } from '../../utils/annotationRecord';
+import { annotationSample, bgcAnnotateStates, hasAnnotatorFailures, overviewWords } from '../../utils/annotationRecord';
 import { BGC_ANNOTATE, stepLabel, stepTitle } from '../../utils/steps';
 import { AnnotatorStatesPanel } from '../annotation/AnnotatorStates';
-import { DonorIndependenceLine } from '../annotation/DonorIndependence';
 import { AnnotationRoleChip, EvidenceLevelBadge } from '../annotation/AnnotationBadges';
 
 /**
@@ -20,8 +19,6 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
   const sample = annotationSample(report.bgcs || []);
   // how the run ended, per annotator (T432): the annotators that failed or were not requested are named here too, with the reasons the report records
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
-  // the run's E1 genes and how many stay E1 without the same-strain and same-species donors (T535): the run's own record, read by the one reader
-  const donors = useMemo(() => donorIndependence(report.metadata), [report.metadata]);
   if (sample.state !== 'totals' && !hasAnnotatorFailures(states)) return null;
   return (
     <section
@@ -81,14 +78,11 @@ export const BgcAnnotateCard: React.FC<{ onOpenStep: () => void }> = ({ onOpenSt
               </div>
             )}
           </div>
-          <div className="space-y-1 text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
-            <DonorIndependenceLine view={donors} testId="dashboard-annotate-donors" />
-            {sample.totals.integrity !== null && (
-              <p data-testid="dashboard-annotate-integrity">
-                <span className="font-semibold">Catalytic integrity:</span> {sample.totals.integrity.words} competent
-              </p>
-            )}
-          </div>
+          {sample.totals.integrity !== null && (
+            <p data-testid="dashboard-annotate-integrity" className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+              <span className="font-semibold">Catalytic integrity:</span> {sample.totals.integrity.words} competent
+            </p>
+          )}
         </>
       )}
       <AnnotatorStatesPanel states={states} heading="Annotators that did not run, or ran without all their tools" as="h4" />

@@ -222,7 +222,6 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
           <Value>
             <EvidenceLevelBadge level={gene.level} />
             {gene.levelName && <span className="ml-1.5 font-semibold">{gene.levelName}</span>}
-            {gene.levelIndependent && <span className="block mt-1 text-caption text-slate-600 dark:text-slate-400">{gene.levelIndependent.words}</span>}
           </Value>
         </div>
         {gene.classWord !== null && (

@@ -37,7 +37,6 @@ export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = 
   const states = useMemo(() => bgcAnnotateStates(report.metadata, servedSampleId !== null), [report.metadata, servedSampleId]);
   // the declared host context and the genes with a claim on the virulence axis (T687): the run's own record, read by the one reader
   const virulence = useMemo(() => virulenceRun(report.metadata), [report.metadata]);
-  // T772b (the user's request of 2026-11-08): the page draws ONE set of level counts; the counts without the same-strain and same-species donors (T535) are not drawn here
   // the number of self-resistance candidates of the run, or that the test is not assessable for the input (T695): the run's own record, read by the one reader
   const resistance = useMemo(() => resistanceRun(report.metadata), [report.metadata]);
   const { exports: annotatedExports, retry: retryExports } = useAnnotationExports(servedSampleId, bgcs.length > 0);

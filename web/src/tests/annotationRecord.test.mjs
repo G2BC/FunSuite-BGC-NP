@@ -189,22 +189,6 @@ const MIRRORS = [
     gene.annotation.function_withheld = '';
     assert.strictEqual(m.geneAnnotation(gene, b1).gene.functionWithheld, null, 'an empty reason is no reason');
   }],
-  ['the level without same-strain and same-species donors is read where the report records it and nowhere else (T437, decision 56)', (m) => {
-    const b1 = bgcOf('BGC_001_NC_007199.1');
-    const gene = geneOf(b1, 'AFUA_6G00300');
-    assert.strictEqual(m.geneAnnotation(gene, b1).gene.levelIndependent, null, 'a report written before T437 records none: nothing is inferred');
-    gene.annotation.level = 'E1';
-    gene.annotation.level_independent = 'E3';
-    const lowered = m.geneAnnotation(gene, b1).gene.levelIndependent;
-    assert.deepStrictEqual([lowered.level, lowered.lowered, lowered.words], ['E3', true, `${m.LEVEL_INDEPENDENT_LOWERED} E3`]);
-    gene.annotation.level_independent = 'E1';
-    const same = m.geneAnnotation(gene, b1).gene.levelIndependent;
-    assert.deepStrictEqual([same.level, same.lowered, same.words], ['E1', false, m.LEVEL_INDEPENDENT_SAME]);
-    gene.annotation.level_independent = null;
-    assert.strictEqual(m.geneAnnotation(gene, b1).gene.levelIndependent, null, 'null is not assessed');
-    gene.annotation.level_independent = 'E9';
-    assert.strictEqual(m.geneAnnotation(gene, b1).gene.levelIndependent, null, 'a value that is no level is not shown');
-  }],
   ['the EC consensus families are the policies\' P17 families, in their order, with the labels the policies give (T474)', (m) => {
     const block = policiesText.slice(policiesText.indexOf('\n  P17:\n'), policiesText.indexOf('\n# What fills GeneAnnotation.integrity'));
     assert.ok(block.length > 100, 'the policies have a P17 block');

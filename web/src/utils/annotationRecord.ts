@@ -581,11 +581,6 @@ export interface BgcSummaryView {
   roles: (CountView<AnnotationRole> & { meaning: string })[];
   /** Every level, E1 to E5, with its count (0 for none). */
   levels: CountView<EvidenceLevel>[];
-  /**
-   * The same counts for the level each gene would have without its hits to references of the same strain or species (T437's `level_counts_independent`, T535); null when any gene of the cluster is
-   * not assessed or the report predates the field: never a copy of `levels`.
-   */
-  levelsWithoutDonors: CountView<EvidenceLevel>[] | null;
   /** The tailoring genes by protein class (`tailoring_profile`), the most genes first. */
   tailoring: { classId: string; word: string; count: number }[];
   tfFamilies: AnnotatorListView;
@@ -1533,12 +1528,6 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
     count: count(roleCounts[role]) ?? 0,
   }));
   const levels = EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(levelCounts[level]) ?? 0 }));
-  // T535: the levels without the same-strain and same-species donors, only when the summary records every one of them (a partial record is not a count)
-  const independentCounts = isObject(raw.level_counts_independent) ? raw.level_counts_independent : null;
-  const levelsWithoutDonors =
-    independentCounts !== null && EVIDENCE_LEVELS.every((level) => count(independentCounts[level]) !== null)
-      ? EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(independentCounts[level]) ?? 0 }))
-      : null;
   const profile = isObject(raw.tailoring_profile) ? raw.tailoring_profile : {};
   const tailoring = Object.entries(profile)
     .map(([classId, n]) => ({ classId, word: classWord(classId), count: count(n) ?? 0 }))
@@ -1567,7 +1556,6 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       genes: tags.length,
       roles,
       levels,
-      levelsWithoutDonors,
       tailoring,
       tfFamilies: familyList(raw.tf_families, 'transcription_factors', run),
       tcFamilies: familyList(raw.tc_families, 'tcdb', run),
@@ -1857,95 +1845,6 @@ export const TM_NOT_ASSESSED_WORDS = 'Not assessed: no transmembrane count is re
 /** The short cell caption of a gene whose transmembrane count is not assessed because of the flag. */
 export const TM_NOT_ASSESSED_CAPTION = 'TM segments: not assessed';
 
-/** `GeneAnnotation.level_independent` as the views show it: the level, whether it is lower than the gene's level, and the words. */
-export interface LevelIndependentView {
-  level: string;
-  lowered: boolean;
-  words: string;
-}
-
-export const LEVEL_INDEPENDENT_LOWERED = 'Without hits to references of the same strain or species:';
-export const LEVEL_INDEPENDENT_SAME = 'Same level without hits to references of the same strain or species';
-
-const levelIndependentView = (level: string, value: unknown): LevelIndependentView | null => {
-  const independent = text(value);
-  if (independent === null || !isLevel(independent)) return null;
-  const lowered = isLevel(level) && EVIDENCE_LEVELS.indexOf(independent) > EVIDENCE_LEVELS.indexOf(level);
-  return { level: independent, lowered, words: independent === level ? LEVEL_INDEPENDENT_SAME : `${LEVEL_INDEPENDENT_LOWERED} ${independent}` };
-};
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The run's two numbers for the genes that rest on references of the genome's own strain or species (T437, decision 56; the pages, T535)
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** What the second number is, as the pages word it: the genes' levels when the hits to references of the same strain or species are left out (the taxon relations R0, R1, R2 of T437). */
-export const DONOR_INDEPENDENCE_WORDS = 'without same-strain or same-species donors';
-/** The tooltip (and the screen readers' description) of the line: not a sentence of the page (decision 73). */
-const DONOR_INDEPENDENCE_DEFINITION =
-  "A reference hit to a protein of the genome's own strain or species counts (decision 56) and is flagged non-independent (taxon relations R0 to R2). The second number is the genes that keep the level when those hits are left out";
-/** The tooltip of a report that records the run's E1 genes as a whole only (written before T731): it counts every annotated gene of the run. */
-export const DONOR_INDEPENDENCE_TITLE = `${DONOR_INDEPENDENCE_DEFINITION}; it counts every annotated gene of the run, genes outside the clusters included.`;
-/** The tooltip of a report that records the genes of the clusters and the genes outside them apart (T731 item 2): the line sits beside the lists of the clusters' genes. */
-export const DONOR_INDEPENDENCE_TITLE_CLUSTERS = `${DONOR_INDEPENDENCE_DEFINITION}; it counts the genes of the clusters, as the lists of the page add up. The genes outside every cluster, which a Gene Prediction input annotates too, are counted apart.`;
-
-/**
- * `metadata.reconciliation.donor_independence` of the dataset (the server copies the report's own), as the pages show it: the E1 genes and how many of them stay E1 without the same-strain and
- * same-species donors. `not_recorded`: the report predates T437 (or the dataset carries no reconciliation record). `not_assessed`: the run recorded the block and could assess no gene (the genome
- * records no taxon, reference_homology did not run, the references' taxa do not resolve), with the reason it records. `assessed`: `e1` is every E1 gene, `withoutDonors` those still E1 without
- * the donors, `notAssessed` the E1 genes whose relations could not all be assessed (they are in neither count of the comparison); `lowered` the genes of any level that fall without the donors.
- * `scope` says whose genes those are: `clusters` (T731 item 2: the report records the genes of the BGCs and the genes outside every BGC apart, and the three numbers are the clusters', which the
- * lists of the pages add up; `outside` holds the others', only when the run has an E1 gene outside every cluster) or `run` (a report written before: every annotated gene of the run, as before).
- */
-export interface DonorE1Counts {
-  e1: number;
-  withoutDonors: number;
-  notAssessed: number;
-}
-export type DonorIndependenceView =
-  | { state: 'not_recorded' }
-  | { state: 'not_assessed'; reason: string | null; e1: number; scope: 'clusters' | 'run' }
-  | { state: 'assessed'; e1: number; withoutDonors: number; notAssessed: number; lowered: number; words: string; scope: 'clusters' | 'run'; outside: DonorE1Counts | null };
-
-/** One group's four E1 counts as the report writes them (`e1`, `e1.in_bgcs`, `e1.outside_bgcs`): `null` unless the group's E1 genes are counted. */
-const donorE1Counts = (value: unknown): { e1: number; withoutDonors: number | null; notAssessed: number } | null => {
-  if (!isObject(value)) return null;
-  const e1 = count(value.all_genes);
-  if (e1 === null) return null;
-  return { e1, withoutDonors: count(value.without_same_strain_or_species_donors), notAssessed: count(value.not_assessed_genes) ?? 0 };
-};
-
-export function donorIndependence(metadata?: unknown): DonorIndependenceView {
-  const reconciliation = isObject(metadata) ? metadata.reconciliation : undefined;
-  const record = isObject(reconciliation) ? reconciliation.donor_independence : undefined;
-  if (!isObject(record) || !isObject(record.e1)) return { state: 'not_recorded' };
-  // the genes of the clusters when the report records them apart (T731 item 2), else the whole run, as every report before did
-  const clusters = donorE1Counts(record.e1.in_bgcs);
-  const own = clusters ?? donorE1Counts(record.e1);
-  if (own === null) return { state: 'not_recorded' };
-  const scope = clusters === null ? 'run' : 'clusters';
-  if (record.assessed !== true || own.withoutDonors === null) return { state: 'not_assessed', reason: text(record.reason), e1: own.e1, scope };
-  const parts = [`E1: ${own.e1}`, `${own.withoutDonors} ${DONOR_INDEPENDENCE_WORDS}`];
-  if (own.notAssessed > 0) parts.push(`${own.notAssessed} not assessed`);
-  // the genes outside every cluster, said only where the run has an E1 gene there: a genome input has none, and a nought is not a finding
-  const others = clusters === null ? null : donorE1Counts(record.e1.outside_bgcs);
-  let outside: DonorE1Counts | null = null;
-  if (others !== null && others.e1 > 0) {
-    outside = { e1: others.e1, withoutDonors: others.withoutDonors ?? 0, notAssessed: others.notAssessed };
-    parts.push(`outside the clusters: E1 ${outside.e1}`, `${outside.withoutDonors} ${DONOR_INDEPENDENCE_WORDS}`);
-    if (outside.notAssessed > 0) parts.push(`${outside.notAssessed} not assessed`);
-  }
-  return { state: 'assessed', e1: own.e1, withoutDonors: own.withoutDonors, notAssessed: own.notAssessed, lowered: count(record.genes_with_lower_level_without_donors) ?? 0, words: parts.join(' · '), scope, outside };
-}
-
-/** The line of the run's two numbers, or null where there is nothing to say (never an empty line): the words of an assessed run, "not assessed" with its reason as the tooltip, "not recorded". */
-export function donorIndependenceLine(view: DonorIndependenceView): { words: string; title: string } | null {
-  // T772b (decision 73): a record the report lacks (written before the numbers) is no line: "not recorded" is nothing to read
-  if (view.state === 'not_recorded') return null;
-  const title = view.scope === 'clusters' ? DONOR_INDEPENDENCE_TITLE_CLUSTERS : DONOR_INDEPENDENCE_TITLE;
-  if (view.state === 'assessed') return { words: view.words, title };
-  return { words: `E1: ${view.e1} · ${DONOR_INDEPENDENCE_WORDS}: not assessed`, title: `${view.reason ?? 'The record gives no reason.'} ${title}` };
-}
-
 export interface GeneSummaryView {
   locusTag: string;
   proteinId: string | null;
@@ -1962,8 +1861,6 @@ export interface GeneSummaryView {
   reactionClass: string | null;
   /** Why a gene at the level E1 has no reaction class: the references it rests on show no activity (T468); null where the function transfers, the gene is not E1 or the report predates the field. */
   functionWithheld: string | null;
-  /** The level without the hits to references of the same strain or species (T437, decision 56); null where it is not assessed or the report predates the field. */
-  levelIndependent: LevelIndependentView | null;
   /** The accepted EC numbers (P17); in a report written before the consensus, eggNOG-mapper's unfiltered union (`ecConsensus` false). */
   ec: string[];
   /** Whether `ec` is the EC consensus's (the report records the rule version that decided it). */
@@ -2123,7 +2020,6 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
     subclass: text(raw.subclass),
     reactionClass: text(raw.reaction_class),
     functionWithheld: text(raw.function_withheld),
-    levelIndependent: levelIndependentView(level, raw.level_independent),
     ec: strings(raw.ec),
     ecConsensus: text(raw.ec_rule_version) !== null,
     ecVotes: ecVoteViews(raw.ec_votes),
