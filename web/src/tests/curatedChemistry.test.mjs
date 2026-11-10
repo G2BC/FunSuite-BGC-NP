@@ -14,12 +14,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   BASIS_FACET_WORDS,
   LABEL_FACET_WORDS,
-  LABEL_HEADLINES,
-  NO_MATCH_WORDS,
   curatedChemistryView,
   curatedFacetOptions,
   curatedFacets,
-  curatedHeadline,
   passesCuratedFacets,
   referenceLink,
 } from '../utils/curatedChemistry.ts';
@@ -47,11 +44,11 @@ function asS2(b) {
 }
 
 describe('the curated chemistry is read from real records (T606)', () => {
-  it('S1 from two databases: the headline, both sources, the compound with its structure source and its observations', () => {
+  it('S1 from two databases: both sources, the compound with its structure source and its observations', () => {
     const view = curatedChemistryView(bgc(GLIOTOXIN));
-    assert.strictEqual(view.headline.label, 'S1');
-    assert.strictEqual(view.headline.words, 'Known compound (curated match): BGC0003307 and FBGC00058');
     assert.strictEqual(view.match.state, 'matched');
+    assert.strictEqual(view.match.label, 'S1');
+    assert.deepStrictEqual(view.entries, ['BGC0003307', 'FBGC00058']);
     assert.deepStrictEqual(view.match.best.sources.map((s) => s.source), ['mibig', 'funbgcs']);
     assert.strictEqual(view.hasCurated, true);
     const [card] = view.compounds;
@@ -87,20 +84,17 @@ describe('the curated chemistry is read from real records (T606)', () => {
 
   it('S3 and a lookup with no record say what they are, and S3 gives no curated pane', () => {
     const s3 = curatedChemistryView(bgc(TERPENE_S3));
-    assert.strictEqual(s3.headline.label, 'S3');
-    assert.match(s3.headline.words, /^Related cluster, partial \(name and class only, as an analog\)/);
+    assert.strictEqual(s3.match.label, 'S3');
     assert.strictEqual(s3.hasCurated, false);
     assert.deepStrictEqual(s3.compounds, []);
     const none = curatedChemistryView(bgc(NO_MATCH));
-    assert.strictEqual(none.headline.words, NO_MATCH_WORDS);
-    assert.strictEqual(NO_MATCH_WORDS, 'No qualifying curated match (absence is not evidence of novelty).');
-    assert.doesNotMatch(none.headline.words, /novel cluster|is novel/i);
+    assert.strictEqual(none.match.state, 'no_record');
+    assert.strictEqual('headline' in none, false, 'the view holds no sentence about a cluster with no qualifying match (the page draws none)');
   });
 
   it('an S2 record is an expected analogue, not claimed identical', () => {
     const view = curatedChemistryView(asS2(bgc(GLIOTOXIN)));
-    assert.strictEqual(view.headline.label, 'S2');
-    assert.match(view.headline.words, /^Expected analogue \(curated match, not claimed identical\)/);
+    assert.strictEqual(view.match.label, 'S2');
     assert.strictEqual(view.structureOfRecord.basis, 'curated_analogue');
     assert.strictEqual(view.hasCurated, true);
   });
@@ -132,8 +126,8 @@ describe('the curated chemistry is read from real records (T606)', () => {
     const skipped = bgc(NO_MATCH);
     skipped.annotation.curated_match_lookup = { state: 'not_searched', reason: 'the curated tables are not installed' };
     const view = curatedChemistryView(skipped);
-    assert.strictEqual(view.headline.label, 'not_searched');
-    assert.match(view.headline.words, /the curated tables are not installed/);
+    assert.strictEqual(view.match.state, 'not_searched');
+    assert.match(view.match.note, /the curated tables are not installed/);
   });
 });
 
@@ -177,13 +171,6 @@ describe('references and words (T606)', () => {
     assert.strictEqual(referenceLink('doi:10.1/x"onmouseover=').href, null);
     assert.strictEqual(referenceLink('pubmed:abc').href, null);
   });
-
-  it('the headlines are decision 56 and the card\'s words', () => {
-    assert.strictEqual(LABEL_HEADLINES.S1, 'Known compound (curated match)');
-    assert.match(LABEL_HEADLINES.S2, /^Expected analogue/);
-    assert.strictEqual(curatedHeadline(null), null);
-    assert.strictEqual(curatedHeadline({ state: 'not_recorded', note: 'x' }), null);
-  });
 });
 
 describe('mutants of the module are caught (T606)', () => {
@@ -210,8 +197,6 @@ describe('mutants of the module are caught (T606)', () => {
     return old;
   };
   const MUTANTS = [
-    ['S1 is worded as the analogue', "S1: 'Known compound (curated match)'", "S1: 'Expected analogue'", (m) => assert.match(m.curatedChemistryView(bgc(GLIOTOXIN)).headline.words, /^Known compound/)],
-    ["no match loses decision 56's caveat", "export const NO_MATCH_WORDS = 'No qualifying curated match (absence is not evidence of novelty).';", "export const NO_MATCH_WORDS = 'A novel cluster.';", (m) => assert.match(m.curatedChemistryView(bgc(NO_MATCH)).headline.words, /absence is not evidence of novelty/)],
     ['every compound is listed as named only', 'namedOnly: curated && sor ? sor.compoundNames.filter((name) => !shown.has(name)) : [],', 'namedOnly: sor ? sor.compoundNames : [],', (m) => assert.deepStrictEqual(m.curatedChemistryView(bgc(GLIOTOXIN)).namedOnly, [])],
     ['the retired structure is not flagged', 'sourceNote: STRUCTURE_SOURCE_NOTES[structure.structureSource] ?? null,', 'sourceNote: null,', (m) => assert.strictEqual(m.curatedChemistryView(retired()).compounds[0].sourceNote, 'From a retired MIBiG entry: corroboration only.')],
     ['a compound is also named by its own origin', 'alsoNamedBy: structure.sources.filter((source) => structure.origin !== `curated:${source}`),', 'alsoNamedBy: structure.sources,', (m) => assert.ok(!m.curatedChemistryView(bgc(GLIOTOXIN)).compounds[0].alsoNamedBy.includes(m.curatedChemistryView(bgc(GLIOTOXIN)).compounds[0].structure.origin.replace('curated:', '')))],

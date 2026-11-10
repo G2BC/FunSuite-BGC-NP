@@ -401,6 +401,9 @@ function ruleLinkFindings(sources, ruleIds) {
     for (const match of text.matchAll(/#\/rules\?rule=([A-Z]{1,3}-\d+)/g)) {
       if (!defined.has(match[1])) found.push(`${file}: the address ${match[0]} names a rule the document does not define`);
     }
+    // T772b: a rule is never named as plain text in a string or a JSX text ("rule BM-11"): it is a RuleLink (comments may name one)
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '');
+    for (const match of code.matchAll(/\b[Rr]ules?\s+(?:GP|BM|BA|VX|RS|CS|CJ|CC|BP|WB|X|N)-\d+\b/g)) found.push(`${file}: the rule id is plain text, not a RuleLink (${match[0]})`);
   }
   return found;
 }
@@ -429,6 +432,9 @@ describe('Every rule a page cites is a rule the document defines', () => {
     assert.ok(caught('<RuleLink />').some((f) => f.includes('not a string')));
     assert.ok(caught('<a href="#/rules?rule=BA-9999">x</a>').some((f) => f.includes('BA-9999')));
     assert.deepStrictEqual(caught('<a href="#/rules?rule=BA-12">x</a>'), []);
+    assert.ok(caught("const w = 'rule BM-11';").some((f) => f.includes('plain text')));
+    assert.ok(caught('<span>Rule CS-15</span>').some((f) => f.includes('plain text')));
+    assert.deepStrictEqual(caught('// rule BM-11 holds it\n/* rules BA-31 to BA-37 */ const w = 1;'), [], 'a comment may name a rule');
   });
 });
 

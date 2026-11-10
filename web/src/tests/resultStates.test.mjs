@@ -252,26 +252,22 @@ describe('the Chemical Classification and Bioactivity & Properties pages say eac
     assert.deepStrictEqual(emptyComponents(html), []);
   });
 
-  it('draws the BGC Annotate column of the Chemical Classification and Bioactivity & Properties tables only when some row has something to say (T755)', async () => {
+  it('draws no BGC Annotate column in the Chemical Classification and Bioactivity & Properties tables, whatever the clusters hold (T772b, the user\'s requests of 2026-11-08)', async () => {
     // the REAL summary of a cluster of the Af293 tree (annotateStates.scenarios.json); the dataset `cfok` carries no BGC Annotate record, so its clusters have none
     const summary = JSON.parse(fs.readFileSync(path.join(here, 'annotateStates.scenarios.json'), 'utf-8')).normal.bgcs[0].annotation;
-    const cellsOf = (html) => (html.match(/data-testid="bgc-annotate-cell"/g) || []).length;
     for (const focus of [CC, BIO]) {
       const none = await page('cfok', focus);
       assert.match(none, /<table/, `${focus}: the table is drawn`);
-      assert.doesNotMatch(none, /BGC Annotate</, `${focus}: every cell would be empty, so there is no column`);
-      assert.strictEqual(cellsOf(none), 0, focus);
+      assert.doesNotMatch(none, /BGC Annotate</, focus);
       assert.deepStrictEqual(emptyComponents(none), [], focus);
-      // DERIVED: the same dataset with a summary on each cluster: the column and one cell for each cluster
+      // DERIVED: the same dataset with a summary on each cluster: still no column and no cell (the BGC Explorer and the dashboard's top hits keep theirs)
       const context = contextOf('cfok');
       context.report.bgcs = context.report.bgcs.map((b) => ({ ...b, annotation: summary }));
       const withSummary = await render('pages/DiscoveryPage.tsx', 'DiscoveryPage', { navigate: () => {}, stageFocus: focus }, context);
-      assert.strictEqual((withSummary.match(/<th scope="col"[^>]*>BGC Annotate<\/th>/g) || []).length, 1, `${focus}: one column header`);
-      assert.strictEqual(cellsOf(withSummary), context.report.bgcs.length, `${focus}: a cell in every row`);
+      assert.doesNotMatch(withSummary, /<th scope="col"[^>]*>BGC Annotate<\/th>/, `${focus}: no column header`);
+      assert.doesNotMatch(withSummary, /data-testid="bgc-annotate-cell"/, `${focus}: no cell`);
       const head = withSummary.slice(withSummary.indexOf('<thead>'), withSummary.indexOf('</thead>'));
-      const firstRow = withSummary.slice(withSummary.indexOf('<tbody'), withSummary.indexOf('</tr>', withSummary.indexOf('<tbody')));
-      assert.ok((head.match(/<th /g) || []).length >= 1 && /BGC Annotate<\/th><th scope="col" class="py-2\.5 px-3 text-right">Action/.test(head), `${focus}: the column sits before Action`);
-      assert.ok(firstRow.includes('data-testid="bgc-annotate-cell"'), focus);
+      assert.ok(/<th scope="col" class="py-2\.5 px-3 text-right">Action/.test(head), `${focus}: the table still ends with its Action column`);
     }
   });
 
@@ -490,11 +486,11 @@ describe('the Chemical Structure page says each tool\'s state once and draws no 
     const scored = await page('mapok');
     assert.strictEqual(caveat(scored), 1, 'the gallery says it once, not on every card');
     assert.ok(fullText(parseHtml(scored)).includes(BGC_MAP_TRAINING_CAVEAT), 'the one sentence, verbatim');
-    // a score drawn by the Explorer's column and by the chart that sizes its points by it carries it too
+    // the chart that sizes its points by a score carries it too; the Explorer's table draws no BGC-MAP column any more (T772b), so no score and no caveat
     const withSpan = (scenario) => structureScenarios[scenario].bgcs.map((b) => ({ scaffold: 'NC_007199.1', max_start: 1, max_end: 2000, tool_predictions: [], ...b })); // the scenarios hold the step records only
     const grid = await render('components/explorer/BgcDataGrid.tsx', 'BgcDataGrid', { bgcs: withSpan('mapok'), onInspectBgc: () => {} }, sContext('mapok'));
-    assert.strictEqual(caveat(grid), 1);
-    assert.ok(fullText(parseHtml(grid)).includes(BGC_MAP_TRAINING_CAVEAT));
+    assert.strictEqual(caveat(grid), 0);
+    assert.doesNotMatch(fullText(parseHtml(grid)), /BGC-MAP/);
     const scatter = await render('components/discovery/ChemicalSpaceScatter.tsx', 'ChemicalSpaceScatter', { bgcs: structureScenarios.mapok.bgcs, onInspectBgc: () => {} }, sContext('mapok'));
     assert.strictEqual(caveat(scatter), 1);
     // no score in the dataset: no caveat, and no empty note in its place
@@ -895,7 +891,9 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
   it('draws the Explorer\'s optional columns only when their tool gave a value, and says nothing for the others unless their tool failed (T630)', async () => {
     const full = await explorer(dataset('full', 'cfok'));
     const heads = (html) => [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1].trim());
-    assert.ok(heads(full).includes('Nearest candidate captain') && heads(full).includes('GCF ID') && heads(full).includes('QED'));
+    assert.ok(heads(full).includes('GCF ID') && heads(full).includes('QED'));
+    // T772b (the user's request of 2026-11-08): the table has no captain, route, structure or BGC-MAP column
+    assert.ok(!heads(full).some((h) => /Nearest|Structure|BGC-MAP/.test(h)), `no column of the four: ${heads(full).join(' | ')}`);
     assert.ok(!heads(full).includes('Top Bioactivity'), 'no score exists for any cluster: the column is not drawn');
     const text = textOf(full);
     assert.doesNotMatch(text, /Top Bioactivity \(Bioactivity propensity scores|no bioactivity predictor is wired|QED \(ADMET-AI\)\s+Value for 1 of 9 clusters/);
@@ -958,11 +956,12 @@ describe('the BGC Mining pages and tabs name every tool that did not run, and dr
     const g = await wordsOf(genome);
     assert.match(g.dash, /Candidate captain \(starfish Gene Finder\)/);
     assert.match(g.dash, /Candidate captains by family/);
-    assert.match(g.grid, /Nearest candidate captain/);
+    assert.doesNotMatch(g.grid, /Nearest/, 'T772b: the Explorer has no captain column');
+    assert.match(g.dash, /Nearest candidate captain/, 'the dashboard\'s top hits keep theirs');
     const q = await wordsOf(sequence);
     assert.match(q.dash, /Captain \(starfish Gene Finder\)/);
     assert.match(q.dash, /Captains by family/);
-    assert.match(q.grid, /Nearest captain/);
+    assert.match(q.dash, /Nearest captain/);
     for (const text of [q.dash, q.grid]) assert.doesNotMatch(text, /[Cc]andidate captain/, 'a Starship sequence has no candidate captain');
     // the state of a starfish that found none says it in the same noun
     sequence.starfish_captains = [];
@@ -1518,7 +1517,7 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     const html = await tab(bgc, LOC.metadata, geneOf(bgc, 'AFUA_6G08510'));
     const t = flat(html);
     assert.match(t, /Localization and transmembrane segments Top label: Extracellular Read by DeepLoc: 100% of the sequence 0 transmembrane segments/);
-    assert.match(t, /Classical secretion Signal peptide retained gpi_anchor_proxy: the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor GPI proxy: positive/);
+    assert.match(t, /Classical secretion Rule BA-25 Signal peptide retained gpi_anchor_proxy: the GPI proxy is positive: a signal peptide and DeepLoc's membrane type Lipid anchor GPI proxy: positive/);
     // T769 (board review of 2026-11-08): the class's meaning, the run's record of the proxy, how it was measured, the optimism caveat and the hint note are the rules document's (rule BA-25), not the drawer's
     assert.doesNotMatch(t, /a signal peptide and a reason|The run recorded|How the GPI proxy was measured|optimistic|A hint from a FunSuite rule|The proxy is a SignalP|Measured: PPV/);
     assert.doesNotMatch(html, /<details/);
@@ -1530,7 +1529,7 @@ describe('the BGC Annotate tab, the evidence drawer and the gene panel show the 
     const partial = flat(await tab(bgc, LOC.metadata, geneOf(bgc, 'AFUA_6G08520')));
     assert.match(partial, /Top label: Cytoplasm Read by DeepLoc: 47% of the sequence Partial sequence/);
     assert.doesNotMatch(partial, /Fast model reads at most|A call is partial when/, 'T769: the Fast model\'s reach and the rule of a partial call are not drawn');
-    assert.match(partial, /Classical secretion Not secreted/);
+    assert.match(partial, /Classical secretion Rule BA-25 Not secreted/);
     assert.doesNotMatch(partial, /no SignalP signal peptide and no DeepLoc Extracellular call/, 'T769: the class\'s meaning is not drawn');
     const er = bgcOf('BGC_004');
     const erText = flat(await tab(er, LOC.metadata, geneOf(er, 'AFUA_1G15050')));

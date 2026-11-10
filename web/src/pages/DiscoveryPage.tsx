@@ -18,15 +18,14 @@ import { ToolStateCell, ToolStatesPanel } from '../components/common/ToolStateNo
 import { StepStatusPanel } from '../components/common/StepStatusNote';
 import { bioactivityScores, isHighBioactivity, topBioactivityScore } from '../utils/bioactivityScores';
 import { PartialStructureSummary } from '../components/common/PartialStructure';
-import { BgcAnnotateCell } from '../components/annotation/BgcAnnotateCell';
-import { annotateColumnShown } from '../utils/annotationRecord';
 import { PARTIAL_STRUCTURE_CONSEQUENCE, countPartialStructures } from '../utils/structureCompleteness';
 import { bioactivityToolState, hasAnyAnswer, stepNotRun, summarizeStep } from '../utils/toolStates';
 import { matchesRouteFilter, routeFilterEmptyNote, routeFilterGroup } from '../utils/structureRoute';
-import { listsClustersWithoutStructure, structureCount } from '../utils/structureGallery';
+import { galleryEntry, listsClustersWithoutStructure, structureCount } from '../utils/structureGallery';
 import { BIOACTIVITY_PROPERTIES, CHEMICAL_CLASSIFICATION, CHEMICAL_STRUCTURE, stepBadge, stepTitle } from '../utils/steps';
 import { bgcOpener } from '../utils/openBgc';
 import { curatedPropertyRows, hasAnyProperty } from '../utils/curatedProfile';
+import { chemicalSpacePoints, drugLikeBasis } from '../utils/chemicalSpace';
 import { CuratedPropertyRows, LipinskiChip, QedChip } from '../components/discovery/CuratedPropertyRows';
 
 /** The step the page shows (its route, `utils/steps.ts`), or every step after BGC Mining at once (`#/discovery`). */
@@ -47,8 +46,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
   }, [stageFocus]);
 
   const bgcs = report.bgcs || [];
-  // BGC Annotate's column of the two tables below is drawn only when some row has something to say (T755)
-  const showAnnotate = annotateColumnShown(bgcs, report.metadata);
+  // T772b (the user's request of 2026-11-08): neither table of this page has a BGC Annotate column (the BGC Explorer's and the dashboard's top hits keep theirs; the cluster's own tab has the rest)
 
   if (isLoading) {
     return (
@@ -145,11 +143,11 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
       return matchesRouteFilter(b, activeStage);
     }
     if (activeStage === 'smiles') {
-      return !!b.structure_prediction?.predicted_structure_smiles;
+      // T772b: a curated structure of record is a structure, as the gallery draws it
+      return galleryEntry(b).kind !== 'none';
     }
     if (activeStage === 'druglike') {
-      const qed = b.bioactivity_properties?.qed;
-      return qed !== undefined && qed !== null && qed >= 0.5;
+      return drugLikeBasis(b) !== null;
     }
     if (activeStage === 'bioactive') {
       return isHighBioactivity(b.bioactivity_properties);
@@ -191,7 +189,8 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
   const classificationNotRun = stepNotRun(classificationTools);
   const bioactivityNotRun = stepNotRun(bioactivityTools);
   const scoresAnswered = hasAnyAnswer(bioactivityTools.find((t) => t.tool === 'bioactivity_scores')!);
-  const plotted = bgcs.filter((b) => b.bioactivity_properties?.molecular_weight != null && b.bioactivity_properties?.qed != null).length;
+  // T772b: a curated cluster is plotted by its compounds
+  const plotted = chemicalSpacePoints(bgcs).length;
   const showScatter = (focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && plotted > 0;
   const showRadar = (focus === 'all' || focus === BIOACTIVITY_PROPERTIES) && bgcs.some((b) => bioactivityScores(b.bioactivity_properties) !== null);
 
@@ -308,7 +307,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     <th scope="col" className="py-2.5 px-3">Consensus Class</th>
                     <th scope="col" className="py-2.5 px-3">MIBiG-hit Biosynthetic Class</th>
                     <th scope="col" className="py-2.5 px-3">Rule-based Class</th>
-                    {showAnnotate && <th scope="col" className="py-2.5 px-3">BGC Annotate</th>}
                     <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -340,11 +338,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                             '—'
                           )}
                         </td>
-                        {showAnnotate && (
-                          <td className="py-2.5 px-3 align-top">
-                            <BgcAnnotateCell bgc={b} />
-                          </td>
-                        )}
                         <td className="py-2.5 px-3 text-right">
                           <button
                             type="button"
@@ -420,7 +413,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     <th scope="col" className="py-2.5 px-3">QED</th>
                     <th scope="col" className="py-2.5 px-3">Lipinski</th>
                     {scoresAnswered && <th scope="col" className="py-2.5 px-3">Top Predicted Bioactivity</th>}
-                    {showAnnotate && <th scope="col" className="py-2.5 px-3">BGC Annotate</th>}
                     <th scope="col" className="py-2.5 px-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -429,7 +421,7 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                     const bp = b.bioactivity_properties;
                     const compounds = curatedProperties.get(b.consolidated_id) ?? [];
                     if (compounds.length > 0) {
-                      return <CuratedPropertyRows key={b.consolidated_id} bgc={b} compounds={compounds} scoresAnswered={scoresAnswered} showAnnotate={showAnnotate} onInspectBgc={handleInspectBgc} />;
+                      return <CuratedPropertyRows key={b.consolidated_id} bgc={b} compounds={compounds} scoresAnswered={scoresAnswered} onInspectBgc={handleInspectBgc} />;
                     }
                     const topBio = topBioactivityScore(bp);
                     const mwState = bioactivityToolState(bp, 'pikachu');
@@ -497,11 +489,6 @@ export const DiscoveryPage: React.FC<DiscoveryPageProps> = ({ navigate, stageFoc
                             ) : (
                               <ToolStateCell step="bioactivity_properties" state={bioactivityToolState(bp, 'bioactivity_scores')} />
                             )}
-                          </td>
-                        )}
-                        {showAnnotate && (
-                          <td className="py-2.5 px-3 align-top">
-                            <BgcAnnotateCell bgc={b} />
                           </td>
                         )}
                         <td className="py-2.5 px-3 text-right">

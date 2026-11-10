@@ -19,7 +19,6 @@ import {
   miningToolState,
   miningStates,
   noGcfWords,
-  starfishRan,
   starfishRunState,
   starfishRunStateText,
   summarizeStep,
@@ -181,12 +180,11 @@ export const ReferenceFamilyCell: React.FC<{ report: ConsolidatedSampleReport; b
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** What the Explorer table decides from the dataset: which of its optional columns it draws. One place, so the head, the rows and the note agree. */
-export function explorerColumns(report: ConsolidatedSampleReport): { captain: boolean; gcf: boolean; reference: boolean; qed: boolean; topBioactivity: boolean } {
+export function explorerColumns(report: ConsolidatedSampleReport): { gcf: boolean; reference: boolean; qed: boolean; topBioactivity: boolean } {
   const bgcs = report.bgcs ?? [];
   const gcfRan = miningStates(report).find((s) => s.tool === 'bigscape')?.kind === 'ran';
   const run = readBigscapeMetadata(report);
   return {
-    captain: starfishRan(starfishRunState(report)),
     // One genome writes no gcf_id (T451): the GCF ID column is replaced by the MIBiG reference family column
     gcf: gcfRan === true && singleGenomeRun(run) === null,
     reference: referenceRun(run) !== null,
@@ -254,12 +252,6 @@ export const ExplorerStatesNote: React.FC<{ report: ConsolidatedSampleReport }> 
   const byTool = (tool: MiningToolId) => mining.find((s) => s.tool === tool) as MiningToolState;
   const notes: ColumnNote[] = [];
 
-  const starfish = byTool('starfish');
-  const starfishState = starfishRunState(report);
-  if (!columns.captain && starfish.kind === 'failed') {
-    const words = captainWords(report);
-    notes.push(miningNote('captain', `Nearest ${words.singular}`, starfish, starfishRunStateText(starfishState as Exclude<typeof starfishState, 'captains'>, words)));
-  }
   const mibig = byTool('mibig_blast');
   if (mibig.kind === 'failed') notes.push(miningNote('mibig', 'MIBiG reference match', mibig));
   if (!columns.gcf && byTool('bigscape').kind === 'failed') notes.push(miningNote('gcf', 'GCF ID', byTool('bigscape')));

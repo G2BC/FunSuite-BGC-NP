@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ListTree, Search } from 'lucide-react';
 import type { GeneFeature } from '../../types/bgc';
 import {
-  corefinderLine,
+  corefinderCell,
+  corefinderHeading,
   geneAnnotation,
   geneColumns,
   geneProduct,
@@ -44,8 +45,7 @@ import { VirulenceCell } from './VirulenceAxis';
 
 /**
  * What the table is the genes of: a BGC (the BGC page's tab, the default), with Gene Prediction the genes no BGC lists (T614) or every gene Gene Prediction kept (T640), both on
- * BGC Annotate's step page. The rows, the columns, the evidence drawer and the hook are the same for all; only the nouns differ. CoreFinder's label under a gene (and the scope of
- * its run) is shown when the caller passes `corefinder` (a Gene Prediction dataset: CoreFinder read the whole sequence, so every gene carries a label of its own, a gene of a BGC too).
+ * BGC Annotate's step page. The rows, the columns, the evidence drawer and the hook are the same for all; only the nouns differ. CoreFinder's label is a column (its run's scope in the heading, once) when the caller passes `corefinder` (a Gene Prediction dataset: CoreFinder read the whole sequence, so every gene carries a label of its own, a gene of a BGC too).
  */
 export interface GeneTableSubject {
   testId: string;
@@ -89,7 +89,7 @@ export const GeneRoleTable: React.FC<{
   servedSampleId: string | null;
   selectedGene: GeneFeature | null;
   onSelectGene: (gene: GeneFeature | null) => void;
-  /** CoreFinder's labels (`corefinderLabels(...)`): given, each gene shows its label and the scope of the run under its coordinates; `null` / absent for a genome. */
+  /** CoreFinder's labels (`corefinderLabels(...)`): given, each gene shows its label in a CoreFinder column whose heading says the scope of the run; `null` / absent for a genome. */
   corefinder?: CorefinderLabels | null;
   /** Makes a BGC id of the BGC column a button (the step page opens the BGC on its BGC Annotate tab); without it the ids are text. */
   onOpenBgc?: (bgcId: string) => void;
@@ -154,7 +154,9 @@ export const GeneRoleTable: React.FC<{
   const term = searchTerm.trim().toLowerCase();
   const shownGenes = term === '' ? genes : genes.filter((g) => g.locus_tag.toLowerCase().includes(term) || (g.gene_name && g.gene_name.toLowerCase().includes(term)) || geneProductMatches(g, term));
   const placement = bgc.placement;
-  const columnCount = 3 + (placement ? 1 : 0) + (showClass ? 1 : 0) + (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showWhere ? 1 : 0);
+  // CoreFinder's label is a column of its own, its scope said once in the heading (T772b)
+  const showCorefinder = corefinder !== null && genes.some((g) => corefinderCell(g, corefinder) !== null);
+  const columnCount = 3 + (placement ? 1 : 0) + (showCorefinder ? 1 : 0) + (showClass ? 1 : 0) + (showVirulence ? 1 : 0) + (showResistance ? 1 : 0) + (showWhere ? 1 : 0);
 
   return (
     <section
@@ -199,6 +201,7 @@ export const GeneRoleTable: React.FC<{
               {placement && <th scope="col" className="py-2 pr-3">BGC</th>}
               <th scope="col" className="py-2 pr-3">Product</th>
               <th scope="col" className="py-2 pr-3">Role and level</th>
+              {showCorefinder && <th scope="col" className="py-2 pr-3">{corefinderHeading(corefinder)}</th>}
               {showClass && <th scope="col" className="py-2 pr-3">Protein class and integrity</th>}
               {showVirulence && <th scope="col" className="py-2 pr-3">Virulence</th>}
               {showResistance && <th scope="col" className="py-2 pr-3">Resistance</th>}
@@ -231,9 +234,6 @@ export const GeneRoleTable: React.FC<{
                     <div data-testid="gene-coordinates" className="font-mono text-caption text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {gene.start.toLocaleString()}–{gene.end.toLocaleString()} ({strandMark(gene.strand)})
                     </div>
-                    {corefinderLine(gene, corefinder) !== null && (
-                      <div data-testid="gene-corefinder" className="text-caption text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{corefinderLine(gene, corefinder)}</div>
-                    )}
                     {view.state === 'annotated' && (
                       <div className="mt-1.5">
                         <button
@@ -290,6 +290,11 @@ export const GeneRoleTable: React.FC<{
                       )
                     )}
                   </td>
+                  {showCorefinder && (
+                    <td data-testid="gene-corefinder" className="py-2.5 pr-3 min-w-[7rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
+                      {corefinderCell(gene, corefinder)}
+                    </td>
+                  )}
                   {showClass && (
                     <td className="py-2.5 pr-3 min-w-[11rem] text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
                       {view.state === 'annotated' && (

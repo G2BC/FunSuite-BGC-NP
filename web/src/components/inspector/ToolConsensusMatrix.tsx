@@ -3,7 +3,7 @@ import { Layers } from 'lucide-react';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { TOOL_COLORS, formatToolDisplayName } from '../../utils/colorScales';
 import { formatCoords, formatBp } from '../../utils/coordinateMath';
-import { BOUNDARY_SCOPE_WORDS, OWN_SPAN_WORDS, boundaryProvenance, classKeptAsEvidence } from '../../utils/boundaryProvenance';
+import { BOUNDARY_SCOPE_WORDS, boundaryProvenance, classKeptAsEvidence } from '../../utils/boundaryProvenance';
 import { toolScoreView } from '../../utils/toolScores';
 import { useBgcData } from '../../context/BgcDataContext';
 import { MiningCallsNote } from '../common/MiningToolStates';
@@ -24,6 +24,10 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
       </div>
     );
   }
+
+  // T772b: a column no prediction has a value for is not drawn (a filler in every row of the Tool score column or the class column), and a basis every row
+  // shares ("Tool's own span") is not written under each of them: only a span that is not the tool's own (the whole sequence) says so
+  const showScore = preds.some((p) => toolScoreView(p.tool_name, p.score).recorded);
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-dark-900/80 p-5 sm:p-6 shadow-sm dark:shadow-lg backdrop-blur-sm space-y-4">
@@ -56,7 +60,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
               <th scope="col" className="pb-3">Predicted Coordinates</th>
               <th scope="col" className="pb-3">Boundaries</th>
               <th scope="col" className="pb-3">Length</th>
-              <th scope="col" className="pb-3 pl-3">Tool score</th>
+              {showScore && <th scope="col" className="pb-3 pl-3">Tool score</th>}
               <th scope="col" className="pb-3">Agreement with Consensus</th>
             </tr>
           </thead>
@@ -91,10 +95,7 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                       <span className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-dark-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium text-xs">
                         {p.raw_class}
                       </span>
-                    ) : (
-                      // CASSIS reports promoter-motif borders and no product class: never an empty pill.
-                      <span className="text-caption italic text-slate-600 dark:text-slate-400">Not reported</span>
-                    )}
+                    ) : null}
                     {/* T642: the recorded reason CoreFinder's class did not name the BGC's class, one line, nothing inferred */}
                     {classKeptAsEvidence(p) !== null && (
                       <p data-testid="class-kept-as-evidence" className="mt-1 max-w-[16rem] text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
@@ -119,30 +120,24 @@ export const ToolConsensusMatrix: React.FC<{ bgc: ConsolidatedBGC }> = ({ bgc })
                       </div>
                     ) : (
                       <div className="space-y-1 min-w-[12rem]">
-                        <span className="text-slate-700 dark:text-slate-300">
-                          {boundary.scope !== undefined ? BOUNDARY_SCOPE_WORDS[boundary.scope] : OWN_SPAN_WORDS}
-                        </span>
-                        <p className="font-mono text-caption text-slate-600 dark:text-slate-400 break-words">
-                          {boundary.method ?? 'method not recorded'}
-                        </p>
+                        {boundary.scope !== undefined && <span className="text-slate-700 dark:text-slate-300">{BOUNDARY_SCOPE_WORDS[boundary.scope]}</span>}
+                        {boundary.method !== null && <p className="font-mono text-caption text-slate-600 dark:text-slate-400 break-words">{boundary.method}</p>}
                       </div>
                     )}
                   </td>
                   <td className="py-3 font-mono text-cyan-700 dark:text-cyan-400 font-medium text-xs">
                     {formatBp(pSpan)}
                   </td>
-                  <td className="py-3 pl-3 pr-3 text-xs align-top">
-                    {toolScore.recorded ? (
-                      <div className="space-y-0.5 min-w-[9rem] max-w-[13rem]" title={toolScore.description}>
-                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{toolScore.value}</span>
-                        <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{toolScore.label}</p>
-                      </div>
-                    ) : (
-                      <span className="italic text-slate-600 dark:text-slate-400" title={toolScore.description}>
-                        {toolScore.value}
-                      </span>
-                    )}
-                  </td>
+                  {showScore && (
+                    <td className="py-3 pl-3 pr-3 text-xs align-top">
+                      {toolScore.recorded && (
+                        <div className="space-y-0.5 min-w-[9rem] max-w-[13rem]" title={toolScore.description}>
+                          <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{toolScore.value}</span>
+                          <p className="text-caption text-slate-600 dark:text-slate-400 leading-snug">{toolScore.label}</p>
+                        </div>
+                      )}
+                    </td>
+                  )}
                   <td className="py-3">
                     <div className="flex items-center gap-2.5">
                       <div className="w-20 bg-slate-200 dark:bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-300 dark:border-slate-800">

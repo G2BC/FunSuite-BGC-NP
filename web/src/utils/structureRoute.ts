@@ -296,39 +296,6 @@ export function decidingReason(prediction?: TierAStructurePrediction | null): Ro
   return explaining.length > 0 ? explaining[0] : reasons[0];
 }
 
-/**
- * The line under the route word on the Chemical Structure tab: the producer's reason for the route verbatim, "Mixed locus" when the
- * cluster's cores take different routes, and for an older report the one-line note that it predates the routing.
- * Nothing here is worded by the page except the two fixed sentences below.
- */
-export interface RouteExplanation {
-  /** The route's reason as the Chemical Structure step recorded it; null when it recorded none, for an older report and for a bypassed record (its notice carries the reason). */
-  reason: string | null;
-  /** True when the scaffold-forming cores take different routes (the cluster's route is the one that ranks first, design 6). */
-  mixed: boolean;
-  /** Set for an older report only. */
-  notRecordedNote: string | null;
-  /** Why a record of this route holds no structure (`noStructureReason`); null for Assembled with a structure, for Needs review (its reasons are printed) and for older reports. */
-  noStructureWhy: string | null;
-}
-
-export const MIXED_LOCUS_NOTE =
-  'Mixed locus: the cores of this cluster take different routes, and the cluster takes the route that ranks first of them.';
-
-export function routeExplanation(prediction?: TierAStructurePrediction | null): RouteExplanation | null {
-  if (!prediction) return null;
-  const route = recordedRoute(prediction);
-  // A route that could not be computed is not a report written before the routing (T430): its note is the BypassedNotice's routing warning.
-  if (route === null) return { reason: null, mixed: false, notRecordedNote: routingFailed(prediction) ? null : ROUTE_NOT_RECORDED_NOTE, noStructureWhy: null };
-  return {
-    // a bypassed record's reason is the one `BypassedNotice` draws from `metadata.reason`: not said twice
-    reason: isBypassedRecord(prediction) ? null : nonEmptyString(decidingReason(prediction)?.message),
-    mixed: prediction.mixed_locus === true,
-    notRecordedNote: null,
-    noStructureWhy: hasStructure(prediction) ? null : noStructureReason(route),
-  };
-}
-
 // --- the cores, the reasons, the analog hit and antiSMASH's core structure (T236) ----------------------------------------------
 
 /*
@@ -443,10 +410,6 @@ export type CoreEvidenceView =
   /** `cores` is `[]`: no routing tool named a core enzyme. */
   | { state: 'none' }
   | { state: 'rows'; rows: CoreView[] };
-
-export const CORES_NOT_RECORDED =
-  'Per-core evidence is not recorded: this report was written before the Chemical Structure step recorded it. Rerun the Chemical Structure step to record it.';
-export const CORES_NONE = 'No routing tool (antiSMASH, FunBGCeX, f-BGM) named a core enzyme in this cluster.';
 
 function coreDeciding(route: StructureRoute | null, reasons: RouteReason[]): RouteReason | null {
   if (reasons.length === 0) return null;
@@ -589,32 +552,17 @@ export const NO_REASON_RECORDED = 'The Chemical Structure step recorded no reaso
 export const isSameReason = (a: RouteReason | null, b: RouteReason | null): boolean =>
   a !== null && b !== null && reasonKey(a) === reasonKey(b);
 
-/**
- * The Assembled cores of a cluster that is not Assembled and holds no structure (design 3.2, reading note 3): RAIChU runs only
- * when the locus route is Assembled (decided, item 5), so the structure of such a core is not predicted. Locus tags, in the
- * record's order; [] when there is no such core, or when the record holds a SMILES (then the claim would not stand).
- */
-export function assembledCoresWithoutStructure(prediction?: TierAStructurePrediction | null): string[] {
-  const route = recordedRoute(prediction);
-  // a SMILES the record holds (a report between the routing's shadow phase and T233 kept the old gate's) makes the claim untrue
-  if (!prediction || route === null || route === 'A_ASSEMBLE' || nonEmptyString(prediction.predicted_structure_smiles) !== null) return [];
-  if (!Array.isArray(prediction.cores)) return [];
-  return (prediction.cores as unknown[])
-    .filter(isObject)
-    .filter((core) => asRoute(core.structure_route) === 'A_ASSEMBLE')
-    .map((core) => nonEmptyString(core.locus_tag) ?? 'a core with no locus tag');
-}
-
-export function assembledNoStructureNote(locusTags: readonly string[]): string {
-  return `No structure is predicted for the ${ROUTE_WORDS.A_ASSEMBLE} ${locusTags.length === 1 ? 'core' : 'cores'} ${locusTags.join(', ')}: structure assembly runs only when the whole cluster is ${ROUTE_WORDS.A_ASSEMBLE}.`;
-}
-
 // --- the analog hit: the closest characterised cluster, by name only (D4) ------------------------------------------------------
 
 /** The two sources of an analog hit (`AnalogHit.source`) and the number each one's `similarity` is (`similarity_basis`). */
 export const ANALOG_SOURCE_WORDS: Readonly<Record<string, string>> = {
   mibig_knownclusterblast: 'MIBiG KnownClusterBlast',
   funbgcex_similar_bgc: 'FunBGCeX Similar BGC (FunBGCs database)',
+};
+/** The database the reference is an entry of, in the one word the one-line block prints before the accession (T772b); a source it does not know is printed as recorded. */
+export const ANALOG_DATABASE_WORDS: Readonly<Record<string, string>> = {
+  mibig_knownclusterblast: 'MIBiG',
+  funbgcex_similar_bgc: 'FunBGCs',
 };
 export const ANALOG_BASIS_WORDS: Readonly<Record<string, string>> = {
   knownclusterblast_cluster_similarity: 'KnownClusterBlast cluster similarity',
@@ -624,6 +572,8 @@ export const ANALOG_BASIS_WORDS: Readonly<Record<string, string>> = {
 export interface AnalogHitView {
   /** The source's name; an unknown source value is passed on as recorded. */
   source: string;
+  /** The database of the reference (`MIBiG`, `FunBGCs`); the source as recorded when it is another one. */
+  database: string;
   accession: string | null;
   /** The compound name as the source writes it; null when it wrote none. */
   name: string | null;
@@ -640,9 +590,6 @@ export type AnalogHitsView =
   | { state: 'none' }
   | { state: 'hits'; hits: AnalogHitView[] };
 
-/** D4: a name, an accession and a similarity; no pipeline step reads a MIBiG structure (T597's compound table holds them; nothing reads it yet) and FunBGCs holds none. */
-export const ANALOG_NO_STRUCTURE = 'No structure is recorded for it: an analog hit is a name, an accession and a similarity.';
-
 export function analogHits(prediction?: TierAStructurePrediction | null): AnalogHitsView | null {
   if (!prediction || recordedRoute(prediction) === null) return null;
   const raw: unknown = prediction.analog_hit;
@@ -653,6 +600,7 @@ export function analogHits(prediction?: TierAStructurePrediction | null): Analog
     const similarity = finiteNumber(hit.similarity);
     return {
       source: source === null ? 'Source not recorded' : (ANALOG_SOURCE_WORDS[source] ?? source),
+      database: source === null ? 'Source not recorded' : (ANALOG_DATABASE_WORDS[source] ?? source),
       accession: nonEmptyString(hit.accession),
       name: nonEmptyString(hit.name),
       clusterType: nonEmptyString(hit.cluster_type),
@@ -667,17 +615,6 @@ export function analogHits(prediction?: TierAStructurePrediction | null): Analog
 
 /** The block's title: the card's own words. */
 export const HINT_TITLE = "antiSMASH's core structure, assuming collinear assembly: not a prediction";
-/** What the block says about the hint itself. */
-export const HINT_MEANING =
-  'antiSMASH chains the consensus substrate of every module of the region in the gene order it found, each module once, so it assumes the assembly line is collinear. FunSuite did not predict it.';
-/** The browser draws no molecule and the report holds no drawing of a hint: it is shown as text (a report written before T245). */
-export const HINT_NOT_DRAWN = 'Shown as text: the report holds no drawing of it, and the structure canvas draws FunSuite\'s own prediction only.';
-/**
- * Since T245 the Chemical Structure step draws each hint with PIKAChU (`pikachu.general.svg_from_smiles`, upstream's call) and the report records the
- * drawing, which the server embeds: the block shows it under the block's own title, beside the SMILES as text, never on the canvas.
- */
-export const HINT_DRAWN =
-  "Drawn by PIKAChU in the Chemical Structure step from antiSMASH's SMILES, which is shown as text under each drawing; the structure canvas draws FunSuite's own prediction only.";
 /** Under the drawing of a fragment: PIKAChU writes a wildcard atom as a `*` label. */
 export const HINT_WILDCARD_KEY = 'Each * in the drawing is a wildcard atom: a module whose substrate no tool called.';
 /**

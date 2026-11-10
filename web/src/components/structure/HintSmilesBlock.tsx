@@ -13,6 +13,7 @@ import {
   type HintGroupView,
 } from '../../utils/structureRoute';
 import { drawingBox, structureImageSrc } from '../../utils/structureSvg';
+import { RuleLink } from '../common/RuleLink';
 
 /**
  * PIKAChU's drawing of one hint (T245), as the Chemical Structure step made it and the server embedded it: the block's title right above it, the drawing
@@ -74,6 +75,9 @@ export const HintSmilesBlock: React.FC<{ prediction?: TierAStructurePrediction |
         <h4 id="hint-smiles-heading" className="min-w-0 text-sm font-bold text-slate-800 dark:text-slate-100 break-words">
           {HINT_TITLE}
         </h4>
+        <span className="shrink-0 text-xs">
+          <RuleLink id="CS-9" />
+        </span>
       </div>
 
       <>

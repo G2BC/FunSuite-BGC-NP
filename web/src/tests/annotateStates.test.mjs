@@ -544,23 +544,16 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.doesNotMatch(text(zeroOpen), /Not assessed|TM segments: not assessed/);
   });
 
-  it('says the lower level a gene has without the hits to references of its own strain or species, and nothing where it is not assessed (T437)', async () => {
+  it('draws no level "without the hits to references of its own strain or species" anywhere: the exports carry it, the web does not (T437, T772b follow-up of 2026-11-10)', async () => {
     // DERIVED: `normal`'s first gene of BGC_004 with the two values reconciliation records since T437 (the real tree is from before them)
     const lowered = structuredClone(bgcOf('normal', 'BGC_004'));
     lowered.genes[0].annotation.level = 'E1';
     lowered.genes[0].annotation.level_independent = 'E3';
     const table = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: lowered, states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
-    // T629: the gene table's cell is the role and the level alone; the lower level is said in the evidence drawer
-    assert.ok(!table.includes('Without hits to references of the same strain or species'), 'the gene table does not repeat it');
     const drawer = text(await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: lowered, selectedGene: lowered.genes[0], onSelectGene: () => {} }, contextOf('normal')));
-    assert.ok(drawer.includes('Without hits to references of the same strain or species: E3'), 'the drawer says it too');
-    // a gene whose level does not move says so in the drawer only; a report that records none (the real tree) says nothing
-    const same = structuredClone(lowered);
-    same.genes[0].annotation.level_independent = 'E1';
-    const sameDrawer = text(await render('components/annotation/BgcAnnotationPanel.tsx', 'BgcAnnotationPanel', { bgc: same, selectedGene: same.genes[0], onSelectGene: () => {} }, contextOf('normal')));
-    assert.doesNotMatch(sameDrawer, /Without hits to references of the same strain or species: E1/);
-    const none = text(await render('components/annotation/GeneRoleTable.tsx', 'GeneRoleTable', { bgc: bgcOf('normal', 'BGC_004'), states: states('normal'), servedSampleId: null, selectedGene: null, onSelectGene: () => {} }, contextOf('normal')));
-    assert.doesNotMatch(none, /without hits to references/i);
+    for (const shown of [table, drawer]) assert.doesNotMatch(shown, /without hits to references|same strain or species|same-strain|donors/i);
+    // the drawer still says the gene's level, which is the value the exports' level column also holds
+    assert.match(drawer, /E1/);
   });
 
   it('says a cluster\'s BGC-level rows are none in the server\'s note, and does not list the annotators that write them (T629)', async () => {

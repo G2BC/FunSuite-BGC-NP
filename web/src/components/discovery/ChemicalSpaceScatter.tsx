@@ -5,6 +5,7 @@ import { ExportButton } from '../common/ExportButton';
 import { ReferenceHost, useReferenceFrame } from '../common/ReferenceFrame';
 import { ConsolidatedBGC } from '../../types/bgc';
 import { countPartialStructures } from '../../utils/structureCompleteness';
+import { chemicalSpacePoints, type SpacePoint } from '../../utils/chemicalSpace';
 import { SvgFocusRing } from '../common/SvgFocusRing';
 import { REFERENCE_PX_PER_UNIT } from '../../utils/exportFrame';
 import { SCATTER_REFERENCE_WIDTH, axisGapFor, mwTickValues, placePopover, placeScatterTexts, scatterCanvasFor, scatterPlotArea } from '../../utils/scatterLayout';
@@ -82,7 +83,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   const cardRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [hoveredPoint, setHoveredPoint] = useState<{
-    bgc: ConsolidatedBGC;
+    point: SpacePoint;
     x: number;
     y: number;
     radius: number;
@@ -92,16 +93,8 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   // painted with it anywhere else.
   const [popoverAt, setPopoverAt] = useState<{ left: number; top: number } | null>(null);
 
-  // Filter clusters with MW and QED
-  const validPoints = bgcs.filter((b) => {
-    const bp = b.bioactivity_properties;
-    return (
-      bp?.molecular_weight !== null &&
-      bp?.molecular_weight !== undefined &&
-      bp?.qed !== null &&
-      bp?.qed !== undefined
-    );
-  });
+  // The points: a cluster's own MW and QED, or, for a cluster whose structure of record is curated, one point for each curated compound (T772b, `utils/chemicalSpace.ts`)
+  const validPoints = chemicalSpacePoints(bgcs);
 
   const partialCount = countPartialStructures(bgcs);
 
@@ -111,7 +104,11 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   // 0.49 to 0.9 of that in a card narrower than 500 px, so every text was 6 to 14.7 px high. The scale is measured all the same (the
   // viewBox changes, and the SVG is not mounted while no point can be plotted), and the texts are sized from it (utils/svgText).
   const hasPlot = validPoints.length > 0;
-  const hasMapScore = validPoints.some((b) => b.structure_prediction?.bgc_map_match_score != null);
+  const mapScoreOf = (p: SpacePoint): number | null => {
+    const score = p.compound === null ? p.bgc.structure_prediction?.bgc_map_match_score : null;
+    return typeof score === 'number' && Number.isFinite(score) ? score : null;
+  };
+  const hasMapScore = validPoints.some((p) => mapScoreOf(p) !== null);
   const svgBoxWidth = useElementWidth(svgRef, [hasPlot]);
   const canvas = scatterCanvasFor(svgBoxWidth);
   const pxPerUnit = useSvgPxPerUnit(svgRef, [hasPlot, canvas.width, canvas.height]);
@@ -132,13 +129,13 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
   // A point's centre in the box the card's `absolute` offsets are measured from (inside its border), from the point's own box on the screen, and its
   // radius as it is drawn while hovered or focused: the radius in the figure's measured scale, grown by FOCUS_SCALE.
-  const pointInCard = (circle: SVGCircleElement, bgc: ConsolidatedBGC, r: number, source: 'hover' | 'focus') => {
+  const pointInCard = (circle: SVGCircleElement, point: SpacePoint, r: number, source: 'hover' | 'focus') => {
     const card = cardRef.current;
     if (!card) return null;
     const box = circle.getBoundingClientRect();
     const cardBox = card.getBoundingClientRect();
     return {
-      bgc,
+      point,
       x: box.left + box.width / 2 - cardBox.left - card.clientLeft,
       y: box.top + box.height / 2 - cardBox.top - card.clientTop,
       radius: r * FOCUS_SCALE * pxPerUnit,
@@ -150,7 +147,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
   if (!hasPlot) return null;
 
   const minMw = 0;
-  const maxMw = Math.max(800, ...validPoints.map((b) => b.bioactivity_properties!.molecular_weight!));
+  const maxMw = Math.max(800, ...validPoints.map((p) => p.mw));
   const minQed = 0;
   const maxQed = 1.0;
 
@@ -300,23 +297,20 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
 
         {/* Data Points */}
         {validPoints.map((b) => {
-          const mw = b.bioactivity_properties!.molecular_weight!;
-          const qed = b.bioactivity_properties!.qed!;
-          const pathway =
-            b.chemical_classification?.npclassifier_pathway || b.consensus_class || 'Other';
+          const { mw, qed, pathway } = b;
           const color = PATHWAY_COLORS[pathway] || PATHWAY_COLORS.Other;
           const cx = xScale(mw);
           const cy = yScale(qed);
           // No BGC-MAP score: base size, drawn hollow, never sized as if it had one.
-          const mapScore = b.structure_prediction?.bgc_map_match_score;
-          const hasMapScore = mapScore !== null && mapScore !== undefined;
+          const mapScore = mapScoreOf(b);
+          const hasMapScore = mapScore !== null;
           const r = hasMapScore ? 5 + Math.min(5, mapScore * 6) : 5;
 
           // The hover card of a point (T210) shows for the keyboard focus as it does for the pointer (WCAG 2.2 SC 1.4.13), not for a click, and
           // Escape dismisses it without moving the pointer or the focus; it comes back with the next hover or focus.
           return (
             <circle
-              key={b.consolidated_id}
+              key={b.key}
               cx={cx}
               cy={cy}
               r={r}
@@ -326,7 +320,7 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
               strokeWidth={POINT_STROKE_PX}
               role="button"
               tabIndex={0}
-              aria-label={`BGC ${b.consolidated_id}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
+              aria-label={`BGC ${b.bgcId}${b.compound !== null ? `, compound ${b.compound}` : ''}: MW ${mw.toFixed(1)} Da, QED ${qed.toFixed(2)}, ${pathway}`}
               className="svg-own-focus-ring cursor-pointer origin-center [transform-box:fill-box] hover:scale-[1.3] focus-visible:scale-[1.3] transition-transform duration-150 motion-reduce:transition-none"
               onFocus={(e) => {
                 const keyboard = e.currentTarget.matches(':focus-visible');
@@ -337,11 +331,11 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
                 setFocusRing(null);
                 setHoveredPoint((shown) => (shown?.source === 'focus' ? null : shown));
               }}
-              onClick={() => onInspectBgc(b.consolidated_id)}
+              onClick={() => onInspectBgc(b.bgcId)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  onInspectBgc(b.consolidated_id);
+                  onInspectBgc(b.bgcId);
                 }
                 if (e.key === 'Escape') setHoveredPoint(null);
               }}
@@ -393,13 +387,12 @@ export const ChemicalSpaceScatter: React.FC<ChemicalSpaceScatterProps> = ({
           style={{ left: `${popoverAt?.left ?? 0}px`, top: `${popoverAt?.top ?? 0}px` }}
         >
           <div className="font-mono font-bold text-cyan-400">
-            {hoveredPoint.bgc.consolidated_id}
+            {hoveredPoint.point.bgcId}
           </div>
-          <div>MW: {hoveredPoint.bgc.bioactivity_properties?.molecular_weight?.toFixed(1)} Da</div>
-          <div>QED: {hoveredPoint.bgc.bioactivity_properties?.qed?.toFixed(2)}</div>
-          <div>
-            Class: {hoveredPoint.bgc.chemical_classification?.npclassifier_pathway || hoveredPoint.bgc.consensus_class}
-          </div>
+          {hoveredPoint.point.compound !== null && <div data-testid="scatter-popover-compound">{hoveredPoint.point.compound}</div>}
+          <div>MW: {hoveredPoint.point.mw.toFixed(1)} Da</div>
+          <div>QED: {hoveredPoint.point.qed.toFixed(2)}</div>
+          <div>Class: {hoveredPoint.point.pathway}</div>
         </div>
       )}
 

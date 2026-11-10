@@ -31,8 +31,8 @@ function launcherProblems(source) {
   const note = tickedNote(source);
   const problems = [];
   if (/job fails/i.test(note)) problems.push('the note still says the job fails');
-  if (!/cannot be reached, the Deep-PK card says it failed and why/.test(note)) problems.push('the note does not say what the card shows');
-  if (!/still reports ADMET-AI and PIKAChU/.test(note)) problems.push('the note does not say the step still reports ADMET-AI and PIKAChU');
+  // T772b: the note says what leaves the server and where, and nothing of what happens when the service fails (the card says it, `utils/stepStatus.ts`)
+  if (!/will send this sample&apos;s unique predicted SMILES to the Deep-PK server/.test(note)) problems.push('the note does not say what is sent and where');
   return problems;
 }
 
@@ -61,11 +61,14 @@ describe('a Deep-PK failure does not stop Bioactivity & Properties (T433)', () =
 
   it('notices the old launcher sentence', () => {
     const old = home.replace(
-      /reached, the Deep-PK card says it failed and why, and the step still reports ADMET-AI and PIKAChU\./,
-      'reached the job fails at that step.',
+      /which deletes stored data 7 days after the results are ready\./,
+      'which deletes stored data 7 days after the results are ready. If the service cannot be reached the job fails at that step.',
     );
     assert.notStrictEqual(old, home, 'the mutation applied');
-    assert.ok(launcherProblems(old).length >= 2);
+    assert.ok(launcherProblems(old).some((p) => p.includes('the job fails')));
+    const silent = home.replace('will send this sample&apos;s unique predicted SMILES', 'will send this sample');
+    assert.notStrictEqual(silent, home, 'the mutation applied');
+    assert.ok(launcherProblems(silent).length >= 1);
   });
 
   it('notices a runner that catches the error again, or a step that raises it', () => {

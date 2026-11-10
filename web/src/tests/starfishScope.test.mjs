@@ -198,8 +198,12 @@ describe('retired Starship-linked consumers (T83)', () => {
     assert.ok(!fs.existsSync(path.join(webSrcDir, 'components/common/StarshipBadge.tsx')), 'StarshipBadge.tsx must be gone');
     for (const table of TABLES) {
       const code = read(table);
-      assert.match(code, /<th scope="col"[^>]*>Nearest \{captainWords\(report\)\.singular\}<\/th>/, table);
-      assert.match(code, /<NearestCaptainCell bgc=\{bgc\} \/>/, table);
+      // T772b: the BGC Explorer's table has no captain column any more (the dashboard's top hits and the Starship Machinery tab show it)
+      if (table.includes('BgcDataGrid')) assert.doesNotMatch(code, /NearestCaptainCell|Nearest/, table);
+      else {
+        assert.match(code, /<th scope="col"[^>]*>Nearest \{captainWords\(report\)\.singular\}<\/th>/, table);
+        assert.match(code, /<NearestCaptainCell bgc=\{bgc\} \/>/, table);
+      }
       assert.doesNotMatch(code, /StarshipBadge|Starship Mobilome/, table);
     }
     assert.ok(read('components/common/NearestCaptainCell.tsx').includes('captainBadge('));

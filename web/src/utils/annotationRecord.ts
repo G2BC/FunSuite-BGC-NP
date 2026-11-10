@@ -176,14 +176,6 @@ export const INTEGRITY_MEANINGS: Readonly<Record<IntegrityStatus, string>> = {
   not_applicable: 'not an enzyme family',
 };
 
-/** Spec §4.4's caution, shown beside a `degraded` gene (P9: a non-catalytic partner is possible). */
-export const DEGRADED_NOTE =
-  'degraded does not mean nonfunctional: non-catalytic partners exist (the viriditoxin dirigent-like α/β-hydrolase VdtD lacks its catalytic serine; P9).';
-
-/** Spec §6.2 P1's sentence, shown beside an E1 gene that has no reaction class (T468, board decision 61): the level and the function that transfers are two things. */
-export const FUNCTION_WITHHELD_NOTE =
-  'The level is E1 because the reference has experimental evidence of its function; a reaction class, an EC number and a name transfer only from a shown activity (P1).';
-
 /** The thirteen flags of `annotation_vocab.yaml`, in its order (spec §4.5). */
 export const FLAG_NAMES: readonly AnnotationFlagName[] = [
   'no_usable_translation',
@@ -392,9 +384,6 @@ export const GENE_EVIDENCE_NOT_SERVED = `This dataset was opened from a file, so
 /** Evidence ids the summary lists and the tables hold no row of the gene for (T352): never a row made up for them. */
 export const GENE_EVIDENCE_NOT_FOUND = `The summary lists these evidence ids and the sample's evidence tables (bgc_annotate/evidence/<annotator>.tsv) hold no row of this gene under them: the tables and the report come from different runs, or a table was removed. Re-run ${STEP} on this sample.`;
 
-/** What the rows shown are, and where the rest are (T352): the server sends the rows a value rests on. */
-export const GENE_EVIDENCE_SCOPE = `These are the rows the values above rest on, as the evidence tables record them. The annotators' other rows for this gene are in bgc_annotate/evidence/<annotator>.tsv of the sample's results.`;
-
 /** The BGC-level rows are on their way from the server (T350). */
 export const CONTEXT_ROWS_LOADING = "Loading this cluster's BGC-level evidence rows from the server.";
 
@@ -592,11 +581,6 @@ export interface BgcSummaryView {
   roles: (CountView<AnnotationRole> & { meaning: string })[];
   /** Every level, E1 to E5, with its count (0 for none). */
   levels: CountView<EvidenceLevel>[];
-  /**
-   * The same counts for the level each gene would have without its hits to references of the same strain or species (T437's `level_counts_independent`, T535); null when any gene of the cluster is
-   * not assessed or the report predates the field: never a copy of `levels`.
-   */
-  levelsWithoutDonors: CountView<EvidenceLevel>[] | null;
   /** The tailoring genes by protein class (`tailoring_profile`), the most genes first. */
   tailoring: { classId: string; word: string; count: number }[];
   tfFamilies: AnnotatorListView;
@@ -990,8 +974,29 @@ export interface CuratedSourceView {
   /** Why this source's own label is not a better one: the recorded checks, in words. */
   whyNotBetter: string[];
   supercluster: string | null;
+  /**
+   * What the supercluster fact is, in one word, for a FunBGCs entry that holds more than one cluster (rule BA-33): `part` (cut along one of its MIBiG entries and judged as a reference of its own),
+   * `remainder` (the genes none of its MIBiG entries pair) or `capped` (not cut, at most S3); null for an entry that is no supercluster.
+   */
+  superclusterKind: 'part' | 'remainder' | 'capped' | null;
+  /** The rule that gave this source's label (rule BA-32): `own_strain_near_identical` for an entry of the genome's own strain whose matched genes are near-identical, else `thresholds` (also a report written before the rule). */
+  labelBasis: CuratedLabelBasisView;
   unpairedGenes: string[];
 }
+
+/** The three states of a supercluster source in a word or two (rule BA-33), by `CuratedSourceView.superclusterKind`. */
+export const SUPERCLUSTER_KIND_WORDS: Readonly<Record<NonNullable<CuratedSourceView['superclusterKind']>, string>> = {
+  part: 'part of a supercluster',
+  remainder: 'remainder of a supercluster',
+  capped: 'supercluster, not cut',
+};
+
+/** The own-strain rule's label basis in a word or two (rule BA-32). */
+export const OWN_STRAIN_BASIS_WORDS = 'Own strain, near-identical genes';
+
+/** `thresholds` (S1 to S4 by the numbers) or `own_strain_near_identical` (rule BA-32). */
+export type CuratedLabelBasisView = 'thresholds' | 'own_strain_near_identical';
+const labelBasisOf = (raw: unknown): CuratedLabelBasisView => (raw === 'own_strain_near_identical' ? 'own_strain_near_identical' : 'thresholds');
 
 export interface CuratedRecordView {
   recordId: string;
@@ -1011,6 +1016,8 @@ export interface CuratedRecordView {
   flags: { id: string; words: string }[];
   /** The deciding entry is of the genome's strain or species (T437); null: not assessed. */
   sameStrainOrSpecies: boolean | null;
+  /** The rule that gave the record's label (rule BA-32): the own-strain rule or the thresholds. */
+  labelBasis: CuratedLabelBasisView;
   /** The source whose entry gave the label (FunBGCs only when it alone did; `both` is MIBiG's, listed first), its database and release in words, and its one-to-one coverage (0 to 1). */
   deciderSource: string | null;
   releaseWords: string;
@@ -1114,6 +1121,8 @@ function curatedSourceView(raw: unknown): CuratedSourceView | null {
     orderWords,
     whyNotBetter: checks.map((check) => CURATED_CHECK_WORDS[check] ?? check),
     supercluster: superclusterWords(supercluster, accession),
+    superclusterKind: superclusterKindOf(supercluster),
+    labelBasis: labelBasisOf(raw.label_basis),
     unpairedGenes: strings(raw.query_genes_unpaired),
   };
 }
@@ -1135,6 +1144,13 @@ function superclusterWords(supercluster: Record<string, unknown> | null, accessi
   if (state === 'remainder') return `a supercluster: ${why ?? 'genes of the entry that none of its MIBiG entries pair'}; ${capped}`;
   const lead = text(supercluster.reason) === 'crosswalk_overlaps_several_mibig_entries' ? `a supercluster: the crosswalk puts it at the locus of ${entries}` : 'a supercluster: its name joins several compounds';
   return why === null ? `${lead}; ${capped}` : `${lead}; ${capped} (${why})`;
+}
+
+/** `part`, `remainder` or `capped` for a supercluster source (rule BA-33), as the producer's `split.state` says; null for a source that is none. A record written before the cut has no `split` and is `capped`. */
+function superclusterKindOf(supercluster: Record<string, unknown> | null): CuratedSourceView['superclusterKind'] {
+  if (supercluster === null) return null;
+  const state = isObject(supercluster.split) ? text(supercluster.split.state) : null;
+  return state === 'part' ? 'part' : state === 'remainder' ? 'remainder' : 'capped';
 }
 
 function curatedRecordView(raw: unknown): CuratedRecordView | null {
@@ -1180,6 +1196,7 @@ function curatedRecordView(raw: unknown): CuratedRecordView | null {
     compounds,
     flags,
     sameStrainOrSpecies: typeof raw.non_independent === 'boolean' ? raw.non_independent : null,
+    labelBasis: labelBasisOf(raw.label_basis),
     words: `${label} ${CURATED_LABEL_WORDS[label].name.replace(/_/g, ' ')} to ${entries}: ${labelSourceWords}; ${claim}.`,
   };
 }
@@ -1511,12 +1528,6 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
     count: count(roleCounts[role]) ?? 0,
   }));
   const levels = EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(levelCounts[level]) ?? 0 }));
-  // T535: the levels without the same-strain and same-species donors, only when the summary records every one of them (a partial record is not a count)
-  const independentCounts = isObject(raw.level_counts_independent) ? raw.level_counts_independent : null;
-  const levelsWithoutDonors =
-    independentCounts !== null && EVIDENCE_LEVELS.every((level) => count(independentCounts[level]) !== null)
-      ? EVIDENCE_LEVELS.map((level) => ({ key: level, word: LEVEL_NAMES[level], count: count(independentCounts[level]) ?? 0 }))
-      : null;
   const profile = isObject(raw.tailoring_profile) ? raw.tailoring_profile : {};
   const tailoring = Object.entries(profile)
     .map(([classId, n]) => ({ classId, word: classWord(classId), count: count(n) ?? 0 }))
@@ -1545,7 +1556,6 @@ export function bgcAnnotation(bgc?: Pick<ConsolidatedBGC, 'annotation' | 'genes'
       genes: tags.length,
       roles,
       levels,
-      levelsWithoutDonors,
       tailoring,
       tfFamilies: familyList(raw.tf_families, 'transcription_factors', run),
       tcFamilies: familyList(raw.tc_families, 'tcdb', run),
@@ -1656,8 +1666,6 @@ export type AnnotationCellView =
       genesWords: string;
       /** The roles that hold at least one gene, in the vocabulary's order, each with its count. */
       roles: (CountView<AnnotationRole> & { meaning: string })[];
-      /** `3 of 12 genes of unknown role (25 %)`; null when the summary holds no gene. */
-      unknownWords: string | null;
     };
 
 const percentWords = (fraction: number): string => `${Math.round(fraction * 100)} %`;
@@ -1681,8 +1689,6 @@ export function annotationCell(bgc: Pick<ConsolidatedBGC, 'annotation' | 'genes'
     genes: summary.genes,
     genesWords: genesWord(summary.genes),
     roles: summary.roles,
-    unknownWords:
-      summary.unknown === null ? null : `${summary.unknown.unknown} of ${genesWord(summary.unknown.genes)} of unknown role (${percentWords(summary.unknown.fraction)})`,
   };
 }
 
@@ -1836,99 +1842,8 @@ export const TM_NOT_ASSESSED_LEAD = 'Not assessed:';
 /** A null `tm_count` with no `tm_topology_not_assessed` flag: the report records no transmembrane count for a gene `localization` searched. */
 export const TM_NOT_ASSESSED_WORDS = 'Not assessed: no transmembrane count is recorded for this protein.';
 
-/** The same, in a dataset that records no tool run of the annotator, where nothing says which source did not assess the protein. */
-export const TM_NOT_ASSESSED_UNRECORDED_WORDS = 'Not assessed: no transmembrane count; neither DeepTMHMM2 nor Phobius ran on this gene.';
-
 /** The short cell caption of a gene whose transmembrane count is not assessed because of the flag. */
 export const TM_NOT_ASSESSED_CAPTION = 'TM segments: not assessed';
-
-/** `GeneAnnotation.level_independent` as the views show it: the level, whether it is lower than the gene's level, and the words. */
-export interface LevelIndependentView {
-  level: string;
-  lowered: boolean;
-  words: string;
-}
-
-export const LEVEL_INDEPENDENT_LOWERED = 'Without hits to references of the same strain or species:';
-export const LEVEL_INDEPENDENT_SAME = 'Same level without hits to references of the same strain or species';
-
-const levelIndependentView = (level: string, value: unknown): LevelIndependentView | null => {
-  const independent = text(value);
-  if (independent === null || !isLevel(independent)) return null;
-  const lowered = isLevel(level) && EVIDENCE_LEVELS.indexOf(independent) > EVIDENCE_LEVELS.indexOf(level);
-  return { level: independent, lowered, words: independent === level ? LEVEL_INDEPENDENT_SAME : `${LEVEL_INDEPENDENT_LOWERED} ${independent}` };
-};
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The run's two numbers for the genes that rest on references of the genome's own strain or species (T437, decision 56; the pages, T535)
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** What the second number is, as the pages word it: the genes' levels when the hits to references of the same strain or species are left out (the taxon relations R0, R1, R2 of T437). */
-export const DONOR_INDEPENDENCE_WORDS = 'without same-strain or same-species donors';
-/** The tooltip (and the screen readers' description) of the line: not a sentence of the page (decision 73). */
-const DONOR_INDEPENDENCE_DEFINITION =
-  "A reference hit to a protein of the genome's own strain or species counts (decision 56) and is flagged non-independent (taxon relations R0 to R2). The second number is the genes that keep the level when those hits are left out";
-/** The tooltip of a report that records the run's E1 genes as a whole only (written before T731): it counts every annotated gene of the run. */
-export const DONOR_INDEPENDENCE_TITLE = `${DONOR_INDEPENDENCE_DEFINITION}; it counts every annotated gene of the run, genes outside the clusters included.`;
-/** The tooltip of a report that records the genes of the clusters and the genes outside them apart (T731 item 2): the line sits beside the lists of the clusters' genes. */
-export const DONOR_INDEPENDENCE_TITLE_CLUSTERS = `${DONOR_INDEPENDENCE_DEFINITION}; it counts the genes of the clusters, as the lists of the page add up. The genes outside every cluster, which a Gene Prediction input annotates too, are counted apart.`;
-
-/**
- * `metadata.reconciliation.donor_independence` of the dataset (the server copies the report's own), as the pages show it: the E1 genes and how many of them stay E1 without the same-strain and
- * same-species donors. `not_recorded`: the report predates T437 (or the dataset carries no reconciliation record). `not_assessed`: the run recorded the block and could assess no gene (the genome
- * records no taxon, reference_homology did not run, the references' taxa do not resolve), with the reason it records. `assessed`: `e1` is every E1 gene, `withoutDonors` those still E1 without
- * the donors, `notAssessed` the E1 genes whose relations could not all be assessed (they are in neither count of the comparison); `lowered` the genes of any level that fall without the donors.
- * `scope` says whose genes those are: `clusters` (T731 item 2: the report records the genes of the BGCs and the genes outside every BGC apart, and the three numbers are the clusters', which the
- * lists of the pages add up; `outside` holds the others', only when the run has an E1 gene outside every cluster) or `run` (a report written before: every annotated gene of the run, as before).
- */
-export interface DonorE1Counts {
-  e1: number;
-  withoutDonors: number;
-  notAssessed: number;
-}
-export type DonorIndependenceView =
-  | { state: 'not_recorded' }
-  | { state: 'not_assessed'; reason: string | null; e1: number; scope: 'clusters' | 'run' }
-  | { state: 'assessed'; e1: number; withoutDonors: number; notAssessed: number; lowered: number; words: string; scope: 'clusters' | 'run'; outside: DonorE1Counts | null };
-
-/** One group's four E1 counts as the report writes them (`e1`, `e1.in_bgcs`, `e1.outside_bgcs`): `null` unless the group's E1 genes are counted. */
-const donorE1Counts = (value: unknown): { e1: number; withoutDonors: number | null; notAssessed: number } | null => {
-  if (!isObject(value)) return null;
-  const e1 = count(value.all_genes);
-  if (e1 === null) return null;
-  return { e1, withoutDonors: count(value.without_same_strain_or_species_donors), notAssessed: count(value.not_assessed_genes) ?? 0 };
-};
-
-export function donorIndependence(metadata?: unknown): DonorIndependenceView {
-  const reconciliation = isObject(metadata) ? metadata.reconciliation : undefined;
-  const record = isObject(reconciliation) ? reconciliation.donor_independence : undefined;
-  if (!isObject(record) || !isObject(record.e1)) return { state: 'not_recorded' };
-  // the genes of the clusters when the report records them apart (T731 item 2), else the whole run, as every report before did
-  const clusters = donorE1Counts(record.e1.in_bgcs);
-  const own = clusters ?? donorE1Counts(record.e1);
-  if (own === null) return { state: 'not_recorded' };
-  const scope = clusters === null ? 'run' : 'clusters';
-  if (record.assessed !== true || own.withoutDonors === null) return { state: 'not_assessed', reason: text(record.reason), e1: own.e1, scope };
-  const parts = [`E1: ${own.e1}`, `${own.withoutDonors} ${DONOR_INDEPENDENCE_WORDS}`];
-  if (own.notAssessed > 0) parts.push(`${own.notAssessed} not assessed`);
-  // the genes outside every cluster, said only where the run has an E1 gene there: a genome input has none, and a nought is not a finding
-  const others = clusters === null ? null : donorE1Counts(record.e1.outside_bgcs);
-  let outside: DonorE1Counts | null = null;
-  if (others !== null && others.e1 > 0) {
-    outside = { e1: others.e1, withoutDonors: others.withoutDonors ?? 0, notAssessed: others.notAssessed };
-    parts.push(`outside the clusters: E1 ${outside.e1}`, `${outside.withoutDonors} ${DONOR_INDEPENDENCE_WORDS}`);
-    if (outside.notAssessed > 0) parts.push(`${outside.notAssessed} not assessed`);
-  }
-  return { state: 'assessed', e1: own.e1, withoutDonors: own.withoutDonors, notAssessed: own.notAssessed, lowered: count(record.genes_with_lower_level_without_donors) ?? 0, words: parts.join(' · '), scope, outside };
-}
-
-/** The line of the run's two numbers, or null where there is nothing to say (never an empty line): the words of an assessed run, "not assessed" with its reason as the tooltip, "not recorded". */
-export function donorIndependenceLine(view: DonorIndependenceView): { words: string; title: string } | null {
-  if (view.state === 'not_recorded') return { words: `E1 ${DONOR_INDEPENDENCE_WORDS}: not recorded`, title: DONOR_INDEPENDENCE_TITLE };
-  const title = view.scope === 'clusters' ? DONOR_INDEPENDENCE_TITLE_CLUSTERS : DONOR_INDEPENDENCE_TITLE;
-  if (view.state === 'assessed') return { words: view.words, title };
-  return { words: `E1: ${view.e1} · ${DONOR_INDEPENDENCE_WORDS}: not assessed`, title: `${view.reason ?? 'The record gives no reason.'} ${title}` };
-}
 
 export interface GeneSummaryView {
   locusTag: string;
@@ -1946,8 +1861,6 @@ export interface GeneSummaryView {
   reactionClass: string | null;
   /** Why a gene at the level E1 has no reaction class: the references it rests on show no activity (T468); null where the function transfers, the gene is not E1 or the report predates the field. */
   functionWithheld: string | null;
-  /** The level without the hits to references of the same strain or species (T437, decision 56); null where it is not assessed or the report predates the field. */
-  levelIndependent: LevelIndependentView | null;
   /** The accepted EC numbers (P17); in a report written before the consensus, eggNOG-mapper's unfiltered union (`ecConsensus` false). */
   ec: string[];
   /** Whether `ec` is the EC consensus's (the report records the rule version that decided it). */
@@ -2107,7 +2020,6 @@ function geneSummary(raw: Record<string, unknown>, bgcRun: readonly string[], ca
     subclass: text(raw.subclass),
     reactionClass: text(raw.reaction_class),
     functionWithheld: text(raw.function_withheld),
-    levelIndependent: levelIndependentView(level, raw.level_independent),
     ec: strings(raw.ec),
     ecConsensus: text(raw.ec_rule_version) !== null,
     ecVotes: ecVoteViews(raw.ec_votes),
@@ -2170,6 +2082,9 @@ export const PRODUCT_SOURCE_INPUT = 'input_annotation';
 export const PRODUCT_SOURCE_NONE = 'none';
 export const PRODUCT_SOURCE_FUNSUITE_PREFIX = 'funsuite:';
 
+/** The rung that names a gene after the curated protein name of its syntenic ortholog in a curated match (rule BA-37); a name from any other rung has no such link. */
+export const PRODUCT_RUNG_SYNTENIC = 'N1b_syntenic_curated_name';
+
 /** The rungs of the naming ladder, in order, with the labels of policy P18 (`rungs` of `resources/annotation_policies.yaml`). */
 export const PRODUCT_RUNG_LABELS: Readonly<Record<string, string>> = {
   N0_starship_component: 'Starship component name (starfish family)',
@@ -2203,10 +2118,6 @@ export const PREDICTED_NONE_WORDS = "FunSuite predicts no name for this gene: no
 /** The label of a predicted name beside an input-kept product: a prediction, never the gene's product. */
 export const PREDICTED_BESIDE_WORDS = "FunSuite's predicted name (a prediction: the gene keeps the input annotation's product)";
 export const PREDICTED_SAME_WORDS = "FunSuite's predicted name is the same as the input annotation's product";
-/** The rows a predicted name rests on are asked for with the gene's other evidence rows: one request, one state. */
-export const GENE_PRODUCT_ROWS_TOGETHER =
-  "These rows are asked for together with the gene's other evidence rows above, so the state above (loading, the server's refusal, or a dataset opened from a file) is theirs too.";
-
 export type ProductSourceKind = 'input_annotation' | 'funsuite' | 'none' | 'other';
 
 /** The name FunSuite predicts for a gene (policy P18): the name, the rung that gave it, the rule version and the rows it rests on. */
@@ -2708,32 +2619,11 @@ export const SECRETION_REASON_WORDS: Readonly<Record<SecretionReason, string>> =
   targetp_disagrees_with_signalp: 'SignalP 6 and TargetP 2.0 disagree on whether the protein has a signal peptide',
 };
 
-/** The class is a hint (spec §14.10: `funsuite-heuristic:classical-secretion`, hint E4; it never sets a role or a level). */
-export const SECRETION_HINT_NOTE = 'A hint from a FunSuite rule (funsuite-heuristic:classical-secretion, level hint E4): it sets no role and no level.';
-
-/** DeepLoc's `Extracellular` is the R. edulis report's definition B, reported apart and never merged with the classical class (spec §14.10). */
-export const SECRETION_APART_NOTE = "DeepLoc's Extracellular is reported apart from the classical class and never merged with it: this protein has no SignalP signal peptide.";
-
-/** The reach of DeepLoc 2.1's Fast model (spec §14.10, the sentence the template summary of a partial call carries). */
-export const LOCALIZATION_FAST_MODEL_NOTE = "DeepLoc 2.1's Fast model reads at most 1,022 residues (the first and last 511 of a longer protein).";
-
 /** A call whose every label does not apply to a fungal cell (spec §14.10: a Plastid row, hint E5). */
 export const LOCALIZATION_PLASTID_NOTE = 'DeepLoc called only a localization that does not apply to a fungal cell (a Plastid row, hint E5), so no top label or label set is recorded.';
 
-/** The GPI proxy: no GPI predictor is available (NetGPI is a web service only), so a SignalP signal peptide and DeepLoc's membrane type stand for it (spec §14.10). */
-export const GPI_PROXY_RULE_WORDS = "a SignalP Sec/SPI signal peptide and DeepLoc 2.1's membrane type Lipid anchor";
-
-/** What the spec says of the proxy's measured PPV (spec §14.10: the calibration entries were probably in DeepLoc 2.1's training data). */
-export const GPI_PROXY_OPTIMISM_NOTE = "The calibration entries were probably in DeepLoc 2.1's training data, so the measured PPV is optimistic by an amount that set cannot give.";
-
-/** The report holds no calibration record for the proxy (`metadata.reconciliation.secretion.gpi_proxy.calibration` is null: it was never measured). */
-export const GPI_PROXY_NEVER_MEASURED = 'The report records no calibration of the GPI proxy: it was never measured, so it decides nothing.';
-
 /** The dataset carries no secretion record of the run (an older server, or a dataset opened from a file written before it). */
 export const SECRETION_RECORD_NOT_IN_DATASET = "The loaded dataset carries no record of the run's secretion calibration (metadata.reconciliation.secretion).";
-
-/** The dataset carries a secretion record of the run with no GPI proxy record in it. */
-export const SECRETION_RECORD_NO_PROXY = "The run's secretion record holds no GPI proxy record.";
 
 /** The vocabulary version of a report: the last of the three parts of its `reconciliation_version`, `<sha256 of policies>-<sha256 of class map>-<vocabulary version>`. */
 export function vocabularyVersionOf(reconciliationVersion: string | null): string | null {
@@ -2778,13 +2668,6 @@ export function percentOfSequence(fraction: number): number {
   const floor = Math.floor(scaled);
   if (scaled - floor === 0.5) return floor % 2 === 0 ? floor : floor + 1;
   return Math.round(scaled);
-}
-
-/** When a call counts as partial, from the run's record of the policy (`localization.partial_sequence_min_fraction`); `null` when the dataset carries none. */
-export function partialRuleWords(record: SecretionRecordView): string | null {
-  return record.state === 'recorded' && record.partialMinFraction !== null
-    ? `A call is partial when it rests on under ${percentOfSequence(record.partialMinFraction)}% of the sequence.`
-    : null;
 }
 
 const NONE_APPLICABLE = /^none applicable \((.+) only\)$/;
@@ -4018,8 +3901,6 @@ export function bgcLevelStates(states: AnnotateStatesView): { annotator: string;
   return listed.length > 0 ? listed : null;
 }
 
-/** A BGC whose summary lists no gene: there is nothing to count per role or per evidence level, and the page says so rather than draw empty lists. */
-export const SUMMARY_LISTS_NO_GENE = `${STEP}'s summary of this cluster lists no gene, so there are no genes per role or per evidence level to count.`;
 export const SUMMARY_LISTS_NO_GENE_CELL = 'No gene in the summary';
 
 
@@ -4161,12 +4042,25 @@ export function corefinderLabels(metadata: unknown, fromGenePrediction: boolean)
   return fromGenePrediction ? { scope: corefinderScopeWord(metadata) } : null;
 }
 
-/** The line a gene table prints for CoreFinder under a gene's coordinates: `CoreFinder: other (sequence scope)`, `null` where CoreFinder labelled none or the table shows none. */
-export function corefinderLine(gene: Pick<GeneFeature, 'annotations'>, labels: CorefinderLabels | null | undefined): string | null {
+/**
+ * The heading of a table's CoreFinder column: the scope of CoreFinder's run is said once here, never in a row. `sequence` is the whole sequence of a Gene Prediction input
+ * (`CoreFinder (whole sequence)`); another recorded scope is printed as recorded; `null` (no scope recorded) is the bare name.
+ */
+export function corefinderHeading(labels: CorefinderLabels | null | undefined): string {
+  const scope = labels?.scope ?? null;
+  if (scope === null) return 'CoreFinder';
+  return scope === 'sequence' ? 'CoreFinder (whole sequence)' : `CoreFinder (${scope} scope)`;
+}
+
+/**
+ * What a gene's CoreFinder cell prints: its label alone (the scope is in the column heading); a gene a window of a long sequence labelled (T637: the label is of the window, not of the
+ * whole sequence) adds `window`. `null` where CoreFinder labelled none or the table shows no CoreFinder column.
+ */
+export function corefinderCell(gene: Pick<GeneFeature, 'annotations'>, labels: CorefinderLabels | null | undefined): string | null {
   if (!labels) return null;
   const label = geneCorefinderLabel(gene);
-  const scope = geneCorefinderScope(gene, labels);
-  return label === null ? null : `CoreFinder: ${label}${scope !== null ? ` (${scope} scope)` : ''}`;
+  if (label === null) return null;
+  return geneCorefinderScope(gene, labels) === 'window' && labels.scope !== 'window' ? `${label} (window)` : label;
 }
 
 /** Where a gene of a mixed table sits: the consolidated BGCs that list it (none outside every BGC) and the key its evidence rows are asked under. */

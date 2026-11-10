@@ -1,8 +1,9 @@
 import React, { useRef } from 'react';
 import { ExternalLink } from 'lucide-react';
 import type { FunbgcsMatchView, FunbgcsMatchesView, MibigEntryMatchView } from '../../utils/annotationRecord';
-import type { SyntenyRecordView } from '../../utils/syntenyRecord';
+import type { SyntenyRecordView, SyntenyRule } from '../../utils/syntenyRecord';
 import { KnownClusterChip } from '../common/KnownClusterCell';
+import { RuleLink } from '../common/RuleLink';
 
 /**
  * The parts of the Synteny tab around its figure (T599, T771): the switch between the sources, the chooser of the entry when a cluster matches
@@ -102,9 +103,25 @@ interface RecordProps {
   children?: React.ReactNode;
 }
 
+/** A row's rule as a link; each id is a literal of its own, so `rulesDocument.test.mjs` can check it against the document. */
+const RuleRef: React.FC<{ rule: SyntenyRule }> = ({ rule }) => {
+  switch (rule) {
+    case 'BM-11':
+      return <RuleLink id="BM-11" />;
+    case 'BA-30':
+      return <RuleLink id="BA-30" />;
+    case 'BA-31':
+      return <RuleLink id="BA-31" />;
+    case 'BA-32':
+      return <RuleLink id="BA-32" />;
+    case 'BA-33':
+      return <RuleLink id="BA-33" />;
+  }
+};
+
 /**
  * The record of the selected reference beside the figure (T771): its accession and page, the label the rule gave it and the recorded rows (compounds, organism,
- * release and status, the numbers of the match, where its genes are, the collinearity), as data. A rule is named by its id as plain text, never described.
+ * release and status, the numbers of the match, where its genes are, the collinearity), as data. A rule is a link by its id, never described.
  */
 export const SyntenyRecordBlock: React.FC<RecordProps> = ({ view, chooser, exportButton, className, children }) => {
   const headingId = `synteny-record-${view.source}`;
@@ -146,7 +163,9 @@ export const SyntenyRecordBlock: React.FC<RecordProps> = ({ view, chooser, expor
               <dt className="text-caption text-slate-600 dark:text-slate-400">{row.label}</dt>
               <dd className="text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]" title={row.title}>
                 {row.value}
-                {row.rule !== undefined && <span className="text-caption text-slate-600 dark:text-slate-400"> · rule {row.rule}</span>}
+                {row.rule !== undefined && (
+                  <span className="text-caption"> · <RuleRef rule={row.rule} /></span>
+                )}
               </dd>
             </div>
           ))}

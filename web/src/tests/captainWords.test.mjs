@@ -147,7 +147,6 @@ describe('the views that name a captain hold no literal of the other word (T634 
     'components/dashboard/KpiBanner.tsx',
     'components/dashboard/MobilomeRadar.tsx',
     'components/dashboard/TopHitsTable.tsx',
-    'components/explorer/BgcDataGrid.tsx',
     'components/common/MiningToolStates.tsx',
   ];
   it('holds no "candidate captain" literal, and asks the one helper', () => {
@@ -176,11 +175,10 @@ describe('the views that name a captain hold no literal of the other word (T634 
     assert.match(radar, /\{words\.Plural\} by family/);
     assert.match(radar, /captainCount\(count, words\)/);
     assert.doesNotMatch(radar, /\bCAPTAIN_LABEL\b/);
-    for (const rel of ['components/dashboard/TopHitsTable.tsx', 'components/explorer/BgcDataGrid.tsx']) {
-      assert.match(strip(read('web', 'src', rel)), /Nearest \{captainWords\(report\)\.singular\}<\/th>/, rel);
-    }
+    // T772b: the Explorer's table has no captain column any more (the Starship Machinery tab and the dashboard's top hits show it)
+    assert.match(strip(read('web', 'src', 'components', 'dashboard', 'TopHitsTable.tsx')), /Nearest \{captainWords\(report\)\.singular\}<\/th>/);
+    assert.doesNotMatch(strip(read('web', 'src', 'components', 'explorer', 'BgcDataGrid.tsx')), /captain/i, 'the Explorer draws no captain column');
     const mining = strip(read('web', 'src', 'components', 'common', 'MiningToolStates.tsx'));
-    assert.match(mining, /Nearest \$\{words\.singular\}/);
     assert.match(mining, /starfishRunStateText\(state, captainWords\(report\)\)/);
     assert.doesNotMatch(mining, /STARFISH_RUN_STATE_TEXT/);
     // the launcher's starfish card follows the box that decides the input

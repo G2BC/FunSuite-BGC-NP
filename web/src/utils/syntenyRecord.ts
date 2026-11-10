@@ -1,4 +1,4 @@
-import type { CuratedMatchView, CuratedSourceView, FunbgcsMatchView, MibigEntryMatchView } from './annotationRecord.ts';
+import { OWN_STRAIN_BASIS_WORDS, SUPERCLUSTER_KIND_WORDS, type CuratedMatchView, type CuratedSourceView, type FunbgcsMatchView, type MibigEntryMatchView } from './annotationRecord.ts';
 import { funbgcsEntryUrl, type FunbgcsEntryView } from './funbgcs.ts';
 import { KNOWN_CLUSTER_WORDS, type HitBasis, type KnownClusterStatus, type KnownClusterView } from './knownCluster.ts';
 import { POSITION_BASIS_WORDS, type CollinearityState } from './syntenyPairs.ts';
@@ -9,15 +9,18 @@ import type { CuratedPositionBasis } from '../types/bgc';
  * and status, the numbers of the match, the label), beside the figure. It joins views the readers already give (`knownCluster()`, `curatedMatch()`,
  * the FunBGCs and MIBiG-entry rows of `annotationRecord.ts`, `funbgcsEntryOf()`, `collinearityView()`) and reads no record field itself; every value
  * is the record's, nothing is computed here but a join and a count's wording. What a rule says is not on the page: a row that rests on a rule names it
- * by its id (`BM-11`, `BA-30`, `BA-31` of `docs/features_and_rules.md`), as plain text.
+ * by its id (`BM-11`, `BA-30` to `BA-33` of `docs/features_and_rules.md`), as a link to the rules page (`RuleLink`).
  */
+
+/** The rules a row of the block rests on (their ids in `docs/features_and_rules.md`): the block draws each as a link to the rules page, never a sentence. */
+export type SyntenyRule = 'BM-11' | 'BA-30' | 'BA-31' | 'BA-32' | 'BA-33';
 
 /** A row of the block: a label, the recorded value, the rule it rests on (an id, never a sentence) and a tooltip. */
 export interface SyntenyRecordRow {
   id: string;
   label: string;
   value: string;
-  rule?: string;
+  rule?: SyntenyRule;
   title?: string;
 }
 
@@ -75,6 +78,9 @@ function accountRows(source: CuratedSourceView | null, hasCollinearity: boolean)
   const listed = source.missing.slice(0, 6).map((gene) => `${gene.name ?? gene.reference} [${gene.role}]`).join('; ');
   const more = source.missing.length > 6 ? `; ${source.missing.length - 6} more` : '';
   return [
+    // the facts that change how the label was reached, only for a source they are recorded for (rules BA-32 and BA-33)
+    source.labelBasis === 'own_strain_near_identical' ? mk('label-basis', 'Label basis', OWN_STRAIN_BASIS_WORDS, { rule: 'BA-32' }) : null,
+    source.superclusterKind !== null ? mk('supercluster', 'Supercluster', SUPERCLUSTER_KIND_WORDS[source.superclusterKind], { rule: 'BA-33' }) : null,
     mk('mean-identity', 'Mean identity', source.meanIdentity),
     mk('backbone', 'Backbone', source.backboneWords),
     source.missingWords === null ? null : mk('missing-genes', 'Missing genes', listed === '' ? source.missingWords : `${source.missingWords} (${listed}${more})`),

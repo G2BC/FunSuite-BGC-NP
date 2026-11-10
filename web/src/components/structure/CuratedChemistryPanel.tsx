@@ -3,6 +3,7 @@ import { BookMarked } from 'lucide-react';
 import { CURATED_TAB_LABEL, NAMED_ONLY_WORDS, PREDICTED_TAB_LABEL, referenceLink, type CuratedChemistryView, type CuratedCompoundCard } from '../../utils/curatedChemistry';
 import { OBSERVED_LABEL } from '../../utils/curatedProfile';
 import type { StructureOfRecordView } from '../../utils/structureOfRecord';
+import { RuleLink } from '../common/RuleLink';
 import { CuratedDrawing } from './CuratedDrawing';
 
 /**
@@ -142,6 +143,9 @@ export const CuratedChemistryPanel: React.FC<{
             <h4 id="curated-chemistry-heading" data-testid="structure-of-record" className="min-w-0 text-sm font-bold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
               Structure of record: {record.basisWords}
             </h4>
+            <span className="shrink-0 text-xs">
+              <RuleLink id="CJ-1" />
+            </span>
           </div>
           {view.entries.length > 0 && (
             <p data-testid="curated-entries" className="pl-6 font-mono text-xs text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">
@@ -182,6 +186,9 @@ export const CuratedChemistryPanel: React.FC<{
                 </button>
               );
             })}
+            <span className="text-xs">
+              <RuleLink id="CJ-2" />
+            </span>
           </div>
         )}
         {showCurated && (
@@ -196,6 +203,10 @@ export const CuratedChemistryPanel: React.FC<{
                 {NAMED_ONLY_WORDS} {view.namedOnly.join(', ')}
               </p>
             )}
+            {/* T772b: what the match stores of its entries (the compounds above, with their structure source, bioactivities and evidence) is rule BA-36 */}
+            <p className="text-xs" data-testid="curated-compounds-rule">
+              <RuleLink id="BA-36" />
+            </p>
           </>
         )}
       </section>

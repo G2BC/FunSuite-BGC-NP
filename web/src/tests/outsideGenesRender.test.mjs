@@ -110,7 +110,9 @@ export const BgcDataProvider = ({ children }) => children;`;
     const table = html.slice(html.indexOf('data-testid="all-genes-table"'));
     assert.strictEqual((table.match(/data-testid="gene-role-row"/g) ?? []).length, 8, 'the five genes of the BGC and the three outside it');
     for (const gene of REAL.genes_outside_bgcs) assert.ok(table.includes(gene.locus_tag), `${gene.locus_tag} is listed`);
-    assert.match(t, /CoreFinder: other \(sequence scope\)/);
+    // T772b: the label is the cell, the scope of the run is the column heading, said once
+    assert.match(t, /CoreFinder \(whole sequence\)/);
+    assert.doesNotMatch(t, /sequence scope/);
     assert.match(t, /CoreFinder read the whole sequence \(every CDS\) and labelled 17 genes \(5 in BGCs, 12 outside every BGC\); its product class of the sequence: Alkaloid\./);
     assert.match(t, /All genes/);
     assert.match(html, /Evidence of SSB000082\.1_g00060/, 'a gene with a summary has its Evidence button');

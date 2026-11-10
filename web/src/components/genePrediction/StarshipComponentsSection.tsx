@@ -1,13 +1,14 @@
 import React from 'react';
 import { CheckCircle2, CircleDashed, Scissors, TriangleAlert } from 'lucide-react';
-import type { CaptainCallsView, ComponentRow, StarshipComponentsView } from '../../utils/starshipComponents';
+import type { ComponentRow, StarshipComponentsView } from '../../utils/starshipComponents';
+import { RuleLink } from '../common/RuleLink';
 
 /**
  * The "Starship components" section of the Gene Prediction page (T628, board decision 72): one row for each locus of starfish's six gene families with the gene
  * on it, the profiles that hit it, the share of the family profile its protein covers, starfish's captain call for a YR locus and the state of the gene
  * (intact, disrupted, truncated or remnant) with the producer's own reasons. Everything printed is the view `utils/starshipComponents.ts` makes of the summary's
  * components: nothing is read from the dataset here, no state is decided here, and a section with nothing to list says so in one sentence of its own (its
- * view's `not_recorded` / `none` note), never an empty table or list (T429, decision 52). Starfish calls every YR locus a captain and none is "the" captain.
+ * view's `not_recorded` / `none` note), never an empty table or list (T429, decision 52). Starfish calls every YR locus a captain and none is "the" captain (rule GP-12; the captain call is a column of the table, T772b).
  */
 
 const NOTE_CLASS =
@@ -42,25 +43,6 @@ export const ComponentStateChip: React.FC<{ state: string; word: string }> = ({ 
       {Icon && <Icon className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />}
       <span>{word}</span>
     </span>
-  );
-};
-
-/** Starfish's captain calls: every YR locus it called, none chosen as the captain; or why there is none to list. */
-export const CaptainCalls: React.FC<{ view: CaptainCallsView }> = ({ view }) => {
-  if (view.state === 'none') return <p data-testid="starship-captain-calls-none" className={NOTE_CLASS}>{view.note}</p>;
-  return (
-    <div className="space-y-1.5" data-testid="starship-captain-calls">
-      <p className="text-xs text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{view.note}</p>
-      <ul className="list-disc pl-5 space-y-1 text-xs text-slate-800 dark:text-slate-200">
-        {view.calls.map((call) => (
-          <li key={call.id} className="[overflow-wrap:anywhere]">
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{call.gene}</span> ({call.place}): captain family{' '}
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{call.family}</span>
-            {call.score !== null && <>, {call.score}</>}; state: <span className="font-semibold">{call.stateWord}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 };
 
@@ -214,7 +196,12 @@ export const StarshipComponentsSection: React.FC<{ view: StarshipComponentsView 
   return (
     <div className="space-y-4" data-testid="starship-components">
       <div className="space-y-1" data-testid="starship-components-summary">
-        <p className="text-sm font-bold text-slate-900 dark:text-white">{view.total}</p>
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-bold text-slate-900 dark:text-white">
+          <span>{view.total}</span>
+          <span className="text-xs">
+            <RuleLink id="GP-12" />
+          </span>
+        </p>
         <ul className="list-disc pl-5 text-xs text-slate-800 dark:text-slate-200 space-y-0.5">
           {view.byFamily.map((family) => (
             <li key={family.family} className="[overflow-wrap:anywhere]">
@@ -228,11 +215,6 @@ export const StarshipComponentsSection: React.FC<{ view: StarshipComponentsView 
             {view.skipped}
           </p>
         )}
-      </div>
-
-      <div className="space-y-1.5">
-        <h4 className="text-xs font-bold text-slate-900 dark:text-white">Starfish captain calls</h4>
-        <CaptainCalls view={view.captains} />
       </div>
 
       <ComponentsTable rows={view.rows} />

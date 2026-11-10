@@ -6,6 +6,7 @@ import {
   coverageWords,
   type BgcKnownClusterView,
   type KnownClusterStatus,
+  type NamedReference,
   type KnownClusterView,
 } from '../../utils/knownCluster';
 import { mibigSearchContext, miningRowId, miningToolState } from '../../utils/toolStates';
@@ -74,6 +75,22 @@ export const MibigAnalogueNote: React.FC<{ known: BgcKnownClusterView }> = ({ kn
     </p>
   );
 
+/**
+ * The reference that names the BGC in the form the FunBGCs entry line has (T772b, the user's request of 2026-11-08): `<database> <accession>`, a chip like the entry's. What kind of match it is
+ * (the label), the release, the source and whether the entry is of the genome's own strain or species are the chip's tooltip and its screen-reader text, not a line of the cell.
+ */
+const NamedReferenceChip: React.FC<{ named: NamedReference }> = ({ named }) => (
+  <span
+    data-testid="known-cluster-named-by"
+    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-500 dark:border-slate-500 bg-slate-50 dark:bg-dark-800 text-caption text-slate-700 dark:text-slate-300 cursor-help"
+    title={named.detailWords}
+  >
+    <span>{named.database}</span>
+    <span className="font-mono font-semibold">{named.accession}</span>
+    <span className="sr-only">. {named.detailWords}</span>
+  </span>
+);
+
 const barWidth = (value: number) => `${Math.min(100, Math.max(0, value))}%`;
 
 interface KnownClusterCellProps {
@@ -116,13 +133,10 @@ export const KnownClusterCell: React.FC<KnownClusterCellProps> = ({ bgc, report,
                 <span className="font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">{named.oneToOne}%</span>
               </>
             ) : (
-              <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{named.accession} · score not reported</span>
+              <span className="font-mono text-xs text-slate-700 dark:text-slate-300">score not reported</span>
             )}
           </div>
-          <span data-testid="known-cluster-named-by" className="text-caption text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">
-            {named.accession} · {named.sourceShort} · {named.releaseWords}
-            {named.sameStrainOrSpecies === true ? ' · same strain or species as the genome' : ''}
-          </span>
+          <NamedReferenceChip named={named} />
         </>
       ) : (
         hit !== null && (
@@ -138,7 +152,7 @@ export const KnownClusterCell: React.FC<KnownClusterCellProps> = ({ bgc, report,
           Top KnownClusterBlast hit: {known.otherHit.accession} · {known.otherHit.word}
         </span>
       )}
-      {showFunbgcs && funbgcs && <FunbgcsEntryChip view={funbgcs} />}
+      {showFunbgcs && funbgcs && !(named !== null && named.database === 'FunBGCs' && named.accession === funbgcs.entry.accession) && <FunbgcsEntryChip view={funbgcs} />}
     </div>
   );
 };

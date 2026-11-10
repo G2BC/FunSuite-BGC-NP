@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as record from '../utils/annotationRecord.ts';
-import { BOUNDARY_SCOPE_WORDS, COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDOW_SCOPE, OWN_SPAN_WORDS, boundaryProvenance, boundarySentence, classKeptAsEvidence } from '../utils/boundaryProvenance.ts';
+import { BOUNDARY_SCOPE_WORDS, COREFINDER_WHOLE_SEQUENCE_SCOPE, COREFINDER_WINDOW_SCOPE, boundaryProvenance, boundarySentence, classKeptAsEvidence } from '../utils/boundaryProvenance.ts';
 import { COREFINDER_WITH_STEP_0_NOTE } from '../utils/genePredictionLauncher.ts';
 import { readsStepZeroOutput } from '../utils/genePrediction.ts';
 
@@ -145,7 +145,6 @@ describe("CoreFinder's answer for a whole sequence says so wherever a BGC's tool
     assert.strictEqual(boundarySentence(window, 'CoreFinder'), "CoreFinder's answer for a window of the sequence, not for this BGC alone (upstream:bgc-finder@873bd128)");
     assert.strictEqual(BOUNDARY_SCOPE_WORDS[window.scope], 'Window of the sequence');
     assert.strictEqual(BOUNDARY_SCOPE_WORDS.whole_sequence, 'Whole sequence');
-    assert.strictEqual(OWN_SPAN_WORDS, "Tool's own span");
     assert.notStrictEqual(boundarySentence(window, 'CoreFinder'), "CoreFinder's own predicted span (upstream:bgc-finder@873bd128)");
     // a delimited or anchor-only span is never reworded by a window scope either
     assert.strictEqual(boundaryProvenance({ metadata: { boundary_method: 'not_computed', scope: 'window' } }).kind, 'not_computed');
@@ -180,7 +179,8 @@ describe("CoreFinder's answer for a whole sequence says so wherever a BGC's tool
 
   it('draws it in the consensus matrix as a whole-sequence span with its own sentence', () => {
     const matrix = fs.readFileSync(path.join(webDir, 'src', 'components', 'inspector', 'ToolConsensusMatrix.tsx'), 'utf-8');
-    assert.match(matrix, /boundary\.scope !== undefined \? BOUNDARY_SCOPE_WORDS\[boundary\.scope\] : OWN_SPAN_WORDS/);
+    // T772b: the scope is worded only where the span is not the tool's own (the whole sequence, a window); a tool's own span says nothing in every row
+    assert.match(matrix, /\{boundary\.scope !== undefined && <span className="text-slate-700 dark:text-slate-300">\{BOUNDARY_SCOPE_WORDS\[boundary\.scope\]\}<\/span>\}/);
     assert.match(matrix, /classKeptAsEvidence\(p\) !== null && \(\s*<p data-testid="class-kept-as-evidence"/, 'the recorded reason is one line under the class');
     const track = fs.readFileSync(path.join(webDir, 'src', 'components', 'visualizer', 'GenomicTrackCanvas.tsx'), 'utf-8');
     assert.match(track, /classKeptAsEvidence\(p\),\s*`\$\{p\.start\.toLocaleString\(\)\} to/, 'and part of the track bar\'s accessible description');

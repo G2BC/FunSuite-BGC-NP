@@ -68,6 +68,11 @@ export function structureCount(bgcs: readonly ConsolidatedBGC[]): number {
   return bgcs.reduce((n, bgc) => n + (galleryEntry(bgc).kind === 'none' ? 0 : 1), 0);
 }
 
+/** How many of the clusters draw their curated structure of record (T772b: the funnel's structure stage counts them and says how many it counted through curated compounds). */
+export function curatedStructureCount(bgcs: readonly ConsolidatedBGC[]): number {
+  return bgcs.reduce((n, bgc) => n + (galleryEntry(bgc).kind === 'curated' ? 1 : 0), 0);
+}
+
 /**
  * Does the gallery list the clusters that hold no structure beside the ones that do? Only when the person chose something: a route, or "all clusters" (the first
  * stage). With nothing chosen the gallery is the library of structures, as it was.

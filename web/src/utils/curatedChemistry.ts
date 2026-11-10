@@ -14,7 +14,7 @@
  *
  * Nothing is computed or inferred (T125): every label, compound, structure, class, value, reference and reason is a producer's string, joined by the compound's `key`;
  * the sentences here only name the label. A label is similarity to a curated reference and a claim about what it may propagate, never an identification, and never a
- * novelty claim: a cluster with no qualifying match says so with decision 56's words ("absence is not evidence of novelty"). A report written before the cards gives
+ * novelty claim (the page draws no sentence about a cluster with no qualifying match; rule BA-31 holds the decision). A report written before the cards gives
  * no view for the parts it lacks, and the tab renders as before.
  *
  * Pure (annotationRecord.ts and the readers are imported; no DOM): `curatedChemistry.test.mjs` runs it without a browser.
@@ -25,32 +25,12 @@ import { curatedClassificationView } from './curatedClassification.ts';
 import { curatedProfileView } from './curatedProfile.ts';
 import { STRUCTURE_SOURCE_NOTES, structureOfRecordView, type CuratedStructureView, type StructureOfRecordView } from './structureOfRecord.ts';
 
-/** The headline of each label (decision 56 and the card): S1 a known compound, S2 an expected analogue. */
-export const LABEL_HEADLINES: Readonly<Record<CuratedMatchLabel, string>> = {
-  S1: 'Known compound (curated match)',
-  S2: 'Expected analogue (curated match, not claimed identical)',
-  S3: 'Related cluster, partial (name and class only, as an analog)',
-  S4: 'No qualifying curated match',
-};
-
-/** A cluster the lookup judged and no entry qualified for: decision 56's words. */
-export const NO_MATCH_WORDS = 'No qualifying curated match (absence is not evidence of novelty).';
-
 /** The two chemistries the page can show for a cluster whose structure of record is curated. */
 export const CURATED_TAB_LABEL = 'Curated compounds';
 export const PREDICTED_TAB_LABEL = 'Predicted (superseded)';
 
 /** What the curated pane says when a compound has no structure the record could draw (it is named only). */
 export const NAMED_ONLY_WORDS = 'Named by the curated record without a structure:';
-
-/** The headline of a match view, or `null` when the dataset says nothing of a curated match (a summary written before it: nothing is said). */
-export function curatedHeadline(match: CuratedMatchView | null): { label: CuratedMatchLabel | 'none' | 'not_searched'; words: string } | null {
-  if (!match || match.state === 'not_recorded') return null;
-  if (match.state === 'not_searched') return { label: 'not_searched', words: match.note };
-  if (match.state === 'no_record') return { label: 'none', words: NO_MATCH_WORDS };
-  const entries = [match.best.mibig, match.best.funbgcs].filter((v): v is string => v !== null).join(' and ');
-  return { label: match.label, words: `${LABEL_HEADLINES[match.label]}${entries ? `: ${entries}` : ''}` };
-}
 
 /** A reference as MIBiG writes it (`doi:10.1016/j.x`, `pubmed:20225828`): a link only where the form is certain, else the text as recorded. */
 export function referenceLink(reference: string): { text: string; href: string | null } {
@@ -73,7 +53,6 @@ export interface CuratedCompoundCard {
 
 export interface CuratedChemistryView {
   match: CuratedMatchView | null;
-  headline: ReturnType<typeof curatedHeadline>;
   structureOfRecord: StructureOfRecordView | null;
   /** The cards of the curated compounds that have a structure; empty when the structure of record is not curated. */
   compounds: CuratedCompoundCard[];
@@ -98,9 +77,9 @@ const observationState = (observed: boolean | null): string => (observed === tru
 export function curatedChemistryView(bgc: ConsolidatedBGC | null | undefined): CuratedChemistryView | null {
   if (!bgc) return null;
   const match = curatedMatch(bgc);
-  const headline = curatedHeadline(match);
+  const matchRecorded = match !== null && match.state !== 'not_recorded';
   const sor = structureOfRecordView(bgc.structure_prediction);
-  if (!headline && !sor) return null;
+  if (!matchRecorded && !sor) return null;
   const curated = sor !== null && (sor.basis === 'curated' || sor.basis === 'curated_analogue');
   const classification = curatedClassificationView(bgc.chemical_classification);
   const profile = curatedProfileView(bgc.bioactivity_properties);
@@ -117,7 +96,6 @@ export function curatedChemistryView(bgc: ConsolidatedBGC | null | undefined): C
   const shown = new Set(structures.map((s) => s.name));
   return {
     match,
-    headline,
     structureOfRecord: sor,
     compounds,
     namedOnly: curated && sor ? sor.compoundNames.filter((name) => !shown.has(name)) : [],

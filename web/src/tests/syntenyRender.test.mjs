@@ -137,7 +137,7 @@ describe('the Synteny tab with a MIBiG hit and a FunBGCs entry (T599)', () => {
     assert.match(fullText(recordOf(root)), /MIBiG record/);
     assert.doesNotMatch(html, /FunBGCs record/, 'one reference at a time');
     const [collinearity] = rowOf(root, 'collinearity');
-    assert.match(fullText(collinearity), /\|τ\| 1\.00 \(the whole reference lies the other way round\) · 1 collinear block of 12 pairs · 0 inversions · 0 BGC genes inside the matched span with no pair · rule BA-30/);
+    assert.match(fullText(collinearity), /\|τ\| 1\.00 \(the whole reference lies the other way round\) · 1 collinear block of 12 pairs · 0 inversions · 0 BGC genes inside the matched span with no pair · Rule BA-30/);
     assert.strictEqual(find(collinearity, (n) => n.tag === 'dd')[0].attrs.title, 'FunSuite heuristic: curated collinearity', 'the rule that made it is the tooltip');
     assert.strictEqual(polygons(root).filter((p) => p.attrs.fill === '#8b5cf6').length, 12, 'twelve reference genes drawn at their recorded places');
     const [places] = rowOf(root, 'places');

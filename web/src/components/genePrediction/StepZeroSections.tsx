@@ -43,19 +43,19 @@ export const Facts: React.FC<{ lines: FactLine[]; testId?: string }> = ({ lines,
   </dl>
 );
 
-/** The provenance banner: did BGC Mining read this output? */
-export const ReadByBgcMining: React.FC<{ read: boolean | null; note: string }> = ({ read, note }) => (
-  <Note testId="step-zero-read-by-bgc-mining" tone={read === true ? 'plain' : 'attention'}>
-    <span className="inline-flex items-start gap-2">
-      {read === true ? (
-        <CheckCircle2 className="w-4 h-4 shrink-0 mt-px text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-      ) : (
+/**
+ * The provenance banner: BGC Mining did NOT read this output (T772b, decision 73: that it did, the normal case, is not a sentence; the page's BGC Mining tab shows the genes it
+ * mined). `null` (not compared) keeps its line: nothing says whether the hand-off happened.
+ */
+export const ReadByBgcMining: React.FC<{ read: boolean | null; note: string }> = ({ read, note }) =>
+  read === true ? null : (
+    <Note testId="step-zero-read-by-bgc-mining" tone="attention">
+      <span className="inline-flex items-start gap-2">
         <TriangleAlert className="w-4 h-4 shrink-0 mt-px text-amber-800 dark:text-amber-300" aria-hidden="true" />
-      )}
-      <span>{note}</span>
-    </span>
-  </Note>
-);
+        <span>{note}</span>
+      </span>
+    </Note>
+  );
 
 /** The summary of the run: the facts, the gene count in words, the flags of the genes and what was set aside. */
 export const RunFacts: React.FC<{ view: StepZeroRecorded }> = ({ view }) => (
