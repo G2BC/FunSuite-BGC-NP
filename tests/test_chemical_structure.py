@@ -2731,7 +2731,11 @@ class TestMasprRunner:
         assert result["predictions"][0]["method"] == runner.method_label
         # the hybrid A domain has no protein: uncalled, kept out of `predictions`
         assert [u["domain_id"] for u in result["uncalled"]] == ["HYB_GENE_1_A1"]
-        assert result["uncalled"][0]["note"] == "no protein sequence for HYB_GENE_1"
+        # T774: `funsuite maspr` reads the GenBank BGC Mining wrote beside the report too (here there is none), so the note says why
+        assert result["uncalled"][0]["note"] == (
+            "no protein sequence for HYB_GENE_1: the antiSMASH harvest holds none and fungi_bgc_consolidated.gbk could not be read "
+            "(OSError: fungi_bgc_consolidated.gbk is not there): MASPR was not asked about it"
+        )
         assert len(client.calls) == 2  # the terpene BGC is bypassed and never queried
         assert len(client.batches) == 1  # the whole sample went in one driver process
         saved = json.loads(out_json.read_text(encoding="utf-8"))

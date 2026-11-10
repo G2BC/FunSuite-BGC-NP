@@ -1749,9 +1749,10 @@ export interface PredictorCall {
   score_type?: string | null;
   implausible_for_taxon?: boolean | null;
   alternatives?: PredictorAlternative[];
-  /** T765: how a PARAS / PARASECT call was joined to its domain when not by the domain's residues: `funsuite-heuristic:paras-single-a-domain-join`
-   * (the protein holds exactly one A domain for PARAS and for Chemical Structure, and the domain's source wrote no sequence for it). Absent
-   * from every other call and from a report written before it. */
+  /** T765, T774: how a PARAS / PARASECT or MASPR call was joined to its domain when not by the domain's residues:
+   * `funsuite-heuristic:paras-single-a-domain-join` or `funsuite-heuristic:maspr-single-a-domain-join` (the protein holds exactly one A domain
+   * for the predictor and for Chemical Structure, and the domain's source wrote no sequence for it). Absent from every other call and from a
+   * report written before it. */
   join_method?: MethodLabel | null;
 }
 

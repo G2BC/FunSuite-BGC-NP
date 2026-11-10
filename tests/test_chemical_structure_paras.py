@@ -1032,8 +1032,8 @@ def test_the_guards_pass_on_the_real_code() -> None:
         ("chemical_structure", guard_single_a_domain_join, "**({\"join_method\": PARAS_SINGLE_A_DOMAIN_JOIN} if place is None else {}),", ""),
         ("chemical_structure", guard_single_a_domain_join, 'unsequenced = [dom for dom in doms if not (dom.sequence or "").strip()]', "unsequenced = []"),
         # T765: the protein from the GenBank: never read, or preferred to the harvest's
-        ("chemical_structure", guard_genbank_protein, "if not missing or self._paras is None or self._gene_proteins.genbank is None:", "if True:"),
-        ("chemical_structure", guard_genbank_protein, "proteins = locus_proteins(loci, antismash_data)\n        missing = sorted(set(loci) - set(proteins))", "proteins = {}\n        missing = sorted(set(loci))"),
+        ("chemical_structure", guard_genbank_protein, "if not missing or genbank is None or genbank.genbank is None:", "if True:"),
+        ("chemical_structure", guard_genbank_protein, "proteins = locus_proteins(loci, antismash_data)\n    missing = sorted(set(loci) - set(proteins))", "proteins = {}\n    missing = sorted(set(loci))"),
         # the rank: PARAS first
         ("chemical_structure", guard_rank, "rank=max((c.rank for c in dom.predictor_calls), default=0) + 1,", "rank=1,"),
         ("chemical_structure", guard_rank, '"predictor_calls": [*dom.predictor_calls, call],', '"predictor_calls": [call, *dom.predictor_calls],'),

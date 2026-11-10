@@ -1627,8 +1627,12 @@ class StachelhausNnRunner(BaseTierATool):
         the Stachelhaus similarity are not probabilities, and a MASPR ranking has none.
         """
         calls: list[tuple[str, str | None, str, float | None]] = []
+        file_join: str | None = None
         if pred_data and substrate:
             calls.append((tool_label, method, substrate, conf))
+            # T774: a `funsuite maspr` file says how a call was joined to a domain with no sequence of its own (`maspr_join_method`); the call keeps it
+            raw_join = pred_data.get("maspr_join_method")
+            file_join = validate_method_label(str(raw_join)) if raw_join else None
         harvested = self._harvested_substrate(dom)
         if harvested and dom.tool.startswith("antiSMASH") and not (dom.domain_type == "A" and engine == "maspr"):
             calls.append((dom.tool, None, harvested, dom.confidence))
@@ -1649,6 +1653,7 @@ class StachelhausNnRunner(BaseTierATool):
                 confidence=call_conf,
                 rank=rank,
                 score_type=score_type_for(tool),  # T453: what `confidence` is, on every call
+                join_method=file_join if rank == 1 and pred_data and substrate else None,
             )
             for rank, (tool, call_method, call_substrate, call_conf) in enumerate(calls, start=1)
         ]
@@ -1669,6 +1674,19 @@ class StachelhausNnRunner(BaseTierATool):
 # ==============================================================================
 
 
+class MasprGene(NamedTuple):
+    """One gene MASPR is asked about (T774): its uncalled A domains and the protein they are read in."""
+
+    locus_tag: str
+    domains: list[ADomainFeature]
+    #: The gene's whole protein, or ``None`` when neither the antiSMASH harvest nor the BGC Mining GenBank holds one.
+    protein: str | None
+    #: True when the protein is the GenBank's: the harvest held none, so the domains come from a BGC Mining domain entry (f-BGM, FunBGCeX).
+    from_genbank: bool = False
+    #: Why the GenBank gave no protein (``None``: no GenBank was named, or the harvest had one).
+    why_none: str | None = None
+
+
 class MasprRunner(BaseTierATool):
     """A-domain substrates from upstream MASPR (``--engine maspr``, ``funsuite maspr``), run locally by a driver.
 
@@ -1681,6 +1699,13 @@ class MasprRunner(BaseTierATool):
     sent once and the answers are aligned by position with Chemical Structure's A domains of that gene.
     The protein is the parent CDS translation harvested from the antiSMASH GenBank (the
     harvest's ``protein``, :meth:`harvested_proteins`); the consolidated gene carries none (T356).
+    **A gene the harvest holds none of (T774, the user's answer of 2026-11-10: "yes")** has its ``/translation`` in the GenBank BGC Mining
+    wrote beside its report, read through the same :class:`GenbankProteins` as PARAS's (:func:`gene_proteins`, once per sample), so MASPR and
+    PARAS are asked about the same whole proteins again. The domains of such a gene come from a BGC Mining domain entry (f-BGM, FunBGCeX):
+    they have no sequence of their own, so no window and no place in the protein. Such a domain takes the whole-protein answer **only when
+    the protein holds exactly one A domain both for MASPR and for Chemical Structure**, and the call has ``join_method``
+    :data:`MASPR_SINGLE_A_DOMAIN_JOIN` (the substrate's ``method`` stays ``upstream:maspr@<commit>``); any other count joins nothing and the
+    note gives both counts. A gene the harvest covers is joined as before (by position, then by window).
 
     **Why a window is the fallback.** ``aden_predict`` only recognises a *complete* adenylation
     domain: on MASPR's own training records it reproduces their published Stachelhaus codes
@@ -1752,6 +1777,9 @@ class MasprRunner(BaseTierATool):
         #: Upstream's answer per protein sequence sent so far (``k`` is fixed per runner).
         self._answers: dict[str, QueryAnswer] = {}
         self.warnings: list[dict[str, Any]] = []
+        #: ``domain_id`` of every A domain that took the whole-protein answer by the single-A-domain rule (T774); kept, like
+        #: :attr:`warnings`, until the report is written (``close`` forgets the answers, not what the report counts).
+        self.joined_single_a_domain: set[str] = set()
 
     @property
     def name(self) -> str:
@@ -1821,6 +1849,15 @@ class MasprRunner(BaseTierATool):
         logger.warning("MASPR: %s%s", f"{domain_id}: " if domain_id else "", message)
         self.warnings.append(
             {"stage": "maspr", "bgc_id": bgc_id, "domain_id": domain_id, "message": message}
+        )
+
+    @staticmethod
+    def _unplaced_note(dom: ADomainFeature, locus_tag: str, found: int, isolated: int) -> str:
+        """Why a domain with no sequence of its own, in a gene whose protein is the GenBank's, took no call (T774): both counts."""
+        return (
+            f"MASPR found {found} A-domain(s) in {locus_tag}, Chemical Structure isolated {isolated}, and the A domain {dom.domain_id} has no "
+            "sequence of its own, so it cannot be placed in the protein: a domain with no sequence is joined only when each count is "
+            "exactly one (its domains are never paired by order)"
         )
 
     @staticmethod
@@ -1894,26 +1931,35 @@ class MasprRunner(BaseTierATool):
 
     def _gene_groups(
         self,
+        bgc: ConsolidatedBGC,
         domains: Sequence[ADomainFeature],
         antismash_data: dict[str, list[dict[str, Any]]] | None,
-    ) -> list[tuple[str, list[ADomainFeature], str | None]]:
-        """``(locus_tag, uncalled A domains, protein)`` per gene that holds some of ``domains``.
+        genbank: GenbankProteins | None = None,
+    ) -> list[MasprGene]:
+        """The genes of ``bgc`` that hold some of ``domains``' uncalled A domains, each with its protein.
 
-        The protein is the gene's parent CDS translation in the antiSMASH harvest (:meth:`harvested_proteins`),
-        ``None`` when the harvest has none.
+        The protein is the gene's parent CDS translation in the antiSMASH harvest (:meth:`harvested_proteins`), else, for a gene the
+        harvest holds none of, its ``/translation`` in the GenBank BGC Mining wrote (``genbank``, T774: :func:`gene_proteins`, the one place
+        PARAS finds its proteins too), else ``None`` (with the GenBank's reason when ``genbank`` was asked).
 
         A domain that already carries a substrate was supplied by an external predictions file
         (``--maspr-output``), which every engine applies first: it is never re-queried and never
         overwritten. Under ``engine="maspr"`` the specificity runner has set every other A domain
         to ``None``, so what is left here is exactly what the file did not cover.
         """
-        proteins = self.harvested_proteins(antismash_data)
         by_gene: dict[str, list[ADomainFeature]] = {}
         for dom in domains:
             if dom.domain_type == "A" and not dom.predicted_substrate:
                 by_gene.setdefault(dom.locus_tag, []).append(dom)
+        found = gene_proteins(bgc, list(by_gene), antismash_data, genbank)
         return [
-            (locus_tag, doms, proteins.get(locus_tag))
+            MasprGene(
+                locus_tag,
+                doms,
+                found.proteins.get(locus_tag),
+                locus_tag in found.from_genbank,
+                found.why_none.get(locus_tag),
+            )
             for locus_tag, doms in by_gene.items()
         ]
 
@@ -1934,6 +1980,7 @@ class MasprRunner(BaseTierATool):
         self,
         items: Iterable[tuple[ConsolidatedBGC, Sequence[ADomainFeature]]],
         antismash_data: dict[str, list[dict[str, Any]]] | None,
+        genbank: GenbankProteins | None = None,
     ) -> list[MasprQuery]:
         """The driver queries :meth:`predict` over ``items`` needs and nobody has answered yet.
 
@@ -1944,8 +1991,9 @@ class MasprRunner(BaseTierATool):
         slices); sequences already answered are left out.
         """
         plan: dict[tuple[str, int | None, tuple[str, ...]], MasprQuery] = {}
-        for _bgc, domains in items:
-            for _locus_tag, doms, protein in self._gene_groups(domains, antismash_data):
+        for bgc, domains in items:
+            for gene in self._gene_groups(bgc, domains, antismash_data, genbank):
+                doms, protein = gene.domains, gene.protein
                 slices = tuple(
                     dict.fromkeys(
                         query
@@ -1965,6 +2013,7 @@ class MasprRunner(BaseTierATool):
         self,
         items: Iterable[tuple[ConsolidatedBGC, Sequence[ADomainFeature]]],
         antismash_data: dict[str, list[dict[str, Any]]] | None = None,
+        genbank: GenbankProteins | None = None,
     ) -> None:
         """Fetch upstream's answers for every query :meth:`predict` will make over ``items``.
 
@@ -1975,7 +2024,7 @@ class MasprRunner(BaseTierATool):
         ask for them next. What is already answered is not sent again, so calling this twice, or
         per BGC, costs nothing (and no process when nothing is missing).
         """
-        plan = self._plan(items, antismash_data)
+        plan = self._plan(items, antismash_data, genbank)
         if plan:
             self._answers.update(self.driver().ask(plan, self.k))
 
@@ -1985,13 +2034,15 @@ class MasprRunner(BaseTierATool):
         domains: list[ADomainFeature],
         precomputed_file: Path | str | None = None,
         antismash_data: dict[str, list[dict[str, Any]]] | None = None,
+        genbank: GenbankProteins | None = None,
         **kwargs: Any,
     ) -> list[ADomainFeature]:
         """Relabel every uncalled A domain MASPR can call; leave the rest ``not_computed``.
 
         Domains an external predictions file already filled keep that file's values.
         ``antismash_data`` is the BGC Mining harvest, whose parent CDS translations are the protein
-        sequences sent to upstream (the consolidated gene carries none).
+        sequences sent to upstream (the consolidated gene carries none); ``genbank`` (T774) is the BGC Mining GenBank,
+        the protein of a gene the harvest holds none of.
         """
         if not domains:
             return []
@@ -2001,35 +2052,52 @@ class MasprRunner(BaseTierATool):
         if not a_domains:
             return list(domains)
 
-        self.prepare([(bgc, domains)], antismash_data)
-        groups = self._gene_groups(domains, antismash_data)
+        self.prepare([(bgc, domains)], antismash_data, genbank)
+        groups = self._gene_groups(bgc, domains, antismash_data, genbank)
         # What the answers call for and the driver did not ask (the safety net: the driver's test and
         # `_whole_protein_rankings` agree, so this finds everything answered) goes in one process.
         self._ensure(
             query
-            for _locus_tag, doms, protein in groups
-            if self._whole_protein_rankings(doms, protein) is None
-            for _dom, query, _mode in self._retries(doms, protein)
+            for gene in groups
+            if self._whole_protein_rankings(gene.domains, gene.protein) is None
+            for _dom, query, _mode in self._retries(gene.domains, gene.protein)
             if query
         )
         calls: dict[str, tuple[list[str], str]] = {}
         notes: dict[str, str] = {}
-        for locus_tag, doms, protein in groups:
+        single_a_domain: set[str] = set()
+        for gene in groups:
+            locus_tag, doms, protein = gene.locus_tag, gene.domains, gene.protein
             gene_result: QueryAnswer | None = self._query(protein) if protein else None
             whole = self._whole_protein_rankings(doms, protein)
             if whole is not None:
                 for dom, ranking in zip(doms, whole, strict=True):
+                    if gene.from_genbank and not _own_sequence(dom):
+                        # T774: a domain of a BGC Mining domain entry has no place in the protein; it takes the answer
+                        # only as the one A domain of a protein in which MASPR found one (the counts are equal here)
+                        if len(doms) == 1:
+                            calls[dom.domain_id] = (ranking, "gene")
+                            single_a_domain.add(dom.domain_id)
+                        else:
+                            notes[dom.domain_id] = self._unplaced_note(dom, locus_tag, len(whole), len(doms))
+                        continue
                     calls[dom.domain_id] = (ranking, "gene")
                 continue
             for dom, query, mode in self._retries(doms, protein):
                 if not query:
                     if isinstance(gene_result, list):
                         notes[dom.domain_id] = (
-                            f"MASPR found {len(gene_result)} A-domain(s) in {locus_tag}, Chemical Structure "
+                            self._unplaced_note(dom, locus_tag, len(gene_result), len(doms))
+                            if gene.from_genbank and not _own_sequence(dom)
+                            else f"MASPR found {len(gene_result)} A-domain(s) in {locus_tag}, Chemical Structure "
                             f"isolated {len(doms)}, and the domain has no sequence to retry with"
                         )
                     elif isinstance(gene_result, str):
                         notes[dom.domain_id] = gene_result
+                    elif gene.why_none:
+                        notes[dom.domain_id] = (
+                            f"no protein sequence for {locus_tag}: the antiSMASH harvest holds none and {gene.why_none}: MASPR was not asked about it"
+                        )
                     else:
                         notes[dom.domain_id] = f"no protein sequence for {locus_tag}"
                     continue
@@ -2067,6 +2135,8 @@ class MasprRunner(BaseTierATool):
                 )
                 continue
             top = ranking[0]
+            if dom.domain_id in single_a_domain:
+                self.joined_single_a_domain.add(dom.domain_id)
             smiles = self.smiles_table.get(top)
             if smiles is None:
                 self._warn(
@@ -2093,6 +2163,7 @@ class MasprRunner(BaseTierATool):
                                 confidence=None,
                                 rank=1,
                                 score_type=score_type_for(MASPR_TOOL),
+                                join_method=MASPR_SINGLE_A_DOMAIN_JOIN if dom.domain_id in single_a_domain else None,
                             )
                         ],
                         "metadata": {
@@ -2102,6 +2173,8 @@ class MasprRunner(BaseTierATool):
                             "maspr_query": mode,
                             "maspr_k": self.k,
                             "maspr_flank": self.flank if mode == "window" else None,
+                            # T774: only a domain joined by the single-A-domain rule says so (every other call is what it was)
+                            **({"maspr_join_method": MASPR_SINGLE_A_DOMAIN_JOIN} if dom.domain_id in single_a_domain else {}),
                         },
                     }
                 )
@@ -2118,22 +2191,74 @@ def locus_proteins(
     loci: Collection[str],
     antismash_data: dict[str, list[dict[str, Any]]] | None,
 ) -> dict[str, str]:
-    """``{locus_tag: protein}`` for the genes ``loci`` that have one: the parent CDS translation of the antiSMASH harvest.
-    The proteins MASPR is sent (:meth:`MasprRunner.harvested_proteins`), so PARAS and MASPR are asked about the same whole
-    proteins. PARAS alone also reads the GenBank BGC Mining wrote for a gene this holds none of (T765, :class:`GenbankProteins`)."""
+    """``{locus_tag: protein}`` for the genes ``loci`` that have one: the parent CDS translation of the antiSMASH harvest
+    (:meth:`MasprRunner.harvested_proteins`). For a gene the harvest holds none of, :func:`gene_proteins` adds the GenBank BGC Mining
+    wrote (T765, :class:`GenbankProteins`): the one place PARAS and MASPR find a gene's protein (T774)."""
     harvested = MasprRunner.harvested_proteins(antismash_data)
     return {locus_tag: harvested[locus_tag] for locus_tag in sorted(set(loci)) if locus_tag in harvested}
 
 
+def gene_places(bgc: ConsolidatedBGC, loci: Collection[str]) -> dict[str, tuple[str, int, int]]:
+    """``{locus_tag: (scaffold, start, end)}`` of the genes ``loci`` of ``bgc`` (1-based inclusive, as the consolidation recorded them)."""
+    wanted = set(loci)
+    return {gene.locus_tag: (bgc.scaffold, gene.start, gene.end) for gene in bgc.genes if gene.locus_tag in wanted}
+
+
+class GeneProteins(NamedTuple):
+    """What :func:`gene_proteins` found for some genes of one BGC."""
+
+    #: ``{locus_tag: protein}`` of the genes that have one, wherever it came from.
+    proteins: dict[str, str]
+    #: The locus tags whose protein is the GenBank's (the antiSMASH harvest held none).
+    from_genbank: frozenset[str]
+    #: ``{locus_tag: why}`` of the genes the GenBank was asked about and gave no protein for.
+    why_none: dict[str, str]
+
+
+def gene_proteins(
+    bgc: ConsolidatedBGC,
+    loci: Collection[str],
+    antismash_data: dict[str, list[dict[str, Any]]] | None,
+    genbank: GenbankProteins | None,
+) -> GeneProteins:
+    """The whole proteins of the genes ``loci`` of ``bgc``: the one place PARAS and MASPR get theirs (T765, T774).
+
+    The parent CDS translation of the antiSMASH harvest when it has one (:func:`locus_proteins`), else, for a gene the harvest holds none of,
+    its ``/translation`` in the GenBank BGC Mining wrote (``genbank``, one :class:`GenbankProteins` per sample, read once). A gene with
+    neither keeps the GenBank's reason. With no GenBank named (``genbank`` is ``None`` or names no file) the harvest's proteins alone are
+    returned and nothing is said about the others.
+    """
+    proteins = locus_proteins(loci, antismash_data)
+    missing = sorted(set(loci) - set(proteins))
+    if not missing or genbank is None or genbank.genbank is None:
+        return GeneProteins(proteins, frozenset(), {})
+    genbank.load(gene_places(bgc, missing))
+    from_genbank: set[str] = set()
+    why_none: dict[str, str] = {}
+    for locus_tag in missing:
+        protein, why = genbank.protein_of(locus_tag)
+        if protein:
+            proteins[locus_tag] = protein
+            from_genbank.add(locus_tag)
+        elif why:
+            why_none[locus_tag] = why
+    return GeneProteins(proteins, frozenset(from_genbank), why_none)
+
+
+def _own_sequence(dom: ADomainFeature) -> bool:
+    """Does the domain carry the sequence its producer wrote for it (antiSMASH's translation of the ``aSDomain``)? A BGC Mining domain entry (f-BGM, FunBGCeX) does not."""
+    return bool((dom.sequence or "").strip())
+
+
 class GenbankProteins:
     """The proteins of genes the antiSMASH harvest holds none of, read from the GenBank BGC Mining wrote beside its report (T765, the user's answer
-    of 2026-11-08: "give PARAS the protein").
+    of 2026-11-08: "give PARAS the protein"; MASPR reads it too since T774, the user's answer of 2026-11-10: one instance per sample, shared).
 
     The harvest keeps the translation of a gene only when antiSMASH's region file holds the gene. A gene a BGC Mining domain entry (f-BGM, FunBGCeX)
     names, in a BGC antiSMASH did not predict, has none, although the GenBank BGC Mining wrote holds its ``/translation``: the input's own, identity
     data, the very one BGC Annotate reads (:func:`~funsuite_bgc_np.consolidation.genome_io.read_gene_translations`, matched by locus tag, record and
-    span). Read once for all the genes asked, in one pass; a gene it has no protein for keeps the reason, so PARAS's note says why. With no
-    GenBank named (a library call that gave none) nothing is read and nothing is said.
+    span). Read once for all the genes asked, in one pass; a gene it has no protein for keeps the reason, so PARAS's and MASPR's note says why. With
+    no GenBank named (a library call that gave none) nothing is read and nothing is said.
     """
 
     def __init__(self, genbank: Path | str | None = None) -> None:
@@ -2546,6 +2671,10 @@ class ParasRunner:
 #: PARAS and for Chemical Structure. A FunSuite rule, not PARAS's: the call itself is upstream's.
 PARAS_SINGLE_A_DOMAIN_JOIN = heuristic_method("paras-single-a-domain-join")
 
+#: ``PredictorCall.join_method`` of a MASPR call joined to a domain that has no sequence of its own, in a gene whose protein is the GenBank's (T774):
+#: the protein holds exactly one A domain both for MASPR and for Chemical Structure. A FunSuite rule, not MASPR's: the call itself is upstream's.
+MASPR_SINGLE_A_DOMAIN_JOIN = heuristic_method("maspr-single-a-domain-join")
+
 #: How a PARAS call is ranked (T243, the user's decision 3), recorded in ``metadata.paras.rank_rule``.
 PARAS_RANK_RULE = (
     "PARAS's call is ranked after every call the run already made (antiSMASH's consensus, the Stachelhaus-NN match, MASPR's "
@@ -2639,6 +2768,8 @@ def predict_sample_with_maspr(
 
     sources = RoutingEvidenceSources(antismash_dir=as_dir, funbgcex_dir=_default_funbgcex_dir(in_p))
     extractor = StachelhausNnRunner()
+    # T774: the proteins of the genes the antiSMASH harvest holds none of come from the GenBank BGC Mining wrote beside the report, as in Chemical Structure
+    genbank = GenbankProteins(in_p.with_suffix(".gbk"))
     runner = runner or MasprRunner(k=k, flank=flank, env=env, threads=threads, on_line=on_line)
     if timeout_min is not None or runner.time_limit is None:
         runner.time_limit = TimeLimit.start("maspr", timeout_min, tool="the MASPR driver (funsuite maspr)")
@@ -2681,10 +2812,16 @@ def predict_sample_with_maspr(
                     ],
                 )
             )
-        # Every query of the sample goes to the driver up front (one process).
-        runner.prepare(batches, antismash_data=antismash_data)
+        places: dict[str, tuple[str, int, int]] = {}
         for bgc, a_domains in batches:
-            for dom in runner.predict(bgc, a_domains, antismash_data=antismash_data):
+            loci = {dom.locus_tag for dom in a_domains}
+            for locus_tag, place in gene_places(bgc, loci - set(locus_proteins(loci, antismash_data))).items():
+                places.setdefault(locus_tag, place)
+        genbank.load(places)  # read once, whichever BGC asks
+        # Every query of the sample goes to the driver up front (one process).
+        runner.prepare(batches, antismash_data=antismash_data, genbank=genbank)
+        for bgc, a_domains in batches:
+            for dom in runner.predict(bgc, a_domains, antismash_data=antismash_data, genbank=genbank):
                 if dom.tool == MASPR_TOOL and dom.predicted_substrate:
                     rows.append(
                         {
@@ -2698,6 +2835,8 @@ def predict_sample_with_maspr(
                             "maspr_ranking": dom.metadata.get("maspr_ranking"),
                             "maspr_query": dom.metadata.get("maspr_query"),
                             "maspr_flank": dom.metadata.get("maspr_flank"),
+                            # T774: only a call joined by the single-A-domain rule says so
+                            **({"maspr_join_method": dom.metadata["maspr_join_method"]} if dom.metadata.get("maspr_join_method") else {}),
                             "tool": MASPR_TOOL,
                             "method": dom.method,
                         }
@@ -4385,7 +4524,7 @@ class ChemicalStructurePredictor:
         if not chosen:
             return domains
         called = self.maspr_runner().predict(
-            bgc=bgc, domains=[domains[i] for i in chosen], antismash_data=antismash_data, **kwargs
+            bgc=bgc, domains=[domains[i] for i in chosen], antismash_data=antismash_data, genbank=self._gene_proteins, **kwargs
         )
         merged = list(domains)
         for index, dom in zip(chosen, called, strict=True):
@@ -4409,26 +4548,15 @@ class ChemicalStructurePredictor:
         self, bgc: ConsolidatedBGC, loci: Collection[str], antismash_data: dict[str, list[dict[str, Any]]] | None
     ) -> dict[str, str]:
         """``{locus_tag: protein}`` PARAS is asked about for the genes ``loci`` of ``bgc``: the antiSMASH harvest's translation (the protein MASPR is
-        sent), else, for a gene the harvest holds none of, its ``/translation`` in the GenBank BGC Mining wrote (T765). A gene with neither keeps the
-        reason, which PARAS's note and warning give (the GenBank's, not "no protein sequence" alone)."""
-        proteins = locus_proteins(loci, antismash_data)
-        missing = sorted(set(loci) - set(proteins))
-        if not missing or self._paras is None or self._gene_proteins.genbank is None:
-            return proteins
-        self._gene_proteins.load(self._gene_places(bgc, missing))
-        for locus_tag in missing:
-            protein, why = self._gene_proteins.protein_of(locus_tag)
-            if protein:
-                proteins[locus_tag] = protein
-            elif why:
-                self._paras.note_no_protein(locus_tag, why)
-        return proteins
-
-    @staticmethod
-    def _gene_places(bgc: ConsolidatedBGC, loci: Collection[str]) -> dict[str, tuple[str, int, int]]:
-        """``{locus_tag: (scaffold, start, end)}`` of the genes ``loci`` of ``bgc`` (1-based inclusive, as the consolidation recorded them)."""
-        wanted = set(loci)
-        return {gene.locus_tag: (bgc.scaffold, gene.start, gene.end) for gene in bgc.genes if gene.locus_tag in wanted}
+        sent), else, for a gene the harvest holds none of, its ``/translation`` in the GenBank BGC Mining wrote (T765, :func:`gene_proteins`, the same
+        source MASPR reads since T774). A gene with neither keeps the reason, which PARAS's note and warning give (the GenBank's, not "no protein
+        sequence" alone)."""
+        if self._paras is None:
+            return locus_proteins(loci, antismash_data)
+        found = gene_proteins(bgc, loci, antismash_data, self._gene_proteins)
+        for locus_tag, why in found.why_none.items():
+            self._paras.note_no_protein(locus_tag, why)
+        return found.proteins
 
     # -- Which call the structure uses (T453, decision 56) -----------------------------------
 
@@ -6020,6 +6148,16 @@ class ChemicalStructurePredictor:
                 if engine == "maspr" or self._paras is not None
                 else {}
             )
+            if prepass:
+                # T765, T774: the genes the antiSMASH harvest holds no protein of are read once from the GenBank BGC Mining wrote beside its
+                # report, for MASPR and for PARAS alike (one read of the file, whichever asks)
+                self._gene_proteins = GenbankProteins(in_p.with_suffix(".gbk"))
+                places: dict[str, tuple[str, int, int]] = {}
+                for bgc in report.bgcs:
+                    loci = {dom.locus_tag for dom in prepass[bgc.consolidated_id]}
+                    for locus_tag, place in gene_places(bgc, loci - set(locus_proteins(loci, antismash_data))).items():
+                        places.setdefault(locus_tag, place)
+                self._gene_proteins.load(places)
             if engine == "maspr":
                 # One go for the whole sample (one driver process, loading the model once): predict_bgc then finds
                 # every answer it needs already fetched. Only the A domains of the proteins the route allows are asked
@@ -6029,19 +6167,12 @@ class ChemicalStructurePredictor:
                 maspr.prepare(
                     [(bgc, domains) for bgc in report.bgcs if (domains := prepass[bgc.consolidated_id])],
                     antismash_data=antismash_data,
+                    genbank=self._gene_proteins,
                 )
             if self._paras is not None:
                 # PARAS (T243): every protein of those domains in one driver process (the model loaded once), whole proteins,
                 # the ones MASPR is sent. predict_bgc joins the answers to the domains and adds the calls.
                 self._paras.time_limit = self.time_limit()
-                # T765: the genes the antiSMASH harvest holds no protein of are read once from the GenBank BGC Mining wrote beside its report
-                self._gene_proteins = GenbankProteins(in_p.with_suffix(".gbk"))
-                places: dict[str, tuple[str, int, int]] = {}
-                for bgc in report.bgcs:
-                    loci = {dom.locus_tag for dom in prepass[bgc.consolidated_id]}
-                    for locus_tag, place in self._gene_places(bgc, loci - set(locus_proteins(loci, antismash_data))).items():
-                        places.setdefault(locus_tag, place)
-                self._gene_proteins.load(places)
                 proteins: dict[str, str] = {}
                 for bgc in report.bgcs:
                     loci = {dom.locus_tag for dom in prepass[bgc.consolidated_id]}
@@ -6160,6 +6291,12 @@ class ChemicalStructurePredictor:
                         "flank": self.maspr_runner().flank,
                         "commit": self.maspr_runner().version,
                         "warnings": list(self.maspr_runner().warnings),
+                        # T774: only a run that joined a domain by the single-A-domain rule says so (a report without one is what it was)
+                        **(
+                            {"domains_joined_single_a_domain": len(self.maspr_runner().joined_single_a_domain)}
+                            if self.maspr_runner().joined_single_a_domain
+                            else {}
+                        ),
                     }
                     if engine == "maspr"
                     else None

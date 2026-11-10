@@ -3192,10 +3192,11 @@ class PredictorCall(BaseModel):
     fungal-reference entries of no pinned reference while at least one other entry names it, ``False`` when a fungal entry names it,
     ``None`` when the references name it nowhere (nothing can be said) or were not read; it never changes which call is used.
 
-    ``join_method`` (T765) is written only on a PARAS / PARASECT call that was joined to its domain without the domain's residues:
-    ``funsuite-heuristic:paras-single-a-domain-join``, a protein with exactly one A domain for PARAS and for Chemical Structure whose
-    source wrote no sequence for the domain (f-BGM, FunBGCeX), so that the usual join (``(locus_tag, domain_nr)`` and overlapping
-    residues) could not place it. Absent from every other call, so a call of an older report is byte for byte what it was.
+    ``join_method`` (T765, T774) is written only on a PARAS / PARASECT or MASPR call that was joined to its domain without the domain's
+    residues: ``funsuite-heuristic:paras-single-a-domain-join`` or ``funsuite-heuristic:maspr-single-a-domain-join``, a protein with
+    exactly one A domain for the predictor and for Chemical Structure whose source wrote no sequence for the domain (f-BGM, FunBGCeX),
+    so that the usual join (PARAS's ``(locus_tag, domain_nr)`` and overlapping residues, MASPR's position and window) could not place it.
+    Absent from every other call, so a call of an older report is byte for byte what it was.
 
     ``alternatives`` (T243) is written only by a predictor that records them, PARAS / PARASECT today: its own next-ranked
     substrates (PARAS's, since T453, only those with a vote fraction of 0.05 or more and at most 3: the full top 5 stays in
@@ -3213,7 +3214,7 @@ class PredictorCall(BaseModel):
     score_type: str | None = None  # T453: what `confidence` is (SCORE_TYPES); None = not recorded (a report before T453)
     implausible_for_taxon: bool | None = None  # T453: a review marker against the fungal references, never a veto
     alternatives: list[PredictorAlternative] = Field(default_factory=list)  # T243: the predictor's next-ranked substrates
-    join_method: MethodLabel | None = None  # T765: how a PARAS call was joined to the domain when not by its residues; None = by `(locus_tag, domain_nr)` with the coordinate check
+    join_method: MethodLabel | None = None  # T765, T774: how a PARAS or MASPR call was joined to the domain when not by its residues; None = the predictor's usual join
 
     @model_validator(mode="before")
     @classmethod
