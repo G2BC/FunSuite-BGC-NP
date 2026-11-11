@@ -314,6 +314,10 @@ class ProteinClass:
     #: Qualifiers a row of ``subclass_from`` must carry to give the subclass (T477: a MEROPS non-peptidase homologue is not a
     #: peptidase's family); empty: every row of the type.
     subclass_qualifier: tuple[tuple[str, tuple[Any, ...]], ...] = ()
+    #: Qualifiers (qualifier -> values, ``None`` for absent) a row of ``subclass_from`` should carry to be chosen: a row that does not is
+    #: the subclass only when no row of the type does (T779: a transcription factor's family label is a domain or family entry of the
+    #: list before a homologous superfamily one); empty: every row alike.
+    subclass_prefer: tuple[tuple[str, tuple[Any, ...]], ...] = ()
     #: The generic name of a gene of this class (policy P18, rung N4, card T476), or ``None`` when the class names no protein by itself.
     product_name: str | None = None
     #: The EC groups whose IUBMB definition is this class (card T534: ``2.1.1.`` methyltransferases): a characterized reference whose EC
@@ -812,6 +816,13 @@ def parse_resources(
             and (not subclass_qualifier or subclass_from is not None),
             f"{where}: subclass_qualifier is a table (qualifier -> accepted values) of the subclass_from rows",
         )
+        subclass_prefer = raw.get("subclass_prefer") or {}
+        _require(
+            isinstance(subclass_prefer, Mapping)
+            and all(isinstance(values, list) and bool(values) for values in subclass_prefer.values())
+            and (not subclass_prefer or subclass_from is not None),
+            f"{where}: subclass_prefer is a table (qualifier -> preferred values) of the subclass_from rows",
+        )
         _require("product_name" in raw, f"{where}: product_name is required (a generic name, or null: policy P18, card T476)")
         product_name = raw["product_name"]
         _require(product_name is None or (isinstance(product_name, str) and bool(product_name.strip())), f"{where}: product_name is a name or null")
@@ -831,6 +842,7 @@ def parse_resources(
                 none=none_matcher,
                 precedence=index,
                 subclass_qualifier=tuple((str(key), tuple(values)) for key, values in sorted(subclass_qualifier.items())),
+                subclass_prefer=tuple((str(key), tuple(values)) for key, values in sorted(subclass_prefer.items())),
                 product_name=product_name,
                 ec_defines=tuple(str(prefix) for prefix in raw.get("ec_defines") or ()),
                 label_step_0=str(raw["label_step_0"]) if raw.get("label_step_0") else None,
@@ -3325,14 +3337,18 @@ def _abc_order(rows: Sequence[Row], p7: Mapping[str, Any]) -> tuple[str | None, 
 def _subclass(rows: Sequence[Row], klass: ProteinClass | None, consensus: Mapping[str, CazyConsensus] | None = None) -> str | None:
     """The most specific feature id of the class's ``subclass_from`` type (the longest, then the first in order). A CAZy
     class (``subclass_from`` ``cazy_family``) also takes the families of the CAZy consensus that give it (T395): a class
-    that CUPP and eggNOG-mapper gave has no dbCAN row to read its family from."""
+    that CUPP and eggNOG-mapper gave has no dbCAN row to read its family from. A class with ``subclass_prefer`` (T779: the
+    transcription factor, whose ``tf_dbd_family`` rows say ``homologous_superfamily_only``) chooses among the rows that carry the
+    preferred qualifiers when there is one, and among all of them otherwise; the rule above breaks the tie within each kind."""
     if klass is None or not klass.subclass_from:
         return None
-    found = {
-        row.feature_id
+    of_type = [
+        row
         for row in rows
         if row.feature_type == klass.subclass_from and all(row.qualifiers.get(key) in values for key, values in klass.subclass_qualifier)
-    }
+    ]
+    preferred = [row for row in of_type if all(row.qualifiers.get(key) in values for key, values in klass.subclass_prefer)]
+    found = {row.feature_id for row in (preferred or of_type)}
     if klass.subclass_from == "cazy_family" and klass.any.cazy_consensus:
         found |= {family for family in consensus or () if family.startswith(klass.any.cazy_consensus)}
     ids = sorted(found, key=lambda value: (-len(value), value))

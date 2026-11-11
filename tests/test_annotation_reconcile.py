@@ -3322,6 +3322,26 @@ class TestP12TranscriptionFactors:
         coregulator = ev("transcription_factors", "tf_candidate", "tf_coregulator", level_hint="E4", heuristic=True)
         assert gene_of(run([coregulator])).role == "unknown_conserved"
 
+    def test_the_family_label_prefers_a_domain_or_family_row_to_a_homologous_superfamily_row(self):
+        """T779 (the user, 2026-11-11): the class's subclass is the longest feature id of its tf_dbd_family rows, so a bZIP protein with cd14688
+        took the longer superfamily IPR046347 for its label; the superfamily rows (``homologous_superfamily_only``) now give it only when no
+        domain or family row does, and the longest id still decides within each kind."""
+        candidate = ev("transcription_factors", "tf_candidate", "tf", heuristic=True)
+        domain = ev("transcription_factors", "tf_dbd_family", "cd14688", heuristic=True)
+        superfamily = ev("transcription_factors", "tf_dbd_family", "IPR046347", heuristic=True, qualifiers={"homologous_superfamily_only": True})
+        longer_domain = ev("transcription_factors", "tf_dbd_family", "IPR001138", heuristic=True)
+        assert gene_of(run([candidate, domain, superfamily])).subclass == "cd14688"
+        assert gene_of(run([candidate, superfamily])).subclass == "IPR046347"  # a preference, not a filter
+        assert gene_of(run([candidate, domain, longer_domain, superfamily])).subclass == "IPR001138"  # the longest id within the kind
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
+        line = "    subclass_prefer: {homologous_superfamily_only: [null]}  # T779: a domain or family entry of the list before a homologous superfamily\n"
+        assert line in text
+        without = resources_with(class_map=text.replace(line, ""))  # the mutant: the old rule
+        assert gene_of(run([candidate, domain, superfamily], res=without)).subclass == "IPR046347"
+        # a class map that asks for a preference without a subclass_from type is refused
+        with pytest.raises(rc.ReconciliationResourceError, match="subclass_prefer is a table"):
+            resources_with(class_map=text.replace("    subclass_from: tf_dbd_family\n" + line, "    subclass_prefer: {homologous_superfamily_only: [null]}\n"))
+
     def test_a_reference_s_regulation_category_alone_is_no_regulation(self):
         gene = gene_of(run([pfam("PF04082"), ref(database="MIBiG", accession="BGC1:T", category=["Regulation"])]))
         assert gene.role == "unknown_conserved" and "(P12)" in gene.summary

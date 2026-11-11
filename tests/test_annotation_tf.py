@@ -19,6 +19,7 @@ workbook's layout, the cache, the failures, the pre-flight of the known-regulato
 from __future__ import annotations
 
 import csv
+import dataclasses
 import functools
 import hashlib
 import importlib.util
@@ -46,6 +47,7 @@ from funsuite_bgc_np.bgc_annotate import (
     load_scope,
     run_bgc_annotate,
 )
+from funsuite_bgc_np.bgc_annotate import reconcile as rc
 from funsuite_bgc_np.bgc_annotate import tf
 from funsuite_bgc_np.bgc_annotate.interproscan_ingest import InterProScanIngest
 from funsuite_bgc_np.bgc_annotate.tf import (
@@ -60,7 +62,7 @@ from funsuite_bgc_np.bgc_annotate.tf import (
     read_workbook,
     tf_families,
 )
-from funsuite_bgc_np.consolidation.models import BgcAnnotateReport
+from funsuite_bgc_np.consolidation.models import AnnotationEvidence, BgcAnnotateReport
 from funsuite_bgc_np.defaults import FIXED_SECTIONS, TOOL_DEFAULTS
 from funsuite_bgc_np.reporting import TimeLimit
 
@@ -216,14 +218,14 @@ class TestTheList:
     def test_the_list_is_the_pis_workbook_with_its_roles_confirmed(self):
         all_entries = load_tf_list()
         workbook = read_workbook(RESOURCES / tf.WORKBOOK_FILE)
-        # the workbook's 189 accessions come first, in its order; the 18 entries and signatures of card T779 follow
+        # the workbook's 189 accessions come first, in its order; the 19 entries and signatures of card T779 follow
         entries = all_entries[: len(workbook)]
         assert [(w.accession, w.name) for w in workbook] == [(e.accession, e.name_user) for e in entries]
         assert [w.sheet for w in workbook] == [tf.SHEETS[e.source] for e in entries] == [tf.sheet_of(e) for e in entries]
-        assert len(entries) == 189 and len(all_entries) == 207 and sum(e.source == "Shelest2017" for e in entries) == 79
+        assert len(entries) == 189 and len(all_entries) == 208 and sum(e.source == "Shelest2017" for e in entries) == 79
         # decision 42 (T331, question 2): IPR012340 is the PI's own addition to the Shelest sheet, not Shelest 2017's
         assert [e.accession for e in entries if e.source == "PI"] == ["IPR012340"] and tf.SHEETS["PI"] == "(Shelest, 2017)"
-        assert [e.accession for e in all_entries[189:]] == [*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B]
+        assert [e.accession for e in all_entries[189:]] == [*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B, *AFLR]
         assert {e.source for e in all_entries[189:]} == {"PI"} and {tf.sheet_of(e) for e in all_entries[189:]} == {tf.ADDITIONS_SHEET}
         assert sum(e.source == "MycoCosm" for e in all_entries) == 109
         with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
@@ -233,7 +235,7 @@ class TestTheList:
         assert all(row["tf_role"] == row["tf_role_proposed"] and row["curation_status"] == "confirmed" for row in rows)
         roles = lambda subset: {role: sum(row["tf_role"] == role for row in subset) for role in tf.ROLES}  # noqa: E731
         assert roles(rows[:189]) == {"dbd": 86, "coregulator": 55, "conditional": 48}
-        assert roles(rows) == {"dbd": 104, "coregulator": 55, "conditional": 48}
+        assert roles(rows) == {"dbd": 105, "coregulator": 55, "conditional": 48}
 
     def test_every_accession_was_validated_and_nothing_was_dropped(self):
         with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
@@ -309,10 +311,10 @@ class TestTheList:
         assert families["IPR001138"] == ["IPR001138", "PF00172"]
         assert families["IPR004827"] == ["IPR004827", "PF00170", "PF07716"]
         assert families["IPR007087"] == ["IPR007087", "PF00096", "PF12874", "PF13894", "PF13912"]
-        assert sum(len(f) for f in families.values()) == 207
+        assert sum(len(f) for f in families.values()) == 208
         # 149 families of the workbook, the four signatures of T778 (one each), group A (four InterPro entries with their PANTHER
-        # families, four PANTHER families alone) and the two superfamilies
-        assert len(families) == 149 + 4 + 8 + 2 == 163 and all(families[a] == [a] for a in (*SIGNATURES_OF_T778, "IPR036864", "IPR046347"))
+        # families, four PANTHER families alone), the two superfamilies and the AflR region
+        assert len(families) == 149 + 4 + 8 + 2 + 1 == 164 and all(families[a] == [a] for a in (*SIGNATURES_OF_T778, "IPR036864", "IPR046347"))
         assert families["IPR051059"] == ["IPR051059", "PTHR40626"] and families["IPR039355"] == ["IPR039355", "PTHR10071"]
         assert all(families[a] == [a] for a in ("PTHR37012", "PTHR40618", "PTHR37540", "PTHR23235"))
 
@@ -639,7 +641,7 @@ class TestWhatATfCallRestsOn:
         assert tf.TF_SPECIFIC_NON_DBD in entries["PF04082"].flags and tf.TF_SPECIFIC_NON_DBD in entries["PF11951"].flags
         # the two fungal-specific TF domains of Pfam and, since T779, the CDD middle homology region and the PANTHER family
         assert [e.accession for e in entries.values() if tf.TF_SPECIFIC_NON_DBD in e.flags] == [
-            "PF04082", "PF11951", *SIGNATURES_OF_T778[2:], *GROUP_A
+            "PF04082", "PF11951", *SIGNATURES_OF_T778[2:], *GROUP_A, *AFLR
         ]
 
     @pytest.mark.parametrize("fungal_specific", ["PF04082", "PF11951"])
@@ -775,6 +777,7 @@ GROUP_A = (
     "IPR050987", "PTHR46910", "PTHR37012", "PTHR40618", "PTHR37540", "PTHR23235",
 )  # fmt: skip
 GROUP_B = ("IPR036864", "IPR046347")
+AFLR = ("IPR013700",)  # the AflR region (the Pfam family PF08493 is integrated in it and has no row), the user's decision of the same day
 #: The eight proteins of ``signatures/interproscan.json`` (real results of the curated-Starship batch; README.md says what each shows).
 BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, MHR, PANTHER, PANTHER_AND_MHR, ZN2CYS6_AND_MHR, F_BOX = (
     "SSB000034.1_g00060",
@@ -903,7 +906,7 @@ class TestTheCddAndPantherSignatures:
         summary = _summary(report)
         assert summary["candidates"] == {"tf": 7}
         assert summary["tf_basis"] == {"dbd": sorted([BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, ZN2CYS6_AND_MHR]), "tf_specific_non_dbd": sorted(flagged)}
-        assert summary["tf_list"]["entries"] == 207 and summary["tf_list"]["roles"]["dbd"] == 104
+        assert summary["tf_list"]["entries"] == 208 and summary["tf_list"]["roles"]["dbd"] == 105
 
     def test_the_counts_table_lists_the_signatures_on_a_sheet_of_their_own(self, tmp_path, fixture_search):
         sample, _ = _signature_run(tmp_path)
@@ -1054,6 +1057,73 @@ class TestTheMiddleHomologyRegionOfTheSubtype:
         assert {flag.flag for flag in gene.flags} == {"tf_without_dbd_check_gene_model", "possible_split_tf"}
 
 
+class TestTheAflrRegionAndTheFamilyLabel:
+    """The user's decisions of 2026-11-11 on the last two points: the AflR region (IPR013700, with the Pfam family PF08493 it integrates)
+    joins the list as a TF-specific region, and the label of a TF call prefers a domain or family row to a homologous-superfamily one."""
+
+    AFLR_ALONE, ZN2CYS6_AND_AFLR, BZIP_AND_SUPERFAMILY = "SSB0005258.1_g00750", "SSB0005216.1_g01630", "SSB000142.1_g00190"
+
+    def test_an_aflr_only_protein_is_a_tf_call_that_finds_no_dna_binding_domain(self, tmp_path, fixture_search):
+        rows = _rows_of(_groups_json(), self.AFLR_ALONE, tmp_path)
+        (family,) = [row for row in rows if row["feature_type"] == "tf_dbd_family"]
+        assert family["feature_id"] == "IPR013700" and family["level_hint"] == "E3" and family["qualifiers"]["member_signatures"] == ["Pfam:PF08493"]
+        assert [(e["accession"], e["list"], e["tf_role"], e["flags"]) for e in family["qualifiers"]["list_entries"]] == [("IPR013700", "PI", "dbd", ["tf_specific_non_dbd"])]
+        candidate = _candidate_of(rows)
+        assert candidate["feature_id"] == "tf" and (candidate["qualifiers"]["tf_basis"], candidate["qualifiers"]["dbd_detected"]) == ("tf_specific_non_dbd", False)
+        data = _groups_json()
+        proteins = {result["xref"][0]["id"]: result["sequence"] for result in data["results"]}
+        sample = _tree(tmp_path, bgcs={"BGC_0": [self.AFLR_ALONE]}, proteins={self.AFLR_ALONE: proteins[self.AFLR_ALONE]})
+        (gene,) = [g for g in _run(sample, fake=_fake(data=data)).genes if g.locus_tag == self.AFLR_ALONE]
+        assert (gene.role, gene.level, gene.protein_class) == ("regulation", "E3", "transcription_factor")
+        assert {flag.flag for flag in gene.flags} == {"tf_without_dbd_check_gene_model"}
+
+    def test_the_aflr_region_beside_the_zn2cys6_domain_changes_nothing_of_the_subtype(self, tmp_path):
+        """InterPro describes IPR013700 as a domain "found in the aflatoxin regulatory protein (AflR) and related fungal sequences", and the
+        middle homology region (IPR007219) as present "in the large family of fungal zinc cluster transcription factors": only the second is
+        read as the fungal-specific domain of the Zn(2)Cys(6) subtype."""
+        assert not {"IPR013700", "PF08493"} & (tf.FUNGAL_SPECIFIC_SIGNATURES | tf.FUNGAL_SPECIFIC_ENTRIES)
+        rows = _rows_of(_groups_json(), self.ZN2CYS6_AND_AFLR, tmp_path)
+        assert [row["feature_id"] for row in rows if row["feature_type"] == "tf_dbd_family"] == ["IPR001138", "IPR036864", "IPR013700"]
+        candidate = _candidate_of(rows)
+        assert candidate["qualifiers"]["tf_basis"] == "dbd" and candidate["qualifiers"]["zn2cys6_only_dbd"] is True  # the AflR region is a non-DNA-binding family: not a DNA-binding family beside the Zn(2)Cys(6) one
+        (subtype,) = [row for row in rows if row["feature_type"] == "tf_subtype"]
+        assert subtype["feature_id"] == "Zn2Cys6:N-terminal:no_fungal_specific_domain"
+
+    def _label_rows(self, tmp_path):
+        rows = _rows_of(_groups_json(), self.BZIP_AND_SUPERFAMILY, tmp_path)
+        proteins = {result["xref"][0]["id"]: result["sequence"] for result in _groups_json()["results"]}
+        key = sequence_key(proteins[self.BZIP_AND_SUPERFAMILY])
+        evidence = [
+            AnnotationEvidence.create(**row, locus_tag="G1", bgc_ids=["B1"], seq_key=key, annotator=ANNOTATOR)
+            for row in rows
+            if row["feature_type"] in ("tf_dbd_family", "tf_candidate")
+        ]
+        return [rc.Row.of(e) for e in evidence]
+
+    def test_the_label_of_a_bzip_protein_is_the_specific_row_not_the_superfamily(self, tmp_path, fixture_search):
+        """cd14688 and the bZIP superfamily IPR046347 (the longer id, which won the label before this decision)."""
+        rows = self._label_rows(tmp_path)
+        families = {row.feature_id: row.qualifiers.get("homologous_superfamily_only") for row in rows if row.feature_type == "tf_dbd_family"}
+        assert families == {"cd14688": None, "IPR046347": True}
+        klass = next(k for k in rc.load_resources().classes if k.id == "transcription_factor")
+        assert klass.subclass_prefer == (("homologous_superfamily_only", (None,)),)
+        assert rc._subclass(rows, klass) == "cd14688"
+        # the mutant: without the preference the longest id is the label (IPR046347, as before)
+        assert rc._subclass(rows, dataclasses.replace(klass, subclass_prefer=())) == "IPR046347"
+        # a whole run says the same
+        data = _groups_json()
+        proteins = {result["xref"][0]["id"]: result["sequence"] for result in data["results"]}
+        sample = _tree(tmp_path, bgcs={"BGC_0": [self.BZIP_AND_SUPERFAMILY]}, proteins={self.BZIP_AND_SUPERFAMILY: proteins[self.BZIP_AND_SUPERFAMILY]})
+        (gene,) = [g for g in _run(sample, fake=_fake(data=data)).genes if g.locus_tag == self.BZIP_AND_SUPERFAMILY]
+        assert (gene.role, gene.subclass) == ("regulation", "cd14688")
+
+    def test_a_superfamily_alone_is_still_the_label(self, tmp_path):
+        """The preference is not a filter: with no domain or family row the superfamily names the subclass."""
+        rows = [r for r in self._label_rows(tmp_path) if r.feature_id != "cd14688"]
+        klass = next(k for k in rc.load_resources().classes if k.id == "transcription_factor")
+        assert rc._subclass(rows, klass) == "IPR046347"
+
+
 def _member_install(root: Path, *, cdd: str = "3.21", panther: str = "19.0", short_name: str = "bZIP_YAP", panther_files: bool = True) -> Path:
     """A synthetic InterProScan install holding what the signature check reads: the install record, CDD's ``cddid.tbl`` and PANTHER's
     PAINT annotation and tree of one family."""
@@ -1117,7 +1187,7 @@ class TestTheSignatureCheck:
     def test_the_additions_are_what_the_user_chose(self):
         module = _builder()
         flags = {a.accession: a.flags for a in module.SIGNATURE_ADDITIONS}
-        assert [a.accession for a in module.SIGNATURE_ADDITIONS] == [*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B]
+        assert [a.accession for a in module.SIGNATURE_ADDITIONS] == [*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B, *AFLR]
         assert [(a.accession, a.db, a.role, a.origin) for a in module.SIGNATURE_ADDITIONS[:4]] == [
             ("cd14688", "CDD", "dbd", "T778 question 4"),
             ("cd14686", "CDD", "dbd", "T778 question 4"),
@@ -1133,6 +1203,10 @@ class TestTheSignatureCheck:
             "PTHR40626": "IPR051059", "PTHR11037": "IPR040167", "PTHR10071": "IPR039355", "PTHR46910": "IPR050987"
         }
         assert all(a.decision == module.MINED_DECISION for a in module.SIGNATURE_ADDITIONS if a.accession in (*GROUP_A, *GROUP_B))
+        # the AflR region: the treatment of the middle homology region; PF08493 is integrated in the entry, so only the entry has a row
+        (aflr,) = [a for a in module.SIGNATURE_ADDITIONS if a.accession == "IPR013700"]
+        assert (aflr.db, aflr.role, aflr.flags, aflr.origin, aflr.decision) == ("InterPro", "dbd", ("tf_specific_non_dbd",), "mined, AflR region", module.AFLR_DECISION)
+        assert "PF08493" not in {a.accession for a in module.SIGNATURE_ADDITIONS}
         assert module.MEMBER_RELEASES == {"CDD": "3.21", "PANTHER": "19.0"}
 
     def test_an_interpro_entry_is_checked_against_the_catalogue_and_a_member_against_the_entry_it_names(self, tmp_path):
@@ -1292,9 +1366,9 @@ class TestTheRun:
         workbook = read_workbook(RESOURCES / tf.WORKBOOK_FILE)
         table = _counts(sample, "bgc_genes")
         assert table[0] == ["list", "accession", "name", SAMPLE]
-        # the workbook's 189 rows in its layout, then the 18 entries and signatures added after it (T779) on a sheet of their own
+        # the workbook's 189 rows in its layout, then the 19 entries and signatures added after it (T779) on a sheet of their own
         assert [(row[0], row[1], row[2]) for row in table[1 : 1 + len(workbook)]] == [(w.sheet, w.accession, w.name) for w in workbook]
-        assert [row[:2] for row in table[1 + len(workbook) :]] == [[tf.ADDITIONS_SHEET, accession] for accession in (*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B)]
+        assert [row[:2] for row in table[1 + len(workbook) :]] == [[tf.ADDITIONS_SHEET, accession] for accession in (*SIGNATURES_OF_T778, *GROUP_A, *GROUP_B, *AFLR)]
         bgc = {row[1]: int(row[3]) for row in table[1:]}
         # the BGC genes: GliZ, AFUA_6G07230 and AFUA_6G03430 carry IPR001138
         assert bgc["IPR001138"] == 3 and bgc["PF00172"] == 2

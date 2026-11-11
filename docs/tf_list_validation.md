@@ -9,8 +9,8 @@ the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed r
 `src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor
 annotator and `docs/bgc_annotate.md` §15 say how the list is used.
 
-18 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it (card T779,
-see *The signatures added after the workbook*), so the list holds 207 accessions; every other
+19 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it (card T779,
+see *The signatures added after the workbook*), so the list holds 208 accessions; every other
 table and count below is of the workbook's own 189.
 
 ## The six questions of card T331 and what was decided
@@ -99,10 +99,10 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 
 ## The signatures added after the workbook (card T779)
 
-The list holds 18 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
+The list holds 19 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
 `curation_status` `confirmed`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still
 compares the PI's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that
-carries a Pfam or InterPro entry of the workbook does. Three decisions of the user, all of 2026-11-11:
+carries a Pfam or InterPro entry of the workbook does. Four decisions of the user, all of 2026-11-11:
 
 1. **The signatures InterPro has not integrated** (card T778, question 4; 4 signatures of CDD and PANTHER):
    the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor
@@ -121,6 +121,13 @@ carries a Pfam or InterPro entry of the workbook does. Three decisions of the us
    `superfamily_role_kept_dbd` the workbook's superfamilies carry; with decision 61 (`tf_superfamily_only_counts_as_dbd` is true) a
    DNA-binding superfamily counts by itself. Their member signatures SSF57701, G3DSA:4.10.240.10 and SSF57959 are integrated in them
    in InterPro 110.0, so a match carries the entry and they have no row of their own.
+4. **The AflR region** (1 row): the InterPro entry IPR013700, "Aflatoxin regulatory protein", with the Pfam family PF08493 it integrates
+   (a Pfam 38.2 family of type Family; only the entry has a row, because a match carries the entry). InterPro's words: "This domain is
+   found in the aflatoxin regulatory protein (AflR) and related fungal sequences ... It occurs together with the fungal Zn(2)-Cys(6)
+   binuclear cluster domain". `dbd` with the flag `tf_specific_non_dbd`, the treatment of the middle homology region (cd12148, PF04082): a
+   TF-specific region beyond the DNA-binding domain, not DNA-binding itself. It is **not** read as a fungal-specific domain by the
+   Zn(2)Cys(6) subtype: InterPro describes the middle homology region (IPR007219) as present "in the large family of fungal zinc cluster
+   transcription factors", and this one as a domain of AflR "and related fungal sequences".
 
 The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE
 conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the
@@ -155,6 +162,7 @@ hold it. The match is on the signature's accession: InterProScan 6 writes a PANT
 | PTHR23235 | PANTHER (19.0) | KRUEPPEL-LIKE TRANSCRIPTION FACTOR | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 82 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR23235.json` and `Tree_MSF/PTHR23235.tree` |
 | IPR036864 | InterPro (110.0) | Zn(2)-C6 fungal-type DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | mined, group B | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:4.10.240.10, SSF57701) |
 | IPR046347 | InterPro (110.0) | Basic-leucine zipper domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | mined, group B | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: SSF57959) |
+| IPR013700 | InterPro (110.0) | Aflatoxin regulatory protein | Domain | dbd | tf_specific_non_dbd | mined, AflR region | InterPro 110.0 `entries.json` (database InterPro, Domain; member signatures: PF08493) |
 
 ## Accessions InterPro 110.0 no longer holds (6)
 

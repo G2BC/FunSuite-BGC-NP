@@ -17,8 +17,8 @@ run's two release keys are kept. The same input gives the same bytes. README.md 
 
 Two files: ``interproscan.json`` (:data:`KEEP`, T779's first commit: the four signatures of CDD and PANTHER) keeps the matches of the
 list as that commit left it (its first :data:`FIRST_LIST_ENTRIES` rows), so it does not change when the list grows;
-``interproscan.groups.json`` (``--groups``, :data:`KEEP_GROUPS`, T779's third commit: the mined TF families and superfamilies the
-user took) keeps the matches of the whole list. Each also keeps the one signature its test shows is not a TF call (the F-box cd09917 in
+``interproscan.groups.json`` (``--groups``, :data:`KEEP_GROUPS`, T779's third and fourth commits: the mined TF families and superfamilies and the
+AflR region the user took) keeps the matches of the whole list. Each also keeps the one signature its test shows is not a TF call (the F-box cd09917 in
 the first, the BTB domain cd18186 in the second).
 """
 
@@ -50,6 +50,9 @@ KEEP_GROUPS: tuple[tuple[str, str], ...] = (
     ("SSB000621.1", "19BF03B63D9B629948C2A041D05A94D0"),  # group B: the Zn(2)Cys(6) superfamily IPR036864 alone
     ("SSB000508.1", "2DC8F505CF9A602FA1EF3E15CB9F55B7"),  # group B: the bZIP superfamily IPR046347 alone
     ("SSB000251.1", "75D7D46BD1855D7B96169098D4B403C6"),  # a rejected candidate: the BTB domain cd18186 alone is no TF call
+    ("SSB0005258.1", "0E3E7C7C4522D2116749D2B9D3946BE0"),  # the AflR region (IPR013700, Pfam PF08493) alone
+    ("SSB0005216.1", "CF39CC7A3817C039AFE5FEA7B7A2F65D"),  # Zn(2)Cys(6) and the AflR region: a DNA-binding family beside it
+    ("SSB000142.1", "3E194804C9C3D1BD2C52DE5B8888AFF4"),  # cd14688 (bZIP) beside the bZIP superfamily IPR046347: the family label
 )
 DROPPED_KEYS = ("goXRefs", "pathwayXRefs")
 

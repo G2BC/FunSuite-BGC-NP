@@ -9,12 +9,12 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
   member matches are compared with the PI's list (``resources/tf/tf_domains.tsv``: 79 InterPro entries of Shelest 2017's
   Table 1, IPR012340 the PI's own addition (source ``PI``, card T331), 109 Pfam families of MycoCosm, with the roles
   ``dbd``, ``coregulator`` and ``conditional`` the PI proposed and board
-  decision 39 confirmed, and, since card T779 (the user, 2026-11-11), 18 more with source ``PI`` and role ``dbd``: four CDD
+  decision 39 confirmed, and, since card T779 (the user, 2026-11-11), 19 more with source ``PI`` and role ``dbd``: four CDD
   and PANTHER signatures InterPro integrates in no entry (cd14688 and cd14686, the bZIP domains, and cd12148 and PTHR47785,
   the fungal middle homology region and the Zn(II)2Cys6 transcription-factor family), twelve whole-protein
   transcription-factor families the user took from ``mine_tf_candidates.py``'s proposals (four InterPro entries with their
   PANTHER families and four PANTHER families), all flagged ``tf_specific_non_dbd``, and the DNA-binding homologous
-  superfamilies IPR036864 and IPR046347): a Pfam
+  superfamilies IPR036864 and IPR046347 and the AflR region IPR013700): a Pfam
   entry matches its own signature, a CDD or PANTHER signature its own accession (a PANTHER match's ``signature.accession``
   is the family, ``PTHR47785``, whichever subfamily model scored), an InterPro entry any member signature integrated in
   it, and an entry InterPro no longer holds matches through what its former signatures are now (the list's

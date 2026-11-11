@@ -46,10 +46,10 @@ def _excerpt():
     return entries, ipr_go, GoOntology.from_files(MINING)
 
 
-#: The proposals the user took on 2026-11-11 (groups A and B): they are in the list now. The tests that show the proposals as they stood
+#: The proposals the user took on 2026-11-11 (groups A and B, and the AflR region IPR013700): they are in the list now. The tests that show the proposals as they stood
 #: (the tiers, the roles, the batch counts) run on the list without them; the ones about what is left out run on the list itself.
 ACCEPTED_FROM_THE_PROPOSALS = frozenset(
-    "IPR051059 PTHR40626 IPR040167 PTHR11037 IPR039355 PTHR10071 IPR050987 PTHR46910 PTHR37012 PTHR40618 PTHR37540 PTHR23235 IPR036864 IPR046347".split()
+    "IPR051059 PTHR40626 IPR040167 PTHR11037 IPR039355 PTHR10071 IPR050987 PTHR46910 PTHR37012 PTHR40618 PTHR37540 PTHR23235 IPR036864 IPR046347 IPR013700".split()
 )
 
 
@@ -111,8 +111,8 @@ class TestTheCatalogue:
         # IPR001138 is listed and so are the signatures integrated in it (a match of SM00066 or PS50048 carries the entry)
         assert not {"IPR001138", "SM00066", "PS50048", "PS00463", "cd00067", "PF00172"} & set(found)
         # the proposals the user took are in the list, so a new run proposes none of them nor the members integrated in the superfamilies
-        assert not ACCEPTED_FROM_THE_PROPOSALS & set(found) and not {"SSF57701", "G3DSA:4.10.240.10", "SSF57959"} & set(found)
-        assert set(found) == {"IPR000524", "IPR013700", "PF08493", "PR00035", "SM00345", "PF00392", "PS50949", "cd07377"}
+        assert not ACCEPTED_FROM_THE_PROPOSALS & set(found) and not {"SSF57701", "G3DSA:4.10.240.10", "SSF57959", "PF08493"} & set(found)
+        assert set(found) == {"IPR000524", "PR00035", "SM00345", "PF00392", "PS50949", "cd07377"}  # PF08493 is integrated in IPR013700, which the list holds
 
     def test_an_entry_with_no_transcription_factor_mapping_is_no_candidate(self):
         assert not {"IPR000719", "SM00220", "PF00069"} & set(_mined())
@@ -284,9 +284,8 @@ class TestTheProposalIsNotTheList:
         assert not {a for a, d in decisions.items() if d["decision"] in ("accepted", "rejected")} & set(by)
         assert {a for a, r in by.items() if r["decision"] == "deferred"} == {a for a, d in decisions.items() if d["decision"] == "deferred"}
         assert all(r["decision_reason"].startswith("group D: ") for r in rows if r["decision"] == "deferred")
-        # the two rows no group of the user's decision covers are still proposals (tier 2, curated InterPro2GO, one gene)
-        assert {a for a, r in by.items() if not r["decision"]} == {"IPR013700", "PF08493"}
-        assert all(not r["decision_reason"] for r in rows if not r["decision"])
+        # every row of the table has a decision (the AflR region, the last two undecided rows, joined the list)
+        assert all(r["decision"] == "deferred" for r in rows) and len(rows) == 9
 
 
 class TestTheUsersDecisions:
@@ -298,18 +297,22 @@ class TestTheUsersDecisions:
 
     def test_each_group_has_its_decision_date_words_and_reason(self):
         decisions = self.decisions()
-        assert {d["decided_on"] for d in decisions.values()} == {"2026-11-11"} and {d["user_words"] for d in decisions.values()} == {"follow all recommendations (the user, 2026-11-11)"}
+        assert {d["decided_on"] for d in decisions.values()} == {"2026-11-11"}
+        # "follow all recommendations" for the groups, "follow recommendations" for the AflR region (group E)
+        assert {d["user_words"] for d in decisions.values() if d["group"] != "E"} == {"follow all recommendations (the user, 2026-11-11)"}
+        assert {d["user_words"] for d in decisions.values() if d["group"] == "E"} == {"follow recommendations (the user, 2026-11-11)"}
         by_group = {}
         for d in decisions.values():
             by_group.setdefault((d["group"], d["decision"]), set()).add(d["reason"])
-        assert set(by_group) == {("A", "accepted"), ("B", "accepted"), ("C", "rejected"), ("D", "deferred")}
-        assert all(len(reasons) == 1 for key, reasons in by_group.items() if key != ("B", "accepted"))
+        assert set(by_group) == {("A", "accepted"), ("B", "accepted"), ("C", "rejected"), ("D", "deferred"), ("E", "accepted")}
+        assert all(len(reasons) == 1 for key, reasons in by_group.items() if key not in (("B", "accepted"), ("E", "accepted")))
         assert len(by_group[("B", "accepted")]) == 3  # the two superfamilies' reason, and one for the members of each of them
+        assert len(by_group[("E", "accepted")]) == 2  # the AflR region's reason and its Pfam member's
 
-    def test_accepted_is_group_a_and_b_and_the_list_carries_it(self):
+    def test_accepted_is_groups_a_b_and_e_and_the_list_carries_it(self):
         decisions = self.decisions()
         accepted = {a for a, d in decisions.items() if d["decision"] == "accepted"}
-        assert accepted == ACCEPTED_FROM_THE_PROPOSALS | {"SSF57701", "G3DSA:4.10.240.10", "SSF57959"}
+        assert accepted == ACCEPTED_FROM_THE_PROPOSALS | {"SSF57701", "G3DSA:4.10.240.10", "SSF57959", "PF08493"}
         assert _miner().accepted_but_unlisted(decisions, tf.load_tf_list(), _excerpt()[0]) == []
         # a decision the list does not carry is found
         assert _miner().accepted_but_unlisted({"IPR000524": {"decision": "accepted"}}, tf.load_tf_list(), _excerpt()[0]) == ["IPR000524"]

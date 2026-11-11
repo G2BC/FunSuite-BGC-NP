@@ -1314,7 +1314,7 @@ also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already
 | MEROPS 12.5 (`meropsscan.lib`, `family.sql`) | T273 | secondary (all organisms: the units of the family type examples and holotypes); a family without a verified site is E3, with T277 integrity `competent` E2 (§5); active sites belong to T277 (§20) | GNU Library General Public License, no version stated (verified by T273 on 2026-10-21: the MEROPS *Availability* page, linked as its "Terms of use": "The MEROPS database is is [sic] provided under the terms of the GNU Library General Public License and the complete content of the database is referred to as the 'Library'"; EMBL-EBI's terms of use add no restriction and expect attribution; the files carry no header of their own). It permits downloading, using and redistributing the data under its terms: downloaded at setup, the test fixture holds 37 units and 13 family statements with the notice (§20.7), flagged for decision 13's review |
 | TCDB (as served on 2026-11-04 (T665): the FASTA of every protein, the family, substrate and TC-System tables) | T274 | secondary: family and subfamily E3 (with T277 integrity `competent`, E2: reconciliation's); substrate transfer E4 (family identity ≥ 0.20, query coverage ≥ 0.40 and target coverage ≥ 0.40, calibrated by T538 on held-out fungal proteins, §21 item 11; subfamily identity ≥ 0.40 and both coverages ≥ 0.70; substrate identity ≥ 0.60 and both coverages ≥ 0.80: the pack's, T282's to calibrate). TCDB holds transport systems of every kingdom and, in classes 4, 8 and 9 and a few families of class 1, enzymes and accessory proteins it counts as transport-related (§21.8) | the one licence tcdb.org states, in the footer of every page: "The text of this website is available for modification and reuse under the terms of the Creative Commons Attribution-Sharealike 3.0 Unported License and the GNU Free Documentation License" (verified by T274 on 2026-10-21: the home, download, FAQ, About and help pages); the downloads carry no header of their own, and the TCDB 2021 update (Nucleic Acids Res. 49:D461, CC BY 4.0) calls TCDB "a freely accessible reference resource". Nothing forbids downloading and using the files, and read as the site's terms CC BY-SA 3.0 lets them be reused with attribution under the same licence: downloaded at setup, the test fixture holds 91 records and 149 table and page lines with the attribution (§21.7), flagged for decision 13's review |
 | PTS1 / PTS2 rules | T275, T330 | `funsuite-heuristic:pts1` / `pts2`, E4. PTS1 = C-terminal `[SAC][KRH]L$`; PTS2 = `[RK][LVI].{5}[HQ][LA]` wholly within the first 30 residues: the classical consensus alone. **Read by T275 (2026-10-20); restricted by T330 (the user's decision of 2026-11-07, board decision 84, option B)**: Gould et al. 1989 (J. Cell Biol. 108:1657–1664, PMID 2654139, doi:10.1083/jcb.108.5.1657; the scanned paper, PMC2115556) state the PTS1 consensus Ser/Ala/Cys, Lys/His/Arg, **Leu** (Met was not tested; Ile, Val, Ser, Glu, Lys and Phe at the last position abolished import), so the `[LM]` of T275's first rule had no source and Met is no longer written; Swinkels et al. 1991 (EMBO J. 10:3255–3262, PMID 1680677, doi:10.1002/j.1460-2075.1991.tb04889.x) found the amino-terminal signal of rat thiolase (its full text was not reachable here, only its abstract); the canonical PTS2 consensus (R/K)(L/V/I)X5(H/Q)(L/A) is Glover et al. 1994 (J. Biol. Chem. 269:7558–7563) as Kunze et al. 2011 (J. Biol. Chem. 286:45048–45062, PMID 22057399) cite it. The Phe at the last position of T275's second rule came from Petriv et al. 2004's wider consensus (J. Mol. Biol. 341:119–134, PMID 15312767) and the screen of Kechasov et al. 2020 (Front. Cell Dev. Biol. 8:593922, PMID 33330478), who attribute the motif `[RK]-[LVI]-x5-[HQ][LAF]` to Kunze et al. 2011, which does not contain it; it is no longer written either. T282's gold set carries no peroxisomal labels, so decision 42's wait for a measurement (option C) could not be met; `classical_consensus`, which told the two kinds of rows apart, is gone with the extended rows (a report written before T330 still carries it on its rows and `classical_rows` / `extended_rows` in its summary) | FunSuite (AGPL-3.0) |
-| PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 79 InterPro entries and IPR012340, the PI's own addition; MycoCosm, 109 Pfam families; and, since T779, 18 InterPro entries, CDD and PANTHER signatures added by the user, 2026-11-11; 207 accessions: 104 `dbd`, 55 `coregulator`, 48 `conditional`) | T276, T779 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not: it is the PI's own addition, kept with source `PI` by decision 42, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
+| PI's TF domain list (Shelest 2017, Front. Genet. 8:53, PMID 28523015, 79 InterPro entries and IPR012340, the PI's own addition; MycoCosm, 109 Pfam families; and, since T779, 19 InterPro entries, CDD and PANTHER signatures added by the user, 2026-11-11; 208 accessions: 105 `dbd`, 55 `coregulator`, 48 `conditional`) | T276, T779 | primary for `dbd` (E3); `coregulator` / `conditional` capped (E4, P12); a `bacterial_type` DBD hit inside a BGC is flagged for HGT or contamination review (§15) | project data from the PI (the workbook, kept in `resources/tf/`); Shelest 2017 is CC BY (verified by T276: Europe PMC's licence of PMC5415576 and the article's statement; 79 of the 80 InterPro entries are its Table 1, IPR012340 is not: it is the PI's own addition, kept with source `PI` by decision 42, `docs/tf_list_validation.md`); the MycoCosm names are Pfam's own descriptions (Pfam CC0); the MycoCosm page itself was not reached (login) |
 | Known regulators (UniProtKB/Swiss-Prot entries of the pack's 13 seed names, pinned by entry version and sequence key) | T276 | sequence similarity (DIAMOND): `tf_known_ortholog` E3, never E2 (P12) | UniProtKB CC BY 4.0 (verified: the `LICENSE` of the UniProt FTP site); only accessions, versions and sequence keys are committed, `funsuite setup --tools tf_known_regulators` downloads the sequences |
 | catalytic-site rules | T277 | `funsuite-heuristic:catalytic-site-check` / `enzyme-integrity` on HMMER `hmmalign` alignments (pyhmmer) to Pfam 38.2 models; every residue cited per rule (M-CSA, UniProtKB features with their evidence, papers by PubMed id; §16.1). Why it exists, read by T277 (2026-10-20): the EnzymARC benchmark (Sartori, Guimarães and de Almeida Machado, bioRxiv 2026, doi:10.64898/2026.08.21.746242, its abstract via Europe PMC PPR1303247) built decoys by "structure-guided, systematic disruption of active sites" and found that "Both DIAMOND and CLEAN exhibited false positive rates exceeding 90% for low-perturbation decoys, confidently assigning the original EC numbers despite the destruction of the catalytic machinery" | the rules: FunSuite (AGPL-3.0); the models: Pfam CC0 1.0 (copied from the InterProScan install at setup); the references: UniProtKB CC BY 4.0 (identity in the rules, sequences only in the tests' fixture, `NOTICE`); M-CSA cited by entry id (its About page states no licence; only ids and residue names are copied) |
 | P450 grouping (PANTHER families, and subfamilies when assigned, of the InterProScan run; MMseqs2 project groups; housekeeping CYP51/ERG11, CYP61/ERG5; P450–reductase fusion) | T278 | clades are groupings, not functions (P1); no CYP names, no reaction claims. **InterProScan 6.0.3.0's own `bin/treegrafter.py` assigns no PANTHER subfamily** (card T326: it pads each query to the summed length of the family's whole reference alignment, so EPA-ng refuses every query); upstream's fix (pull request #360) is in no release, so since card T343 (decision 42) `funsuite setup` puts the fixed file in its place and the pre-flight refuses any other (`docs/bgc_mining.md` §2.1.2, §12.6): the run gives PANTHER subfamilies where TreeGrafter places a match (measured, card T344: all six P450s of NC_007199.1, 142 of the 149 PANTHER matches of its BGC proteins, §22.11), and every run says what it gave (§12.5, §22.2). Project groups group one sample's P450s and inform no role (E5, §22.3). The housekeeping classes come from KEGG orthologs found by name and characterized Swiss-Prot references at P1's P450 identity; a CYP51 copy a cluster carries as its self-resistance target is told apart only by being closer to such a reference (§22.4) | PANTHER as decision 32 records. MMseqs2 18-8cc5c: MIT (verified: `LICENSE.md` of the tag and the GitHub API, read 2026-10-21), installed by `funsuite setup --tools mmseqs2` from bioconda, never redistributed. `resources/p450/housekeeping.yaml`: UniProtKB accessions and versions only (CC BY 4.0), PubMed ids, and KEGG's ortholog ids and definitions as its REST API answered (Kanehisa Laboratories; whether KEGG's terms allow committing them is the question T279 carries for its KO list, P4) |
@@ -2858,12 +2858,12 @@ classifies the regulators among the proteins of the consolidated BGCs (§1) with
 fungal regulators among them. It writes evidence, never the role: `regulation` is reconciliation's (P12).
 
 1. **The PI's list** (`src/funsuite_bgc_np/resources/tf/`, README there). `tf_domains.tsv` holds the 189 accessions of the
-   PI's workbook (`TFs_user_list_20260928.xlsx`, kept beside it and never read at run time) and, after them, 18 entries and
-   signatures the user added on 2026-11-11 (item 13; 207 in all): 80 InterPro entries of
+   PI's workbook (`TFs_user_list_20260928.xlsx`, kept beside it and never read at run time) and, after them, 19 entries and
+   signatures the user added on 2026-11-11 (item 13; 208 in all): 80 InterPro entries of
    its Shelest sheet (79 are Shelest 2017's Table 1, `source` `Shelest2017`; IPR012340 is not in the table nor named in
    the paper's text and is the PI's own addition, `source` `PI`: decision 42, card T331) and 109 Pfam families of
    MycoCosm, with the roles the PI proposed, `dbd` (86), `coregulator` (55) and `conditional` (48), **confirmed as
-   proposed** (decision 39: `curation_status` `confirmed`); the 18 added ones are `dbd` too (104 in all). `te_domains.tsv` (the 147 Pfam 38.2 families of a recorded
+   proposed** (decision 39: `curation_status` `confirmed`); the 19 added ones are `dbd` too (105 in all). `te_domains.tsv` (the 147 Pfam 38.2 families of a recorded
    name query, the transposable-element families a `te_confusable` DBD is discounted beside) is `confirmed` too:
    decision 42 kept it "as the query built it", which decision 48 (the user, 2026-10-22, card T401) takes for the PI's
    confirmation (its `curation_status` was `proposed`).
@@ -2883,7 +2883,7 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    list (item 13) matches its own accession (`signature.accession`). The list's entries make
    **families**: entries that share an accession (a Pfam family integrated in a listed InterPro entry, or in the successor
    of a deleted one, or two Pfam families integrated in one InterPro entry) are one family, keyed by its InterPro entry
-   (`tf.tf_families`; 163 families of the 207 entries: 149 of the workbook's 189, the four signatures of T778 one each, eight of the twelve mined TF families (an InterPro entry and its PANTHER family are one) and the two superfamilies of item 13; one, IPR007087's C2H2 family, mixes `dbd` and `conditional`
+   (`tf.tf_families`; 164 families of the 208 entries: 149 of the workbook's 189, the four signatures of T778 one each, eight of the twelve mined TF families (an InterPro entry and its PANTHER family are one), the two superfamilies and the AflR region of item 13; one, IPR007087's C2H2 family, mixes `dbd` and `conditional`
    entries, PF12874 being `conditional`). The annotator reads InterProScan's matches only: §7 makes InterProScan the
    domain source and antiSMASH's Pfam a confirmation, and antiSMASH's TFBS hits (bacterial PWMs) are not ingested at all
    (T370, §11), so they are never TF evidence.
@@ -2936,7 +2936,7 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
    removes every table an annotator no longer writes (§2.1). The table is in the layout of the PI's workbook: a row per
    entry in the workbook's order (`list`, the workbook's sheet, `(Shelest, 2017)` also for IPR012340, whose `source` is
    `PI`; `accession`; `name`, the PI's) and a column per genome, the sample's id, so the tables of several samples are
-   joined by their rows. An entry carried by no gene is 0. The 18 entries and signatures of item 13 follow the workbook's rows on a sheet
+   joined by their rows. An entry carried by no gene is 0. The 19 entries and signatures of item 13 follow the workbook's rows on a sheet
    of their own, `PI additions` (`tf.sheet_of`: they are on neither of the workbook's sheets).
 6. **Coverage.** `metadata.annotator_summaries.transcription_factors`: the run read (versions, results, the genes it
    names: `genes_in_run`), the list (sha256, entries, roles, the InterPro release it was validated against, the TE families), the genes
@@ -3042,7 +3042,7 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     changes no gene of this genome (the *R. edulis* replay found one, REDUTMP_022960, IPR025659 alone: the single FunSuite-only
     call a superfamily explains).
 
-13. **Entries and signatures join the list after the workbook (T779, the user, 2026-11-11): 18 in three decisions.** They are the last 18 rows of
+13. **Entries and signatures join the list after the workbook (T779, the user, 2026-11-11): 19 in four decisions.** They are the last 19 rows of
     `tf_domains.tsv` (`source` `PI`, role `dbd`, `curation_status` `confirmed`, the decision as the rationale), written by
     `build_tf_resources.py` from `SIGNATURE_ADDITIONS` after it checked each against InterPro 110.0's catalogue and the install's CDD 3.21
     and PANTHER 19.0; the workbook and its check are unchanged. A protein that carries one gets the TF call (`tf`, E3) and the role
@@ -3056,7 +3056,13 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     PANTHER families PTHR37012, PTHR40618 (B-ZIP), PTHR37540 (ACR-2) and PTHR23235 (Kruppel-like) that no entry integrates. (3) *Group B*,
     two DNA-binding homologous superfamilies: **IPR036864** (Zn(2)-C6 fungal-type DNA-binding domain superfamily) and **IPR046347**
     (basic-leucine zipper domain superfamily); their member signatures SSF57701, G3DSA:4.10.240.10 and SSF57959 are integrated in them in
-    InterPro 110.0, so a match carries the entry and they have no row. cd12148, PTHR47785 and group A carry the flag `tf_specific_non_dbd`
+    InterPro 110.0, so a match carries the entry and they have no row. (4) *The AflR region*: **IPR013700** ("Aflatoxin regulatory protein", a
+    Domain; the Pfam family PF08493 is integrated in it, so only the entry has a row), `dbd` with `tf_specific_non_dbd` like the middle
+    homology region: InterPro's words are "This domain is found in the aflatoxin regulatory protein (AflR) and related fungal sequences ...
+    It occurs together with the fungal Zn(2)-Cys(6) binuclear cluster domain", a TF-specific region beyond the DNA-binding domain. It is **not**
+    read as a fungal-specific domain of the Zn(2)Cys(6) subtype: InterPro describes the middle homology region (IPR007219) as "present in the
+    large family of fungal zinc cluster transcription factors", and this one as a domain of AflR "and related fungal sequences".
+    cd12148, PTHR47785 and group A carry the flag `tf_specific_non_dbd`
     like PF04082 and PF11951 (none finds a DNA-binding domain): a call that rests on them alone has `tf_basis` `tf_specific_non_dbd`,
     is E3 and keeps P12's review flag `tf_without_dbd_check_gene_model`; beside a DNA-binding family of the list the basis is `dbd`.
     Group B carries the flag `superfamily_suspected` of the list's superfamily `dbd` entries and counts by itself (decision 61:
@@ -3079,8 +3085,14 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     before), and no level, EC or product changes (the naming is another card's). The seven `te_derived` genes that carry the Zn(2)Cys(6)
     superfamily stay `te_derived`: they carry IPR001138 as well, so the list matched them before, and a transposable-element Pfam family
     of `te_domains.tsv` on the protein makes the class `transposable_element`, which the class map ranks before `transcription_factor`.
-    Group B changes no `tf_subtype` row and no `zn2cys6_only_dbd` of a protein that had a TF call; 13 genes that were TF calls already
-    change their `subclass` (the longest feature id of the class's rows: cd14688 to IPR046347, cd12148 to IPR050987 ...). The cd12148 rule
+    Group B changes no `tf_subtype` row and no `zn2cys6_only_dbd` of a protein that had a TF call. The AflR region moves one more gene
+    (SSB0005258.1_g00750, E3, basis `tf_specific_non_dbd`, with `tf_without_dbd_check_gene_model`; 95 in all, none from another role). **The family
+    label** (`subclass`, the longest feature id of the class's rows) had changed for 13 genes that were TF calls already (cd14688 to IPR046347,
+    cd12148 to IPR050987 ...): since class map 1.11.0 a domain or family row is chosen before a homologous-superfamily one, which gives 3 of
+    them cd14688 back and one more PTHR40618 (a Family row beside its cd14688: the rule treats it as the same kind as the domain, so the
+    longest id decides); the other nine keep a longer-id Family row of group A (IPR050987, PTHR37540, PTHR37012 beside a shorter domain id), and
+    two genes that moved in the same commit change from a superfamily to a family label (IPR046347 to PTHR37012, IPR036864 to IPR050987):
+    6 labels change in all and no other. The cd12148 rule
     moves 34 `tf_subtype` rows from `no_fungal_specific_domain` to `fungal_specific_domain` (143 and 79 `N-terminal` ones in all) and
     changes no flag: the two genes with `possible_split_tf` (SSB000322.1_g00320, SSB000430.1_g01730) have a neighbour with a Zn(2)Cys(6)
     domain and no middle homology region of any kind, so the flag is right.
@@ -3094,9 +3106,10 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     **rejected** the PROSITE conserved sites and the protein-interaction, RNA-binding and keyword-only domains (51 rows) and **deferred** the
     nine rows that move no gene of the batch to the whole-Starbase annotation. Each decision is a row of `tf_candidate_decisions.tsv`
     (the user's words, the date, the group and its reason), which the script reads: an `accepted` candidate must be in the list, a
-    `rejected` one is not proposed again, a `deferred` one stays in the table marked, and two rows no group covers (IPR013700 and PF08493, the
-    aflatoxin regulatory domain, tier 2, one gene) are still proposals. The table and the decisions are read by nothing else: the list's
-    loader opens `tf_domains.tsv` and `te_domains.tsv` alone.
+    `rejected` one is not proposed again and a `deferred` one stays in the table marked. The last two rows no group covered, IPR013700 and
+    its Pfam member PF08493 (the aflatoxin regulatory domain, tier 2), the user took the same day (group E, item 13), so the table holds the
+    nine deferred rows and nothing undecided. The table and the decisions are read by nothing else: the list's loader opens `tf_domains.tsv`
+    and `te_domains.tsv` alone.
 
 ## 16. The catalytic-integrity annotator (`catalytic_integrity`, T277)
 
@@ -5347,7 +5360,9 @@ is a `failed` tool run with the reason and a warning, and the report then has no
    TCDB entry holds (Pyr1, a 4-coumarate-CoA ligase of `4.C.1`; AFUA_6G09760, a P450 of a fusion entry) keeps its enzyme
    class. A TC family TCDB places in the MFS, ABC or P-type ATPase superfamilies joins that class. The `subclass` is the
    most specific feature id of the class's `subclass_from` type (a P450's PANTHER family, or its subfamily when TreeGrafter assigned one (T344), a transporter's TC subfamily, a
-   TF's DNA-binding family, a peptidase's MEROPS family, a CAZyme's family). The three CAZy classes also match a family
+   TF's DNA-binding family, a peptidase's MEROPS family, a CAZyme's family); the longest id, then the first in order, among the rows
+   the class's `subclass_prefer` keeps when one does (T779: the transcription factor takes a domain or family row of the list before a
+   homologous-superfamily one, `homologous_superfamily_only`; class map 1.11.0). The three CAZy classes also match a family
    that at least two of dbCAN, CUPP and eggNOG-mapper name (`cazy_consensus`, item 11).
 3. **Integrity** (§4.4): the most severe label of the gene's `integrity_status` rows (`degraded`, `truncated_model`,
    `not_assessed`, `competent`); without a row, `not_applicable` for a class that is no enzyme family (transporters,

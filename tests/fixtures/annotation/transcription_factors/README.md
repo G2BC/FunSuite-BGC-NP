@@ -89,9 +89,9 @@ through BGC Annotate (a stand-in InterProScan serving it, one BGC per protein). 
 
 ## The mined families and superfamilies (T779, third part)
 
-`signatures/interproscan.groups.json` is real InterProScan 6.0.3.0 output (InterPro 110.0) for five more proteins of curated Starships, taken
+`signatures/interproscan.groups.json` is real InterProScan 6.0.3.0 output (InterPro 110.0) for eight more proteins of curated Starships, taken
 from the kept runs of the 368-Starship batch and trimmed by `trim_tf_signatures.py ... --groups` (as for the first file, but keeping the
-matches of the whole list: the 207 rows of `tf_domains.tsv`; the first file keeps the matches of its first 193 rows so it does not change when the
+matches of the whole list: the 208 rows of `tf_domains.tsv`; the first file keeps the matches of its first 193 rows so it does not change when the
 list grows, and the script reproduces it byte for byte). `tests/test_annotation_tf.py` reads both:
 
 | protein | what it shows |
@@ -101,6 +101,14 @@ list grows, and the script reproduces it byte for byte). `tests/test_annotation_
 | `SSB000621.1_g00310` | group B: the Zn(2)-C6 superfamily IPR036864 alone: a `tf` call, basis `homologous_superfamily`, no subtype row |
 | `SSB000508.1_g00050` | group B: the bZIP superfamily IPR046347 alone: the same, not a Zn(2)Cys(6) call |
 | `SSB000251.1_g00430` | a rejected candidate: the BTB domain (CDD cd18186) alone is no TF call (the protein's one list entry is the conditional BTB/POZ domain) |
+
+Three more proteins (the fourth part, the AflR region and the family label):
+
+| protein | what it shows |
+| --- | --- |
+| `SSB0005258.1_g00750` | the AflR region (Pfam PF08493, InterPro entry IPR013700) alone: a `tf` call, basis `tf_specific_non_dbd`, the review flag |
+| `SSB0005216.1_g01630` | the Zn(2)Cys(6) domain, its superfamily IPR036864 and the AflR region: three families, the subtype still `no_fungal_specific_domain` (the AflR region is not read as a fungal-specific domain) |
+| `SSB000142.1_g00190` | cd14688 (the bZIP domain) beside the bZIP superfamily IPR046347: the family label is `cd14688`, not the longer superfamily id |
 
 The cd12148 subtype case uses `SSB000331.1_g00070` and `SSB000322.1_g00320` of the first file.
 

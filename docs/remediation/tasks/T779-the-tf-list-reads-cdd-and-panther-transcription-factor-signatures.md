@@ -1,6 +1,6 @@
 # T779 · The TF list reads the CDD and PANTHER transcription-factor signatures
 
-**Status:** done (branch `t779-tf-list-cdd-panther-signatures`, commits `80062f20`, `f0607a75` and the third one after it: the four decided signatures, the mining of other TF signatures as a proposal table, and the user's decision on the mined candidates of 2026-11-11: 18 entries and signatures in `tf_domains.tsv`, 207 rows; replay on the 368-Starship batch: 94 genes `unknown_conserved` to `regulation`, none from another role; unit tier, ruff and local CI green; not run: the full pipeline on the batch)
+**Status:** done (branch `t779-tf-list-cdd-panther-signatures`, commits `80062f20`, `f0607a75`, `68f6f690` and the fourth one after it: the four decided signatures, the mining as a proposal table, the user's decision on the mined candidates and, the same day, on the last two points: the AflR region joins the list and the TF family label prefers a domain or family row to a superfamily; 208 rows in `tf_domains.tsv`; replay on the 368-Starship batch: 95 genes `unknown_conserved` to `regulation`, none from another role; unit tier, ruff and local CI green; not run: the full pipeline on the batch)
 
 **Feature:** BGC Annotate
 
@@ -81,6 +81,16 @@ SMART signatures seen on batch genes whose name states a DNA-binding TF domain (
 - **Group D, deferred:** every row that moves no gene of this batch waits for the whole-Starbase annotation.
 - The decisions are recorded in `tf_candidate_decisions.tsv`, which `mine_tf_candidates.py` reads so a run does not propose them again.
 - **cd12148 counts as the fungal-specific domain of the Zn(2)Cys(6) `tf_subtype`**, as PF04082 and PF11951 (the same middle homology region).
+
+## Decided (the user, 2026-11-11, "follow recommendations": the last two points)
+
+- **The AflR region joins the list:** IPR013700 ("Aflatoxin regulatory protein") as `dbd` + `tf_specific_non_dbd`, the treatment of the middle homology region. The Pfam family
+  PF08493 is integrated in IPR013700, so only the entry has a row. Both are `accepted` in `tf_candidate_decisions.tsv` (group E); the candidates table holds the 9
+  deferred rows and nothing undecided. It does **not** count as a fungal-specific domain of the Zn(2)Cys(6) subtype: InterPro's own words are "This domain is found in the
+  aflatoxin regulatory protein (AflR) and related fungal sequences ... It occurs together with the fungal Zn(2)-Cys(6) binuclear cluster domain", while it describes the
+  middle homology region (IPR007219) as "present in the large family of fungal zinc cluster transcription factors".
+- **The TF family label (`subclass`) prefers a Domain or Family row to a homologous-superfamily row,** the longest id still deciding within each kind. It is chosen in
+  `reconcile._subclass`; the preference is data of the class map (`subclass_prefer`, class map 1.10.0), and the class map's sha256 is part of the reconciliation version.
 
 ## Task card
 
@@ -208,3 +218,24 @@ Not run: the full pipeline on the batch (there are no caches) and a rebuild of t
   neighbour with a Zn(2)Cys(6) domain and no middle homology region at all, so the neighbour is exactly the split gene's other half (part 1's guess, that the
   neighbour carried cd12148, was wrong).
 - Not run: the full pipeline on the batch (no caches); the gene tables and exports of a whole run with the new list.
+
+**Part 4: the AflR region and the family label** (fourth commit).
+
+- `tf_domains.tsv` gained one row, IPR013700 (208; 1 insertion, 0 deletions; `te_domains.tsv` and `known_regulators.tsv` byte-identical): source `PI`, `confirmed`, `dbd` +
+  `tf_specific_non_dbd`, checked against InterPro 110.0 by the script (`SIGNATURE_ADDITIONS`, decision `AFLR_DECISION`, origin "mined, AflR region"). `tf_candidate_decisions.tsv`
+  has 79 rows (19 accepted: the two of group E; 51 rejected; 9 deferred); `tf_candidates_proposed.tsv` is 9 rows, all deferred.
+- `reconcile._subclass` and the class map: `subclass_prefer: {homologous_superfamily_only: [null]}` on `transcription_factor` (a `tf_dbd_family` row says
+  `homologous_superfamily_only` when every DNA-binding entry of its family is a homologous superfamily); a preference, not a filter (a superfamily alone is still the label);
+  class map 1.11.0 (1.10.0 on its own branch; 1.11.0 once stacked on T776, whose class map is 1.10.0).
+- Tests (111 + 4 new in `test_annotation_tf.py`, 43 in `test_tf_candidates.py`, one in `test_annotation_reconcile.py`; real batch excerpts, `signatures/interproscan.groups.json`
+  now eight proteins): an AflR-only protein is a `tf` call with `tf_without_dbd_check_gene_model`; the AflR region beside the Zn(2)Cys(6) domain leaves the subtype
+  `no_fungal_specific_domain`; a bZIP protein with cd14688 and IPR046347 is labelled cd14688, and the mutant without the preference gives IPR046347.
+- **Measured** (read-only replay of `_reconcile` over all 368 Starships, 25,294 genes, the kept rows reproduce all kept roles and levels): the AflR region moves **1** gene
+  (`SSB0005258.1_g00750`, `unknown_conserved` to `regulation`, E3, basis `tf_specific_non_dbd`, flags `membership_support_weak` + `tf_without_dbd_check_gene_model`); 95 in all
+  since the first commit, **none from any other role**; level, class, EC and product change for no other gene. **The label rule changes 6 labels.** Of the 13 genes whose label had changed to the id of a longer row, 3 get `cd14688` back (from IPR046347)
+  and 1 gets PTHR40618 (a Family row beside its cd14688, which the rule treats as the same kind as the domain, so the longest id decides); the other 9 keep the label
+  (IPR050987 beside cd12148 or PF04082, PTHR37540 beside PF11951, PTHR37012 beside cd14688 or cd14686: a group A Family row with a longer id than the domain). Two
+  genes that moved to `regulation` in the third commit change from a superfamily to a family label (IPR046347 to PTHR37012, IPR036864 to IPR050987). No other label changes.
+- `web/src/tests/captainWords.test.mjs` pinned the class map to `version: "1.9.0"` (the version that brought `label_step_0`); local CI's `npm test` caught it, and the pin is
+  now a floor (1.9 or later), so a later bump of the class map does not break it again.
+- Not run: the full pipeline on the batch (no caches).

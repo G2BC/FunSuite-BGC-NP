@@ -104,6 +104,9 @@ SIGNATURES_DECISION = "the user's decision of 2026-11-11 (card T779, from card T
 #: The same day the user took 14 of the proposals of ``mine_tf_candidates.py`` ("follow all recommendations"): the twelve
 #: whole-protein transcription-factor families (group A) and the two DNA-binding homologous superfamilies (group B).
 MINED_DECISION = "the user's decision of 2026-11-11 on the mined candidates (card T779, \"follow all recommendations\")"
+#: The same day, on the last proposal no group covered (the Pfam family PF08493 and the InterPro entry IPR013700 it is integrated in, the
+#: region of AflR beyond its Zn(II)2Cys6 domain): "follow recommendations".
+AFLR_DECISION = "the user's decision of 2026-11-11 on the AflR region (card T779, \"follow recommendations\")"
 #: The member releases the install must hold (``funsuite_install.json`` ``member_data``, and the directories under ``data/``).
 CDD_RELEASE = "3.21"
 PANTHER_RELEASE = "19.0"
@@ -111,7 +114,7 @@ MEMBER_RELEASES: dict[str, str] = {"CDD": CDD_RELEASE, "PANTHER": PANTHER_RELEAS
 NON_DBD_FLAG = "tf_specific_non_dbd"
 SUPERFAMILY_FLAG = "superfamily_suspected"
 #: Where the addition comes from, for the document: the four of T778 question 4, the mined groups A and B.
-ORIGIN_DECIDED, ORIGIN_GROUP_A, ORIGIN_GROUP_B = "T778 question 4", "mined, group A", "mined, group B"
+ORIGIN_DECIDED, ORIGIN_GROUP_A, ORIGIN_GROUP_B, ORIGIN_AFLR = "T778 question 4", "mined, group A", "mined, group B", "mined, AflR region"
 
 
 @dataclass(frozen=True)
@@ -207,6 +210,19 @@ SIGNATURE_ADDITIONS: tuple[SignatureAddition, ...] = (
                 "superfamily DNA-binding entries of the list",
             ),
         )
+    ),
+    # The AflR region (the user, 2026-11-11): IPR013700 and the Pfam family PF08493 it integrates, which is not a row of its own (a match
+    # carries the entry). InterPro: "This domain is found in the aflatoxin regulatory protein (AflR) and related fungal sequences ... It
+    # occurs together with the fungal Zn(2)-Cys(6) binuclear cluster domain": a TF-specific region beyond the DNA-binding domain.
+    SignatureAddition(
+        "IPR013700",
+        "InterPro",
+        DBD,
+        (NON_DBD_FLAG,),
+        "Aflatoxin regulatory protein (AflR) domain (Pfam PF08493), a TF-specific region beyond the Zn(II)2Cys6 DNA-binding domain, not "
+        "DNA-binding itself; counts as TF evidence like cd12148 / PF04082",
+        AFLR_DECISION,
+        ORIGIN_AFLR,
     ),
 )
 
@@ -799,7 +815,7 @@ def signature_section(signatures: Sequence[Mapping[str, str]], checks: Sequence[
         f"The list holds {len(signatures)} entries and signatures that are not in the workbook: `source` `{PI_SOURCE}`, role `dbd`,",
         f"`curation_status` `{CONFIRMED}`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still",
         "compares the PI's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that",
-        "carries a Pfam or InterPro entry of the workbook does. Three decisions of the user, all of 2026-11-11:",
+        "carries a Pfam or InterPro entry of the workbook does. Four decisions of the user, all of 2026-11-11:",
         "",
         f"1. **The signatures InterPro has not integrated** (card T778, question 4; {by_origin[ORIGIN_DECIDED]} signatures of CDD and PANTHER):",
         "   the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor",
@@ -819,6 +835,13 @@ def signature_section(signatures: Sequence[Mapping[str, str]], checks: Sequence[
         "   `superfamily_role_kept_dbd` the workbook's superfamilies carry; with decision 61 (`tf_superfamily_only_counts_as_dbd` is true) a",
         "   DNA-binding superfamily counts by itself. Their member signatures SSF57701, G3DSA:4.10.240.10 and SSF57959 are integrated in them",
         "   in InterPro 110.0, so a match carries the entry and they have no row of their own.",
+        f"4. **The AflR region** ({by_origin[ORIGIN_AFLR]} row): the InterPro entry IPR013700, \"Aflatoxin regulatory protein\", with the Pfam family PF08493 it integrates",
+        "   (a Pfam 38.2 family of type Family; only the entry has a row, because a match carries the entry). InterPro's words: \"This domain is",
+        "   found in the aflatoxin regulatory protein (AflR) and related fungal sequences ... It occurs together with the fungal Zn(2)-Cys(6)",
+        f"   binuclear cluster domain\". `dbd` with the flag `{NON_DBD_FLAG}`, the treatment of the middle homology region (cd12148, PF04082): a",
+        "   TF-specific region beyond the DNA-binding domain, not DNA-binding itself. It is **not** read as a fungal-specific domain by the",
+        "   Zn(2)Cys(6) subtype: InterPro describes the middle homology region (IPR007219) as present \"in the large family of fungal zinc cluster",
+        "   transcription factors\", and this one as a domain of AflR \"and related fungal sequences\".",
         "",
         "The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE",
         "conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the",
