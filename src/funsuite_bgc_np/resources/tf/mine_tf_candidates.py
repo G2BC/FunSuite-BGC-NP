@@ -14,13 +14,16 @@ It reads, and never changes:
   InterPro2GO) and the pinned Gene Ontology (``go-basic.obo``, ``funsuite setup --tools go``; ``--go-dir`` or
   ``FUNSUITE_GO_DIR``);
 * the list as it stands (``tf_domains.tsv``) and the transposable-element families (``te_domains.tsv``), to leave out what
-  the list already matches;
+  the list already matches, and the user's decisions (``tf_candidate_decisions.tsv``);
 * optionally a results folder of the Starbase batch (``<sample>/d_step2_bgc_annotate/interproscan/interproscan.json``, the
   kept InterProScan run, and ``bgc_annotate.json``, the role of each gene), to count the genes a candidate would move.
 
 It writes ``tf_candidates_proposed.tsv``: **proposals the user decides on, nothing the annotator reads** (the loader of
 ``tf_domains.tsv`` never opens it; a test says so). Every row has ``curation_status`` ``proposed``. The same inputs give the
-same bytes. Three tiers, from the best curated evidence to a keyword:
+same bytes. The user's decisions on earlier proposals are in ``tf_candidate_decisions.tsv`` (also read by nothing else): an
+``accepted`` candidate is in the list (the build stops if it is not), a ``rejected`` one is not proposed again and a ``deferred`` one
+stays in the table with its ``decision`` until the whole-Starbase annotation shows whether it moves genes; a candidate with no
+decision is a new proposal. Three tiers, from the best curated evidence to a keyword:
 
 1. an InterPro entry InterPro2GO maps to GO:0003700, "DNA-binding transcription factor activity", or to a descendant of it;
 2. an InterPro entry mapped both to DNA binding (GO:0003677 or a descendant) and to regulation of DNA-templated
@@ -54,6 +57,10 @@ from funsuite_bgc_np.interproscan import INTERPRO_DATA_VERSION, interproscan_dir
 
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE / "tf_candidates_proposed.tsv"
+DECISIONS = HERE / "tf_candidate_decisions.tsv"
+DECISION_COLUMNS: tuple[str, ...] = ("accession", "name", "decision", "group", "decided_on", "user_words", "reason")
+ACCEPTED, REJECTED, DEFERRED = "accepted", "rejected", "deferred"
+DECISION_VALUES = (ACCEPTED, REJECTED, DEFERRED)
 METHOD = "funsuite-heuristic:tf-candidate-mining"
 RULE_VERSION = "1"
 NOT_TF = "not_tf"
@@ -121,6 +128,8 @@ CANDIDATE_COLUMNS: tuple[str, ...] = (
     "proposed_role",
     "proposed_flags",
     "rationale",
+    "decision",
+    "decision_reason",
     "curation_status",
     "method",
     "rule_version",
@@ -327,6 +336,41 @@ def tier3_candidate(accession: str, record: Mapping) -> Candidate | None:
 
 
 # --------------------------------------------------------------------------------------------------------------------
+# The user's decisions
+
+
+def load_decisions(path: Path = DECISIONS) -> dict[str, dict[str, str]]:
+    """``tf_candidate_decisions.tsv`` by accession: ``accepted`` (it is in the list), ``rejected`` (not proposed again) or
+    ``deferred`` (kept in the table, marked). A missing file is no decision."""
+    if not path.is_file():
+        return {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        if tuple(reader.fieldnames or ()) != DECISION_COLUMNS:
+            raise SystemExit(f"{path} does not have the columns {', '.join(DECISION_COLUMNS)}")
+        rows = list(reader)
+    out: dict[str, dict[str, str]] = {}
+    for row in rows:
+        if row["decision"] not in DECISION_VALUES:
+            raise SystemExit(f"{path}: {row['accession']} has the decision {row['decision']!r}, not one of {DECISION_VALUES}")
+        if row["accession"] in out:
+            raise SystemExit(f"{path}: {row['accession']} is decided twice")
+        out[row["accession"]] = row
+    return out
+
+
+def accepted_but_unlisted(decisions: Mapping[str, Mapping[str, str]], tf_list: Sequence[TfListEntry], entries: Mapping[str, Mapping]) -> list[str]:
+    """The accessions decided ``accepted`` that the list does not match: itself, or the InterPro entry it is integrated in. An
+    accepted candidate the list lacks means the decision was not applied (``build_tf_resources.py``'s ``SIGNATURE_ADDITIONS``)."""
+    matched = already_matched(tf_list)
+    return sorted(
+        accession
+        for accession, row in decisions.items()
+        if row["decision"] == ACCEPTED and accession not in matched and (entries.get(accession) or {}).get("integrated") not in matched
+    )
+
+
+# --------------------------------------------------------------------------------------------------------------------
 # The batch
 
 
@@ -435,10 +479,17 @@ def table_rows(
     go_release: str,
     batch_name: str,
     min_batch_genes: int = 1,
+    decisions: Mapping[str, Mapping[str, str]] | None = None,
 ) -> list[dict[str, str]]:
+    """The table: the candidates (with ``batch``: those a gene carries) less the ``rejected`` ones; a ``deferred`` one keeps its
+    ``decision`` and the reason, a candidate with no decision has both empty (a new proposal)."""
+    decisions = decisions or {}
     rows = []
     for candidate in candidates.values():
         if batch is not None and len(candidate.genes) < min_batch_genes:
+            continue
+        decision = decisions.get(candidate.accession) or {}
+        if decision.get("decision") == REJECTED:
             continue
         counts = roles_not_regulation(candidate, batch) if batch is not None else Counter()
         rows.append(
@@ -461,6 +512,8 @@ def table_rows(
                 "proposed_role": candidate.role,
                 "proposed_flags": ";".join(candidate.flags),
                 "rationale": candidate.rationale,
+                "decision": decision.get("decision", ""),
+                "decision_reason": f"group {decision['group']}: {decision['reason']}" if decision else "",
                 "curation_status": PROPOSED,
                 "method": METHOD,
                 "rule_version": RULE_VERSION,
@@ -482,7 +535,12 @@ def table_rows(
     return rows
 
 
-def summary(candidates: Mapping[str, Candidate], batch: BatchGenes | None, rows: Sequence[Mapping[str, str]]) -> dict:
+def summary(
+    candidates: Mapping[str, Candidate],
+    batch: BatchGenes | None,
+    rows: Sequence[Mapping[str, str]],
+    decisions: Mapping[str, Mapping[str, str]] | None = None,
+) -> dict:
     """The counts the card quotes: per tier, with and without batch genes, and the genes that would move to ``regulation`` if every
     ``dbd`` candidate were accepted (with and without the TE-confusable ones)."""
     kept = {row["accession"] for row in rows}
@@ -490,6 +548,8 @@ def summary(candidates: Mapping[str, Candidate], batch: BatchGenes | None, rows:
         "candidates_all": Counter(f"tier{c.tier}_{c.kind}" for c in candidates.values()),
         "candidates_in_table": Counter(f"tier{c.tier}_{c.kind}" for c in candidates.values() if c.accession in kept),
         "proposed_roles_in_table": Counter(c.role for c in candidates.values() if c.accession in kept),
+        "decisions_in_table": Counter(row["decision"] or "undecided" for row in rows),
+        "rejected_left_out": sum(1 for c in candidates.values() if (decisions or {}).get(c.accession, {}).get("decision") == REJECTED and (batch is None or c.genes)),
     }
     if batch is not None:
         def moved(accepted: Iterable[Candidate]) -> int:
@@ -525,6 +585,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--go-dir", type=Path, default=None, help="the GO asset root holding go-basic.obo (default: FUNSUITE_GO_DIR or third_party/go)")
     parser.add_argument("--batch", type=Path, default=None, help="a results folder of the Starbase batch (read only); without it tier 3 is empty and no gene is counted")
     parser.add_argument("--min-batch-genes", type=int, default=1, help="with --batch, keep the candidates carried by at least this many genes")
+    parser.add_argument("--decisions", type=Path, default=DECISIONS, help="the user's decisions on earlier proposals (default: tf_candidate_decisions.tsv)")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args(argv)
 
@@ -534,15 +595,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     ipr_go = json.loads((data / "goterms.ipr.json").read_text(encoding="utf-8"))
     ontology = GoOntology.from_files(args.go_dir) if args.go_dir else open_installed()
     tf_list = load_tf_list()
+    decisions = load_decisions(args.decisions)
+    if unlisted := accepted_but_unlisted(decisions, tf_list, entries):
+        raise SystemExit(f"{args.decisions} accepts {', '.join(unlisted)}, which tf_domains.tsv does not match: add them to SIGNATURE_ADDITIONS of build_tf_resources.py")
     candidates = mine_catalogue(entries, ipr_go, ontology, tf_list, load_te_domains())
     batch = None
     if args.batch is not None:
         batch = read_batch(args.batch, lambda message: print(message, file=sys.stderr))
         candidates.update(discover_tier3(entries, batch, tf_list, candidates))
         count_batch(candidates, batch, tf_list, load_te_domains())
-    rows = table_rows(candidates, batch, INTERPRO_DATA_VERSION, ontology.release or ontology.data_version, args.batch.parent.name if args.batch else "", args.min_batch_genes)
+    rows = table_rows(
+        candidates, batch, INTERPRO_DATA_VERSION, ontology.release or ontology.data_version, args.batch.parent.name if args.batch else "", args.min_batch_genes, decisions
+    )
     write_table(args.output, rows)
-    print(json.dumps(summary(candidates, batch, rows), indent=1, sort_keys=True))
+    print(json.dumps(summary(candidates, batch, rows, decisions), indent=1, sort_keys=True))
     print(f"{args.output.name}: {len(rows)} candidates", file=sys.stderr)
     return 0
 

@@ -87,6 +87,23 @@ through BGC Annotate (a stand-in InterProScan serving it, one BGC per protein). 
 | `SSB000331.1_g00070` | Zn(2)Cys(6) (IPR001138, PF00172, CDD cd00067) and cd12148: `dbd` basis, no review flag |
 | `SSB0005206.1_g00870` | the F-box signature (CDD cd09917) alone: no match of the list, no TF call |
 
+## The mined families and superfamilies (T779, third part)
+
+`signatures/interproscan.groups.json` is real InterProScan 6.0.3.0 output (InterPro 110.0) for five more proteins of curated Starships, taken
+from the kept runs of the 368-Starship batch and trimmed by `trim_tf_signatures.py ... --groups` (as for the first file, but keeping the
+matches of the whole list: the 207 rows of `tf_domains.tsv`; the first file keeps the matches of its first 193 rows so it does not change when the
+list grows, and the script reproduces it byte for byte). `tests/test_annotation_tf.py` reads both:
+
+| protein | what it shows |
+| --- | --- |
+| `SSB002298.1_g00550` | group A: PTHR10071 (model `PTHR10071:SF281`) with the InterPro entry IPR039355, the GATA transcription factor family, alone: a `tf` call, basis `tf_specific_non_dbd`, the review flag |
+| `SSB000034.1_g00030` | the Zn(2)Cys(6) domain (IPR001138, PF00172, CDD, PROSITE, SMART) beside the superfamily IPR036864 (SSF57701, G3DSA:4.10.240.10): two DNA-binding families, still a Zn(2)Cys(6)-only call; no middle homology region (a neighbour that makes an MHR-only gene a `possible_split_tf`) |
+| `SSB000621.1_g00310` | group B: the Zn(2)-C6 superfamily IPR036864 alone: a `tf` call, basis `homologous_superfamily`, no subtype row |
+| `SSB000508.1_g00050` | group B: the bZIP superfamily IPR046347 alone: the same, not a Zn(2)Cys(6) call |
+| `SSB000251.1_g00430` | a rejected candidate: the BTB domain (CDD cd18186) alone is no TF call (the protein's one list entry is the conditional BTB/POZ domain) |
+
+The cd12148 subtype case uses `SSB000331.1_g00070` and `SSB000322.1_g00320` of the first file.
+
 ## The candidate mining (T779)
 
 `mining/` is what `src/funsuite_bgc_np/resources/tf/mine_tf_candidates.py` reads, cut down from the real files by

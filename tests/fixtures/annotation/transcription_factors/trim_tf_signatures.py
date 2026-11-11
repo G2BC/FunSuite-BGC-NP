@@ -4,6 +4,8 @@ Usage (from the repository root, with the funsuite package importable)::
 
     python tests/fixtures/annotation/transcription_factors/trim_tf_signatures.py <results folder of the Starbase batch> \
         tests/fixtures/annotation/transcription_factors/signatures/interproscan.json
+    python tests/fixtures/annotation/transcription_factors/trim_tf_signatures.py <results folder of the Starbase batch> \
+        tests/fixtures/annotation/transcription_factors/signatures/interproscan.groups.json --groups
 
 ``<results folder>/<sample>/d_step2_bgc_annotate/interproscan/interproscan.json`` is the run BGC Annotate made for a curated
 Starship (the 368-Starship batch of release v0.2.0, read only). The fixture keeps the proteins of :data:`KEEP` (a sample and
@@ -12,6 +14,12 @@ entry of the PI's list (``match_accessions``, which includes the four CDD and PA
 fungal-specific transcription-factor domain, a coiled coil (COILS) and a transposable-element Pfam family; the GO and
 pathway cross-references of a kept match are dropped (the annotator reads none). Every value kept is InterProScan's. The
 run's two release keys are kept. The same input gives the same bytes. README.md says why each protein is kept.
+
+Two files: ``interproscan.json`` (:data:`KEEP`, T779's first commit: the four signatures of CDD and PANTHER) keeps the matches of the
+list as that commit left it (its first :data:`FIRST_LIST_ENTRIES` rows), so it does not change when the list grows;
+``interproscan.groups.json`` (``--groups``, :data:`KEEP_GROUPS`, T779's third commit: the mined TF families and superfamilies the
+user took) keeps the matches of the whole list. Each also keeps the one signature its test shows is not a TF call (the F-box cd09917 in
+the first, the BTB domain cd18186 in the second).
 """
 
 from __future__ import annotations
@@ -33,15 +41,25 @@ KEEP: tuple[tuple[str, str], ...] = (
     ("SSB000331.1", "9B63B2BAADAFA55FAFB0B45B0368D104"),  # Zn(2)Cys(6) (IPR001138, PF00172) and cd12148
     ("SSB0005206.1", "1F2765AAEB769725D9B043E9D02B6C3A"),  # cd09917 (F-box) alone: no TF call
 )
+#: The list's first rows: the PI's 189 and the four signatures of T779's first commit.
+FIRST_LIST_ENTRIES = 193
+#: (sample, MD5): the genes of the mined groups (README.md).
+KEEP_GROUPS: tuple[tuple[str, str], ...] = (
+    ("SSB002298.1", "CFCA659C74DC81F5B9F0BB81A28D73AE"),  # group A: IPR039355 / PTHR10071 (GATA transcription factor family) alone
+    ("SSB000034.1", "58BC6A77431F239D35A6EAC09E82FCA6"),  # Zn(2)Cys(6) (IPR001138, PF00172) beside the superfamily IPR036864: still a Zn(2)Cys(6)-only call
+    ("SSB000621.1", "19BF03B63D9B629948C2A041D05A94D0"),  # group B: the Zn(2)Cys(6) superfamily IPR036864 alone
+    ("SSB000508.1", "2DC8F505CF9A602FA1EF3E15CB9F55B7"),  # group B: the bZIP superfamily IPR046347 alone
+    ("SSB000251.1", "75D7D46BD1855D7B96169098D4B403C6"),  # a rejected candidate: the BTB domain cd18186 alone is no TF call
+)
 DROPPED_KEYS = ("goXRefs", "pathwayXRefs")
 
 
-def _wanted(match: dict) -> bool:
+def _wanted(match: dict, listed: set[str], extra: str) -> bool:
     signature = match.get("signature") or {}
     accession = signature.get("accession")
     entry = (signature.get("entry") or {}).get("accession")
     library = (signature.get("signatureLibraryRelease") or {}).get("library") or ""
-    listed = {accession for item in load_tf_list() for accession in item.match_accessions} | {"cd09917"}
+    listed = listed | {extra}
     return bool(
         {accession, entry} & listed
         or accession in FUNGAL_SPECIFIC_DOMAINS
@@ -59,16 +77,18 @@ def _strip(value):
     return value
 
 
-def main(results: Path, out: Path) -> None:
+def main(results: Path, out: Path, groups: bool = False) -> None:
     kept, header = [], {}
-    for sample, md5 in KEEP:
+    entries = load_tf_list() if groups else load_tf_list()[:FIRST_LIST_ENTRIES]
+    listed = {accession for item in entries for accession in item.match_accessions}
+    for sample, md5 in KEEP_GROUPS if groups else KEEP:
         data = json.loads((results / sample / "d_step2_bgc_annotate" / "interproscan" / "interproscan.json").read_text(encoding="utf-8"))
         header = {key: value for key, value in data.items() if key != "results"}
         (result,) = [r for r in data["results"] if r["md5"] == md5]
-        kept.append({**result, "matches": [_strip(m) for m in result["matches"] if _wanted(m)]})
+        kept.append({**result, "matches": [_strip(m) for m in result["matches"] if _wanted(m, listed, "cd18186" if groups else "cd09917")]})
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({**header, "results": kept}, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), "--groups" in sys.argv[3:])

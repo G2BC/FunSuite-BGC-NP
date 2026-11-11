@@ -1,6 +1,6 @@
 # T779 · The TF list reads the CDD and PANTHER transcription-factor signatures
 
-**Status:** done, parts 1 and 2 (branch `t779-tf-list-cdd-panther-signatures`, commits `80062f20` and the one after it): the four decided signatures are in `tf_domains.tsv`, written by the script (72 batch genes `unknown_conserved` to `regulation`, none from another role); the mining of other TF signatures is a read-only proposal table; decision needed: the mined candidates
+**Status:** done (branch `t779-tf-list-cdd-panther-signatures`, commits `80062f20`, `f0607a75` and the third one after it: the four decided signatures, the mining of other TF signatures as a proposal table, and the user's decision on the mined candidates of 2026-11-11: 18 entries and signatures in `tf_domains.tsv`, 207 rows; replay on the 368-Starship batch: 94 genes `unknown_conserved` to `regulation`, none from another role; unit tier, ruff and local CI green; not run: the full pipeline on the batch)
 
 **Feature:** BGC Annotate
 
@@ -68,12 +68,19 @@ InterPro2GO (InterPro 110.0) maps to GO:0003700 or a descendant, read through th
 entries mapped both to DNA binding and to regulation of DNA-templated transcription; (3) unintegrated CDD, PANTHER, SUPERFAMILY, Gene3D and
 SMART signatures seen on batch genes whose name states a DNA-binding TF domain (a keyword, flagged as such). What the list matches is left out.
 
-## Decision needed
+## Decided (the user, 2026-11-11, on the mined candidates: "follow all recommendations")
 
-Which of the proposed signatures join the TF list (rows of `tf_candidates_proposed.tsv`, each with its proposed role and flags). A
-candidate joins by one entry of `SIGNATURE_ADDITIONS` in `build_tf_resources.py` and a rebuild with `--reuse-known-regulators`. Also open
-from part 1: whether the CDD middle homology region cd12148 should count as the fungal-specific domain in the Zn(2)Cys(6) subtype
-(`tf_subtype`, `possible_split_tf`), which would be a change of the mechanism the user said not to add.
+- **Group A, whole-protein TF families: join as `dbd` + `tf_specific_non_dbd`** (the treatment of PTHR47785; a call resting on one alone is E3 with
+  `tf_without_dbd_check_gene_model`): IPR051059, PTHR40626, IPR040167, PTHR11037, IPR039355, PTHR10071, PTHR37012, PTHR40618, IPR050987,
+  PTHR46910, PTHR37540, PTHR23235.
+- **Group B, DNA-binding homologous superfamilies: join as `dbd`** like the superfamily `dbd` entries (flag `superfamily_suspected`; decision 61,
+  `tf_superfamily_only_counts_as_dbd` is true): IPR036864 and IPR046347. Their members SSF57701, G3DSA:4.10.240.10 and SSF57959 are
+  integrated in them in InterPro 110.0, so none got a row of its own.
+- **Group C, rejected:** the PROSITE patterns and conserved sites (IPR030456, PS00658, IPR017970, PS00027) and every protein-interaction, RNA-binding or
+  keyword-only domain (BTB, CCHC, homeodomain-like, FHA, HIT/MYND, RING, NmrA, MIZ, glucocorticoid-receptor-like, and the other tier 3 keyword rows).
+- **Group D, deferred:** every row that moves no gene of this batch waits for the whole-Starbase annotation.
+- The decisions are recorded in `tf_candidate_decisions.tsv`, which `mine_tf_candidates.py` reads so a run does not propose them again.
+- **cd12148 counts as the fungal-specific domain of the Zn(2)Cys(6) `tf_subtype`**, as PF04082 and PF11951 (the same middle homology region).
 
 ## Task card
 
@@ -133,9 +140,7 @@ and nothing else changes in a role, level or class. 23 of them rest on cd12148 o
 (2 of the 23 also `possible_split_tf`); 49 have a DNA-binding family. Their products do not change (naming is T778's).
 Not run: the full pipeline on the batch (there are no caches) and a rebuild of the known-regulator database.
 
-*Noticed, not changed* (no new mechanism was asked for): `tf_subtype` reads PF04082 / PF11951 alone as the fungal-specific domain of a
-Zn(2)Cys(6) protein, so a Zn(2)Cys(6) protein with cd12148 reads `no_fungal_specific_domain`, and a neighbouring MHR-only gene can then get the
-review flag `possible_split_tf` (2 of the 72 did). Whether cd12148 should count there is a question for the user.
+*Noticed in part 1* (settled by part 3): `tf_subtype` read PF04082 / PF11951 alone as the fungal-specific domain; the user decided that cd12148 counts too (below).
 
 **Part 2: the mined candidates** (proposals only; nothing reads the table, nothing is added to the list).
 
@@ -165,3 +170,41 @@ review flag `possible_split_tf` (2 of the 72 did). Whether cd12148 should count 
   (it was for the four decided rows, where 72 of 72 genes moved).
 - Not verified: the proposed roles and flags are keyword rules (the tier 3 ones rest on a name only); the table was made with the batch of
   this Mac, which is not in the repository, so a rebuild elsewhere needs the same results folder (`--batch`).
+
+**Part 3: the user's decision on the mined candidates** (third commit).
+
+- `build_tf_resources.py`: `SIGNATURE_ADDITIONS` holds the 14 picks (12 of group A, 2 of group B) beside the four, each with its decision, origin and, for a
+  PANTHER family an InterPro entry integrates, `integrated_in`; the check now covers InterPro entries (catalogue = release) and an integration
+  that differs from the one recorded stops the build. Rebuilt with `--reuse-known-regulators` and the pack: `tf_domains.tsv` gained 14 rows
+  (207; 14 insertions, 0 deletions), `te_domains.tsv` and `known_regulators.tsv` are byte-identical. The four PANTHER families beside their
+  InterPro entries are redundant for matching (a match carries the entry) but follow the user's list and the workbook's Pfam-beside-entry convention.
+- `tf.py`: `FUNGAL_SPECIFIC_SIGNATURES` / `FUNGAL_SPECIFIC_ENTRIES` (cd12148 in the first, the values of `FUNGAL_SPECIFIC_DOMAINS` in the second;
+  `FUNGAL_SPECIFIC_DOMAINS` itself is unchanged), `ZN2CYS6_FAMILY_ENTRIES` (IPR036864 counts as the Zn(2)Cys(6) domain for `zn2cys6_only_dbd`,
+  without it every Zn(2)Cys(6) protein that also carries the superfamily would have lost `dbd_motif_noncanonical`; the subtype row still reads
+  `ZN2CYS6_ENTRIES` alone, so its extent does not move), `TF_VERSION` 3, and `sheet_of` (a `PI` row other than IPR012340 is on the "PI additions" sheet).
+- `mine_tf_candidates.py` reads `tf_candidate_decisions.tsv` (77 rows: 17 `accepted`, 51 `rejected`, 9 `deferred`; one reason per group, the user's words,
+  the date); `tf_candidates_proposed.tsv` is now 11 rows: the 9 deferred (marked) and IPR013700 / PF08493 (tier 2, aflatoxin regulatory domain, one gene), which no
+  group of the decision covers and which stay undecided.
+- Tests: `test_annotation_tf.py` (111) and `test_tf_candidates.py` (43) pass; real batch excerpts (`signatures/interproscan.groups.json`, five proteins, README):
+  a group A family alone (GATA), a group B superfamily alone (two), the Zn(2)Cys(6) domain beside its superfamily, a rejected candidate (BTB) that gets no
+  call, and the cd12148 subtype case with its `possible_split_tf` neighbours; mutants of `ZN2CYS6_FAMILY_ENTRIES` and `FUNGAL_SPECIFIC_SIGNATURES` fail them.
+- **Measured** (read-only replay of `_reconcile` on the kept evidence tables of all 368 Starships, 25,294 genes, four states: the kept rows; the list of the first
+  commit; the full list; the full list with the cd12148 rule; the replay with the kept rows reproduces all 25,294 kept roles and levels):
+
+  | step | genes `unknown_conserved` to `regulation` | other role changes |
+  | --- | ---: | ---: |
+  | the four signatures of T778 (part 1) | 72 | 0 |
+  | group A and group B | 22 (A only 13, B only 7, both 2) | 0 |
+  | the cd12148 subtype rule | 0 | 0 |
+
+  The 22: all E3. The 13 that rest on group A alone have `tf_basis` `tf_specific_non_dbd` and `tf_without_dbd_check_gene_model` (4 also keep
+  `membership_support_weak`); the 9 with a superfamily have basis `homologous_superfamily` and no review flag. Level, EC and product change for none.
+  13 genes that were TF calls already change their `subclass` (it is the longest feature id of the class's rows: cd14688 to IPR046347 ...).
+  Group B changes no `tf_subtype` row and no `zn2cys6_only_dbd` of a gene that had a TF call; the 9 new B calls: 7 are Zn(2)Cys(6)-only.
+  **The `te_derived` genes that carry the Zn(2)Cys(6) superfamily (7) stay `te_derived`:** they also carry IPR001138 (the list matched them before) and a
+  transposable-element Pfam family of `te_domains.tsv`, which makes their class `transposable_element`; the class map ranks that before `transcription_factor`.
+  **cd12148 rule:** 34 `tf_subtype` rows change from `no_fungal_specific_domain` to `fungal_specific_domain` (45 to 79 `fungal_specific_domain` rows);
+  no flag changes. The expected loss of the 2 `possible_split_tf` flags did not happen, and rightly: SSB000322.1_g00320 and SSB000430.1_g01730 each have a
+  neighbour with a Zn(2)Cys(6) domain and no middle homology region at all, so the neighbour is exactly the split gene's other half (part 1's guess, that the
+  neighbour carried cd12148, was wrong).
+- Not run: the full pipeline on the batch (no caches); the gene tables and exports of a whole run with the new list.

@@ -9,9 +9,12 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
   member matches are compared with the PI's list (``resources/tf/tf_domains.tsv``: 79 InterPro entries of Shelest 2017's
   Table 1, IPR012340 the PI's own addition (source ``PI``, card T331), 109 Pfam families of MycoCosm, with the roles
   ``dbd``, ``coregulator`` and ``conditional`` the PI proposed and board
-  decision 39 confirmed, and, since card T779 (the user, 2026-11-11), four CDD and PANTHER signatures InterPro integrates
-  in no entry, source ``PI``, role ``dbd``: cd14688 and cd14686, the bZIP domains, and cd12148 and PTHR47785, the fungal
-  middle homology region and the Zn(II)2Cys6 transcription-factor family, both flagged ``tf_specific_non_dbd``): a Pfam
+  decision 39 confirmed, and, since card T779 (the user, 2026-11-11), 18 more with source ``PI`` and role ``dbd``: four CDD
+  and PANTHER signatures InterPro integrates in no entry (cd14688 and cd14686, the bZIP domains, and cd12148 and PTHR47785,
+  the fungal middle homology region and the Zn(II)2Cys6 transcription-factor family), twelve whole-protein
+  transcription-factor families the user took from ``mine_tf_candidates.py``'s proposals (four InterPro entries with their
+  PANTHER families and four PANTHER families), all flagged ``tf_specific_non_dbd``, and the DNA-binding homologous
+  superfamilies IPR036864 and IPR046347): a Pfam
   entry matches its own signature, a CDD or PANTHER signature its own accession (a PANTHER match's ``signature.accession``
   is the family, ``PTHR47785``, whichever subfamily model scored), an InterPro entry any member signature integrated in
   it, and an entry InterPro no longer holds matches through what its former signatures are now (the list's
@@ -24,7 +27,7 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
     does not when the protein also matches a transposable-element family of ``te_domains.tsv``), else ``tf_coregulator``,
     else ``conditional_only`` (spec P12: only ``tf`` and a known-ortholog match give the role ``regulation``);
   - ``tf_subtype``: for a Zn(2)Cys(6) protein (PF00172 / IPR001138), the cysteine spacing, the fungal-specific domain
-    (PF04082 / PF11951), the position of the DNA-binding domain and the coiled coils COILS found.
+    (PF04082 / PF11951 / the CDD model cd12148), the position of the DNA-binding domain and the coiled coils COILS found.
 
   Since T484 (annotation pack of 2026-10-28, comparison rows B23, B24 and B27) the ``tf_candidate`` row also says on what its
   call rests: ``tf_basis`` (``dbd``, ``homologous_superfamily``, ``tf_specific_non_dbd``, ``coregulator`` or ``conditional``),
@@ -103,7 +106,7 @@ ANNOTATOR = "transcription_factors"
 TOOL = "funsuite"
 DIAMOND_TOOL = "DIAMOND"
 #: The version of this module's rules: it is in the cache key, so a change annotates every protein again.
-TF_VERSION = "2"  # 2 (T484): tf_candidate says its basis (tf_basis, dbd_detected, zn2cys6_only_dbd) and the superfamily switch
+TF_VERSION = "3"  # 2 (T484): tf_candidate says its basis (tf_basis, dbd_detected, zn2cys6_only_dbd) and the superfamily switch; 3 (T779): cd12148 is a fungal-specific domain of the Zn(2)Cys(6) subtype, IPR036864 a Zn(2)Cys(6) family
 
 # --------------------------------------------------------------------------------------------------------------------
 # The PI's list and the other resources (package data, ``resources/tf/``)
@@ -150,15 +153,18 @@ ROLES: tuple[str, ...] = (DBD, COREGULATOR, CONDITIONAL)
 #: The two sheets of the PI's workbook, by the list's ``source``: the order of the counts tables. ``PI`` is an entry of
 #: the Shelest sheet that is the PI's own addition and not in Shelest 2017's Table 1 (IPR012340, card T331, decision 42).
 SHEETS: dict[str, str] = {"Shelest2017": "(Shelest, 2017)", "PI": "(Shelest, 2017)", "MycoCosm": "MycoCosm"}
-#: The databases of the entries on the workbook's two sheets; the CDD and PANTHER signatures added after it (card T779) are on neither,
-#: so the counts table lists them on a sheet of their own, after the workbook's.
-WORKBOOK_DATABASES = ("InterPro", "Pfam")
+#: The one entry with the source ``PI`` that is a row of the workbook (its Shelest sheet; card T331). Every other entry of source ``PI``
+#: was added after the workbook (card T779: signatures of CDD and PANTHER, InterPro entries the user took from the mined proposals) and
+#: is on neither of its sheets, so the counts table lists it on a sheet of its own, after the workbook's rows.
+PI_WORKBOOK_ENTRIES = frozenset({"IPR012340"})
 ADDITIONS_SHEET = "PI additions"
 
 
 def sheet_of(entry: TfListEntry) -> str:
-    """The sheet of the PI's workbook an entry is on (its ``source``), or :data:`ADDITIONS_SHEET` for a signature added after it."""
-    return SHEETS.get(entry.source, entry.source) if entry.db in WORKBOOK_DATABASES else ADDITIONS_SHEET
+    """The sheet of the PI's workbook an entry is on (its ``source``), or :data:`ADDITIONS_SHEET` for an entry added after it."""
+    if entry.source == "PI" and entry.accession not in PI_WORKBOOK_ENTRIES:
+        return ADDITIONS_SHEET
+    return SHEETS.get(entry.source, entry.source)
 #: The list's flags the rules read.
 TE_CONFUSABLE = "te_confusable"
 BACTERIAL_TYPE = "bacterial_type"
@@ -216,9 +222,16 @@ ORTHOLOG_LEVEL = "E3"
 
 #: The list entries of the Zn(2)Cys(6) binuclear-cluster DNA-binding domain.
 ZN2CYS6_ENTRIES = ("IPR001138", "PF00172")
+#: The same domain for a family's ``zn2cys6`` property (``zn2cys6_only_dbd``): its homologous superfamily IPR036864, added by T779
+#: (a protein that has both is still a Zn(2)Cys(6)-only call). The subtype row and its extent read :data:`ZN2CYS6_ENTRIES` alone.
+ZN2CYS6_FAMILY_ENTRIES = (*ZN2CYS6_ENTRIES, "IPR036864")
 #: The fungal-specific transcription-factor domains (the "middle homology region") and the InterPro entries that integrate
 #: them in InterPro 110.0 (``entries.json``: PF04082 -> IPR007219, PF11951 -> IPR021858); a match of either counts.
 FUNGAL_SPECIFIC_DOMAINS = {"PF04082": "IPR007219", "PF11951": "IPR021858"}
+#: What the Zn(2)Cys(6) subtype reads as a fungal-specific domain: those two Pfam families and their InterPro entries and, since T779
+#: (the user, 2026-11-11), the CDD model of the same middle homology region, cd12148 (InterPro integrates it in no entry).
+FUNGAL_SPECIFIC_SIGNATURES = frozenset({*FUNGAL_SPECIFIC_DOMAINS, "cd12148"})
+FUNGAL_SPECIFIC_ENTRIES = frozenset(FUNGAL_SPECIFIC_DOMAINS.values())
 #: The spacing of the six cysteines, C-X2-C-X6-C-X5-12-C-X2-C-X6-8-C (the annotation pack's card B02), searched within
 #: the residues the Zn(2)Cys(6) signatures cover.
 ZN2CYS6_SPACING = re.compile(r"(?=(C..C.{6}C.{5,12}C..C.{6,8}C))")
@@ -468,7 +481,7 @@ def read_run(run_dir: Path, record: Mapping[str, Any], scope: Mapping[str, Prote
                     hits.entries.setdefault(position, []).extend(locations)
                 if library.casefold() == "pfam" and accession in te_domains:
                     hits.te.extend(locations)
-                if accession in FUNGAL_SPECIFIC_DOMAINS or entry in FUNGAL_SPECIFIC_DOMAINS.values():
+                if accession in FUNGAL_SPECIFIC_SIGNATURES or entry in FUNGAL_SPECIFIC_ENTRIES:
                     hits.fungal_specific.extend(locations)
                 if library.upper() == COILS_LIBRARY:
                     hits.coils.extend(locations)
@@ -600,7 +613,7 @@ def protein_families(
                 discounted,
                 superfamily_only=bool(dbds) and all(entry.entry_type == HOMOLOGOUS_SUPERFAMILY for entry in dbds),
                 non_dbd=bool(dbds) and all(TF_SPECIFIC_NON_DBD in entry.flags for entry in dbds),
-                zn2cys6=any(entry.accession in ZN2CYS6_ENTRIES for entry in dbds),
+                zn2cys6=any(entry.accession in ZN2CYS6_FAMILY_ENTRIES for entry in dbds),
             )
         )
     if not counts_alone:

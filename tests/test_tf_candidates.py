@@ -46,9 +46,21 @@ def _excerpt():
     return entries, ipr_go, GoOntology.from_files(MINING)
 
 
-def _mined(ipr_go=None):
+#: The proposals the user took on 2026-11-11 (groups A and B): they are in the list now. The tests that show the proposals as they stood
+#: (the tiers, the roles, the batch counts) run on the list without them; the ones about what is left out run on the list itself.
+ACCEPTED_FROM_THE_PROPOSALS = frozenset(
+    "IPR051059 PTHR40626 IPR040167 PTHR11037 IPR039355 PTHR10071 IPR050987 PTHR46910 PTHR37012 PTHR40618 PTHR37540 PTHR23235 IPR036864 IPR046347".split()
+)
+
+
+def _list_before_the_decision():
+    return [entry for entry in tf.load_tf_list() if entry.accession not in ACCEPTED_FROM_THE_PROPOSALS]
+
+
+def _mined(ipr_go=None, tf_list=None):
     entries, mapping, ontology = _excerpt()
-    return _miner().mine_catalogue(entries, ipr_go if ipr_go is not None else mapping, ontology, tf.load_tf_list(), tf.load_te_domains())
+    tf_list = _list_before_the_decision() if tf_list is None else tf_list
+    return _miner().mine_catalogue(entries, ipr_go if ipr_go is not None else mapping, ontology, tf_list, tf.load_te_domains())
 
 
 class TestTheTiers:
@@ -92,12 +104,15 @@ class TestTheCatalogue:
         assert not any(":SF" in a for a in found)
 
     def test_what_the_list_already_matches_is_left_out(self):
-        found = _mined()
+        found = _mined(tf_list=tf.load_tf_list())
         listed = _miner().already_matched(tf.load_tf_list())
-        assert {"IPR001138", "PF00172", "cd12148", "cd14688", "PTHR47785", "IPR004827"} <= listed
+        assert {"IPR001138", "PF00172", "cd12148", "cd14688", "PTHR47785", "IPR004827", *ACCEPTED_FROM_THE_PROPOSALS} <= listed
         assert not set(found) & listed
         # IPR001138 is listed and so are the signatures integrated in it (a match of SM00066 or PS50048 carries the entry)
         assert not {"IPR001138", "SM00066", "PS50048", "PS00463", "cd00067", "PF00172"} & set(found)
+        # the proposals the user took are in the list, so a new run proposes none of them nor the members integrated in the superfamilies
+        assert not ACCEPTED_FROM_THE_PROPOSALS & set(found) and not {"SSF57701", "G3DSA:4.10.240.10", "SSF57959"} & set(found)
+        assert set(found) == {"IPR000524", "IPR013700", "PF08493", "PR00035", "SM00345", "PF00392", "PS50949", "cd07377"}
 
     def test_an_entry_with_no_transcription_factor_mapping_is_no_candidate(self):
         assert not {"IPR000719", "SM00220", "PF00069"} & set(_mined())
@@ -162,9 +177,9 @@ class TestTheBatch:
         module = _miner()
         entries, _, _ = _excerpt()
         batch = module.read_batch(MINING / "batch")
-        found = _mined()
-        found.update(module.discover_tier3(entries, batch, tf.load_tf_list(), found))
-        module.count_batch(found, batch, tf.load_tf_list(), tf.load_te_domains())
+        found, tf_list = _mined(), _list_before_the_decision()
+        found.update(module.discover_tier3(entries, batch, tf_list, found))
+        module.count_batch(found, batch, tf_list, tf.load_te_domains())
         return module, batch, found
 
     def test_tier_3_is_an_unintegrated_signature_whose_name_states_a_dna_binding_tf_domain(self):
@@ -178,7 +193,7 @@ class TestTheBatch:
     def test_a_gene_the_list_already_explains_is_not_moved(self):
         """SSB000145.1_g00830 carries IPR051059 and is ``regulation`` already (the list's IPR007087 and PF04082); the GATA gene is
         ``unknown_conserved`` and nothing in the list matches it; the two bZIP-superfamily genes carry cd14688, which the list holds
-        since T779, so they move with it and not with this candidate."""
+        since T779, so they move with it and not with this candidate. (On the list before the user took the families and superfamilies.)"""
         _, _, found = self._counted()
         assert found["IPR051059"].genes == {("SSB000145.1", "SSB000145.1_g00830")} and not found["IPR051059"].movable
         assert found["IPR039355"].movable == {("SSB002298.1", "SSB002298.1_g00550")} and not found["IPR039355"].co_listed
@@ -227,8 +242,13 @@ class TestTheProposalIsNotTheList:
         tf.load_tf_list.__wrapped__()
         tf.load_te_domains.__wrapped__()
         assert read == [tf.TF_DOMAINS_FILE, tf.TE_DOMAINS_FILE]
-        # no module of the package but the script names the file
-        offenders = [p for p in (REPO_ROOT / "src").rglob("*.py") if "tf_candidates_proposed" in p.read_text(encoding="utf-8") and p.name != "mine_tf_candidates.py"]
+        # no module of the package but the script names the table or the decisions
+        offenders = [
+            p
+            for p in (REPO_ROOT / "src").rglob("*.py")
+            if ("tf_candidates_proposed" in p.read_text(encoding="utf-8") or "tf_candidate_decisions" in p.read_text(encoding="utf-8"))
+            and p.name not in ("mine_tf_candidates.py", "build_tf_resources.py")  # the second names it in the validation document's words
+        ]
         assert offenders == []
 
     def test_every_candidate_is_proposed_and_none_is_already_in_the_list(self):
@@ -253,9 +273,90 @@ class TestTheProposalIsNotTheList:
         assert {r["tier"] for r in rows} <= {"1", "2", "3"} and all(r["go_terms"] for r in rows if r["tier"] in ("1", "2"))
         assert all(r["batch_genes"] and int(r["batch_genes"]) >= 1 for r in rows)  # made with a batch: only what a gene carries
 
-    def test_the_f_box_and_the_four_decided_signatures_are_not_proposals(self):
+    def test_the_f_box_and_every_accepted_signature_are_not_proposals(self):
         accessions = {r["accession"] for r in self.rows()}
-        assert not accessions & {"cd09917", "cd14688", "cd14686", "cd12148", "PTHR47785"}
+        assert not accessions & {"cd09917", "cd14688", "cd14686", "cd12148", "PTHR47785", *ACCEPTED_FROM_THE_PROPOSALS}
+
+    def test_the_table_holds_no_rejected_candidate_and_marks_what_was_deferred(self):
+        decisions = _miner().load_decisions()
+        rows = self.rows()
+        by = {r["accession"]: r for r in rows}
+        assert not {a for a, d in decisions.items() if d["decision"] in ("accepted", "rejected")} & set(by)
+        assert {a for a, r in by.items() if r["decision"] == "deferred"} == {a for a, d in decisions.items() if d["decision"] == "deferred"}
+        assert all(r["decision_reason"].startswith("group D: ") for r in rows if r["decision"] == "deferred")
+        # the two rows no group of the user's decision covers are still proposals (tier 2, curated InterPro2GO, one gene)
+        assert {a for a, r in by.items() if not r["decision"]} == {"IPR013700", "PF08493"}
+        assert all(not r["decision_reason"] for r in rows if not r["decision"])
+
+
+class TestTheUsersDecisions:
+    """``tf_candidate_decisions.tsv`` (the user, 2026-11-11, "follow all recommendations") records what became of each proposal, so a
+    new run does not propose it again."""
+
+    def decisions(self):
+        return _miner().load_decisions()
+
+    def test_each_group_has_its_decision_date_words_and_reason(self):
+        decisions = self.decisions()
+        assert {d["decided_on"] for d in decisions.values()} == {"2026-11-11"} and {d["user_words"] for d in decisions.values()} == {"follow all recommendations (the user, 2026-11-11)"}
+        by_group = {}
+        for d in decisions.values():
+            by_group.setdefault((d["group"], d["decision"]), set()).add(d["reason"])
+        assert set(by_group) == {("A", "accepted"), ("B", "accepted"), ("C", "rejected"), ("D", "deferred")}
+        assert all(len(reasons) == 1 for key, reasons in by_group.items() if key != ("B", "accepted"))
+        assert len(by_group[("B", "accepted")]) == 3  # the two superfamilies' reason, and one for the members of each of them
+
+    def test_accepted_is_group_a_and_b_and_the_list_carries_it(self):
+        decisions = self.decisions()
+        accepted = {a for a, d in decisions.items() if d["decision"] == "accepted"}
+        assert accepted == ACCEPTED_FROM_THE_PROPOSALS | {"SSF57701", "G3DSA:4.10.240.10", "SSF57959"}
+        assert _miner().accepted_but_unlisted(decisions, tf.load_tf_list(), _excerpt()[0]) == []
+        # a decision the list does not carry is found
+        assert _miner().accepted_but_unlisted({"IPR000524": {"decision": "accepted"}}, tf.load_tf_list(), _excerpt()[0]) == ["IPR000524"]
+
+    def test_rejected_are_the_prosite_sites_and_the_interaction_rna_binding_and_keyword_only_domains(self):
+        decisions = self.decisions()
+        rejected = {a for a, d in decisions.items() if d["decision"] == "rejected"}
+        assert {"IPR030456", "PS00658", "IPR017970", "PS00027", "cd18186", "cd18322", "G3DSA:4.10.60.10", "G3DSA:1.10.10.60", "cd00060", "SSF144232", "PTHR47344", "cd05251", "PTHR10782", "SSF57716"} <= rejected
+        assert len(rejected) == 51 and not rejected & ACCEPTED_FROM_THE_PROPOSALS
+
+    def test_deferred_are_the_rows_that_move_no_gene_of_the_batch(self):
+        with TABLE.open(encoding="utf-8", newline="") as handle:
+            rows = {r["accession"]: r for r in csv.DictReader(handle, delimiter="\t")}
+        deferred = {a for a, d in self.decisions().items() if d["decision"] == "deferred"}
+        assert len(deferred) == 9 and deferred <= set(rows) and all(rows[a]["genes_to_regulation_estimate"] == "0" for a in deferred)
+
+    def test_a_rejected_candidate_is_not_proposed_again_and_a_deferred_one_is_marked(self):
+        module = _miner()
+        entries, _, _ = _excerpt()
+        found = _mined()
+        batch = module.read_batch(MINING / "batch")
+        found.update(module.discover_tier3(entries, batch, _list_before_the_decision(), found))
+        module.count_batch(found, batch, _list_before_the_decision(), tf.load_te_domains())
+        decisions = {
+            "cd18186": {"decision": "rejected", "group": "C", "reason": "a protein-interaction domain"},
+            "G3DSA:3.30.160.60": {"decision": "deferred", "group": "D", "reason": "waits"},
+        }
+        rows = {r["accession"]: r for r in module.table_rows(found, batch, "110.0", "2026-08-05", "fixture", 1, decisions)}
+        assert "cd18186" not in rows
+        assert (rows["G3DSA:3.30.160.60"]["decision"], rows["G3DSA:3.30.160.60"]["decision_reason"]) == ("deferred", "group D: waits")
+        assert rows["PTHR37012"]["decision"] == "" == rows["PTHR37012"]["decision_reason"]  # no decision: a new proposal
+        assert module.summary(found, batch, list(rows.values()), decisions)["rejected_left_out"] == 1
+
+    def test_a_malformed_decisions_file_stops_the_run(self, tmp_path):
+        module = _miner()
+        path = tmp_path / "decisions.tsv"
+        path.write_text("accession\tdecision\nIPR000001\taccepted\n", encoding="utf-8")
+        with pytest.raises(SystemExit, match="does not have the columns"):
+            module.load_decisions(path)
+        header = "\t".join(module.DECISION_COLUMNS)
+        path.write_text(f"{header}\nIPR000001\tn\tmaybe\tC\t2026-11-11\tw\tr\n", encoding="utf-8")
+        with pytest.raises(SystemExit, match="maybe"):
+            module.load_decisions(path)
+        path.write_text(f"{header}\nIPR000001\tn\trejected\tC\t2026-11-11\tw\tr\nIPR000001\tn\trejected\tC\t2026-11-11\tw\tr\n", encoding="utf-8")
+        with pytest.raises(SystemExit, match="decided twice"):
+            module.load_decisions(path)
+        assert module.load_decisions(tmp_path / "missing.tsv") == {}
 
 
 @pytest.mark.integration
