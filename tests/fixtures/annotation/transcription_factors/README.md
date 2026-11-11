@@ -67,6 +67,26 @@ tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv` (th
 `integration` test `test_the_installed_interpro_110_agrees_with_the_resolution_fixture` re-derives it from an installed release.
 The file is `.tsv`, so `git add -f` it.
 
+## The CDD and PANTHER signatures (T779)
+
+`signatures/interproscan.json` is real InterProScan 6.0.3.0 output (InterPro 110.0) for eight proteins of curated Starships, taken from
+the kept InterProScan runs of the 368-Starship batch (`results/<sample>/d_step2_bgc_annotate/interproscan/interproscan.json`, read only),
+trimmed by `python tests/fixtures/annotation/transcription_factors/trim_tf_signatures.py <results folder> tests/fixtures/annotation/transcription_factors/signatures/interproscan.json`
+(the funsuite package importable, not isolated mode; the same input gives the same bytes). Of each result only the matches the annotator reads are
+kept, plus the F-box match; the GO and pathway cross-references are dropped. `tests/test_annotation_tf.py` reads it with `tf.read_run` and runs it
+through BGC Annotate (a stand-in InterProScan serving it, one BGC per protein). The proteins (`xref` ids, sample and MD5 in `KEEP`):
+
+| protein | what it shows |
+| --- | --- |
+| `SSB000034.1_g00060` | CDD cd14688 alone (the YAP bZIP): a `tf` call, `dbd` basis |
+| `SSB000568.1_g00040` | CDD cd14686 alone (a bZIP): a `tf` call, `dbd` basis |
+| `SSB000369.1_g00210` | cd14686 beside IPR004827 / PF00170 / SMART / PROSITE: two families, `dbd` basis |
+| `SSB000322.1_g00320` | CDD cd12148 alone (the middle homology region): `tf_specific_non_dbd` basis, the review flag |
+| `SSB000145.1_g00660` | PANTHER PTHR47785 alone, the model being the family itself (`model-ac` `PTHR47785`): the same |
+| `SSB000318.1_g00120` | cd12148 and PTHR47785 with the model `PTHR47785:SF4` (a subfamily): the family accession matches |
+| `SSB000331.1_g00070` | Zn(2)Cys(6) (IPR001138, PF00172, CDD cd00067) and cd12148: `dbd` basis, no review flag |
+| `SSB0005206.1_g00870` | the F-box signature (CDD cd09917) alone: no match of the list, no TF call |
+
 ## Licences
 
 Small analysis results of InterProScan (Apache-2.0) on the free members of its default set, and of DIAMOND (GPL-3.0)

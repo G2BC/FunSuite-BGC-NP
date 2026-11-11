@@ -9,7 +9,11 @@ The annotator ``transcription_factors`` reads two things and runs one tool:
   member matches are compared with the PI's list (``resources/tf/tf_domains.tsv``: 79 InterPro entries of Shelest 2017's
   Table 1, IPR012340 the PI's own addition (source ``PI``, card T331), 109 Pfam families of MycoCosm, with the roles
   ``dbd``, ``coregulator`` and ``conditional`` the PI proposed and board
-  decision 39 confirmed): a Pfam entry matches its own signature, an InterPro entry any member signature integrated in
+  decision 39 confirmed, and, since card T779 (the user, 2026-11-11), four CDD and PANTHER signatures InterPro integrates
+  in no entry, source ``PI``, role ``dbd``: cd14688 and cd14686, the bZIP domains, and cd12148 and PTHR47785, the fungal
+  middle homology region and the Zn(II)2Cys6 transcription-factor family, both flagged ``tf_specific_non_dbd``): a Pfam
+  entry matches its own signature, a CDD or PANTHER signature its own accession (a PANTHER match's ``signature.accession``
+  is the family, ``PTHR47785``, whichever subfamily model scored), an InterPro entry any member signature integrated in
   it, and an entry InterPro no longer holds matches through what its former signatures are now (the list's
   ``match_accessions``, ``docs/tf_list_validation.md``). FunSuite's rules (``tool`` ``funsuite``) then write:
 
@@ -146,10 +150,20 @@ ROLES: tuple[str, ...] = (DBD, COREGULATOR, CONDITIONAL)
 #: The two sheets of the PI's workbook, by the list's ``source``: the order of the counts tables. ``PI`` is an entry of
 #: the Shelest sheet that is the PI's own addition and not in Shelest 2017's Table 1 (IPR012340, card T331, decision 42).
 SHEETS: dict[str, str] = {"Shelest2017": "(Shelest, 2017)", "PI": "(Shelest, 2017)", "MycoCosm": "MycoCosm"}
+#: The databases of the entries on the workbook's two sheets; the CDD and PANTHER signatures added after it (card T779) are on neither,
+#: so the counts table lists them on a sheet of their own, after the workbook's.
+WORKBOOK_DATABASES = ("InterPro", "Pfam")
+ADDITIONS_SHEET = "PI additions"
+
+
+def sheet_of(entry: TfListEntry) -> str:
+    """The sheet of the PI's workbook an entry is on (its ``source``), or :data:`ADDITIONS_SHEET` for a signature added after it."""
+    return SHEETS.get(entry.source, entry.source) if entry.db in WORKBOOK_DATABASES else ADDITIONS_SHEET
 #: The list's flags the rules read.
 TE_CONFUSABLE = "te_confusable"
 BACTERIAL_TYPE = "bacterial_type"
-#: The list's flag of the two fungal-specific TF domains (PF04082, PF11951): TF-specific, not DNA-binding (T484, row B23).
+#: The list's flag of the entries that are TF-specific and not DNA-binding: the two fungal-specific TF domains (PF04082, PF11951; T484, row B23)
+#: and, since T779, the CDD middle homology region cd12148 and the PANTHER family PTHR47785.
 TF_SPECIFIC_NON_DBD = "tf_specific_non_dbd"
 #: InterPro's type of an entry that is a homologous superfamily (the list's ``entry_type``, T484, row B24).
 HOMOLOGOUS_SUPERFAMILY = "Homologous_superfamily"
@@ -179,8 +193,8 @@ CANDIDATE_RULE = (
 )
 #: The values of ``tf_basis`` on a ``tf_candidate`` row (T484): what the call rests on. ``dbd``: a DNA-binding family of the list
 #: that is not a fungal-specific TF domain; ``homologous_superfamily``: such families, all of them InterPro homologous
-#: superfamilies; ``tf_specific_non_dbd``: only the fungal-specific TF domains (PF04082, PF11951), which the list flags as
-#: TF-specific and not DNA-binding; ``coregulator`` and ``conditional``: the other two classes.
+#: superfamilies; ``tf_specific_non_dbd``: only the entries the list flags as TF-specific and not DNA-binding (the fungal-specific
+#: TF domains PF04082 and PF11951 and, since T779, cd12148 and PTHR47785); ``coregulator`` and ``conditional``: the other two classes.
 TF_BASIS_DBD = "dbd"
 TF_BASIS_SUPERFAMILY = "homologous_superfamily"
 TF_BASIS_NON_DBD = TF_SPECIFIC_NON_DBD
@@ -849,10 +863,10 @@ def ortholog_rows(
 
 def counts_table(tf_list: Sequence[TfListEntry], counts: Mapping[str, int], genome: str) -> str:
     """One count per list entry in the PI's workbook layout: a row per entry (its sheet, accession and name, in the
-    workbook's order) and a column per genome (this sample's)."""
+    workbook's order, then the signatures added after it) and a column per genome (this sample's)."""
     lines = ["\t".join(("list", "accession", "name", genome))]
     for entry in tf_list:
-        lines.append("\t".join((SHEETS.get(entry.source, entry.source), entry.accession, entry.name_user, str(counts.get(entry.accession, 0)))))
+        lines.append("\t".join((sheet_of(entry), entry.accession, entry.name_user, str(counts.get(entry.accession, 0)))))
     return "\n".join(lines) + "\n"
 
 

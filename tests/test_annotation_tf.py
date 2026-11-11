@@ -88,14 +88,14 @@ def _json() -> dict[str, Any]:
     return json.loads((FIXTURE / "interproscan" / "interproscan.json").read_text(encoding="utf-8"))
 
 
-def _tree(root: Path, *, bgcs: dict[str, list[str]] | None = None) -> Path:
+def _tree(root: Path, *, bgcs: dict[str, list[str]] | None = None, proteins: dict[str, str] | None = None) -> Path:
     """A BGC Mining report and GenBank of ``bgcs`` (:data:`BGCS`), and no InterProScan run: ``interproscan_ingest``
     makes it in the same BGC Annotate run. The genes sit at synthetic coordinates (the annotator finds a protein by its
-    sequence key)."""
+    sequence key). ``proteins`` (default: the fixture's) names the sequence of each locus tag."""
     sample = root / SAMPLE
     (sample / "consolidated").mkdir(parents=True, exist_ok=True)
     bgcs = bgcs or BGCS
-    proteins = _proteins()
+    proteins = proteins or _proteins()
     tags = sorted({tag for members in bgcs.values() for tag in members})
     where: dict[str, tuple[int, int]] = {}
     features = []
@@ -214,20 +214,26 @@ def _interpro_110_resolution() -> dict[str, dict[str, str]]:
 
 class TestTheList:
     def test_the_list_is_the_pis_workbook_with_its_roles_confirmed(self):
-        entries = load_tf_list()
+        all_entries = load_tf_list()
         workbook = read_workbook(RESOURCES / tf.WORKBOOK_FILE)
+        # the workbook's 189 accessions come first, in its order; the four CDD and PANTHER signatures of card T779 follow
+        entries = all_entries[: len(workbook)]
         assert [(w.accession, w.name) for w in workbook] == [(e.accession, e.name_user) for e in entries]
-        assert [w.sheet for w in workbook] == [tf.SHEETS[e.source] for e in entries]
-        assert len(entries) == 189 and sum(e.source == "Shelest2017" for e in entries) == 79
+        assert [w.sheet for w in workbook] == [tf.SHEETS[e.source] for e in entries] == [tf.sheet_of(e) for e in entries]
+        assert len(entries) == 189 and len(all_entries) == 193 and sum(e.source == "Shelest2017" for e in entries) == 79
         # decision 42 (T331, question 2): IPR012340 is the PI's own addition to the Shelest sheet, not Shelest 2017's
         assert [e.accession for e in entries if e.source == "PI"] == ["IPR012340"] and tf.SHEETS["PI"] == "(Shelest, 2017)"
-        assert sum(e.source == "MycoCosm" for e in entries) == 109
+        assert [e.accession for e in all_entries[189:]] == ["cd14688", "cd14686", "cd12148", "PTHR47785"]
+        assert {e.source for e in all_entries[189:]} == {"PI"} and {tf.sheet_of(e) for e in all_entries[189:]} == {tf.ADDITIONS_SHEET}
+        assert sum(e.source == "MycoCosm" for e in all_entries) == 109
         with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle, delimiter="\t"))
         assert tuple(rows[0]) == TF_DOMAIN_COLUMNS
         # decision 39: the PI's proposed roles, confirmed as proposed
         assert all(row["tf_role"] == row["tf_role_proposed"] and row["curation_status"] == "confirmed" for row in rows)
-        assert {role: sum(row["tf_role"] == role for row in rows) for role in tf.ROLES} == {"dbd": 86, "coregulator": 55, "conditional": 48}
+        roles = lambda subset: {role: sum(row["tf_role"] == role for row in subset) for role in tf.ROLES}  # noqa: E731
+        assert roles(rows[:189]) == {"dbd": 86, "coregulator": 55, "conditional": 48}
+        assert roles(rows) == {"dbd": 90, "coregulator": 55, "conditional": 48}
 
     def test_every_accession_was_validated_and_nothing_was_dropped(self):
         with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
@@ -303,7 +309,8 @@ class TestTheList:
         assert families["IPR001138"] == ["IPR001138", "PF00172"]
         assert families["IPR004827"] == ["IPR004827", "PF00170", "PF07716"]
         assert families["IPR007087"] == ["IPR007087", "PF00096", "PF12874", "PF13894", "PF13912"]
-        assert sum(len(f) for f in families.values()) == 189
+        assert sum(len(f) for f in families.values()) == 193
+        assert len(families) == 153 and all(families[a] == [a] for a in ("cd14688", "cd14686", "cd12148", "PTHR47785"))
 
     def test_the_transposable_element_families_come_from_the_recorded_query(self):
         with open(RESOURCES / tf.TE_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
@@ -626,7 +633,8 @@ class TestWhatATfCallRestsOn:
         assert superfamilies == ["IPR008917", "IPR008967", "IPR010919", "IPR016032", "IPR025659"]
         assert entries["IPR001138"].entry_type == "Domain" and entries["PF00172"].entry_type == "Domain"
         assert tf.TF_SPECIFIC_NON_DBD in entries["PF04082"].flags and tf.TF_SPECIFIC_NON_DBD in entries["PF11951"].flags
-        assert [e.accession for e in entries.values() if tf.TF_SPECIFIC_NON_DBD in e.flags] == ["PF04082", "PF11951"]
+        # the two fungal-specific TF domains of Pfam and, since T779, the CDD middle homology region and the PANTHER family
+        assert [e.accession for e in entries.values() if tf.TF_SPECIFIC_NON_DBD in e.flags] == ["PF04082", "PF11951", "cd12148", "PTHR47785"]
 
     @pytest.mark.parametrize("fungal_specific", ["PF04082", "PF11951"])
     def test_a_fungal_specific_tf_domain_alone_is_a_tf_call_without_a_dna_binding_domain(self, fungal_specific):
@@ -748,6 +756,240 @@ class TestTheSuperfamilySwitch:
         second = _run(sample).metadata["cache"][ANNOTATOR]["cache_key"]
         assert first != second
 
+
+# --------------------------------------------------------------------------------------------------------------------
+# Card T779 (the user, 2026-11-11): the CDD and PANTHER transcription-factor signatures join the list
+
+SIGNATURES = FIXTURE / "signatures"
+#: The eight proteins of ``signatures/interproscan.json`` (real results of the curated-Starship batch; README.md says what each shows).
+BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, MHR, PANTHER, PANTHER_AND_MHR, ZN2CYS6_AND_MHR, F_BOX = (
+    "SSB000034.1_g00060",
+    "SSB000568.1_g00040",
+    "SSB000369.1_g00210",
+    "SSB000322.1_g00320",
+    "SSB000145.1_g00660",
+    "SSB000318.1_g00120",
+    "SSB000331.1_g00070",
+    "SSB0005206.1_g00870",
+)
+RECORD_OF_THE_RUN = {"tool_version": {"interproscan": "6.0.3.0", "interpro": "110.0"}}
+
+
+@functools.cache
+def _signature_json() -> dict[str, Any]:
+    return json.loads((SIGNATURES / "interproscan.json").read_text(encoding="utf-8"))
+
+
+def _signature_proteins() -> dict[str, str]:
+    return {result["xref"][0]["id"]: result["sequence"] for result in _signature_json()["results"]}
+
+
+def _signature_rows(tag: str) -> list[dict[str, Any]]:
+    """The rule rows of one protein of the fixture, from ``read_run`` on InterProScan's own JSON (the list's matching, not a stand-in)."""
+    entries = list(load_tf_list())
+    proteins = _signature_proteins()
+    reading = tf.read_run(SIGNATURES, RECORD_OF_THE_RUN, {sequence_key(sequence): None for sequence in proteins.values()}, entries)
+    return tf.rule_rows(reading.hits_by_key[sequence_key(proteins[tag])], proteins[tag], entries, tf_families(entries))
+
+
+def _signature_run(tmp_path: Path, *, fake: FakeInterProScan | None = None) -> tuple[Path, BgcAnnotateReport]:
+    # one BGC for each gene, so that no gene has a neighbour (P12's possible_split_tf reads the adjacent gene of a BGC)
+    sample = _tree(tmp_path, bgcs={f"BGC_{n}": [tag] for n, tag in enumerate(sorted(_signature_proteins()))}, proteins=_signature_proteins())
+    return sample, _run(sample, fake=fake or _fake(data=_signature_json()))
+
+
+class TestTheCddAndPantherSignatures:
+    def test_the_list_holds_the_four_signatures_the_user_chose_and_not_the_f_box(self):
+        entries = {entry.accession: entry for entry in load_tf_list()}
+        with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
+            rows = {row["accession"]: row for row in csv.DictReader(handle, delimiter="\t")}
+        expected = {
+            "cd14688": ("CDD", (), "Domain"),
+            "cd14686": ("CDD", (), "Domain"),
+            "cd12148": ("CDD", ("tf_specific_non_dbd",), "Domain"),
+            "PTHR47785": ("PANTHER", ("tf_specific_non_dbd",), "Family"),
+        }
+        for accession, (db, flags, kind) in expected.items():
+            entry, row = entries[accession], rows[accession]
+            assert (entry.db, entry.source, entry.tf_role, entry.flags, entry.entry_type) == (db, "PI", "dbd", flags, kind), accession
+            assert (row["curation_status"], row["status"], row["interpro_release"], row["integrated_in"]) == ("confirmed", "current", "110.0", "")
+            assert row["match_accessions"] == accession and row["current_name"] == row["name_user"] and not row["issues"]
+            # the decision, the card and the member release are the row's rationale
+            assert "the user's decision of 2026-11-11 (card T779" in row["rationale"]
+            assert f"{db} {'3.21' if db == 'CDD' else '19.0'}" in row["rationale"]
+        # the F-box signature (CDD cd09917) was named and then removed by the user; neither it nor the F-box Pfam / InterPro entries are listed
+        assert not {"cd09917", "PF00646", "PF12937", "IPR001810"} & set(entries)
+
+    def test_the_validation_document_records_the_signatures_their_releases_and_the_f_box(self):
+        text = (REPO_ROOT / "docs" / "tf_list_validation.md").read_text(encoding="utf-8")
+        section = text.split("## The signatures added after the workbook (card T779)", 1)[1].split("\n## ", 1)[0]
+        for accession in ("cd14688", "cd14686", "cd12148", "PTHR47785"):
+            (line,) = [line for line in section.splitlines() if line.startswith(f"| {accession} |")]
+            assert ("CDD (3.21)" if accession.startswith("cd") else "PANTHER (19.0)") in line
+        assert "cd09917" in section and "**not** added" in section and "SCF E3 ubiquitin ligases" in section
+
+    @pytest.mark.parametrize(
+        ("tag", "families", "basis", "dbd_detected"),
+        [
+            (BZIP_YAP, ["cd14688"], "dbd", True),
+            (BZIP, ["cd14686"], "dbd", True),
+            (BZIP_BESIDE_PFAM, ["IPR004827", "cd14686"], "dbd", True),  # the Pfam / InterPro bZIP and the CDD one are two families
+            (MHR, ["cd12148"], "tf_specific_non_dbd", False),
+            (PANTHER, ["PTHR47785"], "tf_specific_non_dbd", False),
+            (PANTHER_AND_MHR, ["cd12148", "PTHR47785"], "tf_specific_non_dbd", False),
+            (ZN2CYS6_AND_MHR, ["IPR001138", "cd12148"], "dbd", True),
+        ],
+    )
+    def test_real_interproscan_matches_make_a_tf_call(self, tag, families, basis, dbd_detected):
+        rows = _signature_rows(tag)
+        family_rows = [row for row in rows if row["feature_type"] == "tf_dbd_family"]
+        assert [row["feature_id"] for row in family_rows] == families
+        (candidate,) = [row for row in rows if row["feature_type"] == "tf_candidate"]
+        assert candidate["feature_id"] == "tf" and candidate["level_hint"] == "E3" and candidate["method"] == CANDIDATE_METHOD
+        assert candidate["qualifiers"]["tf_basis"] == basis and candidate["qualifiers"]["dbd_detected"] is dbd_detected
+        assert all(row["level_hint"] == "E3" and row["qualifiers"]["tf_role"] == "dbd" for row in family_rows)
+
+    def test_each_signature_is_matched_on_its_own_accession_and_listed_as_the_pis(self):
+        for tag, signature in ((BZIP_YAP, "CDD:cd14688"), (BZIP, "CDD:cd14686"), (MHR, "CDD:cd12148"), (PANTHER, "PANTHER:PTHR47785")):
+            (family,) = [row for row in _signature_rows(tag) if row["feature_type"] == "tf_dbd_family"]
+            assert family["qualifiers"]["member_signatures"] == [signature]
+            (entry,) = family["qualifiers"]["list_entries"]
+            assert entry["list"] == "PI" and entry["accession"] == family["feature_id"] and entry["tf_role"] == "dbd"
+            assert [location["signature"] for location in family["qualifiers"]["locations"]] == [signature]
+
+    def test_a_panther_match_is_the_family_whichever_subfamily_model_scored(self):
+        """InterProScan 6 writes the family in ``signature.accession`` and the model in ``model-ac``: the family alone is
+        matched, whether the model is the family (``PTHR47785``) or one of its subfamilies (``PTHR47785:SF4``)."""
+        models = {
+            result["xref"][0]["id"]: sorted(m["model-ac"] for m in result["matches"] if m["signature"]["accession"] == "PTHR47785")
+            for result in _signature_json()["results"]
+        }
+        assert models[PANTHER] == ["PTHR47785"] and models[PANTHER_AND_MHR] == ["PTHR47785:SF4"]
+        for tag in (PANTHER, PANTHER_AND_MHR):
+            assert "PTHR47785" in [row["feature_id"] for row in _signature_rows(tag) if row["feature_type"] == "tf_dbd_family"]
+        # the list names the family and no subfamily: a subfamily accession is never in a row's match_accessions
+        assert not any(":SF" in accession for entry in load_tf_list() for accession in entry.match_accessions)
+
+    def test_the_f_box_signature_alone_is_no_tf_call(self):
+        assert _signature_rows(F_BOX) == []
+        (result,) = [r for r in _signature_json()["results"] if r["xref"][0]["id"] == F_BOX]
+        assert [m["signature"]["accession"] for m in result["matches"]] == ["cd09917"]  # the fixture does hold the F-box match
+
+    def test_a_run_gives_the_role_regulation_and_the_review_flag_only_where_no_dna_binding_domain_was_found(self, tmp_path, fixture_search):
+        sample, report = _signature_run(tmp_path)
+        genes = {gene.locus_tag: gene for gene in report.genes}
+        flagged = {MHR, PANTHER, PANTHER_AND_MHR}
+        for tag in (BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, MHR, PANTHER, PANTHER_AND_MHR, ZN2CYS6_AND_MHR):
+            gene = genes[tag]
+            assert (gene.role, gene.level, gene.protein_class) == ("regulation", "E3", "transcription_factor"), tag
+            assert {flag.flag for flag in gene.flags} == ({"tf_without_dbd_check_gene_model"} if tag in flagged else set()), tag
+        # the F-box protein: no TF row, no TF call, no regulation
+        assert not _rows(sample, F_BOX) or {r["feature_type"] for r in _rows(sample, F_BOX)}.isdisjoint({"tf_dbd_family", "tf_candidate"})
+        assert genes[F_BOX].role != "regulation" and genes[F_BOX].protein_class != "transcription_factor"
+        summary = _summary(report)
+        assert summary["candidates"] == {"tf": 7}
+        assert summary["tf_basis"] == {"dbd": sorted([BZIP_YAP, BZIP, BZIP_BESIDE_PFAM, ZN2CYS6_AND_MHR]), "tf_specific_non_dbd": sorted(flagged)}
+        assert summary["tf_list"]["entries"] == 193 and summary["tf_list"]["roles"]["dbd"] == 90
+
+    def test_the_counts_table_lists_the_signatures_on_a_sheet_of_their_own(self, tmp_path, fixture_search):
+        sample, _ = _signature_run(tmp_path)
+        table = {row[1]: row for row in _counts(sample, "bgc_genes")[1:]}
+        assert [table[a][0] for a in ("cd14688", "cd14686", "cd12148", "PTHR47785")] == [tf.ADDITIONS_SHEET] * 4
+        assert [int(table[a][3]) for a in ("cd14688", "cd14686", "cd12148", "PTHR47785")] == [1, 2, 3, 2]
+        assert "cd09917" not in table
+
+    def test_a_new_list_re_reads_the_kept_run_and_searches_again_but_never_runs_interproscan_again(self, tmp_path, fixture_search, monkeypatch):
+        """The list's sha256 is in the annotator's cache key (``tf_domains_sha256``): a tree annotated before the signatures were
+        added runs this annotator again (its reading of the kept run and its DIAMOND search) and nothing of InterProScan's."""
+        sample, first = _signature_run(tmp_path)
+        key = first.metadata["cache"][ANNOTATOR]["cache_key"]
+        searched = list(FixtureSearch.calls)
+        real = tf._file_sha256
+        monkeypatch.setattr(tf, "_file_sha256", lambda name: "0" * 64 if name == tf.TF_DOMAINS_FILE else real(name))
+        fake = _fake(data=_signature_json())
+        second = _run(sample, fake=fake)
+        assert second.metadata["cache"][ANNOTATOR]["cache_key"] != key
+        assert second.metadata["cache"][ANNOTATOR]["proteins_from_cache"] == 0
+        assert len(FixtureSearch.calls) == len(searched) + 1  # DIAMOND ran again
+        assert fake.chunks == [] and fake.smips_runs == 0  # InterProScan did not
+        assert second.metadata["cache"]["interproscan_ingest"]["proteins_from_cache"] == len(_signature_proteins())
+        assert {gene.locus_tag: gene.role for gene in second.genes} == {gene.locus_tag: gene.role for gene in first.genes}
+
+
+def _member_install(root: Path, *, cdd: str = "3.21", panther: str = "19.0", short_name: str = "bZIP_YAP", panther_files: bool = True) -> Path:
+    """A synthetic InterProScan install holding what the signature check reads: the install record, CDD's ``cddid.tbl`` and PANTHER's
+    PAINT annotation and tree of one family."""
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "funsuite_install.json").write_text(json.dumps({"member_data": {"CDD": cdd, "PANTHER": panther}}), encoding="utf-8")
+    table = root / "data" / "cdd" / cdd / "data" / "cddid.tbl"
+    table.parent.mkdir(parents=True, exist_ok=True)
+    table.write_text(f"269836\tcd14688\t{short_name}\tBasic leucine zipper (bZIP) domain of YAP: a DNA-binding domain. More text.\t63\n", encoding="utf-8")
+    if panther_files:
+        for folder, name in (("PAINT_Annotations", "PTHR47785.json"), ("Tree_MSF", "PTHR47785.tree")):
+            target = root / "data" / "panther" / panther / folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("{}", encoding="utf-8")
+    return root
+
+
+ENTRIES = {
+    "cd14688": {"name": "bZIP_YAP", "description": "Basic leucine zipper (bZIP) domain of YAP: a DNA-binding domain", "type": "Domain", "integrated": None, "database": "CDD"},
+    "PTHR47785": {"name": None, "description": "ZN(II)2CYS6 TRANSCRIPTION FACTOR", "type": "Family", "integrated": None, "database": "PANTHER"},
+    "PTHR47785:SF4": {"name": None, "description": "ZN(II)2CYS6 TRANSCRIPTION FACTOR", "type": "Family", "integrated": None, "database": "PANTHER"},
+}
+
+
+class TestTheSignatureCheck:
+    """The maintainer script checks each added signature against the install's CDD and PANTHER releases before it writes a row."""
+
+    def test_a_signature_the_install_holds_gets_its_row_and_its_check(self, tmp_path):
+        module = _builder()
+        install = _member_install(tmp_path / "ips")
+        rows, checks = module.signature_rows(install, ENTRIES, [a for a in module.SIGNATURE_ADDITIONS if a.accession in ("cd14688", "PTHR47785")])
+        assert [(r["accession"], r["db"], r["source"], r["tf_role"], r["flags"]) for r in rows] == [
+            ("cd14688", "CDD", "PI", "dbd", ""),
+            ("PTHR47785", "PANTHER", "PI", "dbd", "tf_specific_non_dbd"),
+        ]
+        assert tuple(rows[0]) == TF_DOMAIN_COLUMNS and rows[0]["curation_status"] == "confirmed" and rows[0]["match_accessions"] == "cd14688"
+        assert [(c.accession, c.release) for c in checks] == [("cd14688", "3.21"), ("PTHR47785", "19.0")]
+        assert "short name bZIP_YAP, 63 positions" in checks[0].evidence and "1 subfamily models" in checks[1].evidence
+
+    @pytest.mark.parametrize(
+        ("install_args", "entries", "message"),
+        [
+            ({"cdd": "3.20"}, ENTRIES, r"CDD is release '3\.20', not 3\.21"),
+            ({}, {**ENTRIES, "cd14688": {**ENTRIES["cd14688"], "database": "Pfam"}}, r"not a CDD signature"),
+            ({}, {k: v for k, v in ENTRIES.items() if k != "cd14688"}, r"not a CDD signature"),
+            ({}, {**ENTRIES, "cd14688": {**ENTRIES["cd14688"], "integrated": "IPR004827"}}, r"integrated in IPR004827"),
+            ({"short_name": "other"}, ENTRIES, r"cddid\.tbl says 'other'"),
+        ],
+    )
+    def test_a_signature_the_install_does_not_hold_at_the_pinned_release_stops_the_build(self, tmp_path, install_args, entries, message):
+        module = _builder()
+        install = _member_install(tmp_path / "ips", **install_args)
+        with pytest.raises(SystemExit, match=message):
+            module.signature_rows(install, entries, [a for a in module.SIGNATURE_ADDITIONS if a.accession == "cd14688"])
+
+    def test_a_panther_family_without_its_files_stops_the_build(self, tmp_path):
+        module = _builder()
+        install = _member_install(tmp_path / "ips", panther_files=False)
+        with pytest.raises(SystemExit, match=r"PANTHER 19\.0 lacks"):
+            module.signature_rows(install, ENTRIES, [a for a in module.SIGNATURE_ADDITIONS if a.accession == "PTHR47785"])
+
+    def test_the_additions_are_the_four_the_user_chose(self):
+        module = _builder()
+        assert [(a.accession, a.db, a.role, a.flags) for a in module.SIGNATURE_ADDITIONS] == [
+            ("cd14688", "CDD", "dbd", ()),
+            ("cd14686", "CDD", "dbd", ()),
+            ("cd12148", "CDD", "dbd", ("tf_specific_non_dbd",)),
+            ("PTHR47785", "PANTHER", "dbd", ("tf_specific_non_dbd",)),
+        ]
+        assert module.MEMBER_RELEASES == {"CDD": "3.21", "PANTHER": "19.0"}
+
+    def test_the_committed_known_regulators_can_be_reused_without_asking_uniprot(self):
+        module = _builder()
+        rows = module.committed_regulator_rows()
+        assert len(rows) == 93 and sum(r["selection"] == "included" for r in rows) == 60
 
 # --------------------------------------------------------------------------------------------------------------------
 # The maintainer script's two decisions of card T331 (board decision 42), with the network replaced by canned answers
@@ -876,7 +1118,11 @@ class TestTheRun:
         workbook = read_workbook(RESOURCES / tf.WORKBOOK_FILE)
         table = _counts(sample, "bgc_genes")
         assert table[0] == ["list", "accession", "name", SAMPLE]
-        assert [(row[0], row[1], row[2]) for row in table[1:]] == [(w.sheet, w.accession, w.name) for w in workbook]
+        # the workbook's 189 rows in its layout, then the four signatures added after it (T779) on a sheet of their own
+        assert [(row[0], row[1], row[2]) for row in table[1 : 1 + len(workbook)]] == [(w.sheet, w.accession, w.name) for w in workbook]
+        assert [row[:2] for row in table[1 + len(workbook) :]] == [
+            [tf.ADDITIONS_SHEET, accession] for accession in ("cd14688", "cd14686", "cd12148", "PTHR47785")
+        ]
         bgc = {row[1]: int(row[3]) for row in table[1:]}
         # the BGC genes: GliZ, AFUA_6G07230 and AFUA_6G03430 carry IPR001138
         assert bgc["IPR001138"] == 3 and bgc["PF00172"] == 2
@@ -1136,6 +1382,23 @@ def test_the_installed_interpro_110_agrees_with_the_resolution_fixture():
     deleted, through = trim.wanted(RESOURCES / tf.TF_DOMAINS_FILE)
     expected = trim.rows_for(json.loads(entries_file.read_text(encoding="utf-8")), deleted, through)
     assert expected == list(_interpro_110_resolution().values())
+
+
+@pytest.mark.integration
+def test_the_installed_member_releases_hold_the_four_signatures_of_the_list():
+    """With InterProScan 6.0.3.0 installed, the maintainer script's check of the four CDD and PANTHER signatures passes on it and
+    gives the committed rows (a different CDD or PANTHER release, or InterPro catalogue, fails here and in the script)."""
+    from funsuite_bgc_np.interproscan import interproscan_dir
+
+    install = interproscan_dir()
+    entries_file = install / "data" / "interpro" / "110.0" / "entries.json"
+    if not entries_file.is_file() or not (install / "funsuite_install.json").is_file():
+        pytest.skip(f"InterProScan 6.0.3.0 is not installed ({install}): funsuite setup --tools interproscan")
+    module = _builder()
+    rows, _ = module.signature_rows(install, json.loads(entries_file.read_text(encoding="utf-8")))
+    with open(RESOURCES / tf.TF_DOMAINS_FILE, encoding="utf-8", newline="") as handle:
+        committed = [row for row in csv.DictReader(handle, delimiter="\t")][189:]
+    assert rows == committed
 
 
 @pytest.mark.integration

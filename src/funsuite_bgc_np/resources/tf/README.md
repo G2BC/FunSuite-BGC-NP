@@ -6,11 +6,11 @@ Package data of the annotator `transcription_factors` (`src/funsuite_bgc_np/bgc_
 | File | What it holds |
 | --- | --- |
 | `TFs_user_list_20260928.xlsx` | the PI's list, kept verbatim for provenance (sheet `(Shelest, 2017)`: 80 InterPro entries, 79 of Shelest 2017's Table 1 and IPR012340, the PI's own addition; sheet `MycoCosm`: 109 Pfam families; the per-species columns `Species1`-`Species20`, all zero, are a count template). Never read at run time; the tests read it to check `tf_domains.tsv` against it, and the counts tables follow its layout |
-| `tf_domains.tsv` | the list, one row per accession in the workbook's order, with the roles and the validation |
+| `tf_domains.tsv` | the list, one row per accession in the workbook's order, with the roles and the validation, then the four CDD and PANTHER signatures the user added (T779, below): 193 rows |
 | `te_domains.tsv` | the transposable-element Pfam families a `te_confusable` DBD is discounted beside |
 | `te_signatures_added.tsv` | the transposable-element signatures the user signed after `te_domains.tsv` (T776, 2026-11-11), read by reconciliation's TE classes only; **written by hand** from the installed InterProScan data, not by `build_tf_resources.py` (see below) |
 | `known_regulators.tsv` | the UniProtKB entries of the known regulators, the ones kept (`selection` `included`) and the ones the rule left out, with the reason |
-| `build_tf_resources.py` | the maintainer script that writes the three tables and `docs/tf_list_validation.md`; the user's decisions of cards T331 and T401 are in it as data (`PI_OWN_ADDITIONS`, `REGULATOR_ADDITIONS`, `TE_STATUS`, `RULE_REGULATOR_STATUS`) |
+| `build_tf_resources.py` | the maintainer script that writes the three tables and `docs/tf_list_validation.md`; the user's decisions of cards T331, T401 and T779 are in it as data (`PI_OWN_ADDITIONS`, `REGULATOR_ADDITIONS`, `TE_STATUS`, `RULE_REGULATOR_STATUS`, `SIGNATURE_ADDITIONS`) |
 
 ## `tf_domains.tsv`
 
@@ -19,10 +19,18 @@ Package data of the annotator `transcription_factors` (`src/funsuite_bgc_np/bgc_
 | `accession`, `db`, `source`, `name_user` | the PI's, verbatim from the annotation pack's `tf_domains.tsv` (made from the workbook; the build checks the two agree, accession, name and order), except the `source` of IPR012340: `PI` instead of `Shelest2017` (board decision 42, card T331 question 2: it is in the workbook's Shelest sheet but not in Shelest 2017's Table 1, nor named in the paper's text, so it is the PI's own addition, kept) |
 | `tf_role_proposed`, `flags`, `rationale` | the pack's proposed role (`dbd` 86, `coregulator` 55, `conditional` 48), its flags (`bacterial_type`, `te_confusable`, `rna_binding`, `splicing`, `sm_enzyme_confusable`, `enzyme_fold`, `superfamily_suspected`, `name_confusable`, `chromatin`, `basal_machinery`, `signalling`, `tf_specific_non_dbd`) and one line of rationale |
 | `tf_role`, `curation_status` | the role the annotator uses and `confirmed`: board decision 39 (the user, 2026-10-19) confirmed the roles as proposed |
-| `interpro_release`, `pfam_release` | the releases validated against (InterPro 110.0 and Pfam 38.2, those of the InterProScan 6.0.3.0 install) |
+| `interpro_release`, `pfam_release` | the releases validated against (InterPro 110.0 and Pfam 38.2, those of the InterProScan 6.0.3.0 install); a CDD or PANTHER signature has no `pfam_release`, and its member release (CDD 3.21, PANTHER 19.0; the rows T779 added) is in its `rationale` and in `docs/tf_list_validation.md` |
 | `status`, `current_name`, `entry_type`, `integrated_in`, `pfam_clan` | `current` or `deleted`; the release's name (InterPro's `description`) and type; the InterPro entry a Pfam family is integrated in; the Pfam clan accession |
 | `match_accessions` | what the annotator matches: the accession itself, or for a deleted InterPro entry the 110.0 entries that integrate its former signatures and those of its signatures no entry integrates |
 | `issues` | the validation issues (`name_differs`, `homologous_superfamily`, `superfamily_role_kept_<role>`, `deleted`, `no_successor_entry`), each explained in `docs/tf_list_validation.md` |
+
+**The four signatures added after the workbook (card T779, the user, 2026-11-11).** The last four rows are not in the PI's
+workbook: CDD cd14688 and cd14686 (the bZIP domains), CDD cd12148 (the fungal transcription factor middle homology region, flag
+`tf_specific_non_dbd`) and PANTHER PTHR47785 (the Zn(II)2Cys6 transcription factor family, flag `tf_specific_non_dbd`), all
+`dbd`, `source` `PI`, `curation_status` `confirmed`, `db` `CDD` or `PANTHER`, `match_accessions` the accession itself (InterPro
+110.0 integrates none of them in an entry). `SIGNATURE_ADDITIONS` of the script holds them as data; the script checks each against
+InterPro 110.0's catalogue and the install's CDD 3.21 (`cddid.tbl`) and PANTHER 19.0 (the family's PAINT annotation and tree) and
+stops on any difference. The F-box signature (CDD cd09917) is not in the list: the user removed it (it binds no DNA).
 
 A role means (the pack's definitions): `dbd`, a sequence-specific DNA-binding or TF-specific domain, enough for a TF call;
 `coregulator`, a co-activator or co-repressor, Mediator, chromatin, basal machinery or signalling domain; `conditional`,
@@ -76,8 +84,11 @@ python src/funsuite_bgc_np/resources/tf/build_tf_resources.py \
     --shelest-xml <Europe PMC full text of PMC5415576>
 ```
 
-It needs the network (UniProt REST, UniSave) and the installed InterProScan's `entries.json` and `pfam_a.dat`; the
-same inputs give the same bytes. The InterPro history of the six deleted entries (the InterPro API and the release files
+It needs the network (UniProt REST, UniSave) and the installed InterProScan's `entries.json`, `pfam_a.dat`,
+`funsuite_install.json` and CDD / PANTHER release directories; the same inputs give the same bytes. UniProt's entry versions
+move on, so a rebuild from a fresh cache rewrites `known_regulators.tsv` with newer versions than the committed ones: when only
+the domain list changed, add `--reuse-known-regulators`, which reads the committed `known_regulators.tsv`, asks UniProt nothing
+and leaves the file untouched (the other outputs are then byte for byte what the inputs give). The InterPro history of the six deleted entries (the InterPro API and the release files
 of InterPro 34.0, 35.0, 56.0 and 57.0) is written into the script with its sources.
 
 ## Licences

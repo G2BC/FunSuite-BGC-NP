@@ -1,6 +1,6 @@
 # T779 · The TF list reads the CDD and PANTHER transcription-factor signatures
 
-**Status:** todo (decided 2026-11-11: the bZIP, middle-homology-region and Zn(II)2Cys6 signatures join the TF list, the F-box signature does not; ready to run)
+**Status:** done, part 1 (t779-tf-list-cdd-panther-signatures: the four decided signatures are in `tf_domains.tsv`, written by the script; unit tests, ruff and a read-only replay of reconciliation on the 368-Starship batch: 72 genes `unknown_conserved` to `regulation`, none from another role; the full unit tier and local CI are in the last status line of the branch)
 
 **Feature:** BGC Annotate
 
@@ -84,4 +84,38 @@ Commit: `feat(annotation): the TF list reads the CDD and PANTHER transcription-f
 
 ## Outcome
 
-(empty until the card is run)
+**Part 1: the four decided signatures** (branch `t779-tf-list-cdd-panther-signatures`).
+
+- `src/funsuite_bgc_np/resources/tf/build_tf_resources.py`: the four rows are data (`SIGNATURE_ADDITIONS`, beside `PI_OWN_ADDITIONS`),
+  checked against InterPro 110.0's catalogue and the install's own member releases (CDD 3.21 `cddid.tbl`, PANTHER 19.0 PAINT annotation and
+  tree of the family; the releases are pinned as constants and the build stops on any difference) and appended after the workbook's 189 rows;
+  `check_workbook` of the PI's two sheets is unchanged. `tf_domains.tsv`: 193 rows, **only the four new lines differ** (`git diff`: 4 insertions,
+  0 deletions); `te_domains.tsv` and `known_regulators.tsv` are byte for byte what they were.
+- **UniProt drift (not committed).** A rebuild from a fresh cache rewrote `known_regulators.tsv` (81 of 93 rows: entry versions moved on, for
+  example Q9Y7D3 78 to 79) and the validation document. Those were discarded. The script gained `--reuse-known-regulators`, which reads the
+  committed `known_regulators.tsv`, asks UniProt nothing and leaves the file untouched; with it the script, run with no signature at all,
+  reproduces the committed `tf_domains.tsv`, `te_domains.tsv` and `docs/tf_list_validation.md` byte for byte. The one thing it did not
+  reproduce was the T488 paragraph of the document, which T488 had added by hand and not to the script: it is in the script now.
+- `bgc_annotate/tf.py`: no matching change was needed (`read_run` indexes `signature.accession`, which for CDD is `cd14688` and for PANTHER the
+  family `PTHR47785`, the subfamily model being in `model-ac`). One small change for a consequence: the counts table in the PI's workbook layout
+  would have listed the four under the `(Shelest, 2017)` sheet, so `tf.sheet_of` puts them on a sheet `PI additions` after the workbook's rows.
+- Tests (`tests/test_annotation_tf.py`, 98 tests, 0 failures; with the old list file 14 of them fail): real InterProScan 6.0.3.0
+  matches of eight Starship proteins (`tests/fixtures/annotation/transcription_factors/signatures/`, README there) through `read_run`, the rule rows
+  and a whole BGC Annotate run with reconciliation: all seven proteins with a signature get `regulation` at E3, the three that rest on cd12148 or
+  PTHR47785 alone get `tf_without_dbd_check_gene_model` and the four with a DNA-binding family do not; the F-box protein (cd09917 alone) gets no
+  row and no TF call; a PANTHER subfamily model matches by the family; a changed list moves the cache key and re-runs the reading and DIAMOND,
+  with no InterProScan chunk; the script's check fails on a wrong release, a wrong database, an integrated signature, a missing file.
+- Docs: `docs/tf_list_validation.md` (a section on the four, the F-box and the releases), `docs/bgc_annotate.md` §15 (items 1, 2, 3, 5, 12 and the
+  new 13) and the references table, `docs/features_and_rules.md` BA-14, `docs/tools.md`, `resources/tf/README.md`, the fixture README.
+
+*Measured* (read-only replay of `_reconcile` on the kept evidence tables of the 104 batch Starships whose InterProScan run holds one of the
+four signatures, 11,710 genes; the transcription_factors rule rows recomputed from the kept JSON with the new list, every other annotator's
+rows as kept; the replay with the kept rows gives the kept role and level of all 11,710 genes, 0 differ): **72 genes change from
+`unknown_conserved` to `regulation`** (70 at E3, 2 at E1 where the reference homology already named them), **0 change from any other role**,
+and nothing else changes in a role, level or class. 23 of them rest on cd12148 or PTHR47785 alone and gain `tf_without_dbd_check_gene_model`
+(2 of the 23 also `possible_split_tf`); 49 have a DNA-binding family. Their products do not change (naming is T778's).
+Not run: the full pipeline on the batch (there are no caches) and a rebuild of the known-regulator database.
+
+*Noticed, not changed* (no new mechanism was asked for): `tf_subtype` reads PF04082 / PF11951 alone as the fungal-specific domain of a
+Zn(2)Cys(6) protein, so a Zn(2)Cys(6) protein with cd12148 reads `no_fungal_specific_domain`, and a neighbouring MHR-only gene can then get the
+review flag `possible_split_tf` (2 of the 72 did). Whether cd12148 should count there is a question for the user.

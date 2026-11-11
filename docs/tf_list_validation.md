@@ -9,6 +9,10 @@ the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed r
 `src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor
 annotator and `docs/bgc_annotate.md` §15 say how the list is used.
 
+4 signatures of CDD and PANTHER that are not in the workbook were added to the list after it (card T779,
+see *The signatures added after the workbook*), so the list holds 193 accessions; every other
+table and count below is of the workbook's own 189.
+
 ## The six questions of card T331 and what was decided
 
 The user (2026-10-21) accepted the card's recommendations instead of waiting for the PI (board decision 42: the
@@ -92,6 +96,33 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 | PF13923 | MycoCosm | Zinc finger, C3HC4 type (RING finger) | - |
 | PF14608 | MycoCosm | RNA-binding, Nab2-type zinc finger | rna_binding |
 | PF14634 | MycoCosm | zinc-RING finger domain | - |
+
+## The signatures added after the workbook (card T779)
+
+The user decided on 2026-11-11 (card T778, question 4, names from the signatures InterPro has not integrated; card T779) that
+4 signatures of the member databases CDD and PANTHER, which InterPro 110.0 integrates in no entry,
+join the list: `source` `PI`, role `dbd`, `curation_status` `confirmed`, appended after the workbook's rows (the workbook
+is not changed and `check_workbook` still compares the PI's two sheets). A protein that carries one gets the TF call and the
+role `regulation` through P12, as one that carries a Pfam or InterPro entry of the list does. The two flagged
+`tf_specific_non_dbd` find no DNA-binding domain (the middle homology region is TF-specific, and the PANTHER family is a
+whole-protein assignment), so a call that rests on them alone is a TF call at E3, as one on PF04082 or PF11951 alone is
+(board decision 58, U7), and keeps P12's review flag `tf_without_dbd_check_gene_model`. No flag, role or mechanism is new.
+
+The F-box signature (CDD cd09917, "F-box domain superfamily") is **not** added: the user named it with the others and then
+removed it. The F-box is the substrate-recognition motif of SCF E3 ubiquitin ligases and binds no DNA; it is in neither
+Shelest 2017's list nor MycoCosm's, and a protein with it alone gets no TF call.
+
+Each signature was checked against the member releases of the install the InterProScan run reads (CDD 3.21, PANTHER 19.0):
+InterPro's catalogue must name it (database, type, integrated in no entry) and the release's own files must hold it. The
+match is on the signature's accession: InterProScan 6 writes a PANTHER match's accession as the family (`PTHR47785`) and
+the subfamily model in `model-ac` (`PTHR47785:SF5`), so the family accession matches whichever subfamily scored.
+
+| accession | database (release) | the release's name | type | list role | flags | checked against |
+|---|---|---|---|---|---|---|
+| cd14688 | CDD (3.21) | Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain | Domain | dbd | - | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name bZIP_YAP, 63 positions) |
+| cd14686 | CDD (3.21) | Basic leucine zipper (bZIP) domain of bZIP transcription factors: a DNA-binding and dimerization domain | Domain | dbd | - | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name bZIP, 52 positions) |
+| cd12148 | CDD (3.21) | fungal transcription factor regulatory middle homology region | Domain | dbd | tf_specific_non_dbd | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name fungal_TF_MHR, 410 positions) |
+| PTHR47785 | PANTHER (19.0) | ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED | Family | dbd | tf_specific_non_dbd | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 7 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR47785.json` and `Tree_MSF/PTHR47785.tree` |
 
 ## Accessions InterPro 110.0 no longer holds (6)
 

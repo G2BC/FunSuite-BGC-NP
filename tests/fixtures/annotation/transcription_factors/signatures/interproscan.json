@@ -1,0 +1,1345 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MSNKRTKRTKPTANADHITSSVRVRENQRRSRARRKEYIRDLELRVRRFESLGVEATLEIQAAGRKVATENALLWKLLRHHGVTQEEILEYIKAHAVGYPPCNQYSTPSPTTRGDHLWRLGVSQPTPCLPEGNSSLQQMTVRKVALPPLSDSLAKRQGDLLRDQSSSVEQPTAQGITLPGASKIEQLNEGQYTGQSTPCETAARIIMTMRGSPDIREVRSELGCHSESNCMVRNMDIFEVLDK",
+   "md5": "3704C16CFD55A78D09943B0335230CFF",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd14688",
+      "name": "bZIP_YAP",
+      "description": "Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd14688",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 23,
+       "end": 77,
+       "representative": false,
+       "evalue": 6.24827e-08,
+       "score": 46.559,
+       "location-fragments": [
+        {
+         "start": 23,
+         "end": 77,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "dimer interface",
+         "numLocations": 20,
+         "siteLocations": [
+          {
+           "residue": "Y",
+           "start": 38,
+           "end": 38
+          },
+          {
+           "residue": "I",
+           "start": 39,
+           "end": 39
+          },
+          {
+           "residue": "L",
+           "start": 42,
+           "end": 42
+          },
+          {
+           "residue": "E",
+           "start": 43,
+           "end": 43
+          },
+          {
+           "residue": "R",
+           "start": 45,
+           "end": 45
+          },
+          {
+           "residue": "V",
+           "start": 46,
+           "end": 46
+          },
+          {
+           "residue": "F",
+           "start": 49,
+           "end": 49
+          },
+          {
+           "residue": "E",
+           "start": 50,
+           "end": 50
+          },
+          {
+           "residue": "L",
+           "start": 52,
+           "end": 52
+          },
+          {
+           "residue": "G",
+           "start": 53,
+           "end": 53
+          },
+          {
+           "residue": "A",
+           "start": 56,
+           "end": 56
+          },
+          {
+           "residue": "E",
+           "start": 59,
+           "end": 59
+          },
+          {
+           "residue": "I",
+           "start": 60,
+           "end": 60
+          },
+          {
+           "residue": "A",
+           "start": 63,
+           "end": 63
+          },
+          {
+           "residue": "G",
+           "start": 64,
+           "end": 64
+          },
+          {
+           "residue": "V",
+           "start": 67,
+           "end": 67
+          },
+          {
+           "residue": "E",
+           "start": 70,
+           "end": 70
+          },
+          {
+           "residue": "N",
+           "start": 71,
+           "end": 71
+          },
+          {
+           "residue": "L",
+           "start": 73,
+           "end": 73
+          },
+          {
+           "residue": "L",
+           "start": 74,
+           "end": 74
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000034.1_g00060",
+     "id": "SSB000034.1_g00060"
+    }
+   ]
+  },
+  {
+   "sequence": "MGPNPQSNMPRVKRKTKDEDLKRIRNNQRKYRQRQRDYVAELESKIASCAEAAAQADRRWQATVEDLRRENEALRALLATSGPSHDVRGQNTAEDRREVTSDEIQTSLSVTANTVPTTLELHNDSTALRLPNVTLSFGFPATIPEVPDTGLAAPSIVDFTPAQFTDPDTWLDCPVPNLYDLTVLERQSQTRLLEHLPLDNQSTTRGDITIGLVNPIQDTTVCAVAIQLILHCNKKDLSMLEVDTRLRHGYRPPRSPLEGCRVNNWVLLTVLAELIQ",
+   "md5": "8381950183479F1CCA737C5BD71B3D9B",
+   "matches": [
+    {
+     "signature": {
+      "accession": "Coil",
+      "name": null,
+      "description": "Coil",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "COILS",
+       "version": "2.2.1"
+      },
+      "entry": null
+     },
+     "model-ac": "Coil",
+     "source": "COILS",
+     "locations": [
+      {
+       "start": 39,
+       "end": 77,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 39,
+         "end": 77,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd14686",
+      "name": "bZIP",
+      "description": "Basic leucine zipper (bZIP) domain of bZIP transcription factors: a DNA-binding and dimerization domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd14686",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 22,
+       "end": 79,
+       "representative": false,
+       "evalue": 1.32585e-07,
+       "score": 45.6141,
+       "location-fragments": [
+        {
+         "start": 22,
+         "end": 79,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "DNA binding site",
+         "numLocations": 12,
+         "siteLocations": [
+          {
+           "residue": "K",
+           "start": 22,
+           "end": 22
+          },
+          {
+           "residue": "R",
+           "start": 23,
+           "end": 23
+          },
+          {
+           "residue": "R",
+           "start": 25,
+           "end": 25
+          },
+          {
+           "residue": "N",
+           "start": 26,
+           "end": 26
+          },
+          {
+           "residue": "N",
+           "start": 27,
+           "end": 27
+          },
+          {
+           "residue": "R",
+           "start": 29,
+           "end": 29
+          },
+          {
+           "residue": "K",
+           "start": 30,
+           "end": 30
+          },
+          {
+           "residue": "Y",
+           "start": 31,
+           "end": 31
+          },
+          {
+           "residue": "R",
+           "start": 32,
+           "end": 32
+          },
+          {
+           "residue": "R",
+           "start": 34,
+           "end": 34
+          },
+          {
+           "residue": "Q",
+           "start": 35,
+           "end": 35
+          },
+          {
+           "residue": "R",
+           "start": 36,
+           "end": 36
+          }
+         ]
+        },
+        {
+         "description": "dimer interface",
+         "numLocations": 19,
+         "siteLocations": [
+          {
+           "residue": "Q",
+           "start": 35,
+           "end": 35
+          },
+          {
+           "residue": "Y",
+           "start": 38,
+           "end": 38
+          },
+          {
+           "residue": "V",
+           "start": 39,
+           "end": 39
+          },
+          {
+           "residue": "L",
+           "start": 42,
+           "end": 42
+          },
+          {
+           "residue": "E",
+           "start": 43,
+           "end": 43
+          },
+          {
+           "residue": "K",
+           "start": 45,
+           "end": 45
+          },
+          {
+           "residue": "I",
+           "start": 46,
+           "end": 46
+          },
+          {
+           "residue": "W",
+           "start": 60,
+           "end": 60
+          },
+          {
+           "residue": "Q",
+           "start": 61,
+           "end": 61
+          },
+          {
+           "residue": "T",
+           "start": 63,
+           "end": 63
+          },
+          {
+           "residue": "V",
+           "start": 64,
+           "end": 64
+          },
+          {
+           "residue": "L",
+           "start": 67,
+           "end": 67
+          },
+          {
+           "residue": "R",
+           "start": 68,
+           "end": 68
+          },
+          {
+           "residue": "E",
+           "start": 70,
+           "end": 70
+          },
+          {
+           "residue": "N",
+           "start": 71,
+           "end": 71
+          },
+          {
+           "residue": "L",
+           "start": 74,
+           "end": 74
+          },
+          {
+           "residue": "R",
+           "start": 75,
+           "end": 75
+          },
+          {
+           "residue": "L",
+           "start": 77,
+           "end": 77
+          },
+          {
+           "residue": "L",
+           "start": 78,
+           "end": 78
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000568.1_g00040",
+     "id": "SSB000568.1_g00040"
+    }
+   ]
+  },
+  {
+   "sequence": "MLSTRTYPAVITQKKRGSSKVSLRSIMKLTADQLARRREYNRESQRKSRQKKKDQINTLQRQNRELEQDNVSLQERLLHALATIEVLKKAQCPSEAMAVTPADIYFCSPPSLSDASAFHQYTSTYTQCFVSNLVQPSPASQVDYDSSTRCFLPPLTSLHDTFDISDRLNIGSLHERKIESENSWEYSSLHLSPDVTRKTDTLFGEFEEFEEFRT",
+   "md5": "164F0B16040C906EC87B9CF7F10F674A",
+   "matches": [
+    {
+     "signature": {
+      "accession": "Coil",
+      "name": null,
+      "description": "Coil",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "COILS",
+       "version": "2.2.1"
+      },
+      "entry": null
+     },
+     "model-ac": "Coil",
+     "source": "COILS",
+     "locations": [
+      {
+       "start": 42,
+       "end": 83,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 42,
+         "end": 83,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd14686",
+      "name": "bZIP",
+      "description": "Basic leucine zipper (bZIP) domain of bZIP transcription factors: a DNA-binding and dimerization domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd14686",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 35,
+       "end": 77,
+       "representative": false,
+       "evalue": 3.47259e-12,
+       "score": 57.5553,
+       "location-fragments": [
+        {
+         "start": 35,
+         "end": 77,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "DNA binding site",
+         "numLocations": 14,
+         "siteLocations": [
+          {
+           "residue": "R",
+           "start": 37,
+           "end": 37
+          },
+          {
+           "residue": "R",
+           "start": 38,
+           "end": 38
+          },
+          {
+           "residue": "Y",
+           "start": 40,
+           "end": 40
+          },
+          {
+           "residue": "N",
+           "start": 41,
+           "end": 41
+          },
+          {
+           "residue": "R",
+           "start": 42,
+           "end": 42
+          },
+          {
+           "residue": "S",
+           "start": 44,
+           "end": 44
+          },
+          {
+           "residue": "Q",
+           "start": 45,
+           "end": 45
+          },
+          {
+           "residue": "R",
+           "start": 46,
+           "end": 46
+          },
+          {
+           "residue": "K",
+           "start": 47,
+           "end": 47
+          },
+          {
+           "residue": "S",
+           "start": 48,
+           "end": 48
+          },
+          {
+           "residue": "R",
+           "start": 49,
+           "end": 49
+          },
+          {
+           "residue": "K",
+           "start": 51,
+           "end": 51
+          },
+          {
+           "residue": "K",
+           "start": 52,
+           "end": 52
+          },
+          {
+           "residue": "K",
+           "start": 53,
+           "end": 53
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PS50217",
+      "name": "BZIP",
+      "description": "Basic-leucine zipper (bZIP) domain profile",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "PROSITE profiles",
+       "version": "2026_01"
+      },
+      "entry": {
+       "accession": "IPR004827",
+       "name": "bZIP",
+       "description": "Basic-leucine zipper domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PS50217",
+     "source": "PROSITE profiles",
+     "locations": [
+      {
+       "start": 31,
+       "end": 77,
+       "representative": false,
+       "score": 9.449973,
+       "cigarAlignment": "47M17D",
+       "alignment": "ADQLARRREYNRESQRKSRQKKKDQINTLQRQNRELEQDNVSLQERL-----------------",
+       "location-fragments": [
+        {
+         "start": 31,
+         "end": 77,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00170",
+      "name": "bZIP_1",
+      "description": "bZIP transcription factor",
+      "type": "Coiled_coil",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR004827",
+       "name": "bZIP",
+       "description": "Basic-leucine zipper domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00170",
+     "evalue": 0.00013,
+     "score": 33.3,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 33,
+       "end": 89,
+       "representative": false,
+       "hmmStart": 5,
+       "hmmEnd": 61,
+       "hmmLength": 64,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 0.00021,
+       "score": 32.6,
+       "envelopeStart": 30,
+       "envelopeEnd": 91,
+       "location-fragments": [
+        {
+         "start": 33,
+         "end": 89,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SM00338",
+      "name": "BRLZ",
+      "description": "basic region leucin zipper",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "SMART",
+       "version": "9.0"
+      },
+      "entry": {
+       "accession": "IPR004827",
+       "name": "bZIP",
+       "description": "Basic-leucine zipper domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "SM00338",
+     "evalue": 0.0019,
+     "score": 27.3,
+     "source": "SMART",
+     "locations": [
+      {
+       "start": 29,
+       "end": 90,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 65,
+       "hmmLength": 65,
+       "hmmBounds": "COMPLETE",
+       "evalue": 0.0019,
+       "score": 27.3,
+       "location-fragments": [
+        {
+         "start": 29,
+         "end": 90,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000369.1_g00210",
+     "id": "SSB000369.1_g00210"
+    }
+   ]
+  },
+  {
+   "sequence": "MSSGNSLKSESQASVGKGPTLSLSSTQPSGVIHSAGREIGMINLATGLPLFSAEGQKWIQARSGRLLSKSKFALDTVERNDRSSAVSSSEPSEMGSFNRLTLPDQSIVEQCAESYQKSVFRGVLPVLDSILFKETIRWAYMSSNDSPKITGARTCIFAFLILAHFFDIGVPLTPTDKIGGYIAKINQSIPVFLEEMTLEAFQTCVMLLAYQFYSGNLKSAATTNSLTTHFIYTLGRIIKSLFLPRRLIQLKVCFAPEDNYGEMSFRTRQPPMLIDEFCDLRTFAYEVEHLCADLETVERLHPCRIFPSDIKLSQVKSRVFKSLYSASALLKPDAELLTAVRQLDMDLEAWRMTVPERYRPSLSFSEVSHWDQDQLDLRSLIIRLEYHHCVTVIHQATSRCMGKEKALNATSPGISSSTFLATEASRSSLRYLQIARHVIQFPSCLWLVLFYPVTASITLFCNILEHPKHPLAQYDSNLLHAVSRLLAELSVPRSTPDNLLDVQPLDQFLQEIAQVAQCAIENV",
+   "md5": "A043579A5758BCFA4BCE6E7290A2CD28",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd12148",
+      "name": "fungal_TF_MHR",
+      "description": "fungal transcription factor regulatory middle homology region",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd12148",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 103,
+       "end": 490,
+       "representative": true,
+       "evalue": 3.40126e-23,
+       "score": 100.212,
+       "location-fragments": [
+        {
+         "start": 103,
+         "end": 490,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": []
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000322.1_g00320",
+     "id": "SSB000322.1_g00320"
+    }
+   ]
+  },
+  {
+   "sequence": "MRMERLRSNLWDKSRLVLGYISTDMSMAAAQSSMLASIYMGACGRIAEAFHWAHATAVKCENMAQIYTKNESIPDAFCRLYWVSFIYECDFISEISVVSPSGIARYEEKIPYPAFTTEKHSTTQTCRDSSESSSIRCQEELVAFQITTNSAIRRFLNTVNSVFYDDKERFRTTQSNYASWLLRIAEDLYSHHSAIYHNLPEFLLTNSSQDISMTGIDLSSPASLQSPTTRIQGILTGNNSWNVLRLKGRYYAGQYIIHRPFIEFIVLNIDNFECHPHKEAVLKRSKTCLDGCAGFIKVFDVETANSLTCLFLAGMATFTMTIILMVATTLPVFYDLLPEDVEAIIATGKRNLVRFSQNVAELEWHLTVLEHLDVARRCRIAGDDV",
+   "md5": "2CB39184A233C47B32510EE760406F9C",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PTHR47785",
+      "name": null,
+      "description": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR47785",
+     "name": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED",
+     "evalue": 5e-34,
+     "score": 129.3,
+     "proteinClass": null,
+     "graftPoint": "PTN002528361",
+     "ancestralNode": "AN0",
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 16,
+       "end": 372,
+       "representative": true,
+       "evalue": 6.5e-34,
+       "score": 129.0,
+       "hmmStart": 321,
+       "hmmEnd": 642,
+       "hmmLength": 652,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 5,
+       "envelopeEnd": 380,
+       "location-fragments": [
+        {
+         "start": 16,
+         "end": 372,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000145.1_g00660",
+     "id": "SSB000145.1_g00660"
+    }
+   ]
+  },
+  {
+   "sequence": "MPSHNKHNNHIEFLSITFNQNNYSNHLKILFCRPSHNRQKKKRKPAILAVIVIYHVMKAVHYVAPAKTREEFVITALSMNALVVPRHRLKRIIEALEENKARTNHRYDELEQRMRDIQSLVAYFFENFPKQIILTQKIEWESSRTQQILAEDMELNPAVDAATTENESDGDLSIPLDHCTAAHKLLSWPSIQRLLGQKDFDIDYVMRLEEDRGVIRIYGHGEGKDDGGPHWGDGLPIPSLSYQGVENKVDGIDRFGALDTHRDTLRRLHRSFMENIYPLHPVLDKAVLEQKIENFSNQYSKANRPIERSIDNAVILLVLALGAICEWKVRIPALTKVEDTAKNMHVIPGLAYYAHATDFLGNMQGGSGISNVQAALLAGLYTGQLAHPFQSHGWISQAARACLILVHPRKYTTLQDERMKDLCNAAYWACLQLESDILAELDLPPSGISRSEDRIDLPKGLHYPEDSCIMLFYSAQIHLRKVLNRVHTYLYKTSNGKKLSTSNDVLEILGKGLDSWRQNLPREMQWDDNDEPSSDINTARLRAKYYGARYIIYRPLLRYALNRAIDSGQTLVGLSSPKSEPISPTLHPVESTDGTIFWDTLPRTVQTACKICINAAVRSTRAFHNIQGRPIITNVFGTAHAQFGNMLVLSVTYASHLRHLVERSELQSLLKRTITFLEDYKHLSPTLSVDAEILAKIYSKIFQE",
+   "md5": "0CC09567C4B1CBFEF091EA4149B19F10",
+   "matches": [
+    {
+     "signature": {
+      "accession": "Coil",
+      "name": null,
+      "description": "Coil",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "COILS",
+       "version": "2.2.1"
+      },
+      "entry": null
+     },
+     "model-ac": "Coil",
+     "source": "COILS",
+     "locations": [
+      {
+       "start": 86,
+       "end": 120,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 86,
+         "end": 120,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd12148",
+      "name": "fungal_TF_MHR",
+      "description": "fungal transcription factor regulatory middle homology region",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd12148",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 262,
+       "end": 701,
+       "representative": true,
+       "evalue": 3.92723e-29,
+       "score": 118.701,
+       "location-fragments": [
+        {
+         "start": 262,
+         "end": 701,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": []
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR47785",
+      "name": null,
+      "description": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR47785:SF4",
+     "name": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED",
+     "evalue": 2.3e-144,
+     "score": 493.9,
+     "proteinClass": null,
+     "graftPoint": "PTN005356694",
+     "ancestralNode": "AN16",
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 91,
+       "end": 703,
+       "representative": true,
+       "evalue": 2.7e-144,
+       "score": 493.7,
+       "hmmStart": 85,
+       "hmmEnd": 648,
+       "hmmLength": 652,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 84,
+       "envelopeEnd": 704,
+       "location-fragments": [
+        {
+         "start": 91,
+         "end": 703,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000318.1_g00120",
+     "id": "SSB000318.1_g00120"
+    }
+   ]
+  },
+  {
+   "sequence": "MPSVSQAELSCVRCRARKIRCGREKEECANCQRDGVKCEYTTPAKRVNHVKLLCNSMAKIEERLGDIEDSLSALAARLTHDDHEKEYPAESAIPSGFHQLQSDTSEESGGSVSDLLQHCIFRHHESQIDRYYGPGALPTLCREFQATVSAPPASSASSSASETLEQHMGRLIQDAGDQGACLRRSTGQVPLRLPAKQLFLLVQSQFFQRCRWATSIFAAGLFRARVEKLYTQPLTIDDTPWVLSLHLITLLVLGLEQEEPPRQLDAEIHISNIFDWGVSWSERTSLMVPRLIDVQTLALLSRYGQQFLPLPVAESIHTQACIRAKAIGLHCVGPEGGMDAFSPEEAEERLHLYRHLRSQDIRFAILRGSTPWLLGHHWPSLGSSVDLGQIQEQLHHITSTNVATTKRQQVLADLLRQLDQWALEYQIVASGPRDRRNPNVRSLRQEILATRIAILVSLNTPDSLQKAIFDARIACAMLLRSFSAGAPVSCEQLAPPASHPILNLGGEDSCQALYSDPQVDEEDYLSPLLRQDALEMFSIRAFFVIAAALTEPTSASLQTDLDLLRGVSLLYSSVGRRMPVGNHLLKLGRVFESVLEIIHERRRQDPPDQSEIHGDPHEDHAMRVTVSPSLDVIEGLPNGLEFQSPDPAYPTTLPSSSFNPDALSSMPVWFLGSMVEDETPFFEAAMLHNQPGHQPRPEQRPAAPGSPSHDLGPELAASSLPKTLHFELPADVGYGMSMPE",
+   "md5": "9B63B2BAADAFA55FAFB0B45B0368D104",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PS00463",
+      "name": "ZN2_CY6_FUNGAL_1",
+      "description": "Zn(2)-C6 fungal-type DNA-binding domain signature",
+      "type": "Conserved_site",
+      "signatureLibraryRelease": {
+       "library": "PROSITE patterns",
+       "version": "2026_01"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PS00463",
+     "source": "PROSITE patterns",
+     "locations": [
+      {
+       "start": 10,
+       "end": 38,
+       "representative": false,
+       "level": "STRONG",
+       "cigarAlignment": "2M2I2M2I1M2I1M6I1M2I1M6I1M",
+       "alignment": "SCvrCRarKirCgrekeeCanCqrdgvkC",
+       "location-fragments": [
+        {
+         "start": 10,
+         "end": 38,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "Coil",
+      "name": null,
+      "description": "Coil",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "COILS",
+       "version": "2.2.1"
+      },
+      "entry": null
+     },
+     "model-ac": "Coil",
+     "source": "COILS",
+     "locations": [
+      {
+       "start": 57,
+       "end": 77,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 57,
+         "end": 77,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PS50048",
+      "name": "ZN2_CY6_FUNGAL_2",
+      "description": "Zn(2)-C6 fungal-type DNA-binding domain profile",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "PROSITE profiles",
+       "version": "2026_01"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PS50048",
+     "source": "PROSITE profiles",
+     "locations": [
+      {
+       "start": 10,
+       "end": 40,
+       "representative": false,
+       "score": 10.447,
+       "cigarAlignment": "31M",
+       "alignment": "SCVRCRARKIRCGREKEECANCQRDGVKCEY",
+       "location-fragments": [
+        {
+         "start": 10,
+         "end": 40,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd00067",
+      "name": "GAL4",
+      "description": null,
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "cd00067",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 10,
+       "end": 41,
+       "representative": false,
+       "evalue": 2.3353e-10,
+       "score": 54.2065,
+       "location-fragments": [
+        {
+         "start": 10,
+         "end": 41,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "Zn2+ binding site",
+         "numLocations": 6,
+         "siteLocations": [
+          {
+           "residue": "C",
+           "start": 11,
+           "end": 11
+          },
+          {
+           "residue": "C",
+           "start": 14,
+           "end": 14
+          },
+          {
+           "residue": "C",
+           "start": 21,
+           "end": 21
+          },
+          {
+           "residue": "C",
+           "start": 28,
+           "end": 28
+          },
+          {
+           "residue": "C",
+           "start": 31,
+           "end": 31
+          },
+          {
+           "residue": "C",
+           "start": 38,
+           "end": 38
+          }
+         ]
+        },
+        {
+         "description": "DNA binding site",
+         "numLocations": 8,
+         "siteLocations": [
+          {
+           "residue": "S",
+           "start": 10,
+           "end": 10
+          },
+          {
+           "residue": "R",
+           "start": 15,
+           "end": 15
+          },
+          {
+           "residue": "A",
+           "start": 16,
+           "end": 16
+          },
+          {
+           "residue": "R",
+           "start": 17,
+           "end": 17
+          },
+          {
+           "residue": "K",
+           "start": 18,
+           "end": 18
+          },
+          {
+           "residue": "R",
+           "start": 20,
+           "end": 20
+          },
+          {
+           "residue": "R",
+           "start": 23,
+           "end": 23
+          },
+          {
+           "residue": "R",
+           "start": 33,
+           "end": 33
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd12148",
+      "name": "fungal_TF_MHR",
+      "description": "fungal transcription factor regulatory middle homology region",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd12148",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 193,
+       "end": 484,
+       "representative": true,
+       "evalue": 1.25581e-08,
+       "score": 55.9137,
+       "location-fragments": [
+        {
+         "start": 193,
+         "end": 484,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": []
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00172",
+      "name": "Zn_clus",
+      "description": "Fungal Zn(2)-Cys(6) binuclear cluster domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00172",
+     "evalue": 2.8e-05,
+     "score": 35.4,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 10,
+       "end": 46,
+       "representative": false,
+       "hmmStart": 2,
+       "hmmEnd": 38,
+       "hmmLength": 39,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 6e-05,
+       "score": 34.4,
+       "envelopeStart": 9,
+       "envelopeEnd": 47,
+       "location-fragments": [
+        {
+         "start": 10,
+         "end": 46,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SM00066",
+      "name": "GAL4",
+      "description": "GAL4-like Zn(II)2Cys6 (or C6 zinc) binuclear cluster DNA-binding domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "SMART",
+       "version": "9.0"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "SM00066",
+     "evalue": 2.6e-06,
+     "score": 37.0,
+     "source": "SMART",
+     "locations": [
+      {
+       "start": 5,
+       "end": 49,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 45,
+       "hmmLength": 45,
+       "hmmBounds": "COMPLETE",
+       "evalue": 2.6e-06,
+       "score": 37.0,
+       "location-fragments": [
+        {
+         "start": 5,
+         "end": 49,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000331.1_g00070",
+     "id": "SSB000331.1_g00070"
+    }
+   ]
+  },
+  {
+   "sequence": "MDRLPPELVIKIATFLSLGTLRNLRLTSLWLANITLPVFAHIIGVLATINCVKDLQVFLTNIAIANNIKTLKIYHAIWPKYQRNQWATHPFLFGGKRKGALRWDNPAVENAYCTYNNVGILRPTVEGFKDIFTALPILNCITIEHIKKLKREKNTKYTRLVKNIWLQPHFANAVNTTVEIVFRALV",
+   "md5": "1F2765AAEB769725D9B043E9D02B6C3A",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd09917",
+      "name": "F-box_SF",
+      "description": "F-box domain superfamily",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd09917",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 2,
+       "end": 28,
+       "representative": true,
+       "evalue": 0.00382738,
+       "score": 32.0308,
+       "location-fragments": [
+        {
+         "start": 2,
+         "end": 28,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "Skp1 binding site",
+         "numLocations": 11,
+         "siteLocations": [
+          {
+           "residue": "L",
+           "start": 4,
+           "end": 4
+          },
+          {
+           "residue": "L",
+           "start": 8,
+           "end": 8
+          },
+          {
+           "residue": "K",
+           "start": 11,
+           "end": 11
+          },
+          {
+           "residue": "I",
+           "start": 12,
+           "end": 12
+          },
+          {
+           "residue": "F",
+           "start": 15,
+           "end": 15
+          },
+          {
+           "residue": "L",
+           "start": 16,
+           "end": 16
+          },
+          {
+           "residue": "T",
+           "start": 20,
+           "end": 20
+          },
+          {
+           "residue": "R",
+           "start": 22,
+           "end": 22
+          },
+          {
+           "residue": "N",
+           "start": 23,
+           "end": 23
+          },
+          {
+           "residue": "T",
+           "start": 27,
+           "end": 27
+          },
+          {
+           "residue": "S",
+           "start": 28,
+           "end": 28
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB0005206.1_g00870",
+     "id": "SSB0005206.1_g00870"
+    }
+   ]
+  }
+ ]
+}
