@@ -1,5 +1,8 @@
 """T778: a gene whose own sequence matches a protein signature is not named "hypothetical protein" (policy P18, rungs N6, N6a, N6b, N6c; ``docs/bgc_annotate.md`` §29 item 15).
 
+T780 (the user's decision of 2026-11-11, option B): an InterPro Family entry, or a PANTHER family of the signed table, whose signatures cover less than ``product_family_min_coverage`` of the
+protein names the gene as the part it matches, "<name> domain-containing protein"; the floor stays for "xxx family protein", the claim about the whole protein.
+
 The cases are **real cut-down records** of the 368-Starship batch of 2026-11-05 (``tests/fixtures/product_names/signature_genes.json``: the InterProScan ``domain`` rows of one
 gene for each cause that left a gene unnamed) run through the package's own naming functions, plus synthetic rows for the rules a record cannot show alone. The two signed
 tables give a name only from a row the PI has signed; the tests sign rows in memory and never write one into the package.
@@ -84,8 +87,18 @@ REAL = {
     # repeats (rule 3)
     "repeat_only": (("ankyrin repeat-containing protein", "N6_interpro_name"),) * 2,
     "repeat_and_domain": (("ankyrin repeat and NWD NACHT-NTPase domain-containing protein", "N6_interpro_name"),) * 2,
-    # the 0.60 coverage floor stays (rule 8): a family that covers less names nothing
-    "family_under_the_coverage_floor": ((None, None), (None, None)),
+    # the 0.60 coverage floor stays for "xxx family protein" (T780): a Family entry that covers less names the PART it matches, "xxx domain-containing protein"
+    "family_under_the_floor_duf": (("DUF3716 domain-containing protein", "N6_interpro_name"),) * 2,
+    "domain_wins_over_a_longer_family_under_the_floor": (("DUF6606 domain-containing protein", "N6_interpro_name"),) * 2,
+    # ... and when the cleaning rules refuse the Family entry's name (a founding member's), the identifier form of a Domain entry, never a locus tag or "family protein"
+    "family_under_the_coverage_floor": (("PTHR42085 domain-containing protein", "N6c_signature_identifier"),) * 2,
+    "family_under_the_floor_name_refused_pfam": (("PF06140 domain-containing protein", "N6c_signature_identifier"),) * 2,
+    "family_covering_the_protein_name_refused_pfam": (("PF06140 family protein", "N6c_signature_identifier"),) * 2,
+    # a PANTHER family of the signed table: "reverse transcriptase family protein" at coverage, "reverse transcriptase domain-containing protein" under the floor (a signed row only)
+    "panther_family_under_the_floor": ((None, None), ("reverse transcriptase domain-containing protein", "N6a_signed_member_name")),
+    "panther_family_covering_the_protein": ((None, None), ("reverse transcriptase family protein", "N6a_signed_member_name")),
+    # the only genes of the batch that carry a signature and stay unnamed: a PRINTS fingerprint of a virus protein family (no HMM identifier, and the family's name is a founding member's)
+    "family_fingerprint_named_after_a_virus_protein": ((None, None), (None, None)),
 }
 
 
@@ -106,9 +119,11 @@ class TestTheRealRecords:
         assert {c for c in unnamed if name_of(c)[0] is None and name_of(c, SIGNED)[0] is not None} >= {"superfamily_kinase_like", "panther_signed_name", "cdd_signed_name"}
 
     def test_a_gene_that_carries_a_signature_and_stays_unnamed_says_which_rule_refused_it(self):
-        found = outcome("family_under_the_coverage_floor", SIGNED)
+        # T780: 2 genes of the 368-Starship batch (SSB0005214.1_g01320, SSB0005275.1_g01220) and no other carry a signature and stay unnamed: a PRINTS fingerprint of a Geminivirus
+        # replication protein family, whose entry name is a founding member's ("AL1") and which has no HMM identifier (2.D: a fingerprint is no HMM)
+        found = outcome("family_fingerprint_named_after_a_virus_protein", SIGNED)
         assert found.product is None and found.carries
-        assert [(r.code, r.signature) for r in found.refusals] == [(pn.REFUSAL_FAMILY_BELOW_COVERAGE, "IPR038883")]
+        assert [(r.code, r.signature) for r in found.refusals] == [(pn.REFUSAL_FAMILY_NAMED_AFTER, "IPR001301"), (pn.REFUSAL_NO_IDENTIFIER, "IPR001301")]
         for case in ("no_rows", "no_signature_that_names", "superfamily_p_loop_broad_fold", "panther_signed_none"):
             assert not outcome(case, SIGNED).carries, case
 
@@ -366,12 +381,114 @@ class TestInterproEntryNames:
         rows = [entry("IPR900001", "Shikimate dehydrogenase", "Family", 10, 290), entry("IPR000719", "Protein kinase domain", "Domain", 10, 290), entry("IPR002110", "Ankyrin repeat", "Repeat", 10, 90)]
         assert best(rows) == ("shikimate dehydrogenase family protein", "N6_interpro_name")
 
-    def test_a_family_under_the_floor_gives_way_to_the_domain_and_names_nothing_alone(self):
+    def test_a_family_under_the_floor_gives_way_to_the_domain_and_names_the_part_alone(self):
         under = entry("IPR900001", "Shikimate dehydrogenase", "Family", 10, 100)
-        assert best([under]) == (None, None)
-        assert pn.signature_outcome([under], 300, RULES, POLICY, VALUES).refusals[0].code == pn.REFUSAL_FAMILY_BELOW_COVERAGE
+        assert best([under]) == ("shikimate dehydrogenase domain-containing protein", "N6_interpro_name")
+        assert pn.signature_outcome([under], 300, RULES, POLICY, VALUES).refusals == ()  # it named the gene: nothing was refused
         assert best([under, entry("IPR000719", "Protein kinase domain", "Domain", 120, 290)]) == ("protein kinase domain-containing protein", "N6_interpro_name")
-        assert best([entry("IPR900001", "Shikimate dehydrogenase", "Family", 10, 290)], length=None) == (None, None)  # no protein length, no family
+        # no protein length, no coverage: "family protein" (the whole protein) cannot be shown, "domain-containing protein" (the part) needs none
+        assert best([entry("IPR900001", "Shikimate dehydrogenase", "Family", 10, 290)], length=None) == ("shikimate dehydrogenase domain-containing protein", "N6_interpro_name")
+
+
+# --------------------------------------------------------------------------------------- a Family entry under the coverage floor (T780)
+
+
+def coverage_of(rows: list[rc.Row], length: int) -> float:
+    return pn._covered([(int(r.q_start), int(r.q_end)) for r in rows]) / length
+
+
+class TestAFamilyEntryUnderTheCoverageFloor:
+    """T780 (the user's decision of 2026-11-11, option B): "xxx family protein" says the whole protein belongs to the family, so the floor (``product_family_min_coverage``, 0.60) stays for that claim; a
+    Family entry that covers less names the protein as the part it matches, "xxx domain-containing protein" (the Guidelines' 3.B and 3.A d)."""
+
+    def test_the_floor_is_the_one_of_the_policy(self):
+        assert float(POLICY.setting("family_coverage", VALUES)) == 0.60
+
+    def test_a_duf_family_under_the_floor_is_named_by_its_duf_as_the_part_it_matches(self):
+        rows, length = rows_of("family_under_the_floor_duf")
+        assert coverage_of(rows, length) < 0.60  # the real record: IPR022190 covers 26 % of 219 residues (DUF3716)
+        found = outcome("family_under_the_floor_duf")
+        assert (found.product.name, found.rung) == ("DUF3716 domain-containing protein", "N6_interpro_name")
+        assert found.refusals == () and found.carries  # it named the gene: nothing was refused
+        assert found.product.inferences == ("protein motif:Pfam:PF12511",) and found.product.evidence_ids == tuple(sorted(r.evidence_id for r in rows if r.qualifiers.get("interpro") == "IPR022190"))
+
+    def test_the_same_entry_keeps_the_family_form_where_it_covers_the_protein_and_takes_the_part_form_where_it_does_not(self):
+        under, under_length = rows_of("family_under_the_floor_name_refused_pfam")
+        covering, covering_length = rows_of("family_covering_the_protein_name_refused_pfam")
+        assert {r.qualifiers["interpro"] for r in under} == {r.qualifiers["interpro"] for r in covering} >= {"IPR009311"}  # one InterPro entry on two real genes: 45 % of 188 residues and exactly 60 % of 125
+        assert coverage_of([r for r in under if r.qualifiers["interpro_type"] == "Family"], under_length) < 0.60 <= coverage_of([r for r in covering if r.qualifiers["interpro_type"] == "Family"], covering_length)
+        # the entry's own name is a founding member's (IFI6/IFI27), so the identifier form of rung N6c: "family protein" only for the covering gene
+        assert name_of("family_covering_the_protein_name_refused_pfam") == ("PF06140 family protein", "N6c_signature_identifier")
+        assert name_of("family_under_the_floor_name_refused_pfam") == ("PF06140 domain-containing protein", "N6c_signature_identifier")
+        product = outcome("family_under_the_floor_name_refused_pfam").product
+        assert product is not None and product.signature == ("Pfam", "PF06140", "38.2") and product.inferences == ("protein motif:Pfam:PF06140",)
+
+    def test_no_name_made_from_a_signature_says_family_protein_unless_the_signature_covers_the_floor(self):
+        """The mutant that drops the floor fails here too: over the 27 real records, every N6, N6a and N6c name that ends "family protein" rests on signatures covering 60 % or more of the protein."""
+        seen = 0
+        for case in FIXTURE:
+            for rules in (RULES, SIGNED):
+                found = outcome(case, rules)
+                if found.product is None or found.rung not in ("N6_interpro_name", "N6a_signed_member_name", "N6c_signature_identifier") or not found.product.name.endswith(" family protein"):
+                    continue
+                rows, length = rows_of(case)
+                cited = {r.qualifiers.get("interpro") or (r.db_name, r.feature_id) for r in rows if r.evidence_id in found.product.evidence_ids}
+                signature = [r for r in rows if (r.qualifiers.get("interpro") or (r.db_name, r.feature_id)) in cited]  # every member signature of the entry, not only the one an identifier cites
+                assert coverage_of(signature, length) >= 0.60, (case, found.product.name)
+                seen += 1
+        assert seen >= 4  # the covering families of the fixture: a locus tag, a cluster, the Pfam pair, a PANTHER family
+
+    def test_a_domain_entry_that_names_the_gene_is_kept_even_where_the_family_under_the_floor_covers_more(self):
+        rows, length = rows_of("domain_wins_over_a_longer_family_under_the_floor")
+        family = [r for r in rows if r.qualifiers.get("interpro_type") == "Family"]
+        domain = [r for r in rows if r.qualifiers.get("interpro_type") == "Domain"]
+        assert coverage_of(family, length) < 0.60 and coverage_of(family, length) > coverage_of(domain, length)  # the OTU deubiquitinase A20 family covers 58 % of 1,731 residues, DUF6606 9 %
+        assert name_of("domain_wins_over_a_longer_family_under_the_floor") == ("DUF6606 domain-containing protein", "N6_interpro_name")
+        assert FIXTURE["domain_wins_over_a_longer_family_under_the_floor"]["kept_product"] == "DUF6606 domain-containing protein"  # the kept tree (rule version 3) named it the same way
+
+    def test_a_repeat_entry_is_kept_too_and_two_families_under_the_floor_are_taken_in_the_order_of_their_coverage(self):
+        under_short = entry("IPR900001", "Shikimate dehydrogenase", "Family", 10, 100)
+        under_long = entry("IPR900002", "Chorismate mutase", "Family", 120, 290)
+        assert best([under_short, entry("IPR002110", "Ankyrin repeat", "Repeat", 120, 150)]) == ("ankyrin repeat-containing protein", "N6_interpro_name")
+        assert best([under_short, under_long], length=400) == ("chorismate mutase domain-containing protein", "N6_interpro_name")  # 171 residues before 91
+        # a Family entry that covers the protein still comes first, and with a "family protein" name
+        assert best([under_short, entry("IPR900004", "Chorismate lyase", "Family", 10, 290)]) == ("chorismate lyase family protein", "N6_interpro_name")
+
+    def test_a_family_name_the_cleaning_rules_refuse_is_still_refused_under_the_floor_and_takes_the_part_form_of_the_identifier(self):
+        found = outcome("family_under_the_coverage_floor", SIGNED)  # the real record: "Uncharacterized protein AN11006-like", a founding member's name, PANTHER only
+        assert [(r.code, r.signature) for r in found.refusals] == [(pn.REFUSAL_FAMILY_NAMED_AFTER, "IPR038883")]
+        assert (found.product.name, found.rung) == ("PTHR42085 domain-containing protein", "N6c_signature_identifier")
+        assert found.product.signature == ("PANTHER", "PTHR42085", "19.0")
+        # the locus tag an entry names carries the "family" qualifier only (2.E): under the floor the entry takes the identifier of its signature instead
+
+        def cluster(start: int, end: int) -> list[rc.Row]:
+            return [entry("IPR900004", "Cluster protein AFUB_079030", "Family", start, end, feature_id="PF90004")]
+
+        assert best(cluster(10, 290)) == ("AFUB_079030 family protein", "N6c_signature_identifier")
+        assert best(cluster(10, 100)) == ("PF90004 domain-containing protein", "N6c_signature_identifier")
+        # a Domain entry named after a pathway or a compound is not an under-the-floor case: its identifier form is the one it always had
+        assert best([entry("IPR059857", "Pneumocandin biosynthesis cluster protein B-like, C-terminal domain", "Domain", 10, 100, feature_id="PF28402")]) == ("PF28402 domain-containing protein", "N6c_signature_identifier")
+
+    def test_a_family_under_the_floor_names_the_gene_before_an_identifier_a_superfamily_or_nothing_does(self):
+        refused = entry("IPR900001", "Aflatoxin biosynthesis regulator", "Family", 10, 290, feature_id="PF90001")  # covers the protein, name refused: an identifier
+        under = entry("IPR900002", "Shikimate dehydrogenase", "Family", 10, 100)
+        superfamily = entry("IPR011009", "Protein kinase-like domain superfamily", "Homologous_superfamily", 20, 250, member="SUPERFAMILY", feature_id="SSF56112")
+        assert best([refused]) == ("PF90001 family protein", "N6c_signature_identifier")
+        assert best([refused, under]) == ("shikimate dehydrogenase domain-containing protein", "N6_interpro_name")  # a clean entry name outranks an identifier, as a clean Domain entry does
+        assert best([under, superfamily], rules=SIGNED) == ("shikimate dehydrogenase domain-containing protein", "N6_interpro_name")
+
+    def test_a_panther_family_of_the_signed_table_follows_the_floor_and_a_proposed_row_still_gives_no_name(self):
+        assert name_of("panther_family_covering_the_protein", SIGNED) == ("reverse transcriptase family protein", "N6a_signed_member_name")
+        assert name_of("panther_family_under_the_floor", SIGNED) == ("reverse transcriptase domain-containing protein", "N6a_signed_member_name")
+        assert name_of("panther_family_under_the_floor") == (None, None)  # the PI has signed no row
+        assert pn._family_name_as_part("reverse transcriptase family protein") == "reverse transcriptase domain-containing protein"
+        for not_a_family_name in (None, "BTB domain-containing protein", "kinase-like protein", " family protein"):
+            assert pn._family_name_as_part(not_a_family_name) is None
+
+    def test_the_summary_of_reconciliation_counts_no_unnamed_gene_for_the_floor(self):
+        """The audit's "unnamed although the gene carries a signature" has no family_below_coverage entry any more for an InterPro Family entry; the only refusal of the floor left is a signed name that is not a family name."""
+        refusals = {r.code for case in FIXTURE for r in outcome(case, SIGNED).refusals}
+        assert pn.REFUSAL_FAMILY_BELOW_COVERAGE not in refusals
 
 
 # --------------------------------------------------------------------------------------- rung N6c
@@ -434,7 +551,9 @@ class TestTheIdentifierRung:
             evidence_id="d" * 20, annotator="interproscan_ingest", tool="InterProScan", feature_type="domain", feature_id="PTHR33481", feature_label="REVERSE TRANSCRIPTASE",
             evidence_class="sequence_model_match", level_hint="E3", qualifiers={"member": "PANTHER"}, q_start=10, q_end=60, db_name="PANTHER", db_version="19.0",
         )
-        assert best([pther], rules=SIGNED) == (None, None)  # 'reverse transcriptase family protein' covers 17 % of 300 residues
+        # T780: 'reverse transcriptase family protein' would claim the whole protein; the family covers 17 % of 300 residues, so it names the part it matches
+        assert best([pther], rules=SIGNED) == ("reverse transcriptase domain-containing protein", "N6a_signed_member_name")
+        assert best([pther], length=None, rules=SIGNED) == ("reverse transcriptase domain-containing protein", "N6a_signed_member_name")
         assert best([pther], length=60, rules=SIGNED) == ("reverse transcriptase family protein", "N6a_signed_member_name")
         domain = dataclasses.replace(pther, feature_id="PTHR47843", feature_label="BTB DOMAIN-CONTAINING PROTEIN-RELATED")
         assert best([domain], rules=SIGNED) == ("BTB domain-containing protein", "N6a_signed_member_name")
@@ -447,7 +566,7 @@ class TestTheLadderAndTheGuarantee:
     def test_the_new_rungs_follow_n6_in_the_policy_and_the_ladder(self):
         assert pn.RUNGS[-4:] == ("N6_interpro_name", "N6a_signed_member_name", "N6b_superfamily_name", "N6c_signature_identifier")
         assert [rung for rung, _label in POLICY.rungs] == list(pn.RUNGS)
-        assert POLICY.rule_version == "4" and POLICY.signatures.identifier_entry_types == ("Family", "Domain", "Repeat")
+        assert POLICY.rule_version == "5" and POLICY.signatures.identifier_entry_types == ("Family", "Domain", "Repeat")
         assert POLICY.signatures.identifier_members == ("Pfam", "NCBIFAM", "SMART", "PIRSF", "HAMAP", "PANTHER")
         assert RULES.name_rules.version == "1.1.0"
 
@@ -484,27 +603,33 @@ class TestTheLadderAndTheGuarantee:
         from test_product_name_rungs import ev
 
         under = ipr("IPR900001", "Shikimate dehydrogenase", "Family", 10, 100, gene="G2", pfam_id="PF90001")
+        # a PRINTS fingerprint of a family named after a founding member (T780: the only kind of signature the batch leaves a gene unnamed for): no HMM identifier, no name
+        fingerprint = ev(
+            "interproscan_ingest", "domain", "PR00228", "G4", q_start=44, q_end=58,
+            qualifiers={"member": "PRINTS", "interpro": "IPR001301", "interpro_type": "Family", "interpro_description": "Geminivirus AL1 replication-associated protein, CLV type"},
+        )
         superfamily = ev(
             "interproscan_ingest", "domain", "SSF56112", "G3", q_start=20, q_end=250,
             qualifiers={"member": "SUPERFAMILY", "interpro": "IPR011009", "interpro_type": "Homologous_superfamily", "interpro_description": "Protein kinase-like domain superfamily"},
         )
         result = run(
-            [ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, gene="G1", pfam_id="PF00069"), under, superfamily],
+            [ipr("IPR000719", "Protein kinase domain", "Domain", 10, 200, gene="G1", pfam_id="PF00069"), under, superfamily, fingerprint],
             length=300,
             genes=["G1", "G2", "G3", "G4"],
         )
         g1, g2, g3, g4 = (gene_of(result, tag) for tag in ("G1", "G2", "G3", "G4"))
         assert (g1.product, g1.product_source) == ("protein kinase domain-containing protein", "funsuite:N6_interpro_name")
         assert g1.predicted_product_inferences == ["protein motif:Pfam:PF00069"]
-        for gene in (g2, g3, g4):
+        assert (g2.product, g2.product_source) == ("shikimate dehydrogenase domain-containing protein", "funsuite:N6_interpro_name")  # T780: the Family entry under the floor names the part
+        for gene in (g3, g4):
             assert (gene.product, gene.product_source) == ("hypothetical protein", "none")
         summary = result.summary["product_names"]["signatures"]
-        assert summary["genes_unnamed_with_a_signature"] == 1 and summary["unnamed_by_refusal"] == {"family_below_coverage": 1}
+        assert summary["genes_unnamed_with_a_signature"] == 1 and summary["unnamed_by_refusal"] == {"family_named_after_toxin_cluster_organism": 1}
         assert summary["genes_awaiting_signature"] == 1
         assert summary["awaiting"] == [{"table": pn.SUPERFAMILY_FILE, "key": "IPR011009", "label": "Protein kinase-like domain superfamily", "state": "proposed_name", "genes": 1}]
         assert summary["identifier_names"] == [] and summary["genes_unnamed_by_a_signed_none"] == 0
         assert summary["tables"][pn.SUPERFAMILY_FILE]["rows"] == 139 and summary["tables"][pn.SUPERFAMILY_FILE]["curation_status"] == "proposed"
-        assert result.summary["product_names"]["predicted_product_by_rung"] == {"N6_interpro_name": 1}
+        assert result.summary["product_names"]["predicted_product_by_rung"] == {"N6_interpro_name": 2}
 
     def test_reconciliation_records_the_signature_and_release_of_an_identifier_name(self):
         row = ipr("IPR900001", "Aflatoxin biosynthesis regulator", "Family", 10, 290, pfam_id="PF90001")
@@ -561,7 +686,7 @@ def write_tree(tmp_path: Path, cases: list[str]) -> Path:
 
 class TestTheAuditScript:
     def test_it_reports_the_three_numbers_the_refusals_and_the_signatures_that_wait(self, tmp_path, capsys):
-        cases = ["no_rows", "superfamily_kinase_like", "panther_signed_name", "family_names_a_locus_tag", "family_under_the_coverage_floor", "panther_signed_none", "domain_inverted_integrase"]
+        cases = ["no_rows", "superfamily_kinase_like", "panther_signed_name", "family_names_a_locus_tag", "family_fingerprint_named_after_a_virus_protein", "panther_signed_none", "domain_inverted_integrase"]
         tree = write_tree(tmp_path, cases)
         assert audit_module().main([str(tree)]) == 0
         report = capsys.readouterr().out
@@ -571,7 +696,7 @@ class TestTheAuditScript:
         assert "as built (unsigned tables give no name): still unnamed 5 (71.4 % of them); named 2: N6_interpro_name 1, N6c_signature_identifier 1" in report
         assert "if every proposed row were signed: still unnamed 3 (42.9 % of them); named 4:" in report
         assert "N6a_signed_member_name 1, N6b_superfamily_name 1" in report
-        assert "unnamed although the gene carries a signature that could name it (every proposed row signed): 1" in report and "family_below_coverage" in report
+        assert "unnamed although the gene carries a signature that could name it (every proposed row signed): 1" in report and "family_named_after_toxin_cluster_organism" in report
         assert "because a signed 'none' decides the signature gives no name (every proposed 'none' read as signed): 1" in report
         wait = report.split("wait for the PI")[1]
         assert "IPR011009" in wait and "PTHR35205" in wait and "PTHR10039" in wait
@@ -609,6 +734,17 @@ def xrow(accession: str, name: str, kind: str, start: int, end: int, *, member: 
     )
 
 
+#: Reconciliation with the PI's two tables read as signed (a measurement; no run does it), to reach the signed PANTHER and CDD names through the module the mutants patch.
+SIGNED_RESOURCES = dataclasses.replace(rc.load_resources(), product_names=SIGNED)
+
+
+def panther_row(accession: str, start: int, end: int):
+    """A PANTHER signature InterPro has not integrated into an entry (no ``interpro`` qualifier), as the signed table of rung N6a names it."""
+    from test_product_name_rungs import ev
+
+    return ev("interproscan_ingest", "domain", accession, q_start=start, q_end=end, qualifiers={"member": "PANTHER"})
+
+
 def scenarios() -> dict[str, Any]:
     """Through reconciliation, which calls the module the mutants patch."""
     return {
@@ -616,6 +752,12 @@ def scenarios() -> dict[str, Any]:
         "overlap": named([xrow("IPR900010", "Ankyrin repeat domain", "Domain", 10, 200), xrow("IPR002110", "Ankyrin repeat", "Repeat", 210, 260)], length=300),
         "tied_family": named([xrow("IPR900001", "Aflatoxin biosynthesis regulator", "Family", 10, 290, feature_id="PF90001")], length=300),
         "family_floor": named([xrow("IPR900001", "Shikimate dehydrogenase", "Family", 10, 100)], length=300),
+        # T780: a Family entry under the floor never outranks a Domain entry that names the gene, even where it covers more of the protein
+        "domain_first": named([xrow("IPR900001", "Shikimate dehydrogenase", "Family", 10, 150), xrow("IPR000719", "Protein kinase domain", "Domain", 260, 290)], length=300),
+        # ... never takes the locus tag it names (2.E: only the "family" qualifier may carry one) ...
+        "no_tag_under_the_floor": named([xrow("IPR900004", "Cluster protein AFUB_079030", "Family", 10, 100, feature_id="PF90004")], length=300),
+        # ... and a PANTHER family of the signed table follows the same floor
+        "member_floor": named([panther_row("PTHR33481", 10, 60)], length=300, res=SIGNED_RESOURCES),
         "pathway_domain": named([xrow("IPR059857", "Pneumocandin biosynthesis cluster protein B-like, C-terminal domain", "Domain", 10, 100, feature_id="PF28402")], length=300),
         "hmm_preference": named(
             [
@@ -633,7 +775,11 @@ def scenarios() -> dict[str, Any]:
         ("partner = next(((e, i) for e, i in usable[1:] if e.kind != leader.kind and i.part is not None), None)", "partner = None", "combination"),
         ('lead_item.part.lower() not in (partner[1].part or "").lower() and (partner[1].part or "").lower() not in lead_item.part.lower()', "True", "overlap"),
         ("        why = nr.family_reason(entry.name, stems)\n        if why:", "        why = None\n        if why:", "tied_family"),
-        ("        if cover is None or cover < minimum:\n            refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_BELOW_COVERAGE))", "        if cover is None:\n            refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_BELOW_COVERAGE))", "family_floor"),
+        ("        if cover is None or cover < minimum:\n            under_floor.append(entry)", "        if cover is None:\n            under_floor.append(entry)", "family_floor"),
+        ("            item, code = _entry_item(nr, entry, as_part=True)", "            item, code = _entry_item(nr, entry)", "family_floor"),
+        ("    if N6 not in by_rung:\n        for entry in under_floor:", "    if True:\n        for entry in under_floor:", "domain_first"),
+        ("    if entry.kind == \"Family\" and not as_part:", "    if entry.kind == \"Family\":", "no_tag_under_the_floor"),
+        ("            if row.kind == \"family\" and (cover is None or cover < minimum):", "            if row.kind == \"family\" and cover is None:", "member_floor"),
         ("            why = nr.pathway_reason(entry.name, stems)\n            if why:\n                refusals.append(SignatureRefusal(entry.key, REFUSAL_PATHWAY, why))", "            why = None\n            if why:\n                refusals.append(SignatureRefusal(entry.key, REFUSAL_PATHWAY, why))", "pathway_domain"),
         ("    for member in policy.identifier_members:\n        found = sorted(", "    for member in reversed(policy.identifier_members):\n        found = sorted(", "hmm_preference"),
     ],

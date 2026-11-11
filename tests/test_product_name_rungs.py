@@ -190,7 +190,7 @@ class TestTheTables:
         assert tuple(int(p) for p in res.versions["policies"].split(".")) >= (1, 19, 0)
         assert tuple(int(p) for p in res.versions["class_map"].split(".")) >= (1, 4, 0)
         policy = res.product_policy
-        assert policy is not None and policy.method == "funsuite-heuristic:product-name" and policy.rule_version == "4"
+        assert policy is not None and policy.method == "funsuite-heuristic:product-name" and policy.rule_version == "5"
         assert [rung for rung, _label in policy.rungs] == list(product_names.RUNGS)
 
     def test_every_name_a_table_writes_passes_the_qc_it_holds_a_cleaned_name_to(self):
@@ -507,7 +507,7 @@ class TestN1TheEnzymeName:
         assert gene.ec == ["EC:3.2.1.15"]
         assert (gene.predicted_product, gene.predicted_product_source) == ("endo-polygalacturonase", "funsuite:N1_enzyme_name")
         assert gene.product == "endo-polygalacturonase" if gene.product_source != "input_annotation" else True
-        assert gene.predicted_product_rule_version == "4"
+        assert gene.predicted_product_rule_version == "5"
         # the evidence the name rests on is the vote's rows, all of them among the gene's evidence ids
         assert set(gene.predicted_product_evidence_ids) == {s.evidence_id for v in gene.ec_votes if v.status == "accepted" for s in v.sources}
         assert set(gene.predicted_product_evidence_ids) <= set(gene.evidence_ids)
@@ -841,8 +841,9 @@ class TestN6TheInterproName:
         assert named([ipr("IPR900001", "Armadillo-like helical", "Homologous_superfamily", 10, 290)], length=300) == (None, None)
         assert named([ipr("IPR011009", "Protein kinase-like domain superfamily", "Homologous_superfamily", 10, 290)], length=300) == (None, None)
 
-    def test_without_the_protein_length_only_a_domain_names_the_gene(self):
-        assert named([ipr("IPR900001", "Shikimate dehydrogenase", "Family", 10, 290)]) == (None, None)
+    def test_without_the_protein_length_a_family_names_the_part_it_matches_and_never_the_whole(self):
+        # T780: no length, no coverage: "family protein" (the whole protein) cannot be shown, "domain-containing protein" (the part) needs no length
+        assert named([ipr("IPR900001", "Shikimate dehydrogenase", "Family", 10, 290)]) == ("shikimate dehydrogenase domain-containing protein", "N6_interpro_name")
         assert named([ipr("IPR900002", "GNAT domain", "Domain", 10, 100)]) == ("GNAT domain-containing protein", "N6_interpro_name")
 
     def test_an_unknown_function_entry_is_named_by_its_duf_or_by_its_identifier(self):
@@ -1025,7 +1026,7 @@ def scenarios() -> dict[str, tuple[str | None, str | None]]:
         ("        if floor is None or (ref.identity or 0.0) < float(floor):", "        if floor is None:", "floor"),
         ("        if ctx.rules.name_rules.pathway_reason(cleaned.name, stems) and not own:", "        if ctx.rules.name_rules.pathway_reason(cleaned.name, stems) and False:", "own_record"),
         ("        if not agreeing:\n            continue", "        if False:\n            continue", "agreement"),
-        ("        if cover is None or cover < minimum:\n            refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_BELOW_COVERAGE))", "        if cover is None:\n            refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_BELOW_COVERAGE))", "family_coverage"),
+        ("        if cover is None or cover < minimum:\n            under_floor.append(entry)", "        if cover is None:\n            under_floor.append(entry)", "family_coverage"),
         ("    return {m.klass.id: m for m in self.call.class_matches if _rank(m.level) <= limit}", "    return {m.klass.id: m for m in self.call.class_matches}", "class_level"),
         ("        and r.qualifiers.get(\"non_peptidase_homologue\") is not True\n", "", "homologue"),
         ("    families = {f: r for f, r in families.items() if not own or f.startswith(tuple(own))}\n", "", "cazy_own"),

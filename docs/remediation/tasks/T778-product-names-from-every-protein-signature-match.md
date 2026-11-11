@@ -101,7 +101,8 @@ rule below is a tested function with real cut-down rows from the batch as fixtur
    and numeric Gene3D ids give no name. The transcription-factor signatures among them (CDD bZIP, the fungal TF middle homology region,
    PANTHER's Zn(II)2Cys6 family) also give the role, card T779.
 8. **Families under the coverage floor** (731) are reached by rules 1-6 through their Domain, repeat or superfamily entries. The 0.60 floor
-   stays: a family that covers less than 60 % of a protein does not name the whole protein.
+   stays: a family that covers less than 60 % of a protein does not name the whole protein. *(T780, the user's decision of 2026-11-11: such a family names the part it matches,
+   "<name> domain-containing protein", when no Domain or Repeat entry names the gene; the floor stays for "xxx family protein".)*
 9. **What stays "hypothetical protein"** (Q5, Q6). A gene with no signature match. A gene whose only evidence is an eggNOG group, including the
    1,218 genes whose group carries a Pfam or DUF label: their own sequence matches no signature (the label is the members' domains), and 3B says a domain name comes from a signature search, not a similarity transfer. A gene whose only signature is one the
    signed tables say gives no name. "Uncharacterized protein" is not adopted: INSDC submissions use "hypothetical protein", and 3B allows both.
@@ -158,3 +159,14 @@ and trabid family protein`, a name that carries two gene names), 36 where a repe
 **Unverified.** A run that reuses BGC Annotate's caches through the annotators (it needs the installed tools; no annotator's rows change); the web page of the new rungs beyond the unit tests (the label is a table; the page was not rendered).
 
 **New card.** T780 (a decision for the user: the Family entries under the coverage floor).
+
+## Decided (the user, 2026-11-11)
+
+Asked after this card's measurement, and recorded here because the card built the code they concern (no code changed for the first two):
+
+1. **Domain entries keep InterPro's curated names, organism and virus words included.** The toxin / cluster / organism word test stays on Family names only, as built (rule 4: the symbol test no longer refuses a Domain entry; a Family entry named
+   after a toxin, a cluster or an organism still gives way to the Domain name, else to rung N6c).
+2. **No list for refusing an InterPro entry name is added.** An N6 name follows InterPro's curated entry name and the cleaning rules; only the two signed tables (`superfamily_names.tsv`, `cdd_panther_names.tsv`) are the PI's, and they name
+   signatures InterPro gives no usable name. The earlier wording that the PI "may refuse in the same table" a Family name such as `OTU deubiquitinase A20 cezanne and trabid family protein` (a name that carries two gene names)
+   was wrong: no table lists InterPro entries, and the user decided not to add one. `docs/bgc_annotate.md` section 29 item 15 is corrected.
+3. **T780 = option B**: a Family entry (or a PANTHER family with a "family protein" name) under the coverage floor names the gene "<name> domain-containing protein"; built by card T780 (policy P18 rule version 5).

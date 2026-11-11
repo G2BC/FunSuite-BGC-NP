@@ -30,12 +30,14 @@ The rungs (``source`` is ``funsuite:<rung id>``):
 * ``N5_ko_definition``: the definition of a KEGG ortholog that KofamScan assigns and eggNOG-mapper gives too.
 * ``N6_interpro_name``: an InterPro Family entry that covers the protein, else the Domain and Repeat entries of the longest coverage (T778: a Domain entry keeps
   InterPro's curated name, an inverted name is put in order, a Repeat entry gives "<repeat> repeat-containing protein", one Domain and one Repeat entry give "<a> and
-  <b>-containing protein").
+  <b>-containing protein"), else (T780, the user's decision of 2026-11-11, option B) a Family entry that covers LESS than ``product_family_min_coverage`` of the
+  protein names it as the part it matches, "<name> domain-containing protein": "family protein" claims the whole protein, so the floor stays for that claim alone.
 * ``N6a_signed_member_name`` (T778): a CDD or PANTHER signature InterPro has not integrated, named by the PI's signed table (:mod:`.signature_names`).
 * ``N6b_superfamily_name`` (T778): an InterPro homologous-superfamily entry, named by the PI's signed table.
 * ``N6c_signature_identifier`` (T778): an InterPro entry the rung N6 refused for its name (a family named after a toxin, a cluster or an organism; a cluster protein's
   domain) takes the identifier forms of the Guidelines (2.D, 2.E): the locus tag the entry names or the identifier of its Pfam (or other HMM) signature, qualified as a
-  "family protein" or a "domain-containing protein".
+  "family protein" or a "domain-containing protein" (an entry that covers under the floor takes the "domain-containing protein" form and never a locus tag, which only
+  the "family" qualifier may carry).
 * N7 is no name: the gene's product is ``hypothetical protein`` (``product_source`` ``none``, decided by :mod:`.naming`). A gene whose rows hold a protein signature
   that names it is never N7 (:func:`signature_audit` counts the genes that are, with the rule that refused each).
 
@@ -1286,6 +1288,11 @@ def _covered(intervals: Iterable[tuple[int, int]]) -> int:
 # Every name is made from the gene's own InterProScan ``domain`` rows. Rung N6 names it by an InterPro Family, Domain or Repeat entry (InterPro's curated name); the two
 # signed tables name a CDD or PANTHER signature InterPro has not integrated (N6a) and a homologous superfamily (N6b); the identifier rung N6c names an entry whose own name
 # N6 refused by the identifier of its signature (2.D, 2.E). One analysis of the rows serves the four rungs and the audit, so a name and the reason for no name agree.
+#
+# The coverage floor (``product_family_min_coverage``) protects one claim: "xxx family protein" says the whole protein belongs to the family. A Family entry (and a
+# PANTHER family of the signed table) whose signatures cover less names the protein as the PART it matches, "xxx domain-containing protein" (T780: the Guidelines' 3.B
+# and 3.A d: "Protein names can be based on a single domain which does not cover the full length protein"). Such an entry is the last resort of rung N6: a Domain or a
+# Repeat entry that names the gene is kept, and the tests that refuse a Family name stay (a toxin, a cluster or an organism word, a founding-member symbol).
 
 _KIND_WORDS = re.compile(r"\s+(?:domain|family|protein)$", re.IGNORECASE)
 _INTERPRO_KINDS = ("Family", "Domain", "Repeat")
@@ -1361,8 +1368,11 @@ class _Item:
     part: str | None = None
 
 
-def _entry_item(rules: NameRules, entry: _Signature) -> tuple[_Item | None, str]:
-    """The words of one InterPro entry's name: ``(item, "")``, or ``(None, code)`` when the entry's name gives no name (the code says which rule refused it)."""
+def _entry_item(rules: NameRules, entry: _Signature, *, as_part: bool = False) -> tuple[_Item | None, str]:
+    """The words of one InterPro entry's name: ``(item, "")``, or ``(None, code)`` when the entry's name gives no name (the code says which rule refused it).
+
+    ``as_part`` (T780): the entry is a Family entry whose signatures cover under the coverage floor, so it names the protein as the part it matches, "<name> domain-containing
+    protein", never as a family of the whole protein; it is ignored for a Domain or Repeat entry."""
     stem = rules.entry_stem(entry.name, entry.kind)
     if stem.name is None:
         return None, f"name_not_clean:{stem.refusal}"
@@ -1375,7 +1385,9 @@ def _entry_item(rules: NameRules, entry: _Signature) -> tuple[_Item | None, str]
     base = _KIND_WORDS.sub("", name).strip()
     if not base:
         return None, "name_not_clean:empty"
-    if entry.kind == "Family":
+    if entry.kind == "Family" and as_part:
+        text, part = f"{base} domain-containing protein", None
+    elif entry.kind == "Family":
         text = f"{base} protein" if re.search(r"\bsuperfamily\b", base, re.IGNORECASE) else f"{base} family protein"
         part = None
     elif entry.kind == "Repeat":
@@ -1398,6 +1410,17 @@ def _locus_tag_of(rules: NameRules, policy: SignaturePolicy, name: str) -> str |
             if pattern is not None and pattern.fullmatch(token):
                 return token
     return None
+
+
+_FAMILY_PROTEIN = " family protein"
+
+
+def _family_name_as_part(name: str | None) -> str | None:
+    """T780: the signed name of a PANTHER or CDD family, "<stem> family protein", as the part a signature under the coverage floor matches, "<stem> domain-containing protein";
+    ``None`` for a name that is not in the "family protein" form (no such row exists: the signature then names nothing under the floor)."""
+    if name is None or not name.endswith(_FAMILY_PROTEIN) or len(name) == len(_FAMILY_PROTEIN):
+        return None
+    return f"{name[: -len(_FAMILY_PROTEIN)]} domain-containing protein"
 
 
 def _await_state(row: sig.SignatureRow) -> str:
@@ -1441,7 +1464,8 @@ def _analyse(ctx: _Context) -> SignatureOutcome:
 
     refusals: list[SignatureRefusal] = []
     awaiting: list[SignatureAwait] = []
-    refused_for_name: list[_Signature] = []  # the entries rung N6 refused for what their name says: the candidates of rung N6c
+    refused_for_name: list[tuple[_Signature, bool]] = []  # the entries rung N6 refused for what their name says (``True``: an entry under the coverage floor): the candidates of rung N6c
+    under_floor: list[_Signature] = []  # the Family entries under the coverage floor: they name the gene only as the part they match (T780)
     by_rung: dict[str, PredictedProduct] = {}
 
     # ---- N6: a Family entry that covers the protein, else the Domain and Repeat entries
@@ -1450,17 +1474,17 @@ def _analyse(ctx: _Context) -> SignatureOutcome:
             continue
         cover = coverage(entry)
         if cover is None or cover < minimum:
-            refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_BELOW_COVERAGE))
+            under_floor.append(entry)
             continue
         why = nr.family_reason(entry.name, stems)
         if why:
             refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_NAMED_AFTER, why))
-            refused_for_name.append(entry)
+            refused_for_name.append((entry, False))
             continue
         item, code = _entry_item(nr, entry)
         if item is None:
             refusals.append(SignatureRefusal(entry.key, code))
-            refused_for_name.append(entry)
+            refused_for_name.append((entry, False))
             continue
         if N6 not in by_rung:
             by_rung[N6] = ctx.product(N6, item.text, entry.rows)
@@ -1472,12 +1496,12 @@ def _analyse(ctx: _Context) -> SignatureOutcome:
             why = nr.pathway_reason(entry.name, stems)
             if why:
                 refusals.append(SignatureRefusal(entry.key, REFUSAL_PATHWAY, why))
-                refused_for_name.append(entry)
+                refused_for_name.append((entry, False))
                 continue
             item, code = _entry_item(nr, entry)
             if item is None:
                 refusals.append(SignatureRefusal(entry.key, code))
-                refused_for_name.append(entry)
+                refused_for_name.append((entry, False))
                 continue
             usable.append((entry, item))
         if usable:
@@ -1491,6 +1515,21 @@ def _analyse(ctx: _Context) -> SignatureOutcome:
                     if not nr.qc(combined):
                         text, rows = combined, [*rows, *partner[0].rows]
             by_rung[N6] = ctx.product(N6, text, rows)
+    # ---- N6, last resort (T780): a Family entry under the coverage floor names the gene as the part it matches, "<name> domain-containing protein"
+    if N6 not in by_rung:
+        for entry in under_floor:
+            why = nr.family_reason(entry.name, stems)
+            if why:
+                refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_NAMED_AFTER, why))
+                refused_for_name.append((entry, True))
+                continue
+            item, code = _entry_item(nr, entry, as_part=True)
+            if item is None:
+                refusals.append(SignatureRefusal(entry.key, code))
+                refused_for_name.append((entry, True))
+                continue
+            by_rung[N6] = ctx.product(N6, item.text, entry.rows)
+            break
 
     # ---- N6a and N6b: the signed tables
     named_members: list[tuple[_Signature, sig.SignatureRow]] = []
@@ -1503,7 +1542,11 @@ def _analyse(ctx: _Context) -> SignatureOutcome:
             carries_member = True
             cover = coverage(candidate)
             if row.kind == "family" and (cover is None or cover < minimum):
-                refusals.append(SignatureRefusal(candidate.label, REFUSAL_FAMILY_BELOW_COVERAGE))
+                part = _family_name_as_part(row.name)  # T780: "xxx family protein" claims the whole protein; under the floor the signature names the part
+                if part is None or nr.qc(part):
+                    refusals.append(SignatureRefusal(candidate.label, REFUSAL_FAMILY_BELOW_COVERAGE))
+                else:
+                    named_members.append((candidate, replace(row, name=part)))
             else:
                 named_members.append((candidate, row))
         else:
@@ -1529,10 +1572,10 @@ def _analyse(ctx: _Context) -> SignatureOutcome:
         by_rung[N6B] = ctx.product(N6B, row.name, entry.rows)
 
     # ---- N6c: the identifier of an entry whose own name rung N6 refused
-    for entry in refused_for_name:
+    for entry, as_part in refused_for_name:
         if entry.kind not in policy.signatures.identifier_entry_types:
             continue
-        built = _identifier_product(ctx, entry)
+        built = _identifier_product(ctx, entry, as_part=as_part)
         if built is not None:
             by_rung[N6C] = built
             break
@@ -1544,12 +1587,15 @@ def _analyse(ctx: _Context) -> SignatureOutcome:
     return SignatureOutcome(product, rung, carries, tuple(refusals), tuple(awaiting), by_rung)
 
 
-def _identifier_product(ctx: _Context, entry: _Signature) -> PredictedProduct | None:
+def _identifier_product(ctx: _Context, entry: _Signature, *, as_part: bool = False) -> PredictedProduct | None:
     """Rung N6c for one entry: "<locus tag> family protein" when the entry of a family names a locus tag (the Guidelines' 2.E exception), else "<HMM identifier> family protein" /
-    "<HMM identifier> domain-containing protein" / "<HMM identifier> repeat-containing protein" from the entry's Pfam (or other HMM-based) signature (2.D); the signature and its release are on the product."""
+    "<HMM identifier> domain-containing protein" / "<HMM identifier> repeat-containing protein" from the entry's Pfam (or other HMM-based) signature (2.D); the signature and its release are on the product.
+
+    ``as_part`` (T780): a Family entry under the coverage floor is named as the part it matches, so it takes the "domain-containing protein" form of a Domain entry and never a locus tag,
+    which only the "family" qualifier may carry (2.E)."""
     nr, policy = ctx.rules.name_rules, ctx.policy.signatures
-    suffix = {"Family": "family protein", "Domain": "domain-containing protein", "Repeat": "repeat-containing protein"}[entry.kind]
-    if entry.kind == "Family":
+    suffix = {"Family": "domain-containing protein" if as_part else "family protein", "Domain": "domain-containing protein", "Repeat": "repeat-containing protein"}[entry.kind]
+    if entry.kind == "Family" and not as_part:
         tag = _locus_tag_of(nr, policy, entry.name)
         if tag is not None and not nr.qc(f"{tag} {suffix}"):
             return replace(ctx.product(N6C, f"{tag} {suffix}", entry.rows), signature=("InterPro", entry.key, None))

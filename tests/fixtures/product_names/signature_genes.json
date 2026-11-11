@@ -209,6 +209,60 @@
    ],
    "sample": "SSB000003.1"
   },
+  "domain_wins_over_a_longer_family_under_the_floor": {
+   "kept_product": "DUF6606 domain-containing protein",
+   "kept_source": "funsuite:N6_interpro_name",
+   "locus_tag": "SSB0005212.1_g01080",
+   "protein_length": 1731,
+   "rows": [
+    {
+     "db_name": "COILS",
+     "db_version": "2.2.1",
+     "evidence_id": "a360c5bb2270da9a8379",
+     "feature_id": "Coil",
+     "feature_label": "Coil",
+     "level_hint": "E5",
+     "q_end": 460,
+     "q_start": 433,
+     "qualifiers": {
+      "member": "COILS"
+     }
+    },
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "b5465c5dd37fdbc869f2",
+     "feature_id": "PF20255",
+     "feature_label": "Family of unknown function (DUF6606)",
+     "level_hint": "E3",
+     "q_end": 165,
+     "q_start": 3,
+     "qualifiers": {
+      "interpro": "IPR046541",
+      "interpro_description": "Domain of unknown function DUF6606",
+      "interpro_type": "Domain",
+      "member": "Pfam"
+     }
+    },
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "d0fde0728f4a4740159d",
+     "feature_id": "PTHR13367",
+     "feature_label": "UBIQUITIN THIOESTERASE",
+     "level_hint": "E3",
+     "q_end": 1296,
+     "q_start": 301,
+     "qualifiers": {
+      "interpro": "IPR051346",
+      "interpro_description": "OTU deubiquitinase A20, Cezanne and Trabid",
+      "interpro_type": "Family",
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB0005212.1"
+  },
   "domain_with_a_founding_member_symbol": {
    "kept_product": "hypothetical protein",
    "kept_source": "none",
@@ -258,6 +312,175 @@
     }
    ],
    "sample": "SSB002342.1"
+  },
+  "family_covering_the_protein_name_refused_pfam": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005203.1_g00470",
+   "protein_length": 125,
+   "rows": [
+    {
+     "db_name": "CATH-Gene3D",
+     "db_version": "4.3.0",
+     "evidence_id": "a4d50950f92a52b3e219",
+     "feature_id": "G3DSA:6.10.110.10",
+     "feature_label": null,
+     "level_hint": "E3",
+     "q_end": 125,
+     "q_start": 59,
+     "qualifiers": {
+      "interpro": "IPR038213",
+      "interpro_description": "IFI6/IFI27-like domain superfamily",
+      "interpro_type": "Homologous_superfamily",
+      "member": "CATH-Gene3D"
+     }
+    },
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "7ef36a6efa8395638e4e",
+     "feature_id": "PF06140",
+     "feature_label": "Interferon-induced 6-16 family",
+     "level_hint": "E3",
+     "q_end": 119,
+     "q_start": 65,
+     "qualifiers": {
+      "interpro": "IPR009311",
+      "interpro_description": "Interferon alpha-inducible protein IFI6/IFI27-like",
+      "interpro_type": "Family",
+      "member": "Pfam"
+     }
+    },
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "44fc25a45817413996d0",
+     "feature_id": "PTHR16932",
+     "feature_label": "INTERFERON ALPHA-INDUCIBLE PROTEIN 27",
+     "level_hint": "E3",
+     "q_end": 116,
+     "q_start": 45,
+     "qualifiers": {
+      "interpro": "IPR009311",
+      "interpro_description": "Interferon alpha-inducible protein IFI6/IFI27-like",
+      "interpro_type": "Family",
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB0005203.1"
+  },
+  "family_fingerprint_named_after_a_virus_protein": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005214.1_g01320",
+   "protein_length": 391,
+   "rows": [
+    {
+     "db_name": "CATH-Gene3D",
+     "db_version": "4.3.0",
+     "evidence_id": "67e21f9374a7b31241b4",
+     "feature_id": "G3DSA:3.40.1310.20",
+     "feature_label": null,
+     "level_hint": "E3",
+     "q_end": 141,
+     "q_start": 42,
+     "qualifiers": {
+      "member": "CATH-Gene3D"
+     }
+    },
+    {
+     "db_name": "PIRSR",
+     "db_version": "2025_05",
+     "evidence_id": "a9fa9f9c7f654dac629c",
+     "feature_id": "PIRSR601191-1",
+     "feature_label": "PIRSR601191-1",
+     "level_hint": "E3",
+     "q_end": 328,
+     "q_start": 38,
+     "qualifiers": {
+      "member": "PIRSR"
+     }
+    },
+    {
+     "db_name": "PIRSR",
+     "db_version": "2025_05",
+     "evidence_id": "ad52d925d99cdfcf82d5",
+     "feature_id": "PIRSR601191-2",
+     "feature_label": "PIRSR601191-2",
+     "level_hint": "E3",
+     "q_end": 328,
+     "q_start": 38,
+     "qualifiers": {
+      "member": "PIRSR"
+     }
+    },
+    {
+     "db_name": "PRINTS",
+     "db_version": "42.0",
+     "evidence_id": "09c6eff6ca4fa16753b2",
+     "feature_id": "PR00228",
+     "feature_label": "GEMCOATCLVL1",
+     "level_hint": "E3",
+     "q_end": 58,
+     "q_start": 44,
+     "qualifiers": {
+      "interpro": "IPR001301",
+      "interpro_description": "Geminivirus AL1 replication-associated protein, CLV type",
+      "interpro_type": "Family",
+      "member": "PRINTS"
+     }
+    },
+    {
+     "db_name": "PRINTS",
+     "db_version": "42.0",
+     "evidence_id": "b146fa7f8a1b215f3ae0",
+     "feature_id": "PR00228",
+     "feature_label": "GEMCOATCLVL1",
+     "level_hint": "E3",
+     "q_end": 254,
+     "q_start": 232,
+     "qualifiers": {
+      "interpro": "IPR001301",
+      "interpro_description": "Geminivirus AL1 replication-associated protein, CLV type",
+      "interpro_type": "Family",
+      "member": "PRINTS"
+     }
+    },
+    {
+     "db_name": "PRINTS",
+     "db_version": "42.0",
+     "evidence_id": "96e26873cb732ca8edc6",
+     "feature_id": "PR00228",
+     "feature_label": "GEMCOATCLVL1",
+     "level_hint": "E3",
+     "q_end": 324,
+     "q_start": 306,
+     "qualifiers": {
+      "interpro": "IPR001301",
+      "interpro_description": "Geminivirus AL1 replication-associated protein, CLV type",
+      "interpro_type": "Family",
+      "member": "PRINTS"
+     }
+    },
+    {
+     "db_name": "SUPERFAMILY",
+     "db_version": "1.75",
+     "evidence_id": "8c0078ccc090c5af35d8",
+     "feature_id": "SSF52540",
+     "feature_label": "P-loop containing nucleoside triphosphate hydrolases",
+     "level_hint": "E3",
+     "q_end": 318,
+     "q_start": 225,
+     "qualifiers": {
+      "interpro": "IPR027417",
+      "interpro_description": "P-loop containing nucleoside triphosphate hydrolase",
+      "interpro_type": "Homologous_superfamily",
+      "member": "SUPERFAMILY"
+     }
+    }
+   ],
+   "sample": "SSB0005214.1"
   },
   "family_named_after_a_cluster": {
    "kept_product": "hypothetical protein",
@@ -376,6 +599,114 @@
    ],
    "sample": "SSB000063.1"
   },
+  "family_under_the_floor_duf": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005202.1_g00350",
+   "protein_length": 219,
+   "rows": [
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "686f2a9098e11965c60c",
+     "feature_id": "PF12511",
+     "feature_label": "Protein of unknown function (DUF3716)",
+     "level_hint": "E3",
+     "q_end": 158,
+     "q_start": 103,
+     "qualifiers": {
+      "interpro": "IPR022190",
+      "interpro_description": "Protein of unknown function DUF3716",
+      "interpro_type": "Family",
+      "member": "Pfam"
+     }
+    },
+    {
+     "db_name": "MobiDB-lite",
+     "db_version": "4.0",
+     "evidence_id": "700f1b8e68bf20b46386",
+     "feature_id": "mobidb-lite",
+     "feature_label": "Consensus disorder prediction",
+     "level_hint": "E5",
+     "q_end": 219,
+     "q_start": 157,
+     "qualifiers": {
+      "member": "MobiDB-lite"
+     }
+    },
+    {
+     "db_name": "MobiDB-lite",
+     "db_version": "4.0",
+     "evidence_id": "8d55f33395ccff275894",
+     "feature_id": "mobidb-lite",
+     "feature_label": "Consensus disorder prediction",
+     "level_hint": "E5",
+     "q_end": 208,
+     "q_start": 183,
+     "qualifiers": {
+      "member": "MobiDB-lite"
+     }
+    }
+   ],
+   "sample": "SSB0005202.1"
+  },
+  "family_under_the_floor_name_refused_pfam": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005204.1_g00140",
+   "protein_length": 188,
+   "rows": [
+    {
+     "db_name": "CATH-Gene3D",
+     "db_version": "4.3.0",
+     "evidence_id": "f13057275a3ac542b747",
+     "feature_id": "G3DSA:6.10.110.10",
+     "feature_label": null,
+     "level_hint": "E3",
+     "q_end": 187,
+     "q_start": 123,
+     "qualifiers": {
+      "interpro": "IPR038213",
+      "interpro_description": "IFI6/IFI27-like domain superfamily",
+      "interpro_type": "Homologous_superfamily",
+      "member": "CATH-Gene3D"
+     }
+    },
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "2f00b61d46a35be0556b",
+     "feature_id": "PF06140",
+     "feature_label": "Interferon-induced 6-16 family",
+     "level_hint": "E3",
+     "q_end": 183,
+     "q_start": 128,
+     "qualifiers": {
+      "interpro": "IPR009311",
+      "interpro_description": "Interferon alpha-inducible protein IFI6/IFI27-like",
+      "interpro_type": "Family",
+      "member": "Pfam"
+     }
+    },
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "2bdd40f0fa86f92bfad5",
+     "feature_id": "PTHR16932",
+     "feature_label": "INTERFERON ALPHA-INDUCIBLE PROTEIN 27",
+     "level_hint": "E3",
+     "q_end": 183,
+     "q_start": 99,
+     "qualifiers": {
+      "interpro": "IPR009311",
+      "interpro_description": "Interferon alpha-inducible protein IFI6/IFI27-like",
+      "interpro_type": "Family",
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB0005204.1"
+  },
   "no_rows": {
    "kept_product": "hypothetical protein",
    "kept_source": "none",
@@ -405,6 +736,76 @@
     }
    ],
    "sample": "SSB000028.1"
+  },
+  "panther_family_covering_the_protein": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000450.1_g00330",
+   "protein_length": 264,
+   "rows": [
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "d35d3276439060ec48e3",
+     "feature_id": "PTHR33481",
+     "feature_label": "REVERSE TRANSCRIPTASE",
+     "level_hint": "E3",
+     "q_end": 234,
+     "q_start": 49,
+     "qualifiers": {
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB000450.1"
+  },
+  "panther_family_under_the_floor": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000449.1_g00260",
+   "protein_length": 386,
+   "rows": [
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "ebfbdad3ddbf795d29be",
+     "feature_id": "PTHR33481",
+     "feature_label": "REVERSE TRANSCRIPTASE",
+     "level_hint": "E3",
+     "q_end": 148,
+     "q_start": 13,
+     "qualifiers": {
+      "member": "PANTHER"
+     }
+    },
+    {
+     "db_name": "MobiDB-lite",
+     "db_version": "4.0",
+     "evidence_id": "6843e6c3f4b36baf8fba",
+     "feature_id": "mobidb-lite",
+     "feature_label": "Consensus disorder prediction",
+     "level_hint": "E5",
+     "q_end": 386,
+     "q_start": 353,
+     "qualifiers": {
+      "member": "MobiDB-lite"
+     }
+    },
+    {
+     "db_name": "MobiDB-lite",
+     "db_version": "4.0",
+     "evidence_id": "780907420c52ef21d91e",
+     "feature_id": "mobidb-lite",
+     "feature_label": "Consensus disorder prediction",
+     "level_hint": "E5",
+     "q_end": 386,
+     "q_start": 364,
+     "qualifiers": {
+      "member": "MobiDB-lite"
+     }
+    }
+   ],
+   "sample": "SSB000449.1"
   },
   "panther_signed_name": {
    "kept_product": "hypothetical protein",
