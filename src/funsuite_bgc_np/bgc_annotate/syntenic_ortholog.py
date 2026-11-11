@@ -55,6 +55,8 @@ class SyntenicGene:
     product: str | None = None
     functions: tuple[str, ...] = ()
     evidence: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
+    #: The label of the SOURCE record this pair comes from (T782: a characterized gene is taken from an S1 pair of the FunBGCs entry itself, not from an S1 record whose FunBGCs source is weaker); ``None``: not recorded.
+    source_label: str | None = None
 
     def qualifier(self, row_qualifiers: Mapping[str, Any], loci: Sequence[str]) -> dict[str, Any]:
         """The ``syntenic_ortholog`` qualifier of a ``ref_hit`` row that is this pair."""
@@ -142,6 +144,7 @@ def syntenic_genes(rows: Iterable[Any], bgc_id: str, *, min_identity: float) -> 
                         product=function.product if function is not None else None,
                         functions=tuple(function.functions) if function is not None else (),
                         evidence=tuple(item.model_dump(mode="json") for item in function.evidence) if function is not None else (),
+                        source_label=source_record.label,
                     )
                 )
     return found

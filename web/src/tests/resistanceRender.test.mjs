@@ -98,7 +98,7 @@ export const BgcDataProvider = ({ children }) => children;`;
     assert.strictEqual(view.state, 'annotated');
     const rows = evidence ?? record.geneEvidenceFromResponse(REAL.samples[sample].evidence_responses[bgc.consolidated_id], bgc.consolidated_id);
     return render('components/annotation/AnnotationEvidenceDrawer.tsx', 'AnnotationEvidenceDrawer', {
-      gene: view.gene, name: null, place: '1–30 (+, 30 bp)', productView: record.geneProduct(geneRaw(bgc, tag)), evidence: rows, states: states(sample), secretion: record.secretionRecord(REAL.samples[sample].metadata), onRetryEvidence: () => {}, id: 'drawer', onClose: () => {},
+      gene: view.gene, symbol: null, references: [], place: '1–30 (+, 30 bp)', productView: record.geneProduct(geneRaw(bgc, tag)), evidence: rows, states: states(sample), secretion: record.secretionRecord(REAL.samples[sample].metadata), onRetryEvidence: () => {}, id: 'drawer', onClose: () => {},
     }, null);
   };
   const noForbidden = (...pieces) => {

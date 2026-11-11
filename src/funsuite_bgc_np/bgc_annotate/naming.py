@@ -16,8 +16,9 @@
 **What this module never does.** Decisions 34 and 38 stand: the input ``gene`` and ``product`` are identity labels. The only test
 applied to an input product is the whole-name match above, which decides *preservation*; the product is never parsed for what the
 protein does, never read as evidence, and no role, class, level, flag or conflict depends on it (``tests/test_product_names.py``
-changes every input product and checks that none of them moves). FunSuite never assigns a gene symbol: ``gene_name`` is the
-input's, or ``None``.
+changes every input product and checks that none of them moves). ``gene_name`` is the input's, or ``None``: FunSuite assigns a gene symbol only to a CHARACTERIZED gene (T782, the user's decision of
+2026-11-11): a gene that is the same protein as a characterized gene of the same species takes the symbol Swiss-Prot Fungi or FunBGCs records (``gene_symbol``, beside ``gene_name``, never replacing it;
+:mod:`.characterized_gene`), never an ORF name and never one made up.
 
 **What T476 fills.** :func:`predict_product` is the one place the predicted name enters, as a :class:`PredictedProduct` (the name,
 ``funsuite:<rung>``, the evidence ids behind it, the version of the naming rule and the INSDC ``/inference`` strings that cite the
@@ -42,6 +43,7 @@ from ..consolidation.models import (
     PRODUCT_SOURCE_NONE,
     heuristic_method,
 )
+from .characterized_gene import EMPTY, Characterization, symbol_fields
 
 #: The package resource that lists the products the input annotated with nothing (``resources/naming/``).
 UNINFORMATIVE_PRODUCTS_FILE = "naming/uninformative_products.yaml"
@@ -263,11 +265,14 @@ class ProductDecision:
     product_source: str
     judgement: ProductJudgement
     predicted: PredictedProduct | None = None
+    #: What the sources record of the gene when it is the same protein as a characterized gene of the same species (T782): the symbol and every qualifying reference.
+    characterization: Characterization = EMPTY
 
     def fields(self) -> dict[str, Any]:
         """The keyword arguments of ``GeneAnnotation`` for these values."""
         predicted = self.predicted
         return {
+            **symbol_fields(self.characterization),
             "gene_name": self.gene_name,
             "product": self.product,
             "product_source": self.product_source,
@@ -287,17 +292,19 @@ def decide_product(
     input_gene_name: str | None,
     table: UninformativeProducts,
     predicted: PredictedProduct | None = None,
+    characterization: Characterization = EMPTY,
 ) -> ProductDecision:
     """The product of one gene (T475): the input product verbatim when it is informative, else the predicted name, else
-    ``hypothetical protein``; the input gene name as it is (``None`` when the input has none: FunSuite assigns no symbol)."""
+    ``hypothetical protein``; the input gene name as it is (``None`` when the input has none). The gene symbol of a characterized gene (T782) is recorded beside it
+    (``characterization``), never in its place."""
     gene_name = input_gene_name if input_gene_name is not None and input_gene_name.strip() else None
     judgement = table.judge(input_product, locus_tag, protein_id)
     if judgement.informative:
         assert input_product is not None
-        return ProductDecision(gene_name, input_product, PRODUCT_SOURCE_INPUT, judgement, predicted)
+        return ProductDecision(gene_name, input_product, PRODUCT_SOURCE_INPUT, judgement, predicted, characterization)
     if predicted is not None:
-        return ProductDecision(gene_name, predicted.name, predicted.source, judgement, predicted)
-    return ProductDecision(gene_name, NO_NAME_PRODUCT, PRODUCT_SOURCE_NONE, judgement, None)
+        return ProductDecision(gene_name, predicted.name, predicted.source, judgement, predicted, characterization)
+    return ProductDecision(gene_name, NO_NAME_PRODUCT, PRODUCT_SOURCE_NONE, judgement, None, characterization)
 
 
 def source_kind(product_source: str | None) -> str:

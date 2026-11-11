@@ -10,13 +10,16 @@ import {
   geneVirulence,
   type AnnotateStatesView,
   type GeneEvidenceRowsView,
+  type CharacterizedReferenceView,
   type GeneProductView,
+  type GeneSymbolView,
   type GeneSummaryView,
   type SecretionRecordView,
 } from '../../utils/annotationRecord';
 import type { GeneDetectorSupportView } from '../../utils/sequenceGenes';
 import { RuleLink } from '../common/RuleLink';
 import { AnnotationRoleChip, EvidenceLevelBadge } from './AnnotationBadges';
+import { CharacterizedReferences } from './CharacterizedReferences';
 import { EvidenceRowsTable } from './EvidenceRowsTable';
 import { LocalizationDetail, SecretionDetail } from './LocalizationSecretion';
 import { GeneProductDetails } from './GeneProductDetails';
@@ -109,7 +112,10 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
   HTMLElement,
   {
     gene: GeneSummaryView;
-    name: string | null;
+    /** The name the gene is shown by, in italics (the input's gene name, else the symbol of a characterized gene of the same species, T782; `geneSymbol()`); `null` for a gene with none. */
+    symbol: GeneSymbolView | null;
+    /** The sources that record the gene as a characterized gene of the same species (T782; `geneCharacterizedReferences()`); `[]` for any other gene. */
+    references: CharacterizedReferenceView[];
     /** The gene's coordinates, strand and length as the table writes them (T629: the old "Gene & Domain Features" panel's line moved here). */
     place?: string;
     /** The gene's product, where it comes from and the name FunSuite predicts beside it (T509; `geneProduct()`). */
@@ -127,7 +133,7 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
     id: string;
     onClose: () => void;
   }
->(({ gene, name, place, productView, detectorSupport, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
+>(({ gene, symbol, references, place, productView, detectorSupport, evidence, states, secretion, onRetryEvidence, id, onClose }, ref) => {
   const headingId = `${id}-heading`;
   // a report written before the values (T481) has only the call the table prints: the drawer draws a localization block for a call with its values (T769: no "Not recorded")
   const locView = gene.localization.state === 'value' ? geneLocalization(gene, states) : null;
@@ -160,7 +166,12 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
         <div className="min-w-0">
           <h4 id={headingId} className="text-sm font-bold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
             Evidence of <span className="font-mono">{gene.locusTag}</span>
-            {name && <span className="font-normal text-cyan-700 dark:text-cyan-300"> ({name})</span>}
+            {symbol && (
+              <span className="font-normal text-cyan-700 dark:text-cyan-300">
+                {' '}
+                (<i data-testid="annotation-gene-symbol">{symbol.name}</i>)
+              </span>
+            )}
           </h4>
           {place && <p data-testid="annotation-gene-place" className="text-caption font-mono text-slate-600 dark:text-slate-400">{place}</p>}
           {gene.proteinId && <p className="text-caption font-mono text-slate-600 dark:text-slate-400 break-all">{gene.proteinId}</p>}
@@ -185,6 +196,14 @@ export const AnnotationEvidenceDrawer = React.forwardRef<
               <div className="mt-1">
                 <GeneProductDetails view={productView} />
               </div>
+            </Value>
+          </div>
+        )}
+        {references.length > 0 && (
+          <div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-characterized">
+            <Term rule={<RuleLink id="BA-42" />}>Characterized gene of the same species</Term>
+            <Value>
+              <CharacterizedReferences references={references} locusTag={gene.locusTag} />
             </Value>
           </div>
         )}

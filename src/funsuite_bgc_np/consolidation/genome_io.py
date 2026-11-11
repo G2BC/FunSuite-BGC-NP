@@ -55,8 +55,11 @@ from .models import (
     detector_tool_names,
     gene_annotation_export_facts,
     gene_annotation_note,
+    exported_gene_symbol,
     gene_product_inferences,
     gene_product_notes,
+    gene_symbol_inferences,
+    gene_symbol_notes,
 )
 from ..genbank_writer import write_genbank
 from ..results_layout import ResultsLayout
@@ -1424,19 +1427,26 @@ def add_gene_annotation_qualifiers(feature: SeqFeature, annotation: GeneAnnotati
     **The product (T475, decision 58 U3).** A summary that records a product writes it as ``/product``: the input's product
     verbatim when the input annotated the gene, else the name FunSuite predicted, else ``hypothetical protein``. A
     FunSuite-named CDS also gets ``/note="product name: FunSuite <rule> (<rule version>)"`` and the INSDC ``/inference`` values
-    that cite the evidence; a CDS the input annotated gets nothing of the kind. ``/gene`` is the input's gene name and nothing
-    else: it is written only on a CDS that had none, from the input's ``gene_name``, and never changed. A summary written
-    before T475 records no product, and the CDS keeps the ``/product`` the input wrote."""
+    that cite the evidence; a CDS the input annotated gets nothing of the kind. ``/gene`` is the input's gene name, written only on
+    a CDS that had none, and never changed; **where the input gave the gene no name, a characterized gene of the same species
+    (T782) takes the symbol its source records** (``gene_symbol``) as ``/gene``, with the ``/inference`` that cites the entry and a
+    ``/note`` that says where the symbol comes from, its release, identity and taxon relation. A summary written before T475
+    records no product, and the CDS keeps the ``/product`` the input wrote."""
     for name, value in gene_annotation_export_facts(annotation).items():
         feature.qualifiers[name] = [value]
     feature.qualifiers["note"] = [*feature.qualifiers.get("note", []), gene_annotation_note(annotation)]
     if annotation.product is None:
         return
     feature.qualifiers["product"] = [annotation.product]
+    symbol_notes: list[str] = []
+    inferences = gene_product_inferences(annotation)
     if annotation.gene_name and not feature.qualifiers.get("gene"):
         feature.qualifiers["gene"] = [annotation.gene_name]
-    feature.qualifiers["note"] = [*feature.qualifiers["note"], *gene_product_notes(annotation)]
-    inferences = gene_product_inferences(annotation)
+    elif exported_gene_symbol(annotation) is not None and not feature.qualifiers.get("gene"):
+        feature.qualifiers["gene"] = [str(exported_gene_symbol(annotation))]
+        symbol_notes = gene_symbol_notes(annotation)
+        inferences = [*inferences, *(value for value in gene_symbol_inferences(annotation) if value not in inferences)]
+    feature.qualifiers["note"] = [*feature.qualifiers["note"], *gene_product_notes(annotation), *symbol_notes]
     if inferences:
         feature.qualifiers["inference"] = [*feature.qualifiers.get("inference", []), *inferences]
 
@@ -1449,6 +1459,8 @@ def annotate_cds_features(features: Iterable[SeqFeature], annotations: Mapping[s
     is left as it is; a CDS with no summary is left as it is. Returns the locus tags of the CDS annotated, in order.
     """
     annotated: list[str] = []
+    features = list(features)
+    gene_features = {tag: feature for feature in features if feature.type == "gene" and (tag := _first_qualifier(feature.qualifiers, "locus_tag"))}
     for feature in features:
         if feature.type != "CDS":
             continue
@@ -1461,6 +1473,11 @@ def annotate_cds_features(features: Iterable[SeqFeature], annotations: Mapping[s
             continue
         add_gene_annotation_qualifiers(feature, annotation)
         annotated.append(tag)
+        # T782: the symbol a characterized gene took is the name of its `gene` feature too (the final GFF3 reads its `Name` there), where the input gave that feature none
+        symbol = exported_gene_symbol(annotation)
+        gene_feature = gene_features.get(tag)
+        if symbol is not None and gene_feature is not None and not gene_feature.qualifiers.get("gene") and feature.qualifiers.get("gene") == [symbol]:
+            gene_feature.qualifiers["gene"] = [symbol]
     return annotated
 
 

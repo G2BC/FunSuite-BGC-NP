@@ -17,7 +17,7 @@ import {
   readableTextColor,
 } from '../../utils/colorScales';
 import { COLOUR_MODE_WORDS, GeneColour, GeneColourMode, MINING_LEGEND_ROLES, colourModes, geneColour, roleLegend } from '../../utils/geneColour';
-import { geneIdentity, geneProduct } from '../../utils/annotationRecord';
+import { geneIdentity, geneProduct, geneSymbol } from '../../utils/annotationRecord';
 import { wholeSequenceSubtitle } from '../../utils/wholeSequence';
 import { tierSubtitle } from '../../utils/evidenceTier';
 import { formatBp } from '../../utils/coordinateMath';
@@ -871,6 +871,8 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
   // T509: the product the popover prints, with where it comes from (BGC Annotate's, else the input file's label)
   const hoveredProduct = hoveredGene ? geneProduct(hoveredGene) : null;
   const hoveredIdentity = hoveredGene ? geneIdentity(hoveredGene) : null;
+  // T782: a gene's name (the input's, or the symbol of a characterized gene of the same species) is a gene symbol and is written in italics; a locus tag is not
+  const hoveredNamed = hoveredGene ? geneSymbol(hoveredGene) !== null : false;
 
   // Keyboard access to the gene arrows (T125): a roving tabindex (the selected gene, else the first,
   // is the one tab stop) and Left / Right / Home / End along the cluster in coordinate order.
@@ -1716,7 +1718,7 @@ export const GenomicTrackCanvas: React.FC<GenomicTrackCanvasProps> = ({
             }}
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 mb-2">
-              <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300 text-sm">
+              <span className={`font-mono font-bold text-cyan-700 dark:text-cyan-300 text-sm${hoveredNamed ? ' italic' : ''}`}>
                 {hoveredIdentity?.name}
               </span>
               <span

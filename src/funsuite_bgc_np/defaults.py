@@ -366,6 +366,13 @@ TOOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "product_family_min_coverage": 0.60,
         "product_enzyme_max_ecs": 2,
         "product_max_inferences": 4,
+        # A characterized gene takes its gene symbol and product from the source that records it (policy P18 rung N0b, `bgc_annotate/characterized_gene.py`): a gene that is the SAME PROTEIN as a
+        # characterized gene of the SAME SPECIES, not a homology transfer. A Swiss-Prot Fungi hit counts at an identity of at least `characterized_min_identity` (S1's mean-identity floor and the
+        # benchmark's neighbour rule), both coverages of at least `characterized_min_coverage` and a taxon relation in `characterized_relations` (R0 own record, R1 same strain, R2 same species);
+        # so does a FunBGCs gene that an S1 curated match pairs with the gene (an S2 pair never does) at the same numbers. PROVISIONAL until T441 and T282 calibrate every number here.
+        "characterized_min_identity": 0.95,
+        "characterized_min_coverage": 0.80,
+        "characterized_relations": ["R0", "R1", "R2"],
         # The syntenic orthologue relation (T605, board decision 68, `bgc_annotate/syntenic_ortholog.py`): a pair of an S1 or S2 curated match (a gene of the BGC and the gene of the
         # reference entry the one-to-one matching paired, inside a locus that is complete and keeps the reference's order) counts for the naming rung N1b and for P1's syntenic role
         # vote at an identity of at least `syntenic_min_pair_identity`: the floor the pairs themselves are made at (`mibig_entry_min_identity`, 0.30), because the match label

@@ -408,6 +408,9 @@ class TestTheList:
             "product_enzyme_max_ecs": 2,
             "product_max_inferences": 4,
             "syntenic_min_pair_identity": 0.3,
+            "characterized_min_identity": 0.95,
+            "characterized_min_coverage": 0.8,
+            "characterized_relations": ["R0", "R1", "R2"],
             "taxon_own_record_min_identity": 0.98,  # T437 (the taxon relation of a reference hit)
             "taxon_own_record_min_coverage": 0.95,
             "reference_non_independent_relations": ["R0", "R1", "R2"],

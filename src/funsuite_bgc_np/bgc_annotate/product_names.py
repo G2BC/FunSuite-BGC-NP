@@ -12,6 +12,10 @@ The rungs (``source`` is ``funsuite:<rung id>``):
 * ``N0_starship_component`` (T628, board decision 72, D4 to D6): a gene that carries a Starship component row (a starfish YR call, or a gene of one of starfish's other five families) names itself by its
   family, in the pattern the user decided (``starship_component_names.yaml``): ``Starship captain <captain family> (tyrosine recombinase)``, ``Starship FRE (ferric reductase)``. A Pfam-only captain-family
   gene is no captain call and takes no N0 name. The name never carries the gene's state (the gene's summary says it).
+* ``N0b_characterized_gene`` (T782, the user's decision of 2026-11-11): a gene that is the SAME PROTEIN as a characterized gene of the SAME SPECIES (a Swiss-Prot Fungi hit at an identity of at least
+  ``characterized_min_identity``, both coverages of at least ``characterized_min_coverage`` and a taxon relation of R0 to R2, or a FunBGCs gene an S1 curated match pairs with it) takes the source's
+  protein name verbatim, symbol included, only the reference genome's locus tag removed (:mod:`.characterized_gene`). It is the gene's identity, not a function inferred from homology, so it sits directly
+  below N0 and above every other rung; it is still below an informative input product (T475). Swiss-Prot Fungi is taken before FunBGCs.
 * ``N1_enzyme_name``: one accepted complete consensus EC (P17) gives ENZYME's accepted name as written (``EcVote.enzyme_name``, from
   the pinned release through :mod:`ec_nomenclature`: never typed), two give ``bifunctional <name 1>/<name 2>``, more give no N1 name.
   A name that carries a compound's name (MIBiG's trivial names) is refused, and a gene of a scaffold-forming class takes an N1 name only
@@ -61,6 +65,7 @@ from typing import Any
 
 from ..consolidation.models import heuristic_method
 from . import signature_names as sig
+from .characterized_gene import EMPTY, Characterization, characterize
 from .naming import PredictedProduct
 
 NAME_RULES_FILE = "naming/name_rules.yaml"
@@ -84,8 +89,9 @@ SIGNATURE_NAME_METHOD = heuristic_method("signature-name")
 #: The member databases the signed table of rung N6a covers (InterPro integrates every other signature into an entry or the PI gives it no name).
 MEMBER_DATABASES = ("CDD", "PANTHER")
 
-N0, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C = (
+N0, N0B, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C = (
     "N0_starship_component",
+    "N0b_characterized_gene",
     "N1_enzyme_name",
     "N1b_syntenic_curated_name",
     "N2_core_architecture_name",
@@ -97,7 +103,7 @@ N0, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C = (
     "N6b_superfamily_name",
     "N6c_signature_identifier",
 )
-RUNGS = (N0, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C)
+RUNGS = (N0, N0B, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C)
 _LEVELS = ("E1", "E2", "E3", "E4", "E5")
 SWISSPROT_DATABASE = "swissprot_fungi"
 
@@ -900,6 +906,9 @@ SETTINGS = (
     "enzyme_max_ecs",
     "max_inferences",
     "syntenic_min_pair_identity",
+    "characterized_identity",
+    "characterized_coverage",
+    "characterized_relations",
 )
 
 
@@ -926,6 +935,14 @@ def parse_policy(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> ProductPo
     for key in ("ref_coverage", "own_record_identity", "own_record_coverage", "family_coverage"):
         value = defaults[settings[key]]
         _require(isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value <= 1, f"P18: {key} is above 0 and at most 1")
+    for key in ("characterized_identity", "characterized_coverage"):
+        value = defaults[settings[key]]
+        _require(isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value <= 1, f"P18: {key} is above 0 and at most 1")
+    relations = defaults[settings["characterized_relations"]]
+    _require(
+        isinstance(relations, (list, tuple)) and bool(relations) and all(r in ("R0", "R1", "R2") for r in relations),
+        "P18: characterized_relations lists the relations of the same species, R0, R1 and R2 (a gene of another species is not the same protein of the same species)",
+    )
     for key in ("enzyme_max_ecs", "max_inferences"):
         value = defaults[settings[key]]
         _require(isinstance(value, int) and not isinstance(value, bool) and value >= 1, f"P18: {key} is a whole number of at least 1")
@@ -1014,6 +1031,18 @@ class _Context:
     syntenic: Sequence[Any] = ()
     _analysis: SignatureOutcome | None = None
 
+    def characterization(self) -> Characterization:
+        """The characterized-gene sources of the gene (T782), made from the gene's rows and its S1 pairs."""
+        return characterize(self.call, self.res, self.characterized_values(), self.syntenic)
+
+    def characterized_values(self) -> dict[str, Any]:
+        """The numbers of the rule, under the names rung N0b and :func:`characterize` read them by."""
+        return {
+            "characterized_min_identity": self.policy.setting("characterized_identity", self.values),
+            "characterized_min_coverage": self.policy.setting("characterized_coverage", self.values),
+            "characterized_relations": self.policy.setting("characterized_relations", self.values),
+        }
+
     def analysis(self) -> SignatureOutcome:
         """The signature rungs' analysis of the gene's rows, made once (T778)."""
         if self._analysis is None:
@@ -1041,6 +1070,28 @@ class _Context:
 
 
 # --------------------------------------------------------------------------- the rungs
+
+
+def _characterized_gene_name(ctx: _Context) -> PredictedProduct | None:
+    """N0b (T782): the name of a characterized gene of the same species, from the first source that records one (Swiss-Prot Fungi, then FunBGCs), verbatim but for the reference genome's locus tag."""
+    reference = ctx.characterization().product
+    if reference is None or reference.name is None:
+        return None
+    return PredictedProduct(
+        name=reference.name,
+        source=f"funsuite:{N0B}",
+        evidence_ids=tuple(sorted(set(reference.evidence_ids))),
+        rule_version=ctx.policy.rule_version,
+        inferences=(reference.inference,) if reference.inference else (),
+    )
+
+
+def characterization_of(call: Any, res: Any, values: Mapping[str, Any], syntenic: Sequence[Any] = ()) -> Characterization:
+    """The characterized-gene sources of one gene (T782): what the gene shares with a characterized gene of the same species, for the symbol and the references recorded beside the product.
+    ``values`` are ``TOOL_DEFAULTS["bgc_annotate"]``; the numbers are read through policy P18's settings, like every other rung's."""
+    if call is None or getattr(res, "product_policy", None) is None:
+        return EMPTY
+    return _Context(call, None, res, values, res.product_names, res.product_policy, {}, syntenic).characterization()
 
 
 def _enzyme_name(ctx: _Context) -> PredictedProduct | None:
@@ -1676,6 +1727,7 @@ def _starship_component_name(ctx: _Context) -> PredictedProduct | None:
 
 _RUNG_FUNCTIONS = (
     (N0, _starship_component_name),
+    (N0B, _characterized_gene_name),
     (N1, _enzyme_name),
     (N1B, _syntenic_name),
     (N2, _architecture_name),
@@ -1721,6 +1773,7 @@ def signature_outcome(rows: Sequence[Any], protein_length: int | None, rules: Pr
 
 __all__ = [
     "RUNGS",
+    "characterization_of",
     "SignatureAwait",
     "SignatureOutcome",
     "SignatureRefusal",

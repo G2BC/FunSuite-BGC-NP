@@ -63,6 +63,7 @@ from ..consolidation.models import (
     ConsolidatedSampleReport,
     GeneAnnotation,
     ec_support_words,
+    gene_name_and_source,
     self_resistance_export_facts,
 )
 from ..step_reports import (
@@ -114,8 +115,8 @@ CURATED_COMPOUND_COLUMNS: tuple[str, ...] = (
 )
 
 #: The columns of the gene table and the fields of :class:`AnnotationFeature`, in order (data dictionary §8.K): the
-#: sample, the BGC, the input's ``locus_tag`` and ``protein_id`` (unchanged), the gene's names (T475: the input's
-#: ``gene_name``, the final ``product`` with its ``product_source``, and the name FunSuite predicted beside it), then the
+#: sample, the BGC, the input's ``locus_tag`` and ``protein_id`` (unchanged), the gene's names (T475: the ``gene_name`` (the input's, else the symbol
+#: of a characterized gene of the same species, T782) with its ``gene_name_source``, the final ``product`` with its ``product_source``, and the name FunSuite predicted beside it), then the
 #: gene's summary as reconciliation decided it. A list is ``;``-joined (``flags``: the flag names; ``conflicts``: the policy of each conflict), a value
 #: the summary does not hold is the empty cell.
 ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
@@ -124,6 +125,7 @@ ANNOTATION_FEATURE_COLUMNS: tuple[str, ...] = (
     "locus_tag",
     "protein_id",
     "gene_name",
+    "gene_name_source",
     "product",
     "product_source",
     "predicted_product",
@@ -175,7 +177,8 @@ class AnnotationFeature:
     """One gene of one consolidated BGC with its BGC Annotate summary: a row of the gene table.
 
     The values are the report's ``GeneAnnotation`` (data dictionary §8.B), lists as tuples: ``level_independent`` the level without the hits to references of the genome's own strain or species (T731: ``None``, an
-    empty cell, when not assessed or in a report written before T437), ``gene_name`` the input's, ``product``
+    empty cell, when not assessed or in a report written before T437), ``gene_name`` the input's (``gene_name_source`` ``input_annotation``) or, where the input gave none, the symbol of a characterized gene
+    of the same species with its source (``swissprot_fungi:<accession>`` or ``funbgcs:<protein id>``, T782), ``product``
     with its ``product_source`` and the ``predicted_product`` beside it (T475; ``None`` in a report written before it), ``ec`` the accepted EC numbers and
     ``ec_support`` each with the method families that support it (``EC:1.14.14.-[ORTH+ML]``, policy P17, card T474), ``flags`` the names of the
     flags reconciliation set, ``conflicts`` the policy of each conflict it recorded. ``tools_run`` tells "searched, no
@@ -189,6 +192,7 @@ class AnnotationFeature:
     locus_tag: str
     protein_id: str | None
     gene_name: str | None
+    gene_name_source: str | None
     product: str | None
     product_source: str | None
     predicted_product: str | None
@@ -233,7 +237,8 @@ class AnnotationFeature:
             bgc_id=bgc_id,
             locus_tag=gene.locus_tag,
             protein_id=gene.protein_id,
-            gene_name=gene.gene_name,
+            gene_name=gene_name_and_source(gene)[0],
+            gene_name_source=gene_name_and_source(gene)[1],
             product=gene.product,
             product_source=gene.product_source,
             predicted_product=gene.predicted_product,

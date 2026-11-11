@@ -219,6 +219,13 @@ The first command downloads about 125 MB (the three MIBiG files and 16 UniSave e
 what is already there when its checksum matches, and refuses a file whose checksum differs. A run with the pins
 unchanged rewrites the same bytes. This is test-fixture tooling: the pipeline never runs it and downloads nothing.
 
+## `characterized_gene/rows.json` (T782)
+
+Real, cut-down evidence rows of five genes' clusters from the kept 368-Starship batch (`starbase-curated-ebc-v0.2`: SSB002279.1's `afumA` to `afumD` genes, a `BAS1` effector of SSB0005223.1, an HrmA cluster protein of
+SSB000034.1, a `pgaB` gene of SSB000654.1 whose every Swiss-Prot Fungi hit is of another family, and the Starship MYB of SSB000395.1): the `reference_homology` `ref_hit` rows with an identity of at least 0.9 (Swiss-Prot Fungi 2026_03,
+FunBGCs, MIBiG 5.0rc1 pre-release), the `starship_family_gene` row of the MYB, and the FunBGCs symbol and protein name of each S1 pair (from the installed `curated_bgc` table). The qualifiers are cut to the keys the rule of
+`bgc_annotate/characterized_gene.py` reads. `tests/test_characterized_gene.py` is the only reader; the same cases, as the GeneAnnotation reconciliation wrote, are `web/src/tests/characterizedGene.records.json`.
+
 ## Licences and attribution
 
 - **MIBiG**: CC BY 4.0. Zdouc, Blin, Louwen, Navarro et al., "MIBiG 4.0: advancing biosynthetic gene cluster curation

@@ -566,7 +566,7 @@ class TestTheLadderAndTheGuarantee:
     def test_the_new_rungs_follow_n6_in_the_policy_and_the_ladder(self):
         assert pn.RUNGS[-4:] == ("N6_interpro_name", "N6a_signed_member_name", "N6b_superfamily_name", "N6c_signature_identifier")
         assert [rung for rung, _label in POLICY.rungs] == list(pn.RUNGS)
-        assert POLICY.rule_version == "5" and POLICY.signatures.identifier_entry_types == ("Family", "Domain", "Repeat")
+        assert POLICY.rule_version == "6" and POLICY.signatures.identifier_entry_types == ("Family", "Domain", "Repeat")
         assert POLICY.signatures.identifier_members == ("Pfam", "NCBIFAM", "SMART", "PIRSF", "HAMAP", "PANTHER")
         assert RULES.name_rules.version == "1.1.0"
 

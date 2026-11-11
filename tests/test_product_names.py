@@ -473,7 +473,7 @@ class TestReconciliation:
         assert summary["by_product_source"] == {"input_annotation": 3, "funsuite": 3}
         assert (summary["genes_with_predicted_product"], summary["genes_with_input_gene_name"]) == (6, 3)
         assert summary["predicted_product_by_rung"] == {"N4_family_name": 6}
-        assert summary["predicted_product_method"] == "funsuite-heuristic:product-name" and summary["predicted_product_rule_version"] == "5"
+        assert summary["predicted_product_method"] == "funsuite-heuristic:product-name" and summary["predicted_product_rule_version"] == "6"
         assert set(summary["predicted_product_tables"]) == {
             "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml", "naming/mibig_compound_stems.yaml",
             "naming/starship_component_names.yaml", "naming/superfamily_names.tsv", "naming/cdd_panther_names.tsv",
@@ -573,8 +573,8 @@ class TestTheExports:
         exports, _ = _export(sample, _product_report())
         rows = _tsv(exports / ANNOTATED_GENES_TSV)
         assert tuple(rows[0]) == ANNOTATION_FEATURE_COLUMNS
-        assert rows[0][:9] == [
-            "sample_id", "bgc_id", "locus_tag", "protein_id", "gene_name", "product", "product_source",
+        assert rows[0][:10] == [
+            "sample_id", "bgc_id", "locus_tag", "protein_id", "gene_name", "gene_name_source", "product", "product_source",
             "predicted_product", "predicted_product_source",
         ]
         by_tag = {row[2]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}

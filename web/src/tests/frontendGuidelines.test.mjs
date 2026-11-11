@@ -11219,7 +11219,8 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     if (!/\(gene: GeneFeature, element: SVGGElement\) => \{\s*setHoveredGene\(gene\);/.test(track)) found.push('a focused gene shows the popover a hovered one shows (handleGeneFocus sets hoveredGene)');
     // T629: the gene table is BGC Annotate's: its first cell is the locus tag with the gene name under it, and the drawer a gene opens is headed with the locus tag
     if (!/Evidence of <span className="font-mono">\{gene\.locusTag\}<\/span>/.test(drawer)) found.push('the evidence drawer\'s heading starts with the open gene\'s locus tag');
-    if (!/\{gene\.locus_tag\}<\/div>\s*\{gene\.gene_name && <div className="text-caption text-slate-600 dark:text-slate-400 break-all">\{gene\.gene_name\}<\/div>\}/.test(table)) found.push('the gene table prints the locus tag of a gene and its name under it');
+    // T782: the name under the locus tag is the gene's name in italics, the input's or the symbol FunSuite took from a characterized gene of the same species, with its source (geneSymbol)
+    if (!/\{gene\.locus_tag\}<\/div>\s*\{symbol && \(\s*<div className="text-caption text-slate-600 dark:text-slate-400 break-all">\s*<i data-testid="gene-name">\{symbol\.name\}<\/i>\s*\{symbol\.sourceWords && <span data-testid="gene-name-source" className="block break-normal">\{symbol\.sourceWords\}<\/span>\}\s*<\/div>\s*\)\}/.test(table) || !/const symbol = geneSymbol\(gene\);/.test(table)) found.push('the gene table prints the locus tag of a gene and its name under it, in italics, with the source of a symbol FunSuite took');
     return found;
   }
 
@@ -11272,7 +11273,8 @@ describe('A gene whose arrow has no room for its locus tag has none, selected, h
     only(mutate('track', '<span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Locus tag: </span>', '<span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Tag: </span>'), 'Locus tag row');
     only(mutate('track', '      setHoveredGene(gene);\n      setFocusRingTag', '      setFocusRingTag'), 'focused gene shows the popover');
     only(mutate('drawer', 'Evidence of <span className="font-mono">{gene.locusTag}</span>', 'Evidence of <span className="font-mono">{name}</span>'), 'evidence drawer');
-    only(mutate('table', '{gene.gene_name && <div className="text-caption text-slate-600 dark:text-slate-400 break-all">{gene.gene_name}</div>}', ''), 'gene table prints');
+    only(mutate('table', '<i data-testid="gene-name">{symbol.name}</i>', '{symbol.name}'), 'gene table prints');
+    only(mutate('table', 'const symbol = geneSymbol(gene);', 'const symbol = { name: gene.gene_name, sourceWords: null };'), 'gene table prints');
     // A tag written a second time, outside the placement, is refused.
     only(mutate('track', '{gene.locus_tag}\n              </text>', '{gene.locus_tag}\n              </text>\n              <text x={0}>{gene.locus_tag}</text>'), 'one <text>');
   });
@@ -13507,11 +13509,14 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     const { found, reads } = labelReads(sources());
     assert.deepStrictEqual(found, []);
     const kinds = new Set(reads.map((r) => r.kind));
-    for (const kind of ['shown', 'search', 'search guard', 'shown if given']) assert.ok(kinds.has(kind), `the scan sees a read that is ${kind}`);
+    for (const kind of ['search', 'search guard']) assert.ok(kinds.has(kind), `the scan sees a read that is ${kind}`);
+    assert.ok(labelReads(new Map([['x.tsx', 'const c = <td>{gene.gene_name}</td>;']])).reads.some((r) => r.kind === 'shown'), 'the scan sees a read that is shown');
+    // T782: the gene table prints the name through geneSymbol() (italics, with its source), so no component shows a gene name "if given" any more; the scan still tells that kind of read
+    assert.ok(labelReads(new Map([['x.tsx', 'const c = <td>{gene.gene_name && <i>{gene.gene_name}</i>}</td>;']])).reads.some((r) => r.kind === 'shown if given'), 'the scan sees a read that is shown if given');
     // T509: the views print `geneProduct()`'s name, so the table and the track read no product themselves; the one reader copies the labels
     const table = reads.filter((r) => r.rel === path.join('components', 'annotation', 'GeneRoleTable.tsx'));
     assert.deepStrictEqual(table.filter((r) => r.label === 'product'), [], 'the gene table reads no product: it prints the view\'s name');
-    assert.ok(table.filter((r) => r.label === 'gene_name').length >= 4, 'the scan sees the gene table\'s gene name reads');
+    assert.ok(table.filter((r) => r.label === 'gene_name').length >= 2, 'the scan sees the gene table\'s gene name reads (the search; the cell prints geneSymbol()\'s name since T782)');
     // T220: the track names a gene through geneIdentity (annotationRecord.ts), which owns the comparison of a name with the locus tag
     assert.deepStrictEqual(reads.filter((r) => r.rel === path.join('components', 'visualizer', 'GenomicTrackCanvas.tsx')), [], 'the track reads no label itself: it names a gene through geneIdentity');
     assert.ok(reads.filter((r) => r.rel === path.join('utils', 'annotationRecord.ts') && r.kind === 'copied into a view').length >= 4, 'and the reader\'s copies into a view');
@@ -13688,8 +13693,8 @@ describe('No view reads a gene\'s identity labels for a decision or shows a prod
     assert.strictEqual(shownProducts(trackRel), 0, 'and so does the track');
     assert.deepStrictEqual(
       reads.filter((r) => r.rel === helperRel).map((r) => `${r.label}:${r.kind}`).sort(),
-      ['gene_name:copied into a view', 'gene_name:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view'],
-      'the reader copies the input\'s label twice and the summary\'s product and gene name once each, and the input\'s gene name once more for geneIdentity (T220)',
+      ['gene_name:copied into a view', 'gene_name:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view', 'product:copied into a view'],
+      'the reader copies the input\'s label twice and the summary\'s product and gene name once each, and the input\'s gene name once more for geneIdentity (T220), and, for the sources behind a symbol (T782), the gene\'s final product (to tell which source gave it) and each source\'s product as recorded',
     );
     const table = read('components/annotation/GeneRoleTable.tsx');
     const drawer = read('components/annotation/AnnotationEvidenceDrawer.tsx');
@@ -14054,6 +14059,8 @@ describe('BGC Annotate\'s summaries are read in one place and shown truthfully o
     'virulence', 'starship_cargo',
     // T695: the resistance track's three records (a gene's block, a cluster's block, the run's record) are read by the helper alone
     'self_resistance', 'resistance_candidates', 'resistance',
+    // T782: the gene symbol of a characterized gene of the same species and the sources behind it are read by `geneSymbol` and `geneCharacterizedReferences` alone
+    'gene_symbol', 'gene_symbol_source', 'gene_symbol_evidence_ids', 'gene_symbol_inferences', 'characterized_references',
     // T535: the run's record of the genes that rest on references of the genome's own strain or species (`metadata.reconciliation.donor_independence`); since 2026-11-10 the web draws none of it (the exports carry it), so no file reads it
     'donor_independence',
   ];
@@ -16988,8 +16995,10 @@ describe('BGC Annotate says which annotator did not run, with the reason the rep
     const known = new Set([
       'AnnotationBadges.tsx', 'AnnotationEvidenceDrawer.tsx', 'AnnotatorStates.tsx', 'BgcAnnotateCell.tsx', 'BgcAnnotateTable.tsx', 'BgcAnnotationCard.tsx',
       'BgcAnnotationPanel.tsx', 'BgcEvidenceRows.tsx', 'AllGenesSection.tsx', 'EvidenceRowsTable.tsx', 'GeneProductDetails.tsx', 'GeneRoleTable.tsx', 'LocalizationSecretion.tsx', 'OutsideGenesSection.tsx', 'RowsStateNote.tsx',
-      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx',
+      'VirulenceAxis.tsx', 'ResistanceCandidates.tsx', 'CharacterizedReferences.tsx',
     ]);
+    // CharacterizedReferences.tsx (T782) draws nothing for a gene with no characterized reference (`geneCharacterizedReferences` is empty: a gene that is not the same protein as a characterized gene of
+    // the same species, no summary, or a report written before the card), so no table stands empty
     // VirulenceAxis.tsx (T687) draws nothing for a gene or a cluster whose summary carries no block (`geneVirulence` is `not_recorded`, `StarshipCargoView` is `not_recorded`: a report written
     // before T686), nothing in a cell for a gene whose block records no claim, and nothing for a run that records no virulence axis (`virulenceRun` is `not_in_dataset`)
     // ResistanceCandidates.tsx (T695) draws nothing for a cluster that is not annotated or has no candidate (an assessed cluster with none, a test that is not assessable and a summary that
@@ -20459,7 +20468,7 @@ describe('The gene\'s evidence drawer names the BGC Mining detectors that put th
     const found = [];
     const drawerCode = stripped(drawer);
     if (!/detectorSupport: GeneDetectorSupportView \| null;/.test(drawer)) found.push('the drawer takes the detector view as a required prop (null draws nothing)');
-    if (!/\(\{ gene, name, place, productView, detectorSupport, evidence,/.test(drawer)) found.push('the drawer reads the prop');
+    if (!/\(\{ gene, symbol, references, place, productView, detectorSupport, evidence,/.test(drawer)) found.push('the drawer reads the prop');
     if (!/\{detectorSupport && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-detectors">\s*<Term>BGC Mining detectors<\/Term>/.test(drawer)) found.push('the line is drawn only for a gene with a detector view, with its term');
     if (!/<ul aria-label=\{`BGC Mining detectors that put \$\{gene\.locusTag\} in its cluster, by type`\} className="list-none flex flex-wrap gap-x-4 gap-y-1">/.test(drawer)) found.push('the types are a labelled list that wraps');
     if (!/<span className="font-mono font-semibold" title=\{type\.glossary \?\? undefined\}>\s*\{type\.code\}\s*<\/span>/.test(drawer)) found.push('the code is shown as recorded, in font-mono, with the glossary entry as its tooltip');
@@ -21573,5 +21582,76 @@ describe('The chemical-space scatter colours a point by the NP-Classifier pathwa
     caught('scatter', 'flex items-center gap-x-3 gap-y-1 flex-wrap">', 'flex items-center gap-x-3 gap-y-1">', 'a labelled list that wraps');
     caught('space', 'pathway: recorded(bgc.chemical_classification?.npclassifier_pathway),', "pathway: recorded(bgc.chemical_classification?.npclassifier_pathway) ?? bgc.consensus_class || 'Other',", 'never replaced by the consensus class');
     caught('colours', '/** How NP-Classifier', "import { x } from './y';\n/** How NP-Classifier", 'imports nothing');
+  });
+});
+
+describe("A characterized gene's name is written in italics with its source, and the sources behind it are a real table in the evidence drawer (T782, rule BA-42)", () => {
+  // T782 (the user's request of 2026-11-11): "g00160 -> afumA (italic) ... gene code and gene product must be retrieved from the source". The gene table writes the gene's name (the input's, or
+  // the symbol FunSuite took from a characterized gene of the same species) in italics under the locus tag with the entry it came from, the evidence drawer's heading and the track's popover write it
+  // in italics, and the drawer lists the sources behind a symbol in a labelled table. Every field is read by `utils/annotationRecord.ts` alone (the T281 scan).
+  const src = (rel) => fs.readFileSync(path.join(webSrcDir, rel), 'utf-8');
+  const real = () => ({
+    table: src('components/annotation/GeneRoleTable.tsx'),
+    drawer: src('components/annotation/AnnotationEvidenceDrawer.tsx'),
+    refs: src('components/annotation/CharacterizedReferences.tsx'),
+    track: src('components/visualizer/GenomicTrackCanvas.tsx'),
+  });
+
+  function findings({ table, drawer, refs, track }) {
+    const found = [];
+    if (!/<i data-testid="gene-name">\{symbol\.name\}<\/i>/.test(table)) found.push('the gene table writes the gene name in italics');
+    if (!/\{symbol\.sourceWords && <span data-testid="gene-name-source" className="block break-normal">\{symbol\.sourceWords\}<\/span>\}/.test(table)) found.push('and names the entry a symbol FunSuite took came from');
+    if (!/symbol=\{geneSymbol\(openGene\)\}\s+references=\{geneCharacterizedReferences\(openGene\)\}/.test(table)) found.push('the table hands the drawer the view of the name and the view of the sources');
+    if (!/symbol: GeneSymbolView \| null;/.test(drawer) || !/references: CharacterizedReferenceView\[\];/.test(drawer)) found.push('the drawer takes the name and the sources as required props');
+    if (!/\(<i data-testid="annotation-gene-symbol">\{symbol\.name\}<\/i>\)/.test(drawer)) found.push('the drawer heading writes the gene name in italics');
+    if (!/\{references\.length > 0 && \(\s*<div className="space-y-1 sm:col-span-2" data-testid="annotation-gene-characterized">\s*<Term rule=\{<RuleLink id="BA-42" \/>\}>Characterized gene of the same species<\/Term>\s*<Value>\s*<CharacterizedReferences references=\{references\} locusTag=\{gene\.locusTag\} \/>/.test(drawer)) {
+      found.push('the drawer lists the sources of a characterized gene under the rule\'s id, and only for a gene that has some');
+    }
+    if (!/if \(references\.length === 0\) return null;/.test(refs)) found.push('the table of sources stands empty for no gene');
+    if (!/role="region"\s+aria-label=\{`Characterized gene sources of \$\{locusTag\}`\}\s+tabIndex=\{0\}/.test(refs) || !/focus-visible:ring-2 focus-visible:ring-cyan-700 dark:focus-visible:ring-cyan-400/.test(refs)) {
+      found.push('its scroller is a labelled, focusable region with the ring pair');
+    }
+    if (!/<caption className="sr-only">/.test(refs) || (refs.match(/<th scope="col"/g) ?? []).length !== 8) found.push('the table has a caption and eight scoped column headers');
+    if (!/<i data-testid="characterized-symbol">\{ref\.symbol\}<\/i>/.test(refs)) found.push('the symbol of a source is written in italics');
+    if (/<a\s/.test(refs)) found.push('the table holds no link');
+    if (!/const hoveredNamed = hoveredGene \? geneSymbol\(hoveredGene\) !== null : false;/.test(track) || !/font-bold text-cyan-700 dark:text-cyan-300 text-sm\$\{hoveredNamed \? ' italic' : ''\}/.test(track)) {
+      found.push('the track popover writes a gene name in italics, never a locus tag');
+    }
+    return found;
+  }
+
+  it('writes the name in italics in the table, the drawer and the popover, and lists the sources in a real table', () => {
+    assert.deepStrictEqual(findings(real()), []);
+  });
+
+  it('fails when the italics, the source, the rule id, the guard or the table semantics are lost (mutants)', () => {
+    const all = real();
+    const mutate = (rel, from, to) => {
+      assert.ok(all[rel].includes(from), `mutation anchor missing in ${rel}: ${from}`);
+      return findings({ ...all, [rel]: all[rel].replace(from, to) });
+    };
+    const mutants = [
+      ['the table name not in italics', () => mutate('table', '<i data-testid="gene-name">{symbol.name}</i>', '<span data-testid="gene-name">{symbol.name}</span>')],
+      ['the source of a symbol not named', () => mutate('table', '{symbol.sourceWords && <span data-testid="gene-name-source" className="block break-normal">{symbol.sourceWords}</span>}', '')],
+      ['the drawer not given the sources', () => mutate('table', 'references={geneCharacterizedReferences(openGene)}', 'references={[]}')],
+      ['the drawer heading not in italics', () => mutate('drawer', '<i data-testid="annotation-gene-symbol">{symbol.name}</i>', '{symbol.name}')],
+      ['the rule not linked', () => mutate('drawer', '<RuleLink id="BA-42" />', '')],
+      ['the sources drawn for every gene', () => mutate('drawer', '{references.length > 0 && (', '{(')],
+      ['an empty table drawn', () => mutate('refs', 'if (references.length === 0) return null;', '')],
+      ['the scroller unlabelled', () => mutate('refs', 'aria-label={`Characterized gene sources of ${locusTag}`}', 'aria-label="x"')],
+      ['a column header unscoped', () => mutate('refs', '<th scope="col" className="py-1.5 px-2">Gives</th>', '<th className="py-1.5 px-2">Gives</th>')],
+      ['the symbol of a source not in italics', () => mutate('refs', '<i data-testid="characterized-symbol">{ref.symbol}</i>', '<span data-testid="characterized-symbol">{ref.symbol}</span>')],
+      ['a link in the table', () => mutate('refs', '{ref.release &&', '<a href="#x">x</a>{ref.release &&')],
+      ['the popover name always in italics', () => mutate('track', "${hoveredNamed ? ' italic' : ''}", ' italic')],
+    ];
+    for (const [name, run] of mutants) assert.ok(run().length > 0, `the scan must catch: ${name}`);
+  });
+
+  it('reads the symbol and the sources through the helper alone, and no view puts a gene symbol in a class, a key or a decision', () => {
+    for (const [rel, code] of Object.entries(real())) {
+      assert.doesNotMatch(code.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /\.(?:gene_symbol\w*|characterized_references)\b/, `${rel} reads no gene symbol field`);
+    }
+    const scan = src('tests/frontendGuidelines.test.mjs');
+    for (const field of ['gene_symbol', 'gene_symbol_source', 'gene_symbol_evidence_ids', 'gene_symbol_inferences', 'characterized_references']) assert.ok(scan.includes(`'${field}'`), `${field} is in the one-reader scan`);
   });
 });

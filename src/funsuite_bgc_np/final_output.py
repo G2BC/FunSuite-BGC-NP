@@ -14,7 +14,7 @@
   (:mod:`~funsuite_bgc_np.final_gff3`), BGC Annotate's ``fs_*`` attributes and ``bgc=<ids>`` on a BGC gene: valid GFF3 1.26;
 * ``<sample>.bgc_summary.tsv``: one row per BGC across all five steps (the curated-match label and the structure of record included);
 * ``<sample>.compounds.tsv``: one row per BGC and structure, curated (the join's ``structure_of_record.json``) or predicted;
-* ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Gene Prediction sequence, one row per gene no BGC lists (T636), each with CoreFinder's label, status and scope;
+* ``<sample>.genes.tsv``: one row per gene of a BGC and, for a Gene Prediction sequence, one row per gene no BGC lists (T636), each with CoreFinder's label, status and scope, and the gene's name with where it comes from (``gene_name_source``: the input's, or the symbol of a characterized gene of the same species, T782);
 * ``<sample>.genome_summary.tsv``: one wide row (D-O4 = A), so a cohort's files concatenate;
 * ``README.txt`` (what each file and column is) and ``manifest.tsv`` (every file with size and sha256).
 
@@ -75,7 +75,7 @@ BGC_SUMMARY_COLUMNS = (
 )
 COMPOUND_COLUMNS = ("sample", "bgc_id", "basis", "name", "key", "smiles", "inchikey", "formula", "mass", "origin", "curated_label", "record_id")
 GENE_COLUMNS = (
-    "sample", "bgc_id", "locus_tag", "gene_name", "product", "product_source", "start", "end", "strand", "role", "level", "level_independent", "protein_class",
+    "sample", "bgc_id", "locus_tag", "gene_name", "gene_name_source", "product", "product_source", "start", "end", "strand", "role", "level", "level_independent", "protein_class",
     "ec", "localization", "secretion_class", "virulence_association", "virulence_level", "virulence_evidence_kinds", "effector_candidate", "predicted_virulence_role", "self_resistance_candidate", "busco_model", "target_family", "integrity", "flags", "origins", "in_bgc", "corefinder_label", "corefinder_status", "corefinder_scope",
 )
 GENOME_COLUMNS = (
@@ -371,9 +371,13 @@ def gene_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
         axis = ann.get("virulence") or {}  # T686 (policy P19): the virulence axis, a property beside the role; empty cells where it was not assessed
         resistant = ann.get("self_resistance") or {}  # T694 (policy P6): the resistance track's record of the gene, a property beside the role; empty cells where there is none
         cf = facts.get(gene.get("locus_tag")) or {}
+        # the gene's name (T782): the input's, else the symbol of a characterized gene of the same species with its source (swissprot_fungi:<accession> or funbgcs:<protein id>)
+        name, name_source = ann.get("gene_name") or gene.get("gene_name"), "input_annotation"
+        if not name:
+            name, name_source = ann.get("gene_symbol"), ann.get("gene_symbol_source")
         return {
             "sample": sample, "bgc_id": bgc_id, "locus_tag": gene.get("locus_tag"),
-            "gene_name": ann.get("gene_name") or gene.get("gene_name"), "product": ann.get("product") or gene.get("product"),
+            "gene_name": name, "gene_name_source": name_source, "product": ann.get("product") or gene.get("product"),
             "product_source": ann.get("product_source"), "start": gene.get("start"), "end": gene.get("end"), "strand": gene.get("strand"),
             "role": ann.get("role"), "level": ann.get("level"), "level_independent": ann.get("level_independent"), "protein_class": ann.get("protein_class"), "ec": _join(ann.get("ec")),
             "localization": ann.get("localization"), "secretion_class": ann.get("secretion_class"),
