@@ -486,7 +486,7 @@ release tags; read on 2026-10-19).
 | `resistance_immunity` | Resistance/immunity | self-resistance (P6) |
 | `other_enzymatic` | Other | an enzymatic class with no biosynthetic role above |
 | `starship_machinery` | — (FunSuite) | the candidate captain gene only (decision 36, P5): a starfish YR-profile call or, since T621 (board decision 70, D-O5), a Gene Prediction Pfam captain-family call whose `domain_coverage` reaches `starship_min_domain_coverage` (provisional 0.5): E3 from one source, E2 when both agree (the one E2 that needs no `competent` integrity); a primary-metabolism KO on the gene is a recorded P5 conflict, never a housekeeping role (policies 1.32.0, vocabulary 1.22.0). **The word follows the input (T634, board decision 74, the user's decision of 2026-11-01):** on a Starship sequence (Gene Prediction's output: `metadata.input_from_step` is `gene_prediction`, the run's `AnnotationScope.input_from_step`) a starfish YR call is a *captain*, on a whole genome a *candidate captain* (one genome delimits no element); `captain_words.py` is the one place that decides, the class map's `label_step_0` (`Starship captain (tyrosine recombinase)`, class map 1.9.0) replaces the class label and `Resources.captain_words` the word in the reconciliation's sentences (P4 keeps the captain's role; the P5 precedence conflict) for such a run; only words change, no role, level, class or checksum |
-| `te_derived` | — (FunSuite) | a transposable-element-derived gene (transposase, reverse transcriptase, integrase domains) |
+| `te_derived` | — (FunSuite) | a transposable-element-derived gene (transposase, reverse transcriptase, integrase domains; a domesticated-transposase family too, T776) |
 | `housekeeping_likely` | — (FunSuite) | a primary-metabolism gene at a BGC edge (P4) |
 | `unknown_conserved` | — (FunSuite) | has a family or orthology assignment but no class that gives a role |
 | `unknown` | — (FunSuite) | no informative evidence (level `E5`) |
@@ -595,7 +595,21 @@ Rules:
    `<sha256 of policies>-<sha256 of class map>-<vocabulary version>` and is recorded in the report.
 3. **Role.** The default role comes from the class map applied to the gene's strongest evidence; the policies below then
    decide. A gene with family or orthology evidence but no role-giving class is `unknown_conserved`; a gene at `E5` is
-   `unknown`; a gene whose class is a TE domain (transposase, reverse transcriptase, integrase) is `te_derived`. As T279
+   `unknown`; a gene whose class is a TE domain (transposase, reverse transcriptase, integrase) is `te_derived`. **The TE classes (T776,
+   the user's decisions of 2026-11-11):** `transposable_element` matches the Pfam families of `resources/tf/te_domains.tsv` (the TF annotator's
+   table, T276) and the transposable-element-specific signatures of the PI's table `resources/tf/te_signatures_added.tsv` (`signature_table`
+   of the class map, kind `te_specific`: Pfam PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901 and PF16297 and InterPro
+   IPR038717, IPR047655 and IPR001584, an InterPro entry matching a domain row of ANY member integrated in it, so the integrase catalytic core
+   is reached through a PROSITE profile as well as through Pfam `rve`); `domesticated_transposase` (listed first, so it names the gene's
+   class where it applies) matches the kind `domesticated` (IPR050863, "Centromere and Transposable Element-Derived Protein", the CENP-B
+   family) and has the same role: the role names an origin, and the label says "transposable-element-derived protein of a domesticated-transposase
+   family (CENP-B-like)". The table's twelve ambiguous signatures (chromo and chromo shadow IPR000953, IPR023780, PF00385; CCHC zinc knuckle
+   IPR001878, PF00098; RNase H IPR002156, PF00075; BRCT PF00533; the ZBED1 RNase-like domains PF27041, PF27039; the PIF1-like helicase PF05970;
+   Piwi PF02171) are rows of kind `excluded`: recorded, matched by no class. Every row names the InterPro 110.0 / Pfam 38.2 entry as installed
+   with InterProScan 6.0.3.0 (a test reads them) and the decision that signed it; both tables are in the class map's checksum and so in the
+   reconciliation version. The TF annotator's `te_confusable` discount reads `te_domains.tsv` only and is unchanged: a protein with a
+   `te_confusable` DBD and one of the added signatures keeps the TF annotator's `tf` row (E3), and the TE class, ahead of the
+   transcription-factor class, decides the gene's class and role. As T279
    built it (§23): the gene's class is the first class of the class map, in its precedence order, among those its rows
    reach at their strongest level; a role is given only by evidence at `E3` or stronger (E4 evidence, ML, heuristics,
    bacterial-trained predictions, a reference under the E3 identity, a MEROPS family under the unit-coverage floor, is

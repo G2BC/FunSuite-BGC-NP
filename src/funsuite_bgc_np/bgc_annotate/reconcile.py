@@ -8,7 +8,8 @@ a gene's ``role``, ``level``, ``integrity``, ``flags``, ``conflicts`` and ``summ
 - ``resources/annotation_policies.yaml``: the policies as data (§6.1 rule 2), the thresholds and switches named there read
   from ``TOOL_DEFAULTS["bgc_annotate"]``;
 - ``resources/annotation_class_map.yaml``: a domain or family of the rows -> a protein class -> its default role, in
-  precedence order (``curation_status: proposed``, T282 calibrates);
+  precedence order (``curation_status: proposed``, T282 calibrates); the transposable-element classes also read two package
+  tables, ``resources/tf/te_domains.tsv`` and the signed additions ``resources/tf/te_signatures_added.tsv`` (card T776);
 - ``resources/primary_metabolism_kos.yaml``: P4's KEGG orthologs, the orthologs of named KEGG primary-metabolism maps
   (board decision 42, card T346: written once by ``resources/build_primary_metabolism_kos.py``, which records the maps,
   their KEGG release and every query; nothing queries KEGG at setup or at run time). An empty list makes P4 flag no gene,
@@ -126,6 +127,14 @@ GPI_CALIBRATION_NAME = "localization/gpi_proxy_calibration.json"
 #: Which TCDB calls count as transport (card T539): its name in the tool run's databases.
 TC_CALLS_NAME = "/".join(tcdb_tr.RULES_FILE)
 CLASS_MAP_FILE = "annotation_class_map.yaml"
+#: The two package tables the transposable-element classes read, under ``resources/tf/`` (a class map names them by these paths): the TF
+#: annotator's Pfam families (T276) and the signatures the user signed afterwards (T776), kept apart so the TF annotator's discount is unchanged.
+TE_DOMAINS_TABLE = "tf/te_domains.tsv"
+TE_SIGNATURES_TABLE = "tf/te_signatures_added.tsv"
+#: The kinds of a row of ``te_signatures_added.tsv``: ``te_specific`` and ``domesticated`` are matched by a class, ``excluded`` records the
+#: ambiguous signatures the user decided to keep out of the class (they match nothing).
+TE_SIGNATURE_KINDS = ("te_specific", "domesticated", "excluded")
+TE_SIGNATURE_MATCHED_KINDS = ("te_specific", "domesticated")
 KO_FILE = "primary_metabolism_kos.yaml"
 #: The KO specificity table (card T493), under ``resources/``; its name in the tool run's databases is this path.
 KO_SPECIFICITY_FILE = "kegg/ko_specificity.tsv"
@@ -378,6 +387,7 @@ class Resources:
     class_map_sha256: str
     ko_sha256: str
     te_table_sha256: str
+    te_signatures_sha256: str
     versions: Mapping[str, str]
     #: The KEGG maps of the KO list that list each KO (``maps[].kos``), sorted: what P4's flag names (card T392).
     ko_maps: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
@@ -427,9 +437,14 @@ class Resources:
         return self.policies["policies"][name]
 
 
-def _matcher(raw: Any, where: str, pfam_tables: Mapping[str, frozenset[str]]) -> Matcher:
+def _matcher(
+    raw: Any,
+    where: str,
+    pfam_tables: Mapping[str, frozenset[str]],
+    signature_tables: Mapping[str, Mapping[str, tuple[frozenset[str], frozenset[str]]]] | None = None,
+) -> Matcher:
     _require(isinstance(raw, Mapping), f"{where}: expected a mapping of identifiers")
-    unknown = set(raw) - {"pfam", "interpro", "antismash", "feature", "pfam_table", "cazy_consensus"}
+    unknown = set(raw) - {"pfam", "interpro", "antismash", "feature", "pfam_table", "signature_table", "cazy_consensus"}
     _require(not unknown, f"{where}: unknown identifier kind {sorted(unknown)}")
     consensus = raw.get("cazy_consensus") or []
     _require(
@@ -441,6 +456,23 @@ def _matcher(raw: Any, where: str, pfam_tables: Mapping[str, frozenset[str]]) ->
         table = str(raw["pfam_table"])
         _require(table in pfam_tables, f"{where}: unknown pfam_table {table}")
         pfam |= pfam_tables[table]
+    interpro = set(raw.get("interpro") or ())
+    signature = raw.get("signature_table")
+    if signature is not None:
+        _require(
+            isinstance(signature, Mapping) and set(signature) == {"file", "kind"},
+            f"{where}: signature_table is {{file: <package table>, kind: <kind>}}, not {signature!r}",
+        )
+        tables = signature_tables or {}
+        _require(str(signature["file"]) in tables, f"{where}: unknown signature_table {signature['file']}")
+        kind = str(signature["kind"])
+        _require(
+            kind in TE_SIGNATURE_MATCHED_KINDS,
+            f"{where}: signature_table kind {kind!r} is one of {list(TE_SIGNATURE_MATCHED_KINDS)} ({TE_SIGNATURE_KINDS[-1]!r} rows match nothing)",
+        )
+        table_pfam, table_interpro = tables[str(signature["file"])][kind]
+        pfam |= table_pfam
+        interpro |= table_interpro
     features = []
     for entry in raw.get("feature") or ():
         _require(isinstance(entry, Mapping) and entry.get("type"), f"{where}: a feature identifier names its type")
@@ -460,7 +492,7 @@ def _matcher(raw: Any, where: str, pfam_tables: Mapping[str, frozenset[str]]) ->
         _require(feature.type in vocab.feature_types, f"{where}: {feature.type} is no feature type of the vocabulary")
     return Matcher(
         pfam=frozenset(pfam),
-        interpro=frozenset(raw.get("interpro") or ()),
+        interpro=frozenset(interpro),
         antismash=frozenset(raw.get("antismash") or ()),
         features=tuple(features),
         cazy_consensus=tuple(consensus),
@@ -481,6 +513,51 @@ def _te_table(text: str) -> frozenset[str]:
     lines = [line.split("\t") for line in text.splitlines() if line.strip()]
     _require(bool(lines) and lines[0][0] == "accession", "tf/te_domains.tsv: expected an accession column first")
     return frozenset(cells[0] for cells in lines[1:] if cells[0].startswith("PF"))
+
+
+TE_SIGNATURE_COLUMNS = (
+    "accession",
+    "db",
+    "name",
+    "description",
+    "entry_type",
+    "integrated_in",
+    "kind",
+    "kind_basis",
+    "interpro_release",
+    "pfam_release",
+    "curation_status",
+    "reason",
+)
+
+
+def _te_signatures(text: str, te_pfam: frozenset[str]) -> dict[str, tuple[frozenset[str], frozenset[str]]]:
+    """``tf/te_signatures_added.tsv`` (card T776): the signed signatures a transposable-element class matches beside ``te_domains.tsv``, by
+    kind, as ``(Pfam accessions, InterPro accessions)``. The table is read strictly: its columns, one row for each accession, an accession
+    of its ``db`` (``Pfam`` ``PF`` + 5 digits, ``InterPro`` ``IPR`` + 6), a known ``kind`` and ``curation_status``, a ``domesticated`` row that says why
+    (``kind_basis``) and no Pfam family that ``te_domains.tsv`` already holds (the two tables are kept apart, so one signature has one table)."""
+    lines = [line.split("\t") for line in text.splitlines() if line.strip()]
+    _require(bool(lines) and tuple(lines[0]) == TE_SIGNATURE_COLUMNS, f"{TE_SIGNATURES_TABLE}: the columns are {list(TE_SIGNATURE_COLUMNS)}")
+    pfam: dict[str, set[str]] = {kind: set() for kind in TE_SIGNATURE_KINDS}
+    interpro: dict[str, set[str]] = {kind: set() for kind in TE_SIGNATURE_KINDS}
+    seen: set[str] = set()
+    for number, cells in enumerate(lines[1:], start=2):
+        where = f"{TE_SIGNATURES_TABLE} line {number}"
+        _require(len(cells) == len(TE_SIGNATURE_COLUMNS), f"{where}: {len(cells)} cells, expected {len(TE_SIGNATURE_COLUMNS)}")
+        row = dict(zip(TE_SIGNATURE_COLUMNS, cells, strict=True))
+        accession, db, kind = row["accession"], row["db"], row["kind"]
+        is_pfam = db == "Pfam" and _is_pfam(accession)
+        is_interpro = db == "InterPro" and len(accession) == 9 and accession.startswith("IPR") and accession[3:].isdigit()
+        _require(is_pfam or is_interpro, f"{where}: {accession!r} is no {db!r} accession (db is Pfam or InterPro)")
+        _require(accession not in seen, f"{where}: {accession} is listed twice")
+        seen.add(accession)
+        _require(kind in TE_SIGNATURE_KINDS, f"{where}: kind {kind!r} is one of {list(TE_SIGNATURE_KINDS)}")
+        _require(row["curation_status"] in ("confirmed", "proposed"), f"{where}: curation_status is confirmed or proposed")
+        _require(bool(row["reason"]) and bool(row["name"]), f"{where}: a name and the reason (the decision that signed the row) are required")
+        _require(kind != "domesticated" or bool(row["kind_basis"]), f"{where}: a domesticated row quotes InterPro's words in kind_basis")
+        _require(accession not in te_pfam, f"{where}: {accession} is in te_domains.tsv already (a signature is in one table)")
+        (pfam if is_pfam else interpro)[kind].add(accession)
+    return {kind: (frozenset(pfam[kind]), frozenset(interpro[kind])) for kind in TE_SIGNATURE_KINDS}
 
 
 def _cazy_rule(p8: Mapping[str, Any], vocab: Any) -> CazyRule | None:
@@ -540,8 +617,10 @@ def parse_resources(
     product_name_files: Mapping[str, str | bytes] | None = None,
     tc_calls_text: str | bytes | None = None,
     reference_class_text: str | bytes | None = None,
+    te_signatures_text: str | bytes | None = None,
 ) -> Resources:
-    """The resources (the policies, the class map, P4's KO list, the TE table the class map names, the KO specificity
+    """The resources (the policies, the class map, P4's KO list, the TE table the class map names and, since T776, the signed
+    signatures added to it (``te_signatures_text``, the package's own when not given), the KO specificity
     table and the naming resource, the package's own when ``naming_text`` is not given, and the four naming tables of P18, the
     package's own unless ``product_name_files`` replaces some of them by resource path, and the table of reference entries and their class
     (T534), the package's own when ``reference_class_text`` is not given), checked against the vocabulary and each other."""
@@ -555,6 +634,10 @@ def parse_resources(
     class_map = yaml.safe_load(text(class_map_text))
     kos_document = yaml.safe_load(text(kos_text))
     te = _te_table(text(te_table_text))
+    te_signatures_source = text(te_signatures_text if te_signatures_text is not None else _resource_bytes("tf", "te_signatures_added.tsv"))
+    te_signatures = _te_signatures(te_signatures_source, te)
+    pfam_tables = {TE_DOMAINS_TABLE: te}
+    signature_tables = {TE_SIGNATURES_TABLE: te_signatures}
     _require(isinstance(policies, Mapping) and isinstance(policies.get("policies"), Mapping), f"{POLICIES_FILE}: no policies")
     _require(tuple(policies.get("levels") or ()) == vocab.levels, f"{POLICIES_FILE}: levels must be the vocabulary's")
     named = set(policies["policies"])
@@ -714,11 +797,11 @@ def parse_resources(
         _require(raw.get("role") is None or raw["role"] in roles, f"{where}: role {raw.get('role')!r} is not of §4.3")
         _require(raw.get("role") not in ("unknown", "unknown_conserved", "housekeeping_likely"), f"{where}: a class never gives {raw.get('role')} (§6.1)")
         match = raw.get("match") or {}
-        any_matcher = _matcher(match.get("any") or {}, where, {"tf/te_domains.tsv": te})
+        any_matcher = _matcher(match.get("any") or {}, where, pfam_tables, signature_tables)
         all_matchers = tuple(
-            _matcher(group, f"{where} all[{n}]", {"tf/te_domains.tsv": te}) for n, group in enumerate(match.get("all") or ())
+            _matcher(group, f"{where} all[{n}]", pfam_tables, signature_tables) for n, group in enumerate(match.get("all") or ())
         )
-        none_matcher = _matcher(match["none"], f"{where} none", {"tf/te_domains.tsv": te}) if match.get("none") else None
+        none_matcher = _matcher(match["none"], f"{where} none", pfam_tables, signature_tables) if match.get("none") else None
         _require(not any_matcher.empty or bool(all_matchers), f"{where}: matches nothing")
         subclass_from = raw.get("subclass_from")
         _require(subclass_from is None or subclass_from in vocab.feature_types, f"{where}: subclass_from {subclass_from}")
@@ -964,9 +1047,18 @@ def parse_resources(
         kos=kos,
         ko_document=kos_document,
         policies_sha256=_sha256(text(policies_text)),
-        class_map_sha256=_sha256(_canonical({"class_map": _sha256(text(class_map_text)), "te_domains": _sha256(text(te_table_text))})),
+        class_map_sha256=_sha256(
+            _canonical(
+                {
+                    "class_map": _sha256(text(class_map_text)),
+                    "te_domains": _sha256(text(te_table_text)),
+                    "te_signatures_added": _sha256(te_signatures_source),
+                }
+            )
+        ),
         ko_sha256=_sha256(text(kos_text)),
         te_table_sha256=_sha256(text(te_table_text)),
+        te_signatures_sha256=_sha256(te_signatures_source),
         versions={
             "policies": str(policies.get("version")),
             "class_map": str(class_map.get("version")),

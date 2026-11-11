@@ -59,7 +59,7 @@ describe('the words for a starfish YR call follow the dataset\'s input (T634)', 
     assert.strictEqual(ar.STARSHIP_CAPTAIN_CLASS, 'starship_captain');
     // only the one word differs
     assert.strictEqual(ar.CLASS_LABELS.starship_captain.replace('candidate Starship', 'Starship'), ar.STARSHIP_CAPTAIN_STEP_0_LABEL);
-    assert.match(read('src', 'funsuite_bgc_np', 'resources', 'annotation_class_map.yaml'), /version: "1\.9\.0"/);
+    assert.match(read('src', 'funsuite_bgc_np', 'resources', 'annotation_class_map.yaml'), /version: "1\.10\.0"/);
   });
 
   it('counts and labels in the dataset\'s words', () => {

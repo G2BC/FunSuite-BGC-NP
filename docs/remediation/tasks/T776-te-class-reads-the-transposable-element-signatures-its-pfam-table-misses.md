@@ -1,6 +1,6 @@
 # T776 · The TE class reads the transposable-element signatures its Pfam table misses
 
-**Status:** todo (decision needed: the PI signs which signatures are transposable-element-specific; the ambiguous ones are listed apart)
+**Status:** done (t776-te-class-reads-missed-te-signatures; the user decided Q1 and Q2 on 2026-11-11, "follow recommendations"; verified: the unit tier 13,647 passed and 2 failed (the two Ctrl-C tests of `test_starbase_batch`, which a backgrounded run inherits SIGINT-ignored for), `ruff check src workflow tests` 0, `npm --prefix web test` 3,584 passed, web build, and the replay of reconciliation on the 25,294 genes of the kept EBC batch, base against branch; not verified: a fresh BGC Annotate run, which the card did not ask for)
 
 **Feature:** BGC Annotate
 
@@ -61,4 +61,57 @@ Commit: `feat(annotation): the TE class reads the transposable-element signature
 
 ## Outcome
 
-(empty until the card is run)
+**Decisions (the user, 2026-11-11, "follow recommendations").** Q1: the nine Pfam families and three InterPro entries under "Not in the table"
+and IPR001584 are TE-specific and join the class `transposable_element`; the twelve ambiguous signatures stay out. Q2: a domesticated-transposase
+family takes `te_derived` and its class label says so.
+
+**Built.**
+- `src/funsuite_bgc_np/resources/tf/te_signatures_added.tsv` (new, `git add -f`, hand-signed, 25 rows): 12 `te_specific` (PF03184, PF13358,
+  PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297, IPR038717, IPR047655, IPR001584), 1 `domesticated` (IPR050863), 12 `excluded`
+  (the ambiguous list, recorded as data and matched by no class). Every name, type and integrated entry is read from the installed InterProScan
+  6.0.3.0 (InterPro 110.0, Pfam 38.2); an `integration` test compares the table with `entries.json`. Each row carries its `curation_status`
+  (`confirmed`) and the decision as its `reason`. Kept apart from `tf/te_domains.tsv`: the TF annotator's `te_confusable` discount is unchanged.
+- `annotation_class_map.yaml` 1.10.0: the identifier kind `signature_table: {file, kind}` (Pfam families AND InterPro entries of one kind of the
+  table; an InterPro entry matches the domain row of any member), `transposable_element` reads `te_specific`, and the new class
+  `domesticated_transposase` (role `te_derived`, ahead of `transposable_element`, label "transposable-element-derived protein of a
+  domesticated-transposase family (CENP-B-like)") reads `domesticated`. The simplest mechanism for Q2 is a class of its own: the label is the class's.
+- `reconcile.py`: `_te_signatures` (strict reader), `signature_table` in `_matcher`, `parse_resources(te_signatures_text=)`, the table's sha256 in
+  the class map's checksum and so in `reconciliation_version`.
+- Web: `CLASS_LABELS` has the new class (the test that keeps it equal to the class map); `captainWords.test.mjs` pins version 1.10.0.
+- Tests: `TestTransposableElementSignatures` (29 unit + 1 integration) over `tests/fixtures/annotation/te_signatures/rows.json`, the real rows
+  of eleven genes of the batch.
+
+**Domesticated entries (Q2), from InterPro's own words.** Only IPR050863 ("Centromere and Transposable Element-Derived Protein", the CENP-B
+family; abstract: "... the CENP-B box in alphoid satellite DNA", "others are derived from tigger transposable elements"). No other entry of the table
+says "domesticated" or "derived" in `entries.json`. The three PEG10/RTL1 entries (PF30863, PF30901, PF16297; their InterPro abstracts call them
+"retrotransposon-derived proteins from animals") stay `te_specific`: the abstract describes the animal genes, and a fungal hit is more likely an
+LTR retrotransposon's Gag or protease. PF03184 (the DDE endonuclease domain CENP-B shares, IPR004875) stays `te_specific` for the same reason.
+
+**Measured on the kept EBC batch (368 Starships, 25,294 genes), replay of `_reconcile` on the kept evidence tables, base `061f9e46` against
+this branch.** The base replay reproduces the kept role, level, class and predicted product of 25,294 of 25,294 genes.
+- `te_derived` 863 to 1,276 (+413, all E3): 369 from `unknown_conserved`, 42 from `regulation`, 2 from `other_enzymatic`. 253 genes take
+  `transposable_element`, 160 take `domesticated_transposase`; 230 genes that were already `te_derived` change class label to `domesticated_transposase`
+  (role unchanged). No level and no flag changes in the batch; one conflict list gains a duplicate P5 entry (a Starship captain,
+  `starship_machinery` before and after).
+- Genes moved, by signature (a gene counts under each it carries; sole = the only added signature): PF03184 162 (7), IPR050863 160 (5), PF13358 77 (0),
+  IPR038717 77 (0), IPR001584 75 (59: all through a PROSITE profile, none has Pfam `rve`), PF05699 44 (44), IPR047655 41 (0), PF14214 20 (20),
+  PF25597 17 (3), PF22936 13 (7), PF30863 9 (9), PF30901 9 (3), PF16297 9 (3). Every moved gene carries at least one added signature; no excluded
+  signature moves a gene.
+- **Role changes from something other than `unknown_conserved` (44), each explained.** 42 `regulation`: all carry a `te_confusable` DNA-binding
+  family of the PI's TF list and a TE signature the discount cannot see because it reads `te_domains.tsv` only: 37 the Psq / CENP-B-type HTH
+  (IPR007889) beside the CENP-B family (35 `domesticated_transposase`) or PF03184 alone (2), 5 the BED zinc finger (IPR003656) beside the hAT
+  dimerisation region PF05699 (ZBED-like). The TF annotator still writes its `tf` row at E3 for them; the TE class, ahead of the transcription-factor
+  class, decides the gene's class and role, and the summary names "transcription factor" among the other classes. 2 `other_enzymatic`: the MEROPS
+  A11 "Copia transposon endopeptidase" class with PF22936, a retrotransposon polyprotein protease. `starship_machinery` genes: 0 role changes (P5).
+- Overlap with T779 (`t779-tf-list-cdd-panther-signatures`, 18 new signatures in `tf_domains.tsv`): 0 of the 413 moved genes carry any of them.
+  Where a gene carries both a TE signature and a TF call the TE classes win by precedence (a unit test).
+- Product names: 2 of 413 change. "A11 family peptidase" (rung N4, from the peptidase class) becomes no predicted name for the two A11 genes; the
+  class `transposable_element` has `product_name: null`. The other 411 keep their name: 203 an N6 InterPro name ("centromere and transposable
+  element-derived family protein" 89, "DDE superfamily endonuclease domain-containing protein" 74, "helitron helicase-like domain-containing protein"
+  20, "CCHC-type zinc finger domain-containing protein" 8 ...), 208 none before and after.
+
+**Follow-ups (not done, outside the user's list).** (1) The TF annotator's `te_confusable` discount does not read the new table, by the user's
+instruction: the 42 `regulation` genes above keep a `tf` row at E3 beside a `te_derived` role; extending the discount is a decision. (2) CENP-B and ZBED
+entries outside the signed list: the CENP-B N-terminal HTH (PF04218 / IPR007889 / IPR006600) leaves 44 `regulation` genes with IPR007889 and no TE
+signature of the table, and the ZBED family IPR052035 ("Zinc finger BED domain-containing", 64 genes: 39 `te_derived` after this card, 20
+`unknown_conserved`, 5 `regulation`) is not in the table.

@@ -1,7 +1,7 @@
 # The class map of BGC Annotate's reconciliation (docs/bgc_annotate.md §6.1; T279): a domain or family of the evidence
 # rows -> a protein class -> the class's default role (§4.3). Read by src/funsuite_bgc_np/bgc_annotate/reconcile.py.
 #
-# Data, not code (§6.1 rule 2). The sha256 of this file (with the sha256 of the TE table it names) is the second part of
+# Data, not code (§6.1 rule 2). The sha256 of this file (with the sha256 of the two TE tables it names) is the second part of
 # the reconciliation version, so any edit gives a new version and reruns with it are told apart.
 #
 # curation_status: proposed. The classes, their accessions and their default roles are FunSuite's proposal (T279),
@@ -16,7 +16,10 @@
 #     antismash/detection/hmm_detection/data/hmmdetails.txt (name, description), and the NRPS/PKS domain names its
 #     `nrps_pks_domains` module writes (T267's harvest).
 #   - The transposable-element families: resources/tf/te_domains.tsv (T276; Pfam 38.2 families whose description names a
-#     transposon, an integrase or a reverse transcriptase; `curation_status` proposed there too).
+#     transposon, an integrase or a reverse transcriptase; `curation_status` proposed there too) and the signatures the user
+#     signed afterwards, resources/tf/te_signatures_added.tsv (T776, 2026-11-11: nine Pfam families and three InterPro entries that
+#     are transposable-element-specific, one domesticated-transposase family, and twelve ambiguous signatures recorded as
+#     `excluded`; every name, type and integrated entry read from the installed InterProScan 6.0.3.0, InterPro 110.0 / Pfam 38.2).
 #   - TC classes: TCDB's own class names (class 8 "Accessory Factors Involved in Transport"), as T274's rows give them.
 #   - PF00135 (COesterase, "Carboxylesterase family") in the alpha_beta_hydrolase class (T486): Pfam places it in the clan
 #     CL0028 (AB_hydrolase), as it does PF00561, PF07859, PF12697 and PF00975 (InterPro API, entry/pfam/PF00135 `set_info`
@@ -59,6 +62,9 @@
 #                 antiSMASH hmm_detection profile, NRPS/PKS domain or terpene domain name), feature (an evidence row of
 #                 that feature type: `ids` its feature ids, `prefixes` their prefixes, `qualifier` a qualifier and its
 #                 allowed values; neither: any row of the type), pfam_table (the Pfam accessions of a package table),
+#                 signature_table (T776: `{file: <package table>, kind: <kind>}`, the Pfam families AND the InterPro entries of the rows of that
+#                 kind in the package table `tf/te_signatures_added.tsv`; `te_specific` and `domesticated` are matched, `excluded` rows match
+#                 nothing; an InterPro entry matches a domain row of ANY member integrated in it, as `interpro` does),
 #                 cazy_consensus (T395, decision 45: prefixes of CAZy families; a gene matches when a family with such a
 #                 prefix is named by at least P8's `consensus.min_annotators` of the annotators P8 lists, dbCAN, CUPP and
 #                 eggNOG-mapper; the matching rows are those annotators' rows of the family, so a class names the tools
@@ -71,12 +77,13 @@
 # listed is its class (§6.1 rule 3); the others are named in its summary. Scaffold classes come first, so a polyketide
 # synthase's ketoreductase or methyltransferase domain never makes it a tailoring enzyme.
 
-version: "1.9.0"  # 1.9.0 (T634, board decision 74): `label_step_0`, the label of a class on a Starship sequence (Step 0's output), set for starship_captain: "Starship captain (tyrosine recombinase)" against the genome's "candidate Starship captain ..."; 1.8.0 (T628, board decision 72, D7): the class starship_family_component (the genes of starfish's other five families on a Starship sequence, role starship_machinery, matched by a starship_family_gene row) beside starship_captain; 1.7.0 (T534): ec_defines, the EC groups that define a class (P1 names a class for a gene with none from its E1 reference's EC numbers); 1.6.0 (T539, the user's decision of 2026-10-29): a TCDB row names a transport class only when it casts a transport vote (tcdb_transport_vote, written by reconciliation from resources/tcdb/transport_calls.yaml: the solute subclasses 1.A, 1.B, 2.A, 3.A minus a list of families and entries that hold enzymes or machinery), so tcdb_transport_system takes no class 4 or 5, 1.C, 1.I or 3.D family and tcdb_putative_transport_system (class 9) matches nothing while the data lists no putative class; 1.5.0 (T476): every class has a product_name (policy P18, rung N4); 1.4.0 (T485, decision 58): TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
+version: "1.10.0"  # 1.10.0 (T776, the user's decisions of 2026-11-11): the class transposable_element also matches the signatures of resources/tf/te_signatures_added.tsv (`signature_table`, kind te_specific: Pfam PF03184, PF13358, PF05699, PF14214, PF25597, PF22936, PF30863, PF30901, PF16297 and InterPro IPR038717, IPR047655, IPR001584, the last so that a gene that reaches the integrase catalytic core through a member other than Pfam rve is covered), and the new class domesticated_transposase (role te_derived, before transposable_element) matches the kind domesticated (InterPro IPR050863, the CENP-B family), so a protein of a domesticated-transposase family is te_derived and its class label says so; 1.9.0 (T634, board decision 74): `label_step_0`, the label of a class on a Starship sequence (Step 0's output), set for starship_captain: "Starship captain (tyrosine recombinase)" against the genome's "candidate Starship captain ..."; 1.8.0 (T628, board decision 72, D7): the class starship_family_component (the genes of starfish's other five families on a Starship sequence, role starship_machinery, matched by a starship_family_gene row) beside starship_captain; 1.7.0 (T534): ec_defines, the EC groups that define a class (P1 names a class for a gene with none from its E1 reference's EC numbers); 1.6.0 (T539, the user's decision of 2026-10-29): a TCDB row names a transport class only when it casts a transport vote (tcdb_transport_vote, written by reconciliation from resources/tcdb/transport_calls.yaml: the solute subclasses 1.A, 1.B, 2.A, 3.A minus a list of families and entries that hold enzymes or machinery), so tcdb_transport_system takes no class 4 or 5, 1.C, 1.I or 3.D family and tcdb_putative_transport_system (class 9) matches nothing while the data lists no putative class; 1.5.0 (T476): every class has a product_name (policy P18, rung N4); 1.4.0 (T485, decision 58): TCDB class 9 is its own class, tcdb_putative_transport_system (the policies cap it at E4 unless a TC subfamily is reached); 1.3.0 (T486): PF00135 COesterase joins the alpha/beta-hydrolase class; 1.2.0 (T477): the peptidase class takes no MEROPS non-peptidase homologue; 1.1.0 (T395): the cazy_consensus identifier of the three CAZy classes
 curation_status: proposed
 sources:
   pfam: "InterPro API, entry/pfam, read 2026-10-21 (Pfam 38.2 names as InterProScan 6.0.3.0 wrote them)"
   antismash: "antiSMASH 8.0.4 hmm_detection/data/hmmdetails.txt and its nrps_pks_domains names"
   te_domains: "resources/tf/te_domains.tsv (T276)"
+  te_signatures_added: "resources/tf/te_signatures_added.tsv (T776; InterPro 110.0 and Pfam 38.2 as installed with InterProScan 6.0.3.0)"
   tcdb: "TCDB class names as T274's rows carry them (tc_class, tc_class_name)"
 
 classes:
@@ -171,6 +178,16 @@ classes:
         pfam: [PF05141]  # DIT1_PvcA
         antismash: [DIT1_PvcA]
   # ---------------------------------------------------------------- te_derived (§6.1 rule 3)
+  # T776 (the user's Q2 of 2026-11-11): a domesticated-transposase family takes te_derived (the role names an origin) and its class label says so. It is
+  # listed first so a gene that carries such a family reads "domesticated"; the transposable-element-specific signatures are the next class's.
+  - id: domesticated_transposase
+    label: transposable-element-derived protein of a domesticated-transposase family (CENP-B-like)
+    role: te_derived
+    product_name: null  # the family names an origin, not an activity: the name is left to rung N6
+    enzyme: true
+    match:
+      any:
+        signature_table: {file: tf/te_signatures_added.tsv, kind: domesticated}
   - id: transposable_element
     label: transposable-element-derived protein (transposase, integrase or reverse transcriptase)
     role: te_derived
@@ -179,6 +196,7 @@ classes:
     match:
       any:
         pfam_table: tf/te_domains.tsv
+        signature_table: {file: tf/te_signatures_added.tsv, kind: te_specific}
   # ---------------------------------------------------------------- tailoring
   - id: cytochrome_p450
     label: cytochrome P450
