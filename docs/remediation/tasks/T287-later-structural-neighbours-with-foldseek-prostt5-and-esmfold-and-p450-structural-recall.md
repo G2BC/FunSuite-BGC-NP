@@ -1,6 +1,6 @@
 # T287 · LATER: structural neighbours with Foldseek (ProstT5) and ESMFold, and P450 structural recall
 
-**Status:** todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
+**Status:** Phase 1 of the read-only study (environment and 500-protein pilot) is DONE on 2026-11-11, CPU only; **gate G1 awaits the user** (the choices are under "Phase 1" below). Phases 2 to 6 have not started. Earlier status: todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -76,6 +76,58 @@ build; after the study, (C) restricted to the strata (A) calibrates, if the stud
 other way, and none of them is built before the study: until its calibration has passed and the user has approved the thresholds (D1), a
 `structure_hit` row stays at E4, gives a class and a name only, and P2 is unchanged. Which strata (A) admits, which independent lines (B) counts
 and which classes (C) lists, and how the three combine, are put to the user with the calibration's numbers.
+
+## Phase 1 (2026-11-11): environment and pilot
+
+Read-only study; nothing was installed in the repository, `third_party/` or a named `funsuite-*` env, and the kept batch was only read. The user's instruction of 2026-11-11, "Apple GPU - no gpu available", holds:
+**every ProstT5 run used `--cpu`** (log: `Beginning ProstT5 predictions on device(s): ['cpu']`, `Using device: cpu`, fp32), and every timing and projection below is CPU, 8 threads, on the Apple M5 (10 cores, 32 GB). Without `--cpu`, baktfold would pick the Apple GPU (`pholdlib` order: `--cpu`, CUDA, MPS, XPU, CPU);
+its log still prints "Released cached MPS memory" after a `--cpu` run (a cleanup call, not a use). Foldseek's `--gpu` is CUDA-only. The study directory, outside the repository, is `~/funsuite-batch/a11-study/` (env, database, pilot inputs and outputs, scripts, logs, licence texts, `PHASE1_REPORT.md` with the commands).
+
+**Environment (exact).** `conda create -p .../env -c conda-forge -c bioconda --override-channels baktfold=0.4.0 foldseek mmseqs2 pytorch`: baktfold 0.4.0 (database v0.2.0), pholdlib 0.1.2, foldseek 10.941cd33, mmseqs2 18.8cc5c, pytorch 2.14.1 (`cpu_generic`), transformers 5.22.2, python 3.13.18 (222 packages in `env_explicit.txt`).
+Database: baktfold's own file (Zenodo record 23966802, `baktfold_db_v0.2.0.tar.gz`, 8,733,619,674 bytes, md5 `350c4d2158ecbb8f411c2ec9519491fa`, checked against the md5 pinned in baktfold) streamed through `tar` instead of `baktfold install`, whose HuggingFace route keeps the blob, a copy of the tarball and the extracted files at once
+(read from `baktfold/databases/db.py`, not measured; about 3x). Then `baktfold install` fetched ProstT5 (`Rostlab/ProstT5_fp16`, `pytorch_model.bin`, 5,637,876,077 bytes, sha256 `b1a9ffcef73280cc57f090ad6446b4116b574b6c75d83ccc32778282f7f00855`). It also fetched a second, unneeded copy of the weights (transformers' auto-converted `model.safetensors`, 5.3 GB), deleted after a run without it gave identical 3Di.
+Disk: database 11 GB (AFDBClusters 8.0, Swiss-Prot 1.7, PDB 0.55, CATH 0.26), ProstT5 5.6 GB, env about 2 GB; the Mac went from 50 GB to 32 GB free.
+
+**Pilot (500 proteins).** 250 dark cluster representatives (25 under 100 aa, 85 of 100-199, 70 of 200-399, 40 of 400-699, 24 of 700-1000, 6 over 1000) and 250 annotated proteins with a Pfam hit integrated in an InterPro family or domain entry (a DUF is not one; at most 4 per primary entry), stratified by length; 12 proteins over 1000 aa, 181,124 residues in all.
+Flagged, not dropped: weak gene model (D3) on 77 dark (31 %) and 27 annotated proteins; TE-like (the T776 lists on `main`: `te_domains.tsv` plus the `te_specific` and `domesticated` rows of `te_signatures_added.tsv`, over the kept InterProScan rows) on 0 dark and 28 annotated proteins (26 `te_derived`).
+
+**Measured.**
+* **3Di (ProstT5 + CNN), CPU:** 2.56 s per protein and 7.1 ms per residue (500 proteins in 1,279 s); linear in length (6.5-8.2 ms/residue from 101 aa up, 11.6 under 100 aa; 8.25 s per protein over 1000 aa). Proteins over 1000 aa (up to 1501 aa) are not truncated or failed; every 3Di has its protein's length; one protein with a non-standard residue went through.
+  Peak 6.5 GB per process. Threads scale badly: 1 job x 8 threads 61.9 s, 1 x 4 threads 65.0 s, **2 jobs x 4 threads at once 1.28x the throughput** of one 8-thread job (30 proteins, 7,602 residues).
+* **Search of 500 queries, 8 threads:** Swiss-Prot 44.1 s (peak 2.3 GB), AFDBClusters 164.5 s (6.5 GB, 70 % of the search), PDB 15.8 s (1.5 GB), CATH 9.2 s (1.3 GB); 0.46 s per query for all four (231 s wall, peak 6.95 GB). End to end `baktfold proteins`: 1,523 s, peak 7.84 GB.
+* **Outputs.** Per protein, `baktfold.tsv`/`.json` hold the best hit of each database; `baktfold_{swissprot,afdbclusters,pdb,cath}_tophit.tsv` have `query target bitscore fident evalue qStart qEnd qLen qCov tStart tEnd tLen tCov`. **More than the top hit is available:** with `--keep-tmp-files`, `foldseek_results_{swissprot,afdb_clusters,pdb,cath}.tsv` keep every hit at E <= 1e-3 (up to 1000 per query and database; no header; `query target bits fident evalue qstart qend qlen tstart tend tlen`).
+  There is no `prob` or TM-score for ProstT5 queries, and `--report-prob` fails in 0.4.0 (exit 1: `convertalis` finds no `_ca` file for the query database).
+* **Determinism (CPU):** `proteins-compare` on the same 3Di reproduced every table; a new end-to-end run of 50 proteins gave identical 3Di strings, ProstT5 confidences and full hit lists (50/50 in every database). Row order varies with threads; sort by query.
+* **Custom database works as documented:** 20 characterized Swiss-Prot Fungi proteins (read-only from `third_party/refhits`) -> `baktfold proteins-predict --cpu` -> `baktfold createdb` -> `baktfold proteins --custom-db --custom-annotations`: all 20 hit themselves at identity 1.0, the annotation replaces the product, all hits are in `foldseek_results_custom.tsv`.
+* **Direct Foldseek (the plan's fallback), tried although not needed:** `foldseek search -e 1e-3 -s 9.5 --max-seqs 1000` + `convertalis` per database on Baktfold's own query database gave hit lists identical to Baktfold's (246, 320, 207 and 211 queries of 500) at the same times. `--max-seqs 25` loses the top hit of about half the queries: keep 1000 and cut the top 25 afterwards.
+* **Hits, uncalibrated (any hit at E <= 1e-3 is a yardstick only, not a result).** Annotated proteins: 239/250 (96 %) have a hit in some database, so the plan's "under 50 %, suspect the wrappers" rule does not fire. Dark representatives: **84/250 (34 %)**: Swiss-Prot 37, AFDBClusters 83, PDB 26, CATH 25; 46 of the 84 have a hit only in AFDBClusters;
+  59 get a non-"hypothetical protein" product, 25 of them at Baktfold's medium or high confidence (a heuristic, not calibrated). Weak-model dark proteins hit less (13/77 = 17 % against 71/173 = 41 %); under 100 aa 1/25; 200 aa or more 65/140.
+
+**Projection of the full run (CPU).** The brief's 4,997 dark representatives of 100 aa or more hold **1.148 M** residues (1.297 M is all 7,426 representatives, 2,429 of them under 100 aa).
+
+| set | proteins | residues | 3Di, one 8-thread job | 3Di, two 4-thread jobs | search | total (one job / two jobs) |
+|---|---|---|---|---|---|---|
+| A: dark reps of 100 aa or more | 4,997 | 1.148 M | 2.4 h | 1.8 h | 0.4-0.6 h | 2.8-3.0 h / 2.3-2.5 h |
+| B: truth set, all 7,601 annotated and named-family proteins | 7,601 | 3.842 M | 7.4 h | 5.8 h | 1.0-1.4 h | 8.4-8.8 h / 6.8-7.2 h |
+| B': truth set, 2,500 of them of 1,000 aa or less | 2,500 | 0.980 M | 1.9 h | 1.5 h | 0.3-0.4 h | 2.2-2.3 h / 1.8 h |
+| C: decoys, 2,000 reversed dark reps | 2,000 | 0.461 M | 0.9 h | 0.7 h | 0.2-0.3 h | 1.1-1.2 h / 0.9-1.0 h |
+| A + B + C | 14,598 | 5.451 M | 10.7 h | 8.4 h | 1.9-2.0 h | **12.6-12.7 h** / 10.3 h |
+| A + B' + C | 9,497 | 2.589 M | 5.2 h | 4.1 h | 0.9-1.2 h | 6.1-6.4 h / 5.0-5.3 h |
+
+Only A + B + C with one job is over the plan's 12 hours. Batching, in the plan's order: representatives only (already); two concurrent 4-thread jobs (10.3 h); chunks of about 1,000 proteins (about 40 min of 3Di each) in nightly batches, one search of the joined 3Di (1-2 h, 7 GB). Joining chunk outputs for `proteins-compare` was not tested. Memory: 2 jobs about 13 GB, search 6.5 GB; the 24 GB limit is never near (4 jobs would be).
+
+**Licences (their own words; texts and URLs in `PHASE1_REPORT.md`).** Baktfold MIT ("MIT License ... Copyright (c) 2025 George Bouras"); pholdlib MIT (conda metadata); Foldseek GPL-3.0 ("GNU GENERAL PUBLIC LICENSE Version 3"; an external binary); **MMseqs2 18.8cc5c MIT** ("The MIT License (MIT)", not GPL as the plan says; `docs/third_party_licenses.md` already says MIT); ProstT5 code MIT ("ProstT5 is released under the under terms of the MIT license."); **ProstT5 weights: the Hugging Face card is only the front matter `license: mit`, with no separate weights terms stated anywhere**;
+the database tarball "Creative Commons Attribution 4.0 International" (Zenodo, says nothing of its parts); its parts: AlphaFold DB "Data is available for academic and commercial use, under a CC-BY-4.0 licence" (Swiss-Prot models and AFDBClusters), PDB "CC0 1.0 Universal", CATH "Creative Commons Attribution 4.0 International License", Swiss-Prot names CC BY 4.0. The origin of the other tables of `baktfold.db` was not checked.
+
+**What failed or is open.** `--report-prob` (above). Not tested: MPS (by instruction), joining chunk outputs, 4 parallel jobs, `--ultra-sensitive`. The pilot's `PHASE1_REPORT.md` and scripts are outside the repository.
+
+**For the user at G1.**
+1. **Databases for the full run.** All four cost 0.46 s per query. AFDBClusters is 70 % of that, 8 GB of disk and the 6.5 GB peak, and gives 46 of the 84 dark proteins' hits (many of its descriptions are "hypothetical protein"). Recommendation: keep all four for the study, decide after Phase 3 whether AFDBClusters labels are informative.
+2. **Truth set.** All 7,601 proteins (A + B + C 10.3 h with two jobs) or a sample of 2,500 (5.0-5.3 h). Recommendation: the sample, stratified by length and family; the full set only if the sample's confidence intervals are too wide at superfamily level.
+3. **Batching.** Two 4-thread jobs, chunks of about 1,000 proteins, nightly batches. Recommendation: yes.
+4. **The ProstT5 weights' licence.** MIT is stated for the code and by the model card, with no separate weights terms. Accept it for the study; a build records it with the others (decision 13's review), and the Baktfold bundle needs the CC BY 4.0 attribution in `NOTICE`.
+5. **No homology probability.** ProstT5 queries give E-value and bit score only; Phase 4 calibrates on those.
+6. **A build's setup tool** must not use `baktfold install` as is (3x peak on disk, a duplicate 5.3 GB copy of the weights): D5's pinned tarball (8.7 GB) and the weights file (5.6 GB) with sizes and sha256.
 
 ## Protocol
 
