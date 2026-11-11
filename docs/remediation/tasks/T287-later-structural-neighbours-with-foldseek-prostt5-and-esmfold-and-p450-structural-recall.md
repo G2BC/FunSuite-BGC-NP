@@ -1,6 +1,6 @@
 # T287 · LATER: structural neighbours with Foldseek (ProstT5) and ESMFold, and P450 structural recall
 
-**Status:** todo (later, a feature for the future: decided 2026-11-11, a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
+**Status:** todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -31,6 +31,11 @@ strings searched with Foldseek through Baktfold). Its Phase 0 (read-only) found 
   installation steps (`conda install`, `baktfold install`) are replaced by this repository's rule: a pinned `workflow/envs/<tool>.yaml`, a
   `TOOL_ENVS` entry, `funsuite setup --tools <tool>` fetching the database and the ProstT5 weights with pinned sizes and sha256, a
   `FUNSUITE_<TOOL>_DIR`, a pre-flight, and runs that make no request (the DeepLoc / ESM pattern).
+- **When it starts** (the user, 2026-11-11: "starts after the current cards"): after T776, T778, T779 and T780 have merged, so the dark
+  pool is measured again on the code that ships before the pilot runs. T778 and T780 give names only; T779 gives `regulation` to genes that
+  carry an unintegrated CDD or PANTHER TF signature, some of which have no InterPro entry and so sit in the dark pool today; T776 moves genes
+  that carry a named TE signature, which are not in the dark pool. The pool can shrink only by part of T779's genes (72 for the four
+  signatures, about 24 more for the mined families), so by fewer than a hundred of its 12,801.
 
 ## Phase 0 (2026-11-11): what the data says
 
