@@ -28,8 +28,16 @@ The rungs (``source`` is ``funsuite:<rung id>``):
 * ``N4_family_name``: the family that gave the gene's class names it (a TCDB family, a transcription factor's DNA-binding domain, a
   CAZy family, a MEROPS family), else the class's ``product_name``.
 * ``N5_ko_definition``: the definition of a KEGG ortholog that KofamScan assigns and eggNOG-mapper gives too.
-* ``N6_interpro_name``: an InterPro Family entry that covers the protein, else the Domain entry of the longest coverage.
-* N7 is no name: the gene's product is ``hypothetical protein`` (``product_source`` ``none``, decided by :mod:`.naming`).
+* ``N6_interpro_name``: an InterPro Family entry that covers the protein, else the Domain and Repeat entries of the longest coverage (T778: a Domain entry keeps
+  InterPro's curated name, an inverted name is put in order, a Repeat entry gives "<repeat> repeat-containing protein", one Domain and one Repeat entry give "<a> and
+  <b>-containing protein").
+* ``N6a_signed_member_name`` (T778): a CDD or PANTHER signature InterPro has not integrated, named by the PI's signed table (:mod:`.signature_names`).
+* ``N6b_superfamily_name`` (T778): an InterPro homologous-superfamily entry, named by the PI's signed table.
+* ``N6c_signature_identifier`` (T778): an InterPro entry the rung N6 refused for its name (a family named after a toxin, a cluster or an organism; a cluster protein's
+  domain) takes the identifier forms of the Guidelines (2.D, 2.E): the locus tag the entry names or the identifier of its Pfam (or other HMM) signature, qualified as a
+  "family protein" or a "domain-containing protein".
+* N7 is no name: the gene's product is ``hypothetical protein`` (``product_source`` ``none``, decided by :mod:`.naming`). A gene whose rows hold a protein signature
+  that names it is never N7 (:func:`signature_audit` counts the genes that are, with the rule that refused each).
 
 The cleaning rules (``name_rules.yaml``) apply the International Protein Nomenclature Guidelines (EMBL-EBI, NCBI, PIR, SIB; INSDC
 recommends them since 2018): American spelling, no diacritics, lower case except acronyms, no gene symbols, locus tags, organism
@@ -44,12 +52,13 @@ import hashlib
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from importlib import resources
 from typing import Any
 
 from ..consolidation.models import heuristic_method
+from . import signature_names as sig
 from .naming import PredictedProduct
 
 NAME_RULES_FILE = "naming/name_rules.yaml"
@@ -57,6 +66,8 @@ ARCHITECTURE_FILE = "naming/core_architecture_names.yaml"
 TEMPLATES_FILE = "naming/family_name_templates.yaml"
 COMPOUND_STEMS_FILE = "naming/mibig_compound_stems.yaml"
 STARSHIP_NAMES_FILE = "naming/starship_component_names.yaml"
+SUPERFAMILY_FILE = sig.SUPERFAMILY_FILE
+MEMBER_FILE = sig.MEMBER_FILE
 #: ``method`` of the ladder (the policy P18) and of each table.
 PRODUCT_NAME_METHOD = heuristic_method("product-name")
 CLEANING_METHOD = heuristic_method("product-name-cleaning")
@@ -66,8 +77,12 @@ TEMPLATE_METHOD = heuristic_method("family-name-template")
 ENZYME_DRAFT_MARKER = "TEMPLATE:"
 COMPOUND_STEMS_METHOD = heuristic_method("compound-stems")
 STARSHIP_NAMES_METHOD = heuristic_method("starship-component-name")
+#: ``method`` of the signature rungs (T778): the entry rewrite and the analysis of a gene's InterPro, CDD and PANTHER rows.
+SIGNATURE_NAME_METHOD = heuristic_method("signature-name")
+#: The member databases the signed table of rung N6a covers (InterPro integrates every other signature into an entry or the PI gives it no name).
+MEMBER_DATABASES = ("CDD", "PANTHER")
 
-N0, N1, N1B, N2, N3, N4, N5, N6 = (
+N0, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C = (
     "N0_starship_component",
     "N1_enzyme_name",
     "N1b_syntenic_curated_name",
@@ -76,8 +91,11 @@ N0, N1, N1B, N2, N3, N4, N5, N6 = (
     "N4_family_name",
     "N5_ko_definition",
     "N6_interpro_name",
+    "N6a_signed_member_name",
+    "N6b_superfamily_name",
+    "N6c_signature_identifier",
 )
-RUNGS = (N0, N1, N1B, N2, N3, N4, N5, N6)
+RUNGS = (N0, N1, N1B, N2, N3, N4, N5, N6, N6A, N6B, N6C)
 _LEVELS = ("E1", "E2", "E3", "E4", "E5")
 SWISSPROT_DATABASE = "swissprot_fungi"
 
@@ -147,6 +165,17 @@ class Cleaned:
 
 
 @dataclass(frozen=True)
+class EntryRule:
+    """One rule of ``name_rules.yaml`` ``interpro_entries.rules``: how the name of an InterPro entry becomes the stem of a name (T778)."""
+
+    id: str
+    pattern: re.Pattern[str]
+    replace: str
+    types: frozenset[str] | None
+    examples: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class NameRules:
     """``name_rules.yaml`` parsed and compiled."""
 
@@ -183,6 +212,8 @@ class NameRules:
     pathway_phrases: tuple[str, ...]
     family_words: frozenset[str]
     family_substrings: tuple[str, ...]
+    entry_rules: tuple[EntryRule, ...] = ()
+    entry_complete_suffixes: tuple[str, ...] = ()
 
     # ---- the steps
     def fold(self, text: str) -> str:
@@ -380,6 +411,25 @@ class NameRules:
                 return f"the word {word!r}"
         return None
 
+    # ---- the name of an InterPro entry (rungs N6, N6a, N6b, N6c)
+    def entry_rewrite(self, name: str, kind: str | None = None) -> tuple[str, tuple[str, ...]]:
+        """``name`` (an InterPro entry's name) after the rules of ``interpro_entries`` that apply to its type ``kind``, in order, and the ids of the rules that changed it."""
+        applied: list[str] = []
+        for rule in self.entry_rules:
+            if rule.types is not None and kind not in rule.types:
+                continue
+            changed = rule.pattern.sub(rule.replace, name)
+            if changed != name:
+                applied.append(rule.id)
+                name = _squeeze(changed)
+        return name, tuple(applied)
+
+    def entry_stem(self, name: str, kind: str | None = None) -> Cleaned:
+        """The stem of a name made from an InterPro entry's name: the entry rules, then the cleaning rules on a name that is not yet complete. ``Cleaned.refusal`` says why there is none."""
+        text, applied = self.entry_rewrite(name, kind)
+        cleaned = self.clean(text, partial=True)
+        return Cleaned(cleaned.name, (*applied, *cleaned.changes), cleaned.refusal)
+
 
 def _compile(patterns: Iterable[Mapping[str, Any]], where: str) -> tuple[tuple[str, re.Pattern[str]], ...]:
     out: list[tuple[str, re.Pattern[str]]] = []
@@ -432,6 +482,24 @@ def parse_name_rules(text: str) -> NameRules:
             raise ProductNameError(f"{NAME_RULES_FILE}: rewrite {entry['id']}: {exc}") from exc
     for key in ("greek", "latin_fold", "american_spelling"):
         _require(isinstance(document.get(key), Mapping) and bool(document[key]), f"{NAME_RULES_FILE}: {key} is a table")
+    entries = document.get("interpro_entries")
+    _require(isinstance(entries, Mapping), f"{NAME_RULES_FILE}: no interpro_entries section")
+    entry_rules: list[EntryRule] = []
+    for entry in entries.get("rules") or ():
+        _require(isinstance(entry, Mapping) and entry.get("id") and entry.get("pattern") is not None and "replace" in entry, f"{NAME_RULES_FILE}: an interpro_entries rule has id, pattern, replace")
+        _require(
+            isinstance(entry.get("examples"), list) and bool(entry["examples"]) and all(isinstance(e, str) for e in entry["examples"]),
+            f"{NAME_RULES_FILE}: interpro_entries rule {entry['id']} lists the real entries it was written for (examples)",
+        )
+        types = entry.get("types")
+        _require(types is None or (isinstance(types, list) and all(isinstance(x, str) for x in types)), f"{NAME_RULES_FILE}: interpro_entries rule {entry['id']}: types is a list")
+        try:
+            entry_rules.append(EntryRule(str(entry["id"]), re.compile(str(entry["pattern"]), re.IGNORECASE), str(entry["replace"]), None if types is None else frozenset(types), tuple(entry["examples"])))
+        except re.error as exc:
+            raise ProductNameError(f"{NAME_RULES_FILE}: interpro_entries rule {entry['id']}: {exc}") from exc
+    _require(len({r.id for r in entry_rules}) == len(entry_rules), f"{NAME_RULES_FILE}: an interpro_entries rule id is listed once")
+    suffixes = entries.get("complete_suffixes")
+    _require(isinstance(suffixes, list) and bool(suffixes) and all(isinstance(s, str) and s for s in suffixes), f"{NAME_RULES_FILE}: interpro_entries.complete_suffixes is a non-empty list")
     return NameRules(
         version=str(document["version"]),
         curation_status=str(document.get("curation_status") or "unrecorded"),
@@ -466,6 +534,8 @@ def parse_name_rules(text: str) -> NameRules:
         pathway_phrases=tuple(str(p).lower() for p in qc["pathway_phrases"]),
         family_words=frozenset(str(w).lower() for w in qc["family_words"]),
         family_substrings=tuple(str(w).lower() for w in qc["family_substrings"]),
+        entry_rules=tuple(entry_rules),
+        entry_complete_suffixes=tuple(str(s) for s in suffixes),
     )
 
 
@@ -673,7 +743,7 @@ def parse_starship_names(text: str) -> StarshipNames:
     )
 
 
-# --------------------------------------------------------------------------- the five tables together
+# --------------------------------------------------------------------------- the naming tables together
 
 
 @dataclass(frozen=True)
@@ -685,6 +755,8 @@ class ProductNameRules:
     templates: FamilyTemplates
     compounds: CompoundStems
     starship: StarshipNames
+    superfamilies: sig.SignatureTable
+    members: sig.SignatureTable
 
     def tables(self) -> list[tuple[str, str, str, str]]:
         """``(file, version, sha256, curation_status)`` of each table, in a fixed order."""
@@ -694,6 +766,8 @@ class ProductNameRules:
             (TEMPLATES_FILE, self.templates.version, self.templates.sha256, self.templates.curation_status),
             (COMPOUND_STEMS_FILE, self.compounds.version, self.compounds.sha256, self.compounds.curation_status),
             (STARSHIP_NAMES_FILE, self.starship.version, self.starship.sha256, self.starship.curation_status),
+            (SUPERFAMILY_FILE, self.superfamilies.version, self.superfamilies.sha256, self.superfamilies.curation_status),
+            (MEMBER_FILE, self.members.version, self.members.sha256, self.members.curation_status),
         ]
 
     @property
@@ -704,6 +778,12 @@ class ProductNameRules:
         """Every name the tables hold to the cleaning rules (the architecture names, the family templates and the classes' ``product_name``). The Starship component names are the user's
         decision (a capital letter and a parenthesis: D4 to D6) and are held to the hard QC alone (``StarshipNames.names``)."""
         return [*self.architecture.names(), *self.templates.names(), *class_names]
+
+    def check_signatures(self, policy: ProductPolicy) -> None:
+        """The ids P18's ``signatures`` section names exist in the cleaning rules (T778)."""
+        known = {pattern_id for pattern_id, _pattern in self.name_rules.identifier_patterns}
+        missing = sorted(set(policy.signatures.locus_tag_patterns) - known)
+        _require(not missing, f"P18 signatures.locus_tag_patterns names identifier patterns {NAME_RULES_FILE} lacks: {', '.join(missing)}")
 
     def check_classes(self, class_ids: Iterable[str], scaffold_classes: Iterable[str]) -> None:
         """The class ids the tables and the policy name exist in the class map."""
@@ -724,12 +804,20 @@ def parse_rules(files: Mapping[str, str | bytes] | None = None) -> ProductNameRu
             return _resource_text(path)
         return value.decode("utf-8") if isinstance(value, bytes) else value
 
+    name_rules = parse_name_rules(text(NAME_RULES_FILE))
+    try:
+        superfamilies = sig.parse_superfamilies(text(SUPERFAMILY_FILE), name_rules.qc)
+        members = sig.parse_members(text(MEMBER_FILE), MEMBER_DATABASES, name_rules.qc)
+    except sig.SignatureTableError as exc:
+        raise ProductNameError(str(exc)) from exc
     return ProductNameRules(
-        name_rules=parse_name_rules(text(NAME_RULES_FILE)),
+        name_rules=name_rules,
         architecture=parse_architecture(text(ARCHITECTURE_FILE)),
         templates=parse_templates(text(TEMPLATES_FILE)),
         compounds=parse_compound_stems(text(COMPOUND_STEMS_FILE)),
         starship=parse_starship_names(text(STARSHIP_NAMES_FILE)),
+        superfamilies=superfamilies,
+        members=members,
     )
 
 
@@ -750,9 +838,13 @@ class InferenceRule:
     member: str | None = None
     db_name: str | None = None
     feature_id_prefix: str | None = None
+    #: A qualifier the row must NOT carry for the template to apply (T778: a CDD or PANTHER row with no ``interpro`` accession is cited by its own).
+    without_qualifier: str | None = None
 
     def matches(self, row: Any) -> bool:
         if row.annotator != self.annotator or row.feature_type != self.feature_type:
+            return False
+        if self.without_qualifier is not None and row.qualifiers.get(self.without_qualifier):
             return False
         if self.feature_id_prefix is not None and not row.feature_id.startswith(self.feature_id_prefix):
             return False
@@ -763,6 +855,18 @@ class InferenceRule:
 
 _PLACEHOLDER = re.compile(r"\{(feature_id|q\.[a-z_]+)\}")
 _SIMILAR_TO_AA = "similar to AA sequence"
+
+
+@dataclass(frozen=True)
+class SignaturePolicy:
+    """The ``signatures`` section of P18 (T778): what the identifier rung N6c may use."""
+
+    #: InterPro entry types that rung N6c names by an identifier when rung N6 refused the entry's name.
+    identifier_entry_types: tuple[str, ...]
+    #: The HMM-based member signatures whose identifier a name may carry (the Guidelines' 2.D), in order of preference.
+    identifier_members: tuple[str, ...]
+    #: The ids of ``name_rules.yaml`` ``identifier_patterns`` that find the locus tag a Family entry names, in order of preference.
+    locus_tag_patterns: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -779,6 +883,7 @@ class ProductPolicy:
     ko_flagged: str
     n1_specific_ecs: str
     rule_text: str = ""
+    signatures: SignaturePolicy = SignaturePolicy(("Family", "Domain", "Repeat"), ("Pfam",), ("orf_budding_yeast",))
 
     def setting(self, name: str, values: Mapping[str, Any]) -> Any:
         return values[self.settings[name]]
@@ -827,6 +932,11 @@ def parse_policy(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> ProductPo
         isinstance(rungs, list) and tuple(str(r.get("id")) for r in rungs) == RUNGS and all(r.get("label") for r in rungs),
         f"P18 lists the rungs {', '.join(RUNGS)} in this order, each with a label",
     )
+    signatures = raw.get("signatures")
+    _require(isinstance(signatures, Mapping), "P18 has a signatures section (T778)")
+    for key in ("identifier_entry_types", "identifier_members", "locus_tag_patterns"):
+        _require(isinstance(signatures.get(key), list) and bool(signatures[key]) and all(isinstance(v, str) for v in signatures[key]), f"P18 signatures.{key} is a non-empty list of names")
+    _require(set(signatures["identifier_entry_types"]) <= {"Family", "Domain", "Repeat"}, "P18 signatures.identifier_entry_types lists InterPro Family, Domain or Repeat")
     ko_flagged = str(raw.get("ko_flagged") or "")
     _require(ko_flagged in ("refuse", "allow"), "P18 ko_flagged is 'refuse' or 'allow'")
     n1_specific = str(raw.get("n1_specific_ecs") or "")
@@ -841,7 +951,7 @@ def parse_policy(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> ProductPo
         )
         template = str(entry.get("template") or "")
         _require(bool(_PLACEHOLDER.search(template)) and not re.sub(_PLACEHOLDER, "", template).strip() == "", "P18 inference template holds a placeholder")
-        rules.append(InferenceRule(str(annotator), str(feature_type), template, entry.get("member"), entry.get("db_name"), entry.get("feature_id_prefix")))
+        rules.append(InferenceRule(str(annotator), str(feature_type), template, entry.get("member"), entry.get("db_name"), entry.get("feature_id_prefix"), entry.get("without_qualifier")))
     _require(bool(rules), "P18 lists its inference templates")
     return ProductPolicy(
         method=str(raw["method"]),
@@ -854,6 +964,9 @@ def parse_policy(raw: Any, vocab: Any, defaults: Mapping[str, Any]) -> ProductPo
         ko_flagged=ko_flagged,
         n1_specific_ecs=n1_specific,
         rule_text=str(raw.get("rule") or ""),
+        signatures=SignaturePolicy(
+            tuple(signatures["identifier_entry_types"]), tuple(signatures["identifier_members"]), tuple(signatures["locus_tag_patterns"])
+        ),
     )
 
 
@@ -897,6 +1010,13 @@ class _Context:
     rows_by_id: Mapping[str, Any] = field(default_factory=dict)
     #: The gene's pairs of S1 and S2 curated matches (T605), best record first; empty for a gene with none.
     syntenic: Sequence[Any] = ()
+    _analysis: SignatureOutcome | None = None
+
+    def analysis(self) -> SignatureOutcome:
+        """The signature rungs' analysis of the gene's rows, made once (T778)."""
+        if self._analysis is None:
+            self._analysis = _analyse(self)
+        return self._analysis
 
     def reached(self) -> dict[str, Any]:
         """The class matches at ``class_level`` or stronger, by class id."""
@@ -1160,67 +1280,312 @@ def _covered(intervals: Iterable[tuple[int, int]]) -> int:
     return total
 
 
-def _interpro_name(ctx: _Context) -> PredictedProduct | None:
-    """N6: an InterPro Family entry covering the protein, else the Domain entry of the longest coverage."""
+# --------------------------------------------------------------------------- the protein-signature rungs (N6, N6a, N6b, N6c; T778)
+#
+# A gene whose own sequence matches a protein signature is named after the signature (the Guidelines' 3.B: "use a protein signature search"), never "hypothetical protein".
+# Every name is made from the gene's own InterProScan ``domain`` rows. Rung N6 names it by an InterPro Family, Domain or Repeat entry (InterPro's curated name); the two
+# signed tables name a CDD or PANTHER signature InterPro has not integrated (N6a) and a homologous superfamily (N6b); the identifier rung N6c names an entry whose own name
+# N6 refused by the identifier of its signature (2.D, 2.E). One analysis of the rows serves the four rungs and the audit, so a name and the reason for no name agree.
+
+_KIND_WORDS = re.compile(r"\s+(?:domain|family|protein)$", re.IGNORECASE)
+_INTERPRO_KINDS = ("Family", "Domain", "Repeat")
+SUPERFAMILY_KIND = "Homologous_superfamily"
+#: Why a signature gave no name: the codes of :class:`SignatureRefusal`, and of :class:`SignatureAwait` states.
+REFUSAL_FAMILY_BELOW_COVERAGE = "family_below_coverage"
+REFUSAL_FAMILY_NAMED_AFTER = "family_named_after_toxin_cluster_organism"
+REFUSAL_PATHWAY = "name_specific_to_a_pathway_or_compound"
+REFUSAL_NO_IDENTIFIER = "no_hmm_identifier_or_locus_tag"
+AWAIT_UNLISTED = "unlisted"
+AWAIT_PROPOSED_NAME = "proposed_name"
+AWAIT_PROPOSED_NONE = "proposed_none"
+AWAIT_SIGNED_NONE = "signed_none"
+
+
+@dataclass(frozen=True)
+class SignatureRefusal:
+    """A protein signature the gene carries that gave it no name, and the rule that refused it (``code``; ``detail`` the rule's own words)."""
+
+    signature: str
+    code: str
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class SignatureAwait:
+    """A superfamily or CDD / PANTHER signature of the gene that no signed row names: ``state`` is ``unlisted``, ``proposed_name``, ``proposed_none`` or ``signed_none`` (the PI's decision)."""
+
+    table: str
+    key: str
+    label: str
+    state: str
+
+
+@dataclass(frozen=True)
+class SignatureOutcome:
+    """What the signature rungs found for one gene: the first name (``product`` from ``rung``, ``None``: no signature names the gene), whether the gene ``carries`` a
+    signature that could name it (an InterPro Family, Domain or Repeat entry, or a superfamily, CDD or PANTHER signature a signed row names), the ``refusals`` of the
+    signatures that gave no name and the signatures that ``awaiting`` the PI's signature."""
+
+    product: PredictedProduct | None
+    rung: str | None
+    carries: bool
+    refusals: tuple[SignatureRefusal, ...] = ()
+    awaiting: tuple[SignatureAwait, ...] = ()
+    by_rung: Mapping[str, PredictedProduct] = field(default_factory=dict)
+
+
+@dataclass
+class _Signature:
+    key: str
+    kind: str
+    name: str
+    database: str | None = None
+    rows: list[Any] = field(default_factory=list)
+    span: list[tuple[int, int]] = field(default_factory=list)
+
+    @property
+    def covered(self) -> int:
+        return _covered(self.span)
+
+    @property
+    def label(self) -> str:
+        return self.key if self.database is None else f"{self.database} {self.key}"
+
+
+@dataclass(frozen=True)
+class _Item:
+    """An InterPro entry's name made into the words of a protein name: ``text`` is the whole name when the entry alone names the protein (``complete`` or by its type), ``part`` the entry as one item of a
+    "<a> and <b>-containing protein" name (a Domain or a Repeat entry; ``None`` for a Family entry or a name that is complete already)."""
+
+    text: str
+    part: str | None = None
+
+
+def _entry_item(rules: NameRules, entry: _Signature) -> tuple[_Item | None, str]:
+    """The words of one InterPro entry's name: ``(item, "")``, or ``(None, code)`` when the entry's name gives no name (the code says which rule refused it)."""
+    stem = rules.entry_stem(entry.name, entry.kind)
+    if stem.name is None:
+        return None, f"name_not_clean:{stem.refusal}"
+    name = stem.name
+    if any(name.endswith(suffix) for suffix in rules.entry_complete_suffixes):
+        text = name if name.endswith(" protein") else f"{name} protein"
+        return (_Item(text), "") if not rules.qc(text) else (None, f"qc:{rules.qc(text)}")
+    if "containing" in name:
+        return None, "name_already_containing"
+    base = _KIND_WORDS.sub("", name).strip()
+    if not base:
+        return None, "name_not_clean:empty"
+    if entry.kind == "Family":
+        text = f"{base} protein" if re.search(r"\bsuperfamily\b", base, re.IGNORECASE) else f"{base} family protein"
+        part = None
+    elif entry.kind == "Repeat":
+        part = base if re.search(r"\brepeat$", base, re.IGNORECASE) else f"{base} repeat"
+        text = f"{part}-containing protein"
+    else:
+        part = f"{base} domain"
+        text = f"{part}-containing protein"
+    refusal = rules.qc(text)
+    return (None, f"qc:{refusal}") if refusal else (_Item(text, part), "")
+
+
+def _locus_tag_of(rules: NameRules, policy: SignaturePolicy, name: str) -> str | None:
+    """The locus tag (a systematic ORF name) an InterPro entry's name carries, by the preference of the policy; ``None`` for none (the Guidelines' 2.E: a locus tag is allowed only with the "family" qualifier)."""
+    tokens = [re.sub(r"-like$", "", token) for token in re.split(r"[\s/,()]+", name) if token]
+    patterns = dict(rules.identifier_patterns)
+    for pattern_id in policy.locus_tag_patterns:
+        pattern = patterns.get(pattern_id)
+        for token in tokens:
+            if pattern is not None and pattern.fullmatch(token):
+                return token
+    return None
+
+
+def _await_state(row: sig.SignatureRow) -> str:
+    if row.signed:
+        return AWAIT_SIGNED_NONE
+    return AWAIT_PROPOSED_NAME if row.name is not None else AWAIT_PROPOSED_NONE
+
+
+def _analyse(ctx: _Context) -> SignatureOutcome:
+    """The one analysis of a gene's InterProScan rows behind the rungs N6 to N6c (and the audit); see the block comment above."""
+    rules, policy, values = ctx.rules, ctx.policy, ctx.values
+    nr, stems = rules.name_rules, rules.compounds.stems
     length = getattr(ctx.gene, "protein_length", None)
-    ignored = set(ctx.values.get("reconcile_ignored_interproscan_members") or ())
-    entries: dict[str, dict[str, Any]] = {}
+    ignored = set(values.get("reconcile_ignored_interproscan_members") or ())
+    entries: dict[str, _Signature] = {}
+    members: dict[tuple[str, str], _Signature] = {}
     for row in ctx.call.rows:
         if row.feature_type != "domain" or row.annotator != "interproscan_ingest":
             continue
         q = row.qualifiers
+        database = str(q.get("member") or "")
+        if database in ignored or row.q_start is None or row.q_end is None:
+            continue
         accession = q.get("interpro")
-        if not accession or str(q.get("member") or "") in ignored or row.q_start is None or row.q_end is None:
-            continue
-        entry = entries.setdefault(
-            str(accession),
-            {"type": q.get("interpro_type"), "name": q.get("interpro_description") or q.get("interpro_name"), "rows": [], "span": []},
-        )
-        entry["rows"].append(row)
-        entry["span"].append((int(row.q_start), int(row.q_end)))
-    if not entries:
-        return None
-    rules, stems = ctx.rules.name_rules, ctx.rules.compounds.stems
-    coverage = {a: (_covered(e["span"]) / length if length else None) for a, e in entries.items()}
-    ordered = sorted(entries, key=lambda a: (-(_covered(entries[a]["span"])), a))
-
-    def build(accession: str, kind: str) -> PredictedProduct | None:
-        entry = entries[accession]
-        stem = rules.clean(str(entry["name"] or ""), partial=True)
-        if stem.name is None or "containing" in stem.name:
-            return None  # an entry whose name already says "domain-containing" is a name, not a stem
-        base = re.sub(r"\s+(?:domain|family|protein)$", "", stem.name, flags=re.IGNORECASE).strip()
-        if kind == "Family" and re.search(r"superfamily$", base, re.IGNORECASE):
-            text = f"{base} protein"
-        elif kind == "Family":
-            text = f"{base} family protein"
+        if accession:
+            entry = entries.setdefault(str(accession), _Signature(str(accession), str(q.get("interpro_type") or ""), str(q.get("interpro_description") or q.get("interpro_name") or "")))
+        elif database in MEMBER_DATABASES:
+            entry = members.setdefault((database, str(row.feature_id)), _Signature(str(row.feature_id), "", str(row.feature_label or row.feature_id), database))
         else:
-            text = f"{base} domain-containing protein"
-        if rules.qc(text):
-            return None
-        return ctx.product(N6, text, entry["rows"])
+            continue
+        entry.rows.append(row)
+        entry.span.append((int(row.q_start), int(row.q_end)))
+    if not entries and not members:
+        return SignatureOutcome(None, None, False)
 
-    minimum = float(ctx.policy.setting("family_coverage", ctx.values))
-    for accession in ordered:
-        entry = entries[accession]
-        if entry["type"] != "Family" or coverage[accession] is None or coverage[accession] < minimum:
+    minimum = float(policy.setting("family_coverage", values))
+    ordered = sorted(entries.values(), key=lambda e: (-e.covered, e.key))
+
+    def coverage(signature: _Signature) -> float | None:
+        return signature.covered / length if length else None
+
+    refusals: list[SignatureRefusal] = []
+    awaiting: list[SignatureAwait] = []
+    refused_for_name: list[_Signature] = []  # the entries rung N6 refused for what their name says: the candidates of rung N6c
+    by_rung: dict[str, PredictedProduct] = {}
+
+    # ---- N6: a Family entry that covers the protein, else the Domain and Repeat entries
+    for entry in ordered:
+        if entry.kind != "Family":
             continue
-        if rules.family_reason(str(entry["name"]), stems):
-            continue  # tied to a toxin, a cluster or an organism: the domain name is used instead
-        found = build(accession, "Family")
-        if found is not None:
-            return found
-    for accession in ordered:
-        if (
-            entries[accession]["type"] != "Domain"
-            or rules.pathway_reason(str(entries[accession]["name"]), stems)
-            or rules.symbol_reason(str(entries[accession]["name"]))
-        ):
+        cover = coverage(entry)
+        if cover is None or cover < minimum:
+            refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_BELOW_COVERAGE))
             continue
-        found = build(accession, "Domain")
-        if found is not None:
-            return found
+        why = nr.family_reason(entry.name, stems)
+        if why:
+            refusals.append(SignatureRefusal(entry.key, REFUSAL_FAMILY_NAMED_AFTER, why))
+            refused_for_name.append(entry)
+            continue
+        item, code = _entry_item(nr, entry)
+        if item is None:
+            refusals.append(SignatureRefusal(entry.key, code))
+            refused_for_name.append(entry)
+            continue
+        if N6 not in by_rung:
+            by_rung[N6] = ctx.product(N6, item.text, entry.rows)
+    if N6 not in by_rung:
+        usable: list[tuple[_Signature, _Item]] = []
+        for entry in ordered:
+            if entry.kind not in ("Domain", "Repeat"):
+                continue
+            why = nr.pathway_reason(entry.name, stems)
+            if why:
+                refusals.append(SignatureRefusal(entry.key, REFUSAL_PATHWAY, why))
+                refused_for_name.append(entry)
+                continue
+            item, code = _entry_item(nr, entry)
+            if item is None:
+                refusals.append(SignatureRefusal(entry.key, code))
+                refused_for_name.append(entry)
+                continue
+            usable.append((entry, item))
+        if usable:
+            leader, lead_item = usable[0]
+            rows = list(leader.rows)
+            text = lead_item.text
+            if lead_item.part is not None:
+                partner = next(((e, i) for e, i in usable[1:] if e.kind != leader.kind and i.part is not None), None)
+                if partner is not None and lead_item.part.lower() not in (partner[1].part or "").lower() and (partner[1].part or "").lower() not in lead_item.part.lower():
+                    combined = f"{lead_item.part} and {partner[1].text}"
+                    if not nr.qc(combined):
+                        text, rows = combined, [*rows, *partner[0].rows]
+            by_rung[N6] = ctx.product(N6, text, rows)
+
+    # ---- N6a and N6b: the signed tables
+    named_members: list[tuple[_Signature, sig.SignatureRow]] = []
+    carries_member = False
+    for candidate in sorted(members.values(), key=lambda m: (-m.covered, m.database or "", m.key)):
+        row = rules.members.get(candidate.database or "", candidate.key)
+        if row is None:
+            awaiting.append(SignatureAwait(MEMBER_FILE, candidate.label, candidate.name, AWAIT_UNLISTED))
+        elif row.gives_name:
+            carries_member = True
+            cover = coverage(candidate)
+            if row.kind == "family" and (cover is None or cover < minimum):
+                refusals.append(SignatureRefusal(candidate.label, REFUSAL_FAMILY_BELOW_COVERAGE))
+            else:
+                named_members.append((candidate, row))
+        else:
+            awaiting.append(SignatureAwait(MEMBER_FILE, candidate.label, candidate.name, _await_state(row)))
+    if named_members:
+        candidate, row = named_members[0]
+        assert row.name is not None
+        by_rung[N6A] = ctx.product(N6A, row.name, candidate.rows)
+    named_superfamilies: list[tuple[_Signature, sig.SignatureRow]] = []
+    for entry in ordered:
+        if entry.kind != SUPERFAMILY_KIND:
+            continue
+        row = rules.superfamilies.get(entry.key)
+        if row is None:
+            awaiting.append(SignatureAwait(SUPERFAMILY_FILE, entry.key, entry.name, AWAIT_UNLISTED))
+        elif row.gives_name:
+            named_superfamilies.append((entry, row))
+        else:
+            awaiting.append(SignatureAwait(SUPERFAMILY_FILE, entry.key, entry.name, _await_state(row)))
+    if named_superfamilies:
+        entry, row = named_superfamilies[0]
+        assert row.name is not None
+        by_rung[N6B] = ctx.product(N6B, row.name, entry.rows)
+
+    # ---- N6c: the identifier of an entry whose own name rung N6 refused
+    for entry in refused_for_name:
+        if entry.kind not in policy.signatures.identifier_entry_types:
+            continue
+        built = _identifier_product(ctx, entry)
+        if built is not None:
+            by_rung[N6C] = built
+            break
+        refusals.append(SignatureRefusal(entry.key, REFUSAL_NO_IDENTIFIER))
+
+    carries = any(e.kind in _INTERPRO_KINDS for e in entries.values()) or bool(named_superfamilies) or carries_member
+    product = next((by_rung[rung] for rung in (N6, N6A, N6B, N6C) if rung in by_rung), None)
+    rung = next((rung for rung in (N6, N6A, N6B, N6C) if rung in by_rung), None)
+    return SignatureOutcome(product, rung, carries, tuple(refusals), tuple(awaiting), by_rung)
+
+
+def _identifier_product(ctx: _Context, entry: _Signature) -> PredictedProduct | None:
+    """Rung N6c for one entry: "<locus tag> family protein" when the entry of a family names a locus tag (the Guidelines' 2.E exception), else "<HMM identifier> family protein" /
+    "<HMM identifier> domain-containing protein" / "<HMM identifier> repeat-containing protein" from the entry's Pfam (or other HMM-based) signature (2.D); the signature and its release are on the product."""
+    nr, policy = ctx.rules.name_rules, ctx.policy.signatures
+    suffix = {"Family": "family protein", "Domain": "domain-containing protein", "Repeat": "repeat-containing protein"}[entry.kind]
+    if entry.kind == "Family":
+        tag = _locus_tag_of(nr, policy, entry.name)
+        if tag is not None and not nr.qc(f"{tag} {suffix}"):
+            return replace(ctx.product(N6C, f"{tag} {suffix}", entry.rows), signature=("InterPro", entry.key, None))
+    for member in policy.identifier_members:
+        found = sorted(
+            (r for r in entry.rows if str(r.qualifiers.get("member") or "") == member and r.feature_id),
+            key=lambda r: (-(int(r.q_end) - int(r.q_start)), str(r.feature_id)),
+        )
+        if not found:
+            continue
+        row = found[0]
+        text = f"{row.feature_id} {suffix}"
+        if nr.qc(text):
+            continue
+        return replace(ctx.product(N6C, text, [row]), signature=(member, str(row.feature_id), row.db_version))
     return None
+
+
+def _interpro_name(ctx: _Context) -> PredictedProduct | None:
+    """N6: an InterPro Family entry covering the protein, else the Domain and Repeat entries of the longest coverage (T778: see :func:`_analyse`)."""
+    return ctx.analysis().by_rung.get(N6)
+
+
+def _member_signature_name(ctx: _Context) -> PredictedProduct | None:
+    """N6a (T778): a CDD or PANTHER signature InterPro has not integrated, named by a SIGNED row of ``cdd_panther_names.tsv``."""
+    return ctx.analysis().by_rung.get(N6A)
+
+
+def _superfamily_name(ctx: _Context) -> PredictedProduct | None:
+    """N6b (T778): an InterPro homologous-superfamily entry, named by a SIGNED row of ``superfamily_names.tsv``."""
+    return ctx.analysis().by_rung.get(N6B)
+
+
+def _signature_identifier_name(ctx: _Context) -> PredictedProduct | None:
+    """N6c (T778): the identifier of the signature of an entry whose own name rung N6 refused."""
+    return ctx.analysis().by_rung.get(N6C)
 
 
 def _syntenic_name(ctx: _Context) -> PredictedProduct | None:
@@ -1272,6 +1637,9 @@ _RUNG_FUNCTIONS = (
     (N4, _family_name),
     (N5, _ko_definition_name),
     (N6, _interpro_name),
+    (N6A, _member_signature_name),
+    (N6B, _superfamily_name),
+    (N6C, _signature_identifier_name),
 )
 
 
@@ -1288,8 +1656,28 @@ def predict(call: Any, gene: Any, res: Any, values: Mapping[str, Any], syntenic:
     return None
 
 
+def signature_audit(call: Any, gene: Any, res: Any, values: Mapping[str, Any]) -> SignatureOutcome | None:
+    """The signature rungs' analysis of one gene (T778): whether it carries a protein signature that could name it, the refusals of those that did not, the signatures that await the
+    PI's signature. ``None`` for a gene no annotator searched. Reconciliation counts the genes that end as ``hypothetical protein`` with it (``metadata.reconciliation.product_names``)."""
+    if call is None or getattr(res, "product_policy", None) is None:
+        return None
+    return _Context(call, gene, res, values, res.product_names, res.product_policy, {r.evidence_id: r for r in call.rows}).analysis()
+
+
+def signature_outcome(rows: Sequence[Any], protein_length: int | None, rules: ProductNameRules, policy: ProductPolicy, values: Mapping[str, Any]) -> SignatureOutcome:
+    """The same analysis from the rows alone (``rows`` are :class:`~.reconcile.Row` or any object with their attributes): for the maintainer audit
+    (``tests/benchmark/product_name_audit.py``) and the tests, which run the package's own naming functions on kept rows and reimplement none of them."""
+    from types import SimpleNamespace
+
+    ctx = _Context(SimpleNamespace(rows=list(rows)), SimpleNamespace(protein_length=protein_length), None, values, rules, policy, {})
+    return ctx.analysis()
+
+
 __all__ = [
     "RUNGS",
+    "SignatureAwait",
+    "SignatureOutcome",
+    "SignatureRefusal",
     "Cleaned",
     "NameRules",
     "ProductNameError",
@@ -1300,4 +1688,6 @@ __all__ = [
     "parse_rules",
     "predict",
     "render_inference",
+    "signature_audit",
+    "signature_outcome",
 ]

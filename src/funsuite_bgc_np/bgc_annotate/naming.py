@@ -237,6 +237,9 @@ class PredictedProduct:
     evidence_ids: tuple[str, ...] = ()
     rule_version: str = ""
     inferences: tuple[str, ...] = ()
+    #: The protein signature a name made from an identifier (rung N6c, T778) rests on: ``(database, identifier, release)``. The release of a signature is not stable (the Guidelines'
+    #: 3.B), so the run summary records it; ``None`` for every other name.
+    signature: tuple[str, str, str | None] | None = None
 
 
 def predict_product(

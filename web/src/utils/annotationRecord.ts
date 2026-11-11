@@ -2095,6 +2095,9 @@ export const PRODUCT_RUNG_LABELS: Readonly<Record<string, string>> = {
   N4_family_name: 'curated family name',
   N5_ko_definition: 'corroborated KEGG ortholog definition',
   N6_interpro_name: 'InterPro entry name',
+  N6a_signed_member_name: 'signed CDD or PANTHER signature name',
+  N6b_superfamily_name: 'signed homologous-superfamily name',
+  N6c_signature_identifier: 'signature identifier',
 };
 
 /** The source of a product in a few words (the caption under it in a table), by the kind of source. */

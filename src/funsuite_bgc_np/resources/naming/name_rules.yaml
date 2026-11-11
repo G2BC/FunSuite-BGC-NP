@@ -14,7 +14,7 @@
 # curation_status: auto. The principal investigator reviews this file with the other two naming tables and the class map's
 # `product_name` before card T476 is marked done.
 
-version: "1.0.0"
+version: "1.1.0"  # 1.1.0 (T778): `interpro_entries`, the rules that make an InterPro entry's name a stem (rung N6 and below only); nothing else in this file changed
 method: funsuite-heuristic:product-name-cleaning
 curation_status: auto
 guidelines:
@@ -302,6 +302,77 @@ qc:
   family_words: [toxin, biosynthesis, biosynthetic, cluster, virulence, effector, pathogenicity]
   # ... and the words that contain one of these (tobamovirus, bacteriophage)
   family_substrings: [virus, viral, phage]
+
+# T778 (docs/bgc_annotate.md section 29): the rules that turn the NAME OF AN INTERPRO ENTRY into the stem of a name, read by rungs N6, N6a, N6b and N6c and by nothing
+# else (rungs N3 and N5 clean a reference's name and a KEGG definition with the rules above, unchanged). InterPro writes a sub-type "Head, qualifier" ("Integrase, catalytic
+# core", "Zinc finger, RING-type", "Rhodopsin domain, fungi"); the Guidelines avoid the comma (2.C) and the organism (2.E) and name a domain or a repeat with the pattern
+# "xxx domain-containing protein" / "xxx repeat-containing protein" (3.B). The rules are applied in this order, each once, to the entry's name; `types` limits a rule to
+# entries of those InterPro types (all, if absent); `examples` are real entries of the 368-Starship batch of 2026-11-05 that the rule was written for, and
+# tests/test_product_names_signatures.py runs every one. The stem then goes through the cleaning rules above (`clean(partial=True)`), so a stem they refuse (an inverted form
+# no rule here covers, a first word "Uncharacterized", a kingdom or an identifier) gives the entry no name: the next rule of the ladder is tried, never an empty name.
+interpro_entries:
+  # A name that already is a Guidelines name ("Zinc finger BED domain-containing") takes only "protein"; one that is complete ("... domain-containing protein") is kept.
+  complete_suffixes: ["-containing", "-containing protein"]
+  rules:
+    - id: psq_type_hth
+      types: [Domain]
+      note: 'the entry that gave the card its example: "DNA binding HTH domain, Psq-type" is the Psq-type HTH DNA-binding domain'
+      pattern: "^DNA binding HTH domain, (\\S+-type)$"
+      replace: "\\1 HTH DNA-binding domain"
+      examples: ["IPR007889 DNA binding HTH domain, Psq-type"]
+    - id: duf_parentheses
+      note: 'a DUF number in parentheses is the identifier of the family ("Domain of unknown function (DUF3723), N-terminal domain"); the Guidelines accept DUF names and the parentheses only get in the way (2.C)'
+      pattern: "\\(((?:DUF|UPF)[0-9]+)\\)"
+      replace: "\\1"
+      examples: ["IPR062922 Domain of unknown function (DUF3723), N-terminal domain"]
+    - id: repeat_unknown_function
+      types: [Repeat]
+      note: 'a repeat InterPro names only by its DUF is the DUF repeat ("Repeat of unknown function DUF7104"); 2.F avoids "of unknown function" as a phrase'
+      pattern: "^Repeat of unknown function\\s+(.+)$"
+      replace: "\\1 repeat"
+      examples: ["IPR055530 Repeat of unknown function DUF7104"]
+    - id: repeat_head
+      types: [Repeat]
+      note: "a repeat entry's name ends at the word repeat (a trailing number, subtype or gloss is InterPro's own subdivision)"
+      pattern: "^(.*?\\brepeat)\\b.*$"
+      replace: "\\1"
+      examples: ["IPR013105 Tetratricopeptide repeat 2", "IPR003591 Leucine-rich repeat, typical subtype", "IPR026003 HEAT repeat associated with sister chromatid cohesion protein"]
+    - id: terminal_position
+      note: 'where in the protein the domain lies is not part of its name ("BCS1, N-terminal" is the BCS1 domain; the Guidelines list "n-terminal" among the phrases to avoid, 2.F)'
+      pattern: ",\\s*[NC]-terminal\\b"
+      replace: ""
+      examples: ["IPR014851 BCS1, N-terminal", "IPR060487 Spore killer, N-terminal domain", "IPR049730 SNF2/RAD5-like, C-terminal helicase domain", "IPR001764 Glycoside hydrolase, family 3, N-terminal"]
+    - id: taxon_qualifier
+      note: "an organism or kingdom word is not part of a protein name (2.E); a hedge word is the level, not the name"
+      pattern: ",\\s*(?:fungi|fungal|fungal/plant|eukaryotic|archaeal|bacterial|bacterial-type|plant|putative|secreted)\\s*$"
+      replace: ""
+      examples: ["IPR049326 Rhodopsin domain, fungi", "IPR016966 Thiamin pyrophosphokinase, eukaryotic", "IPR065371 Cystein-rich, putative"]
+    - id: polymerase_gloss
+      types: [Domain, Family]
+      note: "InterPro glosses a reverse transcriptase as its polymerase activity; the name is the domain, the gloss says what it does"
+      pattern: ",\\s*RNA-dependent DNA polymerase$"
+      replace: ""
+      examples: ["IPR013103 Reverse transcriptase, RNA-dependent DNA polymerase"]
+    - id: type_qualifier
+      note: '"Zinc finger, RING-type" is the RING-type zinc finger (the Guidelines'' order, the modifier first)'
+      pattern: "^(.+?),\\s*([^,]*-type)$"
+      replace: "\\2 \\1"
+      examples: ["IPR001841 Zinc finger, RING-type", "IPR018834 DNA/RNA-binding domain, Est1-type", "IPR017927 FAD-binding domain, ferredoxin reductase-type"]
+    - id: join_qualifier
+      note: 'InterPro''s "Head, qualifier" is "Head qualifier" (2.C: no comma outside a chemical name; a comma between digits, 1,2-dioxygenase, stays)'
+      pattern: "(?<![0-9]),\\s*|,\\s+"
+      replace: " "
+      examples: ["IPR001584 Integrase, catalytic core", "IPR001245 Serine-threonine/tyrosine-protein kinase, catalytic domain", "IPR001300 Peptidase C2, calpain, catalytic domain"]
+    - id: american_isation
+      note: 'American spelling (2.A) of the -isation words InterPro writes in British English ("dimerisation"); the shared spelling table is for reference names and is not changed'
+      pattern: "\\b([A-Za-z]+)isation\\b"
+      replace: "\\1ization"
+      examples: ["IPR008906 HAT, C-terminal dimerisation domain"]
+    - id: repeated_word
+      note: 'a qualifier that repeats the head word is said once ("DNA2/NAM7 helicase, helicase domain" is the helicase domain)'
+      pattern: "\\b([A-Za-z0-9/-]+) \\1\\b"
+      replace: "\\1"
+      examples: ["IPR041677 DNA2/NAM7 helicase, helicase domain"]
 
 # Guidelines rules this file does not enforce (the principal investigator decides whether a person or a later card does).
 not_enforced:

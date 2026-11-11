@@ -716,6 +716,8 @@ class TestReconciliationInTheRunner:
             "naming/family_name_templates.yaml",
             "naming/mibig_compound_stems.yaml",
             "naming/starship_component_names.yaml",  # T628: the names of the Starship components (rung N0)
+            "naming/superfamily_names.tsv",  # T778: the PI's signed tables of the protein-signature rungs N6a and N6b
+            "naming/cdd_panther_names.tsv",
             "tcdb/transport_calls.yaml",  # T539: which TCDB calls count as transport, part of the reconciliation version
             "localization/gpi_proxy_calibration.json",  # T481: the GPI proxy's measurement, part of the reconciliation version
         ]

@@ -1476,7 +1476,8 @@ class TestKoWithheldFromTheLevel:
         assert [database.name for database in databases] == [
             rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.NAMING_FILE, "refhits/reference_name_to_class.tsv",
             "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml",
-            "naming/mibig_compound_stems.yaml", "naming/starship_component_names.yaml", rc.TC_CALLS_NAME, rc.GPI_CALIBRATION_NAME,
+            "naming/mibig_compound_stems.yaml", "naming/starship_component_names.yaml", "naming/superfamily_names.tsv", "naming/cdd_panther_names.tsv",
+            rc.TC_CALLS_NAME, rc.GPI_CALIBRATION_NAME,
         ]
         assert databases[3].sha256 == res.ko_specificity.sha256 and databases[3].version == "1"
 

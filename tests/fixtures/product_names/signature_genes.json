@@ -1,0 +1,717 @@
+{
+ "description": "Real cut-down records of the 368-Starship batch of 2026-11-05 (FunSuite-BGC-NP v0.2.0, results/<sample>/bgc_annotate/evidence/interproscan_ingest.tsv, the `domain` rows of one gene, the qualifiers cut to the four the naming reads), one gene for each cause that left a gene 'hypothetical protein' (T778).",
+ "genes": {
+  "cdd_signed_name": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000432.1_g01140",
+   "protein_length": 122,
+   "rows": [
+    {
+     "db_name": "CDD",
+     "db_version": "3.21",
+     "evidence_id": "145d9e1ac1f767f38426",
+     "feature_id": "cd09272",
+     "feature_label": "Ty1/Copia family of RNase HI in long-term repeat retroelements",
+     "level_hint": "E3",
+     "q_end": 110,
+     "q_start": 2,
+     "qualifiers": {
+      "member": "CDD"
+     }
+    }
+   ],
+   "sample": "SSB000432.1"
+  },
+  "domain_inverted_integrase": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005204.1_g01460",
+   "protein_length": 194,
+   "rows": [
+    {
+     "db_name": "CATH-Gene3D",
+     "db_version": "4.3.0",
+     "evidence_id": "eb0d3a980c880fc7e360",
+     "feature_id": "G3DSA:3.30.420.10",
+     "feature_label": "Ribonuclease H-like superfamily/Ribonuclease H",
+     "level_hint": "E3",
+     "q_end": 184,
+     "q_start": 1,
+     "qualifiers": {
+      "interpro": "IPR036397",
+      "interpro_description": "Ribonuclease H superfamily",
+      "interpro_type": "Homologous_superfamily",
+      "member": "CATH-Gene3D"
+     }
+    },
+    {
+     "db_name": "PROSITE profiles",
+     "db_version": "2026_01",
+     "evidence_id": "e8f15950ace5fbfeb874",
+     "feature_id": "PS50994",
+     "feature_label": "Integrase catalytic domain profile",
+     "level_hint": "E3",
+     "q_end": 145,
+     "q_start": 1,
+     "qualifiers": {
+      "interpro": "IPR001584",
+      "interpro_description": "Integrase, catalytic core",
+      "interpro_type": "Domain",
+      "member": "PROSITE profiles"
+     }
+    },
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "942b67a2c049bb31a6d0",
+     "feature_id": "PTHR37984",
+     "feature_label": "PROTEIN CBG26694",
+     "level_hint": "E3",
+     "q_end": 191,
+     "q_start": 5,
+     "qualifiers": {
+      "member": "PANTHER"
+     }
+    },
+    {
+     "db_name": "SUPERFAMILY",
+     "db_version": "1.75",
+     "evidence_id": "2c905cd643965b9191f3",
+     "feature_id": "SSF53098",
+     "feature_label": "Ribonuclease H-like",
+     "level_hint": "E3",
+     "q_end": 150,
+     "q_start": 7,
+     "qualifiers": {
+      "interpro": "IPR012337",
+      "interpro_description": "Ribonuclease H-like superfamily",
+      "interpro_type": "Homologous_superfamily",
+      "member": "SUPERFAMILY"
+     }
+    }
+   ],
+   "sample": "SSB0005204.1"
+  },
+  "domain_inverted_psq": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000369.1_g00300",
+   "protein_length": 105,
+   "rows": [
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "08b557b4894a5f4b7cc9",
+     "feature_id": "PF05225",
+     "feature_label": "helix-turn-helix, Psq domain",
+     "level_hint": "E3",
+     "q_end": 45,
+     "q_start": 2,
+     "qualifiers": {
+      "interpro": "IPR007889",
+      "interpro_description": "DNA binding HTH domain, Psq-type",
+      "interpro_type": "Domain",
+      "member": "Pfam"
+     }
+    }
+   ],
+   "sample": "SSB000369.1"
+  },
+  "domain_inverted_reverse_transcriptase": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005208.1_g00600",
+   "protein_length": 277,
+   "rows": [
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "68adcbdadee0c877756b",
+     "feature_id": "PF07727",
+     "feature_label": "Reverse transcriptase (RNA-dependent DNA polymerase)",
+     "level_hint": "E3",
+     "q_end": 208,
+     "q_start": 32,
+     "qualifiers": {
+      "interpro": "IPR013103",
+      "interpro_description": "Reverse transcriptase, RNA-dependent DNA polymerase",
+      "interpro_type": "Domain",
+      "member": "Pfam"
+     }
+    }
+   ],
+   "sample": "SSB0005208.1"
+  },
+  "domain_inverted_rhodopsin": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000018.1_g00570",
+   "protein_length": 291,
+   "rows": [
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "2a86e4ea1a52597e1a07",
+     "feature_id": "PF20684",
+     "feature_label": "Fungal rhodopsin domain",
+     "level_hint": "E3",
+     "q_end": 254,
+     "q_start": 36,
+     "qualifiers": {
+      "interpro": "IPR049326",
+      "interpro_description": "Rhodopsin domain, fungi",
+      "interpro_type": "Domain",
+      "member": "Pfam"
+     }
+    },
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "96948d47e69699a203b8",
+     "feature_id": "PTHR33048",
+     "feature_label": "PTH11-LIKE INTEGRAL MEMBRANE PROTEIN (AFU_ORTHOLOGUE AFUA_5G11245)",
+     "level_hint": "E3",
+     "q_end": 262,
+     "q_start": 16,
+     "qualifiers": {
+      "interpro": "IPR052337",
+      "interpro_description": "Satratoxin biosynthesis SC1 cluster protein 4-like",
+      "interpro_type": "Family",
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB000018.1"
+  },
+  "domain_named_after_a_cluster_protein": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000003.1_g00110",
+   "protein_length": 301,
+   "rows": [
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "2c31828ef5ead2a0d66b",
+     "feature_id": "PF28402",
+     "feature_label": "Pneumocandin biosynthesis cluster protein B C-terminal domain",
+     "level_hint": "E3",
+     "q_end": 222,
+     "q_start": 71,
+     "qualifiers": {
+      "interpro": "IPR059857",
+      "interpro_description": "Pneumocandin biosynthesis cluster protein B-like, C-terminal domain",
+      "interpro_type": "Domain",
+      "member": "Pfam"
+     }
+    }
+   ],
+   "sample": "SSB000003.1"
+  },
+  "domain_with_a_founding_member_symbol": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB002305.1_g00100",
+   "protein_length": 142,
+   "rows": [
+    {
+     "db_name": "PROSITE profiles",
+     "db_version": "2026_01",
+     "evidence_id": "d069892b3a83884d5521",
+     "feature_id": "PS51184",
+     "feature_label": "JmjC domain profile",
+     "level_hint": "E3",
+     "q_end": 76,
+     "q_start": 1,
+     "qualifiers": {
+      "interpro": "IPR003347",
+      "interpro_description": "JmjC domain",
+      "interpro_type": "Domain",
+      "member": "PROSITE profiles"
+     }
+    }
+   ],
+   "sample": "SSB002305.1"
+  },
+  "family_already_domain_containing": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB002342.1_g00160",
+   "protein_length": 115,
+   "rows": [
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "a4c58be18edd44ed5bd6",
+     "feature_id": "PTHR46481",
+     "feature_label": "ZINC FINGER BED DOMAIN-CONTAINING PROTEIN 4",
+     "level_hint": "E3",
+     "q_end": 114,
+     "q_start": 9,
+     "qualifiers": {
+      "interpro": "IPR052035",
+      "interpro_description": "Zinc finger BED domain-containing",
+      "interpro_type": "Family",
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB002342.1"
+  },
+  "family_named_after_a_cluster": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000034.1_g00270",
+   "protein_length": 132,
+   "rows": [
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "82356d9093a56fc8c08e",
+     "feature_id": "PF28515",
+     "feature_label": "Subtelomeric hrmA-associated cluster protein",
+     "level_hint": "E3",
+     "q_end": 129,
+     "q_start": 10,
+     "qualifiers": {
+      "interpro": "IPR059509",
+      "interpro_description": "Subtelomeric hrmA-associated cluster protein",
+      "interpro_type": "Family",
+      "member": "Pfam"
+     }
+    }
+   ],
+   "sample": "SSB000034.1"
+  },
+  "family_names_a_locus_tag": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000174.1_g02030",
+   "protein_length": 336,
+   "rows": [
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "742a1a6f52248959d1e1",
+     "feature_id": "PF11001",
+     "feature_label": "YDR124W-like, helical bundle domain",
+     "level_hint": "E3",
+     "q_end": 145,
+     "q_start": 57,
+     "qualifiers": {
+      "interpro": "IPR047092",
+      "interpro_description": "Subtelomeric hrmA-associated cluster protein AFUB_079030/YDR124W-like, helical bundle domain",
+      "interpro_type": "Domain",
+      "member": "Pfam"
+     }
+    },
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "2bff2b8e19218b1f6cac",
+     "feature_id": "PTHR36102",
+     "feature_label": "CHROMOSOME 10, WHOLE GENOME SHOTGUN SEQUENCE",
+     "level_hint": "E3",
+     "q_end": 309,
+     "q_start": 58,
+     "qualifiers": {
+      "interpro": "IPR021264",
+      "interpro_description": "Subtelomeric hrmA-associated cluster protein AFUB_079030/YDR124W-like",
+      "interpro_type": "Family",
+      "member": "PANTHER"
+     }
+    },
+    {
+     "db_name": "MobiDB-lite",
+     "db_version": "4.0",
+     "evidence_id": "532d724d2d4f0d9c354f",
+     "feature_id": "mobidb-lite",
+     "feature_label": "Consensus disorder prediction",
+     "level_hint": "E5",
+     "q_end": 240,
+     "q_start": 217,
+     "qualifiers": {
+      "member": "MobiDB-lite"
+     }
+    },
+    {
+     "db_name": "MobiDB-lite",
+     "db_version": "4.0",
+     "evidence_id": "a483574a8d697653ce0d",
+     "feature_id": "mobidb-lite",
+     "feature_label": "Consensus disorder prediction",
+     "level_hint": "E5",
+     "q_end": 240,
+     "q_start": 228,
+     "qualifiers": {
+      "member": "MobiDB-lite"
+     }
+    }
+   ],
+   "sample": "SSB000174.1"
+  },
+  "family_under_the_coverage_floor": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000063.1_g00370",
+   "protein_length": 210,
+   "rows": [
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "14a7caf651a8dc208698",
+     "feature_id": "PTHR42085",
+     "feature_label": "F-BOX DOMAIN-CONTAINING PROTEIN",
+     "level_hint": "E3",
+     "q_end": 116,
+     "q_start": 2,
+     "qualifiers": {
+      "interpro": "IPR038883",
+      "interpro_description": "Uncharacterized protein AN11006-like",
+      "interpro_type": "Family",
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB000063.1"
+  },
+  "no_rows": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000003.1_g00020",
+   "protein_length": 152,
+   "rows": [],
+   "sample": "SSB000003.1"
+  },
+  "no_signature_that_names": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000028.1_g00120",
+   "protein_length": 583,
+   "rows": [
+    {
+     "db_name": "PIRSR",
+     "db_version": "2025_05",
+     "evidence_id": "1263bcde2788e3e2f9a3",
+     "feature_id": "PIRSR000350-3",
+     "feature_label": "PIRSR000350-3",
+     "level_hint": "E3",
+     "q_end": 504,
+     "q_start": 428,
+     "qualifiers": {
+      "member": "PIRSR"
+     }
+    }
+   ],
+   "sample": "SSB000028.1"
+  },
+  "panther_signed_name": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000018.1_g00220",
+   "protein_length": 173,
+   "rows": [
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "d02d3381f88cb42ac9c6",
+     "feature_id": "PTHR35205",
+     "feature_label": "NB-ARC AND TPR DOMAIN PROTEIN",
+     "level_hint": "E3",
+     "q_end": 148,
+     "q_start": 18,
+     "qualifiers": {
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB000018.1"
+  },
+  "panther_signed_none": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005202.1_g00110",
+   "protein_length": 136,
+   "rows": [
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "3b40ecd33442a52b703c",
+     "feature_id": "PTHR10039",
+     "feature_label": "AMELOGENIN",
+     "level_hint": "E3",
+     "q_end": 117,
+     "q_start": 13,
+     "qualifiers": {
+      "member": "PANTHER"
+     }
+    }
+   ],
+   "sample": "SSB0005202.1"
+  },
+  "repeat_and_domain": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005225.1_g00160",
+   "protein_length": 286,
+   "rows": [
+    {
+     "db_name": "CATH-Gene3D",
+     "db_version": "4.3.0",
+     "evidence_id": "1d8ff4f5a773a3e870f2",
+     "feature_id": "G3DSA:1.25.40.20",
+     "feature_label": "Ankyrin repeat-containing domain",
+     "level_hint": "E3",
+     "q_end": 264,
+     "q_start": 65,
+     "qualifiers": {
+      "interpro": "IPR036770",
+      "interpro_description": "Ankyrin repeat-containing domain superfamily",
+      "interpro_type": "Homologous_superfamily",
+      "member": "CATH-Gene3D"
+     }
+    },
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "c779b6d2bd56ec02dccf",
+     "feature_id": "PF12796",
+     "feature_label": "Ankyrin repeats (3 copies)",
+     "level_hint": "E3",
+     "q_end": 262,
+     "q_start": 178,
+     "qualifiers": {
+      "interpro": "IPR002110",
+      "interpro_description": "Ankyrin repeat",
+      "interpro_type": "Repeat",
+      "member": "Pfam"
+     }
+    },
+    {
+     "db_name": "Pfam",
+     "db_version": "38.2",
+     "evidence_id": "b47a9c7f93e28b9b342f",
+     "feature_id": "PF17100",
+     "feature_label": "N-terminal domain of NWD NACHT-NTPase",
+     "level_hint": "E3",
+     "q_end": 95,
+     "q_start": 1,
+     "qualifiers": {
+      "interpro": "IPR031359",
+      "interpro_description": "NWD NACHT-NTPase, N-terminal",
+      "interpro_type": "Domain",
+      "member": "Pfam"
+     }
+    },
+    {
+     "db_name": "PROSITE profiles",
+     "db_version": "2026_01",
+     "evidence_id": "5f2f1ba5908fba6e46be",
+     "feature_id": "PS50088",
+     "feature_label": "Ankyrin repeat profile",
+     "level_hint": "E3",
+     "q_end": 231,
+     "q_start": 207,
+     "qualifiers": {
+      "interpro": "IPR002110",
+      "interpro_description": "Ankyrin repeat",
+      "interpro_type": "Repeat",
+      "member": "PROSITE profiles"
+     }
+    },
+    {
+     "db_name": "PROSITE profiles",
+     "db_version": "2026_01",
+     "evidence_id": "62b3a97bcd8b6fd58dd4",
+     "feature_id": "PS50297",
+     "feature_label": "Ankyrin repeat region circular profile",
+     "level_hint": "E3",
+     "q_end": 231,
+     "q_start": 207,
+     "qualifiers": {
+      "member": "PROSITE profiles"
+     }
+    },
+    {
+     "db_name": "PANTHER",
+     "db_version": "19.0",
+     "evidence_id": "4901eec17f5b0c76d032",
+     "feature_id": "PTHR24198",
+     "feature_label": "ANKYRIN REPEAT AND PROTEIN KINASE DOMAIN-CONTAINING PROTEIN",
+     "level_hint": "E3",
+     "q_end": 261,
+     "q_start": 69,
+     "qualifiers": {
+      "member": "PANTHER"
+     }
+    },
+    {
+     "db_name": "SMART",
+     "db_version": "9.0",
+     "evidence_id": "33fdd6d2f7244073a3b4",
+     "feature_id": "SM00248",
+     "feature_label": "ankyrin repeats",
+     "level_hint": "E3",
+     "q_end": 203,
+     "q_start": 173,
+     "qualifiers": {
+      "interpro": "IPR002110",
+      "interpro_description": "Ankyrin repeat",
+      "interpro_type": "Repeat",
+      "member": "SMART"
+     }
+    },
+    {
+     "db_name": "SMART",
+     "db_version": "9.0",
+     "evidence_id": "45ad0b69251463b61699",
+     "feature_id": "SM00248",
+     "feature_label": "ankyrin repeats",
+     "level_hint": "E3",
+     "q_end": 237,
+     "q_start": 207,
+     "qualifiers": {
+      "interpro": "IPR002110",
+      "interpro_description": "Ankyrin repeat",
+      "interpro_type": "Repeat",
+      "member": "SMART"
+     }
+    },
+    {
+     "db_name": "SMART",
+     "db_version": "9.0",
+     "evidence_id": "081f1df7663ec9a608fe",
+     "feature_id": "SM00248",
+     "feature_label": "ankyrin repeats",
+     "level_hint": "E3",
+     "q_end": 270,
+     "q_start": 241,
+     "qualifiers": {
+      "interpro": "IPR002110",
+      "interpro_description": "Ankyrin repeat",
+      "interpro_type": "Repeat",
+      "member": "SMART"
+     }
+    },
+    {
+     "db_name": "SUPERFAMILY",
+     "db_version": "1.75",
+     "evidence_id": "e519d62be6debf3701d1",
+     "feature_id": "SSF48403",
+     "feature_label": "Ankyrin repeat",
+     "level_hint": "E3",
+     "q_end": 264,
+     "q_start": 151,
+     "qualifiers": {
+      "interpro": "IPR036770",
+      "interpro_description": "Ankyrin repeat-containing domain superfamily",
+      "interpro_type": "Homologous_superfamily",
+      "member": "SUPERFAMILY"
+     }
+    }
+   ],
+   "sample": "SSB0005225.1"
+  },
+  "repeat_only": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000661.1_g00070",
+   "protein_length": 41,
+   "rows": [
+    {
+     "db_name": "PROSITE profiles",
+     "db_version": "2026_01",
+     "evidence_id": "162ad03f106e1b0b4825",
+     "feature_id": "PS50088",
+     "feature_label": "Ankyrin repeat profile",
+     "level_hint": "E3",
+     "q_end": 33,
+     "q_start": 4,
+     "qualifiers": {
+      "interpro": "IPR002110",
+      "interpro_description": "Ankyrin repeat",
+      "interpro_type": "Repeat",
+      "member": "PROSITE profiles"
+     }
+    }
+   ],
+   "sample": "SSB000661.1"
+  },
+  "superfamily_kinase_like": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000013.1_g00070",
+   "protein_length": 103,
+   "rows": [
+    {
+     "db_name": "SUPERFAMILY",
+     "db_version": "1.75",
+     "evidence_id": "f1dee36b82fcfc4416af",
+     "feature_id": "SSF56112",
+     "feature_label": "Protein kinase-like (PK-like)",
+     "level_hint": "E3",
+     "q_end": 69,
+     "q_start": 2,
+     "qualifiers": {
+      "interpro": "IPR011009",
+      "interpro_description": "Protein kinase-like domain superfamily",
+      "interpro_type": "Homologous_superfamily",
+      "member": "SUPERFAMILY"
+     }
+    }
+   ],
+   "sample": "SSB000013.1"
+  },
+  "superfamily_mads_box": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB000141.1_g00060",
+   "protein_length": 124,
+   "rows": [
+    {
+     "db_name": "SUPERFAMILY",
+     "db_version": "1.75",
+     "evidence_id": "699ee27f2e337d72034d",
+     "feature_id": "SSF55455",
+     "feature_label": "SRF-like",
+     "level_hint": "E3",
+     "q_end": 85,
+     "q_start": 22,
+     "qualifiers": {
+      "interpro": "IPR036879",
+      "interpro_description": "Transcription factor, MADS-box superfamily",
+      "interpro_type": "Homologous_superfamily",
+      "member": "SUPERFAMILY"
+     }
+    }
+   ],
+   "sample": "SSB000141.1"
+  },
+  "superfamily_p_loop_broad_fold": {
+   "kept_product": "hypothetical protein",
+   "kept_source": "none",
+   "locus_tag": "SSB0005205.1_g00610",
+   "protein_length": 116,
+   "rows": [
+    {
+     "db_name": "SUPERFAMILY",
+     "db_version": "1.75",
+     "evidence_id": "a097b49dd2d78667f803",
+     "feature_id": "SSF52540",
+     "feature_label": "P-loop containing nucleoside triphosphate hydrolases",
+     "level_hint": "E3",
+     "q_end": 115,
+     "q_start": 3,
+     "qualifiers": {
+      "interpro": "IPR027417",
+      "interpro_description": "P-loop containing nucleoside triphosphate hydrolase",
+      "interpro_type": "Homologous_superfamily",
+      "member": "SUPERFAMILY"
+     }
+    }
+   ],
+   "sample": "SSB0005205.1"
+  }
+ }
+}

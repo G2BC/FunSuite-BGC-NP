@@ -1,6 +1,6 @@
 # T778 · Product names: no gene with a protein-signature match is named "hypothetical protein"
 
-**Status:** todo (decided 2026-11-11: Q1-Q6 take their recommendations; ready to run; the PI signs the superfamily and CDD tables row by row)
+**Status:** done (branch t778-product-names-from-every-signature-match; every protein-signature match names the gene by rungs N6, N6a, N6b and N6c; the PI still has to sign the two tables, 301 proposed rows; 268 genes whose only signature is a Family entry under the coverage floor stay unnamed, card T780 asks; verified by the unit tier, ruff, the web tests and build, the audit and a full re-run of reconciliation on the 368-Starship batch; no tree with caches exists, so a run that reuses caches is unverified)
 
 **Feature:** BGC Annotate
 
@@ -111,66 +111,50 @@ rule below is a tested function with real cut-down rows from the batch as fixtur
     - A unit test runs real cut-down records, one for each cause above, and expects the name the plan gives.
     - A maintainer script `tests/benchmark/product_name_audit.py` reads a results tree, or a batch of them, and lists every
       signature-carrying gene named "hypothetical protein" with its cause. It is read-only: no tool runs, no tree is written. Its result on
-      the 368-Starship batch goes in `## Outcome`, before and after.
-    - **Done means the after count is zero, apart from the signatures the PI decided give no name, each listed with its decision.**
+      the 368-Starship batch goes in `## Outcome
 
-Expected effect, to be measured, not promised: up to 3,974 more named genes on the batch, about 3,350 under the first recommendations (the PANTHER,
-PROSITE, PIRSR and numeric Gene3D cases unnamed), and up to about 300 more from the PANTHER names the PI signs. That takes "hypothetical protein" from 69.7 % to about 56 % of the batch's genes. The
-rest needs evidence the pipeline does not have yet (card T287).
+**What was built** (policy P18 rule version 4, policies 1.45.0, `name_rules.yaml` 1.1.0; spec `docs/bgc_annotate.md` §29 item 15, §6.2 P18; rules BA-24):
 
-## Decided (the user, 2026-11-11)
+- Rung N6 (rules 1 to 4 of the plan): `interpro_entries` rules in `name_rules.yaml` put an InterPro entry's inverted name in the Guidelines' order (each rule lists the real entries it was
+  written for; 12 rules), a name that already ends "domain-containing" is accepted, a Repeat entry gives "<repeat> repeat-containing protein", a Domain and a Repeat entry give
+  "<a> and <b>-containing protein", and a **Domain entry keeps InterPro's curated name** (the symbol test stays for Family entries and reference names).
+- Rung N6a (`N6a_signed_member_name`, a third new rung the card did not list: a CDD or PANTHER name is neither a superfamily nor an identifier), N6b (`N6b_superfamily_name`) and
+  N6c (`N6c_signature_identifier`: the locus tag the entry names, else the Pfam/NCBIfam/SMART/PIRSF/HAMAP/PANTHER identifier, with the signature's release recorded). N6a and N6b
+  read two signed tables (`bgc_annotate/signature_names.py`): a name comes only from a row the PI has signed.
+- The guarantee: `metadata.reconciliation.product_names.signatures` (the genes that stay unnamed although they carry a signature, by the rule that refused each; the signatures that wait for
+  the PI's signature; the identifier names with their release) and `tests/benchmark/product_name_audit.py`. Placed inside the existing `product_names` block, not a new `naming` key.
+- Web: the three rung labels (`PRODUCT_RUNG_LABELS`); the INSDC `/inference` templates for a CDD or PANTHER row with no InterPro accession (`without_qualifier: interpro`, so an integrated row is
+  still cited by its InterPro entry and no existing `/inference` changes).
 
-The user: "I like the plan." Each question takes the recommendation given with it; after the corrected counts the user approved each again
-(Q1-Q6 "approved", Q4 as the new recommendation: PANTHER's names go into the signed table with CDD's, and the CDD and PANTHER
-transcription-factor signatures give the role, card T779; Q6 "no name from an eggNOG group"). The two tables of rules 5 and 7
-(`superfamily_names.tsv`, `cdd_panther_names.tsv`) are written by the card with `curation_status: proposed` on every row and give a name only from a
-row the PI has signed.
+**What the PI must sign** (`status` `signed`, `signed_by`, `signed_on`; a row is `proposed` now, so the tables give no name today):
 
-| # | Question | Decision |
+| File | Rows | Proposed name | Proposed `none` |
+|---|---|---|---|
+| `src/funsuite_bgc_np/resources/naming/superfamily_names.tsv` | 139 | 93 | 46 (broad folds and gene-symbol entries) |
+| `src/funsuite_bgc_np/resources/naming/cdd_panther_names.tsv` | 162 (30 CDD, 132 PANTHER) | 84 | 78 (PANTHER's own text is never copied: wrong transfers, locus tags, gene symbols) |
+
+**Measured** (`python tests/benchmark/product_name_audit.py ~/funsuite-batch/starbase-curated-ebc-v0.2/results`; 368 Starships, 25,294 genes; the kept trees hold no `z_work` caches and
+there is no reconcile-only command, so the audit reads the kept InterProScan rows and calls the package's own `product_names.signature_outcome`; a second measurement re-runs
+`reconcile()` itself on every kept evidence table with the base commit and with this branch):
+
+| | Genes named "hypothetical protein" | Of all genes |
 |---|---|---|
-| Q1 | Name genes from homologous-superfamily entries, through a table the PI signs entry by entry? | Yes, with its own rung (`N6b_superfamily_name`) |
-| Q2 | Let a Domain entry keep InterPro's curated name when it looks like a gene symbol (JmjC, CENP-B, HAC6, HrmB/C)? | Yes: InterPro's Domain names are domain names. Keep the test for Family entries and reference names |
-| Q3 | For a family named after a toxin, cluster or organism with no domain, use the guideline's identifier forms ("YDR124W family protein", "PF11001 family protein")? | Yes, rung `N6c_signature_identifier`, with the signature's release recorded |
-| Q4 | Names from unintegrated member databases: CDD from a signed table; PANTHER, PROSITE site profiles, PIRSR and numeric Gene3D never? (95 genes carry CDD, 12 distinct CDD names; 295 carry PANTHER and no CDD, 80 distinct PANTHER names, some informative: REVERSE TRANSCRIPTASE 39, BTB DOMAIN-CONTAINING PROTEIN-RELATED 30, HET DOMAIN-CONTAINING PROTEIN 13) | Yes, and PANTHER's names go into the same signed table (`none` for the wrong ones); the TF signatures give the role (T779) |
-| Q5 | Keep "hypothetical protein" (not "uncharacterized protein") for a gene with no signature? | Keep |
-| Q6 | No name from an eggNOG group alone, including groups labelled with their members' Pfam or DUF domains (1,218 genes)? | No name (3B) |
+| Before (kept trees, v0.2.0) | 17,630 | 69.7 % |
+| After, as built (unsigned tables give no name) | 15,603 (1,558 named by N6, 469 by N6c) | 61.7 % |
+| After, if the PI signed every proposed row | 14,521 (N6 1,558, N6a 437, N6b 727, N6c 387) | 57.4 % |
 
-## Task card
+Of the 14,521: **268 carry a signature and stay unnamed, all for one reason: a Family entry under the 0.60 coverage floor** (94 signatures; card **T780** asks whether to name them "domain-containing
+protein"); 359 are left unnamed by a `none` row (the PI's decision once signed); the rest carry no signature that names them (an eggNOG group alone, Q6; or only PIRSR 72, numeric
+CATH-Gene3D 148, SUPERFAMILY 52, PROSITE profiles 44, Pfam 14, PRINTS 8, which give no name by Q4). **The card's Done ("the after count is zero apart from the signatures the PI decided give no name") is met except for those 268.**
 
-**T778 · Make N6 name every protein-signature match by the International Protein Nomenclature Guidelines** — M
+*Names that change.* Re-running `reconcile()` on all 25,294 kept genes: the base commit reproduces every kept predicted name and rung (25,294 of 25,294); between base and branch **0 of the 3,719
+names made by N0 to N5 change and 0 of 25,294 genes differ in role, level or class**. **301 of the 3,945 genes named by N6 before change name**: 218 where another Domain entry now wins the
+longest coverage (an inverted name put in order or a symbol no longer refused: `SET domain-containing protein` -> `JmjC domain-containing protein`; `protein kinase domain-containing protein` ->
+`spore killer domain-containing protein`), 47 where a Family entry whose inverted name was cleaned away now names the gene (`DUF6606 domain-containing protein` -> `OTU deubiquitinase A20 cezanne
+and trabid family protein`, a name that carries two gene names), 36 where a repeat joins the domain (`F-box domain-containing protein` -> `ankyrin repeat and F-box domain-containing protein`).
 
-Files:
-- `src/funsuite_bgc_np/bgc_annotate/product_names.py`
-- `src/funsuite_bgc_np/resources/naming/name_rules.yaml`, with the inversion patterns
-- `src/funsuite_bgc_np/resources/naming/superfamily_names.tsv` (new)
-- `src/funsuite_bgc_np/resources/naming/cdd_panther_names.tsv` (new)
-- `src/funsuite_bgc_np/resources/annotation_policies.yaml`: P18's rungs, rule version and text
-- `docs/bgc_annotate.md` §29 and `docs/features_and_rules.md` (the naming rules)
-- `web/src/utils/annotationRecord.ts` `PRODUCT_RUNG_LABELS` and its test, for the two new rungs
-- `tests/test_product_names_signatures.py` (new) with its fixture of real cut-down rows
-- `tests/benchmark/product_name_audit.py` (new)
+*The tree with kept caches.* The EBC batch keeps no `z_work`; the Mac's partial batch (`~/funsuite-batch/starbase-curated-mac-partial`, 138 trees, 3,352 genes) does. The same re-run of `reconcile()` (which does not read the caches) there: the base reproduces 3,352 of 3,352 kept predicted names; the branch names 184 more genes by N6 and 111 by N6c, changes 31 N6 names and **no name of N0 to N5, no role, level or class**.
 
-Do:
-1. Read §29 and P18 first. Reproduce the "why" table above on a kept tree with the audit script before changing a rule (the base build first).
-2. Rules 1-7 in the order above, each with its fixture. Rules 5-7 read only the signed tables; an unsigned row gives no name.
-3. P18's rule version moves, so `reconciliation_version` moves with the policies. Mirror the two rungs in the web, and in the INSDC `/inference`
-   templates (a superfamily name: "protein motif:InterPro:<IPR>"; an identifier name: the member signature's own template).
-4. Measure: the audit before and after on the 368-Starship batch (the rules read kept rows only, so no tool runs). Also measure, on a tree with
-   kept caches, every gene whose name changes and was not "hypothetical protein" before (rule 4 can change which Domain entry names a gene).
+**Unverified.** A run that reuses BGC Annotate's caches through the annotators (it needs the installed tools; no annotator's rows change); the web page of the new rungs beyond the unit tests (the label is a table; the page was not rendered).
 
-Verify:
-
-```bash
-python -m pytest -m "not integration" -q && ruff check src workflow tests
-python tests/benchmark/product_name_audit.py ~/funsuite-batch/starbase-curated-ebc-v0.2/results
-npm --prefix web test && npm --prefix web run build
-```
-
-Done when: the audit's after count is zero apart from the signatures the PI decided give no name; every new name has a rung, an `/inference`
-value and a fixture; no name made by N0-N5 changes; the measurements are in `## Outcome`.
-
-Commit: `feat(annotation): name every protein-signature match by the international nomenclature guidelines`
-
-## Outcome
-
-(empty until the card is run)
+**New card.** T780 (a decision for the user: the Family entries under the coverage floor).

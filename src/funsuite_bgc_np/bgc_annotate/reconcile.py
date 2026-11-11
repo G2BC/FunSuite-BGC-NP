@@ -890,6 +890,7 @@ def parse_resources(
         product_policy = pn.parse_policy(policies["policies"]["P18"], vocab, TOOL_DEFAULTS["bgc_annotate"])
         product_rules = pn.parse_rules(product_name_files)
         product_rules.check_classes((entry.id for entry in classes), product_policy.scaffold_classes)
+        product_rules.check_signatures(product_policy)
         named_products = [entry.product_name for entry in classes if entry.product_name] + product_rules.architecture.names() + product_rules.templates.names()
         bad = [(name, why) for name in named_products if (why := product_rules.name_rules.qc(name))]
         _require(not bad, f"{CLASS_MAP_FILE} and the naming tables write names that fail the QC of name_rules.yaml: {bad[:3]}")
@@ -1112,6 +1113,8 @@ class Row:
     t_coverage: float | None = None
     db_name: str | None = None
     tool_version: str | None = None
+    #: The release of the database the row's signature belongs to (``Pfam`` 38.2): rung N6c of the naming records it (T778).
+    db_version: str | None = None
 
     @classmethod
     def of(cls, evidence: AnnotationEvidence) -> Row:
@@ -1133,6 +1136,7 @@ class Row:
             t_coverage=evidence.t_coverage,
             db_name=evidence.db_name,
             tool_version=evidence.tool_version,
+            db_version=evidence.db_version,
         )
 
 
@@ -3495,6 +3499,7 @@ def reconcile(
     integrity_of: dict[str, str | None] = {}
     class_of: dict[str, str | None] = {}
     decisions: dict[str, naming.ProductDecision] = {}
+    signature_audits: dict[str, pn.SignatureOutcome] = {}
     for gene in sorted(genes, key=lambda g: g.locus_tag):
         call = call_of(gene.locus_tag)
         # T475: the product (the input's verbatim when informative, else FunSuite's predicted name, else "hypothetical protein").
@@ -3508,6 +3513,10 @@ def reconcile(
             predicted=naming.predict_product(call, gene, res, values, syntenic_by_locus.get(gene.locus_tag, ())),
         )
         decisions[gene.locus_tag] = decision
+        if decision.product_source == naming.PRODUCT_SOURCE_NONE:  # T778: a gene that ends 'hypothetical protein' says whether it carries a protein signature that could have named it
+            audit = pn.signature_audit(call, gene, res, values)
+            if audit is not None:
+                signature_audits[gene.locus_tag] = audit
         if call is None:
             reason = gene.no_key_reason if gene.seq_key is None else None
             flags = [AnnotationFlag(flag="no_usable_translation", reason=reason)] if gene.seq_key is None else []
@@ -3795,7 +3804,7 @@ def reconcile(
         )
 
     summary = _run_summary(
-        gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions, tool_runs_done
+        gene_summaries, res, values, version, [(gene, call_of(gene.locus_tag)) for gene in genes], tools_done, decisions, tool_runs_done, signature_audits
     )
     if axis_rule is not None:
         summary["virulence"] = vax.run_summary(axis_rule, gene_summaries, bgc_summaries, axis_decisions, tool_runs, host_context)
@@ -4187,7 +4196,61 @@ def _reference_class_summary(res: Resources, calls: Sequence[tuple[GeneInput, Pr
     return refclass.reference_summary(res.reference_names, facts, res.ec_defining)
 
 
-def _product_summary(res: Resources, genes: Sequence[GeneAnnotation], decisions: Mapping[str, naming.ProductDecision]) -> dict[str, Any]:
+def _signature_summary(res: Resources, decisions: Mapping[str, naming.ProductDecision], audits: Mapping[str, pn.SignatureOutcome]) -> dict[str, Any]:
+    """``metadata.reconciliation.product_names.signatures`` (T778, the guarantee of P18): the genes that end as ``hypothetical protein`` although their rows hold a protein signature
+    that could name them, by the rule that refused each; the genes that wait for the PI's signature of a table row (and which rows); the genes a signed ``none`` leaves unnamed (the PI's
+    decision); and the names made from an identifier, with the signature's release (the Guidelines' 3.B: identifiers are not stable)."""
+    refused: dict[str, int] = {}
+    carrying = 0
+    waiting: dict[tuple[str, str, str, str], set[str]] = {}
+    decided: set[str] = set()
+    for tag, audit in audits.items():
+        if audit.carries:
+            carrying += 1
+            code = audit.refusals[0].code.split(":")[0] if audit.refusals else "unrecorded"
+            refused[code] = refused.get(code, 0) + 1
+        for item in audit.awaiting:
+            if item.state == pn.AWAIT_SIGNED_NONE:
+                decided.add(tag)
+            else:
+                waiting.setdefault((item.table, item.key, item.label, item.state), set()).add(tag)
+    identifiers: dict[tuple[str, str, str | None], int] = {}
+    for decision in decisions.values():
+        predicted = decision.predicted
+        if predicted is not None and predicted.signature is not None and decision.product_source == predicted.source:
+            identifiers[predicted.signature] = identifiers.get(predicted.signature, 0) + 1
+    awaiting_genes = set().union(*waiting.values()) if waiting else set()
+    return {
+        "method": pn.SIGNATURE_NAME_METHOD,
+        "rule": (
+            "a gene whose rows hold an InterPro Family, Domain or Repeat entry, or a superfamily, CDD or PANTHER signature a SIGNED row of the PI's tables names, is never 'hypothetical protein'; "
+            "this counts the genes that are, with the rule that refused each"
+        ),
+        "genes_unnamed_with_a_signature": carrying,
+        "unnamed_by_refusal": dict(sorted(refused.items(), key=lambda item: (-item[1], item[0]))),
+        "genes_awaiting_signature": len(awaiting_genes),
+        "awaiting": [
+            {"table": table, "key": key, "label": label, "state": state, "genes": len(tags)}
+            for (table, key, label, state), tags in sorted(waiting.items(), key=lambda item: (-len(item[1]), item[0]))
+        ],
+        "genes_unnamed_by_a_signed_none": len(decided),
+        "identifier_names": [
+            {"database": database, "signature": signature, "release": release, "genes": count}
+            for (database, signature, release), count in sorted(identifiers.items(), key=lambda item: (-item[1], item[0][1]))
+        ],
+        "tables": {
+            name: {"version": version, "curation_status": status, **table.counts()}
+            for (name, version, _digest, status), table in zip(res.product_names.tables()[-2:], (res.product_names.superfamilies, res.product_names.members), strict=True)
+        },
+    }
+
+
+def _product_summary(
+    res: Resources,
+    genes: Sequence[GeneAnnotation],
+    decisions: Mapping[str, naming.ProductDecision],
+    signature_audits: Mapping[str, pn.SignatureOutcome] | None = None,
+) -> dict[str, Any]:
     """``metadata.reconciliation.product_names`` (card T475): how many genes keep the input's product, how many the input left
     unnamed (and why: missing, blank, a locus tag, or which listed name) and what they got, and how many have an input gene
     name. The input product is counted, never read for function."""
@@ -4233,6 +4296,7 @@ def _product_summary(res: Resources, genes: Sequence[GeneAnnotation], decisions:
             for name, version, digest, status in res.product_names.tables()
         },
         "genes_with_input_gene_name": with_gene_name,
+        "signatures": _signature_summary(res, decisions, signature_audits or {}),
         "note": (
             "an input product that is not on the list is kept verbatim; FunSuite names only the rest: the first rung of policy P18 "
             "that yields a name that passes the cleaning rules (ENZYME names first), else 'hypothetical protein'. The predicted name "
@@ -4302,6 +4366,7 @@ def _run_summary(
     tools_done: frozenset[str] = frozenset(),
     decisions: Mapping[str, naming.ProductDecision] | None = None,
     tool_runs_done: frozenset[tuple[str, str]] = frozenset(),
+    signature_audits: Mapping[str, pn.SignatureOutcome] | None = None,
 ) -> dict[str, Any]:
     """``metadata.reconciliation`` of the report: the version, the resources, the switches in force, the counts, P4's KO
     list (its size, maps and KEGG release, card T346; said plainly when it is empty), P7's ABC domain order table
@@ -4369,7 +4434,7 @@ def _run_summary(
         "ko_evidence": _ko_summary(res, values, genes, calls),
         "ec_consensus": _ec_summary(res, values, calls, tools_done),
         "reference_class": _reference_class_summary(res, calls),
-        "product_names": _product_summary(res, genes, decisions or {}),
+        "product_names": _product_summary(res, genes, decisions or {}, signature_audits or {}),
         "p7_abc_domain_order": {
             "subfamilies_recorded": len(p7_table),
             "orders": dict(sorted(p7_table.items())),
