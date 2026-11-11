@@ -59,7 +59,9 @@ describe('the words for a starfish YR call follow the dataset\'s input (T634)', 
     assert.strictEqual(ar.STARSHIP_CAPTAIN_CLASS, 'starship_captain');
     // only the one word differs
     assert.strictEqual(ar.CLASS_LABELS.starship_captain.replace('candidate Starship', 'Starship'), ar.STARSHIP_CAPTAIN_STEP_0_LABEL);
-    assert.match(read('src', 'funsuite_bgc_np', 'resources', 'annotation_class_map.yaml'), /version: "1\.9\.0"/);
+    // `label_step_0` came with class map 1.9.0 (T634): a later version keeps it, so the pin is a floor, not an exact version
+    const [major, minor] = classMap.match(/^version: "(\d+)\.(\d+)\.\d+"/m).slice(1).map(Number);
+    assert.ok(major > 1 || (major === 1 && minor >= 9), `class map ${major}.${minor} is older than 1.9`);
   });
 
   it('counts and labels in the dataset\'s words', () => {

@@ -1,0 +1,417 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MAFRLPPLTDVVSSAISFSSLPSIAAAPMAQGRSTAVSIATSPSDIVKLEDSSPTPSALSSADAETAAPNGTPATSAVRKRKFNCISGRSVANLTPEKLAKKQANDRKAQRAIRERTKARIDYLERRVRELSSQKPSLDLQAALRQNEIIQAENREIRQALQTIMDILQPLLGKQKLDTLPFRPSRPSQPPLALPQ",
+   "md5": "3AF80078337CF2FD18C8C47CD53B8CF7",
+   "matches": [
+    {
+     "signature": {
+      "accession": "Coil",
+      "name": null,
+      "description": "Coil",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "COILS",
+       "version": "2.2.1"
+      },
+      "entry": null
+     },
+     "model-ac": "Coil",
+     "source": "COILS",
+     "locations": [
+      {
+       "start": 114,
+       "end": 134,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 114,
+         "end": 134,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 140,
+       "end": 160,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 140,
+         "end": 160,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd14688",
+      "name": "bZIP_YAP",
+      "description": "Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd14688",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 97,
+       "end": 162,
+       "representative": false,
+       "evalue": 4.82262e-09,
+       "score": 49.2554,
+       "location-fragments": [
+        {
+         "start": 97,
+         "end": 162,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "DNA binding site",
+         "numLocations": 13,
+         "siteLocations": [
+          {
+           "residue": "E",
+           "start": 97,
+           "end": 97
+          },
+          {
+           "residue": "K",
+           "start": 98,
+           "end": 98
+          },
+          {
+           "residue": "K",
+           "start": 102,
+           "end": 102
+          },
+          {
+           "residue": "Q",
+           "start": 103,
+           "end": 103
+          },
+          {
+           "residue": "N",
+           "start": 105,
+           "end": 105
+          },
+          {
+           "residue": "D",
+           "start": 106,
+           "end": 106
+          },
+          {
+           "residue": "R",
+           "start": 107,
+           "end": 107
+          },
+          {
+           "residue": "A",
+           "start": 109,
+           "end": 109
+          },
+          {
+           "residue": "Q",
+           "start": 110,
+           "end": 110
+          },
+          {
+           "residue": "I",
+           "start": 113,
+           "end": 113
+          },
+          {
+           "residue": "R",
+           "start": 114,
+           "end": 114
+          },
+          {
+           "residue": "R",
+           "start": 116,
+           "end": 116
+          },
+          {
+           "residue": "T",
+           "start": 117,
+           "end": 117
+          }
+         ]
+        },
+        {
+         "description": "dimer interface",
+         "numLocations": 20,
+         "siteLocations": [
+          {
+           "residue": "R",
+           "start": 120,
+           "end": 120
+          },
+          {
+           "residue": "I",
+           "start": 121,
+           "end": 121
+          },
+          {
+           "residue": "L",
+           "start": 124,
+           "end": 124
+          },
+          {
+           "residue": "E",
+           "start": 125,
+           "end": 125
+          },
+          {
+           "residue": "R",
+           "start": 127,
+           "end": 127
+          },
+          {
+           "residue": "V",
+           "start": 128,
+           "end": 128
+          },
+          {
+           "residue": "L",
+           "start": 131,
+           "end": 131
+          },
+          {
+           "residue": "S",
+           "start": 132,
+           "end": 132
+          },
+          {
+           "residue": "Q",
+           "start": 134,
+           "end": 134
+          },
+          {
+           "residue": "L",
+           "start": 140,
+           "end": 140
+          },
+          {
+           "residue": "A",
+           "start": 143,
+           "end": 143
+          },
+          {
+           "residue": "Q",
+           "start": 146,
+           "end": 146
+          },
+          {
+           "residue": "N",
+           "start": 147,
+           "end": 147
+          },
+          {
+           "residue": "I",
+           "start": 150,
+           "end": 150
+          },
+          {
+           "residue": "Q",
+           "start": 151,
+           "end": 151
+          },
+          {
+           "residue": "N",
+           "start": 154,
+           "end": 154
+          },
+          {
+           "residue": "I",
+           "start": 157,
+           "end": 157
+          },
+          {
+           "residue": "R",
+           "start": 158,
+           "end": 158
+          },
+          {
+           "residue": "A",
+           "start": 160,
+           "end": 160
+          },
+          {
+           "residue": "L",
+           "start": 161,
+           "end": 161
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF57959",
+      "name": null,
+      "description": "Leucine zipper domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR046347",
+       "name": "bZIP_sf",
+       "description": "Basic-leucine zipper domain superfamily",
+       "type": "Homologous_superfamily"
+      }
+     },
+     "model-ac": "0053423",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 98,
+       "end": 153,
+       "representative": false,
+       "hmmLength": 64,
+       "evalue": 4.74e-06,
+       "location-fragments": [
+        {
+         "start": 98,
+         "end": 153,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "mobidb-lite",
+      "name": "disorder_prediction",
+      "description": "Consensus disorder prediction",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "MobiDB-lite",
+       "version": "4.0"
+      },
+      "entry": null
+     },
+     "model-ac": "mobidb-lite",
+     "source": "MobiDB-lite",
+     "locations": [
+      {
+       "start": 47,
+       "end": 79,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 47,
+         "end": 79,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR37012",
+      "name": null,
+      "description": "B-ZIP TRANSCRIPTION FACTOR (EUROFUNG)-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR37012:SF2",
+     "name": "B-ZIP TRANSCRIPTION FACTOR (EUROFUNG)-RELATED",
+     "evalue": 1.2e-15,
+     "score": 69.6,
+     "proteinClass": null,
+     "graftPoint": "PTN002864139",
+     "ancestralNode": "AN11",
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 63,
+       "end": 177,
+       "representative": true,
+       "evalue": 1.2e-15,
+       "score": 69.6,
+       "hmmStart": 14,
+       "hmmEnd": 107,
+       "hmmLength": 448,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 38,
+       "envelopeEnd": 193,
+       "location-fragments": [
+        {
+         "start": 63,
+         "end": 177,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:1.20.5.170",
+      "name": null,
+      "description": null,
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "1gd2F00",
+     "evalue": 1.7e-07,
+     "score": 33.3,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 93,
+       "end": 169,
+       "representative": true,
+       "hmmStart": 7,
+       "hmmEnd": 60,
+       "hmmLength": 70,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 3.5e-07,
+       "score": 32.3,
+       "envelopeStart": 93,
+       "envelopeEnd": 169,
+       "location-fragments": [
+        {
+         "start": 93,
+         "end": 169,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000115.1_g01090",
+     "id": "SSB000115.1_g01090"
+    }
+   ]
+  }
+ ]
+}

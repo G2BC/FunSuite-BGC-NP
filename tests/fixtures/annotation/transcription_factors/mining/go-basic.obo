@@ -1,0 +1,1278 @@
+format-version: 1.2
+data-version: releases/2026-07-26
+subsetdef: chebi_ph7_3 "Rhea list of ChEBI terms representing the major species at pH 7.3."
+subsetdef: gocheck_do_not_annotate "Term not to be used for direct annotation"
+subsetdef: gocheck_obsoletion_candidate "Terms planned for obsoletion"
+subsetdef: goslim_agr "AGR slim"
+subsetdef: goslim_aspergillus "Aspergillus GO slim"
+subsetdef: goslim_candida "Candida GO slim"
+subsetdef: goslim_chembl "ChEMBL protein targets summary"
+subsetdef: goslim_drosophila "Drosophila GO slim"
+subsetdef: goslim_euk_cellular_processes_ribbon "GO ribbon for eukaroytic cellular processes"
+subsetdef: goslim_flybase_ribbon "Insecta GO ribbon slim"
+subsetdef: goslim_generic "Generic GO slim"
+subsetdef: goslim_metagenomics "Metagenomics GO slim"
+subsetdef: goslim_mouse "Mouse GO slim"
+subsetdef: goslim_pir "PIR GO slim"
+subsetdef: goslim_plant "Plant GO slim"
+subsetdef: goslim_plant_ribbon "Plant GO ribbon"
+subsetdef: goslim_pombe "Fission yeast GO slim"
+subsetdef: goslim_prokaryote "GO subset for prokaryotes"
+subsetdef: goslim_prokaryote_ribbon "Prokaryote GO ribbon slim"
+subsetdef: goslim_synapse "synapse GO slim"
+subsetdef: goslim_virus "GO subset for viruses"
+subsetdef: goslim_yeast "Yeast GO slim"
+synonymtypedef: syngo_official_label "label approved by the SynGO project"
+synonymtypedef: systematic_synonym "Systematic synonym" EXACT
+default-namespace: gene_ontology
+idspace: dc http://purl.org/dc/elements/1.1/ 
+idspace: EC http://purl.uniprot.org/enzyme/ 
+idspace: KEGG_REACTION http://www.kegg.jp/entry/ 
+idspace: MetaCyc http://identifiers.org/metacyc.reaction/ 
+idspace: oboInOwl http://www.geneontology.org/formats/oboInOwl# 
+idspace: Reactome http://identifiers.org/reactome/ 
+idspace: RHEA http://rdf.rhea-db.org/ 
+idspace: skos http://www.w3.org/2004/02/skos/core# 
+idspace: TC http://identifiers.org/tcdb/ 
+idspace: terms http://purl.org/dc/terms/ 
+idspace: UM-BBD_pathwayID http://identifiers.org/umbbd.pathway/ 
+idspace: UM-BBD_reactionID http://identifiers.org/umbbd.reaction/ 
+idspace: VZ https://viralzone.expasy.org/ 
+ontology: go
+property_value: dc:description "The Gene Ontology (GO) provides a framework and set of concepts for describing the functions of gene products from all organisms." xsd:string
+property_value: dc:title "Gene Ontology" xsd:string
+property_value: has_ontology_root_term GO:0003674
+property_value: has_ontology_root_term GO:0005575
+property_value: has_ontology_root_term GO:0008150
+property_value: owl:versionInfo "2026-07-26" xsd:string
+property_value: terms:license http://creativecommons.org/licenses/by/4.0/
+
+[Term]
+id: GO:0000166
+name: nucleotide binding
+namespace: molecular_function
+def: "Binding to a nucleotide, any compound consisting of a nucleoside that is esterified with (ortho)phosphate or an oligophosphate at any hydroxyl group on the ribose or deoxyribose." [GOC:mah, ISBN:0198547684]
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+is_a: GO:1901265 ! nucleoside phosphate binding
+is_a: GO:1901363 ! heterocyclic compound binding
+
+[Term]
+id: GO:0000976
+name: transcription cis-regulatory region binding
+namespace: molecular_function
+alt_id: GO:0000975
+alt_id: GO:0000984
+alt_id: GO:0001017
+alt_id: GO:0044212
+def: "Binding to a specific sequence of DNA that is part of a regulatory region that controls transcription of that section of the DNA. The transcribed region might be described as a gene, cistron, or operon." [GOC:txnOH]
+comment: Note that this term is meant to also capture non-specific binding to regulatory regions. Also, to minimize ambiguity in the use of the word "promoter" in GO, we have chosen the phrase "transcription regulatory region" to refer to all of the regulatory regions. Regulatory regions in the DNA which control initiation may include the "core promoter" where the basal transcription machinery binds, the "core promoter proximal region" where regulatory factors other than the basal machinery bind. There are also additional regulatory regions, in both the DNA and the RNA transcript, which regulate elongation or termination of transcription.
+synonym: "bacterial-type RNA polymerase regulatory region DNA binding" NARROW []
+synonym: "bacterial-type RNA polymerase transcription regulatory region sequence-specific DNA binding" NARROW []
+synonym: "eubacterial-type RNA polymerase regulatory region DNA binding" NARROW []
+synonym: "eubacterial-type RNA polymerase regulatory region sequence-specific DNA binding" NARROW []
+synonym: "regulatory region DNA binding" BROAD []
+synonym: "transcription regulatory region DNA binding" RELATED []
+synonym: "transcription regulatory region sequence-specific DNA binding" EXACT []
+is_a: GO:0001067 ! transcription regulatory region nucleic acid binding
+is_a: GO:1990837 ! sequence-specific double-stranded DNA binding
+
+[Term]
+id: GO:0000977
+name: RNA polymerase II transcription regulatory region sequence-specific DNA binding
+namespace: molecular_function
+alt_id: GO:0001012
+def: "Binding to a specific sequence of DNA that is part of a regulatory region that controls the transcription of a gene or cistron by RNA polymerase II." [GOC:txnOH]
+comment: To minimize ambiguity in the use of the word "promoter" in GO, we have chosen the phrase "transcription regulatory region" to refer to all of the regulatory regions. Regulatory regions in the DNA which control initiation may include the "core promoter" where the basal transcription machinery binds, the "core promoter proximal region" where regulatory factors other than the basal machinery bind. There are also additional regulatory regions, in both the DNA and the RNA transcript, which regulate elongation or termination of transcription.
+synonym: "RNA polymerase II regulatory region DNA binding" RELATED []
+is_a: GO:0000976 ! transcription cis-regulatory region binding
+
+[Term]
+id: GO:0000978
+name: RNA polymerase II cis-regulatory region sequence-specific DNA binding
+namespace: molecular_function
+alt_id: GO:0000980
+def: "Binding to a specific upstream regulatory DNA sequence (transcription factor recognition sequence or binding site) located in cis relative to the transcription start site (i.e., on the same strand of DNA) of a gene transcribed by RNA polymerase II." [GOC:txnOH-2018]
+comment: Note that the phrase "upstream activating sequence", or UAS is often used in S. cerevisiae literature to refer to cis-regulatory sequences. In bacteria such as E. coli, the phrase "upstream activating sequence", or UAS is usually a synonym for "enhancer".
+synonym: "RNA polymerase II core promoter proximal region sequence-specific DNA binding" RELATED []
+synonym: "RNA polymerase II distal enhancer sequence-specific DNA binding" RELATED []
+synonym: "RNA polymerase II promoter proximal region sequence-specific DNA binding" RELATED []
+synonym: "RNA polymerase II proximal promoter sequence-specific DNA binding" RELATED []
+synonym: "RNA polymerase II upstream activating sequence (UAS) sequence-specific DNA binding" RELATED []
+xref: Reactome:R-HSA-400204 "PPARA binds RXRA"
+is_a: GO:0000977 ! RNA polymerase II transcription regulatory region sequence-specific DNA binding
+is_a: GO:0000987 ! cis-regulatory region sequence-specific DNA binding
+
+[Term]
+id: GO:0000981
+name: DNA-binding transcription factor activity, RNA polymerase II-specific
+namespace: molecular_function
+alt_id: GO:0000982
+alt_id: GO:0001133
+alt_id: GO:0001200
+alt_id: GO:0001201
+alt_id: GO:0001202
+alt_id: GO:0001203
+alt_id: GO:0003705
+def: "A DNA-binding transcription factor activity that modulates the transcription of specific gene sets transcribed by RNA polymerase II." [GOC:txnOH-2018]
+comment: For usage guidance, see comment in GO:0003700 ; DNA-binding transcription factor activity.
+synonym: "copper ion regulated core promoter proximal region sequence-specific DNA binding RNA polymerase II transcription factor activity" NARROW []
+synonym: "metal ion regulated core promoter proximal region sequence-specific DNA binding RNA polymerase II transcription factor activity" NARROW []
+synonym: "metal ion regulated sequence-specific DNA binding RNA polymerase II transcription factor activity" NARROW []
+synonym: "RNA polymerase II core promoter proximal region sequence-specific DNA binding transcription factor activity" NARROW []
+synonym: "RNA polymerase II distal enhancer sequence-specific DNA binding transcription factor activity" NARROW []
+synonym: "RNA polymerase II transcription factor activity, copper ion regulated core promoter proximal region sequence-specific binding" NARROW []
+synonym: "RNA polymerase II transcription factor activity, copper ion regulated proximal promoter sequence-specific DNA binding" NARROW []
+synonym: "RNA polymerase II transcription factor activity, metal ion regulated core promoter proximal region sequence-specific binding" NARROW []
+synonym: "RNA polymerase II transcription factor activity, metal ion regulated proximal promoter sequence-specific DNA binding" NARROW []
+synonym: "RNA polymerase II transcription factor activity, metal ion regulated sequence-specific DNA binding" NARROW []
+synonym: "RNA polymerase II transcription factor activity, sequence-specific DNA binding" EXACT []
+synonym: "RNA polymerase II transcription factor activity, sequence-specific transcription regulatory region DNA binding" EXACT []
+synonym: "RNA polymerase II transcription factor activity, zinc ion regulated core promoter proximal region sequence-specific DNA binding" NARROW []
+synonym: "RNA polymerase II transcription factor activity, zinc ion regulated proximal promoter sequence-specific DNA binding" NARROW []
+synonym: "sequence-specific distal enhancer binding RNA polymerase II transcription factor activity" NARROW []
+synonym: "sequence-specific DNA binding RNA polymerase II transcription factor activity" EXACT []
+synonym: "sequence-specific transcription regulatory region DNA binding RNA polymerase II transcription factor recruiting transcription factor activity" RELATED []
+synonym: "transcription factor" BROAD [GOC:vw]
+synonym: "transcription factor activity, RNA polymerase II core promoter proximal region sequence-specific binding" NARROW []
+synonym: "transcription factor activity, RNA polymerase II distal enhancer sequence-specific binding" NARROW []
+synonym: "transcription factor activity, RNA polymerase II proximal promoter sequence-specific DNA binding" NARROW []
+synonym: "zinc ion regulated core promoter proximal region sequence-specific DNA binding RNA polymerase II transcription factor activity" NARROW []
+is_a: GO:0003700 ! DNA-binding transcription factor activity
+
+[Term]
+id: GO:0000987
+name: cis-regulatory region sequence-specific DNA binding
+namespace: molecular_function
+alt_id: GO:0000986
+alt_id: GO:0001150
+alt_id: GO:0001158
+alt_id: GO:0001159
+alt_id: GO:0035326
+def: "Binding to a specific upstream regulatory DNA sequence (transcription factor recognition sequence or binding site, located in cis relative to the transcription start site (i.e., on the same strand of DNA) of a gene transcribed by some RNA polymerase. Cis-regulatory sites are often referred to as a sequence motifs, enhancers, or silencers." [GOC:txnOH-2018]
+synonym: "bacterial-type cis-regulatory region sequence-specific DNA binding" NARROW []
+synonym: "bacterial-type proximal promoter sequence-specific DNA binding" NARROW []
+synonym: "bacterial-type RNA polymerase core promoter proximal region sequence-specific DNA binding" NARROW []
+synonym: "bacterial-type RNA polymerase enhancer sequence-specific DNA binding" NARROW []
+synonym: "bacterial-type RNA polymerase upstream activating sequence (UAS) sequence-specific DNA binding" NARROW []
+synonym: "cis-regulatory region binding" RELATED []
+synonym: "core promoter proximal region DNA binding" NARROW []
+synonym: "core promoter proximal region sequence-specific DNA binding" NARROW []
+synonym: "enhancer binding" RELATED []
+synonym: "enhancer sequence-specific DNA binding" RELATED []
+synonym: "eubacterial-type RNA polymerase regulatory transcription factor sequence-specific DNA binding" NARROW []
+synonym: "promoter proximal region sequence-specific DNA binding" NARROW []
+synonym: "proximal promoter sequence-specific DNA binding" NARROW []
+is_a: GO:0000976 ! transcription cis-regulatory region binding
+
+[Term]
+id: GO:0001067
+name: transcription regulatory region nucleic acid binding
+namespace: molecular_function
+def: "Binding to a nucleic acid region that regulates a nucleic acid-based process. Such processes include transcription, DNA replication, and DNA repair." [GOC:txnOH]
+synonym: "regulatory region nucleic acid binding" RELATED []
+is_a: GO:0003676 ! nucleic acid binding
+
+[Term]
+id: GO:0003674
+name: molecular_function
+namespace: molecular_function
+alt_id: GO:0005554
+def: "A molecular process that can be carried out by the action of a single macromolecular machine, usually via direct physical interactions with other molecular entities. Function in this sense denotes an action, or activity, that a gene product (or a complex) performs." [GOC:pdt]
+comment: Note that, in addition to forming the root of the molecular function ontology, this term is recommended for the annotation of gene products whose molecular function is unknown. When this term is used for annotation, it indicates that no information was available about the molecular function of the gene product annotated as of the date the annotation was made; the evidence code 'no data' (ND), is used to indicate this. Despite its name, this is not a type of 'function' in the sense typically defined by upper ontologies such as Basic Formal Ontology (BFO). It is instead a BFO:process carried out by a single gene product or complex.
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_yeast
+synonym: "molecular function" EXACT []
+
+[Term]
+id: GO:0003676
+name: nucleic acid binding
+namespace: molecular_function
+alt_id: GO:0000496
+def: "Binding to a nucleic acid." [GOC:jl]
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+synonym: "base pairing" NARROW []
+is_a: GO:0005488 ! binding
+
+[Term]
+id: GO:0003677
+name: DNA binding
+namespace: molecular_function
+alt_id: GO:0043566
+def: "Any molecular function by which a gene product interacts selectively and non-covalently with DNA (deoxyribonucleic acid)." [GOC:dph, GOC:jl, GOC:tb, GOC:vw]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_mouse
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+subset: goslim_yeast
+synonym: "microtubule/chromatin interaction" RELATED []
+synonym: "plasmid binding" NARROW []
+synonym: "structure specific DNA binding" RELATED []
+synonym: "structure-specific DNA binding" RELATED []
+is_a: GO:0003676 ! nucleic acid binding
+
+[Term]
+id: GO:0003690
+name: double-stranded DNA binding
+namespace: molecular_function
+def: "Binding to double-stranded DNA." [GOC:elh, GOC:vw]
+synonym: "dsDNA binding" EXACT [GOC:elh]
+is_a: GO:0003677 ! DNA binding
+
+[Term]
+id: GO:0003700
+name: DNA-binding transcription factor activity
+namespace: molecular_function
+alt_id: GO:0000130
+alt_id: GO:0001071
+alt_id: GO:0001130
+alt_id: GO:0001131
+alt_id: GO:0001151
+alt_id: GO:0001199
+alt_id: GO:0001204
+def: "A transcription regulator activity that modulates transcription of gene sets via selective and non-covalent binding to a specific double-stranded genomic DNA sequence (sometimes referred to as a motif) within a cis-regulatory region. Regulatory regions include promoters (proximal and distal) and enhancers. Genes are transcriptional units, and include bacterial operons." [GOC:txnOH-2018]
+comment: Usage guidance: Most DNA-binding transcription factors do not have enzymatic activity. The presence of specific DNA-binding domains known to be present in DNA-binding transcription factors (HOX, GATA etc) should be used to help decide whether a protein is a DNA binding transcription factor or a coregulator. If a protein has an enzymatic activity (for example, ubiquitin ligase, histone acetyl transferase) and no known DNA binding domain, consider annotating to GO:0003712 transcription coregulator activity. Special care should be taken with proteins containing zinc fingers, Myb/SANT and ARID domains, since only a subset of proteins containing these domains directly and selectively bind to regulatory DNA motifs in cis-regulatory regions.
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_plant
+subset: goslim_yeast
+synonym: "bacterial-type DNA binding transcription factor activity" NARROW []
+synonym: "bacterial-type RNA polymerase core promoter proximal region sequence-specific DNA binding transcription factor activity" NARROW []
+synonym: "bacterial-type RNA polymerase transcription enhancer sequence-specific DNA binding transcription factor activity" NARROW []
+synonym: "bacterial-type RNA polymerase transcription factor activity, metal ion regulated sequence-specific DNA binding" NARROW []
+synonym: "bacterial-type RNA polymerase transcription factor activity, sequence-specific DNA binding" NARROW []
+synonym: "DNA binding transcription factor activity" EXACT []
+synonym: "gene-specific transcription factor activity" EXACT []
+synonym: "metal ion regulated sequence-specific DNA binding bacterial-type RNA polymerase transcription factor activity" NARROW []
+synonym: "metal ion regulated sequence-specific DNA binding transcription factor activity" NARROW []
+synonym: "nucleic acid binding transcription factor activity" BROAD []
+synonym: "sequence-specific DNA binding bacterial-type RNA polymerase transcription factor activity" NARROW []
+synonym: "sequence-specific DNA binding transcription factor activity" EXACT []
+synonym: "transcription factor activity" BROAD []
+synonym: "transcription factor activity, bacterial-type RNA polymerase core promoter proximal region sequence-specific binding" NARROW []
+synonym: "transcription factor activity, bacterial-type RNA polymerase proximal promoter sequence-specific DNA binding" NARROW []
+synonym: "transcription factor activity, bacterial-type RNA polymerase transcription enhancer sequence-specific binding" NARROW []
+synonym: "transcription factor activity, metal ion regulated sequence-specific DNA binding" NARROW []
+xref: Reactome:R-HSA-163666 "Formation of ChREBP:MLX heterodimer"
+is_a: GO:0140110 ! transcription regulator activity
+
+[Term]
+id: GO:0005488
+name: binding
+namespace: molecular_function
+def: "The selective, non-covalent, often stoichiometric, interaction of a molecule with one or more specific sites on another molecule." [GOC:ceb, GOC:mah, ISBN:0198506732]
+subset: goslim_pir
+subset: goslim_plant
+synonym: "ligand" NARROW []
+xref: Wikipedia:Binding_(molecular)
+is_a: GO:0003674 ! molecular_function
+
+[Term]
+id: GO:0005515
+name: protein binding
+namespace: molecular_function
+alt_id: GO:0001948
+alt_id: GO:0045308
+def: "Binding to a protein." [GOC:curators]
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote_ribbon
+synonym: "glycoprotein binding" NARROW []
+synonym: "protein amino acid binding" EXACT []
+xref: Reactome:R-HSA-9866132 "Intermediate II binds CYC1, UQCRC1, UQCRC2, UQCRH"
+is_a: GO:0005488 ! binding
+
+[Term]
+id: GO:0005524
+name: ATP binding
+namespace: molecular_function
+def: "Binding to ATP, adenosine 5'-triphosphate, a universally important coenzyme and enzyme regulator." [ISBN:0198506732]
+synonym: "Mg-ATP binding" EXACT []
+synonym: "MgATP binding" EXACT []
+xref: Reactome:R-HSA-265682 "KCNJ11 tetramer:ABCC8 tetramer binds 4xATP, closing the channel"
+is_a: GO:0032559 ! adenyl ribonucleotide binding
+is_a: GO:0035639 ! purine ribonucleoside triphosphate binding
+is_a: GO:0043168 ! anion binding
+
+[Term]
+id: GO:0005575
+name: cellular_component
+namespace: cellular_component
+alt_id: GO:0008372
+def: "A location, relative to cellular compartments and structures, occupied by a macromolecular machine. There are three types of cellular components described in the gene ontology: (1) the cellular anatomical entity where a gene product carries out a molecular function (e.g., plasma membrane, cytoskeleton) or membrane-enclosed compartments (e.g., mitochondrion); (2) virion components, where viral proteins act, and (3) the stable macromolecular complexes of which gene product are parts (e.g., the clathrin complex)." [GOC:pdt]
+comment: Note that, in addition to forming the root of the cellular component ontology, this term is recommended for the annotation of gene products whose cellular component is unknown. When this term is used for annotation, it indicates that no information was available about the cellular component of the gene product annotated as of the date the annotation was made; the evidence code 'no data' (ND), is used to indicate this.
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_yeast
+synonym: "cell or subcellular entity" EXACT []
+synonym: "cellular component" EXACT []
+synonym: "subcellular entity" RELATED [NIF_Subcellular:nlx_subcell_100315]
+xref: NIF_Subcellular:sao1337158144
+
+[Term]
+id: GO:0005622
+name: intracellular anatomical structure
+namespace: cellular_component
+def: "A component of a cell contained within (but not including) the plasma membrane. In eukaryotes it includes the nucleus and cytoplasm." [ISBN:0198506732]
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_plant
+synonym: "internal to cell" EXACT []
+synonym: "intracellular" EXACT []
+synonym: "nucleocytoplasm" RELATED [GOC:mah]
+synonym: "protoplasm" EXACT []
+synonym: "protoplast" RELATED [GOC:mah]
+xref: Wikipedia:Intracellular
+is_a: GO:0110165 ! cellular anatomical structure
+
+[Term]
+id: GO:0005634
+name: nucleus
+namespace: cellular_component
+def: "A membrane-bounded organelle of eukaryotic cells in which chromosomes are housed and replicated. In most cells, the nucleus contains all of the cell's chromosomes except the organellar chromosomes, and is the site of RNA synthesis and processing. In some species, or in specialized cell types, RNA metabolism or DNA replication may be absent." [GOC:curators]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_yeast
+synonym: "cell nucleus" EXACT []
+synonym: "horsetail nucleus" NARROW [GOC:al, GOC:mah, GOC:vw, PMID:15030757]
+xref: NIF_Subcellular:sao1702920020
+xref: Wikipedia:Cell_nucleus
+is_a: GO:0043231 ! intracellular membrane-bounded organelle
+
+[Term]
+id: GO:0006083
+name: acetate metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving acetate, the anion of acetic acid." [GOC:curators]
+synonym: "acetate metabolism" EXACT []
+is_a: GO:0032787 ! monocarboxylic acid metabolic process
+
+[Term]
+id: GO:0006139
+name: nucleobase-containing compound metabolic process
+namespace: biological_process
+alt_id: GO:0055134
+def: "Any cellular metabolic process involving nucleobases, nucleosides, nucleotides and nucleic acids." [GOC:ai]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+subset: goslim_plant
+synonym: "cellular nucleobase, nucleoside, nucleotide and nucleic acid metabolic process" EXACT []
+synonym: "cellular nucleobase, nucleoside, nucleotide and nucleic acid metabolism" EXACT []
+synonym: "nucleobase, nucleoside and nucleotide metabolic process" RELATED []
+synonym: "nucleobase, nucleoside, nucleotide and nucleic acid metabolic process" RELATED [GOC:dph, GOC:tb]
+synonym: "nucleobase, nucleoside, nucleotide and nucleic acid metabolism" EXACT []
+is_a: GO:0044238 ! primary metabolic process
+
+[Term]
+id: GO:0006351
+name: DNA-templated transcription
+namespace: biological_process
+alt_id: GO:0001121
+alt_id: GO:0006350
+alt_id: GO:0061018
+alt_id: GO:0061022
+def: "The synthesis of an RNA transcript from a DNA template." [GOC:jl, GOC:txnOH]
+subset: goslim_drosophila
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_generic
+subset: goslim_metagenomics
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_pombe
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+synonym: "bacterial transcription" NARROW []
+synonym: "cellular transcription" BROAD []
+synonym: "DNA-dependent transcription" EXACT []
+synonym: "transcription" BROAD []
+synonym: "transcription from bacterial-type RNA polymerase promoter" NARROW []
+synonym: "transcription, DNA-dependent" EXACT [GOC:txnOH]
+synonym: "transcription, DNA-templated" EXACT []
+xref: Reactome:R-HSA-2173793 "Transcriptional activity of SMAD2/SMAD3:SMAD4 heterotrimer"
+xref: Reactome:R-HSA-74160 "Gene expression (Transcription)"
+xref: Wikipedia:Transcription_(genetics)
+is_a: GO:0032774 ! RNA biosynthetic process
+relationship: part_of GO:0010467 ! gene expression
+
+[Term]
+id: GO:0006355
+name: regulation of DNA-templated transcription
+namespace: biological_process
+alt_id: GO:0032583
+alt_id: GO:0045449
+alt_id: GO:0061019
+def: "Any process that modulates the frequency, rate or extent of cellular DNA-templated transcription." [GOC:curators, GOC:txnOH]
+subset: goslim_drosophila
+subset: goslim_generic
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+synonym: "regulation of cellular transcription, DNA-dependent" EXACT []
+synonym: "regulation of gene-specific transcription" RELATED []
+synonym: "regulation of transcription, DNA-dependent" EXACT [GOC:txnOH]
+synonym: "regulation of transcription, DNA-templated" EXACT []
+synonym: "transcriptional control" BROAD []
+xref: Reactome:R-HSA-9013695 "NOTCH4 Intracellular Domain Regulates Transcription"
+xref: Reactome:R-HSA-9708530 "Regulation of BACH1 activity"
+xref: Reactome:R-HSA-9762293 "Regulation of CDH11 gene transcription"
+is_a: GO:0010468 ! regulation of gene expression
+is_a: GO:2001141 ! regulation of RNA biosynthetic process
+relationship: regulates GO:0006351 ! DNA-templated transcription
+
+[Term]
+id: GO:0006357
+name: regulation of transcription by RNA polymerase II
+namespace: biological_process
+alt_id: GO:0006358
+alt_id: GO:0010551
+def: "Any process that modulates the frequency, rate or extent of transcription mediated by RNA polymerase II." [GOC:curators, GOC:txnOH]
+synonym: "global transcription regulation from Pol II promoter" RELATED []
+synonym: "regulation of gene-specific transcription from RNA polymerase II promoter" RELATED []
+synonym: "regulation of global transcription from Pol II promoter" RELATED []
+synonym: "regulation of transcription from Pol II promoter" EXACT []
+synonym: "regulation of transcription from RNA polymerase II promoter" EXACT []
+synonym: "regulation of transcription from RNA polymerase II promoter, global" RELATED []
+xref: Reactome:R-HSA-8864260 "Transcriptional regulation by the AP-2 (TFAP2) family of transcription factors"
+is_a: GO:0006355 ! regulation of DNA-templated transcription
+relationship: regulates GO:0006366 ! transcription by RNA polymerase II
+
+[Term]
+id: GO:0006468
+name: protein phosphorylation
+namespace: biological_process
+def: "The process of introducing a phosphate group on to a protein." [GOC:hb]
+subset: gocheck_obsoletion_candidate
+synonym: "protein amino acid phosphorylation" EXACT [GOC:bf]
+is_a: GO:0016310 ! phosphorylation
+is_a: GO:0036211 ! protein modification process
+
+[Term]
+id: GO:0006796
+name: phosphate-containing compound metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving the phosphate group, the anion or salt of any phosphoric acid." [GOC:ai]
+synonym: "phosphate metabolic process" RELATED []
+synonym: "phosphate metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+[Term]
+id: GO:0008150
+name: biological_process
+namespace: biological_process
+alt_id: GO:0000004
+alt_id: GO:0007582
+alt_id: GO:0044699
+def: "A biological process is the execution of a genetically-encoded biological module or program. It consists of all the steps required to achieve the specific biological objective of the module. A biological process is accomplished by a particular set of molecular functions carried out by specific gene products (or macromolecular complexes), often in a highly regulated manner and in a particular temporal sequence." [GOC:pdt]
+comment: Note that, in addition to forming the root of the biological process ontology, this term is recommended for the annotation of gene products whose biological process is unknown. When this term is used for annotation, it indicates that no information was available about the biological process of the gene product annotated as of the date the annotation was made; the evidence code 'no data' (ND), is used to indicate this.
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_pombe
+subset: goslim_yeast
+synonym: "biological process" EXACT []
+synonym: "physiological process" EXACT []
+synonym: "single organism process" RELATED []
+synonym: "single-organism process" RELATED []
+xref: Wikipedia:Biological_process
+
+[Term]
+id: GO:0008152
+name: metabolic process
+namespace: biological_process
+alt_id: GO:0044236
+alt_id: GO:0044710
+def: "A cellular process consisting of the biochemical pathways by which a living organism transforms chemical substances. This includes including anabolism (biosynthetic process) and catabolism (catabolic process). Metabolic processes includes the transformation of small molecules, as well  macromolecular processes such as DNA repair and replication, protein synthesis and degradation." [GOC:curators, ISBN:0198547684]
+comment: Note that metabolic processes do not include single functions or processes such as protein-protein interactions, protein-nucleic acids, nor receptor-ligand interactions.
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_prokaryote_ribbon
+synonym: "metabolism" EXACT []
+xref: Reactome:R-HSA-1430728 "Metabolism"
+xref: Wikipedia:Metabolism
+is_a: GO:0009987 ! cellular process
+
+[Term]
+id: GO:0008270
+name: zinc ion binding
+namespace: molecular_function
+def: "Binding to a zinc ion (Zn)." [GOC:ai]
+synonym: "zinc binding" EXACT []
+synonym: "Zn binding" EXACT []
+is_a: GO:0046914 ! transition metal ion binding
+
+[Term]
+id: GO:0009058
+name: biosynthetic process
+namespace: biological_process
+alt_id: GO:0044274
+alt_id: GO:0044711
+def: "A cellular process consisting of the biochemical pathways by which a living organism synthesizes chemical substances. This typically represents the energy-requiring part of metabolism in which simpler substances are transformed into more complex ones." [GOC:curators, ISBN:0198547684]
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_plant
+subset: goslim_plant_ribbon
+synonym: "anabolism" EXACT []
+synonym: "biosynthesis" EXACT []
+synonym: "formation" BROAD []
+synonym: "multicellular organismal biosynthetic process" NARROW []
+synonym: "single-organism biosynthetic process" RELATED []
+synonym: "synthesis" EXACT []
+xref: Wikipedia:Anabolism
+is_a: GO:0008152 ! metabolic process
+
+[Term]
+id: GO:0009059
+name: macromolecule biosynthetic process
+namespace: biological_process
+alt_id: GO:0043284
+def: "The chemical reactions and pathways resulting in the formation of a macromolecule, any molecule of high relative molecular mass, the structure of which essentially comprises the multiple repetition of units derived, actually or conceptually, from molecules of low relative molecular mass." [GOC:mah]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "biopolymer biosynthetic process" EXACT [GOC:mtg_chebi_dec09]
+synonym: "macromolecule anabolism" EXACT []
+synonym: "macromolecule biosynthesis" EXACT []
+synonym: "macromolecule formation" EXACT []
+synonym: "macromolecule synthesis" EXACT []
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0043170 ! macromolecule metabolic process
+
+[Term]
+id: GO:0009403
+name: toxin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of toxin, a poisonous compound (typically a protein) that is produced by cells or organisms and that can cause disease when introduced into the body or tissues of an organism." [GOC:curators]
+subset: goslim_metagenomics
+synonym: "toxin anabolism" EXACT []
+synonym: "toxin biosynthesis" EXACT []
+synonym: "toxin formation" EXACT []
+synonym: "toxin synthesis" EXACT []
+is_a: GO:0009404 ! toxin metabolic process
+is_a: GO:0044550 ! secondary metabolite biosynthetic process
+
+[Term]
+id: GO:0009404
+name: toxin metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving a toxin, a poisonous compound (typically a protein) that is produced by cells or organisms and that can cause disease when introduced into the body or tissues of an organism." [GOC:cab2]
+subset: goslim_pir
+synonym: "toxin metabolism" EXACT []
+is_a: GO:0019748 ! secondary metabolic process
+
+[Term]
+id: GO:0009889
+name: regulation of biosynthetic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of the chemical reactions and pathways resulting in the formation of substances." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "regulation of anabolism" EXACT []
+synonym: "regulation of biosynthesis" EXACT []
+synonym: "regulation of formation" EXACT []
+synonym: "regulation of synthesis" EXACT []
+is_a: GO:0019222 ! regulation of metabolic process
+relationship: regulates GO:0009058 ! biosynthetic process
+
+[Term]
+id: GO:0009987
+name: cellular process
+namespace: biological_process
+alt_id: GO:0008151
+alt_id: GO:0044763
+alt_id: GO:0050875
+def: "Any process that is carried out at the cellular level, but not necessarily restricted to a single cell. For example, cell communication occurs among more than one cell, but occurs at the cellular level." [GOC:curators, GOC:isa_complete]
+comment: This term should not be used for direct annotation. It should be possible to make a more specific annotation to one of the children of this term.
+subset: gocheck_do_not_annotate
+subset: goslim_plant
+synonym: "cell growth and/or maintenance" NARROW []
+synonym: "cell physiology" EXACT []
+synonym: "cellular physiological process" EXACT []
+synonym: "single-organism cellular process" RELATED []
+is_a: GO:0008150 ! biological_process
+
+[Term]
+id: GO:0010467
+name: gene expression
+namespace: biological_process
+def: "The process in which a gene's sequence is converted into a mature gene product (protein or RNA). This includes the production of an RNA transcript and its processing, as well as translation and maturation for protein-coding genes." [GOC:txnOH-2018, PMID:25934543, PMID:31580950]
+subset: goslim_flybase_ribbon
+xref: Wikipedia:Gene_expression
+is_a: GO:0009059 ! macromolecule biosynthetic process
+
+[Term]
+id: GO:0010468
+name: regulation of gene expression
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of gene expression. Gene expression is the process in which a gene's coding sequence is converted into a mature gene product (protein or RNA)." [GOC:txnOH-2018]
+comment: This class covers any process that regulates the rate of production of a mature gene product, and so includes processes that regulate that rate by regulating the level, stability or availability of intermediates in the process of gene expression. For example, it covers any process that regulates the level, stability or availability of mRNA or circRNA for translation and thereby regulates the rate of production of the encoded protein via translation.
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_plant_ribbon
+synonym: "gene regulation" RELATED [GOC:cjm]
+synonym: "regulation of gene product expression" RELATED []
+synonym: "regulation of protein expression" NARROW []
+xref: Reactome:R-HSA-163767 "PP2A-mediated dephosphorylation of key metabolic factors"
+xref: Reactome:R-HSA-9752946 "Expression and translocation of olfactory receptors"
+xref: Wikipedia:Regulation_of_gene_expression
+is_a: GO:0010556 ! regulation of macromolecule biosynthetic process
+relationship: regulates GO:0010467 ! gene expression
+
+[Term]
+id: GO:0010556
+name: regulation of macromolecule biosynthetic process
+namespace: biological_process
+def: "Any process that modulates the rate, frequency or extent of the chemical reactions and pathways resulting in the formation of a macromolecule, any molecule of high relative molecular mass, the structure of which essentially comprises the multiple repetition of units derived, actually or conceptually, from molecules of low relative molecular mass." [GOC:dph, GOC:tb]
+subset: gocheck_do_not_annotate
+is_a: GO:0009889 ! regulation of biosynthetic process
+is_a: GO:0060255 ! regulation of macromolecule metabolic process
+relationship: regulates GO:0009059 ! macromolecule biosynthetic process
+
+[Term]
+id: GO:0016070
+name: RNA metabolic process
+namespace: biological_process
+def: "The cellular chemical reactions and pathways involving RNA, ribonucleic acid, one of the two main type of nucleic acid, consisting of a long, unbranched macromolecule formed from ribonucleotides joined in 3',5'-phosphodiester linkage." [ISBN:0198506732]
+subset: goslim_agr
+subset: goslim_candida
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_prokaryote
+synonym: "RNA metabolism" EXACT []
+xref: Reactome:R-HSA-8953854 "Metabolism of RNA"
+is_a: GO:0090304 ! nucleic acid metabolic process
+
+[Term]
+id: GO:0016310
+name: phosphorylation
+namespace: biological_process
+def: "The process of introducing a phosphate group into a molecule, usually with the formation of a phosphoric ester, a phosphoric anhydride or a phosphoric amide." [ISBN:0198506732]
+subset: gocheck_obsoletion_candidate
+subset: goslim_chembl
+subset: goslim_metagenomics
+xref: Wikipedia:Phosphorylation
+is_a: GO:0006796 ! phosphate-containing compound metabolic process
+
+[Term]
+id: GO:0017076
+name: purine nucleotide binding
+namespace: molecular_function
+def: "Binding to a purine nucleotide, a compound consisting of a purine nucleoside esterified with (ortho)phosphate." [GOC:ai]
+is_a: GO:0000166 ! nucleotide binding
+
+[Term]
+id: GO:0019219
+name: regulation of nucleobase-containing compound metabolic process
+namespace: biological_process
+def: "Any cellular process that modulates the frequency, rate or extent of the chemical reactions and pathways involving nucleobases, nucleosides, nucleotides and nucleic acids." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "regulation of nucleobase, nucleoside, nucleotide and nucleic acid metabolic process" RELATED [GOC:dph, GOC:tb]
+synonym: "regulation of nucleobase, nucleoside, nucleotide and nucleic acid metabolism" EXACT []
+is_a: GO:0080090 ! regulation of primary metabolic process
+relationship: regulates GO:0006139 ! nucleobase-containing compound metabolic process
+
+[Term]
+id: GO:0019222
+name: regulation of metabolic process
+namespace: biological_process
+alt_id: GO:0044246
+def: "Any process that modulates the frequency, rate or extent of the chemical reactions and pathways within a cell or an organism." [GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_metagenomics
+synonym: "regulation of metabolism" EXACT []
+synonym: "regulation of multicellular organismal metabolic process" NARROW []
+synonym: "regulation of organismal metabolic process" NARROW [GOC:tb]
+xref: Reactome:R-HSA-1989781 "PPARA activates gene expression"
+is_a: GO:0050794 ! regulation of cellular process
+relationship: regulates GO:0008152 ! metabolic process
+
+[Term]
+id: GO:0019538
+name: protein metabolic process
+namespace: biological_process
+alt_id: GO:0006411
+alt_id: GO:0044267
+alt_id: GO:0044268
+def: "The chemical reactions and pathways involving a protein. Includes protein modification." [GOC:ma]
+comment: Note that this term is in the subset of terms that should not be used for direct gene product annotation. Instead, select a child term or, if no appropriate child term exists, please request a new term. Direct annotations to this term may be amended during annotation QC.
+subset: gocheck_do_not_annotate
+subset: goslim_agr
+subset: goslim_flybase_ribbon
+subset: goslim_mouse
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+synonym: "cellular protein metabolic process" EXACT []
+synonym: "cellular protein metabolism" EXACT []
+synonym: "multicellular organismal protein metabolic process" NARROW []
+synonym: "protein metabolic process and modification" EXACT []
+synonym: "protein metabolism" EXACT []
+synonym: "protein metabolism and modification" EXACT []
+xref: Reactome:R-HSA-392499 "Metabolism of proteins"
+xref: Wikipedia:Protein_metabolism
+is_a: GO:0043170 ! macromolecule metabolic process
+is_a: GO:0044238 ! primary metabolic process
+
+[Term]
+id: GO:0019748
+name: secondary metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in many of the chemical changes of compounds that are not necessarily required for growth and maintenance of cells, and are often unique to a taxon. In multicellular organisms secondary metabolism is generally carried out in specific cell types, and may be useful for the organism as a whole. In unicellular organisms, secondary metabolism is often used for the production of antibiotics or for the utilization and acquisition of unusual nutrients." [GOC:curators]
+subset: goslim_chembl
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_pombe
+synonym: "secondary metabolism" EXACT []
+synonym: "secondary metabolite metabolic process" EXACT []
+synonym: "secondary metabolite metabolism" EXACT []
+xref: Wikipedia:Secondary_metabolism
+is_a: GO:0008152 ! metabolic process
+
+[Term]
+id: GO:0019752
+name: carboxylic acid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving carboxylic acids, any organic acid containing one or more carboxyl (COOH) groups or anions (COO-)." [ISBN:0198506732]
+subset: gocheck_do_not_annotate
+synonym: "carboxylic acid metabolism" EXACT []
+xref: Reactome:R-HSA-389661 "Glyoxylate metabolism and glycine degradation"
+is_a: GO:0043436 ! oxoacid metabolic process
+
+[Term]
+id: GO:0030554
+name: adenyl nucleotide binding
+namespace: molecular_function
+def: "Binding to an adenyl nucleotide, an adenosine esterified with (ortho)phosphate." [ISBN:0198506732]
+subset: goslim_chembl
+is_a: GO:0017076 ! purine nucleotide binding
+
+[Term]
+id: GO:0032553
+name: ribonucleotide binding
+namespace: molecular_function
+def: "Binding to a ribonucleotide, any compound consisting of a ribonucleoside that is esterified with (ortho)phosphate or an oligophosphate at any hydroxyl group on the ribose moiety." [GOC:mah]
+is_a: GO:0000166 ! nucleotide binding
+is_a: GO:0097367 ! carbohydrate derivative binding
+
+[Term]
+id: GO:0032555
+name: purine ribonucleotide binding
+namespace: molecular_function
+def: "Binding to a purine ribonucleotide, any compound consisting of a purine ribonucleoside that is esterified with (ortho)phosphate or an oligophosphate at any hydroxyl group on the ribose moiety." [GOC:mah]
+is_a: GO:0017076 ! purine nucleotide binding
+is_a: GO:0032553 ! ribonucleotide binding
+
+[Term]
+id: GO:0032559
+name: adenyl ribonucleotide binding
+namespace: molecular_function
+def: "Binding to an adenyl ribonucleotide, any compound consisting of adenosine esterified with (ortho)phosphate or an oligophosphate at any hydroxyl group on the ribose moiety." [GOC:mah]
+is_a: GO:0030554 ! adenyl nucleotide binding
+is_a: GO:0032555 ! purine ribonucleotide binding
+
+[Term]
+id: GO:0032774
+name: RNA biosynthetic process
+namespace: biological_process
+alt_id: GO:0062103
+def: "The chemical reactions and pathways resulting in the formation of RNA, ribonucleic acid, one of the two main type of nucleic acid, consisting of a long, unbranched macromolecule formed from ribonucleotides joined in 3',5'-phosphodiester linkage. Includes polymerization of ribonucleotide monomers. Refers not only to transcription but also to e.g. viral RNA replication." [GOC:mah, GOC:txnOH]
+comment: Note that, in some cases, viral RNA replication and viral transcription from RNA actually refer to the same process, but may be called differently depending on the focus of a specific research study.
+subset: gocheck_do_not_annotate
+synonym: "double-stranded RNA biosynthesis" NARROW []
+synonym: "double-stranded RNA biosynthetic process" NARROW []
+synonym: "dsRNA biosynthesis" NARROW []
+synonym: "dsRNA biosynthetic process" NARROW [GOC:BHF, GOC:BHF_telomere, GOC:nc, GOC:rl]
+synonym: "RNA anabolism" EXACT []
+synonym: "RNA biosynthesis" EXACT []
+synonym: "RNA formation" EXACT []
+synonym: "RNA synthesis" EXACT []
+is_a: GO:0016070 ! RNA metabolic process
+is_a: GO:0141187 ! nucleic acid biosynthetic process
+
+[Term]
+id: GO:0032787
+name: monocarboxylic acid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving monocarboxylic acids, any organic acid containing one carboxyl (COOH) group or anion (COO-)." [GOC:vk]
+subset: goslim_yeast
+synonym: "monocarboxylate metabolic process" EXACT []
+synonym: "monocarboxylic acid metabolism" EXACT []
+is_a: GO:0019752 ! carboxylic acid metabolic process
+
+[Term]
+id: GO:0034654
+name: nucleobase-containing compound biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of nucleobases, nucleosides, nucleotides and nucleic acids." [GOC:mah]
+subset: gocheck_do_not_annotate
+synonym: "nucleobase, nucleoside, nucleotide and nucleic acid anabolism" EXACT []
+synonym: "nucleobase, nucleoside, nucleotide and nucleic acid biosynthesis" EXACT []
+synonym: "nucleobase, nucleoside, nucleotide and nucleic acid formation" EXACT []
+synonym: "nucleobase, nucleoside, nucleotide and nucleic acid synthesis" NARROW []
+is_a: GO:0006139 ! nucleobase-containing compound metabolic process
+is_a: GO:0009058 ! biosynthetic process
+
+[Term]
+id: GO:0035639
+name: purine ribonucleoside triphosphate binding
+namespace: molecular_function
+def: "Binding to a purine ribonucleoside triphosphate, a compound consisting of a purine base linked to a ribose sugar esterified with triphosphate on the sugar." [GOC:BHF, GOC:ebc, ISBN:0198506732]
+synonym: "purine NTP binding" BROAD [GOC:ebc]
+is_a: GO:1901265 ! nucleoside phosphate binding
+
+[Term]
+id: GO:0036094
+name: small molecule binding
+namespace: molecular_function
+def: "Binding to a small molecule, any low molecular weight, monomeric, non-encoded molecule." [GOC:curators, GOC:pde, GOC:pm]
+comment: Small molecules in GO include monosaccharides but exclude disaccharides and polysaccharides.
+subset: goslim_agr
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote_ribbon
+is_a: GO:0005488 ! binding
+
+[Term]
+id: GO:0036211
+name: protein modification process
+namespace: biological_process
+alt_id: GO:0006464
+def: "The covalent alteration of one or more amino acids occurring in proteins, peptides and nascent polypeptides (co-translational, post-translational modifications). Includes the modification of charged tRNAs that are destined to occur in a protein (pre-translation modification)." [GOC:bf, GOC:jl]
+subset: gocheck_do_not_annotate
+subset: goslim_candida
+subset: goslim_chembl
+subset: goslim_pir
+subset: goslim_plant
+subset: goslim_prokaryote
+synonym: "cellular protein modification process" EXACT []
+synonym: "process resulting in protein modification" EXACT []
+synonym: "protein modification" EXACT [GOC:bf]
+is_a: GO:0019538 ! protein metabolic process
+is_a: GO:0043412 ! macromolecule modification
+
+[Term]
+id: GO:0043167
+name: ion binding
+namespace: molecular_function
+def: "Binding to an ion, a charged atoms or groups of atoms." [GOC:jl]
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_metagenomics
+subset: goslim_pir
+subset: goslim_yeast
+synonym: "atom binding" RELATED []
+is_a: GO:0036094 ! small molecule binding
+
+[Term]
+id: GO:0043168
+name: anion binding
+namespace: molecular_function
+def: "Binding to an anion, a charged atom or group of atoms with a net negative charge." [GOC:jl]
+is_a: GO:0043167 ! ion binding
+
+[Term]
+id: GO:0043169
+name: cation binding
+namespace: molecular_function
+def: "Binding to a cation, a charged atom or group of atoms with a net positive charge." [GOC:jl]
+is_a: GO:0043167 ! ion binding
+
+[Term]
+id: GO:0043170
+name: macromolecule metabolic process
+namespace: biological_process
+alt_id: GO:0034960
+alt_id: GO:0043283
+alt_id: GO:0044259
+def: "The chemical reactions and pathways involving macromolecules, any molecule of high relative molecular mass, the structure of which essentially comprises the multiple repetition of units derived, actually or conceptually, from molecules of low relative molecular mass." [GOC:mah]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "biopolymer metabolic process" EXACT [GOC:mtg_chebi_dec09]
+synonym: "macromolecule metabolism" EXACT []
+synonym: "multicellular organismal macromolecule metabolic process" NARROW []
+synonym: "organismal macromolecule metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+[Term]
+id: GO:0043226
+name: organelle
+namespace: cellular_component
+def: "Organized structure of distinctive morphology and function. Includes the nucleus, mitochondria, plastids, vacuoles, vesicles, ribosomes and the cytoskeleton, and prokaryotic structures such as anammoxosomes and pirellulosomes. Excludes the plasma membrane." [GOC:curators]
+subset: goslim_chembl
+subset: goslim_generic
+subset: goslim_pir
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+xref: NIF_Subcellular:sao1539965131
+xref: Wikipedia:Organelle
+is_a: GO:0110165 ! cellular anatomical structure
+
+[Term]
+id: GO:0043227
+name: membrane-bounded organelle
+namespace: cellular_component
+def: "Organized structure of distinctive morphology and function, bounded by a single or double lipid bilayer membrane. Includes the nucleus, mitochondria, plastids, vacuoles, and vesicles. Excludes the plasma membrane." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "membrane-enclosed organelle" EXACT []
+xref: NIF_Subcellular:sao414196390
+is_a: GO:0043226 ! organelle
+
+[Term]
+id: GO:0043229
+name: intracellular organelle
+namespace: cellular_component
+def: "Organized structure of distinctive morphology and function, occurring within the cell. Includes the nucleus, mitochondria, plastids, vacuoles, vesicles, ribosomes and the cytoskeleton. Excludes the plasma membrane." [GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+is_a: GO:0043226 ! organelle
+relationship: part_of GO:0005622 ! intracellular anatomical structure
+
+[Term]
+id: GO:0043231
+name: intracellular membrane-bounded organelle
+namespace: cellular_component
+def: "Organized structure of distinctive morphology and function, bounded by a single or double lipid bilayer membrane and occurring within the cell. Includes the nucleus, mitochondria, plastids, vacuoles, and vesicles. Excludes the plasma membrane." [GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "intracellular membrane-enclosed organelle" EXACT []
+is_a: GO:0043227 ! membrane-bounded organelle
+is_a: GO:0043229 ! intracellular organelle
+
+[Term]
+id: GO:0043385
+name: mycotoxin metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving a mycotoxin, any poisonous substance produced by a fungus." [GOC:jl]
+synonym: "mycotoxin metabolism" EXACT []
+is_a: GO:0009404 ! toxin metabolic process
+
+[Term]
+id: GO:0043386
+name: mycotoxin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of a mycotoxin, any poisonous substance produced by a fungus." [GOC:jl]
+synonym: "mycotoxin anabolism" EXACT []
+synonym: "mycotoxin biosynthesis" EXACT []
+synonym: "mycotoxin formation" EXACT []
+synonym: "mycotoxin synthesis" EXACT []
+is_a: GO:0009403 ! toxin biosynthetic process
+is_a: GO:0043385 ! mycotoxin metabolic process
+
+[Term]
+id: GO:0043412
+name: macromolecule modification
+namespace: biological_process
+def: "The covalent alteration of one or more monomeric units in a polypeptide, polynucleotide, polysaccharide, or other biological macromolecule, resulting in a change in its properties." [GOC:curators]
+subset: gocheck_obsoletion_candidate
+subset: goslim_pir
+is_a: GO:0043170 ! macromolecule metabolic process
+
+[Term]
+id: GO:0043436
+name: oxoacid metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving any oxoacid; an oxoacid is a compound which contains oxygen, at least one other element, and at least one hydrogen bound to oxygen, and which produces a conjugate base by loss of positive hydrogen ion(s) (hydrons)." [Wikipedia:Oxyacid]
+synonym: "keto acid metabolic process" EXACT []
+synonym: "keto acid metabolism" EXACT []
+synonym: "ketoacid metabolic process" EXACT []
+synonym: "ketoacid metabolism" EXACT []
+synonym: "oxo acid metabolic process" EXACT []
+synonym: "oxo acid metabolism" EXACT []
+synonym: "oxoacid metabolism" EXACT []
+is_a: GO:0044281 ! small molecule metabolic process
+
+[Term]
+id: GO:0043565
+name: sequence-specific DNA binding
+namespace: molecular_function
+def: "Binding to DNA of a specific nucleotide composition, e.g. GC-rich DNA binding, or with a specific sequence motif or type of DNA e.g. promotor binding or rDNA binding." [GOC:jl]
+synonym: "sequence specific DNA binding" EXACT []
+is_a: GO:0003677 ! DNA binding
+
+[Term]
+id: GO:0044238
+name: primary metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving those compounds which are formed as a part of the normal anabolic and catabolic processes. These processes take place in most, if not all, cells of the organism." [GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_pir
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote_ribbon
+synonym: "primary metabolism" EXACT []
+xref: Reactome:R-HSA-71291 "Metabolism of amino acids and derivatives"
+xref: Wikipedia:Primary_metabolite
+is_a: GO:0008152 ! metabolic process
+
+[Term]
+id: GO:0044281
+name: small molecule metabolic process
+namespace: biological_process
+def: "The chemical reactions and pathways involving small molecules, any low molecular weight, monomeric, non-encoded molecule." [GOC:curators, GOC:pde, GOC:vw]
+comment: Small molecules in GO include monosaccharides but exclude disaccharides and polysaccharides.
+subset: gocheck_do_not_annotate
+subset: goslim_chembl
+subset: goslim_flybase_ribbon
+subset: goslim_metagenomics
+synonym: "small molecule metabolism" EXACT []
+is_a: GO:0008152 ! metabolic process
+
+[Term]
+id: GO:0044550
+name: secondary metabolite biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of secondary metabolites, the compounds that are not necessarily required for growth and maintenance of cells, and are often unique to a taxon." [GOC:jl]
+subset: goslim_prokaryote
+synonym: "secondary metabolite biosynthesis" EXACT []
+is_a: GO:0009058 ! biosynthetic process
+is_a: GO:0019748 ! secondary metabolic process
+
+[Term]
+id: GO:0045122
+name: aflatoxin biosynthetic process
+namespace: biological_process
+def: "The chemical reactions and pathways resulting in the formation of aflatoxin, a fungal metabolite found as a contaminant in moldy grains that induces liver cancer. Aflatoxin induces a G to T transversion at codon 249 of p53, leading to its inactivation. Aflatoxin is converted to a chemical carcinogen by P450." [ISBN:0716731363, ISBN:0815316194, PMID:15006741]
+synonym: "aflatoxin anabolism" EXACT []
+synonym: "aflatoxin biosynthesis" EXACT []
+synonym: "aflatoxin formation" EXACT []
+synonym: "aflatoxin synthesis" EXACT []
+is_a: GO:0006083 ! acetate metabolic process
+is_a: GO:0043386 ! mycotoxin biosynthetic process
+is_a: GO:0046222 ! aflatoxin metabolic process
+
+[Term]
+id: GO:0046222
+name: aflatoxin metabolic process
+namespace: biological_process
+alt_id: GO:0043389
+alt_id: GO:0043390
+alt_id: GO:0043391
+def: "The chemical reactions and pathways involving aflatoxin, a fungal metabolite found as a contaminant in moldy grains that induces liver cancer. Aflatoxin induces a G to T transversion at codon 249 of p53, leading to its inactivation. Aflatoxin is converted to a chemical carcinogen by P450." [GOC:ai]
+synonym: "aflatoxin B metabolic process" NARROW [GOC:mah]
+synonym: "aflatoxin B1 metabolic process" RELATED []
+synonym: "aflatoxin B1 metabolism" RELATED []
+synonym: "aflatoxin B2 metabolic process" RELATED []
+synonym: "aflatoxin B2 metabolism" RELATED []
+synonym: "aflatoxin metabolism" EXACT []
+xref: Reactome:R-HSA-5423646 "Aflatoxin activation and detoxification"
+is_a: GO:0043385 ! mycotoxin metabolic process
+
+[Term]
+id: GO:0046872
+name: metal ion binding
+namespace: molecular_function
+def: "Binding to a metal ion." [GOC:ai]
+subset: goslim_agr
+subset: goslim_drosophila
+subset: goslim_flybase_ribbon
+subset: goslim_metagenomics
+synonym: "heavy metal binding" NARROW []
+synonym: "metal binding" EXACT []
+is_a: GO:0043169 ! cation binding
+
+[Term]
+id: GO:0046914
+name: transition metal ion binding
+namespace: molecular_function
+def: "Binding to a transition metal ions; a transition metal is an element whose atom has an incomplete d-subshell of extranuclear electrons, or which gives rise to a cation or cations with an incomplete d-subshell. Transition metals often have more than one valency state. Biologically relevant transition metals include vanadium, manganese, iron, copper, cobalt, nickel, molybdenum and silver." [ISBN:0198506732]
+is_a: GO:0046872 ! metal ion binding
+
+[Term]
+id: GO:0050789
+name: regulation of biological process
+namespace: biological_process
+alt_id: GO:0050791
+def: "Any process that modulates the frequency, rate or extent of a biological process. Biological processes are regulated by many means; examples include the control of gene expression, protein modification or interaction with a protein or substrate molecule." [GOC:ai, GOC:curators]
+subset: gocheck_do_not_annotate
+subset: goslim_candida
+subset: goslim_pir
+synonym: "regulation of physiological process" EXACT []
+is_a: GO:0065007 ! biological regulation
+relationship: regulates GO:0008150 ! biological_process
+
+[Term]
+id: GO:0050794
+name: regulation of cellular process
+namespace: biological_process
+alt_id: GO:0051244
+def: "Any process that modulates the frequency, rate or extent of a cellular process, any of those that are carried out at the cellular level, but are not necessarily restricted to a single cell. For example, cell communication occurs among more than one cell, but occurs at the cellular level." [GOC:curators]
+subset: gocheck_do_not_annotate
+synonym: "regulation of cellular physiological process" EXACT []
+is_a: GO:0050789 ! regulation of biological process
+relationship: regulates GO:0009987 ! cellular process
+
+[Term]
+id: GO:0051252
+name: regulation of RNA metabolic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of the chemical reactions and pathways involving RNA." [GOC:ai]
+synonym: "regulation of RNA metabolism" EXACT []
+is_a: GO:0019219 ! regulation of nucleobase-containing compound metabolic process
+is_a: GO:0060255 ! regulation of macromolecule metabolic process
+relationship: regulates GO:0016070 ! RNA metabolic process
+
+[Term]
+id: GO:0060255
+name: regulation of macromolecule metabolic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of the chemical reactions and pathways involving macromolecules, any molecule of high relative molecular mass, the structure of which essentially comprises the multiple repetition of units derived, actually or conceptually, from molecules of low relative molecular mass." [GOC:dph, GOC:tb]
+subset: gocheck_do_not_annotate
+is_a: GO:0019222 ! regulation of metabolic process
+relationship: regulates GO:0043170 ! macromolecule metabolic process
+
+[Term]
+id: GO:0065007
+name: biological regulation
+namespace: biological_process
+def: "Any process that modulates a measurable attribute of any biological process, quality or function." [GOC:dph, GOC:isa_complete, GOC:mah, GOC:pr, GOC:vw]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "regulation" BROAD []
+is_a: GO:0008150 ! biological_process
+
+[Term]
+id: GO:0080090
+name: regulation of primary metabolic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of the chemical reactions and pathways within a cell or an organism involving those compounds formed as a part of the normal anabolic and catabolic processes. These processes take place in most, if not all, cells of the organism." [PMID:19211694]
+subset: gocheck_do_not_annotate
+is_a: GO:0019222 ! regulation of metabolic process
+relationship: regulates GO:0044238 ! primary metabolic process
+
+[Term]
+id: GO:0090304
+name: nucleic acid metabolic process
+namespace: biological_process
+def: "Any cellular metabolic process involving nucleic acids." [GOC:dph, GOC:tb]
+comment: This term should not be used for direct annotation. It should be possible to make a more specific annotation to one of the children of this term.
+subset: gocheck_do_not_annotate
+is_a: GO:0006139 ! nucleobase-containing compound metabolic process
+is_a: GO:0043170 ! macromolecule metabolic process
+
+[Term]
+id: GO:0097367
+name: carbohydrate derivative binding
+namespace: molecular_function
+def: "Binding to a carbohydrate derivative." [GOC:pr]
+subset: goslim_agr
+subset: goslim_mouse
+is_a: GO:0005488 ! binding
+
+[Term]
+id: GO:0110165
+name: cellular anatomical structure
+namespace: cellular_component
+def: "A part of a cellular organism consisting of a material entity with granularity above the level of a protein complex but below that of an anatomical system. Note that cellular organisms exclude viruses." [GOC:kmv]
+subset: gocheck_do_not_annotate
+subset: goslim_pir
+synonym: "cellular anatomical entity" EXACT []
+is_a: GO:0005575 ! cellular_component
+
+[Term]
+id: GO:0140110
+name: transcription regulator activity
+namespace: molecular_function
+def: "A molecular function that controls the rate, timing and/or magnitude of gene transcription. The function of transcriptional regulators is to modulate gene expression at the transcription step so that they are expressed in the right cell at the right time and in the right amount throughout the life of the cell and the organism. Genes are transcriptional units, and include bacterial operons." [GOC:pg, GOC:txnOH-2018, Wikipedia:Transcription_factor]
+subset: gocheck_do_not_annotate
+subset: goslim_euk_cellular_processes_ribbon
+subset: goslim_flybase_ribbon
+subset: goslim_generic
+subset: goslim_plant
+subset: goslim_plant_ribbon
+subset: goslim_prokaryote
+subset: goslim_prokaryote_ribbon
+is_a: GO:0003674 ! molecular_function
+
+[Term]
+id: GO:0141187
+name: nucleic acid biosynthetic process
+namespace: biological_process
+def: "The biosynthetic process resulting in the formation of a nucleic acid." [GOC:dph, GOC:tb]
+comment: This term should not be used for direct annotation. It should be possible to make a more specific annotation to one of the children of this term.
+subset: gocheck_do_not_annotate
+is_a: GO:0009059 ! macromolecule biosynthetic process
+is_a: GO:0034654 ! nucleobase-containing compound biosynthetic process
+is_a: GO:0090304 ! nucleic acid metabolic process
+
+[Term]
+id: GO:1901265
+name: nucleoside phosphate binding
+namespace: molecular_function
+def: "Binding to nucleoside phosphate." [GOC:TermGenie]
+is_a: GO:0005488 ! binding
+
+[Term]
+id: GO:1901363
+name: heterocyclic compound binding
+namespace: molecular_function
+def: "Binding to heterocyclic compound." [GOC:TermGenie]
+is_a: GO:0036094 ! small molecule binding
+
+[Term]
+id: GO:1990837
+name: sequence-specific double-stranded DNA binding
+namespace: molecular_function
+def: "Binding to double-stranded DNA of a specific nucleotide composition, e.g. GC-rich DNA binding, or with a specific sequence motif or type of DNA, e.g. promotor binding or rDNA binding." [GOC:dos, GOC:sl]
+synonym: "sequence-specific dsDNA binding" EXACT []
+is_a: GO:0003690 ! double-stranded DNA binding
+is_a: GO:0043565 ! sequence-specific DNA binding
+
+[Term]
+id: GO:2001141
+name: regulation of RNA biosynthetic process
+namespace: biological_process
+def: "Any process that modulates the frequency, rate or extent of RNA biosynthetic process." [GOC:dph]
+synonym: "regulation of RNA anabolism" EXACT [GOC:obol]
+synonym: "regulation of RNA biosynthesis" EXACT [GOC:obol]
+synonym: "regulation of RNA formation" EXACT [GOC:obol]
+synonym: "regulation of RNA synthesis" EXACT [GOC:obol]
+is_a: GO:0010556 ! regulation of macromolecule biosynthetic process
+is_a: GO:0051252 ! regulation of RNA metabolic process
+relationship: regulates GO:0032774 ! RNA biosynthetic process

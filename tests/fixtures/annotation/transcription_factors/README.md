@@ -67,6 +67,66 @@ tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv` (th
 `integration` test `test_the_installed_interpro_110_agrees_with_the_resolution_fixture` re-derives it from an installed release.
 The file is `.tsv`, so `git add -f` it.
 
+## The CDD and PANTHER signatures (T779)
+
+`signatures/interproscan.json` is real InterProScan 6.0.3.0 output (InterPro 110.0) for eight proteins of curated Starships, taken from
+the kept InterProScan runs of the 368-Starship batch (`results/<sample>/d_step2_bgc_annotate/interproscan/interproscan.json`, read only),
+trimmed by `python tests/fixtures/annotation/transcription_factors/trim_tf_signatures.py <results folder> tests/fixtures/annotation/transcription_factors/signatures/interproscan.json`
+(the funsuite package importable, not isolated mode; the same input gives the same bytes). Of each result only the matches the annotator reads are
+kept, plus the F-box match; the GO and pathway cross-references are dropped. `tests/test_annotation_tf.py` reads it with `tf.read_run` and runs it
+through BGC Annotate (a stand-in InterProScan serving it, one BGC per protein). The proteins (`xref` ids, sample and MD5 in `KEEP`):
+
+| protein | what it shows |
+| --- | --- |
+| `SSB000034.1_g00060` | CDD cd14688 alone (the YAP bZIP): a `tf` call, `dbd` basis |
+| `SSB000568.1_g00040` | CDD cd14686 alone (a bZIP): a `tf` call, `dbd` basis |
+| `SSB000369.1_g00210` | cd14686 beside IPR004827 / PF00170 / SMART / PROSITE: two families, `dbd` basis |
+| `SSB000322.1_g00320` | CDD cd12148 alone (the middle homology region): `tf_specific_non_dbd` basis, the review flag |
+| `SSB000145.1_g00660` | PANTHER PTHR47785 alone, the model being the family itself (`model-ac` `PTHR47785`): the same |
+| `SSB000318.1_g00120` | cd12148 and PTHR47785 with the model `PTHR47785:SF4` (a subfamily): the family accession matches |
+| `SSB000331.1_g00070` | Zn(2)Cys(6) (IPR001138, PF00172, CDD cd00067) and cd12148: `dbd` basis, no review flag |
+| `SSB0005206.1_g00870` | the F-box signature (CDD cd09917) alone: no match of the list, no TF call |
+
+## The mined families and superfamilies (T779, third part)
+
+`signatures/interproscan.groups.json` is real InterProScan 6.0.3.0 output (InterPro 110.0) for eight more proteins of curated Starships, taken
+from the kept runs of the 368-Starship batch and trimmed by `trim_tf_signatures.py ... --groups` (as for the first file, but keeping the
+matches of the whole list: the 208 rows of `tf_domains.tsv`; the first file keeps the matches of its first 193 rows so it does not change when the
+list grows, and the script reproduces it byte for byte). `tests/test_annotation_tf.py` reads both:
+
+| protein | what it shows |
+| --- | --- |
+| `SSB002298.1_g00550` | group A: PTHR10071 (model `PTHR10071:SF281`) with the InterPro entry IPR039355, the GATA transcription factor family, alone: a `tf` call, basis `tf_specific_non_dbd`, the review flag |
+| `SSB000034.1_g00030` | the Zn(2)Cys(6) domain (IPR001138, PF00172, CDD, PROSITE, SMART) beside the superfamily IPR036864 (SSF57701, G3DSA:4.10.240.10): two DNA-binding families, still a Zn(2)Cys(6)-only call; no middle homology region (a neighbour that makes an MHR-only gene a `possible_split_tf`) |
+| `SSB000621.1_g00310` | group B: the Zn(2)-C6 superfamily IPR036864 alone: a `tf` call, basis `homologous_superfamily`, no subtype row |
+| `SSB000508.1_g00050` | group B: the bZIP superfamily IPR046347 alone: the same, not a Zn(2)Cys(6) call |
+| `SSB000251.1_g00430` | a rejected candidate: the BTB domain (CDD cd18186) alone is no TF call (the protein's one list entry is the conditional BTB/POZ domain) |
+
+Three more proteins (the fourth part, the AflR region and the family label):
+
+| protein | what it shows |
+| --- | --- |
+| `SSB0005258.1_g00750` | the AflR region (Pfam PF08493, InterPro entry IPR013700) alone: a `tf` call, basis `tf_specific_non_dbd`, the review flag |
+| `SSB0005216.1_g01630` | the Zn(2)Cys(6) domain, its superfamily IPR036864 and the AflR region: three families, the subtype still `no_fungal_specific_domain` (the AflR region is not read as a fungal-specific domain) |
+| `SSB000142.1_g00190` | cd14688 (the bZIP domain) beside the bZIP superfamily IPR046347: the family label is `cd14688`, not the longer superfamily id |
+
+The cd12148 subtype case uses `SSB000331.1_g00070` and `SSB000322.1_g00320` of the first file.
+
+## The candidate mining (T779)
+
+`mining/` is what `src/funsuite_bgc_np/resources/tf/mine_tf_candidates.py` reads, cut down from the real files by
+`python tests/fixtures/annotation/transcription_factors/trim_tf_mining.py <InterProScan install> <GO asset root> <results folder of the
+Starbase batch> tests/fixtures/annotation/transcription_factors/mining` (the same input gives the same bytes): `entries.json` and
+`goterms.ipr.json`, verbatim records of InterPro 110.0 for eight entries (a listed one, IPR001138; unlisted tier 1 and 2 ones; a GntR
+regulator; a homologous superfamily; a protein kinase; the CenpB-type HTH domain that InterPro2GO does not map), their member signatures
+(PANTHER subfamilies left out) and every accession six batch genes match; `go-basic.obo`, the header and the stanzas of the GO terms
+they name with their ancestors; and `batch/<sample>/d_step2_bgc_annotate/{interproscan/interproscan.json,bgc_annotate.json}` for six
+genes of the batch (their InterProScan result as the kept run holds it, GO and pathway cross-references dropped; of `bgc_annotate.json`
+only each gene's `locus_tag` and `role`, the two keys the script reads): `SSB000034.1_g00030` (IPR001138, `regulation`),
+`SSB000145.1_g00830` (IPR051059 beside the list's C2H2 and PF04082, `regulation`), `SSB002298.1_g00550` (GATA, IPR039355,
+`unknown_conserved`), `SSB000115.1_g01090` and `SSB000142.1_g00190` (the bZIP superfamily and cd14688, which the list holds since T779),
+`SSB000251.1_g00430` (a BTB domain, `unknown_conserved`). 84 KB in all.
+
 ## Licences
 
 Small analysis results of InterProScan (Apache-2.0) on the free members of its default set, and of DIAMOND (GPL-3.0)

@@ -406,9 +406,10 @@ class TestTheResources:
         ids = [k.id for k in res.classes]
         assert ids.index("polyketide_synthase") < ids.index("short_chain_dehydrogenase")
         assert ids[-3:] == ["tcdb_transport_system", "tcdb_putative_transport_system", "tcdb_accessory_factor"]  # T485 split class 9 off
-        # the TE families are the TF annotator's table, read, never copied
+        # the TE families are the TF annotator's table, read, never copied; since T776 the class also reads the signed additions (TestTransposableElementSignatures)
         te = rc._te_table((RESOURCES / "tf" / "te_domains.tsv").read_text())
-        assert res.klass("transposable_element").any.pfam == te and "PF00078" in te
+        added = rc._te_signatures((RESOURCES / "tf" / "te_signatures_added.tsv").read_text(), te)["te_specific"][0]
+        assert res.klass("transposable_element").any.pfam == te | added and te < res.klass("transposable_element").any.pfam and "PF00078" in te
 
     def test_every_pfam_accession_of_the_class_map_is_one_and_every_antismash_name_is_antismash_s(self):
         res = rc.load_resources()
@@ -1476,7 +1477,8 @@ class TestKoWithheldFromTheLevel:
         assert [database.name for database in databases] == [
             rc.POLICIES_FILE, rc.CLASS_MAP_FILE, rc.KO_FILE, "kegg/ko_specificity.tsv", rc.NAMING_FILE, "refhits/reference_name_to_class.tsv",
             "naming/name_rules.yaml", "naming/core_architecture_names.yaml", "naming/family_name_templates.yaml",
-            "naming/mibig_compound_stems.yaml", "naming/starship_component_names.yaml", rc.TC_CALLS_NAME, rc.GPI_CALIBRATION_NAME,
+            "naming/mibig_compound_stems.yaml", "naming/starship_component_names.yaml", "naming/superfamily_names.tsv", "naming/cdd_panther_names.tsv",
+            rc.TC_CALLS_NAME, rc.GPI_CALIBRATION_NAME,
         ]
         assert databases[3].sha256 == res.ko_specificity.sha256 and databases[3].version == "1"
 
@@ -3320,6 +3322,26 @@ class TestP12TranscriptionFactors:
         coregulator = ev("transcription_factors", "tf_candidate", "tf_coregulator", level_hint="E4", heuristic=True)
         assert gene_of(run([coregulator])).role == "unknown_conserved"
 
+    def test_the_family_label_prefers_a_domain_or_family_row_to_a_homologous_superfamily_row(self):
+        """T779 (the user, 2026-11-11): the class's subclass is the longest feature id of its tf_dbd_family rows, so a bZIP protein with cd14688
+        took the longer superfamily IPR046347 for its label; the superfamily rows (``homologous_superfamily_only``) now give it only when no
+        domain or family row does, and the longest id still decides within each kind."""
+        candidate = ev("transcription_factors", "tf_candidate", "tf", heuristic=True)
+        domain = ev("transcription_factors", "tf_dbd_family", "cd14688", heuristic=True)
+        superfamily = ev("transcription_factors", "tf_dbd_family", "IPR046347", heuristic=True, qualifiers={"homologous_superfamily_only": True})
+        longer_domain = ev("transcription_factors", "tf_dbd_family", "IPR001138", heuristic=True)
+        assert gene_of(run([candidate, domain, superfamily])).subclass == "cd14688"
+        assert gene_of(run([candidate, superfamily])).subclass == "IPR046347"  # a preference, not a filter
+        assert gene_of(run([candidate, domain, longer_domain, superfamily])).subclass == "IPR001138"  # the longest id within the kind
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
+        line = "    subclass_prefer: {homologous_superfamily_only: [null]}  # T779: a domain or family entry of the list before a homologous superfamily\n"
+        assert line in text
+        without = resources_with(class_map=text.replace(line, ""))  # the mutant: the old rule
+        assert gene_of(run([candidate, domain, superfamily], res=without)).subclass == "IPR046347"
+        # a class map that asks for a preference without a subclass_from type is refused
+        with pytest.raises(rc.ReconciliationResourceError, match="subclass_prefer is a table"):
+            resources_with(class_map=text.replace("    subclass_from: tf_dbd_family\n" + line, "    subclass_prefer: {homologous_superfamily_only: [null]}\n"))
+
     def test_a_reference_s_regulation_category_alone_is_no_regulation(self):
         gene = gene_of(run([pfam("PF04082"), ref(database="MIBiG", accession="BGC1:T", category=["Regulation"])]))
         assert gene.role == "unknown_conserved" and "(P12)" in gene.summary
@@ -4186,6 +4208,293 @@ class TestEggnogNoCogAssigned:
 
 
 # --------------------------------------------------------------------------- the switches of the decision cards
+
+
+FIXTURES = REPO / "tests" / "fixtures" / "annotation" / "te_signatures"
+
+
+@functools.cache
+def te_signature_rows() -> dict[str, Any]:
+    """The real rows of eleven genes of the kept EBC Starship batch (``tests/fixtures/annotation/te_signatures/``): ``{case: {kept, rows}}``."""
+    document = json.loads((FIXTURES / "rows.json").read_text(encoding="utf-8"))
+    cases = {}
+    for name, case in document["cases"].items():
+        rows = [AnnotationEvidence.from_tsv_values(cells) for cells in case["rows"]]
+        cases[name] = {"kept": case["kept"], "rows": rows, "locus_tag": case["locus_tag"]}
+    return cases
+
+
+def run_real(rows: list[AnnotationEvidence], res: rc.Resources | None = None):
+    """Reconcile the one gene whose real rows these are (its own locus tag, sequence key and BGC), as the runner does."""
+    first = rows[0]
+    bgc = first.bgc_ids[0]
+    return reconcile(
+        [GeneInput(first.locus_tag, None, tuple(first.bgc_ids), str(first.seq_key), None)],
+        [BgcContext(bgc, (first.locus_tag,), None)],
+        {str(first.seq_key): list(rows)},
+        {},
+        ALL_DONE,
+        bgc_searchers={"antismash_harvest", "context_ingest"},
+        res=res or rc.load_resources(),
+    ).genes[0]
+
+
+@functools.cache
+def class_map_before_t776() -> rc.Resources:
+    """The package's resources with the class map as it was before T776 (no domesticated class, no signature table): what the batch recorded."""
+    text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
+    start, end = text.index("  - id: domesticated_transposase\n"), text.index("  - id: transposable_element\n")
+    text = text[:start] + text[end:]
+    line = "        signature_table: {file: tf/te_signatures_added.tsv, kind: te_specific}\n"
+    assert text.count(line) == 1
+    return resources_with(class_map=text.replace(line, ""))
+
+
+class TestTransposableElementSignatures:
+    """T776 (the user's decisions of 2026-11-11, "follow recommendations"): the TE class reads the transposable-element signatures its Pfam table
+    missed, from ``resources/tf/te_signatures_added.tsv`` (kept apart from the TF annotator's ``te_domains.tsv``). Q1: the nine Pfam families and
+    three InterPro entries under "not in the table" and IPR001584 are TE-specific and join ``transposable_element``; the twelve ambiguous
+    signatures stay out. Q2: a domesticated-transposase family (CENP-B) takes ``te_derived`` and its class label says so. The cases are the real
+    rows of eleven genes of the kept EBC batch, cut down to the rows that decide them; each ``kept`` is what the batch recorded before T776."""
+
+    PFAM = ("PF03184", "PF13358", "PF05699", "PF14214", "PF25597", "PF22936", "PF30863", "PF30901", "PF16297")
+    INTERPRO = ("IPR038717", "IPR047655", "IPR001584")
+    DOMESTICATED = ("IPR050863",)
+    EXCLUDED = (
+        "IPR000953", "IPR023780", "PF00385", "IPR001878", "PF00098", "IPR002156", "PF00075", "PF00533", "PF27041", "PF27039", "PF05970", "PF02171",
+    )  # fmt: skip
+
+    @staticmethod
+    def table() -> list[dict[str, str]]:
+        lines = [line.split("\t") for line in (RESOURCES / "tf" / "te_signatures_added.tsv").read_text().splitlines() if line.strip()]
+        return [dict(zip(lines[0], cells, strict=True)) for cells in lines[1:]]
+
+    @staticmethod
+    def with_table(text: str) -> rc.Resources:
+        return rc.parse_resources(
+            (RESOURCES / rc.POLICIES_FILE).read_text(),
+            (RESOURCES / rc.CLASS_MAP_FILE).read_text(),
+            (RESOURCES / rc.KO_FILE).read_text(),
+            (RESOURCES / "tf" / "te_domains.tsv").read_text(),
+            (RESOURCES / "kegg" / "ko_specificity.tsv").read_text(),
+            te_signatures_text=text,
+        )
+
+    # ------------------------------------------------------------------------------------------------ the signed table
+    def test_the_table_holds_the_decisions_of_q1_and_q2_and_nothing_else(self):
+        rows = self.table()
+        by_kind = {kind: sorted(r["accession"] for r in rows if r["kind"] == kind) for kind in rc.TE_SIGNATURE_KINDS}
+        assert by_kind["te_specific"] == sorted((*self.PFAM, *self.INTERPRO))
+        assert by_kind["domesticated"] == sorted(self.DOMESTICATED)
+        assert by_kind["excluded"] == sorted(self.EXCLUDED)
+        assert {r["curation_status"] for r in rows} == {"confirmed"}
+        assert all("2026-11-11" in r["reason"] and "T776" in r["reason"] for r in rows)
+        assert [r["db"] for r in rows if r["accession"] in self.INTERPRO or r["accession"] in self.DOMESTICATED] == ["InterPro"] * 4
+        assert {r["interpro_release"] for r in rows} == {"110.0"} and {r["pfam_release"] for r in rows if r["db"] == "Pfam"} == {"38.2"}
+
+    def test_a_domesticated_row_quotes_interpros_words_and_no_other_row_claims_it(self):
+        domesticated = [r for r in self.table() if r["kind"] == "domesticated"]
+        assert [r["description"] for r in domesticated] == ["Centromere and Transposable Element-Derived Protein"]
+        assert "Centromere and Transposable Element-Derived Protein" in domesticated[0]["kind_basis"] and "CENP-B" in domesticated[0]["kind_basis"]
+        assert all(not r["kind_basis"] for r in self.table() if r["kind"] != "domesticated")
+
+    def test_the_table_is_kept_apart_from_the_tf_annotators_table(self):
+        from funsuite_bgc_np.bgc_annotate.tf import load_te_domains
+
+        te = load_te_domains()
+        assert len(te) == 147 and not te & {r["accession"] for r in self.table()}  # the TF annotator's te_confusable discount reads this one only
+        assert te == rc._te_table((RESOURCES / "tf" / "te_domains.tsv").read_text())
+
+    def test_the_classes_match_the_kinds_and_nothing_matches_an_excluded_signature(self):
+        res = rc.load_resources()
+        te, domesticated = res.klass("transposable_element"), res.klass("domesticated_transposase")
+        assert set(self.PFAM) <= te.any.pfam and set(self.INTERPRO) == te.any.interpro and not set(self.DOMESTICATED) & te.any.interpro
+        assert set(self.DOMESTICATED) == domesticated.any.interpro and not domesticated.any.pfam
+        for klass in res.classes:
+            for matcher in (klass.any, *klass.all, *([klass.none] if klass.none else [])):
+                assert not set(self.EXCLUDED) & (matcher.pfam | matcher.interpro), klass.id
+        assert (te.role, domesticated.role) == ("te_derived", "te_derived")
+        ids = [k.id for k in res.classes]
+        assert ids.index("starship_captain") < ids.index("domesticated_transposase") < ids.index("transposable_element") < ids.index("transcription_factor")
+
+    def test_the_label_of_a_domesticated_family_says_so(self):
+        label = rc.load_resources().klass("domesticated_transposase").label
+        assert "domesticated-transposase family" in label and "transposable-element-derived" in label
+        assert "domesticated" not in rc.load_resources().klass("transposable_element").label
+
+    def test_the_class_map_version_moved_and_the_table_is_in_the_reconciliation_version(self):
+        res = rc.load_resources()
+        assert tuple(int(part) for part in res.versions["class_map"].split(".")) >= (1, 10, 0)
+        text = (RESOURCES / "tf" / "te_signatures_added.tsv").read_text()
+        changed = self.with_table(text.replace("Helitron helicase-like domain at N-terminus", "Helitron helicase-like domain"))
+        assert changed.te_signatures_sha256 != res.te_signatures_sha256 and changed.class_map_sha256 != res.class_map_sha256
+        values = rc.thresholds()
+        assert rc.reconciliation_version(changed, values) != rc.reconciliation_version(res, values)
+        assert self.with_table(text).class_map_sha256 == res.class_map_sha256  # the same table is the same version
+
+    @pytest.mark.parametrize(
+        ("edit", "message"),
+        [
+            (lambda t: t.replace("\tte_specific\t", "\tspecific\t", 1), "kind 'specific'"),
+            (lambda t: t.replace("\tconfirmed\t", "\tsigned\t", 1), "curation_status"),
+            (lambda t: t + t.splitlines()[1] + "\n", "listed twice"),
+            (lambda t: t.replace("PF03184\tPfam", "PF00078\tPfam", 1), "in te_domains.tsv already"),
+            (lambda t: t.replace("PF03184\tPfam", "IPR000001\tPfam", 1), "is no 'Pfam' accession"),
+            (lambda t: t.replace("accession\tdb", "accession\tdatabase", 1), "the columns are"),
+            (lambda t: t.replace(t.splitlines()[13].split("\t")[7], "", 1), "quotes InterPro's words"),
+        ],
+    )
+    def test_the_reader_refuses_a_table_that_breaks_its_rules(self, edit, message):
+        text = (RESOURCES / "tf" / "te_signatures_added.tsv").read_text()
+        assert text.splitlines()[13].startswith("IPR050863\t")  # the domesticated row
+        te = rc._te_table((RESOURCES / "tf" / "te_domains.tsv").read_text())
+        with pytest.raises(rc.ReconciliationResourceError, match=re.escape(message)):
+            rc._te_signatures(edit(text), te)
+
+    def test_a_class_map_cannot_name_an_unknown_table_a_kind_that_matches_nothing_or_a_stray_key(self):
+        text = (RESOURCES / rc.CLASS_MAP_FILE).read_text()
+        for old, new, message in (
+            ("kind: te_specific}", "kind: excluded}", "signature_table kind 'excluded'"),
+            ("kind: te_specific}", "kind: other}", "signature_table kind 'other'"),
+            ("file: tf/te_signatures_added.tsv, kind: te_specific", "file: tf/other.tsv, kind: te_specific", "unknown signature_table tf/other.tsv"),
+            ("{file: tf/te_signatures_added.tsv, kind: te_specific}", "{file: tf/te_signatures_added.tsv}", "signature_table is"),
+        ):
+            assert text.count(old) == 1, old
+            with pytest.raises(rc.ReconciliationResourceError, match=re.escape(message)):
+                resources_with(class_map=text.replace(old, new))
+
+    @pytest.mark.integration
+    def test_every_name_type_and_integrated_entry_is_the_installed_interpro_110(self):
+        """With InterProScan 6.0.3.0 installed (``funsuite setup --tools interproscan``) the table's words are its InterPro 110.0 / Pfam 38.2 entries."""
+        from funsuite_bgc_np.interproscan import interproscan_dir
+
+        entries_file = interproscan_dir() / "data" / "interpro" / "110.0" / "entries.json"
+        if not entries_file.is_file():
+            pytest.skip(f"InterPro 110.0 is not installed ({entries_file}): funsuite setup --tools interproscan")
+        entries = json.loads(entries_file.read_text(encoding="utf-8"))
+        for row in self.table():
+            entry = entries[row["accession"]]
+            assert (row["db"], row["name"], row["description"], row["entry_type"], row["integrated_in"]) == (
+                entry["database"], entry["name"], entry["description"], entry["type"], entry["integrated"] or "",
+            ), row["accession"]  # fmt: skip
+
+    # ------------------------------------------------------------------------------------------------ the real genes
+    @staticmethod
+    def case(name: str) -> dict[str, Any]:
+        return te_signature_rows()[name]
+
+    def test_the_cut_down_rows_reproduce_what_the_batch_recorded_before_the_card(self):
+        before = class_map_before_t776()
+        for name, case in te_signature_rows().items():
+            gene = run_real(case["rows"], before)
+            assert (gene.role, gene.protein_class) == (case["kept"]["role"], case["kept"]["protein_class"]), name
+
+    @pytest.mark.parametrize(
+        ("name", "was", "signature"),
+        [
+            ("pfam_addition", "unknown_conserved", "PF14214"),
+            ("pfam_peg10", "unknown_conserved", "PF30863"),
+            ("interpro_ncbifam", "unknown_conserved", "IPR047655"),
+            ("integrase_prosite", "unknown_conserved", "IPR001584"),
+        ],
+    )
+    def test_a_te_specific_signature_gives_te_derived_where_the_pfam_table_gave_nothing(self, name, was, signature):
+        case = self.case(name)
+        assert case["kept"]["role"] == was
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class, gene.level) == ("te_derived", "transposable_element", "E3"), name
+        assert any(signature in (row.feature_id, row.qualifiers.get("interpro")) for row in case["rows"])  # the added signature is in the gene's rows
+        assert gene.summary.startswith("Transposable-element-derived (E3). Class: transposable-element-derived protein (")
+
+    def test_an_interpro_entry_matches_the_row_of_any_member_not_only_pfam(self):
+        # IPR047655 is NCBIFAM's: with the Pfam DDE rows of the same gene left out the NCBIFAM row alone gives the class
+        rows = self.case("interpro_ncbifam")["rows"]
+        ncbifam = [row for row in rows if row.qualifiers.get("interpro") == "IPR047655"]
+        assert [row.qualifiers["member"] for row in ncbifam] == ["NCBIFAM"]
+        gene = run_real(ncbifam)
+        assert (gene.role, gene.protein_class) == ("te_derived", "transposable_element")
+        # IPR001584 through a PROSITE profile: no Pfam rve (PF00665) is in the gene
+        integrase = self.case("integrase_prosite")["rows"]
+        assert not any(row.feature_id == "PF00665" for row in integrase)
+        assert [row.qualifiers["member"] for row in integrase if row.qualifiers.get("interpro") == "IPR001584"] == ["PROSITE profiles"]
+        assert run_real(integrase).protein_class == "transposable_element"
+
+    def test_the_signed_rows_decide_not_the_class_map_alone(self):
+        # the same gene, the same class map, a table that lists the signature as excluded: the gene is unknown_conserved again
+        text = (RESOURCES / "tf" / "te_signatures_added.tsv").read_text()
+        row = next(line for line in text.splitlines() if line.startswith("PF14214\t"))
+        moved = row.replace("\tte_specific\t", "\texcluded\t")
+        assert moved != row
+        gene = run_real(self.case("pfam_addition")["rows"], self.with_table(text.replace(row, moved)))
+        assert (gene.role, gene.protein_class) == ("unknown_conserved", None)
+
+    def test_a_domesticated_family_is_te_derived_and_the_class_label_says_so(self):
+        case = self.case("domesticated")
+        assert case["kept"]["role"] == "unknown_conserved"
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class, gene.level) == ("te_derived", "domesticated_transposase", "E3")
+        assert "Class: transposable-element-derived protein of a domesticated-transposase family (CENP-B-like)." in gene.summary
+        # PF03184 is TE-specific too: the second class is named, the first class by precedence is the domesticated one
+        assert "Other classes in its evidence: transposable-element-derived protein (transposase, integrase or reverse transcriptase)." in gene.summary
+        # the InterPro entry alone (its PANTHER family row) gives the same class
+        panther = [row for row in case["rows"] if row.qualifiers.get("interpro") == "IPR050863"]
+        assert [row.qualifiers["member"] for row in panther] == ["PANTHER"]
+        assert run_real(panther).protein_class == "domesticated_transposase"
+
+    def test_a_tf_call_on_a_domesticated_transposase_family_gives_way_to_the_te_class(self):
+        # SSB002322.1_g00820: a Psq DNA-binding domain (IPR007889, a te_confusable DBD of the PI's TF list) the TF annotator calls a tf at E3, and the CENP-B family
+        case = self.case("domesticated_and_tf")
+        assert (case["kept"]["role"], case["kept"]["protein_class"]) == ("regulation", "transcription_factor")
+        tf_row = next(row for row in case["rows"] if row.feature_type == "tf_candidate")
+        assert (tf_row.feature_id, tf_row.level_hint) == ("tf", "E3")  # the TF annotator's call is unchanged: kept apart from te_domains.tsv
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class, gene.level) == ("te_derived", "domesticated_transposase", "E3")
+        assert "Other classes in its evidence: transcription factor" in gene.summary  # said, never silent
+        # without the TE signatures the TF class is the gene's again
+        without = [row for row in case["rows"] if row.qualifiers.get("interpro") != "IPR050863" and row.feature_id not in ("PF03184", "PF05225")]
+        assert {row.feature_id for row in without} >= {"tf"} and run_real(without).protein_class != "domesticated_transposase"
+
+    def test_a_zbed_like_gene_takes_the_hat_dimerisation_region_and_not_the_zbed1_rnase_like_domains(self):
+        case = self.case("hat_zbed_like")
+        assert (case["kept"]["role"], case["kept"]["protein_class"]) == ("regulation", "transcription_factor")
+        assert {"PF05699", "PF27039", "PF27041"} <= {row.feature_id for row in case["rows"]}
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class) == ("te_derived", "transposable_element")
+        # the two excluded ZBED1 RNase-like domains (and the BED finger) alone: no TE class, the gene stays what it was
+        rnase_like = [row for row in case["rows"] if row.feature_id not in ("PF05699",) and row.qualifiers.get("interpro") != "IPR008906"]
+        assert {"PF27039", "PF27041"} <= {row.feature_id for row in rnase_like}
+        alone = run_real(rnase_like)
+        assert (alone.role, alone.protein_class) == ("regulation", "transcription_factor")
+
+    def test_a_class_from_a_peptidase_family_gives_way_to_the_retrotransposon_polyprotein_class(self):
+        case = self.case("peptidase_a11")
+        assert (case["kept"]["role"], case["kept"]["protein_class"]) == ("other_enzymatic", "peptidase")
+        merops = next(row for row in case["rows"] if row.feature_type == "peptidase_family")
+        assert (merops.feature_id, merops.feature_label) == ("A11", "A11 Copia transposon endopeptidase")  # MEROPS's own words
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class) == ("te_derived", "transposable_element")
+        assert "Other classes in its evidence: peptidase." in gene.summary
+
+    def test_a_starship_captain_stays_the_captain_whatever_te_family_it_carries(self):
+        case = self.case("starship_captain")
+        assert {"PF03184", "IPR050863"} <= {row.feature_id for row in case["rows"]} | {row.qualifiers.get("interpro") for row in case["rows"]}
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class) == ("starship_machinery", "starship_captain") == (case["kept"]["role"], case["kept"]["protein_class"])
+        assert "Other classes in its evidence:" in gene.summary and "domesticated-transposase family" in gene.summary
+
+    @pytest.mark.parametrize("name", ["chromo_only", "brct_only"])
+    def test_an_ambiguous_signature_alone_does_not_give_te_derived(self, name):
+        case = self.case(name)
+        gene = run_real(case["rows"])
+        assert (gene.role, gene.protein_class) == (case["kept"]["role"], case["kept"]["protein_class"]) == ("unknown_conserved", None)
+        assert any(row.feature_id in self.EXCLUDED or row.qualifiers.get("interpro") in self.EXCLUDED for row in case["rows"])
+
+    def test_class_precedence_puts_the_te_classes_before_the_transcription_factor_class(self):
+        # the same TE signature and a tf call at E3 on one gene (what a TF-list change such as T779's adds more of): the TE class is first
+        rows = [pfam("PF14214"), ev("transcription_factors", "tf_candidate", "tf", "G1", heuristic=True)]
+        gene = gene_of(run(rows))
+        assert (gene.role, gene.protein_class) == ("te_derived", "transposable_element")
+        assert "Other classes in its evidence: transcription factor." in gene.summary
 
 
 class TestSwitches:

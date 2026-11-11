@@ -5,7 +5,7 @@ Usage (from the repository root, with the funsuite package importable and the ne
 
     python src/funsuite_bgc_np/resources/tf/build_tf_resources.py \
         --pack <the PI's pack>/resources/tf [--interproscan <InterProScan 6 install>] [--cache <dir>] \
-        [--shelest-xml <Europe PMC full text of PMC5415576>]
+        [--shelest-xml <Europe PMC full text of PMC5415576>] [--reuse-known-regulators]
 
 It reads, and never changes:
 
@@ -13,20 +13,27 @@ It reads, and never changes:
   ``TFs_user_list_20260928.xlsx`` it was made from, kept beside the outputs);
 * the InterPro and Pfam releases of the installed InterProScan (``data/interpro/<release>/entries.json``,
   ``data/pfam/<release>/pfam_a.dat``; default: ``interproscan.interproscan_dir()``), the releases the genome-wide run
-  of BGC Mining reads;
+  of BGC Mining reads, and, for the 18 entries and signatures :data:`SIGNATURE_ADDITIONS` adds (card T779), the CDD and
+  PANTHER releases of the same install (``funsuite_install.json``, ``data/cdd/<release>/``, ``data/panther/<release>/``);
 * UniProtKB (REST search and UniSave, pinned entry versions) for the known regulators;
 * optionally, the full text of Shelest 2017 (Europe PMC, PMC5415576), to compare the list with its Table 1.
 
 It writes, beside itself, ``tf_domains.tsv`` (the list with its validation columns and the confirmed roles),
 ``te_domains.tsv`` (the transposable-element Pfam families of the recorded query) and ``known_regulators.tsv`` (the
 pinned UniProtKB entries of the known regulators), and ``docs/tf_list_validation.md``. The same inputs give the same
-bytes; the UniProt answers are cached under ``--cache`` (a re-run reads the cache: delete it to query again).
+bytes; the UniProt answers are cached under ``--cache`` (a re-run reads the cache: delete it to query again). UniProt
+moves on (entry versions rise), so a build from a fresh cache rewrites ``known_regulators.tsv`` with newer versions than
+the committed ones: ``--reuse-known-regulators`` reads the committed file instead of asking UniProt, leaves it untouched
+and builds the document from it, which is what a change of the domain list alone needs.
 
-Four things in the output are the user's decisions, not the sources' (card T331, board decision 42, 2026-10-21; card
-T401, board decision 48, 2026-10-22): the source ``PI`` of IPR012340 (:data:`PI_OWN_ADDITIONS`), the one known regulator
-the selection rule does not keep and the decision adds (:data:`REGULATOR_ADDITIONS`: LovE, Q9Y7D3), the
-``curation_status`` of the three tables (:data:`TE_STATUS`, :data:`RULE_REGULATOR_STATUS`) and the wording of the
-document that records them. Everything else the card asked about stays as the build made it.
+Five things in the output are the user's decisions, not the sources' (card T331, board decision 42, 2026-10-21; card
+T401, board decision 48, 2026-10-22; card T779, the user, 2026-11-11): the source ``PI`` of IPR012340
+(:data:`PI_OWN_ADDITIONS`), the one known regulator the selection rule does not keep and the decision adds
+(:data:`REGULATOR_ADDITIONS`: LovE, Q9Y7D3), the ``curation_status`` of the three tables (:data:`TE_STATUS`,
+:data:`RULE_REGULATOR_STATUS`), the CDD, PANTHER and InterPro entries and signatures that join the list after the workbook
+(:data:`SIGNATURE_ADDITIONS`: the four of T778 question 4, the twelve whole-protein TF families and the two DNA-binding
+homologous superfamilies the user took from ``mine_tf_candidates.py``'s proposals) and the wording of the document that records them. Everything else the card asked about
+stays as the build made it.
 """
 
 from __future__ import annotations
@@ -39,12 +46,14 @@ import re
 import sys
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from funsuite_bgc_np.annotation_contract import sequence_key
 from funsuite_bgc_np.bgc_annotate.tf import (
+    CONDITIONAL,
     DBD,
     ROLES,
     TE_DOMAIN_COLUMNS,
@@ -86,6 +95,136 @@ PI_SOURCE = "PI"
 PI_OWN_ADDITIONS: dict[str, str] = {
     "IPR012340": "in the workbook's Shelest sheet, not in Shelest 2017's Table 1 and not named in the paper's text",
 }
+
+#: Card T779 (the user, 2026-11-11, answering card T778 question 4): four member-database signatures that InterPro 110.0
+#: integrates in no entry join the list after the workbook (``source`` ``PI``, ``curation_status`` ``confirmed``, this
+#: decision as the rationale). They are not rows of the PI's workbook, so :func:`check_workbook` is unchanged and they
+#: are appended after its 189 rows. The F-box signature (CDD cd09917) is deliberately not here: the user removed it.
+SIGNATURES_DECISION = "the user's decision of 2026-11-11 (card T779, from card T778 question 4)"
+#: The same day the user took 14 of the proposals of ``mine_tf_candidates.py`` ("follow all recommendations"): the twelve
+#: whole-protein transcription-factor families (group A) and the two DNA-binding homologous superfamilies (group B).
+MINED_DECISION = "the user's decision of 2026-11-11 on the mined candidates (card T779, \"follow all recommendations\")"
+#: The same day, on the last proposal no group covered (the Pfam family PF08493 and the InterPro entry IPR013700 it is integrated in, the
+#: region of AflR beyond its Zn(II)2Cys6 domain): "follow recommendations".
+AFLR_DECISION = "the user's decision of 2026-11-11 on the AflR region (card T779, \"follow recommendations\")"
+#: The member releases the install must hold (``funsuite_install.json`` ``member_data``, and the directories under ``data/``).
+CDD_RELEASE = "3.21"
+PANTHER_RELEASE = "19.0"
+MEMBER_RELEASES: dict[str, str] = {"CDD": CDD_RELEASE, "PANTHER": PANTHER_RELEASE}
+NON_DBD_FLAG = "tf_specific_non_dbd"
+SUPERFAMILY_FLAG = "superfamily_suspected"
+#: Where the addition comes from, for the document: the four of T778 question 4, the mined groups A and B.
+ORIGIN_DECIDED, ORIGIN_GROUP_A, ORIGIN_GROUP_B, ORIGIN_AFLR = "T778 question 4", "mined, group A", "mined, group B", "mined, AflR region"
+
+
+@dataclass(frozen=True)
+class SignatureAddition:
+    """A CDD, PANTHER or InterPro entry or signature that joins the list by a decision: its role and flags, and the words of its
+    rationale."""
+
+    accession: str
+    db: str
+    role: str
+    flags: tuple[str, ...]
+    #: What it is and which entry of the workbook's list it is treated like (one line, no tab).
+    rationale: str
+    #: The decision that adds it (:data:`SIGNATURES_DECISION` or :data:`MINED_DECISION`) and where it comes from.
+    decision: str = SIGNATURES_DECISION
+    origin: str = ORIGIN_DECIDED
+    #: The InterPro entry a member signature is integrated in in InterPro 110.0 (checked), empty for one that is in no entry.
+    integrated_in: str = ""
+
+
+SIGNATURE_ADDITIONS: tuple[SignatureAddition, ...] = (
+    SignatureAddition(
+        "cd14688",
+        "CDD",
+        DBD,
+        (),
+        "bZIP DNA-binding and dimerization domain of the YAP (AP-1-like) proteins; counts as TF evidence like IPR004827 / PF00170",
+    ),
+    SignatureAddition(
+        "cd14686",
+        "CDD",
+        DBD,
+        (),
+        "bZIP DNA-binding and dimerization domain of the bZIP transcription factors; counts as TF evidence like IPR004827 / PF00170",
+    ),
+    SignatureAddition(
+        "cd12148",
+        "CDD",
+        DBD,
+        (NON_DBD_FLAG,),
+        "Fungal-specific TF middle homology region: not DNA-binding but TF-specific; counts as TF evidence like PF04082 / PF11951",
+    ),
+    SignatureAddition(
+        "PTHR47785",
+        "PANTHER",
+        DBD,
+        (NON_DBD_FLAG,),
+        "Zn(II)2Cys6 transcription factor family, a whole-protein family assignment that finds no DNA-binding domain: "
+        "TF-specific, not DNA-binding; counts as TF evidence like PF04082 / PF11951",
+    ),
+    # Group A (the user, 2026-11-11, on the mined candidates): whole-protein transcription-factor families, treated like PTHR47785.
+    *(
+        SignatureAddition(
+            accession,
+            db,
+            DBD,
+            (NON_DBD_FLAG,),
+            f"{what}, a whole-protein family assignment that finds no DNA-binding domain: TF-specific, not DNA-binding; "
+            "counts as TF evidence like PTHR47785",
+            MINED_DECISION,
+            ORIGIN_GROUP_A,
+            integrated_in,
+        )
+        for accession, db, integrated_in, what in (
+            ("IPR051059", "InterPro", "", "Transcription factor verF-like family (Zn(II)2Cys6-type)"),
+            ("PTHR40626", "PANTHER", "IPR051059", "Transcription factor verF-like PANTHER family"),
+            ("IPR040167", "InterPro", "", "Transcription factor CP2-like family"),
+            ("PTHR11037", "PANTHER", "IPR040167", "Transcription factor CP2 PANTHER family"),
+            ("IPR039355", "InterPro", "", "GATA transcription factor family"),
+            ("PTHR10071", "PANTHER", "IPR039355", "GATA transcription factor PANTHER family"),
+            ("IPR050987", "InterPro", "", "ABC-transporter-regulating transcription factor-like family (PDR1-like)"),
+            ("PTHR46910", "PANTHER", "IPR050987", "Transcription factor PDR1 PANTHER family"),
+            ("PTHR37012", "PANTHER", "", "B-ZIP transcription factor (EUROFUNG)-related PANTHER family"),
+            ("PTHR40618", "PANTHER", "", "B-ZIP transcription factor (EUROFUNG)-related PANTHER family"),
+            ("PTHR37540", "PANTHER", "", "Transcription factor (ACR-2) PANTHER family"),
+            ("PTHR23235", "PANTHER", "", "Kruppel-like transcription factor PANTHER family"),
+        )
+    ),
+    # Group B: DNA-binding homologous superfamilies, treated like the superfamily DNA-binding entries the list holds (decision 61:
+    # tf_superfamily_only_counts_as_dbd is true). Their member signatures (SSF57701, G3DSA:4.10.240.10, SSF57959) are integrated in
+    # them in InterPro 110.0, so a match carries the entry and they need no row of their own.
+    *(
+        SignatureAddition(accession, "InterPro", DBD, (SUPERFAMILY_FLAG,), what, MINED_DECISION, ORIGIN_GROUP_B)
+        for accession, what in (
+            (
+                "IPR036864",
+                "Zn(2)-C6 fungal-type DNA-binding domain superfamily (SUPERFAMILY SSF57701, Gene3D G3DSA:4.10.240.10): the Zn(II)2Cys6 DNA-binding "
+                "fold; counts as TF evidence like the superfamily DNA-binding entries of the list",
+            ),
+            (
+                "IPR046347",
+                "Basic-leucine zipper domain superfamily (SUPERFAMILY SSF57959): the bZIP DNA-binding fold; counts as TF evidence like the "
+                "superfamily DNA-binding entries of the list",
+            ),
+        )
+    ),
+    # The AflR region (the user, 2026-11-11): IPR013700 and the Pfam family PF08493 it integrates, which is not a row of its own (a match
+    # carries the entry). InterPro: "This domain is found in the aflatoxin regulatory protein (AflR) and related fungal sequences ... It
+    # occurs together with the fungal Zn(2)-Cys(6) binuclear cluster domain": a TF-specific region beyond the DNA-binding domain.
+    SignatureAddition(
+        "IPR013700",
+        "InterPro",
+        DBD,
+        (NON_DBD_FLAG,),
+        "Aflatoxin regulatory protein (AflR) domain (Pfam PF08493), a TF-specific region beyond the Zn(II)2Cys6 DNA-binding domain, not "
+        "DNA-binding itself; counts as TF evidence like cd12148 / PF04082",
+        AFLR_DECISION,
+        ORIGIN_AFLR,
+    ),
+)
 
 # --------------------------------------------------------------------------------------------------------------------
 # Deleted InterPro entries: what InterPro itself recorded of each (never from memory)
@@ -367,6 +506,21 @@ def known_regulator_rows(cache: Path) -> list[dict[str, str]]:
     return rows
 
 
+def committed_regulator_rows() -> list[dict[str, str]]:
+    """``known_regulators.tsv`` as committed (``--reuse-known-regulators``): what a change of the domain list alone builds the
+    document from, without asking UniProt, whose entry versions move on."""
+    path = HERE / "known_regulators.tsv"
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        if tuple(reader.fieldnames or ()) != tuple(KNOWN_REGULATOR_COLUMNS):
+            raise SystemExit(f"{path} does not have the columns {', '.join(KNOWN_REGULATOR_COLUMNS)}")
+        rows = list(reader)
+    included = {(r["seed"], r["uniprot_acc"]) for r in rows if r["selection"] == "included"}
+    if missing := sorted({(a.seed, a.accession) for a in REGULATOR_ADDITIONS} - included):
+        raise SystemExit(f"{path} does not keep the entries REGULATOR_ADDITIONS adds: {missing}")
+    return rows
+
+
 # --------------------------------------------------------------------------------------------------------------------
 # The InterPro and Pfam releases
 
@@ -464,6 +618,121 @@ def validate(
     return out
 
 
+@dataclass(frozen=True)
+class SignatureCheck:
+    """What one added signature was checked against: the install's member release and the files that name it."""
+
+    accession: str
+    db: str
+    release: str
+    name: str
+    entry_type: str
+    evidence: str
+    origin: str = ORIGIN_DECIDED
+
+
+def check_member_signature(addition: SignatureAddition, install: Path, entries: Mapping[str, Mapping]) -> SignatureCheck:
+    """The signature must be one the install's InterPro catalogue and its own member release both hold, at the pinned release.
+    InterPro 110.0's ``entries.json`` names it (database, name, type, no InterPro entry integrates it); CDD 3.21's
+    ``cddid.tbl`` lists the accession with the same name; PANTHER 19.0 holds the family's PAINT annotation and tree files and
+    ``entries.json`` the subfamilies of its models. Anything else stops the build."""
+    accession, db = addition.accession, addition.db
+    meta = json.loads((install / "funsuite_install.json").read_text(encoding="utf-8"))
+    if db == "InterPro":
+        # an InterPro entry: the catalogue is the release
+        expected, release = INTERPRO_DATA_VERSION, str(meta.get("interpro"))
+    else:
+        expected, release = MEMBER_RELEASES[db], (meta.get("member_data") or {}).get(db)
+    if release != expected:
+        raise SystemExit(f"{install}: {db} is release {release!r}, not {expected} (card T779 checked {accession} against {expected})")
+    record = entries.get(accession)
+    if record is None or record.get("database") != db:
+        raise SystemExit(f"{accession} is not a {db} entry of InterPro {INTERPRO_DATA_VERSION} (entries.json: {record and record.get('database')!r})")
+    if (record.get("integrated") or "") != addition.integrated_in:
+        raise SystemExit(
+            f"{accession} is integrated in {record.get('integrated') or 'no entry'} in InterPro {INTERPRO_DATA_VERSION}, not in "
+            f"{addition.integrated_in or 'no entry'}: review SIGNATURE_ADDITIONS (the list matches the signature and its entry)"
+        )
+    description = record.get("description") or ""
+    root = install / "data" / db.lower() / str(release)
+    if db == "InterPro":
+        members = sorted(key for key, value in entries.items() if value.get("integrated") == accession and ":SF" not in key)
+        evidence = (
+            f"InterPro {INTERPRO_DATA_VERSION} `entries.json` (database InterPro, {record.get('type')}; member signatures: "
+            f"{', '.join(members) or 'none'})"
+        )
+    elif db == "CDD":
+        table = root / "data" / "cddid.tbl"
+        lines = [line.split("\t") for line in table.read_text(encoding="utf-8").splitlines() if "\t" in line]
+        found = [fields for fields in lines if len(fields) >= 5 and fields[1] == accession]
+        if len(found) != 1:
+            raise SystemExit(f"{accession} is listed {len(found)} times in {table}")
+        _, _, short_name, long_description, length = found[0][:5]
+        if short_name != record.get("name") or not long_description.startswith(description):
+            raise SystemExit(f"{accession}: {table} says {short_name!r} / {long_description[:60]!r}, entries.json says {record.get('name')!r} / {description[:60]!r}")
+        evidence = (
+            f"InterPro {INTERPRO_DATA_VERSION} `entries.json` (database CDD, integrated in no entry); CDD {release} `cddid.tbl` "
+            f"(short name {short_name}, {length} positions)"
+        )
+    else:
+        files = [root / "PAINT_Annotations" / f"{accession}.json", root / "Tree_MSF" / f"{accession}.tree"]
+        if missing := [str(f) for f in files if not f.is_file()]:
+            raise SystemExit(f"{accession}: PANTHER {release} lacks {', '.join(missing)}")
+        subfamilies = sorted(key for key, value in entries.items() if key.startswith(accession + ":SF") and value.get("database") == db)
+        where = f"integrated in {addition.integrated_in}" if addition.integrated_in else "integrated in no entry"
+        evidence = (
+            f"InterPro {INTERPRO_DATA_VERSION} `entries.json` (database PANTHER, {where}, {len(subfamilies)} subfamily models); "
+            f"PANTHER {release} `PAINT_Annotations/{accession}.json` and `Tree_MSF/{accession}.tree`"
+        )
+    return SignatureCheck(accession, db, str(release), description, record.get("type") or "", evidence, addition.origin)
+
+
+def signature_rows(
+    install: Path, entries: Mapping[str, Mapping], additions: Sequence[SignatureAddition] | None = None
+) -> tuple[list[dict[str, str]], list[SignatureCheck]]:
+    """The rows :data:`SIGNATURE_ADDITIONS` add to the list (``tf.TF_DOMAIN_COLUMNS``), after the workbook's, and the checks
+    that stand behind them. ``name_user`` is the release's own description (the signatures are not in the PI's workbook)."""
+    out, checks = [], []
+    for addition in SIGNATURE_ADDITIONS if additions is None else additions:
+        if addition.role not in ROLES:
+            raise SystemExit(f"{addition.accession}: unknown role {addition.role!r}")
+        check = check_member_signature(addition, install, entries)
+        record = entries[addition.accession]
+        where = (
+            f"an InterPro {INTERPRO_DATA_VERSION} entry"
+            if addition.db == "InterPro"
+            else f"{addition.db} {check.release}, a signature InterPro {INTERPRO_DATA_VERSION} integrates "
+            + (f"in {addition.integrated_in}" if addition.integrated_in else "in no entry")
+        )
+        issues = []
+        if check.entry_type == "Homologous_superfamily":  # the issues validate() gives the workbook's superfamilies
+            issues = ["homologous_superfamily", *([f"superfamily_role_kept_{addition.role}"] if addition.role != CONDITIONAL else [])]
+        out.append(
+            {
+                "accession": addition.accession,
+                "db": addition.db,
+                "source": PI_SOURCE,
+                "name_user": check.name,
+                "tf_role_proposed": addition.role,
+                "tf_role": addition.role,
+                "flags": ";".join(addition.flags),
+                "rationale": f"{addition.rationale}; {where}; added by {addition.decision}",
+                "curation_status": CONFIRMED,
+                "interpro_release": INTERPRO_DATA_VERSION,
+                "pfam_release": "",
+                "status": "current",
+                "current_name": check.name,
+                "entry_type": check.entry_type,
+                "integrated_in": record.get("integrated") or "",
+                "pfam_clan": "",
+                "match_accessions": addition.accession,
+                "issues": ";".join(issues),
+            }
+        )
+        checks.append(check)
+    return out, checks
+
+
 def te_rows(pfam: Mapping[str, Mapping[str, str]]) -> tuple[list[dict[str, str]], list[tuple[str, str, str]]]:
     kept, excluded = [], []
     for accession, family in sorted(pfam.items()):
@@ -534,6 +803,71 @@ def _md(text: str) -> str:
     return str(text).replace("|", "\\|")
 
 
+def signature_section(signatures: Sequence[Mapping[str, str]], checks: Sequence[SignatureCheck]) -> list[str]:
+    """The document's section on the entries and signatures :data:`SIGNATURE_ADDITIONS` add after the workbook (card T779)."""
+    by_accession = {check.accession: check for check in checks}
+    releases = ", ".join(f"{db} {release}" for db, release in MEMBER_RELEASES.items())
+    by_origin = Counter(check.origin for check in checks)
+    lines = [
+        "",
+        "## The signatures added after the workbook (card T779)",
+        "",
+        f"The list holds {len(signatures)} entries and signatures that are not in the workbook: `source` `{PI_SOURCE}`, role `dbd`,",
+        f"`curation_status` `{CONFIRMED}`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still",
+        "compares the PI's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that",
+        "carries a Pfam or InterPro entry of the workbook does. Four decisions of the user, all of 2026-11-11:",
+        "",
+        f"1. **The signatures InterPro has not integrated** (card T778, question 4; {by_origin[ORIGIN_DECIDED]} signatures of CDD and PANTHER):",
+        "   the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor",
+        f"   family PTHR47785. The two flagged `{NON_DBD_FLAG}` find no DNA-binding domain (the middle homology region is TF-specific, and",
+        "   the PANTHER family is a whole-protein assignment), so a call that rests on them alone is a TF call at E3, as one on PF04082 or",
+        "   PF11951 alone is (board decision 58, U7), and keeps P12's review flag `tf_without_dbd_check_gene_model`.",
+        "2. **Group A of the mined candidates** (`mine_tf_candidates.py`, \"follow all recommendations\"; "
+        f"{by_origin[ORIGIN_GROUP_A]} rows): whole-protein transcription-factor families,",
+        "   four InterPro entries (IPR051059 verF-like, IPR040167 CP2-like, IPR039355 GATA, IPR050987 ABC-transporter-regulating",
+        "   transcription factor-like), their PANTHER member families (PTHR40626, PTHR11037, PTHR10071, PTHR46910) and four PANTHER families",
+        "   no InterPro entry integrates (PTHR37012 and PTHR40618, B-ZIP; PTHR37540, ACR-2; PTHR23235, Kruppel-like). Each is `dbd` with the",
+        f"   flag `{NON_DBD_FLAG}`, the treatment of PTHR47785: TF-specific, not DNA-binding. A member family is listed beside its entry",
+        "   (`integrated_in`), as the workbook lists a Pfam family beside its InterPro entry, so the two are one family on a protein.",
+        f"3. **Group B** ({by_origin[ORIGIN_GROUP_B]} rows): the DNA-binding homologous superfamilies IPR036864 (Zn(2)-C6 fungal-type DNA-binding domain",
+        "   superfamily) and IPR046347 (basic-leucine zipper domain superfamily), `dbd` with the flag `superfamily_suspected` that the list's",
+        "   superfamily `dbd` entries carry (IPR008917, IPR008967, IPR010919, IPR016032), and the issues `homologous_superfamily` and",
+        "   `superfamily_role_kept_dbd` the workbook's superfamilies carry; with decision 61 (`tf_superfamily_only_counts_as_dbd` is true) a",
+        "   DNA-binding superfamily counts by itself. Their member signatures SSF57701, G3DSA:4.10.240.10 and SSF57959 are integrated in them",
+        "   in InterPro 110.0, so a match carries the entry and they have no row of their own.",
+        f"4. **The AflR region** ({by_origin[ORIGIN_AFLR]} row): the InterPro entry IPR013700, \"Aflatoxin regulatory protein\", with the Pfam family PF08493 it integrates",
+        "   (a Pfam 38.2 family of type Family; only the entry has a row, because a match carries the entry). InterPro's words: \"This domain is",
+        "   found in the aflatoxin regulatory protein (AflR) and related fungal sequences ... It occurs together with the fungal Zn(2)-Cys(6)",
+        f"   binuclear cluster domain\". `dbd` with the flag `{NON_DBD_FLAG}`, the treatment of the middle homology region (cd12148, PF04082): a",
+        "   TF-specific region beyond the DNA-binding domain, not DNA-binding itself. It is **not** read as a fungal-specific domain by the",
+        "   Zn(2)Cys(6) subtype: InterPro describes the middle homology region (IPR007219) as present \"in the large family of fungal zinc cluster",
+        "   transcription factors\", and this one as a domain of AflR \"and related fungal sequences\".",
+        "",
+        "The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE",
+        "conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the",
+        "368-Starship batch, which waits for the whole-Starbase annotation).",
+        "",
+        "The F-box signature (CDD cd09917, \"F-box domain superfamily\") is **not** added: the user named it with the others and then",
+        "removed it. The F-box is the substrate-recognition motif of SCF E3 ubiquitin ligases and binds no DNA; it is in neither",
+        "Shelest 2017's list nor MycoCosm's, and a protein with it alone gets no TF call.",
+        "",
+        f"Each was checked against the install the InterProScan run reads (InterPro {INTERPRO_DATA_VERSION}, {releases}): InterPro's catalogue must",
+        "name it (database, type, the entry it is integrated in, if any) and, for a CDD or PANTHER signature, the release's own files must",
+        "hold it. The match is on the signature's accession: InterProScan 6 writes a PANTHER match's accession as the family",
+        "(`PTHR47785`) and the subfamily model in `model-ac` (`PTHR47785:SF5`), so the family accession matches whichever subfamily scored.",
+        "",
+        "| accession | database (release) | the release's name | type | list role | flags | added by | checked against |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for row in signatures:
+        check = by_accession[row["accession"]]
+        lines.append(
+            f"| {row['accession']} | {row['db']} ({check.release}) | {_md(row['name_user'])} | {row['entry_type']} | {row['tf_role']} | "
+            f"{row['flags'] or '-'} | {check.origin} | {_md(check.evidence)} |"
+        )
+    return lines
+
+
 def validation_doc(
     rows: Sequence[Mapping[str, str]],
     table_1: Sequence[tuple[str, str]] | None,
@@ -541,7 +875,11 @@ def validation_doc(
     te_kept: Sequence[Mapping[str, str]],
     te_excluded: Sequence[tuple[str, str, str]],
     regulators: Sequence[Mapping[str, str]],
+    signatures: Sequence[Mapping[str, str]] = (),
+    signature_checks: Sequence[SignatureCheck] = (),
 ) -> str:
+    """The validation document. ``rows`` are the workbook's accessions (every table below but the signatures' is of them);
+    ``signatures`` are the rows :data:`SIGNATURE_ADDITIONS` add after the workbook, with the checks behind them."""
     by_role = {role: sum(1 for row in rows if row["tf_role"] == role) for role in ROLES}
     by_source = {source: sum(1 for row in rows if row["source"] == source) for source in ("Shelest2017", PI_SOURCE, "MycoCosm")}
     lines = [
@@ -555,6 +893,16 @@ def validation_doc(
         "`entries.json` and `pfam_a.dat`). **Nothing was dropped**: every accession is in",
         "`src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor",
         "annotator and `docs/bgc_annotate.md` §15 say how the list is used.",
+        *(
+            [
+                "",
+                f"{len(signatures)} entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it (card T779,",
+                f"see *The signatures added after the workbook*), so the list holds {len(rows) + len(signatures)} accessions; every other",
+                "table and count below is of the workbook's own " + str(len(rows)) + ".",
+            ]
+            if signatures
+            else []
+        ),
         "",
         "## The six questions of card T331 and what was decided",
         "",
@@ -600,6 +948,8 @@ def validation_doc(
         for row in rows
         if row["tf_role"] == "conditional"
     ]
+    if signatures:
+        lines += signature_section(signatures, signature_checks)
     deleted = [row for row in rows if row["status"] == "deleted"]
     lines += [
         "",
@@ -631,6 +981,16 @@ def validation_doc(
         ]
     superfamilies = [row for row in rows if "homologous_superfamily" in row["issues"].split(";")]
     lines += [
+        "",
+        "**Checked by a test (card T488, comparison row B26).** `tests/test_annotation_tf.py` reads the InterPro 110.0 state of",
+        "the six deleted accessions and of every accession they match through (the fixture",
+        "`tests/fixtures/annotation/transcription_factors/interpro_110_resolution.tsv`, from the `entries.json` of the InterPro 110.0",
+        "data InterProScan installs; an `integration` twin re-derives it from an installed release) and fails a deleted accession",
+        "that the release still holds, one that resolves to itself or to another deleted entry, a target the release does not",
+        "hold, and a `no_successor_entry` issue that does not match what the release has. The *R. edulis* Methods Report v2 lists",
+        "the same six deleted accessions (seven rows); two of its mappings differ from this list's in detail: it maps IPR012294 to",
+        "IPR012295 (the choice above) and IPR000005 to IPR018060 only, where this list also matches through IPR018062 and IPR020449,",
+        "the entries that now integrate the entry's other former signatures (PS00041, PR00032).",
         "",
         f"## Homologous superfamilies ({len(superfamilies)})",
         "",
@@ -822,6 +1182,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--interproscan", type=Path, default=None, help="the InterProScan 6 install (default: the managed one)")
     parser.add_argument("--cache", type=Path, default=Path("tf_build_cache"), help="where the UniProt answers are cached")
     parser.add_argument("--shelest-xml", type=Path, default=None, help="Europe PMC full text of PMC5415576 (optional)")
+    parser.add_argument(
+        "--reuse-known-regulators",
+        action="store_true",
+        help="read the committed known_regulators.tsv instead of asking UniProt (and leave it as it is): a change of the domain list "
+        "alone does not need the regulators queried again, and UniProt's entry versions have moved on",
+    )
     args = parser.parse_args(argv)
 
     install = args.interproscan or interproscan_dir()
@@ -836,17 +1202,28 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     rows = validate(pack_rows, entries, pfam)
     if sum(1 for row in rows if row["tf_role"] == DBD) != 86 or len(rows) != 189:
-        raise SystemExit("the list no longer has its 189 accessions and 86 dbd entries")
-    write_tsv(HERE / "tf_domains.tsv", TF_DOMAIN_COLUMNS, rows)
+        raise SystemExit("the workbook's list no longer has its 189 accessions and 86 dbd entries")
+    signatures, signature_checks = signature_rows(install, entries)
+    write_tsv(HERE / "tf_domains.tsv", TF_DOMAIN_COLUMNS, [*rows, *signatures])
     te_kept, te_excluded = te_rows(pfam)
     write_tsv(HERE / "te_domains.tsv", TE_DOMAIN_COLUMNS, te_kept)
-    regulators = known_regulator_rows(args.cache)
-    write_tsv(HERE / "known_regulators.tsv", KNOWN_REGULATOR_COLUMNS, regulators)
+    if args.reuse_known_regulators:
+        regulators = committed_regulator_rows()
+    else:
+        regulators = known_regulator_rows(args.cache)
+        write_tsv(HERE / "known_regulators.tsv", KNOWN_REGULATOR_COLUMNS, regulators)
     table_1 = shelest_table_1(args.shelest_xml) if args.shelest_xml else None
     in_text = {row["accession"]: shelest_text_mentions(args.shelest_xml, row["accession"]) for row in rows} if args.shelest_xml else {}
-    VALIDATION_DOC.write_text(validation_doc(rows, table_1, in_text, te_kept, te_excluded, regulators), encoding="utf-8")
-    print(f"tf_domains.tsv {len(rows)} rows; te_domains.tsv {len(te_kept)}; known_regulators.tsv {len(regulators)} "
-          f"({sum(1 for r in regulators if r['selection'] == 'included')} included)")
+    VALIDATION_DOC.write_text(
+        validation_doc(rows, table_1, in_text, te_kept, te_excluded, regulators, signatures, signature_checks), encoding="utf-8"
+    )
+    print(
+        f"tf_domains.tsv {len(rows) + len(signatures)} rows ({len(rows)} of the workbook, {len(signatures)} signatures added); "
+        f"te_domains.tsv {len(te_kept)}; known_regulators.tsv {len(regulators)} "
+        f"({sum(1 for r in regulators if r['selection'] == 'included')} included"
+        + (", the committed file reused, not rewritten" if args.reuse_known_regulators else "")
+        + ")"
+    )
     return 0
 
 

@@ -1238,7 +1238,7 @@ const PRODUCT_MIRRORS = [
   ['the rungs of the naming ladder and their labels are policy P18\'s, in its order', (m) => {
     const p18 = policiesText.slice(policiesText.indexOf('\n  P18:'));
     const rungs = [...p18.slice(p18.indexOf('    rungs:\n'), p18.indexOf('    # The INSDC /inference')).matchAll(/^ {6}- \{id: (\w+), label: ([^}]+)\}$/gm)].map((x) => [x[1], x[2].trim()]);
-    assert.strictEqual(rungs.length, 8, 'P18 lists eight rungs (N0 is the Starship component rung of T628; N7 is no name)');
+    assert.strictEqual(rungs.length, 11, 'P18 lists eleven rungs (N0 is the Starship component rung of T628; N6a, N6b and N6c the protein-signature rungs of T778; N7 is no name)');
     assert.strictEqual(rungs[0][0], 'N0_starship_component', 'the Starship component rung is the top one (T628, D4-D6)');
     assert.deepStrictEqual(Object.entries(m.PRODUCT_RUNG_LABELS), rungs);
     // the spec names the same rungs in §29
@@ -2511,6 +2511,9 @@ describe('The battery can fail: mutated copies of utils/annotationRecord.ts disa
     ['a gene the ladder was not run for says it found nothing', "predictedNone: kind === 'input_annotation' && predicted === null ? PREDICTED_NONE_WORDS : null,", 'predictedNone: predicted === null ? PREDICTED_NONE_WORDS : null,'],
     ['an unknown rung is mapped to another label', 'PRODUCT_RUNG_LABELS[rung] : rung;', 'PRODUCT_RUNG_LABELS[rung] : PRODUCT_RUNG_LABELS.N4_family_name;'],
     ['a rung is worded otherwise than policy P18', "N4_family_name: 'curated family name',", "N4_family_name: 'family name',"],
+    ['the signed-table rung is worded otherwise than policy P18', "N6b_superfamily_name: 'signed homologous-superfamily name',", "N6b_superfamily_name: 'superfamily name',"],
+    ['the identifier rung is worded otherwise than policy P18', "N6c_signature_identifier: 'signature identifier',", "N6c_signature_identifier: 'identifier',"],
+    ['the member-signature rung is worded otherwise than policy P18', "N6a_signed_member_name: 'signed CDD or PANTHER signature name',", "N6a_signed_member_name: 'CDD or PANTHER name',"],
     ['a source constant differs from models.py', "export const PRODUCT_SOURCE_NONE = 'none';", "export const PRODUCT_SOURCE_NONE = 'unnamed';"],
     ['a missing input label is a placeholder product', 'const name = input ?? NO_PRODUCT_RECORDED;', "const name = input ?? 'Uncharacterized protein';"],
     ['the input\'s label of a FunSuite-named gene is hidden', "inputWords: kind !== 'funsuite' && kind !== 'none' ? null : input === null ? PRODUCT_INPUT_NO_LABEL : productNotKeptWords(input),", 'inputWords: null,'],
