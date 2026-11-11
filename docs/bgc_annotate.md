@@ -3069,6 +3069,14 @@ fungal regulators among them. It writes evidence, never the role: `regulation` i
     rest on cd12148 or PTHR47785 alone and carry `tf_without_dbd_check_gene_model` (two with `possible_split_tf` as well); their
     names do not change (the naming is another card's).
 
+14. **Signatures the list lacks, proposed and not used (T779, the user, 2026-11-11).** `src/funsuite_bgc_np/resources/tf/mine_tf_candidates.py`
+    (a maintainer script; no network) proposes in `tf_candidates_proposed.tsv` the InterPro entries and member signatures that
+    InterPro2GO (InterPro 110.0) maps to DNA-binding transcription factor activity (GO:0003700 or a descendant: tier 1) or to DNA
+    binding and to regulation of transcription together (tier 2), and the unintegrated signatures seen in the batch whose name states
+    a DNA-binding TF domain (tier 3, a keyword), each with the batch genes it would move to `regulation`, a transposable-element check
+    (card T776 owns those domains) and a proposed role and flags. The table is `proposed`: the annotator never reads it, the list is
+    unchanged by it and a candidate joins `tf_domains.tsv` only by the user's decision (`resources/tf/README.md`).
+
 ## 16. The catalytic-integrity annotator (`catalytic_integrity`, T277)
 
 The annotator `catalytic_integrity` (`src/funsuite_bgc_np/bgc_annotate/catalytic.py`) is a default one (decision 38). A

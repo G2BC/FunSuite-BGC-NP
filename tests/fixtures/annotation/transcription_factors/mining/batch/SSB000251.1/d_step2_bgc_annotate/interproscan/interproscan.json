@@ -1,0 +1,344 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MVNRRNRRHNSSRSSTDSDPAPDPPKPTAVIQDKMQQRQYQDVVLGIIASLHLNPDYSDLKIFCQGRVFPAHKLVLCPRSKYFQSACCGSFEESRGSVTLDTRSPTLVEKMLEFLYTGDYTVQDNMTEVQILPSDSDKIPESDTWHSEEALRLSQKDQDDMENLSAGEGAVGETAMSLSNQPTASLMNQCSVNKKTSVAGEGPLTGSSEQMDAIDESLTDCHPCYFHLRMYGEADYFMIEDLKIKAEENFRDSFENCSEKQILAQAIKELYSTNADYRDIRKLANKLIVKNLRELQGGLTPGIDYDLLKAYPAFAAELCIATMEKYLSVSSSLRQALPLSTVEYKPFEFKKFEYQWGK",
+   "md5": "75D7D46BD1855D7B96169098D4B403C6",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PS50097",
+      "name": "BTB",
+      "description": "BTB domain profile",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "PROSITE profiles",
+       "version": "2026_01"
+      },
+      "entry": {
+       "accession": "IPR000210",
+       "name": "BTB/POZ_dom",
+       "description": "BTB/POZ domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PS50097",
+     "source": "PROSITE profiles",
+     "locations": [
+      {
+       "start": 58,
+       "end": 124,
+       "representative": false,
+       "score": 15.886822,
+       "cigarAlignment": "39M1D6M1I21M",
+       "alignment": "SDLKIFCQGRVFPAHKLVLCPRSKYFQSACCGSFEESRG-SVTLDTrSPTLVEKMLEFLYTGDYTVQD",
+       "location-fragments": [
+        {
+         "start": 58,
+         "end": 124,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "cd18186",
+      "name": "BTB_POZ_ZBTB_KLHL-like",
+      "description": "BTB (Broad-Complex, Tramtrack and Bric a brac)/POZ (poxvirus and zinc finger) domain found in zinc finger and BTB domain-containing (ZBTB) proteins, Kelch-like (KLHL) proteins, and similar proteins",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd18186",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 57,
+       "end": 132,
+       "representative": false,
+       "evalue": 4.81471e-18,
+       "score": 76.0533,
+       "location-fragments": [
+        {
+         "start": 57,
+         "end": 132,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": []
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF54695",
+      "name": null,
+      "description": "POZ domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR011333",
+       "name": "SKP1/BTB/POZ_sf",
+       "description": "SKP1/BTB/POZ domain superfamily",
+       "type": "Homologous_superfamily"
+      }
+     },
+     "model-ac": "0043098",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 37,
+       "end": 126,
+       "representative": false,
+       "hmmLength": 122,
+       "evalue": 9.81e-19,
+       "location-fragments": [
+        {
+         "start": 37,
+         "end": 126,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SM00225",
+      "name": "BTB",
+      "description": "Broad-Complex, Tramtrack and Bric a brac",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "SMART",
+       "version": "9.0"
+      },
+      "entry": {
+       "accession": "IPR000210",
+       "name": "BTB/POZ_dom",
+       "description": "BTB/POZ domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "SM00225",
+     "evalue": 2.4e-05,
+     "score": 33.8,
+     "source": "SMART",
+     "locations": [
+      {
+       "start": 58,
+       "end": 155,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 114,
+       "hmmLength": 114,
+       "hmmBounds": "COMPLETE",
+       "evalue": 2.4e-05,
+       "score": 33.8,
+       "location-fragments": [
+        {
+         "start": 58,
+         "end": 155,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "mobidb-lite",
+      "name": "disorder_prediction",
+      "description": "Consensus disorder prediction",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "MobiDB-lite",
+       "version": "4.0"
+      },
+      "entry": null
+     },
+     "model-ac": "mobidb-lite",
+     "source": "MobiDB-lite",
+     "locations": [
+      {
+       "start": 1,
+       "end": 29,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 29,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 1,
+       "end": 11,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 1,
+         "end": 11,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Positive Polyelectrolyte"
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR47843",
+      "name": null,
+      "description": "BTB DOMAIN-CONTAINING PROTEIN-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR47843:SF5",
+     "name": "BTB DOMAIN-CONTAINING PROTEIN-RELATED",
+     "evalue": 9.2e-32,
+     "score": 122.1,
+     "proteinClass": null,
+     "graftPoint": "PTN007800721",
+     "ancestralNode": "AN2",
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 13,
+       "end": 296,
+       "representative": true,
+       "evalue": 1.2e-31,
+       "score": 121.7,
+       "hmmStart": 9,
+       "hmmEnd": 203,
+       "hmmLength": 272,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 3,
+       "envelopeEnd": 340,
+       "location-fragments": [
+        {
+         "start": 13,
+         "end": 296,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00651",
+      "name": "BTB",
+      "description": "BTB/POZ domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR000210",
+       "name": "BTB/POZ_dom",
+       "description": "BTB/POZ domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00651",
+     "evalue": 3.7e-11,
+     "score": 54.6,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 52,
+       "end": 128,
+       "representative": false,
+       "hmmStart": 5,
+       "hmmEnd": 85,
+       "hmmLength": 110,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 2.3e-10,
+       "score": 52.0,
+       "envelopeStart": 48,
+       "envelopeEnd": 135,
+       "location-fragments": [
+        {
+         "start": 52,
+         "end": 128,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.710.10",
+      "name": null,
+      "description": "Potassium Channel Kv1.1; Chain A",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": {
+       "accession": "IPR011333",
+       "name": "SKP1/BTB/POZ_sf",
+       "description": "SKP1/BTB/POZ domain superfamily",
+       "type": "Homologous_superfamily"
+      }
+     },
+     "model-ac": "3hqiA02",
+     "evalue": 4e-22,
+     "score": 80.8,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 48,
+       "end": 297,
+       "representative": true,
+       "hmmStart": 8,
+       "hmmEnd": 147,
+       "hmmLength": 153,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.4e-21,
+       "score": 79.0,
+       "envelopeStart": 48,
+       "envelopeEnd": 297,
+       "location-fragments": [
+        {
+         "start": 48,
+         "end": 149,
+         "dc-status": "C_TERMINAL_DISC"
+        },
+        {
+         "start": 230,
+         "end": 297,
+         "dc-status": "N_TERMINAL_DISC"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000251.1_g00430",
+     "id": "SSB000251.1_g00430"
+    }
+   ]
+  }
+ ]
+}

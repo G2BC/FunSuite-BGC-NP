@@ -1,6 +1,6 @@
 # T779 · The TF list reads the CDD and PANTHER transcription-factor signatures
 
-**Status:** done, part 1 (t779-tf-list-cdd-panther-signatures: the four decided signatures are in `tf_domains.tsv`, written by the script; unit tests, ruff and a read-only replay of reconciliation on the 368-Starship batch: 72 genes `unknown_conserved` to `regulation`, none from another role; the full unit tier and local CI are in the last status line of the branch)
+**Status:** done, parts 1 and 2 (branch `t779-tf-list-cdd-panther-signatures`, commits `80062f20` and the one after it): the four decided signatures are in `tf_domains.tsv`, written by the script (72 batch genes `unknown_conserved` to `regulation`, none from another role); the mining of other TF signatures is a read-only proposal table; decision needed: the mined candidates
 
 **Feature:** BGC Annotate
 
@@ -57,6 +57,23 @@ carry the review flag. Script: the session scratchpad's
   (PF00646 and IPR001810 are not in `tf_domains.tsv`). On the batch 65 genes carry cd09917, none is `regulation` today, and none carries one of
   the four TF signatures above. **Decided: not in the TF list.** It gets its name from T778 ("F-box domain-containing protein") and no
   role; the user removed it from the list of TF signatures.
+
+## Added (the user, 2026-11-11)
+
+The user, once the four rows were decided: "include in T779, transcription-factor signatures. Mining for other TF signatures not included in
+the original list and could give a role for genes." This part is a **read-only mining step that proposes**: no mined signature is added to
+`tf_domains.tsv`; the four decided rows stay the only additions. The script is `src/funsuite_bgc_np/resources/tf/mine_tf_candidates.py` (no
+network), its table `tf_candidates_proposed.tsv`, both described in `resources/tf/README.md`. Sources, in tiers: (1) InterPro entries that
+InterPro2GO (InterPro 110.0) maps to GO:0003700 or a descendant, read through the pinned Gene Ontology, and their member signatures; (2)
+entries mapped both to DNA binding and to regulation of DNA-templated transcription; (3) unintegrated CDD, PANTHER, SUPERFAMILY, Gene3D and
+SMART signatures seen on batch genes whose name states a DNA-binding TF domain (a keyword, flagged as such). What the list matches is left out.
+
+## Decision needed
+
+Which of the proposed signatures join the TF list (rows of `tf_candidates_proposed.tsv`, each with its proposed role and flags). A
+candidate joins by one entry of `SIGNATURE_ADDITIONS` in `build_tf_resources.py` and a rebuild with `--reuse-known-regulators`. Also open
+from part 1: whether the CDD middle homology region cd12148 should count as the fungal-specific domain in the Zn(2)Cys(6) subtype
+(`tf_subtype`, `possible_split_tf`), which would be a change of the mechanism the user said not to add.
 
 ## Task card
 
@@ -119,3 +136,32 @@ Not run: the full pipeline on the batch (there are no caches) and a rebuild of t
 *Noticed, not changed* (no new mechanism was asked for): `tf_subtype` reads PF04082 / PF11951 alone as the fungal-specific domain of a
 Zn(2)Cys(6) protein, so a Zn(2)Cys(6) protein with cd12148 reads `no_fungal_specific_domain`, and a neighbouring MHR-only gene can then get the
 review flag `possible_split_tf` (2 of the 72 did). Whether cd12148 should count there is a question for the user.
+
+**Part 2: the mined candidates** (proposals only; nothing reads the table, nothing is added to the list).
+
+- `mine_tf_candidates.py` (deterministic, no network, reads the install, the pinned GO and optionally a batch folder), its table
+  `tf_candidates_proposed.tsv` (`git add -f`; 79 rows, `curation_status` `proposed`, made with the 368-Starship batch) and the rows of
+  `resources/tf/README.md`. Tests: `tests/test_tf_candidates.py` (36 unit tests on excerpts of the real files, 84 KB, in
+  `tests/fixtures/annotation/transcription_factors/mining/`, and one `integration` test that passes with the installs here): the tiers,
+  what the list matches is left out, the TE rule, the batch counting, the ranking, the same bytes for the same input, that the list
+  loader opens `tf_domains.tsv` and `te_domains.tsv` alone and no module but the script names the table, and that no candidate is
+  already in the list.
+- **Counts** (InterPro 110.0, GO release 2026-08-05; the list as it stands, the four decided rows included). Tier 1: 286 InterPro
+  entries and 369 member signatures; tier 2: 102 entries and 152 member signatures; tier 3 (keyword, seen in the batch): 51 signatures.
+  Most of tiers 1 and 2 are animal, viral or bacterial families no Starship gene carries: **in the table (carried by at least one of the
+  25,294 batch genes) tier 1 has 12 entries and 14 member signatures, tier 2 has 1 and 1, tier 3 has 51**; 33 are proposed `dbd`, 46
+  `conditional`, none `not_tf`. No candidate is a transposable-element domain by `te_domains.tsv` or by name (the InterPro2GO TF mapping
+  does not reach them), and none of the `dbd` ones has a gene that also carries a TE Pfam family.
+- **Top candidates** by the genes they would move (`unknown_conserved` genes with no `dbd` entry of the list): the `dbd` ones are
+  IPR051059 "Transcription factor verF-like" (26 batch genes, 3 moved; with PANTHER PTHR40626), IPR040167 "Transcription factor CP2-like"
+  (16, 3; PTHR11037), IPR039355 "Transcription factor GATA" (13, 3; PTHR10071), PTHR37012 "B-ZIP transcription factor (EUROFUNG)-related" (6, 2), IPR030456 "Fork head
+  domain conserved site 2" (2, 2; PS00658), IPR050987 "ABC-transporter-regulating transcription factor-like" (18, 1; PTHR46910 PDR1), PTHR23235 (Kruppel-like TF, 1), PTHR37540 (ACR-2, 1),
+  PTHR40618 (B-ZIP, 1). The rows with the most genes are keyword-based tier 3 or superfamily rows proposed `conditional` that are not TF
+  domains: cd18186 (a BTB domain, 70 genes), Gene3D CCHC zinc finger (G3DSA:4.10.60.10, 54 of 117, the rest `te_derived`), Gene3D
+  "Homeodomain-like" (G3DSA:1.10.10.60, 26 of 361; 182 are `te_derived`), the FHA domain (21), HIT/MYND zinc finger (20).
+- **Genes that would move to `regulation` if every `dbd` candidate were accepted: 17** (the 14 `dbd` rows that move a gene; 12 genes come from tier 1 rows and 5 from tier 3 rows), **17 with and without the TE-confusable candidates** (none is flagged) and 17 without the genes that
+  carry a TE family (none does). If every one of the 79 rows were accepted as `dbd` the bound is 256 genes, 239 of them from rows
+  proposed `conditional`. These are upper bounds read from the kept evidence: reconciliation's class precedence was not replayed for them
+  (it was for the four decided rows, where 72 of 72 genes moved).
+- Not verified: the proposed roles and flags are keyword rules (the tier 3 ones rest on a name only); the table was made with the batch of
+  this Mac, which is not in the repository, so a rebuild elsewhere needs the same results folder (`--batch`).

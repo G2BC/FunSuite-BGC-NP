@@ -11,6 +11,8 @@ Package data of the annotator `transcription_factors` (`src/funsuite_bgc_np/bgc_
 | `te_signatures_added.tsv` | the transposable-element signatures the user signed after `te_domains.tsv` (T776, 2026-11-11), read by reconciliation's TE classes only; **written by hand** from the installed InterProScan data, not by `build_tf_resources.py` (see below) |
 | `known_regulators.tsv` | the UniProtKB entries of the known regulators, the ones kept (`selection` `included`) and the ones the rule left out, with the reason |
 | `build_tf_resources.py` | the maintainer script that writes the three tables and `docs/tf_list_validation.md`; the user's decisions of cards T331, T401 and T779 are in it as data (`PI_OWN_ADDITIONS`, `REGULATOR_ADDITIONS`, `TE_STATUS`, `RULE_REGULATOR_STATUS`, `SIGNATURE_ADDITIONS`) |
+| `mine_tf_candidates.py` | the maintainer script that PROPOSES the transcription-factor signatures the list lacks (T779, below); deterministic, no network |
+| `tf_candidates_proposed.tsv` | its table: proposals the user decides on, `curation_status` `proposed`; **nothing reads it at run time** (a test says the list loader opens `tf_domains.tsv` and `te_domains.tsv` alone) |
 
 ## `tf_domains.tsv`
 
@@ -90,6 +92,40 @@ move on, so a rebuild from a fresh cache rewrites `known_regulators.tsv` with ne
 the domain list changed, add `--reuse-known-regulators`, which reads the committed `known_regulators.tsv`, asks UniProt nothing
 and leaves the file untouched (the other outputs are then byte for byte what the inputs give). The InterPro history of the six deleted entries (the InterPro API and the release files
 of InterPro 34.0, 35.0, 56.0 and 57.0) is written into the script with its sources.
+
+## `tf_candidates_proposed.tsv` (proposals, T779)
+
+The user asked (2026-11-11) for the signatures the list lacks that could give a gene the role `regulation`. `mine_tf_candidates.py`
+reads the installed InterPro 110.0 (`entries.json`, `goterms.ipr.json`: InterPro2GO), the pinned Gene Ontology (`go-basic.obo`
+through `funsuite_bgc_np.go_ontology`; `--go-dir` or `FUNSUITE_GO_DIR`), the list as it stands and, optionally (`--batch`), the kept
+InterProScan runs and roles of a results folder of the Starbase batch (read only), and writes the table; the same inputs give the
+same bytes. Left out: what the list already matches (an accession of the list, a `match_accessions` or `integrated_in` of a listed
+entry, a signature integrated in one of them; the four signatures of T779 included). Three tiers:
+
+| Tier | What | Evidence |
+| --- | --- | --- |
+| 1 | an InterPro entry mapped to GO:0003700 "DNA-binding transcription factor activity" or a descendant, and the member signatures (Pfam, SMART, PROSITE, CDD, PANTHER families, SUPERFAMILY, Gene3D ...) integrated in it | the curated InterPro2GO mapping |
+| 2 | an InterPro entry mapped both to DNA binding (GO:0003677 or a descendant) and to regulation of DNA-templated transcription (GO:0006355 or a descendant), not tier 1, and its members | the curated InterPro2GO mapping |
+| 3 | a member signature of CDD, PANTHER, SUPERFAMILY, Gene3D or SMART that no InterPro entry integrates, seen on a gene of the batch, whose name states a DNA-binding transcription-factor domain | **a keyword** on the name (`TIER3_NAME`), no curated mapping |
+
+With `--batch` the table keeps the candidates carried by at least one batch gene (without it, every tier 1 and 2 candidate and no
+tier 3 one). Columns: `accession`, `db`, `kind` (`interpro_entry` or `member_signature`), `name`, `entry_type`, `tier`,
+`go_terms` (the terms that put it in the tier), `integrated_in` (a member's entry), `batch_genes`, `batch_genes_not_regulation`,
+`roles_not_regulation` (their roles today), `genes_to_regulation_estimate` (the genes with the role `unknown_conserved` that no `dbd`
+entry of the list, the four of T779 included, explains: what the candidate would move if accepted as `dbd`; the role precedence
+of the class map is not replayed), `genes_with_te_family` (genes that also carry a transposable-element Pfam family of
+`te_domains.tsv`), `co_listed_entries` (the listed entries on the same genes, three at most), `te_check` (`te_domains` or `name`:
+a transposase, CENP-B, Psq, IS-element or integrase DNA-binding domain, which binds DNA and is not a TF; card T776 owns them),
+`proposed_role` (`dbd`, `coregulator`, `conditional` or `not_tf`), `proposed_flags` (the list's vocabulary above), `rationale`,
+`curation_status` (`proposed`), `method` (`funsuite-heuristic:tf-candidate-mining`), `rule_version`, `interpro_release`,
+`go_release` and `batch` (the folder the genes were counted in). The role and flags are FunSuite's keyword rules
+(`propose` in the script), to be read and overruled: a tier 1 entry is `dbd` (`conditional` for a homologous superfamily, with the
+flag `superfamily_suspected`), a tier 2 or 3 one `conditional` (a tier 3 whose name says "transcription factor": `dbd`); a name that
+says a bacterial-type regulator, RNA binding, splicing, chromatin or basal machinery keeps no `dbd`. Rows are sorted by
+`genes_to_regulation_estimate`. Made with
+`python src/funsuite_bgc_np/resources/tf/mine_tf_candidates.py --interproscan third_party/interproscan-6.0.3.0 --go-dir third_party/go --batch <results folder of the 368-Starship batch>`.
+The unit test runs the script on excerpts of the real files (`tests/fixtures/annotation/transcription_factors/mining/`, README
+there). A candidate joins the list only by a decision, through `SIGNATURE_ADDITIONS` of `build_tf_resources.py`.
 
 ## Licences
 

@@ -87,6 +87,21 @@ through BGC Annotate (a stand-in InterProScan serving it, one BGC per protein). 
 | `SSB000331.1_g00070` | Zn(2)Cys(6) (IPR001138, PF00172, CDD cd00067) and cd12148: `dbd` basis, no review flag |
 | `SSB0005206.1_g00870` | the F-box signature (CDD cd09917) alone: no match of the list, no TF call |
 
+## The candidate mining (T779)
+
+`mining/` is what `src/funsuite_bgc_np/resources/tf/mine_tf_candidates.py` reads, cut down from the real files by
+`python tests/fixtures/annotation/transcription_factors/trim_tf_mining.py <InterProScan install> <GO asset root> <results folder of the
+Starbase batch> tests/fixtures/annotation/transcription_factors/mining` (the same input gives the same bytes): `entries.json` and
+`goterms.ipr.json`, verbatim records of InterPro 110.0 for eight entries (a listed one, IPR001138; unlisted tier 1 and 2 ones; a GntR
+regulator; a homologous superfamily; a protein kinase; the CenpB-type HTH domain that InterPro2GO does not map), their member signatures
+(PANTHER subfamilies left out) and every accession six batch genes match; `go-basic.obo`, the header and the stanzas of the GO terms
+they name with their ancestors; and `batch/<sample>/d_step2_bgc_annotate/{interproscan/interproscan.json,bgc_annotate.json}` for six
+genes of the batch (their InterProScan result as the kept run holds it, GO and pathway cross-references dropped; of `bgc_annotate.json`
+only each gene's `locus_tag` and `role`, the two keys the script reads): `SSB000034.1_g00030` (IPR001138, `regulation`),
+`SSB000145.1_g00830` (IPR051059 beside the list's C2H2 and PF04082, `regulation`), `SSB002298.1_g00550` (GATA, IPR039355,
+`unknown_conserved`), `SSB000115.1_g01090` and `SSB000142.1_g00190` (the bZIP superfamily and cd14688, which the list holds since T779),
+`SSB000251.1_g00430` (a BTB domain, `unknown_conserved`). 84 KB in all.
+
 ## Licences
 
 Small analysis results of InterProScan (Apache-2.0) on the free members of its default set, and of DIAMOND (GPL-3.0)

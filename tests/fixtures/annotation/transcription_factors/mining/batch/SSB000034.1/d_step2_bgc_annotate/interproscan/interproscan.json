@@ -1,0 +1,461 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MEKEPLKLTSPPVSYRGMLKLEDQFRNTSSSTRTDMQFNSLVNPTNSKVAIPRIARAQSGNAARRAKRACLGCRQKKAKCDGRQPCHQCVLFDAVCEYAEGNEDRIKRRVLELEGQIDVYDQLLRRLRFKVDVHDREVIDRVLSRFNPSSFLDMRGTLEREKPMAGEQVASSETIGEQTRAGESTLIWNAQSAA",
+   "md5": "58BC6A77431F239D35A6EAC09E82FCA6",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd00067",
+      "name": "GAL4",
+      "description": null,
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "cd00067",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 65,
+       "end": 98,
+       "representative": false,
+       "evalue": 9.87228e-07,
+       "score": 42.2654,
+       "location-fragments": [
+        {
+         "start": 65,
+         "end": 98,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "Zn2+ binding site",
+         "numLocations": 6,
+         "siteLocations": [
+          {
+           "residue": "C",
+           "start": 70,
+           "end": 70
+          },
+          {
+           "residue": "C",
+           "start": 73,
+           "end": 73
+          },
+          {
+           "residue": "C",
+           "start": 80,
+           "end": 80
+          },
+          {
+           "residue": "C",
+           "start": 86,
+           "end": 86
+          },
+          {
+           "residue": "C",
+           "start": 89,
+           "end": 89
+          },
+          {
+           "residue": "C",
+           "start": 96,
+           "end": 96
+          }
+         ]
+        },
+        {
+         "description": "DNA binding site",
+         "numLocations": 9,
+         "siteLocations": [
+          {
+           "residue": "R",
+           "start": 65,
+           "end": 65
+          },
+          {
+           "residue": "A",
+           "start": 69,
+           "end": 69
+          },
+          {
+           "residue": "R",
+           "start": 74,
+           "end": 74
+          },
+          {
+           "residue": "Q",
+           "start": 75,
+           "end": 75
+          },
+          {
+           "residue": "K",
+           "start": 76,
+           "end": 76
+          },
+          {
+           "residue": "K",
+           "start": 77,
+           "end": 77
+          },
+          {
+           "residue": "K",
+           "start": 79,
+           "end": 79
+          },
+          {
+           "residue": "G",
+           "start": 82,
+           "end": 82
+          },
+          {
+           "residue": "L",
+           "start": 91,
+           "end": 91
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PS00463",
+      "name": "ZN2_CY6_FUNGAL_1",
+      "description": "Zn(2)-C6 fungal-type DNA-binding domain signature",
+      "type": "Conserved_site",
+      "signatureLibraryRelease": {
+       "library": "PROSITE patterns",
+       "version": "2026_01"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PS00463",
+     "source": "PROSITE patterns",
+     "locations": [
+      {
+       "start": 69,
+       "end": 96,
+       "representative": false,
+       "level": "STRONG",
+       "cigarAlignment": "2M2I2M2I1M2I1M5I1M2I1M6I1M",
+       "alignment": "AClgCRqkKakCdgrqpChqCvlfdavC",
+       "location-fragments": [
+        {
+         "start": 69,
+         "end": 96,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PS50048",
+      "name": "ZN2_CY6_FUNGAL_2",
+      "description": "Zn(2)-C6 fungal-type DNA-binding domain profile",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "PROSITE profiles",
+       "version": "2026_01"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PS50048",
+     "source": "PROSITE profiles",
+     "locations": [
+      {
+       "start": 69,
+       "end": 98,
+       "representative": false,
+       "score": 10.084,
+       "cigarAlignment": "17M1D13M",
+       "alignment": "ACLGCRQKKAKCDGRQP-CHQCVLFDAVCEY",
+       "location-fragments": [
+        {
+         "start": 69,
+         "end": 98,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF57701",
+      "name": null,
+      "description": "Zn2/Cys6 DNA-binding domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR036864",
+       "name": "Zn2-C6_fun-type_DNA-bd_sf",
+       "description": "Zn(2)-C6 fungal-type DNA-binding domain superfamily",
+       "type": "Homologous_superfamily"
+      }
+     },
+     "model-ac": "0045159",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 61,
+       "end": 100,
+       "representative": false,
+       "hmmLength": 65,
+       "evalue": 3.4e-10,
+       "location-fragments": [
+        {
+         "start": 61,
+         "end": 100,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SM00066",
+      "name": "GAL4",
+      "description": "GAL4-like Zn(II)2Cys6 (or C6 zinc) binuclear cluster DNA-binding domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "SMART",
+       "version": "9.0"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "SM00066",
+     "evalue": 6.5e-07,
+     "score": 39.0,
+     "source": "SMART",
+     "locations": [
+      {
+       "start": 64,
+       "end": 107,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 45,
+       "hmmLength": 45,
+       "hmmBounds": "COMPLETE",
+       "evalue": 6.5e-07,
+       "score": 39.0,
+       "location-fragments": [
+        {
+         "start": 64,
+         "end": 107,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF00172",
+      "name": "Zn_clus",
+      "description": "Fungal Zn(2)-Cys(6) binuclear cluster domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR001138",
+       "name": "Zn2Cys6_DnaBD",
+       "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF00172",
+     "evalue": 7.8e-05,
+     "score": 34.0,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 68,
+       "end": 100,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 34,
+       "hmmLength": 39,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 0.00011,
+       "score": 33.5,
+       "envelopeStart": 68,
+       "envelopeEnd": 105,
+       "location-fragments": [
+        {
+         "start": 68,
+         "end": 100,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "mobidb-lite",
+      "name": "disorder_prediction",
+      "description": "Consensus disorder prediction",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "MobiDB-lite",
+       "version": "4.0"
+      },
+      "entry": null
+     },
+     "model-ac": "mobidb-lite",
+     "source": "MobiDB-lite",
+     "locations": [
+      {
+       "start": 166,
+       "end": 194,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 166,
+         "end": 194,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR47654",
+      "name": null,
+      "description": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": {
+       "accession": "IPR053230",
+       "name": "Trans_reg_galc",
+       "description": "Transcription regulator galc",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PTHR47654:SF5",
+     "name": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED",
+     "evalue": 3.4e-25,
+     "score": 99.8,
+     "proteinClass": null,
+     "graftPoint": "PTN005352913",
+     "ancestralNode": "AN20",
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 40,
+       "end": 162,
+       "representative": true,
+       "evalue": 3.4e-25,
+       "score": 99.8,
+       "hmmStart": 32,
+       "hmmEnd": 139,
+       "hmmLength": 737,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 1,
+       "envelopeEnd": 189,
+       "location-fragments": [
+        {
+         "start": 40,
+         "end": 162,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:4.10.240.10",
+      "name": null,
+      "description": "Zn(2)-C6 fungal-type DNA-binding domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": {
+       "accession": "IPR036864",
+       "name": "Zn2-C6_fun-type_DNA-bd_sf",
+       "description": "Zn(2)-C6 fungal-type DNA-binding domain superfamily",
+       "type": "Homologous_superfamily"
+      }
+     },
+     "model-ac": "3coqA00",
+     "evalue": 1.2e-12,
+     "score": 50.0,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 67,
+       "end": 145,
+       "representative": true,
+       "hmmStart": 2,
+       "hmmEnd": 71,
+       "hmmLength": 89,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.2e-12,
+       "score": 50.0,
+       "envelopeStart": 67,
+       "envelopeEnd": 145,
+       "location-fragments": [
+        {
+         "start": 67,
+         "end": 145,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000034.1_g00030",
+     "id": "SSB000034.1_g00030"
+    }
+   ]
+  }
+ ]
+}
