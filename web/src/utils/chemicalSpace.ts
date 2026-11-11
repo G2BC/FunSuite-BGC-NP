@@ -26,13 +26,19 @@ export interface SpacePoint {
   compound: string | null;
   mw: number;
   qed: number;
-  /** NP-Classifier's pathway of the compound (a curated point) or of the cluster's prediction, else the consensus class: as the producer wrote it. */
-  pathway: string;
+  /** NP-Classifier's pathway of the compound (a curated point) or of the cluster's prediction, as the producer wrote it (`"; "`-joined when it answered several); `null` when the record holds none.
+   *  The colour and the legend read it through `utils/pathwayColours.ts`; it is never replaced by the consensus class. */
+  pathway: string | null;
+  /** The cluster's consensus class, shown beside the pathway and never in its place; `null` when the record holds none. */
+  consensusClass: string | null;
   /** The cluster: the scatter reads BGC-MAP's score of its own predicted structure from it (never for a curated compound: that score is of the superseded prediction, never of the compound). */
   bgc: ConsolidatedBGC;
 }
 
 const finite = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** A recorded label, or `null` for none (absent, blank): nothing is made up. */
+const recorded = (value: string | null | undefined): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 
 /** The points of a cluster: one for each curated compound with both a molecular weight and a QED, else the cluster's own when it has both. */
 export function clusterPoints(bgc: ConsolidatedBGC): SpacePoint[] {
@@ -48,7 +54,8 @@ export function clusterPoints(bgc: ConsolidatedBGC): SpacePoint[] {
         compound: row.name,
         mw: row.molecularWeight as number,
         qed: row.qed as number,
-        pathway: classes.get(row.key) || bgc.consensus_class || 'Other',
+        pathway: recorded(classes.get(row.key)),
+        consensusClass: recorded(bgc.consensus_class),
         bgc,
       }));
   }
@@ -60,7 +67,8 @@ export function clusterPoints(bgc: ConsolidatedBGC): SpacePoint[] {
       compound: null,
       mw: own.molecular_weight,
       qed: own.qed,
-      pathway: bgc.chemical_classification?.npclassifier_pathway || bgc.consensus_class || 'Other',
+      pathway: recorded(bgc.chemical_classification?.npclassifier_pathway),
+      consensusClass: recorded(bgc.consensus_class),
       bgc,
     },
   ];

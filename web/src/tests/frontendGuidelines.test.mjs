@@ -4217,7 +4217,7 @@ describe('The focus indicator has room at the bottom edge of the viewport and in
     assert.ok(scale, 'FOCUS_SCALE');
     assert.ok(point.attributes.includes(`focus-visible:scale-[${scale[1]}]`) && point.attributes.includes(`hover:scale-[${scale[1]}]`), 'FOCUS_SCALE is the scale of the class');
     // the layer comes after the map of the points and before the end of the <svg>
-    const points = scatter.indexOf('validPoints.map((b)');
+    const points = scatter.indexOf('validPoints.map((b, index)');
     const layer = scatter.indexOf('<SvgFocusRing visible cx={focusRing.cx} cy={focusRing.cy} r={focusRing.r} />');
     assert.ok(points >= 0 && layer > points && layer < scatter.indexOf('</svg>'), 'the ring is drawn after every point');
     assert.match(scatter, /\{live && focusRing && <SvgFocusRing visible /, 'the reference instance of the export (T202) draws no ring: it is a keyboard state of the page');
@@ -6344,8 +6344,8 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
   /** Every opaque fill a ring can cross: the Track's role fills, the class and tool colours (GCF nodes, Track 3), the scatter's pathway colours. */
   async function ringFills() {
     const scales = await import('../utils/colorScales.ts');
-    const scatter = fs.readFileSync(path.join(webSrcDir, 'components', 'discovery', 'ChemicalSpaceScatter.tsx'), 'utf-8');
-    const pathways = /const PATHWAY_COLORS[^=]*= \{([\s\S]*?)\};/.exec(scatter)?.[1] ?? '';
+    // the scatter's point colours: NP-Classifier's seven pathways, several pathways and an unknown or missing one (T773, `utils/pathwayColours.ts`)
+    const pathways = await import('../utils/pathwayColours.ts');
     const fills = [
       ...Object.entries(scales.ROLE_COLORS).map(([k, v]) => [`role ${k}`, v.bg]),
       // T281: the Track colours a gene by BGC Annotate's role too (utils/geneColour), and a gene with no summary in its neutral fill
@@ -6353,7 +6353,9 @@ describe('Accent text, text on a fill, the skip link (T142) and the keyboard foc
       ['not in the BGC Annotate summary', '#cbd5e1'],
       ...Object.entries(scales.CLASS_COLORS).map(([k, v]) => [`class ${k}`, v]),
       ...Object.entries(scales.TOOL_COLORS).map(([k, v]) => [`tool ${k}`, v]),
-      ...[...pathways.matchAll(/'?([\w -]+)'?: '(#[0-9a-fA-F]{6})'/g)].map((m) => [`pathway ${m[1].trim()}`, m[2]]),
+      ...pathways.NP_CLASSIFIER_PATHWAYS.map((p) => [`pathway ${p.name}`, p.colour]),
+      ['pathway several', pathways.SEVERAL_PATHWAYS.colour],
+      ['pathway none', pathways.NO_PATHWAY.colour],
     ];
     const seen = new Set();
     return fills.filter(([, hex]) => !seen.has(hex) && seen.add(hex)).map(([name, hex]) => ({ name, rgb: toRgb(hex.slice(1).toLowerCase()) }));
@@ -21514,5 +21516,62 @@ describe('A block that draws the data a business rule governs links that rule be
     caught('record', 'source.superclusterKind !== null ? mk(', 'true ? mk(', 'supercluster row (BA-33)');
     caught('parts', "case 'BA-33':\n      return <RuleLink id=\"BA-33\" />;", "case 'BA-33':\n      return <span>BA-33</span>;", 'draws BA-33 as a link');
     caught('card', '</ul>\n        <RuleLink id="BA-34" />', '</ul>\n        <p>This rule says one record is made of both entries.</p>\n        <RuleLink id="BA-34" />', 'describes a rule instead of linking it');
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------
+// The chemical-space scatter colours its points by NP-Classifier's pathway and draws the legend of what it plots (T773, the user's agreement of 2026-11-10)
+// ------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+describe('The chemical-space scatter colours a point by the NP-Classifier pathway its record holds and its legend lists the colours it draws (T773)', () => {
+  // `pathwayColours.test.mjs` runs the helper (the table against NP-Classifier's list, the contrast of every colour in both themes, the legend) and
+  // `pathwayColoursRender.test.mjs` renders the component; this scan pins the wiring in source so that no second colour table, no fallback of the consensus class into the
+  // pathway, no cut of the legend and no export legend of its own can come back.
+  const strip = (code) => code.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const FILES = { scatter: 'components/discovery/ChemicalSpaceScatter.tsx', space: 'utils/chemicalSpace.ts', colours: 'utils/pathwayColours.ts' };
+  const files = () => Object.fromEntries(Object.entries(FILES).map(([key, rel]) => [key, fs.readFileSync(path.join(webSrcDir, rel), 'utf-8')]));
+
+  function findings(src) {
+    const found = [];
+    const s = Object.fromEntries(Object.entries(src).map(([key, code]) => [key, strip(code)]));
+    if (/PATHWAY_COLORS/.test(s.scatter)) found.push(`${FILES.scatter}: the scatter has no colour table of its own (utils/pathwayColours.ts is the one)`);
+    if (!/import \{ pathwayLegend, pathwayLine, pathwayView \} from '\.\.\/\.\.\/utils\/pathwayColours';/.test(s.scatter)) found.push(`${FILES.scatter}: imports the pathway helper`);
+    if (!/const pathways = validPoints\.map\(\(p\) => pathwayView\(p\.pathway\)\);\s*const legendEntries = pathwayLegend\(pathways\);/.test(s.scatter)) found.push(`${FILES.scatter}: the legend is made from the views of the points the plot draws`);
+    if (/\.slice\(0, 4\)/.test(s.scatter)) found.push(`${FILES.scatter}: the legend is not cut to four entries`);
+    if (!/legendEntries\.map\(\(\{ label, colour \}\) => \(\s*<li key=\{label\}/.test(s.scatter)) found.push(`${FILES.scatter}: the page's legend lists the same entries`);
+    if (!/const exportLegend = legendEntries\.map\(\(\{ label, colour \}\) => \(\{ label, color: colour, shape: 'circle' as const \}\)\);/.test(s.scatter) || !/legend=\{exportLegend\}/.test(s.scatter)) found.push(`${FILES.scatter}: the export's legend is the page's legend`);
+    if (!/const color = pathway\.colour;/.test(s.scatter) || /\|\| .*Other/.test(s.scatter)) found.push(`${FILES.scatter}: a point's colour is its pathway's, with no fallback to a word`);
+    if (!/pathwayLine\(pathway\)\}\$\{b\.consensusClass !== null \? `, Class: \$\{b\.consensusClass\}` : ''\}/.test(s.scatter)) found.push(`${FILES.scatter}: the accessible name gives the pathway and the consensus class as two phrases`);
+    if (!/pathwayLine\(pathwayView\(hoveredPoint\.point\.pathway\)\)[\s\S]*hoveredPoint\.point\.consensusClass !== null && <div>Class: \{hoveredPoint\.point\.consensusClass\}<\/div>/.test(s.scatter)) found.push(`${FILES.scatter}: the hover card has a Pathway line and a Class line apart`);
+    if (!/const SCORED_FILL_OPACITY = 1;/.test(s.scatter) || !/fillOpacity=\{hasMapScore \? SCORED_FILL_OPACITY : HOLLOW_FILL_OPACITY\}/.test(s.scatter)) found.push(`${FILES.scatter}: a scored point is opaque (a blended fill cannot hold 3:1 on both cards) and a point without a score is hollow`);
+    if (!/<ul aria-label="NP-Classifier pathway of the points"[^>]*flex-wrap/.test(s.scatter)) found.push(`${FILES.scatter}: the legend is a labelled list that wraps`);
+    if (/\|\| bgc\.consensus_class|\?\? recorded\(bgc\.consensus_class\)|'Other'/.test(s.space)) found.push(`${FILES.space}: the pathway is never replaced by the consensus class`);
+    if (!/pathway: string \| null;/.test(s.space) || !/consensusClass: string \| null;/.test(s.space)) found.push(`${FILES.space}: the point keeps the pathway and the consensus class apart`);
+    if (/import|from '/.test(s.colours.replace(/^.*\/\*\*[\s\S]*?\*\//, ''))) found.push(`${FILES.colours}: the helper is pure and imports nothing`);
+    return found;
+  }
+
+  it('holds on the real sources', () => {
+    assert.deepStrictEqual(findings(files()), []);
+  });
+
+  it('fails when the wiring drifts (the scan itself, run over mutated sources)', () => {
+    const base = files();
+    const caught = (key, from, to, text) => {
+      assert.ok(base[key].includes(from), `mutation anchor missing in ${FILES[key]}: ${from}`);
+      const found = findings({ ...base, [key]: base[key].replace(from, to) });
+      assert.ok(found.some((f) => f.includes(text)), `expected a finding about "${text}", got ${JSON.stringify(found)}`);
+    };
+    caught('scatter', 'const color = pathway.colour;', "const color = pathway.colour || '#64748b';", 'a point\'s colour is its pathway');
+    caught('scatter', 'const color = pathway.colour;', "const color = PATHWAY_COLORS[pathway.label];", 'no colour table of its own');
+    caught('scatter', '{legendEntries.map(({ label, colour }) => (', '{legendEntries.slice(0, 4).map(({ label, colour }) => (', 'cut to four');
+    caught('scatter', 'const exportLegend = legendEntries.map(', 'const exportLegend = [{ label: "x", color: "#000000" }].map(', 'the export\'s legend is the page\'s legend');
+    caught('scatter', 'const legendEntries = pathwayLegend(pathways);', 'const legendEntries = pathwayLegend([]);', 'made from the views of the points');
+    caught('scatter', '${pathwayLine(pathway)}${b.consensusClass !== null ? `, Class: ${b.consensusClass}` : \'\'}', '${b.consensusClass}', 'two phrases');
+    caught('scatter', '<div>Class: {hoveredPoint.point.consensusClass}</div>', '<div>Class: {hoveredPoint.point.pathway}</div>', 'a Pathway line and a Class line apart');
+    caught('scatter', 'const SCORED_FILL_OPACITY = 1;', 'const SCORED_FILL_OPACITY = 0.75;', 'a scored point is opaque');
+    caught('scatter', 'flex items-center gap-x-3 gap-y-1 flex-wrap">', 'flex items-center gap-x-3 gap-y-1">', 'a labelled list that wraps');
+    caught('space', 'pathway: recorded(bgc.chemical_classification?.npclassifier_pathway),', "pathway: recorded(bgc.chemical_classification?.npclassifier_pathway) ?? bgc.consensus_class || 'Other',", 'never replaced by the consensus class');
+    caught('colours', '/** How NP-Classifier', "import { x } from './y';\n/** How NP-Classifier", 'imports nothing');
   });
 });

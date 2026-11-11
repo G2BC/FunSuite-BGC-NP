@@ -24,9 +24,11 @@ import { BGC_ANNOTATE, stepLabel, stepTitle } from '../utils/steps';
  * the genes and the evidence behind each role are). It shows only what the dataset holds: when no cluster has a summary, or the
  * run ran no annotator, it says which, in the words of the BGC page's tab (`utils/annotationRecord.ts`, the one reader of the
  * records), and lists nothing; a cluster with no summary among clusters that have one says so in its own row. With Gene Prediction the genes no BGC lists
- * are annotated too, and a section below the table lists them (T614, `OutsideGenesSection`). The annotators that
- * failed, the ones the run did not list and the tools of an annotator that ran without them are named once, above the table, with the
- * reason the report records (T432, board decision 52: the dataset's `metadata.bgc_annotate`, read by the same helper).
+ * are annotated too, and a section below the table lists them (T614, `OutsideGenesSection`). Above the table `AnnotatorStatesPanel`
+ * names the annotators that FAILED, once for each reason the report records, a failed reconciliation and summaries the merge could not
+ * place (T432, T630, board decisions 52 and 73: the dataset's `metadata.bgc_annotate`, read by the same helper); it draws nothing when
+ * none failed, and an annotator that was not requested, an opt-in one left out or a tool that was not installed is not said. The table's
+ * "Failed annotators" column is drawn only when some cluster's summary lists a failed annotator.
  */
 export const BgcAnnotatePage: React.FC<{ navigate: (route: string) => void }> = ({ navigate }) => {
   const { report, setSelectedBgcId, servedSampleId } = useBgcData();

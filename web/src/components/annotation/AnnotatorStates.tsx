@@ -14,10 +14,13 @@ import { ToolStateChip } from '../common/ToolStateNote';
 
 /**
  * How BGC Annotate's run ended, said in the web (T432, board decision 52: "when a tool as ClassyFire is not able to run, this information must
- * be shown in the web interface; do not show empty frontend components"). The annotators that failed, the ones the run did not list and the
- * tools of an annotator that ran without them are named with a state word and the reason the report records, unchanged, once
- * (`utils/annotationRecord.ts` `bgcAnnotateStates` reads the dataset's `metadata.bgc_annotate`); an opt-in annotator the run did not ask for
- * (CUPP) is one plain line, never a row. Nothing is drawn when there is nothing to say.
+ * be shown in the web interface; do not show empty frontend components"), narrowed to failures by T630 (board decision 73: data first).
+ * `utils/annotationRecord.ts` `bgcAnnotateStates` reads the dataset's `metadata.bgc_annotate`; the statement of the step page and the dashboard
+ * (`AnnotatorStatesPanel`) and the BGC tab's line (`AnnotatorFailures`) name only the annotators that FAILED, with the reason the report records,
+ * unchanged, a failed reconciliation and (the panel alone) summaries the merge could not place; an annotator that was not requested, an opt-in
+ * one left out (CUPP) and a tool that was not installed are not said, and nothing is drawn when nothing failed. `AnnotatorNotRun` is the state word a
+ * cluster's integrity or family list prints where the annotator that sets it gave no value; `NotRunLines` and `AnnotatorToolStates` are no page's
+ * cell now (the table lists failed annotators itself, and a gene's drawer has no list of tool states).
  */
 
 const BOX = 'rounded-xl border border-dashed border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-dark-950/40 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]';
@@ -147,9 +150,9 @@ export const AnnotatorNotRun: React.FC<{
 };
 
 /**
- * The annotators a cluster's summary does not list as having searched it (T432): the ones that failed, the ones the run did not list and the
- * ones that ran on the sample but searched nothing here, each with its recorded state word (the reasons are said once, above the table). The
- * opt-in `cupp` left out is the page's one plain line, not this cell's. An annotator the dataset records no state for is "Not run", as before.
+ * One line for each state word (`Failed`, `Not requested`, `Not searched`, `Not run`) over the annotators a cluster's summary does not list as having
+ * searched it, each line naming those annotators; an annotator the dataset records no state for is `Not run`. No page draws it now (T630, board decision
+ * 73: the BGC Annotate table's column lists a cluster's failed annotators only, read through `splitNotRun`, and a pin keeps `NotRunLines` out of the table).
  */
 export const NotRunLines: React.FC<{ names: readonly string[]; states: AnnotateStatesView }> = ({ names, states }) => {
   const split = splitNotRun(states, names);

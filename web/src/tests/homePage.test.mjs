@@ -1,7 +1,8 @@
-// T630 (board decision 73): the home page fits one screen. The page is rendered through Vite's own pipeline (the declared dev dependency, as `resultStates.test.mjs`
+// T630 (board decision 73): the home page is six step cards of one size and a list of runs of whole one-line rows. The page is rendered through Vite's own pipeline (the declared dev dependency, as `resultStates.test.mjs`
 // does) over six REAL sample names and organisms of the user's host (the screenshot that asked for it: six datasets), and its source is read for the classes that
-// make the layout hold. What a browser measures (`scrollHeight <= innerHeight` at 1440 x 900 and 1920 x 1080, light and dark, with 1 and 6 runs: 900 and 1,080 in
-// every one of the eight cases) is in the card's Outcome; this file pins what that measurement rests on: the six step cards have one size and one short line each,
+// make the layout hold. The fit to one screen that T630 measured (`scrollHeight <= innerHeight` at 1440 x 900 and 1920 x 1080, with 1 and 6 runs) is not a requirement any more (the user's answer of
+// 2026-11-10): with the box that opens a results folder the document is 1,055 px high at 1440 x 900 and 1,080 px, the window's, at 1920 x 1080 (headless Chrome 157, 1 run, light).
+// This file pins the layout that was built for it, and none of its assertions is about the page's height: the six step cards have one size and one short line each,
 // the runs list is made of whole one-line rows and takes the height the left column gives it (never stretching the page), and it scrolls inside only when the runs do
 // not fit.
 import { after, before, describe, it } from 'node:test';
