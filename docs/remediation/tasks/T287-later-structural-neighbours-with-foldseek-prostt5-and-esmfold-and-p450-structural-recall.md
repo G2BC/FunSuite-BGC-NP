@@ -1,6 +1,6 @@
 # T287 · LATER: structural neighbours with Foldseek (ProstT5) and ESMFold, and P450 structural recall
 
-**Status:** todo (later: opens only on the user's go)
+**Status:** todo (later: starts after T776, T778, T779 and T780 have merged, the user's decision of 2026-11-11; a read-only batch study before any build, weak-model genes searched and flagged; D4 decided: a structure hit gives a role only through the three mechanisms below, applied after the study's calibration)
 
 **Feature:** BGC Annotate (Step 2)
 
@@ -14,6 +14,68 @@ This file is self-contained. Read only this file, `AGENTS.md`/`CLAUDE.md`, the s
 
 - **31 (D2)** per-gene evidence under `results/{sample}/bgc_annotate/` plus a summary block per gene and per BGC in the consolidated report (`models.py` → `bgc.ts` → `docs/data_dictionary.md`).
 - **38** levels E1–E5; approved role list; scope = consolidated-BGC genes, no flanks; default tool list approved; `gene`/`product` kept as identity labels.
+
+## Decided (the user, 2026-11-11)
+
+The user handed over a plan written outside the repository ("A11": structure-based rescue of the unknown proteins of Starships, ProstT5 3Di
+strings searched with Foldseek through Baktfold). Its Phase 0 (read-only) found that A11 is this card, and the user answered:
+
+- **D1: yes.** A11 is T287. Its assessment phases (pilot, full search, calibration of thresholds against a truth set and reversed-sequence
+  decoys) run first as a **read-only study over a kept batch of results**; split (a) and split (b) below are built only if that calibration passes
+  (precision of at least 0.90 at superfamily level, decoy rate under 1 %) and the user approves the thresholds.
+- **D2: yes.** The two cheaper fixes Phase 0 found are their own cards: T776 (transposable-element signatures the TE class misses) and T777
+  (Starship-cargo families with no class). The user then asked for a naming plan, card T778 (no gene with a protein-signature match is named
+  "hypothetical protein").
+- **D3: search and flag.** Genes with weak gene models are searched like the others and keep a flag on every row and in every count.
+- **D5: a feature for the future, not for now.** Nothing is installed or run for this card until the user opens it. When it opens, the plan's
+  installation steps (`conda install`, `baktfold install`) are replaced by this repository's rule: a pinned `workflow/envs/<tool>.yaml`, a
+  `TOOL_ENVS` entry, `funsuite setup --tools <tool>` fetching the database and the ProstT5 weights with pinned sizes and sha256, a
+  `FUNSUITE_<TOOL>_DIR`, a pre-flight, and runs that make no request (the DeepLoc / ESM pattern).
+- **When it starts** (the user, 2026-11-11: "starts after the current cards"): after T776, T778, T779 and T780 have merged, so the dark
+  pool is measured again on the code that ships before the pilot runs. T778 and T780 give names only; T779 gives `regulation` to genes that
+  carry an unintegrated CDD or PANTHER TF signature, some of which have no InterPro entry and so sit in the dark pool today; T776 moves genes
+  that carry a named TE signature, which are not in the dark pool. The pool can shrink only by part of T779's genes (72 for the four
+  signatures, about 24 more for the mined families), so by fewer than a hundred of its 12,801.
+
+## Phase 0 (2026-11-11): what the data says
+
+Measured on the kept EBC batch (`~/funsuite-batch/starbase-curated-ebc-v0.2/`, FunSuite-BGC-NP v0.2.0, all 368 curated Starships completed):
+
+- 25,294 genes; 20,847 (82.4 %) have the role `unknown` (7,121, level E5) or `unknown_conserved` (13,726, mostly E3).
+- The unknowns are not one pool. **Dark** (no informative InterPro entry; at most MobiDB-lite, COILS, a DUF or an unannotated eggNOG group):
+  12,801. **Named family with no role-giving class** (kinases, NLR, ankyrin / TPR, F-box, phosphotransferases, spore killer, HrmA): 5,939
+  (card T777). **TE signatures the TE class misses** (keyword upper bound): 1,300 (card T776). Named only by an eggNOG group: 807.
+  Only the dark pool is this card's target.
+- Dark pool: median 142 aa, 30.6 % under 100 aa (where Foldseek is least precise), 38.8 % of all unknowns carry a MobiDB-lite region (the
+  disorder fraction comes from rows that exist: no new predictor). MMseqs2 `easy-cluster` at 0.9 identity and 0.8 coverage: 7,426 clusters
+  (1,076 on three or more Starships, 74 on ten or more); 4,997 representatives of at least 100 aa; 1.30 M residues in all.
+- **Gene models.** 40.8 % of dark genes have no intact protein alignment and at most one predictor agreeing (12.7 % of named-family genes);
+  2,662 dark clusters (2,697 genes) lie on one Starship with only such models. This is reported first and flagged on every row (D3).
+- A truth set for calibration is ample: 3,365 distinct proteins with a role, plus the 5,939 named-family genes (confident InterPro families,
+  not structure targets themselves).
+- The plan's own names do not exist here: no A01 / I01 / A03, no tiers T1–T5 (levels E1–E5), no `config/pipeline/step_map.yaml`, no
+  `tests/pipeline/test_step_overlap.py`, no second reconciliation pass (one reconciliation reads every row; only ESMFold on candidates, item 0
+  below, would need a second pass). The plan's TE protein library, RIP index and disorder predictor are dropped: the TE class (T776), Gene
+  Prediction's support fields and InterProScan's MobiDB-lite rows already give them. Its parallel set of final classes is dropped: flags.
+- Within the pipeline a sample is one Starship, so cross-Starship clustering saves compute only in the batch study; the annotator itself runs
+  per sample and caches by sequence key.
+
+## D4, may a structure hit ever give a role? (decided 2026-11-11)
+
+Today it cannot: P2 caps a `structure_hit` row at E4 and lets it set a class only where no sequence class exists, and a role comes only from a
+class at E3 or better (`role_giving_max_level`). Three ways a structure hit could give one, each with a precedent in the code:
+(A) a **calibrated level**, the P19 / T688 pattern: a stratum (label level, bits, coverage, length, model support) whose measured precision has
+a Wilson lower bound of at least 0.90 at the level of the class is recorded in a calibration file and counts at E3, everything else stays E4;
+(B) **corroboration**, the P17 / T522 pattern: E3 only when an independent line agrees (HIT-EC's EC class within the class's EC prefix, or the
+gene's place in a BGC core extent for a tailoring class); (C) a **signed list of fold-diagnostic classes**, the T605 syntenic-vote pattern: a
+role vote of kind `structural`, at E3 at most and below every sequence vote, for classes whose fold predicts function (terpene cyclase folds,
+P450, the lipocalin-like Diels–Alderase and the pericyclase folds of T283). The recommendation given to the user (2026-11-11): none in the first
+build; after the study, (C) restricted to the strata (A) calibrates, if the study finds dark genes in BGC core extents with such labels.
+
+**The user's answer (2026-11-11): "the 3 mechanisms are good."** So a structure hit gives a role only through (A), (B) or (C), never in any
+other way, and none of them is built before the study: until its calibration has passed and the user has approved the thresholds (D1), a
+`structure_hit` row stays at E4, gives a class and a name only, and P2 is unchanged. Which strata (A) admits, which independent lines (B) counts
+and which classes (C) lists, and how the three combine, are put to the user with the calibration's numbers.
 
 ## Protocol
 
