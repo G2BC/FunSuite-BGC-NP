@@ -1,0 +1,148 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MLPPNYATCLVNFQRKGGKGCVLLGLVAVALPAKRHHNTTWEDAPRKDRSHSPADELAPLGARPLSPRPLNLEAQSNLNRVDGTPTTTTPIPHPQEQPSPPQPQINKITVASLLADSEPLPIGTNDHPAAQMHAIQWNQQMAHPQCPAAQGYHIGQGIPPRYSATYGLPQTGAAMQGQQRQPVQHPAPGAIAGQSSAQRPPYQPPRPQAAPPGTQALAPTPTHPLGYTQSTELQAPHDAPPTGLYNSLYAAKPPTSLPTGTAVVATADMARLVSMTSKTGAAGSYVSTTPCNLSLGPSQVCAQPAILAAIWLEHKSPKRLCGEPRGEHGTENLRELFYADDTSVAPKPRRTASVRRLWVYYKLHKTARPLNLKTDVITKRNRDHSKNNSRTAPRTATRKNPILMIKPTPAAAQATTPPIAAPQTMAGSAYRRLSLKTDVTWNAARADNSSPEPSAPRNSFPLIIDNGTKRHADLRGRLFPFELLTSNLAATGSEKRYREAPRVRSAG",
+   "md5": "CFCA659C74DC81F5B9F0BB81A28D73AE",
+   "matches": [
+    {
+     "signature": {
+      "accession": "mobidb-lite",
+      "name": "disorder_prediction",
+      "description": "Consensus disorder prediction",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "MobiDB-lite",
+       "version": "4.0"
+      },
+      "entry": null
+     },
+     "model-ac": "mobidb-lite",
+     "source": "MobiDB-lite",
+     "locations": [
+      {
+       "start": 38,
+       "end": 104,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 38,
+         "end": 104,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 39,
+       "end": 54,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 39,
+         "end": 54,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Polyampholyte"
+      },
+      {
+       "start": 91,
+       "end": 103,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 91,
+         "end": 103,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Proline-rich"
+      },
+      {
+       "start": 172,
+       "end": 240,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 172,
+         "end": 240,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 201,
+       "end": 210,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 201,
+         "end": 210,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Proline-rich"
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR10071",
+      "name": null,
+      "description": "TRANSCRIPTION FACTOR GATA FAMILY MEMBER",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": {
+       "accession": "IPR039355",
+       "name": "Transcription_factor_GATA",
+       "description": "Transcription factor GATA",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PTHR10071:SF281",
+     "name": "TRANSCRIPTION FACTOR GATA FAMILY MEMBER",
+     "evalue": 3.1e-08,
+     "score": 45.4,
+     "proteinClass": null,
+     "graftPoint": "PTN004122853",
+     "ancestralNode": "AN1",
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 360,
+       "end": 461,
+       "representative": true,
+       "evalue": 3.1e-08,
+       "score": 45.4,
+       "hmmStart": 357,
+       "hmmEnd": 435,
+       "hmmLength": 510,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 359,
+       "envelopeEnd": 475,
+       "location-fragments": [
+        {
+         "start": 360,
+         "end": 461,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB002298.1_g00550",
+     "id": "SSB002298.1_g00550"
+    }
+   ]
+  }
+ ]
+}

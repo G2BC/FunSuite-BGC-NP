@@ -1,0 +1,662 @@
+{
+ "Coil": {
+  "database": "COILS",
+  "description": "Coil",
+  "integrated": null,
+  "name": null,
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Region"
+ },
+ "G3DSA:1.20.5.170": {
+  "database": "CATH-Gene3D",
+  "description": null,
+  "integrated": null,
+  "name": null,
+  "representative": {
+   "index": 5,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "G3DSA:3.30.160.60": {
+  "database": "CATH-Gene3D",
+  "description": "Classic Zinc Finger",
+  "integrated": null,
+  "name": null,
+  "representative": {
+   "index": 5,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "G3DSA:3.30.160.60:FF:002343": {
+  "database": "CATH-FunFam",
+  "description": "Zinc finger protein 33A",
+  "integrated": null,
+  "name": null,
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Region"
+ },
+ "G3DSA:3.30.710.10": {
+  "database": "CATH-Gene3D",
+  "description": "Potassium Channel Kv1.1; Chain A",
+  "integrated": "IPR011333",
+  "name": null,
+  "representative": {
+   "index": 5,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "G3DSA:4.10.240.10": {
+  "database": "CATH-Gene3D",
+  "description": "Zn(2)-C6 fungal-type DNA-binding domain",
+  "integrated": "IPR036864",
+  "name": null,
+  "representative": {
+   "index": 5,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "IPR000210": {
+  "database": "InterPro",
+  "description": "BTB/POZ domain",
+  "integrated": null,
+  "name": "BTB/POZ_dom",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "IPR000524": {
+  "database": "InterPro",
+  "description": "Transcription regulator HTH, GntR",
+  "integrated": null,
+  "name": "Tscrpt_reg_HTH_GntR",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "IPR000719": {
+  "database": "InterPro",
+  "description": "Protein kinase domain",
+  "integrated": null,
+  "name": "Prot_kinase_dom",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "IPR001138": {
+  "database": "InterPro",
+  "description": "Zn(2)Cys(6) fungal-type DNA-binding domain",
+  "integrated": null,
+  "name": "Zn2Cys6_DnaBD",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "IPR006600": {
+  "database": "InterPro",
+  "description": "HTH CenpB-type DNA-binding domain",
+  "integrated": null,
+  "name": "HTH_CenpB_DNA-bd_dom",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "IPR007219": {
+  "database": "InterPro",
+  "description": "Xylanolytic transcriptional activator-like, regulatory domain",
+  "integrated": null,
+  "name": "XnlR_reg_dom",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "IPR011333": {
+  "database": "InterPro",
+  "description": "SKP1/BTB/POZ domain superfamily",
+  "integrated": null,
+  "name": "SKP1/BTB/POZ_sf",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Homologous_superfamily"
+ },
+ "IPR013087": {
+  "database": "InterPro",
+  "description": "Zinc finger C2H2-type",
+  "integrated": null,
+  "name": "Zf-C2H2_type",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "IPR013700": {
+  "database": "InterPro",
+  "description": "Aflatoxin regulatory protein",
+  "integrated": null,
+  "name": "AflR",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "IPR036236": {
+  "database": "InterPro",
+  "description": "Zinc finger C2H2 superfamily",
+  "integrated": null,
+  "name": "Znf_C2H2_sf",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Homologous_superfamily"
+ },
+ "IPR036864": {
+  "database": "InterPro",
+  "description": "Zn(2)-C6 fungal-type DNA-binding domain superfamily",
+  "integrated": null,
+  "name": "Zn2-C6_fun-type_DNA-bd_sf",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Homologous_superfamily"
+ },
+ "IPR039355": {
+  "database": "InterPro",
+  "description": "Transcription factor GATA",
+  "integrated": null,
+  "name": "Transcription_factor_GATA",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Family"
+ },
+ "IPR046347": {
+  "database": "InterPro",
+  "description": "Basic-leucine zipper domain superfamily",
+  "integrated": null,
+  "name": "bZIP_sf",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Homologous_superfamily"
+ },
+ "IPR051059": {
+  "database": "InterPro",
+  "description": "Transcription factor verF-like",
+  "integrated": null,
+  "name": "VerF-like",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Family"
+ },
+ "IPR053230": {
+  "database": "InterPro",
+  "description": "Transcription regulator galc",
+  "integrated": null,
+  "name": "Trans_reg_galc",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Family"
+ },
+ "PF00069": {
+  "database": "Pfam",
+  "description": "Protein kinase domain",
+  "integrated": "IPR000719",
+  "name": "Pkinase",
+  "representative": {
+   "index": 0,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PF00172": {
+  "database": "Pfam",
+  "description": "Fungal Zn(2)-Cys(6) binuclear cluster domain",
+  "integrated": "IPR001138",
+  "name": "Zn_clus",
+  "representative": {
+   "index": 0,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PF00392": {
+  "database": "Pfam",
+  "description": "Bacterial regulatory proteins, gntR family",
+  "integrated": "IPR000524",
+  "name": "GntR",
+  "representative": {
+   "index": 0,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PF00651": {
+  "database": "Pfam",
+  "description": "BTB/POZ domain",
+  "integrated": "IPR000210",
+  "name": "BTB",
+  "representative": {
+   "index": 0,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PF03221": {
+  "database": "Pfam",
+  "description": "Tc5 transposase DNA-binding domain",
+  "integrated": "IPR006600",
+  "name": "HTH_Tnp_Tc5",
+  "representative": {
+   "index": 0,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PF04082": {
+  "database": "Pfam",
+  "description": "Fungal specific transcription factor domain",
+  "integrated": "IPR007219",
+  "name": "Fungal_trans",
+  "representative": {
+   "index": 0,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PF08493": {
+  "database": "Pfam",
+  "description": "Aflatoxin regulatory protein",
+  "integrated": "IPR013700",
+  "name": "AflR",
+  "representative": {
+   "index": 0,
+   "type": "family"
+  },
+  "type": "Family"
+ },
+ "PR00035": {
+  "database": "PRINTS",
+  "description": null,
+  "integrated": "IPR000524",
+  "name": "HTHGNTR",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Domain"
+ },
+ "PS00028": {
+  "database": "PROSITE patterns",
+  "description": "Zinc finger C2H2 type domain signature",
+  "integrated": "IPR013087",
+  "name": "ZINC_FINGER_C2H2_1",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Conserved_site"
+ },
+ "PS00463": {
+  "database": "PROSITE patterns",
+  "description": "Zn(2)-C6 fungal-type DNA-binding domain signature",
+  "integrated": "IPR001138",
+  "name": "ZN2_CY6_FUNGAL_1",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Conserved_site"
+ },
+ "PS50011": {
+  "database": "PROSITE profiles",
+  "description": "Protein kinase domain profile",
+  "integrated": "IPR000719",
+  "name": "PROTEIN_KINASE_DOM",
+  "representative": {
+   "index": 2,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PS50048": {
+  "database": "PROSITE profiles",
+  "description": "Zn(2)-C6 fungal-type DNA-binding domain profile",
+  "integrated": "IPR001138",
+  "name": "ZN2_CY6_FUNGAL_2",
+  "representative": {
+   "index": 2,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PS50097": {
+  "database": "PROSITE profiles",
+  "description": "BTB domain profile",
+  "integrated": "IPR000210",
+  "name": "BTB",
+  "representative": {
+   "index": 2,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PS50157": {
+  "database": "PROSITE profiles",
+  "description": "Zinc finger C2H2 type domain profile",
+  "integrated": "IPR013087",
+  "name": "ZINC_FINGER_C2H2_2",
+  "representative": {
+   "index": 2,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PS50949": {
+  "database": "PROSITE profiles",
+  "description": "GntR-type HTH domain profile",
+  "integrated": "IPR000524",
+  "name": "HTH_GNTR",
+  "representative": {
+   "index": 2,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PS51253": {
+  "database": "PROSITE profiles",
+  "description": "CENPB-type HTH domain profile",
+  "integrated": "IPR006600",
+  "name": "HTH_CENPB",
+  "representative": {
+   "index": 2,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "PTHR10015": {
+  "database": "PANTHER",
+  "description": "HEAT SHOCK TRANSCRIPTION FACTOR",
+  "integrated": null,
+  "name": null,
+  "representative": {
+   "index": 1,
+   "type": "family"
+  },
+  "type": "Family"
+ },
+ "PTHR10071": {
+  "database": "PANTHER",
+  "description": "TRANSCRIPTION FACTOR GATA FAMILY MEMBER",
+  "integrated": "IPR039355",
+  "name": null,
+  "representative": {
+   "index": 1,
+   "type": "family"
+  },
+  "type": "Family"
+ },
+ "PTHR37012": {
+  "database": "PANTHER",
+  "description": "B-ZIP TRANSCRIPTION FACTOR (EUROFUNG)-RELATED",
+  "integrated": null,
+  "name": null,
+  "representative": {
+   "index": 1,
+   "type": "family"
+  },
+  "type": "Family"
+ },
+ "PTHR40626": {
+  "database": "PANTHER",
+  "description": "MIP31509P",
+  "integrated": "IPR051059",
+  "name": null,
+  "representative": {
+   "index": 1,
+   "type": "family"
+  },
+  "type": "Family"
+ },
+ "PTHR42070": {
+  "database": "PANTHER",
+  "description": "FILAMENT ASSOCIATED PROTEIN, PUTATIVE (AFU_ORTHOLOGUE AFUA_8G06630)-RELATED",
+  "integrated": null,
+  "name": null,
+  "representative": {
+   "index": 1,
+   "type": "family"
+  },
+  "type": "Family"
+ },
+ "PTHR47654": {
+  "database": "PANTHER",
+  "description": "ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED",
+  "integrated": "IPR053230",
+  "name": null,
+  "representative": {
+   "index": 1,
+   "type": "family"
+  },
+  "type": "Family"
+ },
+ "PTHR47843": {
+  "database": "PANTHER",
+  "description": "BTB DOMAIN-CONTAINING PROTEIN-RELATED",
+  "integrated": null,
+  "name": null,
+  "representative": {
+   "index": 1,
+   "type": "family"
+  },
+  "type": "Family"
+ },
+ "SM00066": {
+  "database": "SMART",
+  "description": "GAL4-like Zn(II)2Cys6 (or C6 zinc) binuclear cluster DNA-binding domain",
+  "integrated": "IPR001138",
+  "name": "GAL4",
+  "representative": {
+   "index": 3,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "SM00220": {
+  "database": "SMART",
+  "description": "Serine/Threonine protein kinases, catalytic domain",
+  "integrated": "IPR000719",
+  "name": "S_TKc",
+  "representative": {
+   "index": 3,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "SM00225": {
+  "database": "SMART",
+  "description": "Broad-Complex, Tramtrack and Bric a brac",
+  "integrated": "IPR000210",
+  "name": "BTB",
+  "representative": {
+   "index": 3,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "SM00345": {
+  "database": "SMART",
+  "description": "helix_turn_helix gluconate operon transcriptional repressor",
+  "integrated": "IPR000524",
+  "name": "HTH_GNTR",
+  "representative": {
+   "index": 3,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "SM00355": {
+  "database": "SMART",
+  "description": "zinc finger",
+  "integrated": "IPR013087",
+  "name": "ZnF_C2H2",
+  "representative": {
+   "index": 3,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "SM00674": {
+  "database": "SMART",
+  "description": "Putative DNA-binding domain in centromere protein B, mouse jerky and transposases.",
+  "integrated": "IPR006600",
+  "name": "CENPB",
+  "representative": {
+   "index": 3,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "SSF54695": {
+  "database": "SUPERFAMILY",
+  "description": "POZ domain",
+  "integrated": "IPR011333",
+  "name": null,
+  "representative": {
+   "index": 6,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "SSF57667": {
+  "database": "SUPERFAMILY",
+  "description": "beta-beta-alpha zinc fingers",
+  "integrated": "IPR036236",
+  "name": null,
+  "representative": {
+   "index": 6,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "SSF57701": {
+  "database": "SUPERFAMILY",
+  "description": "Zn2/Cys6 DNA-binding domain",
+  "integrated": "IPR036864",
+  "name": null,
+  "representative": {
+   "index": 6,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "SSF57959": {
+  "database": "SUPERFAMILY",
+  "description": "Leucine zipper domain",
+  "integrated": "IPR046347",
+  "name": null,
+  "representative": {
+   "index": 6,
+   "type": "domain"
+  },
+  "type": "Homologous_superfamily"
+ },
+ "cd00067": {
+  "database": "CDD",
+  "description": null,
+  "integrated": "IPR001138",
+  "name": "GAL4",
+  "representative": {
+   "index": 1,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "cd05251": {
+  "database": "CDD",
+  "description": "NmrA (a transcriptional regulator) and HSCARG (an NADPH sensor) like proteins, atypical (a) SDRs",
+  "integrated": null,
+  "name": "NmrA_like_SDR_a",
+  "representative": {
+   "index": 1,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "cd07377": {
+  "database": "CDD",
+  "description": "Winged helix-turn-helix (WHTH) DNA-binding domain of the GntR family of transcriptional regulators",
+  "integrated": "IPR000524",
+  "name": "WHTH_GntR",
+  "representative": {
+   "index": 1,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "cd14688": {
+  "database": "CDD",
+  "description": "Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain",
+  "integrated": null,
+  "name": "bZIP_YAP",
+  "representative": {
+   "index": 1,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "cd18186": {
+  "database": "CDD",
+  "description": "BTB (Broad-Complex, Tramtrack and Bric a brac)/POZ (poxvirus and zinc finger) domain found in zinc finger and BTB domain-containing (ZBTB) proteins, Kelch-like (KLHL) proteins, and similar proteins",
+  "integrated": null,
+  "name": "BTB_POZ_ZBTB_KLHL-like",
+  "representative": {
+   "index": 1,
+   "type": "domain"
+  },
+  "type": "Domain"
+ },
+ "mobidb-lite": {
+  "database": "MobiDB Lite",
+  "description": "Consensus disorder prediction",
+  "integrated": null,
+  "name": "disorder_prediction",
+  "representative": {
+   "index": 0,
+   "type": null
+  },
+  "type": "Region"
+ }
+}

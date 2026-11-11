@@ -1,0 +1,275 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MPRVKTKTKMQSARYNTVYLFQSEDLARIRNNQRRSRARRQEYVRDLEKRVKENEQMLSSQNLPDQSTLQHLRAENDSMKRLLGSLGLSHLTLWRQLSDHSLNRLSTPSLSAAWPSLSESLVVPTEASLPRSFMNLGSPNELHSSLTTMELGIPALNASQPLIEVGFNPSDTASEGSNHVASGSQRGGQVEEVLGHTDEDTTLCSLAYRWVIQCNTRNVDLQVISGWMQHGFQLGRDPMEGCRINNQILLAVLTELS",
+   "md5": "3E194804C9C3D1BD2C52DE5B8888AFF4",
+   "matches": [
+    {
+     "signature": {
+      "accession": "cd14688",
+      "name": "bZIP_YAP",
+      "description": "Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "CDD",
+       "version": "3.21"
+      },
+      "entry": null
+     },
+     "model-ac": "cd14688",
+     "source": "CDD",
+     "locations": [
+      {
+       "start": 27,
+       "end": 81,
+       "representative": false,
+       "evalue": 6.2301e-08,
+       "score": 46.559,
+       "location-fragments": [
+        {
+         "start": 27,
+         "end": 81,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sites": [
+        {
+         "description": "dimer interface",
+         "numLocations": 20,
+         "siteLocations": [
+          {
+           "residue": "Y",
+           "start": 43,
+           "end": 43
+          },
+          {
+           "residue": "V",
+           "start": 44,
+           "end": 44
+          },
+          {
+           "residue": "L",
+           "start": 47,
+           "end": 47
+          },
+          {
+           "residue": "E",
+           "start": 48,
+           "end": 48
+          },
+          {
+           "residue": "R",
+           "start": 50,
+           "end": 50
+          },
+          {
+           "residue": "V",
+           "start": 51,
+           "end": 51
+          },
+          {
+           "residue": "N",
+           "start": 54,
+           "end": 54
+          },
+          {
+           "residue": "E",
+           "start": 55,
+           "end": 55
+          },
+          {
+           "residue": "M",
+           "start": 57,
+           "end": 57
+          },
+          {
+           "residue": "L",
+           "start": 58,
+           "end": 58
+          },
+          {
+           "residue": "Q",
+           "start": 61,
+           "end": 61
+          },
+          {
+           "residue": "P",
+           "start": 64,
+           "end": 64
+          },
+          {
+           "residue": "D",
+           "start": 65,
+           "end": 65
+          },
+          {
+           "residue": "T",
+           "start": 68,
+           "end": 68
+          },
+          {
+           "residue": "L",
+           "start": 69,
+           "end": 69
+          },
+          {
+           "residue": "L",
+           "start": 72,
+           "end": 72
+          },
+          {
+           "residue": "E",
+           "start": 75,
+           "end": 75
+          },
+          {
+           "residue": "N",
+           "start": 76,
+           "end": 76
+          },
+          {
+           "residue": "S",
+           "start": 78,
+           "end": 78
+          },
+          {
+           "residue": "M",
+           "start": 79,
+           "end": 79
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF57959",
+      "name": null,
+      "description": "Leucine zipper domain",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR046347",
+       "name": "bZIP_sf",
+       "description": "Basic-leucine zipper domain superfamily",
+       "type": "Homologous_superfamily"
+      }
+     },
+     "model-ac": "0053423",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 27,
+       "end": 61,
+       "representative": false,
+       "hmmLength": 64,
+       "evalue": 8.25e-05,
+       "location-fragments": [
+        {
+         "start": 27,
+         "end": 61,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR42070",
+      "name": null,
+      "description": "FILAMENT ASSOCIATED PROTEIN, PUTATIVE (AFU_ORTHOLOGUE AFUA_8G06630)-RELATED",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": null
+     },
+     "model-ac": "PTHR42070:SF1",
+     "name": "FILAMENT ASSOCIATED PROTEIN, PUTATIVE (AFU_ORTHOLOGUE AFUA_8G06630)-RELATED",
+     "evalue": 1.4e-24,
+     "score": 99.1,
+     "proteinClass": null,
+     "graftPoint": "PTN002869072",
+     "ancestralNode": "AN3",
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 22,
+       "end": 90,
+       "representative": true,
+       "evalue": 9e-14,
+       "score": 63.5,
+       "hmmStart": 22,
+       "hmmEnd": 90,
+       "hmmLength": 377,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 3,
+       "envelopeEnd": 113,
+       "location-fragments": [
+        {
+         "start": 22,
+         "end": 90,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:1.20.5.170",
+      "name": null,
+      "description": null,
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "1gd2F00",
+     "evalue": 3.5e-06,
+     "score": 29.1,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 23,
+       "end": 86,
+       "representative": true,
+       "hmmStart": 14,
+       "hmmEnd": 64,
+       "hmmLength": 70,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 6.4e-06,
+       "score": 28.3,
+       "envelopeStart": 23,
+       "envelopeEnd": 86,
+       "location-fragments": [
+        {
+         "start": 23,
+         "end": 86,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000142.1_g00190",
+     "id": "SSB000142.1_g00190"
+    }
+   ]
+  }
+ ]
+}

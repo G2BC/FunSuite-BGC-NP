@@ -1,0 +1,548 @@
+{
+ "interproscan-version": "6.0.3.0",
+ "interpro-version": "110.0",
+ "results": [
+  {
+   "sequence": "MNVCRYCDREFHKTEHLLRHQRSHTGEKPFLCEECGRRYSRSDVLLRHIKCIHKKSVPTASDKTPESLNMSTVAKDLSQQDASSVSGTQVPPNPHGMAPSSVDCLMQGMVPTSTATSQLDTLAMASMLLSQRATPVTSPPSLMPDLADTMVVQPDTLATERRSSSYTQHSSDVETRHHLDSHPHMAGDRLRSRGPGRLRQQDRLHRETTTMEVDSSISNMQRLSGLDGGFSHPGMEATADILDFLHHGTDTDMLNMMVDFSLPFALSSTTGNLASSSEDRMRSVPDERFDLVSRLWPREWNLGTGGFATTDIRRDMISTIQNSPGSDHAMSNPFSNLSTSTQNTEWAIDNLRQQDLWQEFDPDTFDAQQEQQQDQQNDFSGARHRESSAMASSSDGGDGAAFDAIFPSTRILNLGIAVALRQPHFLVSFVHRSTFAARKASNLFVFSLCLLGLILLDSGKIKRHVQVYLPAAIRRCCARLAEPGSRPGASKQLISDLSSATLLLGAMSLCPNMWHQHNLIARMLYHQTFTVAQLAGLFTPQSTMSTTEELLDQVAHNNKLHDMSESQDLRWKTWAQLEELKRLTATLFITDAWWSYRLGSTPRISTSAVRYELPCATDVFRSPSARLWSRLLDSGAKIENQPLVLHLHAPWPRMAVNRNVSPVGILGLLSIVWARILDTRWRVVPSPLMSVEVLKDFTIPIDTYAAAKPGDVFGPSLRDIYNNHAEFLLNENPSCIAMWHFLNLQLLVNTDVFEIAAGRTNVEEAHSALKLIASWSKTKAARRACLHAAGIYKAMGRRRINDDMMLHSEASMFLAALVLGLYIFMVPHGGDVDDINTRETTTEPLEILDNVDWTRLGLVGFGSNTSDGAGETQNEAVESAASCFISQDMPFSFMGTVCEGGYDGARMVLLEFAHLMGDLSKGNPDGLRQVLKAMTDSLIDLEIDT",
+   "md5": "EB624BD095BFB288346AC60DA0D99896",
+   "matches": [
+    {
+     "signature": {
+      "accession": "PS00028",
+      "name": "ZINC_FINGER_C2H2_1",
+      "description": "Zinc finger C2H2 type domain signature",
+      "type": "Conserved_site",
+      "signatureLibraryRelease": {
+       "library": "PROSITE patterns",
+       "version": "2026_01"
+      },
+      "entry": {
+       "accession": "IPR013087",
+       "name": "Zf-C2H2_type",
+       "description": "Zinc finger C2H2-type",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PS00028",
+     "source": "PROSITE patterns",
+     "locations": [
+      {
+       "start": 4,
+       "end": 24,
+       "representative": false,
+       "level": "STRONG",
+       "cigarAlignment": "1M2I1M3I1M8I1M3I1M",
+       "alignment": "CryCdreFhktehllrHqrsH",
+       "location-fragments": [
+        {
+         "start": 4,
+         "end": 24,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 32,
+       "end": 53,
+       "representative": false,
+       "level": "STRONG",
+       "cigarAlignment": "1M2I1M3I1M8I1M4I1M",
+       "alignment": "CeeCgrrYsrsdvllrHikciH",
+       "location-fragments": [
+        {
+         "start": 32,
+         "end": 53,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PS50157",
+      "name": "ZINC_FINGER_C2H2_2",
+      "description": "Zinc finger C2H2 type domain profile",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "PROSITE profiles",
+       "version": "2026_01"
+      },
+      "entry": {
+       "accession": "IPR013087",
+       "name": "Zf-C2H2_type",
+       "description": "Zinc finger C2H2-type",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PS50157",
+     "source": "PROSITE profiles",
+     "locations": [
+      {
+       "start": 2,
+       "end": 29,
+       "representative": true,
+       "score": 14.918425,
+       "cigarAlignment": "28M",
+       "alignment": "NVCRYCDREFHKTEHLLRHQRSHTGEKP",
+       "location-fragments": [
+        {
+         "start": 2,
+         "end": 29,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 30,
+       "end": 58,
+       "representative": false,
+       "score": 12.632284,
+       "cigarAlignment": "21M1I7M",
+       "alignment": "FLCEECGRRYSRSDVLLRHIKcIHKKSVP",
+       "location-fragments": [
+        {
+         "start": 30,
+         "end": 58,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PF04082",
+      "name": "Fungal_trans",
+      "description": "Fungal specific transcription factor domain",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "Pfam",
+       "version": "38.2"
+      },
+      "entry": {
+       "accession": "IPR007219",
+       "name": "XnlR_reg_dom",
+       "description": "Xylanolytic transcriptional activator-like, regulatory domain",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "PF04082",
+     "evalue": 1.4e-05,
+     "score": 35.9,
+     "source": "Pfam",
+     "locations": [
+      {
+       "start": 424,
+       "end": 633,
+       "representative": true,
+       "hmmStart": 9,
+       "hmmEnd": 204,
+       "hmmLength": 262,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 8e-05,
+       "score": 33.4,
+       "envelopeStart": 421,
+       "envelopeEnd": 648,
+       "location-fragments": [
+        {
+         "start": 424,
+         "end": 633,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SM00355",
+      "name": "ZnF_C2H2",
+      "description": "zinc finger",
+      "type": "Domain",
+      "signatureLibraryRelease": {
+       "library": "SMART",
+       "version": "9.0"
+      },
+      "entry": {
+       "accession": "IPR013087",
+       "name": "Zf-C2H2_type",
+       "description": "Zinc finger C2H2-type",
+       "type": "Domain"
+      }
+     },
+     "model-ac": "SM00355",
+     "evalue": 9.1e-08,
+     "score": 41.8,
+     "source": "SMART",
+     "locations": [
+      {
+       "start": 2,
+       "end": 24,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 23,
+       "hmmLength": 23,
+       "hmmBounds": "COMPLETE",
+       "evalue": 0.78,
+       "score": 18.8,
+       "location-fragments": [
+        {
+         "start": 2,
+         "end": 24,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      },
+      {
+       "start": 30,
+       "end": 53,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 23,
+       "hmmLength": 23,
+       "hmmBounds": "COMPLETE",
+       "evalue": 0.041,
+       "score": 23.0,
+       "location-fragments": [
+        {
+         "start": 30,
+         "end": 53,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "SSF57667",
+      "name": null,
+      "description": "beta-beta-alpha zinc fingers",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "SUPERFAMILY",
+       "version": "1.75"
+      },
+      "entry": {
+       "accession": "IPR036236",
+       "name": "Znf_C2H2_sf",
+       "description": "Zinc finger C2H2 superfamily",
+       "type": "Homologous_superfamily"
+      }
+     },
+     "model-ac": "0052279",
+     "source": "SUPERFAMILY",
+     "locations": [
+      {
+       "start": 3,
+       "end": 50,
+       "representative": false,
+       "hmmLength": 53,
+       "evalue": 1.32e-12,
+       "location-fragments": [
+        {
+         "start": 3,
+         "end": 50,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "mobidb-lite",
+      "name": "disorder_prediction",
+      "description": "Consensus disorder prediction",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "MobiDB-lite",
+       "version": "4.0"
+      },
+      "entry": null
+     },
+     "model-ac": "mobidb-lite",
+     "source": "MobiDB-lite",
+     "locations": [
+      {
+       "start": 79,
+       "end": 100,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 79,
+         "end": 100,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 79,
+       "end": 90,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 79,
+         "end": 90,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Polar"
+      },
+      {
+       "start": 158,
+       "end": 215,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 158,
+         "end": 215,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 171,
+       "end": 191,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 171,
+         "end": 191,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Polyampholyte"
+      },
+      {
+       "start": 199,
+       "end": 209,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 199,
+         "end": 209,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Polyampholyte"
+      },
+      {
+       "start": 320,
+       "end": 339,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 320,
+         "end": 339,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 366,
+       "end": 397,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 366,
+         "end": 397,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": null
+      },
+      {
+       "start": 388,
+       "end": 397,
+       "representative": false,
+       "location-fragments": [
+        {
+         "start": 388,
+         "end": 397,
+         "dc-status": "CONTINUOUS"
+        }
+       ],
+       "sequence-feature": "Low complexity"
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "PTHR40626",
+      "name": null,
+      "description": "MIP31509P",
+      "type": "Family",
+      "signatureLibraryRelease": {
+       "library": "PANTHER",
+       "version": "19.0"
+      },
+      "entry": {
+       "accession": "IPR051059",
+       "name": "VerF-like",
+       "description": "Transcription factor verF-like",
+       "type": "Family"
+      }
+     },
+     "model-ac": "PTHR40626:SF7",
+     "name": "MIP31509P",
+     "evalue": 2.9e-34,
+     "score": 130.4,
+     "proteinClass": null,
+     "graftPoint": "PTN002868509",
+     "ancestralNode": "AN45",
+     "source": "PANTHER",
+     "locations": [
+      {
+       "start": 3,
+       "end": 843,
+       "representative": true,
+       "evalue": 6.5e-33,
+       "score": 125.9,
+       "hmmStart": 35,
+       "hmmEnd": 758,
+       "hmmLength": 818,
+       "hmmBounds": "INCOMPLETE",
+       "envelopeStart": 3,
+       "envelopeEnd": 888,
+       "location-fragments": [
+        {
+         "start": 3,
+         "end": 843,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.160.60",
+      "name": null,
+      "description": "Classic Zinc Finger",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "2em5A00",
+     "evalue": 1.8e-10,
+     "score": 42.4,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 2,
+       "end": 26,
+       "representative": false,
+       "hmmStart": 15,
+       "hmmEnd": 41,
+       "hmmLength": 46,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 1.4e-07,
+       "score": 33.2,
+       "envelopeStart": 2,
+       "envelopeEnd": 31,
+       "location-fragments": [
+        {
+         "start": 2,
+         "end": 26,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.160.60",
+      "name": null,
+      "description": "Classic Zinc Finger",
+      "type": "Homologous_superfamily",
+      "signatureLibraryRelease": {
+       "library": "CATH-Gene3D",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "2yu5A00",
+     "evalue": 3.1e-11,
+     "score": 44.7,
+     "source": "CATH-Gene3D",
+     "locations": [
+      {
+       "start": 27,
+       "end": 58,
+       "representative": true,
+       "hmmStart": 6,
+       "hmmEnd": 36,
+       "hmmLength": 44,
+       "hmmBounds": "INCOMPLETE",
+       "evalue": 4.2e-09,
+       "score": 37.9,
+       "envelopeStart": 22,
+       "envelopeEnd": 58,
+       "location-fragments": [
+        {
+         "start": 27,
+         "end": 58,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "signature": {
+      "accession": "G3DSA:3.30.160.60:FF:002343",
+      "name": null,
+      "description": "Zinc finger protein 33A",
+      "type": "Region",
+      "signatureLibraryRelease": {
+       "library": "CATH-FunFam",
+       "version": "4.3.0"
+      },
+      "entry": null
+     },
+     "model-ac": "3.30.160.60-FF-002343",
+     "evalue": 2.8e-10,
+     "score": 42.0,
+     "source": "CATH-FunFam",
+     "locations": [
+      {
+       "start": 11,
+       "end": 54,
+       "representative": false,
+       "hmmStart": 1,
+       "hmmEnd": 40,
+       "hmmLength": 46,
+       "hmmBounds": "N_TERMINAL_COMPLETE",
+       "evalue": 5.6e-10,
+       "score": 41.0,
+       "envelopeStart": 11,
+       "envelopeEnd": 54,
+       "location-fragments": [
+        {
+         "start": 11,
+         "end": 54,
+         "dc-status": "CONTINUOUS"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "xref": [
+    {
+     "name": "SSB000145.1_g00830",
+     "id": "SSB000145.1_g00830"
+    }
+   ]
+  }
+ ]
+}

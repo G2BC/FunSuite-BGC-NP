@@ -9,6 +9,10 @@ the PI's list (`TFs_user_list_20260928.xlsx`, 189 accessions with the proposed r
 `src/funsuite_bgc_np/resources/tf/tf_domains.tsv` with the columns this page summarises. The transcription-factor
 annotator and `docs/bgc_annotate.md` §15 say how the list is used.
 
+19 entries and signatures of InterPro, CDD and PANTHER that are not in the workbook were added to the list after it (card T779,
+see *The signatures added after the workbook*), so the list holds 208 accessions; every other
+table and count below is of the workbook's own 189.
+
 ## The six questions of card T331 and what was decided
 
 The user (2026-10-21) accepted the card's recommendations instead of waiting for the PI (board decision 42: the
@@ -92,6 +96,73 @@ Every `conditional` entry (it never makes a protein a transcription factor on it
 | PF13923 | MycoCosm | Zinc finger, C3HC4 type (RING finger) | - |
 | PF14608 | MycoCosm | RNA-binding, Nab2-type zinc finger | rna_binding |
 | PF14634 | MycoCosm | zinc-RING finger domain | - |
+
+## The signatures added after the workbook (card T779)
+
+The list holds 19 entries and signatures that are not in the workbook: `source` `PI`, role `dbd`,
+`curation_status` `confirmed`, appended after the workbook's rows (the workbook is not changed and `check_workbook` still
+compares the PI's two sheets). A protein that carries one gets the TF call and the role `regulation` through P12, as one that
+carries a Pfam or InterPro entry of the workbook does. Four decisions of the user, all of 2026-11-11:
+
+1. **The signatures InterPro has not integrated** (card T778, question 4; 4 signatures of CDD and PANTHER):
+   the bZIP domains cd14688 and cd14686, the fungal TF middle homology region cd12148 and the Zn(II)2Cys6 transcription factor
+   family PTHR47785. The two flagged `tf_specific_non_dbd` find no DNA-binding domain (the middle homology region is TF-specific, and
+   the PANTHER family is a whole-protein assignment), so a call that rests on them alone is a TF call at E3, as one on PF04082 or
+   PF11951 alone is (board decision 58, U7), and keeps P12's review flag `tf_without_dbd_check_gene_model`.
+2. **Group A of the mined candidates** (`mine_tf_candidates.py`, "follow all recommendations"; 12 rows): whole-protein transcription-factor families,
+   four InterPro entries (IPR051059 verF-like, IPR040167 CP2-like, IPR039355 GATA, IPR050987 ABC-transporter-regulating
+   transcription factor-like), their PANTHER member families (PTHR40626, PTHR11037, PTHR10071, PTHR46910) and four PANTHER families
+   no InterPro entry integrates (PTHR37012 and PTHR40618, B-ZIP; PTHR37540, ACR-2; PTHR23235, Kruppel-like). Each is `dbd` with the
+   flag `tf_specific_non_dbd`, the treatment of PTHR47785: TF-specific, not DNA-binding. A member family is listed beside its entry
+   (`integrated_in`), as the workbook lists a Pfam family beside its InterPro entry, so the two are one family on a protein.
+3. **Group B** (2 rows): the DNA-binding homologous superfamilies IPR036864 (Zn(2)-C6 fungal-type DNA-binding domain
+   superfamily) and IPR046347 (basic-leucine zipper domain superfamily), `dbd` with the flag `superfamily_suspected` that the list's
+   superfamily `dbd` entries carry (IPR008917, IPR008967, IPR010919, IPR016032), and the issues `homologous_superfamily` and
+   `superfamily_role_kept_dbd` the workbook's superfamilies carry; with decision 61 (`tf_superfamily_only_counts_as_dbd` is true) a
+   DNA-binding superfamily counts by itself. Their member signatures SSF57701, G3DSA:4.10.240.10 and SSF57959 are integrated in them
+   in InterPro 110.0, so a match carries the entry and they have no row of their own.
+4. **The AflR region** (1 row): the InterPro entry IPR013700, "Aflatoxin regulatory protein", with the Pfam family PF08493 it integrates
+   (a Pfam 38.2 family of type Family; only the entry has a row, because a match carries the entry). InterPro's words: "This domain is
+   found in the aflatoxin regulatory protein (AflR) and related fungal sequences ... It occurs together with the fungal Zn(2)-Cys(6)
+   binuclear cluster domain". `dbd` with the flag `tf_specific_non_dbd`, the treatment of the middle homology region (cd12148, PF04082): a
+   TF-specific region beyond the DNA-binding domain, not DNA-binding itself. It is **not** read as a fungal-specific domain by the
+   Zn(2)Cys(6) subtype: InterPro describes the middle homology region (IPR007219) as present "in the large family of fungal zinc cluster
+   transcription factors", and this one as a domain of AflR "and related fungal sequences".
+
+The other proposals are recorded in `src/funsuite_bgc_np/resources/tf/tf_candidate_decisions.tsv` (`rejected`: the PROSITE
+conserved sites and the protein-interaction, RNA-binding and keyword-only domains; `deferred`: every row that moves no gene of the
+368-Starship batch, which waits for the whole-Starbase annotation).
+
+The F-box signature (CDD cd09917, "F-box domain superfamily") is **not** added: the user named it with the others and then
+removed it. The F-box is the substrate-recognition motif of SCF E3 ubiquitin ligases and binds no DNA; it is in neither
+Shelest 2017's list nor MycoCosm's, and a protein with it alone gets no TF call.
+
+Each was checked against the install the InterProScan run reads (InterPro 110.0, CDD 3.21, PANTHER 19.0): InterPro's catalogue must
+name it (database, type, the entry it is integrated in, if any) and, for a CDD or PANTHER signature, the release's own files must
+hold it. The match is on the signature's accession: InterProScan 6 writes a PANTHER match's accession as the family
+(`PTHR47785`) and the subfamily model in `model-ac` (`PTHR47785:SF5`), so the family accession matches whichever subfamily scored.
+
+| accession | database (release) | the release's name | type | list role | flags | added by | checked against |
+|---|---|---|---|---|---|---|---|
+| cd14688 | CDD (3.21) | Basic leucine zipper (bZIP) domain of Yeast Activator Protein (YAP) and similar proteins: a DNA-binding and dimerization domain | Domain | dbd | - | T778 question 4 | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name bZIP_YAP, 63 positions) |
+| cd14686 | CDD (3.21) | Basic leucine zipper (bZIP) domain of bZIP transcription factors: a DNA-binding and dimerization domain | Domain | dbd | - | T778 question 4 | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name bZIP, 52 positions) |
+| cd12148 | CDD (3.21) | fungal transcription factor regulatory middle homology region | Domain | dbd | tf_specific_non_dbd | T778 question 4 | InterPro 110.0 `entries.json` (database CDD, integrated in no entry); CDD 3.21 `cddid.tbl` (short name fungal_TF_MHR, 410 positions) |
+| PTHR47785 | PANTHER (19.0) | ZN(II)2CYS6 TRANSCRIPTION FACTOR (EUROFUNG)-RELATED-RELATED | Family | dbd | tf_specific_non_dbd | T778 question 4 | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 7 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR47785.json` and `Tree_MSF/PTHR47785.tree` |
+| IPR051059 | InterPro (110.0) | Transcription factor verF-like | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR40626) |
+| PTHR40626 | PANTHER (19.0) | MIP31509P | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in IPR051059, 20 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR40626.json` and `Tree_MSF/PTHR40626.tree` |
+| IPR040167 | InterPro (110.0) | Transcription factor CP2-like | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR11037) |
+| PTHR11037 | PANTHER (19.0) | TRANSCRIPTION FACTOR CP2 | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in IPR040167, 9 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR11037.json` and `Tree_MSF/PTHR11037.tree` |
+| IPR039355 | InterPro (110.0) | Transcription factor GATA | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR10071) |
+| PTHR10071 | PANTHER (19.0) | TRANSCRIPTION FACTOR GATA FAMILY MEMBER | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in IPR039355, 17 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR10071.json` and `Tree_MSF/PTHR10071.tree` |
+| IPR050987 | InterPro (110.0) | ABC-transporter-regulating transcription factor-like | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database InterPro, Family; member signatures: PTHR46910) |
+| PTHR46910 | PANTHER (19.0) | TRANSCRIPTION FACTOR PDR1 | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in IPR050987, 24 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR46910.json` and `Tree_MSF/PTHR46910.tree` |
+| PTHR37012 | PANTHER (19.0) | B-ZIP TRANSCRIPTION FACTOR (EUROFUNG)-RELATED | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 3 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR37012.json` and `Tree_MSF/PTHR37012.tree` |
+| PTHR40618 | PANTHER (19.0) | B-ZIP TRANSCRIPTION FACTOR (EUROFUNG)-RELATED | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 1 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR40618.json` and `Tree_MSF/PTHR40618.tree` |
+| PTHR37540 | PANTHER (19.0) | TRANSCRIPTION FACTOR (ACR-2), PUTATIVE-RELATED-RELATED | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 3 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR37540.json` and `Tree_MSF/PTHR37540.tree` |
+| PTHR23235 | PANTHER (19.0) | KRUEPPEL-LIKE TRANSCRIPTION FACTOR | Family | dbd | tf_specific_non_dbd | mined, group A | InterPro 110.0 `entries.json` (database PANTHER, integrated in no entry, 82 subfamily models); PANTHER 19.0 `PAINT_Annotations/PTHR23235.json` and `Tree_MSF/PTHR23235.tree` |
+| IPR036864 | InterPro (110.0) | Zn(2)-C6 fungal-type DNA-binding domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | mined, group B | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: G3DSA:4.10.240.10, SSF57701) |
+| IPR046347 | InterPro (110.0) | Basic-leucine zipper domain superfamily | Homologous_superfamily | dbd | superfamily_suspected | mined, group B | InterPro 110.0 `entries.json` (database InterPro, Homologous_superfamily; member signatures: SSF57959) |
+| IPR013700 | InterPro (110.0) | Aflatoxin regulatory protein | Domain | dbd | tf_specific_non_dbd | mined, AflR region | InterPro 110.0 `entries.json` (database InterPro, Domain; member signatures: PF08493) |
 
 ## Accessions InterPro 110.0 no longer holds (6)
 
