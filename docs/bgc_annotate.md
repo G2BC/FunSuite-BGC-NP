@@ -5,12 +5,12 @@ annotation card pack v1.4.1, which decision 37 supersedes. Cards T263–T291 cit
 is here or in a decision, never in the pack. Nothing below is an open question: the answers of 2026-10-19 (decision 38) are
 written into §1 (scope), §4 (roles), §5 (level names) and §8 (tool list).
 
-**Names (decision 30).** BGC Annotate is Step 2 of five: 1 BGC Mining, 2 BGC Annotate, 3 Chemical Structure (the old Step 2),
-4 Chemical Classification, 5 Bioactivity & Properties. The step is `bgc-annotate` in CLI commands and web ids (the command is
-`funsuite bgc-annotate`) and `bgc_annotate` in config keys, modules, rules, result directories and files. The step number
-appears only in UI badges, stage order and docs titles. T249 holds the full rename table; any other name used below follows
-decision 30's pattern and gives way to T249's table where the two differ. In this file "Step 2" is BGC Annotate and "Step 3"
-is Chemical Structure, as after the renumbering train (T250–T254).
+**Names (decision 30).** BGC Annotate is the second of the five steps, in this order: BGC Mining, BGC Annotate, Chemical
+Structure (numbered 2 before the renumbering), Chemical Classification, Bioactivity & Properties. The step is `bgc-annotate`
+in CLI commands and web ids (the command is `funsuite bgc-annotate`) and `bgc_annotate` in config keys, modules, rules,
+result directories and files. The step number appears only in UI badges, stage order and docs titles. T249 holds the full
+rename table; any other name used below follows decision 30's pattern and gives way to T249's table where the two differ.
+This file names every step by its function, never by its number, as the code does after the renumbering train (T250–T254).
 
 **Facts marked *unverified*** were not measured when this spec was written; the card named next to each measures it against
 the upstream source before it is coded (board protocol, rule 3). **References:** `§n.m` is item or subsection `m` of section
@@ -21,7 +21,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
 1. **The genes annotated are the genes of every consolidated BGC, and no others, for a genome; with Gene Prediction
    they are every protein Gene Prediction kept.** For each `ConsolidatedBGC` of the sample's
    consolidated report, the genes are `ConsolidatedBGC.genes`: every CDS that overlaps the consensus span `[max_start,
-   max_end]`, which is the union of the Step 1 tools' predictions (`ConsensusMerger._consolidate_genes`; the user's choice of
+   max_end]`, which is the union of the BGC Mining tools' predictions (`ConsensusMerger._consolidate_genes`; the user's choice of
    2026-10-07, T196 option A, so a CDS that no tool claims but that lies in the span is included). **When the sample's input came
    from Gene Prediction** (`metadata.input_from_step` `gene_prediction`, T552) **the scope is every CDS Gene Prediction kept** (T614, decided by the
    user on 2026-10-31: "if execute step 0, all predicted proteins must be annotated in step 2, including corefinder"): the genes
@@ -60,7 +60,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      too. The evidence drawer asks the rows of a gene under its own BGC, or under `outside-bgcs`.
 3. **One genome per sample** (decisions 7 and 36). Nothing is compared across genomes.
 4. **Identity comes from the input files, function from the pipeline** (decision 34). From the input annotation and proteome
-   files Step 2 takes only identifiers (locus tag, protein id), coordinates, strand, the gene model, the translation and the
+   files BGC Annotate takes only identifiers (locus tag, protein id), coordinates, strand, the gene model, the translation and the
    `gene` / `product` labels. `gene` and `product` stay **identity labels** (decision 38): they are shown as the names the
    submitter gave, are never evidence, never set a role, a class or a level, and are not parsed for keywords. No functional
    note of an input file (InterPro, Pfam, KEGG, eggNOG, COG, GO, EC, BUSCO, secreted, membrane, MEROPS, CAZy, db_xref) is read
@@ -72,9 +72,9 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    runs once per distinct key, and its rows are reported at every locus tag that carries that key (a duplicated gene, or a gene
    that two overlapping BGCs share, is computed once). The key is internal: every consumer-facing table leads with the gene's
    identity (§2, §3).
-6. **Out of scope** (each belongs elsewhere or is excluded by a decision): gene prediction and ORF rescue (Step 1; T291, opt-in);
-   BGC detection, borders and families (Step 1); the chemical structure and A-domain substrate calls (Step 3, which runs in
-   parallel with Step 2, decision 30); Starship element boundaries, cargo, naves, haplotypes and Starbase/FungAGE delimiting
+6. **Out of scope** (each belongs elsewhere or is excluded by a decision): gene prediction and ORF rescue (BGC Mining; T291, opt-in);
+   BGC detection, borders and families (BGC Mining); the chemical structure and A-domain substrate calls (Chemical Structure, which runs in
+   parallel with BGC Annotate, decision 30); Starship element boundaries, cargo, naves, haplotypes and Starbase/FungAGE delimiting
    (decision 36: never approximated).
 7. **Two submodules beside the roles: virulence and resistance (decision 79, T677 and T689; §32 and §33).** Effector and virulence status, and
    resistance evidence, are carried as **typed evidence rows and blocks of their own, alongside the role, never replacing it**. "Effector" is a
@@ -88,7 +88,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
 
 ## 2. Outputs
 
-1. **Where** (decision 31). Everything Step 2 writes for a sample is under `results/{sample}/bgc_annotate/`:
+1. **Where** (decision 31). Everything BGC Annotate writes for a sample is under `results/{sample}/bgc_annotate/`:
    - `evidence/<annotator>.tsv`: one gene-evidence table per annotator (§3.1), `locus_tag` first, one row per feature.
    - `evidence/<annotator>.bgc.tsv`: one BGC-evidence table per annotator that has BGC-level rows (§3.2), `bgc_id` first.
    - `raw/<annotator>/`: the upstream tool's own output files, kept unchanged for provenance (the files a row was parsed from),
@@ -96,7 +96,7 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      T316; `raw/catalytic_integrity/<chunk>/alignments.sto`: HMMER's `hmmalign` alignments of the chunk's domains, T277,
      §16; a chunk that failed keeps its files apart as `raw/<annotator>/.failed-<chunk>/` until the annotator next runs, and the
      annotator's recorded reason names the kept paths (T761: InterProScan's Nextflow log, its trace with each task's peak memory, the
-     failed tasks' directories; a chunk the job stopped, a cancel or the other branch's failure, keeps none); `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/cupp/<chunk>/query.faa.tsv` and `.log`: CUPP's own table and log, T339 (opt-in), §24; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21; `raw/p450/<chunk>/`: MMseqs2's own `cluster_<level>_cluster.tsv`, `_rep_seq.fasta`, `_all_seqs.fasta` and `search_<level>.m8` with the FASTA sent, when it ran in that chunk, and `assignments.tsv`, the project groups the chunk's rows are made from, T278, §22). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the Step 1 files it read.
+     failed tasks' directories; a chunk the job stopped, a cancel or the other branch's failure, keeps none); `raw/reference_homology/<chunk>/diamond_<db>.tsv`: DIAMOND's tables of the four reference databases, T270, §17; `raw/eggnog_mapper/<chunk>/emapper.emapper.*`: eggNOG-mapper's annotations, seed orthologs, hits and dropped queries, T271, §18; `raw/dbcan/<chunk>/`: run_dbcan's `overview.tsv`, `dbCAN_hmm_results.tsv`, `dbCANsub_hmm_results.tsv` (and its `dbCANsub_hmm_raw.tsv`) and `diamond.out`, T272, §19; `raw/cupp/<chunk>/query.faa.tsv` and `.log`: CUPP's own table and log, T339 (opt-in), §24; `raw/merops/<chunk>/diamond_merops.tsv`: DIAMOND's table against the MEROPS units, T273, §20; `raw/tcdb/<chunk>/diamond_tcdb.tsv`: DIAMOND's table against the TCDB proteins, T274, §21; `raw/p450/<chunk>/`: MMseqs2's own `cluster_<level>_cluster.tsv`, `_rep_seq.fasta`, `_all_seqs.fasta` and `search_<level>.m8` with the FASTA sent, when it ran in that chunk, and `assignments.tsv`, the project groups the chunk's rows are made from, T278, §22). An ingest annotator (T267, T269) copies nothing: its tool-run record (§3.4) names the BGC Mining files it read.
    - `interproscan/`: the InterProScan run of the scope's proteins that `interproscan_ingest` assembles from its chunks (decision
      41, T316; §12): InterProScan's own results of the scope's sequence keys (`interproscan.json`, `interproscan.tsv`), the
      proteins sent (`proteins.fasta`) and the record (`<sample>_interproscan_run.json`, data dictionary §0d), rewritten on every
@@ -176,14 +176,14 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
      request, item 7); and the captain proximity as consolidation recorded it (`mobilome.nearest_captain`, read, never
      recomputed; decision 36).
 
-   **Where the blocks are written (T263, T368).** Step 2 runs in parallel with Step 3, which reads
-   `consolidated/fungi_bgc_consolidated.json` (`docs/pipeline_five_steps.md` §5), so Step 2 never writes that file. It
+   **Where the blocks are written (T263, T368).** BGC Annotate runs in parallel with Chemical Structure, which reads
+   `consolidated/fungi_bgc_consolidated.json` (`docs/pipeline_five_steps.md` §5), so BGC Annotate never writes that file. It
    writes the blocks in its own report (`bgc_annotate.json`, §2.1), and the server's merge of the step reports
-   (`merge_step_reports`, which already brings Steps 3-5's records into the dataset) sets `GeneFeature.annotation` and
+   (`merge_step_reports`, which already brings the records of Chemical Structure, Chemical Classification and Bioactivity & Properties into the dataset) sets `GeneFeature.annotation` and
    `ConsolidatedBGC.annotation` in the dataset the web reads, a BGC's without its `context_rows` (T350). In
    `consolidated/fungi_bgc_consolidated.json` they are `null`, on every path and for ever (board decision 51, T368).
    **The merged dataset** is the same merge written to disk, `merged/fungi_bgc_merged.json`: BGC Mining's report with the
-   summaries of this step and the records of Steps 3-5 merged in, byte for byte what `GET /api/results` serves for the
+   summaries of this step and the records of Chemical Structure, Chemical Classification and Bioactivity & Properties merged in, byte for byte what `GET /api/results` serves for the
    sample (`write_merged_dataset`, `server/pipeline_runner.py`). One function writes it for the three paths: a web job at
    its end (after both branches ended), `funsuite merge-reports results/<sample>` for a CLI tree (after the steps; it runs no
    tool and skips a step that has not run), and the Snakemake rule `merged_dataset` (after the reports of the steps the run
@@ -197,24 +197,24 @@ the upstream source before it is coded (board protocol, rule 3). **References:**
    `docs/data_dictionary.md` (new §8 BGC Annotate) → `web/src/tests/dataIngestion.test.mjs` (T263).
 4. **Old reports need not load** (decisions 30, 31, 34). A reader that meets a report or results tree written before the
    five-step layout stops with a message saying it predates the five-step layout and must be re-run.
-5. **One-way data flow.** Step 2 reads Step 1's outputs read-only and never runs antiSMASH (decision 35: it ingests the single
-   Step 1 run). It runs InterProScan itself, on the proteins of the consolidated BGCs only (decision 41, which amends decision
-   32's genome-wide run in Step 1; §12), and SMIPS on that run. Step 1 never reads Step 2. Step 3 runs in parallel with Step 2 and does not read it
-   (decision 30); Steps 4 and 5 keep their inputs (decision 30). A consumer of Step 2 reads the summary blocks or T280's reader,
-   never the evidence tables or raw outputs, with one exception: **the web server** reads Step 2's own files to give the page
+5. **One-way data flow.** BGC Annotate reads BGC Mining's outputs read-only and never runs antiSMASH (decision 35: it ingests the single
+   BGC Mining run). It runs InterProScan itself, on the proteins of the consolidated BGCs only (decision 41, which amends decision
+   32's genome-wide run in BGC Mining; §12), and SMIPS on that run. BGC Mining never reads BGC Annotate. Chemical Structure runs in parallel with BGC Annotate and does not read it
+   (decision 30); Chemical Classification and Bioactivity & Properties keep their inputs (decision 30). A consumer of BGC Annotate reads the summary blocks or T280's reader,
+   never the evidence tables or raw outputs, with one exception: **the web server** reads BGC Annotate's own files to give the page
    the rows the dataset does not carry (T350, decision 42; `server/annotation_rows.py`): a BGC's BGC-level rows from
    `bgc_annotate.json` (`GET /api/results/annotation-context`, data dictionary §8.L) and, since T352, the rows behind a BGC's
    genes' summaries from `evidence/<annotator>.tsv` (`GET /api/results/annotation-evidence`, §8.M): the lines of the gene tables
    whose `(locus_tag, evidence_id)` the genes' `evidence_ids` and `predicted_product_evidence_ids` (T509) name, read line by line and validated as §3.1 declares, never a
    table whole. It reads a file only when it resolves inside the sample's results tree and writes nothing. The reader is `load_annotation_features(sample_dir)`
    (`bgc_annotate/export.py`, data dictionary §8.K): typed rows with the gene table's columns, read once and at once,
-   never waiting for Step 2 and never guessing: `not_available` (no report yet: Step 2 runs beside Step 3, so it may
+   never waiting for BGC Annotate and never guessing: `not_available` (no report yet: BGC Annotate runs beside Chemical Structure, so it may
    still be running), `no_summary` and `stale` (a report written for another BGC Mining result) each say why and give
-   no row. No step calls it: Step 3 must not (decision 30). Steps 4 and 5 now wait for Step 2, through the join of Steps 2 and 3 (T602, the user's decision of 2026-10-31: the edge card T349 asked for, `docs/pipeline_five_steps.md` §5.2); the join reads BGC Annotate's report and not this reader.
+   no row. No step calls it: Chemical Structure must not (decision 30). Chemical Classification and Bioactivity & Properties now wait for BGC Annotate, through the join of BGC Annotate and Chemical Structure (T602, the user's decision of 2026-10-31: the edge card T349 asked for, `docs/pipeline_five_steps.md` §5.2); the join reads BGC Annotate's report and not this reader.
 6. **Determinism.** A re-run on the same inputs, tools and databases writes byte-identical evidence tables and summaries; the
    run's date is recorded once, in the report's metadata, never in a row. Rows are sorted by `locus_tag`, `annotator`,
    `feature_type`, `feature_id`, `q_start`; BGC rows by `bgc_id` then the same keys.
-7. **The web (T281).** The BGC page's "Step 2: BGC Annotate" tab (the first tab, `web/src/components/annotation/`) shows the
+7. **The web (T281).** The BGC page's "Step 2: BGC Annotate" tab (the second tab, after the BGC Mining tab, `web/src/components/annotation/`) shows the
    summaries the server merged into the dataset (item 2): the cluster's genes per role and per level, its tailoring profile,
    TF and TCDB families, integrity and unknown fractions and the annotators that ran on it; one row per gene with its role,
    protein class (the class map's label), level, integrity, localization and flags; and, behind each gene's "Evidence"
@@ -379,11 +379,11 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `antismash_tfbs` (**BGC**) | T267 | imported_tool_output | `--tfbs` (bacterial PWMs). **Retired** by T370 in vocabulary 1.3.0 (decision 42): every PWM of antiSMASH 8.0.4's TFBS finder is a bacterial regulator's, so the harvest counts the hits and writes no row (§11); kept so a report written before still loads (BGC scope since 1.1.0, T267: a hit lies between genes) |
 | `antismash_tta` | T267 | imported_tool_output | TTA codons (bacterial; §5, P15) |
 | `antismash_other` | T267 | imported_tool_output | any module output not mapped above, gene or **BGC** scope, never dropped |
-| `cassis_motif` (**BGC**) | T267 | genomic_context | `--cassis` motifs and sites (the borders are Step 1's) |
+| `cassis_motif` (**BGC**) | T267 | genomic_context | `--cassis` motifs and sites (the borders are BGC Mining's) |
 | `antismash_bgc_prediction` (**BGC**) | T267 | imported_tool_output | polymer / product predictions |
 | `mibig_similarity` (**BGC**) | T267 | imported_tool_output | KnownClusterBlast and ClusterCompare MIBiG |
 | `antismash_clusterblast` (**BGC**) | T267 | imported_tool_output | ClusterBlast general and SubClusterBlast |
-| `miner_core_call` | T267, T268, T269 | imported_tool_output | a core gene named by a Step 1 miner: antiSMASH cores (T267), SMIPS anchors (T268), the core calls the consolidated report records per gene for the other miners (T269, measured: f-BGM's `putative_core_enzyme` and icsbgc's PF05141 anchors; since T327 FunBGCeX's per-protein core calls, `core_genes` with `core_labels`; a CASSIS cluster's core gene is the anchor it was given; §13) |
+| `miner_core_call` | T267, T268, T269 | imported_tool_output | a core gene named by a BGC Mining miner: antiSMASH cores (T267), SMIPS anchors (T268), the core calls the consolidated report records per gene for the other miners (T269, measured: f-BGM's `putative_core_enzyme` and icsbgc's PF05141 anchors; since T327 FunBGCeX's per-protein core calls, `core_genes` with `core_labels`; a CASSIS cluster's core gene is the anchor it was given; §13) |
 | `domain` | T268 | sequence_model_match | an InterProScan member match |
 | `domain_architecture` | T268 | sequence_model_match | ordered domains of the protein |
 | `go_term` | T268, T271 | sequence_model_match (T268), orthology_transfer (T271) | InterPro2GO, eggNOG GO |
@@ -415,7 +415,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `transporter_tc` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | TCDB family/subfamily: DIAMOND's best hit to a TCDB protein, each TC level at its own thresholds (§21) |
 | `transporter_substrate` | T274, T285 | sequence_similarity (T274), ml_prediction (T285) | substrate transfer: a ChEBI substrate TCDB gives the best hit's system (§21) |
 | `signal_peptide`, `tm_topology` | T275 | ml_prediction | the InterProScan run's SignalP 6 (fast, eukaryotic; the user's licensed copy, chosen and installed by `funsuite setup --licensed-package`, decisions 39 and 40, T293 and T668), DeepTMHMM2 (InterProScan 6.0.3.0's own image, decision 40) and Phobius (run only when the user chose it at setup and installed their licensed archive, decisions 39 and 77, T668). TMbed, InterProScan's other topology predictor, is not run (decision 41, card T329: its output was a near subset of DeepTMHMM2's, §14.8). `signal_peptide` also holds TargetP 2.0's rows (T681: run by `localization` itself on the user's licensed copy when they chose it; level hint E4; §14.12) |
-| `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in Step 2 from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
+| `subcellular_location` | T275 | ml_prediction | DeepLoc 2.1, Fast model (ESM-1b), run on the BGC genes in BGC Annotate from the user's licensed copy when it is installed (decision 40, T293; `funsuite deeploc2` runs it alone): one row per localization and per membrane type it called, with the probability, every probability and the sorting signals it called in the qualifiers (§14), `method` `upstream:deeploc@2.1` |
 | `peroxisomal_signal` | T275 | rule_based_inference | PTS1 / PTS2 rules (§9, §14) |
 | `er_retention_signal` | T275 | rule_based_inference | the C-terminal `[HKR]DEL` rule (`funsuite-heuristic:er-retention`, E4) and, as a reporting flag at E5, PROSITE PS00014's broader `[KRHQSA][DENQ]EL` pattern (T481, vocabulary 1.9.0; §14.10); listed in `never_informs_level` |
 | `tm_topology_check` | T275 | rule_based_inference | a protein DeepTMHMM2 gave no full-length topology, as T482's check found (`funsuite-heuristic:deeptmhmm2-full-length-check`, E5): its transmembrane segments are not assessed (T481, vocabulary 1.9.0; §14.10): reconciliation leaves the gene's `tm_count` null (Phobius's where Phobius ran) and sets the flag `tm_topology_not_assessed` (T501, vocabulary 1.13.0); listed in `never_informs_level` |
@@ -426,7 +426,7 @@ Gene scope unless marked **BGC**. "Owner" is the only card allowed to emit the t
 | `cyp_clade`, `cyp_housekeeping`, `cyp_fusion` | T278 | sequence_model_match (clade), rule_based_inference (flags) | P450 grouping and flags: the PANTHER family, and subfamily when InterProScan assigns one (§22.2); the housekeeping classes CYP51 and CYP61 and the secondary-metabolism side of the split (§22.4); P450-reductase fusions (§22.5) |
 | `cyp_project_group` | T278 | sequence_similarity | MMseqs2 grouping of the sample's P450s at 40 % and 55 % identity, with stable ids (§22.3; vocabulary 1.2.0, T278: a grouping by identity is no model match and never a family or a CYP clade, so it is not `cyp_clade`) |
 | `fsm_family` | T283 | sequence_model_match | fungal SM family library (opt-in) |
-| `core_subtype` | T284 | rule_based_inference | core-enzyme sub-annotation Step 3 lacks (opt-in) |
+| `core_subtype` | T284 | rule_based_inference | core-enzyme sub-annotation Chemical Structure lacks (opt-in) |
 | `structure_hit` | T287 | structural_similarity | Foldseek / ESMFold (opt-in) |
 | `resistance_candidate` | T288 | genomic_context | FunARTS (opt-in). **Retired** by T689 in vocabulary 1.24.0 (decision 79): FunARTS is not wrapped (§9.1), no annotator ever wrote this type, and `self_resistance_candidate` and `bgc_colocation` replace it; it stays in the vocabulary, retired, so its card is not lost (it had no annotator, so the contract could never validate a row of it and no report holds one) |
 | `promoter_motif_hit`, `tf_motif` (**BGC**) | T289 | genomic_context | MEME 4.11.2 / JASPAR 2026 fungi (opt-in) |
@@ -445,7 +445,7 @@ Dropped from the pack: `starship_machinery` / `starship_context` element calls (
 stays in Chemical Classification), `cluster_homology` (cblaster dropped: one genome per sample), `transit_peptide` (no standalone transit-peptide tool has a card;
 DeepLoc 2.1 reports the sorting signals behind its call; T275 records them in the qualifiers of its `subcellular_location`
 rows, §14),
-`a_domain_specificity` (Step 3's). `subcellular_location` came back with decision 40 (DeepLoc 2.1 from the user's own copy), and
+`a_domain_specificity` (Chemical Structure's). `subcellular_location` came back with decision 40 (DeepLoc 2.1 from the user's own copy), and
 `cupp_group`, dropped from the pack because no offline licensed CUPP existed then, with decision 42 (T339: the CC BY 4.0 CUPP
 2023 release its authors put on Zenodo on 2026-10-08, an opt-in annotator, §24).
 
@@ -533,7 +533,7 @@ conflict is recorded as `{policy, evidence_ids, note}` and never resolved by ove
 ## 5. Evidence levels
 
 Five levels, named `E1`–`E5` (decision 38) so they collide with nothing in the repository: consolidation's consensus tiers
-are High/Medium/Low, Step 3 has its structure routes and the alias Tier A, and card ids start with T. Only reconciliation
+are High/Medium/Low, Chemical Structure has its structure routes and the alias Tier A, and card ids start with T. Only reconciliation
 assigns a gene's level (P16); an annotator writes `level_hint`.
 
 | Level | Definition |
@@ -606,7 +606,7 @@ Rules:
    do not overlap, the gene carries the review flag `possible_fused_gene_model` (T484, §23 item 16), which changes nothing
    above.
 4. **Summary** is template text filled from the decided values, never generated by a language model.
-5. Consolidation's consensus tiers and Step 3's routes are different things and stay untouched; Step 2 never changes the
+5. Consolidation's consensus tiers and Chemical Structure's routes are different things and stay untouched; BGC Annotate never changes the
    consolidated BGC (borders, class, tier, members).
 
 ### 6.2 The policies
@@ -1168,7 +1168,7 @@ ingested at all since T370).
 Each row is a fact two sources can report; reconciliation counts it once (P14) and records both sources. Independent
 predictions of one property (a gene role, a product class) are separate votes, not overlaps.
 
-| Fact (Step 1 source) | Also from | Rule |
+| Fact (BGC Mining source) | Also from | Rule |
 |---|---|---|
 | Pfam domains, antiSMASH `--fullhmmer` / `--clusterhmmer` | InterProScan 6 Pfam (T268) | T268 is the domain source; `antismash_pfam` is confirmation; same accession + overlapping coordinates = one item (measured by T268 on NC_007199.1's 177 BGC genes: 182 (gene, accession) pairs shared, every one with overlapping coordinates; 6 only in antiSMASH's Pfam 35.0, 33 only in InterProScan's Pfam 38.2) |
 | TIGRFAM domains, antiSMASH `--tigrfam` | InterProScan 6 NCBIfam, which holds the former TIGRFAMs (T268) | as above. Measured by T268 on NC_007199.1's 177 BGC genes: the accessions are the same `TIGRnnnnn` identifiers, and each of antiSMASH's 14 (gene, accession) pairs is an NCBIfam match of the same gene at overlapping coordinates; NCBIFAM 20.0 adds 7 (3 `TIGR`, 4 `NF` models) |
@@ -1176,7 +1176,7 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | MITE labels, antiSMASH genefunctions (identity ≥ 60 %, region genes) | T270's MITE search (all BGC genes, sensitive settings, reaction metadata) | T270 stays the only E1 path; antiSMASH's label is confirmation |
 | BGC similarity to MIBiG, antiSMASH `--cb-knownclusters` / `--cc-mibig` (T267) | consolidation's MIBiG search and BiG-SCAPE families (T269); protein-level MIBiG hits (T270) | BGC context only; never a protein function. A `mibig_hit` row (T269) whose `method` is antiSMASH's is the KnownClusterBlast hit T267's `mibig_similarity` rows also hold for the BGC's region (same accession): one item (§13) |
 | ClusterBlast general, antiSMASH `--cb-general` | none (cblaster dropped) | BGC context only |
-| CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in Step 2 | borders are Step 1's; Step 2 harvests only `cassis_motif` |
+| CASSIS borders, antiSMASH `--cassis` and `cassis.pl` (decision 35) | none in BGC Annotate | borders are BGC Mining's; BGC Annotate harvests only `cassis_motif` |
 | TF binding sites, antiSMASH `--tfbs` (bacterial PWMs) | T289 promoter motifs (opt-in) | antiSMASH's TFBS hits are read and not ingested (T370, §11), so they are never fungal TF evidence |
 | Resistance, antiSMASH genefunctions Resfams (the 123 bacterial clinical-AMR profiles) | T690's `bacterial_amr_model_hit` row (R1, E5; built): antiSMASH's own call, recorded honestly; FunARTS (T288) is not wrapped and runs the same profiles (§9.1) | P6: neither sets `resistance_immunity`; the `antismash_gene_function` row stays the harvest's record exactly as T267 wrote it and the new row is the labelled reading of it. The new row is in `never_informs_level` (and capped at E5), so it adds no support item to P14 and changes nothing a gene's summary counts (§9.2); since T694 (decision 80) the generic rows are capped at E5 too |
 | NRPS/PKS active sites, antiSMASH `--asf` | T277 integrity | T277 does not check what `--asf` checks (no rule is written on an NRPS or PKS domain family but the thioester reductase (R) domain, PF07993, which `--asf` does not check and the user's decision 43 gave a rule, T365; a test keeps it so). Since T534 the finder's residue checks are `integrity_status` rows of `antismash_harvest` (the PKS-type domains; §11 item 7), read by reconciliation beside T277's; the two never write a row for the same domain |
@@ -1190,13 +1190,13 @@ predictions of one property (a gene role, a product class) are separate votes, n
 | Peptidase family, MEROPS (T273: `peptidase_family`, DIAMOND's best hit to a MEROPS unit) | InterProScan's Pfam, PANTHER, CDD and Gene3D peptidase families (T268); eggNOG-mapper's EC 3.4 numbers and GO terms (T271) | independent assignments in different vocabularies (MEROPS family `M19`, Pfam `PF01244`, EC 3.4.13.19): reconciliation (T279) counts agreement as support for one family-level fact, never two, and maps nothing here. Measured on NC_007199.1's 177 BGC genes (§20.8): the 4 MEROPS families with a full-length hit (S10, M03, M20, M19) each have the Pfam peptidase family of the same MEROPS family on the same gene (PF00450, PF01432, PF01546 + PF07687, PF01244), and 3 of them an eggNOG EC 3.4 number; the fifth, S09 on the alpha/beta-hydrolase AFUA_6G09520, has no peptidase domain in any member (its MEROPS hit covers 7.3 % of the protein and 22.9 % of the unit, so reconciliation counts it at most E4, and, since T477, names no class from it: decision 42, card T340, P16); InterProScan's only other peptidase-named Pfam match, PF01828 "Peptidase A4 family" (MEROPS G01) at E 0.046 on the ankyrin-repeat protein AFUA_6G09800, has no MEROPS hit even at E 10 |
 | S8, S9 and S10 catalytic triads | T277 `subtilase_triad` (PF00082), `prolyl_oligopeptidase_triad` (PF00326) and `serine_carboxypeptidase_triad` (PF00450, T334, T388; S10 since T477) | MEROPS gives the family (E3), T277 the catalytic site: a MEROPS family whose domain T277 labels `competent` is E2 (§5), reconciliation's to decide (T279), unless its hit covers less than half of its unit (then E4, never E2: card T340, P16) or its best hit is a non-peptidase homologue (E4, never E2: card T477); T273 checks no residue. No BGC protein of NC_007199.1 has PF00082 or PF00326, so those two never met there; its one S10 gene, AFUA_6G00310, has PF00450 `competent` and is E2 since T477 (on the whole genome's BGC genes, AFUA_5G14610 too, §20.9); on the whole Af293 proteome MEROPS names 5 S08 and 47 S09 proteins (§20.8), one of them the kexin AFUA_4G12970 (KEX2-type, the RiPP maturation peptidase the card names) |
 | Transporter class, TCDB (T274: `transporter_tc` / `transporter_substrate`, DIAMOND's best hit to a TCDB protein) | DeepTMHMM2's transmembrane helices (T275, `tm_topology`), eggNOG-mapper's `KEGG_TC` column (T271) and InterProScan's transporter families (T268: Pfam's `PF07690` MFS_1, `PF00083` Sugar_tr, `PF00005` / `PF00664` ABC, ...) | independent facts in different vocabularies: reconciliation (T279) counts agreement as support for one transporter fact, never two, and P7 compares the TC family with the TM count and the ABC domain order. eggNOG-mapper's `KEGG_TC` column is turned into no row (T271): a TC number is TCDB's alone. Measured on NC_007199.1's 177 BGC genes (§21.8): `KEGG_TC` is `-` for all 172 genes eggNOG-mapper annotated; the 13 TCDB family rows on proteins with DeepTMHMM2 helices (6 to 14) each sit on the transporter's own Pfam family or domains (`PF07690` or `PF00083` on the six MFS, `PF00005` + `PF00664` on the ABC-B, `PF13520` on the APC permease, `PF02535` on the ZIP, `PF00230` on the MIP, the P-type ATPase's five domains, `PF04479` RTA1 on the LTE, `PF20684` fungal rhodopsin on the 7DCP), and the other 6 are on proteins with no helix and no transporter domain (two SDR oxidoreductases in `1.A.115` Ayr1, a GRASP in `9.A.48`, a P450 in `2.A.57` through a fusion entry, an FKBP in `8.A.11`, a 4-coumarate-CoA ligase in `4.C.1`): P7's case, card T342, decided (decision 42): P7 checks the family level, so the five in a class that counts as transport (all but the FKBP, TCDB class 8) are P7 conflicts and none of the six is a transporter (§23 item 10). Two proteins with a transporter domain have no row: the best hit misses the family's query coverage (the CDF AFUA_6G00440, 6 helices, `2.A.4` at 38.7 % over 55.3 % of it; the ABC-F ATPase AFUA_6G03580, `PF00005` and no helix, `3.A.1.121` at 27.8 % over 47.8 %) |
-| A-domain substrate, antiSMASH NRPS predictions (T267) | Step 3's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | Step 2 records antiSMASH's call as E4 evidence and runs no predictor; Step 3's calls stay Step 3's |
+| A-domain substrate, antiSMASH NRPS predictions (T267) | Chemical Structure's `predictor_calls` (antiSMASH, Stachelhaus-NN, MASPR, PARAS) | BGC Annotate records antiSMASH's call as E4 evidence and runs no predictor; Chemical Structure's calls stay Chemical Structure's |
 
 ## 8. Tool list
 
 **Command and keys.** `funsuite bgc-annotate` (decision 30) runs the step; the Snakemake rule, config keys
 (`tools.bgc_annotate`, `timeouts.bgc_annotate`, `bgc_annotate.<tool>.enabled`) and web stage follow decision 30's names and
-T249's table. The step starts after Step 1 and runs in parallel with Step 3 (decision 30). T265 builds the strategy, command,
+T249's table. The step starts after BGC Mining and runs in parallel with Chemical Structure (decision 30). T265 builds the strategy, command,
 rule, runner and pre-flight; T266 the web runner and stage (a web job runs `funsuite bgc-annotate` with its default annotators
 at the same time as Chemical Structure, each with the job's CPUs, and shows one card, "Annotation runner", filled from the
 report). Each annotator is wired on the three paths (CLI, Snakemake adapter +
@@ -1210,12 +1210,12 @@ the Snakemake key `bgc_annotate.host_context`, a web job's JSON string `host_con
 **The hold-out of the reference databases** (T441 part (a), board decision 56 Q8) is an option of the step too, for benchmarks and never a web option: `funsuite bgc-annotate --holdout {none,species,genus}` and
 `--exclude-reference-taxon <taxid>`, the Snakemake keys `bgc_annotate.holdout` and `bgc_annotate.exclude_reference_taxon`; `reference_homology` and `curated_match` read it (§17 item 17).
 
-**Default** (decision 38): run by every Step 2 run, verified at pre-flight.
+**Default** (decision 38): run by every BGC Annotate run, verified at pre-flight.
 
 | Annotator | Card | What it does |
 |---|---|---|
-| `antismash_harvest` | T267 | harvests every annotation of the single Step 1 antiSMASH run (decision 35); runs no tool |
-| `interproscan_ingest` | T268 | runs InterProScan 6 (every installed member, the deep-learning ones included, GO terms and pathways) and then SMIPS on the proteins of the consolidated BGCs, chunk by chunk through the runner's cache (decision 41, T316; it ran no tool and ingested Step 1's genome-wide run until then); its run of the scope is what `localization` and `transcription_factors` read |
+| `antismash_harvest` | T267 | harvests every annotation of the single BGC Mining antiSMASH run (decision 35); runs no tool |
+| `interproscan_ingest` | T268 | runs InterProScan 6 (every installed member, the deep-learning ones included, GO terms and pathways) and then SMIPS on the proteins of the consolidated BGCs, chunk by chunk through the runner's cache (decision 41, T316; it ran no tool and ingested BGC Mining's genome-wide run until then); its run of the scope is what `localization` and `transcription_factors` read |
 | `context_ingest` | T269 | ingests CoreFinder, BiG-SCAPE, the MIBiG hits, FunBGCeX and the starfish captains (decision 36); runs no tool |
 | `reference_homology` | T270 | DIAMOND against characterized references: MIBiG 5.0rc1 (pre-release; fungal entries), MITE 1.32, Swiss-Prot Fungi 2026_03 and FunBGCs, one database each, on the BGC proteins; the E1 path (§17; setup tool `refhits`) |
 | `eggnog_mapper` | T271 | orthology, KEGG, COG, GO and EC with the latest eggNOG-mapper and eggNOG database (decision 33): eggNOG-mapper 3.0.0-beta6 with the eggNOG 7 data on the BGC proteins (§18; setup tool `eggnog`) |
@@ -1244,7 +1244,7 @@ They run only when chosen: a chosen tool is verified by the pre-flight and must 
 broken stops the run, naming `funsuite setup`); one the user did not choose is "not chosen at setup" in the pre-flight and in the tool run of
 the annotator (`not_requested`, never "not installed"), and `localization` records no row from it. An installation made before T668 has no recorded
 choice: an installed copy counts as chosen until the user answers at the next `funsuite setup`. SignalP 6 runs inside the InterProScan run (its `signalp_euk` member, T255); DeepLoc 2.1 runs standalone in
-its own environment `funsuite-deeploc2`: `localization` runs it on the BGC genes in Step 2 (T275, §14; `funsuite deeploc2`
+its own environment `funsuite-deeploc2`: `localization` runs it on the BGC genes in BGC Annotate (T275, §14; `funsuite deeploc2`
 runs it alone). DeepTMHMM2 replaces DeepTMHMM
 1.0: InterProScan 6.0.3.0 runs it from its own image `interpro/deeptmhmm2:0.1.0-ffccb76` (weights inside), so it needs no
 licensed archive and is in the default set (decision 40).
@@ -1263,14 +1263,14 @@ backticks (the vocabulary's `default: false`, decision 42 for T339): `funsuite b
 |---|---|
 | `cupp`: CUPP 4.0.0 with its 2023.1 library (the CUPP 2023 release, Zenodo record 23248714, CC BY 4.0) on the BGC proteins, the CUPP group, CAZy family, subfamily and EC numbers of each annotation it marks significant (§24; setup tool `cupp`; the launcher's box, T394) | T339 |
 | fungal SM family HMM library (Pyr4, Fsa2, LepI, MBL thioesterases, dirigent hydrolases, ICS and KEP rules) | T283 |
-| core-enzyme sub-annotation Step 3 does not provide (NR-PKS product-template groups, terpene synthase class) | T284 |
+| core-enzyme sub-annotation Chemical Structure does not provide (NR-PKS product-template groups, terpene synthase class) | T284 |
 | ConTP transporter TC and substrate prediction | T285 |
 | CLEAN and DeepECtransformer EC predictions (further members of the ML family of the EC consensus; HIT-EC, the first, is built as the default annotator ec_predictor_hitec, T471, §26) | T286 |
 | Foldseek (ProstT5) and ESMFold structural neighbours, P450 structural recall | T287 |
 | FunARTS self-resistance targets: **closed as superseded by T689 (decision 79)**; FunARTS is not wrapped, its useful criterion is built natively as the default annotator in the table above (T691, T692, §9.1) | T288 |
 | promoter motifs with MEME 4.11.2 and JASPAR 2026 fungi | T289 |
 | FunOrder co-evolution | T290 |
-| RiPP precursor ORF rescue (a Step 1 option whose genes Step 2 then annotates, P11) | T291 |
+| RiPP precursor ORF rescue (a BGC Mining option whose genes BGC Annotate then annotates, P11) | T291 |
 
 ## 9. Fungal applicability and licences
 
@@ -1278,7 +1278,7 @@ backticks (the vocabulary's `default: false`, decision 42 for T339): `funsuite b
 level), **secondary** (valid but supporting only), **capped** (bacterial-trained or bacterial-only; ≤ E4 or E5 under P15), or
 **reference** (a database searched for characterized labels). Licences marked "verified" were read on 2026-10-19 from the
 upstream repository's declared licence (GitHub API); every other licence is *unverified* and checked by the card named, which
-also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already integrated in Step 1 keep the licences that
+also adds the tool to `docs/third_party_licenses.md` and `NOTICE`. Tools already integrated in BGC Mining keep the licences that
 `docs/third_party_licenses.md` records.
 
 | Tool / data | Card | Applicability on fungi | Licence |
@@ -1456,7 +1456,7 @@ predictions) and has one reader per module for the rest.
    | `lanthipeptides`, `lassopeptides`, `sactipeptides`, `thiopeptides` | `antismash_ripp_precursor` | E4 | each precursor (`<module>:<core>`); CompaRiPPson hits are kept as `antismash_other` |
    | `tfbs_finder` (`--tfbs`) | none: read and not ingested (T370; `antismash_tfbs` is retired) | — | each binding-site hit is counted (`not_ingested` in the summary, with the map's reason) and none is a row (item 2) |
    | `tta` (always) | `antismash_tta` | E5 | each TTA codon, on the CDS that holds it |
-   | `cassis` (`--cassis`) | `cassis_motif` (**BGC**) | E4 | each CASSIS prediction of an anchor a consolidated BGC holds: its span, motifs, scores and abundances; the borders are Step 1's |
+   | `cassis` (`--cassis`) | `cassis_motif` (**BGC**) | E4 | each CASSIS prediction of an anchor a consolidated BGC holds: its span, motifs, scores and abundances; the borders are BGC Mining's |
    | `clusterblast` (`--cb-knownclusters`, `--cb-general`, `--cb-subclusters`, the last in no profile since T379 and T387) | `mibig_similarity`; `antismash_clusterblast` (**BGC**) | E4 | every ranked reference of each region: `knownclusterblast:<MIBiG accession>` (the fields of a `MibigHit` and, for the BGC the row is written on, its coverage metrics, one-to-one similarity and label eligibility, T479, §13.9), `clusterblast:` / `subclusterblast:<accession>:<cluster>` (scores, the query genes it pairs) |
    | `cluster_compare` (`--cc-mibig`) | `mibig_similarity` (**BGC**) | E4 | every scored MIBiG reference of each region and mode (`clustercompare:<mode>:<reference>`) |
    | `sideloader` (`--sideload`, never passed) and any module the map does not know | `antismash_other` | E5 | one row per consolidated BGC of the record, with the JSON path and a snippet of at most 2 KB, and a warning |
@@ -1467,7 +1467,7 @@ predictions) and has one reader per module for the rest.
    `sec_met_domain`, `NRPS_PKS`), the gene's identity (`translation`, `locus_tag`, `protein_id`, `gene`, `product`,
    `transl_table`) or the input file's own note, which antiSMASH keeps as it was and which is never read (decision 34:
    `EC_number`, `db_xref`, `note` ...). The feature types of the record are projections of the modules (`PFAM_domain`,
-   `promoter`, `subregion`), Step 1's catalogue (`region`, `protocluster`, `proto_core`, `cand_cluster`, read by
+   `promoter`, `subregion`), BGC Mining's catalogue (`region`, `protocluster`, `proto_core`, `cand_cluster`, read by
    consolidation) or the input's (`gene`, `mRNA`, `tRNA` ...); one antiSMASH made that the map does not know is kept as
    `antismash_other`.
 2. **TFBS hits on a fungus: read and not ingested (T370, decision 42).** antiSMASH 8.0.4's TFBS finder reads one matrix
@@ -2183,7 +2183,7 @@ The annotator `context_ingest` (`src/funsuite_bgc_np/bgc_annotate/context_ingest
 runs no tool. It reads one file, BGC Mining's consolidated report (`consolidated/fungi_bgc_consolidated.json`), and never a
 tool's own output again: consolidation already read CoreFinder, BiG-SCAPE, the MIBiG search, FunBGCeX and starfish into
 it. It turns what the report records about the consolidated BGCs and their genes (§1) into evidence rows, each with the
-`method` its Step 1 source recorded (a value the report records without one gives no row and a warning, §3.3 rule 2).
+`method` its BGC Mining source recorded (a value the report records without one gives no row and a warning, §3.3 rule 2).
 Input files give identity only (decision 34): no row is read from an input annotation, and the fields below are tool
 outputs consolidation recorded.
 
@@ -2228,7 +2228,7 @@ outputs consolidation recorded.
    BGC as core is not ingested and is a warning, never a guess. P10 names antiSMASH's and SMIPS's calls; T279 counts
    icsbgc's as rule-based and f-BGM's as ML (T348, choice 7); FunBGCeX's count by class since T354 (decision 42, §6.2
    P10): its profile classes (E3) are rule-based calls and `RiPP PP` (E4) an ML vote, the split of the level hints above.
-3. **CoreFinder's method in the report (a Step 1 change of T269).** The `corefinder_annotation` rule's labels reach the
+3. **CoreFinder's method in the report (a BGC Mining change of T269).** The `corefinder_annotation` rule's labels reach the
    report as gene `origins`, which had no `method`; consolidation now copies each record's `method` onto the origins it
    makes (`ConsensusMerger._consolidate_genes`), and CoreFinder's parser reads the JSON summary's
    (`upstream:bgc-finder@<commit>`). A report written before carries none, and its CoreFinder labels give no row (the
@@ -2410,7 +2410,7 @@ outputs consolidation recorded.
 
     The legitimate claim is conjunctive and positional: *"the gene lies within this Starship element and, independently, carries virulence evidence of class Y at
     level Z"* (the sentence is T686's, built: §32.11). For a Starship-borne BGC of a human-pathogenic fungus such as *Aspergillus fumigatus*, the virulence statement for the locus comes from the
-    metabolite, FunSuite's own Steps 1-5 output, not from an effector predictor. `tests/test_starship_cargo.py` scans every string a row and the module write, and every
+    metabolite, FunSuite's own five-step output, not from an effector predictor. `tests/test_starship_cargo.py` scans every string a row and the module write, and every
     source file of the package and the web, for the three phrases the review forbids.
 
 ## 14. The localization annotator (`localization`, T275)
@@ -3827,7 +3827,7 @@ reconciliation (T279: class consistency, P1's P450 identity) and integrity (T277
       `synteny_genes` read as pairs of the schema with `position_basis` `kcb_data` and are never rewritten. The web's Synteny tab draws both references with the same geometry.
     - **FunBGCeX's call is recorded, not recomputed**: each row carries `funbgcex_similar_bgc` (the BGC's own call as the consolidated report records it, with the FunBGCeX cluster a part of
       a split BGC shared it from) and `funbgcex_call_is_this_entry`; the summary's `funbgcex_comparison` lists, per BGC, FunBGCeX's call, the best row, whether they are one entry and, when
-      FunBGCeX's entry has no row, why (below the floor, or no pair reaches it). Step 1's output is unchanged.
+      FunBGCeX's entry has no row, why (below the floor, or no pair reaches it). BGC Mining's output is unchanged.
     - **Rows and wiring**: `funbgcs_entry_similarity` BGC rows (E4, `sequence_similarity`, `db_name` `funbgcs`, `db_version` FunBGCs' pinned snapshot `2026-10-02+654b43f`), derived again on every run
       with the MIBiG rows (`Annotator.derives_bgc_rows`, never cached: a new number or a new curated table costs no search and no re-read; benchmark mode makes none). `reference_homology`
       **requires `curated_bgc`** (`required_tools_for_step`): `funsuite bgc-annotate`, a web job and the Snakemake gate stop at the pre-flight naming `funsuite setup --tools curated_bgc`
@@ -6514,7 +6514,7 @@ over-propagation rules mark. It is the first card of the Orthology lane of the a
 
 ## 29. Product names: an informative input product is kept, FunSuite names only the rest (T475, decision 58 U3)
 
-Step 2 wrote no gene name before this card: `GeneAnnotation` had no product, the gene table and the GFF3 carried none, and the per-BGC
+BGC Annotate wrote no gene name before this card: `GeneAnnotation` had no product, the gene table and the GFF3 carried none, and the per-BGC
 GenBank copied the input's `/product` as given, "uncharacterized protein" included (comparison row A15 of the annotation pack of
 2026-10-28). The user's rule (decision 58 U3, 2026-10-28): **a product already annotated in the input (anything other than 'hypothetical
 protein' / 'uncharacterized protein') keeps its original product and gene name**; enzyme names come from a specialised enzyme database
