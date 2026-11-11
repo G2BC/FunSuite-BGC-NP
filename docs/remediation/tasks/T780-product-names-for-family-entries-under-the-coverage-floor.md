@@ -88,4 +88,8 @@ domain-containing protein` 20, `meiotic drive suppressor kinase domain-containin
 discourages them outside the "family" qualifier). Treating a token that matches the cleaning rules' identifier patterns like a founding-member symbol would send those genes to "PF... domain-containing protein"; it is a rule,
 not a list, and was not built because the decision above did not cover it.
 
+**Decided (the user, 2026-11-11): "keep it".** An InterPro entry name that carries a locus-tag-like token of the family's founding protein
+(`OTT_1508-like deaminase`) is kept as InterPro writes it; no rule refuses such a token, and the 20 genes keep
+`OTT_1508-like deaminase domain-containing protein`.
+
 **Unverified.** A run that reuses BGC Annotate's caches through the annotators (it needs the installed tools; no annotator's rows change); the web (no web file changed; the rung labels are the same).
